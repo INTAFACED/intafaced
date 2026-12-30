@@ -158,9 +158,20 @@
   & .tally {
     margin-left: -6px;
   }
-  /* The order never gives up its leverage for a tab. */
-  & .ticket > .head .boxTabs {
-    max-width: calc(100% - 140px);
+  /* The order never gives up its leverage for a tab. Its tabs give way first, and only then what a price that is missing says. */
+  & .ticket > .head:has(> .boxTabs) {
+    & > .boxTabs {
+      flex-shrink: 10000;
+      max-width: calc(100% - 140px);
+    }
+    & > :is(.marginFace, small) {
+      flex: none;
+    }
+    & > .muted {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   }
   & .deskName {
     overflow: hidden;
