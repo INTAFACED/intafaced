@@ -1,5 +1,5 @@
 const ph = await home('phone');
-await ph.page.getByRole('button',{name:/^Bitcoin BTC/}).first().click();
+await ph.page.getByRole('button',{name:/^Bitcoin \d/}).first().click({timeout:5000});
 await ph.draws(20);
 await ph.snap('phone-btc');
 print((await ph.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-15));
