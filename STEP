@@ -1,0 +1,6 @@
+await t.page.setViewportSize({ width: 1710, height: 980 });
+await t.go('/follow'); await kit.wait(4000);
+await t.snap('ex-holder');
+print(await t.page.evaluate(() => document.querySelector('main.fo')?.innerText.slice(0, 1500) ?? document.body.innerText.slice(0, 800)));
+await t.page.getByRole('button', { name: /you would have lost/ }).click(); await kit.wait(600); await t.snap('ex-scalper');
+await t.page.getByRole('button', { name: /nobody can say/ }).click(); await kit.wait(600); await t.snap('ex-machine');
