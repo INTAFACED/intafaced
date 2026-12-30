@@ -159,9 +159,12 @@ describe('a run that asks the lab after each closed candle', () => {
     for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
     expect(seen).toHaveLength(asked + 1);
     w.wire.submit = null;
-    for (let look = 0; look < 3; look += 1) {
+    // It was signed for one minute, and what never arrived is only taken for lost another minute later. Its stop stands all the while.
+    expect(await w.look(run.subAccount)).toMatchObject({ positions: [{ side: 'long' }], stops: [{ side: 'sell' }] });
+    for (let look = 0; look < 16; look += 1) {
       w.wait(4_000);
       await w.first.runs.tick();
+      if ((await w.look(run.subAccount)).positions.length === 0) break;
     }
     expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [], fills: { length: 2 } });
   });
