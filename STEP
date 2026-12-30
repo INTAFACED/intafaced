@@ -1,10 +1,5 @@
-const ph = await home('phone'); await ph.go('/home').catch(()=>{});
-await t.go('/home').catch(()=>{});
-await page.getByRole('button',{name:/^Follow a trader/}).first().click(); await page.waitForTimeout(1500);
-const f = page.getByLabel(/trader.s public address/i).or(page.getByRole('textbox',{name:/address/i})).first();
-await f.fill('0xdfc24b077bc1425ad1dea75bcb6f8158e10df303');
-await page.getByRole('button',{name:'Look',exact:true}).click();
-await page.waitForTimeout(2500);
-print((await page.locator('main').last().innerText()).slice(0,900));
-print(await t.snap('asked'));
-await t.go('/home'); print(page.url(), new Date().toISOString());
+print(new Date().toISOString(), page.url());
+const b = await page.locator('body').innerText();
+print(/answer about a trader|couldn.t be read/i.test(b), b.slice(0,700));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/answer|trader|need|notice|news/i.test(x)));
+print(await t.snap('home-later'));
