@@ -1,7 +1,5 @@
-const { b } = Q; await b.page.getByRole('button', { name: /^Take \$1/ }).last().click(); await kit.wait(9000); print('taken', await Q.kept(b), (await kit.squash(b.page.locator('.pay-mac'))).slice(0, 200)); await b.snap('taken');
-// the same person signs in for the next link on the laptop
-await Q.out(b); await Q.at(b, Q.urls[1]); await Q.pass(b, Q.whob); await Q.sees(b, 'mac-in');
-// closes it: gone for good
-await b.page.keyboard.press('Escape'); await kit.wait(800); print('closed', await Q.kept(b)); await b.page.reload(); await kit.settlePage(b.page); await Q.sees(b, 'mac-closed');
-// looks around first
-await Q.out(b); await Q.at(b, Q.urls[2]); await b.page.getByRole('button', { name: 'Look around without signing in' }).click(); await kit.wait(1500); print('looks around', await Q.kept(b), (await kit.squash(b.page.locator('.pay-mac'))).slice(0, 160)); await b.snap('around'); await b.page.getByRole('button', { name: /^Sign in/ }).first().click(); await kit.wait(1500); await Q.pass(b, Q.whob); await Q.sees(b, 'mac-around-in');
+// phones
+const c = await Q.one('phone', 'c'); Q.c = c; Q.whoc = kit.freshTester(); await Q.at(c, Q.urls[3]); await c.snap('door'); await c.page.reload(); await kit.settlePage(c.page); await kit.wait(1000); print('reloaded at the door', await Q.kept(c)); await Q.join(c, Q.whoc); await Q.sees(c, 'phone-joined'); await c.page.reload(); await kit.settlePage(c.page); await Q.sees(c, 'phone-reload'); await c.page.getByRole('button', { name: /^Take \$1/ }).last().tap(); await kit.wait(9000); print('taken', await Q.kept(c), (await kit.squash(c.page.getByRole('dialog').last())).slice(0, 200)); await c.snap('taken');
+await Q.out(c); await Q.at(c, Q.urls[4]); await Q.pass(c, Q.whoc); await Q.sees(c, 'phone-in');
+// somebody else afterwards, in this same tab, with the link of the one before still open
+await Q.out(c); print('c went', new URL(c.page.url()).pathname, await Q.kept(c)); await c.page.goto(kit.PUBLIC + '/login?redirect=/money'); await kit.settlePage(c.page); await kit.wait(1000); await Q.pass(c, Q.whob); await Q.sees(c, 'phone-other');
