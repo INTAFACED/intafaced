@@ -3,7 +3,7 @@ const state = async () => page.evaluate(()=>[...document.querySelectorAll('form.
 const dialog = async () => page.evaluate(()=>[...document.querySelectorAll('dialog[open], [role=dialog], .later.over, .summit aside')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,500)));
 const pressAsk = async () => { await page.locator('button[aria-label^="Ask · Limit at"]:visible').filter({hasNot:page.locator('x')}).evaluateAll(()=>0); const btns = await page.locator('button[aria-label^="Ask · Limit at"]').all(); for (const b of btns) { const l = await b.getAttribute('aria-label'); const v = +l.split('at ')[1].replace(/,/g,''); if (v < 10000 && await b.isVisible()) { const i = btns.indexOf(b); await btns[i].click(); return l; } } return 'no eth ask'; };
 const posts=[]; await page.route('**/api/v1/venue/submit', async r=>{ posts.push(Date.now()); await r.fetch(); await new Promise(z=>setTimeout(z,6000)); await r.abort('connectionreset').catch(()=>{}); });
-const f = F();
+await page.getByRole('button',{name:/^Done/}).click().catch(()=>{}); await page.waitForTimeout(1000); const f = F();
 await f.locator('input:not([type=checkbox])').first().fill('237'); await page.keyboard.press('Tab'); await page.waitForTimeout(800);
 const c=f.locator('input[type=checkbox]').first(); if (await c.count() && await c.isEnabled() && await c.isChecked()) await c.click();
 print('before', await state());
