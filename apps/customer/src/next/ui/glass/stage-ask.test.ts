@@ -111,6 +111,9 @@ it('asks how much money moves only while no amount was typed', () => {
     expect(moves(line), line).toEqual([['trading', 'wallet', '100', false]]);
   for (const line of ['withdraw', 'withdraw to', 'withdraw 0.5 btc', 'withdraw all'])
     expect(moves(line), line).toEqual([['trading', 'wallet', undefined, true]]);
+  // What was understood stands in the answer, before anything is opened.
+  expect(formsOf(mine, 'withdraw 1000 to')[0]?.title).toBe('Withdraw $1,000 to your wallet');
+  expect(formsOf(mine, 'withdraw to')[0]?.title).toBe('Withdraw to your wallet');
   expect(moves('deposit 100')).toEqual([['wallet', 'trading', '100', false]]);
   expect(moves('deposit')).toEqual([['wallet', 'trading', undefined, true]]);
   expect(moves('send 100')).toEqual([['trading', 'wallet', '100', false]]);
