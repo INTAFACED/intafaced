@@ -1,7 +1,0 @@
-globalThis.keys = [];
-if (!(await page.locator('.alone-start').count())) { await page.locator('.alone-offer button').first().click(); await page.waitForTimeout(400); }
-await page.unroute(/strategyRuns\.start/);
-await page.route(/strategyRuns\.start/, async (r) => { const k = (r.request().postData() ?? '').match(/"actionKey":"([a-z:_]+)/)?.[1] ?? 'none'; globalThis.keys.push(k); if (globalThis.cutAt && globalThis.cutAt.test(k)) return r.abort(); return r.continue(); });
-globalThis.cutAt = /let|agent|permission|perm|live:/;
-const go = page.getByRole('button', { name: /^(Go on|Let it trade)$/ }); await go.click(); await page.waitForTimeout(25000);
-print('keys ' + globalThis.keys.join(',')); print('form: ' + await txt('.alone-start footer') + ' run: ' + await txt('.lab-answer'));
