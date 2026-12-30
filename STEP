@@ -1,6 +1,8 @@
 page.setDefaultTimeout(8000);
-await page.bringToFront(); await t.go('/home'); await t.draws(4);
-await page.getByRole('button',{name:/^Order from your own wallet|^Wallet orders/}).click(); await t.draws(8);
-await t.snap('47-tab1');
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30)).filter(x=>/ETH|Ethereum|order|away/i.test(x)).slice(0,12));
-print((await page.getByRole('tab').allInnerTexts()).join(' · '));
+await page.getByRole('button',{name:'Ethereum',exact:true}).last().click().catch(async()=>{ await page.getByRole('button',{name:/^Ethereum 6/}).click(); }); await t.draws(8);
+if (!(await page.getByRole('tab',{name:'From my wallet'}).count())) await page.getByRole('button',{name:'Buy',exact:true}).last().click();
+await page.getByRole('tab',{name:'From my wallet'}).click(); await page.getByRole('tab',{name:'At a price',exact:true}).click();
+await page.getByRole('textbox',{name:/You pay/}).fill('150'); await page.getByRole('textbox',{name:/At or below/}).fill('1100'); await t.draws(5);
+await page.getByRole('button',{name:/^Review/}).last().click(); await t.draws(10);
+await t.snap('48-review2');
+const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=a.search(/You allow/); print(a.slice(i, i+400));
