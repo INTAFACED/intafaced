@@ -201,7 +201,7 @@ export const movesOf = (moved: readonly Moved[], now: Time, flying: readonly str
 export function peopleOf(moved: readonly Moved[], names: Names = NOBODY): Somebody[] {
   const by = new Map<string, Somebody>();
   for (const one of moved) {
-    if (one.kind !== 'out' || one.state !== 'done' || one.other === null || one.legs.every((leg) => leg.gas)) continue;
+    if (one.kind !== 'out' || one.state !== 'done' || one.other === null || one.between || one.legs.every((leg) => leg.gas)) continue;
     const was = by.get(one.other);
     by.set(one.other, {
       id: one.other,

@@ -63,7 +63,13 @@ export function ofBill(b: Bill): PayItem {
     amount: b.total,
     note: b.title,
     at: time(b.createdAt),
-    state: parts.some((p) => p.state === 'asked') ? 'asked' : parts.every((p) => p.final) ? 'ended' : 'on its way',
+    state: parts.some((p) => p.state === 'asked')
+      ? 'asked'
+      : parts.length > 0 && parts.every((p) => p.state === 'arrived')
+        ? 'arrived'
+        : parts.every((p) => p.final)
+          ? 'ended'
+          : 'on its way',
     final: parts.every((p) => p.final),
     waits: null,
     ends: parts[0]?.ends ?? null,
@@ -189,9 +195,12 @@ export function peopleOf(items: readonly PayItem[]): Payee[] {
     if (!x.who) continue;
     const key = x.who.handle.toLowerCase(),
       known = all.get(key),
-      paid = x.way === 'out' && x.kind === 'payment' ? x.at : null;
-    if (!known) all.set(key, { ...x.who, lastPaid: paid });
-    else if (known.lastPaid === null && paid !== null) all.set(key, { ...known, lastPaid: paid });
+      went = x.state === 'arrived' || x.state === 'on its way',
+      toThem = went && (x.kind === 'payment' ? x.way === 'out' : x.kind === 'ask' && x.way === 'in') ? x.at : null,
+      fromThem = went && (x.kind === 'payment' ? x.way === 'in' : x.kind === 'ask' && x.way === 'out') ? x.at : null,
+      { lastPaid, lastGot, ...who } = known ?? { ...x.who, lastPaid: null },
+      got = lastGot ?? fromThem;
+    all.set(key, { ...who, lastPaid: lastPaid ?? toThem, ...(got === null ? {} : { lastGot: got }) });
   }
   return [...all.values()];
 }

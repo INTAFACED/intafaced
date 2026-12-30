@@ -60,6 +60,8 @@ export interface Moved {
   readonly other: string | null;
   /** What the person calls them. */
   readonly name?: string;
+  /** Paid by name or over a link: `other` is an address that nobody chose, and nobody is offered it to send to. */
+  readonly between?: true;
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
   readonly proof?: NonNullable<Move['proof']>;
@@ -211,6 +213,30 @@ export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, stri
           ? one
           : { ...one, name, words: `${one.asset} ${one.kind === 'in' ? 'received from' : 'sent to'} ${name}` };
       });
+/** Payments between people, by the transaction in small letters: "@bee", or `YOUR_LINK`. */
+export type Between = Readonly<Record<string, string>>;
+export const YOUR_LINK = 'Your link';
+/**
+ * The same moves, those between people saying who it was: whoever pays by name never saw an address. `between`: by the transaction. A link's money goes
+ * over one address for all of them, so another move there was a link of theirs, too.
+ */
+export function betweenIn(moved: readonly Moved[], between: Between): readonly Moved[] {
+  const by = (one: Moved): string | undefined =>
+      one.other !== null && one.proof ? (between[low(one.proof.value)] as string | undefined) : undefined,
+    links = new Set(moved.flatMap((one) => (by(one) === YOUR_LINK ? [low(one.other)] : [])));
+  return moved.map((one) => {
+    const name = by(one) ?? (links.has(low(one.other)) ? YOUR_LINK : undefined);
+    if (name === undefined) return one;
+    const said = name === YOUR_LINK ? 'your link' : name;
+    return {
+      ...one,
+      name,
+      between: true,
+      words: `${one.asset} ${one.kind === 'in' ? 'received from' : 'sent to'} ${said}`,
+      more: `${one.kind === 'in' ? 'From' : 'To'} ${said}`,
+    };
+  });
+}
 const isPerp = (symbol: string) => /-PERP$/i.test(symbol);
 const HOUR = 3_600_000;
 const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: null, to: null } as const;

@@ -51,6 +51,7 @@ import type {
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { itemsOf, ofBill, ofLink, ofPayment, ofRepeat, payee, peopleOf, unsignedOf } from './items';
+import { tellBetween } from './whose-payment';
 import { addressOfSecret, cameLink, forgetLink, makeSecret, signClaim, urlOf, type Secrets } from './link';
 import { AWAY, refusalOf } from './words';
 
@@ -187,7 +188,10 @@ export function createPay(deps: PayDeps): Pay {
       keyOf(user),
       async (signal) => {
         const o = await call(overviewSchema, 'GET', '/v1/overview', undefined, signal);
-        if (o.ok && userId.read() === user) settle(itemsOf(o.data, () => null));
+        if (o.ok && userId.read() === user) {
+          tellBetween(user, o.data);
+          settle(itemsOf(o.data, () => null));
+        }
         return o;
       },
       OVERVIEW_MS,
