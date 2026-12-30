@@ -1,4 +1,9 @@
-await page.goto(new URL('/lab', page.url()).href); await t.draws(90);
-print(await t.snap('laptop-lab'));
-print((await page.locator('body').innerText()).slice(0,900));
-print(await page.locator('input:visible, textarea:visible').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label') || e.placeholder || e.name)));
+const run = async (t, page, size) => {
+  await page.goto(new URL('/lab', page.url()).href); await t.draws(90);
+  await page.getByText('Buy the dip', { exact: true }).click(); await t.draws(30);
+  const read = page.getByRole('button', { name: /Read it back/ }); if (await read.isVisible().catch(()=>false)) await read.click();
+  await page.getByRole('button', { name: /(Yes|Test)/ }).first().waitFor({ timeout: 40000 });
+  print(await t.snap(size + '-read-back'));
+  print((await page.locator('body').innerText()).slice(0,1400));
+};
+await run(t, page, 'laptop');
