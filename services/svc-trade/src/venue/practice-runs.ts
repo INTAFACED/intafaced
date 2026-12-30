@@ -1,0 +1,149 @@
+import type { z } from 'zod';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
+import {
+  PRACTICE_RUNS_BACK,
+  PRACTICE_RUNS_GET,
+  PRACTICE_RUNS_START,
+  type practiceRunsViewSchema,
+} from '@intafaced/contracts/trade-practice-runs-procedures';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
+import {
+  VenueRefusalError,
+  type AsOf,
+  type PracticeRun,
+  type UserVenueAccount,
+  type UserVenuePracticeRuns,
+} from '@intafaced/venue-contracts';
+import type { AccountCopyDoor, CopiesSeen } from './account-copy.js';
+import { UserVenueDoorError, type ConnectedUserVenue } from './user-venue-door.js';
+import { isNotOfferedError } from './venue-capabilities.js';
+import { venueChecks } from './venue-trade-clear.js';
+
+/** Whose account at which exchange. `owner` in small letters. */
+export interface RunOwner {
+  readonly userId: string;
+  readonly venueId: string;
+  readonly owner: string;
+}
+export interface PracticeRunsDeps {
+  /**
+   * How much of this person's still trades by itself here: a stop that we watch, an order in parts, a recurring buy, an agent. It knows the wallet and
+   * not the account behind it, so it would go on with the dollars of the next one.
+   */
+  readonly working: (whose: RunOwner) => Promise<number>;
+  /** Another account stands there now. */
+  readonly turned: (whose: RunOwner) => Promise<void>;
+}
+
+class PracticeRunsError extends Error {
+  constructor(
+    message: string,
+    readonly code: 'trade.practice_runs_unavailable' | 'trade.practice_runs_request_invalid',
+  ) {
+    super(message);
+    this.name = 'PracticeRunsError';
+  }
+}
+
+const refusalOf: RefusalOf = (err) => {
+  const e =
+    err instanceof PracticeRunsError
+      ? err
+      : err instanceof VenueRefusalError
+        ? new PracticeRunsError(err.refusal.detail, 'trade.practice_runs_unavailable')
+        : err instanceof UserVenueDoorError && err.status < 500
+          ? new PracticeRunsError(err.message, 'trade.practice_runs_request_invalid')
+          : undefined;
+  if (!e) return undefined;
+  const code = e.code === 'trade.practice_runs_unavailable' ? 'SERVICE_UNAVAILABLE' : 'BAD_REQUEST';
+  return { code: e.code, error: new TRPCError({ code, message: e.message, cause: e }) };
+};
+
+type View = z.input<typeof practiceRunsViewSchema>;
+const runOf = ({ run, startedAt, start, worth, made, coins, open }: PracticeRun): View['now'] => ({
+  run,
+  startedAt: startedAt.toISOString(),
+  start: start === null ? null : formatAmount(start),
+  worth: worth === null ? null : formatAmount(worth),
+  made: made === null ? null : formatAmount(made),
+  coins: coins.map(({ coin, size }) => ({ coin, size: formatAmount(size) })),
+  open,
+});
+const viewOf = ({ stands, turn, now, kept, least, most, holds, refused }: UserVenuePracticeRuns): View => ({
+  stands,
+  turn,
+  now: runOf(now),
+  kept: kept.map(({ keptAt, ...one }) => ({ ...runOf(one), keptAt: keptAt.toISOString() })),
+  least: formatAmount(least),
+  most: formatAmount(most),
+  holds,
+  refused,
+});
+
+const unavailable = (): never => {
+  throw new PracticeRunsError('there is no play-money account here', 'trade.practice_runs_unavailable');
+};
+const warn = (msg: string, err: unknown) =>
+  process.stderr.write(`${JSON.stringify({ level: 'warn', msg: `trade.practice_runs.${msg}`, message: String(err) })}\n`);
+
+type Change = (venue: ConnectedUserVenue, account: UserVenueAccount) => Promise<AsOf<UserVenuePracticeRuns>> | undefined;
+
+/**
+ * A fresh play-money account, and the way back to an earlier one. The practice exchange does it and counts every dollar. This service adds what only
+ * it knows: whether something still trades here by itself. Whose account it is, the guard on every `owner` has already asked.
+ */
+export function practiceRunsRouter(
+  door: AccountCopyDoor | null | undefined,
+  deps: PracticeRunsDeps | null | undefined,
+  copies: CopiesSeen,
+) {
+  const guards = { refusalOf, checks: venueChecks };
+  const at = async (userId: string, owner: string) => {
+    if (!door || !deps) return unavailable();
+    const venue = await door.venue();
+    if (!venue.venue.practice || !venue.practiceRuns) return unavailable();
+    const account = await door.account(owner);
+    const whose: RunOwner = { userId, venueId: account.venueId, owner: account.owner.toLowerCase() };
+    const [{ value }, working] = await Promise.all([venue.practiceRuns(account), deps.working(whose)]);
+    return {
+      venue,
+      account,
+      whose,
+      deps,
+      value: { ...viewOf(value), ...(value.holds === null && working > 0 && { holds: 'still_working' as const }) },
+    };
+  };
+  const turn = async (userId: string, { owner, turn: over }: { owner: string; turn: string }, change: Change): Promise<View> => {
+    const { venue, account, whose, deps: told, value } = await at(userId, owner);
+    // That turn is over: the press before this one, or another tab, did it already.
+    if (value.turn !== over) return value;
+    if (value.holds === 'still_working') return { ...value, refused: 'still_working' };
+    const looks = () =>
+      copies.look(userId, account, venue).catch((err: unknown) => {
+        // Where nothing can be copied there is no copy to leave.
+        if (!isNotOfferedError(err)) warn('copy_unseen', err);
+      });
+    if (!copies.has(account)) await looks();
+    const after = viewOf(((await change(venue, account)) ?? unavailable()).value);
+    if (after.turn !== over) await Promise.all([told.turned(whose).catch((err: unknown) => warn('turn_untold', err)), looks()]);
+    return after;
+  };
+  return router({
+    get: mountRecord(PRACTICE_RUNS_GET, async ({ input, ctx }) => (await at(ctx.principal.userId, input.owner)).value, guards),
+    start: mountRecord(
+      PRACTICE_RUNS_START,
+      ({ input, ctx }) =>
+        turn(ctx.principal.userId, input, (venue, account) =>
+          venue.startRun?.(account, { turn: input.turn, start: parseAmount(input.start) }),
+        ),
+      guards,
+    ),
+    back: mountRecord(
+      PRACTICE_RUNS_BACK,
+      ({ input, ctx }) =>
+        turn(ctx.principal.userId, input, (venue, account) => venue.bringRunBack?.(account, { turn: input.turn, run: input.run })),
+      guards,
+    ),
+  });
+}

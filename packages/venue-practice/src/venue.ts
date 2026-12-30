@@ -20,6 +20,10 @@ import {
   venueClientOrderId,
   builderFeeOnOrder,
   type AccountCopyForget,
+  type PracticeRun,
+  type PracticeRunBack,
+  type PracticeRunStart,
+  type UserVenuePracticeRuns,
   type AccountCopyFrom,
   type AccountBefore,
   type AccountReading,
@@ -141,6 +145,7 @@ import { coinOf, coinSymbol, COIN_UNIT, isOwnable, tradedAs } from './coins.js';
 import { BorrowedBooks, type BookReads, type Weighed } from './books.js';
 import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
+import { PracticeRuns, type RunSeen } from './runs.js';
 import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
 import {
   ASSET,
@@ -342,6 +347,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   /** Under this name the lent accounts are looked at ahead. Nobody else can ask under it, because no reply of ours holds it. */
   private readonly lending = `lent:${randomUUID()}`;
   private readonly pasts: AccountPasts | null;
+  private readonly runs: PracticeRuns;
   private readonly replays: ReplayManager;
   private readonly markListeners = new Set<VenueMarksListener>();
   private readonly pendingMarks = new Map<string, Amount>();
@@ -356,6 +362,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (!Number.isSafeInteger(options.chainId) || options.chainId <= 0)
       throw new Error(`the practice venue's chain id must be a positive whole number, got ${options.chainId}`);
     this.chainId = options.chainId;
+    this.lastNonce = this.store.lastTurn();
     const { deposit } = options;
     this.paysOn = deposit
       ? { chainId: deposit.chainId, network: deposit.network ?? 'TEST chain', token: deposit.token, tokenDecimals: deposit.tokenDecimals }
@@ -440,6 +447,20 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           warn: (message) => options.warn?.(message),
         })
       : null;
+    this.runs = new PracticeRuns({
+      now: () => this.clock().getTime(),
+      standing: (owner) => this.accountOf(owner).no,
+      seen: (no) => this.runSeen(no),
+      told: (seen) => this.runTold(seen),
+      kept: (owner) => this.store.keptRuns(owner),
+      since: (no) => this.store.standsSince(no),
+      least: (owner) => this.startOf(owner) ?? this.refuse('not_offered', 'this account begins with nothing here'),
+      fresh: (no, start, { keeps }) => this.startFresh(no, start, { keeps, since: this.turns(no) }),
+      back: (no, to, { keeps }) => {
+        if (!this.store.addsUp(this.store.aside(to))) throw new Error(`practice account ${to} does not add up: it was not brought back`);
+        this.goBack(no, to, { keeps, since: this.turns(no) });
+      },
+    });
     this.replays = new ReplayManager({
       now: () => this.clock().getTime(),
       listedCoins: () => {
@@ -1472,6 +1493,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       return this.refused({ venueId: this.venue.id, code: 'nonce_rejected', detail: 'this action was signed too long ago: sign it again' });
     if (prepared.signedExpiryMs !== undefined && now.getTime() >= prepared.signedExpiryMs)
       return this.refused({ venueId: this.venue.id, code: 'venue_rejected', detail: 'the action arrived after its signed expiry' });
+    // It was reviewed on the account from before a fresh start, with the money and the positions of that one. It never reaches another.
+    if (nonce <= this.store.standsSince(no) && !SETS_ONLY.has(intent.kind))
+      return this.refused({
+        venueId: this.venue.id,
+        code: 'venue_rejected',
+        detail: 'it was meant for the account you had before: review it again',
+      });
     return this.change(no, (tx) => {
       tx.far = far;
       let outcome: VenueSubmitOutcome;
@@ -2184,6 +2212,55 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async forgetCopied(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>> {
     return this.asOf(this.copying().forget(this.of(account).owner, forget));
+  }
+
+  // A fresh start, and the accounts from before
+
+  private runSeen(no: number): RunSeen {
+    const state = this.isLoaded(no) ? this.loaded(no) : this.store.aside(no);
+    return {
+      state,
+      traded: state.used || this.store.hasPast(no),
+      moving: this.store.moving(no),
+      landing: this.store.landing(no),
+      before: this.store.copyOf(no)?.before ?? null,
+    };
+  }
+
+  private runTold({ state, before }: RunSeen): PracticeRun {
+    const worth = this.riskIn(state)?.equity ?? null;
+    return {
+      run: String(state.no),
+      startedAt: state.createdAt,
+      start: before === null ? state.granted : null,
+      worth,
+      made: worth === null ? null : madeOf(state, worth),
+      coins: [...state.coins].sort(([a], [b]) => a.localeCompare(b)).map(([coin, size]) => ({ coin, size })),
+      open: state.positions.size,
+    };
+  }
+
+  /** Everything that was prepared until now was meant for the account that goes. What is prepared from now on is for the next one. */
+  private turns(no: number): number {
+    this.copies?.forgetReading(this.ownerOf(no));
+    this.lastNonce = Math.max(this.clock().getTime(), this.lastNonce);
+    return this.lastNonce;
+  }
+
+  async practiceRuns(account: UserVenueAccount): Promise<AsOf<UserVenuePracticeRuns>> {
+    return this.asOf(this.runs.view(this.of(account).owner));
+  }
+
+  async startRun(account: UserVenueAccount, wanted: PracticeRunStart): Promise<AsOf<UserVenuePracticeRuns>> {
+    return this.asOf(this.runs.start(this.of(account).owner, wanted));
+  }
+
+  async bringRunBack(account: UserVenueAccount, wanted: PracticeRunBack): Promise<AsOf<UserVenuePracticeRuns>> {
+    const { owner } = this.of(account);
+    const to = this.store.keptRuns(owner).find(({ no }) => String(no) === wanted.run);
+    // A stop on it must be able to go off from the first moment on.
+    if (to) await this.withBooks(marketsIn(this.store.aside(to.no)));
+    return this.asOf(this.runs.back(owner, wanted));
   }
 
   // Isolated ten-minute twin-future replay

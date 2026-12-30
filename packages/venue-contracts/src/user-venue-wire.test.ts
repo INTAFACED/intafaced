@@ -14,6 +14,7 @@ import { pastPricesOf } from './past-prices.js';
 import type { AccountBefore, AccountCopyMade, AccountFound, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
 import type { ReplayDecision, ReplayRunResult, ReplayScenarioPublic } from './replay.js';
 import type { UserVenueBalanceGlance, UserVenueMarket } from './user-venue.js';
+import type { PracticeRunStart, UserVenuePracticeRuns } from './practice-runs.js';
 
 describe('user-venue wire', () => {
   it("carries a fill's position before it (#13794) as a decimal string both ways, and a fill without one stays without", () => {
@@ -24,6 +25,32 @@ describe('user-venue wire', () => {
     const { positionBefore: _p, ...without } = fill;
     expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(without))))).toEqual(without);
     expect(() => decodeVenueWire({ positionBefore: 0.05 })).toThrow(/decimal string/);
+  });
+
+  // Catches: what a play-money account began with left as text, which reads as a tiny fraction of it, or a missing price that breaks the whole answer.
+  it('carries the play-money accounts of a person, and what a fresh one begins with', () => {
+    const at = new Date('2026-12-30T00:00:00.000Z');
+    const run = {
+      run: '7',
+      startedAt: at,
+      start: parseAmount('10000'),
+      worth: parseAmount('0.41'),
+      made: parseAmount('-9999.59'),
+      open: 0,
+    };
+    const view: UserVenuePracticeRuns = {
+      stands: '8',
+      turn: '8-1767052800000',
+      now: { ...run, run: '8', coins: [{ coin: 'BTC', size: parseAmount('0.001') }] },
+      kept: [{ ...run, start: null, worth: null, made: null, coins: [], keptAt: at }],
+      least: parseAmount('10000'),
+      most: parseAmount('1000000'),
+      holds: null,
+      refused: null,
+    };
+    expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(view))))).toEqual(view);
+    const wanted: PracticeRunStart = { turn: view.turn, start: parseAmount('50000') };
+    expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(wanted))))).toEqual(wanted);
   });
 
   // Catches: daily-aggregated funding sample counts lost or coerced across the venue wire.
