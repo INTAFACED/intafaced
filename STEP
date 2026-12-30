@@ -1,0 +1,13 @@
+const r = await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard');
+const text = await r.text();
+print(r.status, text.length);
+const rows = JSON.parse(text).leaderboardRows;
+print(rows.length, JSON.stringify(rows[1000]).slice(0, 600));
+const num = (r) => ({ a: r.ethAddress, v: +r.accountValue, ...Object.fromEntries(r.windowPerformances.map(([w, p]) => [w, p])) });
+const all = rows.map(num).filter((r) => r.v > 20000 && r.v < 2e7 && +r.month.vlm > r.v && +r.month.vlm < 60 * r.v);
+print('like a person', all.length);
+all.sort((x, y) => +y.month.roi - +x.month.roi);
+const at = [0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95].map((q) => all[Math.floor(q * all.length)]);
+const fs = await import('node:fs');
+fs.writeFileSync('/tmp/people.json', JSON.stringify(at.map((r) => ({ a: r.a, v: r.v, month: r.month, all: r.allTime }))));
+print(at.map((r) => [Math.round(r.v), r.month.roi, r.month.vlm]));
