@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { withDepositAccount } from '@intafaced/venue-contracts';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
+import { transferCalldata } from '../../../../features/protocol/wallet/transfer';
 import type { MoneyDraft } from '../../../plug/money';
 import { accountHeard } from '../../../../shared/account-stands';
 import { LOADING } from '../../store';
@@ -400,6 +402,35 @@ describe('one confirmation takes money out once', () => {
     w.state.deposits = true;
     await tab.reply(next.id, { signature: 'yes' });
     expect([w.state.prompts, w.chain.sent.length]).toEqual([1, 1]);
+  });
+
+  // Catches: a payment that doesn’t say which practice account it was confirmed for, or one to a real exchange or from another wallet that is changed.
+  it('says in a payment into practice which account it was confirmed for, and changes no other payment', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(Date.now() + seconds * 1_000).toISOString() });
+    const plain = transferCalldata(`0x${'22'.repeat(20)}`, 20_000_000n);
+    const pays = async () => {
+      expect(await tab.send(await reviewed(tab, into('20')))).toMatchObject({ result: 'accepted' });
+      const { data } = w.chain.sent.at(-1)!;
+      w.credit(w.chain.sent.length - 1);
+      await tab.look();
+      vi.setSystemTime(Date.now() + 20 * MINUTE);
+      return data;
+    };
+    stands('12', 20);
+    // the wallet has it already when another account comes to stand there
+    w.state.onWallet = () => stands('13', 21);
+    w.state.names = true;
+    expect(await pays()).toBe(withDepositAccount(plain, '12'));
+    expect(w.kept()[0]).toMatchObject({ account: '12', is: 'left' });
+    w.state.onWallet = null;
+    // a wallet they brought, and an exchange that doesn't read it
+    w.state.ours = false;
+    expect(await pays()).toBe(plain);
+    [w.state.ours, w.state.names] = [true, false];
+    expect(await pays()).toBe(plain);
   });
 
   it('lets nothing out that was stopped, turned down, old, copied, or can’t be kept', async () => {
