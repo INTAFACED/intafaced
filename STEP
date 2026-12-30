@@ -1,7 +1,13 @@
 t = await open('laptop'); page = t.page;
-await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(3000);
+await page.keyboard.press('Escape'); await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(3000);
 await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
 await page.keyboard.type('DOGE',{delay:40}); await page.waitForTimeout(1500);
-print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,500));
-print((await page.getByRole('dialog').last().getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')));
-print(await t.snap('doge-laptop'));
+await page.keyboard.press('Control+.'); await page.waitForTimeout(1000);
+const opts = async()=> (await page.getByRole('option').or(page.getByRole('menuitem')).allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(0,14);
+print('menu', await opts(), await t.snap('actions-laptop'));
+for (const n of [1,2]) {
+ const w = page.getByRole('option',{name:/Watch|Stop watching/}).or(page.getByRole('menuitem',{name:/Watch|Stop watching/})).first();
+ if (!(await w.count())) { print('no watch action'); break; }
+ print('press', await w.innerText()); await w.click(); await page.waitForTimeout(1800);
+ print('now', await opts());
+}
