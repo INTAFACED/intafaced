@@ -1,0 +1,15 @@
+let mode = 503, asked = 0;
+const cut = (pg) => pg.context().route('**/api/rooms', async (r) => { asked++; return mode === 'ok' ? r.continue() : r.fulfill({ status: 503, body: '{}' }); });
+const look = async (tt, label) => {
+  const pg = tt.page; let opened = 0; pg.context().on('page', () => opened++);
+  await cut(pg); mode = 503; await pg.goto('https://app.local-test.invalid/home'); await pg.waitForTimeout(1500);
+  for (const w of ['payouts', 'track record', 'partner']) print(label, 'cut', w, '=>', String(await tt.ask(w)).slice(0, 230));
+  await tt.ask('payouts'); await pg.waitForTimeout(400); await tt.snap(label + '-cut'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(800);
+  print(label, 'pages opened while cut', opened, 'asked', asked);
+  await tt.snap(label + '-cut-enter');
+  mode = 'ok'; await pg.reload(); await pg.waitForTimeout(1500);
+  print(label, 'healthy =>', String(await tt.ask('payouts')).slice(0, 160)); await pg.waitForTimeout(500);
+  const next = pg.context().waitForEvent('page', { timeout: 10000 }); await pg.keyboard.press('Enter'); const p = await next; await p.waitForLoadState('domcontentloaded').catch(() => {}); print(label, 'opened', p.url()); await p.close();
+};
+await look(t, 'laptop');
+const ph = await home('phone'); await look(ph, 'phone');
