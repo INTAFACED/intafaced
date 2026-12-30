@@ -1,6 +1,7 @@
 /** What may leave a place, as a person reads it: now, when it was last read, or not known. What nobody said is never a zero, and an old figure no promise. */
 import { NOT_YET } from '../../base/known.ts';
 import { placeShares } from '../../base/total.ts';
+import { add, cmp, sub } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec } from '../../plug.ts';
 import type { Gap, Place } from '../../plug/money.ts';
@@ -20,6 +21,16 @@ export function leavesOf(
   return p.read === 'old' && (silent || Date.now() - p.at >= LATE_MS)
     ? { label: hadWords(p.at, 'Could leave'), amount: p.mayLeave, now: false }
     : { label: 'Can leave now', amount: p.mayLeave, now: true };
+}
+/**
+ * The free part of a place beside its other parts, so that together they come to the sum above. What may leave is rounded down, because nobody is promised a
+ * cent that isn't there, and what a place is worth to the nearest one: where nothing is held back that cent lay in no part. Only for looking at: a form takes
+ * `mayLeave`.
+ */
+export function freePart(p: Pick<Place, 'value' | 'mayLeave' | 'stuck' | 'read'>): Dec {
+  if (p.read !== 'known' || cmp(p.mayLeave, '0') <= 0) return p.mayLeave;
+  const rest = sub(p.value, add('0', ...p.stuck.map((s) => s.amount)));
+  return cmp(sub(rest, p.mayLeave), '0.01') === 0 ? rest : p.mayLeave;
 }
 /** What holds a part of a place back, by the name it has on every screen. */
 const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {

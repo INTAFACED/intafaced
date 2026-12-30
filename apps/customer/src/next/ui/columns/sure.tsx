@@ -128,6 +128,7 @@ export function useReview<D, R extends { until: number; id: string }>(
   step: Step | undefined;
   awake: boolean;
   again(): void;
+  /** After a refusal: the page opened anew, so that what is held next was read next. */ afresh: Step | undefined;
 } {
   const plug = usePlug(),
     retired = useReviewChanged(plug, still) && !still,
@@ -228,6 +229,7 @@ export function useReview<D, R extends { until: number; id: string }>(
     step: retired ? (anew ? { words: 'Open a new review', start: async () => anew() } : undefined) : said ? (door ?? step) : undefined,
     awake: awake && good,
     again: () => next((n) => n + 1),
+    afresh: anew ? { words: 'Look at it again', start: async () => anew() } : undefined,
   };
 }
 /**

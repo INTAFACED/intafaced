@@ -428,7 +428,9 @@ function Sure({ draft, at }: { draft: PayDraft; at: number }): JSX.Element {
         {draft.do === 'link' ? <Sign of="link" /> : <Face of={s.who} />}
         <span>
           <b>{s.title}</b>
-          <small>{s.before.length ? 'Look at this one first' : (GOES[s.state] ?? 'Look once, then hold to send')}</small>
+          <small>
+            {s.no ? 'Not sent' : s.before.length ? 'Look at this one first' : (GOES[s.state] ?? 'Look once, then hold to send')}
+          </small>
         </span>
       </div>
       {s.no ? (

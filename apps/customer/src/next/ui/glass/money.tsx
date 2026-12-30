@@ -12,7 +12,7 @@ import type { Dec, Live } from '../../plug.ts';
 import type { Gap, Place, Where } from '../../plug/money.ts';
 import { inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
 import { Guard } from '../columns/guard.tsx';
-import { heldName, leavesOf, useAllLeaves } from '../columns/leaves.ts';
+import { freePart, heldName, leavesOf, useAllLeaves } from '../columns/leaves.ts';
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
@@ -270,12 +270,13 @@ function useSlices(): readonly Slice[] {
     holdings = useKnown(plug.holdings) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
     gaps = useKnown(plug.money?.gaps) ?? [],
+    /** While a place or a price is missing there is no sum for the parts to come to. */ even = placesRead(places) && pricesRead(gaps),
     all: Slice[] = [];
   for (const p of places)
     all.push({
       id: p.where,
       name: FREE[p.where],
-      amount: p.mayLeave,
+      amount: even ? freePart(p) : p.mayLeave,
       is: 'free',
       ...(leavesOf(p, gaps).now ? {} : { was: true as const }),
       ...(p.aside ? { aside: p.aside } : {}),

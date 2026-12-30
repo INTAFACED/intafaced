@@ -94,6 +94,12 @@ const button = (words: string | RegExp): HTMLButtonElement => {
   return one;
 };
 const press = (words: string | RegExp): Promise<void> => act(async () => button(words).click());
+/** Held until it is full, as a hand does it. */
+const hold = async (words: string): Promise<void> => {
+  const on = button(words)!;
+  on.setPointerCapture = () => undefined;
+  await act(async () => void on.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerId: 1 })));
+};
 const FACES = [
   [
     'the phone',
@@ -250,6 +256,52 @@ test.each([
   await act(async () => button('Pay again anyway').click());
   expect(says()).toHaveLength(1);
   expect(says()[0]).toMatch(/^Hold to pay/);
+});
+
+// Catches: "nothing was signed" beside figures and a hold that look as if it could still go, and a second press on what nobody read again.
+test.each([
+  ['the phone', PhoneSurePay],
+  ['the Mac', GlassSurePay],
+] as const)('a refusal is the whole answer on %s: its words, and one way to look again', async (_face, Sure) => {
+  const draft = { do: 'pay', to: ana, amount: '20', opened: 1 } as const,
+    NO = 'TEST What has to be signed would pay somebody else. Nothing was signed.',
+    r = partial<PayReviewed>({
+      id: 'r1',
+      draft,
+      to: ana,
+      amount: '20',
+      note: null,
+      fee: '0',
+      have: null,
+      must: [],
+      open: [],
+      ends: Date.now() + 1e6,
+      asks: 0,
+      until: Date.now() + 60_000,
+    }),
+    says = (): string[] => [...box.querySelectorAll('button')].map((b) => (b.textContent ?? '').replace(/Enter$/, '')),
+    send = vi.fn(async (): Promise<PayOutcome> => ({ result: 'refused', code: 'next.pay_differs', words: NO }));
+  /** A button that takes the place of the hold waits until its words were seen. */
+  const lookAgain = (): Promise<void> =>
+    vi.waitFor(async () => {
+      if (box.textContent!.includes(NO)) await press('Look at it again');
+      expect(box.textContent).not.toContain(NO);
+    }, 5000);
+  let answer: PayReviewed | { refused: string; words: string } = { refused: 'next.pay_differs', words: NO };
+  await show(plugOf(payOf({ review: async () => answer, send })), <Sure draft={draft} at={0} />);
+  await vi.waitFor(() => expect(box.textContent).toContain(NO));
+  expect(says()).toEqual(['Look at it again']);
+  answer = r;
+  await lookAgain();
+  await vi.waitFor(() => expect(button('Hold to pay').getAttribute('aria-disabled')).toBeNull());
+  await hold('Hold to pay');
+  await vi.waitFor(() => expect(box.textContent).toContain(NO), 5000);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(says()).toEqual(['Look at it again']);
+  expect(box.textContent).not.toContain('You allow');
+  await lookAgain();
+  await vi.waitFor(() => expect(box.textContent).toContain('You allow one payment of $20.00'));
+  expect(box.textContent).not.toContain(NO);
 });
 
 // Catches: "send eth 0.5" read as fifty cents for whoever is called eth.

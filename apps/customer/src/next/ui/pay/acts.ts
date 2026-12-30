@@ -147,7 +147,8 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
     });
   };
   return {
-    r,
+    /** A refused press takes the figures along: under "nothing was signed" nothing may stand as if it could still be held. */ r:
+      bad === null ? r : null,
     no:
       bad ??
       (lack === null || most === null || wants === null
@@ -158,11 +159,15 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
     most,
     waits,
     who: r?.to ?? ('to' in draft ? draft.to : (asked?.who ?? null)),
-    step: look.retired ? look.step : (bring ?? (no ? step : undefined)),
+    step: look.retired
+      ? look.step
+      : bad !== null
+        ? look.afresh
+        : (bring ?? (no ? (step ?? (lack === null ? look.afresh : undefined)) : undefined)),
     state,
     ready,
     missing,
-    before,
+    before: bad === null ? before : [],
     given,
     agree: (id: string, on: boolean) => give((all) => (on ? [...all, id] : all.filter((x) => x !== id))),
     go,
