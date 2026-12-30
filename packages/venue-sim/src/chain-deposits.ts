@@ -2,7 +2,6 @@ import {
   createPublicClient,
   createWalletClient,
   encodeFunctionData,
-  getAddress,
   http,
   parseAbiItem,
   toHex,
@@ -241,6 +240,12 @@ export interface ChainDepositsOptions {
   readonly paid?: PaymentBook;
   /** Whether the exchange makes the TEST dollars it pays out and doesn't hold: play money begins with an amount nobody paid in. */
   readonly makesDollars?: boolean;
+  /** Only the practice server can identify its own TEST wallets and remember which receipts have been covered. */
+  readonly feeCoins?: {
+    eligible(address: string): Promise<boolean>;
+    get(ref: string): number | 'done' | undefined;
+    set(ref: string, state: number | 'done'): void;
+  };
   readonly clock?: () => Date;
   readonly log?: (line: Record<string, unknown>) => void;
 }
@@ -286,14 +291,6 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
       return logs.filter((l) => l.args.value === units && !l.removed && l.transactionHash).map((l) => l.transactionHash as string);
     },
     async send(to, units) {
-      // Nobody outside can send coins to a TEST chain, so dollars paid out here would be stuck in a wallet that has none for the network's fee.
-      // It is a payment like any other: a balance that only changed would stand in no list, and the person's books would miss it.
-      const address = getAddress(to);
-      if (opts.makesDollars && (await client.getBalance({ address })) < FEE_COINS / 2n)
-        await wallet
-          .sendTransaction({ chain: null, to: address, value: FEE_COINS })
-          // The dollars go out all the same, to a contract that takes no coins for example.
-          .catch((err: unknown) => opts.log?.({ msg: 'could not pay coins for the network fee', err: String(err) }));
       return wallet.sendTransaction({
         chain: null,
         to: token,
@@ -320,6 +317,50 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
         return null;
       }
     },
+  };
+  // One path for dollars received from a wallet and from Trading. Never make an account by looking up a destination.
+  const fees = opts.makesDollars && opts.route.asset === 'USDC' ? opts.feeCoins : undefined;
+  let feeFrom = 0n;
+  const coverFees = async (head: bigint) => {
+    if (!fees || head < feeFrom) return;
+    const logs = await client.getLogs({ address: token, event: TRANSFER, strict: true, fromBlock: feeFrom, toBlock: head });
+    const { complete, nextFromBlock } = completeLogs(logs, feeFrom, head);
+    for (const event of complete) {
+      const { from, to, value } = event.args;
+      if (event.blockNumber == null) return;
+      if (
+        event.removed ||
+        value <= 0n ||
+        from === to ||
+        from === NOBODY ||
+        to === NOBODY ||
+        to.toLowerCase() === depositAddress.toLowerCase()
+      )
+        continue;
+      const ref = venueDepositRef(opts.route.chainId, event.transactionHash, event.logIndex);
+      const kept = fees.get(ref);
+      if (kept === 'done') continue;
+      if (!(await fees.eligible(to))) continue;
+      // Wait out any pending payment. Fix the sender nonce before reading the balance, so even a payment
+      // mined between the two reads cannot give us a second nonce to spend against an old balance.
+      const nonce = await client.getTransactionCount({ address: depositAddress });
+      if ((await client.getTransactionCount({ address: depositAddress, blockTag: 'pending' })) !== nonce) return;
+      // A TEST provider wallet can only spend its coins by sending a transaction. If the reply was lost,
+      // either it still holds the coins or its own nonce has moved. A withdrawal can also advance the venue's nonce.
+      const outgoing = await client.getTransactionCount({ address: to });
+      if (
+        (kept === undefined || kept === outgoing) &&
+        (await client.getBalance({ address: to })) < FEE_COINS / 2n &&
+        (await client.readContract({ address: token, abi: [BALANCE_OF_FN], functionName: 'balanceOf', args: [to] })) > 0n
+      ) {
+        fees.set(ref, outgoing);
+        const hash = await wallet.sendTransaction({ chain: null, to, value: FEE_COINS, nonce });
+        opts.log?.({ msg: 'test-venue.network_fee_sent', label: 'TEST', ref, hash });
+        return; // Reconcile this receipt on the next tick, including after a restart.
+      }
+      fees.set(ref, 'done');
+    }
+    feeFrom = nextFromBlock;
   };
   const clock = opts.clock ?? (() => new Date());
   const log = opts.log ?? (() => undefined);
@@ -390,6 +431,7 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
         );
         if (settled.done.length || settled.failed.length) log({ msg: 'test-venue.withdrawals_settled', label: 'TEST', ...settled });
       }
+      await coverFees(head);
     } catch (err) {
       log({ msg: 'test-venue.chain_unreachable', label: 'TEST', detail: (err as Error).message });
     } finally {
