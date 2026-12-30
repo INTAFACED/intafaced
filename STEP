@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/^Review/}).click();
-await page.waitForTimeout(4000);
-const txt=await page.locator('body').innerText(); print(txt.slice(txt.indexOf('It lands')-200, txt.indexOf('It lands')+1800));
-print(await t.snap('review'));
+const b=page.getByRole('button',{name:/Hold to buy/});
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(12000);
+const txt=await page.locator('body').innerText(); const i=txt.indexOf('It lands'); print(txt.slice(Math.max(0,i-100), i+1500));
+print(await t.snap('placed'));
