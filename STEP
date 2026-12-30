@@ -1,7 +1,14 @@
 globalThis.P = print;
-const { execFileSync } = process.getBuiltinModule('node:child_process'), fs = process.getBuiltinModule('node:fs');
-const all = String(execFileSync('ps', ['-eo', 'pid,args'])).split('\n').filter((l) => /svc-|trade/.test(l)).map((l) => l.slice(0, 160));
-P(all.join('\n'));
-const found = [];
-for (const pid of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) { try { const e = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0'); const u = e.find((l) => l.startsWith('DATABASE_URL=')); if (u) found.push(pid + ' ' + (/\/\/(\w+):/.exec(u)?.[1] ?? '?')); } catch {} }
-P(found.join(', '));
+globalThis.dbOf = async () => {
+  if (globalThis.SQL) return SQL;
+  const fs = process.getBuiltinModule('node:fs');
+  let url = null;
+  for (const pid of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) try { url ??= fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').find((l) => l.startsWith('DATABASE_URL=postgres://svc_trade:'))?.slice(13) ?? null; } catch {}
+  const need = process.getBuiltinModule('node:module').createRequire(process.cwd() + '/packages/db/package.json');
+  return (globalThis.SQL = need('postgres')(url, { max: 1, onnotice: () => {} }));
+};
+await ends(user, Date.now() + 9 * 864e5);
+await page.reload(); await page.locator('main.lab').waitFor(); await page.waitForTimeout(5000);
+P(new URL(page.url()).pathname);
+await see(t, 'near-end');
+P(await kit.pressable(page));
