@@ -1,13 +1,7 @@
-const rpc = async (method, params=[]) => (await (await fetch('http://127.0.0.1:17531', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
-const out=[]; let stays=false;
-t = await home(); page = t.page;
-for (let i=0;i<8 && !stays;i++){
-  await rpc('anvil_setBalance', [user, '0x0']);
-  await t.go('/'); await t.go('/money');
-  let b='0x0'; for (let k=0;k<7;k++){ await page.waitForTimeout(3000); b = await rpc('eth_getBalance', [user,'latest']); if (b!=='0x0') break; }
-  out.push(`${i}:${b}`); stays = b==='0x0';
-}
-print(out.join(' ; '));
-await page.waitForTimeout(15000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1700));
-await t.snap('laptop-no-eth');
+const say = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+const back = async () => { await t.go('/'); await t.go('/money'); await page.waitForTimeout(5000); };
+const after = async (name) => { await page.waitForTimeout(4000); const s = await say(); print(name, page.url().replace(/^https?:\/\/[^/]+/,''), '::', s.slice(-900)); await t.snap(name); };
+await back();
+await page.getByText('free by name', {exact:true}).click(); await after('press-line');
+await back();
+await page.locator('text=/can be paid by name/').first().click(); await after('press-sum');
