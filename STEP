@@ -1,28 +1,12 @@
-await page.addInitScript(() => { const f = window.fetch; window.cuts = []; let n = 0; window.fetch = async function (u, o) { const url = String(u?.url ?? u); const a = await f.call(window, u, o); if (!/strategyRuns[./]start|strategy-runs\/start/i.test(url)) return a; n++; const b = await a.clone().text(); const cut = n >= 3 && n <= 6; window.cuts.push(n + (cut ? ' CUT ' : ' ') + a.status + ' ' + (/"step":"(\w+)"/.exec(b)?.[1] ?? '-') + ' ' + (/"state":"(\w+)"/.exec(b)?.[1] ?? '-')); if (cut) throw new TypeError('Failed to fetch'); return a; }; });
-await page.setViewportSize({ width: 1710, height: 980 });
-globalThis.errors = [];
-page.on('pageerror', (e) => globalThis.errors.push(e.message));
-globalThis.test = async (words, wait = 260000) => {
-  await kit.room('lab');
-  if (!page.url().includes('/lab')) await page.goto(kit.PUBLIC + '/lab');
-  const fresh = page.getByRole('button', { name: 'New idea' });
-  if (await fresh.count()) await fresh.click();
-  const field = page.locator('.lab-say textarea');
-  await field.waitFor();
-  await field.fill(words);
-  await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
-  const from = Date.now();
-  await page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: wait }).catch(() => undefined);
-  await page.waitForTimeout(500);
-  print(((Date.now() - from) / 1000).toFixed(0) + 's ' + (await page.locator('.lab-answer').first().innerText().catch(() => 'none')).replace(/\n+/g, ' | ').slice(0, 400));
-  print('offer: ' + (await page.locator('.alone-offer').innerText({ timeout: 2000 }).catch(() => 'none')));
-};
-globalThis.say = (name, v) => page.getByLabel(name, { exact: true }).fill(v);
-globalThis.txt = async (sel) => (await page.locator(sel).first().innerText({ timeout: 1500 }).catch(() => 'none')).replace(/\n+/g, ' | ');
-globalThis.follow = async (ms) => { const s = Date.now(); let last = ''; while (Date.now() - s < ms) {
-  const says = (await page.locator('.alone-signs li.on, .alone-start footer, .lab.trading .lab-answer h2').allInnerTexts().catch(() => [])).join(' / ').replace(/\n+/g, ' | ');
-  if (says !== last) print(((Date.now() - s) / 1000).toFixed(1) + 's: ' + says); last = says;
-  if (await page.locator('main.lab.trading').count() || (Date.now() - s > 1500 && await page.locator('.alone-said').count())) break; await page.waitForTimeout(100); } };
-await page.goto(kit.PUBLIC + '/lab');
-await test('On 5 minute candles, buy ETH with half my money when it falls 0.1% in 10 minutes, sell when it is up 0.15%, stop at 1%', 200000);
+await page.locator('.alone-offer button').first().click(); await page.waitForTimeout(400);
+const yes = page.locator('.alone-asks .picks button').first(); if (await yes.count()) await yes.click();
+await say('It gets', '400'); await say('One trade is worth', '200'); await say('Stop after losing in a day', '20'); await say('Stop after losing in all', '100');
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
+await follow(60000);
+print((await page.evaluate(() => window.cuts)).join('\n'));
+await t.snap('cut', { type: 'png' });
+await page.goto(kit.PUBLIC + '/lab'); await page.waitForTimeout(4000);
+print('list after leaving: ' + await txt('.alone-list'));
+const w = page.locator('.alone-list .lab-idea', { hasText: 'Waits' });
+if (await w.count()) { await w.first().click(); await page.waitForTimeout(1500); print(await txt('main.lab')); await t.snap('waiting-run', { type: 'png' }); }
+print(errors.join('; '));
