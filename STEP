@@ -1,12 +1,5 @@
 await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await t.long('BTC', 100, { stop: false }).then(x=>print('new account trade: '+x.slice(0,200))).catch(e=>print('new account: '+String(e).slice(0,300)));
-await t.close('BTC').then(x=>print(x.slice(0,200))).catch(e=>print('close: '+String(e).slice(0,200)));
-await page.waitForTimeout(3000);
-print('free', Number(await kit.venueMoney(user))/1e18);
-await t.ask('more dollars'); await page.waitForTimeout(500); await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
-print((await page.locator('.y-form').first().innerText()).replace(/\n+/g,' | ').slice(-400));
-const back = page.getByRole('button', { name: /Bring back the account/ });
-await back.dblclick(); await page.waitForTimeout(4000);
-print((await page.locator('.y-form').first().innerText()).replace(/\n+/g,' | ').slice(0,700));
-print('free', Number(await kit.venueMoney(user))/1e18);
-await t.snap('back');
+await t.long('ETH', 100, { stop: false }).then(x=>print('old account trade went: '+x.slice(0,200))).catch(e=>print('old account: '+String(e).slice(0,400)));
+await page.keyboard.press('Escape');
+await t.go('/money'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
