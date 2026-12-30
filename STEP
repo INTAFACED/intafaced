@@ -58,30 +58,14 @@ await b(short?'Sell / Short':'Buy / Long').click();await b(/^limit$/i).click();c
 await fill('Size',short?'731':'237');await fill('Limit price',short?'51234':'2901');await fill(short?'Auto-close price':'Auto-sell price',short?'53789':'2803');await W(450)};
 try{
 const tab=n=>page.locator('[data-tab="'+ID(n)+'"]:visible');
-const stack=async()=>{const b=page.locator('.box[data-box="ticket2"]:visible'), dest=await page.locator('.box[data-box="ticket1"]:visible').boundingBox();
-const pt=await b.evaluate(e=>{const r=e.getBoundingClientRect();for(let y=r.y+5;y<r.y+33;y+=5)for(let x=r.x+12;x<r.right-8;x+=5){const h=document.elementFromPoint(x,y);if(h?.closest('[data-tab],.head,.tools,.strip')&&(!h.closest('button,select,input,label,[popover]')||h.closest('[data-tab]')))return [x,y,h.className]}});
-print('tab drag',pt,dest);check(!!pt,'found handle');await page.mouse.move(pt[0],pt[1]);await page.mouse.down();try{await page.mouse.move(dest.x+dest.width*.48,dest.y+dest.height*.45,{steps:24});await W(300);print('target',await page.locator('.landing:visible').allInnerTexts());check(!!await page.locator('.landing[data-onto=true]:visible').count(),'tab drop target')}finally{await page.mouse.up()}await W(850);check(await tab(1).isVisible()&&await tab(2).isVisible(),'true sibling tabs')};
-await page.setViewportSize({width:2200,height:1500});await W(500);
-const cap=page.locator('.study.fits:visible .fitHow').first();
-const header=async tag=>print(tag,await forms(),await cap.isVisible()?await txt(cap):'no study',await page.locator('.ledger:visible .pending').allInnerTexts());
-await header('before duplicate');
-await menu(1).click();await page.getByRole('button',{name:/^Duplicate/}).click();await W(950);await header('duplicated');
-if((await form(2).getAttribute('aria-label'))!=='Order for ETH-PERP')await setMarket(2,'ETH',true);
-const unit2=form(2).getByRole('combobox',{name:'Size in'});if(!/USDC/.test(await txt(unit2))){await unit2.click();await page.locator('[data-unit="quote"]:visible').click()}
-await form(2).getByRole('button',{name:'Buy / Long',exact:true}).click();await form(2).locator('[data-label="Size"] input').fill('421');await W(300);
-await header('conflict');
-check((await forms()).filter(x=>x.shown&&x.market==='Order for ETH-PERP').length===2,'two ETH drafts');
-check(!await cap.isVisible()&&await page.getByText('Show a single ETH ticket to compare order sizes.').first().isVisible(),'no arbitrary study direction with competing tickets');
-await stack();await header('stacked');
-for(const n of [1,2,1,2]){
- await tab(n).click();await W(450);const side=n===1?'short':'long';
- await header('tab '+n);
- check((await txt(cap)).includes('1× '+side),'active tab '+n+' supplies '+side);
- check((await form(n).locator('[data-label="Size"] input').inputValue())===(n===1?'500':'421'),'retained size for '+n);
+const cap=page.locator('.study.fits:visible .fitHow').first(),selected=page.locator('.study.fits:visible tr.selected').first();
+await tab(1).click();await W(400);await kit.price('ETH',2800);await W(1000);
+for(const [w,h] of [[1920,1080],[1536,864],[1366,768],[1280,720],[2200,1500]]){
+ await page.setViewportSize({width:w,height:h});await W(540);
+ const ready=await cap.isVisible();
+ const state=ready?await cap.evaluate(e=>({text:e.innerText,full:e.scrollWidth<=e.clientWidth+1&&e.querySelector('span').getClientRects().length>0,space:e.clientWidth,required:e.scrollWidth})):null;
+ print(w,h,state,ready?await selected.locator('td').allTextContents():await forms());
+ if(ready){check(state.text.includes('1× short')&&state.full,'explanation visible at '+w);check((await selected.locator('td').allTextContents()).some(t=>t==='2,856.0'),'fresh stop following price at '+w)}
 }
-await page.locator('.study.fits:visible tr.selected button[aria-label]').first().click();await W(500);
-check((await form(2).locator('[data-label="Size"] input').inputValue())==='500','Try fills visible ticket');
-await tab(1).click();await W(660);await header('after hidden');
-check((await txt(cap)).includes('1× short')&&(await draft()).pressed.includes('Sell / Short'),'hidden draft never adopts the other example');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
