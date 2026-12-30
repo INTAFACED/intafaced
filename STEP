@@ -1,0 +1,6 @@
+await t.go('/desk').catch(async e=>{print(e.message); await page.goto(new URL('/desk', page.url()).href)});
+await t.draws(30);
+await page.waitForTimeout(3000);
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('desk');
