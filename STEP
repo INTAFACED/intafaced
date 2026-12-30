@@ -1,2 +1,6 @@
-const l = await home('laptop'); await l.page.waitForTimeout(1500); await l.snap('now');
-print(l.page.url());
+await page.goto(new URL('/trade/futures', page.url()).href); await page.waitForTimeout(6000);
+await page.getByText(/^Open orders/).first().click(); await page.waitForTimeout(1000);
+await t.snap('orders-before-cancel');
+const c = page.getByRole('button',{name:'Cancel all'});
+if (await c.count()) { await c.first().click(); await page.waitForTimeout(2500); await t.snap('cancel-ask'); }
+print(await page.evaluate(() => { const i = document.body.innerText.indexOf('Open orders'); return document.body.innerText.slice(i, i+300).replace(/\s+/g,' '); }));
