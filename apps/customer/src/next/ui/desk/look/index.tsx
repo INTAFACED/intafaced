@@ -136,9 +136,9 @@ export function Window({
     under?.classList.add('beneath');
     // What speaks about the order stands exactly on the order box, never half over its neighbour.
     const stand = () => {
-      const ticket = document.querySelector('.boxes .ticket'),
+      const ticket = kind === 'review' || kind === 'drawer' ? document.querySelector('.boxes .ticket') : null,
         box = ticket && boxOf(ticket),
-        beside = (kind === 'review' || kind === 'drawer') && box && box.width >= 250 && box.height >= 420;
+        beside = box && box.width >= 250 && box.height >= 420;
       dialog.classList.toggle('onOrder', !!beside);
       // A draft above the ticket uses the ticket's compact or spacious row settings.
       const order = ticket?.querySelector('.orderForm'),
