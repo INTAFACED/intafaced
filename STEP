@@ -1,10 +1,7 @@
-await page.getByRole('button',{name:/Search/}).first().click();
-await page.keyboard.type('BTC price');
-await page.waitForTimeout(2500);
-const look = async (label) => { const x = await page.evaluate(()=>{const all=document.body.innerText.split('\n'); return all.filter(l=>/offline|price.*old|old|Live price|Prices of|in 24 hours|Try long/i.test(l)).join(' | ')}); print(label+': '+x); };
-await look('online');
-await page.context().setOffline(true);
-const t0=Date.now(); const at=async s=>{await page.waitForTimeout(Math.max(0,s*1000-(Date.now()-t0))); await look('offline '+s+'s');};
-await at(12); await t.snap('search-12s'); await at(34); await at(50); await t.snap('search-50s'); await at(62); await at(75);
-await page.context().setOffline(false);
-await page.waitForTimeout(6000); await look('online again'); await t.snap('search-back');
+await page.keyboard.press('Escape');
+await page.setViewportSize({width:2560,height:1440});
+const p=await home('phone'); const ph=p.page; await p.go('/trade/futures'); await ph.waitForTimeout(2000);
+print('PHONE buttons: '+JSON.stringify((await ph.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,25)));
+await page.getByRole('button',{name:/Search/}).first().click(); await page.keyboard.type('BTC price');
+const sb=ph.getByRole('button',{name:/Search/}).first(); if(await sb.count()){await sb.click(); await ph.keyboard.type('BTC price');} else print('no search button on phone');
+await page.waitForTimeout(2000);
