@@ -1,17 +1,2 @@
-const coins = page.getByRole('group', { name: 'Try it on another coin' });
-let auth = null;
-page.on('request', (r) => { if (/\/api\/lab\//.test(r.url())) auth = r.headers().authorization ?? auth; });
-await coins.waitFor({ timeout: 45000 });
-for (let i = 0; i < 40 && !auth; i++) await new Promise((r) => setTimeout(r, 500));
-if (!auth) { const w = page.waitForRequest((r) => /\/api\/lab\//.test(r.url()), { timeout: 5000 }).catch(() => null); await coins.getByRole('button').first().click(); await w; }
-const said = await page.evaluate(async (authorization) => {
-  const out = [];
-  for (let i = 0; i < 21; i++) {
-    const r = await fetch('/api/lab/v1/ideas', { method: 'POST', headers: { authorization, 'content-type': 'application/json' }, body: JSON.stringify({ name: `idea ${i}`, coin: 'BTC', interval: '4h', from: '2026-01-01', to: '2026-12-01' }) });
-    const b = await r.json();
-    out.push(r.status === 200 ? 200 : { status: r.status, body: b });
-    if (r.status === 429) break;
-  }
-  return out;
-}, auth);
-print(said);
+print((await page.getByRole('main').last().innerText()).slice(0, 900));
+await t.snap('waiting');
