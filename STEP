@@ -1,6 +1,8 @@
-await page.getByRole('button', { name: /^Set it/ }).first().click();
-await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,100}day limit.{0,300}/i)?.[0]);
+await page.waitForTimeout(60000);
+await t.go('/activity'); await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+await t.snap('activity-after');
 await t.go('/');
-print(await t.long('BTC', 8000, { stop: false }).then(x=>JSON.stringify(x).slice(0,600)).catch(e=>'long: '+e.message.slice(0,600)));
-print(await t.close('BTC').then(x=>JSON.stringify(x).slice(0,600)).catch(e=>'close: '+e.message.slice(0,600)));
+await page.waitForTimeout(3000);
+print('HOME', (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+await t.snap('home-after');
