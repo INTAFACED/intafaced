@@ -1,4 +1,7 @@
-print(await t.out(500));
-await t.go('/money');
-await t.snap('money-first');
-print((await page.locator('main, #root').first().innerText()).slice(0, 2500));
+await page.getByRole('button', { name: 'Pay somebody', exact: true }).first().click();
+await page.getByRole('button', { name: 'By link', exact: true }).click();
+await page.locator('.pay-mac input, .m-form input').first().fill('20');
+await kit.wait(1500);
+await t.snap('link-form');
+print(await page.locator('.m-form').allInnerTexts());
+print(await kit.pressable(page));
