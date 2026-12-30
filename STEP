@@ -1,19 +1,11 @@
-const box = page.getByRole('textbox', { name: /They get/ }).first();
-await box.click(); await box.fill(''); await box.pressSequentially('2', { delay: 80 });
-await t.draws(20);
-print(await box.inputValue(), (await page.getByRole('button').allInnerTexts()).filter(x=>/Review|Say/.test(x)));
-await page.getByRole('button', { name: /^Review/ }).last().click();
-await t.draws(30);
-const log = []; let pressed;
-page.on('request', (q) => { if (/outcomes|\/sign(\?|$)/.test(q.url())) log.push([/\/sign/.test(q.url()) ? 'sign' : 'asked', pressed ? Math.round((Date.now()-pressed)/1000) : null]); });
-await page.route(/\/sign(\?|$)/, (r) => r.abort('connectionreset'));
-const hold = page.getByRole('button', { name: /Hold to pay/ });
-await hold.hover(); await page.mouse.down(); pressed = Date.now(); await page.waitForTimeout(2500); await page.mouse.up();
-let last;
-for (let i = 0; i < 60; i++) {
-  const s = (await page.locator('body').innerText()).match(/Back\n[\s\S]{0,450}|(Not certain yet|Nobody can say|Nothing left|connection broke)[\s\S]{0,200}/)?.[0]?.replace(/\n/g,' / ').slice(0,330);
-  if (s !== last) { print(Math.round((Date.now()-pressed)/1000), s); last = s; await t.snap('again-'+i); }
-  if (/try it again/i.test((await page.getByRole('button').allInnerTexts()).join('|'))) break;
-  await page.waitForTimeout(2000);
-}
-print(log);
+await page.unrouteAll({ behavior: 'ignoreErrors' });
+const signs = [];
+page.on('response', (r) => { if (/\/sign(\?|$)/.test(r.url())) signs.push(r.status()); });
+const hold = page.getByRole('button', { name: 'Hold to try it again' });
+await hold.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(40000);
+print(signs, (await page.locator('body').innerText()).match(/Back\n[\s\S]{0,300}/)?.[0]?.replace(/\n/g,' / '));
+await t.snap('again-arrived');
+const b = globalThis.B; await b.go('/money'); await b.draws(20);
+print('B:', (await b.page.locator('body').innerText()).match(/Your wallet\nOnly you\n\$[\d,.]+/)?.[0]?.replace(/\n/g,' '));
+print('A:', (await page.locator('body').innerText()).match(/Dollars\n\$4[\d,.]+/)?.[0]?.replace(/\n/g,' '));
