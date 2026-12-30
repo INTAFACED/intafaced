@@ -1,3 +1,12 @@
-await page.unroute(/\/venue\/submit(\?|$)/);
-print(await t.long('ETH', 100, { limit: 1400, stop: false }));
-print(page.url());
+page.setDefaultTimeout(5000);
+await page.getByRole('button',{name:/^Done/}).click().catch(()=>{});
+await page.evaluate(() => { const orig = window.fetch.bind(window); window.__drop = []; window.fetch = async (...a) => { const url = String(a[0]?.url ?? a[0]); if (/\/submit(\?|$)/.test(url)) { if (!window.__drop.length) { window.__drop.push('pending'); const r = await orig(...a); window.__drop[0] = 'first answered ' + r.status + ', dropped'; throw new TypeError('Failed to fetch'); } window.__drop.push('next passed'); } return orig(...a); }; });
+await page.getByRole('tab',{name:/Open orders/}).click();
+await page.getByRole('button',{name:'Cancel all',exact:true}).click();
+await page.waitForTimeout(1200);
+await page.getByRole('button',{name:/Confirm cancel all orders/}).click();
+await page.waitForTimeout(22000);
+await t.snap('receipt3');
+print(await page.getByRole('dialog').allInnerTexts());
+print(await page.evaluate(() => window.__drop));
+const b = await kit.venueBook(user); print(kit.bookLine(b));
