@@ -1,6 +1,8 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'I know this may be luck'}).click(); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(5000);
+const f=n=>page.getByRole('textbox',{name:n});
+for(const [n,v] of [['It gets','1000'],['One trade is worth','500'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) { const x=f(n); print(n+' was "'+await x.inputValue()+'"'); if(!await x.inputValue()) await x.fill(v); }
+await page.waitForTimeout(2000);
 const b=(await page.locator('body').innerText()).replace(/\s+/g,' ');
-print(b.slice(b.search(/Let it trade|How much|It may lose/),b.search(/Let it trade|How much|It may lose/)+800));
-print(await page.getByRole('button').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\s+/g,' ').trim()).filter(x=>x&&!/^(Home|Markets|Money|Activity|Desk)$/.test(x)).join(' | ').slice(0,700)));
+print(b.slice(b.indexOf('It gets')-200,b.indexOf('It gets')+700));
+print('enabled='+await page.getByRole('button',{name:'Let it trade',exact:true}).isEnabled());
+await t.snap('21-limits');
