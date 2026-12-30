@@ -1,0 +1,5 @@
+await t.go('/desk').catch(e=>print(kit.why(e)));
+await page.waitForTimeout(4000);
+print(page.url());
+await t.snap('desk');
+print((await page.locator('body').innerText()).slice(0,2500));
