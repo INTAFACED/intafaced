@@ -1,5 +1,8 @@
-const m=await open('phone'); const q=m.page;
-await m.go('/money'); await q.waitForTimeout(8000);
-const s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(/Not counted|by themselves|ideas/i.test(s), s.slice(0,900)); await m.snap('phone-money');
-await m.go('/'); await q.waitForTimeout(8000);
-const h=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print('HOME', /by themselves/i.test(h), h.match(/.{0,200}(Not counted|by themselves).{0,100}/)?.[0]||h.slice(0,600)); await m.snap('phone-home');
+const m=await home('phone'); const q=m.page;
+await m.go('/money'); await q.waitForTimeout(15000);
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print('second look, line there:', /Not counted|by themselves/i.test(s), s.slice(0,120)); await m.snap('money-again');
+const w=q.getByText('Where it lies').first(); await w.tap(); await q.waitForTimeout(4000);
+s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print('WORTH line there:', /Not counted|by themselves|ideas/i.test(s), s.slice(0,900)); await m.snap('worth');
+await m.go('/lab'); await q.waitForTimeout(4000);
+const all=q.getByRole('button',{name:'Stop everything'}); print('stop-all buttons', await all.count()); await all.first().tap(); await q.waitForTimeout(8000);
+s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(0,1500)); await m.snap('stop-everything');
