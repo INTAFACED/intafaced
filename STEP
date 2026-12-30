@@ -1,13 +1,2 @@
-await page.bringToFront();
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(6000);
-await page.getByText('Wallet orders',{exact:true}).click({timeout:6000}); await page.waitForTimeout(3000);
-const d = () => page.getByRole('dialog').last().innerText().then(x=>x.replace(/\n+/g,' | ').split('From your wallet').pop().slice(0,700));
-print('BEFORE', await d());
-const t0 = Date.now();
-await page.getByRole('button',{name:'Take everything away'}).click({timeout:5000});
-for (let i=0;i<20;i++){ await page.waitForTimeout(1000); if (/Nobody may take anything/.test(await d())) { print('taken away after '+((Date.now()-t0)/1000).toFixed(1)+'s'); break; } }
-const two = page.__two; page.__go(); await two.waitForTimeout(8000);
-print('TAB TWO:', (await two.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(-420));
-print('sent by tab two:', page.__orders.join(',') || 'nothing');
-await page.reload(); await page.waitForTimeout(6000); await page.getByText('Wallet orders',{exact:true}).click({timeout:6000}).catch(()=>{}); await page.waitForTimeout(3000);
-print('AFTER', await d()); print(await t.snap('halted')); await two.close();
+await page.goto('https://app.local-test.invalid/follow'); await page.waitForTimeout(5000);
+const x = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(x.slice(x.indexOf('Whom you looked at'), x.indexOf('Whom you looked at')+420));
