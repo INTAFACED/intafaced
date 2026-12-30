@@ -65,7 +65,8 @@ interface ISafe {
  * Whoever overrules and whoever stops that always share a guardian: only one side can have enough, unless somebody gives their word to both. Nothing a
  * guardian says is kept. It counts in the call that hands it in or not at all, and only for the claim it was given for.
  *
- * Each of these ends by itself in a known time, whoever sleeps. After a claim or an inheritance nothing that was set before counts any more.
+ * Each of these ends by itself in a known time, whoever sleeps. Only as many as overrule the key could begin again and again, and those could take the
+ * account as well. After a claim or an inheritance nothing that was set before counts any more.
  * Keep the owner's key away from the device with the daily one.
  */
 contract AccountKeeper {
@@ -135,7 +136,7 @@ contract AccountKeeper {
     uint256 private constant PIECES = 9;
     /// So long something that waited, or a recovery that nobody finishes, can still be carried out: up to that second, and not in it.
     uint256 private constant OPEN = 14 days;
-    /// After a claim that nobody finished, at least so long nobody can claim it again: time to replace the guardians, and for the heir.
+    /// After a claim that nobody finished, at least so long no quorum can claim it again: time to replace the guardians, and for the heir.
     uint256 private constant PEACE = 30 days;
     uint256 private constant MAX_GUARDIANS = 10;
     /// Guardians sign for at most this long ahead, so that two signatures given years apart never add up.

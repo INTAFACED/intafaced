@@ -23,6 +23,7 @@ contract SignsPlainly {
 /**
  * Who has the account in the end, proven by trying everything on the contract itself. No random play: every order of every move that can be made, at every
  * step of a day, until each game is over. Times are kept as distances from now, so there are finitely many positions and no depth to stop at.
+ * KEEPER_SEARCH_GUARDIANS and KEEPER_SEARCH_STEP_HOURS make it search more guardians and shorter steps than CI has the time for.
  *
  * Two sides play. One keeps to a rule that an ordinary person can follow, and may do each thing on any day the rule allows. The other knows everything,
  * moves first and last on every day, and does whatever it likes with the keys and the guardians it has. A guardian on that side signs anything, for both.
@@ -34,19 +35,19 @@ contract SignsPlainly {
  *   4  a copied key without enough guardians: neither side gets anything, for as long as both look
  */
 contract AccountKeeperEveryMoveTest is KeeperKit {
-    /// Where the game stands. Everything is a number of days from now, and what is over is zero.
+    /// Where the game stands. Everything is a number of steps from now, and what is over is zero.
     struct At {
         uint256 claim; // 0 none, 1 a quorum's, 2 one that overrules
         bool ours; // whom it names
         uint256 next;
         uint256 frozen;
         uint256 rest;
-        uint256 asked; // the other side's slow call: 0 none, else the days until it is void
+        uint256 asked; // the other side's slow call: 0 none, else the steps until it is void
         uint256 mine; // the same of the side with the rule
-        uint256 look; // days since the key of the side with the rule was used, or since it is free again after a stop
+        uint256 look; // steps since the key of the side with the rule was used, or since it is free again after a stop
         uint256 fools; // friends who can still be fooled
         bool begun; // the side with the rule has claimed it once
-        uint256 age; // days since the start, or since then
+        uint256 age; // steps since the start, or since then
     }
 
     struct Rules {
@@ -64,7 +65,9 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
     }
 
     uint256 private constant ROUND = 1_000;
-    uint256 private constant OPEN = 14;
+    /// How long a step is. A day, and every wait of the contract is some of them. KEEPER_SEARCH_STEP_HOURS makes it finer.
+    uint256 private _step = svm.envOr("KEEPER_SEARCH_STEP_HOURS", uint256(24)) * 1 hours;
+    uint256 private _open = 14 days / _step;
     address private _ourNew = address(0xA11CE);
     address private _theirNew = address(0xBAD);
     address private _ourOther = address(0xA11CE2);
@@ -90,7 +93,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         if (address(keeper.factory()) != address(0) && (w.slow != keeper.slowWait() || w.recovery != keeper.recoveryWait())) {
             keeper = new AccountKeeper(address(keeper.factory()), keeper.singleton(), keeper.fallbackHandler(), w);
         }
-        (_slow, _recovery) = (w.slow / 1 days, w.recovery / 1 days);
+        (_slow, _recovery) = (w.slow / _step, w.recovery / _step);
         _r = r;
         delete _all;
         for (uint256 i; i < r.many; ++i) {
@@ -134,19 +137,19 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
     function _put(At memory a) private {
         uint256 now_ = block.timestamp;
         uint256 next = a.claim == 0 ? 0 : uint256(uint160(a.ours ? _ourNew : _theirNew));
-        svm.store(address(keeper), _at(0), bytes32(uint256(uint160(owner)) | (now_ << 160) | ((a.rest == 0 ? 0 : now_ + a.rest * 1 days) << 208)));
-        svm.store(address(keeper), _at(1), bytes32(uint256(uint160(daily)) | ((a.claim == 0 ? 0 : now_ + a.next * 1 days) << 160)));
+        svm.store(address(keeper), _at(0), bytes32(uint256(uint160(owner)) | (now_ << 160) | ((a.rest == 0 ? 0 : now_ + a.rest * _step) << 208)));
+        svm.store(address(keeper), _at(1), bytes32(uint256(uint160(daily)) | ((a.claim == 0 ? 0 : now_ + a.next * _step) << 160)));
         uint256 flags = (_r.threshold << 208) | (_r.overrule << 216) | (a.claim == 0 ? 0 : 1 << 224) | (a.claim == 2 ? 1 << 232 : 0);
-        svm.store(address(keeper), _at(3), bytes32(next | ((a.frozen == 0 ? 0 : now_ + a.frozen * 1 days) << 160) | flags));
+        svm.store(address(keeper), _at(3), bytes32(next | ((a.frozen == 0 ? 0 : now_ + a.frozen * _step) << 160) | flags));
         svm.store(address(keeper), _at(4), bytes32(ROUND | (ROUND << 64)));
-        svm.store(address(keeper), _readySlot(false), bytes32(a.asked == 0 ? 0 : now_ + a.asked * 1 days - OPEN * 1 days));
-        svm.store(address(keeper), _readySlot(true), bytes32(a.mine == 0 ? 0 : now_ + a.mine * 1 days - OPEN * 1 days));
+        svm.store(address(keeper), _readySlot(false), bytes32(a.asked == 0 ? 0 : now_ + a.asked * _step - _open * _step));
+        svm.store(address(keeper), _readySlot(true), bytes32(a.mine == 0 ? 0 : now_ + a.mine * _step - _open * _step));
     }
 
     function _away(uint256 at) private view returns (uint256) {
         if (at <= block.timestamp) return 0;
-        require((at - block.timestamp) % 1 days == 0, "between two days");
-        return (at - block.timestamp) / 1 days;
+        require((at - block.timestamp) % _step == 0, "between two steps");
+        return (at - block.timestamp) / _step;
     }
 
     /// Reads back where it stands after a call. What the contract doesn't know stays as it was.
@@ -168,7 +171,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
 
     function _left(bytes32 slot) private view returns (uint256) {
         uint256 ready = uint256(svm.load(address(keeper), slot));
-        return ready == 0 ? 0 : _away(ready + OPEN * 1 days);
+        return ready == 0 ? 0 : _away(ready + _open * _step);
     }
 
     function _go(address who, bytes memory call) private returns (bool ok) {
@@ -236,7 +239,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         }
         if (_r.theirKey) {
             _put(a);
-            bool waited = a.asked != 0 && a.asked <= OPEN;
+            bool waited = a.asked != 0 && a.asked <= _open;
             if (_go(owner, _slowCall(false))) {
                 // Whatever waited is done. A payment, new guardians, another key: that is the account.
                 require(!waited, "the other side got something through");
@@ -319,7 +322,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
             _put(a);
             require(_go(owner, _stopWith(0, 0, 0)), "the key can't stop what it has to");
             _add(_get(a, false), false);
-            return a.claim == 0 && (a.asked == 0 || a.asked > OPEN + 1);
+            return a.claim == 0 && (a.asked == 0 || a.asked > _open + 1);
         }
         if (a.ours) return true;
         if (!a.begun) return a.age + 1 < _slow;
@@ -329,7 +332,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
 
     /// They want to keep the key they have. They look in time, stop what they find, and then change the guardians, for which any slow call stands.
     function _keepers(At memory a) private returns (bool mayWait) {
-        mayWait = a.look < _r.lookEvery;
+        mayWait = a.look < (_r.lookEvery * 1 days) / _step;
         At memory b = _unpack(_pack(a));
         if (a.claim != 0 || a.asked != 0) {
             _put(a);
@@ -338,9 +341,9 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         }
         if (b.frozen == 0) {
             _put(b);
-            bool waited = b.mine != 0 && b.mine <= OPEN;
+            bool waited = b.mine != 0 && b.mine <= _open;
             bool ok = _go(owner, _slowCall(true));
-            require(ok || b.mine > OPEN, "they can't do what is theirs");
+            require(ok || b.mine > _open, "they can't do what is theirs");
             if (waited) {
                 _over(a.age);
                 return false;
@@ -397,7 +400,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         a = _tomorrowOf(a);
         if (_r.endless || (_r.ourKey && _r.claims && !a.begun)) a.age = 0;
         if (_r.claims && !(_r.late && a.begun && free)) a.look = 0;
-        require(a.age < 300, "it goes on for ever");
+        require(a.age < 300 days / _step, "it goes on for ever");
         _add(a, true);
     }
 
@@ -429,8 +432,10 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         _say("games", games);
         _say("positions", positions);
         _say("calls", calls);
-        for (uint256 i; i < 3; ++i) _say("longest in days, by how many are fooled", longestWith[i]);
+        for (uint256 i; i < 3; ++i) _say("longest in hours, by how many are fooled", (longestWith[i] * _step) / 1 hours);
         require(positions >= atLeast, "it searched less than there is");
+        // With finer steps "the last day" is later, and everything takes longer by less than a day for each time that somebody waits.
+        if (_step != 1 days) return;
         require(longestWith[0] == nobodyFooled && longestWith[1] == oneFooled, "the longest game isn't what the table says");
     }
 
