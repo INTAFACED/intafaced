@@ -115,3 +115,44 @@ it('has one moment for the list and for what it needs', async () => {
   await placeOnce(desk.app);
   await states();
 });
+
+// Catches: a trade in the newest block that the answer doesn't have while it says that it goes up to there.
+it('nor to a block in which an order that they signed has traded or was ended', async () => {
+  const swap = async () => {
+    await desk.settle();
+    return desk.sign({ sell: USDC, buy: WETH, amount: '50', atLeast: '0.0245', seconds: 600 });
+  };
+  const [traded, ended] = [await swap(), await swap()];
+  await desk.settle();
+  const { order, owner } = desk.book.signed.get(traded.uid)!;
+  expect(chain.settleSigned(order, owner)).toBe(true);
+  expect((await upTo()).all).toBe(false);
+  await desk.settle();
+  expect((await upTo()).all).toBe(true);
+  for (const s of (await desk.ruledOut(ended.uid)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+  expect((await upTo()).all).toBe(false);
+  await desk.settle();
+  const { view, all } = await upTo();
+  expect(all).toBe(true);
+  expect(view.orders.map((o) => o.state).sort()).toEqual(['cancelled', 'filled']);
+});
+
+// Catches: "it ran out" about an order that traded in its last seconds, in a block that isn't counted yet or that a node left something out of.
+it('says that an order ran out only when it didn’t trade', async () => {
+  const swap = await desk.sign({ sell: USDC, buy: WETH, amount: '50', atLeast: '0.0245', seconds: 600 });
+  await desk.settle();
+  const { order, owner } = desk.book.signed.get(swap.uid)!;
+  expect(chain.settleSigned(order, owner)).toBe(true);
+  chain.goTo(swap.validTo + 5);
+  const state = async () => (await desk.view(WALLET)).orders[0]?.state;
+  expect(await state()).toBe('filled');
+  // While the contract can't be asked, nobody says how it ended.
+  const { filled } = chain;
+  chain.filled = async () => {
+    throw new Error('no answer');
+  };
+  expect(await state()).toBe('open');
+  chain.filled = filled;
+  await desk.settle();
+  expect(await state()).toBe('filled');
+});
