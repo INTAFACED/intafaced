@@ -1,5 +1,5 @@
-t = await home(); page = t.page;
-await page.getByText('Test an idea').first().click(); await page.waitForTimeout(2500);
-const x = await page.locator('body').innerText(); print(x.replace(/\n+/g,' | ').slice(-900));
-const row = page.getByRole('button',{name:/Buy BTC on the 1 hour chart/}).first(); if (await row.count()) { await row.click(); await page.waitForTimeout(5000); }
-const y = await page.locator('body').innerText(); print('AT RUN:', y.slice(y.indexOf('Desk')).replace(/\n+/g,' | ').slice(0,500)); print('permission words:', y.match(/[^\n]*(permission|no longer|lets it trade|one signature|go on)[^\n]*/gi));
+t = await home(); page = t.page; await page.waitForTimeout(2000);
+let x = await page.locator('body').innerText(); print('HOME:', x.match(/[^\n]*(itself|permission|strateg|idea)[^\n]*/gi));
+await page.getByText('Test an idea').first().click(); await page.waitForTimeout(3000);
+x = await page.locator('body').innerText(); print('LAB:', x.match(/[^\n]*(by itself|permission|trading|stopped|Running)[^\n]*/gi)?.slice(0,8));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>/itself|trading|idea|BTC/i.test(s)).slice(0,8));
