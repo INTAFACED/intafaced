@@ -246,6 +246,12 @@ export const cancelStep = (f: Facts, ids: readonly string[], words: string, remo
 });
 const leverageSaid = ({ leverageBps, marginMode }: Omit<NonNullable<Facts['leverage']>, 'symbol'>): string =>
   `${leverageBps / 10_000}×, ${marginMode} margin`;
+/** The leverage and the margin an order that opens goes out with, also where it changes neither. `again` holds the order to them. */
+export function leverageWords(f: Facts, { leverage, changes }: ReturnType<typeof leverageFor>): string {
+  const goes = changes ? leverage : (positionIn(f) ?? leverage);
+  const its = `Your leverage in ${coinOf(f.market.symbol)}`;
+  return goes ? `${its} ${changes ? 'becomes' : 'stays'} ${leverageSaid(goes)}.` : `${its} can't be read right now.`;
+}
 const setsLeverage = (step: Step): boolean => step.do === 'act' && step.intent.kind === 'update_leverage';
 const leverageStep = (f: Facts, { leverageBps, marginMode }: NonNullable<Facts['leverage']>): Step => ({
   do: 'act',
@@ -345,8 +351,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const { steps, wanted, keeps } = sooner;
   // They asked for the order, so the review says that first. What it does to their leverage stands behind it, though it is sent before it.
   const before = steps.filter((step) => !setsLeverage(step)).map((step) => step.words);
-  const sets =
-    steps.some(setsLeverage) && wanted.leverage ? [`Your leverage in ${coin} becomes ${leverageSaid(wanted.leverage)}.`, ...keeps] : [];
+  const sets = [leverageWords(f, wanted), ...keeps];
   const lost = order.atStop?.money ? cents(order.atStop.money).replace('-', '') : null;
   const fees = order.atStop?.afterFees ? 'fees included' : "before fees: what you pay in fees can't be read right now";
   // Counted with the worst price it may get in at. At the price that is shown it is less, and with a stop close by far less.
