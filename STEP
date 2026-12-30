@@ -1,4 +1,1 @@
-const G=globalThis,p=G.phone.p; G.txt=(pg)=>pg.evaluate(()=>document.body.innerText);
-await p.getByRole('button',{name:/^Send in/}).click(); await kit.wait(1500); await G.shot(p,'3-send-in');
-await p.getByRole('textbox',{name:'How much to send in'}).fill('3000'); await p.getByRole('button',{name:'Look at it once more'}).first().click(); await kit.wait(5000); await G.shot(p,'4-send-in-review'); print((await G.sheet(p)).match(/Send in[\s\S]{0,500}/)?.[0]);
-for (const c of await p.locator('.k-check input').all()) await c.check(); await G.hold(p,'Hold to send it in'); await kit.wait(12000); await G.shot(p,'5-in'); print((await G.sheet(p)).slice(0,500)); print('seconds',(Date.now()-G.t0)/1000);
+const G=globalThis; await G.at(page,'?kept=protect'); await kit.wait(2500); await G.shot(page,'f1-full-laptop'); print((await G.txt(page)).match(/.*is protected[\s\S]{0,160}/)?.[0]); await G.at(page,''); await kit.wait(1500); print((await G.txt(page)).match(/.*is protected[\s\S]{0,80}/)?.[0]);
