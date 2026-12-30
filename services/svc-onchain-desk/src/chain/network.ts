@@ -38,18 +38,20 @@ export interface Token {
   readonly maxPriceAge: number;
 }
 
+/** What people count in, here. */
+export const DOLLARS: Token = {
+  symbol: 'USDC',
+  address: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
+  decimals: 6,
+  feed: '0xA2F78ab2355fe2f984D808B5CeE7FD0A93D5270E',
+  maxPriceAge: 90_000,
+};
 /**
  * The tokens this desk trades. All of them take an approval that replaces an earlier one; a token that insists on going through
  * zero first (USDT on Ethereum) needs an extra step before it can be listed.
  */
 export const TOKENS: readonly Token[] = [
-  {
-    symbol: 'USDC',
-    address: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
-    decimals: 6,
-    feed: '0xA2F78ab2355fe2f984D808B5CeE7FD0A93D5270E',
-    maxPriceAge: 90_000,
-  },
+  DOLLARS,
   {
     symbol: 'WETH',
     address: '0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',

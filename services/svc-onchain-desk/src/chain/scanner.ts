@@ -28,11 +28,14 @@ const asBlock = (r: CursorRow): Block => ({ number: r.block_number, hash: r.bloc
 /** How far our copy of the chain goes. `final`: the newest block of it that the network can no longer replace. */
 export interface Cursor extends Block {
   readonly final: bigint;
+  /** What time it was at that block. Zero as long as there is none. */
+  readonly finalTime: bigint;
 }
 export async function readCursor(db: Db): Promise<Cursor | null> {
-  const [row] = await db<(CursorRow & { final_number: bigint })[]>`
-    SELECT block_number, block_hash, block_time, final_number FROM scan_cursor WHERE chain_id = ${CHAIN.id}`;
-  return row ? { ...asBlock(row), final: row.final_number } : null;
+  const [row] = await db<(CursorRow & { final_number: bigint; final_time: bigint })[]>`
+    SELECT c.block_number, c.block_hash, c.block_time, c.final_number, COALESCE(f.block_time, 0) AS final_time
+    FROM scan_cursor c LEFT JOIN scan_checkpoints f ON f.block_number = c.final_number WHERE c.chain_id = ${CHAIN.id}`;
+  return row ? { ...asBlock(row), final: row.final_number, finalTime: row.final_time } : null;
 }
 
 /** The hashes of blocks that we have counted. Each was named by the one after it, up to the newest. */

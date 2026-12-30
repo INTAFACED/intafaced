@@ -55,6 +55,8 @@ vi.mock('./boxes/Boxes', async () => {
           <button type="button" data-press="ETH" onClick={() => hands.press('ETH-PERP', '3050')} />
           <button type="button" data-press="ETH short" onClick={() => hands.press('ETH-PERP', '3060', 'short')} />
           <button type="button" data-press="BTC" onClick={() => hands.press('BTC-PERP', '59000')} />
+          <button type="button" data-key="focus" onClick={() => shell.prepare({ action: 'Focus size', market: shell.market })} />
+          <button type="button" data-key="half" onClick={() => shell.prepare({ action: 'Size 50%', market: shell.market })} />
           <button type="button" data-key="buy ETH" onClick={() => shell.prepare({ action: 'Buy at market', market: 'ETH-PERP' })} />
         </div>
       );
@@ -349,6 +351,33 @@ describe('one unsent order for each market', () => {
     await act(async () => desk.set({ arranged: 1 }));
     expect(field('Limit price')!.value).toBe('58000');
     expect(field('Size')!.value).toBe('37');
+  });
+
+  it('a desk shortcut cannot focus or edit two visible drafts for the same market', async () => {
+    await list('ETH');
+    await act(async () => desk.set({ beside: ['ETH-PERP'] }));
+    const other = at('[data-beside="ETH-PERP"]')!;
+    main().dataset.box = 'ticket1';
+    other.dataset.box = 'ticket2';
+    await type('Size', '237');
+    await type('Size', '321', other);
+    const tickets = [...document.querySelectorAll('.orderForm')];
+    expect(tickets).toHaveLength(2);
+    let both = true;
+    for (const form of tickets) {
+      Object.defineProperty(form, 'getClientRects', { value: () => (both || other.contains(form) ? [{}] : []) });
+    }
+    const key = at('[data-key="focus"]')!;
+    key.focus();
+    await click(key);
+    expect(document.activeElement).toBe(key);
+    expect(at('.notice')?.textContent).toContain('Choose the ETH-PERP ticket');
+    await click(at('[data-key="half"]'));
+    expect(field('Size')!.value).toBe('237');
+    expect(field('Size', other)!.value).toBe('321');
+    both = false;
+    await click(key);
+    expect(document.activeElement).toBe(field('Size', other));
   });
 
   // Catches: "Buy at market" for ETH finding an old trigger, stop or share to close in the ETH order.
