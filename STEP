@@ -1,3 +1,1 @@
-const h = await home('laptop'); const pg = h.page; const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
-await pg.goto(base + '/money'); await pg.waitForTimeout(6000); await h.snap('a-after');
-print((await said(pg)).slice(-900), (await pg.getByRole('button').filter({ visible: true }).allInnerTexts()).filter((x) => /asked|TEST|People|paid/.test(x)).join(' | ').replace(/\n/g, ' '));
+const h = await home('laptop').catch((e) => print(e.message.split('\n')[0])); if (h) print(h.page.url());
