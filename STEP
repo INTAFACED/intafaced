@@ -1,7 +1,0 @@
-globalThis.PR = print; const { l, h } = W;
-await W.start(h, 'Sell'); await W.tap(h, 'If it falls'); await W.fill(h, 'You sell', '1'); await W.fill(h, /falls to/, '2700'); await kit.wait(800); await W.go(h, 'phone-stop', /^Hold to sell/, 16);
-await W.start(l, 'Buy'); await W.tap(l, 'Regularly'); await W.fill(l, /You pay/, '25'); await W.tap(l, /^4 times/); await kit.wait(1000); await W.go(l, 'mac-weekly', /^Hold to buy/, 16);
-await W.start(l, 'Buy'); await W.fill(l, /You pay/, '100'); await kit.wait(3500); await W.go(l, 'mac-buy', /^Hold to buy/, 14);
-await W.start(l, 'Sell'); await W.tap(l, 'All of it'); await kit.wait(3500); await l.snap('mac-all-form'); await W.go(l, 'mac-all', /^Hold to sell/, 16); await W.now('sold all'); print('stop', await W.said(h)); await h.snap('phone-stop-nothing');
-await l.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(l.page); await kit.wait(3000); const c = l.page.getByRole('button', { name: 'Close', exact: true }); if (await c.count()) { await c.first().click(); await kit.wait(1200); } await l.snap('mac-money'); print(await kit.squash(l.page.locator('.fw-between')));
-await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(2500); await h.page.locator('.places').scrollIntoViewIfNeeded(); await h.page.locator('.from-wallet').scrollIntoViewIfNeeded(); await kit.wait(600); await h.snap('phone-money');
