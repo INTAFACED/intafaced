@@ -1,0 +1,270 @@
+# Which chart desk Search acts on, in real headed Brave on Windows against local practice services. Lives on its own branch only.
+# tooling/strangers/brave-target.json names the builds: change `candidate` and push.
+name: Windows Brave Search target on TEST
+on:
+  push:
+    branches: ['test/windows-brave-target-31']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+jobs:
+  build-practice-js:
+    name: Build customer app and practice services (JS only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      base: ${{ steps.which.outputs.base }}
+      candidate: ${{ steps.which.outputs.candidate }}
+      product: ${{ steps.which.outputs.product }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Which builds
+        id: which
+        run: |
+          base=$(jq -er .base tooling/strangers/brave-target.json)
+          candidate=$(jq -r '.candidate // ""' tooling/strangers/brave-target.json)
+          for sha in "$base" ${candidate:+"$candidate"}; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a full commit: $sha"; exit 1; }
+            git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch --quiet origin "$sha"
+          done
+          product=${candidate:-$base}
+          { echo "base=$base"; echo "candidate=$candidate"; echo "product=$product"; } >> "$GITHUB_OUTPUT"
+          echo "Base $base, candidate ${candidate:-none}. Services come from $product."
+          if [ -n "$candidate" ]; then git diff --stat "$base" "$candidate" | tail -40; fi
+          git switch --quiet --detach "$base"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Build the base customer app
+        if: steps.which.outputs.candidate != ''
+        env:
+          VITE_MONEY: test
+          LOCAL_STACK_FAST_FRONT: '0'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @intafaced/customer... build
+          mv apps/customer/dist "$RUNNER_TEMP/base-dist"
+          git clean -fdXq -e '!node_modules' -e '!**/node_modules'
+          git switch --quiet --detach "${{ steps.which.outputs.product }}"
+        # The services and the candidate are built next, from the candidate's own commit.
+      - name: Build customer and practice-stack JS packages
+        env:
+          VITE_MONEY: test
+          LOCAL_STACK_FAST_FRONT: '0'
+        run: |
+          pnpm install --frozen-lockfile
+          test "$(git rev-parse HEAD)" = "${{ steps.which.outputs.product }}"
+          git diff --exit-code HEAD -- apps packages services crates
+          pnpm --filter @intafaced/customer... \
+               --filter @intafaced/svc-identity... \
+               --filter @intafaced/svc-protocol... \
+               --filter @intafaced/svc-trade... \
+               --filter @intafaced/svc-indexer... \
+               --filter @intafaced/svc-notify... \
+               --filter @intafaced/svc-support... \
+               --filter @intafaced/svc-ws... \
+               --filter @intafaced/svc-edge... \
+               --filter @intafaced/venue-practice... \
+               --filter @intafaced/venue-sim... \
+               --filter @intafaced/venue-hyperliquid... \
+               build
+          name=candidate-dist; [ -d "$RUNNER_TEMP/base-dist" ] || name=base-dist
+          cp -r apps/customer/dist "$RUNNER_TEMP/$name"
+          sha256sum "$RUNNER_TEMP"/*-dist/index.html
+      - name: Pack JS build outputs
+        run: |
+          git ls-files --others --ignored --exclude-standard --directory \
+            | grep -Ev '(^|/)(node_modules|\.turbo)/' \
+            | grep -E '/dist/?$' > "$RUNNER_TEMP/js-outputs.txt"
+          mkdir -p "$RUNNER_TEMP/js-build"
+          tar -cf "$RUNNER_TEMP/js-build/js-outputs.tar" -T "$RUNNER_TEMP/js-outputs.txt"
+          for d in base-dist candidate-dist; do
+            if [ -d "$RUNNER_TEMP/$d" ]; then tar -rf "$RUNNER_TEMP/js-build/js-outputs.tar" -C "$RUNNER_TEMP" "$d"; fi
+          done
+          du -sh "$RUNNER_TEMP/js-build"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: strangers-practice-js-build
+          path: ${{ runner.temp }}/js-build
+          retention-days: 1
+          compression-level: 1
+
+  target:
+    name: Search target in headed Brave
+    needs: [build-practice-js]
+    runs-on: windows-latest
+    timeout-minutes: 50
+    env:
+      PRODUCT: ${{ needs.build-practice-js.outputs.product }}
+      BASE_SHA: ${{ needs.build-practice-js.outputs.base }}
+      CANDIDATE_SHA: ${{ needs.build-practice-js.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.PRODUCT }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: .windows-tests
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /tooling/strangers/*.mjs
+      - name: Use only the Windows probes from this branch
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$PRODUCT"
+          test "$(git -C .windows-tests rev-parse HEAD)" = "$GITHUB_SHA"
+          cp .windows-tests/tooling/strangers/brave-target.mjs tooling/strangers/
+          git diff --exit-code -- apps packages crates services
+          echo "Product $PRODUCT, probes $GITHUB_SHA"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: strangers-practice-js-build
+          path: ${{ runner.temp }}/js-build
+      - name: Unpack JS build outputs
+        shell: pwsh
+        run: tar.exe -xf "$env:RUNNER_TEMP\js-build\js-outputs.tar"
+      # The finished programs are kept under everything they are made of, so they are built only when that changed.
+      # A cache of `target` alone never helped: a fresh checkout looks newer to cargo than what it built, so every run
+      # compiled both again for three minutes.
+      - name: Compute Rust cache names
+        id: rust-key
+        shell: bash
+        run: |
+          MADE_OF=$(git ls-tree -r HEAD -- crates Cargo.toml Cargo.lock rust-toolchain.toml .cargo | sha256sum | cut -c1-16)
+          DEPS=$(sha256sum Cargo.lock | cut -c1-16)
+          echo "bins=strangers-win-rust-bins-v1-${MADE_OF}" >> "$GITHUB_OUTPUT"
+          echo "deps=strangers-win-rust-v1-${DEPS}" >> "$GITHUB_OUTPUT"
+      - name: The finished svc-ledger and svc-bank
+        id: rust-bins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target/release/svc-ledger.exe
+            target/release/svc-bank.exe
+          key: ${{ steps.rust-key.outputs.bins }}
+      - name: What they are built from, when they have to be
+        if: steps.rust-bins.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/release/deps
+            target/release/build
+            target/release/incremental
+            target/release/svc-ledger.exe
+            target/release/svc-bank.exe
+          key: ${{ steps.rust-key.outputs.deps }}
+          restore-keys: |
+            strangers-win-rust-v1-
+      - name: Build svc-ledger and svc-bank for Windows
+        if: steps.rust-bins.outputs.cache-hit != 'true'
+        shell: bash
+        run: cargo build --release -p svc-ledger -p svc-bank
+      - name: Compute Windows binary cache name
+        id: bins-key
+        shell: pwsh
+        run: echo "cache_id=$($env:RUNNER_OS)-strangers-win-bins-nats-bf94c9a9f168-anvil-2683db904d12" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - name: Cache Windows NATS and Anvil binaries
+        id: win-bins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/win-bins
+          key: ${{ steps.bins-key.outputs.cache_id }}
+      - name: Install NATS and Anvil for Windows if uncached (SHA-256 verified)
+        if: steps.win-bins.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = "$env:RUNNER_TEMP\win-bins"
+          New-Item -ItemType Directory -Force -Path $bin | Out-Null
+
+          $natsSha = "bf94c9a9f1685147fd95f6c62f26d16fb72dc8c8c592e2d8c9115e2491c508c3"
+          Invoke-WebRequest -Uri "https://github.com/nats-io/nats-server/releases/download/v2.10.24/nats-server-v2.10.24-windows-amd64.zip" -OutFile "$bin\nats.zip"
+          $gotNats = (Get-FileHash -Path "$bin\nats.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($gotNats -ne $natsSha) { throw "nats.zip SHA-256 mismatch: expected $natsSha, got $gotNats" }
+          Expand-Archive -Path "$bin\nats.zip" -DestinationPath "$bin\nats-unpack" -Force
+          Copy-Item "$bin\nats-unpack\nats-server-v2.10.24-windows-amd64\nats-server.exe" "$bin\nats-server.exe" -Force
+
+          $foundrySha = "2683db904d12f9aa47bea4739fcd212a7b172f55bdbb46105d1ea6a8b2d40ee2"
+          Invoke-WebRequest -Uri "https://github.com/foundry-rs/foundry/releases/download/v1.11.0/foundry_v1.11.0_win32_amd64.zip" -OutFile "$bin\foundry.zip"
+          $gotFoundry = (Get-FileHash -Path "$bin\foundry.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($gotFoundry -ne $foundrySha) { throw "foundry.zip SHA-256 mismatch: expected $foundrySha, got $gotFoundry" }
+          Expand-Archive -Path "$bin\foundry.zip" -DestinationPath "$bin\foundry-unpack" -Force
+          Get-ChildItem "$bin\foundry-unpack" -Filter "anvil.exe" -Recurse | Copy-Item -Destination "$bin\anvil.exe" -Force
+
+          Remove-Item "$bin\nats.zip","$bin\nats-unpack","$bin\foundry.zip","$bin\foundry-unpack" -Recurse -Force -ErrorAction SilentlyContinue
+      - name: Verify real Windows Google Chrome and PostgreSQL
+        shell: pwsh
+        run: |
+          echo "$env:RUNNER_TEMP\win-bins" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $pgBin = $env:PGBIN
+          if (-not $pgBin -or -not (Test-Path "$pgBin\pg_ctl.exe")) {
+            $pg = Get-ChildItem "C:\Program Files\PostgreSQL" -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+            if ($pg) { $pgBin = "$($pg.FullName)\bin" }
+          }
+          if ($pgBin -and (Test-Path "$pgBin\pg_ctl.exe")) {
+            echo "PG_BIN=$pgBin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            echo "$pgBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          $chrome = (Get-Item "C:\Program Files\Google\Chrome\Application\chrome.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+          Write-Host "Real Windows Google Chrome version: $chrome"
+          Write-Host "PostgreSQL bin: $pgBin"
+      - name: Prepare pinned Brave
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'brave.zip'
+          $dest = Join-Path $env:RUNNER_TEMP 'brave'
+          Invoke-WebRequest 'https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-v1.101.68-win32-x64.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '3b0d195a71f5264e5bd22195adc22cd7d97ec1189b217d6e9c1a7b1dab6db891') { throw 'Incorrect Brave archive' }
+          Expand-Archive -Path $archive -DestinationPath $dest
+          $browser = Get-ChildItem $dest -Recurse -Filter brave.exe | Select-Object -First 1
+          if (!$browser) { throw 'Brave executable missing' }
+          Write-Host "Brave $($browser.VersionInfo.ProductVersion)"
+          "WINDOWS_BRAVE=$($browser.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Give Windows the largest display it offers
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Start-Sleep 2
+          Get-DisplayResolution
+      - name: Pick a chart, ask Search, put MACD on it
+        shell: bash
+        run: |
+          export LOCAL_STACK_STATE="$RUNNER_TEMP/strangers-win-state"
+          ws_port=$(node --input-type=module -e 'import { STACK_PORTS } from "./tooling/scripts/local-test-facts.mjs"; console.log(STACK_PORTS.ws)')
+          export CUSTOMER_WS_URL="http://127.0.0.1:$ws_port"
+          # Use the complete public list built into the dev/test stack. No private settings for this job.
+          rows=$(node --input-type=module -e 'import {screeningListFromRows} from "./packages/config/dist/screening.js"; console.log(screeningListFromRows().regions.map(r=>r.region).join(","))')
+          test -n "$rows"
+          export INTAFACED_SANCTIONS_REGIONS="$rows"
+          export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-target.mjs
+      - name: Keep the pictures of the TEST desk
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: target-pictures
+          path: ${{ runner.temp }}/target-shots
+          if-no-files-found: ignore
+          retention-days: 3
