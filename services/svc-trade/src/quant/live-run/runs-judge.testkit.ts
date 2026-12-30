@@ -383,6 +383,9 @@ export class RunsJudge {
     const place = prepared.account.subAccount?.toLowerCase() ?? null;
     const permitted = await this.permittedBy(prepared);
     const holders = place && permitted ? await this.holders(place) : [];
+    const isNew = permitted !== null && (await this.stored()).some((one) => one.run_id === permitted && one.started_at === null);
+    if (place && isNew)
+      this.must((await this.open(place)).length === 0, `${short(permitted)} is given an account on which something is open`);
     return async () => {
       const others = holders.filter((one) => one !== permitted);
       this.must(

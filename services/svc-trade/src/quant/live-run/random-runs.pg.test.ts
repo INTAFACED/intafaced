@@ -889,6 +889,7 @@ class Story {
     () => this.losesItsDay(),
     () => this.moneyIsLate(),
     () => this.freezesWhileItTrades(),
+    () => this.startComesBack(),
   ];
 
   /** Each of them comes once before one comes again, in another order each time. */
@@ -1144,6 +1145,33 @@ class Story {
     const next = await this.startWhole({ ...ROOMY, money: '2000' });
     if (next.key !== null && this.r.is(0.5)) await this.hears(next, 'long');
     if (this.r.is(0.8)) await this.arrive(late);
+    await this.quiet();
+  }
+
+  /** A start stands still, or its process ends, before it has an account for itself. Another idea has that one meanwhile and leaves something there. */
+  private async startComesBack() {
+    const { r } = this;
+    const first = await this.startWhole(ROOMY);
+    if (first.key === null) return;
+    // So one of their accounts is free, and the next one gets it.
+    await this.stop(first, 'close');
+    await this.tick(2);
+    const others = async () => {
+      if (r.is(0.2)) await this.stopAll('close');
+      const next = await this.startWhole(ROOMY);
+      if (next.key === null || next.over !== null) return;
+      await this.hears(next, r.one(['long', 'short'] as const)!);
+      await this.tick(2);
+      if (r.is(0.8)) await this.stop(next, 'keep');
+      if (await this.holds(next)) this.count('left something open');
+      left.push(next);
+    };
+    const [left, before]: [MyRun[], number] = [[], this.runs.length];
+    await this.meanwhileHeld(() => this.start(ROOMY), others, { most: 10, admits: 0.5 });
+    const came = this.runs[before];
+    for (let signs = 5; signs > 0 && came?.over === null && came.key === null; signs -= 1) await this.goOn(came, false);
+    await this.tick(2);
+    for (const one of left) await this.stop(one, 'close');
     await this.quiet();
   }
 
