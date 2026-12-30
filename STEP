@@ -1,2 +1,5 @@
-await page.locator('main.lab').getByRole('button',{name:/^BTC/}).first().click(); await page.waitForTimeout(3000);
-const x=await page.locator('main.lab').innerText(); print(x.slice(0,900)); const k=x.indexOf('Was it more than luck'); print('LUCK', x.slice(k, k+1800)); await t.snap('btc');
+t = await home('phone'); page = t.page;
+await t.go('/home').catch(()=>{});
+const c = page.getByRole('button',{name:'Close this page'}); if (await c.count()) await c.first().click().catch(()=>{});
+await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(5000);
+print(page.url().replace(/^https:\/\/[^/]+/,''), (await page.locator('main.lab').innerText()).slice(-700));
