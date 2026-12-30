@@ -1,6 +1,5 @@
-await kit.clock('2026-12-31T00:01:30Z');
-await page.waitForTimeout(20000);
-await page.reload(); await page.waitForTimeout(8000);
+await t.go('/money'); await page.waitForTimeout(6000);
 const x = await page.locator('body').innerText();
-const i = x.indexOf('Desk'); print(x.slice(i, i+600));
-print(x.match(/[^\n]*(worth|count|Lost today|read|\$4\d\d\.\d\d|\$5\d\d\.\d\d)[^\n]*/g)?.slice(0,12));
+print(x.slice(x.indexOf('Everything you have'), x.indexOf('Everything you have')+400));
+print(x.match(/Your ideas[\s\S]{0,60}/g)?.slice(0,3));
+await t.snap('money-after-midnight');
