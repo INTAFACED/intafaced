@@ -89,5 +89,16 @@ async function placeProtectedLimit({ market, side = 'long', size, price, stop })
   return { permsGranted, answer: ans };
 }
 
-const flat=await vPost('/positions'), open=await vPost('/open-orders'), fills=await vPost('/fills',{since:new Date(0).toISOString()});
-print('end',JSON.stringify({flat:flat.map(p=>p.size),open:open.map(o=>o.status),fills:fills.map(f=>[f.side,f.price,f.amount,f.realisedPnl,f.venueFee,f.builderFee]),usdc:await vPost('/balances')}));
+const flat=await vPost('/positions'), open=await vPost('/open-orders');
+const fills=await vPost('/fills',{since:new Date(0).toISOString()});
+print('venue final',{positions:flat.length,orders:open.length, fills:fills.map(f=>[f.side,f.price,f.amount]),money:await vPost('/balances')});
+if(open.length||flat.length||fills.length!==2||kit.readStatus().sha!==wanted)throw Error('expected two fills and flat');
+const micro=v=>{
+ const [whole,part='']=String(v).replace(/^-/,'').split('.');
+ if(!/^\d+$/.test(whole)||!/^\d{0,6}$/.test(part))throw Error('unexpected test decimal');
+ return (String(v).startsWith('-')?-1n:1n)*(1000000n*BigInt(whole)+BigInt(part.padEnd(6,'0')));
+};
+const net=fills.reduce((a,f)=>a+micro(f.side==='buy' && f.realisedPnl===null ? '0' : f.realisedPnl)-micro(f.venueFee)-micro(f.builderFee),10000000000n);
+const balance=(await vPost('/balances')).find(b=>b.asset==='USDC');
+if(micro(balance.total)!==net||micro(balance.free)!==net||micro(balance.locked)!==0n)throw Error('paper balance discrepancy');
+print('reconciled in millionths of USDC',String(net));
