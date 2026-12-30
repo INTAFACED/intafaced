@@ -1,8 +1,6 @@
-const said=[]; const on=async r=>{ if(/builder-fee-approval/.test(r.url())){ try{ const b=await r.text(); const m=b.match(/"value":"([0-9.]+)","asOf"/); if(m) said.push(m[1]); }catch{} } };
-page.on('response',on);
-await page.getByRole('button',{name:/^Agree to the fee/}).click({timeout:4000});
-await new Promise(r=>setTimeout(r,8000));
-await page.evaluate(()=>sessionStorage.removeItem('lower'));
-await page.reload(); await new Promise(r=>setTimeout(r,8000));
-page.off('response',on);
-print('exchange says agreed, in bps:', said.slice(-4));
+await t.go('/trade'); await t.draws(15);
+await page.getByRole('button',{name:/^Close half/}).first().click({timeout:5000});
+await new Promise(r=>setTimeout(r,4000));
+await t.snap('close-half-review');
+const x=await page.locator('body').innerText(); const i=x.lastIndexOf('1Y'); print(x.slice(x.indexOf('Traded in 24h',i)).slice(0,900)); print(x.includes('Agree to')||x.includes('agree to'));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/Allow|Agree|agree|Hold|fee/i.test(x)));
