@@ -1,21 +1,10 @@
 const { b, c, names } = P;
-const { execFileSync } = await import('node:child_process');
-P.pid = () => { try { return execFileSync('bash', ['-c', "ss -ltnpH 'sport = :4038' | grep -o 'pid=[0-9]*' | cut -d= -f2 | head -1"]).toString().trim(); } catch { return ''; } };
-P.answer = async (x, what) => {
-  await x.go('/home'); await x.go('/money');
-  await x.page.getByRole('button', { name: new RegExp('asks you ' + what) }).first().click();
-  await kit.wait(500);
-  await x.page.locator('.pay-mac .m-go').click();
-  await x.page.getByRole('button', { name: /^Hold to/ }).last().waitFor({ timeout: 15000 });
-};
-await P.answer(c, 'taxi'); await c.snap('answer'); print(await P.says(c));
-await P.hold(c); print('taxi', await P.till(c, /Arrived/));
-await Promise.all([P.answer(c, 'dinner'), P.answer(b, 'dinner')]);
-const old = P.pid();
-// Both shares leave, and the process is killed hard while they are under way.
-await Promise.all([P.hold(c), P.hold(b)]);
-execFileSync('kill', ['-9', old]); const t0 = Date.now();
-print('killed', old, 'while cee sees:', (await P.says(c)).slice(0, 160));
-const [x, y] = await Promise.all([P.till(c, /Arrived/, 60000), P.till(b, /Arrived/, 60000)]);
-print((Date.now() - t0) + ' ms after the kill, new process', P.pid()); print(x); print(y);
-print('after', await P.sum());
+// Weekly to Bee, four times, stopped after the first has gone.
+await P.pay(t, '5', names.b, { every: 'Every week' });
+await t.snap('6-weekly'); print(await P.says(t));
+await P.hold(t);
+print('weekly', await P.till(t, /Arrived/, 40000));
+await t.snap('7-weekly-runs');
+await page.locator('.pay-does').getByRole('button', { name: 'Stop', exact: true }).click();
+print('stopped', await P.till(t, /Stopping|Stopped|stopped/, 15000));
+await t.snap('8-stopping');
