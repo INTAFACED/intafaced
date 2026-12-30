@@ -1,6 +1,4 @@
-await page.getByRole('button',{name:'If it falls'}).or(page.getByRole('tab',{name:'If it falls'})).or(page.getByRole('radio',{name:'If it falls'})).first().click(); await page.waitForTimeout(2000);
-const boxes=page.locator('input:visible'); print(await boxes.evaluateAll(x=>x.map(i=>[i.getAttribute('aria-label'),i.placeholder,i.value,Math.round(i.getBoundingClientRect().x)])));
-await page.getByRole('button',{name:'A quarter'}).click(); await page.waitForTimeout(2000);
-await t.snap('stop-form');
-print((await page.locator('body').innerText()).split('From my wallet').pop().slice(0,1500));
-print(await boxes.evaluateAll(x=>x.map(i=>[i.getAttribute('aria-label'),i.placeholder,i.value,Math.round(i.getBoundingClientRect().x)])));
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(6000);
+await t.snap('review');
+print((await page.locator('body').innerText()).split('Toncoin').pop().split('Sei').pop().slice(-1800));
+print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent&&x.getBoundingClientRect().x>700).map(x=>x.innerText.trim()).filter(Boolean).join(' | ')));
