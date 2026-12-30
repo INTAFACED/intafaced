@@ -26,13 +26,18 @@ const OLD = /^There is no price now that is new enough/;
 /** Its times stand in it as the service writes them. */
 const FRESH = /^This stop works again\. From (\S+ \S+) UTC to (\S+ \S+) UTC/;
 /** A minute of the service, by the clock of whoever reads it. */
-const minute = (said: string): string => {
+const minute = (said: string): { day: string; time: string } => {
   const when = Date.parse(`${said.replace(' ', 'T')}Z`);
-  return `${dateWords(when, { weekday: 'short', day: 'numeric', month: 'short' })}, ${timeWords(when, { hour: '2-digit', minute: '2-digit' })}`;
+  return {
+    day: dateWords(when, { weekday: 'short', day: 'numeric', month: 'short' }),
+    time: timeWords(when, { hour: '2-digit', minute: '2-digit' }),
+  };
 };
 const between = (note: string): { from: string; to: string } | null => {
   const [, from, to] = FRESH.exec(note) ?? [];
-  return from && to ? { from: minute(from), to: minute(to) } : null;
+  if (!from || !to) return null;
+  const [a, b] = [minute(from), minute(to)];
+  return { from: `${a.day}, ${a.time}`, to: a.day === b.day ? b.time : `${b.day}, ${b.time}` };
 };
 
 /** By how each begins. `null`: a state, a figure or another line of the page says it already. */

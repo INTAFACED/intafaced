@@ -1270,6 +1270,8 @@ describe('what is said of it', () => {
     for (const text of [again.stop.words, again.notes[0]])
       for (const when of ['2026-12-30T09:12Z', '2026-12-30T11:03Z']) expect(text).toContain(minute(when));
     expect(again.notes).toHaveLength(1);
+    // Over midnight both days are said, within one day only once.
+    expect(again.stop.words!.match(/30 Dec|Dec 30/g)).toHaveLength(1);
     expect(of(null)).toMatchObject({ notes: [], stop: { words: null } });
   });
   // Catches: “all is right” for two orders that live on the same money, and money of a running order offered as free.

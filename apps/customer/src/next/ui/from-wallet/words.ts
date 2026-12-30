@@ -323,7 +323,7 @@ export const TAKES_AWAY =
   'Each costs a network fee. With everything taken away nothing that waits can trade. A signed order can again once you allow it, but what repeats and every stop has to be set anew.';
 /** Money that lies apart. It need not be from an order: anybody can send some there. */
 export const liesApart = (all: readonly Sum[]): string =>
-  `${all.map(sum).join(' and ')} ${all.length === 1 ? 'lies' : 'lie'} in your order account, and nothing that still trades needs it. Only you can take it back.`;
+  `${all.map(sum).join(' and ')} ${all.length === 1 ? 'lies' : 'lie'} in your order account, and nothing that still trades needs it. Only you can take it back, with one transaction for a network fee.`;
 /** What goes with it. Nobody may find out afterwards that their weekly buy is over. */
 export const endsToo = (all: readonly { ends?: readonly string[] }[], items: readonly WalletOrder[]) => {
   const ids = [...new Set(all.flatMap((x) => x.ends ?? []))],
