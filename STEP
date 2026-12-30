@@ -1,4 +1,6 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await t.go('/money'); await page.waitForTimeout(12000);
-await t.snap('money-after-swap');
-const txt = await page.locator('body').innerText(); const i = txt.indexOf('All your money'); print(txt.slice(i, i+2500));
+await t.go('/coin/ETH').catch(async()=>{ await page.goto(new URL('/coin/ETH', page.url()).href) }); await page.waitForTimeout(8000);
+await page.getByRole('button', { name: /^Buy$/ }).last().click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'From my wallet' }).or(page.getByRole('tab', { name: 'From my wallet' })).or(page.getByRole('radio', { name: 'From my wallet' })).first().click(); await page.waitForTimeout(4000);
+await page.getByText('At a price', {exact:true}).last().click(); await page.waitForTimeout(1500);
+print((await page.locator('input:visible').evaluateAll(a => a.map(x => [x.getAttribute('aria-label'), x.value]))));
+const txt = await page.locator('body').innerText(); const i = txt.lastIndexOf('From my wallet'); print(txt.slice(i, i+1200));
