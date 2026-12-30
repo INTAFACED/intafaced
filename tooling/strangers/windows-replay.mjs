@@ -72,12 +72,14 @@ async function exchangeQuery(venueUrl, endpoint, owner = null) {
   return { venueId, value: reply?.value };
 }
 
-async function preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath, profile, who) {
-  const ctx = await browser.newContext({
-    viewport: { width: profile.width, height: profile.height },
-    deviceScaleFactor: profile.deviceScaleFactor,
-    locale: profile.locale,
-  });
+export async function preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath, profile, who, exercise, persistent) {
+  const ctx =
+    persistent ??
+    (await browser.newContext({
+      viewport: { width: profile.width, height: profile.height },
+      deviceScaleFactor: profile.deviceScaleFactor,
+      locale: profile.locale,
+    }));
   const page = await ctx.newPage();
   let wallet = null;
   page.on('response', async (res) => {
@@ -112,13 +114,14 @@ async function preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath,
         await waitMs(500);
       }
     }
+    if (exercise) await exercise(page, async (path) => (await exchangeQuery(venueUrl, path, wallet.address)).value);
     return { wallet, code };
   } finally {
     await ctx.close().catch(() => {});
   }
 }
 
-async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath, outDir, everyone, runUrl }) {
+async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath, outDir, everyone, runUrl, enter }) {
   const tapeClean = assertTapeCleanForPublicGit(tape);
   if (!tapeClean.ok) throw new Error(`Refused dirty tape ${tape.slug}: ${JSON.stringify(tapeClean.leaks)}`);
 
@@ -235,6 +238,7 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
   await page.goto(`${customerUrl}/`, { waitUntil: 'domcontentloaded' });
   const openingSyncMs = await quiet(10_000);
   await waitMs(OPENING_PAUSE_MS);
+  if (enter) await enter(page);
   const opening = { ms: Date.now() - tStart, pauseMs: OPENING_PAUSE_MS, syncMs: openingSyncMs };
   times.push(splitTime(opening.ms, opening));
   waits.push({ step: 0, stage: 'signIn', reason: 'initial load on Windows Chrome', ...opening });
@@ -257,6 +261,10 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
         appMs: loadingMs,
       });
     }
+    if (tape.strangerId === 104 && [11, 12, 13].includes(step.step)) {
+      const { stateOfReview } = await import('./brave-review.mjs');
+      console.log('[104] before', step.step, JSON.stringify(await stateOfReview(page)));
+    }
     const t0 = Date.now();
     let scriptedMs = STEP_PAUSE_MS;
     try {
@@ -269,6 +277,28 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
       recordingFindings.push(...findings.map((words) => outOfDate(step, words)));
       scriptedMs += scriptedStepMs(step);
     } catch (err) {
+      if (enter && tape.strangerId === 104 && step.step === 13) {
+        const reason =
+          ['stays switched off', 'nothing happened', 'is drawn anew', 'not found', 'covered'].find((label) =>
+            String(err?.message).includes(label),
+          ) ?? 'other';
+        const ui = await page.evaluate(() => {
+          const dialog = document.querySelector('[role=dialog], dialog[open]');
+          return {
+            hasDialog: !!dialog,
+            trading: !!dialog?.innerText.includes('Allow trading'),
+            stops: !!dialog?.innerText.includes('Allow stops'),
+            hold: !!dialog?.innerText.includes('Hold to'),
+            denied: !!dialog?.innerText.includes('Not enough'),
+            signedOut: !!dialog?.innerText.includes('Sign in'),
+            controls: Array.from(dialog?.querySelectorAll('button') || []).map((b) => [
+              Math.round(b.getBoundingClientRect().bottom),
+              b.disabled,
+            ]),
+          };
+        });
+        console.log('[Brave] keyboard stop reason', reason, JSON.stringify(ui));
+      }
       const words = scrubText(String(err?.message ?? err).split('\n')[0], hidden).slice(0, 600);
       if (err instanceof StepStopped && err.blames === 'recording') recordingFindings.push(outOfDate(step, words));
       else appFindings.push(`the app failed at step ${step.step}: ${words}`);
@@ -538,6 +568,18 @@ async function main() {
   fs.writeFileSync(path.join(outDir, 'windows-results.json'), `${JSON.stringify(board, null, 2)}\n`, 'utf8');
   fs.writeFileSync(path.join(outDir, 'windows-scoreboard.md'), renderScoreboardMarkdown(board), 'utf8');
   console.log(renderScoreboardMarkdown(board));
+
+  if (process.env.WINDOWS_BRAVE && process.platform === 'win32') {
+    const { checkBrave } = await import('./brave-desk.mjs');
+    await checkBrave(
+      chromium,
+      ready,
+      files.map((file) => path.join(tapesDir, file)),
+      replayOneTape,
+      preCreateLocalAccount,
+      shardIndex,
+    );
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

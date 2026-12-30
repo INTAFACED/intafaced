@@ -1,0 +1,906 @@
+// Separate from the recorded walks. Each test uses a fresh local Windows profile with Brave's own browser defaults.
+import { chromium } from '@playwright/test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import { preCreateLocalAccount } from './windows-replay.mjs';
+import { parseMoneyUnits } from './money-units.mjs';
+import { stateOfReview } from './brave-review.mjs';
+
+const { customerUrl, venueUrl, outboxPath } = JSON.parse(
+  fs.readFileSync(path.join(process.env.LOCAL_STACK_STATE, 'win-stack-ready.json'), 'utf8'),
+);
+assert.equal(process.platform, 'win32');
+assert.ok(process.env.WINDOWS_BRAVE);
+for (const url of [customerUrl, venueUrl]) assert.ok(['localhost', '127.0.0.1'].includes(new URL(url).hostname));
+const pro = customerUrl + '/trade/futures?from=film&layout=pro&place=positions';
+const report = (...args) => console.log('[current]', ...args);
+const failures = [];
+const trace = (e) => [
+  e.name,
+  e.stack
+    ?.split('\n')
+    .find((x) => /brave-(current|marks)\.mjs:/.test(x))
+    ?.match(/mjs:\d+:\d+/)?.[0],
+];
+async function launch(profile) {
+  const dir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'desk-profile-'));
+  const opts = {
+    executablePath: process.env.WINDOWS_BRAVE,
+    viewport: { width: profile.width, height: profile.height },
+    screen: { width: profile.width, height: profile.height + 105 },
+    deviceScaleFactor: profile.deviceScaleFactor,
+    timeout: 20000,
+  };
+  try {
+    return await chromium.launchPersistentContext(dir, {
+      ...opts,
+      headless: false,
+      ignoreDefaultArgs: true,
+      args: ['--remote-debugging-pipe', '--user-data-dir=' + dir, '--no-first-run', '--no-default-browser-check', 'about:blank'],
+    });
+  } catch (e) {
+    report('headed launch failed, collecting headless evidence', ...trace(e));
+    failures.push('headed launch');
+    return chromium.launchPersistentContext('', { ...opts, headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
+  }
+}
+
+async function timing(page) {
+  await page.addInitScript(() => {
+    const events = [];
+    window.deskTrace = events;
+    let appeared;
+    const first = new MutationObserver(() => {
+      if (!document.querySelector('#root .topbar button[aria-label=Scan]')) return;
+      appeared = performance.now();
+      first.disconnect();
+    });
+    first.observe(document, { subtree: true, childList: true });
+    window.addEventListener(
+      'click',
+      (e) => {
+        if (e.target.closest?.('.topbar button')?.ariaLabel !== 'Scan') return;
+        const delay = Math.round(e.timeStamp - appeared);
+        setTimeout(() => {
+          window.scanClick = { delay, prevented: e.defaultPrevented, trusted: e.isTrusted, at: Math.round(e.timeStamp) };
+        }, 0);
+      },
+      true,
+    );
+    for (const event of ['pointerdown', 'pointerup', 'click'])
+      document.addEventListener(
+        event,
+        (e) => {
+          const label = e.target.closest?.('.topbar button')?.ariaLabel;
+          events.push([
+            event,
+            ['Scan', 'Portfolio', 'Execution', 'Pro desk'].includes(label) ? label : 'elsewhere',
+            e.isTrusted,
+            Math.round(performance.now()),
+          ]);
+          if (events.length > 20) events.shift();
+        },
+        true,
+      );
+    let last;
+    new MutationObserver(() => {
+      const label = document.querySelector('.topbar .active')?.ariaLabel;
+      if (label !== last) {
+        last = label;
+        events.push([
+          'active',
+          ['Scan', 'Portfolio', 'Execution', 'Pro desk'].includes(label) ? label : 'elsewhere',
+          Math.round(performance.now()),
+        ]);
+        if (events.length > 20) events.shift();
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['aria-pressed'] });
+  });
+}
+
+async function chart(page) {
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll('.plot')).some(
+      (plot) =>
+        plot.getBoundingClientRect().height > 0 &&
+        plot.querySelector('canvas')?.width > 0 &&
+        /\d/.test(plot.querySelector('.ohlc b')?.textContent ?? ''),
+    ),
+  );
+}
+async function load(page) {
+  const start = Date.now();
+  await page.goto(pro, { waitUntil: 'domcontentloaded' });
+  const [plot, ready] = await Promise.all([
+    chart(page).then(() => Date.now() - start),
+    page
+      .waitForFunction(() => {
+        const scan = document.querySelector('#root .topbar button[aria-label="Scan"]');
+        if (!scan || document.querySelector('#desk-frame') || scan.disabled) return false;
+        const r = scan.getBoundingClientRect();
+        return scan.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      })
+      .then(() => Date.now() - start),
+  ]);
+  const metrics = await page.evaluate(() => ({
+    width: innerWidth,
+    height: innerHeight,
+    dpr: devicePixelRatio,
+    panels: document.querySelectorAll('[data-box]').length,
+    overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+    visible: document.visibilityState,
+    focused: document.hasFocus(),
+    brave: !!navigator.brave,
+    headless: navigator.userAgent.includes('HeadlessChrome'),
+  }));
+  report('load', JSON.stringify({ ...metrics, chartMs: plot, scanReadyMs: ready }));
+  assert.equal(metrics.overflow, 0);
+  assert.equal(metrics.visible, 'visible');
+}
+async function cycle(page) {
+  const ms = [];
+  for (const label of ['Scan', 'Portfolio', 'Execution', 'Pro desk']) {
+    const button = page.locator('#root .topbar').getByRole('button', { name: label, exact: true }).first();
+    const start = Date.now();
+    try {
+      await button.click({ timeout: 8000 });
+      await page.waitForFunction((name) => document.querySelector('.topbar .active')?.ariaLabel === name, label, { timeout: 5000 });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+      assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    } catch (e) {
+      report('switch failed', label, JSON.stringify(await page.evaluate(() => [window.scanClick, window.deskTrace])));
+      throw e;
+    }
+    ms.push(Date.now() - start);
+  }
+  report('Scan Portfolio Execution Pro ms', ms.join(' '), JSON.stringify(await page.evaluate(() => window.scanClick)));
+}
+async function nativeShortcut(page, query) {
+  assert.ok(!query || ['eth', 'sol'].includes(query));
+  await page.bringToFront();
+  await page.evaluate(() => {
+    window.ctrlSeen = false;
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.isTrusted && e.ctrlKey && e.key.toLowerCase() === 'k') window.ctrlSeen = true;
+      },
+      true,
+    );
+  });
+  // Send through Windows only when Brave owns the foreground window on this isolated runner.
+  const cdp = await page.context().browser().newBrowserCDPSession();
+  const { processInfo } = await cdp.send('SystemInfo.getProcessInfo');
+  await cdp.detach();
+  const browserId = processInfo.find((p) => p.type === 'browser')?.id;
+  assert.ok(Number.isSafeInteger(browserId) && browserId > 0);
+  const ps = spawn(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -Name Foreground -Namespace Test -MemberDefinition '
+      [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+      [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint owner);
+      [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr window);'
+    $browser=Get-Process -Id ${browserId}
+    if($browser.ProcessName -ne 'brave') {exit 4}
+    function Test-BraveForeground {
+      [uint32]$owner=0
+      [void][Test.Foreground]::GetWindowThreadProcessId([Test.Foreground]::GetForegroundWindow(),[ref]$owner)
+      return $owner -eq $browser.Id
+    }
+    if (!(Test-BraveForeground)) {
+      if($browser.MainWindowHandle -eq [IntPtr]::Zero) {exit 5}
+      [void][Test.Foreground]::SetForegroundWindow($browser.MainWindowHandle)
+      Start-Sleep -Milliseconds 350
+    }
+    if (!(Test-BraveForeground)) {exit 3}
+    [System.Windows.Forms.SendKeys]::SendWait('^k')
+    Start-Sleep -Milliseconds 1200
+    if (!(Test-BraveForeground)) {exit 6}
+    if ('${query ?? ''}' -ne '') {[System.Windows.Forms.SendKeys]::SendWait('${query ?? ''}')}
+  `,
+    ],
+    { timeout: 20000, windowsHide: true, stdio: 'ignore' },
+  );
+  const [status] = await once(ps, 'exit');
+  const attempt = { status };
+  await wait(1000);
+  const result = await page.evaluate(() => ({
+    received: window.ctrlSeen,
+    focused: document.hasFocus(),
+    search: !!document.querySelector('dialog[open] .cmdPanel input[role=combobox]:focus'),
+  }));
+  report('Windows Ctrl+K', attempt.status, JSON.stringify(result));
+  if (query) {
+    assert.equal(attempt.status, 0);
+    return;
+  }
+  if (result.search) {
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open] .cmdPanel').waitFor({ state: 'hidden' });
+  } else if (result.received || (!result.focused && attempt.status === 0)) failures.push('native shortcut did not open search');
+  return attempt.status === 0 && result.received && result.focused && result.search;
+}
+
+// Windows can deny foreground activation to subsequent processes. Keep one foreground window
+// for these OS shortcuts, then use independent browser profiles for each first trade as before.
+async function foregroundMatrix(page) {
+  await timing(page);
+  const cdp = await page.context().newCDPSession(page);
+  for (const [width, height, deviceScaleFactor] of screens) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor,
+      screenWidth: width,
+      screenHeight: height + 105,
+      mobile: false,
+    });
+    await load(page);
+    const dims = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
+    assert.deepEqual(dims, [width, height, deviceScaleFactor]);
+    await page.locator('.topbar button[aria-label="Pro desk"]').first().click();
+    const opened = await nativeShortcut(page);
+    if (!opened) failures.push('Windows did not verify Ctrl+K ' + width);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const scan = page.locator('#root .topbar button[aria-label=Scan]').first();
+    await scan.click({ timeout: 8000 });
+    await page.waitForFunction(() => document.querySelector('.topbar .active')?.ariaLabel === 'Scan', null, { timeout: 5000 });
+    const times = await page.evaluate(() => ({ clicked: window.scanClick?.at, active: Math.round(performance.now()) }));
+    report('signed in, direct reload to first Scan ms', width, JSON.stringify(times), 'native shortcut', opened);
+    assert.equal(await scan.getAttribute('aria-pressed'), 'true');
+    await page.locator('#root .topbar button[aria-label="Pro desk"]').first().click();
+    await page.waitForFunction(() => document.querySelector('.topbar .active')?.ariaLabel === 'Pro desk');
+    await chart(page);
+  }
+}
+async function checkKeys(page) {
+  const at = Date.now();
+  await page.keyboard.press('Control+k');
+  // A signed-in person's empty search shows a question. The words are different for a visitor.
+  const input = page.locator('dialog[open] .cmdPanel input[role=combobox]:focus');
+  await input.waitFor({ timeout: 6000 });
+  report('Ctrl+K ms', Date.now() - at, 'search hint', await input.evaluate((el) => el.placeholder.includes('Search')));
+  await page.keyboard.type('ETH');
+  await page.waitForFunction(() => document.querySelector('dialog[open] .cmdPanel input[role=combobox]:focus')?.value === 'ETH', null, {
+    timeout: 5000,
+  });
+  await page.keyboard.press('Escape');
+  if (await page.locator('dialog[open] .cmdPanel').isVisible()) await page.keyboard.press('Escape');
+  await page.locator('dialog[open] .cmdPanel').waitFor({ state: 'hidden', timeout: 5000 });
+}
+
+async function measureSearch(page, turn, native) {
+  const input = 'dialog[open] .cmdPanel input[role=combobox]:focus';
+  const query = turn % 2 ? 'eth' : 'sol';
+  await page.evaluate(
+    ({ input, query }) => {
+      const m = (window.searchTrial = { keys: 0, inputs: 0, misdirected: 0, correctPrefix: true, trusted: true, query });
+      const shown = (el) => {
+        if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      };
+      const frame = () => {
+        if (m !== window.searchTrial || m.after || performance.now() - m.open > 30000) return;
+        const el = document.querySelector(input),
+          now = performance.now();
+        if (shown(el)) {
+          m.focus ??= now - m.open;
+          if (m.key && el.value.length) m.feedback ??= now - m.key;
+          const row = [...document.querySelectorAll('dialog[open] .cmdPanel .pricecard, dialog[open] .cmdPanel [role=option]')].find(
+            (e) => e.innerText.toLowerCase().includes(query) && shown(e),
+          );
+          if (el.value === query && row && m.key) {
+            m.first ??= now - m.key;
+            if (m.prior) {
+              m.after = now - m.key;
+              m.afterLast = now - m.last;
+              m.card = row.classList.contains('pricecard');
+            }
+            m.prior = true;
+          } else m.prior = false;
+        }
+        requestAnimationFrame(frame);
+      };
+      const controller = new AbortController();
+      const opts = { capture: true, signal: controller.signal };
+      window.addEventListener(
+        'keydown',
+        (e) => {
+          if (e.ctrlKey && e.key.toLowerCase() === 'k') {
+            m.open = e.timeStamp;
+            requestAnimationFrame(frame);
+            return;
+          }
+          if (!m.open || e.key.length !== 1 || e.ctrlKey) return;
+          m.keys++;
+          m.trusted &&= e.isTrusted;
+          if (!e.target.matches?.(input)) m.misdirected++;
+          m.key ??= e.timeStamp;
+          m.last = e.timeStamp;
+        },
+        opts,
+      );
+      window.addEventListener(
+        'input',
+        (e) => {
+          if (e.target.matches?.(input)) {
+            m.inputs++;
+            m.correctPrefix &&= e.target.value === query.slice(0, m.inputs);
+          }
+        },
+        opts,
+      );
+      window.stopTrial = () => controller.abort();
+    },
+    { input, query },
+  );
+  try {
+    if (native) await nativeShortcut(page, query);
+    else {
+      await page.keyboard.press('Control+k');
+      await page.locator(input).waitFor({ timeout: 6000 });
+      await page.keyboard.type(query);
+    }
+    await page.waitForFunction(() => !!window.searchTrial.after, null, { timeout: 6000 }).catch(() => {});
+  } finally {
+    const sample = await page.evaluate((input) => {
+      window.stopTrial();
+      const value = document.querySelector(input)?.value;
+      return { ...window.searchTrial, length: value?.length ?? 0, match: value === window.searchTrial.query };
+    }, input);
+    report('key-result', JSON.stringify({ turn, native, ...sample }));
+    if (
+      !sample.match ||
+      !sample.correctPrefix ||
+      sample.keys !== 3 ||
+      sample.inputs !== 3 ||
+      sample.misdirected ||
+      !sample.trusted ||
+      !sample.after
+    )
+      failures.push('key or answer ' + turn);
+    for (let n = 0; n < 2 && (await page.locator('dialog[open] .cmdPanel').isVisible()); n++) await page.keyboard.press('Escape');
+    await page.locator('dialog[open] .cmdPanel').waitFor({ state: 'hidden', timeout: 3000 });
+  }
+}
+async function groups(page, turn) {
+  const link = async (id, group) => {
+    const button = page.locator('[data-pick="' + id + '"]:visible').first();
+    await button.click({ timeout: 3000 });
+    await page
+      .locator('.linkRow:visible button[aria-label^="Group ' + group + ',"]')
+      .first()
+      .click({ timeout: 3000 });
+    await page.keyboard.press('Escape');
+    await button.locator('[data-link="' + group + '"]').waitFor({ state: 'attached', timeout: 3000 });
+  };
+  await link('chart2', 2);
+  await link('watchlist1', 2);
+  for (const symbol of ['ETH', 'BTC']) {
+    const from = Date.now();
+    await page
+      .locator('.watchrow[data-goes="coin ' + symbol + '-PERP"]:visible')
+      .first()
+      .click({ timeout: 3500 });
+    const matched = await page
+      .waitForFunction(
+        (symbol) => {
+          const chart = document.querySelector('[data-box=chart2] .chart');
+          return chart?.dataset.market === symbol + '-PERP' && chart.querySelector('.ohlc b')?.getBoundingClientRect().width > 0;
+        },
+        symbol,
+        { timeout: 7000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+    const others = await page.evaluate(() =>
+      ['chart1', 'chart3', 'ticket1'].map(
+        (id) => document.querySelector('[data-box="' + id + '"] :is(.chart,.ticket)')?.dataset.market === 'BTC-PERP',
+      ),
+    );
+    report('group', JSON.stringify({ turn, symbol, ms: Date.now() - from, matched, others }));
+    if (!matched || !others.every(Boolean)) failures.push('group target ' + turn);
+  }
+  await link('watchlist1', 1);
+  await link('chart2', 1);
+}
+async function monitor(page) {
+  await page.addInitScript(() => {
+    const s = (window.plotTrial = { changes: {}, long: 0, frames: 0, maxGap: 0 });
+    let prev = {},
+      last;
+    const frame = (t) => {
+      if (document.hidden) {
+        last = undefined;
+      } else if (last) {
+        s.frames++;
+        const gap = t - last;
+        if (gap > 33.34) s.long++;
+        s.maxGap = Math.max(s.maxGap, gap);
+      }
+      last = t;
+      requestAnimationFrame(frame);
+    };
+    document.addEventListener('visibilitychange', () => {
+      last = undefined;
+    });
+    requestAnimationFrame(frame);
+    setInterval(() => {
+      if (document.hidden || document.querySelector('.topbar .active')?.ariaLabel !== 'Pro desk') {
+        prev = {};
+        return;
+      }
+      const next = {};
+      for (const el of document.querySelectorAll('[data-box] .chart[data-market] .ohlc')) {
+        if (!el.getBoundingClientRect().width || !el.querySelector('b')) continue;
+        const key = el.closest('[data-box]').dataset.box + '_' + el.closest('.chart').dataset.market;
+        const price = [...el.querySelectorAll('b')].map((b) => b.textContent).join('|');
+        next[key] = price;
+        if (prev[key] && prev[key] !== price) s.changes[key] = (s.changes[key] ?? 0) + 1;
+      }
+      s.plots = Object.keys(next).length;
+      prev = next;
+    }, 1000);
+  });
+}
+async function mark(price) {
+  const response = await fetch(venueUrl + '/test/set-mark', {
+    method: 'POST',
+    redirect: 'error',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ symbol: 'BTC-PERP', price }),
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.ok(response.ok && (await response.json()).ok);
+}
+async function quote(page, price, timeout = 12000) {
+  return page
+    .waitForFunction(
+      (price) =>
+        [...document.querySelectorAll('.watchrow[data-goes="coin BTC-PERP"] > span')].some(
+          (el) => el.getBoundingClientRect().width > 0 && el.innerText.replace(/[$,\s]/g, '').replace(/\.0+$/, '') === price,
+        ),
+      price,
+      { timeout },
+    )
+    .then(
+      () => true,
+      () => false,
+    );
+}
+
+async function session(page, minutes) {
+  let errors = 0,
+    frames = 0;
+  page.on('pageerror', () => errors++);
+  const feed = { sockets: 0, closed: 0, errors: 0, book: 0, marks: 0, trades: 0, candles: 0 };
+  page.on('websocket', (ws) => {
+    const stream = new URL(ws.url());
+    if (stream.pathname !== '/ws/stream' || stream.host !== new URL(customerUrl).host) return;
+    const socket = ++feed.sockets;
+    ws.on('close', () => feed.closed++);
+    ws.on('socketerror', () => feed.errors++);
+    ws.on('framereceived', ({ payload }) => {
+      frames++;
+      try {
+        const { ch, data } = JSON.parse(String(payload));
+        if (ch === 'marks' && data?.marks?.['BTC-PERP']) {
+          feed.lastSocket = socket;
+          feed.lastBTC = String(data.marks['BTC-PERP']).replace(/\.0+$/, '');
+        }
+        if (['book', 'marks', 'trades', 'candles'].includes(ch) && data?.type && data.type !== 'status') feed[ch]++;
+      } catch {
+        /* Count transport frames separately from usable market data. */
+      }
+    });
+  });
+  await timing(page);
+  await monitor(page);
+  const attempt = async (name, fn) => {
+    try {
+      await fn();
+    } catch (e) {
+      failures.push(name);
+      report('probe-failure', name, ...trace(e));
+      await page.keyboard.press('Escape').catch(() => {});
+    }
+  };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  for (const phase of ['first', 'warm']) {
+    report('startup', phase);
+    await load(page);
+    await attempt(phase + ' search', () => measureSearch(page, phase === 'first' ? -1 : 0, phase === 'first'));
+    const price = phase === 'first' ? '60100' : '60200';
+    await attempt(phase + ' quote', async () => {
+      const before = Date.now();
+      await mark(price);
+      const seen = await quote(page, price);
+      report('first driven quote', phase, seen, Date.now() - before, feed.lastBTC);
+      if (!seen) failures.push('startup mark ' + phase);
+    });
+  }
+  let ticks = 0,
+    failedTicks = 0,
+    hold = false;
+  const timer = setInterval(() => {
+    if (!hold) mark(++ticks % 2 ? '60300' : '59900').catch(() => failedTicks++);
+  }, 30000);
+  timer.unref();
+  const from = Date.now();
+  const end = from + minutes * 60000;
+  let turns = 0,
+    priorFrames = 0,
+    priorUpdates = 0;
+  for (;;) {
+    try {
+      const turn = turns + 1;
+      report('turn', turn, 'at', Date.now() - from);
+      if (turn === 7 || turn === 19)
+        await attempt('background ' + turn, async () => {
+          hold = true;
+          const blank = await page.context().newPage();
+          try {
+            await blank.bringToFront();
+            await wait(1500);
+            const hidden = await page.evaluate(() => document.visibilityState);
+            const before = feed.marks;
+            await mark('60400');
+            await wait(65000);
+            const received = feed.marks - before;
+            const start = Date.now();
+            await page.bringToFront();
+            const seen = await quote(page, '60400');
+            const visible = await page.evaluate(() => document.visibilityState);
+            report('background', JSON.stringify({ turn, hidden, received, visible, seen, ms: Date.now() - start }));
+            if (hidden !== 'hidden' || visible !== 'visible' || !seen) failures.push('background ' + turn);
+          } finally {
+            hold = false;
+            await blank.close();
+            await page.bringToFront();
+          }
+        });
+      if (turn === 13)
+        await attempt('stream reconnect', async () => {
+          hold = true;
+          try {
+            const { interruptTestStream } = await import('./brave-marks.mjs');
+            const prior = feed.lastSocket;
+            const connections = await interruptTestStream(() => mark('60500'));
+            const resumed = Date.now();
+            const seen = await quote(page, '60500', 20000);
+            const caughtUp = feed.lastSocket > prior && feed.lastBTC === '60500';
+            report('reconnected', JSON.stringify({ connections, prior, after: feed.lastSocket, seen, caughtUp, ms: Date.now() - resumed }));
+            if (!connections || !seen || !caughtUp) failures.push('recovery');
+          } finally {
+            hold = false;
+          }
+        });
+      await attempt('search ' + turn, () => measureSearch(page, turn, turn === 25));
+      await attempt('workspace ' + turn, () => cycle(page));
+      await chart(page);
+      if (turn % 3 === 1) await attempt('group ' + turn, () => groups(page, turn));
+      const { metrics } = await cdp.send('Performance.getMetrics');
+      const perf = Object.fromEntries(
+        metrics.filter((m) => ['JSHeapUsedSize', 'Nodes', 'Documents', 'JSEventListeners'].includes(m.name)).map((m) => [m.name, m.value]),
+      );
+      report('perf', JSON.stringify({ turn, ...perf, ...(await page.evaluate(() => window.plotTrial)) }));
+    } catch (e) {
+      report('session failure', turns + 1, ...trace(e), JSON.stringify(await stateOfReview(page)));
+      failures.push('session controls ' + (turns + 1));
+      await page.keyboard.press('Escape');
+    }
+    const sample = await page.evaluate(() => ({
+      doc: document.visibilityState,
+      heapMiB: Math.round(performance.memory.usedJSHeapSize / 1048576),
+      panels: document.querySelectorAll('[data-box]').length,
+      overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+      account: !!document.querySelector('.topbar [data-goes=account]'),
+      stuck: !!document.querySelector('.topbar')?.closest('[inert]'),
+    }));
+    const updates = feed.book + feed.marks + feed.trades + feed.candles;
+    report('stream', JSON.stringify(feed));
+    report('session', ++turns, Math.floor((Date.now() - from) / 1000), 's', JSON.stringify({ ...sample, errors, frames }));
+    if (sample.doc !== 'visible' || !sample.account || sample.stuck || sample.overflow || errors) failures.push('session view ' + turns);
+    if (turns > 1 && frames === priorFrames) failures.push('session socket ' + turns);
+    if (turns > 1 && updates === priorUpdates) failures.push('no market updates ' + turns);
+    priorUpdates = updates;
+    priorFrames = frames;
+    if (Date.now() >= end) break;
+    await wait(Math.max(0, Math.min(end, from + turns * 300000) - Date.now()));
+  }
+  clearInterval(timer);
+  report('mark ticks', ticks, 'failed', failedTicks);
+  if (failedTicks || feed.marks < 10) failures.push('TEST stream');
+  report('session complete', Math.floor((Date.now() - from) / 1000), 's', turns, 'cycles');
+}
+
+// Several down events before a single release exercise the browser's native key-repeat flag.
+async function heldEnter(page, until) {
+  await page.keyboard.down('Enter');
+  try {
+    if (until) await until.waitFor({ timeout: 12000 });
+    await wait(550);
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.down('Enter');
+      await wait(100);
+    }
+  } finally {
+    await page.keyboard.up('Enter');
+  }
+}
+
+async function firstTrade(page, ask, home, held, marks = false) {
+  let stage = 'start',
+    submits = 0,
+    errors = 0;
+  page.on('pageerror', () => errors++);
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/v1/venue/submit') submits++;
+  });
+  const flat = async () => {
+    assert.equal((await ask('/positions')).length, 0);
+    assert.equal((await ask('/open-orders')).length, 0);
+  };
+  try {
+    if (home) {
+      await page.goto(customerUrl + '/');
+      await page.locator('.me > button .me-name').first().waitFor();
+      const tour = page.getByRole('dialog', { name: 'A short look around' });
+      if (await tour.isVisible()) await tour.locator('section:not([inert])').getByRole('button', { name: 'Skip', exact: true }).click();
+    } else await load(page);
+    await flat();
+    assert.equal((await ask('/order-history')).length, 0);
+    stage = 'open search';
+    await page.keyboard.press('Control+k');
+    await page.waitForFunction(() => document.activeElement instanceof HTMLInputElement && !document.activeElement.value);
+    await page.keyboard.type('long BTC risk $25 stop 2%', { delay: 45 });
+    stage = 'review';
+    await wait(1100);
+    const scope = page.locator(home ? '.form.review:visible' : 'dialog.review[open]');
+    const allow = scope.getByRole('button', { name: /^(Allow trading|Allow stops|Agree to the fee)/, disabled: false });
+    const confirm = scope.getByRole('button', { name: home ? /^Hold to long BTC/i : /^Confirm buy BTC/i, disabled: false });
+    if (held) {
+      await page.evaluate(() => {
+        const totals = (window.enterCounts = { repeats: 0, allow: 0, confirm: 0 });
+        window.addEventListener(
+          'keydown',
+          (e) => {
+            if (e.isTrusted && e.key === 'Enter' && e.repeat) totals.repeats++;
+          },
+          true,
+        );
+        window.addEventListener(
+          'click',
+          (e) => {
+            const b = e.target.closest?.('dialog.review[open] button');
+            if (!b || !e.isTrusted) return;
+            if (b.innerText.startsWith('Allow trading')) totals.allow++;
+            if (b.innerText.startsWith('Confirm')) totals.confirm++;
+          },
+          true,
+        );
+      });
+      await heldEnter(page, allow);
+      assert.equal(submits, 0);
+      assert.ok(await allow.evaluate((b) => b === document.activeElement));
+      report('held review, permission focused, no grant', JSON.stringify(await page.evaluate(() => window.enterCounts)));
+    } else await page.keyboard.press('Enter');
+    const actions = new Set();
+    for (;;) {
+      stage = 'permission or confirmation';
+      await allow.or(confirm).first().waitFor({ timeout: 16000 });
+      await wait(700);
+      const done = await confirm.isVisible();
+      const target = done ? confirm : allow;
+      const label = (await target.innerText()).match(/^(Allow trading|Agree to the fee|Allow stops|Confirm|Hold to long)/i)?.[0];
+      assert.ok(label && !actions.has(label));
+      actions.add(label);
+      report('before', label, 'submits', submits, JSON.stringify(await stateOfReview(page)));
+      stage = 'automatic focus on ' + label;
+      assert.ok(await target.evaluate((b) => b === document.activeElement));
+      await flat();
+      stage = 'press ' + label;
+      if (done) {
+        assert.ok(actions.has('Allow trading'));
+        assert.equal(submits, 2);
+        assert.equal((await ask('/order-history')).length, 0);
+        if (held) await heldEnter(page);
+        else await page.keyboard.press('Enter', { delay: home ? 1600 : 60 });
+        break;
+      }
+      if (held) await heldEnter(page, confirm);
+      else await page.keyboard.press('Enter');
+      await wait(2500);
+      report('after', label, 'submits', submits, JSON.stringify(await stateOfReview(page)));
+      await scope.getByRole('button', { name: new RegExp('^' + label) }).waitFor({ state: 'hidden', timeout: 10000 });
+    }
+    stage = 'entry and stop';
+    let positions, orders;
+    for (let i = 0; i < 40; i++) {
+      positions = await ask('/positions');
+      orders = await ask('/open-orders');
+      if (positions.length && orders.length) break;
+      await wait(500);
+    }
+    assert.equal(positions.length, 1);
+    assert.equal(positions[0].symbol, 'BTC-PERP');
+    assert.equal(orders.length, 1);
+    assert.equal(orders[0].trigger.role, 'stop_loss');
+    assert.ok(parseMoneyUnits(positions[0].size) > 0n);
+    assert.equal(parseMoneyUnits(orders[0].remaining), parseMoneyUnits(positions[0].size));
+    assert.equal((await ask('/order-history')).filter((h) => !h.order.trigger && !h.order.reduceOnly).length, 1);
+    report('first Ctrl+K order, one entry, stop matches', home ? 'Home' : 'desk', 'submits including permissions', submits);
+    if (held) {
+      const counts = await page.evaluate(() => window.enterCounts);
+      report('held Enter counts', JSON.stringify(counts));
+      assert.deepEqual(counts, { repeats: 18, allow: 1, confirm: 1 });
+    }
+    if (marks) {
+      stage = 'visible prices';
+      const { checkMarks } = await import('./brave-marks.mjs');
+      await checkMarks(page, ask, venueUrl, load, failures, cycle);
+    }
+    stage = 'close';
+    await page.addInitScript(() => {
+      let at;
+      new MutationObserver(() => {
+        if (!at && document.querySelector('#root .topbar button[aria-label=Scan]')) at = performance.now();
+      }).observe(document, { subtree: true, childList: true });
+      window.addEventListener(
+        'click',
+        (e) => {
+          if (!e.target.closest?.('.rowActions button')) return;
+          const delay = Math.round(e.timeStamp - at);
+          setTimeout(() => {
+            window.rowPress = { delay, prevented: e.defaultPrevented, trusted: e.isTrusted };
+          }, 0);
+        },
+        true,
+      );
+    });
+    const f = await import('../../apps/customer/tests/real-app/next-front.mjs');
+    await page.goto(pro);
+    await f.expectFront(page, 'next');
+    const a = f.closeAll(page, 'BTC-PERP');
+    assert.ok((await f.review(a)).sends);
+    await f.send(a);
+    assert.equal((await f.answer(a)).result, 'accepted');
+    await flat();
+    assert.equal(errors, 0);
+    report('closed, flat', home ? 'Home' : 'desk');
+  } catch (e) {
+    if (stage === 'close') report('last position row press', JSON.stringify(await page.evaluate(() => window.rowPress).catch(() => null)));
+    report('failed', stage, 'submits', submits, 'errors', errors, JSON.stringify(await stateOfReview(page).catch(() => null)));
+    throw e;
+  }
+}
+
+async function run(test, dimensions) {
+  const [width, height, deviceScaleFactor] = dimensions;
+  report('start', test, ...dimensions);
+  let context;
+  const issuesAtStart = failures.length;
+  try {
+    context = await launch({ width, height, deviceScaleFactor });
+    context.setDefaultTimeout(20000);
+    if (test === 'soak')
+      await context.route('**/*', (route) => {
+        const url = new URL(route.request().url());
+        if (!['127.0.0.1', 'localhost'].includes(url.hostname)) return route.abort();
+        if (['/venue/session/start', '/venue/prepare', '/venue/submit'].some((p) => url.pathname.endsWith(p))) {
+          failures.push('blocked order route');
+          return route.abort();
+        }
+        return route.continue();
+      });
+    if (test === 'navigation') {
+      const page = await context.newPage();
+      await page.bringToFront();
+      await timing(page);
+      await load(page);
+      try {
+        await cycle(page);
+      } catch (e) {
+        report('cold switch error', ...trace(e));
+        failures.push('cold switch ' + width);
+      }
+      await nativeShortcut(page);
+      try {
+        await checkKeys(page);
+      } catch (e) {
+        report('Ctrl+K error', ...trace(e));
+        failures.push('Ctrl+K ' + width);
+      }
+      // A real reload has no film parameters. Compare the same first press on both paths.
+      for (const entry of ['reload', 'film', 'reload', 'film', 'reload', 'film', 'film+500ms']) {
+        report('entry', entry);
+        if (entry === 'reload') await page.reload({ waitUntil: 'domcontentloaded' });
+        else await page.goto(pro, { waitUntil: 'domcontentloaded' });
+        await page.locator('#root .topbar button[aria-label=Scan]').first().waitFor();
+        if (entry === 'film+500ms') await wait(500);
+        try {
+          await cycle(page);
+        } catch (e) {
+          failures.push('first switch ' + width + ' ' + entry);
+          report('first switch error', entry, ...trace(e));
+        }
+      }
+    } else {
+      const person = {
+        email: 'desk-' + randomBytes(8).toString('hex') + '@local-test.invalid',
+        password: 'TEST-' + randomBytes(12).toString('base64url') + '-9a',
+        fullName: 'TEST Windows Desk',
+        dob: '14061992',
+      };
+      await preCreateLocalAccount(
+        null,
+        customerUrl,
+        venueUrl,
+        outboxPath,
+        null,
+        person,
+        async (page, ask) => {
+          await page.bringToFront();
+          assert.ok(parseMoneyUnits((await ask('/balances')).find((b) => b.asset.startsWith('USDC')).free) > 0n);
+          if (test === 'soak') {
+            await session(page, 120);
+            for (const path of ['/positions', '/open-orders', '/order-history']) assert.equal((await ask(path)).length, 0);
+            report('zero positions, open orders and order history');
+          } else if (test === 'native') {
+            await foregroundMatrix(page);
+            await session(page, 1);
+          } else await firstTrade(page, ask, test === 'Home', test === 'held', test === 'marks');
+        },
+        context,
+      );
+    }
+    report(failures.length === issuesAtStart ? 'passed' : 'completed with failures', test, ...dimensions);
+  } catch (e) {
+    report('FAILED', test, ...dimensions, ...trace(e));
+    failures.push(test + ' ' + width);
+  } finally {
+    await context?.close().catch(() => {});
+  }
+}
+
+const screens = [
+  [1366, 663, 1],
+  [1536, 730, 1.25],
+  [1280, 615, 1.5],
+  [5120, 1290, 1],
+  [4096, 1047, 1.25],
+  [3413, 855, 1.5],
+  [1920, 953, 1],
+];
+if (process.argv[2] === 'soak') {
+  const { withLine } = await import('./brave-marks.mjs');
+  await withLine(() => run('soak', [5120, 1440, 1]));
+} else if (process.argv[2] === 'marks') {
+  const { withLine } = await import('./brave-marks.mjs');
+  await withLine(() => run('marks', screens[3]));
+} else if (process.argv[2] === 'keyboard') {
+  for (const screen of screens) await run('held', screen);
+} else {
+  await run('native', screens[0]);
+  await run('Home', screens[1]);
+  for (const screen of screens) await run('navigation', screen);
+  for (const screen of screens) await run('desk', screen);
+}
+report('finished', JSON.stringify(failures));
+if (failures.length) process.exitCode = 1;
