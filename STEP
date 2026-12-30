@@ -1,3 +1,1 @@
-const click = async (name, ms = 2500) => { await page.getByRole('button', { name }).first().click({ timeout: 8000 }); await new Promise(r => setTimeout(r, ms)); };
-await click(/^Test an idea/, 3000); await click(/^Follow the trend/, 1500); await click('Read it back to me', 5000); await click(/^(Yes|Test it|Yes, test it)/, 14000);
-print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/.{0,80}Let it trade by itself.{0,80}/)?.[0]);
+print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 500), page.url());
