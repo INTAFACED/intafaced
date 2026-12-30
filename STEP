@@ -1,4 +1,10 @@
 const vals = async()=>page.getByLabel('Limit price').filter({visible:true}).evaluateAll(a=>a.map(x=>x.value));
-await page.getByRole('button', {name:/Change order to ETH/}).click(); await page.waitForTimeout(1500);
-print('after change: '+await vals()+' | '+await page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.textContent.trim()).filter(x=>/ticket/i.test(x)).join(' || ')));
-await t.snap('after-change');
+await page.getByRole('button', {name:/Order box/}).last().click(); await page.waitForTimeout(500);
+await page.getByRole('button', {name:/^Close/}).filter({hasText:'Close'}).last().click(); await page.waitForTimeout(1500);
+await page.mouse.click(1010, 200, {button:'right'}); await page.waitForTimeout(900);
+print(await page.locator('[role=menu]:visible').first().getAttribute('aria-label'));
+await page.getByRole('menuitem', {name:'Buy limit here'}).or(page.getByRole('button',{name:'Buy limit here'})).filter({visible:true}).first().click(); await page.waitForTimeout(1500);
+print((await page.locator('[role=dialog]:visible, dialog[open]').allInnerTexts()).join(' | ').slice(0,500));
+await page.getByRole('button', {name:/Change order to BTC/}).click(); await page.waitForTimeout(1500);
+print('one ticket after change: '+await vals());
+await t.snap('one-change');
