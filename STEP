@@ -14,8 +14,20 @@ const direct=async(size)=>{await page.setViewportSize(size);const start=Date.now
 const resize=async(size)=>{const start=Date.now();await page.setViewportSize(size);for(const ms of [400,4000]){await waitTo(start,ms);await inspect('resize '+size.width+' '+(Date.now()-start)+'ms',ms===4000)}};
 const box=id=>page.locator('[data-box="'+id+'"]:visible');
 const q=x=>kit.squash(x), ticket=()=>page.getByRole('form',{name:/^Order for/});
-await page.goto(url);await kit.wait(1800);
-const choose=async words=>{let answer=await t.ask(words);print('search',words,answer.slice(0,185));if(!/depth/i.test(answer))throw Error('no depth');await page.keyboard.press('Enter');await kit.wait(2000);await inspect('command result',true)};
-await choose('btc 1m 15m 4h with depth');
-await page.goto(url);await kit.wait(1700);await choose('add depth');await page.keyboard.press('Alt+z');await kit.wait(900);await inspect('undo');
-print('risk',(await t.ask('long btc risk $100 stop 2%')).slice(0,270));
+await page.goto(url);await kit.wait(2400);
+const test=async size=>{
+await page.setViewportSize(size);await kit.wait(1600);
+const fields=()=>ticket().locator('input:visible').evaluateAll(es=>es.map(e=>[e.type,e.value,e.type==='checkbox'?e.checked:undefined]));
+const bid=box('book1').locator('.bids [data-price]').first();
+const price=await bid.getAttribute('data-price');await bid.click();await kit.wait(800);
+const details=ticket().locator('button.lossDetails:visible');
+print(size.width,price,await fields(),await details.count(),await ticket().locator('button.lossDetails').evaluateAll(es=>es.map(e=>[e.outerHTML,e.getBoundingClientRect().width,e.closest('[inert]')?.tagName])));
+if(await details.count()&&await details.getAttribute('aria-expanded')!=='true')await details.click();
+const post=ticket().locator('label:visible').filter({hasText:'Post only'});await kit.wait(400);print('post',await post.count(),(await q(ticket())).slice(0,235));
+if(await post.count()){const cb=post.first().locator('input');if(!await cb.isChecked())await post.first().click();const second=box('book1').locator('.bids [data-price]').nth(2);const next=await second.getAttribute('data-price');await second.click();await kit.wait(500);print('second',next,await fields(),await cb.isChecked())}
+};
+for(const sz of [L,W]){try{await test(sz)}catch(e){print('result',e.message.slice(0,380))}}
+print('scroll',await page.evaluate(()=>[document.scrollingElement.scrollWidth,document.scrollingElement.scrollHeight,[...document.querySelectorAll('[data-box]')].filter(e=>{let r=e.getBoundingClientRect();return e.offsetWidth&&(!e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))||r.left<0||r.right>innerWidth||r.top<0||r.bottom>innerHeight)}).map(e=>e.dataset.box)]));
+const s=box('scanner1');await s.locator('.scanFace').click();await kit.wait(500);
+print('saved after reload',await q(page.locator('.scanPop:popover-open .scanList')),await page.locator('.scanPop:popover-open').getByLabel('24h, percent',{exact:true}).inputValue());
+await page.keyboard.press('Escape');
