@@ -3758,7 +3758,7 @@ it('the desk: the list of units is walked with the arrows, and Enter takes the o
 // Catches: a line of the chart’s own menu that buys where it says sell, at another price than the one that was pointed at, or not at all, a drawing’s bar that does something else, and a line that an arrow moves the other way; the chart’s tests ask its sums and never open its menu.
 it('the desk: what the chart offers at a price happens at that price, and its lines go where the arrows say', async () => {
   const wrong: string[] = [];
-  await show(desk(<>{parts.filter((x) => x.kind === 'chart').map(boxed)}</>, priced(replayed(but((p) => ({ waits: partial({ ...p.waits }) }))(plugOf())))));
+  await show(desk(<>{parts.filter((x) => x.kind === 'chart').map(boxed)}</>, priced(plugOf())));
   await settle();
   const sheet = box.querySelector<HTMLElement>('canvas[role=application]')!,
     menu = (): HTMLElement | null => box.querySelector<HTMLElement>('[role=menu].here'),
