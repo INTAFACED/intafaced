@@ -1,10 +1,9 @@
 print(kit.bookLine(await kit.venueBook(user)))
-await page.getByRole('button',{name:'Go back',exact:true}).last().click({timeout:1500}).catch(()=>{})
-print(await t.long('ETH',220,{stop:2920}))
-print((await t.ask('more dollars')).slice(0,190))
-await page.keyboard.press('Enter');await page.waitForTimeout(1000)
-print((await page.locator('body').innerText()).split('\n').filter(s=>/close|still|begin again|put aside|what is open|start over|again|cancel/i.test(s)).slice(-12))
-print(kit.bookLine(await kit.venueBook(user)))
-await page.keyboard.press('Shift+Escape')
-print(await t.close('ETH'))
-print(kit.bookLine(await kit.venueBook(user)))
+const ask=async line=>{print([line,(await t.ask(line)).slice(0,170)]);await page.keyboard.press('Shift+Escape')}
+await ask('freeze my account');await ask('trader record');await ask('payouts')
+const h=await t.holdBack('rooms',{fail:503})
+try{await page.reload({waitUntil:'domcontentloaded'});await page.waitForTimeout(3500)
+ await ask('payouts');print((await t.long('ETH',300,{stop:2930,send:false})).slice(0,130));await page.keyboard.press('Escape')
+}finally{await h.letGo()}
+await page.reload({waitUntil:'domcontentloaded'});await page.waitForTimeout(3700)
+await ask('payouts');await ask('more dollars');print(kit.bookLine(await kit.venueBook(user)))
