@@ -1,12 +1,11 @@
 const posts=[]; page.context().on('request',r=>{ if(r.method()!=='GET') posts.push(r.method()+' '+new URL(r.url()).pathname) });
 const search=async q=>{await page.keyboard.press('Control+k'); const d=page.locator('dialog[open]'); await d.waitFor(); await page.waitForTimeout(800); await page.keyboard.type(q,{delay:40}); await page.waitForTimeout(1500); return (await d.innerText()).replace(/\n/g,' | ').slice(0,260)};
-await page.evaluate(()=>document.activeElement?.blur());
-// put the ticket's market to ETH from Search, then ask for the lab
-print('eth:', await search('ETH')); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-print(page.url(), await page.evaluate(()=>document.querySelector('.workArea .ticket')?.dataset.market));
-print('idea:', await search('test an idea'));
-await t.snap('search-idea');
-await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+const open=async()=>{await page.getByRole('button',{name:'Open the desk'}).or(page.getByRole('link',{name:'Desk'})).first().click(); await page.waitForTimeout(4000)};
+await open(); print(page.url());
+print('BTC:', await search('BTC')); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+for (const q of ['stop everything','stop what trades by itself','strategy','backtest']) { print(q,'->', await search(q)); await page.keyboard.press('Escape'); await page.waitForTimeout(700); if(await page.locator('dialog[open]').count()){await page.keyboard.press('Escape'); await page.waitForTimeout(500);} }
+print('stop:', await search('stop everything')); await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
 print(page.url()); print((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,900));
-await t.snap('lab-from-desk');
+print((await page.locator('dialog[open]').allInnerTexts()).join(' | ').replace(/\n/g,' | ').slice(0,700));
+await t.snap('stop-list-from-desk');
 print('posts',[...new Set(posts)]);
