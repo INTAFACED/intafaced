@@ -1,3 +1,8 @@
-const p = (await open('phone')).page;
-const x = await p.locator('body').innerText();
-print(x.match(/[^\n]*(back|Bring)[^\n]*/g));
+await page.getByRole('button', { name: /^(← )?Back$|New idea/ }).first().evaluate(b=>b.click()).catch(()=>{});
+await page.waitForTimeout(1500);
+if (!(await page.getByRole('button', { name: 'Read it back to me' }).count())) { await page.getByRole('button', { name: 'New idea' }).first().evaluate(b=>b.click()).catch(()=>{}); await page.waitForTimeout(1500); }
+await page.locator('textarea').last().fill('Buy BTC on the 5 minute chart when the close is above 1, stop at 3%, take profit at 20%');
+await page.getByRole('button', { name: 'Read it back to me' }).click();
+await page.waitForTimeout(5000);
+const x = await page.locator('body').innerText();
+print(x.slice(x.indexOf('Your idea, in your own'), x.indexOf('Your idea, in your own')+900));
