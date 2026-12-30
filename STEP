@@ -1,20 +1,6 @@
 const A = await open('phone'); const pg = A.page;
-const shut = async () => { for (let i = 0; i < 3; i++) { const x = pg.getByRole('button', { name: /^(Close|Close this page)$/ }); if (await x.count()) await x.last().click().catch(() => {}); await pg.waitForTimeout(600); } };
-const hold = async () => { const btn = pg.locator('button:visible', { hasText: /^Hold to/ }).last(); const b = await btn.boundingBox(); await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up(); };
-const toForm = async () => { await home('phone'); await shut(); await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await pg.waitForTimeout(2000); await pg.getByRole('tab', { name: 'Pay', exact: true }).last().click(); await pg.waitForTimeout(800); };
-await toForm();
-await pg.locator('button:visible', { hasText: bName }).last().click(); await pg.getByRole('textbox', { name: /They get/ }).fill('1'); await pg.getByRole('textbox', { name: 'For', exact: true }).fill('bus'); await pg.waitForTimeout(1500);
-await pg.locator('button:visible', { hasText: /^Review/ }).last().click(); await pg.waitForTimeout(4000);
-const anyway = pg.locator('button:visible', { hasText: /anyway/i }); if (await anyway.count()) { await anyway.first().click(); await pg.waitForTimeout(1000); }
-await A.snap('p-review'); await hold(); await pg.waitForTimeout(35000); await A.snap('p-paid');
-print('phone paid: ' + (await pg.locator('body').innerText()).replace(/\s+/g, ' ').match(/\$1\.00.{0,160}/g)?.at(-1));
-await toForm();
-const by = pg.locator('button:visible', { hasText: 'By link' }); const chosen = pg.locator('button:visible', { hasText: /Choose a person/ }); if (!await chosen.count()) await by.click(); await pg.waitForTimeout(800);
-await pg.getByRole('textbox', { name: /In the link/ }).fill('2'); await pg.getByRole('textbox', { name: 'For', exact: true }).fill('snack'); await pg.waitForTimeout(1500);
-await pg.locator('button:visible', { hasText: /^Review/ }).last().click(); await pg.waitForTimeout(4000); await hold();
-await pg.locator('button:visible', { hasText: /^Copy the link/ }).waitFor({ timeout: 90000 });
 await pg.evaluate(() => { navigator.clipboard.writeText = async t => { window.__c = t; }; });
-await pg.locator('button:visible', { hasText: /^Copy the link/ }).click(); await pg.waitForTimeout(1000); await A.snap('p-link');
+await pg.locator('button:visible', { hasText: /^Copy$/ }).click(); await pg.waitForTimeout(1000);
 globalThis.link2 = await pg.evaluate(() => window.__c); print('phone link copied: ' + !!link2);
 const bp = B.page; await bp.goto(link2); await bp.waitForTimeout(6000);
 await bp.locator('button:visible', { hasText: /^Take \$2/ }).click(); await bp.waitForTimeout(40000); await B.snap('b-took2');
