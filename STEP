@@ -1,5 +1,13 @@
-await page.setViewportSize({width:5120,height:1440});
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP'); await page.waitForTimeout(9000);
-await page.getByRole('button',{name:/How many charts/}).click(); await page.waitForTimeout(800);
-print((await page.locator('dialog[open],[role=menu],[role=listbox],[role=dialog]').allInnerTexts()).join(' ').replace(/\n/g,' | ').slice(0,300));
-print(await t.snap('charts-menu'));
+await page.getByRole('option',{name:'12',exact:true}).or(page.getByRole('menuitemradio',{name:'12',exact:true})).or(page.getByRole('button',{name:'12',exact:true})).first().click(); await page.waitForTimeout(6000);
+const d = page.locator('dialog.window.ink');
+const charts = () => page.evaluate(() => [...document.querySelectorAll('.boxes .box:not([hidden]) .boxHost>.chart')].map(el => { const b = el.closest('[data-box]'), r = el.parentElement.getBoundingClientRect(); return { box: b.dataset.box, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), title: b.innerText.split('\n').slice(0,4).join(' ') , canvas: (()=>{const c=el.querySelector('canvas'); if(!c) return null; c.dataset.k ||= Math.random().toString(36).slice(2,6); return c.dataset.k;})() }; }).sort((a,b)=>b.w*b.h-a.w*a.h));
+const all = await charts(); print('charts', all.length, all.slice(0,3));
+print(await t.snap('wide-desk'));
+await page.keyboard.press('Control+k'); await d.waitFor({state:'visible'}); await page.waitForTimeout(800);
+const rect = () => d.evaluate(el => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), cls: el.className, focus: document.activeElement?.tagName }; });
+print('dialog', await rect());
+const i = d.locator('input').first(); await i.pressSequentially('eth', {delay:80}); await page.waitForTimeout(900);
+print((await d.innerText()).replace(/\n/g,' | ').slice(0,300)); print('dialog', await rect()); print('big', (await charts())[0]);
+print(await t.snap('wide-search-eth'));
+for (let k=0;k<4;k++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(700); const sel = await d.evaluate(el => { const s = el.querySelector('[aria-selected=true]'); if(!s) return null; const r = s.getBoundingClientRect(), box = s.closest('[role=listbox]')?.getBoundingClientRect() ?? el.getBoundingClientRect(); return { text: s.innerText.replace(/\n/g,' ').slice(0,50), inView: r.top >= box.top-1 && r.bottom <= box.bottom+1 }; }); print('arrow', k+1, sel, (await charts())[0].title, (await charts())[0].canvas); }
+print(await t.snap('wide-search-arrow'));
