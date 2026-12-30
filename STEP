@@ -1,15 +1,2 @@
-const p = t.page;
-
-await kit.wait(500); print('at', new URL(p.url()).pathname);
-const rows = (await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json()).leaderboardRows;
-const all = rows.map((r) => ({ a: r.ethAddress, v: +r.accountValue, ...Object.fromEntries(r.windowPerformances) }));
-const calm = all.filter((r) => r.v > 20000 && r.v < 2e7 && +r.month.vlm > r.v && +r.month.vlm < 20 * r.v).sort((x, y) => +y.month.roi - +x.month.roi);
-const vol = [...all].sort((x, y) => +y.week.vlm - +x.week.vlm), at = (q) => calm[Math.floor(calm.length * q)].a;
-globalThis.people = { good: at(0.03), bad: at(0.97), machine: vol[2].a, more: at(0.1) };
-await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-globalThis.paste = async (page, words) => { await page.evaluate((w) => navigator.clipboard.writeText(w), words); await page.locator('.fo-field input').click(); await page.keyboard.press('Control+V'); };
-globalThis.txt = (page, sel) => page.evaluate((s) => (document.querySelector(s)?.innerText ?? 'none').replace(/0x[0-9a-fA-F…]+/g, '0x').replace(/\n+/g, ' / '), sel);
-globalThis.t0 = Date.now(); globalThis.secs = () => Math.round((Date.now() - t0) / 1000);
-for (const one of [people.machine, people.good, people.bad]) { await paste(p, one); await kit.wait(1200); }
-await kit.wait(6000);
-print(secs(), await txt(p, '.fo-looks')); print((await txt(p, '.fo-hero')).slice(0, 900)); await t.snap('v1-reading');
+const p = t.page; const seen = () => p.evaluate(() => (document.querySelector('.found')?.innerText ?? '').includes('Follow a trader'));
+for (const wait of [0, 1500, 4000]) { await p.goto(new URL('/home', p.url()).href); await p.locator('[role=combobox]').waitFor(); await kit.wait(wait); await p.keyboard.press('Control+K'); await kit.wait(300); await p.keyboard.type('follow a trader', { delay: 15 }); const got = []; for (let i = 0; i < 8; i++) { await kit.wait(500); got.push(await seen()); } print(wait, got.map(Number).join('')); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); }
