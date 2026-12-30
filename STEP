@@ -1,8 +1,7 @@
-globalThis.PA = await home('phone'); await PA.go('/home'); await PA.go('/money'); await PA.settle(); await kit.wait(3000);
 pseen.length = 0;
-await PA.page.getByRole('button', {name:/remind phone/}).first().click(); await kit.wait(4000);
-await PA.snap('remind-open');
-await PA.page.getByRole('dialog').last().getByRole('button', {name:'Remind', exact:true}).click(); await kit.wait(6000);
-await PA.snap('reminded');
+await PA.page.getByRole('dialog').last().getByRole('button', {name:'Take back', exact:true}).click(); await kit.wait(6000);
+await PA.snap('taken-back');
 print(await PA.page.getByRole('dialog').last().innerText().then(s=>s.replace(/\n+/g,' | ')));
 print(pseen.join(' ; '));
+await kit.wait(30000);
+await moneyRoom(t); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Between you and others')[1]?.slice(0,900));
