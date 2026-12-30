@@ -23,7 +23,9 @@ export interface PracticeRun {
   readonly start: Amount | null;
   /** Its dollars, with what its open positions would bring now. Its coins are not in it. Null: a price for that is missing. */
   readonly worth: Amount | null;
-  /** What trading made, fees and funding included. Money that came in or went out is not in it. */
+  /** What it was given on top since then, while it went on. */
+  readonly added: Amount;
+  /** What trading made, fees and funding included. What it was given, and money that came in or went out, is not in it. */
   readonly made: Amount | null;
   readonly coins: readonly { readonly coin: string; readonly size: Amount }[];
   /** How many positions are open on it. A kept one has some only when a copy took its place: they stand still until it is back. */
@@ -41,6 +43,8 @@ export interface UserVenuePracticeRuns {
   /** What a fresh one may begin with. */
   readonly least: Amount;
   readonly most: Amount;
+  /** More dollars for the one that stands here, while it goes on. `nth`: how many times it got some, which a press names so that it does its thing once. */
+  readonly add: { readonly nth: number; readonly least: Amount; readonly most: Amount };
   /** Why the one that stands here can't be left right now. Null: it can. */
   readonly holds: 'still_open' | 'money_on_its_way' | null;
   /** Why what was asked for just now wasn't done. */
@@ -58,4 +62,12 @@ export interface PracticeRunBack {
   /** The turn that ends with it. When it is over already, nothing happens. */
   readonly turn: string;
   readonly run: string;
+}
+
+export interface PracticeRunAdd {
+  readonly turn: string;
+  /** `UserVenuePracticeRuns.add.nth` as it was seen. When it is higher by now, nothing happens. */
+  readonly nth: number;
+  /** In whole dollars. */
+  readonly amount: Amount;
 }

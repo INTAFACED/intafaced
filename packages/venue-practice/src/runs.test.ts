@@ -11,6 +11,8 @@ import {
   key,
   market,
   money,
+  openOf,
+  positionOf,
   order,
   person,
   send,
@@ -222,6 +224,44 @@ describe('a fresh start', () => {
     expect(await money(w, ben)).toBe('10000');
   });
 
+  // Catches: dollars on top that end a trade that is open, read as profit, come twice from two windows, or go to the account that came after.
+  it('gives more dollars in the middle of everything, once, and no result changes with them', async () => {
+    const w = world();
+    const who = person('more');
+    const rests = order('buy', { amount: '0.01', price: '90000' });
+    await send(w, who, market('buy', { amount: '0.1', price: '101000' }));
+    await send(w, who, rests);
+    w.live('BTC', { bid: '95000', ask: '95020', mark: '95000' });
+    const [open, position, trades] = [await openOf(w, who), await positionOf(w, who), await fillsOf(w, who)];
+    const [was, drawn, now] = [await money(w, who), await line(w, who), await seen(w, who)];
+    expect(now).toMatchObject({ holds: 'still_open', add: { nth: 0 }, now: { added: ZERO } });
+    const wanted = { turn: now.turn, nth: 0, amount: a('5000') };
+    const then = (await w.venue.addToRun(who.account, wanted)).value;
+    expect(then).toMatchObject({ turn: now.turn, refused: null, add: { nth: 1 }, now: { added: a('5000'), made: now.now.made } });
+    // the other window saw the same account, and a lost answer is asked for again after a restart
+    for (const amount of ['5000', '80000']) await w.venue.addToRun(who.account, { ...wanted, amount: a(amount) });
+    w.restart();
+    w.live('BTC', { bid: '95000', ask: '95020', mark: '95000' });
+    await w.venue.addToRun(who.account, wanted);
+    expect(a(await money(w, who)) - a(was)).toBe(a('5000'));
+    expect([await openOf(w, who), await fillsOf(w, who)]).toEqual([open, trades]);
+    expect(await positionOf(w, who)).toMatchObject({ size: position!.size, entryPrice: position!.entryPrice });
+    expect((await line(w, who))[1]).toBe(drawn[1]);
+    expect((await w.venue.arrivals(who.account)).value).toMatchObject([{ kind: 'transfer_in', asset: 'USDC', amount: a('5000') }]);
+    for (const wrong of ['0', '-5000', '99', '100.5', '1000001'])
+      expect((await w.venue.addToRun(who.account, { ...wanted, nth: 1, amount: a(wrong) })).value).toMatchObject({
+        refused: 'not_an_amount',
+      });
+
+    // what was asked for on the account before never reaches the next one
+    await send(w, who, market('sell', { amount: '0.1', price: '90000', reduceOnly: true }));
+    await send(w, who, { kind: 'cancel_order', symbol: BTC, clientOrderKey: rests.clientOrderKey });
+    const next = await fresh(w, who, await seen(w, who));
+    expect(next).toMatchObject({ refused: null, add: { nth: 0 }, now: { added: ZERO }, kept: [{ added: a('5000') }] });
+    await w.venue.addToRun(who.account, { ...wanted, nth: 0 });
+    expect(await money(w, who)).toBe('10000');
+  });
+
   it('is nothing for an account that begins with nothing', async () => {
     const w = world({ start: '0' });
     await expect(seen(w, person('none'))).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
@@ -238,7 +278,7 @@ it.each([1, 2, 3, 4, 5, 6])('no dollar is made or lost between the accounts and 
   await seen(w, who);
   for (let i = 0; i < 40; i++) {
     const now = await seen(w, who);
-    const what = roll(6);
+    const what = roll(7);
     if (what === 0) {
       const start = ['10000', '25000', '100000'][roll(3)]!;
       const next = await fresh(w, who, now, start);
@@ -261,7 +301,13 @@ it.each([1, 2, 3, 4, 5, 6])('no dollar is made or lost between the accounts and 
       expect(w.venue.credit(who.account, { asset: 'USDC', amount, ref })).toBe(false);
       wallet -= amount;
     } else if (what === 4) await loses(w, who, `0.0${1 + roll(5)}`);
-    else if (roll(3) === 0) {
+    else if (what === 6) {
+      const amount = a(String(100 + roll(9000)));
+      const wanted = { turn: now.turn, nth: now.add.nth, amount };
+      const [one] = await Promise.all([w.venue.addToRun(who.account, wanted), w.venue.addToRun(who.account, wanted)]);
+      expect(one.value).toMatchObject({ refused: null, turn: now.turn, now: { made: now.now.made, worth: now.now.worth! + amount } });
+      granted += amount;
+    } else if (roll(3) === 0) {
       w.restart();
       w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
     }
@@ -275,15 +321,15 @@ it.each([1, 2, 3, 4, 5, 6])('no dollar is made or lost between the accounts and 
   for (const one of [now, ...kept]) {
     const moved = of("SELECT amount FROM entries WHERE account = ? AND kind IN ('deposit', 'withdrawal', 'returned')", one.run);
     expect(f(one.worth!), `account ${one.run}`).toBe(f(of('SELECT amount FROM entries WHERE account = ?', one.run)));
-    expect(f(one.worth!)).toBe(f(one.start! + moved + one.made!));
+    expect(f(one.worth!)).toBe(f(one.start! + one.added + moved + one.made!));
     all += one.worth!;
   }
   db.close();
-  expect(await entries(w, 'start')).toBe(granted);
+  expect((await entries(w, 'start')) + (await entries(w, 'grant'))).toBe(granted);
   // together: every dollar given, less the fee of each payment and what trading cost, lies in an account or in the wallet
   const fees = a('1') * BigInt((await entries(w, 'withdrawal')) === ZERO ? 0 : await payments(w));
   const made = [now, ...kept].reduce((sum, one) => sum + one.made!, ZERO);
-  const unused = granted - [now, ...kept].reduce((sum, one) => sum + one.start!, ZERO);
+  const unused = granted - [now, ...kept].reduce((sum, one) => sum + one.start! + one.added, ZERO);
   expect(f(all + unused + wallet + fees)).toBe(f(granted + made));
 });
 async function payments(w: World): Promise<number> {

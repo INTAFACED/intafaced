@@ -29,7 +29,9 @@ const run = {
   start: amount.nullable(),
   /** Its dollars, with what its open positions would bring now. Its coins are not in it. Null: a price for that is missing. */
   worth: amount.nullable(),
-  /** What trading made, fees and funding included. Money that came in or went out is not in it. */
+  /** What it was given on top since then, while it went on. */
+  added: amount,
+  /** What trading made, fees and funding included. What it was given, and money that came in or went out, is not in it. */
   made: amount.nullable(),
   coins: z.array(z.object({ coin: z.string(), size: amount })),
   /** How many positions are open on it. They stand still while it is kept. */
@@ -47,6 +49,8 @@ export const practiceRunsViewSchema = z.object({
   /** What a fresh one may begin with, in whole dollars. */
   least: amount,
   most: amount,
+  /** More dollars for the account that stands here, while it goes on. `nth` is how many times it got some, and a press names it. */
+  add: z.object({ nth: z.number().int(), least: amount, most: amount }),
   /** Why the account can't be left right now. Null: it can. */
   holds: z.enum(['still_open', 'money_on_its_way', 'still_working']).nullable(),
   /** Why what was asked for just now wasn't done. */
@@ -92,6 +96,26 @@ export const PRACTICE_RUNS_START = defineProcedure({
     { verdict: 'accept', input: { owner: OWNER, turn: '7-1766570000000', start: '10000' } },
     { verdict: 'refuse', input: { owner: OWNER, turn: '7-1766570000000', start: '10000.5' } },
     { verdict: 'refuse', input: { owner: OWNER, start: '10000' } },
+  ],
+});
+
+/**
+ * More dollars for the account that stands here. Everything on it goes on, and they count as money that came in, never as profit. `turn` and `nth` are the
+ * key: two presses that saw the same account give it once.
+ */
+export const PRACTICE_RUNS_ADD = defineProcedure({
+  ...base,
+  name: 'trade.practiceRuns.add',
+  kind: 'mutation',
+  path: 'practiceRuns.add',
+  access: WRITE,
+  refusals,
+  input: z.object({ owner, turn, nth: z.number().int().min(0), dollars: z.string().regex(/^[1-9]\d{0,11}$/) }),
+  output: practiceRunsViewSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER, turn: '7-1766570000000', nth: 0, dollars: '5000' } },
+    { verdict: 'refuse', input: { owner: OWNER, turn: '7-1766570000000', dollars: '5000' } },
+    { verdict: 'refuse', input: { owner: OWNER, turn: '7-1766570000000', nth: 0, dollars: '-5000' } },
   ],
 });
 

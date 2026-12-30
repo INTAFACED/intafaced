@@ -1,6 +1,7 @@
 import { compare, max, parseAmount, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type {
   PracticeRun,
+  PracticeRunAdd,
   PracticeRunBack,
   PracticeRunsRefusal,
   PracticeRunStart,
@@ -10,6 +11,8 @@ import type { AccountState } from './account.js';
 
 /** What there is to begin with at most. */
 const MOST_START = parseAmount('1000000');
+/** What comes on top at once, while the account goes on. */
+const [LEAST_ADDED, MOST_ADDED] = [parseAmount('100'), parseAmount('1000000')];
 /** A deposit that the chain has shown for longer than this and that isn't credited won't be. Nobody is held up by it for good. */
 const LANDS_MS = 10 * 60_000;
 
@@ -39,6 +42,9 @@ export interface RunsDeps {
   readonly since: (no: number) => number;
   /** What this person begins with here. */
   readonly least: (owner: string) => Amount;
+  /** How many times this account was given dollars on top. */
+  readonly grants: (no: number) => number;
+  readonly give: (no: number, nth: number, amount: Amount) => void;
   readonly fresh: (no: number, start: Amount, turn: Turn) => void;
   readonly back: (no: number, to: number, turn: Turn) => void;
 }
@@ -61,6 +67,7 @@ export class PracticeRuns {
       kept: this.deps.kept(owner).map(({ no: one, keptAt }) => ({ ...this.deps.told(this.deps.seen(one)), keptAt })),
       least,
       most: max(least, MOST_START),
+      add: { nth: this.deps.grants(no), least: LEAST_ADDED, most: MOST_ADDED },
       holds: this.holds(seen),
       refused,
     };
@@ -75,6 +82,16 @@ export class PracticeRuns {
     const holds = this.holds(this.deps.seen(no));
     if (holds) return this.view(owner, holds);
     this.deps.fresh(no, start, { keeps: this.keepsOf(no) });
+    return this.view(owner);
+  }
+
+  /** Dollars on top, whatever is open or on its way: nothing is left behind, and what trading made stays what it was. */
+  add(owner: string, { turn, nth, amount }: PracticeRunAdd): UserVenuePracticeRuns {
+    const no = this.deps.standing(owner);
+    if (this.turnOf(no) !== turn || this.deps.grants(no) !== nth) return this.view(owner);
+    if (amount % SCALE !== ZERO || compare(amount, LEAST_ADDED) < 0 || compare(amount, MOST_ADDED) > 0)
+      return this.view(owner, 'not_an_amount');
+    this.deps.give(no, nth, amount);
     return this.view(owner);
   }
 

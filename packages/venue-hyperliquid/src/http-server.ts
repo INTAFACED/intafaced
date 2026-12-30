@@ -510,6 +510,7 @@ const UNDROPPABLE_PATHS: ReadonlySet<string> = new Set([
   '/undo-copy',
   '/forget-copied',
   '/start-run',
+  '/add-to-run',
   '/bring-run-back',
 ]);
 

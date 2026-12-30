@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS builders (builder TEXT PRIMARY KEY, earned TEXT NOT N
 `;
 
 export interface Entry {
-  readonly kind: 'start' | 'fill' | 'funding' | 'covered' | 'forfeit' | 'coin' | 'deposit' | 'withdrawal' | 'returned' | 'copy';
+  readonly kind: 'start' | 'grant' | 'fill' | 'funding' | 'covered' | 'forfeit' | 'coin' | 'deposit' | 'withdrawal' | 'returned' | 'copy';
   /** The business key of this movement. The same key on the same account is refused, so nothing is ever booked twice. */
   readonly ref: string;
   readonly amount: Amount;
@@ -421,6 +421,12 @@ export class PracticeStore {
         since,
       );
     });
+  }
+
+  /** What this account was given on top of its start, and how many times. */
+  grants(no: number): { readonly nth: number; readonly added: Amount } {
+    const all = this.rows("SELECT amount FROM entries WHERE account = ? AND ref >= 'grant:' AND ref < 'grant;'", no);
+    return { nth: all.length, added: all.reduce((sum, r) => add(sum, BigInt(text(r, 'amount'))), ZERO) };
   }
 
   /** What was signed until then was meant for another account of this person. */
