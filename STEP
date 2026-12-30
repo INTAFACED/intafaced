@@ -1,0 +1,8 @@
+await t.allow?.();
+print(await t.long('BTC', 1000, { stop: false }));
+print(await t.long('ETH', 500, { limit: 2500, stop: false }));
+await kit.price('BTC', 58000);
+await t.go('/money'); await kit.wait(2500);
+print((await page.locator('main').first().innerText()).replace(/\s+/g,' ').slice(0,900));
+await t.snap('money-laptop');
+print((await page.locator('button:visible, a:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,60).join(' | '));
