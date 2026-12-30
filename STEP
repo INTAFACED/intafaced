@@ -1,9 +1,6 @@
 globalThis.PR = print; const { l, h } = W;
-W.start = async (x, side) => { const p = x.page; await p.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(p); await kit.wait(2500);
-  if (x === W.h) { await p.getByRole('button', { name: side, exact: true }).first().tap(); await kit.wait(1500); await p.getByRole('button', { name: 'From my wallet' }).tap(); }
-  else { const go = p.locator('.s-do button:visible', { hasText: side }).first(), tab = p.getByRole('tab', { name: side, exact: true }); if (!(await go.count()) && !(await tab.count())) { await p.getByRole('button', { name: 'Ethereum', exact: true }).last().click(); await kit.wait(1200); } if (await go.count()) await go.click(); else await tab.click(); await kit.wait(1500); await p.locator('.side .lens button:visible', { hasText: 'From my wallet' }).click(); }
-  await kit.wait(1200); };
-await W.start(l, 'Buy'); await W.tap(l, 'Regularly'); await W.fill(l, /You pay/, '25'); await W.tap(l, /^4 times/); await kit.wait(1200); await l.snap('mac-weekly-form'); print('form', await W.said(l));
-await W.go(l, 'mac-weekly', /^Hold to buy/, 30); await W.now('weekly');
-await W.start(h, 'Buy'); await W.tap(h, 'At a price'); await W.fill(h, 'You pay', '300'); await W.fill(h, /At or below/, '2500'); await kit.wait(800); await W.go(h, 'phone-callback', /^Hold to buy/, 6);
-await W.tap(h, 'Stop it'); await W.follow(h, 'phone-calledback', 20); await W.now('called back');
+await W.start(h, 'Sell'); await W.tap(h, 'If it falls'); await W.fill(h, 'You sell', '1'); await W.fill(h, /falls to/, '2700'); await kit.wait(800); await W.go(h, 'phone-stop2', /^Hold to sell/, 16); W.stop2 = h.page.url();
+await W.start(l, 'Sell'); await W.tap(l, 'All of it'); await kit.wait(3500); await l.snap('mac-sellall-form'); print('sell all form', await W.said(l));
+await W.go(l, 'mac-sellall', /^Hold to sell/, 24); await W.now('sold all'); print('stop page', await W.said(h)); await h.snap('phone-stop-nothing');
+await l.page.goto(kit.PUBLIC + '/home'); await kit.settlePage(l.page); await kit.wait(3000); await l.snap('mac-home'); print('home', (await kit.squash(l.page.locator('body'))).match(/.{0,120}stop sells nothing.{0,200}/)?.[0]);
+await kit.price('ETH', 2650); await kit.wait(15000); await W.now('at 2650'); print('stop at 2650', await W.said(h));
