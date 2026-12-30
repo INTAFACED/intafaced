@@ -14,6 +14,7 @@ import {
   allowanceCall,
   approve as approveCall,
   cancellationToSign,
+  invalidateCall,
   encodeRepeat,
   encodeStop,
   fundingCall,
@@ -1091,6 +1092,42 @@ describe('signing out', () => {
       });
     expect(await s.it.send(await reviewed(s), [])).toMatchObject({ result: 'refused', code: 'next.other_account' });
     expect(left()).not.toContain(SIG);
+    s.off();
+  });
+  // Catches: an order that was signed and turned down gone from the page without a trace, with no way to be certain that nobody else can use it.
+  it('keeps the number of an order that was turned down, and rules it out for whoever wants that', async () => {
+    const user = box<string | null>('sam'),
+      s = page(user, {
+        answer: (c) =>
+          c.path === '/v1/orders' ? { ok: false, reason: 'error', status: 409, message: '', code: 'onchain_desk.price_off_market' } : null,
+      }),
+      r = await reviewed(s, dip),
+      out = await s.it.send(r, []);
+    expect(out).toMatchObject({ result: 'refused', code: 'onchain_desk.price_off_market', item: r.id });
+    const it = () => known(s.it.items.read()).find((x) => x.id === r.id);
+    expect(it()).toMatchObject({
+      state: 'refused',
+      final: true,
+      may: ['rule out', 'drop'],
+      words: expect.stringContaining('too far from'),
+    });
+    // Its signature is gone, and no press sends it again: neither this one nor the page after it was opened anew.
+    expect(JSON.stringify(known(s.goings.read()))).not.toContain(SIG.slice(2));
+    expect(await s.it.send(r, [])).toMatchObject({ result: 'refused', item: r.id });
+    expect(orders(s)).toHaveLength(1);
+    // It keeps nobody from ordering the same once more.
+    const again = await reviewed(s, dip);
+    expect(again.open).toEqual([]);
+    const paid = s.pay.mock.calls.length;
+    expect(await s.it.act(r.id, 'rule out')).toEqual({ ok: true });
+    const { target, callData } = invalidateCall(r.id as Address);
+    expect(s.pay.mock.calls.slice(paid).map(([sent]) => [sent.to, sent.data])).toEqual([[target, callData]]);
+    // The network can still take that back for some minutes, and until then it isn't called certain.
+    expect(it()).toMatchObject({ state: 'stopping', final: false, may: ['drop'] });
+    s.goings.set(known(s.goings.read()).map((g) => ({ ...g, ruledOut: Date.now() - 21 * 60_000 })));
+    expect(it()).toMatchObject({ state: 'stopped', final: true });
+    expect(await s.it.act(r.id, 'drop')).toEqual({ ok: true });
+    expect(it()).toBeUndefined();
     s.off();
   });
   // Catches: the order sent once more for somebody who left in the second before the next try.

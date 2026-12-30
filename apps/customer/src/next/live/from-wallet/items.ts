@@ -46,14 +46,14 @@ const ORDER: Record<OrderView['state'], WalletState> = {
 };
 const CALLED_BACK =
   'It was called back, but somebody who had it already could still trade it until its time is over. Until then its money counts as needed. Make certain that it can’t trade, and that ends too.';
-const TAKES_BACK = 'It can’t trade any more, but for a few minutes the network can still take that back.';
+export const TAKES_BACK = 'It can’t trade any more, but for a few minutes the network can still take that back.';
 /**
  * Whether the network can't take it back any more. A service that doesn't say so yet leaves an end open, for as long as the order could have lasted and
  * some minutes more: nobody reads "stopped" about one that still trades.
  */
-const SETTLES_MS = 20 * 60_000;
+export const FINAL_MS = 20 * 60_000;
 const settled = (x: OrderView | PlanView, ends: number, now: number): boolean =>
-  'settled' in x && typeof x.settled === 'boolean' ? x.settled : now > ends + SETTLES_MS;
+  'settled' in x && typeof x.settled === 'boolean' ? x.settled : now > ends + FINAL_MS;
 /** `v`: the wallet it leaves from, to say what keeps it from trading. */
 export function ofOrder(desk: DeskView, o: OrderView, now: number, v: WalletView | null = null): WalletOrder {
   const buys = tokenAt(desk, o.sellToken)?.symbol === DOLLARS,

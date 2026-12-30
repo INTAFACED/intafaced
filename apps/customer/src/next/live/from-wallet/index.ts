@@ -17,6 +17,7 @@ import {
 } from './schemas';
 import {
   cancellationToSign,
+  invalidateCall,
   isPlacedCall,
   knownDesk,
   orderAppData,
@@ -55,7 +56,23 @@ import type { Node, Paid } from '../moves/sending/send';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { notesOf } from './notes';
-import { asideOf, coinsOf, DOLLARS, itemsOf, networkOf, ofOrder, ofPlan, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
+import {
+  asideOf,
+  coinsOf,
+  DOLLARS,
+  FINAL_MS,
+  itemsOf,
+  networkOf,
+  ofOrder,
+  ofPlan,
+  permitsOf,
+  priceOf,
+  same,
+  sorted,
+  TAKES_BACK,
+  tokenOf,
+  coinOf,
+} from './items';
 import { agrees, lowering, ofUnits, permitsIn, refusedSteps, unitsOf } from './steps';
 import { AWAY, refusalOf } from './words';
 
@@ -120,6 +137,10 @@ export interface Going {
   readonly never?: true;
   /** The service has it, and its own list says so in a moment. */
   readonly heard?: true;
+  /** The service said no for good, and why. Its signature is gone from here, so it never goes out again. Its number stays, to rule it out by. */
+  readonly refused?: string;
+  /** When the network wrote down that this one can never trade. */
+  readonly ruledOut?: number;
 }
 export interface FromWalletDeps {
   readonly api: () => ApiClient;
@@ -197,6 +218,9 @@ const FIGURE_MOVED = no(
   'next.order_old',
   'What your orders need has changed since you looked. Nothing was sent. Read it again, and then allow it.',
 );
+const REFUSED =
+  'It went to nobody, and your money is still in your wallet. You did sign it, though. To be certain that nobody can use it before its time is over, rule it out.';
+const RULED_OUT = 'It can’t trade any more, whoever has it.';
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
 const refuse = (x: Refused, item?: string): WalletOutcome => ({
   result: 'refused',
@@ -350,6 +374,18 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       proof: null,
       ...(g.ask.do === 'repeat' ? { times: { done: 0, all: g.ask.times, next: null, gives: g.ask.give } } : {}),
     });
+    if (g.ruledOut !== undefined) {
+      const final = Date.now() > g.ruledOut + FINAL_MS;
+      return { ...item(final ? 'stopped' : 'stopping', final ? RULED_OUT : TAKES_BACK, ['drop']), final };
+    }
+    if (g.refused !== undefined) {
+      const past = Date.now() >= g.ends;
+      return {
+        ...item('refused', past ? g.refused : `${g.refused} ${REFUSED}`, past ? ['drop'] : ['rule out', 'drop']),
+        final: true,
+        stopping: 'transaction',
+      };
+    }
     if (get(busyNow).has(g.id)) return item('getting ready', null);
     if (g.heard) return item(g.ask.do === 'repeat' ? 'runs' : 'waits', null);
     const over = Date.now() >= g.ends;
@@ -830,7 +866,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
    * this may be the same one a second time, and its permission was worked out without that one. Null: nothing did.
    */
   async function sinceReview(s: Sealed, bySending: boolean): Promise<Refused | null> {
-    if (kept().some((g) => g.wallet === s.wallet && !s.seen.has(g.id.toLowerCase()))) return JUST_CAME;
+    if (kept().some((g) => g.wallet === s.wallet && g.refused === undefined && !s.seen.has(g.id.toLowerCase()))) return JUST_CAME;
     const newest = await through(s);
     if (changed(s)) return OTHER;
     if (typeof newest !== 'number') return newest;
@@ -1143,11 +1179,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         return refuse(no('next.never_arrived', 'It never got there, so nothing was ordered. Try it again in a moment.'), g.id);
       }
       const why = refusalOf(answer);
-      // Something that passes: the order stays here with its signature. A no for good ends it.
-      if ((answer.status ?? 0) >= 500 || answer.status === 429) keep({ ...g, never: true });
-      else drop(g.id);
+      // Something that passes: the order stays here with its signature. A no for good ends it: it goes to nobody a second time.
+      keep((answer.status ?? 0) >= 500 || answer.status === 429 ? { ...g, never: true } : { ...g, order: null, refused: why.words });
       again();
-      return refuse(why, goingOf(g.id) ? g.id : undefined);
+      return refuse(why, g.id);
     } finally {
       works(first.id, false);
     }
@@ -1212,6 +1247,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   const done = new Set<string>();
   /** The same order again: first it is asked for by its number, and only what isn't there goes out, with the signature it has. */
   async function onward(user: string, g: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
+    if (g.refused !== undefined) return refuse(no('next.refused', g.refused), g.id);
     if (g.order && g.sentAt !== null) {
       const its = await orderAt(g.id);
       if (userId.read() !== user) return refuse(OTHER);
@@ -1356,6 +1392,14 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         return !plans.length ? GONE : n > 0 && plans.every((p) => !p.canStop) ? over() : plans;
       };
       return ends(r, itself, [`/v1/plans/${id}/stop`, { wallet: r.wallet }]);
+    }
+    if (g?.refused !== undefined) {
+      if (g.wallet !== r.wallet) return no('next.other_wallet', 'This was ordered with another wallet. Open that one first.');
+      // The service never kept it, so the step is written here, from its number.
+      const { target, callData } = invalidateCall(id as Hex),
+        done = await run(r, [{ label: '', to: target, data: callData, value: '0', onlyIf: null }], { does: 'rule out', uid: id as Hex });
+      if ('ok' in done && !changed(r)) keep({ ...g, ruledOut: Date.now() });
+      return done;
     }
     const c = await sure(() => post(deskSchemas.cancellation, `/v1/orders/${id}/cancellation`));
     if (changed(r)) return OTHER;
