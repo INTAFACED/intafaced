@@ -1,8 +1,6 @@
-t = await home('phone'); page = t.page; page.setDefaultTimeout(6000); await page.waitForTimeout(3000);
-let s = await page.locator('body').innerText(); print('PHONE HOME: ' + s.slice(0,600).replace(/\n+/g,' | '));
-const k = s.search(/isn.t in this sum/); print(s.slice(Math.max(0,k-200), k+150).replace(/\n+/g,' | '));
-await t.snap('phone-home');
-await t.go('/activity'); await page.waitForTimeout(4000);
-s = await page.locator('body').innerText(); print('PHONE ACTIVITY: ' + s.slice(0,400).replace(/\n+/g,' | ')); await t.snap('phone-activity');
-await t.go('/money'); await page.waitForTimeout(3000);
-s = await page.locator('body').innerText(); print('PHONE MONEY: ' + s.slice(0,500).replace(/\n+/g,' | ')); await t.snap('phone-money');
+page.setDefaultTimeout(6000);
+await page.goto(new URL('/activity', page.url()).href); await page.waitForTimeout(5000);
+let h = await page.locator('.activity').innerText().catch(e=>e.message.slice(0,100)); print('PHONE ACTIVITY: ' + h.slice(0,500).replace(/\n+/g,' | ')); await t.snap('phone-activity');
+await page.goto(new URL('/coin/ETH', page.url()).href); await page.waitForTimeout(5000);
+let s = await page.locator('body').innerText(); const k = s.search(/can.t be sold from here/); print('PHONE ETH: ' + s.slice(Math.max(0,k-300), k+200).replace(/\n+/g,' | ')); await t.snap('phone-eth');
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | ').slice(0,500));
