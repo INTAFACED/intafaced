@@ -79,6 +79,21 @@
   padding: 0 18px 8px;
 }
 
+/* While they say how much, the page is about that: what would change the idea steps aside, and the press is never below the edge. */
+@media (min-width: 1201px) and (max-width: 2599px) {
+  .glass main.lab.answered.starting {
+    grid-template-areas: 'hero hero hero side' 'hero hero hero side';
+    & > :is(.lab-again, .lab-every, .lab-other) {
+      display: none;
+    }
+  }
+}
+@media (max-width: 1200px) {
+  .glass main.lab.answered.starting {
+    grid-template-rows: max-content 262px max-content max-content;
+  }
+}
+
 /* ---- the form, in the place of the picture */
 :is(.glass, .ph) .alone-start {
   flex: 1;
@@ -90,7 +105,7 @@
   padding: 14px 2px 2px;
   border-top: 1px solid var(--hair);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(50% - 24px, 660px)) minmax(0, 1fr);
   grid-template-rows: minmax(min-content, 1fr) auto auto;
   gap: 14px 48px;
   & > section:nth-of-type(2) {

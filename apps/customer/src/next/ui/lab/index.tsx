@@ -101,7 +101,11 @@ function Room({ plug, part, door }: { plug: Plug; part: LabPart; door: () => voi
     );
   // The room is drawn over the same places in every state, so nothing jumps when the answer comes.
   return (
-    <main className={`lab ${lab.at ? 'answered' : 'asking'}${lab.now?.state.is === 'failed' ? ' failed' : ''}`} data-open data-rolls>
+    <main
+      className={`lab ${lab.at ? 'answered' : 'asking'}${lab.now?.state.is === 'failed' ? ' failed' : ''}${view?.is === 'start' && view.test === lab.at ? ' starting' : ''}`}
+      data-open
+      data-rolls
+    >
       {lab.at ? <Answered lab={lab} alone={alone} /> : <Asking lab={lab} alone={alone} />}
     </main>
   );

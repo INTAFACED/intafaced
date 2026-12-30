@@ -186,14 +186,14 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <Part name="What it may lose">
             <Limits run={run} />
           </Part>
-          <Part name="What it left out, and why">
-            <LeftOut result={result} />
-          </Part>
           <Part name="Every trade" more={result?.trades.length ? `${result.won} of ${result.won + result.lost} made money` : null}>
             <RunTrades result={result} />
           </Part>
           <Part name="What it did">
             <Did run={run} />
+          </Part>
+          <Part name="What it left out, and why">
+            <LeftOut result={result} />
           </Part>
           <footer className="alone-foot">
             <RunSaid alone={alone} run={run} />
