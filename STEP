@@ -1,4 +1,9 @@
 t = await home('phone'); page = t.page;
+await page.getByRole('button', { name: /Test an idea/ }).first().click(); await page.waitForTimeout(6000);
 const main = () => page.locator('main').last().innerText().then(s=>s.replace(/\s+/g,' '));
-print((await main()).slice(0,700));
-await t.snap('s-breakout');
+const rb = page.getByRole('button', { name: /Buy the breakout/ });
+if (await rb.count()) { await rb.first().click(); await page.waitForTimeout(1500);
+ const r = page.getByRole('button', { name: 'Read it back to me' }); if (await r.isEnabled().catch(()=>false)) await r.click();
+ await page.getByRole('button', { name: 'Yes, test this' }).click({timeout:40000}); await page.waitForTimeout(25000);
+ const s = await main(); const i = s.indexOf('Copy the answer'); print(s.slice(Math.max(0,i), i+420)); const j=s.indexOf('Where the money went'); print(s.slice(j, j+360));
+ await t.snap('s-breakout'); } else print((await main()).slice(0,300));
