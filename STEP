@@ -1,17 +1,6 @@
 try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
-print('risk',await s(page.locator('.riskBox:visible')))
-const tab=page.getByRole('tab',{name:/^History/}).first()
-if(await tab.isVisible()){await tab.click();await wait(500)}
-print('ledger',await page.locator('section.ledger:visible').evaluateAll(xs=>xs.map(x=>x.innerText.slice(0,240))))
-print('funding',await page.getByText('No funding payments yet',{exact:true}).isVisible())
-await t.command('open Orchid',/Orchid/,print)
-print('return',await t.view())
-await t.command('unstar ETH',/remove|take|off|unstar/i,print)
-print('removed',await t.view())
-await t.command('star ETH',/add|star|watch/i,print)
-print('restored',await t.view())
-await page.reload({waitUntil:'domcontentloaded'});await f.expectFront(page,'next');await wait(1700)
-print('reloaded',await t.view(),t.original===await t.fingerprint())
-print((await t.ask('star ETH')).slice(0,85))
-await k.press('Escape')
+await wait(1200)
+t.modal=async()=>({dialog:await page.locator('dialog[open], [role=dialog]:visible').evaluateAll(xs=>xs.map(x=>x.innerText.slice(0,180))),visible:await t.view(),clicks:await page.locator('dialog[open] button:visible,[role=dialog]:visible button:visible').allInnerTexts()})
+await t.command('unstar ETH',/stop watching/i,print)
+print('stage',await t.modal())
 }catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
