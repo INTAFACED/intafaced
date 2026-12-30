@@ -1,7 +1,7 @@
-await page.locator('.lab-idea').nth(3).click(); await page.waitForTimeout(5000);
-print((await page.locator('.lab-other').innerText()).replace(/\n+/g,' | ').slice(0,600));
+const seen=[];
+const f=async r=>{ const u=r.url(); if(/lab|ideas|tests|markets/.test(u) && r.request().resourceType()!=='document'){ let b=''; try{b=(await r.text()).slice(0,300)}catch{}; seen.push(r.request().method()+' '+u.replace(/https?:\/\/[^/]+/,'')+' '+r.status()+' '+b); } };
+page.on('response',f);
 const g=page.getByRole('group',{name:'Try it on another coin'});
-const names=(await g.innerText()).split('\n').filter(Boolean); print(names);
-await g.getByRole('button',{name:names[0],exact:true}).click();
-for (let i=0;i<8;i++){ await page.waitForTimeout(8000); const no=(await page.locator('main.lab .lab-no, main.lab [role=alert]').allInnerTexts()).join(' '); const x=await page.locator('.lab-other').innerText(); print(i, no, x.match(new RegExp('\\n'+names[0]+'\\n[^\\n]*'))?.[0]?.replace(/\n/g,' ')??''); if(!/still running/.test(no)) break; if(i%2) await g.getByRole('button',{name:names[0],exact:true}).click().catch(()=>{}); }
-await t.snap('running');
+await g.getByRole('button',{name:'ETH',exact:true}).click(); await page.waitForTimeout(8000);
+page.off('response',f);
+print(seen.filter(x=>!/\/assets|\.js |\.css /.test(x)).slice(0,8).join('\n'));
