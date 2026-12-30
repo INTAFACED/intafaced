@@ -1,5 +1,6 @@
-await globalThis.q.context().close().catch(()=>{}); await globalThis.cdpPrf?.detach().catch(()=>{});
-t = await home('laptop'); page = t.page;
-await page.getByRole('button',{name:/Test an idea/}).first().click(); await page.waitForTimeout(6000);
-print(page.url()); print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
-print((await page.locator('button:visible').evaluateAll(a=>a.map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim()).filter(Boolean))).slice(0,40));
+await page.getByRole('button',{name:/Buy the dip/}).click(); await page.waitForTimeout(3000);
+let txt = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
+let btns = async () => (await page.locator('button:visible').evaluateAll(a=>a.map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim()).filter(Boolean))).slice(8,40);
+print((await txt()).slice(100,900)); print(await btns());
+const yes = page.getByRole('button',{name:/^(Yes|Test it|Yes, test|That’s it)/i}).first();
+if (await yes.count()) { await yes.click(); await page.waitForTimeout(15000); print((await txt()).slice(100,1400)); print(await btns()); }
