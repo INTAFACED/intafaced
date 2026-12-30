@@ -402,9 +402,8 @@ export function createCoins(deps: CoinsDeps) {
     for (let tries = 0; tries < TRIES; tries += 1) {
       // What it may cost at most decides the size of a purchase, so the size is asked for by what it costs at the worst price.
       const spend = within ?? (side === 'buy' ? mul(size, dec(limit)!, 'ceil') : size);
-      const quoteKey = up.venue.practice
-        ? practiceQuoteKey(accountStanding(owner), crypto.randomUUID())
-        : `cq-${draftId(Date.now(), (asked += 1))}`;
+      const id = draftId(Date.now(), (asked += 1));
+      const quoteKey = up.venue.practice ? practiceQuoteKey(accountStanding(owner), id) : `cq-${id}`;
       if (!quoteKey) return refusal('next.account_unread', 'Checking which practice account is open. Review it again in a moment.');
       const [from, to] = side === 'buy' ? [pair.quote, pair.base] : [pair.base, pair.quote];
       const at = Date.now();
