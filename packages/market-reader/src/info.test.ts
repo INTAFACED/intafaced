@@ -359,3 +359,23 @@ it('months of a trader go out in a small share of each minute, and everybody who
   expect(months).toHaveBeenCalledTimes(60);
   line.close();
 });
+
+// Catches: the strategy lab's first price history never coming, because hundreds of charts nobody had opened stood in the same line before it.
+it('a history somebody waits for does not stand behind the charts of a start', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  for (let i = 0; i < 500; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer.catch(() => undefined);
+  // People look around all the time, so what nobody waits for has little room as well.
+  const looking = setInterval(
+    () => void line.ask({ type: 'l2Book', coin: 'BTC', figures: 3 }, 'person').answer.catch(() => undefined),
+    5_000,
+  );
+  await vi.advanceTimersByTimeAsync(60_000);
+  const [candles, rates] = [vi.fn(), vi.fn()];
+  const hours = { coin: 'BTC', startMs: 0, endMs: 984 * 3_600_000 - 1 };
+  void line.ask({ type: 'candleSnapshot', interval: '1h', ...hours }, 'follow').answer.then(candles);
+  void line.ask({ type: 'fundingHistory', ...hours }, 'follow').answer.then(rates);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([candles.mock.calls.length, rates.mock.calls.length]).toEqual([1, 1]);
+  clearInterval(looking);
+  line.close();
+});

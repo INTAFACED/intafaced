@@ -25,7 +25,7 @@ import {
   roomPaths,
   settingsOf,
 } from './beta-rooms.mjs';
-import { ROOMS, edgeRooms, onBeta, pagesBeside, roomsIn } from './beta-rooms-list.mjs';
+import { ROOMS, edgeRooms, onBeta, pagesBeside, roomsIn, walletNodesWith } from './beta-rooms-list.mjs';
 import { pgTuningFlags } from '../scripts/local-test-db-state.mjs';
 import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
@@ -530,6 +530,23 @@ test("a room is built here with everything that its service's own build makes", 
     assert.equal(scripts.build, known.join(' && '), service);
   }
   assert.equal(pageOf('svc-partner-desk')[0], 'page/make.mjs');
+});
+
+// Catches: the beta's wallet sending to a room's practice network before the room may run there, or losing the network it knows today.
+test('the TEST wallet of the app finds the network of a room only where that room runs', () => {
+  const all = roomsIn(everyService());
+  const own = '{"421614":"https://sepolia-rollup.arbitrum.io/rpc"}';
+  for (const known of ['', own]) {
+    for (const which of ['on', undefined, ''])
+      assert.equal(walletNodesWith(known, which, all), known, `${which}: as it is without the rooms`);
+    assert.equal(walletNodesWith(known, 'all', []), known, 'nothing of a room whose service is not here');
+  }
+  assert.deepEqual(JSON.parse(walletNodesWith('', 'all', all)), { 11155111: 'http://127.0.0.1:6262' });
+  assert.deepEqual(JSON.parse(walletNodesWith(own, 'all', all)), { 11155111: 'http://127.0.0.1:6262', ...JSON.parse(own) });
+  const [one] = all.filter((r) => r.walletNodes);
+  const { waitsOnBeta, ...free } = one;
+  assert.ok(waitsOnBeta);
+  assert.match(walletNodesWith('', 'on', [free]), /6262/);
 });
 
 test('the names, ports and roles of the rooms are their own', () => {

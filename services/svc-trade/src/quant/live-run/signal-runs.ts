@@ -21,7 +21,7 @@ import { venueBoundPrice } from '../../venue/venue-price.js';
 import { lossAtStop, openingRefusal, type LimitRefusal } from './run-limits.js';
 import type { NewOrder, PersonKey, RunSignal, SignalOrder, SignalStore, SignalTerms } from './signal-store.js';
 import type { LiveRunEndReason, LiveRunRecord, LiveRunStore } from './store.js';
-import { accountNow, madeSinceOpened, movedAgainst, Unreadable, wholeDay, type AccountNow } from './whole-day.js';
+import { accountNow, madeSinceOpened, movedAgainst, openPosition, Unreadable, wholeDay, type AccountNow } from './whole-day.js';
 
 /** So far from the middle an opening may fill. A trade that costs more than this to get into isn't the one that was tested. */
 const ENTRY_BPS = parseAmount('30');
@@ -56,7 +56,7 @@ export interface SignalRunsDeps {
   readonly door: UserVenueDoor;
   readonly runs: LiveRunStore;
   readonly store: SignalStore;
-  readonly personLimits: Pick<DailyLossLimitStore, 'get'>;
+  readonly personLimits: Pick<DailyLossLimitStore, 'get' | 'noteReached'>;
   readonly asset: string;
   readonly worstPriceBps: Amount | null;
   readonly closeSlippageBps: number | null;
@@ -64,6 +64,14 @@ export interface SignalRunsDeps {
   readonly largestOrder: Amount | null;
   readonly now: () => Date;
   readonly days?: DayCounter;
+}
+
+/** A position of a run. `stop`: the order at the exchange that closes all of it, and about what that costs from here. Null: nothing protects it. */
+export interface Held {
+  readonly symbol: string;
+  readonly side: 'long' | 'short';
+  readonly size: Amount;
+  readonly stop: { readonly at: Amount; readonly loss: Amount } | null;
 }
 
 type Sent = { readonly is: 'accepted' | 'unknown' } | { readonly is: 'refused'; readonly why: string };
@@ -167,6 +175,27 @@ export class SignalRuns {
     return stopped;
   }
 
+  /** What it holds now, and what stands at the exchange for it. */
+  async holds(r: LiveRunRecord): Promise<readonly Held[]> {
+    const venue = await this.deps.door.venue();
+    try {
+      const positions = await this.openOf(venue, r);
+      if (positions.length === 0) return [];
+      const orders = (await venue.openOrders(accountOf(r))).value;
+      return await Promise.all(
+        positions.map(async (position) => {
+          const { covered, lossAtStop: loss, stops } = await openPosition(position, orders, this.feeBps(venue, accountOf(r)));
+          const { symbol, side, size } = position;
+          const at = covered ? (stops[0]?.trigger?.price ?? null) : null;
+          return { symbol, side, size, stop: at === null ? null : { at, loss } };
+        }),
+      );
+    } catch (error) {
+      if (isGone(error)) return [];
+      throw error;
+    }
+  }
+
   // What must end it
 
   private async watch(
@@ -225,7 +254,7 @@ export class SignalRuns {
     const now = this.deps.now();
     const record = await this.deps.personLimits.get(person);
     const rule = record && inForce(record, now);
-    if (!rule?.active) return { limit: null, reached: false, day: own.day, lossAtStops: ZERO };
+    if (!rule?.active) return { limit: null, reached: false, day: own.day, lossAtStops: ZERO, asOf: own.asOf };
     if (rule.asset !== this.deps.asset)
       throw new Unreadable(`your daily limit is in ${rule.asset}, and this run trades in ${this.deps.asset}`);
     // It counts as a hard one here, also when it only warns on the desk: nobody is there to read a warning.
@@ -244,7 +273,11 @@ export class SignalRuns {
       },
     );
     const isNow = compare(lost(whole.day), limit) >= 0;
-    if (isNow && (reachedAt === null || reachedAt < since)) await this.store.noteReached(person, now);
+    if (isNow && (reachedAt === null || reachedAt < since)) {
+      // The desk reads the first note, and with it nothing of theirs opens until the day turns. A limit that only warns there stops the runs alone.
+      if (rule.active.mode === 'blocking') await this.deps.personLimits.noteReached(person, now, since);
+      await this.store.noteReached(person, now);
+    }
     return { limit, reached: isNow || reachedOn(rule, since) !== null || (reachedAt !== null && reachedAt >= since), ...whole };
   }
 
@@ -319,6 +352,9 @@ export class SignalRuns {
         this.plan(venue, terms, { account: accountOf(r), side }),
       ]);
       if (!held) throw new Error(`run ${r.runId} has no limits`);
+      const age = this.deps.now().getTime() - Math.min(own.asOf.getTime(), personFigures.asOf.getTime());
+      if (age > PRICE_LASTS_MS)
+        throw new Unreadable(`what your accounts made today is only known as it was ${Math.round(age / 1000)} seconds ago`);
       if ('why' in plan) return `not opened: ${plan.why}`;
       const order: NewOrder = {
         userId: r.userId,

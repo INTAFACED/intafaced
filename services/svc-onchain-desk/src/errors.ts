@@ -12,6 +12,17 @@ export class Refusal extends Error {
   }
 }
 
+/**
+ * Something may have gone out, and nobody can tell now. It is no refusal and names no code: the front door believes a code of ours, and tells the
+ * person that nothing happened.
+ */
+export class Unsure extends Error {
+  constructor(cause: unknown) {
+    super('it may have gone through', { cause });
+    this.name = 'Unsure';
+  }
+}
+
 export const stillCounting = () =>
   new Refusal('onchain_desk.still_counting', 'Your last transaction is still being counted. Try again in a few seconds.');
 export const chainUnavailable = (cause?: unknown) =>
@@ -19,7 +30,7 @@ export const chainUnavailable = (cause?: unknown) =>
 
 /** For the log. viem's full message holds the node's address, and with it often a key. */
 export function reasonOf(err: unknown): string {
-  const inner = err instanceof Refusal && err.cause !== undefined ? err.cause : err;
+  const inner = (err instanceof Refusal || err instanceof Unsure) && err.cause !== undefined ? err.cause : err;
   const short = fieldOf(inner, 'shortMessage');
   return (typeof short === 'string' ? short : messageOf(inner)).replace(/https?:\/\/\S+/g, '[address]').slice(0, 300);
 }

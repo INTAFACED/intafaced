@@ -8,17 +8,30 @@ const { stack, chain } = slotPorts(BETA_SLOT);
 const here = (port) => `http://127.0.0.1:${port}`;
 
 /**
- * The beta's own test fee account. It is written down in one place, where svc-trade reads it too. Should that be gone, it is blank and the room
- * says so: the front of the whole beta reads this list as well, and it has to start.
+ * One of the beta's TEST values, which are written down in one place each. Should that be gone, it is blank and the room says so: the front of the
+ * whole beta reads this list as well, and it has to start.
  */
-const testValue = (name) => {
+const testValue = (service, name) => {
   try {
-    const file = new URL('../profiles/test-owner-values/trade.json', import.meta.url);
+    const file = new URL(`../profiles/test-owner-values/${service}.json`, import.meta.url);
     return JSON.parse(fs.readFileSync(file, 'utf8')).values[name].value;
   } catch {
     return '';
   }
 };
+
+/** The practice exchange on this machine. What knows its port is asked in the same careful way: without it the room says what is blank. */
+const practiceExchange = await (async () => {
+  try {
+    const [{ slotPorts }, { BETA_SLOT }] = await Promise.all([
+      import('../scripts/local-test-facts.mjs'),
+      import('../scripts/stack-rule.mjs'),
+    ]);
+    return `http://127.0.0.1:${slotPorts(BETA_SLOT).stack['test-venue']}`;
+  } catch {
+    return '';
+  }
+})();
 
 /**
  * The services that stand beside the app on the beta, each a process of its own. The front (beta-front.mjs), the app's front door and what
@@ -42,6 +55,7 @@ const testValue = (name) => {
  * that a guest without a wallet can do all of it. While its `setting` says `on`, the room starts with it, on `settings`, and on a database of
  * its own: what people really did on a test network stays where it is, and comes back when the box's own file leaves that setting blank.
  * `tells` names the settings that only that program knows, and `files` are secrets of practice alone.
+ * `walletNodes`, if a room has it, says for a network by its number where the app's own TEST wallet finds it, so that a person can send there.
  */
 const EVERY_ROOM = [
   {
@@ -143,7 +157,7 @@ const EVERY_ROOM = [
     settings: {
       PARTNER_DESK_PRACTICE: 'on',
       VENUE_WEIGHT_PER_MINUTE: '700',
-      PARTNER_DESK_BUILDER_ADDRESS: testValue('TRADE_USER_VENUE_BUILDER_ADDRESS'),
+      PARTNER_DESK_BUILDER_ADDRESS: testValue('trade', 'TRADE_USER_VENUE_BUILDER_ADDRESS'),
       // 0.025%, in tenths of a basis point.
       PARTNER_DESK_APP_FEE_TENTHS_BP: '25',
       PARTNER_DESK_LEADER_SHARE_MAX: '60000',
@@ -186,7 +200,12 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 512,
     reaches: [],
-    settings: {},
+    settings: {
+      // The practice exchange beside it, the one program here that reads the real market (`/past/` in packages/venue-practice/src/past-door.ts).
+      LAB_HISTORY_URL: practiceExchange,
+      LAB_APP_FEE_BPS: testValue('lab', 'LAB_APP_FEE_BPS'),
+      LAB_APP_FEE_LABEL: testValue('lab', 'LAB_APP_FEE_LABEL'),
+    },
   },
   {
     name: 'people-pay',
@@ -222,6 +241,8 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 384,
     reaches: [],
+    // Its practice network has the number of Ethereum's own test network, because the contracts there are the same.
+    walletNodes: { 11155111: here(6262) },
     settings: {},
   },
   {
@@ -234,7 +255,12 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 384,
     reaches: [],
-    settings: {},
+    settings: {
+      // The practice exchange of the beta (`test-venue` of its stack), which holds the one line to the real one and reads for this room.
+      FOLLOW_SOURCE_URL: here(stack['test-venue']),
+      // 0.025%, the beta's TEST fee.
+      FOLLOW_APP_FEE_BPS: '2.5',
+    },
   },
 ];
 
@@ -253,6 +279,15 @@ const beside = (rooms, which) => (which === 'all' ? rooms : which === 'on' ? onB
 /** Where svc-edge finds each of them. One whose service isn't here yet has an address too: the door says that it isn't available. */
 export const edgeRooms = (which = process.env.LOCAL_STACK_ROOMS, rooms = EVERY_ROOM) =>
   Object.fromEntries(beside(rooms, which).flatMap(({ edge, port }) => (edge ? [[edge, `http://127.0.0.1:${port}`]] : [])));
+
+/**
+ * The nodes that the app's TEST wallet knows, with those of the rooms that run. `known`: the ones it has without them, as its setting says them.
+ * Where no such room runs, that is the same text again.
+ */
+export const walletNodesWith = (known, which = process.env.LOCAL_STACK_ROOMS, rooms = ROOMS) => {
+  const more = Object.assign({}, ...beside(rooms, which).map(({ walletNodes }) => walletNodes));
+  return Object.keys(more).length === 0 ? known : JSON.stringify({ ...more, ...JSON.parse(known || '{}') });
+};
 
 /**
  * What svc-edge reads to say which pages people can open now (`services/svc-edge/src/rooms-door.ts`). Beside the beta each stands under its own

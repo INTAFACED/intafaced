@@ -33,7 +33,7 @@ export interface OwnRuleWatchDeps {
   readonly coolDowns: Pick<CoolDownStore, 'holding'>;
   readonly keys: Pick<ServerAgentKeys, 'signingKeyFor'>;
   readonly now: () => Date;
-  readonly days?: DayCounter;
+  readonly days?: DayCounter | undefined;
 }
 
 type Positions = Awaited<ReturnType<UserVenue['positions']>>;
@@ -207,7 +207,9 @@ export class OwnRuleWatch {
         if (error instanceof DayUnreadError && error.why === 'unread') return null;
         throw error;
       });
-      if (!day || day.asOf < read.asOf) return 0;
+      // Where a day counts for the whole person, a price on another account of theirs can be a little older than the ones here.
+      const oldest = this.deps.days ? now.getTime() - COUNT_EVERY_MS : read.asOf.getTime();
+      if (!day || day.asOf.getTime() < oldest) return 0;
       loss = day.loss;
       if (day.lossAt && read.account !== undefined && read.practiceRevision !== undefined)
         this.practice.set(id, {

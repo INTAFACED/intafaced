@@ -6,7 +6,7 @@ import { lower, type Block } from '../chain/chain.js';
 import { COW, type Token } from '../chain/network.js';
 import { SETTLEMENT_ABI, TOKEN_ABI } from '../cow/abi.js';
 import { cancellationDigest, cancellationToSign, orderAppData, orderDigest, orderToSign, orderUid } from '../cow/order.js';
-import { Refusal, stillCounting } from '../errors.js';
+import { Refusal, stillCounting, Unsure } from '../errors.js';
 import { toUnits, wire } from '../money.js';
 import { stopPoint } from '../stop-point.js';
 import { transact, type Db } from '../store/db.js';
@@ -175,16 +175,23 @@ export async function submitOrder(app: App, input: { wallet: Address; order: Cow
   const uid = orderUid(order, wallet);
   const [known] = await app.sql`SELECT 1 FROM signed_orders WHERE uid = ${uid}`;
   if (known) return readOrder(app, uid);
-  return whileAsked(uid, () => takeOrder(app, { wallet, pair, order, signature, uid }));
+  return whileAsked(app, uid, () => takeOrder(app, { wallet, pair, order, signature, uid }));
 }
 
 /** Orders that somebody is waiting for an answer about, each with how many times it was sent at once. */
 const taking = new Map<string, number>();
 export const isTaken = (uid: string): boolean => taking.has(uid);
-async function whileAsked<T>(uid: string, work: () => Promise<T>): Promise<T> {
+async function whileAsked(app: App, uid: string, work: () => Promise<OrderView>): Promise<OrderView> {
   taking.set(uid, (taking.get(uid) ?? 0) + 1);
   try {
     return await work();
+  } catch (err) {
+    // "No" to one copy is the truth about the order only when no other copy is under way or got through.
+    if ((taking.get(uid) ?? 0) > 1) throw new Unsure(err);
+    const here = await app.sql`SELECT 1 FROM signed_orders WHERE uid = ${uid}`.catch(() => null);
+    if (here === null) throw new Unsure(err);
+    if (here.length === 0) throw err;
+    return await readOrder(app, uid);
   } finally {
     const left = (taking.get(uid) ?? 1) - 1;
     if (left > 0) taking.set(uid, left);

@@ -110,8 +110,11 @@ COPY services/svc-onchain-desk/package.json services/svc-onchain-desk/
 COPY packages/pretend-chain/package.json packages/pretend-chain/
 COPY services/svc-trader-record/package.json services/svc-trader-record/
 COPY packages/trader-record-contract/package.json packages/trader-record-contract/
+COPY services/svc-strategy-lab/package.json services/svc-strategy-lab/
 COPY packages/strategy-lab-contract/package.json packages/strategy-lab-contract/
 COPY packages/follow-sum/package.json packages/follow-sum/
+COPY packages/follow-contract/package.json packages/follow-contract/
+COPY services/svc-follow/package.json services/svc-follow/
 COPY packages/feature-kit/package.json packages/feature-kit/
 COPY packages/feature-test-kit/package.json packages/feature-test-kit/
 COPY packages/pretend-venue/package.json packages/pretend-venue/

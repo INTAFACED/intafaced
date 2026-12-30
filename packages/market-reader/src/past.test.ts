@@ -23,17 +23,17 @@ it('reads a year of hours in the pieces the exchange gives, and refuses more tha
 it('a long past never holds up what somebody looks at now', async () => {
   const { fetch, calls } = fakeFetch((body) => (body.type === 'fundingHistory' ? [] : body.type === 'candleSnapshot' ? [] : undefined));
   const reader = new MarketReader({ events, fetch });
-  // Each weighs 104, and beside people everything nobody waits for has 200 a minute together: the second one stays behind.
+  // Each weighs 104, and as if people were here this turn has 300 a minute: the third one stays behind.
   const past = [0, 1, 2, 3, 4, 5].map((n) =>
     reader.pastCandles({ coin: 'BTC', interval: '1h', startMs: n * HOUR, endMs: (n + 5_000) * HOUR - 1 }).catch((e: Error) => e.name),
   );
-  await vi.waitFor(() => expect(calls).toHaveLength(1), 5_000);
+  await vi.waitFor(() => expect(calls).toHaveLength(2), 5_000);
   await reader.candles({ coin: 'ETH', interval: '1h', startMs: 0, endMs: 200 * HOUR });
   const asked: unknown = calls.at(-1)?.body.req;
   expect(asked).toMatchObject({ coin: 'ETH' });
-  expect(calls).toHaveLength(2);
+  expect(calls).toHaveLength(3);
   reader.close();
-  expect((await Promise.all(past)).filter((r) => r === 'MarketReaderError')).toHaveLength(5);
+  expect((await Promise.all(past)).filter((r) => r === 'MarketReaderError')).toHaveLength(4);
 });
 
 it('whoever goes away leaves the line', async () => {

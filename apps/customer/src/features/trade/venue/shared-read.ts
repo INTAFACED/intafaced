@@ -628,6 +628,15 @@ export function reloadAccountReads(owner: string) {
   for (const entry of entries.values()) if (entry.key.toLowerCase().split(':').includes(who)) restart(entry);
 }
 
+/** A possible price alert is a hint only. Leave requests in progress, failed reads on backoff and hidden tabs alone. */
+export function refreshForAlert(user: string) {
+  if (pageAway()) return;
+  for (const name of ['watched', 'rang', 'inbox']) {
+    const entry = entries.get(`next-${name}:${user}`);
+    if (entry && !entry.inFlight && entry.snapshot.failure === null) restart(entry);
+  }
+}
+
 export function reloadVenueReads(...keys: string[]) {
   for (const key of keys) {
     const entry = entries.get(key);

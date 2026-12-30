@@ -26,6 +26,8 @@ export interface AccountNow {
   readonly day: Amount;
   readonly open: readonly OpenPosition[];
   readonly orders: readonly UserVenueOrder[];
+  /** When the oldest part of this was true. */
+  readonly asOf: Date;
 }
 
 export type FeeBps = (symbol: string) => Promise<Amount>;
@@ -70,15 +72,18 @@ export async function accountNow(
 ): Promise<AccountNow> {
   if (!venue.accountSummary) throw new Unreadable(`${venue.venue.displayName} doesn't say what an account is worth`);
   // Positions first: a stop that goes off in between is gone from both, and one that comes is seen with its position on the next look.
-  const positions = (await venue.positions(account)).value.filter((p) => compare(p.size, ZERO) > 0);
+  const held = await venue.positions(account);
+  const positions = held.value.filter((p) => compare(p.size, ZERO) > 0);
   const [orders, summary, day] = await Promise.all([
     venue.openOrders(account),
     venue.accountSummary(account),
     days.count(venue, account, { asset, since: startOfUtcDay(now) }),
   ]);
   const open = await Promise.all(positions.map((position) => openPosition(position, orders.value, feeBps)));
-  return { equity: summary.value.equity, day: day.result, open, orders: orders.value };
+  return { equity: summary.value.equity, day: day.result, open, orders: orders.value, asOf: oldest([held, orders, summary, day]) };
 }
+
+const oldest = (parts: readonly { readonly asOf: Date }[]): Date => new Date(Math.min(...parts.map(({ asOf }) => asOf.getTime())));
 
 const MOVE_READS = 3;
 
@@ -98,6 +103,7 @@ export async function madeSinceOpened(venue: UserVenue, account: UserVenueAccoun
 export interface WholeDay {
   readonly day: Amount;
   readonly lossAtStops: Amount;
+  readonly asOf: Date;
 }
 
 /**
@@ -132,6 +138,7 @@ export async function wholeDay(
       (sum, one) => (one.subAccount !== null && read.runs.has(one.subAccount) ? add(sum, atStops(one.open)) : sum),
       atStops(own.open),
     ),
+    asOf: oldest([own, ...others]),
   };
 }
 

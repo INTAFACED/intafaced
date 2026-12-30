@@ -114,9 +114,9 @@ server.setErrorHandler((err: Error & { statusCode?: number }, req, reply) => {
   const status = err.statusCode ?? 500;
   if (status < 500) return reply.status(status).send(refusalBody('onchain_desk.input_invalid', 'This request could not be read.'));
   req.log.error({ err: reasonOf(err) }, 'a request failed');
-  return reply
-    .status(500)
-    .send(refusalBody('onchain_desk.internal', 'Something went wrong on our side. Look at your orders before you try again.'));
+  // Whatever should have changed something may have done so: without a code of ours the front door says that it may have gone through.
+  const message = 'Something went wrong on our side. Look at your orders before you try again.';
+  return reply.status(500).send(req.method === 'GET' ? refusalBody('onchain_desk.internal', message) : { error: { message } });
 });
 registerApi(server, {
   app,

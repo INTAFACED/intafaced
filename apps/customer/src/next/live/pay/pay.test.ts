@@ -11,7 +11,7 @@ import { cell } from '../cell';
 import type { Reading } from '../services';
 import { derive, type Store } from '../store';
 import { createPay, idOf, type PayDeps, type Waiting } from './index';
-import { itemsOf } from './items';
+import { itemsOf, peopleOf } from './items';
 import { cameLink, forgetLink, linkUrl, readLink, watchPayLinks } from './link';
 
 const ME = '0x1111111111111111111111111111111111111111',
@@ -413,6 +413,16 @@ describe('what is said of it', () => {
     ]);
     expect(of(60)?.state).toBe('stopping');
     expect([93, 94].map((n) => of(n)?.state)).toEqual(['collecting', 'going back']);
+  });
+  // Catches: "It isn't there yet" under a bill that everybody has paid, and "never paid" beside somebody who has paid them.
+  it('calls a bill paid once every share has arrived, and knows who has paid them', () => {
+    const share = overview.bills[0]!.shares[0]!,
+      arrived = { ...share, state: 'arrived' as const, final: false },
+      bill = { ...overview.bills[0]!, shares: [arrived] },
+      its = itemsOf({ ...emptyOverview, bills: [bill] }, () => null);
+    expect(its[0]).toMatchObject({ state: 'arrived', final: false });
+    const [who] = peopleOf(its);
+    expect(who).toMatchObject({ lastPaid: null, lastGot: Date.parse(share.createdAt) });
   });
   it('offers only what the service says can be done', () => {
     expect(of(20)?.may).toEqual(['yes', 'no', 'no for good']);

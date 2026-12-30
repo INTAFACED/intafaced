@@ -238,6 +238,7 @@ const {
   venueDelistingNotices,
   venueConverts,
   dailyLossStore,
+  personDays,
   coolDownStore,
   tradeLimitStore,
 } = userVenueWiring;
@@ -422,7 +423,9 @@ const urgentNoticeWatch = new UrgentNoticeWatch({
     (accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
       BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE),
 });
-const venueDailyLoss = userVenue ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date() }) : null;
+const venueDailyLoss = userVenue
+  ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date(), days: personDays })
+  : null;
 const venueCoolDowns = userVenue ? new VenueCoolDowns({ door: userVenue, store: coolDownStore, now: () => new Date() }) : null;
 const venueTradeLimits = userVenue ? new VenueTradeLimits({ door: userVenue, store: tradeLimitStore, now: () => new Date() }) : null;
 const venueRiskAlerts = userVenue
@@ -470,6 +473,7 @@ const ownRuleWatch =
         coolDowns: coolDownStore,
         keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
         now: () => new Date(),
+        days: personDays,
       })
     : null;
 if (ownRuleWatch && protectionEngineMs > 0) {
@@ -741,8 +745,11 @@ export const appRouter = createTradeRouter(
           liveRuns: new SqlLiveRunStore(sql),
           plans: ownAgentPlanStore,
         }),
+        strategies: strategyRuns ? (whose) => strategyRuns.store.working(whose) : undefined,
         // The loss of a day belongs to the account it was made on. The one that comes back counts its own again.
-        turned: (whose) => dailyLossStore.forgetReached(whose, new Date(0)),
+        turned: async (whose) => {
+          await Promise.all([dailyLossStore.forgetReached(whose, new Date(0)), strategyRuns?.store.forgetReached(whose)]);
+        },
       }
     : null,
 );
