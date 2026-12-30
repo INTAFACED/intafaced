@@ -1,7 +1,6 @@
-const seen = new Set();
-const on = async (r) => { const u = r.url(); if (/embeddedWallet\.|__test-wallet/i.test(u)) { const b = r.request().postData() ?? decodeURIComponent(u.split('input=')[1] ?? ''); if (/Receipt|Transaction|send|chainId%|11155111|blockNumber|Count/i.test(b)) { let res=''; try { res = (await r.text()).slice(0,140) } catch {} seen.add(`${r.status()} ${u.replace(/^https?:\/\/[^/]+/,'').replace(/\?.*/,'')} ${b.slice(0,170)} => ${res}`); } } };
-page.on('response', on);
-await page.waitForTimeout(10000);
-page.off('response', on);
-print([...seen].slice(0,14).join('\n'));
-print((await page.locator('button:visible').allInnerTexts()).slice(-2));
+const out = await page.evaluate(async () => {
+  const q = async (method, params) => { const r = await fetch('/__test-wallet-provider/client/rpc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method, params, chainId: 11155111 }) }); return method + ' ' + (await r.text()).slice(0, 500); };
+  const h = '0xec210c81a6a687e1b61c8ae085e50f2f2a17b2868905874a33a51e46ede7f14e';
+  return [await q('eth_getTransactionByHash', [h]), await q('eth_getTransactionCount', ['0x5d61d5fa4c34ff780aa28ed8ad21cb2d20f8a015', 'latest']), await q('eth_getTransactionCount', ['0x5d61d5fa4c34ff780aa28ed8ad21cb2d20f8a015', 'pending']), await q('eth_blockNumber', [])];
+});
+print(out.join('\n'));
