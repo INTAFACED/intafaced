@@ -1,9 +1,9 @@
 const G = globalThis.__proof;
-const ex = kit.here.exchange;
-const log = G.fs.readFileSync(`${kit.here.state}/logs/test-venue.log`, 'utf8').split('\n');
-print('lines', log.length);
-print(log.slice(-25).join('\n').slice(0, 3500));
-for (const path of ['/health', '/ready', '/line', '/status']) {
-  const r = await fetch(ex + path).catch(() => null);
-  if (r) print(path, r.status, (await r.text()).slice(0, 1800));
+const log = G.fs.readFileSync(`${kit.here.state}/logs/test-venue.log`, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+for (const l of log) {
+  if (l.msg !== 'practice.minute') { print(JSON.stringify(l).slice(0, 300)); continue; }
+  const parts = Object.entries(l.line).filter(([, v]) => v.asked).map(([k, v]) => `${k} ${v.asked}x ${v.weight}w ${v.waitedMs}ms`);
+  print(new Date(l.lastHeardMs).toISOString().slice(11, 19), parts.join(' | '), 'waiting', l.line.waiting);
 }
+const lab = G.fs.readdirSync(kit.here.state + '/..', { recursive: true }).filter((f) => /lab.*\.log$/.test(String(f)));
+print(lab);
