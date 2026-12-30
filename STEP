@@ -1,2 +1,6 @@
-print(Object.keys(kit).join(' '));
-print(Object.keys(t).join(' '));
+if (globalThis.B) await globalThis.B.ctx.close().catch(()=>{});
+globalThis.B = await kit.another('laptop', 'b');
+print('second person ready');
+await t.go('/money'); await t.settle();
+await t.snap('a-money');
+print((await page.locator('main').first().innerText()).replace(/\n+/g,' | ').slice(0, 2500));
