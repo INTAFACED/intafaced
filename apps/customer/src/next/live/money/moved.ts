@@ -86,6 +86,8 @@ export interface Landing {
   readonly asset: string;
   readonly amount: string;
   readonly status: 'confirming' | 'credited' | 'not_credited';
+  /** Why it isn't credited. Null: it isn't the amount. */
+  readonly reason?: 'below_minimum' | null;
   readonly seenAt: string;
   readonly confirmations?: number;
   readonly required?: number;
@@ -410,7 +412,11 @@ export function movedOf(all: Lists): Moved[] {
       what: from && !lost ? 'transfer' : 'deposit',
       state: lost ? 'failed' : 'on its way',
       words: lost ? `${asset} not credited` : `${asset} on its way`,
-      more: lost ? 'It was under the smallest amount and doesn’t come back' : 'To trading',
+      more: !lost
+        ? 'To trading'
+        : one.reason === null
+          ? 'The account it was sent for isn’t yours, and it doesn’t come back'
+          : 'It was under the smallest amount and doesn’t come back',
       asset,
       amount: one.amount,
       where: 'trading',

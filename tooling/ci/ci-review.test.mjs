@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -185,6 +186,33 @@ test('the brief keeps the slot for the standing decisions, and no review runs wi
   ]);
   await assert.rejects(standingDecisions(answer(404, {})), /could not be read \(HTTP 404\)/);
   await assert.rejects(standingDecisions(answer(200, { entries: [] })), /could not be read/);
+});
+
+// Catches: a generated lockfile marked as binary hides the changed resolution from the reviewer.
+test('Git shows both sides of a lockfile change in the review prompt', async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'review-lock-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const run = (args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+  run(['init', '-q']);
+  writeFileSync(join(cwd, '.gitattributes'), readFileSync(new URL('../../.gitattributes', import.meta.url)));
+  const lock = join(cwd, 'pnpm-lock.yaml');
+  const revision = (value) => {
+    writeFileSync(lock, `  resolution: {integrity: sha512-${value}}\n`);
+    run(['add', 'pnpm-lock.yaml']);
+    return run(['write-tree']).trim();
+  };
+  const base = revision('original');
+  const head = revision('changed');
+  const diff = await fetchDiffOf({
+    repo: 'o/r',
+    head,
+    token: '',
+    fetch: async () => Response.json({ merge_base_commit: { sha: base } }),
+    git: (args) => (args[0] === 'rev-parse' ? base : args[0] === 'fetch' ? '' : run(args)),
+  });
+  const prompt = promptOf({ brief: 'b', diff: splitDiff(diff)[0], pr: 1, head });
+  assert.match(prompt, /^-  resolution: \{integrity: sha512-original\}$/m);
+  assert.match(prompt, /^\+  resolution: \{integrity: sha512-changed\}$/m);
 });
 
 // Catches: shallow diff fetching the wrong commits, or failing instead of falling back to unshallow + local merge-base.

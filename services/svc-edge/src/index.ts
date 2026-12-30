@@ -101,6 +101,10 @@ await registerRateLimit(app, rateLimit);
 const rateLimitState = rateLimitSummary(rateLimit);
 app.log[rateLimitState.level]({ appEnv: env.APP_ENV, ...rateLimit }, rateLimitState.summary);
 
+/** The room's door was shut: nothing of the request left this program. */
+const neverSent = (err: unknown): boolean =>
+  err instanceof Error && err.cause instanceof Error && 'code' in err.cause && err.cause.code === 'ECONNREFUSED';
+
 const envLookup = (name: string): string | undefined => process.env[name];
 
 const keyBuckets = new KeyBuckets();
@@ -228,6 +232,7 @@ await app.register(async (api) => {
         error: userCopy(target.upstream.room ? 'edge.room_unavailable' : 'edge.upstream_unwired'),
         code: 'edge.upstream_unwired',
         module: target.upstream.module,
+        ...(target.upstream.room ? { sent: false } : {}),
       });
     }
 
@@ -395,6 +400,15 @@ await app.register(async (api) => {
       async () => {
         let response: Response;
         let payload: Buffer | string;
+        // A room may have done what it was asked to before its answer was lost. Only a line that never stood proves that it didn't.
+        const roomFailed = (reached: boolean) =>
+          reached && !['GET', 'HEAD'].includes(req.method)
+            ? reply.code(502).send({ error: userCopy('edge.unanswered'), code: 'edge.unanswered' })
+            : reply.code(502).send({
+                error: userCopy('edge.room_unavailable'),
+                code: 'edge.upstream_unavailable',
+                ...(reached ? {} : { sent: false }),
+              });
         try {
           const request = {
             method: req.method,
@@ -408,15 +422,13 @@ await app.register(async (api) => {
           payload = response.status < 400 ? Buffer.from(await response.arrayBuffer()) : await response.text();
         } catch (err) {
           req.log.error({ err, upstream: target.upstream.prefix }, 'edge: upstream unreachable');
-          return reply.code(502).send({
-            error: userCopy(target.upstream.room ? 'edge.room_unavailable' : 'edge.upstream_unavailable'),
-            code: 'edge.upstream_unavailable',
-          });
+          if (target.upstream.room) return roomFailed(!neverSent(err));
+          return reply.code(502).send({ error: userCopy('edge.upstream_unavailable'), code: 'edge.upstream_unavailable' });
         }
         // What a room refuses has a status of its own and goes through as it is. A 500 is none of them: it is a fault, and may tell of inside.
         if (target.upstream.room && response.status === 500) {
           req.log.error({ upstream: target.upstream.prefix }, 'edge: a room failed');
-          return reply.code(502).send({ error: userCopy('edge.room_unavailable'), code: 'edge.upstream_unavailable' });
+          return roomFailed(true);
         }
         const forwarded: Record<string, string | string[]> = {
           ...forwardUpstreamResponseHeaders(url.pathname, response.headers),

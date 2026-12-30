@@ -3,6 +3,7 @@ import type { Abi, Hex } from 'viem';
 
 export type ArtifactName =
   | 'AccountFactory'
+  | 'AccountKeeper'
   | 'SmartAccount'
   | 'SessionKeyLib'
   | 'ConstantProductPool'

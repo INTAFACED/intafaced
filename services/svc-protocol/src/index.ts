@@ -35,6 +35,9 @@ import { registerTestGiftDoor } from './test-gift/door.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
+import { keeperPlaces, keepersFromSetting } from './keeper/where.js';
+import { ProtectedAccountWarnings, watchedChain } from './keeper/warnings.js';
+import { postgresFollowStore } from './keeper/warnings.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
 import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
@@ -123,6 +126,24 @@ const embeddedWalletSetting = embeddedWalletFromSetting(
   { internalSecret: env.INTERNAL_SERVICE_SECRET, s2sMode: s2s.s2sMode, signer: s2s.signer },
 );
 const walletNodes = walletNodesFromSetting(env.PROTOCOL_WALLET_NODE_URLS);
+const keeperNodeOf = (chainId: number) =>
+  (walletNodes.kind === 'set' ? walletNodes.urls.get(chainId) : undefined) ??
+  (chainId === env.PROTOCOL_CHAIN_ID ? env.PROTOCOL_RPC_URL : undefined);
+const protectedAccountPlaces = keeperPlaces({ keepers: keepersFromSetting(env.PROTOCOL_ACCOUNT_KEEPERS), nodeOf: keeperNodeOf });
+const protectedAccountWarnings = new ProtectedAccountWarnings({
+  places: protectedAccountPlaces,
+  store: postgresFollowStore(db.sql),
+  open: (chainId) => {
+    const url = keeperNodeOf(chainId);
+    if (!url) throw new Error(`no node is set for chain ${chainId}`);
+    return watchedChain(url);
+  },
+  publish: async (warning) => {
+    await bus.publish('protocolProtectedAccountWarned', warning, { idempotencyKey: warning.warningKey });
+  },
+  onError: (err, chainId) => app.log.warn({ err, chainId }, 'protected account warnings: the chain could not be read, asked again'),
+  behind: 3n,
+});
 const paidSignatureCeiling = paidSignatureCeilingFromSetting(env.PROTOCOL_PAID_SIGNATURES_PER_MONTH);
 const paidSignatureStore = new PostgresPaidSignatureStore(db.sql);
 const pqRelaySendsPerDay = relayCapFromSetting(env.PROTOCOL_PQ_RELAY_SENDS_PER_DAY);
@@ -192,6 +213,7 @@ export const appRouter = createProtocolRouter({
     nodes: () => walletNodes,
   },
   testGifts,
+  protectedAccounts: { places: protectedAccountPlaces, warnings: protectedAccountWarnings },
 });
 export type AppRouter = typeof appRouter;
 
@@ -277,6 +299,17 @@ await app.register(fastifyTRPCPlugin, {
 });
 
 observer.start();
+let warning = false;
+const warnings = setInterval(() => {
+  if (warning) return;
+  warning = true;
+  void protectedAccountWarnings
+    .tick()
+    .catch((err: unknown) => app.log.warn({ err }, 'protected account warnings: this round failed, asked again'))
+    .finally(() => {
+      warning = false;
+    });
+}, 20_000);
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 app.log.info(
@@ -299,6 +332,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
       observer.stop();
+      clearInterval(warnings);
       await closeWhenAnswered(app);
       await bus.close();
       await db.close();
