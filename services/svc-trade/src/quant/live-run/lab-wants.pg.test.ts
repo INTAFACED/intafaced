@@ -136,8 +136,10 @@ describe('a run that asks the lab after each closed candle', () => {
     expect(seen.length).toBeGreaterThanOrEqual(3);
     expect((await w.said(run)).filter((one) => one.startsWith('waits'))).toHaveLength(1);
     expect(await w.look(run.subAccount)).toMatchObject({ positions: [{ side: 'long' }], stops: [{ side: 'sell' }] });
-    w.wait(16 * MINUTE);
-    for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
+    for (let look = 0; look < 17; look += 1) {
+      w.wait(MINUTE);
+      await w.first.runs.tick();
+    }
     expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [] });
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'strategy_failed' });
   });

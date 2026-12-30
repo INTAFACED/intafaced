@@ -26,7 +26,7 @@ import { DOING } from './lines.ts';
 import { besideTheirs } from './looked-at.ts';
 import type { Shelf } from './markets.ts';
 import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
-import { priceWord } from './numbers.ts';
+import { priceWord, whichDollars } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
 import { saleOf, type SaleAsk } from './sale.ts';
@@ -155,6 +155,9 @@ function convert(s: Seen, names: Shelf, t: string): Said | null {
   const from = isUsd(left) || a[1]!.includes('$') || !left ? null : marketBy(s, names, left),
     to = !a[3] || isUsd(a[3]) ? null : marketBy(s, names, a[3]);
   if ((left && !isUsd(left) && !from) || (a[3] && !isUsd(a[3]) && !to) || (!from && !to)) return null;
+  // "1.000 in btc": of a coin that is the number itself, of dollars it is one or a thousand.
+  const which = from ? null : whichDollars(a[1]!);
+  if (which) return { title: 'Check the number', note: which };
   let worth = n;
   if (from) {
     const p = markOf(s, from);
@@ -955,6 +958,8 @@ function moneyLine(s: Seen, text: string): Row | null {
       acts: draft && !off ? [{ id: 'review', title: 'Review', do: sendMoney(s, draft) }] : [],
     });
   if (!amount) return made(cap(verb), `${verb} 100`, 'How much?');
+  const which = a[3] && coin === 'USDC' ? whichDollars(a[3]) : null;
+  if (which) return made(cap(verb), '', which);
   const shown = amount === 'all' ? `all ${coin}` : `${cash(amount, false, 8)} ${coin}`;
   // "Withdraw 100 to": only the end of the sentence is missing yet.
   if (behind !== undefined && !who && extra === undefined && (!tail || from))

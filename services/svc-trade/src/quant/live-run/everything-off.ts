@@ -89,7 +89,7 @@ export class EverythingOff {
       [...runs, ...read].every((one) => !one.trades) &&
       runs.every((one) => one.isCertain);
     return {
-      isOff: hereIsOff && areOff(() => true),
+      isOff: hereIsOff && areOff(() => true) && !runs.some((one) => one.isLeft),
       tradesNothing: hereIsOff && areOff((kind) => kind !== 'payment'),
       runs,
       others: read,

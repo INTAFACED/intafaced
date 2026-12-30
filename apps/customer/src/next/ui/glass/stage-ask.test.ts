@@ -201,8 +201,19 @@ it('leaves ambiguous dollar amounts in Search instead of prefilling a form', () 
     'pay Ana 1.234',
     'send 1.000 to Ana',
     'move 1.000 USDC to my wallet',
+    // No word beside the number says dollars. The form counted it in them all the same.
+    'long sol risk 1.000',
+    'long sol 1.000',
+    'short sol with 1.000 3x at 61.5',
+    'buy sol for 1.000',
+    'pay Ana 1.000 for dinner',
+    'cash out 1.000',
   ])
     expect(formsOf(mine, line), line).toEqual([]);
+  // A price and a number of coins are what they say.
+  expect(formsOf(mine, 'long sol 500 at 61.234')[0]?.page).toMatchObject({ amount: '500', at: '61.234' });
+  const worth = { ...mine, preview: () => partial<Preview>({ value: '60' }) };
+  expect(formsOf(worth, 'long 1.000 sol')[0]?.page).toMatchObject({ k: 'trade', amount: '60' });
   expect(formsOf({ ...plug([]), money: mine.money }, 'send $1.000 to Ana')).toEqual([]);
   for (const [size, amount] of [
     ['1', '1'],

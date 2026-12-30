@@ -428,6 +428,14 @@ export class RunsJudge {
     }
   }
 
+  /** How many words the one with the most of them still has to answer. */
+  async waiting(): Promise<number> {
+    const [most] = await this.of.sql<{ words: number }[]>`
+      SELECT count(*)::int AS words FROM trade.quant_run_signals s JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE user_id = ${this.of.world.userId} AND r.state = 'running' AND s.acted_at IS NULL GROUP BY run_id ORDER BY words DESC LIMIT 1`;
+    return most?.words ?? 0;
+  }
+
   /**
    * After a few looks with nothing in their way everything that had to happen has happened. `since`: when they began. Null: not all of them were a
    * minute apart, so what takes two far looks isn't asked.
@@ -481,6 +489,8 @@ export class RunsJudge {
     this.must(on.length === 0, `everything is said to be off, and ${on.map((one) => short(one.run_id)).join()} is on`);
     const comes = late.filter((one) => openingOf(one) !== null && this.of.mayArrive(one));
     this.must(comes.length === 0, `everything is said to be off, and ${comes.map(keyOf).join()} is on its way`);
+    for (const one of all.filter((over) => over.wants_flat || over.permission === 'revoked'))
+      this.must((await this.open(one.place)).length === 0, `everything is said to be off, and ${short(one.run_id)} still holds something`);
     for (const one of all.filter(({ run_id: id }) => unread.includes(id)))
       this.must(
         (await this.open(one.place)).length === 0,

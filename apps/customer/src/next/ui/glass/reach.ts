@@ -46,7 +46,10 @@ export function useGain(span: Span): {
   const plug = usePlug(),
     k = useLive(plug.change(rangeOf(span), 'everything')),
     total = useKnown(seenOf(plug).account)?.everything,
-    c = madeSince(k, total),
+    // Whoever began in the last 24 hours has read it there already. Counted in the longer steps of this span the same time comes out a cent or two off.
+    began = useKnown(plug.began),
+    again = span !== 'day' && !!began && Date.now() - began < spanOf('day').ms,
+    c = again ? null : madeSince(k, total),
     points = useKnown(plug.worth(rangeOf(span), 'everything')),
     ms = spanOf(span).ms,
     young = span !== 'day' && fits(points, ms) < ms,
@@ -56,8 +59,8 @@ export function useGain(span: Span): {
     share: c ? shareOf(c) : null,
     // what they had before a gap isn't known, so that isn't their beginning
     word: sinceWords(c) ?? (!young ? SAYS[span] : first?.gap ? `since ${dayWord(first.t)}` : 'since you began'),
-    why: k.is === 'unknown' ? k.why : null,
-    checking: 'value' in k && !!k.value.misses && !c && missedIn(k.value)?.from !== null,
+    why: k.is === 'unknown' && !again ? k.why : null,
+    checking: !again && 'value' in k && !!k.value.misses && !c && missedIn(k.value)?.from !== null,
     late: 'value' in k && missedIn(k.value) !== null,
   };
 }

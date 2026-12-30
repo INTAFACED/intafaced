@@ -21,6 +21,7 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenuePosition,
   type VenueIntent,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
@@ -53,6 +54,8 @@ const AGREE_FEE = 'run-fee:';
 const [MILLION, ONE] = [parseAmount('1000000'), parseAmount('1')];
 /** A move that is offered for a signature can be sent for this long at least. */
 const OFFERED_FOR_MS = 60 * 60_000;
+/** An order lasts minutes, and by then its price is another one. This much is left for reading and signing it. */
+const CLOSE_OFFERED_FOR_MS = 60_000;
 const endOf = ({ expiresAtMs }: PreparedVenueAction): number => expiresAtMs ?? Infinity;
 const isOnItsWay = (error: unknown): boolean => error instanceof UserVenueDoorError && error.code === 'idempotency.in_progress';
 /** Another call sends this very signature right now: what became of it is asked afterwards. */
@@ -155,6 +158,11 @@ const refusalOf = (all: readonly AccountUse[]): readonly [LiveRunCode, string, n
   if (uses.length === 0) return null;
   return uses.some(({ is }) => is === 'run') ? STILL_USED : MOVE_NOT_ANSWERED;
 };
+const NOTHING_THERE = [
+  'quant.signal_account_in_use',
+  'what that would close is not open any more, so nothing was sent. Ask again for what is there now',
+  409,
+] as const;
 const STILL_OPEN = ['quant.signal_account_in_use', 'something is still open on that account. Close it first', 409] as const;
 
 const limitsOut = (limits: RunLimits): z.input<typeof strategyRunLimitsSchema> => ({
@@ -909,15 +917,21 @@ export class StrategyDoor {
     const position = open.find(({ symbol }) => held.some((one) => one.symbol === symbol));
     const shown = held.find((one) => one.symbol === position?.symbol);
     if (!position || !shown) return refuse('quant.live_plan_unavailable', 'what is open there changed just now. Ask again', 503);
+    const closing = oneHeld({ ...shown, size: position.size });
+    const closes = (await this.askedOf(principal, account)).filter(({ businessKey }) => businessKey.startsWith(CLOSE_PREFIX));
+    // The same question gets the same order, for as long as it fits and can still be sent.
+    for (const { signature, lastOutcome, prepared, businessKey } of closes.toReversed())
+      if (!signature && lastOutcome === null && endOf(prepared) > this.deps.now().getTime() + CLOSE_OFFERED_FOR_MS)
+        if (await signals.stillCloses(position, prepared)) return { amount: null, sign: this.unnamed(businessKey, prepared), closing };
     const prefix = `${CLOSE_PREFIX}${r.runId}:`;
-    const key = `${prefix}${(await door.storedByPrefix(principal, prefix)).length + 1}`;
+    const key = `${prefix}${closes.filter(({ businessKey }) => businessKey.startsWith(prefix)).length + 1}`;
     const { prepared } = await door.prepare(principal, {
       owner: r.owner,
       subAccount: r.subAccount,
       signer: { role: 'owner', address: r.owner },
       intent: await signals.closedByThem(r, position, key),
     });
-    return { amount: null, sign: this.unnamed(key, prepared), closing: oneHeld({ ...shown, size: position.size }) };
+    return { amount: null, sign: this.unnamed(key, prepared), closing };
   }
 
   /** What a signature for this account can be for: a move home, or an order that closes. */
@@ -985,16 +999,34 @@ export class StrategyDoor {
     const isUsed = refusalOf(uses);
     if (isUsed) return refuse(...isUsed);
     if (!signed) return;
-    if (!signed.actionKey.startsWith(CLOSE_PREFIX) && (await venue.positions(account)).value.length > 0) return refuse(...STILL_OPEN);
+    const isOpen = await this.isOpenFor(principal, signed.actionKey, (await venue.positions(account)).value);
+    if (isOpen !== null) return refuse(...isOpen);
     try {
       const { outcome } = await door.submit(principal, signed.actionKey, signed.signature);
       if (outcome.definite && !outcome.accepted) throw new VenueRefusalError(outcome.refusal);
     } catch (error) {
+      if (error instanceof AccountUsedError && error.by === null) return refuse('quant.signal_account_in_use', error.message, 409);
       if (error instanceof AccountUsedError) return refuse(...(refusalOf(error.by ? [error.by] : []) ?? MOVE_NOT_ANSWERED));
       if (isOnItsWay(error)) return refuse(...MOVE_NOT_ANSWERED);
       throw error;
     }
     if ((await door.answerOfMove(principal, signed.actionKey)) === 'open') return refuse(...MOVE_NOT_ANSWERED);
+  }
+
+  /** Money goes home once nothing is open, and an order that closes goes while there is something for it to close. Null: it may go. */
+  private async isOpenFor(
+    principal: Principal,
+    actionKey: string,
+    open: readonly UserVenuePosition[],
+  ): Promise<readonly [LiveRunCode, string, number] | null> {
+    if (!actionKey.startsWith(CLOSE_PREFIX)) return open.length > 0 ? STILL_OPEN : null;
+    const stored = await this.deps.door.stored(principal, actionKey);
+    // Sent before: then it only hears what became of it.
+    if (!stored || stored.signature) return null;
+    const { intent } = stored.prepared;
+    const isThere = ({ symbol, side }: UserVenuePosition) =>
+      intent.kind === 'place_order' && symbol === intent.symbol && (side === 'long') === (intent.side === 'sell');
+    return open.some(isThere) ? null : NOTHING_THERE;
   }
 
   private unnamed(actionKey: string, prepared: PreparedVenueAction) {

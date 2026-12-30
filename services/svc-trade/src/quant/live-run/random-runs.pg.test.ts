@@ -685,8 +685,9 @@ class Story {
     this.count('months');
     await this.pass(days * DAY - this.r.whole(0, 30) * MINUTE);
     this.w.price(this.mark);
-    // The service was there all the time.
-    await this.sql`UPDATE trade.quant_live_runs SET heartbeat_at = ${this.w.now()} WHERE user_id = ${this.w.userId} AND state = 'running'`;
+    // The service was there until two minutes ago. What it asked and heard in all that time isn't told, so it may not count as silence.
+    const seen = new Date(this.w.now().getTime() - 2 * MINUTE);
+    await this.sql`UPDATE trade.quant_live_runs SET heartbeat_at = ${seen} WHERE user_id = ${this.w.userId} AND state = 'running'`;
     for (const one of trades())
       this.next.push(
         () => this.alert(one),
@@ -1105,6 +1106,11 @@ class Story {
       await this.pass(ms);
       await this.tick();
     }
+    // One look answers one word, and closing takes a second one.
+    for (let words = await this.judge.waiting(); words > 0; words -= 1) {
+      await this.pass(4 * SECOND);
+      await this.tick(2);
+    }
     await this.judge.settled(since, { isLong });
     [this.trouble, this.isUp] = [trouble, isUp];
   }
@@ -1295,15 +1301,18 @@ class Story {
     await this.judged();
     if (r.is(0.5)) await this.goesOn();
     await this.judged();
-    let isOff = false;
-    for (let look = 0; look < 12 && !isOff; look += 1) {
+    let isDone = false;
+    for (let look = 0; look < 12 && !isDone; look += 1) {
       const { is } = (await this.asks('stop everything, close', () => this.caller.stopEverything({ positions: 'close' }))) as { is: Now };
-      isOff = is.isOff && is.runs.every((one) => !one.isClosing);
+      // What only its person can close is closed below, by their own hand. Until then nobody may say "off".
+      const isTheirs = is.runs.some((one) => one.needsThem);
+      this.must(!(isTheirs && is.isOff), 'it is said to be off, and something is left for its person to close');
+      isDone = (is.isOff || (isTheirs && is.tradesNothing)) && is.runs.every((one) => !one.isClosing);
       await this.tick(2);
       await this.pass(look < 6 ? 15 * SECOND : 10 * MINUTE);
       await this.judged();
     }
-    this.must(isOff, 'it can not be turned off');
+    this.must(isDone, 'it can not be turned off');
     // A move that never arrived can still be under way until its signature runs out.
     for (const run of this.runs) {
       if (!(await this.w.first.store.terms({ userId: this.w.userId, runId: run.asked.runId }))) continue;
@@ -1327,6 +1336,7 @@ class Story {
     }
     await this.pass(2 * MINUTE);
     await this.tick(2);
+    this.must((await this.callerOn(this.w.first).now({})).isOff, 'everything is closed and came home, and it is not said to be off');
     for (const one of (await this.callerOn(this.w.first).list({})).runs) {
       this.count(`over: ${one.ended?.why}`);
       for (const { outcome } of one.signals) {
