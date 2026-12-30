@@ -1,1 +1,7 @@
-print(await page.evaluate(() => ({ hits: window.__hits, bump: window.__bump, rows: window.__rows.filter(r => /T19:3[345]:/.test(r[0])) })));
+await page.mouse.move(300, 900);
+await page.evaluate(() => { window.__applied = 0; window.__bump = { at: window.__bump.at, get high() { window.__applied++; return '49500'; } }; });
+for (let n = 0; n < 2 && !(await page.evaluate(() => window.__applied)); n++) {
+  await page.context().setOffline(true); await new Promise(r => setTimeout(r, 11000)); await page.context().setOffline(false);
+  for (let i = 0; i < 9 && !(await page.evaluate(() => window.__applied)); i++) await new Promise(r => setTimeout(r, 1000));
+}
+print('applied', await page.evaluate(() => window.__applied));
