@@ -1,0 +1,4 @@
+print('viewport', page.viewportSize());
+await t.go('/money');
+print((await page.locator('body').innerText()).slice(0, 2000));
+await t.snap('money');
