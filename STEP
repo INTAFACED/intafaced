@@ -1,2 +1,2 @@
-await hold(t); await kit.wait(12000); await t.draws(60);
-print(await tail(t,'',900)); await t.snap('rep-sent');
+await page.getByRole('button', {name:/^Stop/}).first().click(); await t.draws(40); await kit.wait(2000);
+print(await tail(t,'',900)); await t.snap('rep-stop-ask');
