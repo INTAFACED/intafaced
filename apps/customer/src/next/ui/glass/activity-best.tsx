@@ -5,7 +5,7 @@ import { largestFirst } from '../../base/all-of-it.ts';
 import { add, isZero, sign } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
-import { madeIn, partsIn, withRest } from '../columns/cents.ts';
+import { groupedCents, madeIn, partsIn, withRest } from '../columns/cents.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
 import { Face, Sign, cash, day, everyTrade, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
@@ -368,7 +368,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
   const { lines, rest } = useMemo(() => {
     const sums = groups.map((g) => g.sum),
       exact = days.reduce<Dec>((n, d) => add(n, d.booked), '0');
-    return days.length ? withRest(sums, madeIn(days).made, exact) : { lines: sums, rest: null };
+    return days.length ? groupedCents(groups, madeIn(days).made, exact) : { lines: sums, rest: null };
   }, [groups, days]);
   const sales = by !== 'coin' && days.some((d) => d.markets?.some((x) => x.sold));
   const more = sales ? 'coins, open trades, fees' : 'open trades, fees';
@@ -453,7 +453,9 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
                   </>
                 ) : null}
               </span>
-              <span className={`n fig ${tone(lines[i])}`}>{cash(lines[i]!, true)}</span>
+              <span className={`n fig ${tone(lines[i])}`} title={`${g.sum} USD before rounding`}>
+                {cash(lines[i]!, true)}
+              </span>
             </button>
           );
         })}
