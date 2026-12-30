@@ -176,7 +176,7 @@ export function moveOf(one: Moved, now: Time): Move {
     words: one.words,
     asset: one.asset,
     amount: str(gross),
-    fee: unsaid ? null : str(inside),
+    fee: unsaid || one.networkFeeUnknown ? null : str(inside),
     arrives: unsaid ? null : lost ? '0' : str(sub(gross, inside)),
     ...(beside ? { also: { asset: beside.asset, amount: str(beside.amount) } } : {}),
     from,

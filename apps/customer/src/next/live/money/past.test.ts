@@ -279,6 +279,13 @@ describe('what the network took', () => {
     ]);
   });
 
+  // Catches: an unreadable fee becoming a zero in either history or the quick sum.
+  it('stops when an unconfirmed network fee enters the wallet history', () => {
+    const all = movedOf({ ...lists, costs: [cost(hash('b'), '0', 18, { amount: null })] });
+    expect(feesBefore({ ...input, paid: input.price, moved: all }, '1M')).toBeNull();
+    expect(past({ moved: all }).stopped).toBe('The network fee isn’t known.');
+  });
+
   it('stands once, with what its transaction moved, or on a line of its own', () => {
     const swapped = [passed('out', 'USDC', '30', 1, hash('1')), passed('in', 'ETH', '0.01', 1, hash('1'))];
     const failed = passed('out', 'ETH', '0.02', 1, hash('2'), { failed: true });
