@@ -1,5 +1,11 @@
-const s=page.getByRole('dialog').last();
-await s.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
-print((await page.getByRole('dialog').last().innerText()).slice(0,1500));
-print((await page.getByRole('dialog').last().getByRole('button').allInnerTexts()).join(' | '));
-await t.snap('review-a');
+const b=await page.context().newPage();
+globalThis.__b=b;
+await b.goto(kit.PUBLIC+'/money'); await b.waitForTimeout(3000);
+await b.getByRole('button',{name:'Your account',exact:true}).click(); await b.waitForTimeout(1500);
+await b.getByRole('button',{name:/^The money here/}).click().catch(async e=>print('no money-here', e.message.slice(0,200)));
+await b.waitForTimeout(1500);
+const again=b.getByRole('button',{name:'Begin again with $10,000'});
+await again.click(); await b.waitForTimeout(3000);
+print((await b.locator('body').innerText()).slice(-900));
+print((await b.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-8).join(' | '));
+print('tab A now:', (await page.getByRole('dialog').last().innerText()).slice(-500));
