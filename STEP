@@ -1,3 +1,15 @@
-await page.setViewportSize({width:5120,height:1440}); await page.waitForTimeout(3000);
-print(await page.evaluate(()=>({charts:document.querySelectorAll('.chart').length, boxes:[...document.querySelectorAll('.box')].map(b=>b.dataset.box).join(), vol:document.querySelectorAll('.volBins').length, legend:[...document.querySelectorAll('.legend')].map(l=>l.innerText.replace(/\s+/g,' '))})));
-await t.snap('desk5120');
+const W = await page.evaluate(()=>[innerWidth,innerHeight]);
+const toolOp = () => page.evaluate(()=>[...document.querySelectorAll('.summit .boxes > .box:not([data-box="chart1"]) .chart')].map(c=>({box:c.closest('.box').dataset.box, op:[...c.querySelectorAll('.tools > :is(button,span,div):not(.boxMark,.boxTabs,.intervals)')].map(e=>getComputedStyle(e).opacity).join(',')})));
+await page.mouse.move(5,5); await page.waitForTimeout(400); const away = await toolOp();
+const eth = page.locator('.box[data-box="chart2"] .tools'); const b = await eth.boundingBox();
+await page.mouse.move(b.x+b.width/2, b.y+b.height/2); await page.waitForTimeout(500); const over = await toolOp();
+print({W, away, over});
+await t.snap('s-hover-'+W[0]);
+await page.keyboard.press('Control+k'); await page.keyboard.type('s'); await page.keyboard.type('o'); await page.waitForTimeout(125); await page.keyboard.type('l'); await page.waitForTimeout(900);
+const st = () => page.evaluate(()=>{const d=document.querySelector('dialog[open]'); const a=document.activeElement; return {open:!!d, focus:a?.tagName+' '+(a?.value??''), text:d?.innerText.replace(/\s+/g,' ').slice(0,420), hit: d? (()=>{const r=a.getBoundingClientRect(); return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===a})():null}});
+print(await st());
+await t.snap('s-search-'+W[0]);
+const wk = page.locator('dialog[open]').getByRole('button',{name:/^1W$/}).or(page.locator('dialog[open]').getByRole('tab',{name:/^1W$/})).or(page.locator('dialog[open]').getByRole('radio',{name:/^1W$/}));
+if (await wk.count()) { await wk.first().click(); await page.waitForTimeout(900); print({oneW: await st()}); await t.snap('s-1w-'+W[0]); } else print('no 1W button');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+print({afterEsc: await page.evaluate(()=>({open:!!document.querySelector('dialog[open]'), focus:document.activeElement?.tagName, url:location.pathname+location.search}))});
