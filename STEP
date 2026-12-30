@@ -1,3 +1,5 @@
-await page.getByRole('textbox',{name:'Your idea, in your own words or as Pine code'}).fill('Short BTC when it rises 3% in a day, take profit at 8%, stop at 10%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
-print((await page.locator('main').innerText()).slice(0,1500));
+await page.getByRole('button',{name:'1 day'}).click(); await page.waitForTimeout(3000);
+print((await page.locator('main.lab').innerText()).slice(0,1500));
+await page.getByRole('button',{name:'Yes, test this'}).click(); 
+for (let i=0;i<40;i++){ await page.waitForTimeout(3000); const x=await page.locator('main.lab').innerText(); if (/would have|never traded|trade/.test(x) && /After|after|Too few/.test(x)) break; }
+print((await page.locator('main.lab').innerText()).slice(0,4000)); await t.snap('result');
