@@ -12,6 +12,7 @@ import {
   KEPT,
   lineTone,
   offerIn,
+  onCoin,
   openWords,
   resultTone,
   toldWords,
@@ -200,4 +201,14 @@ it('reads a coin from words, and never from code', () => {
   expect(coinIn(code, coins)).toBeNull();
   expect(coinIn('Buy S when it falls 5% in a day', coins)).toBe('S');
   expect(coinIn('Buy bitcoin when it falls 5% in a day', coins)).toBe('BTC');
+  expect(coinIn('Buy kPEPE when it falls 5% in a day', [...coins, 'kPEPE'])).toBe('kPEPE');
+});
+
+// Catches: "Buy BTC …" over a result, or over an idea that trades, that is really about ETH (seen on the walk of 31 December).
+it('says the coin beside words that name another one or none', () => {
+  expect(onCoin('Buy BTC when it falls 5% in a day', 'ETH')).toBe(' on ETH');
+  expect(onCoin('Buy when it falls near the low', 'NEAR')).toBe(' on NEAR');
+  expect(onCoin('Buy BTC when it falls 5% in a day', 'BTC')).toBe('');
+  expect(onCoin('buy ethereum when it falls 5% in a day', 'ETH')).toBe('');
+  expect(onCoin('Buy kPEPE when it falls 5% in a day', 'kPEPE')).toBe('');
 });

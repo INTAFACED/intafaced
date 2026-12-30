@@ -25,6 +25,7 @@ import {
   Longer,
   Missing,
   Numbers,
+  Named,
   Refused,
   Say,
   Trades,
@@ -148,7 +149,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <button type="button" className="back-to" onClick={() => alone.look(null)}>
             Back
           </button>
-          <p>{run ? <q>{run.name}</q> : null}</p>
+          <p>{run ? <Named words={run.name} coin={run.coin} /> : null}</p>
           <span>
             {run?.test ? (
               <button type="button" className="press quiet" onClick={() => lab.open(run.test!)}>
@@ -273,7 +274,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             {lab.hasLater ? 'What you wrote' : 'New idea'}
           </button>
           <p>
-            {t ? <q>{t.name}</q> : null}
+            {t ? <Named words={t.name} coin={t.coin} /> : null}
             {t?.apart.length ? <b> now with {numbersSaid(t.apart)}</b> : null}
           </p>
           <span>
@@ -293,8 +294,9 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <Waiting test={t} lab={lab} />
         )}
         {lab.waits && lab.busy !== 'also' ? <Longer wait={lab.waits} name={name} /> : null}
-        <Refused lab={lab} />
-        {t && r && !starts ? <Offer alone={alone} lab={lab} test={t} result={r} /> : null}
+        <Refused lab={lab} coin={t?.coin} />
+        {/* While it asks what another idea may lose, it asks nothing else, and the picture keeps its height. */}
+        {t && r && !starts && !lab.no?.loses?.length ? <Offer alone={alone} lab={lab} test={t} result={r} /> : null}
         {t && r && starts ? (
           <Start alone={alone} lab={lab} test={t} result={r} />
         ) : t && r ? (

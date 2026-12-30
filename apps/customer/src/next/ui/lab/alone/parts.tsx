@@ -10,7 +10,7 @@ import { Face, long, many, when } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { Amount, Lit, whyOf } from '../parts.tsx';
 import type { Lab } from '../state.ts';
-import { countOf, dollars, exact, pct, toneOf, uncheckedWords, unseenWords } from '../words.ts';
+import { countOf, dollars, exact, onCoin, pct, toneOf, uncheckedWords, unseenWords } from '../words.ts';
 import type { Alone } from './state.ts';
 import { Replay, Track } from './track.tsx';
 import {
@@ -777,6 +777,7 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
       <span className="name">
         <span>{run.name}</span>
         <small>
+          {onCoin(run.name, run.coin) ? `On ${run.coin} · ` : ''}
           {run.state === 'running'
             ? run.permission?.over
               ? 'Its permission ended. Let it go on, or stop it'
