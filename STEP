@@ -1,7 +1,21 @@
-const f = page.locator('form.alone-start');
-const set = async (label, v) => { await f.getByRole('textbox', { name: label }).or(f.getByLabel(label)).first().fill(v); await new Promise(r => setTimeout(r, 400)); };
-await set('It gets', '1000'); await set('One trade is worth', '500'); await set('Stop after losing in a day', '100'); await set('Stop after losing in all', '200');
-await f.locator('button[type=submit]').click({ timeout: 5000 });
-await new Promise(r => setTimeout(r, 30000));
-print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900));
-await t.snap('i6');
+await page.addInitScript(() => {
+  const inner = window.fetch; window.__sr = {};
+  window.__mode = () => sessionStorage.getItem('__mode') || '';
+  window.fetch = async (...a) => {
+    const u = decodeURIComponent(String(a[0]?.url ?? a[0]));
+    if (!/strategyRuns\./.test(u)) return inner(...a);
+    const res = await inner(...a);
+    try {
+      const j = await res.clone().json();
+      for (const [i, one] of (j.answers ?? [{ body: j }]).entries()) {
+        const name = (u.match(/strategyRuns\.\w+/g) || [])[j.answers ? [...u.matchAll(/ask=([^&]*)/g)].slice(0, i).filter(m => /strategyRuns/.test(m[1])).length : 0];
+        if (/strategyRuns/.test(JSON.stringify(one.body ?? '')) || name) window.__sr[name || i] = JSON.stringify(one.body).slice(0, 900);
+      }
+    } catch {}
+    return res;
+  };
+});
+await page.reload();
+await new Promise(r => setTimeout(r, 12000));
+print(await page.evaluate(() => Object.entries(window.__sr).map(([k, v]) => k + ' => ' + v).join('\n')));
+print(page.url());
