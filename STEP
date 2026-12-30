@@ -28,12 +28,11 @@ const d = page.locator('dialog.review'), yes = d.locator('.confirmFoot').getByRo
 const leverFace = () => kit.squash(page.getByRole('button', { name: 'Margin mode and leverage', exact: true }));
 const book = async () => { const x = await state(); return { free: x.free, equity: x.summary.equity, positions: x.positions, orders: x.orders, fills: x.fills }; };
 const F=await import((await import('node:path')).join(process.cwd(),'apps/customer/tests/real-app/next-front.mjs'));
-const b=page.getByRole('combobox').filter({visible:true}).last();if(!(await b.isVisible()))await search('eth');
-if(!(await options())[0]?.startsWith('ETH Ethereum, future'))return print('check selector');
-await b.press('Enter');await kit.wait(2100);print('ticket',await marketNow());
-if(await marketNow()!=='Order for ETH-PERP')return;
+await esc();print("ticket",await marketNow());if(await marketNow()!=='Order for ETH-PERP')return;
 const t0=await state();if(t0.positions[0].size!=='400')throw Error('unexpected size');
 await search('close half sol');const top=(await options())[0];print('result',top);
 if(!/close.*(half|50%|200).*sol|close.*sol.*(half|50%|200)/i.test(top))return;
-await page.keyboard.press('Enter');await yes.waitFor();const words=await kit.squash(d);print('review',words);if(!/200 SOL/i.test(words)||/ETH/.test(words))return;
+await page.keyboard.press('Enter');await yes.waitFor();const words=await kit.squash(d);print('review',words);if(!/Close 200 of your 400 SOL long/i.test(words)||/ETH/.test(words))return;
 await yes.click();await kit.wait(3400);print("receipt",(await kit.squash(d)).slice(0,500));await F.windowsAway(page);print('market',await marketNow(),'UI',await F.positionsShown(page));const st=await state();print(show(st));
+if(st.positions[0]?.size!=='200'||st.orders.length!==1||!st.orders[0].reduceOnly||st.orders[0].waitsForEntry||st.orders[0].trigger?.price!=='146.5')return;
+await kit.price('SOL',146.5);await kit.wait(1600);print('stopped',show(await state()),await F.positionsShown(page),await F.accountShown(page));
