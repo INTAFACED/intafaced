@@ -175,6 +175,8 @@ export interface Plan {
   readonly settled: boolean;
   /** Money in the account is still its own: it can trade, or it could again if the network took back its trade or its cancelling. */
   readonly holds: boolean;
+  /** That money: of each part that was fetched for and can still trade, and of each that could again. */
+  readonly held: bigint;
   /** The time of a part is over, and whether it traded could not be asked. */
   readonly unsure: boolean;
   /** CoW still fetches money for it from the wallet. */
@@ -461,6 +463,9 @@ async function readPlan(
     final !== null &&
     parts.every((p) => p.state !== 'filled' || p.fill?.settled === true) &&
     !(await app.chain.planAgreed(account, row.plan, final).catch(() => true));
+  const holds = agreed && ((canTrade && canSpend) || settling || undone);
+  const keeps = (p: PartView): boolean =>
+    p.state === 'open' ? p.funded : p.state === 'filled' ? p.fill?.settled !== true : p.state === 'cancelled' && undone;
   const settled =
     !canTrade && !settling && row.block_number <= (cursor?.final ?? 0n) && ((await overForGood()) || (await stoppedForGood()));
   return {
@@ -478,7 +483,8 @@ async function readPlan(
     agreed,
     settling,
     settled,
-    holds: agreed && ((canTrade && canSpend) || settling || undone),
+    holds,
+    held: holds ? perPart * BigInt(parts.filter(keeps).length) : 0n,
     unsure: unasked.length > 0,
     fetches,
     canSpend,
@@ -514,6 +520,9 @@ export const committed = (plan: Plan): bigint =>
   plan.canTrade ? plan.perPart * BigInt(plan.parts.filter((p) => p.funded && p.state === 'open').length) : 0n;
 export const committedIn = (plans: readonly Plan[], of: Token): bigint =>
   plans.filter((p) => p.sell === of).reduce((sum, p) => sum + committed(p), 0n);
+
+export const heldIn = (plans: readonly Plan[], of: Token): bigint =>
+  plans.filter((p) => p.sell === of).reduce((sum, p) => sum + p.held, 0n);
 
 /** What a plan can still take out of the wallet. */
 export const remaining = (plan: Plan): bigint =>

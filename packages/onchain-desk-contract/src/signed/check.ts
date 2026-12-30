@@ -170,6 +170,7 @@ function figuresOf(view: WalletView, token: string) {
     plans: of(b.allowedForPlans, b.neededForPlans, b.planApproval),
     account: of(b.allowedFromAccount, b.neededFromAccount, b.accountApproval),
     waits: units(b.account),
+    free: units(b.free),
   };
 }
 
@@ -305,7 +306,7 @@ function ofAllow(steps: readonly Step[], { to }: Extract<Act, { does: 'allow' }>
   return null;
 }
 
-/** Of each coin all that waits, to the wallet itself, with the orders for it that ended or can't trade any more. */
+/** Of each coin all that waits and no running order needs, to the wallet itself, with the orders for it that ended or can't trade any more. */
 function ofHome(steps: readonly Step[], { wallet, view }: Asked): Wrong | null {
   const account = view.account;
   const [step] = steps.length === 1 ? steps : [];
@@ -334,11 +335,12 @@ function ofHome(steps: readonly Step[], { wallet, view }: Asked): Wrong | null {
       ended.push(call);
       continue;
     }
-    const waits = figuresOf(view, token)?.waits;
+    const is = figuresOf(view, token);
     if (checked === null || !same(checked.token, token) || home.has(token)) return 'other';
-    if (!exact(call, transferCall(token, { to: wallet, units: checked.units }))) return 'other';
+    const { functionName, args } = decodeFunctionData({ abi: TOKEN_ABI, data: call.callData });
+    if (functionName !== 'transfer' || !exact(call, transferCall(token, { to: wallet, units: args[1] }))) return 'other';
     if (!ended.every((c) => over(token).some((p) => exact(c, removeCall(hexOf(p.id)))))) return 'other';
-    if (checked.units !== waits) return 'changed';
+    if (checked.units !== is?.waits || args[1] !== is.free) return 'changed';
     home.add(token);
     ended.length = 0;
     checked = null;

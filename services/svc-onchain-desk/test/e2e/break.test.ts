@@ -139,15 +139,22 @@ describe('the order account that all orders share', () => {
     expect(await c.units(USDC)).toBe(usdc(800));
   });
 
-  it('gives nothing back while an order can still trade, with its money there or not, and everything afterwards', async () => {
+  it('gives back what no order needs while one still runs, never what it fetched, and everything afterwards', async () => {
     const c = await w.customer();
     const account = await c.orderAccount();
     await w.chain.give(account, USDC.address, usdc(5));
     const plan = await c.repeat({ parts: 1 });
     await w.settled();
-    expect(await withdrawal(c)).toMatchObject(refused('nothing_waiting', 'can still trade'));
+    expect((await c.view()).balances[0]).toMatchObject({ account: '5', home: 'free', free: '5' });
+    const early = await withdrawal(c);
     await w.chain.goTo(plan.firstAt);
     await fund(c, plan.planId);
+    // It was drafted before the order fetched its money, so it moves nothing now.
+    expect((await c.send(early.body.steps[0]!.to, early.body.steps[0]!.data)).status).toBe('reverted');
+    await w.settled();
+    expect((await c.view()).balances[0]).toMatchObject({ account: '105', home: 'free', free: '5' });
+    await c.do((await withdrawal(c)).body.steps);
+    expect([await c.units(USDC, account), await c.units(USDC)]).toEqual([usdc(100), usdc(905)]);
     await w.settled();
     expect(await withdrawal(c)).toMatchObject(refused('nothing_waiting', 'can still trade'));
 
@@ -258,8 +265,7 @@ describe('the order account that all orders share', () => {
     }
     const view = await c.view();
     expect(view.plans.find((p) => p.id === plan.planId)).toMatchObject({ state: 'active' });
-    expect(view.balances[0]).toMatchObject({ neededForPlans: '300' });
-    expect(await withdrawal(c)).toMatchObject(refused('nothing_waiting', 'can still trade'));
+    expect(view.balances[0]).toMatchObject({ neededForPlans: '300', account: '5', home: 'free', free: '5' });
   });
 });
 
