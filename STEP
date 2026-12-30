@@ -1,6 +1,20 @@
-await page.setViewportSize({width:1440,height:900});
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP');
-await page.waitForTimeout(4000);
-const form = page.getByRole('form',{name:'Order for ETH-PERP',exact:true});
-print(await form.innerText().catch(e=>'noform '+e.message));
-await t.snap('desk');
+const desc = () => page.evaluate(() => { const a = document.activeElement; return a === document.body ? 'body' : `${a.tagName} "${(a.innerText||a.getAttribute('aria-label')||'').slice(0,70).replace(/\s+/g,' ')}"`; });
+globalThis;
+const sent = [];
+page.on('request', r => { if (r.method()==='POST' && /trpc/.test(r.url())) sent.push(r.url().split('/trpc/')[1].split('?')[0]); });
+const sizes = [[1280,720],[1366,768],[1440,900],[1920,953],[2560,1440],[3440,1440],[5120,1440]];
+for (const [w,h] of sizes) {
+  await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(600);
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(700);
+  await page.keyboard.type('long eth $300 stop 1400'); await page.waitForTimeout(700);
+  sent.length = 0;
+  await page.keyboard.down('Enter');
+  // held Enter: repeats while the check runs and after the button appears
+  for (let i=0;i<25;i++){ await page.waitForTimeout(120); await page.keyboard.down('Enter'); }
+  await page.keyboard.up('Enter');
+  await page.waitForTimeout(500);
+  const dlg = page.getByRole('dialog').last();
+  print(`${w}x${h} focus=${await desc()} | sent=${sent.join(',')} | ${(await dlg.innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,400)}`);
+  await t.snap(`perm-${w}`);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+}
