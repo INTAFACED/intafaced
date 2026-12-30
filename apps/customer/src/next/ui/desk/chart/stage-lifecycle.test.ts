@@ -88,8 +88,9 @@ function makeHost(): HTMLDivElement {
   return host;
 }
 
-// Catches: Remove all skipping the last drawing on Undo. Stage alone cannot check how the menu saves drawings.
-it('restores every drawing in one step from the Draw menu and the keyboard', () => {
+// Catches: Remove all skipping the last drawing on Undo, and Undo in one chart also removing what was drawn in another of the same coin (#20552).
+// Stage alone cannot check how the menu saves drawings, nor how charts share them.
+it('goes one step at a time from the Draw menu and the keyboard, in whichever chart of the coin it is pressed', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('Path2D', StubPath2D);
   const save = vi.fn();
@@ -102,10 +103,11 @@ it('restores every drawing in one step from the Draw menu and the keyboard', () 
   const ready = vi.spyOn(Stage.prototype, 'showReady');
   const at = Date.UTC(2026, 11, 20);
   const live = <T>(value: T) => makeLive<T>({ is: 'known', value, at });
-  const m = partial<Market>({ id: 'ETH-PERP', base: 'ETH', priceStep: () => '0.01', sizeStep: '0.001' });
+  const market = (base: string) => partial<Market>({ id: base + '-PERP', base, priceStep: () => '0.01', sizeStep: '0.001' });
+  const [m, other] = [market('ETH'), market('BTC')];
   const plug = partial<Plug>({
     who: live({ as: 'visitor' as const, name: null, blocked: null }),
-    markets: live([m]),
+    markets: live([m, other]),
     candles: () => Object.assign(live([{ t: at, o: 100, h: 105, l: 98, c: 102, v: 10 }]), { older: async () => false }),
     quote: () => live(partial<Quote>({ mark: '102' })),
     book: () => live({ bids: [], asks: [], spread: '0', mid: '102' }),
@@ -118,9 +120,9 @@ it('restores every drawing in one step from the Draw menu and the keyboard', () 
   const host = document.createElement('div');
   const root = createRoot(host);
   try {
-    const chart = h(HandsContext, { value: hands }, h(Chart, { m }));
+    const chart = h(HandsContext, { value: hands }, h(Chart, { m }), h(Chart, { m }), h(Chart, { m: other }));
     act(() => root.render(h(Engine, { value: plug }, h(Shell, { value: shell }, chart))));
-    const stage = ready.mock.contexts[0] as Stage;
+    const [stage, beside, apart] = [...new Set(ready.mock.contexts as Stage[])] as [Stage, Stage, Stage];
     act(() => stage.level('100'));
     const first = stage.drawings;
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Copy"]')!.click());
@@ -135,9 +137,9 @@ it('restores every drawing in one step from the Draw menu and the keyboard', () 
       act(() => void toggle('open'));
       act(() => [...panel.querySelectorAll('button')].find((b) => b.textContent.startsWith(name))!.click());
     };
-    const canvas = host.querySelector('canvas[role="application"]')!;
-    const key = (mod: KeyboardEventInit) =>
-      act(() => void canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true, ...mod })));
+    const canvases = host.querySelectorAll('canvas[role="application"]');
+    const key = (mod: KeyboardEventInit, chart = 0) =>
+      act(() => void canvases[chart]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true, ...mod })));
     save.mockClear();
     choose('Remove all');
     expect(stage.drawings).toEqual([]);
@@ -154,6 +156,26 @@ it('restores every drawing in one step from the Draw menu and the keyboard', () 
     }
     key({ metaKey: true });
     expect(stage.drawings).toEqual(first);
+
+    act(() => apart.level('50'));
+    const elsewhere = apart.drawings;
+    act(() => beside.level('101'));
+    const drawn = beside.drawings;
+    expect(stage.drawings).toBe(drawn);
+    // The colour it has already is no step.
+    act(() => beside.alter(first[0]!.id, {}));
+    key({ ctrlKey: true });
+    for (const s of [stage, beside]) expect(s.drawings).toEqual(first);
+    key({ ctrlKey: true, shiftKey: true }, 1);
+    for (const s of [stage, beside]) expect(s.drawings).toEqual(drawn);
+    act(() => stage.dropAll());
+    key({ ctrlKey: true }, 1);
+    for (const s of [stage, beside]) expect(s.drawings).toEqual(drawn);
+    expect(apart.drawings).toBe(elsewhere);
+    key({ ctrlKey: true }, 2);
+    expect(apart.drawings).toEqual([]);
+    key({ ctrlKey: true }, 2);
+    for (const s of [stage, beside]) expect(s.drawings).toEqual(drawn);
   } finally {
     act(() => root.unmount());
     vi.restoreAllMocks();

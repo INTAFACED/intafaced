@@ -13,7 +13,7 @@ import { boxOf, pointOf, rollOf, sharpOf } from '../../../base/size.ts';
 import type { Candle, Dec, Draft, Fill, Known, Level, Market, MarketId, Order, Plug, Position, Quote, Time } from '../../../plug.ts';
 import type { Hands, Held } from '../parts.ts';
 import { corner, face, plotInk as ink, thin } from '../look/chart.ts';
-import { type Drawing, type Grip, type Shape, type Spot, Steps, grips, moved, planned, spotsOf } from './drawings.ts';
+import { type Drawing, type Grip, type Shape, type Spot, did, grips, moved, planned, spotsOf, stepFrom } from './drawings.ts';
 import { Feed } from './feed.ts';
 import { type Drawn, Slot, rest, wake } from './loop.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
@@ -226,7 +226,6 @@ export class Stage implements Drawn {
   private drag: { mark: Mark; from: Dec; to: Dec; y: number; moved: boolean; move: Held['move'] | undefined } | null = null;
 
   drawings: readonly Drawing[] = [];
-  private readonly steps = new Steps<readonly Drawing[]>();
   private tool: Shape | null = null;
   private making: Drawing | null = null;
   private pencil: { grip: Grip; from: Spot; first: Drawing; now: Drawing } | null = null;
@@ -2736,7 +2735,7 @@ export class Stage implements Drawn {
     if (!n) return false;
     const command = e.metaKey || e.ctrlKey;
     if (command && e.key.toLowerCase() === 'z') {
-      const next = e.shiftKey ? this.steps.redo(this.drawings) : this.steps.undo(this.drawings);
+      const next = stepFrom(this.drawings, e.shiftKey ? 'ahead' : 'back');
       if (next) this.ears.drawn(next);
       return !!next; // nothing drawn: the key belongs to the desk
     }
@@ -2846,7 +2845,9 @@ export class Stage implements Drawn {
     this.ears.tool(null);
   }
   private keep(next: readonly Drawing[], picked?: string): void {
-    this.steps.did(this.drawings);
+    // Nothing changed: no step that Undo would have to go back over.
+    if (JSON.stringify(next) === JSON.stringify(this.drawings)) return this.draw(this.drawings);
+    did(this.drawings, next);
     if (picked) this.picked.set(picked);
     this.draw(next);
     this.ears.drawn(next);
