@@ -1,4 +1,4 @@
-let p = await home('phone'); let P = p.page;
-await P.context().clearCookies(); await P.evaluate(()=>{localStorage.clear(); sessionStorage.clear();});
-p = await home('phone'); P = p.page; await P.waitForTimeout(5000);
-print('have', !!globalThis.pw, P.url().replace(/^.*?\/\/[^/]+/,''), globalThis.seen.slice(-6).join(','));
+const main = () => page.getByRole('main').last();
+await main().getByRole('button',{name:'See its test'}).click(); await page.waitForTimeout(6000);
+await main().getByRole('button',{name:/Let it trade/}).first().click(); await page.waitForTimeout(5000);
+print((await main().innerText()).replace(/\n+/g,' | ').slice(300,900), (await main().getByRole('button').allInnerTexts()).slice(0,12));
