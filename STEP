@@ -7,5 +7,14 @@ g.taps ??= new Map();
 if (!page.__tap) { page.__tap = true; page.on('response', async r => { const u=r.url(); if(!/\/api\/|trpc/.test(u)) return; try { g.taps.set(u.replace(/^https?:\/\/[^/]+/,'').split('?')[0], (await r.text())); } catch {} }); }
 g.venue = async (route, owner, body={}) => { const base=kit.here.exchange; const v=(await (await fetch(base+'/venue')).json()).venue.id; const r=await fetch(base+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId:v,owner,subAccount:null},...body})}); return r.json(); };
 g.rpc = async (port, method, params=[]) => (await (await fetch('http://127.0.0.1:'+port,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json());
-await g.money('L09');
-print([...g.taps.keys()].join('\n'));
+await t.go('/home');
+for (const q of ['how much money do i have','what do i have open','what can i lose today','am i safe','what needs me','what trades by itself','stop everything','how is my idea doing','protected money','pay']) {
+  print('Q', q, '->', g.oneLine(String(await t.ask(q).catch(kit.why)), 700)); await t.snap('L10-ask-'+q.replace(/\W+/g,'-')); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
+await t.go('/uc/account'); await page.getByRole('button',{name:/Get more/}).first().click(); await kit.wait(1500); await t.settle();
+print('GET MORE:', g.oneLine(await g.see(page),1800)); await t.snap('L10-getmore');
+await page.keyboard.press('Escape');
+const tk=JSON.parse(g.taps.get('/api/trade/trpc/practiceRuns.get')||'null'); print('practiceRuns', JSON.stringify(tk).slice(0,1500));
+await page.goto('https://app.local-test.invalid/lab'); await t.settle(); await kit.wait(1500);
+print('LAB', g.oneLine(await g.see(page,'main.lab .lab-mine'),700));
+await page.locator('main.lab .alone-list .lab-idea').first().click(); await kit.wait(2000); await t.settle(); print('RUN', g.oneLine(await g.see(page,'main.lab'),2200)); await t.snap('L10-run');
+print([...g.taps.keys()].filter(k=>/strateg|run|alone|acting/i.test(k)).map(k=>k+'\n    '+g.taps.get(k).slice(0,1800)).join('\n'));
