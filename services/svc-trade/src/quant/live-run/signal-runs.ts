@@ -21,7 +21,15 @@ import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-d
 import { venueBoundPrice } from '../../venue/venue-price.js';
 import type { AskLab } from './lab-wants.js';
 import { lossAtStop, openingRefusal, type LimitRefusal } from './run-limits.js';
-import type { NewOrder, PersonKey, RunSignal, SignalOrder, SignalStore, SignalTerms } from './signal-store.js';
+import {
+  signalOrderKey,
+  type NewOrder,
+  type PersonKey,
+  type RunSignal,
+  type SignalOrder,
+  type SignalStore,
+  type SignalTerms,
+} from './signal-store.js';
 import type { LiveRunEndReason, LiveRunRecord, LiveRunStore } from './store.js';
 import {
   accountNow,
@@ -130,9 +138,6 @@ const accountOf = (r: LiveRunRecord): UserVenueAccount & { readonly subAccount: 
 const personOf = (r: LiveRunRecord): PersonKey => ({ userId: r.userId, venueId: r.venueId, owner: r.owner });
 const lost = (made: Amount): Amount => (isNegative(made) ? sub(ZERO, made) : ZERO);
 
-/** Every order of a run is named after the run, the candle and the step, so whoever comes to the same step finds the same order. */
-export const signalOrderKey = (runId: string, candle: Date, step: 'open' | 'close'): string =>
-  `algo:order:${runId}:${candle.getTime()}:${step}`;
 const endKey = (runId: string): string => `algo:liquidate:${runId}:close`;
 
 /**
@@ -443,6 +448,7 @@ export class SignalRuns {
     terms: SignalTerms,
     at: { venue: UserVenue; open: readonly UserVenuePosition[]; hands: RunHands },
   ): Promise<void> {
+    await this.store.answerSignals(r, { at: this.deps.now(), isOver: false });
     const signal = await this.store.nextSignal(r);
     if (!signal) return;
     const outcome = await this.act(r, { terms, signal }, at);
@@ -464,7 +470,7 @@ export class SignalRuns {
         ? null
         : earlier.state === 'accepted'
           ? 'opened'
-          : 'not opened: the exchange did not take the order';
+          : 'not opened: its order was taken back or refused';
     if (signal.isOvertaken) return 'not opened: a way out came in after it';
     const held = open.find((one) => one.symbol === terms.symbol);
     if ((held?.side ?? 'flat') === signal.target) return held ? 'held' : 'flat';
@@ -539,14 +545,18 @@ export class SignalRuns {
           ),
       });
       if (admitted.is === 'stale') continue;
+      if (admitted.is === 'overtaken') return 'not opened: something newer came in after it';
       if (admitted.is === 'existing' || admitted.is === 'not_running') return null;
       if (admitted.is === 'refused') {
         const { limit, message } = admitted.refusal;
+        const outcome = `not opened: ${message}`;
         const reason = LIMIT_REACHED[limit];
+        // Said before a stop, which answers everything that is still open.
+        await this.store.acted(r, signal.candle, { at: this.deps.now(), outcome });
         // One trade would fit into the limit, and after what it lost none does any more: the limit is reached.
         if (reason && compare(plan.lossAtStop, reason === 'daily_loss' ? held.limits.dailyLoss : held.limits.totalLoss) <= 0)
           await this.stop(r, reason, true);
-        return `not opened: ${message}`;
+        return outcome;
       }
       const sent = await this.send(r, admitted.order, { hands, intent: entryWithStop(admitted.order, plan) });
       return sent.is === 'accepted' ? 'opened' : sent.is === 'refused' ? `not opened: ${sent.why}` : null;
@@ -730,6 +740,7 @@ export class SignalRuns {
     try {
       const venue = await this.deps.door.venue();
       const { isSettled, error } = await this.settledEarlier(r, hands);
+      await this.store.answerSignals(r, { at: this.deps.now(), isOver: true });
       if (!terms.wantsFlat) {
         if (error !== null) throw error;
         return;
@@ -752,6 +763,7 @@ export class SignalRuns {
     await this.store.stop(r, { reason: 'service_away', at: this.deps.now(), wantsFlat: false });
     await this.store.wantFlat(r, false);
     for (const order of await this.store.unsettled(r)) await this.store.settle(order, 'refused', this.deps.now());
+    await this.store.answerSignals(r, { at: this.deps.now(), isOver: true });
     await this.log(r, 'account_gone', 'Its account belongs to an earlier start of yours. The run ended, and nothing of it is open.');
   }
 
