@@ -7,8 +7,8 @@ for (let round=0; round<5; round++) {
   const sec = txt.slice(txt.indexOf('Order book')); const ask = Number(sec.split('Total | ')[1].split(' | ')[0]);
   const bid = Number(sec.split('Spread ')[1].split(' | ')[1]);
   const limit = +(round<2 ? (ask+bid)/2 : bid).toFixed(3); const stop = +(ask*0.9).toFixed(3);
-  await t.long('BANANA', 24000, { limit, stop, leverage: 3, send: false }).catch(e=>print('ERR '+e.message.slice(0,200)));
   await openTab();
+  await t.long('BANANA', 24000, { limit, stop, leverage: 3, send: false }).catch(e=>print('ERR '+e.message.slice(0,200)));
   await page.getByRole('button',{name:/^Confirm/}).last().click();
   let e; for (let i=0;i<120;i++){ const b=await kit.venueBook(user); e=b.orders.find(o=>!o.trigger); if (b.positions.length) break; await page.waitForTimeout(300); }
   await page.keyboard.press('Escape');
