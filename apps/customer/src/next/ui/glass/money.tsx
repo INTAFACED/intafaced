@@ -17,12 +17,13 @@ import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/stat
 import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, known, type Page } from '../columns/trail.ts';
-import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, paysPeople, planOf, useTill } from './money-form.tsx';
+import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, paysPeople, planOf, useTill, type Till } from './money-form.tsx';
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
 import { CENT, Picture } from './money-picture.tsx';
 import { GlassFromWallet } from '../from-wallet/glass.tsx';
 import { usePay } from '../pay/here.ts';
+import { usePayItem } from '../pay/acts.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { GlassPaid, GlassSurePay } from '../pay/glass.tsx';
 import { Pane } from './pool.tsx';
@@ -90,7 +91,8 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const col = useMemo<Col>(() => ({ ...HOME, ...(trail.length ? { lane: 'stage', at: trail.length - 1 } : {}) }), [trail.length]),
     typed = useWould((x) => x.money),
     d = typed ?? (side?.k === 'suremoney' ? side.draft : draftOf(plug, t)),
-    plan = planOf(plug, t, d),
+    paying = usePaying(side),
+    plan = !typed && paying ? planOf(plug, { ...t, ...paying }, null) : planOf(plug, t, d),
     opened = useKnown(side?.k === 'move' ? plug.money?.move(side.id) : undefined)?.id,
     waits = (useKnown(plug.money?.moves) ?? [])
       .filter((m) => m.needs && !m.endedAt)
@@ -180,6 +182,16 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
       {over ? <Stage trail={trail} back={back} shut={shut} /> : null}
     </HouseIs.Provider>
   );
+}
+/**
+ * Beside the review of a payment the picture shows what that one takes out, and not what still stands in a form. Beside the page of one that was sent it
+ * shows nothing: the wallet already stands without it.
+ */
+function usePaying(page: Page | undefined): Pick<Till, 'mode' | 'outside' | 'paying'> | null {
+  const draft = page?.k === 'surepay' ? page.draft : null,
+    asked = usePayItem(draft?.do === 'answer' ? draft.item : '');
+  if (!draft && page?.k !== 'paid') return null;
+  return { mode: 'send', outside: false, paying: !draft ? null : 'amount' in draft ? draft.amount : (asked?.amount ?? null) };
 }
 /** A press that leads to what stands open already still answers: the cursor goes to the amount, or the card lights up once. */
 function answer(hand: HTMLElement | null): void {
