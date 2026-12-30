@@ -1,5 +1,3 @@
-const d=page.locator('[role=dialog]').filter({hasText:'From my wallet'}).first();
-await d.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(6000);
-await t.snap('review-now');
+print(await page.evaluate(()=>new Date().toISOString()));
 const all=page.locator('[role=dialog]');
-for(let i=0;i<await all.count();i++){const s=await all.nth(i).innerText(); if(/network takes/i.test(s)) print(s);}
+for(let i=0;i<await all.count();i++){const s=await all.nth(i).innerText(); if(/network takes/i.test(s)) print(s.match(/It ends by itself[\s\S]{0,30}/)[0], (await page.getByRole('button',{name:/Hold to buy/}).count()));}
