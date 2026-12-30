@@ -1,6 +1,18 @@
-await page.goto(new URL('/trade/futures', page.url()).href); await page.waitForTimeout(6000);
-await page.keyboard.type('?'); await page.waitForTimeout(1500); await t.snap('shortcuts');
-print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,300))));
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-const before = await page.evaluate(() => document.querySelectorAll('[role=dialog]').length);
-await page.keyboard.press('b'); await page.waitForTimeout(800); await t.snap('key-b'); await page.keyboard.press('Escape');
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  await one.go('/');
+  await one.page.reload();
+  await kit.wait(5000);
+  for (const turn of ['first', 'second']) {
+    const says = await one.ask('stop everything');
+    print(size, turn, 'search says:', says.slice(0, 160));
+    await one.page.keyboard.press('Enter');
+    const list = one.page.getByText('What trades without you', { exact: true }).filter({ visible: true });
+    const came = await list.first().waitFor({ timeout: 18000 }).then(() => true, () => false);
+    print(size, turn, 'ask opens the list:', came, 'at', new URL(one.page.url()).pathname);
+    await kit.wait(1500);
+    print(size, turn, 'page:', (await one.page.locator('main.lab').filter({ visible: true }).last().innerText().catch(() => 'no lab')).replace(/\s+/g, ' ').slice(0, 220));
+    print(await one.snap(`${size}-${turn}`));
+    if (turn === 'first') { await one.page.evaluate(() => history.back()); await kit.wait(2500); }
+  }
+}
