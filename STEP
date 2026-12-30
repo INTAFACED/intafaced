@@ -1,3 +1,8 @@
-const p = t.page; globalThis.nb = async (n) => { await p.locator('.fo-looks button').nth(n).click(); await kit.wait(1000); };
-print(await txt(p, '.fo-looks')); await nb(0);
-await p.getByRole('button', { name: 'Delete' }).click(); await kit.wait(700); print('after one press:', await txt(p, '.fo-whose')); await t.snap('del');
+const p = t.page; await p.getByRole('button', { name: 'Delete' }).last().click(); await kit.wait(2000); print('gone:', await txt(p, '.fo-looks'));
+for (const [pg, sn] of [[p, t], [ph.page, ph]]) {
+  await pg.route(/\/api\/follow\/v1\/looks(\?.*)?$/, (r) => r.request().method() === 'GET' ? r.fulfill({ json: { looks: [] } }) : r.continue());
+  await pg.goto(new URL('/follow', pg.url()).href); await kit.wait(6000); if (pg === p) await p.mouse.move(5, 5); await kit.wait(500);
+  print(await txt(pg, '.fo-hero h2')); await sn.snap('pr-made');
+  await pg.unroute(/\/api\/follow\/v1\/looks(\?.*)?$/); await pg.reload(); await kit.wait(4000);
+}
+print(await txt(p, '.fo-looks'));
