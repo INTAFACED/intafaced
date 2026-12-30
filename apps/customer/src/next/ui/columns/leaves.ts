@@ -1,10 +1,12 @@
 /** What may leave a place, as a person reads it: now, when it was last read, or not known. What nobody said is never a zero, and an old figure no promise. */
+import { byNameIn, type ByName } from '../../base/by-name.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { placeShares } from '../../base/total.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec } from '../../plug.ts';
 import type { Gap, Place } from '../../plug/money.ts';
+import type { PayNow } from '../../plug/pay.ts';
 import { useKnown, usePlug } from './kit.tsx';
 import { hadWords, useUnread } from './state.tsx';
 
@@ -43,6 +45,13 @@ const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {
 /** Null: a place of which nothing can leave is one part, under its own name. */
 export const heldName = (p: Pick<Place, 'mayLeave'>, why: Place['stuck'][number]['why']): string | null =>
   HELD[why] ?? (Number(p.mayLeave) ? 'Kept back' : null);
+/** What of the wallet can be paid by name although nothing there pays the network. Null: nothing waits for that alone, or people can't be paid here now. */
+export function useByName(p: Place | undefined): ByName | null {
+  const pay = usePlug().pay,
+    here = useKnown(pay?.here),
+    now = useLive<PayNow>(pay?.now ?? NOT_YET);
+  return p && here ? byNameIn(p, now) : null;
+}
 /** The same for all places together. Null: nobody has said it yet. */
 export function useAllLeaves(): { label: string; amount: Dec; now: boolean } | null {
   const all = usePlug().money?.mayLeave,

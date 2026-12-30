@@ -1,6 +1,7 @@
 /** Money: everything together, one place, people, and where a move is on its way. */
 import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
+import { cmp } from '../../base/dec.ts';
 import type { Change, Dec, Range } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { inCents } from '../../base/total.ts';
@@ -13,7 +14,7 @@ import { Why, useMove } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
-import { NOT_SAID, useLeaves } from './leaves.ts';
+import { NOT_SAID, useByName, useLeaves } from './leaves.ts';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
   Face,
@@ -210,6 +211,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
   const plug = usePlug(),
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     may = useLeaves(p),
+    byName = useByName(p),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.where === where && !h.onItsWay),
     ways = useKnown(plug.money?.ways) ?? [],
     /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
@@ -251,8 +253,17 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             <Worth points={points} height={Math.min(14, Math.max(8, Math.floor(rows * 0.2))) * 25} days={range !== '1D'} />
           </>
         ) : null}
-        <Fact name={may.label} b={may.amount === null ? NOT_SAID : cash(may.amount)} />
-        {p.stuck.map((s) => (
+        {/* "Can leave now $0.00" over money that can be paid this moment would read as a no */}
+        {byName && may.amount !== null && cmp(may.amount, '0') <= 0 ? null : (
+          <Fact name={may.label} b={may.amount === null ? NOT_SAID : cash(may.amount)} />
+        )}
+        {byName ? (
+          <>
+            <Fact name="Can be paid by name now, free" b={cash(byName.amount)} />
+            <Words>{byName.needs}.</Words>
+          </>
+        ) : null}
+        {(byName?.stuck ?? p.stuck).map((s) => (
           <div key={s.why}>
             <Part name={s.words} b={cash(s.amount)} />
             {s.parts?.map((x) => (
@@ -280,8 +291,9 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               name={`Move to ${o === 'wallet' ? 'your wallet' : o}`}
             />
           ))}
+        {byName ? <Row id="pay" to={{ k: 'pay' }} face={<Sign of="person" />} name="Pay somebody by name" /> : null}
         {ways.some((w) => w.from === where && w.to === 'somebody') ? (
-          <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name="Send to somebody" />
+          <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name={byName ? 'Send to an address' : 'Send to somebody'} />
         ) : null}
         <Part name="What lies here" a="amount" b="worth" c="24h" />
         {mine
