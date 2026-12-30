@@ -1,0 +1,7 @@
+await t.long('ETH', 500, { stop: false });
+await t.long('BTC', 500, { stop: false });
+await t.go('/trade/perp/BTC-PERP');
+await t.settle?.();
+print(page.url());
+print(await page.evaluate(() => ({charts:[...document.querySelectorAll('.summit .chart')].map(c=>c.dataset.market), count:document.querySelector('[data-charts]')?.getAttribute('aria-label') ?? document.querySelector('[data-charts] button')?.getAttribute('aria-label')})));
+await t.snap('desk-start');
