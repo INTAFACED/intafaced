@@ -2,12 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import type { LabResult, LabRow, LabTest, LabTrade } from '../../../plug/lab.ts';
 import type { AloneNow, AloneRun } from '../../../plug/alone.ts';
+import type { Rules } from '../../../plug/rest.ts';
 import {
   againWith,
   againWords,
   askOf,
   besideWords,
   bigWords,
+  dayOver,
   headOf,
   isFar,
   keptOf,
@@ -16,6 +18,7 @@ import {
   lossOf,
   madeOf,
   missingIn,
+  roomWords,
   whyNot,
   wrongIn,
   type Form,
@@ -29,7 +32,7 @@ const TEST = partial<LabTest>({
   name: 'Buy the dip',
   step: '1h',
   madeUp: false,
-  asRun: { stop: '4', open: [], each: '1000' },
+  asRun: { stop: '4', target: null, open: [], each: '1000' },
   rates: { fee: '4.5', app: '2.5', spread: '1', slips: '1', lateMs: 1000 },
 });
 const GOOD = partial<LabResult>({
@@ -149,9 +152,35 @@ describe('its limits', () => {
     expect(wrongIn(form('500', '5001', '900', '400'), TEST, ROOM)).toHaveProperty('each');
     expect(wrongIn(form('500', '200', '20', '500'), TEST, ROOM)).toHaveProperty('total');
   });
+  // Catches: a limit that sounds roomy and lets a single losing trade through, or a count that rounds up to one it doesn't allow.
+  it('says how many losing trades they allow', () => {
+    const says = (day: string, total: string): string => roomWords({ day, total }, '8.88');
+    expect(says('20', '100')).toBe('Its limits have room for 2 of those in a day and 11 in all.');
+    expect(says('8.88', '17.75')).toBe('Its limits have room for 1 of those in a day and 1 in all.');
+    expect(says('26.63', '26.64')).toBe('Its limits have room for 2 of those in a day and 3 in all.');
+  });
+  // Catches: somebody who reached their own limit today, starts another idea, and waits for trades that no strategy of theirs may open before the new day.
+  it('knows that nothing may open before the new day', () => {
+    const until = Date.parse('2026-12-31T00:00:00Z'),
+      now = until - 3_600_000,
+      rules = (lost: string | null, met: boolean): Rules =>
+        partial<Rules>({
+          dayLoss: { now: { most: '50', hard: false }, coming: null },
+          today: { lost, trades: null, until },
+          met: met ? { rule: 'dayLoss', holds: true, words: '', until } : null,
+        }),
+      stopped = (ended: number, ownLimit = true) => partial<AloneRun>({ state: 'over', ended, ownLimit });
+    expect(dayOver(rules('50', false), [], now)).toBe(until);
+    // It was reached, and the price came back.
+    expect(dayOver(rules('10', true), [], now)).toBe(until);
+    expect(dayOver(null, [stopped(now - 60_000)], now)).toBe(until);
+    expect(dayOver(rules('49.99', false), [stopped(until - 86_400_001), stopped(now, false)], now)).toBeNull();
+    // Nobody knows what was lost today, so nobody says that it was reached.
+    expect(dayOver(rules(null, true), null, now)).toBeNull();
+  });
   // Catches: a candle or a size that the test filled in going on as if the person had chosen it.
   it('asks for what the test filled in', () => {
-    const open: LabTest = { ...TEST, asRun: { stop: '4', open: ['candle', 'size'], each: '1000' } };
+    const open: LabTest = { ...TEST, asRun: { stop: '4', target: null, open: ['candle', 'size'], each: '1000' } };
     expect(askOf(form(...RIGHT), open, ROOM, null)).toBeNull();
     expect(askOf(form(...RIGHT, { candle: true }), open, ROOM, null)?.named).toEqual(['candle', 'size']);
   });

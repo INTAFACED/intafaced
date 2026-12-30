@@ -325,6 +325,37 @@ it('asks again by itself while the exchange has not said yet what became of a si
   expect(one.signs).toHaveLength(4);
 });
 
+// Catches: the wallet asked for the same money a second time, because the first signature never got through while the exchange was away.
+it('brings a signature that never got through again with the next press, and asks the wallet for no second one', async () => {
+  const one = tradesOf();
+  let away = true;
+  one.world.answers = (path) => {
+    const { signed } = one.calls.at(-1)!.input as { signed: { actionKey: string } | null };
+    if (path !== 'strategyRuns.start' || signed?.actionKey !== 'key:move_money' || !away) return undefined;
+    one.world.at = 2;
+    return { ok: false, reason: 'error', status: 503, message: 'away', code: 'quant.strategy_unavailable' };
+  };
+  expect(await one.alone.start(ASK, () => undefined)).toMatchObject({ is: 'unanswered' });
+  expect(one.signs).toHaveLength(3);
+  away = false;
+  expect(await one.alone.start(ASK, () => undefined)).toEqual({ is: 'trades', id: RUN });
+  expect(one.signs).toHaveLength(4);
+  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
+});
+
+// Catches: "Go on" for ever on a start that the exchange said no to for good, under a number that never works again.
+it('lets go of a start that was refused for good, and says so', async () => {
+  const one = tradesOf();
+  one.world.answers = (path) =>
+    path === 'strategyRuns.start' && one.world.at === 3
+      ? { ok: false, reason: 'error', status: 400, message: 'that account may not trade', code: 'quant.strategy_refused' }
+      : undefined;
+  const end = await one.alone.start(ASK, () => undefined);
+  expect(end).toMatchObject({ is: 'no', begun: false });
+  expect('words' in end && end.words).toMatch(/^That account may not trade\. .*new one/);
+  expect(one.alone.begun('test-1')).toBeNull();
+});
+
 // Catches: a signature that moves more than they typed, another account's permission, or anything that a real exchange would take.
 it('signs nothing but what was read, and only for play money', async () => {
   const [open, fee, , trade] = STEPS as [(typeof STEPS)[0], (typeof STEPS)[0], (typeof STEPS)[0], (typeof STEPS)[0]];

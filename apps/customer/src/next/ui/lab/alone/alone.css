@@ -251,6 +251,15 @@
     font-weight: 580;
   }
 }
+:is(.glass, .ph) .alone-waits {
+  margin-bottom: 9px;
+  color: var(--w1);
+  line-height: 18px;
+  text-wrap: pretty;
+  & b {
+    font-weight: 620;
+  }
+}
 :is(.glass, .ph) .alone-empty {
   color: var(--w3);
   text-wrap: pretty;

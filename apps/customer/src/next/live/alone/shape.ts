@@ -31,6 +31,7 @@ export const runOf = (r: RunView): AloneRun => ({
   began: atOf(r.startedAt),
   ended: atOf(r.stoppedAt),
   why: r.ended?.words ?? null,
+  ownLimit: r.ended?.why === 'person_daily_loss',
   signals: r.signals.map((one) => ({ at: at(one.candle), wants: one.target, became: one.outcome })),
   log: r.log.map((one) => ({ at: at(one.at), words: one.words })),
 });
