@@ -1,9 +1,1 @@
-for (const a of ['0x48054b358ff9a4fcaed5d149094926bcd9497c1a']) {
-  await page.goto('https://app.local-test.invalid/follow'); await page.waitForTimeout(4000);
-  await page.getByLabel('A trader’s public address').fill(a, {timeout:5000});
-  await page.getByText('30 days',{exact:true}).first().click({timeout:3000});
-  await page.getByText('As large as theirs',{exact:true}).first().click({timeout:3000});
-  await page.getByRole('button',{name:/^Look$/}).first().click({timeout:4000});
-}
-await page.waitForTimeout(30000);
-print((await page.__res()).slice(150,1100)); print(await t.snap('g1'));
+const x = await page.__res(); const i = x.indexOf('Delete'); print(x.slice(i, i+900)); 
