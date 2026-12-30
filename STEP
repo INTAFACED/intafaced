@@ -1,4 +1,11 @@
-const G = globalThis.__proof; G.out = print;
-const r = await G.trade('result', { runId: G.runId }, true); print(JSON.stringify(r.copied.funding), JSON.stringify(r.copied.orders.map((o)=>[o.market,o.side,o.size,o.price,o.fee,o.at])));
-print(JSON.stringify(await G.exchange('/account-summary', { account: G.of })));
-await G.sum();
+var G = globalThis.__proof, part = G.part; G.out = print;
+var { parseAmount: a, formatAmount: f, add, sub, mul, ZERO } = G.money;
+await page.getByRole('button', { name: 'Your last copy' }).filter({ visible: true }).first().click(); await G.wait(3000);
+await part('back', async () => {
+  const mine = async () => (await G.exchange('/account-summary', { account: { ...G.of, subAccount: null } }).catch(async () => (await G.exchange('/account-summary', { account: { venueId: G.of.venueId, owner: user } })))).equity;
+  const [before, lies] = [await mine(), (await G.exchange('/account-summary', { account: G.of })).equity];
+  await page.locator('main.fo').getByRole('button', { name: /^Bring its .* back$/ }).first().click();
+  for (let n = 0; n < 60; n += 1) { await G.wait(500); if (!(await page.locator('main.fo').getByRole('button', { name: /^(Bring its|Waiting for)/ }).count())) break; }
+  const [after, left] = [await mine(), (await G.exchange('/account-summary', { account: G.of })).equity];
+  print('BACK', JSON.stringify({ before, lies, after, came: f(sub(a(after), a(before))), left })); print(await G.box(page)); await t.snap('9-back');
+});
