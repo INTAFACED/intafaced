@@ -4,7 +4,7 @@ import type { Size } from '@intafaced/strategy-lab-contract';
 import { SMALLEST_USD } from '../format/check.js';
 import { HUNDRED, approx, need, roundDown, type Candle } from '../fx.js';
 import { entryAt, feeOf, fillAt, sizeFor, stopPriceOf, type Costs, type EngineResult, type Fill } from './run.js';
-import { ENOUGH_TRADES, shown } from './trust.js';
+import { ENOUGH_TRADES, dollars, shown } from './trust.js';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -249,7 +249,8 @@ function cardsOf({ result, start, size }: LossInput): Cards {
 
 const timeOf = (ms: number): string =>
   ms < 2 * HOUR ? `${Math.round(ms / 60_000)} minutes` : ms < 2 * DAY ? `${Math.round(ms / HOUR)} hours` : `${Math.round(ms / DAY)} days`;
-const text = (l: Lost): string => `$${shown(parseAmount(l.usd))} (${shown(parseAmount(l.percent))}%)`;
+const usd = (x: string): string => dollars(parseAmount(x));
+const text = (l: Lost): string => `${usd(l.usd)} (${shown(parseAmount(l.percent))}%)`;
 
 /** How much can be lost: what the test saw, what one trade can lose, what other orders of the same days could have done, and what nobody can know. */
 export async function lossOf(input: LossInput): Promise<Loss> {
@@ -282,38 +283,38 @@ export async function lossOf(input: LossInput): Promise<Loss> {
 
   const { deepestFall: fall, longestLosingRow: row, worstTrade } = seen;
   const says = [
-    `At candle closes the money was ${
+    `${
       fall.usd === '0'
-        ? 'never under an earlier high'
-        : `at most $${shown(parseAmount(fall.usd))} and at most ${shown(parseAmount(fall.percent))}% under an earlier high, for up to ${timeOf(seen.longestUnderMs)}${seen.stillUnder ? ' and still at the end' : ''}`
-    }; ${
+        ? 'Whenever a candle closed, the money was never below an earlier high.'
+        : `Measured whenever a candle closed, the money was up to ${usd(fall.usd)}, or up to ${shown(parseAmount(fall.percent))}%, below an earlier high. The longest it stayed below one was ${timeOf(seen.longestUnderMs)}${seen.stillUnder ? ', and at the end it still was' : ''}.`
+    } ${
       worstTrade === null
-        ? 'no single trade lost money'
-        : `the worst trade lost ${text(worstTrade)} and the longest row of losing trades, ${row.trades}, cost $${shown(parseAmount(row.usd))}`
-    }.`,
+        ? 'No single trade lost money.'
+        : `The worst trade lost ${text(worstTrade)}. ${row.trades === 1 ? 'It never lost twice in a row' : `At worst it lost ${row.trades} times in a row, ${usd(row.usd)} together`}.`
+    }`,
     ...('why' in order ? [`With this money the lab would not send the first order: ${order.why}.`] : []),
     ...(oneTrade === null
       ? []
       : [
-          `A first trade of $${shown(parseAmount(oneTrade.usd))} that ends right at its stop loses about ${text(oneTrade.atStop)}, with fees and costs but without funding.`,
-          `A stop can be filled far past its price: ${
+          `A first trade of ${usd(oneTrade.usd)} that ends right at its stop loses about ${text(oneTrade.atStop)}, with the costs of buying and selling.`,
+          `But a price can jump past the stop, and then you lose more. ${
             oneTrade.gapPercent === '0'
-              ? 'no candle here opened past such a stop, but one can'
-              : `one candle here opened ${shown(parseAmount(oneTrade.gapPercent))}% past such a stop, which would have cost ${text(oneTrade.atGap)}`
-          }, and a jump of 2 times the stop distance costs ${text(oneTrade.atTwice)}, of 5 times ${text(oneTrade.atFiveTimes)}.`,
+              ? 'That did not happen in these days.'
+              : `The worst jump in these days went ${shown(parseAmount(oneTrade.gapPercent))}% past it, which would have cost ${text(oneTrade.atGap)}.`
+          } A jump twice as far as the stop costs ${text(oneTrade.atTwice)}, five times as far ${text(oneTrade.atFiveTimes)}.`,
         ]),
     wholeTest === null
-      ? `Too little to tell what another order of these days could have done: it takes ${ENOUGH_TRADES} trades and ${ENOUGH_CANDLES} candles, and here are ${trades.length} and ${equity.length}.`
-      : `With the days of this test shuffled in pieces, half of the histories fell at least ${wholeTest.oneIn2.percent}% from a high, 1 in 20 at least ${wholeTest.oneIn20.percent}%, 1 in 100 at least ${wholeTest.oneIn100.percent}%, and ${wholeTest.endedBelowStartPercent}% ended below the start; ${
+      ? `What the same days could have done in another order is not known. That takes ${ENOUGH_TRADES} trades and ${ENOUGH_CANDLES} candles, and here are ${trades.length} and ${equity.length}.`
+      : `We shuffled the days of this test ${wholeTest.histories} times. In half of them the money fell ${wholeTest.oneIn2.percent}% or more from a high, in 1 of 20 it fell ${wholeTest.oneIn20.percent}% or more, and in 1 of 100 ${wholeTest.oneIn100.percent}% or more. ${wholeTest.endedBelowStartPercent}% ended with less than the start. ${
           days30 === null
-            ? 'the test is too short to say this for 30 days'
-            : `over 30 days that is ${days30.oneIn2.percent}%, ${days30.oneIn20.percent}%, ${days30.oneIn100.percent}% and ${days30.endedBelowStartPercent}%`
-        }.`,
-    `Nobody can know the worst: ${wholeTest === null ? 'this test' : 'the shuffle'} only knows days like the tested ones, with any luck in them, and ${
+            ? 'The test is too short to say this for 30 days.'
+            : `For 30 days alone that is ${days30.oneIn2.percent}%, ${days30.oneIn20.percent}% and ${days30.oneIn100.percent}%, and ${days30.endedBelowStartPercent}% ended with less.`
+        }`,
+    `Nobody can know the worst. We only know days like these, with whatever luck was in them. ${
       long || !('size' in order)
-        ? 'the lab never borrows, so a long loses at most everything put in, and the funding it paid on top; a short, which this test did not make, can lose more than there is'
-        : `though the lab never borrows, a short whose stop does not work has lost all the money once the price has risen about ${shown(div(mul(start, HUNDRED), order.size))}%, and more than there is beyond that; a long loses at most everything put in, and the funding it paid on top`
-    }.`,
+        ? 'The lab never borrows, so buying loses at most what you put in, and what it cost to hold. Selling short, which this test did not do, can lose more than you have.'
+        : `The lab never borrows. But a short whose stop does not work has lost all your money once the price is up about ${shown(div(mul(start, HUNDRED), order.size))}%, and beyond that more than you have. Buying loses at most what you put in, and what it cost to hold.`
+    }`,
   ];
   return { seen, oneTrade, wholeTest, days30, says };
 }

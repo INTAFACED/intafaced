@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount as a } from '@intafaced/money-math';
-import { judge, type Facts } from '../../src/engine/trust.js';
+import { dollars, judge, type Facts } from '../../src/engine/trust.js';
 import { jointOf, type OneMarket } from '../../src/engine/joint.js';
 import { doubled, withLengths, workOut, writtenIn } from '../../src/engine/work-out.js';
 import { luckyBest, notLuck, shapeOf } from '../../src/engine/luck.js';
@@ -97,13 +97,13 @@ describe('the verdict', () => {
     const low = says({ venueFeeBps: '0.0001', spreadBps: '0.0002', slippageBps: '0.0003' });
     expect(low).toMatchObject({
       state: 'bad',
-      says: expect.stringMatching(/fee of 0\.0001 bps.*less than 1\.44.*spread of 0\.0002.*slippage of 0\.0003/),
+      says: expect.stringMatching(/fee of 0\.000001%.*less than 0\.0144%.*0\.000002% between.*0\.000003% for a worse price/),
     });
     expect(says({ venueFeeBps: '4.4999' })).toMatchObject({
       state: 'watch',
-      says: expect.stringContaining('4.4999 bps, and the venue publishes 4.5 '),
+      says: expect.stringContaining('a trading fee of 0.044999%. Most people pay 0.045%'),
     });
-    expect(says({ delayMs: 0 })).toMatchObject({ state: 'bad', says: expect.stringContaining('a delay of 0 ms') });
+    expect(says({ delayMs: 0 })).toMatchObject({ state: 'bad', says: expect.stringContaining('arrive after 0 seconds') });
     expect(says({})).toBeUndefined();
   });
   it('without real costs every verdict says so, and none is ever that it held up', () => {
@@ -120,6 +120,30 @@ describe('the verdict', () => {
       seen.add(none.verdict);
     }
     expect([...seen].sort()).toEqual(['broken', 'failed_held_back', 'fragile', 'lost_money', 'maybe_luck', 'too_little']);
+  });
+  it('every check is a sentence for somebody who never traded: no short forms, no hundredths of a percent, no thousandths of a second', () => {
+    const odd: Partial<Facts>[] = [
+      ...cases.map(([change]) => change),
+      { datesInCode: ['2026-10-10'] },
+      { costs: { ...FACTS.costs, venueFeeBps: '3' } },
+      { luckIn100: null, noLuck: 'trades', trades: 12 },
+      { bestTrade: '0', net: '-20' },
+      { netOfNudged: ['-1', '-2'], netOfNeighbours: ['-3', '0'], netAtDoubleCosts: '-8' },
+      { coinMoved: -0.2, hoursWithoutFunding: 3 },
+    ];
+    for (const change of odd)
+      for (const tries of [1, 40]) {
+        const t = judge({ ...FACTS, ...change }, { tries, sharpes: [0.01], finals: 2 });
+        for (const says of [t.says, ...t.checks.map((c) => c.says)]) {
+          expect(says).not.toMatch(/\b(bps|ms|pct|avg|vs|ema|sma|rsi|bias|sharpe|funding|slippage|spread|venue|NaN|undefined|null)\b/i);
+          expect(says).toMatch(/^[A-Z0-9].*\.$/);
+          expect(says).not.toMatch(/\.\.|\s\s|\$-|--|lost -/);
+        }
+      }
+    const { checks } = judge({ ...FACTS, net: '-13.3', netAtDoubleCosts: '-28.8', bestTrade: '4' }, { tries: 1, sharpes: [], finals: 1 });
+    const says = (name: string) => checks.find((c) => c.name === name)?.says;
+    expect(says('double_costs')).toBe('If all of it cost twice as much, it would have lost $28.80. As it is, it lost $13.30.');
+    expect(says('one_trade')).toBe('Without its best trade, which made $4, it would have lost $17.30.');
   });
   it('doubles from costs that somebody really pays', () => {
     const none = { venueFeeBps: 0n, appFeeBps: 0n, spreadBps: 0n, slippageBps: 0n, delayMs: 0 };
@@ -143,12 +167,14 @@ describe('the verdict', () => {
       6,
       [1, -1, 1, -1, 1, -1].map((s) => s * spread),
     );
-    expect(hourly.checks.find((c) => c.name === 'tries')?.says).toContain(`than this ${Math.floor(own * 100)} times`);
-    expect(daily.checks.find((c) => c.name === 'tries')?.says).toContain('than this 0 times');
+    expect(hourly.checks.find((c) => c.name === 'tries')?.says).toContain(
+      `Of 100 people who try 6 worthless ideas each, ${Math.floor(own * 100)} would have a best one that looks worse.`,
+    );
+    expect(daily.checks.find((c) => c.name === 'tries')?.says).toContain('each, 0 would have');
   });
   it('says in its first sentence what it could not check', () => {
     const says = (change: Partial<Facts>): string => judge({ ...FACTS, ...change }, { tries: 1, sharpes: [], finals: 1 }).says;
-    expect(says({ code: true, netOfNeighbours: null })).toContain('Not known: The lab cannot tell which numbers in code are lengths');
+    expect(says({ code: true, netOfNeighbours: null })).toContain('Not known: We cannot tell which numbers in your code are lengths');
     expect(says({ hoursWithoutFunding: 7 })).toContain('For 7 hours');
     expect(says({})).not.toContain('Not known');
   });
@@ -382,4 +408,17 @@ describe('small pieces', () => {
     });
     expect([withLengths(back(5), 0.8), withLengths(back(24), 1.2), withLengths(back(4), 1.2)]).toEqual([back(4), back(29), null]);
   });
+});
+
+it.each([
+  ['0', '$0'],
+  ['28.8', '$28.80'],
+  ['-13.3047', '-$13.30'],
+  ['999.999', '$1,000'],
+  ['1537.914', '$1,537.91'],
+  ['1234567', '$1,234,567'],
+  ['0.0004123', '$0.0004'],
+  ['0.000000012', '$0.00000001'],
+])('%s dollars are said as %s', (amount, said) => {
+  expect(dollars(a(amount))).toBe(said);
 });

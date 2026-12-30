@@ -4,12 +4,13 @@ import { leastOf } from '../../../base/smaller-next.ts';
 import { sentBeside, useSmallerNext } from '../../../base/use-smaller-next.ts';
 import { readSize } from '../look/number';
 import { useTicketOptions } from './Preferences';
-import { newLeverage, useMargins } from '../margins';
+import { ticketTerms } from '../../../base/ticket-terms';
+import { useMargins } from '../margins';
 import { coverage } from '../protection';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
 import { useFrozen } from '../../../base/frozen';
-import { freeAt, freeIn, modeIn } from '../../../base/free-in';
+import { freeAt, freeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { beginReview } from '../../../base/warm-review';
 import { startsAt, stopFor } from '../../../base/their-stop';
@@ -212,11 +213,9 @@ export function usePlan(m: Market) {
   );
   const mark = quote?.mark;
   const ways = useWays(p, m, mark, q.is === 'known' && account.is === 'known');
-  const setting = val(useFeed((m.kind === 'perp' && p.setting?.(m.id)) || NOT_YET)) ?? null,
-    // Nobody picked one and none was read: then it isn't known, and the order names none.
-    mode = modeIn(m, pos?.marginMode, picked.marginMode ?? setting?.marginMode) ?? null,
-    // What is open keeps its margin and its leverage until a review of its own changes them.
-    lev = pos?.leverage ?? newLeverage(m, picked.leverage, options.leverage),
+  const settingRead = useFeed((m.kind === 'perp' && p.setting?.(m.id)) || NOT_YET),
+    setting = settingRead.is === 'known' ? settingRead.value : null,
+    { marginMode: mode, leverage: lev } = ticketTerms(m, pos, picked, options.leverage, setting),
     orders = val(useFeed(p.orders)) ?? null,
     anyFree = a && freeIn(a, m.id, mode),
     /** What a new trade here may use, once it has set its leverage. */
@@ -329,7 +328,8 @@ export function usePlan(m: Market) {
     }
   };
   // An account may answer after the ticket stands: the first time it says what is open here, the ticket starts on that side, unless a hand was first.
-  const answered = !!val(useFeed(p.positions)),
+  const standing = useFeed(p.positions),
+    answered = !!val(standing),
     begun = useRef(answered || !!was);
   const begin = useEffectEvent(() => {
     if (!answered || begun.current) return;
@@ -561,7 +561,14 @@ export function usePlan(m: Market) {
     ladderTo(false);
   };
   const overdue = useOverdue(val(holds));
-  const waits = q.is !== 'known' ? 'Waiting for fresh prices' : account.is !== 'known' ? 'Waiting for account' : null;
+  const waits =
+    q.is !== 'known'
+      ? 'Waiting for fresh prices'
+      : account.is !== 'known'
+        ? 'Waiting for account'
+        : !selected && m.kind === 'perp' && standing.is !== 'known'
+          ? 'Waiting for open trades'
+          : null;
   // Our service places nothing new for a frozen account, and allows no browser to trade. A close it still takes, where this browser may trade already.
   const step = val(who)?.next,
     stopped = !frozen ? null : !selected ? FROZEN : step?.allows ? FROZEN_HERE : null;
@@ -573,7 +580,11 @@ export function usePlan(m: Market) {
         ? 'Leave public view to trade'
         : (barred ??
           (hold && (overdue.includes(hold) ? hold.words : 'Sent. Waiting for the exchange')) ??
-          (!m.open ? (m.closed ?? 'Market closed') : !selected && m.unread?.includes('maxLeverage') ? 'Waiting for market rules' : waits));
+          (!m.open
+            ? (m.closed ?? 'Market closed')
+            : !selected && (m.unread?.includes('maxLeverage') || (m.kind === 'perp' && !pos && m.maxLeverage === null))
+              ? 'Waiting for market rules'
+              : waits));
   // At a price that isn't fresh, or with a permission still to give, the figures stand there all the same, and nothing can be sent.
   const preview = draft && (!blocked || ((blocked === waits || blocked === barred) && val(q) && val(account))) ? p.preview(draft) : null;
   // Warm the historical replay only for the actual ticket draft (not synthetic level/depth probes) so it settles before Review opens.

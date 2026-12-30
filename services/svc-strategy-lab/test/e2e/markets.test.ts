@@ -238,7 +238,9 @@ describe('what they do together', () => {
       const alone = (await mine.get(`/v1/tests/${testId}`)).body;
       expect(Number(alone.money.net)).toBeGreaterThan(0);
       const said = Number(
-        /than this (\d+) times in 100/.exec(alone.trust.checks.find((c: { name: string }) => c.name === 'tries').says)?.[1],
+        /(\d+) (?:of 100 worthless ideas|would have a best one)/.exec(
+          alone.trust.checks.find((c: { name: string }) => c.name === 'tries').says,
+        )?.[1],
       );
       expect(said).toBeLessThan(95);
       expect(await worse()).toBe(said);

@@ -160,7 +160,7 @@ export function checkedStrategy(value: unknown): Strategy {
     const problems = read.error.issues
       .slice(0, 20)
       .map((i): Problem => ({ line: null, text: i.path.join('.') || 'the format', why: i.message }));
-    throw new Refusal('lab.format_invalid', `this is not the strategy format: ${problems[0]?.text}: ${problems[0]?.why}`, problems);
+    throw new Refusal('lab.format_invalid', `this is not the strategy format: ${problems[0]?.text}: ${problems[0]?.why}`, { problems });
   }
   const s = read.data;
   const problems: string[] = [];
@@ -183,11 +183,7 @@ export function checkedStrategy(value: unknown): Strategy {
   else if (inputsOf(s.signal).size !== s.signal.inputs.length) problems.push('two inputs have the same name');
   const [first] = problems;
   if (first !== undefined) {
-    throw new Refusal(
-      'lab.format_invalid',
-      first,
-      problems.map((why) => ({ line: null, text: '', why })),
-    );
+    throw new Refusal('lab.format_invalid', first, { problems: problems.map((why) => ({ line: null, text: '', why })) });
   }
   return s;
 }

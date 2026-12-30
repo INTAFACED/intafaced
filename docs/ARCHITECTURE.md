@@ -32,6 +32,7 @@ One Postgres schema and role per service. Three are Rust under `crates/`: `svc-b
 | `svc-onchain-desk`  | Swaps, limit orders, repeated buys and stops from a person's own wallet, filled by CoW Protocol. No money, no key; test network only.                    |
 | `svc-partner-desk`  | Leaders share a link and get a part of the app fee their members pay at the exchange. Holds no money and no key; Hyperliquid's test network only.        |
 | `svc-trader-record` | A signed record of a public trading account. Reads only; one instance.                                                                                   |
+| `svc-follow`        | What following a public trader would have left somebody after every cost. Reads only, sends no order; one instance.                                      |
 | `svc-ops`           | Invitation enquiries, Home's owner values, valuation prices, and the staff desks for holds, reversals, restore, alerts and compliance; not a money book. |
 | `svc-protocol`      | Non-custodial smart accounts and Solidity; the venue contract stays `audited: false`.                                                                    |
 | `svc-indexer`       | Chain read models; posts no ledger transaction.                                                                                                          |

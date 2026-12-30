@@ -74,7 +74,21 @@ export function refuseHoles(rows: readonly CandleRow[], { from, to }: Stretch, i
   );
 }
 
+/** A rough time, as somebody would say it. */
+export const inWords = (seconds: number): string =>
+  seconds < 90 ? `about ${Math.max(10, Math.ceil(seconds / 10) * 10)} seconds` : `about ${Math.round(seconds / 60)} minutes`;
+
+/** A first test is seldom about more than this: 5,000 candles of an hour. */
+const USUAL_HOURS = 5_000;
+
 export class History {
+  /**
+   * What takes long are the hourly funding rates, 500 at a time behind all live prices. So the time left is their hours times what an hour took
+   * lately, in milliseconds. To begin with: 5,000 hours took 246 seconds beside a whole busy stack (30 Dec 2026).
+   */
+  private msPerHour = 50;
+  /** Hours still to come, for each coin whose rates are being fetched. */
+  private readonly hoursLeft = new Map<string, number>();
   /** One collection for each market at a time, shared by everybody who waits for it. */
   private readonly collecting = new Map<string, Promise<void>>();
 
@@ -94,6 +108,32 @@ export class History {
     const published = History.earliestDay(interval, now);
     const kept = await this.kept(market);
     return kept !== null && kept.to >= published ? Math.min(published, Math.ceil(kept.from / DAY) * DAY) : published;
+  }
+
+  /** Roughly how long a first test on this coin would wait. 0: what it needs is here, or comes in a moment. */
+  async firstWait(coin: string, interval: Interval): Promise<number> {
+    const [row] = await this.sql<{ rates: string | null; candles: string | null }[]>`
+      SELECT (SELECT max(to_ms - from_ms) FROM funding_known WHERE coin = ${coin})::text AS rates,
+             (SELECT max(to_ms - from_ms) FROM candles_known WHERE coin = ${coin} AND span_ms = ${INTERVAL_MS[interval]})::text AS candles`;
+    const wanted = Math.min(USUAL_HOURS, (VENUE_KEEPS * INTERVAL_MS[interval]) / HOUR);
+    const missing = Math.max(0, wanted - Math.min(Number(row?.rates ?? 0), Number(row?.candles ?? 0)) / HOUR);
+    const seconds = Math.ceil((missing * this.msPerHour) / 1_000);
+    return seconds < 10 ? 0 : seconds;
+  }
+
+  /** All the whole days there are now, however long it takes. Nothing is given out: they are there when somebody asks. */
+  async readAll(coin: string, interval: Interval): Promise<void> {
+    for (;;) {
+      const { time: now, network } = await this.venue.market(coin);
+      const last = Math.floor((now - SETTLED_MS) / DAY) * DAY;
+      try {
+        await this.read(coin, interval, [await this.earliest({ network, coin, interval }, now), last]);
+        return;
+      } catch (error) {
+        // `read` has waited for some seconds by then, and the collecting goes on.
+        if (!(error instanceof Refusal) || error.code !== 'lab.collecting') throw error;
+      }
+    }
   }
 
   /** Candles and funding of a period of whole days, split at `cuts`, checked and ready to be stored. */
@@ -154,7 +194,7 @@ export class History {
       return kept !== null && kept.from <= from && kept.to >= to;
     };
     const work = (): Promise<void> => this.collectCandles(market, { from, to }, now);
-    await this.collected({ key: `${network} ${coin} ${interval}`, what: `the ${interval} candles of ${coin}` }, known, work);
+    await this.collected({ key: `${network} ${coin} ${interval}`, coin }, known, work);
     const rows = await this.sql<{ open_ms: bigint; o: string; h: string; l: string; c: string; v: string }[]>`
       SELECT open_ms, o, h, l, c, v FROM candles
        WHERE network = ${network} AND coin = ${coin} AND span_ms = ${span} AND open_ms >= ${from} AND open_ms < ${to} ORDER BY open_ms`;
@@ -166,7 +206,7 @@ export class History {
    * stretch of the same market waits for the one that is on its way, and then asks for theirs.
    */
   private async collected(
-    { key, what }: { readonly key: string; readonly what: string },
+    { key, coin }: { readonly key: string; readonly coin: string },
     known: () => Promise<boolean>,
     work: () => Promise<void>,
   ): Promise<void> {
@@ -181,12 +221,18 @@ export class History {
       let timer: NodeJS.Timeout | undefined;
       const late = new Promise<'late'>((resolve) => (timer = setTimeout(() => resolve('late'), Math.max(0, until - Date.now()))));
       const first = await Promise.race([going, late]).finally(() => clearTimeout(timer));
-      if (first === 'late')
-        throw new Refusal(
-          'lab.collecting',
-          `${what} are being collected for the first time. Ask again in a moment; it goes on where it is`,
-        );
+      if (first === 'late') throw this.comeBack(coin);
     }
+  }
+
+  private comeBack(coin: string): Refusal {
+    const left = this.hoursLeft.get(coin);
+    const waitSeconds = left === undefined ? undefined : Math.max(5, Math.ceil((left * this.msPerHour) / 1_000));
+    return new Refusal(
+      'lab.collecting',
+      `the past prices of ${coin} are being fetched, and that happens only once. ${waitSeconds === undefined ? 'It takes a moment more' : `It takes ${inWords(waitSeconds)} more`}; ask again then`,
+      waitSeconds === undefined ? {} : { waitSeconds },
+    );
   }
 
   /** Grows the one known stretch until it covers the wish. Each page and the new edge are one transaction. */
@@ -250,8 +296,8 @@ export class History {
         SELECT from_ms, to_ms FROM funding_known WHERE network = ${network} AND coin = ${coin}`;
       return row !== undefined && Number(row.from_ms) <= from && Number(row.to_ms) >= to;
     };
-    await this.collected({ key: `${network} ${coin} funding`, what: `the funding rates of ${coin}` }, known, () =>
-      this.collect(market, { from, to }),
+    await this.collected({ key: `${network} ${coin} funding`, coin }, known, () =>
+      this.collect(market, { from, to }).finally(() => this.hoursLeft.delete(coin)),
     );
     const rows = await this.sql<{ hour_ms: bigint; rate: string }[]>`
       SELECT hour_ms, trim_scale(rate)::text AS rate FROM funding_rates
@@ -273,15 +319,26 @@ export class History {
         : tx`INSERT INTO funding_rates ${tx(rates.map(([hour, rate]) => ({ network, coin, hour_ms: hour, rate })))} ON CONFLICT DO NOTHING`;
 
     const had = await edge();
+    /** One page, timed, with what is left after it. */
+    const page = async (at: number, end: number, after: number) => {
+      this.hoursLeft.set(coin, (end - at) / HOUR + after);
+      const began = performance.now();
+      const got = await this.venue.fundingPage(coin, at, end);
+      const hours = ((got.next ?? end) - at) / HOUR;
+      this.hoursLeft.set(coin, (end - at) / HOUR - hours + after);
+      // A short page says little about the pace: it takes as long as a full one.
+      if (hours >= 100) this.msPerHour = (this.msPerHour + (performance.now() - began) / hours) / 2;
+      return got;
+    };
     // Before the known stretch: read whole, then joined to it at once, so the stretch never has a hole.
     if (had !== null && from < had.from) {
       let at = from;
       const found: (readonly [number, string])[] = [];
       for (;;) {
-        const page = await this.venue.fundingPage(coin, at, had.from);
-        found.push(...page.rates);
-        if (page.next === null) break;
-        at = page.next;
+        const { rates, next } = await page(at, had.from, Math.max(0, to - had.to) / HOUR);
+        found.push(...rates);
+        if (next === null) break;
+        at = next;
       }
       await this.sql.begin(async (tx) => {
         for (let i = 0; i < found.length; i += 5_000) await store(tx, found.slice(i, i + 5_000));
@@ -290,19 +347,19 @@ export class History {
     }
     let at = had?.to ?? from;
     while (at < to) {
-      const page = await this.venue.fundingPage(coin, at, to);
+      const { rates, next } = await page(at, to, 0);
       // A rate shows up a moment after its hour, and later on a server that lags. Only when that is over does a missing one count as missing.
       const lastHour = Math.ceil(to / HOUR) * HOUR - HOUR;
-      const mayCome = Date.now() - lastHour < SETTLED_MS && Date.now() >= lastHour && !page.rates.some(([hour]) => hour === lastHour);
-      const reached = page.next !== null ? Math.floor(page.next / HOUR) * HOUR : mayCome ? Math.max(at, lastHour) : to;
+      const mayCome = Date.now() - lastHour < SETTLED_MS && Date.now() >= lastHour && !rates.some(([hour]) => hour === lastHour);
+      const reached = next !== null ? Math.floor(next / HOUR) * HOUR : mayCome ? Math.max(at, lastHour) : to;
       const now = at;
       await this.sql.begin(async (tx) => {
-        await store(tx, page.rates);
+        await store(tx, rates);
         await tx`INSERT INTO funding_known (network, coin, from_ms, to_ms) VALUES (${network}, ${coin}, ${now}, ${reached})
                  ON CONFLICT (network, coin) DO UPDATE SET to_ms = greatest(funding_known.to_ms, excluded.to_ms)`;
       });
-      if (page.next === null) break;
-      at = page.next;
+      if (next === null) break;
+      at = next;
     }
   }
 }

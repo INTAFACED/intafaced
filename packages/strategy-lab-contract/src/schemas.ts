@@ -32,6 +32,9 @@ export type DraftRequest = z.infer<typeof draftRequestSchema>;
 export const problemSchema = z.strictObject({ line: count.nullable(), text: z.string(), why: z.string() });
 export type Problem = z.infer<typeof problemSchema>;
 
+/** What a sentence often leaves out. The lab fills it in for a test, and says so. */
+export const notNamedSchema = z.array(z.enum(['interval', 'size']));
+export type NotNamed = z.infer<typeof notNamedSchema>[number];
 export const draftReplySchema = z.strictObject({
   draftId: id,
   strategy: strategySchema,
@@ -39,6 +42,10 @@ export const draftReplySchema = z.strictObject({
   readBack: z.array(z.string()),
   /** Lines that change nothing here, such as drawings, and differences a trader should know. */
   notes: z.array(problemSchema),
+  /** What this person never said. Good enough for a test; a run with money has to ask for each of them and never takes the filled-in value. */
+  notNamed: notNamedSchema.optional(),
+  /** Roughly how long the first test waits for this coin's past prices. 0: they are here. `notes` says it in words. */
+  waitSeconds: count.optional(),
   /** Confirming means sending this back. */
   hash: hashSchema,
 });
@@ -48,6 +55,10 @@ export const strategyReplySchema = z.strictObject({
   strategyId: id,
   hash: hashSchema,
   from: z.enum(WAYS_IN),
+  /** Every letter of what this person sent for it, and only they get it back. */
+  text: z.string().optional(),
+  /** As in the draft that was confirmed last. Missing: not known, which a run has to take as "named nothing". */
+  notNamed: notNamedSchema.optional(),
   strategy: strategySchema,
   readBack: z.array(z.string()),
   confirmedAt: time,
@@ -100,6 +111,17 @@ export const ideaReplySchema = z.strictObject({
   }),
 });
 export type IdeaReply = z.infer<typeof ideaReplySchema>;
+/** What is left when an idea was deleted. */
+export const deletedIdeaReplySchema = z.strictObject({
+  ideaId: id,
+  coin: coinSchema,
+  /** All tries of this account on this market, those that are gone included. They go on counting in the luck check. */
+  triesKept: count,
+  /** The final check of the deleted idea was used. Its days stay seen. */
+  finalUsed: z.boolean(),
+  says: z.string(),
+});
+export type DeletedIdeaReply = z.infer<typeof deletedIdeaReplySchema>;
 export const ideasReplySchema = z.strictObject({ ideas: z.array(ideaReplySchema) });
 
 // ---- a test ----
@@ -368,6 +390,8 @@ export const refusalSchema = z.strictObject({
   code: z.string(),
   error: z.strictObject({ code: z.string(), message: z.string() }),
   problems: z.array(problemSchema).optional(),
+  /** With `lab.collecting`: roughly how much longer it takes, measured on what came so far. Missing: not known. */
+  waitSeconds: count.optional(),
 });
 export type LabRefusal = z.infer<typeof refusalSchema>;
 

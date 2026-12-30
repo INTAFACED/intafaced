@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineProcedure, type RefusalStatus } from '@intafaced/contracts/procedure';
 import {
   confirmRequestSchema,
+  deletedIdeaReplySchema,
   draftReplySchema,
   draftRequestSchema,
   elsewhereRequestSchema,
@@ -128,6 +129,22 @@ export const LAB_IDEAS = defineProcedure({
 });
 
 const ideaId = z.object({ ideaId: z.string() });
+
+/** For good. A read would not do and there is nothing to send, so it is a POST with an empty body. */
+export const LAB_DELETE_IDEA = defineProcedure({
+  ...common,
+  name: 'strategyLab.ideas.delete',
+  method: 'POST',
+  path: '/v1/ideas/:ideaId/delete',
+  params: ideaId,
+  input: z.strictObject({}),
+  output: deletedIdeaReplySchema,
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: { all: true } },
+  ],
+});
+
 const TEST_INPUT = { strategyId: ID, money: '1000', costs: { venueFeeBps: '4.5', spreadBps: '1', slippageBps: '1', delayMs: 2000 } };
 
 export const LAB_TRY = defineProcedure({
