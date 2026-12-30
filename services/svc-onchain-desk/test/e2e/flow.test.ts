@@ -75,7 +75,9 @@ describe('a limit order', () => {
     await c.untilOrder(two.uid, 'open');
 
     const { typedData } = await w.ok('POST', `/v1/orders/${one.uid}/cancellation`);
-    await w.ok('POST', `/v1/orders/${one.uid}/cancel`, { signature: await c.sign(typedData) });
+    const asked = await w.ok('POST', `/v1/orders/${one.uid}/cancel`, { signature: await c.sign(typedData) });
+    // Nobody may read before CoW has answered either that it can't trade any more.
+    expect(asked).toMatchObject({ state: 'cancelling', mayStillTrade: true });
     // CoW dropped it, but only the chain can promise that nobody fills it.
     expect(await c.untilOrder(one.uid, 'cancelled')).toMatchObject({ mayStillTrade: true });
     await c.do([(await w.ok('POST', `/v1/orders/${one.uid}/cancellation`)).onChain]);

@@ -333,7 +333,7 @@ export const REPEAT_DRAFT = defineProcedure({
     everySeconds: z.number().int().min(300).max(31_536_000),
     openForSeconds: z.number().int().min(300).max(86_400),
     toleranceBps: fields.bps,
-    /** Unix seconds; blank starts it as soon as the transaction is in. */
+    /** Unix seconds; blank starts it ten minutes from now: time to look, and to send the transactions. */
     firstAt: fields.seconds.nullable(),
     /** The least any part may bring. Blank: a quarter of what it is worth today, so that a wrong price cannot give it away. */
     leastPerPart: amountSchema.nullable(),
