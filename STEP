@@ -1,30 +1,22 @@
 const { b, c, names } = P;
-P.choose = async (p, name) => {
-  const to = p.getByPlaceholder(/Their @handle|Add somebody/);
-  await to.fill('@' + name);
-  const hit = p.locator('.pay-found button', { hasText: '@' + name }).first();
-  await hit.waitFor({ timeout: 10000 }); await hit.click();
-};
-P.open = async (x, tab) => {
-  await x.go('/home'); await x.go('/money');
-  await x.page.getByRole('button', { name: /^Pay somebody/ }).first().click();
-  if (tab) await x.page.locator('.pay-ways').getByRole('tab', { name: tab, exact: true }).click();
-};
-P.pay = async (x, amount, name, { every } = {}) => {
-  const p = x.page;
-  await P.open(x);
-  await p.locator('.pay-mac input[data-main]').fill(amount);
-  await P.choose(p, name);
-  if (every) await p.getByRole('button', { name: every, exact: true }).click();
-  await p.locator('.pay-mac .m-go').click();
-  await p.getByRole('button', { name: /^Hold to/ }).last().waitFor({ timeout: 15000 });
-};
-P.till = async (x, re, ms = 40000) => { let s = ''; for (const end = Date.now() + ms; Date.now() < end; await kit.wait(300)) { s = await P.says(x); if (re.test(s)) return s; } return 'NEVER ' + re + ': ' + s; };
-P.hold = async (x) => { const h = x.page.getByRole('button', { name: /^Hold to/ }).last(); for (let i = 0; i < 40 && (await h.getAttribute('aria-disabled')) === 'true'; i++) await kit.wait(250); await h.click({ delay: 1300 }); };
-P.says = async (x) => (await kit.squash(x.page.locator('.pay-mac'))).slice(0, 900);
-await P.pay(t, '20.25', names.b);
-await t.snap('2-review'); print(await P.says(t));
-const t0 = Date.now();
-await P.hold(t);
-print(await P.till(t, /Arrived/), (Date.now() - t0) + ' ms');
-await t.snap('3-arrived');
+// Ana asks Cee for 7.40. Cee has no dollars in the wallet yet, so she takes some out of trading beside it.
+const funds = Promise.all([c.go('/money').then(() => c.out(100)), b.go('/money').then(() => b.out(100))]).catch((e) => e.message);
+await P.open(t, 'Ask');
+await page.locator('.pay-mac input[data-main]').fill('7.40');
+await P.choose(page, names.c);
+await page.locator('.pay-mac label.m-line', { hasText: 'For' }).locator('input').fill('taxi');
+await page.locator('.pay-mac .m-go').click();
+print('ask', await P.till(t, /You asked/));
+// A bill of 100 among three: Ana, Bee, Cee.
+await P.open(t, 'Split');
+await page.locator('.pay-mac input[data-main]').fill('100');
+await P.choose(page, names.b);
+await P.choose(page, names.c);
+await page.locator('.pay-mac label.m-line', { hasText: 'For' }).locator('input').fill('dinner');
+await kit.wait(300);
+await t.snap('4-split');
+print('split', await P.says(t));
+await page.locator('.pay-mac .m-go').click();
+print('bill', await P.till(t, /is in/));
+await t.snap('5-bill');
+print('funds', JSON.stringify(await funds));
