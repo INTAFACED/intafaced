@@ -1,2 +1,18 @@
-print((await page.getByRole('main').last().innerText()).slice(0, 900));
-await t.snap('waiting');
+const alert = page.locator('p.lab-no');
+const r = await page.waitForRequest((q) => /\/api\/lab\//.test(q.url()) && !!q.headers().authorization, { timeout: 20000 });
+const said = await page.evaluate(async (authorization) => {
+  const out = [], until = Date.now() + 60000;
+  while (Date.now() < until && out.length < 25) {
+    const r = await fetch('/api/lab/v1/ideas', { method: 'POST', headers: { authorization, 'content-type': 'application/json' }, body: JSON.stringify({ name: `idea ${out.length}`, coin: 'BTC', interval: '1h', from: '2026-12-01', to: '2026-12-28' }) });
+    const b = await r.json();
+    if (r.status === 503) { await new Promise((ok) => setTimeout(ok, 2000)); continue; }
+    out.push(r.status === 200 ? 200 : { status: r.status, body: b });
+    if (r.status !== 200) break;
+  }
+  return out;
+}, r.headers().authorization);
+print(said, 'the clock of this machine:', new Date().toString());
+await alert.waitFor({ timeout: 15000 });
+print('SCREEN SAYS:', await alert.innerText());
+await alert.scrollIntoViewIfNeeded();
+await t.snap('hour-full');
