@@ -2,6 +2,13 @@ if(kit.readStatus().sha!=='4eb9e7ce3ebf82137ba4bd222c1a3839d14320a5'||new URL(pa
 const nav=async path=>{await page.goto(kit.PUBLIC+path);await t.settle()};
 const range=page.getByLabel('How far back',{exact:true}).first();
 const choice=async()=>print('span',await range.evaluate(el=>[el.tagName,[...el.querySelectorAll('button,[role=tab],[role=radio]')].map(e=>[e.innerText,e.getAttribute('aria-pressed'),e.getAttribute('aria-selected'),e.getAttribute('aria-checked')])]).catch(()=>null));
+const counts={};
+const on=async r=>{if(!new URL(r.url()).pathname.endsWith('/venue/candles'))return;
+const request=r.request().postDataJSON(), symbol=request?.symbol??request?.input?.symbol;
+if(!symbol)return;const body=await r.json().catch(()=>null);const b=body?.value??body?.data?.value??body?.data??body;
+const key=symbol+' '+(request.step??request.interval??'');
+counts[key]??=[];counts[key].push([r.status(),body?.code??'-',Array.isArray(b)?b.length:Object.keys(b||{}).slice(0,5)]);};
+page.on('response',on);await kit.wait(12500);page.off('response',on);print(Object.fromEntries(Object.entries(counts).slice(0,19).map(([k,v])=>[k,[v.length,v.at(-1)]])));
 const charts=async()=>print(await page.evaluate(()=>[...document.querySelectorAll('.box[data-box]')].filter(e=>/\d[mhd] box/i.test(e.querySelector('.boxMore')?.getAttribute('aria-label'))).map(e=>[e.querySelector('.boxMore').getAttribute('aria-label'),e.querySelectorAll('canvas').length,e.innerText.split('\n').slice(-2).join(' ').slice(0,76)])));
 await charts();
 print('late',await page.evaluate(()=>performance.getEntriesByType('resource').filter(x=>/candle|bar/i.test(x.name)).slice(-9).map(x=>[new URL(x.name).pathname.slice(0,54),Math.round(x.startTime),Math.round(x.duration),x.responseStatus])));
