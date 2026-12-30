@@ -291,6 +291,53 @@ describe.each(['key lost', 'key taken'] as const)('a claim that isn’t theirs (
     expect(said).not.toContain('isn’t yours');
   });
 });
+// Catches: "2 of 2 signed, 2 minutes" after three friends overruled a thief's claim and it takes three (walk of 31 Dec 2026).
+it('goes by the numbers of a stolen key once their own claim overruled another', async () => {
+  const mine = { ...foreign, yours: true },
+    say = (overrules: boolean) => show({ accounts: some(account({ now: 0, next: { ...mine, overrules } })) }, 'key lost');
+  expect(await say(true)).toContain('4 of 4 signed14 days nothing leaves');
+  expect(await say(false)).toContain('3 of 3 signed5 days nothing leaves');
+});
+// Catches: a device without the main key that says the main key stops what it can't stop alone, or that somebody should stop their own friends.
+it('says what stops a claim, as it is, where the main key isn’t', async () => {
+  const say = (more: Partial<NonNullable<Account['next']>>, stand = 1) =>
+    show({ accounts: some(account({ stand, next: { ...foreign, ...more }, everyday: null, heir: null })) }, 'kept money');
+  expect(await say({})).toContain('Your main key stops it. Open this on the device');
+  const over = await say({ overrules: true });
+  expect(over).not.toContain('Your main key stops it');
+  expect(over).toContain('alone can’t stop it. Together with one friend who stands by you it can. Open this on the device');
+  expect(await say({ overrules: true }, 2)).toContain('2 friends who stand by you');
+  for (const overrules of [true, false]) {
+    const own = await say({ overrules, yours: true });
+    expect(own).toContain('there is nothing to stop');
+    expect(own).not.toContain('stops it');
+  }
+});
+// Catches: "$500 a day" by a stolen everyday wallet over an account that has none.
+it('shows the bad day of an everyday wallet only where there is one', async () => {
+  const names = async (everyday: string | null) => {
+    const plug = partial<Plug>({
+      protected: partial<Protected>({
+        here: is(true),
+        offer: is(partial<Offer>({ waits })),
+        helps: is([]),
+        accounts: some(account({ everyday, heir: null, caps: [] } as Partial<Account>)),
+      }),
+    });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <KeptRoom act={{ do: 'kept money' }} shut={vi.fn()} go={vi.fn()} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return document.querySelector('.k-ends')!.textContent;
+  };
+  expect(await names('0xday')).toContain('Your everyday wallet is stolen');
+  const none = await names(null);
+  expect(none).not.toContain('everyday wallet');
+  expect(none).toContain('Your main key is stolen');
+});
 it('leads from the account to the friends who stop somebody else’s claim', async () => {
   const go = vi.fn();
   await show({ accounts: some(account({ next: foreign, restsUntil: foreign.until, everyday: null, heir: null })) }, 'kept money', go);
