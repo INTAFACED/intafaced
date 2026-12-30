@@ -1,5 +1,6 @@
 const P = ph.page;
-await P.getByRole('button', {name:/To @trader_74cf5a3dde37 Arrived \$5\.05/}).first().click(); await ph.draws(60); await kit.wait(2000);
-print(await end(ph,350)); await ph.snap('stopped-but-arrived'); await shut();
-await P.getByRole('button', {name:'Pay', exact:true}).first().click(); await ph.draws(60); await kit.wait(2000);
-print(await end(ph,250)); await ph.snap('pay-reopen');
+await P.getByText('By link', {exact:true}).last().click(); await ph.draws(30);
+await P.getByText(/In the link|They get/).last().click(); await P.keyboard.type('6.07'); await ph.draws(30);
+await P.getByRole('button', {name:/^Review/}).last().click(); await ph.draws(60); await kit.wait(5000);
+print(await end(ph,420));
+await hh(); await kit.wait(12000); await ph.draws(60); print('MADE', (await end(ph,300)).replace(/https?:\/\/\S+/g,'[link]')); await ph.snap('link-made');
