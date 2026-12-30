@@ -1,4 +1,19 @@
-await page.waitForTimeout(90000);
+const seen = [];
+const on = async (r) => { if (/onchain/i.test(r.url())) { try { const j = await r.json(); seen.push([r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0], j]); } catch {} } };
+page.on('response', on);
 await t.go('/'); await t.go('/money'); await page.waitForTimeout(8000);
-await t.snap('after-fall2'); const y=(await page.locator('body').innerText()); const j=y.indexOf("From your wallet\n\nOn our"); print(y.slice(j,j+700));
-for (const k of ['put aside','order account','Bring','can\u2019t','price is too old']) { const m=y.indexOf(k); if(m>=0) print('== '+k+': '+y.slice(Math.max(0,m-200),m+300)); }
+page.off('response', on);
+print(seen.map(s=>s[0]).join(' '));
+const find=(o)=>{ if(!o||typeof o!=='object')return null; if(Array.isArray(o.plans)&&o.balances)return o; for(const v of Object.values(o)){const f=find(v); if(f)return f;} return null; };
+const view = seen.map(s=>find(s[1])).filter(Boolean).pop();
+if(!view){print('no view');return;}
+print(view.plans.map(p=>[p.kind,p.state,p.settled,p.canStop,p.sellPerPart,p.note]));
+print(view.balances.map(b=>[b.account,b.free,b.home,b.wallet,b.allowedFromAccount]));
+const stop = view.plans.find(p=>p.kind==='stop');
+const rpc = async (method, params) => (await (await fetch('http://127.0.0.1:6262', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({jsonrpc:'2.0', id:1, method, params}) })).json());
+const acc = await rpc('eth_accounts', []);
+if(!acc.result?.length){print(acc);return;}
+const sent = await rpc('eth_sendTransaction', [{ from: acc.result[0], to: '0xd8088f0d57dB91AC6404FB3a9723A890100a6bB3', data: '0xf8374030' + stop.schedule.slice(2), gas: '0x7a120' }]);
+print(sent.result ? 'sent' : sent);
+await page.waitForTimeout(6000);
+const rc = await rpc('eth_getTransactionReceipt', [sent.result]); print('status', rc.result?.status);
