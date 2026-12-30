@@ -22,7 +22,7 @@ const run = (file, args) => new Promise((go) => cp.execFile(file, args, { env: p
 const upAgain = async (pid) => { for (let n = 0; n < 240; n += 1) { const now = G.pidOf(4061); if (now && now !== pid) { const up = await fetch('http://127.0.0.1:4061/ready').then((x) => x.json(), () => null); if (up?.ready) return; } await G.wait(250); } throw new Error('follow does not come back'); };
 const RESTARTS = {
   follow: async (sig) => { const pid = G.pidOf(4061); process.kill(pid, sig); await upAgain(pid); },
-  trade: async (sig) => { const pid = G.tradePid(); if (sig === 'SIGKILL' && pid) process.kill(pid, sig); const { e, out } = await run('node', ['tooling/scripts/local-test-stack.mjs', 'restart', 'trade', '--no-admin']); if (e) throw new Error(`trade: ${out.slice(-400)}`); if (G.tradePid() === pid) throw new Error('trade was not restarted'); },
+  trade: async (sig) => { const pid = G.tradePid(); if (sig === 'SIGKILL' && pid) process.kill(pid, sig); const { e, out } = await run('node', ['tooling/scripts/local-test-stack.mjs', 'restart', 'trade']); if (e) throw new Error(`trade: ${out.slice(-400)}`); if (G.tradePid() === pid) throw new Error('trade was not restarted'); },
   both: async (sig) => { await Promise.all([RESTARTS.follow(sig), RESTARTS.trade(sig)]); },
   // Nobody hears them for longer than a trade of theirs may be copied.
   silent: async () => { const pid = G.pidOf(4061); process.kill(pid, 'SIGSTOP'); await G.wait(80_000); process.kill(pid, 'SIGCONT'); process.kill(pid, 'SIGKILL'); await upAgain(pid); },
