@@ -65,8 +65,8 @@ export interface Place {
   kind: 'room' | 'setting' | 'help' | 'scan';
   /** What people call it besides its title. Typed whole, any of these is this place, before whatever else has the word in it. */
   called?: readonly string[];
-  /** Typed whole, its title or what it is called is this place and nothing else: no answer, trade or saved word stands above it. For the one that stops things. */
-  whole?: true;
+  /** Typed whole, its title or any of these is this place and nothing else: no answer, trade, form or person stands above it. */
+  whole?: readonly string[];
   /** Other words that lead here. */
   also?: string;
   /** What it says now, for a setting: "on". */
@@ -1474,8 +1474,10 @@ const wholly = (text: string): string => {
 /** The place these words are the whole name of, where it may stand above everything else. */
 const wholePlace = (s: Seen, words: string): Place | undefined => {
   const said = wholly(words);
-  return said ? s.places().find((p) => p.whole && [p.title, ...(p.called ?? [])].some((name) => wholly(name) === said)) : undefined;
+  return said ? s.places().find((p) => p.whole && [p.title, ...p.whole].some((name) => wholly(name) === said)) : undefined;
 };
+/** The words were the whole name of the place this row leads to: a screen puts nothing of its own above it. */
+export const leadsThere = (r: Row | undefined): boolean => r?.named === true && r.thing.is === 'place';
 const POLITE =
   /^(?:please|can you|could you|i want to|i want|how do i|how can i|where is|where are|where can i|open|go to|goto|take me to|switch to|show me|show|see|find|give me|get me|look at|watch|follow|what are|what is|what's|whats|how much is|how much are|how high are|my|the|a)\s+(?=\S)/i;
 /** The text without the words that only say "do this". Null: there are none. In "what's next" and "what's new" they are the question: what is left of it is nearly "New trade". */

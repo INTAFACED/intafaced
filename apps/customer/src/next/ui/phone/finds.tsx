@@ -16,6 +16,7 @@ import {
 import { createPortal, flushSync } from 'react-dom';
 import { borrowedNow } from '../../base/borrowed.ts';
 import type { Command, Row as Found } from '../../base/command/index.ts';
+import { leadsThere } from '../../base/command/rows.ts';
 import { isZero } from '../../base/dec.ts';
 import { afterNextPicture, freeMoments } from '../../base/free.ts';
 import { NOTHING } from '../../base/nowhere.ts';
@@ -165,7 +166,7 @@ export function Finds({
     page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null;
   /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
   const form = useKept([typed.open, typed.text, typed.rows, told, move, page], () =>
-    typed.open && !told && move === null && !page && !understood(typed.rows)
+    typed.open && !told && move === null && !page && !understood(typed.rows) && !leadsThere(typed.rows[0])
       ? (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text))) ?? null)
       : null,
   );

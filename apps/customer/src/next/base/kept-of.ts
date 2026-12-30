@@ -29,7 +29,7 @@ export function keptPlace(plug: Pick<Plug, 'protected'>, visit: (to: Visit) => v
     id: 'kept',
     title: KEPT_TITLE,
     called: KEPT_CALLED,
-    whole: true,
+    whole: KEPT_CALLED,
     also: KEPT_ALSO,
     now: () =>
       has ? 'What is in it, what may leave today, and who can help.' : 'Then whoever has your wallet’s key can’t take all of it at once.',

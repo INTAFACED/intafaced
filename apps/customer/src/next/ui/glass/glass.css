@@ -512,9 +512,21 @@ body {
   color: var(--w3);
 }
 .glass .doors {
+  position: relative;
   flex: none;
   display: flex;
   flex-wrap: wrap;
+  /* one hairline over both of them, not one each */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 20px auto;
+    height: 1px;
+    background: var(--hair);
+  }
+  & button.beside::before {
+    display: none;
+  }
   & svg {
     width: 12px;
     height: 12px;

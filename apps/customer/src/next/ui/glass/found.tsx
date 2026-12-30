@@ -7,6 +7,7 @@ import { borrowedNow } from '../../base/borrowed.ts';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
+import { leadsThere } from '../../base/command/rows.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopAction } from '../../base/stop-words.ts';
@@ -255,7 +256,8 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
         (r) => r.thing.is === 'line' && r.off && (cmd.c.isSpoken() || (r.thing.said.parts.length === 0 && r.thing.said.next.length > 0)),
       ),
     told = tradeChoice || (clear && cmd.c.isSpoken()) ? null : asked(plug, text, clear, allRows[0]),
-    forms = told || clear || spokenLine ? [] : formsOf(plug, text),
+    there = leadsThere(allRows[0]),
+    forms = told || clear || spokenLine || there ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
     /** What the line itself found wrong with a number that was said. */ why =
       forms.length && /\d/.test(text)
@@ -290,7 +292,7 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
     });
   if (allRows[0]?.id === 'question') return out;
   // Somebody he knows by that name stands before a company that only sounds like it.
-  if (q.length > 1 && !last)
+  if (q.length > 1 && !last && !there)
     for (const p of (known(plug.money?.people.read()) ?? []).filter((x) => x.name?.toLowerCase().startsWith(q)).slice(0, 4))
       out.push({
         key: `who:${p.id}`,

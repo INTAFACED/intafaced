@@ -24,6 +24,17 @@ export const LAB_CALLED = [
   'trading bot',
   'automated trading',
 ];
+/** The rest are also the names of a coin or of something of their own. */
+const LAB_WHOLE = [
+  'my ideas',
+  'test my idea',
+  'test a strategy',
+  'let an idea trade',
+  'let it trade',
+  'trade by itself',
+  'trading bot',
+  'automated trading',
+];
 export const LAB_ALSO = 'backtesting pine script tradingview rules would it have made money past automatic automate algo robot';
 
 /** Whether the lab runs now, as the front door says it. Null: nobody knows yet, or not any more, and then nothing leads there. */
@@ -53,6 +64,7 @@ export function labPlaces(
       id: 'lab',
       title: LAB_TITLE,
       called: LAB_CALLED,
+      whole: LAB_WHOLE,
       also: LAB_ALSO,
       now: () => 'Say it in your own words, and see what it would have made after every cost.',
       kind: 'room',
@@ -67,7 +79,7 @@ export function labPlaces(
       id: 'alone',
       title: ALONE_TITLE,
       called: ALONE_CALLED,
-      whole: true,
+      whole: ALONE_CALLED,
       also: ALONE_ALSO,
       now: () => 'See everything that trades without you, and stop it in one press.',
       kind: 'room',
