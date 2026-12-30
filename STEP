@@ -1,10 +1,4 @@
-await t.go('/money'); await kit.wait(1500);
-await page.getByRole('button',{name:/^Pay somebody/}).first().click(); await kit.wait(1200);
-await page.getByRole('button',{name:'By link',exact:true}).first().click().catch(()=>{}); await kit.wait(800);
-await page.getByRole('textbox',{name:/In the link/}).fill('4.20');
-await page.getByRole('textbox',{name:'For',exact:true}).fill('link test'); await kit.wait(800);
-await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(2500);
-await hold(page, /Hold to make the link/); await kit.wait(9000);
-let s=await form(); print(s.slice(s.indexOf('Add money'), s.indexOf('What trading costs')));
-await t.snap('link-made');
-print(await page.getByRole('button').evaluateAll(x=>x.map(y=>y.innerText.trim().replace(/\n/g,' ')).filter(y=>/copy|share|link|take/i.test(y)).join(' | ')));
+let s=await form(); print(s.slice(s.indexOf('Spending'), s.indexOf('Spending')+200)); print(s.slice(s.lastIndexOf('Back\n')>0?s.lastIndexOf('Back\n'):s.indexOf('Your link'), undefined).slice(0,500));
+await t.snap('link-made2');
+print(await page.locator('input').evaluateAll(x=>x.map(y=>y.value).filter(v=>/http|\/l\/|#/.test(v))));
+print(await page.locator('a[href*="link"],a[href*="pay"]').evaluateAll(x=>x.map(y=>y.getAttribute('href'))));
