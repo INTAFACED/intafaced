@@ -1,3 +1,4 @@
-const grab = async (pg) => { const d = await pg.locator('body').innerText(); return d; };
-let d = await grab(t.page); print(d.split('\n').filter(x=>/stop/i.test(x)).slice(0,12));
-const p = await open('phone'); d = await grab(p.page); let i=d.indexOf('Stop 25% away'); print('PHONE', d.slice(i, i+800).replace(/\n+/g,' · '));
+page = t.page; page.setDefaultTimeout(5000);
+await page.getByRole('button',{name:'Stop 10% away'}).first().click(); await page.waitForTimeout(8000);
+const d = await page.locator('body').innerText(); const i=d.indexOf('Stop 25% away'); print(d.slice(i, i+300).replace(/\n+/g,' · ')); print('pressed', await page.getByRole('button',{name:'Stop 10% away'}).first().getAttribute('aria-pressed'));
+const p = await open('phone'); const e = await p.page.locator('body').innerText(); const j=e.indexOf('Your result'); print('PHONE', e.slice(j, j+100).replace(/\n+/g,' · '));
