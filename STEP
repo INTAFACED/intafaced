@@ -1,9 +1,5 @@
-const q = await home('phone'); const pg = q.page; globalThis.q = q;
-await pg.goto('https://app.local-test.invalid/coin/ETH'); await pg.waitForTimeout(6000);
-if (!(await pg.getByRole('button', { name: 'Sell', exact: true }).count())) { await pg.getByText('Ethereum', { exact: true }).first().click(); await pg.waitForTimeout(4000); }
-await pg.getByRole('button', { name: 'Sell', exact: true }).first().click(); await pg.waitForTimeout(3000);
-if (await pg.getByRole('tab', { name: 'From my wallet' }).count()) await pg.getByRole('tab', { name: 'From my wallet' }).click(); await pg.waitForTimeout(3000);
-print((await pg.locator('body').innerText()).split('Sell\n').slice(-2).join('Sell\n').slice(-900));
-await q.snap('sell-form');
-print((await pg.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-20).join(' | '));
-print(await pg.locator('input:visible').evaluateAll(a=>a.map((i,n)=>`${n}:${i.getAttribute('aria-label')}|${i.id}|${i.value}`)));
+const pg = globalThis.q.page;
+await pg.getByRole('button', { name: 'From my wallet' }).last().click(); await pg.waitForTimeout(4000);
+await pg.getByRole('textbox', { name: /You sell/ }).fill('0.1'); await pg.waitForTimeout(5000);
+let s = await pg.locator('body').innerText(); print(s.slice(s.lastIndexOf('Sell Ethereum'), s.lastIndexOf('Comes next')));
+await globalThis.q.snap('sell-wallet');
