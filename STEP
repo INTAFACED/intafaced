@@ -1,3 +1,1 @@
-const p = t.page; print(secs(), await txt(p, '.fo-looks')); print((await txt(p, '.fo-hero')).slice(0, 700)); await t.snap('v2-certain');
-await p.setViewportSize({ width: 5120, height: 1440 }); await kit.wait(1500); await t.snap('v2-wide'); await p.setViewportSize({ width: 1710, height: 980 }); await kit.wait(500);
-await t.go('/money'); await kit.wait(1500); print('left to', new URL(p.url()).pathname);
+await t.page.goto(new URL('/follow', t.page.url()).href); await kit.wait(4000); print(secs(), await txt(t.page,'.fo-looks')); print((await txt(t.page,'.fo-hero')).slice(0,600)); await t.snap('v3')
