@@ -146,10 +146,15 @@ export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
       setText(next);
       setNo(null);
     },
-    /** A whole address that is pasted is a question: it is read at once. */
+    /** A whole address that is pasted is a question: it is read at once. What is wrong with one is said as soon, or it looks as if it were being read. */
     paste(next: string): boolean {
-      if (!addressIn(next)) return false;
+      const isWhole = addressIn(next) !== null;
+      if (!isWhole && (text.trim() || !/0x/i.test(next))) return false;
       setText(next.trim());
+      if (!isWhole) {
+        setNo(wrongWords(next));
+        return true;
+      }
       void ask(next, terms);
       return true;
     },

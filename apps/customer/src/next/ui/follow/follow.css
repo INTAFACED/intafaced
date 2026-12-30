@@ -42,6 +42,15 @@
   &:not(.whole) .fo-mine {
     max-height: none;
   }
+  /* Where nobody can say, there is less to tell. What is told keeps its own height, so no empty glass is drawn. */
+  &:not(.whole):not(:has(> .fo-sample)) .fo-hero:has(> .fo-ahead) {
+    align-self: start;
+    max-height: 100%;
+  }
+  &:not(.whole) .fo-unknown {
+    flex: 0 1 auto;
+    padding-bottom: 6px;
+  }
   & .fo-unknown,
   & .fo-given {
     flex: 1 1 0;
@@ -408,7 +417,7 @@
   }
 }
 .glass .fo-way {
-  --foot: 40px;
+  --foot: 54px;
   --head: 22px;
   /* Room for the words under a bar that hangs below nothing. */
   --tail: 17px;
@@ -562,9 +571,11 @@
 :is(.glass, .ph) .fo-key {
   flex: none;
   height: 22px;
+  line-height: 22px;
   display: flex;
-  align-items: center;
-  gap: 14px;
+  /* What has no room left goes as a whole: the last word is never cut. */
+  flex-wrap: wrap;
+  gap: 0 14px;
   font-size: 11.5px;
   color: var(--w3);
   white-space: nowrap;
@@ -727,6 +738,9 @@
   }
 }
 /* The sentences that don't fit are not there, and the last line says how many. */
+.glass .fo-fit > .fo-lines {
+  padding-inline: 18px;
+}
 .glass .fo-fit {
   position: relative;
   flex: 1;
@@ -742,7 +756,7 @@
     position: absolute;
     inset: auto 0 0;
     height: 32px;
-    padding: 0 10px;
+    padding: 0 18px;
     text-align: start;
     font-weight: 560;
     color: var(--w1);

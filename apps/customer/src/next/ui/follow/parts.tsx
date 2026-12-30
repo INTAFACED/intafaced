@@ -296,7 +296,12 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
         {head.begins} <b className={`n ${head.tone}`}>{head.lit}</b>
       </h2>
       <p className="fo-lead">
-        {verdictWords(a)} That is <b className="n">{partWords(a.between, a.money)}</b>. {endedWords(a)}
+        {isLuck(a) ? null : (
+          <>
+            That is <b className="n">{partWords(a.between, a.money)}</b>.{' '}
+          </>
+        )}
+        {verdictWords(a)} {endedWords(a)}
         {a.few && !isLuck(a) && a.orders
           ? ` It rests on only ${many(a.orders.closed, 'finished trade')}, so it may just as well be luck.`
           : ''}

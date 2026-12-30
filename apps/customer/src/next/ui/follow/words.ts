@@ -109,19 +109,26 @@ const UNSURE: Readonly<Record<FollowUnsure, string>> = {
   their_money: 'nobody knows how much money stood behind their trades',
   few_trades: 'so few finished trades may just as well be luck',
 };
-/** Why nobody can be sure of it. What happened for certain has its own sentence. */
-const whyUnsure = ({ unsure, forcedAt }: FollowAnswer, isSaid: (one: FollowUnsure) => boolean = () => false): string =>
-  listed(unsure.filter((one) => !isSaid(one) && (one !== 'forced' || forcedAt === null)).map((one) => UNSURE[one]));
+const ONE_FORCED = 'the exchange may have closed a position by force on the way';
+/** Why nobody can be sure of it. What happened for certain has its own sentence. Where money is left at worst, only a single position can have ended. */
+const whyUnsure = ({ unsure, forcedAt, between }: FollowAnswer): string => {
+  const isOne = forcedAt === null && unsure.includes('forced') && between !== null && sign(between.least) > 0;
+  return listed(
+    unsure
+      // Few trades are the headline already, or have their own sentence beside this one.
+      .filter((one) => one !== 'few_trades' && (one !== 'forced' || forcedAt === null) && !(isOne && one === 'own_margin'))
+      .map((one) => (isOne && one === 'forced' ? ONE_FORCED : UNSURE[one])),
+  );
+};
 /** The two that weigh most, and how many more there are: all of them stand under "What nobody can know". */
 const listed = (all: readonly string[]): string =>
-  all.length > 2 ? `${all.slice(0, 2).join(', ')}, and for ${many(all.length - 2, 'more reason')}` : all.join(', and ');
+  `${all.slice(0, 2).join(', and ')}${all.length > 2 ? `. There ${all.length === 3 ? 'is' : 'are'} ${many(all.length - 2, 'more reason')}` : ''}`;
 /** Whether it was worth it, in one sentence, with what the same money in Bitcoin did. */
 export function verdictWords(a: FollowAnswer): string {
   if (!a.between) return '';
-  // Few trades are the headline already, or have their own sentence beside this one.
-  const why = whyUnsure(a, (one) => one === 'few_trades');
+  const why = whyUnsure(a);
   if (isLuck(a))
-    return `${a.orders ? many(a.orders.closed, 'finished trade') : 'So few trades'} may just as well be luck. By ${a.orders?.closed === 1 ? 'it' : 'them'} your ${dollars(a.money)} would have become ${rangeWords(a.between)}${why ? `, and not even that is sure: ${why}` : ''}.`;
+    return `${a.orders ? many(a.orders.closed, 'finished trade') : 'So few trades'} may just as well be luck. By ${a.orders?.closed === 1 ? 'it' : 'them'} your ${dollars(a.money)} would have become ${rangeWords(a.between)} (${partWords(a.between, a.money)})${why ? `, and not even that is sure: ${why}` : ''}.`;
   if (why) {
     if (a.verdict === 'less') return `A loss after every cost. Not all of it is sure: ${why}.`;
     const known =
@@ -151,11 +158,14 @@ export function verdictWords(a: FollowAnswer): string {
         : 'Perhaps a gain, perhaps a loss: nobody can say which';
   return `${begins}${bitcoin}.`;
 }
-/** What ended it before its time. */
-export function endedWords({ forcedAt, stoppedAt, mostLoss }: FollowAnswer): string {
+/** What ended it before its time. Where the better end lies above what such an end leaves, it isn't sure that it came to that. */
+export function endedWords({ forcedAt, stoppedAt, mostLoss, money, between }: FollowAnswer): string {
+  const likely = (leaves: Dec): string => (between !== null && cmp(between.most, leaves) > 0 ? ' most likely' : '');
   if (forcedAt !== null)
-    return `The exchange would have closed everything by force on ${shortDay(forcedAt)}, because too little of your money was left behind it.`;
-  return stoppedAt === null ? '' : `Your loss limit of ${percent(mostLoss)} ended it on ${shortDay(stoppedAt)}.`;
+    return `The exchange would${likely('0')} have closed everything by force on ${shortDay(forcedAt)}, because too little of your money was left behind it.`;
+  return stoppedAt === null
+    ? ''
+    : `Your loss limit of ${percent(mostLoss)}${likely(sub(money, mul(money, mostLoss, 'floor')))} ended it on ${shortDay(stoppedAt)}.`;
 }
 /** Why the two ends are apart. */
 export const apartWords = (

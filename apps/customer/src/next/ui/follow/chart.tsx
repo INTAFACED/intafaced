@@ -208,16 +208,10 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
         ) : (
           <>
             <span className="k-you">You, most likely</span>
-            {a.between && a.between.least !== a.between.most ? <span className="k-ends">Where it can have ended</span> : null}
+            {a.between && a.between.least !== a.between.most ? <span className="k-ends">Range at the end</span> : null}
             {line.hasBitcoin ? <span className="k-bitcoin">Bitcoin</span> : null}
             {line.fell ? <span className="k-fell">Deepest fall</span> : null}
-            <span className="k-days">
-              {over === null
-                ? 'Each day below'
-                : phone
-                  ? `Ended ${shortDay(over)}`
-                  : `${a.forcedAt === null ? 'Your loss limit ended it' : 'Closed by force'} on ${shortDay(over)}`}
-            </span>
+            <span className="k-days">{over === null ? 'Each day below' : `Ended ${shortDay(over)}`}</span>
           </>
         )}
       </p>

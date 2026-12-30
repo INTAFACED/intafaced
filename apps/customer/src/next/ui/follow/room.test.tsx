@@ -168,6 +168,14 @@ describe.each([
     expect(ask.mock.calls[0]).toEqual([WHOM, expect.objectContaining({ money: '1000', days: 90 }), false]);
   });
 
+  // Catches: a pasted address with a wrong last letter that stands in the field without a word, as if it were being read.
+  it('what is wrong with a pasted address is said at once, and nothing is asked', async () => {
+    const { ask, paste, says } = open(phone, {});
+    await paste(`${WHOM.slice(0, -1)}g`);
+    expect(says()).toContain('only digits and the letters a to f');
+    expect(ask).not.toHaveBeenCalled();
+  });
+
   // Catches: a room that breaks on an empty field or on the point of 2500.50, and another amount that can't be sent without an Enter key.
   it('the amount can be emptied and typed anew, and Look sends it for the open trader', async () => {
     const mine = own('a', lookOf(EXAMPLES.holder)),

@@ -182,6 +182,22 @@ describe('a result nobody can be sure of', () => {
     expect(headOf(forced).lit).toBe('$0 to $1,067.26');
     expect(verdictWords(strange)).toBe('A gain after every cost, and more than Bitcoin.');
   });
+  // Catches: "closed everything, and then nothing is left" beside a range that begins above the money, and "…, and for 3 more reasons" after a colon.
+  it('says of a position that can end alone only that, and how many reasons more there are in a sentence of its own', () => {
+    const alone = {
+      ...strange,
+      verdict: 'unclear' as const,
+      unsure: ['forced', 'own_margin', 'funding', 'their_money', 'sub_accounts'] as const,
+    };
+    expect(verdictWords(alone)).toBe(
+      'A gain by what is known, and nobody can say for sure, because the exchange may have closed a position by force on the way, and what holding cost isn’t known for all of it. There are 2 more reasons.',
+    );
+    expect(verdictWords({ ...alone, few: true })).toMatch(
+      /become \$1,014\.03 to \$1,067\.26 \(.+ to .+%\), and not even that is sure: the exchange may have closed a position .+\. There are 2 more reasons\.$/,
+    );
+    const all = { ...alone, between: { least: '0', most: '1067.261' } };
+    expect(verdictWords(all)).toContain('closed everything by force on the way, and then nothing is left');
+  });
   // Catches: a day counted as won because the likely figure was above, though the worst one was below.
   it('counts a beginning only where the gain is sure', () => {
     const starts = [
@@ -199,8 +215,15 @@ describe('every sentence says what the figure beside it says', () => {
   // Catches: "half your money was gone" beside a loss of eleven percent.
   it('what ended it', () => {
     expect(endedWords(strange)).toBe('');
-    expect(endedWords({ ...strange, stoppedAt: at, mostLoss: '0.1' })).toBe('Your loss limit of 10% ended it on 15 Nov.');
-    expect(endedWords({ ...strange, forcedAt: at })).toMatch(/^The exchange would have closed everything by force on 15 Nov/);
+    const lost = { ...strange, between: { least: '880', most: '899.5' }, stoppedAt: at, mostLoss: '0.1' };
+    expect(endedWords(lost)).toBe('Your loss limit of 10% ended it on 15 Nov.');
+    // At the better end it never came to that: a real trader, $438.45 to $952.21 with a limit of half.
+    expect(endedWords({ ...lost, between: { least: '880', most: '952.21' } })).toBe(
+      'Your loss limit of 10% most likely ended it on 15 Nov.',
+    );
+    expect(endedWords({ ...lost, forcedAt: at, between: { least: '0', most: '0' } })).toMatch(
+      /^The exchange would have closed everything by force on 15 Nov/,
+    );
   });
   // Catches: "at most $1,000 in each market" for somebody who chose fifty times that.
   it('which limits held them back', () => {
