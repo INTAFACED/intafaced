@@ -55,7 +55,11 @@ export const isBefore = (change: Known<Change> | undefined, total: Dec | null | 
   (change?.is === 'old' || change?.is === 'known') && madeSince(change, total) === null && !isBlank(change);
 /** Nobody will know what they made in that time, because a trade came before anything that is known. Its figures may not be shown. */
 const isBlank = (change: Known<Change>): boolean => 'value' in change && missedIn(change.value)?.from === null;
-const LIES: Partial<Record<Holding['where'], string>> = { orders: 'your wallet for orders', protected: 'your protected money' };
+const LIES: Partial<Record<Holding['where'], string>> = {
+  wallet: 'your wallet',
+  orders: 'your wallet for orders',
+  protected: 'your protected money',
+};
 /** The coins that lie there since a moment nobody knows: what their price did is in no sum of what was made. Null: there are none, or no coin can be told by itself. */
 export function sinceUnknown(all: Change | null | undefined, holdings: Plug['holdings']): string | null {
   if (!all?.by) return null;

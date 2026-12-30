@@ -2927,7 +2927,7 @@ Funding @ glass answer → −$0.52
 Funding @ glass deal → −$0.45 | $0.00 | −$0.07
 Funding @ glass home → −$0.52
 Funding @ glass money → −$0.52
-Funding @ glass stories → −$0.07
+Funding @ glass stories → −$0.07 | −$0.45
 Funding @ glass worth → −$0.52
 Funding @ phone deal → −$0.45 | −$0.07
 Funding @ phone worth → −$0.52

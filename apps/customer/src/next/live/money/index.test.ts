@@ -3489,6 +3489,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
   it.each([
     ['in the wallet for orders, whose past nobody keeps', 'orders'],
     ['in the wallet, before anybody listed what moves there', 'wallet'],
+    ['in the wallet, that no list saw come', 'unseen'],
     ['in the wallet, from a person who sent it today', 'sent'],
   ])('counts no move of a whole day for a coin %s', async (_what, where) => {
     account('0xann', 'ann', '1020.5');
@@ -3505,6 +3506,10 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     const own = value<{ asset: string; value: string; day: string | null }[]>(holdings).find((one) => one.asset === 'ETH');
     expect(own).toMatchObject({ value: '2200', day: null });
     const now = change('1W', 'everything').read() as { value?: { coins: string; by?: { asset: string }[]; note?: string } };
+    if (where === 'unseen') {
+      expect(now.value).toMatchObject({ coins: '0' });
+      expect(now.value!.by!.some((one) => one.asset === 'ETH')).toBe(false);
+    }
     if (where !== 'orders') return;
     expect(now.value).toMatchObject({ coins: '0', to: '3520.5', from: '2500' });
     expect(now.value!.by!.some((one) => one.asset === 'ETH')).toBe(false);
