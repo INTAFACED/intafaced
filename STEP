@@ -1,2 +1,2 @@
-const G=globalThis,p=G.phone.p; await G.at(p,'?kept=protect'); await p.getByRole('button',{name:/^Send back/}).click(); await kit.wait(1500);
-print((await G.sheet(p)).slice(0,900));
+const G=globalThis,p=G.phone.p; await p.locator('.k-in input').first().fill('200'); await p.getByRole('button',{name:'Look at it once more'}).first().click(); await kit.wait(5000); print((await G.sheet(p)).match(/Send back[\s\S]{0,500}/)?.[0]);
+await G.hold(p,/^Hold to/); for(let i=0;i<8;i++){ await kit.wait(1500); print((await G.sheet(p)).match(/Send back[\s\S]{0,300}/)?.[0].replace(/\n+/g,' | ')); }
