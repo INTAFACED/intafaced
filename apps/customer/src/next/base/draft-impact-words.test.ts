@@ -483,3 +483,20 @@ describe('draft-impact-words', () => {
     expect(withFloor?.sentence).toBe('Leaves $1,300 too little for Rent on the 1st ($500.00 can leave).');
   });
 });
+
+// Catches: an unused fraction of a cent shown as a reserve on an empty trading account (#20107).
+it('keeps all free money rounded down and a zero reserve at zero, including after a close', () => {
+  const after = { equity: '5972.2785', free: '5972.2785', marginUsed: '0.000' };
+  expect(shownShort(after)).toEqual({ equity: '5972.27', free: '5972.27', marginUsed: '0' });
+  const waiting = { ...after, free: '5971.2785', marginUsed: '1' };
+  expect(shownOpenSums({ before: after, after: waiting, margin: '1', fee: '0.01' })).toMatchObject({
+    equityAfter: '5972.27',
+    freeAfter: '5971.27',
+    marginUsedAfter: '1',
+  });
+  expect(shownOpenSums({ before: waiting, after })).toMatchObject({
+    equityAfter: '5972.27',
+    freeAfter: '5972.27',
+    marginUsedAfter: '0',
+  });
+});

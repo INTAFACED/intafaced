@@ -295,3 +295,12 @@ test('the two Move groups agree with the reviewed direction and changing source 
   side('To', 'Wallet');
   review('spending', 'wallet', '10');
 });
+
+// Catches: a day's sole trade rounded independently of the day on the phone (#20104).
+test('a single result uses the cents on its day, without replacing a different result', () => {
+  pick('Trades');
+  read([{ ...day(60, '12.345678901234567891'), cents: '12.34' }, day(1, '-541.66')]);
+  const cells = [...box.querySelectorAll('.dayof .told')].map((row) => row.textContent);
+  expect(cells[0]).toContain('−$535.66');
+  expect(cells[1]).toContain('+$12.34');
+});

@@ -258,7 +258,7 @@ function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
       {/* What lies beside a coin isn't worked out where that side has money of its own, so this line says nothing there. */}
       {v.before.equity === null && v.before.apart ? null : (
         <Pair name={worthName(v, 'Equity')}>
-          {cash(v.before.equity)} → {cash(sums.equityAfter)}
+          {cash(shownShort(v.before).equity)} → {cash(sums.equityAfter)}
         </Pair>
       )}
     </div>

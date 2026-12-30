@@ -1,12 +1,13 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
-import { add, isZero, mul, neg, sub } from '../../base/dec.ts';
+import { add, isZero, neg, sub } from '../../base/dec.ts';
+import { coinFill, fillPrice } from '../../base/activity-amounts.ts';
 import { short } from '../../base/format.ts';
 import { useMemo, useState, type JSX, type ReactNode } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
 import { booked, listed } from '../columns/cents.ts';
-import { everywhere, numberWords } from '../columns/locale.ts';
+import { everywhere } from '../columns/locale.ts';
 import { paysNetwork, sumIn } from '../columns/outcome.ts';
 import { stillComes } from '../columns/rest.tsx';
 import { Why, useNoMoves } from '../columns/state.tsx';
@@ -30,17 +31,8 @@ export const coinIn = (l: Line): { asset: string; size: string; way: string; at:
   const m = /^([\d.,]+) (\S+) (bought|sold) at ([\d.,]+)/.exec(l.words);
   if (m) return { size: m[1]!, asset: m[2]!, way: m[3]!, at: m[4]!, usd: null };
   // the exchange names the pair, "BTC-USDC bought", with "0.00208 at 48031" under it
-  const pair = /^([^\s-]+)-(?!PERP)\S+ (bought|sold)$/.exec(l.words),
-    did = /^([\d.]+) at ([\d.]+)$/.exec(l.more ?? '');
-  return pair && did
-    ? {
-        size: did[1]!,
-        asset: pair[1]!,
-        way: pair[2]!,
-        at: numberWords(Number(did[2]), { maximumFractionDigits: 6 }),
-        usd: l.amount ? null : mul(did[1]!, did[2]!, 'half-up'),
-      }
-    : null;
+  const fill = coinFill(l);
+  return fill ? { ...fill, at: fillPrice(fill.price) } : null;
 };
 /** A line's amount holds its fee and `out` doesn't, so the fees are named beside it: −$145.00 is "$144.00 went out, $1.00 in fees". */
 const sumsOf = (s: Sums): string[] =>

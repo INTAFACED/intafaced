@@ -544,3 +544,53 @@ describe('what was earned', () => {
     expect(ask({ text: 'extra-sol' }, fresh).lines.map((one) => one.id)).toEqual(['extra-sol']);
   });
 });
+
+// Catches: typing the amount shown for a trade, fee or coin order finds nothing (#20105).
+it('finds the displayed cents and whole dollars, including signs, carry and a trade’s result after costs', () => {
+  const fills = [
+    fill('BTC-PERP', 'sell', '0.01', '91000', 10, '-119.004', '0.20'),
+    fill('ETH-PERP', 'buy', '1', '3000', 9, null, '0.366'),
+    fill('SOL-USDC', 'buy', '10', '122.7078', 8, null, '0.1'),
+    fill('SOL-USDC', 'sell', '4', '117.292', 7, null, '0.1'),
+    fill('ETH-PERP', 'sell', '1', '3251', 6, '251.019', '1.01'),
+  ];
+  const history = [{ ...trade, result: '-123.676' }];
+  const all = rowsOf(movedOf({ ...none, fills }), price, history);
+  const find = (text: string) => activityOf(all, { text }, 100, [], NOW, history);
+  for (const [i, texts] of [
+    [0, ['123', '123.68', '−$123.68', '-123.68']],
+    [1, ['0.38', '$0.38']],
+    [2, ['1,227', '$1,227.08', '1227.08']],
+    [3, ['469', '469.17']],
+    [4, ['250', '+$250.00']],
+  ] as const) {
+    for (const text of texts)
+      expect(
+        find(text).lines.map((l) => l.id),
+        text,
+      ).toContain(fills[i]!.fillId);
+  }
+  expect(find('123.67').lines).toHaveLength(0);
+  expect(find('SOL 123.68').lines).toHaveLength(0);
+});
+
+// Catches: a day's only row can't be found by the cents it carries in the calendar, or a search drops part of the funding (#20104, #20105).
+it('keeps a grouped funding result searchable and the days equal to the week and headline', () => {
+  const monday = new Date(2026, 11, 21, 12).getTime();
+  const funding = ['0.004', '-0.858', '-0.858'].map((amount, i) => ({
+    ...month.funding[0]!,
+    paymentId: String(i),
+    amount,
+    periodAt: new Date(monday + (i ? DAY + i * 3600000 : 0)).toISOString(),
+  }));
+  const all = rowsOf(movedOf({ ...none, funding }), price);
+  const days = daysOf(all, [], monday, monday + DAY);
+  expect(days.map((d) => d.cents)).toEqual(['0', '-1.71']);
+  expect(sum(days.map((d) => d.cents))).toBe(daysOf(all, [], monday, monday + DAY, 'week')[0]!.cents);
+  expect(sum(days.map((d) => d.cents))).toBe('-1.71');
+  const hits = ask({ text: '−$1.71' }, all);
+  expect(hits.lines.map((l) => l.id)).toEqual(['2', '1']);
+  expect(hits.sums.funding).toBe('-1.716');
+  expect(activityFile(hits)).toContain('-1.716');
+  expect(ask({ text: '1.71', what: 'funding' }, all).lines).toHaveLength(0);
+});
