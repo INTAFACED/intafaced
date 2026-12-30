@@ -1,1 +1,1 @@
-await page.goto(kit.PUBLIC + '/', { waitUntil: 'domcontentloaded' }); await S(2500); await b('Protect your money').click(tm); await S(2000); await t.snap('protect2'); print(await kit.pressable(page).then((x) => x.slice(-600)));
+print((await say(300)).slice(0,300)); print(count());
