@@ -1,0 +1,5 @@
+const urls = [];
+page.on('request', (r) => { if (/protocol/.test(r.url())) urls.push(r.method() + ' ' + r.url().slice(0, 160) + ' ' + Object.keys(r.headers()).join(',')); });
+await page.reload(); await page.waitForTimeout(6000);
+print(JSON.stringify(urls.slice(0, 6), null, 1));
+print(JSON.stringify(Object.keys(process.env).filter((k) => /STACK|PORT|ORIGIN|CHAIN/.test(k))));
