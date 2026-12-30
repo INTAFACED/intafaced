@@ -1,11 +1,9 @@
-print(kit.bookLine(await kit.venueBook(user)))
-await page.keyboard.press('Escape')
-await kit.allowTrading(t)
-print(await t.long('ETH',300,{stop:2930,leverage:5,send:false}))
-print((await page.getByRole('dialog').last().innerText({timeout:1200}).catch(()=>'' )).slice(0,530))
-await page.keyboard.press('Escape')
-for(const phrase of ['long ETH $300 stop 2930','long ETH, $300, stop 2,930','long ETH 10% 5x no stop','long ETH risk $50 stop 2930']){
- print([phrase,(await t.ask(phrase)).slice(0,330)])
- await page.keyboard.press('Shift+Escape')
+for(const q of ['long ETH, $300, stop 2,930','long ETH risk $50 stop 2930','long ETH 10% 5x no stop']){
+ await t.ask(q);await page.keyboard.press('Enter')
+ await page.waitForTimeout(600)
+ print([q,(await page.getByRole('dialog').last().innerText({timeout:1200}).catch(()=>'' )).slice(0,520)])
+ await page.keyboard.press('Escape');await page.keyboard.press('Shift+Escape')
 }
+const f=page.getByRole('form',{name:/Order for/})
+print((await f.ariaSnapshot()).slice(0,1300))
 print(kit.bookLine(await kit.venueBook(user)))
