@@ -1,4 +1,14 @@
-await page.getByRole('button',{name:'Stop',exact:true}).click();
-await page.waitForTimeout(5000);
-await t.snap('a-repeat-stop-ask');
+await form('Pay');
+await page.getByRole('button',{name:'By link'}).click();
+await page.waitForTimeout(1500);
+await page.getByRole('textbox',{name:/They get|Amount/}).or(page.getByRole('textbox').filter({visible:true}).first()).first().fill('3.21');
+await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Review/}).click({timeout:8000});
+await page.waitForTimeout(6000);
+await t.snap('a-link-review');
+globalThis.signs=[];
+await hold(page);
+await page.waitForTimeout(15000);
+print(globalThis.signs);
+await t.snap('a-link-made');
 print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent && x.getBoundingClientRect().x>1040).map(x=>x.innerText.replace(/\s+/g,' ').trim()).join(' | ')));
