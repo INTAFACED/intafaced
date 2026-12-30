@@ -33,8 +33,11 @@ globalThis.permits=async(pg)=>{
   await pg.getByText('What it allows').first().click(); await pg.waitForTimeout(3000);
   const s=await dlg(pg); return s.slice(s.lastIndexOf('From your wallet'));
 };
-const p=ph.page;
-await p.getByRole('button',{name:'Allow 1.5 ETH'}).first().click(); await p.waitForTimeout(35000);
-let s=await dlg(p); print(s.slice(s.lastIndexOf('Sell 0.5 ETH at')));
-await ph.snap('raised-phone');
-const l=await permits(page); print(l);
+globalThis.p2=await page.context().newPage(); await p2.setViewportSize(page.viewportSize());
+await p2.goto(new URL('/coin/ETH',page.url()).href); await p2.waitForTimeout(8000);
+print((await place(page,'If it falls','1','−5%')).slice(0,100));
+print((await place(p2,'If it falls','1','−5%')).slice(0,100));
+const [x,y]=await both(page,p2,150);
+print('TAB1',x); print('TAB2',y);
+await p2.waitForTimeout(10000);
+print(await permits(page));
