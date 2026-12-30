@@ -1,8 +1,6 @@
-const p=ph.page; await p.bringToFront();
-await p.getByRole('button',{name:'Copy',exact:true}).last().click(); await kit.wait(1000);
-globalThis.link2 = await p.evaluate(()=>window.__copied); print('copied', !!link2);
-if(!globalThis.bp) globalThis.bp = await kit.sameAt('phone', b, b.who);
-await bp.page.bringToFront(); await bp.page.goto(link2); await kit.wait(7000);
-let q=await bp.page.locator('body').innerText(); print(q.slice(-300)); await bp.snap('second-phone-link');
-await bp.page.getByRole('button',{name:/^Take \$1\.10/}).first().click(); await kit.wait(15000);
-q=await bp.page.locator('body').innerText(); print(q.slice(-300)); await bp.snap('second-phone-collected');
+await bp.page.goto('https://app.local-test.invalid/home'); await kit.wait(3000);
+await bp.page.goto(link2); await kit.wait(6000); let q=await bp.page.locator('body').innerText(); print(q.slice(-160)); await bp.snap('second-phone-again');
+await bp.page.getByRole('button',{name:'Close this page'}).last().click().catch(()=>{}); await kit.wait(800);
+await kit.go(bp.page,'/markets'); await kit.wait(2000); await kit.go(bp.page,'/money'); await kit.wait(4000); q=await bp.page.locator('body').innerText(); print('next page shows collected card again:', /You collected it/.test(q), bp.page.url().replace('https://app.local-test.invalid',''));
+print('B phone wallet', (q.match(/\$[\d.,]+ in wallet/)||[''])[0]);
+await page.bringToFront(); await t.go('/home'); await t.go('/money'); await kit.wait(5000); let s=await form(); print('A', (s.match(/Your wallet\n(?:−?\$[\d.,]+\n)?\$[\d.,]+/)||[''])[0]); print(s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+700));
