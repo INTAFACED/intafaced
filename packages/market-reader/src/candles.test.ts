@@ -11,7 +11,7 @@ afterEach(() => vi.useRealTimers());
 
 const bar = (openMs: number): RealCandle => ({ openMs, open: '1', high: '1', low: '1', close: '1', volume: '1' });
 /** A busy exchange: it answers only when told to, later than anybody waits. */
-function busy(kept: KeptCandles | null = null) {
+function busy(kept: KeptCandles | null = null, goesInMs = 0) {
   let asked = 0;
   const waiting: (() => void)[] = [];
   const source: CandleSource = {
@@ -22,6 +22,7 @@ function busy(kept: KeptCandles | null = null) {
         waiting.push(() => answer(rows));
       }),
       sentMs: () => null,
+      goesInMs: () => goesInMs,
       want() {},
     }),
     waitMs: () => 1_000,
@@ -99,13 +100,14 @@ it('says after a restart at once what it knew, until when, and asks for the rest
   const stopped = Date.now();
 
   vi.setSystemTime(stopped + 120_000);
-  const { candles, asked } = busy(kept);
+  const { candles, asked } = busy(kept, 60_000);
   candles.hears('BTC', Date.now());
   const known = await candles.soFar(ask());
   expect(known.rows).toHaveLength(11);
   expect(known.rows.at(-1)).toMatchObject({ openMs: TODAY + 10 * HALF, close: '3', high: '3', low: '1' });
   expect(known.wholeToMs).toBe(stopped - 30_000);
-  await candles.soFar(ask());
+  // The exchange cannot even start within the chart's 700 ms. No clock advance and no second repair.
+  await expect(candles.soFar({ ...ask(), turn: 'person' }, 700)).resolves.toEqual(known);
   expect(asked()).toBe(1);
   // whoever needs all of it still waits
   const whole = expect(candles.rows(ask())).rejects.toMatchObject({ code: 'busy' });
