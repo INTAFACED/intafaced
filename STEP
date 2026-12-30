@@ -1,2 +1,16 @@
 const main = async () => page.locator('main.fo').innerText();
-await t.snap('vault'); print('VAULT:', (await main()).split('As large as theirs')[1].slice(0,700));
+const rows = (await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json()).leaderboardRows;
+const f = (r,w) => r.windowPerformances.find(x=>x[0]===w)[1];
+const pick = rows.filter(r => { const m=f(r,'month'), a=f(r,'allTime'); const v=+m.vlm, val=+r.accountValue; return val>5000 && val<80000 && v>50000 && v<600000 && +a.vlm<8e6; });
+const up = pick.filter(r=>+f(r,'month').roi>0.1).slice(0,3), down = pick.filter(r=>+f(r,'month').roi<-0.1).slice(0,3);
+globalThis.picks = { up: up.map(r=>r.ethAddress), down: down.map(r=>r.ethAddress) };
+print('picked', up.length, down.length, 'of', pick.length);
+const box = page.getByRole('textbox',{name:/public address/});
+await box.fill(globalThis.picks.up[0]); await box.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('read-up'); print('READING:', (await main()).split('As large as theirs')[1].slice(0,500));
+await box.fill(globalThis.picks.down[0]); await box.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('read-down'); print('SECOND:', (await main()).split('As large as theirs')[1].slice(0,500));
+await t.go('/money'); await page.waitForTimeout(60000);
+await t.go('/follow'); await page.waitForTimeout(3000);
+await t.snap('back'); print('BACK:', (await main()).split('As large as theirs')[1].slice(0,2500));
+print('LIST:', (await main()).split('Whom you looked at')[1]?.slice(0,500));
