@@ -1,17 +1,18 @@
-await page.getByRole('button', { name: 'Let it trade by itself' }).click();
-await page.waitForTimeout(500);
-await t.snap('form-empty', { type: 'png' });
-const say = (name, v) => page.getByLabel(name, { exact: true }).fill(v);
-globalThis.say = say;
-await say('It gets', '500');
-await say('One trade is worth', '200');
-await say('It stops when a day loses', '5');
-await say('It stops when it lost in all', '600');
+await page.getByRole('button', { name: 'Every 1 hour is right' }).click();
 await page.waitForTimeout(300);
-await t.snap('form-wrong', { type: 'png' });
-await say('It stops when a day loses', '20');
-await say('It stops when it lost in all', '100');
-await page.waitForTimeout(300);
-print(await page.locator('.alone-start').innerText());
-await t.snap('form', { type: 'png' });
+print(await page.locator('.alone-means').innerText());
+await t.snap('form-ready', { type: 'png' });
+globalThis.p0 = Date.now();
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
+let last = '';
+for (let i = 0; i < 400; i++) {
+  const says = (await page.locator('.alone-signs li.on, .alone-said, .lab.trading .lab-answer h2').allInnerTexts().catch(() => [])).join(' / ');
+  if (says !== last) print(((Date.now() - p0) / 1000).toFixed(1) + 's: ' + says);
+  last = says;
+  if (await page.locator('main.lab.trading').count() || await page.locator('.alone-said').count()) break;
+  await page.waitForTimeout(150);
+}
+await page.waitForTimeout(4000);
+print(await page.locator('main.lab').innerText());
+await t.snap('run', { type: 'png' });
 print(errors.join('; '));
