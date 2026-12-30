@@ -1,4 +1,4 @@
-const p = t.page; const l = p.locator('.fo-looks button');
-await l.nth(1).click(); await kit.wait(1500); print(await txt(p, '.fo-hero')); await t.snap('f-bad');
-await p.getByRole('button', { name: 'See it with their open trades joined' }).click().catch((e) => print('no try'));
-await kit.wait(6000); print(Math.round((Date.now() - t0) / 1000), await txt(p, '.fo-looks')); await t.snap('f-joined');
+print(Math.round((Date.now() - t0) / 1000), await txt(t.page, '.fo-looks'));
+globalThis.ph = await home('phone'); await ph.page.goto(new URL('/follow', ph.page.url()).href); await kit.wait(5000);
+print(await ph.page.evaluate(() => document.querySelector('.fo-looks')?.innerText.replace(/0x\S+/g, '0x')));
+await ph.snap('p1'); await ph.page.evaluate(() => document.querySelector('main.fo').closest('.room').scrollTo(0, 700)); await kit.wait(600); await ph.snap('p2');
