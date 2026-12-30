@@ -1,10 +1,10 @@
 globalThis.P = print;
-await page.waitForTimeout(800);
-await page.waitForTimeout(800);
-await page.getByRole('button', { name: 'Stop everything', exact: true }).first().click();
-await page.waitForTimeout(1500);
-P('ALL ' + (await txt(page, 'main.lab', 700)));
-await hit(page, 'Stop everything and close');
-globalThis.WATCH = async (pg, until, secs) => { let last = ''; for (let i = 0; i < secs; i++) { const now = await txt(pg, '.alone-all, main.lab', 700); if (now !== last) P(i + 's ' + now); last = now; if (until.test(now)) return; await pg.waitForTimeout(1000); } P('time is over'); };
-await WATCH(page, /only your wallet can close/, 330);
-await t.snap('all-needs-them');
+await hit(page, 'Close it with your wallet and bring its money back');
+let last = '';
+for (let i = 0; i < 80; i++) { const now = (await txt(page, '.alone-all', 420)); if (now !== last) P(i + ' ' + now); last = now; if (/is back with|is off/.test(now)) break; await page.waitForTimeout(300); }
+await page.waitForTimeout(5000);
+P('END ' + (await txt(page, 'main.lab', 420)));
+await t.snap('all-after-close');
+P('ITS ' + JSON.stringify(await book(user, SUB)).slice(0, 200));
+P('OWN ' + JSON.stringify((await book(user)).balances).slice(0, 200));
+P('FILLS ' + (await X('/fills', { ...acc(user, SUB), since: new Date(Date.now() - 72e5).toISOString() })).map((f) => f.side + ' ' + f.amount).join(', '));
