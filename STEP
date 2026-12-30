@@ -1,7 +1,8 @@
-const p = await home('laptop'), pg = p.page;
-await pg.keyboard.press('Control+k'); await pg.waitForTimeout(600);
-await pg.keyboard.type('test an idea'); await pg.waitForTimeout(2000);
-await pg.keyboard.press('Enter'); await pg.waitForTimeout(6000);
-print(pg.url().replace(/^https?:\/\/[^/]+/,''));
-print((await pg.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
-await p.snap('lab');
+const pg = page;
+await pg.getByRole('button',{name:/^Follow the trend/}).click(); await pg.waitForTimeout(4000);
+const go = pg.getByRole('button',{name:/Read it back|^Test|Yes/}).first();
+print((await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,30).join(' | '));
+if (await go.count()) await go.click(); await pg.waitForTimeout(8000);
+print((await pg.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1200));
+print('BTN', (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,30).join(' | '));
+await t.snap('lab-read');
