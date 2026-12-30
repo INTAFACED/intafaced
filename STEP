@@ -1,4 +1,6 @@
-let x = await C.page.locator('body').innerText(); print(x.slice(-700)); await C.snap('c-list');
-const pg = CP.page;
-await pg.getByRole('button', { name: /Nothing left so far/ }).first().click(); await CP.draws(30);
-x = await pg.locator('body').innerText(); print('--- phone item'); print(x.slice(-600)); print((await kit.pressable(pg)).slice(0,300)); await CP.snap('cp-item');
+const pg = CP.page; await hold('Hold to try it again', pg, CP); await kit.wait(25000); await CP.draws(30);
+let x = await pg.locator('body').innerText(); print('--- phone after'); print(x.slice(-350)); await CP.snap('cp-arrived');
+print('--- C moves'); await C.page.unroute(/\/v1\/payments\/[^/]+\/sign(\?|$)/); await C.go('/activity'); await C.draws(10); await C.go('/money'); await C.draws(30); await kit.wait(3000); await C.draws(20);
+x = await C.page.locator('body').innerText(); print(x.slice(x.indexOf('Your wallet'), x.indexOf('Your wallet')+80)); print(x.slice(x.indexOf('What moved'), x.indexOf('What moved')+350));
+await t.go('/activity'); await t.draws(10); await t.go('/money'); await t.draws(30); await kit.wait(3000); await t.draws(20);
+x = await page.locator('body').innerText(); print('--- A moves'); print(x.slice(x.indexOf('What moved'), x.indexOf('What moved')+700));
