@@ -60,7 +60,7 @@ export interface AloneDeps {
   readonly endWallet: (elsewhere: boolean) => Promise<{ readonly ok: true } | Refused>;
   readonly wait?: (ms: number) => Promise<void>;
 }
-type Typed = { readonly domain: Record<string, string | number>; readonly primaryType: string };
+type Typed = NonNullable<z.output<(typeof STRATEGY_RUNS_START)['output']>['sign']>['typedData'];
 
 const LOOK_MS = 10_000;
 const RETRY_MS = 3_000;
@@ -147,10 +147,10 @@ export function createAlone(deps: AloneDeps): AlonePart {
     allowed: Allowed,
     by: { owner: string; venue: Venue },
   ): Promise<{ signature: string } | { words: string }> {
-    const wrong = wrongWith(typed as unknown as Parameters<typeof wrongWith>[0], allowed, { owner: by.owner, venue: by.venue.id });
+    const wrong = wrongWith(typed as Parameters<typeof wrongWith>[0], allowed, { owner: by.owner, venue: by.venue.id });
     if (wrong) return { words: wrong };
     const a = await deps.sign(
-      { kind: 'typedData', typedData: walletTypedData(typed as unknown as Parameters<typeof walletTypedData>[0]) },
+      { kind: 'typedData', typedData: walletTypedData(typed as Parameters<typeof walletTypedData>[0]) },
       by.venue.chainId,
     );
     if (a.status === 'signed') return { signature: a.signature };

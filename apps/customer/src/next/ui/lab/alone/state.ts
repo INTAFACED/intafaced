@@ -135,7 +135,7 @@ export function useAlone(plug: Plug) {
             () => part.start(ask, setStep),
             (a) => {
               if (a.is === 'trades') {
-                setForms(({ [test.id]: _, ...rest }) => rest);
+                setForms((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== test.id)));
                 setView((v) => (v?.is === 'start' && v.test === test.id ? { is: 'run', id: a.id } : v));
                 return null;
               }

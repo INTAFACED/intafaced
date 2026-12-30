@@ -1,5 +1,6 @@
 /** An idea that trades by itself: what a wallet signs for it, that one press makes one of it, and that "off" is said only when both services say so. */
 import { expect, it, vi } from 'vitest';
+import { partial } from '@intafaced/service-kit/testing';
 import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
@@ -127,7 +128,8 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS) {
     return { ok: true, data: world.ours };
   };
   const alone = createAlone({
-    api: () => ({ call, scopedRest: async () => ({ ok: true, data: world.wallets }) }) as unknown as ReturnType<AloneDeps['api']>,
+    api: () =>
+      partial<ReturnType<AloneDeps['api']>>({ call: call as never, scopedRest: async () => ({ ok: true, data: world.wallets as never }) }),
     userId: cell<string | null>(USER),
     address: cell<string | null>(OWNER),
     venue: () => ({ id: 'practice', chainId: 1337, fee: { to: FEE, mostBps: '2.5' } }),
@@ -136,15 +138,15 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS) {
       return { status: 'signed', signature: '0xabcd' };
     },
     read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>): Store<Reading<T>> => {
-      const it = cell<Reading<unknown>>({ data: null, failure: null, at: 0 } as unknown as Reading<unknown>);
+      const it = cell<Reading<unknown>>({ data: null, failure: null, at: 0 });
       const go = async (): Promise<void> => {
         const answer = await load(new AbortController().signal),
           was = it.read();
-        it.set({ data: answer.ok ? answer.data : was.data, failure: answer.ok ? null : answer, at: 1 } as unknown as Reading<unknown>);
+        it.set({ data: answer.ok ? answer.data : was.data, failure: answer.ok ? null : answer, at: 1 });
       };
       reads.set(key, { cell: it, load: go });
       void go();
-      return it as unknown as Store<Reading<T>>;
+      return it as Store<Reading<unknown>> as Store<Reading<T>>;
     },
     again: (...keys) => {
       for (const key of keys) void reads.get(key)?.load();
