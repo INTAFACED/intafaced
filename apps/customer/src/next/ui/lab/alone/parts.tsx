@@ -222,8 +222,8 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
         ) : null}
       </section>
       <section>
-        <h3>What your wallet is asked for</h3>
-        <ol className="alone-signs" aria-label="What your wallet is asked for">
+        <h3>What your wallet may be asked for</h3>
+        <ol className="alone-signs" aria-label="What your wallet may be asked for">
           {SIGNS.map((step, i) => (
             <li
               key={step}
@@ -472,7 +472,8 @@ export function Did({ run }: { run: AloneRun }): JSX.Element {
 }
 export function LeftOut({ result }: { result: AloneResult | null }): JSX.Element {
   if (!result) return <p className="words">This can’t be read right now.</p>;
-  if (!result.skipped.length) return <p className="words">Nothing. It took every trade its rule asked for.</p>;
+  if (!result.skipped.length)
+    return <p className="words">{result.trades.length ? 'Nothing. It took every trade its rule asked for.' : 'Nothing.'}</p>;
   return (
     <ul className="alone-did">
       {result.skipped.map((one) => (
