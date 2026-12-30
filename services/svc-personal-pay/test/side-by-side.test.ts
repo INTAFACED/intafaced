@@ -115,7 +115,7 @@ it('says that there isn’t enough only once it knows what has left already', as
   const sig = hexOf(first.body.signatures[0]?.signature ?? '');
   const [row] = await w.app.sql<
     { valid_after: bigint; valid_before: bigint; nonce: `0x${string}` }[]
-  >`SELECT * FROM payments WHERE id = ${first.at.id}`;
+  >`SELECT * FROM payments WHERE given = ${first.at.id}`;
   if (!row) throw new Error('nothing was made');
   const terms = {
     from: eli.wallet.address,

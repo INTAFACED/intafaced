@@ -218,8 +218,8 @@ export const linkOpenedSchema = z.object({ link: linkSchema, claim: typedDataSch
  * - `not_paid`: nothing left. `final: false`: it can still be signed, or it was and came back.
  * - `not_certain_yet`: signed, and not in a block that we know, or we can't see the network.
  *
- * `what: null`: nothing was made under this id, so the call never got here. For a repeat this is about its first payment, for a link about the money
- * going into it. A bill moves nothing by itself.
+ * `what: null`: nothing was made under this id, so the call never got here. For a repeat this is about all of its payments: `paid` as soon as one left,
+ * and `final` only once none of them can change any more. For a link it is about the money going into it. A bill moves nothing by itself.
  */
 export const outcomeSchema = z.object({
   id: idSchema,

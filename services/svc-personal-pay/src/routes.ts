@@ -59,8 +59,9 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
   serve(call.PAYMENT_WITHDRAW, ({ req, params }) => payments.withdraw(app, who(req.headers), idOf(params)));
   serve(call.PAYMENT_REMIND, ({ req, params }) => payments.remind(app, who(req.headers), idOf(params)));
   serve(call.PAYMENT_STOP_WORDS, async ({ req, params }) => {
-    const row = await payments.mine(app, who(req.headers), idOf(params));
-    return { toSign: payments.stopWords(app, row.from_user === who(req.headers).id && row.repeat_id === null ? [row] : []) };
+    const me = who(req.headers);
+    const row = await payments.mine(app, me, idOf(params));
+    return { toSign: payments.stopWords(app, me, row.from_user === me.id && row.repeat_id === null ? [row] : []) };
   });
   serve(call.PAYMENT_STOP, ({ req, params, input }) => payments.stopPayment(app, who(req.headers), { id: idOf(params), ...input }));
 
