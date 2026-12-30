@@ -1,5 +1,5 @@
-await page.getByText('Ethereum', { exact: true }).last().click();
+await page.getByRole('button', { name: /^Ethereum 0\./ }).first().click();
 await page.waitForTimeout(9000);
 print(page.url().replace(/.*invalid/,''));
 await t.snap('eth-page');
-print((await page.locator('body').innerText()).slice(0, 1800));
+print((await page.locator('body').innerText()).slice(0, 2500));
