@@ -13,6 +13,8 @@ import {
 } from '@intafaced/venue-contracts';
 import { partial } from '@intafaced/service-kit/testing';
 import { PracticeStore, PracticeVenue } from '@intafaced/venue-practice';
+import type { SentBy } from '../../venue/by-itself.js';
+import { engineActor } from '../../venue/protections.js';
 import { parseAgentAccountValues } from '../../venue/agent-account.js';
 import { SqlDailyLossLimitStore } from '../../venue/daily-loss-limit-store.js';
 import { DailyLossGuard } from '../../venue/daily-loss-limit.js';
@@ -399,6 +401,27 @@ export function signalWorld(
       reachedAt: null,
     }));
 
+  /** A key of ours that may trade on this account, as every engine that trades by itself has one. */
+  const ourKey = async (subAccount: string | null = null) => {
+    await agree();
+    const key = privateKeyToAccount(generatePrivateKey());
+    const agent = key.address.toLowerCase();
+    const validUntil = new Date(clock + 24 * 60 * MINUTE);
+    await press({ kind: 'approve_agent', agentAddress: agent, agentName: 'TEST', validUntil }, subAccount);
+    const actor = engineActor(userId, 'basic');
+    return async (intent: PlaceUserOrderIntent, on = first) => {
+      const { actionKey, prepared } = await on.door.prepare(actor, {
+        owner,
+        subAccount,
+        signer: { role: 'agent', address: agent },
+        intent,
+      });
+      const signature = { ...(await hand.sign(key, prepared)), signedBy: agent };
+      const send = async (sentBy?: SentBy | null) => (await on.door.submit(actor, actionKey, signature, sentBy ? { sentBy } : {})).outcome;
+      return { actionKey, prepared, send };
+    };
+  };
+
   /** What a run sent to the exchange, each action once however often it left. */
   const orders = (of: 'place_orders' | 'place_order') => {
     const all = sent.filter(({ intent, signer }) => intent.kind === of && signer.role === 'agent');
@@ -407,6 +430,7 @@ export function signalWorld(
 
   return {
     orders,
+    ourKey,
     first,
     process,
     person,

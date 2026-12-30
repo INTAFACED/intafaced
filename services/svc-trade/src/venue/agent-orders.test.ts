@@ -344,13 +344,19 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
         'agents.agent_revoked',
       );
       const copy = await refusedAs(
-        orders.placeOnAccount(person, idle.accountId, `copy:${uuid('c0')}`, {
-          symbol: 'BTC-USDC',
-          side: 'buy',
-          amount: a('0.0001'),
-          price: a('60100'),
-          timeInForce: 'IOC',
-        }),
+        orders.placeOnAccount(
+          person,
+          idle.accountId,
+          `copy:${uuid('c0')}`,
+          {
+            symbol: 'BTC-USDC',
+            side: 'buy',
+            amount: a('0.0001'),
+            price: a('60100'),
+            timeInForce: 'IOC',
+          },
+          'hand',
+        ),
       );
       expect(copy.code).toBe('agents.agent_revoked');
       expect(await orders.connections(person)).toEqual([]);
@@ -440,13 +446,19 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
       short: await refusedAs(orders.place(me, perp('open-3', { side: 'sell', price: '59900', leverage: '2' }))),
       spotBuy: await refusedAs(orders.place(me, buy('spot-2', '0.0002'))),
       copyBuy: await refusedAs(
-        orders.placeOnAccount(person, account.accountId, `copy:${uuid('c0')}`, {
-          symbol: 'BTC-USDC',
-          side: 'buy',
-          amount: a('0.0002'),
-          price: a('60100'),
-          timeInForce: 'IOC',
-        }),
+        orders.placeOnAccount(
+          person,
+          account.accountId,
+          `copy:${uuid('c0')}`,
+          {
+            symbol: 'BTC-USDC',
+            side: 'buy',
+            amount: a('0.0002'),
+            price: a('60100'),
+            timeInForce: 'IOC',
+          },
+          'hand',
+        ),
       ),
     };
     for (const [door_, e] of Object.entries(refusals)) {
@@ -462,13 +474,19 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
 
     const sold = await orders.place(me, { ...buy('spot-3', '0.0002', '59900'), side: 'sell' });
     expect([sold.state, sold.order?.filled]).toEqual(['accepted', a('0.0002')]);
-    const copySold = await orders.placeOnAccount(person, account.accountId, `copy.flatten:${uuid('c0')}`, {
-      symbol: 'BTC-USDC',
-      side: 'sell',
-      amount: a('0.0002'),
-      price: a('59900'),
-      timeInForce: 'IOC',
-    });
+    const copySold = await orders.placeOnAccount(
+      person,
+      account.accountId,
+      `copy.flatten:${uuid('c0')}`,
+      {
+        symbol: 'BTC-USDC',
+        side: 'sell',
+        amount: a('0.0002'),
+        price: a('59900'),
+        timeInForce: 'IOC',
+      },
+      'hand',
+    );
     expect([copySold.state, copySold.order?.filled]).toEqual(['accepted', a('0.0002')]);
   });
 

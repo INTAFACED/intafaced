@@ -45,7 +45,7 @@ describe('the door to strategies that trade by themselves', () => {
     }: { lab?: LabTests | null; who?: Principal; isOn?: boolean; still?: AsksStill[] } = {},
   ) => {
     const { door, runs, signals, live } = isOn ? w.first : w.process({ signals: false });
-    const everything = new EverythingOff({ runs, others: [], still });
+    const everything = new EverythingOff({ byItself: door.byItself, runs, others: [], still });
     const service = new StrategyDoor({
       door,
       live: runs,

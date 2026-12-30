@@ -17,6 +17,7 @@ import {
 import { leaderPartSchema, type LeaderPartNote, type LeaderPartState } from '../partner-desk/desk-terms.js';
 import { blockingHolder, holdsMarkets, MarketHeld, type MarketClaim, type MarketHolder } from './market-claim.js';
 import { assertNotSentAlready } from './same-order.js';
+import { nameOf, switchesOf, TurnedOff, type Decision } from './by-itself.js';
 
 export interface StoredVenueAction {
   readonly userId: string;
@@ -56,7 +57,15 @@ export interface PreparedActionStore {
     signature: VenueSignature,
     at: Date,
     claim?: MarketClaim | null,
+    /** What decided it by itself. Turned off since then, it isn't signed (`TurnedOff`). */
+    by?: Decision | null,
   ): Promise<StoredVenueAction>;
+  /** How often one of these was turned off, all of them together. */
+  stopsOf(userId: string, names: readonly string[]): Promise<string>;
+  /** One more. It waits for the signatures that are being stored, and those that come after it see it. */
+  noteStop(userId: string, name: string): Promise<void>;
+  /** What was signed by itself and has no last word from the exchange. */
+  unansweredByItself(userId: string): Promise<readonly { readonly businessKey: string; readonly sentBy: string }[]>;
   claimMarkets(claim: MarketClaim, at: Date, until: Date): Promise<void>;
   releaseMarkets(holder: Pick<MarketClaim, 'userId' | 'businessKey'>): Promise<void>;
   marketHolders(markets: readonly string[]): Promise<readonly MarketHolder[]>;
@@ -378,6 +387,30 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
 
   private readonly signedAt = new Map<string, Date>();
   private markets: readonly MarketHolder[] = [];
+  private readonly stops = new Map<string, number>();
+  private readonly sentBy = new Map<string, string>();
+
+  private stopsNow(userId: string, names: readonly string[]): string {
+    return String(names.reduce((sum, name) => sum + (this.stops.get(this.id(userId, name)) ?? 0), 0));
+  }
+
+  async stopsOf(userId: string, names: readonly string[]) {
+    return this.stopsNow(userId, names);
+  }
+
+  async noteStop(userId: string, name: string) {
+    const id = this.id(userId, name);
+    this.stops.set(id, (this.stops.get(id) ?? 0) + 1);
+  }
+
+  async unansweredByItself(userId: string) {
+    return [...this.rows.values()].flatMap((row) => {
+      const sentBy = this.sentBy.get(this.id(row.userId, row.businessKey));
+      return row.userId === userId && sentBy !== undefined && row.lastOutcome?.definite !== true
+        ? [{ businessKey: row.businessKey, sentBy }]
+        : [];
+    });
+  }
 
   async routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]> {
     const out: { at: Date; o: RoutedOrder }[] = [];
@@ -487,14 +520,23 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
       .slice(0, limit);
   }
 
-  async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date = new Date(), claim: MarketClaim | null = null) {
+  async signOnce(
+    userId: string,
+    businessKey: string,
+    signature: VenueSignature,
+    at: Date = new Date(),
+    claim: MarketClaim | null = null,
+    by: Decision | null = null,
+  ) {
     const id = this.id(userId, businessKey);
     const row = this.rows.get(id);
     if (!row) throw new Error(`no prepared venue action under ${businessKey}`);
     if (row.signature || row.lastOutcome?.definite) return row;
     if (row.reviewedAt) assertNotSentAlready(row, this.signedAfter(userId, row.reviewedAt));
+    if (by && this.stopsNow(userId, switchesOf(by)) !== by.stops) throw new TurnedOff(by);
     if (claim) this.holdMarkets(claim, at, null);
     this.signedAt.set(id, at);
+    if (by) this.sentBy.set(id, nameOf(by));
     const signed = { ...row, signature: wire(signature), sentAt: at };
     this.rows.set(id, signed);
     return signed;
@@ -976,7 +1018,40 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return rows.map(fromRow);
   }
 
-  async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date, claim: MarketClaim | null = null) {
+  private async stopsIn(sql: Sql | TransactionSql, userId: string, names: readonly string[]): Promise<string> {
+    const rows = await sql<{ stops: string }[]>`
+      SELECT coalesce(sum(stops), 0)::text AS stops FROM trade.automatic_stops WHERE user_id = ${userId} AND name = ANY(${[...names]})`;
+    return rows[0]?.stops ?? '0';
+  }
+
+  async stopsOf(userId: string, names: readonly string[]) {
+    return this.stopsIn(this.sql, userId, names);
+  }
+
+  async noteStop(userId: string, name: string) {
+    await this.sql.begin('isolation level read committed', async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.by_itself:${userId}`}, 0))`;
+      await tx`
+        INSERT INTO trade.automatic_stops AS s (user_id, name, stops) VALUES (${userId}, ${name}, 1)
+        ON CONFLICT (user_id, name) DO UPDATE SET stops = s.stops + 1`;
+    });
+  }
+
+  async unansweredByItself(userId: string) {
+    const rows = await this.sql<{ business_key: string; sent_by: string }[]>`
+      SELECT business_key, sent_by FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND sent_by IS NOT NULL AND signature IS NOT NULL AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'`;
+    return rows.map((r) => ({ businessKey: r.business_key, sentBy: r.sent_by }));
+  }
+
+  async signOnce(
+    userId: string,
+    businessKey: string,
+    signature: VenueSignature,
+    at: Date,
+    claim: MarketClaim | null = null,
+    by: Decision | null = null,
+  ) {
     const json = encodeVenueWire(signature) as Parameters<Sql['json']>[0];
     const updated: { row: Row | null } = { row: null };
     const endedBeforeSign = Symbol('endedBeforeSign');
@@ -993,8 +1068,13 @@ export class SqlPreparedActionStore implements PreparedActionStore {
             await locked`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_order:${userId}`}, 0))`;
           }
           if (mine.reviewedAt) assertNotSentAlready(mine, await this.signedAfter(locked, userId, mine.reviewedAt));
+          if (by) {
+            // Shared by all who sign, and whoever turns something off waits for them (`noteStop`).
+            await locked`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`trade.by_itself:${userId}`}, 0))`;
+            if ((await this.stopsIn(locked, userId, switchesOf(by))) !== by.stops) throw new TurnedOff(by);
+          }
           const rows = await locked<Row[]>`
-            UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}
+            UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}, sent_by = ${by && nameOf(by)}
             WHERE user_id = ${userId} AND business_key = ${businessKey}
             RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
           updated.row = rows[0] ?? null;

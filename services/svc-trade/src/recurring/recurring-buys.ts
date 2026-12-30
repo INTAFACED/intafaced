@@ -4,6 +4,7 @@ import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amou
 import type { Principal } from '@intafaced/auth';
 import { recurringRuleSchema } from '@intafaced/contracts/trade-recurring-procedures';
 import type { PlaceUserOrderIntent, UserVenueMarket, VenueSignature } from '@intafaced/venue-contracts';
+import type { Switch } from '../venue/by-itself.js';
 import { assertBotVerification, type BotVerificationPolicy } from '../algo/bots-verification.js';
 import { botOrdersHalted, newBotPausedReason, type PauseSnapshot } from '../controls/platform-pauses.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
@@ -33,6 +34,7 @@ const HUNDRED = parseAmount('100');
 const CENT = parseAmount('0.01');
 const LIVE: readonly RecurringStatus[] = ['active', 'suspended_insufficient_funds'];
 const KEPT: readonly RecurringStatus[] = [...LIVE, 'paused'];
+const switchOf = (id: string): Switch => ({ sender: 'recurring_buy', id });
 const PERIOD_MS: Record<RecurringFrequency, number> = { hourly: 3_600_000, daily: 86_400_000, weekly: 604_800_000 };
 export const CARD_FUNDING_OFF = 'Card funding needs the card processor, which is switched off in this build. Nothing was saved.';
 
@@ -491,6 +493,7 @@ export class RecurringBuys {
           );
         }
         await this.deps.store.setStatus({ ruleId: now.ruleId, status: 'paused', reason: 'user_pause', at: this.deps.now(), from: LIVE });
+        await this.turnedOff(now);
       }
       return this.view(principal, await this.stored(rule.ruleId), 'ifConnected');
     });
@@ -518,6 +521,7 @@ export class RecurringBuys {
     const at = this.deps.now();
     await this.deps.store.setStatus({ ruleId, status: 'terminated', reason: 'user_end', at, from: ['signing'] });
     await this.deps.store.setStatus({ ruleId, status: 'paused', reason: 'user_pause', at, from: LIVE });
+    await this.turnedOff(rule);
   }
 
   private async isOnItsWay(userId: string, ruleId: string): Promise<boolean> {
@@ -588,6 +592,7 @@ export class RecurringBuys {
         at,
         from: ['signing', 'active', 'suspended_insufficient_funds', 'paused', 'completed'],
       });
+      await this.turnedOff(rule);
       const now = await this.stored(rule.ruleId);
       if (now.nextRunAt !== null) await this.deps.store.setNextRun({ ruleId: rule.ruleId, from: now.nextRunAt, to: null, at });
       await this.convert(now, principal.tier);
@@ -616,6 +621,7 @@ export class RecurringBuys {
         ) {
           stopped += 1;
         }
+        await this.turnedOff(current);
         const after = await this.deps.store.find(current.ruleId);
         if (after && after.nextRunAt !== null) {
           await this.deps.store.setNextRun({ ruleId: after.ruleId, from: after.nextRunAt, to: null, at });
@@ -853,9 +859,14 @@ export class RecurringBuys {
     });
   }
 
+  private async turnedOff({ userId, ruleId }: Pick<RecurringRule, 'userId' | 'ruleId'>): Promise<void> {
+    await this.deps.door.byItself.off(userId, switchOf(ruleId));
+  }
+
   /** A buy asks whether its rule still buys once more right before it is signed: being made ready takes a moment, and a stop can fall into it. */
   private send(rule: RecurringRule, actor: Principal, intent: PlaceUserOrderIntent): Promise<'done' | 'refused' | 'pending'> {
-    const beforeSign = async () => LIVE.includes((await this.stored(rule.ruleId)).status);
+    const isOn = async () => LIVE.includes((await this.stored(rule.ruleId)).status);
+    const decide = () => this.deps.door.byItself.decide(rule.userId, switchOf(rule.ruleId), isOn);
     return this.rt.sendAsAgent({
       userId: rule.userId,
       venueId: rule.venueId,
@@ -864,7 +875,7 @@ export class RecurringBuys {
       intent,
       catchDoorError: true,
       checkTypedData: true,
-      ...(intent.side === 'buy' ? { beforeSign } : {}),
+      ...(intent.side === 'buy' ? { decide } : {}),
       outsideMessage: (key) => `order ${key} was prepared outside rule ${rule.ruleId}'s account; nothing is signed`,
     });
   }
