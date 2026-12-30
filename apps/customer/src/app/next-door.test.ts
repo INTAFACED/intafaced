@@ -216,3 +216,41 @@ it('opens the person’s own account in a tab that stood in a sub-account', asyn
   const now = (await sessionOf()).getState().session;
   expect([now?.userId, now?.subAccountId]).toEqual([USER, undefined]);
 });
+
+// Catches: a denied storage getter crashing startup, or leaving a working desk behind a warning.
+it.each(['localStorage', 'sessionStorage'] as const)('waits for %s before opening the desk, even from the film', async (name) => {
+  at('/trade/futures', '?from=film');
+  server(refused);
+  const descriptor = Object.getOwnPropertyDescriptor(window, name);
+  const ends = vi.fn();
+  window.__ifcKeys = { asked: true, line: null, ends };
+  Object.defineProperty(window, name, {
+    configurable: true,
+    get() {
+      throw new DOMException('TEST: site data blocked', 'SecurityError');
+    },
+  });
+  try {
+    await import('../main');
+    await vi.dynamicImportSettled();
+    expect(opened).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+    expect(ends).toHaveBeenCalledOnce();
+    expect(document.querySelector('[role=alert]')?.textContent).toContain('Allow this site to save data');
+    expect(document.querySelectorAll('button, input, form')).toHaveLength(1);
+    expect(document.activeElement?.textContent).toBe('Try again');
+  } finally {
+    if (descriptor) Object.defineProperty(window, name, descriptor);
+    else Reflect.deleteProperty(window, name);
+    delete window.__ifcKeys;
+  }
+  document.querySelector('button')!.click();
+  expect(reload).toHaveBeenCalledOnce();
+  document.body.replaceChildren();
+  vi.resetModules();
+  await import('../main');
+  await vi.dynamicImportSettled();
+  expect(opened).toHaveBeenCalledOnce();
+  expect(calls).toEqual(['auth.refresh']);
+});
