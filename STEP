@@ -17,12 +17,10 @@ const options = async () => (await page.getByRole('option').filter({ visible: tr
 const esc = async () => { for (let i = 0; i < 4 && (await page.getByRole('dialog').filter({ visible: true }).count()); i++) { await page.keyboard.press('Escape'); await kit.wait(400); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const t0 = await state(); globalThis.__sent.length = 0;
-print('margin button', await kit.squash(page.getByRole('button', { name: 'Margin mode and leverage', exact: true })), '| charts drawn', await page.locator('canvas:visible').count());
-await search('long eth $300 stop 2930'); await page.keyboard.press('Enter');
-const d = page.locator('dialog.review'); await d.locator('.confirmFoot').getByRole('button', { name: /^Confirm / }).waitFor({ timeout: 30000 });
-await d.getByText('Order details', { exact: false }).first().click(); await kit.wait(500);
-print('details', (await kit.squash(d)).slice(0, 1800)); await t.snap('06-details');
+const fields = async () => form().locator('input').evaluateAll((a) => a.map((i) => (i.closest('.field')?.dataset.label ?? i.ariaLabel ?? i.type) + '=' + (i.type === 'checkbox' ? i.checked : i.value)));
+print('ticket review', (await t.long('ETH', 300, { stop: 2930, send: false })).replace(/\s+/g, ' '));
 await page.keyboard.press('Escape'); await kit.wait(900);
-print('margin button after', await kit.squash(page.getByRole('button', { name: 'Margin mode and leverage', exact: true })));
-print('venue leverage', JSON.stringify(await ask('/leverage', { symbol: 'ETH-PERP' }).catch((e) => e.message)));
-print('sent', sent(), '| unchanged', same(show(t0), show(await state())), '| ticket', await marketNow());
+print('kept after Esc', await fields(), '| margin', await kit.squash(page.getByRole('button', { name: 'Margin mode and leverage', exact: true })), '| ticket', await marketNow());
+print('venue leverage', JSON.stringify(await ask('/leverage', { symbol: 'ETH-PERP' })));
+print('sent', sent(), '| unchanged', same(show(t0), show(await state())));
+await t.snap('07-ticket-kept');
