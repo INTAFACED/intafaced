@@ -657,8 +657,8 @@ export function RunTrades({ result, isOver }: { result: AloneResult | null; isOv
             <td>
               {when(one.inAt)} {one.side === 'short' ? 'short' : ''}
             </td>
-            <td>{one.outAt === null ? 'still open' : long(one.outAt - one.inAt)}</td>
-            <td>{one.percent === null ? '' : pct(one.percent, 2)}</td>
+            <td>{long(Math.max(0, (one.outAt ?? result.until) - one.inAt))}</td>
+            <td>{one.outAt === null ? 'still open' : one.percent === null ? '' : pct(one.percent, 2)}</td>
             <td className={one.net ? toneOf(one.net) : ''}>{one.net ? exact(one.net) : ''}</td>
           </tr>
         ))}
