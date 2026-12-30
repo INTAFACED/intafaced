@@ -1,5 +1,2 @@
-await t.go('/follow').catch(async()=>{ await page.goto(new URL('/follow', page.url()).href); });
-await t.draws?.(30).catch(()=>{});
-await page.waitForTimeout(6000);
-print((await page.locator('main').innerText()).slice(0,4000));
+print((await page.locator('main').innerText()).replace(/\n+/g,' | ').slice(0,5000));
 await t.snap('follow-laptop');
