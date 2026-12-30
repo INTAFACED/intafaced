@@ -142,7 +142,7 @@ function between(get: Get): Answer<readonly Way[]> {
   const into = bank ? intoSpending(get) : none;
   const filling: ReturnType<typeof credits> = bank ? credits(get) : { value: [], at: none.at };
   return all([coming, account.withdrawals(get), route, into, filling], (landing, going, by, till, filled): Way[] => {
-    const seen = (tx: string | undefined) => filled.find((one) => one.txHash.toLowerCase() === tx?.toLowerCase());
+    const seen = (tx: string | undefined) => filled.find((one) => one.txHash === tx);
     /** Paid out to Spending a moment ago, and not on its list. */
     const unseen = (one: (typeof going)[number]) => !seen(one.txHash) && Date.now() - Date.parse(one.arrivedAt ?? one.askedAt) < UNSEEN_MS;
     const paidOut = new Set<unknown>();

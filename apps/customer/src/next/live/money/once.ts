@@ -152,7 +152,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
 
   return (whose, places, ways) => {
     const now = Date.now();
-    if (person !== whose) [person, lay, steps, known, settled, opens] = [whose, new Map(), [], null, new Set(), null];
+    if (person === null) [person, lay, steps, known, settled, opens] = [whose, new Map(), [], null, new Set(), null];
     look(places, now);
     if (!has(ways)) return ways;
     // Nobody saw the wallet rise, so only its list can tell. Counted before that answers, the money would stand there twice.

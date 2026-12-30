@@ -144,7 +144,7 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
   let corrected = sub(inCents(a.worth), start);
   // a place that is silent took its money of that time along, and that is no correction
   if (partial && corrected !== ZERO) return keptAlone(kept, note ?? MISSING);
-  const late = str(corrected);
+  const late = '0';
   const [found, over]: [Statement[], KeptMonth[]] = [[], []];
   // Moments run from oldest to newest, so each month picks up where the last one closed.
   let cursor = 0;
