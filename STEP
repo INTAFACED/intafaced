@@ -1,3 +1,10 @@
 t=await home('phone'); page=t.page;
-await t.go('/lab').catch(async e=>{print(e.message.slice(0,100))}); await page.waitForTimeout(4000);
-print(page.url()); print((await page.locator('main.lab').innerText()).replace(/\n+/g,' | ').slice(0,1500)); await t.snap('p-back');
+await t.go('/lab').catch(()=>{}); await page.waitForTimeout(3000);
+const lab=page.locator('main.lab');
+await page.locator('.lab-idea').first().click(); await page.waitForTimeout(3000);
+print((await lab.innerText()).replace(/\n+/g,' | ').slice(0,500));
+const rb=page.getByRole('button',{name:'Read it back to me'}); if(await rb.count()) { await rb.click(); }
+await page.getByRole('button',{name:'Yes, test this'}).waitFor({timeout:60000}).catch(()=>{}); 
+if(await page.getByRole('button',{name:'Yes, test this'}).count()) await page.getByRole('button',{name:'Yes, test this'}).click();
+for(let i=0;i<24;i++){ await page.waitForTimeout(12000); if(await page.getByText('Where the money went').count()) break; if(i%5==0) print(i,(await lab.innerText()).replace(/\n+/g,' | ').slice(0,300)); }
+print('ANSWER', (await lab.innerText()).replace(/\n+/g,' | ').slice(0,2500)); await t.snap('p-answer'); print('overflow', await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth));
