@@ -1,9 +1,3 @@
-globalThis.PR = print; const { l } = W; W.h = await home('phone'); const h = W.h; await kit.wait(2000);
-print('in again', await W.pane(h));
-W.limit = (await W.rpc('eth_getBlockByNumber', ['latest', false])).gasLimit; W.held = [];
-W.hold = (on) => W.rpc('evm_setBlockGasLimit', [on ? '0xc350' : W.limit]);
-W.grab = async () => { for (let i = 0; i < 3000; i++) { const s = await W.rpc('txpool_status', []); if (s.pending !== '0x0') { await W.hold(true); W.held.push(i, JSON.stringify(await W.rpc('txpool_status', []))); return; } await new Promise((g) => setTimeout(g, 5)); } W.held.push('nothing came'); };
-W.arm = async (x, nth) => { x.sends = 0; await x.page.unroute(/wallet-provider\/client\/sendtx/).catch(() => {}); await x.page.route(/wallet-provider\/client\/sendtx/, async (r) => { x.sends++; if (x.sends === nth) void W.grab(); return r.continue(); }); };
-W.arm(h, 2); 
-await W.start(h, 'Buy'); await W.tap(h, 'Regularly'); await W.fill(h, 'You pay', '25'); await kit.wait(800); await W.go(h, 'p-weekly2', /^Hold to buy/, 14);
+globalThis.PR = print; const { l, h } = W; W.held = []; await W.arm(h, 2);
+await W.start(h, 'Buy'); await W.tap(h, 'Regularly'); await W.fill(h, 'You pay', '30'); await kit.wait(800); await W.go(h, 'p-weekly3', /^Hold to buy/, 14);
 print(h.sends, W.held, await W.rpc('txpool_status', [])); await W.now('held');
