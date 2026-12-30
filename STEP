@@ -1,6 +1,4 @@
-const src = await page.getByText('Order', {exact:true}).filter({visible:true}).last().boundingBox();
-const to = await page.getByText('Trades', {exact:true}).filter({visible:true}).first().boundingBox();
-await page.mouse.move(src.x+10, src.y+6); await page.mouse.down();
-for (const [x,y] of [[src.x+60,src.y-30],[600,300],[900,120],[to.x+to.width+30,to.y+6],[to.x+to.width+32,to.y+7]]) { await page.mouse.move(x,y,{steps:3}); await page.waitForTimeout(250); }
-await t.snap('drag'); await page.mouse.up(); await page.waitForTimeout(2000);
-await t.snap('tabbed');
+await page.getByRole('button', {name:/Order box/}).last().click(); await page.waitForTimeout(500);
+await page.getByRole('button', {name:/^Close/}).filter({hasText:'Close'}).last().click(); await page.waitForTimeout(1500);
+for (const w of [1180, 1000]) { await page.setViewportSize({width:w, height:800}); await page.waitForTimeout(2000); await t.snap('narrow'+w);
+ print(w+' '+await page.locator('[role=tab]:visible').allInnerTexts()); }
