@@ -1,3 +1,1 @@
-const pg = globalThis.q.page;
-let s = await pg.locator('body').innerText(); print(s.slice(Math.max(0,s.lastIndexOf('Sell Ethereum')), s.lastIndexOf('Comes next')));
-await globalThis.q.snap('sell-wallet');
+print('alive', Object.keys(globalThis));
