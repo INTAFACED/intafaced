@@ -36,6 +36,9 @@ const FIELDS = {
   maxPriorityFeePerGas: 1n,
 };
 
+/** As the practice network gives it: Anvil writes one time of it as a plain number. */
+const RECEIPT = { status: '0x1', blockNumber: '0x76', blockTimestamp: 1_798_647_040, logs: [{ data: '0x05f5e100', removed: false }] };
+
 const EDGE_SECRET = 'a-protocol-wallet-send-test-edge-secret';
 const edge = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-protocol' });
 function signedIn(userId: string) {
@@ -73,6 +76,7 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
     node.asked.push(method);
     if (method === 'eth_chainId') return { result: `0x${on.toString(16)}` };
     if (method === 'eth_getTransactionByHash') return { result: node.has.has(params[0]!) ? { hash: params[0] } : null };
+    if (method === 'eth_getTransactionReceipt') return { result: RECEIPT };
     if (method !== 'eth_sendRawTransaction') throw new Error(`unexpected ${method}`);
     if (typeof node.does === 'object') return { error: { code: -32000, message: node.does.error } };
     if (node.does === 'dies') throw new Error(`connection reset while sending ${params[0]}`);
@@ -115,6 +119,14 @@ describe('our service hands on what a made wallet signed', () => {
     expect(await s.as(ALICE).send({ chainId: CHAIN, signed })).toEqual({ hash });
     expect(await s.as(ALICE).send({ chainId: CHAIN, signed })).toEqual({ hash });
     expect(s.node.asked.filter((method) => method === 'eth_sendRawTransaction')).toHaveLength(1);
+  });
+
+  // Catches: a receipt that is there and can't be read, so that whoever sent waits for it for ever.
+  it('what became of it can be read afterwards, as the practice network writes it', async () => {
+    const s = await stand();
+    const { hash } = await s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) });
+    const receipt = await s.as(ALICE).read({ chainId: CHAIN, method: 'eth_getTransactionReceipt', params: [hash] });
+    expect(receipt).toEqual({ chainId: CHAIN, result: RECEIPT, error: null });
   });
 
   it('passes on nothing that isn’t from the wallet of whoever is signed in, for this practice network, in the one form it takes', async () => {
