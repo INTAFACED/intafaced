@@ -219,7 +219,9 @@ export function usePayForm(asked: PayAsked) {
         : !(link && way === 'pay') && !who.length
           ? 'Say who'
           : null;
-  const same = shares && sameFor(shares);
+  const same = shares && sameFor(shares),
+    // None while the amount can't be asked for: then the button names nobody's figure.
+    asks = shares && to && shares.each.get(keyOf(to));
   return {
     now,
     people,
@@ -291,7 +293,7 @@ export function usePayForm(asked: PayAsked) {
       (way === 'pay'
         ? 'Review'
         : who.length === 1
-          ? `Ask ${at(to!)} for ${short(shares?.each.get(keyOf(to!)) ?? '0')}`
+          ? `Ask ${at(to!)}${asks ? ` for ${short(asks)}` : ''}`
           : `Ask ${who.length} people for ${same ? `${short(same)} each` : 'their share'}`),
   };
 }
