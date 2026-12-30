@@ -1,3 +1,6 @@
-await t.go('/money').catch(()=>{}); await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(9000);
-let s = await page.locator('body').innerText(); print(s.slice(s.indexOf('From your wallet')));
-const j = JSON.parse(globalThis.seenViews.at(-1)); print(j.balances.map(b=>[b.wallet,b.allowedForOrders,b.neededForOrders,b.allowedForPlans,b.neededForPlans]), j.orders.map(o=>[o.kind,o.state,o.sellAmount,o.atLeast,o.fill?.sold,o.fill?.bought]), j.plans);
+const p = await home('phone'); const pg = p.page;
+globalThis.p = pg;
+await pg.goto('https://app.local-test.invalid/coin/ETH'); await pg.waitForTimeout(9000);
+print((await pg.locator('body').innerText()).slice(0, 700));
+print((await pg.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<50).join(' | '));
+await p.snap('coin');
