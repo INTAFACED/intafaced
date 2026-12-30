@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** Paying people on both faces, with a service that is held in the hand. TEST people and TEST figures. */
-import { act, type JSX } from 'react';
+import { act, Fragment, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Known, Live, Plug } from '../../plug.ts';
@@ -151,6 +151,20 @@ test.each(FACES)('a bill is asked for once on %s, and after a lost answer as the
   expect(asked[1]).toEqual(asked[0]);
   await act(async () => answers[1]!({ result: 'accepted', item: 'b1' }));
   await vi.waitFor(() => expect(opened).toEqual([{ k: 'paid', id: 'b1' }]));
+});
+
+// Catches: a button that asks "for $0" while the amount typed can't be asked for (#20329).
+test.each(FACES)('part of a cent is no figure on the button of an ask on %s, and nothing is asked', async (_face, form) => {
+  const ask = vi.fn();
+  for (const way of ['ask', 'split'] as const) {
+    await show(plugOf(payOf({ ask })), <Fragment key={way}>{form({ way, amount: '12.3456', who: [ana] })}</Fragment>);
+    expect(box.textContent).toContain('A payment has no part of a cent.');
+    expect(button('Ask @test_ana').textContent!.replace(/Enter$/, '')).toBe('Ask @test_ana');
+    await press('Ask @test_ana');
+    expect(ask).not.toHaveBeenCalled();
+    await show(plugOf(payOf({ ask })), <Fragment key={`${way} whole`}>{form({ way, amount: '12.34', who: [ana] })}</Fragment>);
+    expect(button('Ask @test_ana').textContent).toContain(way === 'ask' ? 'for $12.34' : 'for $6.17');
+  }
 });
 
 test.each(FACES)('whoever is asked can say no on %s, and nothing is paid by looking', async (_face, _form, page) => {
