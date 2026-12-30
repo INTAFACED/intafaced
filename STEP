@@ -1,1 +1,0 @@
-const p=t.page; print(await txt(p,'.fo-looks'))
