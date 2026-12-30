@@ -1,5 +1,10 @@
-await page.getByRole('button', { name: 'Let it trade anyway' }).first().evaluate(b=>b.click());
-await page.waitForTimeout(2500);
 const d = page.locator('[aria-label="Let it trade by itself"]').first();
-print((await d.innerText()).slice(0, 700));
-print(await d.locator('button').allInnerTexts());
+await d.getByRole('button', { name: 'I know it lost money' }).click();
+for (const [i,v] of [[0,'500'],[1,'1500'],[2,'100'],[3,'200']]) await d.locator('input').nth(i).fill(v);
+await d.getByRole('button', { name: 'I want them that large' }).click();
+globalThis.change = true;
+await d.getByRole('button', { name: 'Let it trade', exact: true }).evaluate(b=>b.click());
+await page.waitForTimeout(12000);
+print(globalThis.sent, globalThis.got.map(g => ({ s: g.s, body: g.body.replace(/0x[0-9a-fA-F]{40}/g,'0x…') })));
+print((await d.innerText().catch(()=>('(closed)'))).slice(-700));
+await t.snap('asked-again');
