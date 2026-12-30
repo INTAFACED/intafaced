@@ -355,7 +355,7 @@ it('starts one when two tabs press at once, and another one only for somebody wh
   expect(startsOf(there)).toEqual([]);
   there.world.answers = null;
   expect(await there.alone.start({ ...second, beside: [RUN] }, () => undefined)).toEqual({ is: 'trades', id: SECOND });
-  expect(startsOf(there).every(({ another }) => another === true)).toBe(true);
+  expect(startsOf(there).every(({ beside }) => JSON.stringify(beside) === JSON.stringify([RUN]))).toBe(true);
   // The first one ended on another device, and this browser still keeps what was typed for it. That is no reason to start none again.
   const later = tradesOf(STEPS, { asks: [ASK] });
   later.world.ours = { runs: [ENDED] };
@@ -376,14 +376,14 @@ it('shows the one that stands when another device was quicker, and keeps the wis
     begun: false,
     words: expect.stringContaining('trades by itself already'),
   });
-  expect(startsOf(slower).map(({ another }) => another)).toEqual([false, false]);
+  expect(startsOf(slower).map(({ beside }) => beside)).toEqual([[], []]);
   expect(browser.asks).toEqual([]);
   const before = tradesOf(STEPS, browser);
   before.say.sign = (nth) => (nth === 3 ? { status: 'rejected' } : null);
   expect(await before.alone.start({ ...ASK, beside: [OTHER_RUN] }, () => undefined)).toMatchObject({ is: 'no', begun: true });
   const after = tradesOf(STEPS, browser);
   expect(await after.alone.start(ASK, () => undefined)).toEqual({ is: 'trades', id: RUN });
-  expect(startsOf(after).every(({ another }) => another === true)).toBe(true);
+  expect(startsOf(after).every(({ beside }) => JSON.stringify(beside) === JSON.stringify([OTHER_RUN]))).toBe(true);
 });
 
 // Catches: the money moved a second time, because "Go on" couldn't ask anybody for a moment and the press after it began with a number of its own.

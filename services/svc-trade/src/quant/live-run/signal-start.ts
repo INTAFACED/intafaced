@@ -29,7 +29,7 @@ const startSchema = z
     stopPercent: money.refine((value) => compare(value, parseAmount('50')) <= 0, 'a stop is at most 50% away'),
     source: z.enum(['strategy', 'alert']),
     testId: z.string().max(100).nullable().default(null),
-    another: z.boolean().default(false),
+    beside: z.array(z.string().uuid().toLowerCase()).max(100).default([]),
     limits: runLimitsSchema,
   })
   .refine((start) => start.limits.markets.includes(start.symbol), {
@@ -41,8 +41,8 @@ export interface SignalStart {
   readonly name: string;
   readonly terms: Omit<SignalTerms, 'userId' | 'runId' | 'baseline' | 'wantsFlat' | 'createdAt'>;
   readonly limits: RunLimits;
-  /** Also while a run of the same test stands. */
-  readonly another: boolean;
+  /** The runs of the same test that its person saw standing. Any other one that stands is the answer. */
+  readonly beside: readonly string[];
 }
 
 export function signalStartOf(raw: unknown): SignalStart | { readonly problem: string; readonly field: string } {
@@ -51,8 +51,8 @@ export function signalStartOf(raw: unknown): SignalStart | { readonly problem: s
     const [issue] = read.error.issues;
     return { problem: issue?.message ?? 'not a start of a strategy', field: ['signal', ...(issue?.path ?? [])].join('.') };
   }
-  const { name, limits, another, ...terms } = read.data;
-  return { name, terms, limits, another };
+  const { name, limits, beside, ...terms } = read.data;
+  return { name, terms, limits, beside };
 }
 
 /** Owner value `TRADE_STRATEGY_MAX_ORDER_NOTIONAL`. */

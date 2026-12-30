@@ -5,11 +5,14 @@ import type { Rules } from '../../plug/rest.ts';
 import type { Way } from '../../plug/markets.ts';
 import { cell, type Cell } from '../cell.ts';
 import { EMPTY_SILENCE, tradeKey, withoutOldTrades } from '../../base/one-line.ts';
+import { opensAt } from '../../base/reviews.ts';
 import { createLines, type KeptValue } from './live.ts';
 import { EMPTY_NOTICE_MEMORY, type NoticeMemory } from './urgent-notice.ts';
 
 const NOW = Date.UTC(2026, 11, 26, 14, 0, 0);
 const TOMORROW = Date.UTC(2026, 11, 27, 0, 0, 0);
+/** The same moment as the machine's own clock says it. */
+const BEGINS = opensAt(TOMORROW, NOW);
 
 function kept<T>(initial: T): KeptValue<T> {
   const c = cell<T>({ is: 'known', value: initial, at: NOW });
@@ -562,11 +565,36 @@ describe('the sentence on Home once the account can’t be read any more', () =>
     expect(said(lines)).toMatchObject({
       id: fresh.id,
       moment: 'day',
-      words: expect.stringContaining('$300 limit you set today. No new trades'),
+      words: expect.stringContaining(`$300 limit you set today. No new trades until ${BEGINS}.`),
     });
     expect(said(lines)!.words).not.toContain('312');
     rules.set(known(reached));
     expect(said(lines)).toEqual(fresh);
+    stop();
+  });
+
+  // Catches: "tomorrow 08:00" of an evening still on Home after midnight, a whole day too late (#20757).
+  it('says the hour of the new day by the clock of now, also when midnight passes and nothing else changes', () => {
+    const until = new Date(2026, 11, 27, 8, 0).getTime();
+    let clock = new Date(2026, 11, 26, 23, 59).getTime();
+    const reached: Rules = {
+      dayLoss: { now: { most: '2', hard: true }, coming: null },
+      pause: { now: null, coming: null },
+      count: { now: null, coming: null },
+      done: null,
+      today: { lost: '4.24', trades: null, until },
+      met: { rule: 'dayLoss', holds: true, words: 'Limit reached', until },
+    };
+    const { deps, rules } = makeDeps({ rules: reached });
+    const { lines, start } = createLines({ ...deps, now: () => clock });
+    const stop = start();
+    expect(said(lines)!.words).toMatch(/No new trades until tomorrow 08:00\.$/);
+    clock += 2 * 60_000;
+    rules.set({ is: 'known', value: reached, at: clock });
+    expect(said(lines)!.words).toMatch(/No new trades until 08:00\.$/);
+    // And while the limits can't be read.
+    rules.set({ is: 'old', value: reached, at: clock });
+    expect(said(lines)!.words).toBe('Reached the $2 limit you set today. No new trades until 08:00.');
     stop();
   });
 

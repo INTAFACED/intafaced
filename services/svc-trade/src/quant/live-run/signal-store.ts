@@ -222,8 +222,8 @@ export class SignalStore {
 
   /**
    * What the person chose, their limits, and the account, which no other run has until this one is over. The same start again changes nothing,
-   * and other terms under the same run are not taken. `another`: also while a run of the same test stands. Otherwise that one is the answer, so that a
-   * press on two devices starts one run.
+   * and other terms under the same run are not taken. `beside`: the runs of the same test that they saw. Any other one that stands is the answer, so that
+   * a press on two devices starts one run, also where both want one more beside those that they saw.
    *
    * A start can end before it gets here and come back at any time. `over`: it was ended meanwhile, so it takes nothing any more. And an account that a
    * later run had meanwhile isn't its own: that one can have left something open there.
@@ -231,22 +231,22 @@ export class SignalStore {
   async begin(
     terms: Omit<SignalTerms, 'baseline' | 'wantsFlat'>,
     limits: RunLimits,
-    { another = false, ...account }: AccountBeside & { readonly another?: boolean },
+    { beside = [], ...account }: AccountBeside & { readonly beside?: readonly string[] },
   ): Promise<'stored' | 'different' | 'in_use' | 'over' | { readonly stands: string }> {
     const { userId, runId } = terms;
     const holds = accountName(account);
     if (!(await this.terms(terms))) {
       const isFree = await this.sql.begin(async (tx) => {
-        if (terms.testId !== null && !another) {
+        if (terms.testId !== null) {
           await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_test:${userId}:${terms.testId}`}, 0))`;
-          const stands = await this.ofTest(terms, tx);
+          const stands = await this.ofTest({ ...terms, beside }, tx);
           if (stands !== null) return { stands };
         }
+        await aloneWith(tx, account);
         const [its] = await tx<{ is_over: boolean }[]>`
           SELECT state NOT IN ('signing', 'running', 'unknown') AS is_over FROM trade.quant_live_runs
           WHERE user_id = ${userId} AND run_id = ${runId} FOR UPDATE`;
         if (its?.is_over) return 'over' as const;
-        await aloneWith(tx, account);
         const others = (await usesOf(tx, account, terms.createdAt)).filter(({ is, who }) => !(is === 'start' && who === startOf(runId)));
         if (others.length > 0) return false;
         const later = await tx`
@@ -282,14 +282,14 @@ export class SignalStore {
     return same ? 'stored' : 'different';
   }
 
-  /** The run of this person that takes over the same test and isn't over: the first of them. */
+  /** The run of this person that takes over the same test, isn't over and isn't one of `beside`: the first of them. */
   async ofTest(
-    { userId, runId, testId }: RunKey & Pick<SignalTerms, 'testId'>,
+    { userId, runId, testId, beside }: RunKey & Pick<SignalTerms, 'testId'> & { readonly beside: readonly string[] },
     db: Sql | TransactionSql = this.sql,
   ): Promise<string | null> {
     const rows = await db<{ run_id: string }[]>`
       SELECT s.run_id::text FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
-      WHERE s.user_id = ${userId} AND s.test_id = ${testId} AND s.run_id <> ${runId} AND r.state IN ('signing', 'running', 'unknown')
+      WHERE s.user_id = ${userId} AND s.test_id = ${testId} AND s.run_id <> ALL(${[runId, ...beside]}::uuid[]) AND r.state IN ('signing', 'running', 'unknown')
       ORDER BY s.created_at, s.run_id LIMIT 1`;
     return rows[0]?.run_id ?? null;
   }
@@ -345,7 +345,14 @@ export class SignalStore {
     return rows[0]?.strategy ?? null;
   }
 
-  /** What its account had made before the run began. Written once. */
+  /** What its account has made before the run begins. It can be asked for again until then, and from then on it stays. */
+  async noteBegin({ userId, runId }: RunKey, baseline: Amount): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_signal_runs s SET baseline = ${formatAmount(baseline)} FROM trade.quant_live_runs r
+      WHERE s.user_id = ${userId} AND s.run_id = ${runId} AND r.user_id = s.user_id AND r.run_id = s.run_id AND r.state = 'signing'`;
+  }
+
+  /** The same for a run that trades and has none yet. Written once. */
   async noteBaseline({ userId, runId }: RunKey, baseline: Amount): Promise<void> {
     await this.sql`
       UPDATE trade.quant_signal_runs SET baseline = ${formatAmount(baseline)} WHERE user_id = ${userId} AND run_id = ${runId} AND baseline IS NULL`;

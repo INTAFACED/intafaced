@@ -162,19 +162,25 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
         return stands;
       });
     });
-    const begin = async (run: RunKey, at: number, another = false) =>
+    const begin = async (run: RunKey, at: number, beside: readonly string[] = []) =>
       (at % 2 === 0 ? first : second).begin({ ...termsFor(run), testId }, LIMITS, {
         venueId: person.venueId,
         subAccount: address(),
-        another,
+        beside,
       });
     const became = await Promise.all(mine.map(async (run, at) => begin(run, at)));
     for (const one of slow) one.mockRestore();
     const stands = mine[became.indexOf('stored')]?.runId;
     expect(became.filter((one) => one === 'stored')).toHaveLength(1);
     expect(became.filter((one) => one !== 'stored')).toEqual([{ stands }, { stands }, { stands }]);
-    const other = mine.find(({ runId }) => runId !== stands)!;
-    expect(await begin(other, 1, true)).toBe('stored');
+    const [more, last] = mine.filter(({ runId }) => runId !== stands);
+    // One more beside the one that they saw, from two devices at once: the other one gets the answer that there are two now.
+    const again = await Promise.all([more!, last!].map(async (run, at) => begin(run, at, [stands!])));
+    const twice = [more!, last!][again.indexOf('stored')]?.runId;
+    expect(again.filter((one) => one !== 'stored')).toEqual([{ stands: twice }]);
+    const third = [more!, last!].find(({ runId }) => runId !== twice)!;
+    expect(await begin(third, 0, [twice!])).toEqual({ stands });
+    expect(await begin(third, 0, [stands!, twice!])).toBe('stored');
   });
 
   it('lets one of two orders have the last room, however they meet', async () => {
