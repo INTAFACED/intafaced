@@ -5211,6 +5211,9 @@ it('the Mac: Activity is walked with the arrows, and a coin over its list goes b
     went.push(on());
   }
   expect(went).toEqual([0, 1, 0]);
+  await typeIn(find, 'sol');
+  await key(find, 'Escape');
+  expect(find.value).toBe('');
   await press(here('.a-src')[0]!);
   await press(here('[data-day]:not(:disabled)').at(-1)!);
   await settle();

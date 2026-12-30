@@ -1,1 +1,1 @@
-{"runs":[{"name":"all","laws":"laws.tsx","args":[]},{"name":"r","laws":"reach.tsx","args":[]}]}
+{"runs":[{"name":"new","laws":"reach.tsx","args":["-t","in danger|safe:|to ask|trading:|somebody else:|borrowed|can look|ready|receipt|its stop|a night|money left|recorded hour|ten minutes|name for|with prices|many:|writes down"]}]}
