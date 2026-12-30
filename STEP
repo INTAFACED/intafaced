@@ -1,80 +1,37 @@
-// A strategy that trades by itself on TEST money: the calls, and a finished test in the lab.
+// The wallet buys each week by itself.
+const G = globalThis.__proof;
 const { createRequire } = process.getBuiltinModule('node:module');
-const fs = process.getBuiltinModule('node:fs');
-const crypto = process.getBuiltinModule('node:crypto');
-const G = (globalThis.__proof = {});
-G.page = page;
-G.fs = fs;
-G.wait = (ms) => new Promise((r) => setTimeout(r, ms));
-G.accounts = createRequire(process.cwd() + '/services/svc-protocol/package.json')('viem/accounts');
-page.on('request', (r) => {
-  const bearer = r.headers().authorization;
-  if (bearer?.startsWith('Bearer ')) G.bearer = bearer;
-});
-await page.reload();
-await G.wait(6000);
-G.ask = async (path, body) =>
-  page.evaluate(
-    async ([path, body, bearer]) => {
-      const r = await fetch(path, {
-        method: body ? 'POST' : 'GET',
-        headers: { authorization: bearer, ...(body ? { 'content-type': 'application/json' } : {}) },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      const text = await r.text();
-      try {
-        return { status: r.status, said: JSON.parse(text) };
-      } catch {
-        return { status: r.status, said: text.slice(0, 500) };
-      }
-    },
-    [path, body ?? null, G.bearer],
-  );
-G.lab = async (path, body) => {
-  const { status, said } = await G.ask(`/api/lab/v1${path}`, body);
-  if (status >= 300) throw new Error(`lab ${path}: ${status} ${JSON.stringify(said).slice(0, 600)}`);
-  return said;
-};
-G.trade = async (what, input, isRead = false) => {
-  const at = `/api/trade/trpc/strategyRuns.${what}`;
-  const { status, said } = isRead ? await G.ask(`${at}?input=${encodeURIComponent(JSON.stringify(input))}`) : await G.ask(at, input);
-  if (status >= 300) throw new Error(`${what}: ${status} ${JSON.stringify(said).slice(0, 600)}`);
-  return said.result.data;
-};
-G.exchange = async (route, body) => {
-  const r = await fetch(kit.here.exchange + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(`exchange ${route}: ${r.status} ${(await r.text()).slice(0, 300)}`);
-  return (await r.json()).value;
-};
-print('signed in', Boolean(G.bearer), 'as', user);
-print('can start', await G.trade('now', {}, true).catch((e) => e.message));
-
-
-const saved = JSON.parse(fs.readFileSync(`${kit.here.state}/test-wallet-provider.json`, 'utf8'));
-const find = (one) => {
-  if (one && typeof one === 'object') {
-    if (typeof one.privateKey === 'string' && G.accounts.privateKeyToAccount(one.privateKey).address.toLowerCase() === user) return one.privateKey;
-    for (const part of Object.values(one)) { const got = find(part); if (got) return got; }
+const viem = createRequire(process.cwd() + '/services/svc-protocol/package.json')('viem');
+const w = `/api/onchain/v1/wallets/${user}`;
+const proof = await G.room(`${w}/proof`, {});
+await G.room(`${w}/prove`, { at: proof.at, signature: await G.sign(proof.typedData.types, proof.typedData) });
+print('money', await G.room(`${w}/practice-money`, {}));
+const desk = await G.room('/api/onchain/v1/desk');
+print(desk.tokens.map((t) => `${t.symbol} ${t.address}`));
+const of = (s) => desk.tokens.find((t) => t.symbol === s).address;
+const chain = { id: desk.chainId, name: 'TEST', nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: ['http://127.0.0.1:6262'] } } };
+const transport = viem.http('http://127.0.0.1:6262');
+const reads = viem.createPublicClient({ chain, transport });
+const sends = viem.createWalletClient({ chain, transport, account: G.wallet });
+G.send = async (steps) => {
+  for (const s of steps) {
+    if (s.onlyIf) {
+      const { data } = await reads.call({ to: s.onlyIf.to, data: s.onlyIf.data });
+      if ((data ?? '0x').toLowerCase() !== s.onlyIf.result.toLowerCase()) throw new Error(`out of date: ${s.label}`);
+    }
+    const { status } = await reads.waitForTransactionReceipt({ hash: await sends.sendTransaction({ to: s.to, data: s.data, value: 0n }) });
+    print('sent', s.label, status);
   }
-  return null;
 };
-G.wallet = G.accounts.privateKeyToAccount(find(saved));
-G.sign = ({ EIP712Domain: _, ...types }, typedData) => G.wallet.signTypedData({ ...typedData, types });
-G.room = async (path, body) => {
-  const { status, said } = await G.ask(path, body);
-  if (status >= 300) throw new Error(`${path}: ${status} ${JSON.stringify(said).slice(0, 500)}`);
-  return said;
-};
-// An alert may trade for them.
-const start = {
-  runId: crypto.randomUUID(), owner: user, name: 'TEST alerts', symbol: 'BTC-PERP', intervalMs: 60_000, money: '1000', orderValue: '1000',
-  stopPercent: '1', source: 'alert', testId: null, named: ['interval', 'size'],
-  limits: { maxOrder: '1100', maxOpen: '2000', maxLeverage: '5', dailyLoss: '100', totalLoss: '300', ordersPerMinute: 10, markets: ['BTC-PERP'] },
-};
-let answer = await G.trade('start', start);
-while (answer.sign) {
-  const { actionKey, digest, typedData } = answer.sign;
-  answer = await G.trade('start', { ...start, signed: { actionKey, signature: { digest, signature: await G.sign(typedData.types, typedData), signedBy: user } } });
-}
-print('run', answer.run.state);
+G.w = w;
+let plan;
+for (let go = 0; !plan; go += 1)
+  plan = await G.room('/api/onchain/v1/plans/repeat', {
+    wallet: user, sellToken: of('USDC'), buyToken: of('WETH'), sellPerPart: '100', parts: 4, everySeconds: 604800, openForSeconds: 3600,
+    toleranceBps: 100, firstAt: null, leastPerPart: null,
+  }).catch((e) => { print(e.message); if (go > 10) throw e; return G.wait(5000); });
+await G.send(plan.steps);
+await G.wait(4000);
+print('its own service says', await G.room('/api/onchain/v1/acting'));
 print('now', await G.trade('now', {}, true));
+print('STOP', await G.trade('stopEverything', { positions: 'close' }));
