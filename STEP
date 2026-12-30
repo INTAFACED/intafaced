@@ -1,9 +1,9 @@
 const body = async()=> (await page.locator('body').innerText()).replace(/\n+/g,' | ');
 const sec = async()=> (await body()).match(/Your link[\s\S]{0,400}|Between you and others[\s\S]{0,400}/)?.[0];
-print('before', await sec());
-await t.snap('on-its-way');
-await page.getByRole('button',{name:'Take back'}).filter({visible:true}).last().click();
-await page.waitForTimeout(1500);
-print('after press', await sec());
-print(await page.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.filter(x=>/link|take|back|hold|done|copy/i.test(x))));
-await t.snap('take-back-review');
+await page.waitForTimeout(60000);
+print('60s', await sec());
+print((await body()).match(/Your wallet \| Only you[\s\S]{0,100}/)?.[0]);
+await t.snap('taken-back-60s');
+await page.waitForTimeout(30000);
+print('90s', await sec());
+print((await body()).match(/What moved lately[\s\S]{0,300}/)?.[0]);
