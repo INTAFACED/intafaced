@@ -1,5 +1,16 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/On BTC · 1 try/}).click(); await t.draws(12);
-await t.snap('16-idea-again');
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(4,30));
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = a.search(/signing|Starting|Let it trade|not started|did not/i); print(a.slice(Math.max(0,i-200), i+600));
+const seen = globalThis.seen = { log: [], dropped: 0 };
+const cdp = globalThis.cdp = await page.context().newCDPSession(page);
+await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*strategyRuns.start*', requestStage: 'Response' }] });
+cdp.on('Fetch.requestPaused', async (e) => {
+  const body = e.request.postData || '';
+  const what = /open_account/.test(body) ? 'open_account' : /signed/.test(body) ? 'signed' : 'plain';
+  let txt = ''; try { const b = await cdp.send('Fetch.getResponseBody', { requestId: e.requestId }); txt = b.base64Encoded ? Buffer.from(b.body, 'base64').toString() : b.body; } catch {}
+  const line = what + ' ' + e.responseStatusCode + ' ' + txt.replace(/0x[0-9a-fA-F]{6,}/g, '0x..').replace(/"typedData":\{.*/, '"typedData"…').slice(0, 170);
+  if (what !== 'plain' && !seen.dropped) { seen.dropped = 1; seen.log.push('DROPPED ' + line); return cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }).catch(() => {}); }
+  seen.log.push(line); await cdp.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {});
+});
+await page.getByRole('button', { name: 'Go on where you stopped' }).click(); await t.draws(8);
+await t.snap('17-resume');
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = a.indexOf('What your wallet may be asked for'); print(a.slice(Math.max(0,i-600), i+500));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(4,14)); print(seen.log);
