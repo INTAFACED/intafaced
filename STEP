@@ -1,38 +1,15 @@
-const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-print('long: ' + (await t.long('BTC', 100, { stop: 54000 })));
-const dialog = page.getByRole('dialog').last();
-const words = async () => (await dialog.innerText({ timeout: 1000 }).catch(() => 'gone')).replace(/\s+/g, ' ');
-let failing = false, times = 0;
-const bad = { status: 503, body: { code: 'unavailable', message: 'TEST: the walk lets this fail' } };
-const fails = async (route) => {
-  const url = new URL(route.request().url());
-  if (url.pathname.endsWith('/submit')) { failing = true; return route.fallback(); }
-  if (!failing) return route.fallback();
-  if (url.pathname.endsWith('/orders/open')) { times++; return route.fulfill({ status: 503, json: bad.body }); }
-  if (!url.pathname.endsWith('/together')) return route.fallback();
-  const hits = url.searchParams.getAll('ask').flatMap((one, i) => (one.split('?')[0].endsWith('/orders/open') ? [i] : []));
-  if (!hits.length) return route.fallback();
-  times++;
-  const response = await route.fetch(); const json = await response.json();
-  for (const i of hits) json.answers[i] = bad;
-  return route.fulfill({ response, json });
-};
-const guarded = (route) => fails(route).catch(() => {});
-await page.route('**/api/**', guarded);
-const act = front.reverse(page, 'BTC-PERP');
-const r = await front.review(act); print('review: ' + r.words.replace(/\s+/g, ' ').slice(0, 300));
-await front.send(act); await front.answer(act);
-let last = '';
-const over = async (ms, name) => {
-  for (const s = Date.now(); Date.now() - s < ms; await page.waitForTimeout(200)) {
-    const now = await words();
-    if (now !== last) print(`${name} +${Date.now() - s}ms: ${(last = now)}`);
-  }
-};
-await over(3000, 'failing');
-await page.unroute('**/api/**', guarded);
-print('open orders failed ' + times + ' times');
-await over(25000, 'back');
-print('END: ' + (await words()));
-print(await t.snap('half'));
-print('exchange: ' + (await t.book()));
+const names = {pro:'Linked charts, market breadth',execution:'Three timeframes, order flow',scan:'Compare markets and pick',portfolio:'Exposure, positions, orders and',trading:'Everything for one market',open:'Your positions as live charts',focus:'One large chart, the order',scalp:'Fast candles beside',frames:'One market from the day',majors:'Yours first, then',manage:'Positions and orders first',flow:'Book, tape and order between'};
+const q = () => page.evaluate(() => [...document.querySelectorAll('.boxTabs')].filter(x => x.clientWidth).map(row => { const m = row.querySelector('[data-rest]'); if (m.hidden) return row.scrollWidth > row.clientWidth + 1 ? { box: row.closest('[data-box]').dataset.box, over: row.scrollWidth - row.clientWidth } : null; const b = m.getBoundingClientRect(); return { box: row.closest('[data-box]').dataset.box, head: row.parentElement.offsetWidth, row: row.clientWidth, need: row.scrollWidth, on: row.querySelector('.active').innerText.replace(/\n/g,' '), n: m.innerText, cut: +(Math.max(0, b.right - row.getBoundingClientRect().right, row.getBoundingClientRect().left - b.left)).toFixed(1), named: (() => { const s = row.querySelector('.active > span'); return s.scrollWidth <= s.clientWidth; })(), hit: m.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) }; }).filter(Boolean));
+await t.go('/trade/futures'); await page.waitForTimeout(800);
+const pick = async (name) => { await page.locator('[data-desks]').click(); await page.waitForTimeout(150); await page.getByText(names[name]).first().click({ timeout: 4000 }); await page.waitForTimeout(400); };
+
+await page.setViewportSize({ width: 1140, height: 900 }); await pick('scan'); await page.waitForTimeout(700); const mine = async () => (await q()).find((r) => r.box === 'ticket1');
+// squeeze the box a few pixels at a time, with the longest words the head can hold
+for (const [words, state] of [['Cross · 1×', ''], ['Isolated · 40×', ''], ['Isolated · 40×', 'Unknown'], ['Cross · 1×', 'Offline']]) {
+  await page.evaluate(([words, state]) => { const h = document.querySelector('[data-box=ticket1] .ticket > .head'); h.querySelector('.marginFace span').textContent = words; h.querySelector('.probe')?.remove(); if (state) { const s = document.createElement('span'); s.className = 'muted probe'; s.textContent = state; h.querySelector('.grow').after(s); } }, [words, state]);
+  const out = [];
+  for (let w = 300; w >= 190; w -= 4) { await page.evaluate((w) => { let s = document.getElementById('sq') ?? document.head.appendChild(Object.assign(document.createElement('style'), { id: 'sq' })); s.textContent = `[data-box=ticket1]{width:${w}px!important}`; }, w); await page.waitForTimeout(90);
+    const r = await mine(); const over = await page.evaluate(() => { const h = document.querySelector('[data-box=ticket1] .ticket > .head'); const f = h.querySelector('.marginFace'), sp = f.querySelector('span'), p = h.querySelector('.probe'); return [h.scrollWidth - h.clientWidth, f.scrollWidth > f.clientWidth || sp.scrollWidth > sp.clientWidth + 1 || f.getBoundingClientRect().right > h.getBoundingClientRect().right ? ' LEV' : '', p && p.scrollWidth > p.clientWidth ? ' state…' : '']; });
+    out.push(`${w}:${r ? r.n + (r.cut > 0.5 ? ' CUT' + r.cut : '') + (r.hit ? '' : ' MISS') + (r.named ? '' : ' name…') : 'none'}${over[0] > 0 ? ' HEAD+' + over[0] : ''}${over[1]}${over[2]}`); }
+  print(words, state, out.join(' | ')); }
+await t.snap('squeezed');
