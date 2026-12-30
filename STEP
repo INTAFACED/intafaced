@@ -1,5 +1,6 @@
 const p = await home('phone'); 
 let n=0; const seen=[]; p.page.on('request',(r)=>{ if(/sendtx/.test(r.url())) n++; if(r.method()==='POST'&&/onchain/.test(r.url())) seen.push(new URL(r.url()).pathname.replace(/0x[0-9a-fA-F]+/g,'0x…')); });
+await p.go('/money'); await p.page.getByText(/Buy ETH for \$25/).first().click(); await p.page.waitForTimeout(4000);
 await p.page.getByRole('button',{name:'Hold to go on'}).click({delay:1700});
 await p.page.waitForTimeout(20000);
 print('transactions sent', n, [...new Set(seen)].join(' '));
