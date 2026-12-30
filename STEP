@@ -1,8 +1,11 @@
-const b = globalThis.b, p = b.page;
-await page.waitForTimeout(20000);
-await t.snap('a-link-back');
-await p.bringToFront().catch(()=>{});
-const take = p.getByRole('button',{name:/^Take \$3\.21/});
-if (await take.count()) { await take.click(); await p.waitForTimeout(10000); }
-await b.snap('b-link-after');
-print(globalThis.bsigns);
+await t.page.bringToFront().catch(()=>{});
+const chip = async (label) => print(label, await page.evaluate(()=>{ const all=[...document.querySelectorAll('button, [role=button]')].find(b=>/^Your wallet/.test(b.innerText.trim())); const s=[...document.querySelectorAll('body *')].filter(e=>e.children.length===0 && /^[−-]\$[\d,.]+$/.test(e.textContent.trim()) && e.getBoundingClientRect().x>650 && e.getBoundingClientRect().x<800 && e.getBoundingClientRect().y>290 && e.getBoundingClientRect().y<350); return s.map(e=>e.textContent)+''; }));
+await chip('on the made link page, after taken back:');
+await t.snap('a-chip1');
+await page.getByRole('button',{name:/^Back/}).first().click(); await page.waitForTimeout(3000);
+await chip('after Back:');
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Pay somebody'}).first().click(); await page.waitForTimeout(3000);
+await chip('fresh form:');
+await t.snap('a-chip2');
+print((await kit.squash(page.locator('body'))).match(/Between you and others.{0,400}/)?.[0]);
