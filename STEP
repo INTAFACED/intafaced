@@ -1,6 +1,9 @@
 const p = await open('phone'); const page2=p.page;
-await page2.getByText('Ethereum',{exact:false}).first().click(); await page2.waitForTimeout(3000);
-await page2.getByRole('button',{name:/^Buy/}).last().click(); await page2.waitForTimeout(3000);
-await page2.getByText('From my wallet',{exact:true}).click(); await page2.waitForTimeout(5000);
-const show=page2.getByRole('button',{name:/Show that it’s your wallet/}); if(await show.count()){await show.click(); await page2.waitForTimeout(5000);}
-print(await p.snap('phone-wallet'));
+await page2.getByText('At a price',{exact:true}).last().click(); await page2.waitForTimeout(1500);
+await page2.getByLabel(/You pay/).first().click(); await page2.keyboard.type('100');
+await page2.getByText('−10%',{exact:true}).click(); await page2.waitForTimeout(2000);
+await page2.getByRole('button',{name:/^Review/}).click(); await page2.waitForTimeout(4000);
+const b=page2.getByRole('button',{name:/Hold to buy/});
+await b.hover(); await page2.mouse.down(); await page2.waitForTimeout(2500); await page2.mouse.up();
+await page2.waitForTimeout(12000);
+print(await p.snap('phone-placed'));
