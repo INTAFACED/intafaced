@@ -48,7 +48,9 @@ globalThis.weekly=async(pg,amount)=>{
   await pg.getByRole('button',{name:/^Review/}).first().click(); await pg.waitForTimeout(8000);
   const s=await dlg(pg); return s.slice(s.lastIndexOf('Buy ETH for'));
 };
-print((await place(page,'At a price','0.2','+3%')).slice(0,80));
 const p=ph.page;
-try{ await p.keyboard.press('Escape'); print((await place(p,'At a price','0.2','+3%')).slice(0,200)); }
-catch(e){ print('phone',e.message.slice(0,300)); await ph.snap('phone-form'); print(red(await p.locator('body').innerText()).slice(0,900)); }
+await p.goto(new URL('/coin/ETH',p.url()).href); await p.waitForTimeout(8000);
+print((await p.getByRole('button').allInnerTexts()).filter(Boolean).slice(-12));
+await p.getByRole('button',{name:/^Buy/}).last().click(); await p.waitForTimeout(3000);
+print((await p.getByRole('tab').allInnerTexts()).join('|')); print((await p.getByRole('button').allInnerTexts()).filter(Boolean).slice(-12));
+await ph.snap('phone-buy');
