@@ -2720,7 +2720,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Trade with it$|^Buy a coin to own$/, is('markets', { buy: true })],
   [/^(What you own|Where it lies|What it is made of|Everything you have|Dollars \$|\d+ more\b)/, is('worth')],
   [/^(In the last 24 hours|What moved lately|Your trades and other fees|\d+ earlier|See it under Activity)\b/, is('activity')],
-  [/^(What )?[Cc]omes next\b/, is('next')],
+  [/^(What )?[Cc]omes next\b/, any(is('next'), (d) => d['part'] === 'next')],
   [/^(Where this money is|Money arrives)\b/, is('move')],
   [/^This trade, from its first\b/, is('deal')],
   [/^Look at your\b/, is('place')],
@@ -2765,6 +2765,9 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^No file here\b/, is('paper')],
   [/^Apply now$/, (d) => d.draft?.do === 'leverage'],
   [/^Open it$/, is('coin')],
+  [/^Open Activity\b/, any(is('activity'), (d) => d['room'] === 'activity')],
+  [/^Open Money\b/, (d) => d['room'] === 'money'],
+  [/^Open Markets\b/, any(is('markets'), (d) => d['room'] === 'markets')],
   [/^Show the .* trade$|^([A-Z] )?Something small\b/, is('line')],
   [/^Set [\d.,]+ again$/, (d) => d.draft?.do === 'protect'],
   [/^Set a stop for\b/, is('exit', { what: 'stop' })],
@@ -3346,12 +3349,17 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
       const over = WINDOWS.find(([w]) => w.test(says));
       if (over && !opened.length && !calls.length && modal() && !modal()!.contains(b) && !over[1].test(wordsOf(modal()!)))
         wrong.push(`“${says}” opens “${wordsOf(modal()!).slice(0, 60)}”`);
+      if (/couldn’t be read$/.test(says) && b.getAttribute('aria-expanded') === 'true') {
+        await key(b, 'Escape');
+        if (b.getAttribute('aria-expanded') === 'true') wrong.push(`Escape keeps “${says}” open`);
+      }
       const ends = STANDS.find(([w]) => w.test(says))?.[1],
         stand = here('[aria-label=From],[aria-label=To]').map((x) =>
           wordsOf([...x.querySelectorAll('[aria-checked=true],[aria-pressed=true]')][0] ?? x),
         );
       if (ends && stand.length > 1 && ends.some((e, i) => !e.test(stand[i]!))) wrong.push(`“${says}” moves it from ${stand.join(' to ')}`);
       const send = SENDS.find(([w]) => w.test(says));
+      if (send && opened.length && !calls.length && !says.startsWith('Go on')) wrong.push(`“${says}” only opens ${JSON.stringify(opened)}`);
       if (send) for (const c of calls) if (!send[1].test(c)) wrong.push(`“${says}” does “${c}”`);
       // One that can be chosen is chosen after its press.
       if (
@@ -3469,6 +3477,13 @@ async function escape(small?: HTMLElement | null): Promise<void> {
     const d = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
     if (d?.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close();
   });
+}
+/** Every window of the desk shut, or it is said: a law that waits for ever says nothing. */
+async function allShut(): Promise<void> {
+  for (let n = 0; document.querySelector('dialog[open]'); n++) {
+    if (n === 9) throw new Error('Escape leaves a window open');
+    await escape();
+  }
 }
 /** They unfold a part of the page itself, over nothing: there Escape belongs to the page. */
 const FOLDS = /^(More|At each level)\b/;
@@ -4118,7 +4133,7 @@ it('the desk: a market typed in the search and Enter show that market', async ()
     const at = (opened as Dest[]).findLast((d) => d?.market)?.market;
     if (at?.split('-')[0] !== id) wrong.push(`“${words}” and Enter show ${at ?? 'nothing'}`);
     if (document.querySelector('dialog[open]')) wrong.push(`the search stays over ${id}`);
-    while (document.querySelector('dialog[open]')) await escape();
+    await allShut();
   }
   expect(wrong).toEqual([]);
 });
@@ -4176,7 +4191,7 @@ it('the desk: a command typed in the search does what it says', async () => {
     await key(document.activeElement!, 'Enter');
     await settle();
     if (!done()) wrong.push(`“${words}”: ${over() || JSON.stringify(opened)}`);
-    while (modal()) await escape();
+    await allShut();
   }
   expect(wrong).toEqual([]);
 });
@@ -4917,7 +4932,7 @@ it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one befo
     all()[0]!.focus();
     if (on() < 0) await step('ArrowDown');
   }
-  while (on() > 0) await step('ArrowUp');
+  for (let n = count; on() > 0 && n > 0; n--) await step('ArrowUp');
   const down = [on()],
     up: number[] = [];
   for (let i = 1; i < count; i++) down.push(await step('ArrowDown'));
@@ -5061,7 +5076,7 @@ it('the desk: what hurts, and the trade over the chart, open what they say', asy
   await press(button('What can hurt me?', modal()));
   await settle();
   const hurts = wordsOf(modal()!);
-  while (modal()) await escape();
+  await allShut();
   await press(here('.stripPos')[0]!);
   await settle();
   expect([hurts.slice(0, 17), /ETH/.test(modal() ? wordsOf(modal()!) : '')]).toEqual(['What can hurt me?', true]);
@@ -5077,7 +5092,7 @@ it('the desk of a visitor: “Sign in” and “Create an account” lead to the
       opened.length = 0;
       await press(button(words, modal()));
       doors.push(`${words}: ${JSON.stringify(opened)}`);
-      while (modal()) await escape();
+      await allShut();
     }
   expect(doors).toEqual(
     [...doors.keys()].map((i) => (i % 2 ? 'Create an account: [{"room":"door","part":"new"}]' : 'Sign in: [{"room":"door"}]')),
@@ -5491,6 +5506,8 @@ it.each(SEARCHES.filter(([x]) => x !== 'Mac'))(
         if (!did && !opened.length) wrong.push(`“${says}” under “${words}” does nothing`);
         if (to && !opened.length && !to[1].test(over)) wrong.push(`“${says}” under “${words}” opens “${over.slice(0, 80)}”`);
         for (const d of opened as Dest[]) {
+          const mean = MEANS.find(([w]) => w.test(says));
+          if (mean && !mean[1](d)) wrong.push(`“${says}” under “${words}” opens ${JSON.stringify(d)}`);
           if (/^Open\b/.test(says) && coin && d['room'] && !['coin', 'desk'].includes(d['room'] as string))
             wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
           if (d.market && coin && d.market.split('-')[0] !== coin) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
@@ -5523,9 +5540,9 @@ async function ask(name: string, words: string): Promise<HTMLInputElement> {
 }
 /** Back to the page as it stood before the search. */
 async function leaveSearch(name: string): Promise<void> {
-  if (name === 'desk') while (modal()) await escape();
+  if (name === 'desk') await allShut();
   else {
-    while (lies()) await back();
+    for (let n = 0; lies() && n < 9; n++) await back();
     await escape();
     await escape();
     act(() => (document.activeElement as HTMLElement).blur());
@@ -5697,7 +5714,7 @@ it.each(SEARCHES)('%s: the search goes one step back, and opens again under what
       expect([how, asks !== was, over()]).toEqual([how, true, was]);
       await leaveSearch(name);
     }
-  else {
+  if (name !== 'desk') {
     const field = await ask(name, 'btc'),
       was = over();
     await escape();
