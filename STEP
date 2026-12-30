@@ -1,1 +1,1 @@
-print(await one("Buy bitcoin once the MACD line crosses above the signal line while price is over the 200 EMA. Exit on the opposite cross. Stop 3%."));
+print(await one("Buy BTC if yesterday was a red day, sell after 24 hours, stop 4%"));
