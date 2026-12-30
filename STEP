@@ -1,3 +1,4 @@
-const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1];
-const b = await np.locator('body').innerText(); print(np.url().replace(/0x[0-9a-fA-F]{20,}/g,'0x…')); print(b.slice(-1600));
-await np.screenshot({ path: '/tmp/claude-walk-5838/g/protected-after.png' });
+const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(5000);
+await np.getByRole('button', { name: 'Send in', exact: true }).first().click(); await np.waitForTimeout(5000);
+const b = await np.locator('body').innerText(); print(b.slice(-700).replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
+print(await np.locator('input:visible').evaluateAll(a => a.map(i => i.placeholder + '|' + (i.getAttribute('aria-label') || ''))));
