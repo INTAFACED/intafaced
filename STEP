@@ -1,4 +1,5 @@
 const l = await open('laptop'); const pg = l.page;
-await pg.getByRole('button', { name: 'Add a box' }).click(); await pg.waitForTimeout(1000);
-print(await pg.evaluate(() => [...document.querySelectorAll('[role=menu] *, [role=dialog] *')].filter(e => e.tagName === 'BUTTON' || e.getAttribute('role') === 'menuitem').map(e => e.innerText.replace(/\s+/g, ' ').slice(0, 40))));
-await l.snap('add');
+await pg.locator('[role=menu] button, [role=menu] [role=menuitem], [role=dialog] button').filter({ hasText: /^Order\s*Buy, sell/ }).first().click(); await pg.waitForTimeout(2000);
+const boxes = () => pg.evaluate(() => [...document.querySelectorAll('[data-box^=ticket]')].map(e => { const b = e.getBoundingClientRect(); return e.dataset.box + ' ' + Math.round(b.x) + ',' + Math.round(b.y) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height) + ' | ' + e.innerText.replace(/\s+/g, ' ').slice(0, 160); }));
+const fits = () => pg.evaluate(() => document.querySelector('.study.fits .fitHow')?.innerText.replace(/\s+/g, ' ') || [...document.querySelectorAll('.pending')].map(e => e.innerText).join(' / '));
+print(await boxes()); print(await fits()); await l.snap('two');
