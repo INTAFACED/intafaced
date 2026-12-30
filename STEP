@@ -1,1 +1,40 @@
-print(await page.evaluate(()=>{ const a=document.querySelector('[role=application]'); const plot=a.parentElement; return [plot.innerHTML.slice(0,800), [...plot.parentElement.querySelectorAll('canvas')].map(c=>[c.width,c.height,c.parentElement.className]), document.querySelectorAll('canvas').length]; }));
+await page.evaluate(() => {
+  window.__probe = () => {
+    const a = document.querySelector('canvas[role=application]'), plot = a.parentElement;
+    const off = document.createElement('canvas'); off.width = a.width; off.height = a.height; const x = off.getContext('2d', { willReadFrequently: true });
+    for (const c of plot.querySelectorAll(':scope > canvas')) x.drawImage(c, 0, 0);
+    const d = x.getImageData(0, 0, off.width, Math.round(off.height * 0.8)).data; let n = 0;
+    for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i+1], b = d[i+2], al = d[i+3]; if (al > 200 && ((g > 180 && r < 120) || (r > 190 && g < 120 && b < 90))) n++; }
+    const coin = a.getAttribute('aria-label').split(' chart')[0], iv = a.getAttribute('aria-label').match(/chart, (\w+)/)?.[1];
+    const ohlc = plot.querySelector('.ohlc')?.innerText.replace(/\n/g, ' ') ?? '';
+    return { coin, iv, ohlc, px: n, ticket: document.querySelector('section.panel.ticket')?.dataset.market };
+  };
+  window.__rec = (ms) => new Promise((done) => {
+    const out = [], t0 = performance.now(); let last = '';
+    const tick = () => requestAnimationFrame(() => setTimeout(() => {
+      const p = window.__probe(), t = Math.round(performance.now() - t0), key = p.coin + p.iv + (p.px > 0) + p.ohlc.replace(/C [\d,.]+.*/, '') + p.ticket;
+      if (key !== last) { out.push([t, p.coin, p.iv, p.px, p.ohlc, p.ticket]); last = key; }
+      t < ms ? tick() : done({ out, end: window.__probe() });
+    }));
+    tick();
+  });
+});
+const rec = async (label, act, ms = 2500) => {
+  const p = page.evaluate((m) => window.__rec(m), ms); await page.waitForTimeout(100); await act();
+  const r = await p; print(label, JSON.stringify(r.out), 'END', JSON.stringify(r.end));
+};
+const wl = (c)=>page.getByRole('button',{name:new RegExp('^'+c+' [\\d,.]+ [+−]')}).first();
+const iv = (x)=>page.getByRole('group',{name:'Candle interval'}).first().getByRole('button',{name:x,exact:true});
+print('canvases', await page.evaluate(()=>document.querySelectorAll('canvas').length));
+await rec('ETH', ()=>wl('ETH').click());
+await rec('BTC', ()=>wl('BTC').click());
+await rec('15m', ()=>iv('15m').click());
+await rec('ETH15', ()=>wl('ETH').click());
+await rec('4h', ()=>iv('4h').click());
+await rec('1D', ()=>iv('1D').click());
+await rec('1h', ()=>iv('1h').click());
+await rec('fast reversal', async()=>{ for (const c of ['BTC','ETH','BTC','ETH','BTC']) { await wl(c).click(); } });
+for (let i=0;i<6;i++) { await wl('ETH').click(); await wl('BTC').click(); }
+await page.waitForTimeout(2000);
+print('canvases after', await page.evaluate(()=>document.querySelectorAll('canvas').length), JSON.stringify(await page.evaluate(()=>window.__probe())));
+await t.snap('chart-after');
