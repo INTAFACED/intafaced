@@ -1,4 +1,1 @@
-globalThis.lap = t; globalThis.ph = await home('phone'); await ph.page.goto(new URL('/follow', ph.page.url()).href); await kit.wait(5000); await ph.snap('f-1');
-const ex = ph.page.locator('main.fo button').filter({ hasText: 'little of it was left' }); print(await ex.count()); await ex.first().click(); await kit.wait(2000); await ph.snap('f-2');
-for (const [i, y] of [[3, 640], [4, 1280], [5, 1920]]) { await ph.page.evaluate((y) => { const m = document.querySelector('main.fo'); const r = m.closest('.room') ?? m.parentElement; r.scrollTo(0, y); }, y); await kit.wait(500); await ph.snap('f-' + i); }
-print(await ph.page.evaluate(() => [innerWidth, innerHeight, document.querySelector('main.fo').scrollWidth].join()));
+const c = await lap.page.context().browser().newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } }); globalThis.vis = await c.newPage(); const o = new URL(lap.page.url()).origin; await vis.goto(o + '/follow'); await kit.wait(6000); print(new URL(vis.url()).pathname, (await vis.evaluate(() => document.body.innerText)).replace(/\n+/g, ' / ').slice(0, 700));
