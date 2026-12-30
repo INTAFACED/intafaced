@@ -1,8 +1,6 @@
-const p = await open('phone'); p.page.setDefaultTimeout(5000); t.page.setDefaultTimeout(5000);
-const re = /\/api\/onchain\/v1\/wallets\/0x[0-9a-fA-F]{40}(\?.*)?$/;
-let body=null, status=200, headers={};
-await p.page.route(re, async (route) => { if (route.request().method()!=='GET') return route.continue(); if (!body) { const r = await route.fetch(); body = await r.body(); status=r.status(); headers=r.headers(); } await route.fulfill({status,headers,body}); });
-await p.page.waitForTimeout(6000); print('stale held', !!body);
-await t.page.getByRole('button',{name:'Take everything away'}).first().click(); await t.page.waitForTimeout(20000);
-let d = await t.page.locator('body').innerText(); let i=d.indexOf('From your wallet\n\nOn'); print('LAPTOP', d.slice(i, i+1100));
-await t.snap('taken-laptop');
+const p = await open('phone'); p.page.setDefaultTimeout(5000);
+await p.page.unrouteAll({behavior:'ignoreErrors'});
+const read = async () => { const d = await p.page.locator('body').innerText(); let i=d.indexOf('Can come back'); return i<0 ? '(no come-back block) '+d.slice(d.indexOf('From your wallet'), d.indexOf('From your wallet')+500) : d.slice(i, i+600); };
+print('BEFORE', await read());
+const b = p.page.getByRole('button',{name:'Bring it back to my wallet'}).first();
+if (await b.count()) { await b.click(); await p.page.waitForTimeout(8000); print('AFTER', await read()); await p.snap('pressed-phone'); }
