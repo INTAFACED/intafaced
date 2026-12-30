@@ -1,7 +1,11 @@
-const A = await open('laptop'); const pg = A.page;
-await pg.evaluate(() => { navigator.clipboard.writeText = async t => { window.__c = t; }; });
-await pg.getByRole('button', { name: /^Copy the link/ }).click(); await pg.waitForTimeout(1500);
-globalThis.link = await pg.evaluate(() => window.__c); print('copied: ' + !!link + ' has secret part after #: ' + /#/.test(link || '') + ' path ' + (link ? new URL(link).pathname.replace(/[A-Za-z0-9_-]{8,}/, ':code') : ''));
-const bp = B.page; await bp.goto(link); await bp.waitForTimeout(6000); await B.snap('b-link');
-print('B sees: ' + (await bp.locator('body').innerText()).replace(/\s+/g, ' ').slice(-600));
-print(await bp.locator('button:visible').allInnerTexts().then(a => a.map(s => s.replace(/\s+/g, ' ')).filter(Boolean).slice(-6)));
+const bp = B.page;
+await bp.getByRole('button', { name: /^Take \$4/ }).click();
+for (let i = 0; i < 25; i++) { await bp.waitForTimeout(4000); const t = await bp.locator('body').innerText(); if (/\$9\.00/.test(t) || /Arrived|Collected|You took|It is yours|in your wallet now/i.test(t) && !/On its way/.test(t)) break; }
+await B.snap('b-took'); print('B after take: ' + (await bp.locator('[role=dialog]').last().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300));
+const roomList = async (t, p, who) => { await kit.home(t, who); await p.getByRole('button', { name: /^Money/ }).or(p.getByRole('tab', { name: 'Money' })).first().click(); await p.waitForTimeout(2500); await p.getByRole('tab', { name: 'People', exact: true }).click(); await p.waitForTimeout(2500); return (await p.locator('.pay-between .pay-list button').allInnerTexts()).map(s => s.replace(/\s+/g, ' ')); };
+print('B list: ' + JSON.stringify(await roomList(B, bp, whoB)));
+const A = await home('laptop'); const pg = A.page; await pg.waitForTimeout(2000);
+await pg.getByRole('button', { name: /^Money/ }).or(pg.getByRole('tab', { name: 'Money' })).first().click(); await pg.waitForTimeout(2500); await pg.getByRole('tab', { name: 'People', exact: true }).click(); await pg.waitForTimeout(2500);
+print('A list: ' + JSON.stringify((await pg.locator('.pay-between .pay-list button').allInnerTexts()).map(s => s.replace(/\s+/g, ' '))));
+print('A wallet: ' + (await pg.locator('body').innerText()).replace(/\s+/g, ' ').match(/Dollars in your wallet \$[\d,.]+|Your wallet[^$]{0,40}\$[\d,.]+/g)?.join(' / '));
+await A.snap('a-list');
