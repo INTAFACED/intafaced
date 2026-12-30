@@ -1,5 +1,8 @@
 const g = globalThis;
-await page.getByRole('button',{name:'I know it lost money'}).click();
-for (const [n,v] of [['It gets','500'],['One trade is worth','50'],['Stop after losing in a day','10'],['Stop after losing in all','20']]) await page.getByRole('textbox',{name:n,exact:true}).fill(v);
-await kit.wait(1200); print(g.oneLine(await g.see(page,'main.lab .lab-hero'),2500)); await t.snap('L07-filled');
+const t0=Date.now();
+await page.getByRole('button',{name:'Let it trade',exact:true}).click();
+for (let i=0;i<60;i++){ await kit.wait(1000); const s=await g.see(page,'main.lab'); if (/Trades by itself|main.*trading/i.test(s) && await page.locator('main.lab.trading').count()) break; const a=await page.getByRole('alert').allInnerTexts(); if(a.length){print('alert',a);break;} }
+print('ms',Date.now()-t0); await t.settle(); print(g.oneLine(await g.see(page,'main.lab'),2500)); await t.snap('L08-running');
 print(await kit.pressable(page));
+await g.money('L08');
+print('free usdc on own account', String(await kit.venueMoney(user)));
