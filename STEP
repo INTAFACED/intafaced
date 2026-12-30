@@ -1,11 +1,6 @@
 globalThis.P = print;
 const q = two.page;
-await two.snap('login');
-print('PAGE ' + q.url() + ' ' + flat(await q.locator('body').innerText()).slice(-300));
-await kit.signIn(two, two.who).catch((e) => print('SIGNIN ' + String(e).slice(0, 400)));
+await q.getByRole('button', { name: 'Open it again' }).first().click();
 await q.waitForTimeout(6000);
-print('AFTER ' + q.url() + ' ' + flat(await q.locator('body').innerText()).slice(0, 900));
-await q.goto(kit.PUBLIC + '/account');
-await q.waitForTimeout(6000);
-print('ACCOUNT ' + q.url() + ' ' + flat(await q.locator('body').innerText()).slice(0, 1200));
-await two.snap('account');
+print('OPEN1 ' + flat(await q.locator('body').innerText()).slice(60, 700));
+await two.snap('open1');
