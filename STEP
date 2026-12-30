@@ -1,5 +1,21 @@
 page.setDefaultTimeout(20000);
-await page.locator(':popover-open').getByText('Buy, sell',{exact:true}).click();
-await page.waitForTimeout(1500);
-print(await page.locator('.orderForm').evaluateAll(fs=>fs.map(f=>[f.closest('.ticket')?.dataset.market, f.getClientRects().length, JSON.stringify(f.getBoundingClientRect())])));
-await t.snap('two-tickets');
+const note = async()=> (await page.locator('.notice').allInnerTexts()).join(' | ');
+const blur = async()=> page.evaluate(()=>document.activeElement?.blur());
+const raise = async(key='Shift+Q')=>{ await blur(); await page.keyboard.press(key); await page.waitForTimeout(500); return note(); };
+const sizes = async()=> page.locator('.orderForm').evaluateAll(fs=>fs.map(f=>[...f.querySelectorAll('input')].map(i=>i.value).join('/')));
+print('sizes before', await sizes());
+for (const k of ['Shift+Q','5','B','S','Shift+B','Enter']) print(k, '->', JSON.stringify(await raise(k)));
+await raise(); await t.snap('notice-edit');
+// focus a ticket
+await raise(); await page.locator('.orderForm input').nth(1).focus(); await page.waitForTimeout(400); print('after focus in ticket:', JSON.stringify(await note()), 'focused', await page.evaluate(()=>document.activeElement?.tagName));
+await raise(); await page.keyboard.press('Tab'); await page.waitForTimeout(400); print('after Tab:', JSON.stringify(await note()));
+await raise(); await page.keyboard.press('x'); await page.waitForTimeout(400); print('after x:', JSON.stringify(await note()));
+await raise(); await page.getByText('Order book',{exact:true}).first().click(); await page.waitForTimeout(400); print('after panel click:', JSON.stringify(await note()));
+await raise(); await page.mouse.click(600,300); await page.waitForTimeout(400); print('after chart click:', JSON.stringify(await note()));
+await raise(); await page.setViewportSize({width:1600,height:1000}); await page.waitForTimeout(800); print('after resize:', JSON.stringify(await note()));
+await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(800);
+await raise(); await page.waitForTimeout(6000); print('left alone 6s:', JSON.stringify(await note()));
+await page.mouse.click(600,300);
+print('Enter:', JSON.stringify(await raise('Enter'))); await t.snap('notice-review');
+await page.mouse.click(600,300); await page.waitForTimeout(300); print('after click:', JSON.stringify(await note()), 'dialogs', await page.locator('dialog[open]').count());
+print('sizes after', await sizes());
