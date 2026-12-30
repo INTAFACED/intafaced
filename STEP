@@ -1,3 +1,16 @@
-print(await t.long('BTC', 100, { limit: 50000, stop: false }));
-print(await t.long('BTC', 100, { stop: false }));
-print(await t.long('ETH', 100, { stop: false }));
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page);
+globalThis.lost = []; globalThis.subs = [];
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*api/v1/venue/submit*', requestStage: 'Response' }] });
+let dropped = 0;
+cdp.on('Fetch.requestPaused', async (e) => {
+  const b = e.request.postData || '';
+  subs.push((b.match(/"actionKey":"([a-z-]+:[^"]*)"/)?.[1] || '?').replace(/0x[0-9a-f]+:/i, ''));
+  if (!dropped && /btc-perp/i.test(b) && /"actionKey":"(order|close)/.test(b)) { dropped = 1; lost.push(e.responseStatusCode); return cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionFailed' }); }
+  return cdp.send('Fetch.continueResponse', { requestId: e.requestId });
+});
+await page.getByRole('tab', { name: /^Positions/ }).click();
+await page.getByRole('button', { name: /^Close all/ }).first().click();
+await page.waitForTimeout(2500);
+await t.snap('closeall-review');
+print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(-25).join(' / '));
