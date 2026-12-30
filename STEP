@@ -1,6 +1,16 @@
-await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(6000);
-await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(1000);
-const has=await page.getByRole('button',{name:'BTC, change market or group'}).count(); print(page.url().replace(/https?:\/\/[^/]+/,''), has);
-await page.getByRole('button',{name:'Draw',exact:true}).first().click(); await page.getByRole('menuitem',{name:'Level'}).or(page.getByRole('button',{name:'Level',exact:true})).first().click(); await page.waitForTimeout(400); await page.mouse.click(430,640); await page.waitForTimeout(900);
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>{const r=b.getBoundingClientRect(); return b.offsetParent&&r.x>250&&r.x<900&&r.y>100&&r.y<700}).map(b=>(b.getAttribute('aria-label')||b.title||b.innerText)+'@'+Math.round(b.getBoundingClientRect().x)+','+Math.round(b.getBoundingClientRect().y)).join(' | ')));
-await t.snap('tool');
+const act=()=>page.evaluate(()=>{const a=document.activeElement; return a.tagName+' '+(a.getAttribute('aria-label')||'').slice(0,20)});
+const d=()=>page.evaluate(()=>{const v=localStorage.getItem(Object.keys(localStorage).find(k=>k.endsWith('drawings:BTC-PERP'))||''); const a=v?JSON.parse(v):[]; return a.length+' last '+JSON.stringify({...a.at(-1),at:undefined,id:undefined})});
+const w=()=>page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/ box$/.test(b.getAttribute('aria-label')||'')).slice(3,5).map(b=>Math.round(b.getBoundingClientRect().x)).join(','));
+const say=async(s)=>{await page.waitForTimeout(1200); print(s,'|',await d(),'| boxes',await w(),'| focus',await act())};
+const try1=async(dot,y)=>{
+ await page.getByRole('button',{name:dot,exact:true}).first().click(); await say('picked '+dot);
+ await page.keyboard.press('Control+z'); await say('Ctrl Z after colour');
+ await page.keyboard.press('Control+Shift+Z'); await say('redo');
+};
+await say('toolbar open');
+await try1('sky');
+// make a layout step from the canvas, then colour again
+await page.mouse.click(800,400); await page.waitForTimeout(400);
+await page.locator('canvas[aria-label^="BTC chart"]').first().focus(); await page.keyboard.press('Alt+BracketLeft'); await say('canvas focused, Alt [');
+await page.mouse.click(350,640); await say('selected the line again');
+await try1('lilac');
