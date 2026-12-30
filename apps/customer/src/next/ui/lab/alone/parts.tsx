@@ -6,7 +6,7 @@ import { NOT_YET } from '../../../base/known.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
-import { Face, hour, long, many, when } from '../../columns/kit.tsx';
+import { Face, long, many, when } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { Amount, Lit, whyOf } from '../parts.tsx';
 import type { Lab } from '../state.ts';
@@ -18,6 +18,7 @@ import {
   againWords,
   besideWords,
   closedOf,
+  dayOver,
   didOf,
   everyOf,
   FIELDS,
@@ -33,6 +34,7 @@ import {
   mayStop,
   meanOf,
   namedOf,
+  opensAt,
   paceOf,
   roomWords,
   sentence,
@@ -104,6 +106,8 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
   );
 }
 
+const said = (...all: readonly (string | null | undefined)[]): string => all.filter(Boolean).join(' ');
+
 /** Nothing is filled in for them. What their amounts come to stands beside them while they type. */
 export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; test: LabTest; result: LabResult }): JSX.Element | null {
   const { form, know, begun, room, waits, wrong, means, far, wants, ready, missing, set, candle, bigger, knows, go, at } = alone.form(
@@ -129,8 +133,8 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
     hints: Readonly<Record<Field, string>> = {
       money: room.leaves === null ? '' : `You have ${exact(round(room.leaves, 2, 'floor'), false)} free.`,
       each: tested || (left.includes('size') ? 'You never said this, so the test used a size of its own.' : ''),
-      day: 'Then it stops for good, not only for that day.',
-      total: 'Then it stops for good too.',
+      day: said(typed && roomWords(typed.day, typed.each, test), 'Once that much is lost it stops for good, not only for that day.'),
+      total: said(typed && roomWords(typed.total, typed.each, test), 'Once that much is lost it stops for good too.'),
     };
   if (!form || !typed || !test.asRun) return null;
   return (
@@ -203,8 +207,8 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
         <h3>What that means</h3>
         {waits ? (
           <p className="alone-waits">
-            <b>You reached your own limit for today.</b> You can start it now, and it opens nothing before the new day at 00:00 UTC
-            {hour(waits) === '00:00' ? '' : `, ${hour(waits)} for you`}.
+            <b>You reached your own limit for today.</b> You can start it now, but it opens nothing before{' '}
+            <b>{opensAt(waits, Date.now())}</b>, when the day of your limits begins anew.
           </p>
         ) : null}
         {means && one ? (
@@ -219,7 +223,7 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
             ) : null}
             <li>
               <Lit
-                of={`A trade that ends at its stop, ${pct(means.stop, 1, false).replace('.0%', '%')} away, loses about ${exact(one, false)} with fees. ${roomWords(means.limits, one)}`}
+                of={`A trade that ends at its stop, ${pct(means.stop, 1, false).replace('.0%', '%')} away, loses about ${exact(one, false)} with fees.`}
               />
             </li>
             <li>
@@ -295,7 +299,9 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
     isOver = run.state === 'over',
     head = madeOf(made?.total ?? '0', result && closedOf(result).length, isOver),
     last = run.signals[0],
-    began = run.began ? ` since ${when(run.began)}` : '';
+    began = run.began ? ` since ${when(run.began)}` : '',
+    // Their own limit holds for every idea of theirs, so the one it ended also says when another may trade.
+    until = dayOver(null, [run], Date.now());
   return (
     <div className="lab-answer">
       <h2>
@@ -325,6 +331,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
         <p>
           <b>It is over</b>
           {run.ended ? ` since ${when(run.ended)}` : ''}. {run.why}{' '}
+          {until ? `No idea of yours opens anything before ${opensAt(until, Date.now())}. ` : ''}
           {run.closing ? 'What it held is still being closed.' : <Holds run={run} />}
         </p>
       ) : run.state === 'waiting' ? (

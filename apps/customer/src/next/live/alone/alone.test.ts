@@ -347,12 +347,26 @@ it('brings a signature that never got through again with the next press, and ask
 it('goes on with the same start after a refusal that lifts, and lets go of it only once it is over', async () => {
   const one = tradesOf(),
     start = () => one.alone.start(ASK, () => undefined);
-  let frozen = true;
+  // As a real one arrives: under the name of its cause, and with our service's own long text.
+  let [frozen, code, message] = [
+    true,
+    'quant.account_frozen',
+    'you froze this account, so INTAFACED takes no action for you: a live start is refused and the run stays as it is.',
+  ];
   one.world.answers = (path) =>
-    path === 'strategyRuns.start' && one.world.at === 3 && frozen
-      ? { ok: false, reason: 'error', status: 400, message: 'you froze this account', code: 'quant.strategy_refused' }
-      : undefined;
-  expect(await start()).toEqual({ is: 'no', words: 'You froze this account.', begun: true });
+    path === 'strategyRuns.start' && one.world.at === 3 && frozen ? { ok: false, reason: 'error', status: 400, message, code } : undefined;
+  expect(await start()).toEqual({
+    is: 'no',
+    words:
+      'Your account is frozen, so nothing trades for you. Open it again in your account. Once that is settled, go on from here, or take it back.',
+    begun: true,
+  });
+  [code, message] = ['quant.strategy_refused', 'no market of that name'];
+  expect(await start()).toEqual({
+    is: 'no',
+    words: 'That was turned down. The reason given: No market of that name. Once that is settled, go on from here, or take it back.',
+    begun: true,
+  });
   expect(one.alone.begun('test-1')).toEqual(ASK);
   frozen = false;
   expect(await start()).toEqual({ is: 'trades', id: RUN });

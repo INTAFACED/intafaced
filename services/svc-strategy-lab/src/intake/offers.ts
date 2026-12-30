@@ -43,7 +43,8 @@ interface State {
 /** How many words are read in all while looking. A long text gets fewer tries, so that nobody waits for somebody else's. */
 const MOST_WORDS_READ = 4000;
 const MOST_WORDS = 150;
-const NO_COIN = 'The lab found no coin in your words that it can test, so this is BTC.';
+const noCoin = (coin: string): string => `The lab found no coin in your words that it can test, so this is ${coin}.`;
+const NO_COIN = noCoin('BTC');
 const noStop = (percent: string): string => `The lab tests nothing without a stop. Here it is ${percent}%.`;
 
 /** "Not oversold" is no reason to offer "oversold". */
@@ -147,6 +148,8 @@ class Search {
   /** The words that name coin, candles, size, stop and target. They are never left out. */
   private readonly kept: ReadonlySet<Word>;
   private readonly settings: Settings;
+  /** Those of them that stand in their own words. The others only stood in the form. */
+  private readonly wrote: Settings;
   private readonly words: readonly Word[];
   private readonly better: Pick<State, 'words' | 'changed'> | null;
   private readonly side: Side;
@@ -157,7 +160,8 @@ class Search {
     const { text: better, notes } = spelled(asked.text, asked.listed);
     this.better = notes.length === 0 ? null : { words: wordsIn(better, asked.names), changed: notes.map((n) => `${n.why}.`) };
     const [mine, theirs] = [partsOf(this.words, asked.names), partsOf(this.better?.words ?? [], asked.names)];
-    this.settings = { ...theirs.settings, ...mine.settings, ...asked.form };
+    this.wrote = { ...theirs.settings, ...mine.settings };
+    this.settings = { ...this.wrote, ...asked.form };
     this.kept = new Set([...mine.said, ...theirs.said]);
     const text = textOf(this.words);
     this.namesStop = /\b(stop|loss|sl)\b/.test(
@@ -520,20 +524,26 @@ class Search {
     const text = textOf(this.words.filter((w) => !this.kept.has(w)));
     const isNot = NOT_SO.test(text);
     const near = isNot || isPlain || this.isOnlyExit ? [] : oursFor(text, this.side, (word) => this.asked.names.find(word) !== null);
+    // What only stood in the form is nothing they wrote, such as the coin whose page is open.
+    const isTheirs = (key: keyof Settings): boolean =>
+      this.wrote[key] !== undefined && JSON.stringify(this.wrote[key]) === JSON.stringify(this.settings[key]);
+    const isAsked = this.settings.coin === undefined && asks !== undefined;
     const kept = [
-      ...(coin === undefined ? [] : ['the coin']),
-      ...(interval === undefined ? [] : ['the candles']),
-      ...(size === undefined ? [] : ['the size']),
-      ...(stopPercent === undefined ? [] : ['the stop']),
-      ...(takeProfitPercent === undefined ? [] : ['the target']),
+      ...(isAsked || isTheirs('coin') ? ['the coin'] : []),
+      ...(isTheirs('interval') ? ['the candles'] : []),
+      ...(isTheirs('size') ? ['the size'] : []),
+      ...(isTheirs('stopPercent') ? ['the stop'] : []),
+      ...(isTheirs('takeProfitPercent') ? ['the target'] : []),
     ];
     const changed = [
       ...(kept.length === 0 ? [] : [`Of what you wrote it keeps ${kept.join(', ').replace(/, ([^,]+)$/, ' and $1')}, and nothing else.`]),
       ...(coin === undefined
         ? [NO_COIN]
-        : this.settings.coin === undefined && asks !== undefined
+        : isAsked
           ? [`“${asks.said}” is taken as the coin ${coin}.`]
-          : []),
+          : isTheirs('coin')
+            ? []
+            : [this.wrote.coin === undefined && asks === undefined ? noCoin(coin) : `This is ${coin}, the coin in the settings.`]),
       ...(stopPercent === undefined ? [this.namesStop ? `The lab could not read your stop. Here it is ${STOP}%.` : noStop(STOP)] : []),
     ];
     const [enter, leave] = this.side === 'long' ? ['buy', 'sell'] : ['short', 'cover'];

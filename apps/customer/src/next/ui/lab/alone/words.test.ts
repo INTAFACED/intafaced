@@ -18,6 +18,7 @@ import {
   lossOf,
   madeOf,
   missingIn,
+  opensAt,
   roomWords,
   whyNot,
   wrongIn,
@@ -154,10 +155,28 @@ describe('its limits', () => {
   });
   // Catches: a limit that sounds roomy and lets a single losing trade through, or a count that rounds up to one it doesn't allow.
   it('says how many losing trades they allow', () => {
-    const says = (day: string, total: string): string => roomWords({ day, total }, '8.88');
-    expect(says('20', '100')).toBe('Its limits have room for 2 of those in a day and 11 in all.');
-    expect(says('8.88', '17.75')).toBe('Its limits have room for 1 of those in a day and 1 in all.');
-    expect(says('26.63', '26.64')).toBe('Its limits have room for 2 of those in a day and 3 in all.');
+    // One of $200 that ends at its stop loses $8.88 with fees.
+    const says = (limit: string, each = '200'): string | null => roomWords(limit, each, TEST);
+    expect(says('20')).toBe('Room for 2 losing trades.');
+    expect(says('8.88')).toBe('Room for 1 losing trade.');
+    expect(says('17.75')).toBe('Room for 1 losing trade.');
+    expect(says('26.63')).toBe('Room for 2 losing trades.');
+    expect(says('26.64')).toBe('Room for 3 losing trades.');
+    // Nothing is counted before both amounts are there, and none that isn't one.
+    for (const [limit, each] of [
+      ['', '200'],
+      ['20', ''],
+      ['x', '200'],
+      ['20', '0'],
+    ] as const)
+      expect(says(limit, each)).toBeNull();
+  });
+  // Catches: "the new day" read as their own midnight, while nothing of theirs opens before eight in the morning.
+  it('says on their own clock when the new day begins', () => {
+    const at = (day: number, h: number): number => new Date(2026, 11, day, h).getTime();
+    expect(opensAt(at(31, 8), at(30, 20))).toBe('tomorrow 08:00');
+    expect(opensAt(at(30, 19), at(30, 11))).toBe('19:00');
+    expect(opensAt(at(31, 0), at(30, 11))).toBe('midnight');
   });
   // Catches: somebody who reached their own limit today, starts another idea, and waits for trades that no strategy of theirs may open before the new day.
   it('knows that nothing may open before the new day', () => {
