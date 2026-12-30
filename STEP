@@ -1,6 +1,4 @@
 t = await open('laptop'); page = t.page;
-await page.waitForTimeout(5000);
-const r = await page.evaluate(()=>window.__rec||[]);
-const w = r.filter(x=>x[1]==='ws'); print('ws count', w.length, 'distinct', [...new Set(w.map(x=>x[2]))].slice(-12), 'span s', w.length?(w[w.length-1][0]-w[0][0])/1000:0);
-print(await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(e=>e.children.length===0 && /^4\d,\d{3}/.test(e.textContent.trim()) && e.offsetParent).map(e=>({v:e.textContent.trim(), c:String(e.className).slice(0,30), row:(e.closest('button,li,tr,[class*=row]')?.innerText||'').replace(/\n/g,' ').slice(0,60)})).slice(0,8)));
-await t.snap('l-markets2');
+await page.unrouteAll({behavior:'ignoreErrors'});
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(8000);
+print(await page.evaluate(()=>[...document.querySelectorAll('[data-goes], button, li, tr')].filter(e=>/Bitcoin/.test(e.textContent) && /4\d,\d{3}/.test(e.textContent) && e.textContent.length<120).map(e=>({tag:e.tagName, goes:e.getAttribute('data-goes'), c:String(e.className).slice(0,30), t:e.textContent.slice(0,80)}))));
