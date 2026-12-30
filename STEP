@@ -1,8 +1,0 @@
-const yes = page.locator('.alone-offer button').first(); await yes.click(); await page.waitForTimeout(400);
-await t.snap('form-empty', { type: 'png' });
-const y = page.locator('.alone-asks .picks button').first(); if (await y.count()) await y.click();
-await say('It gets', '400'); await say('One trade is worth', '200'); await say('Stop after losing in a day', '20'); await say('Stop after losing in all', '50');
-await page.waitForTimeout(500);
-print(await txt('.alone-start'));
-await t.snap('form', { type: 'png' });
-print(errors.join('; '));
