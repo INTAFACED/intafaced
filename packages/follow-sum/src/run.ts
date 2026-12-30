@@ -423,7 +423,7 @@ export function run(
     if (atMs <= seenMs || isOver()) return;
     const sinceMs = seenMs;
     seenMs = atMs;
-    for (const one of [...open]) {
+    for (const one of open) {
       if (one.own === null) continue;
       const bars = one.about.prices.between(sinceMs, atMs);
       const last = mark(one, atMs);
@@ -456,13 +456,12 @@ export function run(
       best += mul(one.held, inside.best, 'floor');
       insides.push(inside);
     }
-    const [bestAlone, worstAlone] = (['best', 'worst'] as const).map((which) =>
+    const aloneAt = (which: 'best' | 'worst'): Amount =>
       alone.reduce(
-        (all, inside) =>
-          all + (inside.one.own?.money ?? ZERO) + mul(inside.one.held, inside[which], 'floor') - (inside.one.own?.cost ?? ZERO),
+        (all, { one, [which]: price }) => all + (one.own?.money ?? ZERO) + mul(one.held, price, 'floor') - (one.own?.cost ?? ZERO),
         ZERO,
-      ),
-    ) as [Amount, Amount];
+      );
+    const [bestAlone, worstAlone] = [aloneAt('best'), aloneAt('worst')];
     peakInside = max(peakInside, max(peak, best + bestAlone));
     worstFallInside = max(worstFallInside, min(SCALE, div(peakInside - worst.there - worstAlone, peakInside, 'ceil')));
     const by =
