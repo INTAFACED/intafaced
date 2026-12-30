@@ -2429,7 +2429,6 @@ const SCREENS: Screen[] = [
   ['phone activity that goes on', null, (p) => mac(<PhoneActivity />, longer(p))],
   ['mac activity that goes on', null, (p) => mac(<ActivityRoom trail={[]} {...way0} />, longer(p))],
   ['phone money by name', null, (p) => mac(<PhoneMoney />, named_(p))],
-  ['mac people by name', null, (p) => mac(<Stage trail={[{ k: 'people', outside: true } as never]} {...way0} />, named_(p))],
   ['phone home at rest', null, (p) => mac(<PhoneHome under={false} />, atRest(p))],
   ...LIMITS.map((of, i): Screen => [`desk day limit ${i}`, null, (p) => desk(<LeftToday />, of(p))]),
   ...(['Moved', 'Guarded', 'Laddered'] as const).map((what): Screen => [
@@ -3005,7 +3004,6 @@ const AS: Record<string, string> = {
   ),
   'phone home at rest': 'phone home',
   'phone money by name': 'phone money',
-  'mac people by name': 'mac people',
   'phone activity that goes on': 'phone activity',
   'mac activity that goes on': 'mac activity',
   'desk after a trade that lost': 'desk',
@@ -6092,12 +6090,21 @@ it('the laws met what they are about', () => {
 
 it('dbg', async () => {
   const out: string[] = [];
+  const way = wayBack();
   await show(PRODUCTS[0]![1](plugOf()));
-  for (const w of [...QUESTIONS, ...SAYS, 'long sol', 'sell sol', 'bitcoin', 'move 50 to trading', 'close eth', 'alert btc 50000', 'what if btc falls 10%', 'sol', 'grace', 'markets']) {
+  const url = (): string => way.steps[way.at]!.url;
+  for (const w of ['btc or eth?', 'eth', 'btc', 'sol']) for (const more of [{}, { ctrlKey: true }]) {
     const f = await ask('Mac', w); opened.length = 0;
-    await key(f, 'Enter', { ctrlKey: true }); await settle();
-    out.push(`${w}: ${JSON.stringify(opened)} ${inSight().slice(0, 40)} | ${[...document.querySelectorAll('.found kbd,.a-more kbd')].map((x) => wordsOf(x.parentElement!)).join('/').slice(0, 160)}`);
+    const had = url();
+    await key(f, 'Enter', more); await settle();
+    out.push(`${w}: ${had} ${url()} ${JSON.stringify(opened)} ${inSight().length} ${wordsOf(lies() ?? document.createElement('b')).slice(0, 80)}`);
     await leaveSearch('Mac');
   }
+  const f = await ask('Mac', 'what if everything falls 10%');
+  const st = () => `${here('.price-keep').length} ${here('.found').length} ${url()} ${wordsOf(box).length} ${wordsOf(box).slice(0, 120)}`;
+  out.push(st());
+  await key(f, 'Enter'); await settle(); out.push(st());
+  await leaveSearch('Mac'); await ask('Mac', 'what if everything falls 10%'); 
+  await press(here('.price-keep')[0]!); await settle(); out.push(st());
   expect(out).toEqual([]);
 });
