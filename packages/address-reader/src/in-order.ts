@@ -3,66 +3,56 @@ import type { RealFill } from './types.js';
 
 export const fillDelta = (fill: RealFill): Amount => (fill.side === 'buy' ? fill.size : -fill.size);
 
-function chainSameCoin(items: readonly RealFill[]): readonly RealFill[] | null {
-  const isChained = (list: readonly RealFill[]): boolean => {
-    for (let j = 1; j < list.length; j += 1) {
-      const prev = list[j - 1];
-      const cur = list[j];
-      if (!prev || !cur || prev.before + fillDelta(prev) !== cur.before) return false;
-    }
-    return true;
-  };
-  if (isChained(items)) return items;
-  const used = Array.from({ length: items.length }, () => false);
-  const out: RealFill[] = [];
-  const search = (expectedBefore: Amount | null): boolean => {
-    if (out.length === items.length) return true;
-    for (let k = 0; k < items.length; k += 1) {
-      if (used[k]) continue;
-      const item = items[k];
-      if (!item) continue;
-      if (expectedBefore !== null && item.before !== expectedBefore) continue;
-      used[k] = true;
-      out.push(item);
-      if (search(item.before + fillDelta(item))) return true;
-      out.pop();
-      used[k] = false;
-    }
-    return false;
-  };
-  return search(null) ? out : null;
+/**
+ * Trades of one market and one millisecond in the order they were made. Each says what was held before it, so it leads from there to what it left, and the
+ * order is the one way through all of them. A big order that eats through the book is hundreds of trades, so this takes one pass, however many there are.
+ * `held`: what the trade before them left. Null: there is no such way, because one is missing.
+ */
+function chained(fills: readonly RealFill[], held: Amount | undefined): readonly RealFill[] | null {
+  const from = new Map<Amount, RealFill[]>();
+  const open = new Map<Amount, number>();
+  // The last of each list is taken first, so the lists are filled from the back.
+  for (const fill of fills.toReversed()) {
+    const after = fill.before + fillDelta(fill);
+    const there = from.get(fill.before);
+    if (there) there.push(fill);
+    else from.set(fill.before, [fill]);
+    open.set(fill.before, (open.get(fill.before) ?? 0) + 1);
+    open.set(after, (open.get(after) ?? 0) - 1);
+  }
+  const begin = [...open].find(([, more]) => more === 1)?.[0] ?? (held !== undefined && from.has(held) ? held : fills[0]?.before);
+  if (begin === undefined) return null;
+  const way: RealFill[] = [];
+  const path: { readonly at: Amount; readonly by: RealFill | null }[] = [{ at: begin, by: null }];
+  for (let last = path.at(-1); last; last = path.at(-1)) {
+    const next = from.get(last.at)?.pop();
+    if (next) path.push({ at: next.before + fillDelta(next), by: next });
+    else if (path.pop()?.by) way.push(last.by as RealFill);
+  }
+  way.reverse();
+  const fits = way.every((fill, i) => i === 0 || (way[i - 1] as RealFill).before + fillDelta(way[i - 1] as RealFill) === fill.before);
+  return fits && way.length === fills.length ? way : null;
 }
 
-/** Keeps ascending `atMs` order and, when fills for the same coin share one millisecond, ensures their `before` chain lines up. */
+/** The oldest first, and those of one market and one millisecond as they were made. */
 export function orderSameMsFills(lines: readonly RealFill[]): RealFill[] {
   const sorted = [...lines].sort((a, b) => a.atMs - b.atMs);
+  const held = new Map<string, Amount>();
   for (let i = 0; i < sorted.length;) {
-    const ms = sorted[i]?.atMs;
-    let end = i + 1;
-    while (end < sorted.length && sorted[end]?.atMs === ms) end += 1;
-    if (end - i >= 2) {
-      const byCoin = new Map<string, number[]>();
-      for (let k = i; k < end; k += 1) {
-        const coin = sorted[k]?.coin;
-        if (coin === undefined) continue;
-        const list = byCoin.get(coin);
-        if (list) list.push(k);
-        else byCoin.set(coin, [k]);
-      }
-      for (const indices of byCoin.values()) {
-        if (indices.length < 2 || indices.length > 16) continue;
-        const items = indices.flatMap((idx) => {
-          const item = sorted[idx];
-          return item ? [item] : [];
-        });
-        const chained = chainSameCoin(items);
-        if (!chained) continue;
-        for (let j = 0; j < indices.length; j += 1) {
-          const slot = indices[j];
-          const fill = chained[j];
-          if (slot !== undefined && fill) sorted[slot] = fill;
-        }
-      }
+    let end = i;
+    const places = new Map<string, number[]>();
+    for (; end < sorted.length && sorted[end]?.atMs === sorted[i]?.atMs; end += 1) {
+      const { coin } = sorted[end] as RealFill;
+      const there = places.get(coin);
+      if (there) there.push(end);
+      else places.set(coin, [end]);
+    }
+    for (const [coin, at] of places) {
+      const told = at.map((n) => sorted[n] as RealFill);
+      const made = (at.length > 1 ? chained(told, held.get(coin)) : null) ?? told;
+      made.forEach((fill, n) => (sorted[at[n] as number] = fill));
+      const last = made.at(-1);
+      if (last) held.set(coin, last.before + fillDelta(last));
     }
     i = end;
   }
