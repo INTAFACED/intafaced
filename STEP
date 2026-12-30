@@ -1,6 +1,16 @@
+const run = async (p, lines, phone) => {
+  const box = p.getByRole('combobox').first();
+  const open = async () => { if (phone) { await p.getByRole('combobox').first().click().catch(async()=>{ await p.keyboard.press('Control+k'); }); } else await p.keyboard.press('Control+k'); await p.waitForTimeout(500); };
+  const close = async () => { for (let i=0;i<4;i++) { if ((await box.getAttribute('aria-expanded').catch(()=>null)) !== 'true') break; await p.keyboard.press('Escape'); await p.waitForTimeout(350); } };
+  for (const l of lines) { await open(); await box.fill(''); await box.fill(l); await p.waitForTimeout(600); await close(); }
+  await open(); await box.fill(''); await p.waitForTimeout(500);
+  const seen = [];
+  for (let i=0;i<34;i++) { await p.keyboard.press('ArrowUp'); await p.waitForTimeout(150); const v = await box.inputValue(); if (!v || v===seen.at(-1)) break; seen.push(v); }
+  await close();
+  return seen;
+};
+const paying = ['split the dinner bill with zzqcz','share the dinner bill with zzqcz','split our electricity and water bill with zzqcz','split a pizza with zzqcz','split it with zzqcz','split the dinner bill with zz','send money to zzqcz','ask zzqcz for the taxi money','request the dinner money from zzqcz','transfer 20 to zzqcz','lend zzqcz 20','zzqcz owes me 20','did zzqcz pay me','what did i pay zzqcz last month','@zzqcz for dinner','split the taxi with zzqcz','go halves on dinner with zzqcz','i owe zzqcz for lunch','give zzqcz back the 20','split the bill between zzqcz and me','settle up with zzqcz','pay zzqcz back for the concert tickets'];
+const trading = ['split btc into 3 orders','share the btc chart','how much funding did i pay on eth','split 0.5 btc between 2900 and 3000','send 100 to spot','ask why my stop fired'];
+globalThis.__run = run; globalThis.__paying = paying; globalThis.__trading = trading;
 await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(10000);
-const box = page.getByRole('combobox').first();
-const say = async (line) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await box.fill(line); await page.waitForTimeout(700); await page.keyboard.press('Escape'); await page.waitForTimeout(300); if (await box.inputValue()) { await page.keyboard.press('Escape'); await page.waitForTimeout(300);} };
-await say('share the btc chart');
-await say('split the dinner bill with zzqcz');
-print(await page.evaluate(()=>Object.entries(localStorage).filter(([k,v])=>/btc chart|zzqcz/.test(v)).map(([k,v])=>[k.replace(/[0-9a-f]{8,}[-0-9a-f]*/g,'#'),v.slice(0,300)])));
+print('laptop kept after all lines: '+JSON.stringify(await run(page, [...trading, ...paying], false)));
