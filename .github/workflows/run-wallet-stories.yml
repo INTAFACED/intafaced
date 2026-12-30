@@ -1,0 +1,39 @@
+# Random stories of the app wallet, and changes that they have to notice. It lives on its own branch and starts with a push to it.
+name: Wallet stories
+on:
+  push:
+    branches: [judge/wallet-stories]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: judge-wallet-stories
+  cancel-in-progress: true
+
+jobs:
+  stories:
+    name: Stories ${{ matrix.machine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      MACHINE: ${{ matrix.machine }}
+      MACHINES: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: pnpm turbo run build '--filter=@intafaced/customer^...' --output-logs=errors-only
+      - run: node .github/plants/run.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stories-${{ matrix.machine }}
+          path: ${{ runner.temp }}/plants
+          retention-days: 3
