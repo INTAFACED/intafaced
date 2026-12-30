@@ -1,15 +1,8 @@
-const has = async () => { const b = await page.locator('body').innerText(); return { list: b.includes('What trades without you'), idea: b.includes('Test an idea') }; };
-for (const size of ['phone', 'laptop']) {
-  t = await home(size); page = t.page; await page.waitForTimeout(2500);
-  await t.ask('test an idea'); await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
-  print(size, 'test an idea first', await has());
-  await t.go('/'); await page.waitForTimeout(1500);
-  await t.ask('stop everything'); await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
-  print(size, 'then stop everything', await has());
-  await t.go('/'); await page.waitForTimeout(1500);
-  await t.ask('test an idea'); await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
-  print(size, 'test an idea after', await has()); await t.snap('s5-idea-after-stop');
-  await t.go('/'); await page.waitForTimeout(1500);
-  await t.ask('stop everything'); await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
-  print(size, 'stop again', await has());
+const has = async () => { const b = await page.locator('body').innerText(); return { list: b.includes('What trades without you'), path: new URL(page.url()).pathname }; };
+for (const size of ['laptop', 'phone']) {
+  t = await home(size); page = t.page; await t.go('/'); await page.waitForTimeout(1500);
+  await t.ask('stop everything'); await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+  print(size, 'list', await has());
+  try { await t.ask('test an idea'); await page.keyboard.press('Enter'); await page.waitForTimeout(6000); print(size, 'from the list, test an idea', await has()); await t.snap('s6-idea-from-list'); }
+  catch (e) { print(size, 'could not ask from the list', String(e.message).slice(0, 150)); }
 }
