@@ -1,8 +1,4 @@
-const G=globalThis; let p=G.phone.p; const f=G.friends[0].t.page; G.t1=Date.now(); G.clock=(w)=>print(Math.round((Date.now()-G.t1)/1000)+'s '+w);
-await p.getByRole('button',{name:/^Friends/}).click(); await kit.wait(600); await p.getByRole('button',{name:'Copy the link for them'}).click(); await kit.wait(500); const l0=await p.evaluate(()=>navigator.clipboard.readText());
-await G.open(f,l0); await f.getByRole('textbox',{name:'What you call them'}).fill('Nora'); await f.getByRole('button',{name:'I help them'}).click(); await kit.wait(5000);
-await f.getByRole('button',{name:/Copy the link they need/}).click(); await kit.wait(500); G.lost=await f.evaluate(()=>navigator.clipboard.readText()); G.clock('a friend helps');
-const who=kit.freshTester(); const m=await kit.openTester({size:'phone',shotName:(x)=>`mal-${x}.webp`}); await kit.signUp(m,who); await kit.wait(1500); await G.grant(m.ctx); G.mal={t:m,...await G.keyed(m.ctx)}; const q=G.mal.p;
-
-await G.open(q,G.lost); G.clock=(w)=>print(Math.round((Date.now()-G.t1)/1000)+'s '+w);
-const go=q.getByRole('button',{name:'Go on'}); if (await go.count()) await go.click(); await kit.wait(2500);
+const G=globalThis; const q=G.mal.p; 
+await q.getByRole('button',{name:'Make a new main key'}).click(); await kit.wait(5000); await q.getByRole('button',{name:'Send my link'}).click(); await kit.wait(800); G.malLink=await q.evaluate(()=>navigator.clipboard.readText()); G.clock('the thief asks');
+for (const i of [0,1]) { const g=G.friends[i].t.page; await G.open(g,G.malLink); if(i===0) await G.shot(g,'a2-fooled-friend'); await g.getByRole('button',{name:'I heard them read the same letters'}).click(); await kit.wait(600); await G.hold(g,/^Hold/); await kit.wait(4000); }
+G.clock('two friends were fooled'); await kit.wait(6000); print((await G.sheet(q)).slice(0,500)); await G.shot(q,'a3-thief-ready');
