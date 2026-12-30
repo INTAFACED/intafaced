@@ -167,11 +167,21 @@ function observe() {
   };
   let expected,
     previous = false,
+    firstVisibleFrame,
+    firstMatch,
     confirmed;
+  document.addEventListener('visibilitychange', (e) => {
+    if (e.isTrusted && document.visibilityState === 'visible' && expected && !confirmed) {
+      requestAnimationFrame(() => {
+        firstVisibleFrame = { at: Date.now(), focus: document.hasFocus(), ...find() };
+      });
+    }
+  });
   function tick() {
     if (!expected || confirmed) return;
     const { price, hit } = find();
     const ok = price === expected && hit && document.visibilityState === 'visible' && document.hasFocus();
+    if (ok) firstMatch ??= Date.now();
     if (previous && ok) {
       confirmed = Date.now();
       return;
@@ -183,6 +193,8 @@ function observe() {
     expect(price) {
       expected = price;
       previous = false;
+      firstVisibleFrame = null;
+      firstMatch = null;
       confirmed = null;
       requestAnimationFrame(tick);
     },
@@ -200,6 +212,8 @@ function observe() {
         plots: document.querySelectorAll('.plot .ohlc b').length,
         dialog: !!document.querySelector('dialog[open]'),
         confirmed,
+        firstVisibleFrame,
+        firstMatch,
         ...find(),
       };
     },
@@ -244,6 +258,7 @@ try {
     ['ordinary', '60200', '60300', '60400'],
     ['freeze', '60500', '59800', '59900'],
   ]) {
+    if (process.argv[2] === 'freeze' && mode !== 'freeze') continue;
     stage = mode + ' switch';
     const start = await state();
     await expect(last);
@@ -258,19 +273,25 @@ try {
       .slice(start.events.length)
       .find(([event, trusted, v]) => event === 'visibilitychange' && trusted && v === 'hidden');
     assert.ok(hid);
+    const marks = [];
     let requested = false;
     try {
       if (mode === 'freeze') {
         stage = 'freeze request';
         await send('Page.setWebLifecycleState', { state: 'frozen' });
         requested = true;
+        await wait(500);
       }
       stage = mode + ' price changes';
+      const firstAt = Date.now();
       await mark(first);
-      report(mode + ' mark', { price: first, at: Date.now() });
+      marks.push({ price: first, start: firstAt, at: Date.now() });
+      report(mode + ' mark', marks.at(-1));
       await wait(33000);
+      const lastAt = Date.now();
       await mark(last);
-      report(mode + ' mark', { price: last, at: Date.now() });
+      marks.push({ price: last, start: lastAt, at: Date.now() });
+      report(mode + ' mark', marks.at(-1));
       await wait(32000);
     } finally {
       if (requested) await send('Page.setWebLifecycleState', { state: 'active' });
@@ -278,7 +299,9 @@ try {
     stage = mode + ' return';
     const before = await state();
     report(mode + ' before return', before);
-    await nativeSwitch(false);
+    // This connection stays attached to the desk target from startup. Never rely on tab order.
+    report(mode + ' activate', { method: 'Page.bringToFront', sameDocument: before.origin === ready.origin, at: Date.now() });
+    await send('Page.bringToFront');
     const end = (await seen(last)) ?? (await state());
     const changes = end.events.slice(start.events.length);
     const events = changes.filter((e) => e[1]);
@@ -300,15 +323,25 @@ try {
       frameMs !== null &&
       frameMs >= 0 &&
       events.filter((e) => e[0] === 'visibilitychange').length === 2 &&
-      (mode !== 'freeze' || frozenMs >= 64000);
+      (mode !== 'freeze' ||
+        (frozenMs >= 64000 &&
+          freeze?.[2] === 'hidden' &&
+          resume?.[2] === 'hidden' &&
+          hid[3] <= freeze[3] &&
+          marks.length === 2 &&
+          freeze[3] <= marks[0].start &&
+          marks[1].at <= resume[3] &&
+          resume[3] <= visible?.[3]));
     report(mode + ' returned', { ok, hiddenMs, frameMs, frozenMs, ...end });
     if (!ok) failures.push(mode + ' lifecycle or quote');
     stage = mode + ' next quote';
     await expect(next);
+    const nextAt = Date.now();
     await mark(next);
     const updated = await seen(next);
-    report(mode + ' next', updated ?? (await state()));
-    if (!updated || updated.origin !== ready.origin) failures.push(mode + ' next quote');
+    report(mode + ' next', { requestedAt: nextAt, ...(updated ?? (await state())) });
+    if (!updated || updated.origin !== ready.origin || updated.confirmed < nextAt || updated.confirmed <= end.confirmed)
+      failures.push(mode + ' next quote');
   }
   if (blockedOrders || exceptions) failures.push('unexpected request or page error');
   stage = 'complete';

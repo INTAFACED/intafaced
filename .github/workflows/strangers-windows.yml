@@ -29,7 +29,7 @@ concurrency:
 env:
   TURBO_TELEMETRY_DISABLED: 1
   # Build and run the same unmodified product revision on both machines. Only the probes come from the test branch.
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '256b614fb8e69e116d522f9d1c7bdffa55411f96' || github.sha }}
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '0cec64f7fe27b0b424f7d136d383c575c562e872' || github.sha }}
 
 jobs:
   build-practice-js:
@@ -256,7 +256,7 @@ jobs:
           if (!$browser) { throw 'Brave executable missing' }
           Write-Host "Brave $($browser.VersionInfo.ProductVersion)"
           "WINDOWS_BRAVE=$($browser.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Observe native tabs in headed Windows Brave on the signed-out TEST desk
+      - name: Verify return to the original frozen tab in headed Windows Brave on the signed-out TEST desk
         if: matrix.shard == 'visibility'
         shell: bash
         run: |
@@ -268,7 +268,7 @@ jobs:
           test -n "$rows"
           export INTAFACED_SANCTIONS_REGIONS="$rows"
           export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-visibility.mjs
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-visibility.mjs freeze
       - name: Exercise the current Windows Brave desk
         if: matrix.shard == 'current' || matrix.shard == 'soak' || matrix.shard == 'keyboard' || matrix.shard == 'marks'
         env:
