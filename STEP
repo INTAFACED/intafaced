@@ -1,19 +1,6 @@
 const p = await open('phone'); const q = p.page;
-const sheet = () => q.getByRole('dialog').last();
-await sheet().locator('.f-amount + .f-chips button', { hasText: '50%' }).tap();
-await q.waitForTimeout(500);
-await sheet().getByRole('button', { name: 'Review', exact: true }).tap();
-const hold = q.getByRole('button', { name: /^Hold to/ }).filter({ visible: true }).last();
-await hold.waitFor({ timeout: 15000 }); print(await hold.innerText());
+const vis = (n) => q.getByRole('button', { name: n }).filter({ visible: true }).last();
+if (await vis('Allow trading').count()) { await vis('Allow trading').tap(); await q.waitForTimeout(4000); }
+const hold = vis(/^Hold to/); await hold.waitFor({ timeout: 15000 }); print(await hold.innerText());
 await q.waitForTimeout(1200); await hold.click({ delay: 1300 }); await q.waitForTimeout(5000);
-print((await sheet().innerText().catch(() => 'no sheet')).replace(/\s+/g, ' ').slice(0, 300));
-await q.goto(new URL('/coin/ETH', q.url()).href);
-const more = q.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).last();
-await more.waitFor({ timeout: 30000 }); await more.tap();
-await q.getByRole('button', { name: 'Margin', exact: true }).filter({ visible: true }).last().tap();
-await sheet().locator('.f-amount input').waitFor({ timeout: 15000 });
-await sheet().locator('button', { hasText: /^Take out$/ }).tap(); await q.waitForTimeout(1500);
-const state = async (w) => print(w, await sheet().evaluate((d) => ({ amount: d.querySelector('.f-amount input').value, picks: [...d.querySelector('.f-amount + .f-chips').querySelectorAll('button')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(' ') })));
-await state('take out');
-for (const w of await sheet().locator('.f-amount + .f-chips button').allTextContents()) { await sheet().locator('.f-amount + .f-chips button').filter({ hasText: new RegExp('^' + w + '$') }).tap(); await q.waitForTimeout(500); await state('pressed ' + w); }
-print(await p.snap('most'));
+print((await q.getByRole('dialog').last().innerText({ timeout: 3000 }).catch(() => 'no sheet')).replace(/\s+/g, ' ').slice(0, 250));
