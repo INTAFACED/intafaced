@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { overSafeLine } from '@intafaced/db';
-import { answerSchema, termsSchema, type FollowAnswer, type Look, type Terms } from '@intafaced/follow-contract';
+import { answerSchema, soFarSchema, termsSchema, type FollowAnswer, type Look, type SoFar, type Terms } from '@intafaced/follow-contract';
 import postgres from 'postgres';
 import { readingSchema, type AccountReading, type BarReading } from './source.js';
 import { DAY_MS } from '@intafaced/follow-sum';
@@ -20,6 +20,7 @@ interface LookRow {
   readonly quick: boolean;
   readonly why: string | null;
   readonly answer: unknown;
+  readonly so_far: unknown;
   readonly asked_at: Date;
   readonly read_at: Date | null;
 }
@@ -108,13 +109,30 @@ export class Store {
     const [row] = await this.sql<(LookRow & { tries: number })[]>`
       SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn
         FROM looks WHERE state = 'reading' AND quick = ${quick}) w ORDER BY turn, asked_at, id LIMIT 1`;
-    if (!row) return null;
-    const { id, person, address, tries } = row;
-    return { id, person, address, terms: termsSchema.parse(row.terms), tries, quick };
+    return row ? { ...waitingOf(row), quick } : null;
+  }
+
+  /**
+   * The next one of whose trader nothing has been told yet, in the order of the line. Not one whose trader is read already or stands in the line
+   * before it for the same person: those need nothing new.
+   */
+  async untold(freshSince: Date): Promise<Waiting | null> {
+    const [row] = await this.sql<(LookRow & { tries: number })[]>`
+      SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn
+        FROM looks WHERE state = 'reading' AND NOT quick) w
+      WHERE so_far IS NULL
+        AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.person = w.person AND r.address = w.address AND r.read_at > ${freshSince})
+        AND NOT EXISTS (SELECT 1 FROM looks o WHERE o.person = w.person AND o.address = w.address AND o.state = 'reading'
+          AND (o.asked_at, o.id) < (w.asked_at, w.id))
+      ORDER BY turn, asked_at, id LIMIT 1`;
+    return row ? { ...waitingOf(row), quick: false } : null;
   }
 
   async progress(id: string, percent: number): Promise<void> {
     await this.sql`UPDATE looks SET percent = ${percent} WHERE id = ${id} AND state = 'reading'`;
+  }
+  async soFar(id: string, known: SoFar): Promise<void> {
+    await this.sql`UPDATE looks SET so_far = ${this.sql.json(plain(known))} WHERE id = ${id} AND state = 'reading'`;
   }
   async tried(id: string): Promise<void> {
     await this.sql`UPDATE looks SET tries = tries + 1 WHERE id = ${id}`;
@@ -180,6 +198,7 @@ export class Store {
           row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn FROM looks WHERE state = 'reading' AND quick = ${row.quick}) o WHERE o.id = ${row.id})`;
       before = n;
     }
+    const answer = row.answer === null ? null : answerSchema.parse({ ...LATER, ...Object(row.answer) });
     return {
       id: row.id,
       address: row.address,
@@ -193,18 +212,31 @@ export class Store {
               words:
                 before > 0 && row.percent === 0
                   ? `Waiting for ${before === 1 ? 'one look' : `${before} looks`} before this one.`
-                  : row.percent < 40
+                  : row.percent < TRADES_READ
                     ? 'Reading their trades.'
-                    : 'Reading the prices of that time.',
+                    : row.percent < 40
+                      ? 'Reading what holding them cost.'
+                      : 'Reading the prices of that time.',
             }
           : null,
+      soFar: row.so_far !== null && (row.state === 'reading' || answer?.verdict === 'cannot') ? soFarSchema.parse(row.so_far) : null,
       why: row.why,
-      answer: row.answer === null ? null : answerSchema.parse({ ...LATER, ...Object(row.answer) }),
+      answer,
       askedAt: row.asked_at.toISOString(),
       readAt: row.read_at?.toISOString() ?? null,
     };
   }
 }
+
+const waitingOf = ({ id, person, address, terms, tries }: LookRow & { readonly tries: number }): Omit<Waiting, 'quick'> => ({
+  id,
+  person,
+  address,
+  terms: termsSchema.parse(terms),
+  tries,
+});
+/** So far a look is once the trades are there. What holding them cost is read from here to 40. */
+export const TRADES_READ = 10;
 
 /** One stretch and what is missing from it, joined to the stretch that is kept. */
 export function gapsIn(kept: Span | null, wanted: Span, bar: BarName): { readonly ask: readonly Span[]; readonly restart: boolean } {

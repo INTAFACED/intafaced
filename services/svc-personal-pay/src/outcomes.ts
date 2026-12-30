@@ -25,16 +25,18 @@ const OF_PAYMENT: Readonly<Record<PaymentState, Answer>> = {
   declined: forGood(NOT_PAID),
   withdrawn: forGood(NOT_PAID),
 };
-const OF_LINK: Readonly<Record<Link['state'], Answer>> = {
+const OF_LINK: Readonly<Record<Exclude<Link['state'], 'leaving'>, Answer>> = {
   to_sign: NOT_PAID,
   sending: UNCERTAIN,
   unclear: UNCERTAIN,
   open: PAID,
-  leaving: PAID,
   collected: forGood(PAID),
   returned: forGood(NOT_PAID),
   missed: forGood(NOT_PAID),
 };
+
+const ofLink = ({ state, goes, arrived }: Link): Answer =>
+  state !== 'leaving' ? OF_LINK[state] : goes !== 'back' ? PAID : arrived ? NOT_PAID : UNCERTAIN;
 
 /** Only what this person made or was asked for. Somebody else's id looks like one that was never used. */
 export async function outcomeOf(app: App, who: Who, given: string): Promise<Outcome> {
@@ -47,7 +49,7 @@ export async function outcomeOf(app: App, who: Who, given: string): Promise<Outc
   const [first] = await paymentsWhere(sql, sql`p.repeat_id = ${id} AND p.place = 1 AND p.creator = ${who.id}`);
   if (first) return about('repeat', OF_PAYMENT[stateOf(app, first)]);
   const [link] = await linksWhere(sql, sql`l.id = ${id} AND l.owner = ${who.id}`);
-  if (link) return about('link', OF_LINK[linkOf(app, link, who.id).state], link.code);
+  if (link) return about('link', ofLink(linkOf(app, link, who.id)), link.code);
   const [bill] = await sql`SELECT 1 FROM bills WHERE id = ${id} AND owner = ${who.id}`;
   return about(bill ? 'bill' : null, NOT_PAID);
 }

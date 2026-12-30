@@ -1277,6 +1277,8 @@ const part_trade_strategy_runs_procedures: readonly ProcedureRecord[] = [
   m_trade_strategy_runs_procedures.STRATEGY_RUNS_RESULT,
   m_trade_strategy_runs_procedures.STRATEGY_RUNS_STOP,
   m_trade_strategy_runs_procedures.STRATEGY_RUNS_LIMITS,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_NEW_ALERT_KEY,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_END_ALERT_KEY,
   m_trade_strategy_runs_procedures.STRATEGY_RUNS_NOW,
   m_trade_strategy_runs_procedures.STRATEGY_RUNS_STOP_ALL,
   m_trade_strategy_runs_procedures.STRATEGY_RUNS_BRING_BACK,

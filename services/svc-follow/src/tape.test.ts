@@ -4,7 +4,7 @@ import { parseAmount as $ } from '@intafaced/ledger-client/money';
 import { expect, it } from 'vitest';
 import { Source, type AccountReading } from './source.js';
 import { gapsIn } from './store.js';
-import { barsFor, coinsOf } from './tape.js';
+import { barsFor, coinsOf, piecesOf } from './tape.js';
 
 const UNTIL = 500 * DAY_MS;
 const WINDOW = { fromMs: UNTIL - 90 * DAY_MS, untilMs: UNTIL };
@@ -96,4 +96,17 @@ it('waits for a slow answer up to its own limit', async () => {
   expect(await new Source(url).markets(['BTC'], never)).toEqual([]);
   await expect(new Source(url, 50).markets(['BTC'], never)).rejects.toMatchObject({ code: 'down' });
   server.close();
+});
+
+// Catches: the hourly payment that falls on the end itself, or on the seam between two pieces, left out or counted twice.
+it.each([0, 1, 13, 23])('every whole hour of the time lies in exactly one piece, when it ends %i hours after midnight', (hours) => {
+  const [fromMs, untilMs] = [UNTIL + hours * HOUR_MS - 90 * DAY_MS, UNTIL + hours * HOUR_MS];
+  const pieces = piecesOf(fromMs, untilMs);
+  for (let at = fromMs; at <= untilMs; at += HOUR_MS)
+    expect(pieces.filter(({ startMs, endMs }) => at >= startMs && at <= endMs)).toHaveLength(1);
+  for (const { startMs, endMs } of pieces) {
+    expect(startMs % DAY_MS).toBe(0);
+    expect(endMs).toBeGreaterThan(startMs);
+  }
+  expect(pieces.at(-1)?.endMs).toBe(untilMs);
 });

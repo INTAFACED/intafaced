@@ -8,8 +8,12 @@ const seconds = z.number().int().positive();
 export const protectedAccountWaitsSchema = z.object({
   /** Raising a limit, paying above it, changing guardians or the heir. */
   slow: seconds,
-  /** Between the guardians' word and the new key. */
+  /** Between the word of enough guardians and the new key. Until then the main key alone can stop it. */
   recovery: seconds,
+  /** After such a stop nothing leaves for so long, so that more guardians can say who it belongs to. */
+  appeal: seconds,
+  /** Between the word of as many guardians as overrule the main key, and the new key. The main key alone can't stop it. */
+  overrule: seconds,
   /** The shortest silence after which an heir may come forward. */
   silence: seconds,
   /** Between the heir's word and the account changing hands. */

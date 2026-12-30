@@ -164,6 +164,11 @@ export const orderSchema = z.object({
   fill: fillSchema.nullable(),
   /** CoW was told to drop it, but a trader who has it already could still fill it. Only a transaction rules that out. */
   mayStillTrade: z.boolean(),
+  /**
+   * Its state is there for good: a trade, a cancelling on the chain or the end of its time stands in a final block. False while it can still trade,
+   * and for some minutes after that: until then the network can take it back, and the order is open again. Only with this is an order over.
+   */
+  settled: z.boolean(),
   createdAt: z.string(),
 });
 export type OrderView = z.infer<typeof orderSchema>;
@@ -220,6 +225,8 @@ export const planSchema = z.object({
   /** The fee this order carries. It cannot be changed afterwards. Null if the order was made without us. */
   feeBps: bpsSchema.nullable(),
   state: planStateSchema,
+  /** As with a signed order: it is over or stopped for good, and nothing the network does wakes it. Only with this is it over. */
+  settled: z.boolean(),
   /** The order account still agrees to it, so it can be ended for good. */
   canStop: z.boolean(),
   partsInAll: z.number().int(),
@@ -262,7 +269,7 @@ export const walletSchema = z.object({
       account: chainAmountSchema,
       /** Whether that can come home. `order`: an order there can still trade this token. `other_app`: one from elsewhere may. */
       home: z.enum(['nothing', 'free', 'order', 'other_app']),
-      /** How much CoW may take for signed orders, and for repeated and stop orders. `needed` is what open orders use. */
+      /** How much CoW may take for signed orders, and for repeated and stop orders. `needed` is what those that can still trade use. */
       allowedForOrders: chainAmountSchema,
       neededForOrders: chainAmountSchema,
       allowedForPlans: chainAmountSchema,
@@ -294,6 +301,30 @@ export const walletSchema = z.object({
   }),
 });
 export type WalletView = z.infer<typeof walletSchema>;
+
+/**
+ * What still buys or sells for a person without them, in one wallet of theirs. This service has no key, so only the wallet can end it, and nothing
+ * may say "everything is off" before this does.
+ */
+export const actingWalletSchema = z.object({
+  wallet: addressSchema,
+  /** Everything up to the newest block was read. False: more may run than is named here, so nobody says that it is off. */
+  known: z.boolean(),
+  /** What `onchain_desk.acting.end` ends: repeated orders, and orders that buy at a price. */
+  runs: z.array(z.object({ id: hashSchema, kind: planKindSchema })),
+  /** What stays: `protects` is a stop that sells a coin when it falls, `waits` a swap or a limit order that the person signed for one price. */
+  stays: z.array(z.object({ id: hexSchema, why: z.enum(['protects', 'waits']) })),
+  /** Orders that another app made in the order account. Nobody here knows what they do, so they may trade. */
+  elsewhere: z.array(hashSchema),
+  /** What was ended stands in a final block. False for some minutes after an end: until then the network can take it back. */
+  settled: z.boolean(),
+});
+export const actingSchema = z.object({
+  /** Nothing `runs` and nothing from `elsewhere` is there in any wallet of this person's, and all of them were read. What `stays` may still trade. */
+  isOff: z.boolean(),
+  wallets: z.array(actingWalletSchema),
+});
+export type ActingView = z.infer<typeof actingSchema>;
 
 /** The wallets that the signed-in person has proven to be theirs. Nobody else's are ever named. */
 export const linkedSchema = z.object({ wallets: z.array(z.object({ wallet: addressSchema, provenAt: z.string() })) });

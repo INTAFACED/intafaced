@@ -506,6 +506,8 @@ export class VenueEntryExits {
     if (intent.trigger) return intent.amount;
     const known = (o: UserVenueOrder | null) => o !== null && (o.filled !== ZERO || !restsStill(o));
     const last = known(order) ? order : (await this.deps.door.orderByKey(actor, intent.clientOrderKey)).order;
+    // Another exit of the same entry had closed it all: there is nothing left for this one to do.
+    if (last?.cancelReason === 'linked' && last.filled === ZERO) return intent.amount;
     return last && known(last) ? last.filled : null;
   }
 
@@ -608,6 +610,7 @@ export class VenueEntryExits {
       reduceOnly: true,
       ...(passed ? {} : { trigger: { price: row.triggerPrice, source: row.triggerSource, role: row.kind } }),
       parentClientOrderKey: null,
+      ...(venue.venue.countsExitsByEntry ? { closesEntryKey: row.entryKey } : {}),
       clientOrderKey: `${partPrefix(row)}:${n}:${formatAmount(through)}`,
       builderFee: null,
     };

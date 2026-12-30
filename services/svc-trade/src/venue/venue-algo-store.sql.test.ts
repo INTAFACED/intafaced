@@ -4,14 +4,6 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlVenueAlgoStore, type VenueAlgoOrder } from './venue-algo-store.js';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The venue algo store test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
-
 const USER = '11111111-1111-4111-8111-1111111111a6';
 const OWNER = '0x00000000000000000000000000000000000000a6';
 const a = parseAmount;
@@ -48,7 +40,7 @@ describe('SqlVenueAlgoStore on Postgres (trade.user_venue_algo_orders)', () => {
   let db: TestDatabase | undefined;
   let store: SqlVenueAlgoStore;
   beforeAll(async () => {
-    db = await createTradeDatabase(adminUrl());
+    db = await createTradeDatabase();
     store = new SqlVenueAlgoStore(db.sql);
   });
   afterAll(async () => {

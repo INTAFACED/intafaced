@@ -61,7 +61,7 @@ const LEAVES = { ...NETWORK, 'personal_pay.link_not_open': 'CONFLICT' } as const
 const ID = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11';
 const KEY = '0x68219a50A2Afac8384FA746D9Cc8baE08E25eADD';
 const SIGNED = `0x${'11'.repeat(65)}`;
-/** `sawChange` of the lookup, when the name had changed: the person saw it and goes on. */
+/** `sawChange` of the lookup or the payment, when the name had changed: the person saw it and goes on. */
 const sawChange = z.string().max(200).optional();
 const payWithinDays = z.number().int().min(1).max(30);
 const signatures = z.array(signedSchema).min(1).max(MOST_TIMES);
@@ -183,8 +183,23 @@ export const PAYMENT_WORDS = defineProcedure({
   path: '/v1/payments/:id/words',
   params: byId,
   access,
-  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...NETWORK, 'personal_pay.over': 'CONFLICT', 'personal_pay.not_enough': 'CONFLICT' },
+  refusals: {
+    ...CALL,
+    ...NOT_FOUND,
+    ...NO_WALLET,
+    ...NETWORK,
+    ...CHANGED,
+    'personal_pay.over': 'CONFLICT',
+    'personal_pay.not_enough': 'CONFLICT',
+  },
+  /** `sawChange` of the payment, when its name had changed: the person saw it and goes on. */
+  input: z.object({ sawChange }).strict().optional(),
   output: paymentToSignSchema,
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'accept', input: { sawChange: 'as the payment gave it' } },
+    { verdict: 'refuse', input: { amount: '1' } },
+  ],
 });
 /** Sends it. The same signature again changes nothing and gives the payment as it is. */
 export const PAYMENT_SIGN = defineProcedure({
@@ -194,7 +209,7 @@ export const PAYMENT_SIGN = defineProcedure({
   path: '/v1/payments/:id/sign',
   params: byId,
   access,
-  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND, ...CHANGED },
   input: z.object({ signatures }).strict(),
   output: paymentSchema,
   samples: signaturesSamples,
@@ -305,7 +320,7 @@ export const REPEAT_SIGN = defineProcedure({
   path: '/v1/repeats/:id/sign',
   params: byId,
   access,
-  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND, ...CHANGED },
   input: z.object({ signatures }).strict(),
   output: repeatSchema,
   samples: signaturesSamples,
@@ -401,6 +416,7 @@ export const LINK_COLLECT = defineProcedure({
     { verdict: 'refuse', input: { signature: '0x' } },
   ],
 });
+/** Two things to sign: one brings the money back, the other makes sure that nobody can put it in again. Also while it is still on its way in. */
 export const LINK_BACK_WORDS = defineProcedure({
   ...base,
   name: 'personal_pay.links.back_words',

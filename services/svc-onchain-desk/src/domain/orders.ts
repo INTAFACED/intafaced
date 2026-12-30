@@ -29,27 +29,31 @@ async function refuseContract(app: App, wallet: Address): Promise<void> {
     throw new Refusal('onchain_desk.contract_wallet', 'Swap and limit orders need an ordinary wallet; this one is a contract.');
 }
 
-const openOrders = async (
+/**
+ * The signed orders of a wallet that can still trade, as far as the chain was read. One that CoW was told to drop is among them until its time is over or
+ * the chain rules it out: whoever has it already can fill it. `open`: it is one of those that CoW counts.
+ */
+const mayTrade = async (
   db: Db,
   wallet: Address,
-): Promise<{ uid: Hex; sell_token: Address; sell_units: string; valid_to: bigint }[]> => db`
-  SELECT o.uid, o.sell_token, o.sell_units::text AS sell_units, o.valid_to FROM signed_orders o
-  WHERE o.wallet = ${wallet} AND o.state IN ('stored', 'open', 'cancelling')
+): Promise<{ uid: Hex; sell_token: Address; sell_units: string; valid_to: bigint; open: boolean }[]> => db`
+  SELECT o.uid, o.sell_token, o.sell_units::text AS sell_units, o.valid_to, o.state IN ('stored', 'open', 'cancelling') AS open FROM signed_orders o
+  WHERE o.wallet = ${wallet} AND o.state <> 'refused'
     AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.uid = o.uid) AND NOT EXISTS (SELECT 1 FROM invalidated i WHERE i.uid = o.uid)`;
 
-/** What the open swap and limit orders of a wallet can still take of one token. */
+/** What the swap and limit orders of a wallet can still take of one token. */
 export async function neededForOrders(
   db: Db,
   { wallet, token, now, closed }: { wallet: Address; token: Token; now: bigint; closed: ReadonlySet<string> },
 ): Promise<bigint> {
-  const open = await openOrders(db, wallet);
+  const all = await mayTrade(db, wallet);
   return needs(
-    open.filter((o) => o.valid_to >= now && !closed.has(o.uid)),
+    all.filter((o) => o.valid_to >= now && !closed.has(o.uid)),
     token,
   );
 }
-export const needs = (open: readonly { sell_token: Address; sell_units: string }[], token: Token): bigint =>
-  open.filter((o) => o.sell_token === lower(token.address)).reduce((sum, o) => sum + BigInt(o.sell_units), 0n);
+export const needs = (orders: readonly { sell_token: Address; sell_units: string }[], token: Token): bigint =>
+  orders.filter((o) => o.sell_token === lower(token.address)).reduce((sum, o) => sum + BigInt(o.sell_units), 0n);
 
 /** What the person reads before they sign, and what the order then holds: both are made from the same numbers. */
 export const termsOf = (
@@ -83,11 +87,11 @@ export const approvalStep = (
   },
 });
 
-/** The orders that can trade now, as the contract says at this block. What we have counted may be a few blocks behind. */
-export async function openNow(app: App, wallet: Address, head: Block) {
-  const open = (await openOrders(app.sql, wallet)).filter((o) => o.valid_to >= head.time);
-  const filled = await Promise.all(open.map((o) => app.chain.filled(o.uid, head.hash)));
-  return open.filter((_, i) => filled[i]?.at === 'nothing');
+/** The orders that can still trade, as the contract says at this block. What we have counted may be a few blocks behind. */
+export async function mayTradeAt(app: App, wallet: Address, head: Block) {
+  const all = (await mayTrade(app.sql, wallet)).filter((o) => o.valid_to >= head.time);
+  const filled = await Promise.all(all.map((o) => app.chain.filled(o.uid, head.hash)));
+  return all.filter((_, i) => filled[i]?.at === 'nothing');
 }
 
 const tooMany = () => new Refusal('onchain_desk.too_many_orders', `CoW allows ${MOST_OPEN} open orders for each wallet. Cancel one first.`);
@@ -123,8 +127,8 @@ export async function draftOrder(
   const balance = await app.chain.balance(sell.address, wallet, head.hash);
   if (balance < sellUnits)
     throw new Refusal('onchain_desk.insufficient_balance', `This wallet holds ${wire(sell, balance)} ${sell.symbol}.`);
-  const open = await openNow(app, wallet, head);
-  if (open.length >= MOST_OPEN) throw tooMany();
+  const before = await mayTradeAt(app, wallet, head);
+  if (before.filter((o) => o.open).length >= MOST_OPEN) throw tooMany();
 
   const order: CowOrderWire = {
     sellToken: sell.address,
@@ -140,11 +144,11 @@ export async function draftOrder(
     sellTokenBalance: 'erc20',
     buyTokenBalance: 'erc20',
   };
-  const needed = needs(open, sell) + sellUnits;
+  const needed = needs(before, sell) + sellUnits;
   const steps: Step[] = [];
   const allowed = await app.chain.allowance(sell.address, { owner: wallet, spender: COW.vaultRelayer.address }, head.hash);
   if (allowed !== needed && allowed < NO_LIMIT) {
-    const label = `Allow CoW Protocol to take ${wire(sell, needed)} ${sell.symbol} for your open orders, and no more`;
+    const label = `Allow CoW Protocol to take ${wire(sell, needed)} ${sell.symbol} for your orders that can trade, and no more`;
     steps.push(approvalStep(sell, { wallet, spender: COW.vaultRelayer.address, now: allowed, units: needed, label }));
   }
   return {
@@ -240,7 +244,7 @@ async function takeOrder(
     // The same order may have come a moment ago, and then it is one of those that count.
     const [here] = await tx`SELECT 1 FROM signed_orders WHERE uid = ${uid}`;
     if (here) return;
-    if ((await openOrders(tx, wallet)).length >= MOST_OPEN) throw tooMany();
+    if ((await mayTrade(tx, wallet)).filter((o) => o.open).length >= MOST_OPEN) throw tooMany();
     await tx`INSERT INTO app_data (hash, document) VALUES (${hash}, ${document}) ON CONFLICT DO NOTHING`;
     await tx`
       INSERT INTO signed_orders (uid, wallet, kind, sell_token, buy_token, sell_units, buy_units, valid_to, app_data, signature)

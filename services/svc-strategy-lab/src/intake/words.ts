@@ -3,6 +3,7 @@ import type { Expr, Interval, PriceSeries, Problem, Rules, Settings } from '@int
 import { INTERVAL_MS, MAX_LENGTH, intervalSchema } from '@intafaced/strategy-lab-contract';
 import { INTERVAL_WORDS } from '../format/read-back.js';
 import { HUNDRED, need } from '../fx.js';
+import { CoinNames, unmarked } from './coins.js';
 
 /**
  * A fixed English for strategies. Every word has to be used by a rule below or be on the short list of words that carry no meaning here.
@@ -28,22 +29,6 @@ const EMPTY = new Set(
   ),
 );
 
-const COINS: Record<string, string> = {
-  bitcoin: 'BTC',
-  btc: 'BTC',
-  ethereum: 'ETH',
-  ether: 'ETH',
-  eth: 'ETH',
-  solana: 'SOL',
-  sol: 'SOL',
-  dogecoin: 'DOGE',
-  doge: 'DOGE',
-  xrp: 'XRP',
-  hype: 'HYPE',
-  bnb: 'BNB',
-  avax: 'AVAX',
-  link: 'LINK',
-};
 const UNIT_MS: Record<string, number> = {
   minute: 60_000,
   min: 60_000,
@@ -134,11 +119,13 @@ class Reader {
     return word;
   }
   rest(n = 6): string {
-    return this.words
-      .slice(this.at, this.at + n)
-      .map((w) => w.text)
-      .filter((w) => w !== '.')
-      .join(' ');
+    return unmarked(
+      this.words
+        .slice(this.at, this.at + n)
+        .map((w) => w.text)
+        .filter((w) => w !== '.')
+        .join(' '),
+    );
   }
 }
 
@@ -160,6 +147,9 @@ class Parser {
   private readonly r: Reader;
   private interval: Interval | undefined;
   private coin: string | undefined;
+  /** The first word that could have been the coin, and what to ask about it. */
+  private mayBeCoin: { readonly line: number; readonly word: string; readonly ask: string } | undefined;
+  private readonly names: CoinNames;
   private size: Settings['size'];
   private stop: string | undefined;
   /** After an "and" that has not been followed by anything yet. */
@@ -175,8 +165,10 @@ class Parser {
   constructor(
     text: string,
     private readonly given: Settings,
+    listed: readonly string[],
   ) {
-    this.r = new Reader(split(text));
+    this.names = new CoinNames(listed);
+    this.r = new Reader(split(this.names.mark(text)));
   }
 
   private fail(why: string, words = this.r.rest()): never {
@@ -185,7 +177,18 @@ class Parser {
 
   run(): { rules: Rules | null; settings: Settings } {
     this.findInterval();
-    while (!this.r.done) this.next();
+    let failed: unknown;
+    try {
+      while (!this.r.done) this.next();
+    } catch (error) {
+      failed = error;
+    }
+    // Without a coin nothing else in the sentence is certain, so that question comes before all others.
+    // With a coin beside the text it is asked only where the reader stopped at that very word.
+    const stopsThere = failed instanceof NotUnderstood && this.mayBeCoin !== undefined && failed.words.startsWith(this.mayBeCoin.word);
+    if (this.coin === undefined && this.mayBeCoin !== undefined && (this.given.coin === undefined || stopsThere))
+      throw new NotUnderstood(this.mayBeCoin.line, this.mayBeCoin.word, this.mayBeCoin.ask);
+    if (failed !== undefined) throw failed;
     const wrong = this.stopIs === 'above' ? 'enterLong' : this.stopIs === 'below' ? 'enterShort' : undefined;
     if (wrong && this.rules.has(wrong))
       this.fail(
@@ -284,8 +287,15 @@ class Parser {
 
   private market(): true | null {
     const { r } = this;
-    const coin = COINS[r.peek()] ?? (this.given.coin?.toLowerCase() === r.peek() ? this.given.coin : undefined);
-    if (coin === undefined) return null;
+    const isGiven = this.given.coin?.toLowerCase() === unmarked(r.peek());
+    const found = isGiven && this.given.coin !== undefined ? { coin: this.given.coin } : this.names.find(r.peek());
+    if (found === null) return null;
+    if ('ask' in found) {
+      if (/^(buy|sell|long|short|trade|on|for|of|in|when|if)$/.test(r.peek(-1)))
+        this.mayBeCoin ??= { line: r.line, word: unmarked(r.peek()), ask: found.ask };
+      return null;
+    }
+    const { coin } = found;
     if (this.coin !== undefined && this.coin !== coin)
       this.fail(`two markets are named: ${this.coin} and ${coin}. One strategy trades one market`);
     this.coin = coin;
@@ -739,8 +749,9 @@ function intervalOf(ms: number): Interval | null {
   return intervalSchema.options.find((interval) => INTERVAL_MS[interval] === ms) ?? null;
 }
 
-export function readWords(text: string, given: Settings = {}): FromWords {
-  const parser = new Parser(text, given);
+/** `listed`: the names of all markets there are. */
+export function readWords(text: string, given: Settings = {}, listed: readonly string[] = []): FromWords {
+  const parser = new Parser(text, given, listed);
   try {
     return { ...parser.run(), problems: [], notes: parser.notes };
   } catch (error) {

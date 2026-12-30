@@ -20,7 +20,7 @@ const [KEEPER, MINE, THEIRS, HEIR] = [at(1), at(2), at(3), at(4)];
 const CHAIN = 84_532;
 const DAY = 86_400;
 const T0 = 1_800_000_000;
-const waits = { slow: DAY, recovery: 3 * DAY, silence: 90 * DAY, notice: 30 * DAY };
+const waits = { slow: DAY, recovery: 3 * DAY, appeal: 7 * DAY, overrule: 14 * DAY, silence: 90 * DAY, notice: 30 * DAY };
 
 function setup() {
   const world = {
@@ -77,6 +77,18 @@ describe('what each event says', () => {
     expect(asked('setOwner', [MINE, at(6)])).toEqual({ warning: 'change_asked', from });
     expect(warningOf({ name: 'Asked', args: { from: 1_800_086_400, call: '0xdeadbeef' } })).toEqual({ warning: 'change_asked', from });
     expect(warningOf({ name: 'Paid', args: {} })).toBeNull();
+  });
+
+  // Catches: friends who never hear that somebody stopped them, while the account waits for them; or an owner told to stop what the key alone can't.
+  it('tells a claim the main key can stop from one it can’t, and calls the friends when it was stopped', () => {
+    const from = 1_800_086_400;
+    const time = '2027-01-16T08:00:00.000Z';
+    const named = (overrules: boolean) => warningOf({ name: 'OwnerNamed', args: { from: BigInt(from), byGuardians: true, overrules } });
+    expect(named(false)).toEqual({ warning: 'owner_named', from: time });
+    expect(named(true)).toEqual({ warning: 'owner_overruled', from: time });
+    expect(warningOf({ name: 'Stopped', args: { until: BigInt(from) } })).toEqual({ warning: 'claim_stopped', from: time });
+    expect(warningOf({ name: 'Stopped', args: { until: 0n } })).toBeNull();
+    expect(warningOf({ name: 'Stood', args: {} })).toEqual({ warning: 'guardian_stood', from: null });
   });
 
   it('speaks up three times on the way through a silence, and starts over after a sign of life', () => {

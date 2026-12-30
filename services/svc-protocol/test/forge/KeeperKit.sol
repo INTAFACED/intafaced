@@ -73,7 +73,7 @@ abstract contract KeeperKit {
         address factory = _standIn(json, ".factory", 0x50c3cdc4074750a7a974204a716c999edd37482f907608d960b2b025ee0b3317);
         address singleton = _standIn(json, ".singleton", 0xb1f926978a0f44a2c0ec8fe822418ae969bd8c3f18d61e5103100339894f81ff);
         address handler = _standIn(json, ".fallbackHandler", 0x7c6007a5d711cea8dfd5d91f5940ec29c7f200fe511eb1fc1397b367af3c42f9);
-        keeper = new AccountKeeper(factory, singleton, handler, 1 days, 3 days, 90 days, 30 days);
+        keeper = new AccountKeeper(factory, singleton, handler, _waits());
         usd = new MockERC20();
         safe = _make(keeper, owner);
         usd.mint(safe, 1_000_000);
@@ -86,9 +86,13 @@ abstract contract KeeperKit {
         require(at.codehash == codeHash, "not Safe 1.4.1");
     }
 
-    /// 1,000 a day, 400 of it to any one address.
+    function _waits() internal pure returns (AccountKeeper.Waits memory) {
+        return AccountKeeper.Waits({slow: 1 days, recovery: 3 days, appeal: 7 days, overrule: 14 days, silence: 90 days, notice: 30 days});
+    }
+
+    /// 1,000 a day, 400 of it to any one address. Two friends claim it, and all three together overrule the owner's key.
     function _start() internal view returns (AccountKeeper.Start memory s) {
-        (s.daily, s.heir, s.silence, s.guardians, s.threshold) = (daily, heir, SILENCE, friends, 2);
+        (s.daily, s.heir, s.silence, s.guardians, s.threshold, s.overrule) = (daily, heir, SILENCE, friends, 2, 3);
         (s.tokens, s.limits) = (new address[](1), new AccountKeeper.Limit[](1));
         (s.tokens[0], s.limits[0]) = (address(usd), AccountKeeper.Limit(1_000, 400));
     }
@@ -140,6 +144,24 @@ abstract contract KeeperKit {
         return abi.encodeCall(AccountKeeper.paySlowly, (safe, address(usd), to, amount));
     }
 
+    /// Taking it over with nothing set, unless a test says what.
+    function _takeCall() internal view returns (bytes memory) {
+        AccountKeeper.Start memory nothing;
+        return _takeWith(nothing);
+    }
+
+    function _takeWith(AccountKeeper.Start memory s) internal view returns (bytes memory) {
+        return abi.encodeCall(AccountKeeper.take, (safe, s));
+    }
+
+    function _acceptCall() internal view returns (bytes memory) {
+        return abi.encodeCall(AccountKeeper.accept, (safe));
+    }
+
+    function _stopCall() internal view returns (bytes memory) {
+        return abi.encodeCall(AccountKeeper.stop, (safe));
+    }
+
     function _key() internal returns (uint256) {
         return kvm.randomUint(1, type(uint128).max);
     }
@@ -155,6 +177,25 @@ abstract contract KeeperKit {
         (signers[0], signers[1]) = (friends[one], friends[two]);
         (signatures[0], signatures[1]) = (_signed(friendKey[one], digest), _signed(friendKey[two], digest));
         return abi.encodeCall(AccountKeeper.recover, (safe, newOwner, deadline, signers, signatures));
+    }
+
+    /// All three of them name a new owner.
+    function _allSay(address newOwner, uint256 deadline) internal view returns (bytes memory) {
+        bytes32 digest = keeper.recoverDigest(safe, newOwner, deadline);
+        bytes[] memory signatures = new bytes[](3);
+        for (uint256 i; i < 3; ++i) signatures[i] = _signed(friendKey[i], digest);
+        return abi.encodeCall(AccountKeeper.recover, (safe, newOwner, deadline, friends, signatures));
+    }
+
+    function _recoverAll(address newOwner) internal view returns (bytes memory) {
+        return _allSay(newOwner, block.timestamp + 1 days);
+    }
+
+    /// Friend `which` stands with the owner's key.
+    function _stand(uint256 which) internal view returns (bytes memory) {
+        (address[] memory one, bytes[] memory said) = (new address[](1), new bytes[](1));
+        (one[0], said[0]) = (friends[which], _signed(friendKey[which], keeper.standDigest(safe)));
+        return abi.encodeCall(AccountKeeper.stand, (safe, one, said));
     }
 
     function _recover(address newOwner) internal view returns (bytes memory) {

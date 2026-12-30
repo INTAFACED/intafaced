@@ -7,6 +7,7 @@ import {
   addPayment,
   enough,
   fitting,
+  lookedAt,
   madeBefore,
   onePersonAtATime,
   positive,
@@ -90,6 +91,7 @@ export async function createRepeat(
   }
   const { repeat, payments } = await mineWith(app, who, input.id);
   const unsigned = payments.filter((p) => p.signature === null && p.outcome === null);
+  await lookedAt(app, unsigned, input.sawChange);
   return {
     repeat: repeatOf(app, repeat, payments),
     toSign: unsigned.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })),

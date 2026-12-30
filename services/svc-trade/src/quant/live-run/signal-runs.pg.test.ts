@@ -16,9 +16,7 @@ describe('a strategy that trades by itself on practice money', () => {
     return made;
   };
   beforeAll(async () => {
-    const url = process.env.TEST_DATABASE_URL?.trim();
-    if (!url) throw new Error('TEST_DATABASE_URL is unset');
-    db = await createTradeDatabase(url);
+    db = await createTradeDatabase();
   }, 120_000);
   afterEach(() => {
     for (const one of worlds.splice(0)) one.close();
@@ -201,7 +199,7 @@ describe('a strategy that trades by itself on practice money', () => {
     const candle = await w.signal(run, 'long');
     w.wait(40_000);
     await w.first.runs.tick();
-    expect((await w.first.store.latestSignal(run))?.outcome).toBe('not opened: too long after the candle');
+    expect((await w.first.store.latestSignal(run))?.outcome).toBe('not opened: too long after the signal');
     expect(await w.first.store.putSignal(run, { candle, target: 'short' }, w.now())).toBe('different');
     expect(w.orders('place_orders').left).toBe(0);
   });

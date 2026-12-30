@@ -3,6 +3,7 @@ import type { DeskView, OrderView, PlanView, WalletView } from '@intafaced/oncha
 import { add, compare, dec, ratio, roundScaled, str, ZERO } from '../../../data/decimal';
 import type { Dec } from '../../plug';
 import type { Permit, Sum, WalletOrder, WalletState } from '../../plug/from-wallet';
+import { ofOrderNote, ofPlanNote } from './notes';
 
 /** The app calls a coin by its own name: wrapped ETH is the ETH that a wallet can trade with. */
 export const coinOf = (symbol: string): string => (symbol === 'WETH' ? 'ETH' : symbol);
@@ -35,14 +36,26 @@ const ORDER: Record<OrderView['state'], WalletState> = {
   expired: 'ended',
   refused: 'refused',
 };
-export function ofOrder(desk: DeskView, o: OrderView, now: number): WalletOrder {
+const TAKES_BACK = 'It can’t trade any more, but for a few minutes the network can still take that back.';
+/**
+ * Whether the network can't take it back any more. A service that doesn't say so yet leaves an end open, for as long as the order could have lasted and
+ * some minutes more: nobody reads "stopped" about one that still trades.
+ */
+const SETTLES_MS = 20 * 60_000;
+const settled = (x: OrderView | PlanView, ends: number, now: number): boolean =>
+  'settled' in x && typeof x.settled === 'boolean' ? x.settled : now > ends + SETTLES_MS;
+/** `v`: the wallet it leaves from, to say what keeps it from trading. */
+export function ofOrder(desk: DeskView, o: OrderView, now: number, v: WalletView | null = null): WalletOrder {
   const buys = tokenAt(desk, o.sellToken)?.symbol === DOLLARS,
     gives = named(desk, o.sellToken, o.sellAmount),
     least = named(desk, o.buyToken, o.atLeast),
     ends = o.validTo * 1000,
     // It was dropped, but whoever has it already could still fill it until its last second.
     may = o.mayStillTrade && ends > now,
-    state: WalletState = may ? 'stopping' : ORDER[o.state];
+    is: WalletState = may ? 'stopping' : ORDER[o.state],
+    final = is === 'refused' || (is === 'traded' ? (o.fill?.settled ?? false) : settled(o, ends, now)),
+    state: WalletState = is === 'stopped' && !final ? 'stopping' : is,
+    says = ofOrderNote(o, v);
   return {
     id: o.uid,
     do: o.kind === 'swap' ? 'now' : 'at price',
@@ -54,8 +67,15 @@ export function ofOrder(desk: DeskView, o: OrderView, now: number): WalletOrder 
     at: Date.parse(o.createdAt),
     ends,
     state,
-    final: state === 'traded' ? (o.fill?.settled ?? false) : ['stopped', 'ended', 'refused'].includes(state),
-    words: may ? 'It was called back, but somebody who had it already could still trade it until its time is over.' : null,
+    final: !['waits', 'stopping'].includes(state) && final,
+    words: may
+      ? 'It was called back, but somebody who had it already could still trade it until its time is over.'
+      : is === 'stopped' && !final
+        ? TAKES_BACK
+        : is === 'ended' && !final
+          ? 'Its time is over. In a few minutes it is certain that it didn’t trade.'
+          : says.words,
+    ...(state === 'waits' && says.stuck ? { stuck: says.stuck } : {}),
     got: o.fill ? named(desk, o.buyToken, o.fill.bought) : null,
     may: may ? ['rule out'] : state === 'waits' ? ['stop'] : [],
     stopping: may ? 'transaction' : 'signature',
@@ -63,7 +83,7 @@ export function ofOrder(desk: DeskView, o: OrderView, now: number): WalletOrder 
   };
 }
 const PART = { upcoming: 'comes', open: 'open', filled: 'traded', missed: 'missed', cancelled: 'stopped' } as const;
-export function ofPlan(desk: DeskView, p: PlanView): WalletOrder {
+export function ofPlan(desk: DeskView, p: PlanView, now: number, v: WalletView | null = null): WalletOrder {
   const buys = tokenAt(desk, p.sellToken)?.symbol === DOLLARS,
     each = dec(p.sellPerPart) ?? ZERO,
     gives = named(desk, p.sellToken, str(each * BigInt(p.partsInAll))),
@@ -73,9 +93,17 @@ export function ofPlan(desk: DeskView, p: PlanView): WalletOrder {
     whole = p.parts.length >= p.partsInAll || fills.length >= p.partsFilled,
     got = fills.length && whole ? named(desk, p.buyToken, str(fills.reduce((n, f) => add(n, dec(f.bought) ?? ZERO), ZERO))) : null,
     traded = p.partsFilled > 0,
-    state: WalletState =
-      p.state === 'stopped'
-        ? 'stopped'
+    ends = p.endsAt * 1000,
+    over = (p.state === 'stopped' || p.state === 'finished') && settled(p, ends, now),
+    // While it still catches up it can't say whether a sale went through, and nothing may be concluded from that.
+    unsure = p.note?.startsWith('We cannot tell yet whether it traded') ?? false,
+    says = ofPlanNote(p, v),
+    state: WalletState = unsure
+      ? 'unsure'
+      : p.state === 'stopped'
+        ? over
+          ? 'stopped'
+          : 'stopping'
         : p.kind === 'stop'
           ? traded
             ? 'traded'
@@ -94,14 +122,15 @@ export function ofPlan(desk: DeskView, p: PlanView): WalletOrder {
     side: buys ? 'buy' : 'sell',
     coin,
     gives,
-    least:
-      p.atLeast === null ? null : named(desk, p.buyToken, str((dec(p.atLeast) ?? ZERO) * BigInt(p.kind === 'repeat' ? p.partsInAll : 1))),
+    // What a repeated one is bound to is only a floor against a broken price, far below what it brings on an ordinary day.
+    least: p.atLeast === null || p.kind === 'repeat' ? null : named(desk, p.buyToken, p.atLeast),
     price: p.trigger,
     at: null,
-    ends: p.endsAt * 1000,
+    ends,
     state,
-    final: p.state === 'stopped' || p.state === 'finished',
-    words: null,
+    final: over && !unsure,
+    words: says.words ?? (state === 'stopping' ? TAKES_BACK : null),
+    ...((state === 'waits' || state === 'runs') && says.stuck ? { stuck: says.stuck } : {}),
     got,
     ...(p.kind === 'repeat'
       ? {
@@ -119,9 +148,10 @@ export function ofPlan(desk: DeskView, p: PlanView): WalletOrder {
     proof: proofOf(desk, fills.at(-1)?.transaction ?? p.transaction),
   };
 }
-const RANK = (x: WalletOrder): number => (x.final ? 1 : 0);
+/** What can't trade stands first: somebody may count on it. */
+const RANK = (x: WalletOrder): number => (x.stuck ? 0 : x.final ? 2 : 1);
 export const itemsOf = (desk: DeskView, w: WalletView, now: number): WalletOrder[] =>
-  sorted([...w.orders.map((o) => ofOrder(desk, o, now)), ...w.plans.map((p) => ofPlan(desk, p))]);
+  sorted([...w.orders.map((o) => ofOrder(desk, o, now, w)), ...w.plans.map((p) => ofPlan(desk, p, now, w))]);
 export const sorted = (all: readonly WalletOrder[]): WalletOrder[] =>
   [...all].sort((a, b) => RANK(a) - RANK(b) || (b.at ?? b.ends) - (a.at ?? a.ends));
 
