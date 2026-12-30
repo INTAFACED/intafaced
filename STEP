@@ -1,5 +1,6 @@
-await t.go('/pro').catch(e=>print(String(e).slice(0,200)));
-await page.waitForTimeout(3000);
-print(page.url());
-print((await page.locator('body').innerText()).slice(0,1500));
-await t.snap('01-desk');
+await page.getByText('Desk',{exact:true}).first().click();
+await page.waitForTimeout(6000);
+print(page.url(), page.viewportSize());
+await t.snap('02-desk');
+const b = await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText||e.title||'').trim().replace(/\s+/g,' ').slice(0,30)).filter(Boolean));
+print(b.join(' | '));
