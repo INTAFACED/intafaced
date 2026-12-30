@@ -1,8 +1,1 @@
-await askFee('0.5');
-await page.reload();
-await kit.allowTrading(t);
-P('AGREED ' + (await agreed(user)));
-await askFee('2.5');
-globalThis.old = await personOf(t, user);
-const now = await old.call('/api/v1/venue/status');
-P('ASKED NOW ' + said(now.body?.builder ?? now));
+print('hello '+typeof old+' '+typeof askFee+' '+user); P('AGREED ' + (await agreed(user)));
