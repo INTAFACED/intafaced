@@ -824,7 +824,8 @@ class Story {
     if (this.isFrozen) this.w.freeze.frozenUsers.add(this.w.userId);
     else this.w.freeze.frozenUsers.delete(this.w.userId);
     if (!this.isFrozen || this.r.is(0.5)) return;
-    const all = this.runs.map((one) => one.asked.runId);
+    // One whose start was refused never was, and may begin once the freeze is lifted.
+    const all = (await this.judge.stored()).map((one) => one.run_id);
     await this.on.runs.applySelfFreeze(this.w.userId);
     await this.judge.stopped(all, 'they had frozen their account');
   }
