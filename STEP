@@ -1,13 +1,12 @@
-await t.go('/money'); await page.getByRole('button', { name: /Pay somebody/ }).first().click(); await t.draws(30);
+await t.snap('g-order-open');
+await page.getByRole('button', { name: 'Close' }).first().click(); await page.waitForTimeout(1500);
+await t.go('/money'); await page.getByRole('button', { name: /Pay somebody/ }).first().click(); await page.waitForTimeout(2000);
 const hand = page.locator('.money .hand'), state = () => hand.evaluate(e => `${Math.round(e.scrollTop)}/${e.scrollHeight - e.clientHeight}`);
 for (const [name, sel] of [['form', '.money .m-hand'], ['between', '.money .pay-between'], ['orders', '.money .fw-between']]) {
   await hand.evaluate(e => e.scrollTop = 0); await page.waitForTimeout(500);
   const b = await page.locator(sel).boundingBox();
   await page.mouse.move(b.x + 150, Math.min(b.y + Math.min(b.height / 2, 150), 750));
   for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(400); }
-  print(`wheel over ${name}: ${await state()}`);
+  print(`wheel over ${name}: ${await state()} page=${await page.evaluate(() => document.scrollingElement.scrollTop)}`);
 }
 await t.snap('g-pay-wheeled');
-await page.locator('.fw-between .fw-list button').first().click(); await page.waitForTimeout(2500);
-print(await page.locator('.fw-between .fw-list button').allInnerTexts().catch(()=>[]));
-await t.snap('g-order-open');
