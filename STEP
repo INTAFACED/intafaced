@@ -1,4 +1,2 @@
-await page.getByLabel(/You sell/i).first().fill('4'); await page.waitForTimeout(4000);
-await t.snap('stop-typed');
-const b = page.getByRole('button',{name:/Review|Set|Stop|Sell/}).filter({visible:true});
-print((await b.allInnerTexts()).map(s=>s.replace(/\n/g,' ')).join(' / '));
+await page.getByRole('button',{name:/^Review/}).filter({visible:true}).first().click(); await page.waitForTimeout(6000);
+await t.snap('stop-review');
