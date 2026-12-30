@@ -11,15 +11,8 @@ const at=async(name,ms=900)=>{await W(ms);print(name,JSON.stringify(await st()))
 const compare=async(words='compare btc eth')=>{const f=q.locator('.dock input');await f.tap();await f.fill(words);await q.locator('.found .ans b').waitFor();await W(500);};
 const shut=()=>q.locator('.sh.on').last().getByRole('button',{name:'Close this page'}).tap();
 const end=async()=>{const b=await books();print('BOOKS SAME',JSON.stringify(b0)===JSON.stringify(b),JSON.stringify(brief(b)),'SENDS',JSON.stringify(sends));};
-await q.goto('https://app.local-test.invalid/coin/BTC'); await W(1500);
-const F=await import(process.cwd()+'/apps/customer/tests/real-app/next-coins.mjs');
-const top=()=>q.locator('.sh.on').last();
-const review=async(amount='100')=>{await top().getByRole('button',{name:'Buy',exact:true}).last().tap();await W(700);const pay=q.getByRole('textbox',{name:/^You pay/}).last();await pay.fill(amount);await W(800);const rv=q.getByRole('button',{name:/^Review\b/,disabled:false}).last();await F.allowUntil(q,rv,new Set()).catch(e=>print('allow',String(e).slice(0,120)));await rv.tap();await q.getByRole('button',{name:/^Hold to buy/i}).last().waitFor();await W(400);};
-await review(); await at('FEE AGREED, REVIEW STANDS',100); print('agreement requests',JSON.stringify(sends)); sends.length=0; await end();
-await q.goto('https://app.local-test.invalid/home'); await W(1500);
-for (const [name,sel] of [['ETH','.found .ans-go'],['BTC','.found [data-other]']]) {
- if(name==='ETH')await compare(); await q.locator(sel).tap(); await W(800); await review(); await at(name+' REVIEW',100); if(name==='BTC')await ph.snap('phone-buy-review');
- const back= name==='ETH'?shut:()=>q.goBack();
- await back(); await at(name+' back 1'); print('amount kept',await q.getByRole('textbox',{name:/^You pay/}).last().inputValue()); await back(); await at(name+' back 2'); await back(); await at(name+' back 3');
-}
-await ph.snap('after-buy-back'); await end();
+await q.goto('https://app.local-test.invalid/home'); await W(1200);  await q.locator('.dock .rooms').getByRole('button',{name:'Markets'}).tap(); await W(900);
+const cdp=await q.context().newCDPSession(q); const T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+const drag=async(by,steps=6)=>{const b=await q.locator('.sh.on .sh-head').last().boundingBox();const x=b.x+b.width/2,y=b.y+12;await T('touchStart',x,y);for(let i=1;i<=steps;i++)await T('touchMove',x,y+by*i/steps);await T('touchEnd');};
+await compare('btc vs eth'); await at('IN MARKETS',100); await q.locator('.found [data-other]').tap(); await W(900); await drag(480); await at('DRAGGED DOWN');
+await q.locator('.found .ans-go').tap(); await W(900); await q.keyboard.press('Escape'); await at('ESCAPE'); await ph.snap('markets-back');
