@@ -1,6 +1,6 @@
-const seen = {};
-const on = ws => ws.on('framereceived', f => { const s = String(f.payload); if (/trade/i.test(s) && !seen[ws.url()]) seen[ws.url()] = s.slice(0,700); });
+const got = [];
+const on = ws => ws.on('framereceived', f => { const s = String(f.payload); if (/"(ch|channel)":"trades"|trades/.test(s) && !/"op":"ack"/.test(s) && got.length<3) got.push(s.slice(0,900)); });
 page.on('websocket', on);
 await page.reload(); await page.waitForTimeout(12000);
 page.off('websocket', on);
-print(seen);
+print(got.join('\n\n'));
