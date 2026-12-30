@@ -1,15 +1,6 @@
-W.start = async (x, side) => { const p = x.page; await p.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(p); await kit.wait(2500);
-  if (x === W.h) { await p.getByRole('button', { name: side, exact: true }).first().tap(); await kit.wait(1500); await p.getByRole('button', { name: 'From my wallet' }).tap(); }
-  else { const go = p.locator('.s-do button:visible', { hasText: side }).first(); if (await go.count()) await go.click(); else await p.getByRole('tab', { name: side, exact: true }).click(); await kit.wait(1500); await p.locator('.side .lens button:visible', { hasText: 'From my wallet' }).click(); }
-  await kit.wait(1200); };
-W.said = async (x) => x === W.h ? W.top(x) : kit.squash(x.page.locator('.side').last()).catch(() => '(none)');
-W.tap = async (x, n) => { const b = x.page.getByRole('button', { name: n }).or(x.page.getByRole('tab', { name: n })).last(); return x === W.h ? b.tap() : b.click(); };
-W.fill = (x, n, v) => x.page.getByRole('textbox', { name: n }).last().fill(v);
-W.go = async (x, name, hold, secs = 16) => { await W.tap(x, /^Review/); await x.page.getByText('The network takes').first().waitFor({ timeout: 20000 }).catch(() => {}); await kit.wait(700); await x.snap(name + '-sure'); print(name, 'REVIEW', await W.said(x)); await x.page.getByRole('button', { name: hold }).last().click({ delay: 1300 }); await W.follow(x, name, secs); };
-W.follow = async (x, name, secs) => { let was = ''; for (let i = 0; i < secs; i += 2) { await kit.wait(2000); const s = await W.said(x); if (s !== was) print(name, i + 2, s); was = s; } await x.snap(name); };
-W.now = async (n) => print(n, 'CHAIN', JSON.stringify(await W.chain()));
 const { l, h } = W;
-await W.start(l, 'Buy'); await l.snap('mac-form'); await W.tap(l, 'At a price'); await W.fill(l, /You pay/, '500'); await W.fill(l, /At or below/, '2900'); await kit.wait(1200); await l.snap('mac-atprice-form'); print('form', await W.said(l));
-await W.go(l, 'mac-atprice', /^Hold to buy/); await W.now('at price 2900');
-await W.start(h, 'Sell'); await W.tap(h, 'If it falls'); await W.fill(h, 'You sell', '2'); await W.fill(h, /falls to/, '2800'); await kit.wait(1200); print('stop form', await W.said(h));
-await W.go(h, 'phone-stop', /^Hold to sell/, 24); await W.now('stop 2 ETH at 2800');
+await kit.price('ETH', 2850); await W.now('at 2850'); await W.follow(l, 'mac-atprice-traded', 24); await W.now('after at-price');
+print('stop at 2850', (await W.said(h)).slice(0, 120));
+await kit.price('ETH', 2805); await kit.wait(12000); await W.now('at 2805'); print('stop at 2805', (await W.said(h)).slice(0, 120));
+await kit.price('ETH', 2790); W.t0 = Date.now(); let was = ''; for (let i = 0; i < 40; i++) { const s = (await W.said(h)); if (s !== was) print(Date.now() - W.t0, 'ms', s); was = s; if (/You got/.test(s)) break; await kit.wait(1000); }
+await h.snap('phone-stop-sold'); await W.now('stop fired');
