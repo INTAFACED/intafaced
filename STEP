@@ -1,6 +1,10 @@
 page.setDefaultTimeout(4000);
-const n = () => page.getByRole('option').filter({visible:true}).count();
-await page.getByRole('combobox').first().click(); await page.waitForTimeout(400); print('focused', await n());
-await page.keyboard.press('Escape'); await page.waitForTimeout(800); print('esc with focus', await n());
-await page.keyboard.press('Escape'); await page.waitForTimeout(800); print('esc2', await n());
-print(await page.evaluate(()=>document.querySelector('.palette')?.className));
+await t.go('/home'); await page.waitForTimeout(800);
+await page.getByRole('button',{name:/^Ethereum 6\./}).first().click();
+await page.waitForTimeout(2000);
+await page.getByText('From my wallet',{exact:true}).filter({visible:true}).first().click();
+await page.getByText('At a price',{exact:true}).filter({visible:true}).first().click();
+await page.waitForTimeout(800);
+await t.snap('atprice');
+let b = await page.locator('body').innerText(); const i=b.indexOf('It lands'); print(b.slice(i,i+800));
+print(await page.getByRole('textbox').filter({visible:true}).evaluateAll(a=>a.map(x=>x.getAttribute('aria-label')+'='+x.value)));
