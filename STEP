@@ -1,5 +1,4 @@
-globalThis; t = await home('phone'); page = t.page; await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,500));
-print(await page.locator('button:visible,a:visible').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')||e.innerText.replace(/\s+/g,' ')).filter(Boolean).slice(0,40)));
-print(String(await t.long('SOL', 100, { limit: 100, stop: 90 })).slice(-200));
-await t.snap('after-long');
+await page.keyboard.press('Escape'); await t.go('/trade/futures').catch(e=>print(e.message)); await page.waitForTimeout(3000);
+await t.snap('trade');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+print(await page.locator('button:visible').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')||e.innerText.replace(/\s+/g,' ')).filter(s=>/search|order|history|find|cancel|margin|×|Open|Position/i.test(s))));
