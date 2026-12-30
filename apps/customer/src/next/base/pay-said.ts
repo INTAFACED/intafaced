@@ -6,10 +6,6 @@ import { isZero, plain } from './dec.ts';
 import type { Dec } from '../plug.ts';
 import type { Every } from '../plug/pay.ts';
 
-/** What the list of moves calls the other end where money went into a link, or came out of one. Nobody's name: a handle begins with an @. */
-export const YOUR_LINK = 'Your link';
-export const A_LINK = 'A link';
-
 export type PayWay = 'pay' | 'ask' | 'split';
 export interface PaySaid {
   way: PayWay;
