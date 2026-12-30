@@ -1,5 +1,6 @@
 t = await open('laptop'); page = t.page;
-await page.keyboard.press('Control+a'); await page.keyboard.type('buy $10 ETH from my wallet'); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
-await t.snap('l-wal2');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/every|once|wallet|trading|bring|review|hold|week|day|get|add/i.test(x)).slice(0,30));
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/^Ethereum\s*0\.01/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await page.waitForTimeout(3000);
+await t.snap('l-wal3');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/every|once|wallet|trading|review|hold|week|day|now|price|later|rule/i.test(x)).slice(0,30));
