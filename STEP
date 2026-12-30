@@ -1,5 +1,13 @@
-await page.setViewportSize({width:2560,height:1440})
-await t.go('/trade/futures?from=film&layout=pro&place=positions')
-const b=await kit.venueBook(user)
-print(kit.here.sha,page.context().browser().version(),page.viewportSize(),await page.evaluate(()=>[navigator.platform,document.documentElement.dataset.try,document.querySelector('form[aria-label^="Order for"]')?.ariaLabel]),b.orders.length,b.positions.length,String(await kit.venueMoney(user)))
-print(await page.locator('.box:visible').evaluateAll(els=>els.map(e=>[e.querySelector('[data-menu]')?.dataset.menu,e.querySelector('[data-pick]')?.dataset.pick,e.innerText.replace(/\s+/g,' ').slice(0,80)])))
+const pick=async id=>page.locator('[data-pick="'+id+'"]').click({timeout:3500})
+for(const id of ['chart1','book1','trades1']){
+ await pick(id)
+ await page.getByRole('button',{name:/^Group 2,/}).click({timeout:3500})
+ await page.keyboard.press('Escape')
+}
+await pick('chart1')
+await page.getByRole('textbox',{name:'Find market'}).fill("ETH",{timeout:3500})
+await page.locator('button.pickRow').filter({hasText:/^ETH/}).first().click({timeout:3500})
+await page.mouse.move(3,3)
+await page.waitForTimeout(3500)
+const snap=async label=>print(label,await page.evaluate(()=>{const boxes=['chart1','book1','trades1','ticket1','strip1','chart2'];return [new Date().toISOString(),navigator.onLine,document.querySelector('form[aria-label^="Order for"]')?.ariaLabel,document.body.innerText.match(/.{0,20}(?:offline|reconnect|connection|connecting|can’t reach).{0,35}/ig)?.slice(0,3),...boxes.map(id=>{const b=document.querySelector('[data-menu="'+id+'"]')?.closest('.box');return [id,b?.innerText.replace(/\s+/g,' ').slice(0,id==='ticket1'?350:145),b?.querySelectorAll('canvas').length,b?.querySelector('.before,.late,.warn')?.innerText?.slice(0,40)]})]}))
+await snap('linked')
