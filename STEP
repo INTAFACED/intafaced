@@ -1,5 +1,6 @@
-await t.snap('g-home');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
-const ph = await home('phone');
-await ph.snap('g-home-phone');
-print((await ph.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200));
+const ph = await home('phone'); const p = ph.page;
+print(await ph.long('BTC', 1000, { limit: 40000, stop: false }));
+await ph.go('/');
+await p.waitForTimeout(3000);
+await ph.snap('g-phone-resting');
+print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
