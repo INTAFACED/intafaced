@@ -103,13 +103,25 @@ const limit = async (x, amount) => {
   return said.slice(0, 260);
 };
 const rules = async (x) => { let got = null; const on = async (r) => { if (/dailyLoss\.get/.test(r.url())) got = await r.json().catch(() => null) ?? got; }; x.page.on('response', on); await x.page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.wait(4000); x.page.off('response', on); return JSON.stringify(got); };
+const door = async (x) => { await go(x, '/uc/account'); await x.page.getByRole('button', { name: /The money here/ }).last().click(); await x.page.locator('.y-form').first().waitFor(); };
+const form = (x) => kit.squash(x.page.locator('.y-form').first());
+const runs = async (x) => { const v = await book(x, '/practice-runs'); return { stands: v.stands, turn: v.turn, now: v.now, kept: v.kept, add: v.add?.nth, holds: v.holds }; };
+/** Everything the exchange keeps of the account that stands there, for an exact comparison later. */
+const ledger = async (x) => { const since = '2026-12-01T00:00:00.000Z'; const past = {}; const [fills, arrivals, departures, funding, balances] = await Promise.all([book(x, '/fills', { since }), book(x, '/arrivals'), book(x, '/departures'), book(x, '/funding-payments', { since }), book(x, '/balances')]); return { fills, arrivals, departures, funding, balances }; };
+const brief = (l) => ({ fills: l.fills.length, arrivals: l.arrivals.map((x) => [x.kind, x.asset, x.amount]), departures: l.departures.map((x) => [x.kind ?? x.status ?? '', x.asset ?? '', x.amount, x.fee ?? x.networkFee ?? '']) });
+globalThis.keep ??= {};
 const a = Object.assign(t, { user });
-for (const tab of ['Closed trades', 'Orders', 'Activity']) {
-  await a.page.getByRole('button', { name: tab, exact: true }).or(a.page.getByRole('tab', { name: tab, exact: true })).last().click(); await kit.wait(1000);
-  const s = await kit.squash(a.page.locator('body')); say(tab.toUpperCase(), s.slice(s.indexOf('Fills Orders Closed'), s.indexOf('Fills Orders Closed') + 420));
-}
-say('SET', await limit(a, '20000'));
-say('SERVICE', await rules(a));
-const s = await kit.squash(a.page.locator('body'));
-say('TICKET', (s.match(/Day limit.{0,90}/g) ?? []), (s.match(/You need.{0,70}/g) ?? []));
-await a.snap('5-ticket-limit');
+say('before', await runs(a));
+await door(a);
+await a.page.getByRole('button', { name: 'Add $10,000', exact: true }).click(); await a.page.getByText('added. Your trades').waitFor();
+same('topped up from zero', await free(a), 10000n * D);
+say('after', await runs(a));
+say('LEDGER', brief(await ledger(a)));
+const s0 = await rules(a); say('daily loss after the top-up', s0.match(/"loss":"[^"]*"/)?.[0], s0.match(/"reached":\w+/)?.[0]);
+const h0 = await held(a);
+await review(a, 'withdraw', '137.25'); await hold(a);
+await until('the withdrawal arrives', async () => (await wallet(a)) === units('136.25'));
+same('Trading paid', await free(a), h0.trading - units('137.25'));
+await until('gas', async () => (await gasOf(a)) > 0n);
+say('sender gas', String(await gasOf(a)), 'nonce', String(await nonceOf(a)));
+say('LEDGER', brief(await ledger(a)));
