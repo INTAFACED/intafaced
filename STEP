@@ -1,5 +1,1 @@
-const p = await home('phone'); globalThis.ph = p; const pg = p.page ?? p; globalThis.pp = p.page;
-print(Object.keys(p).join(','));
-await pp.goto(kit.PUBLIC + '/lab'); await pp.waitForTimeout(4000);
-await p.snap('lab', { type: 'png' });
-print((await pp.locator('main.lab').innerText()).replace(/\n+/g, ' | ').slice(0, 1200));
+const got = await mine(270000, /It holds [\d.]+/); print(got);
