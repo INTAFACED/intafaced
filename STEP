@@ -1,4 +1,4 @@
-const who = { email: `second.${Date.now()}@local-test.invalid`, handle: `ready${Date.now().toString(36)}`, password: `TEST-Second-${Date.now()}-9a` };
-print(Object.keys(kit).filter(k=>/invite|signUp|openTester|freshTester/.test(k)));
-const two = await kit.openTester({ out: '/tmp/walk-two', hidden: [who.password, who.email], shotName: (x) => 'two-'+x });
-try { const w = kit.freshTester(); await kit.invite(two); await kit.signUp(two, w); await two.page.waitForTimeout(4000); const x=(await two.page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(0,200)); await two.page.getByRole('button',{name:'Your account'}).click({timeout:8000}); await two.page.waitForTimeout(2000); print((await two.page.locator('body').innerText()).match(/@[a-z0-9_]{3,}/g)); globalThis.two = two; } catch (e) { print('second person failed: '+String(e.message).slice(0,300)); }
+const two = await kit.openTester({}); const who = kit.freshTester(); await kit.signUp(two, who); await kit.getFunded(two); await two.page.waitForTimeout(3000);
+await two.page.getByRole('button',{name:'Your account'}).click({timeout:8000}); await two.page.waitForTimeout(2000);
+const m = (await two.page.locator('body').innerText()).match(/@[A-Za-z0-9_]{3,}/g); print(m);
+if (!m) print((await two.page.locator('body').innerText()).replace(/\n+/g,' / ').slice(-700));
