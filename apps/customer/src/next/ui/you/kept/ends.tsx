@@ -43,9 +43,9 @@ export function Ends({ of, waits }: { of: Choice; waits: Offer['waits'] }): JSX.
           </span>
           <span className="k-track" style={{ '--to': (one.rests ?? most) / most } as CSSProperties}>
             <i className={one.leaks ? 'leak' : 'calm'} />
-            {one.leaks && of.perDay !== null ? (
+            {one.leaks && of.dollarsADay !== null ? (
               <small className="k-much">
-                {cash(of.perDay, false, 0)} a day
+                {cash(of.dollarsADay, false, 0)} a day
                 {one.all === null ? null : <b>after {long(one.all)} all of it</b>}
               </small>
             ) : null}

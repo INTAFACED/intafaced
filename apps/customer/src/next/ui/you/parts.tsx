@@ -43,7 +43,7 @@ export function Outside(): JSX.Element {
 
 // ---------------------------------------------------------------- how safe
 
-export function Safe({ go }: { go: Go }): JSX.Element {
+export function Safe({ go, children }: { go: Go; /** Under what is said of the account itself. */ children?: ReactNode }): JSX.Element {
   const p = usePlug().person,
     s = useKnown(p?.security),
     st = useKnown(p?.standing),
@@ -84,6 +84,7 @@ export function Safe({ go }: { go: Go }): JSX.Element {
           {it.act.words}
         </Press>
       ) : null}
+      {children}
     </div>
   );
 }

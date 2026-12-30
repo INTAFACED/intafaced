@@ -5,7 +5,7 @@ import type { MarkOf } from '../bits.tsx';
 
 export interface Choice {
   /** Dollars a day that the everyday wallet can pay out. Null: not said yet. */
-  readonly perDay: Dec | null;
+  readonly dollarsADay: Dec | null;
   readonly friends: number;
   /** So many bring back somebody who lost their key. */
   readonly need: number;
@@ -91,9 +91,21 @@ export function endsOf({ friends, need, overrule }: Choice, waits: Offer['waits'
   ];
 }
 
+const link = (what: string, of = ''): string =>
+  `${location.origin}/uc/account?${new URLSearchParams({ kept: what, ...(of ? { of } : {}) }).toString()}`;
 /** What a phone opens after its camera saw the code. It holds what they chose, and nothing that has to stay with them. */
-export const linkOf = (what: 'protect' | 'lost' | 'taken', of?: Choice): string =>
-  `${location.origin}/uc/account#${what}${of ? `=${of.perDay}.${of.friends}`.replace(/\.(?=\d+$)/, '/') : ''}`;
-/** The same for a friend: whose account, which new key, and until when. All of it is in what they sign, so a link that somebody changed is refused. */
+export const linkOf = (what: 'protect' | 'key lost' | 'key taken', of?: Choice): string =>
+  link(what, of ? `${of.dollarsADay}-${of.friends}` : '');
+/** What they chose on the Mac, for the phone. Anything else than what we offer is what we propose. */
+export function choiceOf(id: string | undefined, first: Choice, daily: readonly Dec[], many: readonly number[]): Choice {
+  const [dollarsADay = '', friends = ''] = (id ?? '').split('-'),
+    n = Number(friends);
+  return daily.includes(dollarsADay) && many.includes(n) ? { dollarsADay, friends: n, ...proposed(n) } : first;
+}
+/** The same for a friend: whose account, which key, and until when. All of it is in what they sign, so a link that somebody changed is refused. */
 export const linkTo = (it: Request): string =>
-  `${location.origin}/uc/account#help=${[it.chainId, it.account, it.newKey, it.overrules ? 'taken' : 'lost', it.until].join('.')}`;
+  link('help friend', [it.chainId, it.account, it.newKey, it.overrules ? 1 : 0, it.until].join('-'));
+export function requestOf(id: string | undefined): Request | null {
+  const hit = /^(\d{1,12})-(0x[0-9a-fA-F]{40})-(0x[0-9a-fA-F]{40})-([01])-(\d{1,12})$/.exec(id ?? '');
+  return hit ? { chainId: Number(hit[1]), account: hit[2]!, newKey: hit[3]!, overrules: hit[4] === '1', until: Number(hit[5]) } : null;
+}

@@ -2,16 +2,16 @@
 import { useMemo, useState, type JSX } from 'react';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Dec, Refused } from '../../../plug.ts';
-import type { MainKey, Offer, ProtectedOrder, ProtectedOutcome, ProtectedReviewed, Someone } from '../../../plug/protected.ts';
-import { Hold } from '../../glass/hold.tsx';
+import type { Account, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { Mark, Press } from '../bits.tsx';
 import { squareCode } from '../qr.ts';
 import { Ends } from './ends.tsx';
-import { proposed, type Choice } from './ends.ts';
+import { long, proposed, type Choice } from './ends.ts';
+import { Heard, Order } from './order.tsx';
 
-const DAILY: readonly Dec[] = ['200', '500', '2000'],
-  MANY = [3, 4, 5, 7] as const;
-export const first = (friends = 5, perDay: Dec = '500'): Choice => ({ perDay, friends, ...proposed(friends) });
+export const DAILY: readonly Dec[] = ['200', '500', '2000'],
+  MANY: readonly number[] = [3, 4, 5, 7];
+export const first = (friends = 5, dollarsADay: Dec = '500'): Choice => ({ dollarsADay, friends, ...proposed(friends) });
 
 export function Square({ of, label }: { of: string; label: string }): JSX.Element | null {
   const rows = useMemo(() => squareCode(of), [of]);
@@ -69,7 +69,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
   return (
     <div className="k-try">
       <div className="k-say">
-        <h1>A stolen everyday key gets {cash(choice.perDay, false, 0)} a day, not everything</h1>
+        <h1>A stolen everyday key gets {cash(choice.dollarsADay, false, 0)} a day, not everything</h1>
         <p>
           Your money moves to an address of its own with two keys. The everyday one pays, up to your limit. The main one stays on your
           phone. If you lose it, your friends bring you back.
@@ -80,8 +80,8 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
           <small>A day out of it</small>
           <Chips
             all={DAILY}
-            on={choice.perDay ?? ''}
-            set={(perDay) => set({ ...choice, perDay })}
+            on={choice.dollarsADay ?? ''}
+            set={(dollarsADay) => set({ ...choice, dollarsADay })}
             say={(x) => cash(x, false, 0)}
             label="Dollars a day"
           />
@@ -129,53 +129,50 @@ export function OnPhone({ link }: { link: string }): JSX.Element {
   );
 }
 
-/** The phone: the key, who brings you back, and the one press. */
-export function Setting({ offer, start }: { offer: Offer; start: Choice }): JSX.Element {
+/** Where the form begins: what they chose on the Mac, or what the account had before it was brought back. */
+export interface Begins {
+  readonly dollarsADay: Dec;
+  readonly friends: number;
+  readonly people: readonly Someone[];
+}
+/** The limit is said in dollars, so it stands on the coin that is one. Null: this network has none, and then nothing is guessed. */
+export const dollarOf = (assets: readonly string[]): string | null => assets.find((one) => one === 'USDC' || one === 'USDT') ?? null;
+export const startFrom = (account: Account): Begins => ({
+  dollarsADay: account.coins.find((one) => dollarOf([one.asset]))?.aDay ?? '500',
+  friends: account.guardians.length || 5,
+  people: account.guardians,
+});
+/** The key, who brings you back, and the one press. `take`: the same after a claim, when all is set anew. */
+export function Setting({ offer, start, as, phone }: { offer: Offer; start: Begins; as: 'protect' | 'take'; phone: boolean }): JSX.Element {
   const part = usePlug().protected,
     key = useKnown(part?.key) ?? null,
-    [people, setPeople] = useState<readonly Someone[]>([]),
-    [perDay, setPerDay] = useState(start.perDay ?? '500'),
-    [review, setReview] = useState<ProtectedReviewed | null>(null),
-    [said, say] = useState<Refused | ProtectedOutcome | null>(null),
-    [busy, setBusy] = useState(false);
-  const choice: Choice = { perDay, friends: people.length || start.friends, ...proposed(people.length || start.friends) };
-  const work = async <T,>(go: Promise<T | Refused>, then: (out: T) => void): Promise<void> => {
-    setBusy(true);
-    say(null);
-    const out = await go;
-    setBusy(false);
-    if (typeof out === 'object' && out !== null && 'refused' in out) say(out);
-    else then(out);
-  };
+    [people, setPeople] = useState(start.people),
+    [dollarsADay, setDollars] = useState(start.dollarsADay),
+    [heir, setHeir] = useState<readonly Someone[]>([]),
+    many = people.length || start.friends,
+    choice: Choice = { dollarsADay, friends: many, ...proposed(many) },
+    dollar = dollarOf(offer.assets);
   if (!part) return <p className="y-say">It isn’t offered here.</p>;
-  if (!key)
-    return (
-      <KeyFirst
-        busy={busy}
-        make={() => void work<MainKey>(part.makeKey(), () => undefined)}
-        find={() => void work<MainKey>(part.findKey(), () => undefined)}
-        said={said}
-      />
-    );
+  if (!key) return <KeyFirst />;
   const order: ProtectedOrder = {
-    do: 'protect',
+    do: as,
     everyday: offer.everyday ?? '',
-    limits: offer.assets.slice(0, 1).map((asset) => ({ asset, perDay, perPayee: perDay })),
+    limits: dollar ? [{ asset: dollar, aDay: dollarsADay, perPayee: dollarsADay }] : [],
     guardians: people,
     need: choice.need,
     overrule: choice.overrule,
-    heir: null,
-    silence: 0,
+    heir: heir[0] ?? null,
+    silence: heir[0] ? offer.waits.silence : 0,
   };
   return (
     <div className="k-set">
       <KeyLine of={key} both={offer.everydayHere} />
       <div className="k-part">
         <h3>A day out of it</h3>
-        <Chips
-          all={DAILY}
-          on={perDay}
-          set={(to) => (setPerDay(to), setReview(null))}
+        <Chips<Dec>
+          all={DAILY.includes(dollarsADay) ? DAILY : [dollarsADay, ...DAILY]}
+          on={dollarsADay}
+          set={(to) => setDollars(to)}
           say={(x) => cash(x, false, 0)}
           label="Dollars a day"
         />
@@ -184,30 +181,34 @@ export function Setting({ offer, start }: { offer: Offer; start: Choice }): JSX.
         <h3>
           Friends who bring you back <small>{people.length ? `${people.length} so far` : 'three or more'}</small>
         </h3>
-        <Friends all={people} set={(to) => (setPeople(to), setReview(null))} />
+        <Friends all={people} set={setPeople} />
+        <p className="y-say">Two friends mustn’t be one person, and none of them you.</p>
+      </div>
+      <div className="k-part">
+        <h3>
+          Who gets it when you are gone <small>you can leave this open</small>
+        </h3>
+        <Friends all={heir} set={setHeir} most={1} />
+        {heir[0] ? (
+          <p className="y-say">
+            {heir[0].name ?? 'They'} can ask for it once your main key was silent for {long(offer.waits.silence)}, and get it{' '}
+            {long(offer.waits.notice)} later. One press from you ends that.
+          </p>
+        ) : null}
       </div>
       {people.length >= 3 ? <Ends of={choice} waits={offer.waits} /> : null}
-      {review?.means ? <p className="k-means">{review.means}</p> : null}
-      {said ? <Heard of={said} /> : null}
       {offer.everyday ? null : <p className="y-say">Open the wallet you pay with first. It becomes the everyday one.</p>}
-      {review ? (
-        <Hold off={busy} thumb go={() => void part.send(review).then(say)}>
-          Hold to protect
-        </Hold>
-      ) : (
-        <Press off={busy || people.length < 3 || !offer.everyday} press={() => void work<ProtectedReviewed>(part.review(order), setReview)}>
-          Look at it once more
-        </Press>
-      )}
+      {dollar ? null : <p className="y-say">This network has no dollar coin we know, so no limit can be set in dollars.</p>}
+      <Order
+        order={order}
+        hold={as === 'take' ? 'Hold to take it back' : 'Hold to protect'}
+        phone={phone}
+        off={people.length < 3 || !offer.everyday || !dollar}
+      />
       <NotCovered />
     </div>
   );
 }
-export const Heard = ({ of }: { of: Refused | ProtectedOutcome }): JSX.Element => (
-  <p className={'result' in of && of.result === 'done' ? 'y-done' : 'y-wrong'} role="alert">
-    {of.words}
-  </p>
-);
 export const KeyLine = ({ of, both }: { of: MainKey; both?: boolean }): JSX.Element => (
   <p className={`k-key${of.copied ? ' copied' : ''}`}>
     <Mark of={of.copied ? 'alarm' : 'finger'} />
@@ -222,17 +223,18 @@ export const KeyLine = ({ of, both }: { of: MainKey; both?: boolean }): JSX.Elem
     </span>
   </p>
 );
-function KeyFirst({
-  busy,
-  make,
-  find,
-  said,
-}: {
-  busy: boolean;
-  make(): void;
-  find(): void;
-  said: Refused | ProtectedOutcome | null;
-}): JSX.Element {
+function KeyFirst(): JSX.Element {
+  const part = usePlug().protected,
+    [busy, setBusy] = useState(false),
+    [said, say] = useState<Refused | null>(null);
+  const work = async (go: Promise<MainKey | Refused>): Promise<void> => {
+    setBusy(true);
+    say(null);
+    const out = await go;
+    setBusy(false);
+    if ('refused' in out) say(out);
+  };
+  if (!part) return <p className="y-say">It isn’t offered here.</p>;
   return (
     <div className="k-set">
       <p className="y-lead">
@@ -240,17 +242,25 @@ function KeyFirst({
         friends.
       </p>
       {said ? <Heard of={said} /> : null}
-      <Press off={busy} press={make}>
+      <Press off={busy} press={() => void work(part.makeKey())}>
         {busy ? 'Your phone asks you twice…' : 'Make my main key'}
       </Press>
-      <Press quiet off={busy} press={find}>
+      <Press quiet off={busy} press={() => void work(part.findKey())}>
         It is on this phone already
       </Press>
     </div>
   );
 }
 /** Who they are. An address is long, so a name stands before it, and only this device knows the name. */
-function Friends({ all, set }: { all: readonly Someone[]; set(to: readonly Someone[]): void }): JSX.Element {
+export function Friends({
+  all,
+  set,
+  most = 10,
+}: {
+  all: readonly Someone[];
+  set(to: readonly Someone[]): void;
+  most?: number;
+}): JSX.Element {
   const [name, setName] = useState(''),
     [address, setAddress] = useState('');
   const add = (): void => {
@@ -279,27 +289,34 @@ function Friends({ all, set }: { all: readonly Someone[]; set(to: readonly Someo
           </button>
         </div>
       ))}
-      <form
-        className="k-add"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add();
-        }}
-      >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="Their name" maxLength={40} />
-        <input
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
-          placeholder="Their wallet, 0x…"
-          aria-label="The address of their wallet"
-          autoCapitalize="none"
-          spellCheck={false}
-        />
-        <Press quiet small press={add}>
-          Add
-        </Press>
-      </form>
-      <p className="y-say">Two friends mustn’t be one person, and none of them you.</p>
+      {all.length >= most ? null : (
+        <form
+          className="k-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+        >
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Name"
+            aria-label={most === 1 ? 'Your heir’s name' : 'Their name'}
+            maxLength={40}
+          />
+          <input
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="Their wallet, 0x…"
+            aria-label={most === 1 ? 'The address of your heir’s wallet' : 'The address of their wallet'}
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+          <Press quiet small press={add}>
+            Add
+          </Press>
+        </form>
+      )}
     </div>
   );
 }

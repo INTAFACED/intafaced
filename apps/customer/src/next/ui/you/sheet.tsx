@@ -8,7 +8,7 @@ import { Begin } from './begin.tsx';
 import { Press } from './bits.tsx';
 import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
-import { isKept, KeptSheet } from './kept/index.tsx';
+import { isKept, KeptSheet, State } from './kept/index.tsx';
 import { Letter, Letters } from './letters.tsx';
 import { News } from './news.tsx';
 import { In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
@@ -47,8 +47,8 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
           <Letter phone id={act.id ?? ''} go={on} />
         ) : act.do === 'dollars' ? (
           <Begin />
-        ) : isKept(act) ? (
-          <KeptSheet act={act} />
+        ) : isKept(act) || act.do === 'help friend' ? (
+          <KeptSheet act={act} go={go} />
         ) : act.do === 'close account' ? (
           <Closing phone back={back} go={on} />
         ) : (
@@ -76,7 +76,9 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
   return (
     <div className="sh-body you phone">
       <h2 className="y-name">{chosenName(me?.handle) ?? 'Your account'}</h2>
-      <Safe go={go} />
+      <Safe go={go}>
+        <State go={go} />
+      </Safe>
       {broken ? trouble : null}
       <Stranger />
       <section>

@@ -8,10 +8,10 @@ import type { Dec, Refused } from '../../../plug.ts';
 import type { Account, Asked, MainKey, Offer, ProtectedOrder, ProtectedOutcome, Request } from '../../../plug/protected.ts';
 import { useKnown, usePlug, cash } from '../../columns/kit.tsx';
 import { dateWords, timeWords } from '../../columns/locale.ts';
-import { Hold } from '../../glass/hold.tsx';
 import { Mark, Press } from '../bits.tsx';
 import { DAY, linkOf, linkTo, long } from './ends.ts';
-import { Heard, short, Square } from './protect.tsx';
+import { Heard, Order } from './order.tsx';
+import { Setting, short, Square, startFrom } from './protect.tsx';
 
 export type Old = 'lost' | 'taken';
 export const DAYS: Readonly<Record<Old, { title: string; head: string; wait: keyof Offer['waits'] }>> = {
@@ -63,7 +63,7 @@ const saysOf = (it: Where, all: number): string =>
 const pastOf = (it: Where, now: number): number =>
   it.opens === null ? 0 : Math.max(0, Math.floor((now - it.opens) / (DAY * 1000) + it.waits / DAY));
 /** Whole dollars where there are no cents, and every cent where there are. */
-const sum = (of: Dec | null): string => cash(of, false, of !== null && cmp(of, round(of, 0, 'floor')) === 0 ? 0 : 2);
+export const sum = (of: Dec | null): string => cash(of, false, of !== null && cmp(of, round(of, 0, 'floor')) === 0 ? 0 : 2);
 const FEW = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
 
 /** The big picture on the Mac: from today until it is theirs again, with what can leave on the way. */
@@ -316,7 +316,7 @@ function Steps({
               {busy ? 'Your phone asks you…' : 'Make a new main key'}
             </Press>
           ) : (
-            <Square of={linkOf(old)} label="A code that opens this on your phone" />
+            <Square of={linkOf(old === 'lost' ? 'key lost' : 'key taken')} label="A code that opens this on your phone" />
           )}
         </>
       ) : it.step === 'friends' && asked && mine ? (
@@ -324,11 +324,7 @@ function Steps({
           <p className="y-lead">
             Call them. Each opens your link, and you read these letters to each other. If one letter differs, they mustn’t sign.
           </p>
-          <p className="k-letters" aria-label={asked.letters.split('').join(' ')}>
-            {asked.letters.match(/.{1,4}/g)?.map((part_) => (
-              <span key={part_}>{part_}</span>
-            ))}
-          </p>
+          <Letters of={asked.letters} />
           {phone ? <Circle account={account} asked={asked} /> : null}
           <Press
             press={() =>
@@ -349,9 +345,7 @@ function Steps({
             {old === 'taken' ? ', and the old key can’t stop it alone' : ''}.
           </p>
           {phone ? <Circle account={account} asked={asked} /> : null}
-          <Hold off={busy} thumb={phone} go={() => void work(() => press({ do: 'bring back' }))}>
-            Hold to hand it in
-          </Hold>
+          <Order order={{ do: 'bring back' }} look="Hand it in" hold="Hold to hand it in" phone={phone} />
         </>
       ) : it.step === 'wait' ? (
         <p className="y-lead">
@@ -360,10 +354,13 @@ function Steps({
             : `If this is you, open it on the phone with your new key on ${at(it.opens!)}. If it isn’t you, stop it now.`}
         </p>
       ) : (
-        <p className="y-lead">
-          It opens for your new key now. Say once more who your friends are and what may leave in a day: nothing from before counts any
-          more.
-        </p>
+        <>
+          <p className="y-lead">
+            It opens for your new key now. Say once more who your friends are and what may leave in a day: nothing from before counts any
+            more.
+          </p>
+          {fresh ? <Setting offer={offer} start={startFrom(account)} as="take" phone={phone} /> : null}
+        </>
       )}
       {said ? <Heard of={said} /> : null}
     </div>
@@ -376,11 +373,18 @@ async function shutAll(
 ): Promise<Refused | ProtectedOutcome> {
   let out: Refused | ProtectedOutcome = { result: 'done', words: 'Nothing leaves by the limit any more.' };
   for (const coin of account.coins) {
-    out = await press({ do: 'limit', asset: coin.asset, perDay: '0', perPayee: '0' });
+    out = await press({ do: 'limit', asset: coin.asset, aDay: '0', perPayee: '0' });
     if ('refused' in out || out.result !== 'done') return out;
   }
   return out;
 }
+export const Letters = ({ of }: { of: string }): JSX.Element => (
+  <p className="k-letters" aria-label={of.split('').join(' ')}>
+    {of.match(/.{1,4}/g)?.map((four, i) => (
+      <span key={i}>{four}</span>
+    ))}
+  </p>
+);
 /** What that key can still do, in the order in which it hurts. */
 function Meanwhile({
   account,

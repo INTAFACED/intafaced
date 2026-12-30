@@ -46,6 +46,9 @@
   flex-direction: column;
   min-height: 100%;
 }
+.k-say + .k-ends {
+  margin-top: 28px;
+}
 .k-choose {
   display: flex;
   gap: 30px;
@@ -797,5 +800,131 @@
   }
   .k-track .k-rest {
     transition: none;
+  }
+}
+
+/* ---- the account's own page */
+.k-order {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.k-now {
+  & h1 {
+    font-size: 27px;
+    line-height: 33px;
+    font-weight: 570;
+    letter-spacing: -0.024em;
+    font-variant-numeric: tabular-nums;
+    color: var(--w1);
+  }
+  & p {
+    margin-top: 3px;
+    font-size: 12.5px;
+    line-height: 18px;
+    color: var(--w2);
+  }
+}
+.k-list {
+  & > div {
+    border-top: 1px solid var(--hair);
+  }
+  & .y-row.y-row.y-row {
+    min-height: 40px;
+    padding-inline: 0;
+    border-radius: 0;
+  }
+  & .end {
+    max-width: 60%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-align: end;
+  }
+}
+.you.phone .k-list .y-row.y-row.y-row {
+  padding-inline: 0;
+  min-height: 52px;
+}
+.k-in {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0 16px;
+}
+.k-address {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--w1);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.k-warn {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px 16px 16px;
+  border-radius: calc(6px * var(--k, 1));
+  background: color-mix(in srgb, var(--down) 9%, transparent);
+  box-shadow: inset 0 0 0 0.8px color-mix(in srgb, var(--down) 45%, transparent);
+  & p {
+    font-size: 12.5px;
+    line-height: 18px;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & b {
+    display: block;
+    font-size: 14.5px;
+    line-height: 20px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+.you .k-door.press.quiet {
+  --bh: auto;
+  width: auto;
+  min-height: 52px;
+  margin-top: 16px;
+  padding: 8px 18px 9px 14px;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 13px;
+  font-size: 13.5px;
+  line-height: 18px;
+  text-align: start;
+  white-space: normal;
+  & small {
+    display: block;
+    margin-top: 1px;
+    font-size: 11.5px;
+    line-height: 15px;
+    font-weight: 460;
+    color: var(--w3);
+  }
+  & .y-mark {
+    color: var(--w1);
+  }
+  &.alarm .y-mark {
+    color: var(--down);
+  }
+}
+.k-what {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0;
+  & dt,
+  & dd {
+    margin: 0;
+    padding: 9px 0;
+    border-top: 1px solid var(--hair);
+    font-size: 12.5px;
+    line-height: 17px;
+    color: var(--w3);
+  }
+  & dd {
+    text-align: end;
+    color: var(--w1);
+    font-variant-numeric: tabular-nums;
   }
 }

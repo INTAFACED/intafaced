@@ -7,7 +7,9 @@ import type { Account, Asked, Offer, Protected, Request } from '../../../plug/pr
 import type { Plug } from '../../../plug.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { KeptSheet, KeptTrouble } from './index.tsx';
-import { endsOf, proposed } from './ends.ts';
+import { visitAt } from '../../../places.ts';
+import { pageAt } from '../../columns/trail.ts';
+import { endsOf, linkTo, proposed, requestOf } from './ends.ts';
 
 const partial = <T,>(one: Partial<T>): T => one as T,
   is = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 }),
@@ -46,7 +48,7 @@ const show = async (part: Partial<Protected>, what: 'key lost' | 'key taken' | '
   await act(async () =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug })}>
-        {what === 'trouble' ? <KeptTrouble go={vi.fn()} /> : <KeptSheet act={{ do: what }} />}
+        {what === 'trouble' ? <KeptTrouble go={vi.fn()} /> : <KeptSheet act={{ do: what }} go={vi.fn()} />}
       </HouseIs.Provider>,
     ),
   );
@@ -59,13 +61,13 @@ it('says at once what a stolen main key can take, and by when', async () => {
   expect(said).toContain('$500');
   expect(said).toContain('3 days');
   expect(said).toContain('everything can leave');
-  expect(endsOf({ perDay: '500', friends: 5, ...proposed(5) }, waits).find((one) => one.id === 'taken')?.all).toBe(waits.slow);
+  expect(endsOf({ dollarsADay: '500', friends: 5, ...proposed(5) }, waits).find((one) => one.id === 'taken')?.all).toBe(waits.slow);
 });
 it('hands nothing in before enough friends have signed, and shows the letters until then', async () => {
   const asked = (many: number) => () => is(partial<Asked>({ letters: 'ABCDEFGHJKLM', signed: friends.slice(0, many) }));
   expect(await show({ account: is(account()), mine: is(request), asked: asked(2) }, 'key lost')).toContain('ABCDEFGHJKLM');
-  expect(document.querySelector('.hold')).toBeNull();
-  expect(await show({ account: is(account()), mine: is(request), asked: asked(3) }, 'key lost')).toContain('Hold to hand it in');
+  expect(document.body.textContent).not.toContain('Hand it in');
+  expect(await show({ account: is(account()), mine: is(request), asked: asked(3) }, 'key lost')).toContain('Hand it in now.');
 });
 it('shows nothing of it where it is switched off', async () => {
   expect(await show({ here: is(false), account: is(account()) }, 'trouble')).toBe('');
@@ -78,4 +80,18 @@ it('proposes only numbers the contract takes', () => {
     expect(overrule).toBeLessThanOrEqual(many);
     expect(need + overrule).toBeGreaterThan(many);
   }
+});
+// Catches: a link that lost its end in a message and still opens a page that asks a friend to sign.
+it('opens a friend’s page only from a link that is whole', () => {
+  const whole: Request = {
+      chainId: 8453,
+      account: `0x${'a'.repeat(40)}`,
+      newKey: `0x${'b'.repeat(40)}`,
+      overrules: true,
+      until: 1_800_000_000,
+    },
+    of = new URL(linkTo(whole)).searchParams.get('of')!;
+  expect(requestOf(of)).toEqual(whole);
+  expect(requestOf(of.slice(0, -11))).toBeNull();
+  expect(pageAt(visitAt(new URL(linkTo(whole))))).toEqual({ k: 'account', act: { do: 'help friend', id: of } });
 });

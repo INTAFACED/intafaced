@@ -28,18 +28,18 @@ export interface Coin {
   /** In dollars. Null: no price, or nobody could read how much there is. */
   readonly worth: Dec | null;
   /** The most a day out of it, all together and to any one address. */
-  readonly perDay: Dec;
+  readonly aDay: Dec;
   readonly perPayee: Dec;
   /** What the everyday wallet can still pay today. */
   readonly left: Dec;
   /** Addresses with a limit of their own. */
-  readonly caps: readonly { readonly payee: Someone; readonly perDay: Dec }[];
+  readonly caps: readonly { readonly payee: Someone; readonly aDay: Dec }[];
 }
 /** What the main key asked for, or what happened. */
 export type Deed =
   | { readonly what: 'pay'; readonly asset: string; readonly amount: Dec; readonly to: Someone }
-  | { readonly what: 'limit'; readonly asset: string; readonly perDay: Dec; readonly perPayee: Dec }
-  | { readonly what: 'cap'; readonly asset: string; readonly payee: Someone; readonly perDay: Dec }
+  | { readonly what: 'limit'; readonly asset: string; readonly aDay: Dec; readonly perPayee: Dec }
+  | { readonly what: 'cap'; readonly asset: string; readonly payee: Someone; readonly aDay: Dec }
   | { readonly what: 'guardians'; readonly guardians: readonly Someone[]; readonly need: number; readonly overrule: number }
   | { readonly what: 'heir'; readonly heir: Someone | null; /** Seconds. */ readonly silence: number }
   | { readonly what: 'main key'; readonly to: string }
@@ -162,7 +162,7 @@ export interface Asked {
 
 export interface LimitDraft {
   readonly asset: string;
-  readonly perDay: Dec;
+  readonly aDay: Dec;
   readonly perPayee: Dec;
 }
 /** All that is set, said at once. */
@@ -182,7 +182,7 @@ export type ProtectedOrder =
   /** `slowly`: with the main key, more than the limit, after the wait. */
   | { do: 'pay'; asset: string; amount: Dec; to: string; slowly?: true }
   | ({ do: 'limit' } & LimitDraft)
-  | { do: 'cap'; asset: string; payee: Someone; perDay: Dec }
+  | { do: 'cap'; asset: string; payee: Someone; aDay: Dec }
   | { do: 'guardians'; guardians: readonly Someone[]; need: number; overrule: number }
   | { do: 'heir'; heir: Someone | null; silence: number }
   /** Null: no wallet pays every day any more, at once. */

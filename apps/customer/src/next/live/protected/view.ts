@@ -170,10 +170,10 @@ function coinOf(one: ProtectedAccountToken, coins: Coins, reads: Reads, who: Who
     asset,
     holds,
     worth: holds === null ? null : worthOf(asset, holds, reads),
-    perDay: of(one.perDay).amount,
+    aDay: of(one.perDay).amount,
     perPayee: of(one.perPayee).amount,
     left: of(one.left).amount,
-    caps: one.caps.map((cap) => ({ payee: who(cap.payee), perDay: of(cap.perDay).amount })),
+    caps: one.caps.map((cap) => ({ payee: who(cap.payee), aDay: of(cap.perDay).amount })),
   };
 }
 function deedOf(one: ProtectedAccountAsk | ProtectedAccountChange, coins: Coins, who: Who): Deed {
@@ -182,12 +182,12 @@ function deedOf(one: ProtectedAccountAsk | ProtectedAccountChange, coins: Coins,
     case 'paid':
       return { what: 'pay', ...amountIn(coins, one.token, one.amount), to: who(one.to) };
     case 'limit': {
-      const { asset, amount: perDay } = amountIn(coins, one.token, one.perDay);
-      return { what: 'limit', asset, perDay, perPayee: amountIn(coins, one.token, one.perPayee).amount };
+      const { asset, amount: aDay } = amountIn(coins, one.token, one.perDay);
+      return { what: 'limit', asset, aDay, perPayee: amountIn(coins, one.token, one.perPayee).amount };
     }
     case 'cap': {
-      const { asset, amount: perDay } = amountIn(coins, one.token, one.perDay);
-      return { what: 'cap', asset, payee: who(one.payee), perDay };
+      const { asset, amount: aDay } = amountIn(coins, one.token, one.perDay);
+      return { what: 'cap', asset, payee: who(one.payee), aDay };
     }
     case 'guardians':
       return { what: 'guardians', guardians: one.guardians.map(who), need: one.threshold, overrule: one.overrule };

@@ -23,7 +23,20 @@ import type { PayAsked } from '../pay/form.ts';
 
 /** One thing somebody does to their account, or a part of it that has a page of its own. It stands in the browser's history, so it never holds what was typed. */
 export interface Act {
-  do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling' | 'letters' | 'letter' | 'dollars' | 'protect' | 'key lost' | 'key taken';
+  do:
+    | PersonOrder['do']
+    | 'way'
+    | 'news'
+    | 'keys'
+    | 'telling'
+    | 'letters'
+    | 'letter'
+    | 'dollars'
+    | 'protect'
+    | 'key lost'
+    | 'key taken'
+    | 'help friend'
+    | 'kept money';
   id?: string;
 }
 export interface Compared {
@@ -262,6 +275,10 @@ export function pageAt(at: Visit | undefined): Page | null {
   if (none) return nowherePage(none);
   // The desk has no such page of its own, and leads here.
   if (at?.room === 'activity' && at.part === 'next') return { k: 'next' };
+  if (at?.room === 'account' && at.part?.startsWith('kept:')) {
+    const [, what, ...of] = at.part.split(':');
+    return { k: 'account', act: { do: what as Act['do'], ...(of.join(':') ? { id: of.join(':') } : {}) } };
+  }
   if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
   if (at?.room === 'help') return { k: 'account', act: ACTS['support']! };
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };

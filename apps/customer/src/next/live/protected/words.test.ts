@@ -30,7 +30,7 @@ describe('what a choice of guardians means', () => {
           {
             do: 'protect',
             everyday: hands.wallet,
-            limits: [{ asset: 'ETH', perDay: '1', perPayee: '1' }],
+            limits: [{ asset: 'ETH', aDay: '1', perPayee: '1' }],
             guardians: friends(many),
             need: 2,
             overrule,

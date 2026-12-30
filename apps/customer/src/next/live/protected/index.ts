@@ -470,16 +470,16 @@ export function createProtected(deps: ProtectedDeps): Protected {
       case 'cap': {
         const coin = account.coins.find((one) => one.asset === order.asset),
           token = tokenOf(order.asset, mineOf.view, reads(get, at.chainId)),
-          perDay = token && unitsOf(order.perDay, token.decimals);
+          perDay = token && unitsOf(order.aDay, token.decimals);
         if (!coin || !token || perDay === null) return no('protected.amount', `This isn’t an amount of ${order.asset}.`);
         if (order.do === 'cap') {
-          const cap = coin.caps.find((one) => same(one.payee.address, order.payee.address))?.perDay ?? coin.perPayee,
+          const cap = coin.caps.find((one) => same(one.payee.address, order.payee.address))?.aDay ?? coin.perPayee,
             raises = perDay > (unitsOf(cap, token.decimals) ?? 0n);
           return { call: { do: 'cap', safe, token: token.at, payee: order.payee.address, perDay }, by, waits: raises ? slow : null };
         }
         const perPayee = unitsOf(order.perPayee, token.decimals);
         if (perPayee === null) return no('protected.amount', `This isn’t an amount of ${order.asset}.`);
-        const raises = perDay > (unitsOf(coin.perDay, token.decimals) ?? 0n) || perPayee > (unitsOf(coin.perPayee, token.decimals) ?? 0n);
+        const raises = perDay > (unitsOf(coin.aDay, token.decimals) ?? 0n) || perPayee > (unitsOf(coin.perPayee, token.decimals) ?? 0n);
         return { call: { do: 'limit', safe, token: token.at, perDay, perPayee }, by, waits: raises ? slow : null };
       }
       case 'guardians': {
@@ -505,7 +505,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
     const limits: { token: string; perDay: bigint; perPayee: bigint }[] = [];
     for (const one of order.limits) {
       const token = known((x) => x.read(), chainId).find((x) => x.coin === one.asset),
-        [perDay, perPayee] = token ? [unitsOf(one.perDay, token.decimals), unitsOf(one.perPayee, token.decimals)] : [null, null];
+        [perDay, perPayee] = token ? [unitsOf(one.aDay, token.decimals), unitsOf(one.perPayee, token.decimals)] : [null, null];
       if (!token || perDay === null || perPayee === null) return no('protected.amount', `This isn’t an amount of ${one.asset}.`);
       limits.push({ token: token.token ?? NATIVE, perDay, perPayee });
     }
