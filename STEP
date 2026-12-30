@@ -1,1 +1,20 @@
-for (const [k, x] of [['ana', t], ['bee', P.all.bee]]) { await x.page.goto(new URL(x.page.url()).origin + '/money'); await x.page.getByText('Between you and others').first().waitFor({ timeout: 20000 }).catch(() => undefined); await kit.wait(2500); const m = await kit.squash(x.page.locator('body')); print(k, m.slice(Math.max(0, m.indexOf('Between you and others')), m.indexOf('Between you and others') + 500)); await x.snap('between-' + k); }
+const words = 'Short ETH on the 4 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%';
+const flat = async (l) => (await l.innerText({ timeout: 3000 }).catch(() => 'not there')).replace(/\s+/g, ' ');
+await page.goto(new URL(page.url()).origin + '/lab');
+await page.locator('.lab-say textarea').fill(words);
+const press = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click({ timeout: 40000 });
+await press('Read it back to me');
+await press('Yes, test this');
+const there = await page.locator('.lab-answer').waitFor({ timeout: 100000 }).then(() => true, () => false);
+if (!there) print('NO ANSWER YET: ' + (await flat(page.locator('main.lab'))).slice(0, 700));
+else {
+  print(await flat(page.locator('.lab-answer')));
+  print('TABLE ' + (await flat(page.locator('.lab-costs').first())));
+  await t.snap('answer');
+  const p = await home('phone');
+  await p.page.goto(new URL(page.url()).origin + '/lab');
+  await p.page.locator('.lab-idea').first().click({ timeout: 30000 });
+  await p.page.locator('.lab-answer').waitFor({ timeout: 30000 });
+  print('PHONE ' + (await flat(p.page.locator('.lab-answer'))));
+  await p.snap('answer');
+}
