@@ -1,1 +1,7 @@
-const p2 = await home('phone'); await p2.go('/money'); await kit.wait(2000); await p2.snap('money'); print(await kit.pressable(p2.page));
+const old = P.names.bee;
+print('dee is', (await kit.pressable(P.all.dee.page)).match(/button "(\w+_7xyx|trader_\w+)"/)?.[0]);
+await P.open(t); await page.getByPlaceholder(/Their @handle/).fill('@' + old);
+await kit.wait(3500); print('typed old:', (await P.says(t)).slice(0, 300));
+await page.locator('.pay-found button').first().click(); await page.locator('.pay-mac input[data-main]').fill('1'); print('chosen:', await P.says(t)); await t.snap('renamed');
+await page.locator('.pay-mac .m-go').click(); await kit.wait(3000); print('review:', (await P.says(t)).slice(-420)); await t.snap('renamed-review');
+print('held at once:', (await page.getByRole('button', { name: /^Hold to/ }).last().getAttribute('aria-disabled')) !== 'true');
