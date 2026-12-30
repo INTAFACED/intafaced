@@ -1,9 +1,8 @@
 page.setDefaultTimeout(5000);
-const b = page.getByRole('button',{name:/Hold to sell/}).first(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
-await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(20000);
-let d = await page.locator('body').innerText(); print(d.slice(-700));
-await t.snap('started');
-await t.go('/money'); await page.waitForTimeout(5000);
-d = await page.locator('body').innerText(); let i=d.indexOf('From your wallet'); print('MONEY', d.slice(i, i+900));
-await t.snap('money-orders');
+const seen = [];
+const on = async (r) => { if (/\/v1\/wallets\/0x|onchain/i.test(r.url()) && r.request().method()==='GET') { try { const j = await r.json(); seen.push([r.url().replace(/0x[0-9a-fA-F]{40}/g,'W').replace(/^https?:\/\/[^/]+/,''), j]); } catch {} } };
+page.on('response', on);
+await page.reload(); await page.waitForTimeout(15000); page.off('response', on);
+for (const [u,j] of seen) { const s = JSON.stringify(j); print(u, s.length); if (j.account || j?.wallet?.account) globalThis.__acc = j.account ?? j.wallet.account; if (/"plans"/.test(s)) { const v=j.plans?j:j.wallet??j.view; globalThis.__acc=v?.account??globalThis.__acc; print(JSON.stringify(v?.plans?.map(p=>({state:p.state,canStop:p.canStop,settled:p.settled}))), JSON.stringify(v?.balances?.map(b=>[b.free,b.home,b.allowedFromAccount,b.neededFromAccount]))); } }
+print('acc known', !!globalThis.__acc);
+const d = await page.locator('body').innerText(); let i=d.indexOf('From your wallet'); print(d.slice(i, i+400));
