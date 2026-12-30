@@ -133,6 +133,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
           TRADE_QUANT_LIVE_HEARTBEAT_MS: testValue('TRADE_QUANT_LIVE_HEARTBEAT_MS'),
           // Strategies that trade by themselves: off, also on the beta, until whoever starts this stack asks for them.
           TRADE_STRATEGY_RUNS: process.env.LOCAL_STACK_STRATEGY_RUNS === 'on' ? 'on' : '',
+          TRADE_STRATEGY_MAX_ORDER_NOTIONAL: testValue('TRADE_STRATEGY_MAX_ORDER_NOTIONAL'),
           TRADE_USER_VENUE_ORDERS_PAGE_MAX:
             process.env.LOCAL_STACK_USER_VENUE_ORDERS_PAGE_MAX === 'off' ? '' : testValue('TRADE_USER_VENUE_ORDERS_PAGE_MAX'),
           // A fee paid in practice money is never INTAFACED's money, so none of it reaches the ledger.

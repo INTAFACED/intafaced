@@ -70,6 +70,9 @@ describe('what a run may open', () => {
   it('never counts a gain as more room', () => {
     expect(asked({ run: { day: a('500'), total: a('500') } }, order({ lossAtStop: a('50.01') }))).toBe('daily_loss');
     expect(asked({ person: { limit: a('10'), day: a('500') } }, order({ lossAtStop: a('10.01') }))).toBe('person_daily_loss');
+    expect(asked({ run: { day: a('-25') }, person: { limit: a('40'), day: a('500') } }, order({ lossAtStop: a('15.01') }))).toBe(
+      'person_daily_loss',
+    );
   });
 
   // Catches: a person with $100 a day who loses it on the desk and once more in every run.

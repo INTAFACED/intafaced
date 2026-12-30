@@ -64,6 +64,9 @@ import { wireVenueAgents } from './venue/agents-wire.js';
 import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
 import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
+import { SignalRuns } from './quant/live-run/signal-runs.js';
+import { strategyOrderBound } from './quant/live-run/signal-start.js';
+import { SignalStore } from './quant/live-run/signal-store.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createIdentityFreezeRead } from './quant/live-run/ports.js';
 import { SqlLiveRunStore } from './quant/live-run/sql-store.js';
@@ -567,6 +570,20 @@ const quantHalts = new StrategyHaltDesk({
   approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
   now: () => new Date(),
 });
+const strategyRuns =
+  userVenue && env.TRADE_STRATEGY_RUNS === 'on' && agentAccountValues.asset !== null
+    ? new SignalRuns({
+        door: userVenue,
+        runs: new SqlLiveRunStore(sql),
+        store: new SignalStore(sql),
+        personLimits: dailyLossStore,
+        asset: agentAccountValues.asset,
+        worstPriceBps: agentAccountValues.bounds.worstPriceBps,
+        closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
+        largestOrder: strategyOrderBound(env.TRADE_STRATEGY_MAX_ORDER_NOTIONAL),
+        now: () => new Date(),
+      })
+    : null;
 const liveRuns = userVenue
   ? new LiveRuns({
       door: userVenue,
@@ -584,6 +601,7 @@ const liveRuns = userVenue
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       liveTier: (userId) => liveRunTier.tierOf(userId),
       halts: quantHalts,
+      signals: strategyRuns,
       now: () => new Date(),
     })
   : null;

@@ -4642,7 +4642,10 @@ export class UserVenueDoor {
   async orderByKey(principal: Principal, actionKey: string): Promise<VenueOrderByKey> {
     const key = (actionKey ?? '').trim();
     const row = key ? await this.deps.store.find(principal.userId, key) : null;
-    if (!row || row.prepared.intent.kind !== 'place_order') {
+    // A live run sends an entry together with its stop, under the key of the entry's action.
+    const isOrder =
+      row?.prepared.intent.kind === 'place_order' || (key.startsWith(LIVE_RUN_KEY_PREFIX) && row?.prepared.intent.kind === 'place_orders');
+    if (!row || !isOrder) {
       throw new UserVenueDoorError(`no order under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
     }
     return this.orderState(principal.userId, row);
