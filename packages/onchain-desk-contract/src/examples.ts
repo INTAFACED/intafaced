@@ -156,6 +156,8 @@ const weekly: PlanView = {
   atLeast: '0.0125',
   endsAt: FIRST + 11 * WEEK + HOUR - 1,
   feeBps: 2,
+  stillTakes: '1100',
+  stillUses: '1100',
   state: 'active',
   settled: false,
   canStop: true,
@@ -182,6 +184,8 @@ const weeklyMissed: PlanView = {
 const weeklyEnded: PlanView = {
   ...weekly,
   id: hash('15'),
+  stillTakes: '0',
+  stillUses: '0',
   state: 'stopped',
   settled: true,
   canStop: false,
@@ -209,6 +213,8 @@ const stop: PlanView = {
   atLeast: '1746',
   endsAt: NOW + 4 * WEEK,
   feeBps: 2,
+  stillTakes: '1',
+  stillUses: '1',
   state: 'active',
   settled: false,
   canStop: true,
@@ -221,6 +227,8 @@ const stop: PlanView = {
 const stopSold: PlanView = {
   ...stop,
   id: hash('23'),
+  stillTakes: '0',
+  stillUses: '0',
   state: 'settling',
   partsFilled: 1,
   parts: [

@@ -338,8 +338,10 @@ export class MemoryDesk {
     );
   end = (wallet: Address, id: string) => {
     const draft = stopPlan(this.app, { id, walletText: wallet });
-    return this.opened(wallet, draft, (_, view) => {
+    return this.opened(wallet, draft, ({ steps }, view) => {
       const plans = view.plans.filter((p) => p.id === id);
+      // Ended already, and nothing of it is left to end. The screen offers no stop then.
+      if (steps.length === 0 && plans.every((p) => !p.canStop)) return null;
       // One that another app made is ended by the service too, but the screen doesn't offer that yet.
       return plans.length > 0 ? { does: 'end', plans } : null;
     });

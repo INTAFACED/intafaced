@@ -24,6 +24,7 @@ import {
   planId,
   proofToSign,
   removeCall,
+  revokeCall,
   scheduleId,
   startCalls,
   throughAccount,
@@ -698,11 +699,16 @@ describe('sending', () => {
   // Catches: “stopped”, and what the order was allowed to take stays, because a part of it was fetched while the wallet was asking.
   it('lowers the permission of a stopped order afresh when a part was fetched meanwhile, and says so when it can’t', async () => {
     const view = EXAMPLES.wallet.running,
-      plan = view.plans.find((p) => p.kind === 'repeat')!,
+      rule = { handler: desk.contracts.repeatOrder as Address, salt: SALT },
+      plan = {
+        ...view.plans.find((p) => p.kind === 'repeat')!,
+        schedule: scheduleId({ funder: ME as Address, account: ACCOUNT, ...rule }),
+      },
+      before: WalletView = { ...view, plans: [plan, ...view.plans.filter((p) => p.id !== plan.id)] },
       over: WalletView = {
         ...view,
-        plans: view.plans.filter((p) => p !== plan),
-        balances: view.balances.map((b) => (b.token === USDC ? { ...b, neededForPlans: '0' } : b)),
+        plans: view.plans.filter((p) => p.id !== plan.id),
+        balances: view.balances.map((b) => (b.token === USDC ? { ...b, neededForPlans: '0', planApproval: 'high' } : b)),
       },
       lower = (before: bigint): Step => ({
         ...approve(USDC, poller, 0n),
@@ -711,20 +717,21 @@ describe('sending', () => {
       ends: Step = {
         label: 'TEST end it',
         to: desk.contracts.accounts,
-        data: throughAccount([removeCall(plan.id as Address)]),
+        data: throughAccount([removeCall(plan.id as Address), revokeCall(rule, { epoch: 0n, wallet: ME as Address, account: ACCOUNT })]),
         value: '0',
         onlyIf: null,
       },
-      pressed = async (fresh: Step) => {
+      raised = approve(USDC, vaultRelayer, 900_000_000n),
+      pressed = async (fresh: Step, first: readonly Step[] = [ends, lower(1_000_000_000n)]) => {
         const s = stand({
-          view,
+          view: before,
           answer: (c) =>
             c.path.endsWith('/stop')
-              ? { ok: true, data: { steps: [ends, lower(1_000_000_000n)] } }
+              ? { ok: true, data: { steps: first } }
               : c.path.endsWith('/approval')
-                ? { ok: true, data: { steps: [fresh, approve(WETH, poller, 0n)] } }
+                ? { ok: true, data: { steps: [raised, fresh, approve(WETH, poller, 0n)] } }
                 : c.method === 'GET' && c.path === `/v1/wallets/${ME}`
-                  ? { ok: true, data: over }
+                  ? { ok: true, data: s.pay.mock.calls.length ? over : before }
                   : null,
         });
         // The network has it at 900 by now: 100 of the 1,000 went to the part.
@@ -745,6 +752,19 @@ describe('sending', () => {
         said: { ok: true, words: expect.stringContaining('permission') },
         sent: [[ends.to, ends.data]],
       });
+    // Its permission is taken away, and the order itself isn't ended: that is no stop, and neither is nothing at all.
+    for (const first of [[], [lower(1_000_000_000n)], [{ ...ends, data: throughAccount([removeCall(plan.id as Address)]) }]])
+      expect(await pressed(lower(900_000_000n), first)).toMatchObject({
+        said: { refused: 'next.not_stopped', words: expect.stringContaining('Nothing was stopped') },
+        sent: [],
+      });
+  });
+  // Catches: “It is done” about permissions of which nothing was sent.
+  it('never says that every permission is gone when that isn’t what came back', async () => {
+    const nothing = (view: WalletView) =>
+      stand({ view, answer: (c) => (c.path.endsWith('/approval') ? { ok: true, data: { steps: [] } } : null) });
+    expect(await nothing(EXAMPLES.wallet.running).it.allow('nothing')).toHaveProperty('refused', 'next.order_lacks');
+    expect(await nothing(EXAMPLES.wallet.empty).it.allow('nothing')).toEqual({ ok: true });
   });
   // Catches: one person’s order or wallet shown to, or signed by, the next one on this device.
   it('stops where another person or wallet takes over, and shows them nothing', async () => {
