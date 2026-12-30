@@ -1,25 +1,5 @@
 globalThis.P = print;
-globalThis.trap = async (pg, step) => pg.addInitScript((step) => {
-  const real = window.fetch;
-  window.cutStep = step;
-  window.fetch = async function (u, o) {
-    const url = String(u?.url ?? u), sent = String(o?.body ?? (u instanceof Request ? await u.clone().text() : ''));
-    if (/strategyRuns\.start/.test(url) && window.cutStep && new RegExp('"actionKey":"[a-z:_-]*' + window.cutStep).test(sent) && !localStorage.getItem('walk-go')) throw new TypeError('Failed to fetch');
-    return real.call(window, u, o);
-  };
-}, step);
-await page.setViewportSize({ width: 1710, height: 980 });
-globalThis.two = await kit.another('laptop', 'second');
 const q = two.page;
-await q.setViewportSize({ width: 1710, height: 980 });
 await q.goto(kit.PUBLIC + '/account');
-await q.waitForTimeout(4000);
-await q.getByRole('button', { name: /^Add a passkey/ }).first().click();
-await q.waitForTimeout(1500);
-print('PASSKEY ' + flat((await q.locator('form').allInnerTexts()).join(' || ')).slice(0, 500));
-for (const box of await q.getByRole('textbox', { name: /password/i }).all()) await box.fill(two.who.password);
-const make = q.getByRole('button', { name: 'Make my passkey' });
-if (await make.count()) await make.click();
-await q.waitForTimeout(6000);
-print('AFTER ' + flat(await q.locator('main').last().innerText()).slice(0, 700));
-await two.snap('passkey');
+await q.waitForTimeout(5000);
+print('NOW ' + q.url() + flat(await q.locator('body').innerText()).slice(0, 900));
