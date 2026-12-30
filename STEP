@@ -1,10 +1,6 @@
-await page.getByRole('button',{name:'Long',exact:true}).first().click({timeout:4000});
-await new Promise(r=>setTimeout(r,1500));
-if(!(await page.getByRole('textbox',{name:'Worth'}).count())) await page.getByRole('button',{name:'Worth',exact:true}).or(page.getByRole('tab',{name:'Worth',exact:true})).first().click({timeout:3000});
-await page.getByRole('textbox',{name:'Worth'}).fill('300',{timeout:4000});
-await new Promise(r=>setTimeout(r,2500));
-await page.getByRole('button',{name:'Review',exact:true}).last().click({timeout:5000});
-await new Promise(r=>setTimeout(r,5000));
+await page.getByRole('button',{name:/^Review/}).last().click({timeout:4000});
+await new Promise(r=>setTimeout(r,4000));
 await t.snap('open-review-untouched');
-print((await page.locator('body').innerText()).split('Look once').pop().slice(0,900));
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-3));
+const tail=async()=> (await page.locator('body').innerText()).split('Look once').pop().split('What $300')[0].slice(0,700);
+print(await tail());
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/Allow|Agree|Hold|fee/i.test(x)));
