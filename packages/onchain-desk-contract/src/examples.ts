@@ -268,6 +268,7 @@ const empty: WalletView = {
   accountExists: false,
   asOf: NOW,
   countedTo: 411,
+  countedHash: hash('4b'),
   late: false,
   balances: [dollars({}), ether({})],
   orders: [],
@@ -320,6 +321,7 @@ const late: WalletView = {
   ...running,
   asOf: NOW - 5 * HOUR,
   countedTo: 96,
+  countedHash: hash('60'),
   late: true,
   balances: [],
   notes: [
