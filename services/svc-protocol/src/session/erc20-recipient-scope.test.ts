@@ -19,6 +19,34 @@ describe('every function with an address input in the compiled contracts is clas
 
   const EXEMPT: Record<string, string> = {
     'AccountFactory.createAccount(address,bytes32)': 'permissionless deploy; no asset of the calling account moves',
+    'AccountKeeper.alive(address)':
+      "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
+    'AccountKeeper.inherit(address)': 'only the named heir, after the silence and the notice; moves no asset',
+    'AccountKeeper.leave(address,address)':
+      "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
+    'AccountKeeper.make((address,address,uint32,address[],uint8,address[],(uint128,uint128)[]))':
+      "makes the caller's own protected account; no asset of the calling account moves",
+    'AccountKeeper.pay(address,address,address,uint256)':
+      "pays from a protected account's Safe, only for its owner or daily key and within its limits; the calling account's own assets never move, and a session reaches it only where the owner names the keeper as a target",
+    'AccountKeeper.paySlowly(address,address,address,uint256)':
+      "pays from a protected account's Safe, only for its owner and a day after it was asked for; the calling account's own assets never move, and a session reaches it only where the owner names the keeper as a target",
+    'AccountKeeper.recover(address,address,uint256,address[],bytes[])':
+      "names a new owner of a protected account, only under its guardians' signatures; moves no asset",
+    'AccountKeeper.setCap(address,address,address,uint128)':
+      "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
+    'AccountKeeper.setDaily(address,address)':
+      "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
+    'AccountKeeper.setGuardians(address,address[],uint8)':
+      "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
+    'AccountKeeper.setHeir(address,address,uint32)':
+      "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
+    'AccountKeeper.setLimit(address,address,(uint128,uint128))':
+      "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
+    'AccountKeeper.setOwner(address,address)':
+      "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
+    'AccountKeeper.stop(address)':
+      "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
+    'AccountKeeper.take(address)': 'only the named new owner; moves no asset',
     'DeployerReputation.registerLock(address)': 'permissionless public registry; reads the beneficiary from the lock, moves nothing',
     'DeployerReputation.registerVesting(address)': 'permissionless public registry; reads the beneficiary from the vesting, moves nothing',
     'ClaimLinkEscrow.claim(address,address,bytes)':

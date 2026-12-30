@@ -19,10 +19,11 @@ import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fastEmitProjects } from '../scripts/fast-emit-ts.mjs';
+import { edgeTrust } from '../scripts/edge-public-key.mjs';
 import { slotPorts } from '../scripts/local-test-facts.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { ANVIL_IMAGE, betaUserVenue, outsideAddresses } from './beta-host.mjs';
-import { ROOMS } from './beta-rooms-list.mjs';
+import { ROOMS, onBeta, roomsIn } from './beta-rooms-list.mjs';
 import { partsOf, roomsOnly } from './beta-rooms-parts.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -133,7 +134,7 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
     DATABASE_URL: `postgres://svc_${room.schema}:${password}@${LOOPBACK}:${dbPort}/${DATABASE}`,
     DATABASE_POOL_MAX: String(room.connections),
     DATABASE_SSL: 'false',
-    [room.door]: LOOPBACK,
+    ...(room.door ? { [room.door]: LOOPBACK } : {}),
     ...settingsOf(room, boxSettings(room, paths)),
     ...Object.fromEntries(Object.keys(offIn(room, paths)).map((name) => [name, ''])),
     ...(practises(room, paths) ? room.practice.settings : {}),
@@ -144,8 +145,10 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
       ]),
     ),
   };
-  // What a service of the beta and this room say to each other. One not made yet leaves that call off, never the room.
   const shared = readJson(paths.stackSecrets);
+  // Who asks, as the app's front door has signed it. A room gets the half of its key that can't sign, never the other one.
+  if (room.edge && shared?.edgePrincipalPrivateKey) Object.assign(out, edgeTrust(shared.edgePrincipalPrivateKey));
+  // What a service of the beta and this room say to each other. One not made yet leaves that call off, never the room.
   for (const [name, slot] of Object.entries(room.shares ?? {})) if (shared?.[slot]) out[name] = shared[slot];
   // Whoever holds that word has to take only calls signed for their own content, or it doesn't start (`packages/config/src/production-posture.ts`).
   if (out.INTERNAL_SERVICE_SECRET) out.INTERNAL_SERVICE_BODY_BIND = 'require';
@@ -516,16 +519,21 @@ export function keep(
   };
 }
 
+/** What the beta runs. One that waits (`waitsOnBeta`) is never begun: no build, no role, no tables, no process. */
+export const keepOnBeta = (options, rooms = ROOMS) => onBeta(rooms).map((room) => keep(room, options));
+
 const LOOK_EVERY_MS = 5_000;
 
 function serve() {
   const paths = roomPaths();
   const mine = () =>
-    ['beta-rooms.mjs', 'beta-rooms-list.mjs', 'beta-rooms-parts.mjs']
-      .map((name) => readText(path.join(path.dirname(SELF), name)))
-      .join('\0');
+    [
+      ...['beta-rooms.mjs', 'beta-rooms-list.mjs', 'beta-rooms-parts.mjs'].map((name) => readText(path.join(path.dirname(SELF), name))),
+      // A service that came or went makes another list of the same file.
+      ...roomsIn().map((room) => room.name),
+    ].join('\0');
   const began = mine();
-  const kept = ROOMS.map((room) => keep(room, { paths }));
+  const kept = keepOnBeta({ paths });
   let stopping = null;
   const stop = () => (stopping ??= Promise.all(kept.map((one) => one.stop())).then(() => process.exit(0)));
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, stop);
@@ -539,11 +547,15 @@ function serve() {
 
 async function status() {
   for (const room of ROOMS) {
+    if (room.waitsOnBeta) {
+      console.log(`${room.is}: not on the beta yet: ${room.waitsOnBeta}`);
+      continue;
+    }
     const said = await fetch(`http://${LOOPBACK}:${room.port}/ready`, { signal: AbortSignal.timeout(5_000) }).then(
       async (res) => `${res.status} ${(await res.text()).slice(0, 600)}`,
       (err) => `no answer (${err.cause?.code ?? err.message})`,
     );
-    console.log(`https://${room.host}  ${room.is}: ${said}`);
+    console.log(`${room.host ? `https://${room.host}` : `${LOOPBACK}:${room.port}`}  ${room.is}: ${said}`);
     for (const [name, why] of Object.entries(offIn(room, roomPaths()))) console.log(`  ${name} is blank: ${why}.`);
   }
 }

@@ -1,12 +1,13 @@
 import http from 'node:http';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { AddressReader, type AddressReaderOptions } from '@intafaced/address-reader';
 import { MarketReader, type MarketReaderOptions, type RealMarket } from '@intafaced/market-reader';
 import type { UserVenueDepositRoute } from '@intafaced/venue-contracts';
 import { deployedMarketTerms, userVenueHandler } from '@intafaced/venue-hyperliquid';
 import { startChainDeposits } from '@intafaced/venue-sim';
 import { CandleFile } from './candle-file.js';
-import type { ListedCoin } from './market.js';
+import { symbolOf, type ListedCoin } from './market.js';
+import { pastDoor } from './past-door.js';
 import { ratesOfMany } from './rates.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue } from './venue.js';
@@ -130,11 +131,25 @@ export async function startPracticeServer(
     deposit: options.chain?.route ?? null,
     source: { kind: 'practice', recording: null, trader: null, misses: () => [] },
   });
+  const past = pastDoor({
+    reader,
+    isReal: options.reader?.fetch === undefined,
+    clock: Date.now,
+    isListed: (coin) => venue.coins().includes(coin),
+    market: async (coin) => {
+      const best = await venue.book(symbolOf(coin), 1).then(
+        ({ value }) => value,
+        () => null,
+      );
+      const px = (side: readonly { readonly price: bigint }[] | undefined) => (side?.[0] ? formatAmount(side[0].price) : null);
+      return { sizeDecimals: venue.sizeDecimalsOf(coin), bid: px(best?.bids), ask: px(best?.asks) };
+    },
+  });
   const asked = new Set<http.ServerResponse>();
   const server = http.createServer((req, res) => {
     asked.add(res);
     res.once('close', () => asked.delete(res));
-    answer(req, res);
+    if (!past(req, res)) answer(req, res);
   });
   /** Until everybody who asked something has the answer. A stream has begun its own and never ends, so nobody waits for that. */
   const answered = async (): Promise<void> => {

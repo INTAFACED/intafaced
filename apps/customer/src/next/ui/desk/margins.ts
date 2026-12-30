@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
-import type { Dec, Draft, Live, MarketId, Plug, Setting } from '../../plug';
+import { modeIn } from '../../base/free-in';
+import type { Dec, Draft, Live, Market, MarketId, Plug, Said, Setting } from '../../plug';
 import { useFeed, usePlug, val } from './core';
 
 /** What somebody picked in a market. A field that is not there was never picked. */
@@ -33,15 +34,46 @@ function storeOf(p: Plug): Kept {
 }
 const whole = (v: Dec | undefined): v is Dec => typeof v === 'string' && /^[1-9]\d{0,3}$/.test(v);
 
+const read = (one: Picked | undefined) => {
+  const mode = one?.marginMode;
+  return {
+    leverage: whole(one?.leverage) ? one.leverage : null,
+    marginMode: mode === 'cross' || mode === 'isolated' ? mode : null,
+  };
+};
+/** The leverage of a new trade on the desk: the one picked in its market, else the person's default, and never more than the market takes. */
+export const newLeverage = (m: Market, picked: Dec | null, usual: Dec): Dec =>
+  String(Math.min(Number(picked ?? usual), m.maxLeverage ?? 1));
+
+/**
+ * A line in Search that opens a trade takes the leverage and the margin of the desk's ticket for that market. What the words name stays, and an open
+ * trade keeps its own.
+ */
+export function asTicket(p: Plug, said: Said, usual: Dec): Said {
+  const { draft } = said;
+  if (draft?.do !== 'open' && draft?.do !== 'ladder') return said;
+  const m = val(p.markets.read())?.find((one) => one.id === draft.market);
+  if (m?.kind !== 'perp' || val(p.positions.read())?.some((one) => one.market === m.id)) return said;
+  if (draft.leverage === undefined && m.unread?.includes('maxLeverage'))
+    return {
+      ...said,
+      problems: [...said.problems, { field: 'leverage', words: 'Waiting for market rules.', weight: 'stops', reading: true }],
+    };
+  const picked = read(val(storeOf(p).read())?.[m.id]),
+    marginMode = draft.marginMode ?? modeIn(m, undefined, picked.marginMode);
+  return {
+    ...said,
+    draft: { ...draft, leverage: draft.leverage ?? newLeverage(m, picked.leverage, usual), ...(marginMode ? { marginMode } : {}) },
+  };
+}
+
 /** The leverage and the margin this person picked in a market, and the way to pick others. `null` takes a pick back. */
 export function useMargins(market: MarketId) {
   const store = storeOf(usePlug()),
     one = val(useFeed(store))?.[market];
   return useMemo(() => {
-    const mode = one?.marginMode;
     return {
-      leverage: whole(one?.leverage) ? one.leverage : null,
-      marginMode: mode === 'cross' || mode === 'isolated' ? mode : null,
+      ...read(one),
       pick: (next: { leverage?: Dec; marginMode?: Setting['marginMode'] | null }) => pickIn(store, market, next),
     };
   }, [store, market, one]);

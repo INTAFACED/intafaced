@@ -343,12 +343,17 @@ export function LeavingLine() {
     all = useFeed(p.dangers),
     open = useFeed(p.positions);
   // Whoever asks gets an answer, also while there is none yet.
-  if (!l)
+  // An answer of before is none: "You can go" would stand there while nobody knows whether the stops still do.
+  if (!l || read.is === 'old')
     return source && read.is !== 'known' ? (
       <div className="leaving">
         <h4>Can I walk away?</h4>
         <p role="status" className="muted">
-          {read.is === 'unknown' ? read.why : 'Reading your account…'}
+          {read.is === 'unknown'
+            ? read.why
+            : read.is === 'old'
+              ? 'Your current risk can’t be confirmed. We keep checking.'
+              : 'Reading your account…'}
         </p>
       </div>
     ) : null;

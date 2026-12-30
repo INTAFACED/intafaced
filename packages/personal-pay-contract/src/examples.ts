@@ -2,7 +2,7 @@
  * EXAMPLE ANSWERS, for a screen that is built before the service runs and for tests. Each one parses as the answer of its call. The people, the
  * wallets and the signatures are made up, and nothing in the product may show them.
  */
-import type { Bill, Link, Lookup, Overview, Payment, PaymentState, Person, Repeat, ToSign } from './schemas.js';
+import type { Bill, Link, Lookup, Outcome, Overview, Payment, PaymentState, Person, Repeat, ToSign } from './schemas.js';
 
 const T0 = '2026-12-30T04:00:00.000Z';
 const day = (n: number) => new Date(Date.parse(T0) + n * 86_400_000).toISOString();
@@ -97,7 +97,7 @@ const ask = { kind: 'ask', payBefore: day(7), note: 'Tickets', amount: '12.5' } 
 export const asksOfMe: readonly Payment[] = [payment(20, 'asked', { ...ask, from: me, to: kim, can: ['pay', 'decline'] })];
 /** What I ask of others. */
 export const asks: readonly Payment[] = [
-  payment(21, 'asked', { ...ask, from: nina, to: me, reminders: { count: 0, nextAt: T0 }, can: ['remind', 'withdraw'] }),
+  payment(21, 'asked', { ...ask, from: nina, to: me, reminders: { count: 1, nextAt: T0 }, can: ['remind', 'withdraw'] }),
   payment(22, 'asked', { ...ask, from: kim, to: me, reminders: { count: 3, nextAt: null }, can: ['withdraw'] }),
   payment(23, 'declined', { ...ask, from: kim, to: me, reminders: { count: 1, nextAt: null } }),
   payment(24, 'withdrawn', { ...ask, from: nina, to: me, reminders: { count: 0, nextAt: null } }),
@@ -110,15 +110,15 @@ const share = { kind: 'share', to: me, note: '', bill: billRef, payBefore: day(7
 export const bill: Bill = {
   ...billRef,
   total: '100',
-  own: '33.333333',
-  collected: '33.333334',
+  own: '33.33',
+  collected: '33.34',
   collectedFinal: '0',
   shares: [
-    payment(31, 'arrived', { ...share, from: nina, amount: '33.333334', reminders: { count: 0, nextAt: null } }),
+    payment(31, 'arrived', { ...share, from: nina, amount: '33.34', reminders: { count: 0, nextAt: null } }),
     payment(32, 'asked', {
       ...share,
       from: kim,
-      amount: '33.333333',
+      amount: '33.33',
       reminders: { count: 1, nextAt: day(1) },
       can: ['remind', 'withdraw'],
     }),
@@ -188,6 +188,17 @@ export const links: readonly Link[] = [
 ];
 /** As somebody else sees it who opened it. */
 export const linkForMe: Link = linkOf(97, 'open', { from: nina, can: ['collect'] });
+
+/** Every answer to "what happened with this id?". */
+export const outcomes: Record<'never_came' | 'unsigned' | 'on_its_way' | 'arrived' | 'paid' | 'stopped' | 'link_open', Outcome> = {
+  never_came: { id: id(90), what: null, answer: 'not_paid', final: false, code: null },
+  unsigned: { id: id(1), what: 'payment', answer: 'not_paid', final: false, code: null },
+  on_its_way: { id: id(2), what: 'payment', answer: 'not_certain_yet', final: false, code: null },
+  arrived: { id: id(3), what: 'payment', answer: 'paid', final: false, code: null },
+  paid: { id: id(4), what: 'payment', answer: 'paid', final: true, code: null },
+  stopped: { id: id(5), what: 'payment', answer: 'not_paid', final: true, code: null },
+  link_open: { id: id(6), what: 'link', answer: 'paid', final: false, code: 'TEST-code-of-a-link' },
+};
 
 export const overview: Overview = {
   standing: {

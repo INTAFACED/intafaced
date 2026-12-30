@@ -14,6 +14,7 @@ import {
   MOST_SHARES,
   MOST_TIMES,
   noteSchema,
+  outcomeSchema,
   overviewSchema,
   paymentSchema,
   paymentToSignSchema,
@@ -31,6 +32,8 @@ const access = { caller: 'signedIn' } as const;
 const byId = z.object({ id: z.string() });
 const byCode = z.object({ code: z.string() });
 
+const WHO = { 'personal_pay.sign_in': 'UNAUTHORIZED', 'personal_pay.names_unavailable': 'SERVICE_UNAVAILABLE' } as const;
+const CALL = { ...WHO, 'personal_pay.input_invalid': 'BAD_REQUEST' } as const;
 const NOT_FOUND = { 'personal_pay.not_found': 'NOT_FOUND' } as const;
 const NO_WALLET = { 'personal_pay.no_wallet': 'PRECONDITION_FAILED' } as const;
 const NETWORK = { 'personal_pay.network_unseen': 'SERVICE_UNAVAILABLE' } as const;
@@ -45,7 +48,6 @@ const PEOPLE = {
   'personal_pay.nobody': 'NOT_FOUND',
   'personal_pay.yourself': 'BAD_REQUEST',
   'personal_pay.they_have_no_wallet': 'CONFLICT',
-  'personal_pay.names_unavailable': 'SERVICE_UNAVAILABLE',
   'personal_pay.lookups_used_up': 'TOO_MANY_REQUESTS',
 } as const;
 const CHANGED = { 'personal_pay.name_changed': 'CONFLICT' } as const;
@@ -75,10 +77,7 @@ export const PEOPLE_LOOKUP = defineProcedure({
   path: '/v1/people/:handle',
   params: z.object({ handle: z.string() }),
   access,
-  refusals: {
-    'personal_pay.names_unavailable': 'SERVICE_UNAVAILABLE',
-    'personal_pay.lookups_used_up': 'TOO_MANY_REQUESTS',
-  },
+  refusals: { ...WHO, 'personal_pay.lookups_used_up': 'TOO_MANY_REQUESTS' },
   output: lookupSchema,
 });
 
@@ -89,7 +88,7 @@ export const SENDS_CREATE = defineProcedure({
   method: 'POST',
   path: '/v1/sends',
   access,
-  refusals: { ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, 'personal_pay.not_enough': 'CONFLICT' },
+  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, 'personal_pay.not_enough': 'CONFLICT' },
   input: z.object({ id: idSchema, to: handleSchema, amount: amountSchema, note: noteSchema, sawChange }).strict(),
   output: paymentToSignSchema,
   samples: [
@@ -106,7 +105,7 @@ export const ASKS_CREATE = defineProcedure({
   method: 'POST',
   path: '/v1/asks',
   access,
-  refusals: { ...MAKE, ...PEOPLE, ...ASKING },
+  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...ASKING },
   input: z.object({ id: idSchema, of: handleSchema, amount: amountSchema, note: noteSchema, payWithinDays }).strict(),
   output: paymentSchema,
   samples: [
@@ -126,6 +125,7 @@ export const BILLS_CREATE = defineProcedure({
   path: '/v1/bills',
   access,
   refusals: {
+    ...CALL,
     ...MAKE,
     ...PEOPLE,
     ...ASKING,
@@ -161,7 +161,7 @@ export const BILL_READ = defineProcedure({
   path: '/v1/bills/:id',
   params: byId,
   access,
-  refusals: NOT_FOUND,
+  refusals: { ...WHO, ...NOT_FOUND },
   output: billSchema,
 });
 
@@ -172,7 +172,7 @@ export const PAYMENT_READ = defineProcedure({
   path: '/v1/payments/:id',
   params: byId,
   access,
-  refusals: NOT_FOUND,
+  refusals: { ...WHO, ...NOT_FOUND },
   output: paymentSchema,
 });
 /** What to sign for a payment that is made, or that somebody asked for. Asking again gives the same number, which the token takes once. */
@@ -183,7 +183,7 @@ export const PAYMENT_WORDS = defineProcedure({
   path: '/v1/payments/:id/words',
   params: byId,
   access,
-  refusals: { ...NOT_FOUND, ...NO_WALLET, ...NETWORK, 'personal_pay.over': 'CONFLICT', 'personal_pay.not_enough': 'CONFLICT' },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...NETWORK, 'personal_pay.over': 'CONFLICT', 'personal_pay.not_enough': 'CONFLICT' },
   output: paymentToSignSchema,
 });
 /** Sends it. The same signature again changes nothing and gives the payment as it is. */
@@ -194,7 +194,7 @@ export const PAYMENT_SIGN = defineProcedure({
   path: '/v1/payments/:id/sign',
   params: byId,
   access,
-  refusals: { ...NOT_FOUND, ...NO_WALLET, ...SEND },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND },
   input: z.object({ signatures }).strict(),
   output: paymentSchema,
   samples: signaturesSamples,
@@ -206,7 +206,7 @@ export const PAYMENT_DECLINE = defineProcedure({
   path: '/v1/payments/:id/decline',
   params: byId,
   access,
-  refusals: { ...NOT_FOUND, 'personal_pay.signed_already': 'CONFLICT' },
+  refusals: { ...CALL, ...NOT_FOUND, 'personal_pay.signed_already': 'CONFLICT' },
   /** `forGood`: whoever asked can't ask this person again. */
   input: z.object({ forGood: z.boolean() }).strict(),
   output: paymentSchema,
@@ -223,7 +223,7 @@ export const PAYMENT_WITHDRAW = defineProcedure({
   path: '/v1/payments/:id/withdraw',
   params: byId,
   access,
-  refusals: { ...NOT_FOUND, 'personal_pay.signed_already': 'CONFLICT' },
+  refusals: { ...CALL, ...NOT_FOUND, 'personal_pay.signed_already': 'CONFLICT' },
   output: paymentSchema,
 });
 /** At most three times, a day apart, and never after a no. */
@@ -234,7 +234,7 @@ export const PAYMENT_REMIND = defineProcedure({
   path: '/v1/payments/:id/remind',
   params: byId,
   access,
-  refusals: { ...NOT_FOUND, 'personal_pay.cannot_remind': 'CONFLICT' },
+  refusals: { ...CALL, ...NOT_FOUND, 'personal_pay.cannot_remind': 'CONFLICT' },
   output: paymentSchema,
 });
 /** What to sign so that a payment which is signed and isn't final can't be taken any more. */
@@ -245,7 +245,7 @@ export const PAYMENT_STOP_WORDS = defineProcedure({
   path: '/v1/payments/:id/stop-words',
   params: byId,
   access,
-  refusals: { ...NOT_FOUND, ...NO_WALLET, ...STOP },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...STOP },
   output: z.object({ toSign: z.array(toSignSchema) }),
 });
 /** The answer is `stopping`, never `stopped`: only the network can say that, minutes later. */
@@ -256,7 +256,7 @@ export const PAYMENT_STOP = defineProcedure({
   path: '/v1/payments/:id/stop',
   params: byId,
   access,
-  refusals: { ...NOT_FOUND, ...NO_WALLET, ...STOP, ...SIGNATURE },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...STOP, ...SIGNATURE },
   input: z.object({ signatures }).strict(),
   output: paymentSchema,
   samples: signaturesSamples,
@@ -269,7 +269,7 @@ export const REPEATS_CREATE = defineProcedure({
   method: 'POST',
   path: '/v1/repeats',
   access,
-  refusals: { ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, 'personal_pay.not_enough': 'CONFLICT' },
+  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, 'personal_pay.not_enough': 'CONFLICT' },
   input: z
     .object({
       id: idSchema,
@@ -294,7 +294,7 @@ export const REPEAT_READ = defineProcedure({
   path: '/v1/repeats/:id',
   params: byId,
   access,
-  refusals: NOT_FOUND,
+  refusals: { ...WHO, ...NOT_FOUND },
   output: repeatSchema,
 });
 /** One signature for each time, all together. */
@@ -305,7 +305,7 @@ export const REPEAT_SIGN = defineProcedure({
   path: '/v1/repeats/:id/sign',
   params: byId,
   access,
-  refusals: { ...NOT_FOUND, ...NO_WALLET, ...SEND },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND },
   input: z.object({ signatures }).strict(),
   output: repeatSchema,
   samples: signaturesSamples,
@@ -321,7 +321,7 @@ export const REPEAT_STOP_WORDS = defineProcedure({
   path: '/v1/repeats/:id/stop-words',
   params: byId,
   access,
-  refusals: { ...NOT_FOUND, ...NO_WALLET, ...STOP },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...STOP },
   output: z.object({ toSign: z.array(toSignSchema) }),
 });
 /** From this moment we send none of it. It is `stopping` until nobody else can take any of it either. */
@@ -332,7 +332,7 @@ export const REPEAT_STOP = defineProcedure({
   path: '/v1/repeats/:id/stop',
   params: byId,
   access,
-  refusals: { ...NOT_FOUND, ...NO_WALLET, ...STOP, ...SIGNATURE },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...STOP, ...SIGNATURE },
   input: z.object({ signatures }).strict(),
   output: repeatSchema,
   samples: signaturesSamples,
@@ -346,6 +346,7 @@ export const LINKS_CREATE = defineProcedure({
   path: '/v1/links',
   access,
   refusals: {
+    ...CALL,
     ...MAKE,
     ...NETWORK,
     ...LINKS_OFF,
@@ -368,7 +369,7 @@ export const LINK_SIGN = defineProcedure({
   path: '/v1/links/:code/sign',
   params: byCode,
   access,
-  refusals: { ...NOT_FOUND, ...NO_WALLET, ...SEND },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND },
   input: z.object({ signatures }).strict(),
   output: linkSchema,
   samples: signaturesSamples,
@@ -381,7 +382,7 @@ export const LINK_READ = defineProcedure({
   path: '/v1/links/:code',
   params: byCode,
   access,
-  refusals: NOT_FOUND,
+  refusals: { ...WHO, ...NOT_FOUND },
   output: linkOpenedSchema,
 });
 /** Signed with the link's key over `claim` of the reading. The money goes to the wallet of the person who is signed in. A link pays once. */
@@ -392,7 +393,7 @@ export const LINK_COLLECT = defineProcedure({
   path: '/v1/links/:code/collect',
   params: byCode,
   access,
-  refusals: { ...NOT_FOUND, ...NO_WALLET, ...LEAVES, ...SIGNATURE },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...LEAVES, ...SIGNATURE },
   input: z.object({ signature: signatureSchema }).strict(),
   output: linkSchema,
   samples: [
@@ -407,7 +408,7 @@ export const LINK_BACK_WORDS = defineProcedure({
   path: '/v1/links/:code/back-words',
   params: byCode,
   access,
-  refusals: { ...NOT_FOUND, ...NO_WALLET, ...LEAVES },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...LEAVES },
   output: z.object({ toSign: z.array(toSignSchema) }),
 });
 /** The money can only go back to the wallet it came from. */
@@ -418,10 +419,22 @@ export const LINK_TAKE_BACK = defineProcedure({
   path: '/v1/links/:code/take-back',
   params: byCode,
   access,
-  refusals: { ...NOT_FOUND, ...NO_WALLET, ...LEAVES, ...SIGNATURE },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...LEAVES, ...SIGNATURE },
   input: z.object({ signatures }).strict(),
   output: linkSchema,
   samples: signaturesSamples,
+});
+
+/** After a lost answer: what happened with this id? It never refuses one it doesn't know, or that is somebody else's: both are `what: null`. */
+export const OUTCOME_READ = defineProcedure({
+  ...base,
+  name: 'personal_pay.outcomes.read',
+  method: 'GET',
+  path: '/v1/outcomes/:id',
+  params: byId,
+  access,
+  refusals: { ...WHO, 'personal_pay.input_invalid': 'BAD_REQUEST' },
+  output: outcomeSchema,
 });
 
 export const OVERVIEW_READ = defineProcedure({
@@ -430,6 +443,6 @@ export const OVERVIEW_READ = defineProcedure({
   method: 'GET',
   path: '/v1/overview',
   access,
-  refusals: {},
+  refusals: WHO,
   output: overviewSchema,
 });

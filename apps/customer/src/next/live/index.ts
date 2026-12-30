@@ -24,6 +24,7 @@ import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { createRuns } from './copy/runs';
 import { later } from './later';
+import { nextDoor } from './next-door';
 import { replayLater } from './replay-later';
 import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
@@ -857,6 +858,7 @@ const plug: Plug = {
   get runs() {
     return practice() ? runs : undefined;
   },
+  nextDoor,
   positions: openTrades,
   orders: account.orders,
   fills: account.fills,

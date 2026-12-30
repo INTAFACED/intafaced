@@ -59,4 +59,6 @@ it('equal parts always add up, and no two differ by more than one unit', () => {
   }
   expect(splitBill(100n, [40n, 70n], true)).toEqual({ no: 'The shares come to more than the total.' });
   expect(splitBill(100n, [null, null], true)).toEqual({ own: 33n, shares: [34n, 33n] });
+  expect(splitBill(100_000_000n, [null, null], true)).toEqual({ own: 33_330_000n, shares: [33_340_000n, 33_330_000n] });
+  expect(splitBill(10_000n, [null, null], true)).toEqual({ own: 3_333n, shares: [3_334n, 3_333n] });
 });

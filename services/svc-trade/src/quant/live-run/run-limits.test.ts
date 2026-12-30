@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { formatAmount, parseAmount as a, ZERO } from '@intafaced/ledger-client/money';
+import {
+  lossAtStop,
+  openingRefusal,
+  raises,
+  tighter,
+  type Exposure,
+  type Opening,
+  type PersonFigures,
+  type Reserved,
+  type RunFigures,
+  type RunLimits,
+} from './run-limits.js';
+
+const LIMITS: RunLimits = {
+  maxOrder: a('1000'),
+  maxOpen: a('2000'),
+  maxLeverage: a('3'),
+  dailyLoss: a('50'),
+  totalLoss: a('120'),
+  ordersPerMinute: 4,
+  markets: ['BTC-PERP', 'ETH-PERP'],
+};
+const RUN: RunFigures = { equity: a('1000'), day: ZERO, total: ZERO, open: [] };
+const NOBODY: PersonFigures = { limit: null, reached: false, day: ZERO, lossAtStops: ZERO };
+const NOTHING: Reserved = { ofRun: [], ofPerson: ZERO, lastMinute: 0 };
+const order = (over: Partial<Opening> = {}): Opening => ({
+  symbol: 'BTC-PERP',
+  notional: a('500'),
+  lossAtStop: a('20'),
+  marketLeverage: a('40'),
+  ...over,
+});
+const held = (notional: string, loss: string): Exposure => ({ symbol: 'BTC-PERP', notional: a(notional), lossAtStop: a(loss) });
+
+function asked(
+  over: { limits?: Partial<RunLimits>; run?: Partial<RunFigures>; person?: Partial<PersonFigures>; reserved?: Partial<Reserved> } = {},
+  one: Opening = order(),
+) {
+  const figures = { run: { ...RUN, ...over.run }, person: { ...NOBODY, ...over.person }, reserved: { ...NOTHING, ...over.reserved } };
+  return openingRefusal({ ...LIMITS, ...over.limits }, figures, one)?.limit ?? null;
+}
+
+describe('what a run may open', () => {
+  // Catches: a limit that is written down and never asked, or that refuses the last dollar it allows.
+  it.each([
+    ['market', { limits: { markets: ['ETH-PERP'] } }, { limits: { markets: ['BTC-PERP'] } }],
+    ['order', { limits: { maxOrder: a('499.99') } }, { limits: { maxOrder: a('500') } }],
+    ['open', { run: { open: [held('1500.01', '1')] } }, { run: { open: [held('1500', '1')] } }],
+    ['open', { reserved: { ofRun: [held('1500.01', '1')] } }, { reserved: { ofRun: [held('1500', '1')] } }],
+    ['leverage', { run: { equity: a('166') } }, { run: { equity: a('167') } }],
+    ['leverage', { run: { equity: ZERO } }, {}],
+    [
+      'margin',
+      { run: { equity: a('30') }, limits: { maxLeverage: a('50') } },
+      { run: { equity: a('33') }, limits: { maxLeverage: a('50') } },
+    ],
+    ['pace', { reserved: { lastMinute: 4 } }, { reserved: { lastMinute: 3 } }],
+    ['daily_loss', { run: { day: a('-30.01') } }, { run: { day: a('-30') } }],
+    ['daily_loss', { run: { open: [held('10', '30.01')] } }, { run: { open: [held('10', '30')] } }],
+    ['daily_loss', { reserved: { ofRun: [held('10', '30.01')] } }, { reserved: { ofRun: [held('10', '30')] } }],
+    ['total_loss', { run: { total: a('-100.01') } }, { run: { total: a('-100') } }],
+  ] as const)('%s: refuses just past it and allows it whole', (code, past, whole) => {
+    expect(asked(past)).toBe(code);
+    expect(asked(whole)).toBeNull();
+  });
+
+  // Catches: a gain of the day that buys room for a loss larger than the person allowed.
+  it('never counts a gain as more room', () => {
+    expect(asked({ run: { day: a('500'), total: a('500') } }, order({ lossAtStop: a('50.01') }))).toBe('daily_loss');
+    expect(asked({ person: { limit: a('10'), day: a('500') } }, order({ lossAtStop: a('10.01') }))).toBe('person_daily_loss');
+  });
+
+  // Catches: a person with $100 a day who loses it on the desk and once more in every run.
+  it('counts the desk and every run against the one limit of the person', () => {
+    // The desk lost 60 and run A lost 30. Run B asks.
+    const person = { limit: a('100'), day: a('-90') };
+    expect(asked({ person }, order({ lossAtStop: a('20') }))).toBe('person_daily_loss');
+    expect(asked({ person }, order({ lossAtStop: a('5') }))).toBeNull();
+    expect(asked({ person }, order({ lossAtStop: a('10') }))).toBeNull();
+    expect(asked({ person: { ...person, lossAtStops: a('6') } }, order({ lossAtStop: a('5') }))).toBe('person_daily_loss');
+    expect(asked({ person, reserved: { ofPerson: a('6') } }, order({ lossAtStop: a('5') }))).toBe('person_daily_loss');
+  });
+
+  // Catches: a limit that was reached and opens again as soon as a price comes back.
+  it('stays closed for the day once the person reached their limit', () => {
+    expect(asked({ person: { limit: a('100'), reached: true } }, order({ lossAtStop: a('0.01') }))).toBe('person_day_over');
+  });
+});
+
+describe('a changed limit', () => {
+  // Catches: a raise that counts at once because another limit went down in the same change.
+  it('takes the tighter side of each at once', () => {
+    const to = { ...LIMITS, dailyLoss: a('80'), maxOrder: a('100'), markets: ['ETH-PERP', 'SOL-PERP'], ordersPerMinute: 9 };
+    expect(raises(LIMITS, to)).toBe(true);
+    expect(tighter(LIMITS, to)).toEqual({ ...LIMITS, maxOrder: a('100'), markets: ['ETH-PERP'] });
+    expect(raises(LIMITS, tighter(LIMITS, to))).toBe(false);
+  });
+});
+
+// Catches: a loss at the stop that leaves out a fee, or is rounded in favour of the trade.
+it('counts the way to the stop and the fees of both sides, rounded up', () => {
+  const feeBps = { entry: a('4.5'), exit: a('4.5') };
+  // 0.01 × 1,000 = 10. Fees: 0.01 × 100,000 × 0.00045 = 0.45, and 0.01 × 99,000 × 0.00045 = 0.4455.
+  expect(formatAmount(lossAtStop({ size: a('0.01'), from: a('100000'), stop: a('99000'), feeBps }))).toBe('10.8955');
+  expect(formatAmount(lossAtStop({ size: a('0.01'), from: a('99000'), stop: a('100000'), feeBps }))).toBe('10.8955');
+  const least = a('0.000000000000000001');
+  expect(lossAtStop({ size: least, from: a('1'), stop: a('0.5'), feeBps })).toBe(3n * least);
+});

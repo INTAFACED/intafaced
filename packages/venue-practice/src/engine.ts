@@ -449,6 +449,10 @@ export class PracticeEngine {
     return [...this.traded.values()].map((m) => m.coin);
   }
 
+  sizeDecimalsOf(coin: string): number {
+    return this.market(symbolOf(coin)).szDecimals;
+  }
+
   protected refuse(code: VenueRefusalCode, detail: string): never {
     throw new VenueRefusalError({ venueId: this.options.id, code, detail });
   }
@@ -581,6 +585,20 @@ export class PracticeEngine {
     return out;
   }
 
+  /** Two accounts of one person in one write: what leaves the one is in the other, or nothing of it happened. */
+  protected changeBoth<T>(nos: readonly [number, number], work: (first: AccountChange, second: AccountChange) => T): T {
+    this.turnDay();
+    const now = this.clock();
+    const [first, second] = [new AccountChange(this.loaded(nos[0]), now), new AccountChange(this.loaded(nos[1]), now)];
+    this.countFunding(first);
+    this.countFunding(second);
+    const out = work(first, second);
+    const ready = [first, second].filter((tx) => tx.changed);
+    this.store.commitAll(ready.map((tx) => this.writtenNow(tx)));
+    for (const tx of ready) this.took(tx);
+    return out;
+  }
+
   /**
    * The same for many accounts in one write. Each write waits for the disk, and nobody gets an answer meanwhile: at the full hour of 26 Dec 2026
    * one write per account kept the whole venue silent for longer than its callers wait. An account that can't be done holds only itself back.
@@ -625,6 +643,7 @@ export class PracticeEngine {
   private took(tx: AccountChange): void {
     const { no } = tx.state;
     this.keep(tx.state);
+    if (tx.opens) this.keep(tx.opens.state);
     for (const { symbol, key, size } of tx.taken) {
       const had = this.takenBy(symbol, no);
       had.set(key, add(had.get(key) ?? ZERO, size));

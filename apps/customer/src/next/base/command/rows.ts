@@ -37,6 +37,7 @@ import { dollars } from '../dollars.ts';
 import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
+import { clockTime, dayDate } from '../shared.ts';
 import { lastPress } from '../last-press.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
@@ -359,6 +360,35 @@ function dangerRow(s: Seen, d: Danger, by: Shelf['by']): Row {
     '',
     { is: 'danger', danger: d, market: d.market ? (by.get(d.market) ?? null) : null },
     `danger:${d.kind}:${d.market}|${meaning(d.fix)}`,
+  );
+}
+/** The row that stands in for every warning while nobody can say what is at risk now. */
+export const UNREAD = 'danger:unread';
+/**
+ * What can hurt them now. Null: the trades, the orders or the prices behind it are of before, so no loss of then is an answer. The list alone can't tell:
+ * offline it keeps standing with the figures of the last reading.
+ */
+function dangersNow(plug: Plug): readonly Danger[] | null {
+  const all = plug.dangers.read();
+  return all.is === 'known' && plug.positions.read().is === 'known' && plug.orders.read().is === 'known' ? all.value : null;
+}
+/** Says that, and when it was read last. That is a time of day: an age would stand still for as long as nothing arrives. No figure of then goes with it. */
+function unreadRow(s: Seen, names: Shelf, id = UNREAD): Row {
+  const all = s.plug.dangers.read(),
+    reads = [all, s.plug.positions.read(), s.plug.orders.read()],
+    was = id === UNREAD ? undefined : list(s.plug.dangers).find((d) => `danger:${d.kind}:${d.market ?? ''}` === id),
+    m = was?.market ? names.by.get(was.market) : undefined,
+    at = Math.min(...reads.flatMap((k) => ('at' in k ? [k.at] : [])));
+  const title = m ? `${label(m, names.by)}: current risk can’t be confirmed` : 'Your current risk can’t be confirmed';
+  return row(
+    s,
+    id,
+    !reads.some((k) => k.is === 'unknown') && reads.some((k) => k.is === 'loading') ? 'Reading your account…' : title,
+    'value' in all && at > 0 && Number.isFinite(at)
+      ? `last read ${dayDate(at) === dayDate(s.now()) ? '' : `${dayDate(at)} `}at ${clockTime(at)}`
+      : '',
+    { is: 'step' },
+    `${id}|unread`,
   );
 }
 const placeRow = (s: Seen, p: Place): Row => row(s, `place:${p.id}`, p.title, p.now?.() ?? '', { is: 'place', place: p }, `place:${p.id}`);
@@ -1146,9 +1176,20 @@ export function find(s: Seen, words: string): readonly Group[] {
     .sort((a, b) => a.f - b.f || a.i - b.i)
     .slice(0, MOST.past)
     .forEach((x) => hit('past', tradeRow(s, x.t, names.by), x.f, -x.i));
-  list(s.plug.dangers).forEach((d, i) => {
-    hit('now', dangerRow(s, d, names.by), fits(q, namedOnce('what can hurt me', `danger risk hurts how much could i lose ${d.words}`)), -i);
-  });
+  const risks = dangersNow(s.plug),
+    hurts = (words: string): Tier | null => fits(q, namedOnce('what can hurt me', `danger risk hurts how much could i lose ${words}`));
+  if (risks) risks.forEach((d, i) => hit('now', dangerRow(s, d, names.by), hurts(d.words), -i));
+  // Whoever is signed in nowhere has nothing that could be read, and hears so already.
+  else if (borrowedNow(s.plug) || val(s.plug.who.read())?.as !== 'visitor')
+    hit(
+      'now',
+      unreadRow(s, names),
+      hurts(
+        list(s.plug.dangers)
+          .map((d) => d.words)
+          .join(' '),
+      ),
+    );
   // A word of the person's own stands first while it is typed. Once a line begins with it, the line is what counts.
   for (const w of s.mine.kept.words)
     if ('line' in w) {
@@ -1500,7 +1541,9 @@ function start(s: Seen, names: Shelf): readonly Group[] {
     positions = list(plug.positions),
     used = new Set<string>(),
     out: Group[] = [],
-    more = deeds(s, names);
+    more = deeds(s, names),
+    risks = dangersNow(plug),
+    shown = (all: readonly Danger[]): readonly Danger[] => all.filter((d) => d.kind !== 'stop' || d.fix);
   const add = (part: Part, rows: readonly (Row | null)[]): void => {
     const fresh = rows.filter((r): r is Row => !!r && !used.has(r.id)).slice(0, MOST[part]);
     for (const r of fresh) used.add(r.id);
@@ -1538,9 +1581,8 @@ function start(s: Seen, names: Shelf): readonly Group[] {
   add('now', [
     ...all.filter((r) => first.includes(r.id)),
     ...more.filter((x) => x.first).map((x) => x.row),
-    ...list(plug.dangers)
-      .filter((d) => d.kind !== 'stop' || d.fix)
-      .map((d) => dangerRow(s, d, names.by)),
+    // A warning of before is no warning of now, and a list without one would read as an all-clear.
+    ...(risks ? shown(risks).map((d) => dangerRow(s, d, names.by)) : shown(list(plug.dangers)).length ? [unreadRow(s, names)] : []),
   ]);
   if (!visitor) typeIt();
   add('yours', [...positions.map((p) => positionRow(s, p, names.by)), ...list(plug.orders).map((o) => orderRow(s, o, names.by))]);
@@ -1599,7 +1641,12 @@ export function byId(s: Seen, names: Shelf, id: string): Row | null {
       return t ? tradeRow(s, t, names.by) : null;
     }
     case 'danger': {
-      const d = list(s.plug.dangers).find((x) => `${x.kind}:${x.market ?? ''}` === rest);
+      const all = dangersNow(s.plug);
+      // It isn't gone: nobody can say now.
+      if (!all) return unreadRow(s, names, id);
+      // The warnings themselves come with the list. Where there is none this says no more than that it was read.
+      if (id === UNREAD) return row(s, UNREAD, 'Your account was read again', '', { is: 'step' }, `${UNREAD}|again`);
+      const d = all.find((x) => `${x.kind}:${x.market ?? ''}` === rest);
       return d ? dangerRow(s, d, names.by) : null;
     }
     case 'place': {
@@ -1902,7 +1949,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
     if (r.word) act('unword', 'Forget its short word', { to: 'stay', run: () => void s.mine.drop(r.word!) });
   }
   // An answer is no habit: beside it Enter would throw something away instead of doing nothing.
-  if (r.id !== 'question' && s.mine.points(r.id) > 0)
+  if (r.id !== 'question' && !(t.is === 'step' && r.id.startsWith('danger:')) && s.mine.points(r.id) > 0)
     act('forget', 'Forget that I use this', { to: 'stay', run: () => void s.mine.forget(r.id) });
   const keys = ['enter', 'mod+enter', 'alt+enter'] as const;
   const shown = out.map((a, i) => (i < 3 && !a.key ? { ...a, key: keys[i]! } : a));

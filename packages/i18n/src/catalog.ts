@@ -388,6 +388,8 @@ export const en = {
   'error.generic': 'Something went wrong. Try again.',
   'error.custodyLayerOff': 'INTAFACED does not hold customer money, so this money movement is not offered. Nothing was moved.',
   'error.network': 'No connection. Check your network.',
+  'error.unavailable': 'This is not available right now.',
+  'error.unanswered': 'No clear answer came back. It may have gone through: check that before you try again.',
   'error.notFound': 'We could not find that.',
   'error.unauthorized': 'Sign in to continue.',
   'error.forbidden': 'You do not have access to this.',

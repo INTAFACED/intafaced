@@ -1,0 +1,67 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import Fastify from 'fastify';
+import { afterEach, describe, expect, it } from 'vitest';
+import { pageRooms, registerRoomsDoor } from './rooms-door.js';
+
+const ends: (() => Promise<unknown>)[] = [];
+afterEach(() => Promise.all(ends.splice(0).map((end) => end())));
+
+async function room(status: number) {
+  const asked: string[] = [];
+  const server = createServer((req, res) => {
+    asked.push(req.url ?? '');
+    res.writeHead(status).end('{}');
+  });
+  await new Promise<void>((up) => server.listen(0, '127.0.0.1', up));
+  ends.push(() => new Promise((down) => server.close(down)));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, asked };
+}
+
+function door(deps: Parameters<typeof registerRoomsDoor>[1]) {
+  const app = Fastify();
+  ends.push(() => app.close());
+  registerRoomsDoor(app, deps);
+  return async () => (await app.inject('/api/rooms')).json<{ rooms: unknown }>().rooms;
+}
+
+describe('which rooms run', () => {
+  // Catches: a room the operator switched off that is still offered, and one that says itself that it isn't ready.
+  it('leaves out what the operator switched off and what is not ready', async () => {
+    const [ready, not] = [await room(200), await room(503)];
+    const url: Record<string, string> = { LAB_URL: ready.url, FOLLOW_URL: ready.url, ONCHAIN_DESK_URL: not.url };
+    const killed = new Set<string>();
+    const rooms = door({ pages: [], envLookup: (name) => url[name], appEnv: 'prod', isKilled: (module) => killed.has(module) });
+    expect(await rooms()).toEqual([{ name: 'lab' }, { name: 'follow' }]);
+    killed.add('lab');
+    expect(await rooms()).toEqual([{ name: 'follow' }]);
+  });
+
+  // Catches: every open app of every person asking every room.
+  it('asks a room once, however many people look at the same time', async () => {
+    const one = await room(200);
+    const rooms = door({
+      pages: [{ name: 'record', page: 'https://record.test', asks: one.url }],
+      envLookup: () => undefined,
+      appEnv: 'prod',
+      isKilled: () => false,
+    });
+    await Promise.all(Array.from({ length: 20 }, rooms));
+    expect(one.asked).toEqual(['/ready']);
+  });
+
+  // Catches: a page on an open line or with more than a name, where people would be sent.
+  it('takes a page by its safe name alone', () => {
+    expect(pageRooms('')).toEqual([]);
+    expect(pageRooms('a=https://a.test|http://svc-a:1, b=https://b.test|http://svc-b:2')).toHaveLength(2);
+    for (const wrong of [
+      'a=http://a.test|http://svc-a:1',
+      'a=https://a.test/x|http://svc-a:1',
+      'a=https://me@a.test|http://svc-a:1',
+      'a=javascript:alert(1)|http://svc-a:1',
+      'a=https://a.test',
+      'a=https://a.test|http://svc-a:1,a=https://b.test|http://svc-b:1',
+    ])
+      expect(pageRooms(wrong), wrong).toBeNull();
+  });
+});

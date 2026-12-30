@@ -197,6 +197,27 @@ export const linkToSignSchema = z.object({ link: linkSchema, toSign: z.array(toS
 /** What the link's own key signs, in the browser, so that the money goes to the wallet of whoever is signed in and to nobody else. */
 export const linkOpenedSchema = z.object({ link: linkSchema, claim: typedDataSchema.nullable() });
 
+/**
+ * What became of the call that carried this id, for whoever never got its answer. `not_certain_yet` is no answer: ask again, and make nothing new
+ * meanwhile. The same call again, with the same id, is always harmless.
+ *
+ * - `paid`: the money left the wallet by it. `final: false`: the network could still take its newest blocks back.
+ * - `not_paid`: nothing left. `final: false`: it can still be signed, or it was and came back.
+ * - `not_certain_yet`: signed, and not in a block that we know, or we can't see the network.
+ *
+ * `what: null`: nothing was made under this id, so the call never got here. For a repeat this is about its first payment, for a link about the money
+ * going into it. A bill moves nothing by itself.
+ */
+export const outcomeSchema = z.object({
+  id: idSchema,
+  what: z.enum(['payment', 'bill', 'repeat', 'link']).nullable(),
+  answer: z.enum(['paid', 'not_paid', 'not_certain_yet']),
+  final: z.boolean(),
+  /** Of a link: where to go on with it. */
+  code: z.string().nullable(),
+});
+export type Outcome = z.infer<typeof outcomeSchema>;
+
 /** Where the money lies, and whether we can work. `service` is `off` or `waiting`: what is signed stays signed and goes out later. */
 export const standingSchema = z.object({
   coin: z.string(),

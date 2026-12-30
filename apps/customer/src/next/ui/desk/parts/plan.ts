@@ -4,7 +4,7 @@ import { leastOf } from '../../../base/smaller-next.ts';
 import { sentBeside, useSmallerNext } from '../../../base/use-smaller-next.ts';
 import { readSize } from '../look/number';
 import { useTicketOptions } from './Preferences';
-import { useMargins } from '../margins';
+import { newLeverage, useMargins } from '../margins';
 import { coverage } from '../protection';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
@@ -203,7 +203,7 @@ export function usePlan(m: Market) {
     // Nobody picked one and none was read: then it isn't known, and the order names none.
     mode = modeIn(m, pos?.marginMode, picked.marginMode ?? setting?.marginMode) ?? null,
     // What is open keeps its margin and its leverage until a review of its own changes them.
-    lev = pos?.leverage ?? String(Math.min(Number(picked.leverage ?? options.leverage), m.maxLeverage ?? 1)),
+    lev = pos?.leverage ?? newLeverage(m, picked.leverage, options.leverage),
     orders = val(useFeed(p.orders)) ?? null,
     anyFree = a && freeIn(a, m.id, mode),
     /** What a new trade here may use, once it has set its leverage. */
