@@ -46,14 +46,15 @@ if (!G.second) {
   G.accepts = test.trust.verdict;
   G.second = true;
 }
-const until = Date.now() + 8 * 60_000;
+const until = Date.now() + 5 * 60_000;
 G.rounds ??= [];
 await G.fresh();
 while (Date.now() < until - 90_000) {
   const { steps, run } = await begins();
   const of = { ...G.of, subAccount: run.account };
   // Every second one lets the order stand at an exchange that answers nobody for three seconds.
-  const hangs = G.rounds.length % 2 === 1;
+  const hangs = true;
+  const pid = pidOf(G.exPort);
   const since = Date.now();
   let order = null;
   while (!order && Date.now() < since + 200_000 && Date.now() < until - 45_000) {
@@ -61,7 +62,6 @@ while (Date.now() < until - 90_000) {
     if (!order) await G.wait(3);
   }
   if (!order) { print(at(), 'no order in this round; signals', (await G.trade('get', { runId: run.runId }, true)).signals); await G.trade('stopEverything', { positions: 'close' }); break; }
-  const pid = pidOf(G.exPort);
   if (hangs) { process.kill(pid, 'SIGSTOP'); setTimeout(() => process.kill(pid, 'SIGCONT'), 3000); }
   const pressed = Date.now();
   const [first, second] = await Promise.all([G.trade('stopEverything', { positions: 'close' }), G.trade('stopEverything', { positions: 'close' })].map((p) => p.catch((e) => ({ error: e.message.slice(0, 200) }))));
