@@ -1,6 +1,3 @@
-await page.unroute(/strateg/i);
-const d = page.locator('[aria-label="Let it trade by itself"]').first();
-await d.getByRole('button', { name: 'Take it back' }).click();
-await page.waitForTimeout(8000);
-print((await d.innerText().catch(()=>('(closed)'))).slice(0,900));
-await t.snap('taken-back');
+const x = await page.locator('body').innerText();
+print(x.slice(x.indexOf('Activity\nDesk'), x.indexOf('Activity\nDesk')+1500));
+await t.snap('run-view');
