@@ -1,4 +1,1 @@
-page = t.page; page.setDefaultTimeout(5000);
-const bs = (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')); print(bs.filter(x=>/0x/.test(x)));
-await page.getByRole('button',{name:/0x4e58/}).first().click(); await page.waitForTimeout(3000);
-const d = await page.locator('body').innerText(); print(d.slice(d.indexOf('Stop 25% away'), d.indexOf('Stop 25% away')+900).replace(/\n+/g,' · '));
+const d = await t.page.locator('body').innerText(); print(d.slice(d.indexOf('Stop 25% away'), d.indexOf('Stop 25% away')+700).replace(/\n+/g,' · '));
