@@ -3,9 +3,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { installTradeErrorHandler } from '../../error-handler.js';
-import { ALERT_PATH, alertMessage, newAlertKey, registerAlertDoor } from './alerts.js';
-import { signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+import { ALERT_PATH, alertMessage, newAlertKey, registerAlertDoor, takeAlert } from './alerts.js';
+import { moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 
+const LOST = { definite: false, reason: 'timeout' } as const;
 const PATH = ALERT_PATH.replace('/api/trade', '');
 
 describe('alerts from outside', () => {
@@ -104,6 +105,93 @@ describe('alerts from outside', () => {
     expect(await say('long', 3_000)).toMatchObject({ status: 409, code: 'trade.alert_overtaken' });
     for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
     expect((await w.look(run.subAccount)).positions).toMatchObject([{ side: 'short' }]);
+  });
+
+  // Catches: an alert that somebody held back for minutes and that closes what is open, though it is far too old to open what it wants.
+  it.each([
+    { want: 'long', ago: 120_000, stays: 'short', says: 'not opened: too long after the alert, so what is open stays open' },
+    { want: 'long', ago: 1_000, stays: 'long', says: 'opened' },
+    { want: 'flat', ago: 120_000, stays: null, says: 'closed' },
+  ])('does with "$want" from $ago ms ago only what its age still allows', async ({ want, ago, stays, says }) => {
+    const w = world();
+    const { run, key } = await listening(w);
+    const { send } = doorOf(w);
+    await send(JSON.stringify({ key, want: 'short', at: fired(w) }));
+    await w.first.runs.tick();
+    w.wait(180_000);
+    expect(await send(JSON.stringify({ key, want, at: fired(w, ago) }))).toMatchObject({ status: 200, took: 'new' });
+    for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).positions.map(({ side }) => side)).toEqual(stays === null ? [] : [stays]);
+    expect((await w.first.store.latestSignal(run))?.outcome).toBe(says);
+  });
+
+  // Catches: a turn round that began in time and is left half done, because its way out was refused or not answered the first time.
+  it.each([
+    { was: 'not answered', answer: () => LOST },
+    {
+      was: 'refused',
+      answer: (w: SignalWorld) => ({
+        definite: true as const,
+        accepted: false as const,
+        refusal: { venueId: 'practice', code: 'venue_rejected' as const, detail: 'TEST: not now' },
+        asOf: w.now(),
+      }),
+    },
+  ])('goes on with a way out that was $was, also when the alert has become old meanwhile', async ({ answer }) => {
+    const w = world();
+    const { run, key } = await listening(w);
+    const { send } = doorOf(w);
+    await send(JSON.stringify({ key, want: 'short', at: fired(w) }));
+    await w.first.runs.tick();
+    w.wait(60_000);
+    await send(JSON.stringify({ key, want: 'long', at: fired(w) }));
+    w.wire.submit = async () => answer(w);
+    await w.first.runs.tick();
+    w.wire.submit = null;
+    w.wait(30_000);
+    for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).positions).toEqual([]);
+    expect((await w.first.store.latestSignal(run))?.outcome).toBe('not opened: too long after the signal');
+  });
+
+  // Catches: an entry that trades after the way out, because both came in the same millisecond or a second process has a clock that runs behind.
+  it.each([
+    { how: 'at the same moment', behind: 0 },
+    { how: 'to a process whose clock runs behind', behind: 40 },
+    { how: 'after it', behind: -40 },
+  ])('lets the way out win that came in $how', async ({ behind }) => {
+    const w = world();
+    const { run, key } = await listening(w);
+    await doorOf(w).send(JSON.stringify({ key, want: 'long', at: fired(w, -5_000) }));
+    const flat = { key, want: 'flat', at: fired(w, -4_000) };
+    expect(
+      await takeAlert({ runs: w.first.live, store: w.first.store, now: () => new Date(w.now().getTime() - behind) }, flat),
+    ).toMatchObject({ status: 200, took: 'new' });
+    for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).positions).toEqual([]);
+    expect((await w.first.store.latestSignal(run))?.outcome).toBe('not opened: a way out came in after it');
+  });
+
+  // Catches: an old entry that is answered with "taken", though a newer way out was stored while it was being looked at.
+  it('takes no entry in while something newer is just coming in', async () => {
+    const w = world();
+    const { run, key } = await listening(w);
+    const at = (ago: number, want: string) => ({ key, want, at: fired(w, ago) });
+    const door = { runs: w.first.live, store: w.first.store, now: w.now };
+    const [looked, goesOn] = [moment(), moment()];
+    const put = w.first.store.putSignal.bind(w.first.store);
+    w.first.store.putSignal = async (...args) => {
+      looked.now();
+      await goesOn.is;
+      return put(...args);
+    };
+    const older = takeAlert(door, at(5_000, 'long'));
+    await looked.is;
+    w.first.store.putSignal = put;
+    expect(await takeAlert(door, at(0, 'flat'))).toMatchObject({ took: 'new' });
+    goesOn.now();
+    expect(await older).toMatchObject({ status: 409, code: 'trade.alert_overtaken' });
+    expect(await w.first.store.signals(run, 10)).toHaveLength(1);
   });
 
   // Catches: a way out that is carried out after the entry which followed it, and with it takes away what that entry wanted.
