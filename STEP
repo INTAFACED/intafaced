@@ -1,4 +1,2 @@
 const B = globalThis.__b;
-print('B', (await B.locator('form.alone-start footer').innerText().catch(() => 'no form')).replace(/\n+/g, ' | ').slice(0, 200));
-print('A form', (await page.locator('form.alone-start footer').innerText().catch(() => 'no form')).replace(/\n+/g, ' | ').slice(0, 120));
-print('kept begun', await page.evaluate(() => { const k = Object.keys(localStorage).find(k => /alone-asks$/.test(k)); const v = JSON.parse(localStorage.getItem(k) || 'null'); return v ? JSON.stringify((Array.isArray(v) ? v : Object.values(v)).map(x => x.money ?? Object.keys(x))) : 0; }));
+print(B.url(), (await B.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 500));
