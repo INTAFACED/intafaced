@@ -91,6 +91,8 @@ export interface FollowAnswer {
   } | null;
   /** A part: "0.117". `atMost`: how deep it can have been for a moment. */
   readonly fall: { readonly deepest: Dec; readonly atMost: Dec } | null;
+  /** The hour in which a price moved farthest while they traded it. `part`: "0.13". Null: nobody knows. */
+  readonly sharpest: { readonly coin: string; readonly at: Time; readonly part: Dec } | null;
   /** When their own loss limit ended it. */
   readonly stoppedAt: Time | null;
   /** When the exchange closed everything by force. */

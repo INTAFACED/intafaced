@@ -108,7 +108,7 @@ export function Begin({ copying: c }: { copying: Copying }): JSX.Element | null 
       <section>
         <h3>What the copy does</h3>
         <ul className="fo-lines">
-          {doesWords(look.terms, answer.mostLoss).map((one) => (
+          {doesWords(look.terms, answer).map((one) => (
             <li key={one}>
               <Lit of={one} />
             </li>

@@ -14,7 +14,7 @@ import {
   type Terms as SumTerms,
 } from '@intafaced/follow-sum';
 import type { AccountReading, BarReading } from './source.js';
-import { MARKETS_MOST, tapeOf } from './tape.js';
+import { MARKETS_MOST, sharpestOf, tapeOf } from './tape.js';
 import { abs, formatAmount, mul, parseAmount, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
 /** Hyperliquid takes no order below this, unless it closes a whole position (`MIN_ORDER_NOTIONAL` in packages/venue-practice). */
@@ -547,6 +547,7 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
   const { follower, between, theyMade } = got;
   const { onYourMoney, trader } = theirs(theyMade, sum);
   const instead = bitcoinAt(got, rests);
+  const sharpest = sharpestOf(rests.tape.bars, got);
   const steps: FollowAnswer['steps'] = [
     ...(onYourMoney === null ? [] : [{ step: 'not_followed' as const, amount: formatAmount(got.theirTrades - sum.money - onYourMoney) }]),
     ...got.steps.map(({ step, amount }) => ({ step: NAMES[step], amount: formatAmount(amount) })),
@@ -582,6 +583,7 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
     guessed: got.guessed === null ? null : { positions: got.guessed.positions, otherLeft: formatAmount(got.guessed.otherLeft) },
     worstFall: formatAmount(follower.worstFall),
     worstFallAtMost: formatAmount(follower.worstFallInside),
+    sharpest: sharpest && { market: sharpest.coin, at: new Date(sharpest.atMs).toISOString(), part: formatAmount(sharpest.part) },
     stoppedAt: follower.stoppedAtMs === null ? null : new Date(follower.stoppedAtMs).toISOString(),
     forcedAt: follower.forcedAtMs === null ? null : new Date(follower.forcedAtMs).toISOString(),
     delays: got.delays.map(({ delayMs, left, least, isGain }) => ({
