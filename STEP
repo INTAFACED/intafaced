@@ -1,6 +1,4 @@
 t = PHT; page = PH;
-globalThis.names = ['One', 'Two', 'Three'];
-await D().getByRole('button', { name: 'Add', exact: true }).first().click(tm); await S(900);
-for (let i = 0; i < 3; i++) { await page.getByRole('textbox', { name: /^A friend/ }).last().fill(FR[i].address, tm); await page.getByRole('textbox', { name: 'What you call them' }).last().fill('Friend ' + names[i], tm); await S(300); await D().getByRole('button', { name: 'Add', exact: true }).first().click(tm); await S(1300); }
-print((await dlg(900))[0]); await b('$200').click(tm).catch(() => print('no 200')); await S(500);
-await b('Look at it once more').click(tm); await S(4500); await shot('protect-3'); print(await dlg(4000), await asks(), count());
+await b(/^Hold to protect/).waitFor(tm); const h = b(/^Hold to protect/); await h.scrollIntoViewIfNeeded(); const x = await h.boundingBox(); await page.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await page.mouse.down(); await S(2500); await page.mouse.up();
+let was = ''; const t0 = Date.now(); while (Date.now() - t0 < 55000) { await S(1500); const s = (await dlg(5000)).join('|').replace(/.*everything can be gone\./, ''); if (s !== was) print(Date.now() - t0, s.slice(0, 500)); was = s; if (/Protected since|Put money in|Pay from it|It is protected|is protected/.test(s)) break; }
+await shot('protect-4'); print('ASKS', await asks(), count());
