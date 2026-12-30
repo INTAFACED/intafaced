@@ -384,23 +384,27 @@ function scanOf(checks: ReadonlyMap<Rule, May>) {
     // Most of a file with a suspicious word is other statements. So each statement is judged alone first, and the whole file only where one
     // of them breaks a rule. A rule about a file by its name is about the whole of it.
     const broken = new Set(due.filter((check) => checks.get(check)!('', rel)));
-    for (const part of text.split(/\n(?=[A-Za-z_$])/)) {
-      const some = may(
-        part,
-        due.filter((check) => !broken.has(check)),
-      );
+    const alone = due.filter((check) => !broken.has(check));
+    for (const part of alone.length > 0 ? statementsOf(one, text) : []) {
+      const some = may(part, alone);
       if (some.length === 0) continue;
-      const read = parseSync(one, part);
-      // Cut inside a text or a tag: it isn't a statement, so nothing is known.
-      const known = read.errors.length === 0;
-      const file = known ? fileOfTree(one, rel, part, read) : undefined;
-      for (const check of some) if (!file || finds(check, file).length > 0) broken.add(check);
+      const file = fileOfTree(one, rel, part, parsed(one, part));
+      for (const check of some) if (finds(check, file).length > 0) broken.add(check);
     }
     if (broken.size === 0) return;
     const whole = fileOfTree(one, rel, code, parsed(one, code));
     for (const check of broken) finds(check, whole, findings.get(check)!);
   };
   return { findings, judge };
+}
+
+/**
+ * The statements of a printed file, which each start at the edge of the page. So can a line of a long text: a cut there leaves a piece that
+ * doesn't end what it opened, the parser refuses it, and the file stays whole.
+ */
+function statementsOf(file: string, text: string): readonly string[] {
+  const parts = text.split(/\n(?=[A-Za-z_$])/);
+  return parts.every((part) => minifySync(file, part, PRINT).errors.length === 0) ? parts : [text];
 }
 
 const fileOfTree = (fileName: string, rel: string, code: string, { program }: Parsed): ParsedFile => ({
