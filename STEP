@@ -1,2 +1,6 @@
-globalThis.letThrough = true;
-print(String(await t.out(9900)).slice(0,200));
+const main = () => page.getByRole('main').last();
+await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(4000);
+await main().getByRole('button',{name:/On BTC · 1 try/}).first().click({timeout:8000}); await page.waitForTimeout(3000);
+await main().getByRole('button',{name:/Let it trade by itself|Go on/}).first().click({timeout:8000}); await page.waitForTimeout(3000);
+await main().getByRole('button',{name:'Take it back',exact:true}).click({timeout:8000}); await page.waitForTimeout(20000);
+const s=(await main().innerText()).replace(/\n+/g,' | '); print(s.match(/You have \$[\d,.]+ free/)?.[0], (await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back|let it trade|bring/i.test(x)), await main().getByRole('alert').allInnerTexts(), await main().getByRole('status').allInnerTexts());
