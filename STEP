@@ -29,11 +29,10 @@ const leverFace = () => kit.squash(page.getByRole('button', { name: 'Margin mode
 const book = async () => { const x = await state(); return { free: x.free, equity: x.summary.equity, positions: x.positions, orders: x.orders, fills: x.fills }; };
 const F=await import((await import('node:path')).join(process.cwd(),'apps/customer/tests/real-app/next-front.mjs'));
 const base=await state();if(base.orders.length||base.positions.length)throw Error('not flat');
-await page.setViewportSize({width:1440,height:900});await page.goto(kit.PUBLIC+'/trade/futures?symbol=SOL-PERP&from=film&layout=pro&place=positions');await form().waitFor();await kit.wait(2800);print('market',await marketNow());
-await F.fillTicket(page,{market:'SOL-PERP',side:'long',size:'600',price:'146.51',stop:'143'});
+print('receipt later',(await kit.squash(d)).slice(0,450));await F.windowsAway(page);await F.fillTicket(page,{market:'SOL-PERP',side:'long',size:'400',price:'142.01',stop:'139'});
 await F.ticketLeverage(page,10);await kit.wait(800);
-const a=F.theTrade(page);const r=await F.review({...a,stops:null});print(r);if(!r.sends||!r.words.includes('600 SOL')||!r.words.includes('143'))return;
+const a=F.theTrade(page);const r=await F.review({...a,stops:null});print(r);if(!r.sends||!r.words.includes('400 SOL')||!r.words.includes('139'))return;
 const set=async price=>{const r=await fetch(EX+'/test/set-mark',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol:'SOL-PERP',price:String(price)})});if(!r.ok)throw Error('mark failed')};
 await yes.click();let prior='',hit=false;const start=Date.now();
-for(let i=0;i<128;i++){const st=await kit.venueBook(user),ms=Date.now()-start;const line=JSON.stringify([st.positions.map(p=>[p.size,p.markPrice]),st.orders.map(o=>[o.side,o.remaining,o.trigger?.price,o.waitsForEntry,o.reduceOnly])]);if(!hit&&st.positions.length){hit=true;await set(142);print('cross',ms,Date.now()-start)}if(prior!==line){print(ms,line);prior=line;}if(i===20||i===80)print('receipt',(await kit.squash(d)).slice(0,320));await kit.wait(45);}
+for(let i=0;i<128;i++){const st=await kit.venueBook(user),ms=Date.now()-start;const line=JSON.stringify([st.positions.map(p=>[p.size,p.markPrice]),st.orders.map(o=>[o.side,o.remaining,o.trigger?.price,o.waitsForEntry,o.reduceOnly])]);if(!hit&&st.positions.length){hit=true;await set(138);await set(142);print('cross',ms,Date.now()-start)}if(prior!==line){print(ms,line);prior=line;}if(i===20||i===80)print('receipt',(await kit.squash(d)).slice(0,320));await kit.wait(45);}
 const end=await state();print('fills',end.fills.slice(base.fills.length).map(drop),'open',end.positions.map(drop),end.orders.map(drop),'free',end.free,'funding',end.funding.length);
