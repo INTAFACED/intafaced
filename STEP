@@ -2,7 +2,9 @@ if(kit.readStatus().sha!=='056dfe297c4094dd707b5327886ed1eeeea5d736'||new URL(pa
 const nav=async path=>{await page.goto(kit.PUBLIC+path);await t.settle()};
 const range=page.getByLabel('How far back',{exact:true}).first();
 const choice=async()=>print('span',await range.evaluate(el=>[el.tagName,[...el.querySelectorAll('button,[role=tab],[role=radio]')].map(e=>[e.innerText,e.getAttribute('aria-pressed'),e.getAttribute('aria-selected'),e.getAttribute('aria-checked')])]).catch(()=>null));
-const q = await kit.another('laptop', 'second');
-await q.page.goto(kit.PUBLIC+'/home');await q.settle();await kit.wait(2200);
-const count=async x=>x.page.locator('.watch .tile').filter({hasText:'Hyperliquid'}).filter({hasText:'You follow it'}).count();
-print('independent identity',q.user!==user,'other follow count',await count(q));await page.reload();await t.settle();await kit.wait(2400);print('original count',await count(t));
+await kit.price('BTC',50000);await kit.wait(1200);await t.long('BTC',1000,{stop:false});await t.close('BTC');await kit.wait(1800);
+await page.setViewportSize({width:5120,height:1440});await nav('/trade/futures?from=film&layout=pro&place=positions');
+const box=page.locator('.box[data-box]').filter({has:page.getByLabel('History box',{exact:true})}).first();
+await box.getByText('Orders',{exact:true}).first().click({timeout:7500});await kit.wait(1800);
+const history=await box.locator('tbody tr').evaluateAll(list=>list.slice(0,2).map(e=>[...e.cells].map(x=>x.innerText)));
+print('orders',history);await box.getByText('Fills',{exact:true}).first().click();await kit.wait(1200);print('fills',await box.locator('tbody tr').evaluateAll(list=>list.slice(0,2).map(e=>[...e.cells].map(x=>x.innerText))));
