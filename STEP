@@ -1,5 +1,3 @@
-const body=async()=>{let b=await page.locator('body').innerText(); return b.slice(b.lastIndexOf('From my wallet')-50)};
-const inp = page.locator('input:visible').last();
-await inp.fill('100');
-await page.waitForTimeout(5000);
-print(await body()); await t.snap('now-form');
+await page.getByRole('button',{name:/^Review/}).last().click();
+await page.waitForTimeout(6000);
+let b=await page.locator('body').innerText(); print(b.slice(b.lastIndexOf('From my wallet')-50)); await t.snap('now-review');
