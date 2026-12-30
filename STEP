@@ -1,7 +1,7 @@
-t = await home('phone'); page = t.page;
-const found = () => page.locator('.found, .inkbody').filter({ visible: true }).last();
-const txt = async () => (await found().innerText().catch(e=>'(gone)')).replace(/\s+/g,' ').slice(0,300);
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(8000);
-await t.ask('am i safe?');
-for (let i=0;i<4;i++) { print(i*5+'s: '+await txt()); await page.waitForTimeout(5000); }
-await t.snap('p-safe-on');
+t = await home('laptop'); page = t.page;
+await t.go('/home');
+print(await t.ask('day limit 2'));
+await t.snap('limit-ask');
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+print((await page.getByRole('dialog').last().innerText().catch(()=>'(no dialog) '+'')).replace(/\s+/g,' ').slice(0,1200));
+await t.snap('limit-review');
