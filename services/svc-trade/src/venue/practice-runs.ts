@@ -105,6 +105,9 @@ const warn = (msg: string, err: unknown) =>
 
 const withHolds = (view: View, working: boolean): View => (view.holds === null && working ? { ...view, holds: 'still_working' } : view);
 
+/** How often a change by another tab is followed before it is left to that one. */
+const LOOKS_AGAIN = 5;
+
 type Change = (venue: ConnectedUserVenue, account: UserVenueAccount) => Promise<AsOf<UserVenuePracticeRuns>> | undefined;
 
 /**
@@ -161,8 +164,18 @@ export function practiceRunsRouter(
     await told.leaves(whose, { from: value.stands, to });
     const after = viewOf(((await change(venue, account)) ?? unavailable()).value);
     const isTurned = after.turn !== over;
-    const now = { account: after.stands, isFresh: isTurned && to === null };
-    await Promise.all([told.stands(whose, now).catch((err: unknown) => warn('turn_untold', err)), isTurned ? looks() : null]);
+    // Another tab may change it once more before this note is written. So it is looked at again, until the last note is about what stands there.
+    const note = async () => {
+      let noted = after;
+      await told.stands(whose, { account: noted.stands, isFresh: isTurned && to === null });
+      for (let look = 0; look < LOOKS_AGAIN && venue.practiceRuns; look += 1) {
+        const { value: seen } = await venue.practiceRuns(account);
+        if (seen.turn === noted.turn) return;
+        noted = viewOf(seen);
+        await told.stands(whose, { account: noted.stands, isFresh: false });
+      }
+    };
+    await Promise.all([note().catch((err: unknown) => warn('turn_untold', err)), isTurned ? looks() : null]);
     return after;
   };
   return router({

@@ -326,6 +326,23 @@
   }
 }
 
+.k-check {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--w2);
+  & input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 1px 0 0;
+    accent-color: var(--up);
+  }
+}
+
 /* ---- on the phone goes on */
 .k-square {
   display: block;

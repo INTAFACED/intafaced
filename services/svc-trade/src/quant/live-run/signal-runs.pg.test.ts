@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { compare, formatAmount, parseAmount as a } from '@intafaced/ledger-client/money';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
+import { SqlDailyLossLimitStore } from '../../venue/daily-loss-limit-store.js';
 import { signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 
 /** An answer nobody ever gets. */
@@ -205,6 +206,44 @@ describe('a strategy that trades by itself on practice money', () => {
     for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
     expect((await w.look(run.subAccount)).positions).toEqual([]);
     expect((await w.first.store.latestSignal(run))?.outcome).toBe('not opened: too long after the signal');
+  });
+
+  // Catches: an opening judged on a limit of the person's own that they lowered, or that was reached, in the moment between the look and the order.
+  it.each([
+    { what: 'nothing changes', change: async () => undefined, says: 'opened' },
+    {
+      what: 'the limit is lowered',
+      change: async (w: SignalWorld) => void (await w.setPersonLimit('20')),
+      says: 'of the $20 you may lose today with everything you trade',
+    },
+    {
+      what: 'the desk sees it reached',
+      change: async (w: SignalWorld) => {
+        const since = new Date('2026-12-30T00:00:00Z');
+        await new SqlDailyLossLimitStore(db.sql).noteReached({ userId: w.userId, venueId: 'practice', owner: w.owner }, w.now(), since);
+      },
+      says: 'you reached your own limit of $200 for today',
+    },
+  ])('reads their own limit again in the step that lets an order through: $what', async ({ change, says }) => {
+    const w = world();
+    await w.setPersonLimit('200');
+    const run = await w.start({
+      money: '2000',
+      signal: { orderValue: '2000', stopPercent: '5' },
+      limits: { maxOrder: '2500', maxOpen: '2500', maxLeverage: '5', dailyLoss: '500', totalLoss: '500' },
+    });
+    await w.signal(run, 'long');
+    const { store } = w.first;
+    const admit = store.admitOpening.bind(store);
+    let isFirst = true;
+    store.admitOpening = async (...asked) => {
+      if (isFirst) await change(w);
+      isFirst = false;
+      return admit(...asked);
+    };
+    await w.first.runs.tick();
+    expect((await store.latestSignal(run))?.outcome).toContain(says);
+    expect((await w.look(run.subAccount)).positions).toHaveLength(says === 'opened' ? 1 : 0);
   });
 
   // Catches: an order for a candle that is long over, at a price nobody tested.

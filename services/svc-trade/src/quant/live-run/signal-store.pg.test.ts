@@ -123,6 +123,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
       limitsVersion: held.version,
       at: readAt,
       now: () => now,
+      isStill: () => true,
       judge: (reserved) =>
         openingRefusal(
           held.limits,
@@ -173,7 +174,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const run = await newRun(person);
     expect((await ask(first, opening(run, '1', '1'), person, { now: after(3_001) })).is).toBe('stale');
     const { revision } = await first.person(person);
-    const read = { revision, limitsVersion: 1, at: T0, now: () => T0, judge: () => null };
+    const read = { revision, limitsVersion: 1, at: T0, now: () => T0, isStill: () => true, judge: () => null };
     await second.changeLimits(run, { ...LIMITS, dailyLoss: a('1') }, T0);
     expect((await first.admitOpening(opening(run, '1', '1'), person, read)).is).toBe('stale');
     expect(await first.ordersOf(run)).toEqual([]);

@@ -2,6 +2,7 @@ import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import { claimRow } from '@intafaced/db';
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { limitHeldBy, type DailyLossRecord } from '../../venue/daily-loss-limit-store.js';
 import { raises, sameLimits, tighter, type Exposure, type LimitRefusal, type Reserved, type RunLimits } from './run-limits.js';
 import type { LiveOrderKind, LiveOrderState, LiveRunEndReason, LiveRunState } from './store.js';
 
@@ -76,6 +77,8 @@ export interface FiguresRead {
   readonly limitsVersion: number;
   readonly at: Date;
   readonly now: () => Date;
+  /** Whether the person's own limit, and whether it was reached, are still what the figures say. */
+  readonly isStill: (own: { readonly rule: DailyLossRecord | null; readonly reachedAt: Date | null }) => boolean;
   readonly judge: (reserved: Reserved) => LimitRefusal | null;
 }
 
@@ -630,10 +633,11 @@ export class SignalStore {
    * figures come from the exchange, so they are read before it. They count only while nothing was let through for this person since.
    */
   async admitOpening(order: NewOrder, person: PersonKey, read: FiguresRead): Promise<Admitted> {
-    const judged = async (tx: TransactionSql, { revision }: { readonly revision: string }): Promise<Admitted | null> => {
+    const judged = async (tx: TransactionSql, { revision, reached_at }: z.infer<typeof PersonRow>): Promise<Admitted | null> => {
       const now = read.now();
       if (revision !== read.revision || now.getTime() - read.at.getTime() > FIGURES_LAST_MS) return { is: 'stale' };
       if ((await this.limitsIn(tx, order, now))?.version !== read.limitsVersion) return { is: 'stale' };
+      if (!read.isStill({ rule: await limitHeldBy(tx, person), reachedAt: reached_at })) return { is: 'stale' };
       const reserved = (await this.reservedIn(tx, person)).map((one) => ({ one, exposure: exposureOf(one) }));
       const lately = await tx<{ n: string }[]>`
         SELECT count(*)::text AS n FROM trade.quant_live_run_orders
@@ -661,7 +665,7 @@ export class SignalStore {
       judged,
     }: {
       readonly states: readonly LiveRunState[];
-      readonly judged: (tx: TransactionSql, person: { readonly revision: string }) => Promise<Admitted | null>;
+      readonly judged: (tx: TransactionSql, person: z.infer<typeof PersonRow>) => Promise<Admitted | null>;
     },
   ): Promise<Admitted> {
     await this.person(person);
