@@ -235,6 +235,10 @@
     color: var(--w3);
   }
 }
+/* So many share the line by the length of their names: in equal parts the longest would be cut. */
+.money .m-keys:is(.many, .most) button {
+  flex: 1 1 auto;
+}
 /* Four parts or more that have less than a hundred pixels each stand in rows: the name, and under it the sum with what can be done with it. The bar over them shows the shares. */
 @container (max-width: 10em) {
   .money .m-keys:has(> :nth-child(4)) {
@@ -329,14 +333,25 @@
   }
 }
 .money .aparts:has(.vessel:nth-child(3)) {
+  flex-wrap: nowrap;
+  gap: 8px;
   & .vessel {
-    flex-basis: 28%;
+    flex: 1.35 1 0;
+  }
+  & .vessel.ideas {
+    flex-grow: 1;
+  }
+  & .v-head {
+    padding-inline: 4px;
   }
   & .v-head > button {
     padding-inline: 4px;
   }
-  & .v-head svg {
+  & .v-head .face {
     display: none;
+  }
+  & .v-head b {
+    font-size: 12.5px;
   }
   & .v-head strong {
     padding-inline-start: 4px;
