@@ -2754,6 +2754,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Show the .* trade$|^([A-Z] )?Something small\b/, is('line')],
   [/^Set [\d.,]+ again$/, (d) => d.draft?.do === 'protect'],
   [/^Set a stop for\b/, is('exit', { what: 'stop' })],
+  [/^Nothing (else )?needs you now\b/, is('next')],
   [/^Make it smaller$/, (d) => d.draft?.do === 'close'],
   [/^(Move \S+ (out|to your wallet)|Still move)$/, (d) => d.draft?.do === 'move'],
   [/^(\S+ s )?to your wallet\b/i, is('move')],
@@ -3187,7 +3188,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         beside = stepOf(says) ? [nearby(b)].filter((x) => x !== null) : null;
       // A button that shows Enter is what Enter in its field does.
       let led = '';
-      if (!entered && /^Review\b.*\bEnter$/.test(says)) {
+      if (!entered && (/^Review\b.*\bEnter$/.test(says) || b.matches('.form button.press:not(.quiet)'))) {
         entered = true;
         let near: Element | null = b;
         while (near && !texts().some((f) => near!.contains(f))) near = near.parentElement;
@@ -3203,7 +3204,9 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
               opened.length = calls.length = 0;
               await key(other, 'Enter');
               if (opened.length && JSON.stringify(opened) !== led)
-                wrong.push(`Enter in “${other.getAttribute('aria-label') ?? wordsOf(other.closest('label') ?? other)}” opens ${JSON.stringify(opened)}, and “${says}” ${led}`);
+                wrong.push(
+                  `Enter in “${other.getAttribute('aria-label') ?? wordsOf(other.closest('label') ?? other)}” opens ${JSON.stringify(opened)}, and “${says}” ${led}`,
+                );
             }
           opened.length = calls.length = 0;
           if (!b.isConnected || wordsOf(b) !== says) {
@@ -5987,5 +5990,3 @@ it('the laws met what they are about', () => {
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(3);
 });
-
-it('dbg', async () => { await show(mac(<PhoneHome under={false} />, atRest(plugOf()))); await settle(); const o = [...box.querySelectorAll('section,.quiet-line')].map((x) => `${x.className} ${wordsOf(x).slice(0, 150)}`); await show(mac(<Stage trail={[{ k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' } as never]} {...way0} />, plugOf())); await settle(); expect([...o, here('button').map(wordsOf).join(' / ')]).toEqual([]); });
