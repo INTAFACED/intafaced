@@ -1,0 +1,5 @@
+// the test file's own reader, without vitest: core(testFile) -> { read, figuresOf, SCREENS }
+import { readFileSync, writeFileSync } from 'node:fs'; import { join } from 'node:path';
+export async function core(file) { const s = readFileSync(file, 'utf8'); const cut = s.slice(0, s.indexOf('// ---------------------------------------------------------------- what stands there now')).replace(/^import .* from 'vitest';$/m, '').replace(/^import \{ readdirSync.*$/m, '').replace(/^import \{ (join|fileURL).*$/gm, '').replace(/^const NEXT = .*$/m, '');
+  const vite = join(file.split('/src/next/')[0], 'node_modules/vite/dist/node/index.js'); const to = join(process.env.RUNNER_TEMP ?? '/var/tmp/fix-19352', 'core.gen.ts'); writeFileSync(to, cut.replace("from 'vite'", `from '${vite}'`) + "\nexport { read, ELSE };\nexport const SCREENS = /^(ui|live)\\/(?!.*(\\.(test|testkit|fixtures)\\.|\\/recorded\\/)).*\\.tsx?$/;\n"); return import(to); }
+export const figuresOf = (texts, ELSE) => { const f = new Set(); for (const code of texts) for (const [, n] of code.matchAll(/\b(\w\w+)\??: (?:null \| )?Dec\b/g)) if (!ELSE.has(n)) f.add(n); return f; };
