@@ -1,10 +1,12 @@
-for (const c of ['XRP','PUMP','STRK','LIT','VVV']){
-  const b=page.getByRole('group',{name:'Try it on another coin'}).getByRole('button',{name:c,exact:true});
-  if(!(await b.count())) continue;
-  await b.click(); await page.waitForTimeout(2500);
-  print('during', c, (await page.locator('main.lab').innerText()).match(/[^\n]*(past prices|minute|Reading|Waiting|hour)[^\n]*/gi)?.slice(0,4));
-  for(let i=0;i<50;i++){ await page.waitForTimeout(5000); if((await page.locator('.lab-other').innerText()).match(new RegExp(c+'\\n[+−]'))) break; }
-  const x=await page.locator('.lab-other').innerText();
-  const m=x.match(new RegExp(c+'\\n[+−][\\d.]+%\\nheld [+−][\\d.]+%')); print(m?.[0]?.replace(/\n/g,' ') ?? 'no row');
-  if(m && /held −/.test(m[0])){ await page.locator('.lab-other button.item',{hasText:c}).first().click(); await page.waitForTimeout(4000); print((await page.locator('.lab-hero').innerText()).slice(0,500)); await page.getByRole('button',{name:/more checks passed/}).click().catch(()=>{}); print(await page.locator('.lab-luck').innerText()); print(await page.locator('.lab-hurt').innerText()); await t.snap('holding-lost'); break; }
+let found=null, seen=new Set();
+for(let k=0;k<12 && !found;k++){
+  const names=(await page.getByRole('group',{name:'Try it on another coin'}).innerText()).split('\n').filter(x=>x&&!seen.has(x));
+  if(!names.length){ print('none left'); break; }
+  const c=names[0]; seen.add(c);
+  await page.getByRole('group',{name:'Try it on another coin'}).getByRole('button',{name:c,exact:true}).click();
+  let m=null;
+  for(let i=0;i<40;i++){ await page.waitForTimeout(4000); const x=await page.locator('.lab-other').innerText(); m=x.match(new RegExp('\\n'+c+'\\n[+−][\\d.]+%\\nheld [+−][\\d.]+%')); if(m) break; const no=await page.locator('.lab-hero .lab-no, .lab-other [role=alert]').allInnerTexts(); if(no.length){print(c,'refused',no.join(' '));break;} }
+  print(c, m?.[0]?.replace(/\n/g,' ') ?? 'no row');
+  if(m && /held −/.test(m[0])) found=c;
 }
+if(found){ await page.locator('.lab-other button.item',{hasText:found}).first().click(); await page.waitForTimeout(4000); print((await page.locator('.lab-hero').innerText()).slice(0,500)); await page.getByRole('button',{name:/more checks passed/}).click().catch(()=>{}); print(await page.locator('.lab-luck').innerText()); await t.snap('holding-lost'); }
