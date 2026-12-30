@@ -1,5 +1,4 @@
-for (const x of [p2, t]) { await x.page.getByRole('tab', {name:'People'}).click(); await x.draws(30); }
-const h = async (x) => (await x.page.locator('body').innerText()).match(/You are (@[\w.]+)/)?.[1];
-globalThis.h2 = await h(p2); globalThis.h1 = await h(t);
-print('first', h1, 'second', h2);
-await t.snap('people');
+globalThis.panel = async (x=t) => { const a = await x.page.locator('body').innerText(); return a.slice(Math.max(0,a.indexOf('Withdraw\nPeople')), a.indexOf('What trading costs you')); };
+await page.getByRole('textbox', {name:/They get/}).first().fill('12.34').catch(async()=>{ await page.getByText('They get').first().click(); await page.keyboard.type('12.34'); });
+await page.getByPlaceholder('Their @handle').fill(h2); await t.draws(40);
+print(await panel()); await t.snap('pay-typed');
