@@ -130,12 +130,13 @@ async function go(x, route) {
 }
 async function account(tag) {
   step = tag + ' headed Brave';
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'funds-')), {
+  const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'funds-'));
+  const ctx = await chromium.launchPersistentContext(profile, {
     executablePath: process.env.WINDOWS_BRAVE,
     headless: false,
     ignoreDefaultArgs: true,
     viewport: { width: 1536, height: 864 },
-    args: ['--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', 'about:blank'],
+    args: ['--remote-debugging-pipe', '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', 'about:blank'],
   });
   const local = (url) => ['localhost', '127.0.0.1'].includes(new URL(url).hostname);
   await ctx.route('**/*', (r) => {
@@ -151,7 +152,7 @@ async function account(tag) {
     }
   });
   const page = await ctx.newPage(),
-    x = { tag, ctx, page, form: page.locator('.m-form:visible'), cost: 0n, history: [] };
+    x = { tag, ctx, page, form: page.locator('.m-form:visible'), cost: 0n, proofs: new Map() };
   users.push(x);
   page.setDefaultTimeout(20000);
   page.on('pageerror', () => errors++);
@@ -177,14 +178,13 @@ async function account(tag) {
         if (d?.wallet) {
           const address = d.wallet.address.toLowerCase();
           x.owner ??= address;
-          x.valid =
-            d.provider?.test &&
-            d.provider.id === 'test' &&
-            d.wallet.test &&
-            d.wallet.provider === 'test' &&
-            x.owner === address &&
-            /^0x[a-f0-9]{40}$/.test(address);
-          if (!x.valid) x.invalid = true;
+          const own = d.wallet.test === true && d.wallet.provider === 'test' && x.owner === address && /^0x[a-f0-9]{40}$/.test(address);
+          if (!own) x.invalid = true;
+          // The create response has only wallet and created. Require status independently for provider verification.
+          if (p.endsWith('.status')) {
+            x.valid = own && d.provider?.test === true && d.provider.id === 'test';
+            if (!x.valid) x.invalid = true;
+          }
         }
       }
       if (p.includes('/__test-wallet-provider/')) x.local = true;
@@ -231,17 +231,16 @@ async function read(x) {
   ]);
   return [t, BigInt(w) * 10n ** 12n, BigInt(g), BigInt(n)];
 }
+// svc-protocol practiceFees fills local owners by setting the balance, not a payment to list in Activity.
+const initialGas = 10n ** 16n;
 let last;
-async function check(expected, nonces, gas) {
+async function check(expected, nonces) {
   let now;
   await until(async () => {
     now = await Promise.all(users.map(read));
     return now.every(
       ([t, w, g, n], i) =>
-        t === parseMoneyUnits(expected[2 * i]) &&
-        w === parseMoneyUnits(expected[2 * i + 1]) &&
-        n === BigInt(nonces[i]) &&
-        (!gas[i] || g > 0n),
+        t === parseMoneyUnits(expected[2 * i]) && w === parseMoneyUnits(expected[2 * i + 1]) && n === BigInt(nonces[i]) && g > 0n,
     );
   }, 90000);
   last = now;
@@ -273,7 +272,7 @@ const region = 'I am not located in, or acting for anyone in, a region where thi
 const btn = (f, name) => f.getByRole('button', { name, exact: true });
 const cash = (s) => '$' + s.replace(/\B(?=(\d{3})+\.)/g, ',');
 const on = async (b) => (await b.isVisible()) && (await b.isEnabled()) && (await b.getAttribute('aria-disabled')) !== 'true';
-async function action(x, kind, amount, arrives, to, expected, nonces, fromTrading = false) {
+async function action(x, kind, amount, arrives, to, expected, nonces, fromTrading = false, repeat = false) {
   const id = x.tag + ' ' + kind + ' ' + amount;
   const stage = (s) => (step = id + ' ' + s);
   const { form: f, page } = x;
@@ -342,6 +341,13 @@ async function action(x, kind, amount, arrives, to, expected, nonces, fromTradin
   await until(checkReview);
   stage('review checks');
   const prompt = f.locator('.m-check');
+  if (repeat) {
+    stage('duplicate warning only');
+    await until(async () => /Once more:.*already went this way/.test(await text(f)) && !(await on(hold)));
+    await same();
+    report(id, 'repeat review flagged, Hold unavailable, untouched, balances unchanged');
+    return;
+  }
   if (await prompt.count()) {
     assert((await prompt.count()) === 1 && (await text(prompt)) === region);
     await prompt.click();
@@ -352,6 +358,12 @@ async function action(x, kind, amount, arrives, to, expected, nonces, fromTradin
     await f.locator('.four input').fill(to.owner.slice(-4));
     report(id, 'entire destination matched other TEST user before suffix');
   }
+  if (wallet) {
+    stage('network cost');
+    await until(async () => /Fee (About |Less than |The network)/i.test(await text(f)));
+    const estimated = (await text(f)).match(/Fee (About |Less than )?\$[\d.]+/i);
+    report(id, 'network estimate', estimated?.[0] ?? 'network fee shown');
+  }
   stage('ready');
   await until(() => on(hold));
   await same();
@@ -361,14 +373,13 @@ async function action(x, kind, amount, arrives, to, expected, nonces, fromTradin
   stage('hold');
   await hold.click({ delay: 1500 });
   stage('settle');
-  await check(expected, nonces, [true, users[1] === x || !!to || nonces[1] > 0]);
+  await check(expected, nonces);
   if (wallet) {
     stage('network receipt');
     await fee(x, from);
   }
   stage('dollar and gas conservation');
-  for (const [i, u] of users.entries())
-    assert(last[i][2] + u.cost === (i === 0 || to || x === users[1] || nonces[1] > 0 ? 10n ** 15n : 0n));
+  for (const [i, u] of users.entries()) assert(last[i][2] + u.cost === initialGas);
   report(id, 'settled');
 }
 async function history(x, expected, tradingUSD) {
@@ -392,6 +403,20 @@ async function history(x, expected, tradingUSD) {
   await x.page.reload({ waitUntil: 'domcontentloaded' });
   await until(checkRows, 60000);
   report(x.tag, 'once each before and after reload', JSON.stringify(expected));
+  for (const [name, amount] of expected) {
+    if (!['USDC received', 'USDC sent', 'USDC withdrawn'].includes(name)) continue;
+    step = x.tag + ' expand ' + amount;
+    const row = rows.filter({ hasText: amount });
+    await row.click();
+    const expanded = x.page.locator('.a-line.open');
+    await until(async () => {
+      const ref = (await text(expanded)).match(/0x[a-f0-9]{6}…[a-f0-9]{6}/i)?.[0];
+      if (!ref) return false;
+      x.proofs.set(amount, ref.toLowerCase());
+      return true;
+    }, 6000);
+    await row.click();
+  }
 }
 async function diagnostics() {
   for (const u of users) {
@@ -432,6 +457,10 @@ async function diagnostics() {
           checks: document.querySelectorAll('.m-check').length,
           hold: !!document.querySelector('button.hold'),
           rows: document.querySelectorAll('.a-line').length,
+          types: [...document.querySelectorAll('.a-line button.item')].map((r) => [
+            r.innerText.match(/USDC (?:received|sent|moved to (?:your wallet|trading)|withdrawn)/)?.[0],
+            r.innerText.match(/[+−]?\$[\d,]+\.\d\d|[+]0\.001 ETH/g),
+          ]),
           amounts: (form || t).match(/[+−]?\$[\d,]+\.\d\d/g)?.slice(0, 24),
         };
       })
@@ -450,8 +479,8 @@ try {
     b = await account('B');
   step = 'initial';
   await proof();
-  await check(['10000', '0', '10000', '0'], [0, 0], [false, false]);
-  assert(last.every((row) => row[2] === 0n));
+  await check(['10000', '0', '10000', '0'], [0, 0]);
+  assert(last.every((row) => row[2] === initialGas));
   await action(a, 'withdraw', '81.37', '80.37', null, ['9918.63', '80.37', '10000', '0'], [0, 0]);
   await action(a, 'send', '23.12', '23.12', b, ['9918.63', '57.25', '10000', '23.12'], [1, 0]);
   await action(b, 'send', '3.11', '3.11', a, ['9918.63', '60.36', '10000', '20.01'], [1, 1]);
@@ -466,7 +495,6 @@ try {
       ['USDC received', '+$3.11'],
       ['USDC moved to trading', '$60.36'],
       ['USDC withdrawn', '−$12.83'],
-      ['', '+0.001 ETH'],
     ],
     '9966.16',
   );
@@ -477,10 +505,19 @@ try {
       ['USDC sent', '−$3.11'],
       ['USDC moved to trading', '$20.01'],
       ['USDC received', '+$11.83'],
-      ['', '+0.001 ETH'],
     ],
     '10020.01',
   );
+  step = 'paired transfer references';
+  for (const [left, right] of [
+    ['−$23.12', '+$23.12'],
+    ['+$3.11', '−$3.11'],
+    ['−$12.83', '+$11.83'],
+  ]) {
+    assert(a.proofs.get(left) && a.proofs.get(left) === b.proofs.get(right));
+    report('two expanded receipts matched', left, right);
+  }
+  await action(a, 'send', '12.83', '11.83', b, null, null, true, true);
   step = 'post reload conservation';
   await same();
   assert(last.reduce((sum, [t, w]) => sum + t + w, 0n) === parseMoneyUnits('19998'));
