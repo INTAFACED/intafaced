@@ -1,5 +1,12 @@
-await page.reload(); await t.settle(); await kit.wait(5000);
-await t.snap('28-reload-groups');
-const marks = await page.locator('.boxMark').filter({visible:true}).evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||'').replace('. Change market or group','').replace(', change market or group','')));
-const boxBtns = await page.locator('button[aria-label$=" box"]').filter({visible:true}).evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')));
-return {marks, boxBtns};
+const pop = () => page.locator('[role=menu], [role=dialog], .pop, [popover]').filter({visible:true});
+await page.getByRole('button',{name:'HYPE 15m box'}).click(); await kit.wait(800);
+const opened = page.context().waitForEvent('page', {timeout: 15000}).catch(e=>null);
+await pop().getByRole('button',{name:/Own window/}).first().click();
+const w = await opened; await kit.wait(4000);
+if (!w) return {nopopup:true, frames: page.frames().length};
+const head = async () => (await w.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200);
+const before = await head();
+await page.getByRole('button',{name:/^SOL [\d,.]+/}).filter({visible:true}).first().click(); await kit.wait(4000);
+const after = await head();
+await w.screenshot({path:'/tmp/walk-2015x/gh/29-own-window.png'});
+return {before, after, url: page.url().replace(kit.PUBLIC,''), popups: page.context().pages().length};
