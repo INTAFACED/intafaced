@@ -1,11 +1,21 @@
 const A = '0x' + '1'.repeat(40);
-const boxes = async () => (await page.getByRole('combobox').filter({ visible: true }).count());
-await t.go('/home');
-for (const w of ['withdraw 100', 'withdraw 100 to my wallet, please!', 'move 50usdc to trading', `withdraw 100 to ${A}`, `withdraw 100 usdc from trading to ${A}`,
-  'withdraw 100 to', 'withdraw 100 0x123', `withdraw 100 ${A}`, `withdraw 100 to my wallet ${A}`, `withdraw 999999 to ${A}`, 'move 999999 to trading',
-  `send 25.5 from spending to ${A}`]) {
-  print(`## ${w.replace(A,'ADDR')}`);
-  print((await t.ask(w)).replaceAll(A,'ADDR').slice(0, 420));
-  if (/999999|0x123|to my wallet, please|usdc from trading/.test(w)) print(await t.snap('home-' + w.replace(A,'addr').replace(/\W+/g,'-')));
+const clean = (s) => s.replaceAll(A,'ADDR').replace(/\s+/g,' ');
+const top = async () => clean((await page.locator('[role="dialog"]').filter({ visible: true }).allInnerTexts()).join(' | ')).slice(0, 600);
+for (const w of ['withdraw 100 to', 'withdraw 100 0x123', `send 25.5 from spending to ${A}`]) {
+  await t.go('/home');
+  print(`## ${w.replace(A,'ADDR')}`); await t.ask(w);
+  const found = page.locator('.found, .inkbody').filter({ visible: true }).last();
+  const b = found.getByRole('button'); print('buttons', (await b.allInnerTexts()).map(clean));
+  await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+  print('url', new URL(page.url()).pathname, 'dialog:', await top());
+  print(await t.snap('after-enter-' + w.replace(A,'addr').replace(/\W+/g,'-')));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
+for (const w of [`withdraw 100 usdc from trading to ${A}`, 'withdraw 10.123456789', 'withdraw 1,5', 'withdraw 100.000001']) {
+  await t.go('/home');
+  print(`## ${w.replace(A,'ADDR')}`); print(clean(await t.ask(w)).slice(0,300));
+  await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+  print('url', new URL(page.url()).pathname, 'dialog:', await top());
+  print(await t.snap('review-' + w.replace(A,'addr').replace(/\W+/g,'-')));
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 }
