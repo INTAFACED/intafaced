@@ -1,4 +1,5 @@
-page = t.page; page.setDefaultTimeout(5000);
-await page.getByRole('button',{name:'Stop 10% away'}).first().click(); await page.waitForTimeout(8000);
-const d = await page.locator('body').innerText(); const i=d.indexOf('Stop 25% away'); print(d.slice(i, i+300).replace(/\n+/g,' · ')); print('pressed', await page.getByRole('button',{name:'Stop 10% away'}).first().getAttribute('aria-pressed'));
-const p = await open('phone'); const e = await p.page.locator('body').innerText(); const j=e.indexOf('Your result'); print('PHONE', e.slice(j, j+100).replace(/\n+/g,' · '));
+const p = await open('phone'); p.page.setDefaultTimeout(5000);
+const txt = async () => (await p.page.locator('body').innerText());
+let d = await txt(); let i=d.indexOf('Stop 25% away'); print('BASE', d.slice(i, i+500).replace(/\n+/g,' · ')); await p.snap('follow-phone-base');
+await p.page.getByRole('button',{name:'Stop 25% away'}).first().click(); await p.page.waitForTimeout(30000);
+d = await txt(); i=d.indexOf('Stop 25% away'); print('STOP', d.slice(i, i+500).replace(/\n+/g,' · ')); print('pressed', await p.page.getByRole('button',{name:'Stop 25% away'}).first().getAttribute('aria-pressed'));
