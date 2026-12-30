@@ -13,7 +13,7 @@ import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type 
 import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
-import { cameBefore, countsAs, unexplained } from './coins';
+import { cameBefore, countsAs, sinceNobodyKnows, unexplained } from './coins';
 import { copyReadAt } from './copied';
 import type { Have } from './have';
 import { coinsBehind, have, holdings as own } from './index';
@@ -466,6 +466,7 @@ export const explained = derive((get): boolean | 'loading' => {
   const worth = sumOf(traded.map((one) => times(dec(one.amount) ?? ZERO, dec(one.price) ?? ZERO)));
   return driftNow(cameIn(lists.value.moved), seen.value.holdings, held.value, all.value, worth) !== null;
 });
+const reached = kept(({ moved, passages }: Pick<Listed, 'moved' | 'passages'>) => cameBefore(moved, passages));
 function groundNow(key: string, firstOnly: boolean) {
   const [range, asked] = key.split(' ') as [Range, Of];
   /** `one`: the account's own worth counts all its dollars. */
@@ -474,7 +475,6 @@ function groundNow(key: string, firstOnly: boolean) {
     return madeOf(all.map(pnlOf), pnlOf(whole), (i) => (one ? aheadOf(all[i]!, whole, moved) : ZERO));
   });
   const seenOnly = kept(readable);
-  const reached = kept(({ moved, passages }: Pick<Listed, 'moved' | 'passages'>) => cameBefore(moved, passages));
   const dollarsOf = perObject((moved: readonly Moved[]) =>
     moved.map((one) => ({ ...one, legs: one.legs.filter((leg) => isDollar(leg.asset)) })),
   );
@@ -915,11 +915,20 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
   if (!by) return rows;
   const at = ({ where, asset }: Pick<Holding, 'where' | 'asset'>) => `${where} ${asset}`;
   const [count, made] = [new Map<string, number>(), new Map(by.map((one) => [at(one), { day: one.made, dayExact: one.exact }]))];
+  // the sum holds nothing of a coin that lies there since nobody knows when, and that isn't "it made nothing"
+  const lists = get(listed);
+  const isUnknown = (one: Holding): boolean => {
+    if (one.day !== null || !has(lists)) return false;
+    const { moved, passages } = lists.value;
+    return sinceNobodyKnows(one, () => unexplained(one.where, rows.value, reached({ moved, passages })), passages) > ZERO;
+  };
   for (const one of rows.value) count.set(at(one), (count.get(at(one)) ?? 0) + 1);
   // of a coin that is partly on its way the count is of both parts together
   return {
     ...rows,
-    value: rows.value.map((one) => (!one.sold && count.get(at(one)) === 1 && made.has(at(one)) ? { ...one, ...made.get(at(one))! } : one)),
+    value: rows.value.map((one) =>
+      !one.sold && count.get(at(one)) === 1 && made.has(at(one)) && !isUnknown(one) ? { ...one, ...made.get(at(one))! } : one,
+    ),
   };
 });
 /**
