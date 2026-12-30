@@ -28,11 +28,12 @@ const d = page.locator('dialog.review'), yes = d.locator('.confirmFoot').getByRo
 const leverFace = () => kit.squash(page.getByRole('button', { name: 'Margin mode and leverage', exact: true }));
 const book = async () => { const x = await state(); return { free: x.free, equity: x.summary.equity, positions: x.positions, orders: x.orders, fills: x.fills }; };
 const F=await import((await import('node:path')).join(process.cwd(),'apps/customer/tests/real-app/next-front.mjs'));
-await F.windowsAway(page);print("initial",await marketNow(),(await state()).free);
-const t0=await state(); const query='am i safe?';
-const safe=async()=>print((await kit.squash(found())).slice(0,450));
-print("before",(await search(query)).slice(0,420));
-try{await page.context().setOffline(true);await kit.price('SOL',152);await kit.wait(15700);print("offline",await page.evaluate(()=>navigator.onLine),(await state()).free);await safe();const line=page.getByRole('combobox').filter({visible:true}).last();await line.fill('');await line.fill(query);await kit.wait(1200);await safe();}finally{await page.context().setOffline(false)}
-await kit.wait(4700);print("back",await page.evaluate(()=>navigator.onLine));await safe();await esc();await page.reload();await form().waitFor();await kit.wait(3200);
-const t1=await state();print("after",await marketNow(),same(t0.orders,t1.orders),same(t0.fills,t1.fills),show(t1));print('UI',await F.positionsShown(page));
-print('ETH search',(await search('eth')).slice(0,200));print((await options()).slice(0,2));
+const b=page.getByRole('combobox').filter({visible:true}).last();if(!(await b.isVisible()))await search('eth');
+if(!(await options())[0]?.startsWith('ETH Ethereum, future'))return print('check selector');
+await b.press('Enter');await kit.wait(2100);print('ticket',await marketNow());
+if(await marketNow()!=='Order for ETH-PERP')return;
+const t0=await state();if(t0.positions[0].size!=='400')throw Error('unexpected size');
+await search('close half sol');const top=(await options())[0];print('result',top);
+if(!/close.*(half|50%|200).*sol|close.*sol.*(half|50%|200)/i.test(top))return;
+await page.keyboard.press('Enter');await yes.waitFor();const words=await kit.squash(d);print('review',words);if(!/200 SOL/i.test(words)||/ETH/.test(words))return;
+await yes.click();await kit.wait(3400);print("receipt",(await kit.squash(d)).slice(0,500));await F.windowsAway(page);print('market',await marketNow(),'UI',await F.positionsShown(page));const st=await state();print(show(st));
