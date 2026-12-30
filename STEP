@@ -1,16 +1,6 @@
-globalThis.PR = print; const { l, h } = W;
-W.side = () => kit.squash(l.page.locator('.side').last()); W.has = (x) => x === h ? W.top(x) : W.side();
-await W.rpc('eth_sendRawTransaction', [W.raw]); W.raw = null; await kit.wait(9000);
-for (const [x, n] of [[h, 'p'], [l, 'm']]) { await W.start(x, 'Buy'); await W.tap(x, 'Regularly'); await W.fill(x, /You pay/, '40'); await kit.wait(1000); await W.tap(x, /^Review/); await kit.wait(6000); print(n, (await W.has(x)).slice(0, 600)); await x.snap(n + '-second'); }
-print(W.P()); await W.now('weekly in');
-W.find = (o) => o && typeof o === 'object' ? (typeof o.validTo === 'number' ? o.validTo : Object.values(o).map(W.find).find(Boolean)) : null;
-W.to = async (t) => { const b = await W.rpc('eth_getBlockByNumber', ['latest', false]); if (Number(b.timestamp) >= t) return 'later already'; await W.rpc('evm_setNextBlockTimestamp', [t]); await W.rpc('evm_mine', []); };
-for (const [x, n, give] of [[h, 'p', '25'], [l, 'm', '35']]) {
-  await x.page.route(/onchain\/v1\/orders$/, async (r) => { if (r.request().method() !== 'POST') return r.fallback(); const to = W.find(r.request().postDataJSON()); await W.to(to - 63); const a = await r.fetch(); await W.to(to - 57); W.log = [a.status(), to]; return r.fulfill({ response: a }); });
-  await W.start(x, 'Buy'); await W.fill(x, /You pay/, give); await kit.wait(2500); await W.tap(x, /^Review/); await x.page.getByRole('button', { name: /^Hold to/ }).last().waitFor(); await kit.wait(900); await x.page.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1300 });
-  let was = ''; for (let i = 0; i < 12; i++) { await kit.wait(2000); const s = await (x === h ? W.top(x) : kit.squash(x.page.locator('.fw-item, .side').last())); if (s !== was) print(n, i * 2, s.slice(0, 900)); was = s; if (/Turned down/.test(s)) break; }
-  await x.snap(n + '-turned'); print(JSON.stringify(W.log));
-  print(n, 'opened anew', await W.page(x, 'for $' + give)); await x.snap(n + '-turned-item'); print(JSON.stringify(W.view.balances[0]), JSON.stringify(W.view.orders.map((o) => [o.state, o.note, o.mayStillTrade, o.settled])));
-  if (await x.page.getByRole('button', { name: /^Make certain/ }).count()) { await W.tap(x, /^Make certain/); let w = ''; for (let i = 0; i < 14; i++) { await kit.wait(1500); const s = await (x === h ? W.top(x) : kit.squash(x.page.locator('.fw-item').last())); if (s !== w) print(n, 'ruling', i * 1.5, s.slice(0, 700)); w = s; } await x.snap(n + '-ruled'); }
-  print(JSON.stringify(W.view.balances[0]), JSON.stringify(W.view.orders.map((o) => [o.state, o.note, o.mayStillTrade, o.settled]))); await W.now(n);
-}
+globalThis.PR = print; const { l, h } = W; await l.page.unroute(/onchain\/v1\/orders$/); await h.page.unroute(/onchain\/v1\/orders$/);
+W.seen = []; W.turn = async (r) => { if (r.request().method() !== 'POST') return r.fallback(); try { const text = r.request().postData(); const m = /"validTo"\s*:\s*"?(\d+)/.exec(text); W.seen.push(text.slice(0, 300)); const to = Number(m[1]); W.seen.push(await W.to(to - 63)); const a = await kit.sent?.(r) ?? await r.fetch(); W.seen.push(await W.to(to - 57), a.status()); return await r.fulfill({ response: a }); } catch (e) { W.seen.push(String(e).slice(0, 500)); return r.continue().catch(() => {}); } };
+const x = h; await x.page.route(/onchain\/v1\/orders$/, W.turn);
+await W.start(x, 'Buy'); await W.fill(x, /You pay/, '25'); await kit.wait(2500); await W.tap(x, /^Review/); await x.page.getByRole('button', { name: /^Hold to/ }).last().waitFor(); await kit.wait(900); await x.page.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1300 });
+let was = ''; for (let i = 0; i < 14; i++) { await kit.wait(1500); const s = await W.top(x); if (s !== was) print(i * 1.5, s.slice(0, 900)); was = s; if (/Turned down/.test(s)) break; }
+print(JSON.stringify(W.seen), JSON.stringify(W.view.orders.map((o) => [o.state, o.note, o.mayStillTrade, o.settled]))); await x.snap('p-turned');
