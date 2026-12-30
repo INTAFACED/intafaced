@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
-import type { Account, Holding, Plug } from '../../plug.ts';
+import type { Account, Holding, Live, Plug } from '../../plug.ts';
+import type { WalletNow } from '../../plug/from-wallet.ts';
+import type { Place } from '../../plug/money.ts';
 import { buysWith } from '../../base/free-in.ts';
 import { staysInWallet, youCanUse } from './can.ts';
 
@@ -20,14 +22,21 @@ test('what somebody can use is never a cent more than there is', () => {
 
 // Catches: "Your ETH lies in your own wallet. It can't be sold from here" beside a ticket that sells ETH from the wallet for orders (beta, 31 Dec 2026).
 test('says which part of a coin can’t be sold, and where the same coin can', () => {
-  const known = (value: unknown) => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
-  const lies = (...where: Holding['where'][]) => where.map((one) => ({ asset: 'ETH', where: one, amount: '2' }) as Holding);
-  const plug = (have: string, more: object = {}) =>
-    ({
-      money: { places: known([{ where: 'wallet', on: ['Base Sepolia'] }]) },
-      fromWallet: { here: known(true), now: known({ wallet: 'ready', coins: ['ETH'], have: { ETH: have }, network: 'our own network' }) },
-      ...more,
-    }) as unknown as Plug;
+  const partial = <T>(some: Partial<T>): T => some as T;
+  const known = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
+  const lies = (...where: Holding['where'][]) => where.map((one) => partial<Holding>({ asset: 'ETH', where: one, amount: '2' }));
+  const plug = (have: string | null) =>
+    partial<Plug>({
+      money: partial<NonNullable<Plug['money']>>({ places: known([partial<Place>({ where: 'wallet', on: ['Base Sepolia'] })]) }),
+      ...(have === null
+        ? {}
+        : {
+            fromWallet: partial<NonNullable<Plug['fromWallet']>>({
+              here: known(true),
+              now: known(partial<WalletNow>({ wallet: 'ready', coins: ['ETH'], have: { ETH: have }, network: 'our own network' })),
+            }),
+          }),
+    });
   const eth = { symbol: 'ETH', own: 'ETH-USDC' };
   const words = 'Your ETH on Base Sepolia can’t be sold from here. ETH in trading or on our own network can.';
   expect(staysInWallet(plug('2'), eth, lies('wallet', 'orders'))).toBe(words);
@@ -35,7 +44,5 @@ test('says which part of a coin can’t be sold, and where the same coin can', (
   // the wallet that trades it is the one that is counted
   expect(staysInWallet(plug('2'), eth, lies('wallet'))).toBeNull();
   expect(staysInWallet(plug('2'), eth, lies('orders', 'trading'))).toBeNull();
-  expect(staysInWallet(plug('2', { fromWallet: undefined }), { symbol: 'ETH', own: null }, lies('wallet'))).toBe(
-    'Your ETH on Base Sepolia can’t be sold from here.',
-  );
+  expect(staysInWallet(plug(null), { symbol: 'ETH', own: null }, lies('wallet'))).toBe('Your ETH on Base Sepolia can’t be sold from here.');
 });
