@@ -21,8 +21,9 @@ for (const url of [customerUrl, venueUrl]) assert.ok(['localhost', '127.0.0.1'].
 const pro = customerUrl + '/trade/futures?from=film&layout=pro&place=positions';
 const report = (...args) => console.log('[current]', ...args);
 const failures = [];
+const inspectCard = process.argv[3] === 'preview';
 const investigate = process.argv[3] === 'investigate';
-const production = process.argv[2] === 'soak' && (process.argv[3] === 'production' || investigate);
+const production = process.argv[2] === 'soak' && (process.argv[3] === 'production' || investigate || inspectCard);
 const trace = (e) => [
   e.name,
   e.stack
@@ -363,7 +364,7 @@ async function measureSearch(page, turn, native, label) {
   const input = 'dialog[open] .cmdPanel input[role=combobox]:focus';
   const query = turn % 2 ? 'eth' : 'sol';
   await page.evaluate(
-    ({ input, query }) => {
+    ({ input, query, observeCard }) => {
       const m = (window.searchTrial = { keys: 0, inputs: 0, misdirected: 0, correctPrefix: true, trusted: true, query });
       const shown = (el) => {
         if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
@@ -371,7 +372,7 @@ async function measureSearch(page, turn, native, label) {
         return r.width > 0 && r.height > 0 && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       };
       const frame = () => {
-        if (m !== window.searchTrial || m.after || performance.now() - m.open > 30000) return;
+        if (m !== window.searchTrial || m.stopped || (m.after && !observeCard) || performance.now() - m.open > 30000) return;
         const el = document.querySelector(input);
         m.lastFrame = performance.now();
         let exact = false;
@@ -405,7 +406,17 @@ async function measureSearch(page, turn, native, label) {
                         : 'quote hidden';
             m.states ??= [];
             if (reason !== m.states.at(-1)?.[0] && m.states.length < 10) m.states.push([reason, performance.now() - m.key]);
-            if (exact) {
+            if (observeCard) {
+              const quick = document.querySelector('.chartPreview');
+              const market = quick?.querySelector('b')?.textContent?.trim();
+              const preview = ['ETH', 'SOL', 'BTC'].includes(market) ? market : quick ? 'other' : 'none';
+              const hasChart = !!quick?.querySelector('canvas')?.width;
+              const name = reason + ' / ' + preview + ' / ' + hasChart;
+              m.transitions ??= [];
+              if (name !== m.transitions.at(-1)?.[0] && m.transitions.length < 10) m.transitions.push([name, performance.now() - m.key]);
+              m.latest = reason;
+            }
+            if (exact && !m.after) {
               const now = performance.now();
               m.first ??= now - m.key;
               if (m.prior) {
@@ -470,17 +481,25 @@ async function measureSearch(page, turn, native, label) {
         },
         opts,
       );
-      window.stopTrial = () => controller.abort();
+      window.stopTrial = () => {
+        m.stopped = true;
+        controller.abort();
+      };
     },
-    { input, query },
+    { input, query, observeCard: inspectCard },
   );
   try {
     if (native) await nativeShortcut(page, query);
     else {
       await page.keyboard.press('Control+k');
       await page.locator(input).waitFor({ timeout: 6000 });
-      await page.keyboard.type(query);
+      if (label?.pause) {
+        await page.keyboard.type(query.slice(0, 2));
+        await wait(label.pause);
+        await page.keyboard.type(query.slice(2));
+      } else await page.keyboard.type(query);
     }
+    if (inspectCard) await wait(700);
     await page.waitForFunction(() => !!window.searchTrial.after, null, { timeout: 6000 }).catch(() => {});
   } finally {
     const sample = await page.evaluate((input) => {
@@ -489,6 +508,7 @@ async function measureSearch(page, turn, native, label) {
       return { ...window.searchTrial, length: value?.length ?? 0, match: value === window.searchTrial.query };
     }, input);
     report('key-result', JSON.stringify({ ...label, turn, native, ...sample }));
+    if (inspectCard && sample.latest !== 'ok') failures.push('no persistent price card ' + turn);
     if (production) {
       for (const metric of ['focus', 'feedback', 'after']) {
         if (!(sample[metric] >= 0 && sample[metric] <= 100))
@@ -843,6 +863,18 @@ async function session(page, minutes) {
   });
   await timing(page);
   await monitor(page);
+  if (inspectCard) {
+    await load(page);
+    await chart(page);
+    await wait(2000);
+    for (const [i, pause] of [0, 0, 50, 50, 125, 125, 125, 125, 50, 50, 0, 0].entries()) {
+      await measureSearch(page, i + 1, false, { phase: 'card', pause });
+      await wait(350);
+    }
+    report('practice stream', JSON.stringify({ errors, ...feed }));
+    assert.equal(errors, 0);
+    return;
+  }
   if (investigate) {
     await load(page);
     await chart(page);
@@ -1280,7 +1312,7 @@ else if (process.argv[2] === 'soak') {
       if (code !== 0) failures.push('return checks');
     }
     await run('soak', [5120, 1440, 1]);
-    if (production && !investigate) {
+    if (production && !investigate && !inspectCard) {
       for (const [mode, delay] of [
         ['ordinary', 0],
         ['freeze', 0],
