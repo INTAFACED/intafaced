@@ -1,6 +1,5 @@
 const p=t.page;
-const x=await p.locator('body').innerText(); const i=x.lastIndexOf('Hold to buy'); print(x.slice(Math.max(0,i-1200), i+600));
-const b=p.getByRole('button',{name:/Hold to buy/}); const box=await b.boundingBox(); await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
-await p.waitForTimeout(12000); await t.draws(30);
-const y=await p.locator('body').innerText(); print('----', y.slice(y.indexOf('From my wallet')).slice(0,1500));
-print('BUTTONS', (await p.locator('button:visible').allInnerTexts()).filter(Boolean).slice(-8).join(' | ').replace(/\n/g,' '));
+await p.getByRole('button',{name:'What your wallet allows'}).click({timeout:8000}); await p.waitForTimeout(8000); await t.draws(30);
+const x=await p.locator('body').innerText(); print(x.slice(x.indexOf('Desk')).slice(0,1800));
+print('BUTTONS', (await p.locator('button:visible').allInnerTexts()).filter(Boolean).slice(6).join(' | ').replace(/\n/g,' '));
+await t.snap('allows');
