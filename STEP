@@ -1,19 +1,22 @@
-const reqs=[]; const on=r=>{ if(/assets\/found/.test(r.url())) reqs.push([Date.now()-t0, r.url().split('/').pop()]) }; let t0=Date.now(); page.on('request',on);
-for (const [w,h] of [[1366,768],[5120,1440],[1440,900]]) {
-  await page.setViewportSize({width:w,height:h});
-  for (const q of ['withdraw 5','move 5','sol']) {
-    reqs.length=0; t0=Date.now();
-    await page.goto(new URL('/home',page.url()).href,{waitUntil:'commit'});
-    const s=page.getByRole('combobox').or(page.getByPlaceholder('Search or say what to do')).or(page.locator('[aria-label="Search or say what to do"]')).first();
-    await s.waitFor(); const seen=Date.now()-t0; await s.click(); await s.pressSequentially(q,{delay:40});
-    const typed=Date.now();
-    await page.waitForFunction(()=>document.querySelector('[role=option],[role=listbox] *,[role=dialog] [role=region]'),null,{timeout:30000}).catch(e=>print('no options'));
-    const ms=Date.now()-typed; await page.waitForTimeout(700);
-    const val=await s.inputValue();
-    const said=(await page.locator('[role=listbox],[role=dialog]').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,200);
-    print(w,q,{fieldSeenMs:seen,answerAfterTypingMs:ms,val,found:reqs[0]?.[0],said});
-    await t.snap(`search-${w}-${q.replace(/ /g,'-')}`);
-    await page.keyboard.press('Escape');
-  }
-}
-page.off('request',on);
+const front = await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs');
+await page.setViewportSize({width:1440,height:900});
+await page.goto(new URL('/trade/futures?symbol=SOL-PERP',page.url()).href);
+const form = page.getByRole('form',{name:'Order for SOL-PERP',exact:true}); await form.waitFor(); await page.waitForTimeout(3000);
+const b=n=>form.getByRole('button',{name:n,exact:true}).filter({visible:true}).last();
+await b('Buy / Long').click(); await b('market').click();
+await front.sizeIn(form,'quote'); await form.getByRole('textbox',{name:'Size'}).fill('1000');
+await form.getByRole('checkbox',{name:/^Auto-(sell|close)$/}).setChecked(true);
+await form.getByRole('textbox',{name:/^Auto-(sell|close) price$/}).fill('145');
+await b('+ Target').click(); await form.getByRole('textbox',{name:'Target price'}).fill('152');
+const act=front.theTrade(page); const r=await front.review(act); print(r);
+const h=await t.holdBack('positions');
+globalThis.h=h;
+await front.send(act); print(await front.answer(act));
+await t.snap('receipt-filled');
+await kit.price('SOL',153); await page.waitForTimeout(6000);
+await t.snap('receipt-after-target-held');
+print('exchange', kit.bookLine(await kit.venueBook(user)));
+print('receipt held', (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
+await h.letGo(); await page.waitForTimeout(8000);
+await t.snap('receipt-after-release');
+print('receipt after', (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
