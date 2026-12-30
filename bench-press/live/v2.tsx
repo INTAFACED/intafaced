@@ -85,8 +85,6 @@ import './ui/desk/after/Away.tsx';
 
 // The app as people get it: React without the checks it has for whoever writes the app, which would take half of the time here.
 const waits = vi.hoisted(() => {
-  process.getBuiltinModule('node:v8').setFlagsFromString('--no-lazy-feedback-allocation');
-  process.getBuiltinModule('node:v8').setFlagsFromString('--always-sparkplug');
   process.env['NODE_ENV'] = 'production';
   const later = setImmediate,
     waits = { open: 0, turn: () => new Promise<void>((then) => void later(() => then())) };
@@ -2453,7 +2451,9 @@ async function changes(act: () => Promise<unknown>): Promise<boolean> {
   return moved;
 }
 const settle = async (): Promise<void> => {
-  await act(async () => void vi.advanceTimersByTime(400));
+  // Where nothing waits for time, only the clock goes on.
+  if (vi.getTimerCount()) await act(async () => void vi.advanceTimersByTime(400));
+  else vi.advanceTimersByTime(400);
   // What the app fetches takes its turn, though it is here already.
   for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(() => new Promise((then) => setImmediate(then)));
 };
