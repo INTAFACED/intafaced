@@ -1,1 +1,2 @@
-const tx = await page.locator('body').innerText(); const i = tx.indexOf('Ethereum\nETH, coin'); print(tx.slice(i).replace(/\n+/g,' | ').slice(0,2200));
+const tx = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = tx.lastIndexOf('ETH, coin'); print(tx.slice(i, i+2500));
+print(page.url());
