@@ -1,6 +1,9 @@
-const seen=[]; page.on('response', async (r)=>{ if(/protectedAccount/.test(r.url())) seen.push(r.status()+' '+r.url().slice(0,300)+' '+(await r.text().catch(()=>'')).slice(0,900)); });
-await page.reload(); await kit.wait(5000);
+const seen=[]; page.on('response', async (r)=>{ if(/protocol\/trpc/.test(r.url())) seen.push(r.status()+' '+r.url().slice(22,200)+' '+(await r.text().catch(()=>'')).slice(0,300)); });
+await page.reload(); await kit.wait(6000);
 print(seen.join('\n')||'never asked');
 const fs = await import('node:fs'); const path = await import('node:path');
 print(kit.here.state, fs.readdirSync(kit.here.state).join(' '));
-for (const f of fs.readdirSync(kit.here.state)) if (/chain/.test(f)&&fs.statSync(path.join(kit.here.state,f)).size<9000) print(f, fs.readFileSync(path.join(kit.here.state,f),'utf8').slice(0,3000));
+for (const f of fs.readdirSync(kit.here.state)) if (/chain/.test(f)&&fs.statSync(path.join(kit.here.state,f)).size<90000) { const s=fs.readFileSync(path.join(kit.here.state,f),'utf8'); print(f, /accountKeeper[^,]*/.exec(s)?.[0]); }
+print(await page.evaluate(() => Object.keys(localStorage).join(' ')));
+const { execSync } = await import('node:child_process');
+print(execSync("for p in $(pgrep -f svc-protocol); do tr '\\0' '\\n' < /proc/$p/environ | grep -a 'KEEPERS'; done; true").toString().slice(0,500));
