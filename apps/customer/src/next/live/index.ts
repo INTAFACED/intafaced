@@ -54,7 +54,7 @@ import { drawn, moneyWith } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
 import { depositCoin } from '../../features/protocol/plain';
-import { depositRoute, intoSpending } from './money/reads';
+import { askWallet, depositRoute, intoSpending } from './money/reads';
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
 import * as then from './money/then';
@@ -66,7 +66,6 @@ import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
-import { tokenBalance } from './moves/sending/balance';
 import { nodeFor, pay as payFrom, paysItself } from './moves/sending/pay';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
@@ -436,7 +435,7 @@ const pay = payLater(
         asksThem,
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
-        balance: tokenBalance,
+        moved: askWallet,
         secrets: kept<Readonly<Record<string, `0x${string}`>>>('pay-links', {}),
         waits: payWaits,
         made: kept<readonly MadeHere[]>('pay-made', []),

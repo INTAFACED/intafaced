@@ -167,6 +167,38 @@ describe('a trade that is written down while the page is being read', () => {
   });
 });
 
+describe('a stop whose price is too old', () => {
+  const noteOf = async (id: Hex) => (await desk.view(WALLET)).plans.find((p) => p.id === id)?.note;
+  // Catches: somebody relies on a stop that sells nothing, and nobody tells them, neither then nor afterwards.
+  it('says so as long as it is so, and from when to when it was once it works again', async () => {
+    desk.setPrice(2_000);
+    const priced = chain.time;
+    const { id } = await placed();
+    await desk.settle();
+    expect(await noteOf(id)).toBeNull();
+    const last = chain.time;
+    chain.goTo(priced + 7_000);
+    await desk.settle();
+    expect(await noteOf(id)).toBeNull();
+    chain.goTo(last + 9_000);
+    await desk.settle();
+    expect(await noteOf(id)).toMatch(/^There is no price now that is new enough to go by, so this stop cannot sell/);
+    desk.setPrice(1_900);
+    const again = chain.time;
+    await desk.settle();
+    const minute = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 16).replace('T', ' ');
+    const note = await noteOf(id);
+    expect(note).toBe(
+      `This stop works again. From ${minute(priced + 7_200)} UTC to ${minute(again)} UTC there was no price new enough to go by, so it could not sell.`,
+    );
+    // One that was placed after that has nothing to say.
+    const later = await placed('1700');
+    await desk.settle();
+    expect(await noteOf(later.id)).toBeNull();
+    expect(await noteOf(id)).toBe(note);
+  });
+});
+
 describe('7: we are a little behind', () => {
   it.each([12, 3])('%s blocks: the page says that orders may be missing, and advises no lower approval', async (count) => {
     const stop = await placed();

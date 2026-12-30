@@ -3009,7 +3009,7 @@ live/pay/index.ts
   =id → amount ×2 | to | total | from
   =keep → waits ×2
   =keepMade → made
-  =left → sub#1:value
+  =left → sub#0:sum | sub#1:amount
   =justNow → amount
   =repeating → value
   =same → made ×2

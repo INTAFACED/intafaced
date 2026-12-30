@@ -400,6 +400,14 @@ describe('what a coin made when it was sold', () => {
     const xrp = days.flatMap((one) => one.markets!.filter(({ market }) => market === 'XRP-USDC').map((x) => x.booked));
     expect(sum(xrp)).toBe('-9.421458');
     expect(days.flatMap((one) => one.markets!.filter((x) => x.sold).map((x) => x.market))).toContain('XRP-USDC');
+    // and which of it is the fee of buying a coin, which its own gain counts as well
+    const paidBuys = day
+      .filter((one) => one.market === 'XRP-USDC' && one.words.endsWith(' bought') && one.cost !== 0n)
+      .map((one) => one.at);
+    expect(paidBuys.length).toBeGreaterThan(0);
+    const said = days.flatMap((one) => one.markets!.filter((x) => x.market === 'XRP-USDC').flatMap((x) => x.bought ?? []));
+    expect(said.at(-1)).toBe(Math.max(...paidBuys));
+    expect(days.flatMap((one) => one.markets!.filter((x) => x.market.endsWith('-PERP') && x.bought !== undefined))).toEqual([]);
     expect(coinsSold(day)).toEqual({ 'XRP-USDC': '-9.421458' });
     expect(yearsOf(day, [], NOW)).toMatchObject([{ booked: '-9.885966', sold: '2.142550425' }]);
   });

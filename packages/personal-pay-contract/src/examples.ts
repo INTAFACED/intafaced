@@ -200,7 +200,7 @@ export const links: readonly Link[] = [
   linkOf(94, 'leaving', { goes: 'back' }),
   // Back in the wallet, while the network could still undo it.
   linkOf(98, 'leaving', { goes: 'back', arrived: true }),
-  linkOf(95, 'collected', { collectedBy: kim }),
+  linkOf(95, 'collected', { collectedBy: kim, collectedAt: T0 }),
   linkOf(96, 'returned'),
 ];
 /** As somebody else sees it who opened it. */
@@ -227,6 +227,7 @@ export const overview: Overview = {
     links: true,
     seesNetwork: true,
     asOf: T0,
+    settlesIn: 320,
   },
   toAnswer: [...asksOfMe],
   sent: [...sends],
@@ -236,6 +237,8 @@ export const overview: Overview = {
   repeats: [...repeats],
   links: [...links],
   held: '60',
+  // 100 in the wallet.
+  free: '40',
 };
 export const emptyOverview: Overview = {
   ...overview,
@@ -247,4 +250,5 @@ export const emptyOverview: Overview = {
   repeats: [],
   links: [],
   held: '0',
+  free: '100',
 };

@@ -2,7 +2,7 @@
 import type { Pay, PayCame } from '../../plug/pay';
 import type { Known, Live, Refused } from '../../plug';
 import type { Later } from '../later';
-import { cameLink, forgetLink } from './link';
+import { cameLink, forgetLink, letLinkGo } from './link';
 import { derive, type Store } from '../store';
 
 const LOST: Refused = {
@@ -46,6 +46,8 @@ export function payLater(pay: Later<Pay>, may: Store<boolean>): Pay {
     again: (item) => outcome((now) => now.again(item)),
     ask: (draft) => outcome((now) => now.ask(draft)),
     collect: () => outcome((now) => now.collect()),
+    leave: (draft) => pay.here()?.leave(draft),
     forget: forgetLink,
+    shown: letLinkGo,
   };
 }
