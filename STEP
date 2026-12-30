@@ -7,10 +7,7 @@ const brief = b=>({balances:b.balances.map(x=>[x.asset,x.free,x.locked]),positio
 const sheet = async ()=>{const d=page.getByRole('dialog').filter({visible:true});return (await d.count())?(await d.last().innerText()).replace(/\n+/g,' | '):null};
 const sha = async()=>kit.readStatus().sha;
 const body = async(n=2000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
-const open=async()=>{if(!(await page.getByRole('dialog').filter({visible:true}).count()))await page.keyboard.press('Control+k');await page.waitForTimeout(300);};
-const ask=async(x)=>{await open();const l=page.getByRole('combobox').filter({visible:true}).last();await l.fill(x);await page.waitForTimeout(800);return sheet()};
-print('mark now 3300'); print('one word', await ask('ethdip')); await page.keyboard.press('Tab'); await page.waitForTimeout(700); print('after Tab', await sheet());
-await t.snap('word-tab-3300');
-const go=async(tag)=>{await page.keyboard.press('Enter');await page.waitForTimeout(1500);print(tag, await sheet());};
-await go('ENTER 1'); await t.snap('word-review-3300');
-print('book', brief(await books()));
+const press=async(rx)=>{const x=page.getByRole('button',{name:rx,disabled:false}).last();await x.waitFor({timeout:6000});await x.click();await page.waitForTimeout(1800);};
+print('start', (await sheet())?.slice(0,200)); await press(/^Allow trading/); print('AFTER ALLOW', await sheet(), brief(await books())); await t.snap('word-review-3300');
+await kit.price('ETH', 3000); await page.waitForTimeout(1000); print('REVIEW after ETH 3300 to 3000', await sheet()); await t.snap('word-review-moved');
+print('unsent', brief(await books()));
