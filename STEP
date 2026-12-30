@@ -1,5 +1,4 @@
-await page.keyboard.press('Escape'); await kit.wait(800);
-await page.getByPlaceholder('0',{exact:true}).filter({visible:true}).first().fill('3.07');
-await kit.wait(800);
-const btns = await page.getByRole('button').filter({visible:true}).allInnerTexts(); print(btns.slice(-8).join(' | '));
-await t.snap('A-link-form2');
+await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(2000);
+const body = async()=> { const d=page.getByRole('dialog').last(); return (await d.count())? d.innerText() : (await page.locator('body').innerText()).slice(-900); };
+print(await body()); print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-6).join(' | '));
+await t.snap('A-link-review');
