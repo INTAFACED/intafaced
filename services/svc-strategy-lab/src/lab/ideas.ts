@@ -14,7 +14,7 @@ import {
 import { INTERVAL_WORDS } from '../format/read-back.js';
 import { candleOf, iso, need } from '../fx.js';
 import type { Tried } from '../engine/trust.js';
-import { draftFrom, type Draft } from '../intake/intake.js';
+import { draftOrOffers, type Draft } from '../intake/intake.js';
 import type { Coins } from '../market/coins.js';
 import { AT_ONCE_MS, inWords, sourceById, storeCandleSet, within, type History, type Look, type Span } from '../market/history.js';
 import { Refusal } from '../refusal.js';
@@ -57,7 +57,7 @@ export async function accountOf(sql: Sql, personId: string): Promise<string> {
 // ---- drafts and strategies ----
 
 /** A few made-up candles, so that code with a mistake in its first lines is refused before anybody confirms it. */
-async function tryCode(draft: ReturnType<typeof draftFrom>): Promise<void> {
+async function tryCode(draft: Draft): Promise<void> {
   if (draft.strategy.signal.kind !== 'code') return;
   const process = await CodeProcess.start();
   try {
@@ -78,7 +78,7 @@ export async function createDraft(
   request: DraftRequest,
 ): Promise<DraftReply> {
   await refuseTooMany(sql, 'drafts', asker);
-  const draft = draftFrom(request, request.from === 'words' ? await coins.listed() : []);
+  const draft = draftOrOffers(request, request.from === 'words' ? await coins.listed() : []);
   if (draft.strategy.signal.kind === 'code') await roomForCode(() => tryCode(draft));
   // Reading an idea back needs no prices. What is not known of the coin by now is learned beside it, and said after the yes.
   const past = (await within(AT_ONCE_MS, pastOf(history, draft.strategy))) ?? { notes: [], known: {} };

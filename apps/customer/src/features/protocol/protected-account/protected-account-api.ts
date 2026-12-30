@@ -21,6 +21,7 @@ interface Account {
 }
 export interface RecoveryAsk extends Account {
   readonly newOwner: string;
+  readonly overrules: boolean;
   readonly deadline: number;
 }
 

@@ -230,13 +230,10 @@ export const en = {
     'A new main key was named for protected account {account}. It can take the account from {from}. If it is a mistake or a theft, the main key it has now can stop it before then.',
   'notify.protocol.protected_account.owner_overruled.title': 'The guardians are taking an account over',
   'notify.protocol.protected_account.owner_overruled.body':
-    'So many guardians of protected account {account} named a new main key that the one it has now can’t stop them alone. The new key can take the account from {from}. Until then nothing leaves it. If this is wrong, one of those guardians has to say so before then, and after that the main key can stop it.',
+    'So many guardians of protected account {account} named a new main key that the one it has now can’t stop them alone. The new key can take the account from {from}. Until then nothing leaves it. If this is wrong, the main key can stop it before then, but only together with so many guardians that the others are too few: open the account to see how many.',
   'notify.protocol.protected_account.claim_stopped.title': 'The guardians were stopped',
   'notify.protocol.protected_account.claim_stopped.body':
     'The main key of protected account {account} stopped the guardians. Until {from} nothing leaves the account. If the main key is stolen, more guardians have to sign for the new key before then: only enough of them together can overrule it. If all is well, there is nothing to do.',
-  'notify.protocol.protected_account.guardian_stood.title': 'A guardian stands with the main key',
-  'notify.protocol.protected_account.guardian_stood.body':
-    'A guardian of protected account {account} says that its main key is in the right hands. If the guardians were taking the account over, the main key may be able to stop it now: open the account to see.',
   'notify.protocol.protected_account.owner_changed.title': 'An account has a new main key',
   'notify.protocol.protected_account.owner_changed.body':
     'Protected account {account} has a new main key. The old keys can’t do anything there any more, and all that was asked for before is void. If guardians or an heir took it over, its limits, guardians, heir and everyday key from before are gone, and only what the new owner sets counts.',
@@ -263,6 +260,19 @@ export const en = {
     'Nothing goes into your {coin} trade by itself any more. What was added stays in it, and you can still add margin yourself.',
   'notify.trade.auto_top_up.ended.body_unanswered':
     'Nothing goes into your {coin} trade by itself any more. The exchange never confirmed the last top-up, so look at the margin of that trade. You can still add margin yourself.',
+  'notify.trade.strategy_run.ended.title': '“{name}” has stopped trading',
+  'notify.trade.strategy_run.ended.body_daily_loss':
+    'What you let it lose in one day is used up, or its next trade could have lost more than was left. What it held is being closed.',
+  'notify.trade.strategy_run.ended.body_total_loss':
+    'What you let it lose in total is used up, or its next trade could have lost more than was left. What it held is being closed.',
+  'notify.trade.strategy_run.ended.body_unprotected':
+    'Its position stood without a stop, so it is being closed. Look at the run to see what it made.',
+  'notify.trade.strategy_run.ended.body_strategy_failed':
+    'It gave no answer for several candles in a row. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_service_away':
+    'We couldn’t run it for a day, so it doesn’t go on by itself. What it held is being closed. We’re sorry. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_attempts_exhausted':
+    'It had to be started again too often. What it held is being closed. You can start it again when you like.',
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
   'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. Getting there would cost you ${cost}.',
   'notify.trade.urgent.forced_close.body_liquidation_most': '{coin} is {distancePct}% from liquidation. That would cost you up to ${cost}.',

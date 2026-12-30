@@ -30,6 +30,8 @@ const ENTRY_LANDS_MS = 60_000;
 /** External: Hyperliquid takes a signed action until its nonce is two days old. */
 const SIGNED_LASTS_MS = 2 * 24 * 60 * 60 * 1000;
 const UNAPPROVED_READ_MS = 15_000;
+/** Longer than a venue client answers an order's state from its last read (2 seconds on Hyperliquid). */
+const ORDER_READ_LASTS_MS = 3_000;
 const FAILED_SHOWN_MS = 24 * 60 * 60 * 1000;
 
 export type EntryExitView = z.output<typeof entryExitSchema>;
@@ -110,6 +112,7 @@ export class VenueEntryExits {
   private readonly queued = new Set<string>();
   private readonly nextRead = new Map<string, number>();
   private readonly positionGone = new Set<string>();
+  private readonly goneSince = new Map<string, number>();
 
   constructor(private readonly deps: EntryExitsDeps) {}
 
@@ -419,29 +422,29 @@ export class VenueEntryExits {
 
   /**
    * The person took this exit off while it waited, so nothing may set it again. The venue's own order decides, never the answer to
-   * the cancel, which may be lost. The stops already set on parts are orders of their own and stay.
+   * the cancel, which may be lost. The stops already set on parts are orders of their own and stay. Not sure yet: the row waits,
+   * and nothing is set for it on this pass.
    */
   private async endIfTakenOff(row: EntryExit, at: VenueAt): Promise<boolean> {
-    if (!(await this.takenOff(row, at))) return false;
-    await this.deps.store.end(row.id, this.deps.now(), { status: 'cancelled' });
-    return true;
+    const takenOff = await this.takenOff(row, at);
+    if (takenOff !== 'unsure') this.goneSince.delete(row.id);
+    if (takenOff === 'yes') await this.deps.store.end(row.id, this.deps.now(), { status: 'cancelled' });
+    return takenOff !== 'no';
   }
 
-  private async takenOff(row: EntryExit, { venue, account }: VenueAt): Promise<boolean> {
+  private async takenOff(row: EntryExit, { venue, account }: VenueAt): Promise<'yes' | 'no' | 'unsure'> {
     const exitId = ownExitId(row);
-    if (exitId === null) return false;
+    if (exitId === null) return 'no';
     const exit = (await venue.orderByClientId(account, exitId)).value;
-    if (exit?.status !== 'canceled' || exit.filled !== ZERO || exit.trigger?.state === 'triggered') return false;
+    if (exit?.status !== 'canceled' || exit.filled !== ZERO || exit.trigger?.state === 'triggered') return 'no';
     const reason = exit.cancelReason ?? null;
-    if (reason !== null && reason !== 'entry_ended') return false;
-    // An entry that ends takes its exits with it, and not every venue says so on them. Then only a cancel that named the exit counts.
-    // The entry is read after its exit: one read before may have ended since.
+    if (reason !== null && reason !== 'entry_ended') return 'no';
+    // An entry that ends takes its exits with it, and not every venue says so on them. A signed cancel that named the exit settles it.
     const entryId = venueClientOrderId(row.venueId, row.entryKey).toLowerCase();
     const entry = (await venue.orderByClientId(account, entryId)).value;
-    if (reason === null && entry && (restsStill(entry) || entry.status === 'filled')) return true;
     const names = new Set([exitId, exit.venueOrderId?.toLowerCase()]);
     const signed = await this.deps.door.signedCancels({ userId: row.userId, account, symbol: row.symbol, since: row.createdAt });
-    return signed.some(({ prepared, lastOutcome }) => {
+    const asked = signed.some(({ prepared, lastOutcome }) => {
       const ids = cancelledIds(prepared);
       const which = ids.findIndex((id) => names.has(id));
       if (which < 0) return false;
@@ -451,6 +454,15 @@ export class VenueEntryExits {
       const took = (leg: number) => lastOutcome.legs?.[leg]?.accepted ?? true;
       return took(which) || (withEntry >= 0 && took(withEntry));
     });
+    if (asked) return 'yes';
+    if (reason !== null || !entry) return 'no';
+    if (entry.status === 'filled') return 'yes';
+    if (!restsStill(entry)) return 'no';
+    // Cancelled at the venue itself, unless this entry was read a moment ago and has ended since: a later look says which.
+    const now = this.deps.now().getTime();
+    const since = this.goneSince.get(row.id) ?? now;
+    this.goneSince.set(row.id, since);
+    return now - since >= ORDER_READ_LASTS_MS ? 'yes' : 'unsure';
   }
 
   private async takeBackParts(row: EntryExit, { venue, account }: { venue: UserVenue; account: UserVenueAccount }): Promise<boolean> {

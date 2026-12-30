@@ -25,6 +25,7 @@ import {
   venueProfitLockReady,
   venueExitFailed,
   venueUrgentNotice,
+  strategyRunEnded,
   venueAutoTopUpEnded,
   venueBalanceChanged,
   orderUpdated,
@@ -910,6 +911,7 @@ export async function subscribeNotificationEvents(
           venueRiskAlerted,
           venueExitFailed,
           venueUrgentNotice,
+          strategyRunEnded,
           venueAutoTopUpEnded,
           venueProfitLockReady,
           venueBalanceChanged,
@@ -1022,6 +1024,25 @@ export async function subscribeNotificationEvents(
           sourceSubject: venueAutoTopUpEnded.subject,
           sourceIdempotencyKey: payload.endKey,
           outOfApp: false,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'strategyRunEnded', strategyRunEnded.subject, 'notify-strategy-run-ended', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.strategy_run.ended',
+          titleKey: 'notify.trade.strategy_run.ended.title',
+          bodyKey: `notify.trade.strategy_run.ended.body_${payload.reason}`,
+          params: { name: payload.name, runId: payload.runId, symbol: payload.symbol },
+          href: '/trade/futures',
+          severity: 'action',
+          sourceSubject: strategyRunEnded.subject,
+          sourceIdempotencyKey: payload.endKey,
+          outOfApp: true,
         }),
       );
     }),
