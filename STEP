@@ -35,24 +35,15 @@ const allow = async (t, who) => BigInt(await rpc('eth_call', [{ to: t, data: '0x
 const units = (x, d) => { const [a, b = ''] = String(x).split('.'); return BigInt(a) * 10n ** BigInt(d) + BigInt(b.padEnd(d, '0') || '0'); };
 const view = async () => need(await api('GET', `/v1/wallets/${W}`), 'view');
 const short = (v) => ({ late: v.late, countedTo: v.countedTo, balances: v.balances.map((b) => ({ t: b.token === USDC ? 'USDC' : 'WETH', w: b.wallet, a: b.account, o: b.allowedForOrders + '/' + b.neededForOrders, p: b.allowedForPlans + '/' + b.neededForPlans, home: b.home })), orders: v.orders.map((o) => [o.kind, o.state, o.sellAmount, o.atLeast, o.fill && { sold: o.fill.sold, bought: o.fill.bought, tx: o.fill.transaction?.slice(0, 12) }, o.note]), plans: v.plans.map((p) => [p.kind, p.state, p.trigger, p.atLeast, p.partsFilled + '/' + p.partsInAll, p.parts.map((x) => [x.number, x.state, x.fill && { sold: x.fill.sold, bought: x.fill.bought }])]) });
-const cp = process.getBuiltinModule('node:child_process');
-const pids = () => cp.execFileSync('ps', ['-eo', 'pid,args']).toString().split('\n').filter((l) => /svc-onchain-desk\/dist\/index\.js/.test(l)).map((l) => Number(l.trim().split(' ')[0]));
-let v = await view();
-const open = v.orders.find((o) => o.state === 'open');
-const c = need(await api('POST', `/v1/orders/${open.uid}/cancellation`), 'cancellation');
-const cancelled = need(await api('POST', `/v1/orders/${open.uid}/cancel`, { signature: await sign(c.typedData) }), 'cancel');
-print({ cancel: cancelled.state, mayStillTrade: cancelled.mayStillTrade, note: cancelled.note });
-for (let i = 0; i < 30; i++) { v = await view(); if (v.orders.find((o) => o.uid === open.uid).state === 'cancelled') break; await page.waitForTimeout(1000); }
-const o = v.orders.find((x) => x.uid === open.uid); print({ cancel: o.state, mayStillTrade: o.mayStillTrade, note: o.note });
-print({ onChainWay: c.onChain.label }); await send([c.onChain]);
-const less = await retry('approval', () => api('POST', `/v1/wallets/${W}/approval`, { to: 'needed' })); print(less.steps.map((s) => s.label)); await send(less.steps);
-const before = { usdc: await has(USDC), weth: await has(WETH) };
-for (const p of pids()) process.kill(p, 'SIGSTOP');
-await kit.price('ETH', 2880);
-await page.waitForTimeout(20000);
-print({ whileAway: { usdc: String((await has(USDC)) - before.usdc), weth: String((await has(WETH)) - before.weth) } });
-for (const p of pids()) process.kill(p, 'SIGKILL');
-const t1 = Date.now();
-for (let i = 0; i < 120; i++) { const r = await api('GET', `/v1/wallets/${W}`); if (r.s === 200 && !r.b.late && r.b.plans.some((p) => p.kind === 'stop' && p.partsFilled === 1)) break; await page.waitForTimeout(1000); }
-print({ seconds: Math.round((Date.now() - t1) / 1000), usdc: String((await has(USDC)) - before.usdc), weth: String((await has(WETH)) - before.weth) });
-v = await view(); print(short(v)); print(v.plans.find((p) => p.kind === 'repeat').parts); print({ notes: v.notes, now: Math.floor(Date.now() / 1000) });
+// The app's own screens' reading, on a phone too, and what the chain itself says about every trade.
+const v = await view(); print(short(v));
+const trades = async (topic, address) => (await rpc('eth_getLogs', [{ address, topics: [topic], fromBlock: '0x1', toBlock: 'latest' }])) ?? [];
+// ERC-20 transfers from and to the wallet, each token summed from the first block.
+const T = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55aa4df523b3e';
+for (const [name, t] of [['USDC', USDC], ['WETH', WETH]]) {
+  const logs = (await rpc('eth_getLogs', [{ address: t, topics: [T], fromBlock: '0x1', toBlock: 'latest' }])) ?? [];
+  const mine = logs.map((l) => [l.topics[1].endsWith(W.slice(2).toLowerCase()) ? -1n : l.topics[2].endsWith(W.slice(2).toLowerCase()) ? 1n : 0n, BigInt(l.data)]).filter(([s]) => s !== 0n);
+  const sum = mine.reduce((a, [s, x]) => a + s * x, 0n), now = await has(t);
+  const shown = units(v.balances.find((b) => b.token === t).wallet, name === 'USDC' ? 6 : 18);
+  print({ token: name, transfers: mine.length, sumOfTransfers: String(sum), onChain: String(now), service: String(shown), agree: sum === now && now === shown });
+}
