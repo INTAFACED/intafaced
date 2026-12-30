@@ -30,14 +30,25 @@ const HELD =
 const LEAVE =
   '(?:close|closing|sell|selling|dump|dumping|unload|liquidate|liquidating|exit|exiting|flatten|flattening|unwind|ditch|offload|get rid|getting rid|get out|getting out|bail|bailing|cash|cashing|pull the plug|step out|drop out|wrap up|(?:take|taking|get|pull)(?= (?:(?:the|my|our|this|whole) )*(?:long|position|trade|it|everything) (?:off|out|down)))';
 const AT_ENTRY =
-  '(?:(?:my|the|our|your|long|actual|initial|own) )*(?:entry|entry price|entry level|buy price|buying price|purchase price|purchase|fill|fill price|long fill|long entry|average price|cost|cost basis|price paid|price i paid|price i bought at|what i paid|where i (?:buy|bought|got in|get in|enter|entered|went long|am in)|where we (?:buy|enter|got in|get in))';
+  '(?:(?:my|the|our|your|long|actual|initial|own) )*(?:entry|entry price|entry level|buy price|buying price|purchase price|purchase|fill|fill price|long fill|long entry|cost|cost basis|price paid|price i paid|price i bought at|what i paid|where i (?:buy|bought|got in|get in|enter|entered|went long|am in)|where we (?:buy|enter|got in|get in))';
 const ENTRY_CANDLE =
   '(?:(?:the|my|our|that|this|same) )*(?:(?:entry|buy|buying|signal|fill|entry signal|purchase) candle|(?:candle|candlestick) (?:(?:where|on which|that|when|in which|of|which|on) )*(?:(?:i|we|it|my|the|got|get|gets|got me|gets me|am|are|is) )*(?:buy|bought|bought on|buy on|enter|entered|entered on|enter on|entry|purchase|in|filled|filled on|got in|buying)(?: (?:on|in))?)';
 
 /** What a stretch of words is. The longer and rarer come first. */
 const WORDS: readonly (readonly [string, string])[] = [
   // Phrases that would fall apart into their words.
+  // An amount beside the order is its size.
+  [
+    `(buy|long|short)(?: (?:about|around|just|like|with|for))* ${N} usd(?:(?: (?:worth of|worth|of|in))|(?= coin_)|(?= (?:when|if|once|whenever|each|after|on|at|every)))`,
+    '@$1 @size:$2',
+  ],
+  [`(?:put|invest|throw|spend) ${N} usd (?:in|into|on|in to)`, '@buy @size:$1'],
+  // Bands of another line are never those of Bollinger.
+  ['(?:the )?(?:upper|lower|middle|top|bottom|mid) (?:keltner|donchian)(?: (?:channel|band|line))?', '@other-band'],
+  ['(?:keltner|donchian)(?: (?:channels?|bands?))?(?: \\([^)]*\\))?', '@other-band'],
   // The length of the candles.
+  ['daily(?= close)', '@frame:1:day'],
+  ['(\\d+) (minute|hour)(?= close)', '@frame:$1:$2'],
   [
     '(\\d+) (minute|hour|day) candle(?= (?:closes?|closed|drops?|falls?|dumps?|rises?|gains?|jumps?|pumps?|is|goes)(?: (?:down|up|by|at|least|more|than|over|lower|higher))* \\d[\\d.]* %)',
     '@frame:$1:$2 @span:1:candle',
@@ -83,6 +94,11 @@ const WORDS: readonly (readonly [string, string])[] = [
   ['(?:the )?(?:utc )?clock (?:hits|reads|strikes|says|shows|reaches|is at)', ''],
   ['from (?:down|red|bearish)', '@from:below'],
   ['from (?:up|green|bullish)', '@from:above'],
+  ['crossover(?= \\d)', '@cross @up'],
+  ['(\\d+) (candle|day|hour|week) breakout', '@new-high:$1:$2'],
+  ['they', '@price'],
+  ['arrives?(?: (?:at|to))?', '@touch'],
+  ['(?:i|you|we) lose(?= \\d)', '@loss'],
   [
     '(?:and )?(?:size|sizing|sized)(?: (?:it|every|each|the|my|position|positions|trade|trades|like that|accordingly))* (?:off|from|by|based on|using|depends? on|depending on|to fit|follows from|according to)(?: (?:the|my))? stop(?: (?:distance|loss))?|size (?:depend|depends|follows)(?: on)?(?: (?:the|my))? stop|(?:and )?size accordingly',
     '@sized',
@@ -224,8 +240,8 @@ const WORDS: readonly (readonly [string, string])[] = [
   ['(?:the |a |its )?(?:candle )?(?:(?:is|was|closes|closed|prints|closing) )?(?:green|bullish)(?: candle)?', '@green'],
   ['(?:the |a |its )?(?:candle )?(?:(?:is|was|closes|closed|prints|closing) )?(?:red|bearish)(?: candle)?', '@red'],
   // Numbers.
-  ['from (?:below|under|underneath|beneath|the bottom(?: side)?|down below)', '@from:below'],
-  ['from (?:above|over|the top(?: side)?|higher up)', '@from:above'],
+  ['from (?:below|under|<|underneath|beneath|the bottom(?: side)?|down below)', '@from:below'],
+  ['from (?:above|over|>|the top(?: side)?|higher up)', '@from:above'],
   [`${N} % of(?= (?:the |its |that |my |what |where )*(?:price|high|highest|low|lowest|top|peak|@(?!account)))`, '@share:$1'],
   [
     `${N} (?:of )?(?:times )?(?:average true ranges?|atrs?)(?: \\(? ?14 ?\\)?)?(?: units?)?|(?:the )?(?:14 candle )?atr(?: 14| \\( 14 \\))? (?:times|multiplier) ${N}|@times:${N}${T}(?: (?:the|a))?(?: 14 candle)? (?:average true ranges?|atrs?)(?: \\(? ?14 ?\\)?)?`,
@@ -293,7 +309,7 @@ const WORDS: readonly (readonly [string, string])[] = [
   [`${AT_ENTRY}`, '@entry'],
   // Orders.
   [
-    `(?!sell short|selling short)(?:${LEAVE}|cover|covering) ${OURS}(?:short|shorts)(?: (?:position|trade|out|off|down|it))*|cover(?:ing)?(?: (?:it|the trade|the position))?|buy (?:it )?back`,
+    `(?!sell short|selling short)(?:${LEAVE}|cover|covering) ${OURS}(?:short|shorts)(?: (?:position|trade|out|off|down|it))*|cover(?:ing)?(?: (?:it|them|the trade|the position))?|buy(?:ing)? (?:it |them )?back`,
     '@exit @covers',
   ],
   [`(?:${LEAVE} )${OURS}(?:${HELD})(?: (?:out|off|down|entirely|completely|up|the table|at market|in full))*`, '@exit'],
@@ -327,11 +343,11 @@ const WORDS: readonly (readonly [string, string])[] = [
   ],
   ['(?:closes?|closing|closed|finish(?:es|ed)?|settles?|settled|shuts?|ends?|ending|finishing|closing price)', '@close'],
   [
-    '(?:beats?|tops|leads|(?:more|bigger|greater|higher|larger)(?= (?:then|\\d))|more than|greater than|bigger than|higher than|larger than|better than|in excess of|north of|above|over|past|beyond|exceeds?|exceeding|on top of|at least|or (?:anything |any |a )?(?:more|above|higher|over|better|greater)(?: price)?|and (?:over|above|up|higher)|upwards?(?= (?:is|of)|$)|>=?)',
+    '(?:beats?|tops|leads|(?:more|bigger|greater|higher|larger)(?= (?:then|\\d))|more than|greater than|bigger than|higher than|larger than|better than|in excess of|north of|above|over|past|beyond|exceeds?|exceeding|on top of|at least|or (?:anything |any |a )?(?:more|above|higher|over|better|greater)(?: price)?(?! (?:(?:the|its|a|my) )*(?:@(?!buy|short|exit)|\\d|coin_))|and (?:over|above|up|higher)|upwards?(?= (?:is|of)|$)|>=?)',
     '@above',
   ],
   [
-    '(?:(?:less|lower|smaller)(?= \\d)|less (?:than|then)|lower (?:than|then)|smaller than|cheaper than|south of|below|under|beneath|underneath|sub|at most|or (?:anything |any |a )?(?:less|below|lower|under|cheaper|beneath|underneath|down|smaller)(?: (?:price|than this|than that))?|and (?:below|under|lower)|<=?)',
+    '(?:(?:less|lower|smaller)(?= \\d)|less (?:than|then)|lower (?:than|then)|smaller than|cheaper than|south of|below|under|beneath|underneath|sub|at most|or (?:anything |any |a )?(?:less|below|lower|under|cheaper|beneath|underneath|down|smaller)(?: (?:price|than this|than that))?(?! (?:(?:the|its|a|my) )*(?:@(?!buy|short|exit)|\\d|coin_))|and (?:below|under|lower)|<=?)',
     '@below',
   ],
   [
@@ -391,7 +407,7 @@ const TALK = new Set(
     'scalp scalps scalping scalper swing swings swinging trader traders investor momentum reversion mean-reversion breakout-style trend-following follower following system bot algo script plan approach method play ' +
     'performance performed perform performs results result outcome historically history past backtested backtests stats statistics numbers winrate drawdown-wise does did done doing would ' +
     'tell give let help show figure find check checking compare whats hows wheres gimme gonna gotta maybe perhaps probably possibly basically essentially literally honestly frankly personally ' +
-    'today tonight nowadays lately recently finally eventually suddenly quickly overall altogether total totally kind sorta kinda bit little stuff things anyway though although because cause since-ive ' +
+    'today tonight nowadays lately recently finally eventually suddenly quickly totally kind sorta kinda bit little stuff things anyway though although because cause since-ive ' +
     'alright alrighty cheers thanks thank thx plz bro dude man mate lol haha hmm oh ah well-known famous popular bullish-looking hi hello yo hey team there'
   ).split(' '),
 );
@@ -435,10 +451,11 @@ function heardIn(sentence: string): Heard[] {
 class Piece {
   private readonly seen = new Set<string>();
   readonly all: readonly Token[];
-  constructor(all: readonly Token[]) {
+  /** `given`: with what was said twice. */
+  constructor(readonly given: readonly Token[]) {
     const once = new Set<string>();
     // Said twice is said once. Two numbers are two, also when they are the same.
-    this.all = all.filter((t) => {
+    this.all = given.filter((t) => {
       const is = t.join(':');
       if (once.has(is) && !/^(?:number|usd|percent|span|atr|r)$/.test(t[0])) return false;
       once.add(is);
@@ -495,8 +512,17 @@ type Rule = (p: Piece) => string | null;
 const RULES: readonly Rule[] = [
   // "Below 30 on the RSI", "the RSI climbs over 30", "under 30 and then back above".
   (p) => {
-    const levels = new Set(p.all.flatMap(([k, n]) => (k === 'number' ? [n] : [])));
-    const [who, level] = [p.get('osc'), levels.size === 1 ? [...levels] : null];
+    const said = p.all.flatMap(([k, n = '']) => (k === 'number' ? [n] : []));
+    const osc = p.get('osc');
+    // "RSI 2 crosses below 10": the first number is its length, where it stands right behind it and the side comes after.
+    const isLength =
+      said.length === 2 &&
+      osc !== null &&
+      (osc[1] ?? '') === '' &&
+      p.at('number') === p.at('osc') + 1 &&
+      Math.max(p.at('above'), p.at('below'), p.at('cross')) > p.at('number');
+    const levels = new Set(isLength ? said.slice(1) : said);
+    const [who, level] = [isLength ? [osc[0] ?? '', said[0] ?? ''] : osc, levels.size === 1 ? [...levels] : null];
     if (who === null || level === null || !p.only('osc', 'number', 'close', 'from', ...MOVES, ...SIDES)) return null;
     // "From below 30 to above 30".
     const from = p.get('from');
@@ -571,6 +597,9 @@ const RULES: readonly Rule[] = [
       return `price touches ${line}${side === null ? '' : side === 'below' ? ' from above' : ' from below'}`;
     }
     if (p.has('touch', 'pullback')) return null;
+    // "The 50 EMA goes from above the price to below it" speaks of the line that moves.
+    const isLineFirst = p.has('price') && p.at('price') > p.all.findIndex(([k]) => k === 'average' || k === 'band' || k === 'vwap');
+    if (isLineFirst && p.has('from', ...MOVES)) return null;
     const isTurned =
       p.has('price', 'close') && !p.has(...MOVES) && Math.max(p.at('price'), p.at('close')) > p.at('above') + p.at('below') + 1;
     if (isTurned && p.all.findIndex(([k]) => k === 'average' || k === 'band' || k === 'vwap') === 0) {
@@ -762,6 +791,13 @@ const SETTINGS: readonly Rule[] = [
     const part = p.get('percent');
     return part !== null && p.has('account') && p.only('percent', 'account', 'each') ? `use ${part[0]} % of my account per trade` : null;
   },
+  // "Risk 3% on the stop".
+  (p) => {
+    const part = p.get('percent');
+    return part !== null && p.has('risk', 'loss') && p.has('stop') && p.only('percent', 'risk', 'loss', 'stop')
+      ? `stop ${part[0]} %`
+      : null;
+  },
   (p) => {
     const usd = p.get('usd');
     return usd !== null && p.has('each') && p.only('usd', 'each') ? `${usd[0]} usd per trade` : null;
@@ -782,8 +818,10 @@ function rulesOf(p: Piece): readonly string[] | null {
   const one = firstOf(RULES, p);
   if (one !== null) return [one];
   const found = new Map<string, readonly string[]>();
-  for (let i = 1; i < p.all.length; i += 1) {
-    const two = [p.all.slice(0, i), p.all.slice(i)].map((part) => firstOf(RULES, new Piece(part)));
+  // "The 9 EMA cross down past the 21 EMA" is one rule about two lines, and not two about the price.
+  const isOne = p.all.filter(([k]) => k === 'average').length > 1 && !p.has('price');
+  for (let i = 1; i < p.given.length && !isOne; i += 1) {
+    const two = [p.given.slice(0, i), p.given.slice(i)].map((part) => firstOf(RULES, new Piece(part)));
     const both = two.flatMap((rule) => (rule === null ? [] : [rule]));
     if (both.length === 2) found.set(both.join(' and '), both);
   }
@@ -807,6 +845,7 @@ class Gist {
   private coin: string | null = null;
   private covers = false;
   private frame: string | null = null;
+  private osc: Token | null = null;
   /** "Size it off the stop": then what is risked has to be said too. */
   private isSized = false;
 
@@ -820,6 +859,10 @@ class Gist {
   private aside([kind, a = '', b = '']: Token): boolean {
     if (kind === 'covers') this.covers = true;
     if (kind === 'sized') this.isSized = true;
+    if (kind === 'size') {
+      if (this.settings.some((said) => said.includes('per trade'))) return false;
+      this.settings.push(`${a} usd per trade`);
+    }
     if (kind === 'coin') {
       if (this.coin !== null && this.coin !== a) return false;
       this.coin = a;
@@ -834,9 +877,11 @@ class Gist {
   /** Takes in one stretch and what stands between it and the one before. */
   private take(heard: readonly Heard[], joint: Joint): boolean {
     if (!heard.every(({ token }) => this.aside(token))) return false;
-    const p = new Piece(heard.map(({ token }) => token).filter(([k]) => !/^(?:coin|covers|frame|sized|talk|)$/.test(k)));
+    const p = new Piece(heard.map(({ token }) => token).filter(([k]) => !/^(?:coin|covers|frame|sized|size|talk|)$/.test(k)));
     // "Honestly my friend swears by it."
     if (p.all.length === 0) return true;
+    // "..., and hold."
+    if (p.only('hold') && this.orders.length > 0) return true;
     // "BTC, 4 hour": a length that stands by itself at the beginning.
     const alone = p.only('span') ? p.get('span') : null;
     if (alone !== null && this.orders.length === 0 && this.waiting.length === 0 && this.settings.length === 0)
@@ -855,7 +900,7 @@ class Gist {
     const acts = p.all.filter(([k]) => /^(?:buy|short|exit)$/.test(k)).map(([k]) => k);
     if (acts.length > 1) return false;
     const words = heard
-      .filter(({ token: [k] }) => !/^(?:buy|short|exit|coin|covers|frame|sized|talk)$/.test(k))
+      .filter(({ token: [k] }) => !/^(?:buy|short|exit|coin|covers|frame|sized|size|talk)$/.test(k))
       .map(({ said }) => said)
       .join(' ');
     if (TURNS.test(words)) return false;
@@ -873,13 +918,14 @@ class Gist {
     this.settings.push(words);
     return true;
   }
-  /** "Out at 8% profit or 4% loss": the second is the stop. */
+  /** "Out at 8% profit or 4% loss", "until the RSI exceeds 75 or I lose 8%": the second is the stop. */
   private orStop(p: Piece, joint: Joint): string | null {
     const part = p.get('percent');
-    const isSecond = joint === 'or' && this.settings.at(-1)?.startsWith('take profit') === true;
+    const isSecond = joint === 'or' && (this.orders.at(-1)?.act === 'exit' || this.settings.at(-1)?.startsWith('take profit') === true);
     return isSecond && part !== null && p.has('loss', 'down') && p.only('percent', 'loss', 'down') ? `stop ${part[0]} %` : null;
   }
-  private rule(p: Piece, joint: Joint): boolean {
+  private rule(given: Piece, joint: Joint): boolean {
+    const p = this.withSubject(given);
     const acts = p.all.filter(([k]) => /^(?:buy|short|exit)$/.test(k)).map(([k]) => k);
     // "Sell short" is one order.
     const act: Act | null = acts.includes('short')
@@ -892,7 +938,7 @@ class Gist {
           : 'exit'
         : null;
     if (acts.length > 0 && act === null) return false;
-    const rest = new Piece(p.all.filter(([k]) => !acts.includes(k)));
+    const rest = new Piece(p.given.filter(([k]) => !acts.includes(k)));
     if (rest.all.length === 0) return act !== null && this.order(act);
     // "..., then close".
     if (act === null && rest.only('close') && (this.waiting.length > 0 || this.isPart)) return this.order('exit');
@@ -913,6 +959,16 @@ class Gist {
     if (rules === null) return this.backAgain(rest, act);
     if (act !== null && !this.order(act)) return false;
     return rules.every((rule, i) => this.beside(rule, i > 0 ? 'and' : act === null ? joint : 'comma'));
+  }
+  /** "RSI crosses below 10, sell on crossover 70": the line is the one named before. "Buy the break of": upwards for a buy, downwards for a short. */
+  private withSubject(p: Piece): Piece {
+    const [, name, length = ''] = p.all.find(([k]) => k === 'osc') ?? [];
+    if (name !== undefined) this.osc = ['osc', name, length];
+    if (this.osc !== null && p.has('number') && p.only('number', 'cross', 'exit', 'buy', 'short', 'up', 'down', ...SIDES) && p.has('cross'))
+      return new Piece([this.osc, ...p.given]);
+    if (p.has('break') && p.has('buy', 'short') && !p.has('up', 'down', 'from', 'highest', 'lowest', 'yesterday', ...SIDES))
+      return new Piece([...p.given, [p.has('buy') ? 'up' : 'down']]);
+    return p;
   }
   /** "The MACD is below its signal line and then crosses over it": the second time only the side is said. */
   private backAgain(p: Piece, act: Act | null): boolean {

@@ -85,7 +85,7 @@ class Talk extends Phrases {
   ) {
     super(s, interval);
     const buys =
-      /(?<!to )\b(?:buy|buying|bought|long|longs|purchase|get in|accumulate|enter)\b(?! (?:back|it back|them back|again|to cover))/.test(s);
+      /\b(?:buys?|buying|bought|long|longs|purchase|get in|accumulate|enter)\b(?! (?:back|it back|them back|again|to cover))/.test(s);
     this.puts = !buys && !/\b(?:short|shorting|shorted|long)\b/.test(s);
     this.sells = !buys && !/\b(?:put|puts|invest|throw|spend) (?:in )?\d+ usd/.test(s) && !/\b(?:short|shorting|shorted)\b/.test(s);
   }
@@ -743,7 +743,7 @@ class Talk extends Phrases {
         '(?:(?:and|run|test|tested|testing|backtest|back test|check|over|for|on|from|in|during|using|it|this|the|a|data|period|date range|do|through|see|show me|see how|with|lets|would have|have done|done) )*(?:(?:the )?(?:last|past|previous) (?:<n> )?(?:years?|months?|week|month|couple of years|few years|few months)(?: of data| data)?|since (?:the )?(?:start of |beginning of |january |jan |early |end of )?(?:19|20)\\d\\d|(?:from |in |of |for |during |over |on |all of |the whole of |between )+(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* )?(?:19|20)\\d\\d(?: ?(?:to|until|thru|through|and|;|-)+ ?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* )?(?:(?:19|20)\\d\\d|now|today))?|last year|this year|2 years|years?)(?= (?:[.,;|)]|and|buy|short|when|to|data|only|please))',
       )
     ) {
-      this.note('The days it is tested on are chosen beside the test, and not in the words.');
+      this.note(PERIOD);
       return true;
     }
     return false;
@@ -1957,7 +1957,7 @@ const isPriced = (e: unknown): boolean =>
 const isLevel = (a: unknown, b: unknown): boolean => (isNumber(a) && isPriced(b)) || (isPriced(a) && isNumber(b));
 
 /** Each word that is a coin, by the name the exchange has for it. */
-function withCoins(s: string, names: CoinNames, notes: string[]): string {
+export function withCoins(s: string, names: CoinNames, notes: string[]): string {
   return s
     .split(' ')
     .map((word) => {
@@ -2094,7 +2094,8 @@ function readOnce(
     throw new Unclear('', `the lab looks at candles of one length in a test, and you named ${got.named.join(' and ')}`);
   if (got.error !== undefined) throw got.error;
   const said = { ...need(got.said), assumed };
-  heldAgainst(s, said);
+  // Against their own words, and not against what the second look made of them.
+  heldAgainst(heard, said);
   return said;
 }
 /** What a line is called, and what stands in the rules where it was read. */
@@ -2108,8 +2109,41 @@ const NAMED: readonly (readonly [RegExp, RegExp])[] = [
   [/\b(?:atr|average true range)\b/, /"atr"/],
   [/\bvolume\b/, /"volume"/],
 ];
+const eitherOf = (e: Expr): string[] =>
+  'op' in e && e.op === 'or' && 'b' in e ? [...eitherOf(e.a), ...eitherOf(e.b)] : [JSON.stringify(e)];
+const PERIOD = 'The days it is tested on are chosen beside the test, and not in the words.';
+/** Every number somebody says stands in what was understood, as itself or as what it comes to: "5%" as 0.95, "2 day" as 48 candles of an hour. */
+function numbersHeld(s: string, understood: string): void {
+  const all = new Set([...understood.matchAll(/\d+(?:\.\d+)?/g)].map(([n]) => formatAmount(parseAmount(n))));
+  const has = (n: bigint): boolean => all.has(formatAmount(n));
+  const HUNDRED = parseAmount('100');
+  // The days of the test, what somebody owns, and the slow line of the stochastic change no rule. The first two stand beside the test.
+  const told = s
+    .replace(/\b20[12]\d\b(?:[-/. ]+\d\d?\b(?! ?%)){0,2}(?! usd)/g, '')
+    .replace(/\b(?:last|past|previous) \d+ (?:day|week|month|years?)\b/g, (span) => (understood.includes(PERIOD) ? '' : span))
+    .replace(/\b\d[\d.]* usd (?=(?:\w+ )?account\b)/g, '')
+    .replace(/\bstochastic \( [^)]*\)/g, '');
+  for (const [, said = '', unit = ''] of told.matchAll(
+    /(?<![\w.:/])(\d+(?:\.\d+)?)(?![\d.:/]*[:/]\d)(?: (minute|hour|day|week|month|am|pm|utc))?/g,
+  )) {
+    const n = parseAmount(said);
+    if (n <= parseAmount('1') || /^(?:am|pm|utc)$/.test(unit)) continue;
+    const isThere =
+      has(n) ||
+      has(n - parseAmount('1')) ||
+      has(n / 100n) ||
+      has((HUNDRED + n) / 100n) ||
+      (n < HUNDRED && has((HUNDRED - n) / 100n)) ||
+      has(HUNDRED - n > 0n ? HUNDRED - n : n) ||
+      (unit !== '' &&
+        [2n, 4n, 5n, 6n, 7n, 12n, 15n, 24n, 28n, 30n, 42n, 60n, 96n, 168n, 180n, 288n, 672n, 720n, 1_440n].some(
+          (k) => has(n * k) || has(n * k - parseAmount('1')) || (n % k === 0n && has(n / k)),
+        ));
+    if (!isThere) throw new Unclear(`${said}${unit === '' ? '' : ` ${unit}`}`, 'it is not clear what this number stands for');
+  }
+}
 /** Once more, from the outside: a short that was said is a short, a line that was named stands in the rules, one time of the day is one. */
-export function heldAgainst(s: string, { rules, notes }: Said): void {
+export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said): void {
   const all = JSON.stringify(rules);
   const isShort = rules.enterShort !== undefined;
   if (
@@ -2132,6 +2166,19 @@ export function heldAgainst(s: string, { rules, notes }: Said): void {
   const [, year] = /\b(?:over|in|on|during|since|for|from|through) (20[12]\d)\b(?! (?:usd|dollars?))/.exec(s) ?? [];
   if (year !== undefined && all.includes(`"num":"${year}"`))
     throw new Unclear(year, 'this can be a year or a price. Write a price as $2025');
+  // A way out that is there the moment one gets in was meant for something else.
+  for (const [enter, exit] of [
+    [rules.enterLong, rules.exitLong],
+    [rules.enterShort, rules.exitShort],
+  ])
+    if (enter !== undefined && exit !== undefined && eitherOf(exit).some((one) => eitherOf(enter).includes(one)))
+      throw new Unclear('', 'it would go out for the same reason as it goes in');
+  if (/\bcrossed\b[^.;,]*\bby\b/.test(s))
+    throw new Unclear('crossed by', 'say it the other way round, as "the 50 EMA crosses above the 200 EMA"');
+  const frame = settings.interval ?? assumed;
+  if (frame !== undefined && frame !== '1d' && /\bdaily (?:candle|chart|coin_|\uE000)|(?:\uE000|coin_)\w+ daily\b/.test(s))
+    throw new Unclear('daily', 'it is not clear whether the candles are those of days');
+  numbersHeld(s, [JSON.stringify(rules), JSON.stringify(settings), notes.join(' ')].join(' '));
   const times = new Set([...s.matchAll(/\b\d\d?:\d\d\b|\b\d\d? ?(?:am|pm|utc)\b/g)].map(([t]) => t)).size;
   const read = new Set([...all.matchAll(/\{"op":"==","a":\{"clock":"minute"\},"b":\{"num":"(\d+)"\}\}/g)].map(([, n]) => n)).size;
   if (times > 0 && read > times) throw new Unclear('', 'it is not clear which day this time belongs to');

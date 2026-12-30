@@ -90,6 +90,34 @@ describe('a sentence read wrongly is worse than one not read', () => {
     ['Buy BTC when RSI holds beneath 30, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
     ['Buy SOL at 20:00 UTC on Fridays, stop 5%', 'Buy SOL on friday at 20:00, stop 5%'],
     ['Buy BTC when RSI is below 30, Monday to Friday only, stop 5%', 'Buy BTC when RSI is below 30, only on weekdays, stop 5%'],
+    // Which line crosses which, also when it is said the other way round.
+    [
+      'Buy BTC when the 200 SMA gets crossed to the upside by the 50 SMA, stop 5%',
+      'Buy BTC when the 50 SMA crosses above the 200 SMA, stop 5%',
+    ],
+    [
+      'BTC 1h. Short when the 21 EMA is crossed from above by the 9 EMA, stop 5%',
+      'BTC 1h. Short when the 9 EMA crosses below the 21 EMA, stop 5%',
+    ],
+    [
+      'BTC 1h. Give me a short on the 9 EMA cross down past the 21 EMA, stop 5%',
+      'BTC 1h. Short when the 9 EMA crosses below the 21 EMA, stop 5%',
+    ],
+    ['BTC 1h. Buy when stoch %K crosses to >20, stop 5%', 'BTC 1h. Buy when stoch %K crosses above 20, stop 5%'],
+    ['Buy BTC on rsi>30 cross from <30, stop 5%', 'Buy BTC when RSI is above 30 and RSI crosses above 30, stop 5%'],
+    ['BTC 1h. Buy at 95% of the 20 SMA, stop 5%', 'BTC 1h. Buy when price is 5% below the 20 SMA, stop 5%'],
+    [
+      'BTC. RSI under 30 is where I buy, I bail when we print back-to-back red candles, stop 5%',
+      'Buy BTC when RSI is below 30, sell after 2 red candles in a row, stop 5%',
+    ],
+    [
+      'BTC. Would it work to buy when RSI is below 30, sell every Friday at 00:00 UTC, stop 5%',
+      'Buy BTC when RSI is below 30, sell every Friday at 00:00 UTC, stop 5%',
+    ],
+    [
+      'RSI below 30 buys ETH on 4h candles, RSI above 70 sells it, stop 5%',
+      'Buy ETH on 4h candles when RSI is below 30, sell when RSI is above 70, stop 5%',
+    ],
     ['BTC 1h. S: rsi(14) > 75. stop 5%', 'BTC 1h. Short when RSI is above 75. stop 5%'],
     ['Get in long on BTC whenever RSI holds beneath 30, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
     ['Buy BTC when RSI is below 30, close at the end of 12 bars, stop 5%', 'Buy BTC when RSI is below 30, sell after 12 bars, stop 5%'],
@@ -140,6 +168,10 @@ describe('a sentence read wrongly is worse than one not read', () => {
     ['Buy BTC when price falls 5% in a while, stop 5%', ''],
     ['Buy BTC when price is above 3. 3% stop of the candle', ''],
     ['Buy ETH when Elon tweets, stop 5%', ''],
+    // A number or a line nobody took in, and a way out that is there from the beginning.
+    ['Take a long on BTC if the 50 EMA goes from above price to below it, stop 5%', ''],
+    ['BTC 1d. 50 and 200 SMAs, long the golden cross and exit on the death cross or on the golden cross, stop 5%', ''],
+    ['BTC 1h. So the nine EMA, uh, once it goes down through the twenty one EMA I would short, stop 5%', ''],
     ['Buy ETH when RSI is below 30 and Elon tweets, stop 5%', ''],
     ['Do not buy ETH when RSI is above 70, stop 5%', ''],
   ])('%s', (text, reason) => {
