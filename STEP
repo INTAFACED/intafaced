@@ -1,4 +1,7 @@
-await page.getByRole('button', { name: /Protect your money/ }).first().click();
-await page.waitForTimeout(8000);
-print((await page.locator('body').innerText()).slice(-2500));
-await t.snap('protected');
+await page.goBack().catch(()=>{});
+await t.go('/money');
+const b = page.getByRole('button', { name: 'Move it to your wallet' }).first();
+await b.click(); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(-1200));
+print(await page.locator('input:visible').evaluateAll(a=>a.map(i=>i.placeholder+'|'+i.value+'|'+(i.getAttribute('aria-label')||''))));
+await t.snap('move');
