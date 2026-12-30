@@ -1,0 +1,4 @@
+const p = await home('phone'); const pg = p.page;
+await pg.waitForTimeout(3000);
+await p.snap('phone-home');
+print(await pg.locator('button:visible').allInnerTexts().then(a=>a.map(s=>s.replace(/\s+/g,' ').slice(0,30)).slice(0,60)));
