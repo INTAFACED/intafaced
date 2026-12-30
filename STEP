@@ -1,1 +1,2 @@
-print('here '+page.url())
+const G=globalThis,q=G.ana.p; print('ANA '+(await G.sheet(q)).slice(0,900));
+const f=G.friends; print(f.map(x=>x.name).join(',')); print(await page.evaluate(()=>document.body.innerText.slice(0,1800)));
