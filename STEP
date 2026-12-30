@@ -107,6 +107,9 @@ const tab=n=>page.locator('[data-tab="'+ID(n)+'"]:visible');
 const stack=async()=>{const b=page.locator('.box[data-box="ticket2"]'), dest=await page.locator('.box[data-box="ticket1"]').boundingBox();
 const pt=await b.evaluate(e=>{const r=e.getBoundingClientRect();for(let y=r.y+5;y<r.y+33;y+=5)for(let x=r.x+12;x<r.right-8;x+=5){const h=document.elementFromPoint(x,y);if(h?.closest('[data-tab],.head,.tools,.strip')&&(!h.closest('button,select,input,label,[popover]')||h.closest('[data-tab]')))return [x,y,h.className]}});
 print('tab drag',pt,dest);check(!!pt,'found handle');await page.mouse.move(pt[0],pt[1]);await page.mouse.down();try{await page.mouse.move(dest.x+dest.width*.48,dest.y+dest.height*.45,{steps:24});await W(300);print('target',await page.locator('.landing:visible').allInnerTexts());check(!!await page.locator('.landing[data-onto=true]:visible').count(),'tab drop target')}finally{await page.mouse.up()}await W(850);check(await tab(1).isVisible()&&await tab(2).isVisible(),'true sibling tabs')};
+const explicit=async(tag,n)=>{const words=await enter(tag,n,'ETH','review',true,true);check(n===1?words.includes('0.159 ETH')&&words.includes('1,420'):words.includes('0.2125 ETH')&&words.includes('1,440'),'explicit size and stop for '+ID(n))};
+const pair=async tag=>{await search('ETH',tag);const orig=await current();await protect(tag);for(const n of [1,2]){await size(n);await explicit(tag+'-input-'+n,n);check(equal(orig,await current()),'both drafts unchanged after review '+n)}};
+const reopen=async(n,tag)=>{const orig=await current();check(!(await byID(n)).shown&&!!(await byID(3-n)).shown,'sibling hidden');await trace('prior');await tab(n).click();await W(750);await report(tag);const frames=await trace(tag+' reopening');check(!frames.some(([,s])=>s.includes('focused ticket')||s.startsWith('form submit')),'no delayed focus or review');check((await byID(n)).shown&&!(await byID(3-n)).shown&&equal(orig,await current()),'both drafts retained on tab change')};
 const choose=async(n,c)=>{
 const f=form(n),b=name=>f.getByRole('button',{name,exact:true}),fill=async(l,v)=>f.locator('[data-label="'+l+'"] input').fill(v);
 const btc=c==='BTC';check((await f.getAttribute('aria-label'))==='Order for '+c+'-PERP','editing '+c);
@@ -114,7 +117,7 @@ await b('Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('c
 await fill('Size',btc?'731':'237');await fill('Limit price',btc?'49100':'1490');if(!await f.locator('[data-label="Auto-sell price"] input').isVisible()){await f.locator("label").filter({hasText:/^Auto-sell$/}).locator("input").check()}
 await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n,(await txt(f)).slice(0,760));
 };
-await report('08-active');await setMarket(1,'BTC',true);await setDraft(1,'BTC');await setDraft(2,'ETH');await choice('ETH','09-eth-only');await changes(2,'09-eth-only');await closeComparison();
-await setMarket(1,'ETH',true);await distinct();await report('10-pre-stack');await stack();await report('11-tabbed');
+await choice('ETH','12-active-second');await changes(2,'12-active-second');await reopen(1,'13-reopen-first');await closeComparison();
+await choice('ETH','14-active-first');await changes(1,'14-active-first');await reopen(2,'15-reopen-second');await closeComparison();
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
