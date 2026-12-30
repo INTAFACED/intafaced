@@ -1022,15 +1022,17 @@ function Receipt({
       : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
   const status = pos && (!later || (d.do === 'open' && pos.side === d.side)) ? coverage(pos) : null;
   const asked =
-    d.do === 'open' || d.do === 'ladder' || d.do === 'protect'
-      ? valid(d.stop)
-        ? d.stop
-        : sealed.preview.cover?.taken
-          ? sealed.preview.cover.stop
-          : sealed.preview.exits?.stop
-      : d.do === 'flip'
-        ? sealed.preview.exits?.stop
-        : null;
+    answer.result !== 'accepted'
+      ? null
+      : d.do === 'open' || d.do === 'ladder' || d.do === 'protect'
+        ? valid(d.stop)
+          ? d.stop
+          : sealed.preview.cover?.taken
+            ? sealed.preview.cover.stop
+            : sealed.preview.exits?.stop
+        : d.do === 'flip'
+          ? sealed.preview.exits?.stop
+          : null;
   const out =
     later && answer.result === 'accepted' && d.do === 'open'
       ? {
