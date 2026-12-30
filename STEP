@@ -1,11 +1,18 @@
 globalThis.P = print;
-await pp.setViewportSize?.({ width: 390, height: 844 }).catch(() => 0);
-globalThis.SUBS = Object.fromEntries((await X('/sub-accounts', acc(user))).map((s, i) => [s.subAccount, s.name]));
-await page.goto(kit.PUBLIC + '/lab');
-await page.waitForTimeout(6000);
-const rows = async (g) => (await g.locator('main, .ph').first().innerText()).split(/\n+/);
-print('LAPTOP ' + (await rows(page)).join(' | ').slice(0, 1500));
-for (const s of Object.keys(SUBS)) {
-  const sum = await X('/account-summary', acc(user, s)), pos = await X('/positions', acc(user, s)), f = await X('/fills', { ...acc(user, s), since: new Date(Date.now() - 72e5).toISOString() });
-  print(s + ' ' + sum.equity + ' pos ' + JSON.stringify(pos.map((p) => [p.symbol ?? p.coin ?? p.instrument, p.size, p.entryPrice])) + ' fills ' + f.length + ' ' + JSON.stringify(f.map((x) => [x.filledAt?.slice(11, 19), x.side, x.price, x.size, x.fee, x.builderFee, x.realizedPnl ?? x.closedPnl])));
-}
+print('URL ' + page.url());
+print('LAPTOP ' + flat(await page.locator('body').innerText()).slice(0, 1800));
+await t.snap('list');
+const A = Object.keys(SUBS)[0];
+const f = await X('/fills', { ...acc(user, A), since: new Date(Date.now() - 72e5).toISOString() });
+print('RAW ' + JSON.stringify(f));
+print('SUM ' + JSON.stringify(await X('/account-summary', acc(user, A))));
+print('LEDGER ' + JSON.stringify(await X('/funding-and-transfers', acc(user, A))).slice(0, 500));
+await page.getByRole('button', { name: /Buy BTC on the 1 minute/ }).first().click();
+await page.waitForTimeout(3000);
+print('BTC ' + flat(await page.locator('main').last().innerText()).slice(0, 3000));
+await t.snap('btc');
+await pp.goto(kit.PUBLIC + '/lab');
+await pp.waitForTimeout(4000);
+await pp.getByRole('button', { name: /Buy BTC on the 1 minute/ }).first().click();
+await pp.waitForTimeout(3000);
+print('PHONE BTC ' + flat(await pp.locator('body').innerText()).slice(0, 2500));
