@@ -1,12 +1,9 @@
-await t.go('/lab').catch(()=>{}); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Buy BTC on the 1 hour chart when the 14 /}).first().click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'See its test'}).first().isVisible().catch(()=>{});
-let b = page.getByRole('button',{name:/Bring its .* back/});
-print(await b.count());
-if (await b.count()) { await b.first().click(); await page.waitForTimeout(8000); }
-await t.go('/money'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,500));
-const box = page.getByRole('combobox',{name:'Search or say what to do'});
-await box.click(); await box.fill('day limit 5'); await page.waitForTimeout(1500);
-print((await page.locator('body').innerText()).slice(0,900));
-await t.snap('limit-line');
+await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/limit|confirm|set|yes|save/i.test(x)));
+const c = page.getByRole('button',{name:/Confirm|Set (a )?(daily|day)|Set it|Yes/i}).first();
+if (await c.count()) { await c.click(); await page.waitForTimeout(3000); }
+print((await page.locator('body').innerText()).slice(0,600));
+await t.snap('limit-set');
+print(await t.long('BTC', 4000));
+await page.waitForTimeout(3000);
+print(await t.close('BTC'));
