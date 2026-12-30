@@ -1,8 +1,6 @@
-const f = page.locator('textarea:visible').first();
-print('field', await page.locator('textarea').count(), await f.inputValue().catch(e=>String(e).slice(0,100)));
-await f.fill("Buy BTC on the 4 hour chart when it closes above the highest high of the last 20 candles, take profit at 8%, stop at 4%");
-await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.waitForTimeout(8000);
-print((await page.locator('body').innerText()).slice(60,1500));
+await page.getByRole('button',{name:'A tenth'}).click();
+await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.getByText(/trade by itself/i).first().waitFor({timeout:150000}).catch(()=>print('not yet'));
+print((await page.locator('body').innerText()).slice(60,2500));
 print(await page.locator('button:visible').allInnerTexts());
-await t.snap('lab3');
