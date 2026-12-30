@@ -1,3 +1,1 @@
-log.length=0; counts.length=0; globalThis.t1=Date.now(); await holdIt(page); log.push((Date.now()-t1)+' held');
-globalThis.whenWords=async(re,ms)=>{ const end=Date.now()+ms; while(Date.now()<end){ const s=await say(); if(re.test(s)) return (Date.now()-t1)+' '+s.slice(15,420); await S(200) } return 'NOT WITHIN '+ms+' '+(await say()).slice(15,420) };
-print(await whenWords(/is ordered|Ordered|It is placed|Your order|running|refused|on its way/i,7000)); print(log.join('\n')); print(JSON.stringify(counts));
+await S(5000); print((await say()).slice(0,900)); print(log.join("\n")); print(JSON.stringify(counts)); await t.snap("m2-weekly");
