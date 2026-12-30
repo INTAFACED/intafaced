@@ -1,3 +1,4 @@
-const f = page.locator('form').filter({hasText:'Buy / Long'}).first();
-print((await f.evaluate(e=>e.outerHTML.replace(/<svg.*?<\/svg>/g,'').replace(/class="[^"]*"/g,''))).slice(0,2500));
-print(await page.getByRole('button',{name:/Cross|Isolated/}).allInnerTexts());
+await page.getByRole('button',{name:/Cross\s*·/}).or(page.locator('button:has-text("Cross")')).first().click();
+await page.waitForTimeout(1500);
+print(await t.snap('lev'));
+for (const d of await page.locator('dialog[open],[role=dialog],[role=menu]').all()) if (await d.isVisible()) print((await d.innerText()).replace(/\n/g,' | ').slice(0,900));
