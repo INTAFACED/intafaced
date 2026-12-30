@@ -811,6 +811,29 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       expect((await t.resting()).filter((o) => o.trigger?.role === 'take_profit').map((o) => o.amount)).toEqual([a('0.4')]);
     });
 
+    // Catches: a part left with no stop because its entry was cancelled while our engine was setting that stop: the exits that left with
+    // it read as cancelled, and the entry as read before still rests.
+    it('an entry cancelled while the stop of its part is being set, no reason given: the stop is still set', async () => {
+      const t = await trader();
+      t.venueSays.why = false;
+      await waiting(t);
+      await t.approveEngine();
+      await sellInto('0.4');
+      const kept = t.exitStore.setUnprotected.bind(t.exitStore);
+      vi.spyOn(t.exitStore, 'setUnprotected').mockImplementationOnce(async (id, amount) => {
+        await t.send({ kind: 'cancel_order', symbol: ETH, clientOrderKey: `${t.base}:entry` });
+        await kept(id, amount);
+      });
+      await t.pass();
+      expect(await t.orderOf(`${t.base}:entry`)).toMatchObject({ status: 'canceled', filled: a('0.4') });
+      expect(await stopSizes(t)).toEqual([[a('0.4'), false]]);
+      await t.pass();
+      expect((await t.resting()).map((o) => [o.trigger?.role, o.amount]).sort()).toEqual([
+        ['stop_loss', a('0.4')],
+        ['take_profit', a('0.4')],
+      ]);
+    });
+
     // Catches: a changed price silently dropping the exits the trader reviewed: the venue does not say whether a change keeps them.
     it('is not changed while the venue holds its exits: refused in words, nothing sent', async () => {
       const t = await trader();
