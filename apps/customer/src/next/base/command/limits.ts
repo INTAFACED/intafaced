@@ -313,10 +313,12 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
     const what = o.kind === 'perp' && o.id === `${o.base}-PERP` ? `${o.base} futures` : label(o, names.by);
     return `${what} ${kind} stay where they are`;
   });
-  // Use an unambiguous id and the original step, before any rounding for display.
+  // "eth coin" where that is one market, else its id, and the original step, before any rounding for display.
+  const lone = (o: Market): boolean =>
+    o.kind === 'spot' && [...names.by.values()].filter((x) => x.kind === 'spot' && x.base === o.base).length === 1;
   const more = others
     .filter((o) => /^(?:\w+:\w+|(?:\w+:)?\w+-[a-z]+)$/i.test(o.id))
-    .map((o) => `${o.id.toLowerCase()} ${kind} ${up} ${typedStep}`);
+    .map((o) => `${(lone(o) ? `${o.base} coin` : o.id).toLowerCase()} ${kind} ${up} ${typedStep}`);
   return row(
     'moves',
     `Move ${moves.length || ''} ${name} ${one ? kind.slice(0, -1) : kind} ${up} ${step}`.replace(/\s+/g, ' '),

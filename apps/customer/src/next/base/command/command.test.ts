@@ -141,6 +141,7 @@ describe('moving waiting orders when ETH trades as both a coin and a future', ()
       const row = type('eth orders down 0.5%');
       expect(row).toMatchObject(moves(here.id));
       expect(row.note).toContain(here === future ? 'ETH coin orders stay' : 'ETH futures orders stay');
+      expect(row.next).toEqual([here === future ? 'eth coin orders down 0.5%' : 'eth-perp orders down 0.5%']);
       const otherRow = type(row.next![0]!);
       expect(otherRow).toMatchObject(moves(other.id));
       expect(otherRow.acts?.[0]?.do).toMatchObject({ draft: { by: { in: 'share', amount: '-0.005' } } });
