@@ -1,10 +1,8 @@
-const pickTab = async (re) => { await page.getByText('+1', {exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(700);
- await page.getByRole('button', {name:re}).or(page.getByRole('menuitem',{name:re})).filter({visible:true}).last().click(); await page.waitForTimeout(1200); };
-await pickTab(/^Order book/);
-const s = await page.getByText(/^Spread/).filter({visible:true}).first().boundingBox();
-await page.mouse.click(s.x-60, s.y+60); await page.waitForTimeout(800);
+await page.mouse.click(1290, 300); await page.waitForTimeout(800);
 print('visible: '+await page.getByLabel('Limit price').filter({visible:true}).evaluateAll(a=>a.map(x=>x.value)));
 await t.snap('precedence');
-await pickTab(/^Order\b(?! book)/);
+await page.getByText('+1', {exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(700);
+await t.snap('tabmenu');
+await page.getByRole('button', {name:/^Order\b(?! book)/}).or(page.getByRole('menuitem',{name:/^Order\b(?! book)/})).filter({visible:true}).last().click(); await page.waitForTimeout(1200);
 print('both: '+await page.getByLabel('Limit price').filter({visible:true}).evaluateAll(a=>a.map(x=>x.value)));
 await t.snap('precedence2');
