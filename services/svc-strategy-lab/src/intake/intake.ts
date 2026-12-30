@@ -39,6 +39,12 @@ const USUAL: readonly { readonly key: NotNamed; readonly is: Settings; readonly 
   { key: 'interval', is: { interval: '1h' }, why: 'You named no length of candle, so it looks at the price once an hour.' },
   { key: 'size', is: { size: { percentOfMoney: '100' } }, why: 'You named no size, so each trade uses all the money there is.' },
 ];
+/** What looks back many days is mostly about days: a 200 day average on candles of an hour would need 4,800 of them. */
+const DAYS: (typeof USUAL)[number] = {
+  key: 'interval',
+  is: { interval: '1d' },
+  why: 'You named no length of candle, and this is about whole days, so it looks at the price once a day.',
+};
 const missingFrom = (...said: readonly Settings[]) => USUAL.filter(({ key }) => said.every((s) => s[key] === undefined));
 
 /** What the text says and what the form says, together. Where both speak they must agree. */
@@ -99,7 +105,11 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
     signal = { kind: 'code', language: 'javascript', source: request.text.replaceAll('\r\n', '\n'), inputs: [] };
     settings = settled({}, form);
   } else {
-    const read = request.from === 'pine' ? readPine(request.text) : readWords(request.text, { ...need(USUAL[0]).is, ...form }, listed);
+    const inWords = (usual: Settings): ReturnType<typeof readWords> => readWords(request.text, { ...usual, ...form }, listed);
+    const first = request.from === 'pine' ? readPine(request.text) : inWords(need(USUAL[0]).is);
+    const byDay = 'needsDays' in first && first.needsDays && form.interval === undefined ? inWords(DAYS.is) : null;
+    const isByDay = byDay !== null && byDay.problems.length === 0;
+    const read = isByDay ? byDay : first;
     refuseFirst(read.problems);
     if (read.rules === null)
       throw new Refusal(
@@ -107,7 +117,7 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
         'it does not say when to buy or to sell short, as "buy when the 20 EMA crosses above the 50 EMA"',
       );
     signal = read.rules;
-    const usual = request.from === 'words' ? missingFrom(read.settings, form) : [];
+    const usual = request.from === 'words' ? missingFrom(read.settings, form).map((u) => (isByDay && u.key === DAYS.key ? DAYS : u)) : [];
     settings = settled(read.settings, Object.assign({}, form, ...usual.map((u) => u.is)));
     notNamed = usual.map((u) => u.key);
     notes = [...read.notes, ...usual.map(({ why }) => ({ line: null, text: '', why }))];

@@ -5,6 +5,7 @@ import {
   FEW_CLOSED,
   HOUR_MS,
   madeOf,
+  settledBy,
   type Answer,
   type Step,
   type Tape,
@@ -156,7 +157,9 @@ const inBitcoin = (got: Answer, rests: Rests): Amount | null => bitcoinAt(got, r
 export function soFarOf(reading: AccountReading, terms: SumTerms): SoFar {
   const { tape } = tapeOf(reading, [], new Map());
   const from = countedFrom(tape, terms);
-  const inside = tape.fills.filter(({ atMs }) => atMs >= from && atMs < terms.untilMs);
+  // Whoever trades ten thousand times within the hour is known only from this hour on, which has no end yet.
+  const until = from < terms.untilMs ? terms.untilMs : Infinity;
+  const inside = tape.fills.filter(({ atMs }) => atMs >= from && atMs < until);
   const last = inside.at(-1);
   return {
     from: new Date(from).toISOString(),
@@ -294,23 +297,47 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
   ];
 }
 
+type Unknown = FollowAnswer['unknown'][number];
+/** Nobody can know these about anybody. */
+const NEVER_KNOWN: readonly Unknown[] = [
+  { what: 'future', count: null, words: 'All of this has already happened. It doesn’t say what comes next.' },
+  {
+    what: 'other_accounts',
+    count: null,
+    words: 'Whether they trade with other accounts or on other exchanges. A trade here can be the other half of one there.',
+  },
+  { what: 'reasons', count: null, words: 'Why they trade. They haven’t agreed to anything and don’t know that somebody follows.' },
+  {
+    what: 'depth',
+    count: null,
+    words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
+  },
+];
+const cutOff = (fromMs: number, sum: Pick<SumTerms, 'fromMs'>): Unknown | false =>
+  fromMs > sum.fromMs && {
+    what: 'history_cut',
+    count: null,
+    words: `The exchange no longer tells of trades before ${day(fromMs)}, so it begins there.`,
+  };
+/** Whether there is a trader at this address about whom anything can be told. */
+export const isTold = ({ role, fills, worth }: AccountReading): boolean => role === 'account' && (fills.length > 0 || worth.length > 0);
+/** The answer about somebody of whom their trades and their money alone say that there is none. Null: there may be one. */
+export function settledAnswer(reading: AccountReading, terms: Terms, sum: SumTerms): FollowAnswer | null {
+  if (!isTold(reading)) return cannotAnswer(reading.role === 'trading key' ? 'trading_key' : 'never_used', terms, sum);
+  const { tape } = tapeOf(reading, [], new Map());
+  const cannot = settledBy(tape, sum);
+  if (cannot === null) return null;
+  const fromMs = countedFrom(tape, sum);
+  const cut = cutOff(fromMs, sum);
+  return { ...cannotAnswer(cannot, terms, { fromMs, untilMs: sum.untilMs }), unknown: [...NEVER_KNOWN, ...(cut ? [cut] : [])] };
+}
+
 function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['unknown'] {
   const { follower, leftOut } = got;
   const priced = [...follower.pricedBy].reduce((all, [, n]) => all + n, 0);
   const coarse = [...follower.pricedBy].reduce((all, [barMs, n]) => (barMs >= HOUR_MS / 4 ? all + n : all), 0);
-  const out: (FollowAnswer['unknown'][number] | false)[] = [
-    { what: 'future', count: null, words: 'All of this has already happened. It doesn’t say what comes next.' },
-    {
-      what: 'other_accounts',
-      count: null,
-      words: 'Whether they trade with other accounts or on other exchanges. A trade here can be the other half of one there.',
-    },
-    { what: 'reasons', count: null, words: 'Why they trade. They haven’t agreed to anything and don’t know that somebody follows.' },
-    {
-      what: 'depth',
-      count: null,
-      words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
-    },
+  const out: (Unknown | false)[] = [
+    ...NEVER_KNOWN,
     got.few && {
       what: 'few_trades',
       count: follower.closed,
@@ -321,11 +348,7 @@ function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['
       count: leftOut.trades,
       words: `${many(leftOut.trades, 'trade')} on ${many(leftOut.coins, 'market')} are left out, because nobody can follow them here or because they are too small to change the answer: ${percent(leftOut.ofDollars === ZERO ? ZERO : (leftOut.dollars * SCALE) / leftOut.ofDollars)} of all they traded.`,
     },
-    got.fromMs > sum.fromMs && {
-      what: 'history_cut',
-      count: null,
-      words: `The exchange no longer tells of trades before ${day(got.fromMs)}, so it begins there.`,
-    },
+    cutOff(got.fromMs, sum),
     got.holes > 0 && {
       what: 'missing_trades',
       count: got.holes,

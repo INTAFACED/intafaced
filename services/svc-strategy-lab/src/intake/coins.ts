@@ -14,6 +14,31 @@ const NICKNAMES: Readonly<Record<string, string>> = {
   bnb: 'BNB',
   avax: 'AVAX',
   link: 'LINK',
+  chainlink: 'LINK',
+  ripple: 'XRP',
+  hyperliquid: 'HYPE',
+  avalanche: 'AVAX',
+  ada: 'ADA',
+  cardano: 'ADA',
+  litecoin: 'LTC',
+  ltc: 'LTC',
+  polkadot: 'DOT',
+  sui: 'SUI',
+  aptos: 'APT',
+  arbitrum: 'ARB',
+  tron: 'TRX',
+  trx: 'TRX',
+  uniswap: 'UNI',
+  aave: 'AAVE',
+  zcash: 'ZEC',
+  zec: 'ZEC',
+  monero: 'XMR',
+  xmr: 'XMR',
+  stellar: 'XLM',
+  xlm: 'XLM',
+  bittensor: 'TAO',
+  tao: 'TAO',
+  fartcoin: 'FARTCOIN',
 };
 
 /** The reader's own words that are often written in capitals. A coin with such a name needs the "$". */
@@ -55,7 +80,7 @@ export class CoinNames {
       /(?<![\w.$])(\$?)([A-Za-z0-9]{1,24}(?:[-/](?:usdt|usdc|usd|perp))?)(?!\w)/gi,
       (all: string, dollar: string, word: string) => {
         const base = this.bySmall.has(word.toLowerCase()) ? word : word.replace(/[-/]?(usdt|usdc|usd|perp)$/i, '');
-        const name = this.bySmall.get(base.toLowerCase());
+        const name = this.bySmall.get(base.toLowerCase()) ?? NICKNAMES[base.toLowerCase()];
         if (name === undefined || /^\d+$/.test(base)) return all;
         const inCapitals = base === name && !isShouted && !OURS.has(base.toLowerCase());
         return dollar !== '' || base !== word || inCapitals ? `${MARK}${base}` : all;
