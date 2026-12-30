@@ -1,3 +1,4 @@
+globalThis.P = print;
 P(flat(await page.locator('main.lab').innerText()).slice(0, 700));
 const x = await page.evaluate(async () => 0);
 globalThis.answered = [];
