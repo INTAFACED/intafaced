@@ -1,11 +1,8 @@
 const ph = await home('phone'); const p = ph.page;
-await p.reload(); await p.waitForTimeout(2000);
-print(await ph.long('BTC', 1000, { limit: 40000, stop: false }));
-await ph.go('/'); await p.waitForTimeout(1500);
-await p.getByRole('button', { name: /Buy 0\.025 BTC/ }).first().tap(); await p.getByRole('button', { name: 'Cancel it', exact: true }).tap(); await p.waitForTimeout(1000);
-globalThis.n = 0;
-await p.route('**/api/v1/venue/submit**', r => { if (/cancel/i.test(r.request().postData()||'')) { n++; return r.abort('internetdisconnected'); } return r.fallback(); });
-await p.getByRole('button', { name: /^Hold to cancel/ }).last().click({ delay: 1300 });
-await p.waitForTimeout(8000);
-const b = await p.locator('body').innerText(); print('dropped', globalThis.n, b.slice(-600).replace(/\n+/g,' | '));
-await ph.snap('g-phone-drop-a');
+await p.unroute('**/api/v1/venue/submit**').catch(()=>{});
+await ph.snap('g-phone-drop-b');
+const x = p.getByRole('button', { name: /This trade, from its first order on/ });
+if (await x.isVisible().catch(()=>false)) { await x.tap(); await p.waitForTimeout(1500); await ph.snap('g-phone-thistrade'); const d = await p.locator('body').innerText(); const k=d.lastIndexOf('This trade'); print(d.slice(Math.max(0,k-300),k+900).replace(/\n+/g,' | ')); }
+const L = await home('laptop'); await L.go('/'); await L.page.waitForTimeout(2000);
+const b = await L.page.locator('body').innerText(); const i = b.search(/never reached|cancellation/i); print('LAPTOP:', i<0 ? b.slice(0,700).replace(/\n+/g,' | ') : b.slice(i-200,i+300).replace(/\n+/g,' | '));
+await L.snap('g-laptop-after-drop');
