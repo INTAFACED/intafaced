@@ -1,9 +1,4 @@
-await page.getByRole('button',{name:'Pay by name',exact:true}).click(); await kit.wait(1000);
-await page.getByRole('tab',{name:'Split',exact:true}).click(); await kit.wait(1500);
-let ask=page.getByRole('button',{name:/for \$1\.50/});
-if(!(await ask.count())){ await page.getByRole('button',{name:'trader_'+bh.split('_')[1],exact:true}).first().click().catch(()=>{}); await page.getByRole('textbox',{name:/The whole bill/}).fill('3.00'); await page.getByRole('textbox',{name:'For',exact:true}).fill('split test'); await kit.wait(1000); }
-await t.snap('split-form2');
-await ask.first().click(); await kit.wait(5000);
-let s=await form(); print(s.slice(s.indexOf('Add money'), s.indexOf('Add money')+200)); print(s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+200));
-await b.page.bringToFront(); await kit.go(b.page,'/home'); await kit.go(b.page,'/money'); await kit.wait(8000);
-let q=await b.page.locator('body').innerText(); const i=q.indexOf('asks you'); print('B sees:', q.slice(i-100, i+200)); await b.snap('b-ask');
+const p=b.page; await p.getByRole('button',{name:/asks you/}).first().click(); await kit.wait(2500);
+let q=await p.locator('body').innerText(); print(q.slice(q.lastIndexOf('Back\n'), q.lastIndexOf('Back\n')+500));
+print(await p.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>/^pay|\bno\b|say no|back/i.test(y)).join(' | ')));
+await b.snap('b-ask-open');
