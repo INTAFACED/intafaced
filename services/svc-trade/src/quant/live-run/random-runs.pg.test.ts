@@ -849,10 +849,10 @@ class Story {
   private async meanwhileHeld(
     does: (on: Process) => Promise<unknown>,
     others: () => Promise<unknown>,
-    { most = 12, only }: { readonly most?: number; readonly only?: MyRun } = {},
+    { most = 12, only, admits = 0.4 }: { readonly most?: number; readonly only?: MyRun; readonly admits?: number } = {},
   ): Promise<void> {
     // An order is let through in a transaction. Whatever happens right before that is what its figures can't know.
-    const [held, { on, isBusy }] = [new Pause(this.r.is(0.4) ? 'transaction' : this.r.whole(1, most)), this];
+    const [held, { on, isBusy }] = [new Pause(this.r.is(admits) ? 'transaction' : this.r.whole(1, most)), this];
     this.isBusy = true;
     this.on = this.process({ death: held, ...(only && { only: () => this.numberOf(only) }) });
     // Whatever it begins with is asked of the process that is on right now.
@@ -936,7 +936,7 @@ class Story {
     await this.meanwhileHeld(
       (on) => this.looksIn(on),
       () => this.looksIn(beside),
-      { most: 10, only: one },
+      { only: one, admits: 0.9 },
     );
     await this.nextDay();
   }
