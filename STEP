@@ -3,7 +3,7 @@ const drive = async (tt, name) => {
   const p = tt.page; await mock(p);
   const phone = name === 'phone', act = (l) => (phone ? l.tap() : l.click());
   p.setDefaultTimeout(6000);
-  await tt.go('/money');
+  await p.goto(kit.PUBLIC + '/money'); await p.waitForTimeout(3000);
   await p.waitForTimeout(1000);
   const pay = p.getByRole('button', { name: /^(Pay|Send)/ }).filter({ visible: true }).first();
   await act(pay);
@@ -19,7 +19,7 @@ const drive = async (tt, name) => {
       await act(p.getByRole('button', { name: /test_ana/ }).filter({ visible: true }).last());
     }
     for (const x of ['12.345', '12.3456', '12.34']) {
-      await p.locator('input[inputmode=decimal]').filter({ visible: true }).first().fill(x);
+      await p.getByPlaceholder('0', { exact: true }).filter({ visible: true }).last().fill(x);
       await p.waitForTimeout(400);
       print(`${name} ${way} ${x}: "${(await main().innerText()).replace(/\s+/g, ' ')}" off=${await main().getAttribute('aria-disabled')}`);
       if (x === '12.3456') await tt.snap(`${name}-${way}`);
@@ -27,4 +27,4 @@ const drive = async (tt, name) => {
   }
 };
 const ph = await home('phone');
-await Promise.all([[t, 'laptop'], [ph, 'phone']].map(([tt, n]) => drive(tt, n).catch(async (e) => { print(n + ': ' + String(e).slice(0, 400)); print(await kit.pressable(tt.page)); await tt.snap(n + '-stuck'); })));
+await Promise.all([[ph, 'phone']].map(([tt, n]) => drive(tt, n).catch(async (e) => { print(n + ': ' + String(e).slice(0, 400)); print(await kit.pressable(tt.page)); await tt.snap(n + '-stuck'); })));
