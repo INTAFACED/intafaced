@@ -4150,15 +4150,19 @@ it('the desk: a scan of one’s own is opened, cleared, saved, removed and broug
 // Catches: an account to look at that opens another one, and a “Leave view” that stays; whose money is shown is not asked here, only where the buttons lead.
 it('the desk: a public account opens by its name or address, and “Leave view” leads back', async () => {
   await show(desktop(onlooker(plugOf())));
-  await press(button(/^Trading account\b/));
-  await settle();
+  // The account that opens takes the window away.
+  const open = async (): Promise<Element> => {
+    if (!modal()) await press(button(/^Trading account\b/));
+    await settle();
+    return modal()!;
+  };
+  await open();
   calls.length = 0;
   const field = here('input[aria-label="Public address"]')[0] as HTMLInputElement,
     typed = '0x' + 'c'.repeat(40);
   await typeIn(field, typed);
   await act(async () => field.form!.requestSubmit());
-  await settle();
-  for (const says of ['A large account', 'A quiet account', 'Leave view']) await press(button(says, modal()!));
+  for (const says of ['A large account', 'A quiet account', 'Leave view']) await press(button(says, await open()));
   expect(calls).toEqual([typed, '0x' + 'a'.repeat(40), '0x' + 'b'.repeat(40), 'back'].map((x) => `look ${x}`));
 });
 // Catches: an Enter that no longer opens the review although the ticket shows it on its button; whoever chose a side with a key stands in no field.
