@@ -111,14 +111,25 @@ it('what can be paid with is right while the payment is in the network and not y
   const real = network.head.bind(network);
   let letGo: () => void = () => undefined;
   const later = new Promise<void>((resolve) => (letGo = resolve));
-  await w.ok(gus, call.PAYMENT_SIGN, one);
-  // From the moment it is signed it is off, before anything has left.
-  expect(await free()).toBe('297');
-  Object.assign(network, { head: () => later.then(real) });
-  await until('it to have left', () => w.balance(gus), { good: (x) => x === usd(297) });
-  for (let i = 0; i < 5; i++) expect(await free()).toBe('297');
-  Object.assign(network, { head: real });
-  letGo();
+  // From the moment it goes out no newer block is read. Any earlier, and the round that has to send it would wait for that too.
+  const out = network.client.sendRawTransaction;
+  Object.assign(network.client, {
+    sendRawTransaction: (...given: Parameters<typeof out>) => {
+      Object.assign(network, { head: () => later.then(real) });
+      return out(...given);
+    },
+  });
+  try {
+    await w.ok(gus, call.PAYMENT_SIGN, one);
+    // From the moment it is signed it is off, before anything has left.
+    expect(await free()).toBe('297');
+    await until('it to have left', async () => String(await w.balance(gus)), { good: (x) => x === String(usd(297)) });
+    for (let i = 0; i < 5; i++) expect(await free()).toBe('297');
+  } finally {
+    Object.assign(network.client, { sendRawTransaction: out });
+    Object.assign(network, { head: real });
+    letGo();
+  }
   await w.rounds(3);
   expect(await overview(gus)).toMatchObject({ free: '297', held: '0' });
   expect(await w.balance(hal)).toBe(usd(3));
