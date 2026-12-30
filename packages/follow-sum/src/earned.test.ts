@@ -317,18 +317,23 @@ it('at worst counts every moment up to a delay, so a longer one never ends bette
 });
 
 // Catches: a loss limit that is looked at once an hour, and a lower end that knows only the hour in which it was reached.
-it('where the loss limit ends it, the least counts what one more hour can have taken', async () => {
-  const by = (next: string) =>
+it('where the loss limit ends it, both ends count what one more hour can have done', async () => {
+  const by = (next: string, best = '49') =>
     ask(
       made(
         [
           [2, '100', '100'],
           [40, '-100', '40'],
         ],
-        { rows: rowsOf((hour) => (hour < 5 ? '100' : hour === 5 ? '49' : hour === 6 ? { at: '49', low: next } : '40')) },
+        { rows: rowsOf((hour) => (hour < 5 ? '100' : hour === 5 ? '49' : hour === 6 ? { at: '49', low: next, high: best } : '40')) },
       ),
     );
   // At 49 the limit of a half is reached. Somebody who held a hair less would still have been in it at the next look.
   expect(await by('49')).toMatchObject({ verdict: 'less', between: { least: $('490') }, follower: { left: $('490') } });
-  expect(await by('45')).toMatchObject({ verdict: 'less', between: { least: $('450') }, follower: { left: $('490') } });
+  expect(await by('45')).toMatchObject({ verdict: 'less', between: { least: $('450'), most: $('490') }, follower: { left: $('490') } });
+  expect(await by('45', '51')).toMatchObject({
+    verdict: 'less',
+    between: { least: $('450'), most: $('510') },
+    follower: { left: $('490') },
+  });
 });

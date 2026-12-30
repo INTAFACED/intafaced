@@ -303,8 +303,8 @@ export async function answer(
   const margins = inTime.some(({ coin }) => isOwn(coin)) ? [false, true] : [false];
   const sizesOf = (likely: Run): readonly MoneyAs[] => (likely.guessed > 0 ? ['least', 'most'] : ['least']);
   const leastLeft = (way: Run): Amount =>
-    way.forcedPerhapsAtMs === null ? max(ZERO, way.left - way.fundingAtMost - way.hourAfterStop) : ZERO;
-  const mostLeft = (way: Run): Amount => way.left + way.fundingAtMost;
+    way.forcedPerhapsAtMs === null ? max(ZERO, way.left - way.fundingAtMost - way.hourAfterStop.took) : ZERO;
+  const mostLeft = (way: Run): Amount => way.left + way.fundingAtMost + way.hourAfterStop.brought;
   /** Every price at its worst, by each size and both kinds of margin. */
   const worstOf = async (likely: Run, other: Partial<Terms>): Promise<readonly Run[]> => {
     const ways = [likely];

@@ -301,7 +301,7 @@ export function run(
   let [orders, traded, closed, closedWithGain, tooSmall, limited, fundingUnknown] = [0, ZERO, 0, 0, 0, 0, 0];
   let [hoursHeld, hoursUnpriced, closedUnpriced] = [0, 0, 0];
   let stoppedAtMs: number | null = null;
-  let hourAfterStop = ZERO;
+  let hourAfterStop: Run['hourAfterStop'] = { took: ZERO, brought: ZERO };
   let forcedAtMs: number | null = null;
   let forcedPerhapsAtMs: number | null = null;
   let endedAloneAtMs: number | null = null;
@@ -622,13 +622,21 @@ export function run(
     trade(one, to, { market, middle, like, atMs });
   };
 
-  /** The most that all of it can lose within the hour after a moment. */
-  const lostInHour = (atMs: number): Amount =>
-    [...open].reduce((all, one) => {
-      const now = mark(one, atMs);
-      const next = one.about.prices.between(atMs, atMs + HOUR_MS);
-      return next ? all + max(ZERO, mul(one.held, now - (one.held > ZERO ? next.low : next.high), 'ceil')) : all;
-    }, ZERO);
+  /** The most that all of it can lose, and can gain, within the hour after a moment. */
+  const withinHour = (atMs: number): Run['hourAfterStop'] =>
+    [...open].reduce(
+      (all, one) => {
+        const now = mark(one, atMs);
+        const next = one.about.prices.between(atMs, atMs + HOUR_MS);
+        if (!next) return all;
+        const [worst, best] = one.held > ZERO ? [next.low, next.high] : [next.high, next.low];
+        return {
+          took: all.took + max(ZERO, mul(one.held, now - worst, 'ceil')),
+          brought: all.brought + max(ZERO, mul(one.held, best - now, 'ceil')),
+        };
+      },
+      { took: ZERO, brought: ZERO },
+    );
   const closeAll = (atMs: number): void => {
     for (const one of open) {
       const middle = mark(one, atMs);
@@ -762,7 +770,7 @@ export function run(
         force((one) => one.price, hourMs);
       } else if (worthNow(hourMs) <= max(floor, ZERO)) {
         payDays(Number.POSITIVE_INFINITY);
-        hourAfterStop = hourMs < untilMs ? lostInHour(hourMs) : ZERO;
+        if (hourMs < untilMs) hourAfterStop = withinHour(hourMs);
         closeAll(hourMs);
         stoppedAtMs = hourMs;
       }
