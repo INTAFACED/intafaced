@@ -14,7 +14,7 @@ if (!G.long) {
 }
 const of = { ...G.of, subAccount: G.long.account };
 const id = { runId: G.long.start.runId };
-const until = Date.now() + 7.5 * 60_000;
+const until = Date.now() + 6 * 60_000;
 let was = '';
 while (Date.now() < until) {
   const [positions, orders, summary] = await Promise.all(['/positions', '/open-orders', '/account-summary'].map((r) => G.exchange(r, { account: of })));
