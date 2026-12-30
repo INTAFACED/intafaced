@@ -1,11 +1,3 @@
-await fresh();
-await page.getByRole('textbox', { name: /They get/ }).click(); await page.keyboard.type('3');
-await page.getByRole('textbox', { name: 'To', exact: true }).fill(HB); await t.draws(20);
-await page.locator('.pay-found button').first().click(); await t.draws(20);
-await page.getByRole('textbox', { name: 'For', exact: true }).fill('Allowance'); await t.draws(10);
-await page.getByRole('button', { name: 'Every week', exact: true }).click(); await t.draws(20);
-for (let i = 0; i < 9; i++) { const less = page.getByRole('button', { name: 'Once less' }); if (await less.isDisabled()) break; await less.click(); }
-await page.getByRole('button', { name: 'Once more' }).click(); await t.draws(20);
-print('--- repeat form'); print((await page.locator('body').innerText()).split('To an address').slice(-1)[0].slice(0,400));
-await page.getByRole('textbox', { name: 'For', exact: true }).press('Enter'); await t.draws(60); await kit.wait(2500); await t.draws(20);
-print('--- repeat review'); print(await side()); await t.snap('repeat-review');
+await hold('Hold to pay'); await kit.wait(20000); await t.draws(30);
+print('--- after hold'); print(await side(page, 700)); await t.snap('repeat-made');
+print((await kit.pressable(page)).split('button "Save it as a file"')[1]);
