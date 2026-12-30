@@ -140,7 +140,7 @@ export interface LabResult {
   } | null;
   readonly skipped: { readonly count: number; readonly why: string | null };
   readonly line: readonly LabPoint[];
-  /** The same money in the coin, without any cost of buying it. Null: it can't be drawn; `held` still says how it ended. */
+  /** The same money in the coin, without any cost of buying it. Null: it can't be drawn; `held` still says what it made or lost. */
   readonly hold: readonly LabPoint[] | null;
   readonly list: readonly LabTrade[];
 }
