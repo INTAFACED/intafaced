@@ -1,1 +1,3 @@
-print(await t.back()); 
+await page.goto('https://app.local-test.invalid/follow'); await page.waitForTimeout(6000);
+const x = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(x.slice(x.indexOf('We recommend nobody')-900, x.indexOf('We recommend nobody')+300));
+print(await t.snap('g3'));
