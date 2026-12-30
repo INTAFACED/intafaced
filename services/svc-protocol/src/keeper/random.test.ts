@@ -1020,8 +1020,12 @@ describe.skipIf(!reachable)('random stories of protected money', () => {
     globalThis.fetch = planted ? lies : realFetch;
     const net = new StoryNet({ url: rpcUrl, keeper, coin, r: numbers(1), trouble: 0 });
     globalThis.fetch = realFetch;
-    const send = async (by: typeof owner, to: Address, { code, nonce, tip }: { code: Hex; nonce: number; tip: bigint }) => {
-      const fees = { gas: 2_000_000n, maxFeePerGas: 3_000_000_000n, maxPriorityFeePerGas: tip };
+    const send = async (
+      by: typeof owner,
+      to: Address,
+      { code, nonce, tip, gas = 2_000_000n }: { code: Hex; nonce: number; tip: bigint; gas?: bigint },
+    ) => {
+      const fees = { gas, maxFeePerGas: 3_000_000_000n, maxPriorityFeePerGas: tip };
       expect(await net.give(await by.signTransaction({ type: 'eip1559', chainId: chain.id, to, data: code, nonce, ...fees }))).toBeNull();
     };
     const call = (functionName: string, args: readonly unknown[]) => encodeFunctionData({ abi, functionName, args });
@@ -1047,6 +1051,31 @@ describe.skipIf(!reachable)('random stories of protected money', () => {
     const [named, paid] = net.facts.slice(-2);
     expect([named?.name, named?.ok, paid?.name, paid?.ok]).toEqual(['setDaily', true, 'pay', true]);
     expect(paid?.block, 'both are in one block').toBe(named?.block);
+
+    // What waited counts by the time of its block, money that comes in there counts too, and what ran out of gas changed nothing.
+    const slowly = call('paySlowly', [safe, coin, daily.address, 1500n * USDT]);
+    const raise = call('setLimit', [safe, coin, { perDay: 900n * USDT, perPayee: 900n * USDT }]);
+    await send(owner, keeper, { code: slowly, nonce: 3, tip: 1n });
+    await send(owner, keeper, { code: raise, nonce: 4, tip: 1n });
+    await net.settled();
+    await net.pass(Number(WAITS.slow) + 1);
+    await net.stand();
+    await send(owner, coin, { code: mint, nonce: 5, tip: 9n });
+    await send(owner, keeper, { code: call('setDaily', [safe, nobody]), nonce: 6, tip: 9n, gas: 32_000n });
+    await send(owner, keeper, { code: raise, nonce: 7, tip: 9n });
+    await send(owner, keeper, { code: slowly, nonce: 8, tip: 9n });
+    await send(daily, keeper, { code: call('pay', [safe, coin, daily.address, 200n * USDT]), nonce: 1, tip: 1n });
+    await net.go();
+    await net.settled();
+    await net.walk();
+    const last = net.facts.slice(-4);
+    expect(last.map(({ name, ok }) => [name, ok])).toEqual([
+      ['setDaily', false],
+      ['setLimit', true],
+      ['paySlowly', true],
+      ['pay', true],
+    ]);
+    expect(new Set(last.map(({ block }) => block)).size, 'all are in one block').toBe(1);
   });
 
   // Catches: the faults that sit between two right things, such as a lost answer, a second press and a claim that came in the meantime.

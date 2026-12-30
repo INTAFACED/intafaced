@@ -1,4 +1,4 @@
-import { MONEY_EACH_TIME, settingFirst } from './talk/shorthand.js';
+import { MONEY_EACH_TIME, sameThing, settingFirst } from './talk/shorthand.js';
 import { SCALE, div, formatAmount, parseAmount } from '@intafaced/money-math';
 import type { Expr, Interval, PriceSeries, Problem, Rules, Settings } from '@intafaced/strategy-lab-contract';
 import { INTERVAL_MS, MAX_LENGTH, intervalSchema } from '@intafaced/strategy-lab-contract';
@@ -117,7 +117,7 @@ function named(line: string, lines: Map<string, string>): string {
 function split(text: string): Word[] {
   const words: Word[] = [];
   const lines = new Map<string, string>();
-  const all = settingFirst(text);
+  const all = settingFirst(sameThing(text));
   all.split('\n').forEach((raw, i) => {
     const line = spokenNumbers(named(raw.replace(/[“”"'’`]/g, '').toLowerCase(), lines).replace(ASKED, '$1'))
       .replace(/&/g, ' and ')
