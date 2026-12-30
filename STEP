@@ -1,7 +1,30 @@
 globalThis.P = print;
-print('TWO ' + flat(await tab.locator('main').last().innerText()).slice(0, 5000).replace(/^.*What its test found/, ''));
-print('SUBS ' + JSON.stringify(await X('/sub-accounts', acc(two.user))));
-for (const s of await X('/sub-accounts', acc(two.user))) { print(s.subAccount + (await X('/account-summary', acc(two.user, s.subAccount))).equity); print('AG ' + JSON.stringify(await X('/agents', acc(two.user, s.subAccount)))); }
-print('MAIN ' + JSON.stringify(await X('/balances', acc(two.user))));
-await two.page.waitForTimeout(500);
-const shot = await tab.screenshot({ path: '/tmp/tab.png' }).catch((e) => String(e).slice(0, 100));
+const q = two.page;
+const S = (await X('/sub-accounts', acc(two.user)))[0].subAccount;
+print('HOLDS ' + JSON.stringify((await X('/positions', acc(two.user, S))).map((p) => [p.symbol, p.size, p.entryPrice])));
+// Stop everything from Search, while a trade is open. First "keep", then close it.
+await q.goto(kit.PUBLIC + '/home');
+await q.waitForTimeout(3000);
+await q.keyboard.press('Control+k');
+await q.waitForTimeout(800);
+await q.keyboard.type('stop everything');
+await q.waitForTimeout(1500);
+print('SEARCH ' + JSON.stringify(await q.getByRole('option').allInnerTexts()).slice(0, 500));
+await two.snap('search');
+await q.keyboard.press('Enter');
+await q.waitForTimeout(5000);
+print('ALL ' + q.url() + ' ' + flat(await q.locator('.alone-all').first().innerText()).slice(0, 900));
+await two.snap('all');
+const t1 = Date.now();
+await q.getByRole('button', { name: 'Stop everything, keep open trades' }).click();
+for (const ms of [2500, 5000, 5000]) { await q.waitForTimeout(ms); print('KEPT ' + (Date.now() - t1) + ' ' + flat(await q.locator('.alone-all').first().innerText()).slice(0, 700)); }
+await two.snap('kept');
+print('EX ' + JSON.stringify((await X('/positions', acc(two.user, S))).map((p) => [p.symbol, p.size])) + JSON.stringify((await X('/open-orders', acc(two.user, S))).map((o) => [o.symbol, o.side, o.type ?? o.kind, o.triggerPrice ?? o.price])));
+const c = q.getByRole('button', { name: 'Close what you kept' });
+print('BUTTON ' + (await c.count()));
+const t2 = Date.now();
+await c.click();
+for (const ms of [2500, 5000, 5000]) { await q.waitForTimeout(ms); print('CLOSED ' + (Date.now() - t2) + ' ' + JSON.stringify((await X('/positions', acc(two.user, S))).map((p) => [p.symbol, p.size])) + ' ' + flat(await q.locator('.alone-all').first().innerText()).slice(0, 500)); }
+await two.snap('closed');
+print('ORDERS LEFT ' + JSON.stringify(await X('/open-orders', acc(two.user, S))));
+print('EQ ' + (await X('/account-summary', acc(two.user, S))).equity);
