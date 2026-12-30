@@ -1,25 +1,12 @@
 const mask = (s) => String(s).replace(/0x[0-9a-fA-F]{3,}(\s*[…\.]+\s*[0-9a-fA-F]+)?/g, '0x…').replace(/\n+/g, ' | ');
 try {
-t = await home('phone'); page = t.page;
-const api = async (data) => { const r = await page.request.post('https://api.hyperliquid.xyz/info', { data }); return r.ok() ? r.json() : null; };
-const users = [];
-for (const coin of ['ZEC', 'TAO', 'NEAR', 'XRP', 'DOGE', 'AVAX']) for (const x of (await api({ type: 'recentTrades', coin })) ?? []) for (const u of x.users ?? []) if (!users.includes(u)) users.push(u);
-const fit = [];
-for (const u of users.slice(0, 40)) { if (fit.length >= 2) break; const f = await api({ type: 'userFillsByTime', user: u, startTime: Date.now() - 90 * 86400000 }); if (f && f.length > 30 && f.length < 1500) fit.push([u, f.length]); }
-print('candidates', users.length, 'fit', fit.map((x) => x[1]));
-await t.go('/').catch(()=>{}); await page.waitForTimeout(800);
-await page.getByRole('button', { name: 'Follow a trader' }).first().click(); await page.waitForTimeout(2500);
-const box = page.getByPlaceholder(/trader’s address/).first();
-const main = async () => mask(await page.locator('main:visible').last().innerText());
-const short = (s) => [s.match(/\d+%(?= \|? ?\d+:\d\d)/)?.[0], s.match(/Waiting for a turn|Reading their trades|Reading the prices[^|]*|Working out[^|]*|Nobody can say[^|]*|would have become[^|]*/)?.[0], s.match(/Certain already[^|]*\|?[^|]{0,230}/)?.[0]].filter(Boolean).join(' / ');
-const ask = async (label, a, secs) => {
-  await box.fill(a); await page.waitForTimeout(400); const t0 = Date.now(); await box.press('Enter'); let last = '';
-  await page.waitForTimeout(800);
-  while (Date.now() - t0 < secs * 1000) { const s = await main(); const k = short(s); if (k !== last) { last = k; print(label, ((Date.now() - t0) / 1000).toFixed(1) + 's', k.slice(0, 450)); } if (/Certain already/.test(k)) break; await page.waitForTimeout(500); }
-};
-if (fit[0]) await ask('P1', fit[0][0], 45);
-await t.snap('p-follow-1');
-if (fit[1]) await ask('P2', fit[1][0], 90);
-await t.snap('p-follow-2');
-print('P2 screen', (await main()).slice(0, 700));
+t = await home('laptop'); page = t.page;
+await page.setViewportSize({ width: 5120, height: 1440 });
+await t.go('/').catch(()=>{}); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Follow a trader' }).first().click(); await page.waitForTimeout(3500);
+const s = mask(await page.locator('main.fo .fo-hero').first().innerText());
+print('WIDE', s.slice(0, 420), '…', s.match(/Certain already[^|]*/)?.[0]);
+await page.evaluate(() => { for (const el of document.querySelectorAll('.fo-whose, .fo-side, .fo-ask input')) el.style.visibility = 'hidden'; });
+await t.snap('wide-follow');
+await page.setViewportSize({ width: 1440, height: 900 });
 } catch (e) { print('ERR', mask(e.message).slice(0, 500)); }
