@@ -30,7 +30,8 @@ export interface Stays {
 }
 /** What the desk was drawn with. */
 const DRAWN = ['--px', '--one'] as const;
-const outermost = (desk: HTMLElement): HTMLElement | null => {
+/** What the app hid of it: the desk itself, or the frame it lies in. */
+export const outermost = (desk: HTMLElement): HTMLElement | null => {
   let hid: HTMLElement | null = null;
   for (let el: HTMLElement | null = desk; el; el = el.parentElement) if (el.style.display === 'none') hid = el;
   return hid;

@@ -13,9 +13,15 @@ const RESTS = 'data-rests';
 /** Said once for the styles (`boot.css`) and for whoever looks for a room that stands. */
 export const RESTING = `[${RESTS}]`;
 const SIZE = ['zoom', '--vw', '--vh'] as const;
+/**
+ * Says what no word at all would say, but the app doesn't write it. So as the room stands again, whatever still has it is what the app goes on hiding.
+ */
+const SHOWN = 'revert-layer';
 /** Rooms that keep a size of their own while the page has another one, and that size. */
 const kept = new Map<HTMLElement, number>();
-const able = (): boolean => typeof CSS !== 'undefined' && !!CSS.supports?.('content-visibility', 'hidden');
+/** It takes both words. One that ignored the second would leave a room hidden that this goes on trying to show. */
+const able = (): boolean =>
+  typeof CSS !== 'undefined' && !!CSS.supports?.('content-visibility', 'hidden') && CSS.supports('display', SHOWN);
 
 /** Whether somebody could see it, as far as rooms go: it has a place, and its room isn't one that rests. */
 export const seen = (el: Element): boolean => el.getClientRects().length > 0 && !el.closest(RESTING);
@@ -30,7 +36,7 @@ export function timesTo(size: number, page: number): number {
     first = step[0]!;
   for (const by of [0, 1, -1, 2, -2]) {
     step[0] = first + by;
-    if (Math.fround(Math.fround(page) * near[0]!) === Math.fround(size)) return near[0]!;
+    if (Math.fround(Math.fround(page) * near[0]!) === Math.fround(size)) return by ? near[0]! : size / page;
   }
   return size / page;
 }
@@ -74,10 +80,6 @@ const isHidden = (el: HTMLElement): boolean => el.style.display === 'none';
 /** What the app hides of a room as it leaves: the room itself, and in each box that stands what is written there from outside (`Boxes.tsx`). */
 const hiddenIn = (room: HTMLElement): HTMLElement[] =>
   [room, ...room.querySelectorAll<HTMLElement>('.box:not([hidden]) > .boxHost > *')].filter(isHidden);
-/**
- * Says what no word at all would say, but the app doesn't write it. So as the room stands again, whatever still has it is what the app goes on hiding.
- */
-const SHOWN = 'revert-layer';
 
 const resting = new Map<HTMLElement, MutationObserver>();
 /** The room that goes keeps its size. Call it before the page takes that of the next one. */
@@ -115,7 +117,7 @@ export function wake(): void {
     again.disconnect();
     resting.delete(room);
     for (const el of [room, ...room.querySelectorAll<HTMLElement>('.boxHost > *')])
-      if (el.style.display === SHOWN) el.style.setProperty('display', 'none', 'important');
+      if (el.style.display.startsWith('revert')) el.style.setProperty('display', 'none', 'important');
     for (const el of sized(room)) {
       el.removeAttribute(RESTS);
       dropSize(el);

@@ -7,7 +7,7 @@ import { pageZoom } from './base/page-zoom';
 import { dropSize, keepSize, RESTING, seen } from './base/rest';
 import { way } from './base/way';
 import { BACK, LOADS, LOADS_FIRST, measure, waiting, type Place, type Stage, type Take } from './enter/load';
-import { willStay, type Stays } from './enter/stays';
+import { outermost, willStay, type Stays } from './enter/stays';
 
 /** How long each way takes. The first time it can be watched: ~760 ms in, ~420 ms back. After that both are crisp, ~85 ms, and back is never the slower one. */
 const MOST = { in: { first: 840, again: 90 }, out: { first: 420, again: 85 } },
@@ -54,7 +54,7 @@ interface Run {
 
 /** The second half of a double press belongs to the first: it never leads straight back. Counted from when the hand came down, however late the page hears of it. */
 const ONE_PRESS = 350;
-const PRESSES = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu', 'wheel'] as const;
+const PRESSES = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu'] as const;
 const door = (): Place => {
   const r = document.querySelector('.glass .door')?.getBoundingClientRect();
   return r?.width ? { x: r.x, y: r.y, w: r.width, h: r.height } : { x: 14, y: innerHeight - 80, w: 58, h: 66 };
@@ -195,11 +195,14 @@ export function openWay(): Way {
     Object.assign(hand, { x: e.clientX, y: e.clientY });
     if (run) syncPointer(run);
   };
-  /** A desk that goes, or rests behind Home, is never what somebody means, whatever the browser finds under the pointer. */
+  /** A desk that goes, or that nobody sees any more, is never what somebody means, whatever the browser finds under the pointer. */
   const gone = (e: Event): void => {
-    if (!(e.target instanceof Element) || !e.target.closest(`.leaving,${RESTING}`)) return;
+    const desk = e.target instanceof Element ? e.target.closest<HTMLElement>('.summit') : null;
+    if (!desk || !(desk.matches(`.leaving,${RESTING}`) || outermost(desk))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    // As on the canvas over it: whoever presses doesn't want to wait for it.
+    if (e.type === 'pointerdown' && run && !run.holds) end();
   };
   const twice = (e: MouseEvent): void => {
     if (e.timeStamp - pressed.at >= ONE_PRESS || Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 8) return;
@@ -211,10 +214,10 @@ export function openWay(): Way {
     if (innerWidth !== run.size.w || innerHeight !== run.size.h) end();
   };
   over.addEventListener('pointerdown', block);
+  for (const kind of PRESSES) window.addEventListener(kind, gone, true);
   for (const kind of ['pointerdown', 'mousedown', 'click'] as const) window.addEventListener(kind, twice, true);
   window.addEventListener('keydown', key, true);
   window.addEventListener('pointerdown', press, { capture: true, passive: true });
-  for (const kind of PRESSES) window.addEventListener(kind, gone, true);
   window.addEventListener('pointermove', moved, { capture: true, passive: true });
   window.addEventListener('resize', resized, true);
 
