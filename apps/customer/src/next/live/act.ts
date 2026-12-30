@@ -1,4 +1,5 @@
 import { add, compare, dec, decOrNull, ratio, str, sub, sumOf, times, ZERO } from '../../data/decimal';
+import { wholeOnTheWay } from '../../features/trade/screen/futures/pointed-path';
 import { exitsOf } from '../../features/trade/risk/hurt';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import type { Known, MarketId, Short, WhatIf } from '../plug';
@@ -74,7 +75,7 @@ class Ground {
     readonly soFars: ReadonlyMap<MarketId, SoFar> | null,
     readonly own: { readonly positions: readonly VenuePosition[] | null; readonly orders: readonly VenueOrder[] | null },
     readonly risk: Risked | null,
-    readonly bps: ReadonlyMap<MarketId, bigint | null>,
+    readonly bps: ReadonlyMap<MarketId, { close: bigint | null; resting: bigint | null }>,
   ) {
     this.ownByMarket = own.positions ? positionsBySymbol(own.positions) : null;
   }
@@ -88,7 +89,7 @@ const ground = derive((get) => {
     valueOf(get(soFars)),
     { positions: orNull(heldPositions(get)), orders: orNull(openOrders(get)) },
     orNull(get(risked)),
-    new Map(held.map((one) => [one.market, leaveBps(get, one.market)])),
+    new Map(held.map((one) => [one.market, { close: leaveBps(get, one.market), resting: leaveBps(get, one.market, true) }])),
   );
 });
 /** The same once a draft has gone through. */
@@ -100,7 +101,7 @@ function groundAfter(after: After): Ground {
     valueOf(soFars.read()),
     after.account,
     after.account,
-    new Map(held.map((one) => [one.market, leaveBps(read, one.market)])),
+    new Map(held.map((one) => [one.market, { close: leaveBps(read, one.market), resting: leaveBps(read, one.market, true) }])),
   );
 }
 
@@ -136,13 +137,28 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
       : { price: one.mark, profit: dec(one.profit) ?? ZERO, ends: null, parted: false };
     const there = gone && stood.ends === null ? { ...stood, ends: 'liquidation' as const } : stood;
     const sum = sums?.get(one.market);
-    const bps = rates.get(one.market) ?? null;
+    const bps = rates.get(one.market)?.close ?? null;
     // A sum that was counted for another size or entry is another trade's, and one that leaves at several prices has no one price.
     const same = sum && compare(dec(sum.size)!, dec(one.size)!) === 0 && compare(dec(sum.entry)!, dec(one.entry)!) === 0;
-    const whole =
-      same && bps !== null && !there.parted
-        ? wholeAt({ side: one.side, size: one.size, entryPrice: one.entry }, sum, there.price, bps)
-        : null;
+    let whole: bigint | null = null;
+    if (same && bps !== null) {
+      if (!there.parted) whole = wholeAt({ side: one.side, size: one.size, entryPrice: one.entry }, sum, there.price, bps);
+      else if (position && own.orders) {
+        // Keep the price-only projection above. The whole trade also pays for each execution on the way.
+        const maker = rates.get(one.market)?.resting ?? null;
+        if (maker !== null || !met) {
+          const path = wholeOnTheWay({
+            position,
+            mark: position.markPrice,
+            to: there.price,
+            orders: own.orders,
+            basis: { ok: true, openingFees: ZERO, closeFeeBps: bps, restingFeeBps: maker ?? bps, trade: null },
+          });
+          const net = dec(path.net);
+          if (net !== null && path.met.length) whole = add(dec(sum.net)!, net);
+        }
+      }
+    }
     const stop = there.ends === null ? nearestStop(one) : null;
     const gap = stop === null ? null : ratio(distance(there.price, stop), dec(there.price) ?? ZERO);
     return { market: one.market, there, whole, toStop: decOrNull(gap), met };
