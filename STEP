@@ -1,4 +1,14 @@
-print(await side()); await t.snap('laptop-before-hold');
-const btn = page.getByRole('button', { name: 'Hold to pay' });
-if (await btn.count()) { await hold('Hold to pay'); await kit.wait(8000); await t.draws(30); print('--- after hold'); print(await side()); await t.snap('laptop-after-hold'); }
-const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('What moved'), x.indexOf('Month by month')));
+await page.getByRole('button', { name: /Look at it again/ }).click(); await t.draws(40); await kit.wait(2000); await t.draws(20);
+print(await side()); await t.snap('laptop-look-again');
+globalThis.askFrom = async (amount, note) => {
+  await B.go('/activity'); await B.draws(10); await B.go('/money'); await B.draws(10);
+  await B.page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await B.draws(15);
+  await B.page.getByRole('tab', { name: 'Ask', exact: true }).click(); await B.draws(10);
+  await B.page.getByRole('textbox', { name: /ask for/ }).click(); await B.page.keyboard.type(amount);
+  await B.page.getByRole('textbox', { name: 'From', exact: true }).fill(HA); await B.draws(20);
+  await B.page.locator('.pay-found button').first().click(); await B.draws(20);
+  await B.page.getByRole('textbox', { name: 'For' }).fill(note); await B.draws(20);
+  await B.page.getByRole('textbox', { name: 'For' }).press('Enter'); await B.draws(40); await kit.wait(1500); await B.draws(20);
+  return (await B.page.locator('body').innerText()).split(/\nSave it as a file\n/).slice(-1)[0].slice(0, 600);
+};
+print('--- B asks'); print(await askFrom('11', 'Lunch')); await B.snap('b-ask');
