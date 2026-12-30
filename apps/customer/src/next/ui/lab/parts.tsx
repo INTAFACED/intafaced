@@ -1295,7 +1295,14 @@ export function Elsewhere({ lab, test }: { lab: Lab; test: LabTest }): JSX.Eleme
         <ul className="lab-else">
           {all.rows.map((one) => (
             <li key={one.test}>
-              <button type="button" className="item" disabled={one.test === test.id} onClick={() => lab.open(one.test)}>
+              {/* The button they tried it with is gone by now. */}
+              <button
+                ref={one.coin === asked ? land : undefined}
+                type="button"
+                className="item"
+                disabled={one.test === test.id}
+                onClick={() => lab.open(one.test)}
+              >
                 <Face of={one.coin} />
                 <span className="name">{one.coin}</span>
                 <span className="n">
