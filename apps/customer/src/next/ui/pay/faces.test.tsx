@@ -61,6 +61,7 @@ const payOf = (some: Partial<Pay>): Pay =>
     now: live({ most: '620.40', off: null, links: true }),
     people: live([ana, ben]),
     items: live([]),
+    elsewhere: live([]),
     came: live(null),
     look: () => [],
     find: async () => null,
@@ -302,6 +303,45 @@ test.each([
   await lookAgain();
   await vi.waitFor(() => expect(box.textContent).toContain('You allow one payment of $20.00'));
   expect(box.textContent).not.toContain(NO);
+});
+
+// Catches: "Nobody owes anybody anything." over a payment that may still go out, after a sign-out took this browser's own note of it: it is paid again.
+test.each([
+  ['the phone', () => <PhonePeople address={null} />],
+  ['the Mac', () => <BetweenYou />],
+] as const)('a payment that nobody has an answer for stands in the list on %s, and leads to its page', async (_face, list) => {
+  const lost = item({
+      id: 'lost',
+      kind: 'payment',
+      way: 'out',
+      who: ben,
+      amount: '20',
+      note: null,
+      state: 'not there',
+      ends: Date.now() + 1e6,
+      may: ['finish'],
+    }),
+    runs = [1, 2, 3, 4].map((n) =>
+      item({ id: `r${n}`, kind: 'payment', way: 'out', who: ana, amount: `${n}`, at: n, state: 'on its way', may: [] }),
+    ),
+    over = item({ id: 'over', kind: 'payment', way: 'out', who: ana, amount: '7', at: 9, state: 'arrived', final: true, may: [] }),
+    rows = (): string[] => [...box.querySelectorAll('.pay-line, .pay-list button')].map((x) => x.textContent ?? '');
+  await show(plugOf(payOf({ items: live([over, ...runs]), elsewhere: live([lost]) })), list());
+  expect(rows()[0]).toContain('To @test_ben');
+  expect(rows()[0]).toContain('Nothing left so far');
+  expect(rows()[0]).toContain('$20.00');
+  await act(async () => box.querySelector<HTMLElement>('.pay-line, .pay-list button')!.click());
+  expect(opened).toEqual([{ k: 'paid', id: 'lost' }]);
+  // Alone in the list it is no "nothing". One that this browser knows more of stands there once.
+  await show(plugOf(payOf({ items: live([]), elsewhere: live([lost]) })), list());
+  expect(rows()).toHaveLength(1);
+  expect(box.textContent).not.toContain('Nobody owes');
+  await show(plugOf(payOf({ items: live([{ ...lost, state: 'unsure' as const }]), elsewhere: live([lost]) })), list());
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0]).toContain('Not certain yet');
+  // And with nothing open, nothing of it.
+  await show(plugOf(payOf({ items: live([]), elsewhere: live([]) })), list());
+  expect(rows()).toEqual([]);
 });
 
 // Catches: "send eth 0.5" read as fifty cents for whoever is called eth.

@@ -173,6 +173,8 @@ export function itemsOf(o: Overview, urlOf: (link: Link) => string | null): PayI
     if (!billed.has(p.id) && !(p.repeatId && repeated.has(p.repeatId))) add(ofPayment(p));
   return [...all.values()].sort((a, b) => b.at - a.at);
 }
+/** For so long the service takes the signature of a link after it was made. */
+const LINK_SIGNS_MS = 3_600_000;
 /** Payments that were made and that the service has no signature for. If somebody confirmed one elsewhere, it can still come in until `ends`. */
 export function unsignedOf(o: Overview, now: number): PayItem[] {
   const single = o.sent.flatMap((p) =>
@@ -182,8 +184,13 @@ export function unsignedOf(o: Overview, now: number): PayItem[] {
       r.state === 'to_sign' && r.from.me
         ? [{ ...r, kind: 'repeat' as const, ends: Math.max(...r.payments.map((p) => time(p.payment.payBefore))) }]
         : [],
+    ),
+    links = o.links.flatMap((l) =>
+      l.state === 'to_sign' && l.from.me
+        ? [{ ...l, kind: 'link' as const, to: null, ends: Math.min(time(l.createdAt) + LINK_SIGNS_MS, time(l.openUntil)) }]
+        : [],
     );
-  return [...single, ...each].flatMap((x) =>
+  return [...single, ...each, ...links].flatMap((x) =>
     x.ends <= now
       ? []
       : [
@@ -191,7 +198,7 @@ export function unsignedOf(o: Overview, now: number): PayItem[] {
             id: x.id,
             kind: x.kind,
             way: 'out' as const,
-            who: payee(x.to, time(x.createdAt)),
+            who: x.to && payee(x.to, time(x.createdAt)),
             amount: x.amount,
             note: x.note || null,
             at: time(x.createdAt),
@@ -199,6 +206,7 @@ export function unsignedOf(o: Overview, now: number): PayItem[] {
             final: false,
             waits: null,
             ends: x.ends,
+            // The secret of a link is only in the browser that made it, and went with a sign-out. So another one is made instead.
             may: x.kind === 'payment' ? (['finish'] as const) : [],
             proof: null,
             ...('every' in x ? { every: x.every, each: [] } : {}),
