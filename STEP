@@ -1,8 +1,6 @@
-const before = await P.bal(), at = new URL(t.page.url()).origin;
-const p2 = await t.page.context().newPage(); const two = { page: p2, go: (x) => p2.goto(at + x) };
-await P.form(t, { amount: '4.20', to: ['dee'] }); print('tab 1 reads:', await P.till(t, /Hold to pay/));
-await P.form(two, { amount: '4.20', to: ['dee'] }); await P.till(two, /Hold to pay/); await P.hold(two); print('tab 2 paid:', await P.till(two, /It is there|Arrived/));
-await P.hold(t); print('tab 1 then:', await P.till(t, /Nothing was sent|Arrived/)); await t.snap('tab1-no');
-const mid = await P.bal(); print('went once:', before.ana - mid.ana === 4_200_000n);
-await t.page.getByRole('button', { name: /Look at it again/ }).click(); print('tab 1 looks again:', await P.till(t, /just now|Pay again anyway|Hold to pay/)); await t.snap('tab1-again');
-await kit.wait(4000); const end = await P.bal(); print(P.show(end), 'still once:', before.ana - end.ana === 4_200_000n, end.dee - before.dee === 4_200_000n); await p2.close();
+const { bee: b, cee: c } = P.all; P.l0 = await P.bal();
+await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+const make = async (amount) => { await P.form(t, { amount, link: true }); await P.hold(t); print('link:', await P.till(t, /Not collected yet/)); await page.getByRole('button', { name: /Copy the link/ }).click(); const url = await page.evaluate(() => navigator.clipboard.readText()); return { url, page: t.page.url() }; };
+P.links = []; const seen = page.waitForResponse((r) => /\/links/.test(r.url()) && r.request().method() === 'GET').catch(() => null);
+P.links.push(await make('12.50')); P.links.push(await make('9.30'));
+P.made = Date.now(); print('two links made at', new Date(P.made).toISOString(), P.show(await P.bal()));
