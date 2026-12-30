@@ -1,4 +1,4 @@
 const A = await home('laptop'); const pg = A.page;
-print(await A.out(100));
-await home('laptop'); await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await pg.waitForTimeout(3000);
-print((await pg.locator('body').innerText()).replace(/\s+/g, ' ').match(/\$[\d,.]+ in your wallet/)?.[0]);
+await pg.waitForTimeout(8000);
+await pg.getByRole('button', { name: /^Money/ }).or(pg.getByRole('tab', { name: 'Money' })).first().click(); await pg.waitForTimeout(3000);
+await A.snap('money'); print((await pg.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
