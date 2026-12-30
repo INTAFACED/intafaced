@@ -1,12 +1,14 @@
-await page.getByRole('button',{name:/^Done/}).click();
-print((await t.long('ETH', 100, { stop: 1400, send: false })).slice(0,400));
+print('dialogs open', await page.getByRole('dialog').count());
+print((await t.long('ETH', 100, { stop: 1400, send: false })).slice(0,300));
 const h = await t.holdBack('orders/open', { fail: 503 });
 await page.getByRole('button',{name:/^Hold to long/i}).last().click({delay:1600});
-await kit.wait(6000);
-const say = async (m) => print(m, (await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,600));
-await say('WHILE FAILING:'); await t.snap('add-failing');
+const seen=[]; const t0=Date.now();
+const read = async () => { const x=(await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').replace(/To liquidation \S+/,'').slice(0,400); if (x!==seen.at(-1)?.x) seen.push({s:Math.round((Date.now()-t0)/1000),x}); };
+while (Date.now()-t0<7000) { await read(); await kit.wait(500); }
+await t.snap('add-failing');
 print(await h.letGo());
-for (let i=0;i<4;i++){ await kit.wait(6000); await say(`+${(i+1)*6}s:`); }
+const t1=Date.now(); let shot=false;
+while (Date.now()-t1<28000) { await read(); if(!shot && /2 stops/.test(seen.at(-1)?.x)) { await t.snap('add-2stops'); shot=true; } await kit.wait(500); }
 await t.snap('add-after');
-const b = await kit.venueBook(user);
-print(kit.bookLine(b));
+for (const q of seen) print(q.s+'s', q.x||'(no dialog)');
+print(kit.bookLine(await kit.venueBook(user)));
