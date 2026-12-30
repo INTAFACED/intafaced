@@ -77,6 +77,8 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
 - **The rates of nearly all markets come in one read** (`src/rates.ts`), out of the public statement of the exchange's own liquidity vault, which
   holds nearly every market. The few that aren't in it are read one by one, with a small share of each minute, behind everybody who waits.
 - **The real market's closed candles** lie in a file of their own beside it. It may be deleted at any time.
+- **What closes an entry closes what that entry filled** (`leftToClose` in `src/engine.ts`): its stop, its target and the exits our service
+  places for its parts (`closesEntryKey`) count together, over restarts too. One with nothing left to close leaves.
 - **No price, no fill.** When a market's live prices are away, only cancelling works there. A resting order that the price
   passed meanwhile is worked out from the real trades of that time, or stays open.
 - **The exchange's own rules** come from its public pages: tick and lot sizes, margin steps, liquidation, hourly funding, fee
