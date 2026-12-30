@@ -1,4 +1,6 @@
 const main = () => page.getByRole('main').last();
-await main().locator('input').nth(0).fill('220',{timeout:5000}); await page.waitForTimeout(3000);
-await main().getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(25000);
-print('calls', globalThis.starts, (await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back|let it trade/i.test(x)));
+globalThis.turnDown = true;
+await main().getByRole('button',{name:'Go on',exact:true}).click({timeout:8000}); await page.waitForTimeout(15000);
+print('SAID', await main().getByRole('alert').allInnerTexts(), (await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back|let it trade/i.test(x)));
+await t.snap('turned-down-begun');
+const p = await home('phone'); print('phone', !!p);
