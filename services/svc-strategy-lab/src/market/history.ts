@@ -102,6 +102,15 @@ export function refuseHoles(rows: readonly CandleRow[], { from, to }: Stretch, i
 export const inWords = (seconds: number): string =>
   seconds < 90 ? `about ${Math.max(10, Math.ceil(seconds / 10) * 10)} seconds` : `about ${Math.round(seconds / 60)} minutes`;
 
+/**
+ * The same said before anybody waits. Live prices go first, so nobody can know it: first tests on a dozen fresh machines were guessed at about 4
+ * minutes and took 74 to 441 seconds (30 Dec 2026).
+ */
+export function inWordsBefore(seconds: number): string {
+  const [least, most] = [Math.max(1, Math.floor(seconds / 240)), Math.ceil((seconds * 1.8) / 60)];
+  return most <= least ? 'up to a minute' : `${least} to ${most} minutes`;
+}
+
 /** One less than the exchange gives out at a time, so that each piece is one question. */
 const PAGE_HOURS = 499;
 /** Whoever waits asks again every few seconds. After this long without a question they have gone. */
