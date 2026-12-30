@@ -35,12 +35,19 @@ const allow = async (t, who) => BigInt(await rpc('eth_call', [{ to: t, data: '0x
 const units = (x, d) => { const [a, b = ''] = String(x).split('.'); return BigInt(a) * 10n ** BigInt(d) + BigInt(b.padEnd(d, '0') || '0'); };
 const view = async () => need(await api('GET', `/v1/wallets/${W}`), 'view');
 const short = (v) => ({ late: v.late, countedTo: v.countedTo, balances: v.balances.map((b) => ({ t: b.token === USDC ? 'USDC' : 'WETH', w: b.wallet, a: b.account, o: b.allowedForOrders + '/' + b.neededForOrders, p: b.allowedForPlans + '/' + b.neededForPlans, home: b.home })), orders: v.orders.map((o) => [o.kind, o.state, o.sellAmount, o.atLeast, o.fill && { sold: o.fill.sold, bought: o.fill.bought, tx: o.fill.transaction?.slice(0, 12) }, o.note]), plans: v.plans.map((p) => [p.kind, p.state, p.trigger, p.atLeast, p.partsFilled + '/' + p.partsInAll, p.parts.map((x) => [x.number, x.state, x.fill && { sold: x.fill.sold, bought: x.fill.bought }])]) });
-const rep = await retry('repeat', () => api('POST', '/v1/plans/repeat', { wallet: W, sellToken: USDC, buyToken: WETH, sellPerPart: '100', parts: 2, everySeconds: 300, openForSeconds: 300, toleranceBps: 100, firstAt: null, leastPerPart: null }));
-print({ terms: rep.terms, least: rep.leastPerPart, steps: rep.steps.map((s) => s.label) });
-const at = await send(rep.steps);
-const stop = await retry('stop', () => api('POST', '/v1/plans/stop', { wallet: W, sellToken: WETH, buyToken: USDC, sellAmount: '1', trigger: '2900', slippageBps: 300, validForSeconds: 86400, after: at }));
-print({ terms: stop.terms, steps: stop.steps.map((s) => s.label) });
-await send(stop.steps);
-for (let i = 0; i < 30; i++) { const v = await view(); if (v.plans.length === 2) break; await page.waitForTimeout(1500); }
-print({ repeat: await api('GET', `/v1/wallets/${W}/outcomes/${rep.planId}`), stop: await api('GET', `/v1/wallets/${W}/outcomes/${stop.planId}`) });
+const cp = process.getBuiltinModule('node:child_process');
+const pids = () => cp.execFileSync('ps', ['-eo', 'pid,args']).toString().split('\n').filter((l) => /svc-onchain-desk\/dist\/index\.js|svc-onchain-desk.*index\.js/.test(l) && !/practice/.test(l)).map((l) => [Number(l.trim().split(' ')[0]), l.trim().slice(0, 140)]);
+print(pids());
+const before = { usdc: await has(USDC), weth: await has(WETH) };
+for (const [p] of pids()) process.kill(p, 'SIGSTOP');
+const t0 = Date.now();
+await kit.price('ETH', 3100);
+let sold = false;
+for (let i = 0; i < 60 && !sold; i++) { sold = (await has(WETH)) <= before.weth - 10n ** 18n; if (!sold) await page.waitForTimeout(1000); }
+print({ tradedWhileAway: sold, seconds: Math.round((Date.now() - t0) / 1000), usdc: String((await has(USDC)) - before.usdc), weth: String((await has(WETH)) - before.weth) });
+print({ away: await api('GET', `/v1/wallets/${W}`).then((r) => [r.s, r.b?.code ?? r.b]) });
+for (const [p] of pids()) process.kill(p, 'SIGKILL');
+const t1 = Date.now(); let v = null;
+for (let i = 0; i < 90; i++) { const r = await api('GET', `/v1/wallets/${W}`); if (r.s === 200 && !r.b.late && r.b.orders.some((o) => o.kind === 'limit' && o.state === 'filled')) { v = r.b; break; } await page.waitForTimeout(1000); }
+print({ back: v !== null, seconds: Math.round((Date.now() - t1) / 1000), pids: pids() });
 print(short(await view()));
