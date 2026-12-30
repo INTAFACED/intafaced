@@ -8,7 +8,7 @@ import { FirstHome, useCopiedAt, useReading } from '../first/reading.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
-import { memo, useContext, useEffect, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { heldOnly } from '../../base/if-moved.ts';
 import { opens } from '../../base/opens.ts';
 import { leadsAtOnce } from '../../base/press.ts';
@@ -27,7 +27,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { Beside } from '../columns/beside.tsx';
-import { Doors } from '../columns/doors.tsx';
+import { DOORS_TITLE, useDoors, type Door } from '../columns/doors.tsx';
 import { Brings, shareText, useShares, soon, swapped, useSoonLines, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   costOf,
@@ -269,6 +269,15 @@ function GlassBody({
   const listFrame = 42 + 10;
   const ownHeight = listFrame + (coins.length + dollars.length) * (innerHeight >= 1300 ? 46 : 37);
   const volumeBelow = vast && tall && !quiet && !few && !reading && !!holdings?.length && room >= ownHeight + 11 + listFrame + 3 * 30;
+  const opens = useCallback((p: Page) => open('', p), [open]),
+    doors = useDoors(plug, opens),
+    more = visits || reading ? NO_DOORS : doors,
+    // Its card stands under what they own only where every holding and every one of its rows is whole. Else the names stand in one line.
+    doorsHigh = listFrame + more.length * 30 + 11,
+    roomy = !more.length || room >= ownHeight + BESIDE + doorsHigh,
+    // What they could buy gives way first: it fills what is left.
+    offers =
+      !more.length || !roomy || room >= listFrame + (coins.length + dollars.length) * 30 + BESIDE + doorsHigh + 11 + listFrame + 3 * 34;
   return (
     <div
       className={`home${reading ? ' ft-reading' : ''}${reading?.snapshot ? ' ft-look' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`}
@@ -483,10 +492,11 @@ function GlassBody({
               ) : null}
             </div>
             {reading?.snapshot ? null : <Beside press={() => open('', { k: 'money' })} />}
-            {reading ? null : <Doors open={(p) => open('', p)} />}
+            {more.length && !roomy ? <SmallDoors all={more} /> : null}
           </Pane>
         )}
-        {few ? reading ? <Movers busy /> : <Offer has={coins.map((h) => h.asset)} /> : null}
+        {more.length && roomy ? <Doors all={more} /> : null}
+        {few ? reading ? <Movers busy /> : offers ? <Offer has={coins.map((h) => h.asset)} /> : null : null}
         {volumeBelow ? <Movers busy /> : null}
       </div>
     </div>
@@ -1299,6 +1309,37 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
     </Pane>
   );
 }
+const NO_DOORS: readonly Door[] = [];
+/** The line under what they own that says what is beside it. */
+const BESIDE = 26;
+/** What else can be done here, each with what it does. What goes on already stands first, and brighter. */
+const Doors = ({ all }: { all: readonly Door[] }): JSX.Element => (
+  <Pane className="doors-card" label={DOORS_TITLE}>
+    <Title>{DOORS_TITLE}</Title>
+    <div className="list">
+      {all.map((one) => (
+        <Item key={one.name} press={one.go} className={`also-can${one.on ? ' goes' : ''}`} title={one.tells}>
+          <Sign of={one.sign} />
+          <span className="name">{one.name}</span>
+          <span className="does">{one.tells}</span>
+        </Item>
+      ))}
+    </div>
+  </Pane>
+);
+/** The same in a window without room for the card. */
+const SmallDoors = ({ all }: { all: readonly Door[] }): JSX.Element => (
+  <nav className="doors" aria-label={DOORS_TITLE}>
+    {all.map((one) => (
+      <button key={one.name} type="button" className="beside" onClick={one.go}>
+        {one.name}
+        <svg viewBox="0 0 16 16" aria-hidden>
+          <path d="M6 3.500 10.500 8 6 12.500" />
+        </svg>
+      </button>
+    ))}
+  </nav>
+);
 /** For who owns little yet: the coins most people begin with, one press from buying. */
 export function Offers({
   has,

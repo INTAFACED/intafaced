@@ -1197,9 +1197,19 @@ body {
     opacity: 0.45;
   }
 }
-.ph .home .doors {
-  display: grid;
-  gap: 14px;
+/* What a part does is read whole before somebody goes there. */
+.ph .home .also-can {
+  padding-block: 6px;
+  & .ln small {
+    white-space: normal;
+    text-wrap: pretty;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w2);
+  }
+  &.goes .ln small {
+    color: var(--w1);
+  }
 }
 /* what needs you */
 .ph .need {

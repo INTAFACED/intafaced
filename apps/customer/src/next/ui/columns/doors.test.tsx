@@ -3,7 +3,10 @@ import { act, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import type { Live, Plug } from '../../plug.ts';
-import { Doors } from './doors.tsx';
+import type { Also, AlsoIdea } from '../../plug/also.ts';
+import type { WalletNow } from '../../plug/from-wallet.ts';
+import type { Account } from '../../plug/protected.ts';
+import { useDoors } from './doors.tsx';
 import { HouseIs } from './kit.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -13,32 +16,71 @@ const live = <T,>(value: T): Live<T> => {
   return { read: () => now, watch: () => () => undefined };
 };
 
-// Catches: a room that nobody finds who doesn't know its name, and a door to one that doesn't run.
-it('leads to the rooms that run, and to no other', () => {
-  const leave = vi.fn(),
-    at = document.createElement('div'),
-    root = createRoot(at),
-    show = (rooms: readonly string[]): (string | null)[] => {
+// Catches: a room that nobody finds who doesn't know its name, a door to one that doesn't run, and wallet orders offered to a wallet that can't send them.
+it('leads to the parts that run for them, says what each does, and puts what goes on first', () => {
+  const [leave, open] = [vi.fn(), vi.fn()],
+    root = createRoot(document.createElement('div')),
+    show = ({ rooms = [] as readonly string[], sends = true as boolean | null, ideas = 0, orders = 0, kept = null as number | null }) => {
       const plug = partial<Plug>({
         who: live({ as: 'person', name: null, blocked: null }) as Plug['who'],
         nextDoor: live(rooms.map((name) => ({ name }))) as NonNullable<Plug['nextDoor']>,
         lab: partial<NonNullable<Plug['lab']>>({}),
         follow: partial<NonNullable<Plug['follow']>>({}),
+        fromWallet: partial<NonNullable<Plug['fromWallet']>>({
+          here: live(rooms.includes('onchain')),
+          ...(sends === null ? {} : { sends: live(sends) }),
+          now: live(partial<WalletNow>({ coins: ['USDC', 'ETH'] })),
+        }),
+        ...(kept === null
+          ? {}
+          : {
+              protected: partial<NonNullable<Plug['protected']>>({
+                here: live(true),
+                accounts: live(Array.from({ length: kept }, () => partial<Account>({}))),
+              }),
+            }),
+        also: live(
+          partial<Also>({
+            coming: false,
+            ideas: Array.from({ length: ideas }, () => partial<AlsoIdea>({ run: partial<AlsoIdea['run']>({ state: 'running' }) })),
+            orders: Array.from({ length: orders }, () => partial<Also['orders'][number]>({})),
+          }),
+        ),
       });
+      let all: ReturnType<typeof useDoors> = [];
+      const Shown = () => ((all = useDoors(plug, open)), null);
       const house = partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({ plug, leave });
       act(() =>
         root.render(
           <HouseIs.Provider value={house}>
-            <Doors open={() => undefined} />
+            <Shown />
           </HouseIs.Provider>,
         ),
       );
-      return [...at.querySelectorAll('button')].map((one) => one.textContent);
-    };
-  expect(show(['lab'])).toEqual(['Test an idea']);
-  expect(show([])).toEqual([]);
-  expect(show(['lab', 'follow'])).toEqual(['Test an idea', 'Follow a trader']);
-  act(() => at.querySelectorAll('button')[1]!.click());
-  expect(leave.mock.calls).toEqual([[{ room: 'follow' }]]);
+      return all;
+    },
+    names = (all: ReturnType<typeof useDoors>) => all.map((one) => one.name);
+  expect(names(show({}))).toEqual([]);
+  expect(names(show({ rooms: ['lab'] }))).toEqual(['Test an idea']);
+  const all = show({ rooms: ['lab', 'follow', 'onchain'], kept: 0 });
+  expect(names(all)).toEqual(['Test an idea', 'Follow a trader', 'Order from your own wallet', 'Protect your money']);
+  expect(all.every((one) => !one.on && one.tells.length > 20)).toBe(true);
+  all.forEach((one) => one.go());
+  expect(leave.mock.calls).toEqual([[{ room: 'lab' }], [{ room: 'follow' }]]);
+  expect(open.mock.calls).toEqual([[{ k: 'swap', id: 'ETH', way: 'buy', from: 'wallet' }], [{ k: 'account', act: { do: 'protect' } }]]);
+  // a wallet that can only sign: nothing new is offered there, and what goes on already is still found
+  expect(names(show({ rooms: ['onchain'], sends: false }))).toEqual([]);
+  expect(names(show({ rooms: ['onchain'], sends: false, orders: 1 }))).toEqual(['Wallet orders']);
+  expect(names(show({ rooms: ['onchain'], sends: null }))).toEqual(['Order from your own wallet']);
+  expect(names(show({ rooms: ['onchain'], sends: false }))).toEqual([]);
+  const running = show({ rooms: ['lab', 'follow', 'onchain'], orders: 2, kept: 1 });
+  expect(running.map(({ name, on }) => [name, on])).toEqual([
+    ['Wallet orders', true],
+    ['Protected money', true],
+    ['Test an idea', false],
+    ['Follow a trader', false],
+  ]);
+  expect(running[0]!.tells).toBe('2 open orders.');
+  expect([1, 2].map((ideas) => show({ rooms: ['lab'], ideas })[0]!.tells)).toEqual(['1 idea is running.', '2 ideas are running.']);
   act(() => root.unmount());
 });
