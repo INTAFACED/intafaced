@@ -1,8 +1,6 @@
 const p=t.page;
-await p.getByRole('button',{name:'Close',exact:true}).first().click({timeout:8000}); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'Buy',exact:true}).first().click({timeout:8000}); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:/^EthereumETH/}).last().click({timeout:8000}).catch(()=>{}); await p.waitForTimeout(2000);
-await p.getByRole('tab',{name:'Sell'}).click({timeout:8000});
-await p.getByRole('tab',{name:'From my wallet'}).click({timeout:8000}); await p.waitForTimeout(2500);
-const x=await p.locator('body').innerText(); print(x.slice(x.lastIndexOf('From my wallet')).slice(0,700));
-print((await p.locator('[role=tab]:visible').allInnerTexts()).slice(-8));
+await p.getByRole('tab',{name:'If it falls'}).click({timeout:8000});
+await p.getByRole('textbox',{name:/You sell/}).fill('1',{timeout:8000}); await p.waitForTimeout(1000);
+const boxes=await p.locator('input:visible').evaluateAll(is=>is.map(i=>i.closest('label')?.innerText||i.getAttribute('aria-label'))); print(boxes);
+await p.locator('input:visible').last().fill('100',{timeout:8000}); await p.waitForTimeout(2500);
+let x=await p.locator('body').innerText(); print(x.slice(x.lastIndexOf('From my wallet')).slice(0,900));
