@@ -2099,7 +2099,7 @@ const dipping = but((p) => ({
 /** Whom we offer play dollars, who can pay out of two places and has an address to be paid at. */
 const generous = but((p) => ({
   mode: 'practice',
-  runs: { now: live({ now: { worth: '5000', coins: [] }, least: '1000' }) } as never,
+  runs: { now: live({ now: { worth: '5000', coins: [] }, add: { least: '100', most: '1000' }, least: '1000' }) } as never,
   money: {
     ...p.money!,
     pretend: async (what: string) => (calls.push(`pretend ${what}`), { ok: true }) as never,
