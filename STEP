@@ -1,5 +1,2 @@
-await page.getByLabel(/The whole bill/).fill('12'); await page.getByRole('button',{name:'trader_bd6ac6d8340e',exact:true}).click(); await page.waitForTimeout(1500);
-await t.snap('split-filled'); await page.getByRole('button',{name:/^(Review|Ask)\b/}).last().click(); await page.waitForTimeout(3000);
-const h=page.getByRole('button',{name:/^Hold/}); if (await h.count()) await hold(page,/^Hold/); await page.waitForTimeout(8000); await t.snap('split-sent');
-print((await page.locator('body').innerText()).slice(-400));
-const p=bee.page; await p.goto(kit.PUBLIC+'/money?s=1'); await p.waitForTimeout(10000); await p.getByRole('button',{name:'Pay somebody'}).first().click(); await p.waitForTimeout(3000); await bee.snap('bill-asked'); print('BEE', (await p.locator('body').innerText()).slice(-600));
+const p=bee.page; await p.getByRole('button',{name:/asks you/}).first().click(); await p.waitForTimeout(3000); await bee.snap('bill-open'); print((await p.locator('body').innerText()).slice(-500));
+print(await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/pay|review|hold/i.test(b.innerText)).map(b=>b.innerText)));
