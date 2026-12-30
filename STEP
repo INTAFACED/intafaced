@@ -1,5 +1,7 @@
-await page.getByRole('button',{name:'Apply now'}).click(); await kit.wait(2500);
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/isolated|cross|allow|confirm|hold/i.test(x)));
-const size=page.locator('input').filter({hasNot:page.locator('x')});
-print(await size.evaluateAll(els=>els.map(e=>e.getAttribute('aria-label')||e.placeholder||e.value).slice(0,12)));
+await page.getByRole('button',{name:/^Confirm change leverage/}).click(); await kit.wait(3000);
+const auto=page.getByRole('checkbox',{name:/Auto-sell/}); if(await auto.count() && await auto.first().isChecked()) await auto.first().uncheck();
+await page.locator('input[value="500"]').first().fill('300').catch(async()=>{ await page.getByLabel(/^Size/).first().fill('300'); }); await kit.wait(1500);
 await t.snap('ticket-isolated');
+await page.getByRole('button',{name:/^Review · long/}).click(); await kit.wait(2000);
+await t.snap('review-isolated');
+print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/confirm|hold|buy|long|back|allow/i.test(x)).slice(-8));
