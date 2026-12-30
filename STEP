@@ -1,6 +1,9 @@
-const amt = page.getByRole('textbox', { name: /They get/ }), note = page.getByRole('textbox', { name: 'For' });
-print('amount', await amt.inputValue(), 'note', await note.inputValue());
-await amt.click(); await amt.pressSequentially('20'); await note.fill('Taxi'); await t.draws(30);
-print('amount', await amt.inputValue(), 'note', await note.inputValue());
-await note.press('Enter'); await t.draws(60); await kit.wait(2500); await t.draws(20);
-print(await side()); await t.snap('second-same');
+for (const i of [1,2]) {
+  await t.go('/money'); await t.draws(10);
+  await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await t.draws(15);
+  const amt = page.getByRole('textbox', { name: /They get/ }), note = page.getByRole('textbox', { name: 'For' }), to = page.getByRole('textbox', { name: 'To' });
+  print('opened: amount', await amt.inputValue(), 'note', await note.inputValue(), 'toboxes', await to.count());
+  if (await to.count()) { await to.fill(HB); await t.draws(20); await page.getByRole('button', { name: new RegExp('@' + HB + ' ') }).first().click(); await t.draws(20); }
+  print('chosen: amount', await amt.inputValue(), 'focused', await page.evaluate(() => document.activeElement?.outerHTML.slice(0,160)));
+  await amt.fill('20'); print('filled: amount', await amt.inputValue()); await t.draws(30); print('after draws: amount', await amt.inputValue());
+}
