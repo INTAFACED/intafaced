@@ -1,7 +1,23 @@
-const ph = await home('phone'); const p = ph.page; globalThis.ph=ph;
-await p.goto(kit.PUBLIC+'/money'); await kit.settlePage(p);
-print(JSON.stringify(await p.getByRole('button').filter({visible:true}).allInnerTexts()).slice(0,900));
-await p.getByRole('button',{name:/^(Pay|Ask|Pay somebody|Send)\b/}).filter({visible:true}).first().tap();
-await p.waitForTimeout(1500);
-print((await kit.squash(p.getByRole('dialog').last())).slice(0,700));
-await ph.snap('phone-form');
+const ph = globalThis.ph, p = ph.page, d = p.getByRole('dialog').last();
+await d.getByRole('tab',{name:'Ask',exact:true}).tap();
+await d.getByRole('textbox').first().fill('16');
+await p.waitForTimeout(400);
+if (await d.getByRole('button',{name:/trader_/}).count()) await d.getByRole('button',{name:/trader_/}).first().tap();
+await p.waitForTimeout(500);
+await d.getByRole('button',{name:/^Ask .*16/}).last().tap();
+await p.waitForTimeout(2500);
+print('phone:', await kit.squash(d.getByRole('alert')), '|', (await kit.squash(d)).slice(0,400));
+await ph.snap('phone-ask-6');
+// The name limit, through the form itself.
+const q = t.page; let last='';
+await q.goto(kit.PUBLIC+'/money'); await kit.settlePage(q);
+await q.getByRole('button',{name:/^Pay somebody/}).filter({visible:true}).first().click();
+await q.getByRole('tab',{name:'Ask',exact:true}).click();
+const who = q.getByPlaceholder('Their @handle'); let n=0;
+const codes=[]; q.on('response', r=>{ if(/people-pay\/v1\/people\//.test(r.url())) codes.push(r.status()); });
+for (; n<45 && !/many names/.test(last); n++){ await who.fill('nobody_'+n+'x'); await who.press('Enter'); await q.waitForTimeout(350); last=await kit.squash(q.locator('.pay-mac .pay-found')); }
+print('names tried', n, '|', last, '|', codes.join());
+await t.snap('names-limit');
+const tried='nobody_'+(n-1)+'x';
+await q.waitForTimeout(61000); await who.fill('nobody_again'); await who.press('Enter'); await q.waitForTimeout(1500);
+print('a minute later:', await kit.squash(q.locator('.pay-mac .pay-found')));
