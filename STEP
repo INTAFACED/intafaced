@@ -1,5 +1,4 @@
-await page.bringToFront(); await page.goto('https://app.local-test.invalid/home'); await kit.wait(4000);
-const search = page.getByRole('combobox',{name:'Search or say what to do'});
-await search.click(); await search.fill('Test an idea'); await kit.wait(1500); await page.keyboard.press('Enter'); await kit.wait(3000);
-print(page.url()); print((await page.locator('main, [role=dialog]').last().innerText().catch(()=>page.locator('body').innerText())).slice(0,1500));
-await t.snap('idea');
+await page.getByRole('button',{name:/^Buy the dip/}).first().click(); await kit.wait(1500);
+await page.getByRole('button',{name:'Read it back to me'}).click(); await kit.wait(3000);
+print((await page.locator('body').innerText()).slice(0,1500));
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/yes|test|trade|let/i.test(x)).join(' | '));
