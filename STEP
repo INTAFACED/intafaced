@@ -1,3 +1,9 @@
-const { h } = Q; print(await Q.top(h)); const p = h.page; await p.goto(kit.PUBLIC + '/money'); await kit.settlePage(p); await kit.wait(1500);
-await p.getByRole('button', { name: 'Pay', exact: true }).first().tap(); await kit.wait(900); let d = p.getByRole('dialog').last(); print(1, await Q.top(h));
-await d.getByRole('button', { name: 'By link' }).tap(); await kit.wait(600); await d.getByRole('textbox').first().fill('1'); await kit.wait(1500); print(2, await Q.top(h)); await h.snap('form'); await d.locator('.f-go .go').tap(); await kit.wait(4000); print(3, await Q.top(h)); await h.snap('rev');
+const { h } = Q; Q.make = async () => { const p = h.page; await p.goto(kit.PUBLIC + '/money'); await kit.settlePage(p); await kit.wait(2500);
+  for (let i = 0; i < 4 && !(await p.getByRole('dialog').last().getByRole('button', { name: 'By link' }).count()); i++) { await p.getByRole('button', { name: 'Pay', exact: true }).first().tap(); await kit.wait(1200); }
+  const d = p.getByRole('dialog').last(); await d.getByRole('button', { name: 'By link' }).tap(); await kit.wait(500); await d.getByRole('textbox').first().fill('1'); await kit.wait(1500); await d.locator('.f-go .go').tap();
+  await p.getByRole('button', { name: /^Hold to make/ }).last().waitFor(); await kit.wait(900); await p.getByRole('button', { name: /^Hold to make/ }).last().click({ delay: 1300 });
+  const c = p.getByRole('button', { name: /Copy/ }).last(); await c.waitFor({ timeout: 40000 }); await kit.wait(500); await c.tap(); await kit.wait(500); Q.urls.push(await p.evaluate(() => navigator.clipboard.readText())); return /#pay=/.test(Q.urls.at(-1)); };
+Q.urls = []; for (let i = 0; i < 6; i++) print(i, await Q.make());
+const b = await kit.openTester({ size: 'laptop', shotName: (n) => `b-${n}.webp` }), who = kit.freshTester(); await kit.signUp(b, who); await b.settle(); await kit.wait(3000); Q.b = b; Q.whob = who; print('b is in', b.page.url());
+Q.kept = (x) => x.page.evaluate(() => { const k = sessionStorage.getItem('if.pay.link'); return k === null ? 'nothing kept' : 'kept' + (k.includes(' ') ? ', theirs' : ', nobody’s'); });
+Q.out = async (x) => { await x.go('/account'); await kit.wait(1500); await x.page.getByRole('button', { name: /^Sign out$/ }).last().click(); await kit.wait(2000); const o = x.page.getByRole('button', { name: 'Sign out', exact: true }); if (await o.count()) { await o.last().click(); await kit.wait(3500); } };
