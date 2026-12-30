@@ -1,6 +1,8 @@
 const t2 = await open('phone'); const p = t2.page;
-await p.getByText('From my wallet', { exact: true }).last().click({ timeout: 6000 });
-await p.waitForTimeout(2000);
-await p.getByText('At a price', { exact: true }).last().click({ timeout: 6000 });
-await p.waitForTimeout(1500);
-const ins = p.locator('input'); print(await ins.evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>[e.value, e.getAttribute('aria-label'), e.closest('label')?.innerText?.slice(0,30)])));
+await p.getByLabel('You pay').fill('100'); await p.getByLabel('At or below, a price').fill('1200');
+await p.waitForTimeout(3000);
+await p.getByRole('button', { name: /^Review/ }).last().click({ timeout: 6000 });
+await p.waitForTimeout(5000);
+let x = await p.locator('body').innerText();
+const i = x.indexOf('Permission for'); print('allowed', await allowed()); print(x.slice(i-200, i+300));
+await t2.snap('phone-review-shared');
