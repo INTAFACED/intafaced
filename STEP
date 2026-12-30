@@ -1,2 +1,4 @@
-await bee.page.getByRole('tab',{name:'Pay',exact:true}).or(bee.page.getByRole('button',{name:'Pay somebody'})).first().click(); await bee.page.waitForTimeout(3000);
-const tx = await bee.page.locator('body').innerText(); print(tx.slice(tx.indexOf('People'), tx.indexOf('People')+700));
+globalThis.bh = (await bee.page.locator('body').innerText()).match(/You are @(\S+)/)[1];
+globalThis.ah = (await page.locator('body').innerText()).match(/You are @(\S+)/)?.[1];
+await t.go('/money'); await page.waitForTimeout(1500); await t.ask('pay @'+bh+' 30'); await page.getByText('Open the form').click(); await page.waitForTimeout(5000); await t.snap('form3');
+const tx=await page.locator('body').innerText(); print(ah, bh, tx.slice(tx.indexOf('People'), tx.indexOf('People')+600));
