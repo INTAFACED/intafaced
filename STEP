@@ -1,12 +1,12 @@
 const main = async () => page.locator('main.fo').innerText();
-await page.setViewportSize({width:1440,height:560}); await page.waitForTimeout(2000); await t.snap('low');
-await page.setViewportSize({width:2560,height:900}); await page.waitForTimeout(2000); await t.snap('wide');
-await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'7 more'}).click().catch(e=>print('no 7 more')); await page.waitForTimeout(800); await t.snap('more');
-await page.keyboard.press('Escape'); 
-await page.getByRole('button',{name:'30 days'}).click(); await page.waitForTimeout(4000); await t.snap('30d'); print('30D:', (await main()).split('As large as theirs')[1].slice(0,500));
-for (let i=0;i<12;i++){ if(!/Reading their trades|Waiting for a turn/.test(await main())) break; await page.waitForTimeout(15000); }
-print('30D done:', (await main()).split('As large as theirs')[1].slice(0,500));
-const n = await page.getByRole('button',{name:/^0x/}).count();
-await page.getByRole('button',{name:'Delete'}).click(); await page.waitForTimeout(2500); await t.snap('deleted');
-print('rows before', n, 'after', await page.getByRole('button',{name:/^0x/}).count(), ((await main()).match(/Deleted, with all[^\n]*/)||[])[0]);
+const rows = () => page.getByRole('button',{name:/^0x/}).count();
+if (await page.getByRole('button',{name:'Keep'}).count() === 0) await page.getByRole('button',{name:'Delete',exact:true}).click();
+const n = await rows(); await page.getByRole('button',{name:'Delete',exact:true}).click(); await page.waitForTimeout(3000);
+print('rows', n, '->', await rows(), ((await main()).match(/Deleted, with all[^\n]*/)||['no note'])[0]);
+await page.getByRole('button',{name:/One that gained, and so would you/}).click(); await page.waitForTimeout(2000); await t.snap('gain');
+t = await home('phone'); page = t.page;
+await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(5000);
+await t.snap('phone-answer'); print((await page.locator('body').innerText()).slice(0,900));
+await page.mouse.wheel(0,900); await page.waitForTimeout(800); await t.snap('phone-answer-2');
+await page.mouse.wheel(0,1500); await page.waitForTimeout(800); await t.snap('phone-answer-3');
+await page.mouse.wheel(0,3000); await page.waitForTimeout(800); await t.snap('phone-answer-4');
