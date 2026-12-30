@@ -1,5 +1,3 @@
 const tk = page.locator('.boxHost').filter({has: page.getByRole('button',{name:'Buy / Long'})}).first();
-await tk.locator('[data-label="From"] input').fill('48000');
-await tk.locator('[data-label="To"] input').fill('47000');
-await tk.getByRole('button',{name:'4',exact:true}).click(); await page.waitForTimeout(800);
-print(await page.evaluate(()=>{const bk=[...document.querySelectorAll('.boxHost')].find(b=>/Order book/.test(b.innerText)); const rows=[...bk.querySelectorAll('button,[role=row],li,tr')].slice(0,60); return rows.length+' '+rows.slice(8,14).map(r=>r.tagName+' '+r.className+' "'+r.innerText.replace(/\s+/g,' ')+'" '+(r.getAttribute('aria-label')||'')).join(' || ')}));
+print((await tk.innerText()).replace(/\n+/g,' ~ ').slice(0,250));
+print(await tk.locator('.expires').first().evaluate(e=>e.outerHTML.replace(/<svg.*?<\/svg>/g,'').slice(0,800)));
