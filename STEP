@@ -1,4 +1,4 @@
 t = await open('laptop'); page = t.page;
-await page.getByRole('button',{name:'From my wallet'}).or(page.getByRole('tab',{name:'From my wallet'})).first().click(); await page.waitForTimeout(8000);
-await t.snap('l-wal4');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/every|once|wallet|trading|review|hold|week|day|now|price|later|bring|get|add|\$/i.test(x)).slice(-20));
+await page.getByRole('button',{name:/Show that it’s your wallet/}).click(); await page.waitForTimeout(9000);
+await t.snap('l-wal5');
+const b=(await page.locator('body').innerText()); const i=b.indexOf('From my wallet'); print(b.slice(i, i+600));
