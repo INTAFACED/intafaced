@@ -1,0 +1,4 @@
+await t.go('/money'); await page.waitForTimeout(4000);
+await t.snap('money-first');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
+print(await kit.pressable(page));
