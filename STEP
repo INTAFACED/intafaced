@@ -1,9 +1,5 @@
 page.setDefaultTimeout(20000);
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=NOSUCH-PERP'); await page.waitForTimeout(5000);
-const note = async()=> (await page.locator('.notice').allInnerTexts()).join(' | ');
-print('address notice:', JSON.stringify(await note()), await page.locator('.notice').evaluateAll(n=>n.map(x=>x.outerHTML.slice(0,300))));
-await page.getByText('Order book',{exact:true}).first().click(); await page.keyboard.press('x'); await page.waitForTimeout(3000);
-print('after click and key:', JSON.stringify(await note()));
-await t.snap('address-notice');
-print(await page.locator('.orderForm').count(), (await page.locator('.study.fits').allInnerTexts()).join().slice(0,1200));
-print(await page.locator('[aria-label="Order box"]').count());
+const rm = async()=> page.locator('[aria-label="Order box"]').evaluateAll(n=>n.map(x=>x.outerHTML.slice(0,200)));
+print(await rm());
+print(await page.locator('.study').evaluateAll(n=>n.map(x=>x.className+' :: '+x.innerText.slice(0,900))));
+await t.snap('after-reload');
