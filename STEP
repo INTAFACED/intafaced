@@ -1,17 +1,15 @@
-await page.setViewportSize({ width: 2560, height: 1300 });
-await page.waitForTimeout(1500);
 const pick = async (i, step) => {
-  const btns = page.getByRole('button', { name: 'All intervals' });
-  await btns.nth(i).click();
+  await page.getByRole('button', { name: 'All intervals' }).nth(i).click();
   await page.waitForTimeout(600);
   await page.getByRole('menuitem', { name: new RegExp('^' + step, 'i') }).first().click({ timeout: 3000 }).catch(async () => page.getByText(new RegExp('^' + step + '$', 'i')).last().click());
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(1200);
 };
-const n = await page.getByRole('button', { name: 'All intervals' }).count();
-print('interval buttons', n);
-await pick(n - 2, '1D'); await pick(n - 1, '1W');
+await page.getByRole('button', { name: /SOL, change market/ }).last().click();
+await page.waitForTimeout(600); await page.keyboard.type('ETH'); await page.waitForTimeout(600); await page.keyboard.press('Enter');
+await page.waitForTimeout(2000);
+await pick(1, '1D'); await pick(2, '1W');
 await page.waitForTimeout(3000);
-print(await t.snap('wide-dw'));
-await kit.price('ETH', 3050);
+print(await t.snap('eth-dw'));
+await kit.price('ETH', 2900);
 await page.waitForTimeout(3500);
-print(await t.snap('wide-dw-moved'));
+print(await t.snap('eth-dw-moved'));
