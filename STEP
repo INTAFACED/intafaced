@@ -1,34 +1,7 @@
-if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!=='76db86d57f57c1a298c13c98b169febfa2acffc3')throw Error('isolated TEST only');page.setDefaultTimeout(8000);
-// Shared by every step. Read-only at the synthetic exchange; counts what the page sends.
-const EX = kit.here.exchange, D = 10n ** 18n;
-const u = (x) => { const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(x)); if (!m) throw Error('not a decimal: ' + x); const v = BigInt(m[2]) * D + BigInt((m[3] ?? '').slice(0, 18).padEnd(18, '0')); return m[1] ? -v : v; };
-const s = (v) => { const n = v < 0n, a = n ? -v : v; const f = String(a % D).padStart(18, '0').replace(/0+$/, ''); return (n ? '-' : '') + a / D + (f ? '.' + f : ''); };
-const ask = async (path, extra = {}) => { const v = (await (await fetch(EX + '/venue')).json()).venue.id; const r = await fetch(EX + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId: v, owner: user, subAccount: null }, ...extra }) }); if (!r.ok) throw Error(path + ' HTTP ' + r.status); return (await r.json()).value; };
-const EPOCH = { since: new Date(0).toISOString() };
-const state = async () => { const [positions, orders, fills, funding, summary, free] = await Promise.all([ask('/positions'), ask('/open-orders'), ask('/fills', EPOCH), ask('/funding-payments', EPOCH), ask('/account-summary'), kit.venueMoney(user)]); return { positions, orders, fills, funding, summary, free: s(free) }; };
-const drop = (o) => Object.fromEntries(Object.entries(o).filter(([k, v]) => !/id$|ids$|owner|hash|account|ref|nonce/i.test(k) && v !== null));
-const show = (st) => ({ free: st.free, positions: st.positions.map(drop), orders: st.orders.map(drop), fills: st.fills.map(drop), funding: st.funding.length });
-globalThis.__sent ??= []; if (!page.__watched) { page.__watched = true; page.on('request', (r) => { const p = new URL(r.url()).pathname; if (r.method() === 'POST' && /\/venue\/(prepare|submit)$/.test(p)) globalThis.__sent.push(p.split('/').at(-1)); }); }
-const sent = () => globalThis.__sent.join(',') || 'nothing';
-const form = () => page.getByRole('form', { name: /^Order for / });
-const marketNow = async () => (await form().getAttribute('aria-label').catch(() => null)) ?? 'no ticket';
-const found = () => page.locator('.found, .inkbody').filter({ visible: true }).last();
-const search = async (words) => { await page.keyboard.press('Control+k'); const box = page.getByRole('combobox').filter({ visible: true }).last(); await box.waitFor(); await box.fill(''); await box.pressSequentially(words, { delay: 25 }); await kit.wait(700); /* the last answer can stand for a moment */ let last = '', same = 0; for (const end = Date.now() + 12000; Date.now() < end && same < 3; await kit.wait(250)) { const now = await kit.squash(found()); same = now && now === last ? same + 1 : 0; last = now; } return last; };
-const options = async () => (await page.getByRole('option').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
-const esc = async () => { for (let i = 0; i < 4 && (await page.getByRole('dialog').filter({ visible: true }).count()); i++) { await page.keyboard.press('Escape'); await kit.wait(400); } };
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-// Asserting helpers on top of lib.js. Change the market here only.
-const COIN = 'SOL', OTHER = 'ETH', STOP = '146.5', STEP = '0.01', DOLLARS = 300;
-const HALF_LINE = globalThis.__planted ? 'close sol' : 'close half sol';
-if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(EX) || !page.url().includes('local-test.invalid')) throw Error('REFUSED: not the isolated synthetic machine');
-if (new URL(page.url()).pathname !== '/trade/futures') { await page.goto(kit.PUBLIC + '/trade/futures?from=film&layout=pro&place=positions'); await form().waitFor(); await kit.wait(2000); }
-let bad = 0;
-const check = (name, ok, saw = '') => { if (!ok) bad++; print(ok ? 'PASS' : 'FAIL', name, ok ? '' : saw); };
-const d = page.locator('dialog.review'), yes = d.locator('.confirmFoot').getByRole('button', { name: /^Confirm / });
-const leverFace = () => kit.squash(page.getByRole('button', { name: 'Margin mode and leverage', exact: true }));
-const book = async () => { const x = await state(); return { free: x.free, equity: x.summary.equity, positions: x.positions, orders: x.orders, fills: x.fills }; };
-const F=await import((await import('node:path')).join(process.cwd(),'apps/customer/tests/real-app/next-front.mjs'));
-const st=await state();const h=(await ask('/order-history',EPOCH)).map(x=>x.order);
-for(const o of h){const fills=st.fills.filter(f=>o.venueOrderId&&f.venueOrderId===o.venueOrderId||o.venueClientOrderId&&f.venueClientOrderId===o.venueClientOrderId);
-print(o.symbol,o.side,o.status,o.origin,o.amount,o.filled,o.reduceOnly,o.trigger?.price??'-',o.trigger?.state??'-',o.trigger?.triggeredAt??'-','parent index',o.parentClientOrderId?h.findIndex(x=>x.venueClientOrderId===o.parentClientOrderId):-1,'fills',fills.length,s(fills.reduce((a,f)=>a+u(f.amount),0n)))}
-print('final',kit.readStatus().sha,st.free,st.positions.length,st.orders.length,st.fills.length,st.funding.length);
+print(await t.ask('withdraw 100 to'));
+if (1 === 2) await page.getByRole('option', { name: /between your own places/ }).click();
+await page.keyboard.press('Enter');
+const box = page.getByRole('textbox', { name: /amount|how much/i }).filter({ visible: true });
+await kit.wait(4000);
+print('boxes', await page.locator('input').evaluateAll((all) => all.filter((x) => x.offsetParent).map((x) => [x.getAttribute('aria-label') ?? x.name, x.value])));
+print(await t.snap('form-withdraw'));
