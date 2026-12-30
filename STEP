@@ -1,5 +1,8 @@
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/Order from your own wallet/}).first().click({timeout:5000}); await page.waitForTimeout(3000);
-await t.snap('wallet-order');
-const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(new URL(page.url()).pathname); print(x.slice(-1500));
-print(await page.evaluate(()=>[...document.querySelectorAll('input,select,textarea')].map(e=>(e.getAttribute('aria-label')||e.closest('label')?.innerText||'')+':'+(e.placeholder||'')+':'+e.value)));
+await page.getByRole('button',{name:'From my wallet'}).or(page.getByRole('tab',{name:'From my wallet'})).first().click({timeout:5000}); await page.waitForTimeout(800);
+await page.getByRole('button',{name:/Show that it’s your wallet/}).click({timeout:5000}); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'At a price'}).or(page.getByRole('tab',{name:'At a price'})).first().click({timeout:5000}).catch(e=>print('noprice')); await page.waitForTimeout(800);
+await t.snap('wallet-order-2');
+const pane = page.getByRole('region',{name:/Buy|Ethereum|order/i}).last();
+print((await page.locator('body').innerText()).replace(/\n+/g,' / ').split('Uniswap')[1]?.slice(-800));
+print(await page.evaluate(()=>[...document.querySelectorAll('input')].map((e,i)=>i+':'+(e.getAttribute('aria-label')||e.closest('label')?.innerText||'').replace(/\n/g,' ')+':'+e.value)));
+print((await page.locator('button:visible').allInnerTexts()).map(b=>b.replace(/\n/g,' ')).slice(-20));
