@@ -1,4 +1,5 @@
-await t.go('/home'); await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Split a bill/}).click(); await page.waitForTimeout(3000);
-print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.offsetParent).map(i=>`${i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder}|${i.value}`)));
-await t.snap('split'); const tx=await page.locator('body').innerText(); print(tx.slice(tx.indexOf('To an address\nPay'), tx.indexOf('To an address\nPay')+200), tx.slice(-500));
+await page.getByLabel(/The whole bill/).fill('12'); await page.getByRole('button',{name:'trader_bd6ac6d8340e',exact:true}).click(); await page.waitForTimeout(1500);
+await t.snap('split-filled'); await page.getByRole('button',{name:/^(Review|Ask)\b/}).last().click(); await page.waitForTimeout(3000);
+const h=page.getByRole('button',{name:/^Hold/}); if (await h.count()) await hold(page,/^Hold/); await page.waitForTimeout(8000); await t.snap('split-sent');
+print((await page.locator('body').innerText()).slice(-400));
+const p=bee.page; await p.goto(kit.PUBLIC+'/money?s=1'); await p.waitForTimeout(10000); await p.getByRole('button',{name:'Pay somebody'}).first().click(); await p.waitForTimeout(3000); await bee.snap('bill-asked'); print('BEE', (await p.locator('body').innerText()).slice(-600));
