@@ -122,6 +122,13 @@ await b('Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('c
 await fill('Size',btc?'731':'237');await fill('Limit price',btc?'49100':'1490');if(!await f.locator('[data-label="Auto-sell price"] input').isVisible()){await f.locator("label").filter({hasText:/^Auto-sell$/}).locator("input").check()}
 await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n,(await txt(f)).slice(0,760));
 };
-await setMarket(1,'ETH',true);await setMarket(2,'ETH',false);await distinct(true);await pair('23-second-linked');await report('24-two-visible');
+{
+await search('ETH','24b-quick');await enter('24b-ask',0,'ETH','choose');await size(1);await explicit('24b-review',1);print('notice after escape',await toast(),await inspected());await t.snap('24b-on-escape');await W(6200);print('notice after 6200ms more',await toast());await t.snap('24b-plus-6200');
+}
+await stack();await report('25-replay-tabs');
+for(const n of [2,1]){
+const tag='26-tab-'+n;check((await byID(n)).shown,'matching active tab');await search('ETH',tag);const orig=await current();await trace('prior');await focusSize(n,'ETH');const e=await trace(tag+' shortcut events');check(e.filter(([,s])=>s.includes('focused ticket')).length===1&&!e.some(([,s])=>s.includes('focused '+ID(3-n))),'one focus destination');await explicit(tag+'-review',n);check(equal(orig,await current()),'no change in review');await reopen(3-n,tag+'-sibling')
+}
+print('end',kit.readStatus().sha,await page.evaluate(()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,platform:navigator.platform})));check(kit.readStatus().sha===sha,'pinned throughout');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
