@@ -1,7 +1,5 @@
-await page.keyboard.press('Control+k');
-await page.waitForTimeout(1500);
-await page.keyboard.type('if btc rises to 52k, long btc 0.01 stop 48000', { delay: 20 });
+await page.keyboard.press('Escape');
+await t.go('/desk').catch(e=>print(String(e).slice(0,200)));
 await page.waitForTimeout(3000);
-print(await t.snap('search-conditional'));
-const d = page.getByRole('dialog').first();
-print((await d.innerText().catch(async()=> (await page.locator('body').innerText()).slice(0,1500))).slice(0,1500));
+print(await t.snap('desk'));
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,80));
