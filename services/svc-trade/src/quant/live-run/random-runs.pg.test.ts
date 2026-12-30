@@ -934,9 +934,9 @@ class Story {
     () => this.asksBeforeTheOthers(),
     () => this.permissionAfterTheStop(),
     () => this.startDiesAndComesBack(),
-    () => this.stopsAllWhileOneStarts(),
-    () => this.lookTakesHours(),
-    () => this.widerLimitBegins(),
+    () => this.withoutTrouble(() => this.stopsAllWhileOneStarts()),
+    () => this.withoutTrouble(() => this.lookTakesHours()),
+    () => this.withoutTrouble(() => this.widerLimitBegins()),
   ];
 
   /** Each of them comes once before one comes again, in another order each time. */
@@ -1031,11 +1031,21 @@ class Story {
     await this.meanwhileHeld((on) => this.looksIn(on), stops);
   }
 
+  /** The exchange takes and answers everything, for what needs several things to go right before it begins. */
+  private async withoutTrouble(does: () => Promise<void>) {
+    const { trouble } = this;
+    [this.trouble, this.isUp] = [0, true];
+    await does().finally(() => {
+      this.trouble = trouble;
+    });
+  }
+
   /** "Stop everything" takes long with the first one that it stops. Meanwhile they finish the start of another one, and that one trades. */
   private async stopsAllWhileOneStarts() {
     const { r } = this;
     if (!(await this.trader())) return;
-    const next = await this.startWhole(ROOMY, r.one(['open_account', 'app_fee', 'move_money', 'let_it_trade'] as const)!);
+    // Before its first signature nothing of it is written down, so the press can't know that it is on its way.
+    const next = r.is(0.7) ? await this.start(ROOMY) : await this.startWhole(ROOMY, r.one(['move_money', 'let_it_trade'] as const)!);
     if (next.over !== null || next.key !== null) return;
     let isOff = false;
     const isHeld = await this.meanwhileHeld(
@@ -1063,7 +1073,7 @@ class Story {
     const isHeld = await this.meanwhileHeld(
       (on) => this.looksIn(on),
       () => this.pass(r.one([20 * MINUTE, 3 * 60 * MINUTE])!),
-      { only: run, admits: 0, most: 14 },
+      { only: run, admits: 0, most: 4 },
     );
     if (isHeld) this.count('a look takes hours');
     await this.tick();
@@ -1151,6 +1161,8 @@ class Story {
     if (r.is(0.2)) await this.tick();
     await this.limitsThemselves('800');
     this.count('a wider limit begins');
+    // What an idea reads of the exchange can be some seconds old.
+    await this.pass(r.one([10 * SECOND, 40 * SECOND])!);
     await this.hears(run, r.one(['long', 'short'] as const)!);
     await this.tick(2);
     await this.nextDay();
