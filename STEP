@@ -1,5 +1,8 @@
 t = await open('phone'); page = t.page;
-const seen=[];
-for (let i=0;i<10;i++){ const x=(await page.locator('body').innerText()); const s=x.split('\n').filter(l=>/on its way|Not tested yet|On DOGE|Your ideas|None yet/i.test(l)).join(' | '); if(seen.at(-1)!==s){seen.push(s); print(i*3,'s',s);} await page.waitForTimeout(3000); }
-await t.snap('doge-later');
-print(await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/lab-going/.test(k)).map(([k,v])=>v.slice(0,500))));
+const going = async()=> page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/lab-going/.test(k)).map(([k,v])=>JSON.parse(v).length||0));
+print('going before', await going());
+print((await page.locator('body').innerText()).split('\n').filter(l=>/on its way|Not tested yet|On DOGE|DOGE/i.test(l)));
+await page.reload();
+const t0=Date.now(), seen=[];
+while(Date.now()-t0<15000){ const s=(await page.locator('body').innerText().catch(()=>'')).split('\n').filter(l=>/on its way|Not tested yet|On DOGE|Your ideas|None yet/i.test(l)).join(' | '); if(seen.at(-1)!==s){seen.push(s); print(((Date.now()-t0)/1000).toFixed(1),'s',s);} await page.waitForTimeout(150); }
+print('going after', await going());
