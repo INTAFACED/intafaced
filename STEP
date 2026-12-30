@@ -1,7 +1,5 @@
 const lab = page.locator('main.lab');
-page.removeAllListeners('request');
-await page.getByRole('button',{name:'Stop it'}).first().click(); await page.waitForTimeout(3000);
-print((await lab.innerText()).slice(0,500));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/stop|back|bring|yes|keep|close/i.test(x)));
-const cp = await import('node:child_process');
-print(cp.execSync("ps -eo pid,args | grep -iE 'venue|exchange' | grep -v grep | cut -c1-200").toString());
+await page.waitForTimeout(5000);
+print((await lab.innerText()).split('\n').filter(x=>/over|closed|back|account/i.test(x)).slice(0,6));
+await page.getByRole('button',{name:'Back'}).first().click(); await page.waitForTimeout(2000);
+print((await lab.innerText()).slice(0,600));
