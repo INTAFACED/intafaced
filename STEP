@@ -1,7 +1,8 @@
 var t=await home(); page=t.page; page.setDefaultTimeout(12000);
-var B=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
+await page.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(4000);
+await page.getByRole('button',{name:/RSI/}).filter({visible:true}).filter({hasNotText:'Not your idea'}).last().click(); await kit.wait(2500);
 await page.getByRole('button',{name:/Let it trade anyway/}).filter({visible:true}).first().click(); await kit.wait(2500);
-var f=page.getByRole('form',{name:'Let it trade by itself'}); print((await f.innerText()).replace(/\s+/g,' ').slice(0,3500));
+var f=page.getByRole('form',{name:'Let it trade by itself'}); print((await f.innerText()).replace(/\s+/g,' ').slice(0,3000));
 for (const b of await f.getByRole('button').all()) print('B '+(await b.innerText()).slice(0,80)+' | '+(await b.isDisabled()));
 for (const b of await f.locator('input').all()) print('I '+await b.getAttribute('aria-label')+' '+await b.getAttribute('aria-describedby')+' '+await b.inputValue());
 await t.snap('a3');
