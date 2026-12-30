@@ -128,9 +128,10 @@ export class Looks {
     if (tries >= TRIES) await store.fail(look.id, FAILED);
   }
 
-  private async comeBack(): Promise<void> {
-    const ms = await this.options.store.nextTryMs();
-    if (ms !== null) this.wakeIn(Math.max(ms, 50));
+  /** Those whose time came after the line was found empty are among them, or nobody would wake up for them. */
+  private async comeBack(quick: boolean): Promise<void> {
+    const ms = await this.options.store.nextTryMs(quick);
+    if (ms !== null) this.wakeIn(Math.max(ms, 10));
   }
 
   /** Asks something for a look. It stops with the service, and when the person deletes the look. */
@@ -159,11 +160,12 @@ export class Looks {
         await this.broke(look, error);
       }
     }
-    await this.comeBack();
+    await this.comeBack(quick);
   }
 
   private async ahead(): Promise<void> {
     const { store, appFeeBps } = this.options;
+    let isBroken = false;
     for (
       let look = await store.untold(this.freshSince());
       look && !this.stopped.signal.aborted;
@@ -176,9 +178,13 @@ export class Looks {
       } catch (error) {
         if (this.stopped.signal.aborted) return;
         await this.broke(look, error);
+        isBroken = true;
       }
     }
-    await this.comeBack();
+    if (!isBroken) return;
+    // One that broke here is tried again in the slow line. While that is at work it looks once more when it is done, and else it is woken in time.
+    if (this.running.has('slow')) this.joined.add('slow');
+    else await this.comeBack(false);
   }
 
   /** Asked for once, whoever comes for it first, and kept until the look is answered. What is certain by it is told right away. */

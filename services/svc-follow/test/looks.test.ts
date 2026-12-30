@@ -62,8 +62,27 @@ afterEach(async () => {
   await sql`TRUNCATE looks, first_readings, readings, bars`;
 });
 
-function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, againMs = 15_000 } = {}) {
-  const store = new Store(sql);
+/** A busy database: whoever asks when somebody is tried again is answered only once that time has come. */
+class Busy extends Store {
+  override async nextTryMs(quick: boolean): Promise<number | null> {
+    if ((await sql`SELECT 1 FROM looks WHERE try_at IS NOT NULL AND quick = ${quick}`).length > 0)
+      await until('the time of the next try', async () => (await sql`SELECT 1 FROM looks WHERE try_at <= now()`).length, {
+        good: Boolean,
+        seconds: 20,
+        everyMs: 5,
+      });
+    return super.nextTryMs(quick);
+  }
+}
+/** The slow line is through before somebody has looked ahead, and finds nothing to do. */
+class Early extends Store {
+  override async next(quick: boolean) {
+    if (!quick && (await sql`SELECT 1 FROM looks WHERE try_at IS NOT NULL`).length === 0) return null;
+    return super.next(quick);
+  }
+}
+function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, againMs = 15_000, Kept = Store } = {}) {
+  const store = new Kept(sql);
   const looks = new Looks({
     store,
     source: new Source(exchange.url),
@@ -372,6 +391,20 @@ it('one that broke is tried again by itself, and after some tries it says that i
   });
 });
 
+// Catches: a look that stands still for ever, because the time of its next try came while the line was being closed.
+it.each([Busy, Early])('one whose next try comes just when the line is found empty is tried all the same', async (Kept) => {
+  const { create, ready } = service({ againMs: 400, Kept });
+  exchange.refuse(`account ${NOBODY}`);
+  const { id } = await create('anna', NOBODY);
+  await until('it to step aside', async () => (await sql`SELECT 1 FROM looks WHERE try_at IS NOT NULL`).length, {
+    good: Boolean,
+    seconds: 20,
+    everyMs: 50,
+  });
+  exchange.refuse(null);
+  expect((await ready('anna', id)).answer).toMatchObject({ cannot: 'never_used' });
+});
+
 // Catches: months of what holding cost read from the beginning again after every fault near their end.
 it('a fault in the middle leaves what was read, and only the rest is asked for again', async () => {
   const { create, ready } = service({ againMs: 20 });
@@ -411,7 +444,8 @@ it('asking to read it anew takes nothing away when it is refused', async () => {
   await ready('anna', (await create('anna', HOLDER)).id);
   expect(await ask('anna', 'POST', '/v1/looks', { address: HOLDER, again: true })).toMatchObject({ status: 429 });
   expect(await sql`SELECT 1 FROM readings`).toHaveLength(1);
-  // The control: one more is allowed, so it is read anew.
+  // The control: one more is allowed, so it is read anew. Only one service works at a time, as it does where it runs.
+  await running.pop()?.stop();
   const more = service({ perHour: 2 });
   await more.ready('anna', (await more.create('anna', HOLDER, { again: true })).id);
   expect(exchange.asked.filter((one) => one.startsWith('account'))).toHaveLength(2);
