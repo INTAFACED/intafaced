@@ -1,4 +1,4 @@
 const b = page.context().pages().at(-1);
-await b.getByRole('button', { name: 'Back', exact: true }).first().click(); await b.waitForTimeout(3000);
+await b.getByRole('button', { name: /^Pay somebody/ }).first().click(); await b.waitForTimeout(3000);
 print((await b.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').match(/Between you and others.{0,500}/)?.[0] ?? 'no section');
-print((await b.locator('button:visible').allTextContents()).filter(s => /link|collect|10\.00|\$10/i.test(s)));
+print((await b.locator('button:visible').allTextContents()).filter(s => /link|collect|10/i.test(s)));
