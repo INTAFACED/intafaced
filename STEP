@@ -1,5 +1,6 @@
 const ctx = (await open('phone')).page.context(); const a = ctx.pages().at(-1);
 const f = a.getByLabel('A friend: their @name or the address of their wallet');
-for (const d of ['1','2','3']) { await f.fill('0x'+d.repeat(40)); await a.getByRole('button',{name:'Add',exact:true}).first().click(); await a.waitForTimeout(1500); }
-await a.getByText('Look at it once more',{exact:true}).click(); await a.waitForTimeout(10000);
+const add = a.locator('button:not([inert] button)').filter({hasText:/^Add$/}).first();
+for (const d of ['1','2','3']) { await f.fill('0x'+d.repeat(40)); await add.click({timeout:8000}); await a.waitForTimeout(1500); }
+await a.getByRole('button',{name:'Look at it once more'}).click({timeout:10000}); await a.waitForTimeout(10000);
 print((await a.locator('body').innerText()).replace(/\n+/g,'\n').split('Activity').pop().slice(0,2000));
