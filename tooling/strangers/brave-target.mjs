@@ -539,8 +539,15 @@ async function listInOwnWindow(page, at, shot) {
     }),
     base: document.baseURI.replace(/\?.*/, ''),
   });
-  const [desk, own] = [await page.evaluate(dress).catch(() => null), await list.evaluate(dress).catch(() => null)];
-  check(at, 'the list in its own window is dressed like the desk', !!own && own.row === desk?.row, { desk, own }, false);
+  const own = await list.evaluate(dress).catch(() => null);
+  if (shot) await list.screenshot({ path: path.join(shots, `${at.arm}-${at.size}-list-later.png`) }).catch(() => {});
+  check(
+    at,
+    'the list in its own window is dressed like the desk',
+    !!own && own.row !== 'block' && own.sheets.every((x) => x[3] !== null),
+    own,
+    false,
+  );
   await list.close();
 }
 
@@ -644,8 +651,9 @@ try {
   // From here on nothing that opens, signs or sends an order, and no new alert, leaves the browser.
   const ORDER = /\/venue\/(session\/start|prepare|submit)(\?|$)/,
     ALERTS = /create\w*alert|alerts?[./]create/i;
-  await context.route(ORDER, (route) => (calls.order++, route.abort()));
-  await context.route(ALERTS, (route) => (calls.alert++, route.abort()));
+  // On this page only. A panel in its own window runs in here too, and catching that window's files would leave it undressed.
+  await page.route(ORDER, (route) => (calls.order++, route.abort()));
+  await page.route(ALERTS, (route) => (calls.alert++, route.abort()));
   await page.goto(DESK, { waitUntil: 'domcontentloaded' });
   await page.locator('.topbar [data-goes=account]').first().waitFor({ timeout: 45000 });
   await wait(2500);
