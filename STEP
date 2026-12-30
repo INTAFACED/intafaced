@@ -1,11 +1,19 @@
-const names = {pro:'Linked charts, market breadth',execution:'Three timeframes, order flow',scan:'Compare markets and pick',portfolio:'Exposure, positions, orders and',trading:'Everything for one market',open:'Your positions as live charts',focus:'One large chart, the order',scalp:'Fast candles beside',frames:'One market from the day',majors:'Yours first, then',manage:'Positions and orders first',flow:'Book, tape and order between'};
-await page.keyboard.press('Escape');
-const q = () => page.evaluate(() => [...document.querySelectorAll('.boxTabs')].filter(x => x.clientWidth).map(row => { const m = row.querySelector('[data-rest]'); if (m.hidden) return row.scrollWidth > row.clientWidth + 1 ? { box: row.closest('[data-box]').dataset.box, over: row.scrollWidth - row.clientWidth } : null; const b = m.getBoundingClientRect(); return { box: row.closest('[data-box]').dataset.box, head: row.parentElement.offsetWidth, row: row.clientWidth, need: row.scrollWidth, on: row.querySelector('.active').innerText.replace(/\n/g,' '), n: m.innerText, hit: m.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) }; }).filter(Boolean));
-
-for (const [name, from, w] of [['portfolio',1140,1280],['pro',1440,1024],['pro',1140,1024],['open',1024,1140]]) {
-  await page.setViewportSize({ width: from, height: 980 }); await page.locator('[data-desks]').click(); await page.waitForTimeout(150);
-  await page.getByText(names[name]).first().click({ timeout: 2500 }).catch(() => print('no click', name)); await page.waitForTimeout(600);
-  await page.setViewportSize({ width: w, height: 980 });
-  for (const ms of [100, 300, 600, 1500]) { await page.waitForTimeout(ms); print(name, from, w, '+' + ms, JSON.stringify(await q())); }
-  await t.snap(name + w);
-}
+const p = await open('phone'), q = p.page;
+const said = async (w) => { const x = await q.locator('.sh.on .c-aged, .top .feed').allInnerTexts(); print(w + ': ' + JSON.stringify(x)); return x; };
+await q.goto(q.url().replace(/^(https?:\/\/[^/]+).*/, '$1/trade/futures?symbol=BTC-PERP'));
+await q.locator('.sh.on .c-now strong').waitFor();
+await q.waitForTimeout(12000);
+await said('online'); await p.snap('1-online');
+await p.ctx.setOffline(true);
+await q.waitForTimeout(1500); await said('offline 1s');
+await q.waitForTimeout(20000); await said('offline 20s'); await p.snap('2-offline');
+await q.locator('.sh.on .sh-body').evaluate((x) => x.scrollTo(0, 400));
+await q.waitForTimeout(600); await p.snap('3-offline-scrolled');
+await q.locator('.sh.on .sh-body').evaluate((x) => x.scrollTo(0, 0));
+await q.waitForTimeout(40000); await said('offline 60s');
+await q.setViewportSize({ width: 320, height: 640 }); await q.waitForTimeout(500); await p.snap('4-narrow');
+await q.locator('.sh.on .sh-body').evaluate((x) => x.scrollTo(0, 400)); await q.waitForTimeout(600); await p.snap('5-narrow-scrolled');
+await q.setViewportSize({ width: 390, height: 844 });
+await p.ctx.setOffline(false);
+await q.locator('.sh.on .c-aged').first().waitFor({ state: 'detached', timeout: 45000 });
+await said('back'); await p.snap('6-back');
