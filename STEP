@@ -1,2 +1,2 @@
-const inputs = page.locator('input:visible'); await inputs.nth(1).fill('0x000000000000000000000000000000000000bEEF', tm); await S(1200); await inputs.nth(2).fill('5', tm); await S(3000); print((await say(1200, 'People')).slice(0, 600)); print(await kit.pressable(page).then((x) => x.slice(-420)));
-await b(/^(Review|Look)/).click(tm); await S(2500); await t.snap('addr-review'); print((await say(1500, 'People')).slice(0, 900));
+print((await say(1500, 'Send to this address')).slice(0, 700)); 
+await holdIt(); for (let i = 0; i < 12; i++) { await S(1500); const s = (await say(1500, 'Back ')).slice(0, 330); if (s !== globalThis.w) print(s); globalThis.w = s; if (/Arrived|It arrived/.test(s)) break; } print(count()); await t.snap('sent'); print(await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').match(/All your money.{0,200}/)?.[0]));
