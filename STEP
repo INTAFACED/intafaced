@@ -1,3 +1,5 @@
-const cp = process.getBuiltinModule('node:child_process'); t = PHT; page = PH; const ACC0 = '0xE30723746121DA5748c358F1e36D8c3b2C7287e6';
-for (const a of [ACC0]) print(cp.execFileSync('node', ['tooling/scripts/local-test-chain.mjs', 'fund', a, 'stable'], { encoding: 'utf8', timeout: 40000 }).slice(-200));
-await page.getByRole('button', { name: /^Protected money/ }).last().click(tm); await S(9000); await hook(); print((await dlg(1500)), (await say(900)).slice(0, 900)); await shot('protect-6');
+t = PHT; page = PH; count(); await asks();
+globalThis.hold2 = async (re) => { const h = b(re); await h.waitFor(tm); await S(600); await h.scrollIntoViewIfNeeded(); const x = await h.boundingBox(); await page.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await page.mouse.down(); await S(2500); await page.mouse.up(); };
+globalThis.watch = async (secs, re) => { let was = ''; const t0 = Date.now(); while (Date.now() - t0 < secs * 1000) { await S(1200); const s = (await dlg(5000)).join('|').replace(/Shorter than for real.*/, ''); if (s !== was) print(Date.now() - t0, s.slice(0, 700)); was = s; if (re.test(s)) return; } };
+await D().getByRole('button', { name: /^Send back/ }).last().click(tm); await S(1500); await page.getByLabel(/How much/).last().fill('20', tm); await S(800); await b('Look at it once more').click(tm); await S(3500); await shot('protect-7'); print((await dlg(1800))[0].slice(0, 1200));
+await hold2(/^Hold to/); await watch(40, /Protected money \$80/); print('ASKS', await asks(), count()); await shot('protect-8');
