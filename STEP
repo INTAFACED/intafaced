@@ -1,5 +1,8 @@
 t = await home(); page = t.page; await page.waitForTimeout(1500);
-await page.getByText('1 idea is running.').first().click(); await page.waitForTimeout(3000);
-let x = await page.locator('body').innerText(); print(x.replace(/\n+/g,' | ').slice(0,400));
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>/stop|itself|look|BTC|idea|open/i.test(s)).slice(0,10));
-await t.snap('running-again');
+await page.getByText('Test an idea').first().click(); await page.waitForTimeout(3000);
+await page.getByText('It trades by itself since',{exact:false}).first().click();
+await page.getByRole('button',{name:'Stop it'}).first().waitFor({timeout:40000});
+let x = await page.locator('body').innerText(); print('RUN:', x.slice(x.indexOf('See its test')).replace(/\n+/g,' | ').slice(0,250)); print('permission words:', x.match(/[^\n]*(no longer knows|one signature|let it go on|lets it trade)[^\n]*/gi));
+await page.getByRole('button',{name:'Stop it'}).first().click(); await page.waitForTimeout(4000);
+x = await page.locator('body').innerText(); print('AFTER STOP:', x.slice(x.indexOf('Desk')).replace(/\n+/g,' | ').slice(0,700));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>/stop|back|keep|yes|home|bring|money/i.test(s)).slice(0,8));
