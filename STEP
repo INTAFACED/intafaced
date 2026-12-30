@@ -1,11 +1,15 @@
-const stat = () => page.evaluate(() => { const live = window.__ws.at(-1); return { st: live.ws.readyState, on: live.active.size, max: Math.max(...window.__ws.map(r => r.max)), ok: live.ok, no: live.no, codes: live.codes.slice(0, 5), sub: live.sub, unsub: live.unsub }; });
-
-for (let c = 1; c <= 3; c++) for (const name of ['Pro desk', 'Trading', 'Chart focus']) { await page.getByRole('button', { name, exact: true }).or(page.getByRole('tab', { name, exact: true })).first().click(); await page.waitForTimeout(3500); print(c, name, await stat()); }
-await page.waitForTimeout(5000);
-await page.evaluate(() => window.__ws.at(-1).ws.close());
-await page.waitForTimeout(12000);
-const a = await stat(); const h1 = await page.evaluate(() => document.body.innerText.match(/BTC-PERP\s*\n+\s*([\d,.]+)/)?.[1]); const n1 = await page.evaluate(() => window.__ws.at(-1).data);
-await page.waitForTimeout(15000);
-const h2 = await page.evaluate(() => document.body.innerText.match(/BTC-PERP\s*\n+\s*([\d,.]+)/)?.[1]); const n2 = await page.evaluate(() => window.__ws.at(-1).data);
-print('after cycles + drop', a, 'data', n1, '->', n2, 'BTC', h1, '->', h2);
-await t.snap('cycled');
+async function both(label) {
+  const stat = () => page.evaluate(() => { const live = window.__ws.at(-1); return { st: live.ws.readyState, on: live.active.size, ok: live.ok, no: live.no, data: live.data, n: window.__ws.length, btc: document.body.innerText.match(/(?:BTC-PERP|BTC|Bitcoin)\s*\n+(?:[^\n]*\n)?\s*\$?(\d\d,\d{3}(?:\.\d+)?)/)?.[1], foot: [...new Set(document.body.innerText.match(/Live prices|Offline[^\n]*|Prices of[^\n]*/g) || [])].slice(0, 2).join(' | ') }; });
+  print(label, 'before', await stat()); await t.snap(label + '-before');
+  await page.evaluate(() => window.__ws.at(-1).ws.close()); await page.waitForTimeout(12000); print(label, 'dropped+12', await stat());
+  const cut = (r) => r.abort('internetdisconnected');
+  await page.route('**/*', cut); await page.context().setOffline(true); await page.evaluate(() => { window.__down = true; window.__ws.at(-1).ws.close(); });
+  await page.waitForTimeout(10000); print(label, 'offline+10', await stat()); await t.snap(label + '-offline10');
+  await page.waitForTimeout(35000); print(label, 'offline+45', await stat()); await t.snap(label + '-offline45');
+  await page.unroute('**/*', cut); await page.context().setOffline(false); await page.evaluate(() => { window.__down = false; });
+  await page.waitForTimeout(15000); const a = await stat(); print(label, 'back+15', a);
+  await page.waitForTimeout(12000); const b = await stat(); print(label, 'back+27', b); await t.snap(label + '-back');
+}
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.getByRole('button', { name: 'Trading', exact: true }).or(page.getByRole('tab', { name: 'Trading', exact: true })).first().click(); await page.waitForTimeout(8000);
+await both('laptop');
