@@ -1,6 +1,6 @@
-const f = page.getByRole('form',{name:'Let it trade by itself'});
-await f.getByRole('button',{name:'Let it trade'}).dblclick();
-await page.waitForTimeout(25000);
-print((await page.locator('body').innerText()).slice(0,3000));
-print((await page.getByRole('button').allInnerTexts()).filter(n=>n.trim()).slice(-20));
-await t.snap('started');
+await page.waitForTimeout(120000);
+print((await page.locator('body').innerText()).slice(200,1600));
+await t.snap('running-later');
+await t.go('/money'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,1800));
+await t.snap('money');
