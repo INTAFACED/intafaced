@@ -1,0 +1,3 @@
+print(page.url().replace(/https?:\/\/[^/]+/,''));
+print(await page.evaluate(()=>[...document.querySelectorAll('input,textarea,[role=combobox]')].map(e=>`${e.tagName} ${e.getAttribute('aria-label')} ${e.placeholder} ${e.offsetParent!==null}`).join(' | ')));
+await t.snap('home');
