@@ -1,6 +1,4 @@
-await page.getByRole('row',{name:/Ethereum/}).or(page.locator('[role=option]').filter({hasText:'Ethereum'})).first().click({timeout:5000}).catch(async()=>{ await page.getByText('Ethereum',{exact:true}).locator('visible=true').last().click(); });
-await page.waitForTimeout(3000);
-print(page.url()); await t.snap('eth');
-await page.getByRole('button',{name:'Buy',exact:true}).click(); await page.waitForTimeout(3000);
-await t.snap('eth-buy');
-print((await page.locator('body').innerText()).slice(-1500));
+await page.getByRole('button',{name:'From my wallet'}).or(page.getByRole('tab',{name:'From my wallet'})).or(page.getByRole('radio',{name:'From my wallet'})).first().click(); await page.waitForTimeout(5000);
+await t.snap('wallet');
+const r=page.locator('main'); print((await page.locator('body').innerText()).split('Buy ETH').pop().slice(0,1500));
+print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent&&x.getBoundingClientRect().x>700).map(x=>x.innerText.trim()).filter(Boolean).join(' | ')));
