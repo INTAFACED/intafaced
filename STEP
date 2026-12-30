@@ -1,9 +1,11 @@
 try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
-if(t.original===await t.fingerprint()){
-await kit.price('ETH',2980)
-if(await t.confirm(f.closeHalf(page,'ETH-PERP'),[/ETH/,/0\.2|half/i],print)){
-print('half',await t.state(),await f.positionsShown(page),await f.ordersShown(page))
-print('actual',await s(page.locator("table.openOrders:visible")))
-}
-}else print('not same')
+await wait(1500)
+await f.fillTicket(page,{market:'ETH-PERP',side:'short',size:'0.1',price:'3050',stop:'3090'})
+await wait(1000)
+print('ticket',await s(t.form))
+const check=await f.review(f.theTrade(page));print('review only',check.sends,check.words.replace(/\s+/g,' ').slice(0,590))
+await f.windowsAway(page)
+print('still',await t.state())
+print('positions',await f.positionsShown(page))
+print('history headers',await page.locator('section.ledger:visible .head').allInnerTexts())
 }catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
