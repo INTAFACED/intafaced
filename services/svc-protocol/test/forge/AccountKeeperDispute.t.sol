@@ -2,21 +2,26 @@
 pragma solidity ^0.8.24;
 
 import {AccountKeeper} from "../../contracts/keeper/AccountKeeper.sol";
-import {KeeperKit, kvm} from "./KeeperKit.sol";
+import {KeeperKit, KeeperVm, kvm} from "./KeeperKit.sol";
 
 /**
- * Who has the account in the end when the owner's key and the guardians disagree, row by row. The side that wants what isn't theirs moves at random and
- * as often as it likes. The other side only does what an ordinary person can: look now and then, and press once.
+ * Who has the account in the end when the owner's key and the guardians disagree, row by row, with three friends of whom two claim it and three overrule
+ * the key. That every order of moves ends like this is in AccountKeeperEveryMove.t.sol, by days. Here the sides move at random, at any second, with money
+ * in the account and everything else that a key can do.
  *
  *   key       guardians              awake                                   ends with          at the latest after
  *   lost      two sign               nobody                                  the person         the recovery's wait
- *   stolen    two, later all sign    friends once a day, once a week later   the person         the time they take, and the long wait
+ *   stolen    two, later all sign    friends in a slow wait, and once more   the person         the time they take, and the long wait
+ *                                    before the time to appeal is over
  *   stolen    two sign, never all    thief                                   the thief          the time to appeal, and the slow wait
  *   stolen    key has the last word  thief                                   the thief          the slow wait
  *   stolen    nobody signs           -                                       the thief          the slow wait
+ *   copied    all sign               friends                                 the person         the long wait
+ *   copied    fewer, or key has the  both                                    nobody             -
+ *             last word
  *   held      two are bad            owner once in three days                the owner          the time to appeal
  *   held      two are bad            owner sleeps                            the bad ones       the recovery's wait
- *   held      all are bad or fooled  owner, and one turns                    the owner          the time until they turn
+ *   held      all are fooled         owner, and one sees it                  the owner          the time until they see it, and that to appeal
  *   held      all are bad            owner                                   the bad ones       the long wait
  *   held      all are bad, key has   owner once in three days                the owner          at once
  *             the last word
@@ -88,9 +93,9 @@ contract AccountKeeperDisputeTest is KeeperKit {
         uint256 takes = block.timestamp + 3 days + _dice(14 days);
         while (block.timestamp < takes && _claimed()) _thiefUntil(_min(takes, block.timestamp + 6 hours));
         if (!_claimed()) {
-            // It was stopped. All three sign, some day before the thief could be through.
+            // It was stopped. All three sign, some day while it is still frozen.
             uint256 stopped = keeper.accountOf(safe).frozenUntil - 7 days;
-            uint256 answer = stopped + _dice(8 days - 1);
+            uint256 answer = stopped + _dice(7 days);
             if (answer > block.timestamp) _thiefUntil(answer);
             // The last one signs before it is handed in, and the thief can do nothing in between that voids it.
             bytes memory everybody = _recoverAll(fresh);
@@ -104,22 +109,30 @@ contract AccountKeeperDisputeTest is KeeperKit {
         _yes(fresh, abi.encodeCall(AccountKeeper.setDaily, (safe, address(0xDA12))));
         _thiefUntil(block.timestamp + 60 days);
         require(_ownerNow() == fresh, "the thief came back");
-        require(_stolen() <= 2_000 && usd.balanceOf(safe) == 1_000_000 - _stolen(), "money left during the dispute");
+        require(_stolen() == gone && usd.balanceOf(safe) == 1_000_000 - _stolen(), "money left during the dispute");
     }
 
-    // Catches: a thief who hands two of the three signatures in, so that it is a claim that can be stopped, and does so again and again.
-    function test_a_thief_can_make_a_strong_claim_a_weak_one_only_once() public {
+    // Catches: a signature for a claim that the key can stop, handed in as one that it can't, and the other way round.
+    function test_a_friend_signs_which_kind_of_claim_it_is() public {
         uint256 deadline = block.timestamp + 6 days;
+        bytes32 strong = keeper.recoverDigest(safe, fresh, true, deadline);
+        _no(thief, _friendsSay(0, 1, fresh, deadline, strong), NOT_ALLOWED);
         bytes memory everybody = _allSay(fresh, deadline);
-        _yes(thief, _friendsSay(0, 1, fresh, deadline, keeper.recoverDigest(safe, fresh, deadline)));
-        _yes(owner, _stopCall());
+        // The first two do claim it, and the key stops that. What all of them signed for the claim before is void, and what they sign now isn't.
+        _yes(shop, _recover(fresh));
         _no(shop, everybody, NOT_ALLOWED);
-        // They sign once more, while the account stays frozen. Two of those are worth nothing to the thief.
-        deadline = block.timestamp + 6 days;
         everybody = _allSay(fresh, deadline);
-        _no(thief, _friendsSay(0, 1, fresh, deadline, keeper.recoverDigest(safe, fresh, deadline)), TOO_SOON);
+        _yes(owner, _stopCall());
+        _no(shop, _recover(fresh), TOO_SOON);
         _yes(shop, everybody);
         _no(owner, _stopCall(), DISPUTED);
+        // Two are too few for it, also when they say so.
+        safe = _make(keeper, owner);
+        (address[] memory two, bytes[] memory said) = (new address[](2), new bytes[](2));
+        (two[0], two[1]) = (friends[0], friends[1]);
+        strong = keeper.recoverDigest(safe, fresh, true, deadline);
+        (said[0], said[1]) = (_signed(friendKey[0], strong), _signed(friendKey[1], strong));
+        _no(shop, abi.encodeCall(AccountKeeper.recover, (safe, fresh, true, deadline, two, said)), NOT_ALLOWED);
     }
 
     // Catches: a stolen key that loses although too few friends stand up, where the page says that the thief wins; and one that wins sooner than it says.
@@ -138,7 +151,8 @@ contract AccountKeeperDisputeTest is KeeperKit {
         // The same when the person chose that their key has the last word: there is no time to appeal then, for whom it would be.
         safe = _make(keeper, owner);
         _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, friends, 2, 0)));
-        _yes(shop, _recoverAll(fresh));
+        _no(shop, _recoverAll(fresh), NOT_ALLOWED);
+        _yes(shop, _recover(fresh));
         _yes(owner, _stopCall());
         _yes(owner, abi.encodeCall(AccountKeeper.leave, (safe, thief)));
         _later(1 days);
@@ -151,9 +165,17 @@ contract AccountKeeperDisputeTest is KeeperKit {
         if (what == 0) _as(thief, _recover(thief));
         else if (what == 1) _as(thief, _recover(_thief2));
         else if (what == 2) _as(_dice(2) == 0 ? thief : _thief2, _takeCall());
-        else if (what == 3) _as(thief, _stand(_dice(2)));
+        else if (what == 3) _as(thief, _allButOne());
         else if (what == 4 && many == 3) _as(thief, _recoverAll(thief));
         else _as(thief, _payCall(thief, 1));
+    }
+
+    /// The two bad ones say that they want to overrule the key.
+    function _allButOne() private view returns (bytes memory) {
+        (address[] memory two, bytes[] memory said) = (new address[](2), new bytes[](2));
+        bytes32 digest = keeper.recoverDigest(safe, thief, true, block.timestamp + 1 days);
+        for (uint256 i; i < 2; ++i) (two[i], said[i]) = (friends[i], _signed(friendKey[i], digest));
+        return abi.encodeCall(AccountKeeper.recover, (safe, thief, true, block.timestamp + 1 days, two, said));
     }
 
     function _badUntil(uint256 at, uint256 many) private {
@@ -196,7 +218,7 @@ contract AccountKeeperDisputeTest is KeeperKit {
         _no(owner, _stopCall(), DISPUTED);
         uint256 turns = block.timestamp + _dice(11 days);
         _badUntil(turns, 2);
-        _yes(shop, _stand(2));
+        _yes(owner, _stopWithFriend(2));
         bool gone;
         while (!gone) {
             _badUntil(block.timestamp + _dice(3 days - 1) + 1, 2);
@@ -249,23 +271,42 @@ contract AccountKeeperDisputeTest is KeeperKit {
         _yes(thief, _takeCall());
     }
 
-    // Catches: a time to appeal that goes on although a friend's word made every appeal impossible, and one that ends although none did.
-    function test_the_freeze_after_a_stop_ends_as_soon_as_a_friend_stands_with_the_owner() public {
+    // Catches: a time to appeal that ends early, starts again with every stop, or is there although nobody could appeal.
+    function test_the_time_after_a_stop_is_one_week_and_no_more() public {
         _yes(shop, _recover(thief));
         _yes(owner, _stopCall());
+        uint256 until = block.timestamp + 7 days;
+        _later(3 days);
+        _yes(owner, _stopWithFriend(2));
+        require(keeper.accountOf(safe).frozenUntil == until, "a second stop changed it");
+        kvm.warp(until - 1);
         _no(owner, _payCall(shop, 1), DISPUTED);
-        (address[] memory nobody, bytes[] memory nothing) = (new address[](0), new bytes[](0));
-        _yes(thief, abi.encodeCall(AccountKeeper.stand, (safe, nobody, nothing)));
-        _no(owner, _payCall(shop, 1), DISPUTED);
-        _yes(shop, _stand(2));
-        _yes(owner, _payCall(shop, 1));
-        // While two claim it, a friend's word alone frees nothing: the owner has to say so too.
-        safe = _make(keeper, owner);
-        _yes(shop, _recover(thief));
-        _yes(shop, _stand(2));
         _no(daily, _payCall(shop, 1), DISPUTED);
+        _later(1);
+        _yes(daily, _payCall(shop, 1));
+    }
+
+    // Catches: a warning that says nothing leaves although it does, or the other way round, and one that says the key can stop what it can't.
+    function test_what_the_warnings_are_made_from_is_true() public {
+        kvm.recordLogs();
+        _yes(shop, _recover(fresh));
         _yes(owner, _stopCall());
-        require(!keeper.disputed(safe), "still frozen");
+        uint256 until = block.timestamp + 7 days;
+        _yes(shop, _recoverAll(fresh));
+        _yes(owner, _stopWithFriend(1));
+        AccountKeeper.Account memory a = keeper.accountOf(safe);
+        require(!a.overrules && !a.byGuardians && a.next == address(0) && a.nextFrom == 0, "something is left of the claim");
+        _later(7 days);
+        _yes(owner, _stopCall());
+        KeeperVm.Log[] memory logs = kvm.getRecordedLogs();
+        require(logs.length == 5, "more or fewer than that happened");
+        (uint256 from, bool byGuardians, bool overrules) = abi.decode(logs[0].data, (uint256, bool, bool));
+        require(from == until - 4 days && byGuardians && !overrules, "the first claim");
+        require(abi.decode(logs[1].data, (uint256)) == until, "the stop");
+        (from, byGuardians, overrules) = abi.decode(logs[2].data, (uint256, bool, bool));
+        require(from == until + 7 days && byGuardians && overrules, "the claim that overrules");
+        require(abi.decode(logs[3].data, (uint256)) == until, "the stop with a friend");
+        require(abi.decode(logs[4].data, (uint256)) == 0, "nothing was disputed any more");
     }
 
     // Catches: a new key that has the account before the wait is over, by saying that it was the owner's own; and a claim for nobody or for the owner of now.
@@ -280,100 +321,191 @@ contract AccountKeeperDisputeTest is KeeperKit {
         _yes(fresh, _takeCall());
     }
 
-    // Catches: a friend's word for the owner that is kept and used in a later claim, or for another account of the same friends.
+    // Catches: a friend's word for the owner that is kept and used in a later claim, for another account of the same friends, or by somebody else's key.
     function test_a_word_for_the_owner_is_good_for_one_account_and_one_claim() public {
+        address first = safe;
         address other = _make(keeper, owner);
+        bytes memory early = _stopWithFriend(2);
+        _yes(shop, _recoverAll(thief));
+        _no(owner, early, NOT_ALLOWED);
+        _no(owner, _stopCall(), DISPUTED);
         (address[] memory one, bytes[] memory said) = (new address[](1), new bytes[](1));
         (one[0], said[0]) = (friends[2], _signed(friendKey[2], keeper.standDigest(other)));
-        _no(thief, abi.encodeCall(AccountKeeper.stand, (safe, one, said)), NOT_ALLOWED);
-        bytes memory early = _stand(2);
+        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, one, said)), NOT_ALLOWED);
+        _no(thief, _stopWithFriend(2), NOT_YOURS);
+        _no(friends[2], _stopWithFriend(2), NOT_YOURS);
+        bytes memory now_ = _stopWithFriend(2);
+        _yes(owner, now_);
+        // They claim it again, all of them: the word from before is worth nothing in that.
         _yes(shop, _recoverAll(thief));
-        _no(thief, early, NOT_ALLOWED);
+        _no(owner, now_, NOT_ALLOWED);
+        _yes(owner, _stopWithFriend(2));
+        require(safe == first && _ownerNow() == owner, "another account");
+    }
+
+    // Catches: signatures from before that still count once the account has another owner or other guardians, in each of the ways it can get them.
+    function test_nothing_signed_before_counts_for_a_new_owner_or_new_guardians() public {
+        uint256 deadline = block.timestamp + 7 days;
+        // The guardians were set again.
+        bytes32[3] memory old = _everythingFor(thief, deadline);
+        _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, friends, 2, 3)));
+        _allVoid(old, deadline, owner);
+        // The owner took another key.
+        old = _everythingFor(thief, deadline);
+        _slowly(owner, abi.encodeCall(AccountKeeper.setOwner, (safe, fresh)));
+        _yes(fresh, _acceptCall());
+        _allVoid(old, deadline, fresh);
+        // The friends brought somebody back, who keeps the same friends.
+        _yes(shop, _recover(owner));
+        old = _everythingFor(thief, deadline);
+        _later(3 days);
+        _yes(owner, _takeWith(_start()));
+        _allVoid(old, deadline, owner);
+        // The heir came.
+        _later(SILENCE);
+        _yes(heir, abi.encodeCall(AccountKeeper.inherit, (safe)));
+        _later(29 days);
+        deadline = block.timestamp + 7 days;
+        old = _everythingFor(thief, deadline);
+        _later(1 days);
+        AccountKeeper.Start memory mine = _start();
+        mine.heir = address(0);
+        _yes(heir, _takeWith(mine));
+        _allVoid(old, deadline, heir);
+        // Control: what they sign now does.
+        _yes(shop, _friendsSay(0, 1, thief, deadline, keeper.recoverDigest(safe, thief, false, deadline)));
+    }
+
+    function _everythingFor(address who, uint256 deadline) private view returns (bytes32[3] memory all) {
+        all = [keeper.recoverDigest(safe, who, false, deadline), keeper.recoverDigest(safe, who, true, deadline), keeper.standDigest(safe)];
+    }
+
+    function _allVoid(bytes32[3] memory old, uint256 deadline, address by) private {
+        _no(thief, _friendsSay(0, 1, thief, deadline, old[0]), NOT_ALLOWED);
+        bytes[] memory said = new bytes[](3);
+        for (uint256 i; i < 3; ++i) said[i] = _signed(friendKey[i], old[1]);
+        _no(thief, abi.encodeCall(AccountKeeper.recover, (safe, thief, true, deadline, friends, said)), NOT_ALLOWED);
+        require(keeper.standDigest(safe) != old[2], "the word for the owner still counts");
+        AccountKeeper.Account memory a = keeper.accountOf(safe);
+        require(a.owner == by && !a.byGuardians && !a.overrules && a.next == address(0) && !keeper.disputed(safe), "something is left of it");
+    }
+
+    // Catches: a key that is lost as well during the long wait, and friends who can't name another one before the thief goes on; and a claim that names
+    // another one without beginning its wait anew, or that a quorum can put in the place of one.
+    function test_all_friends_may_name_another_key_meanwhile() public {
+        address third = kvm.addr(_key());
+        _yes(shop, _recoverAll(fresh));
+        _later(13 days);
+        _no(shop, _recover(third), TOO_SOON);
+        _yes(shop, _recoverAll(third));
+        _later(1 days);
+        _no(fresh, _takeCall(), NOT_YOURS);
+        _no(third, _takeCall(), TOO_SOON);
         _no(owner, _stopCall(), DISPUTED);
-        // Control
-        _yes(shop, _stand(2));
-        _yes(owner, _stopCall());
-    }
-
-    // Catches: friends who used up what they had, and a freeze after it that waits for nobody.
-    function test_after_the_third_time_nothing_is_frozen_for_nobody() public {
-        (address[] memory five, uint256[] memory keys) = _five();
-        _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, five, 3, 4)));
-        for (uint256 i; i < 3; ++i) {
-            _yes(shop, _name(five, keys, 15));
-            _yes(thief, _standsOf(five[0], keys[0]));
-            _yes(owner, _stopCall());
-            require(keeper.disputed(safe) == (i < 2), "frozen for nobody, or not for the fifth friend");
-        }
-    }
-
-    // Catches: guardians named anew, the same ones or others, who inherit what was used up or said before them.
-    function test_guardians_named_anew_begin_from_nothing() public {
-        for (uint256 round; round < 2; ++round) {
-            for (uint256 i; i < 3; ++i) {
-                _yes(shop, _recoverAll(fresh));
-                _yes(thief, _stand(2));
-                _yes(owner, _stopCall());
-            }
-            _no(shop, _recoverAll(fresh), TOO_SOON);
-            _no(shop, _recover(fresh), TOO_SOON);
-            _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, friends, 2, 3)));
-            require(keeper.accountOf(safe).turned == 0, "somebody stands with the owner who never said so");
-        }
-        _yes(shop, _recover(fresh));
-    }
-
-    // Catches: a try from long ago that is still counted, although there was a long peace since.
-    function test_a_claim_that_ran_out_long_ago_takes_no_try_away() public {
+        _later(13 days);
+        _yes(third, _takeCall());
+        // When nobody takes it, a quorum waits for a long peace and all of them don't.
+        safe = _make(keeper, owner);
+        usd.mint(safe, 1_000);
+        _yes(shop, _recoverAll(fresh));
+        _later(28 days);
+        _no(fresh, _takeCall(), NOT_YOURS);
+        _yes(owner, _payCall(shop, 1));
+        _later(30 days - 1);
+        _no(shop, _recover(fresh), TOO_SOON);
+        _yes(shop, _recoverAll(fresh));
+        safe = _make(keeper, owner);
         _yes(shop, _recoverAll(fresh));
         _later(58 days);
         _yes(shop, _recover(fresh));
-        _yes(owner, _stopCall());
-        for (uint256 i; i < 3; ++i) {
-            _yes(shop, _recoverAll(fresh));
-            _yes(thief, _stand(2));
-            _yes(owner, _stopCall());
-        }
-        _no(shop, _recoverAll(fresh), TOO_SOON);
     }
 
-    // Catches: a friend who was wrong about whom to stand with and can't take it back, and friends who go back and forth for ever.
-    function test_a_friend_can_change_their_mind_but_not_for_ever() public {
-        for (uint256 i; i < 3; ++i) {
-            _yes(shop, _recoverAll(fresh));
-            _no(owner, _stopCall(), DISPUTED);
-            _yes(thief, _stand(2));
+    // Catches: a copied key with which either of the two gets out against the other, and friends who can't end that.
+    function test_a_copied_key_is_stuck_until_all_friends_sign() public {
+        address person = kvm.addr(_key());
+        bytes memory out = abi.encodeCall(AccountKeeper.leave, (safe, person));
+        bytes memory away = abi.encodeCall(AccountKeeper.leave, (safe, thief));
+        _yes(owner, abi.encodeCall(AccountKeeper.setLimit, (safe, address(usd), AccountKeeper.Limit(0, 0))));
+        for (uint256 i; i < 200; ++i) {
+            _yes(owner, out);
+            _yes(owner, away);
+            _later(1 days - 1);
             _yes(owner, _stopCall());
-            require(!keeper.disputed(safe), "nobody can appeal, and it is frozen");
-        }
-        _no(shop, _recoverAll(fresh), TOO_SOON);
-        // Control: after the long peace they can.
-        _later(14 days + 14 days + 30 days - 1);
-        _no(shop, _recoverAll(fresh), TOO_SOON);
-        _later(1);
-        for (uint256 i; i < 3; ++i) {
-            _yes(shop, _recoverAll(fresh));
-            _yes(thief, _stand(2));
+            if (keeper.accountOf(safe).byGuardians || i % 70 != 0) continue;
+            _yes(shop, _recover(fresh));
             _yes(owner, _stopCall());
+            _later(7 days);
         }
-        _no(shop, _recoverAll(fresh), TOO_SOON);
-    }
-
-    // Catches: five friends of whom four overrule the key, one of whom works for the thief.
-    function test_with_five_friends_one_who_works_for_the_thief_changes_nothing() public {
-        (address[] memory five, uint256[] memory keys) = _five();
-        _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, five, 3, 4)));
-        _yes(shop, _name(five, keys, 7)); // the first three
-        _yes(owner, _stopCall());
-        _yes(shop, _name(five, keys, 15)); // the first four, of whom the first is the thief's
-        _no(owner, _stopCall(), DISPUTED);
-        _yes(thief, _standsOf(five[0], keys[0]));
-        _yes(owner, _stopCall());
-        _no(owner, _payCall(thief, 1), DISPUTED);
-        _yes(shop, _name(five, keys, 30)); // the other four
+        _no(heir, abi.encodeCall(AccountKeeper.inherit, (safe)), TOO_SOON);
+        require(_ownerNow() == owner && usd.balanceOf(safe) == 1_000_000, "one of them got something");
+        _yes(shop, _recoverAll(fresh));
         _no(owner, _stopCall(), DISPUTED);
         _later(14 days);
         _yes(fresh, _takeCall());
+    }
+
+    // Catches: a second in which something can still be done in one way and not in another.
+    function test_what_can_be_done_for_two_weeks_ends_in_the_same_second() public {
+        for (uint256 i; i < 2; ++i) {
+            safe = _make(keeper, owner);
+            _slowly(owner, abi.encodeCall(AccountKeeper.setOwner, (safe, fresh)));
+            _later(14 days - 1 + i);
+            require(_as(fresh, _acceptCall()) == (i == 0), "accept");
+            safe = _make(keeper, owner);
+            _yes(shop, _recover(fresh));
+            _later(17 days - 1 + i);
+            require(_as(fresh, _takeCall()) == (i == 0), "take");
+            safe = _make(keeper, owner);
+            usd.mint(safe, 5_000);
+            _yes(owner, _payLater(shop, 5_000));
+            _later(15 days - 1 + i);
+            uint256 had = usd.balanceOf(shop);
+            _yes(owner, _payLater(shop, 5_000));
+            require((usd.balanceOf(shop) == had + 5_000) == (i == 0), "pay");
+            // A signature ends in the second it names, too.
+            uint256 deadline = block.timestamp + 5;
+            _later(4 + i);
+            require(_as(shop, _friendsSay(0, 1, thief, deadline, keeper.recoverDigest(safe, thief, false, deadline))) == (i == 0), "deadline");
+        }
+    }
+
+    // Catches: five friends of whom four overrule the key, one of whom works for the other side: for a thief, or for four who are fooled.
+    function test_with_five_friends_one_who_says_both_changes_nothing() public {
+        (address[] memory five, uint256[] memory keys) = _five();
+        _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, five, 3, 4)));
+        _yes(shop, _name(five, keys, 7, false)); // the first three
+        _yes(owner, _stopCall());
+        _yes(shop, _name(five, keys, 15, true)); // the first four, of whom the first is the thief's
+        _no(owner, _stopCall(), DISPUTED);
+        for (uint256 i; i < 5; ++i) _no(owner, _standsOf(five, keys, 1 << i), DISPUTED);
+        _yes(shop, _name(five, keys, 30, true)); // the other four
+        _no(owner, _standsOf(five, keys, 1), DISPUTED);
+        // Two of five are enough: the rest are three then.
+        _yes(owner, _standsOf(five, keys, 17));
+        _no(owner, _payCall(thief, 1), DISPUTED);
+        _yes(shop, _name(five, keys, 30, true));
+        _later(14 days);
+        _yes(fresh, _takeCall());
+    }
+
+    // Catches: a friend who counts twice, a stranger who counts at all, and one wrong signature that is passed over.
+    function test_who_counts_for_the_owner() public {
+        _yes(shop, _recoverAll(fresh));
+        bytes32 digest = keeper.standDigest(safe);
+        (address[] memory who, bytes[] memory said) = (new address[](1), new bytes[](1));
+        (who[0], said[0]) = (thief, _signed(thiefKey, digest));
+        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, who, said)), NOT_ALLOWED);
+        (who[0], said[0]) = (friends[0], _signed(friendKey[1], digest));
+        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, who, said)), NOT_ALLOWED);
+        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, who, new bytes[](0))), NOT_ALLOWED);
+        (address[] memory five, uint256[] memory keys) = _five();
+        safe = _make(keeper, owner);
+        _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, five, 3, 4)));
+        _yes(shop, _name(five, keys, 30, true));
+        digest = keeper.standDigest(safe);
+        (who, said) = (new address[](2), new bytes[](2));
+        (who[0], who[1], said[0], said[1]) = (five[1], five[1], _signed(keys[1], digest), _signed(keys[1], digest));
+        _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, who, said)), NOT_ALLOWED);
     }
 
     function _five() private returns (address[] memory five, uint256[] memory keys) {
@@ -387,22 +519,31 @@ contract AccountKeeperDisputeTest is KeeperKit {
         }
     }
 
-    function _standsOf(address who, uint256 key) private view returns (bytes memory) {
-        (address[] memory one, bytes[] memory said) = (new address[](1), new bytes[](1));
-        (one[0], said[0]) = (who, _signed(key, keeper.standDigest(safe)));
-        return abi.encodeCall(AccountKeeper.stand, (safe, one, said));
+    /// The owner's key stops it together with these ones, one bit each.
+    function _standsOf(address[] memory all, uint256[] memory keys, uint256 which) private view returns (bytes memory) {
+        (address[] memory signers, bytes[] memory said) = _sign(all, keys, which, keeper.standDigest(safe));
+        return abi.encodeCall(AccountKeeper.stop, (safe, signers, said));
     }
 
-    function _name(address[] memory all, uint256[] memory keys, uint256 which) private view returns (bytes memory) {
+    function _name(address[] memory all, uint256[] memory keys, uint256 which, bool overrules) private view returns (bytes memory) {
+        uint256 deadline = block.timestamp + 1 days;
+        (address[] memory signers, bytes[] memory said) = _sign(all, keys, which, keeper.recoverDigest(safe, fresh, overrules, deadline));
+        return abi.encodeCall(AccountKeeper.recover, (safe, fresh, overrules, deadline, signers, said));
+    }
+
+    function _sign(address[] memory all, uint256[] memory keys, uint256 which, bytes32 digest)
+        private
+        pure
+        returns (address[] memory signers, bytes[] memory said)
+    {
         uint256 many;
         for (uint256 i; i < all.length; ++i) if (which & (1 << i) != 0) ++many;
-        (address[] memory signers, bytes[] memory said) = (new address[](many), new bytes[](many));
-        bytes32 digest = keeper.recoverDigest(safe, fresh, block.timestamp + 1 days);
+        (signers, said) = (new address[](many), new bytes[](many));
         for (uint256 i = all.length; i > 0; --i) {
             if (which & (1 << (i - 1)) == 0) continue;
-            (signers[--many], said[many]) = (all[i - 1], _signed(keys[i - 1], digest));
+            --many;
+            (signers[many], said[many]) = (all[i - 1], _signed(keys[i - 1], digest));
         }
-        return abi.encodeCall(AccountKeeper.recover, (safe, fresh, block.timestamp + 1 days, signers, said));
     }
 
     // Catches: a dispute that goes on after somebody won it, or settings of the new owner that wait.

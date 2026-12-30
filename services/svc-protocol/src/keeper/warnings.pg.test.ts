@@ -32,10 +32,11 @@ describe('who follows which protected account (Postgres)', () => {
 
   it('keeps one signature of each guardian for one recovery, and stops one guardian at the most', async () => {
     const vouches = postgresVouchStore(db.sql);
-    const asked = (deadline: number, newOwner = at(5)) => ({
+    const asked = (deadline: number, newOwner = at(5), overrules = false) => ({
       chainId: CHAIN,
       account: at(77),
       newOwner,
+      overrules,
       claim: '18446744073709551615',
       deadline,
     });
@@ -52,6 +53,14 @@ describe('who follows which protected account (Postgres)', () => {
     expect(await vouches.of(asked(soon))).toEqual([{ signer: at(6), signature: '0xee' }]);
     expect(await vouches.of(asked(soon, at(8)))).toEqual([]);
     expect(await vouches.of({ ...asked(soon), claim: '1' })).toEqual([]);
+    // Whether the main key can stop it is part of what was signed: neither kind is shown as the other, and each has a row of its own.
+    expect(await vouches.of(asked(soon, at(5), true))).toEqual([]);
+    const both = [false, true].map((overrules) => asked(soon, at(7), overrules));
+    for (const [i, one] of both.entries()) expect(await vouches.add(one, { signer: at(9), signature: `0x0${i}` }, 2)).toBe(true);
+    expect(await Promise.all(both.map((one) => vouches.of(one)))).toEqual([
+      [{ signer: at(9), signature: '0x00' }],
+      [{ signer: at(9), signature: '0x01' }],
+    ]);
   });
 
   it('keeps each person’s own list, follows once, and stops at the most', async () => {

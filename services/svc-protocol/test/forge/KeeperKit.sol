@@ -20,6 +20,8 @@ interface KeeperVm {
     function warp(uint256 at) external;
     function chainId(uint256 id) external;
     function prank(address who) external;
+    function recordLogs() external;
+    function getRecordedLogs() external returns (Log[] memory);
     function assume(bool ok) external;
     function readFile(string calldata path) external view returns (string memory);
     function parseJsonAddress(string calldata json, string calldata key) external pure returns (address);
@@ -159,7 +161,7 @@ abstract contract KeeperKit {
     }
 
     function _stopCall() internal view returns (bytes memory) {
-        return abi.encodeCall(AccountKeeper.stop, (safe));
+        return abi.encodeCall(AccountKeeper.stop, (safe, new address[](0), new bytes[](0)));
     }
 
     function _key() internal returns (uint256) {
@@ -173,34 +175,36 @@ abstract contract KeeperKit {
 
     /// The call with which friends `one` and `two` name a new owner, signed over any digest.
     function _friendsSay(uint256 one, uint256 two, address newOwner, uint256 deadline, bytes32 digest) internal view returns (bytes memory) {
+        // In the order of their addresses, as the contract takes them.
+        if (one > two) (one, two) = (two, one);
         (address[] memory signers, bytes[] memory signatures) = (new address[](2), new bytes[](2));
         (signers[0], signers[1]) = (friends[one], friends[two]);
         (signatures[0], signatures[1]) = (_signed(friendKey[one], digest), _signed(friendKey[two], digest));
-        return abi.encodeCall(AccountKeeper.recover, (safe, newOwner, deadline, signers, signatures));
+        return abi.encodeCall(AccountKeeper.recover, (safe, newOwner, false, deadline, signers, signatures));
     }
 
-    /// All three of them name a new owner.
+    /// All three of them name a new owner, and want to overrule the key.
     function _allSay(address newOwner, uint256 deadline) internal view returns (bytes memory) {
-        bytes32 digest = keeper.recoverDigest(safe, newOwner, deadline);
+        bytes32 digest = keeper.recoverDigest(safe, newOwner, true, deadline);
         bytes[] memory signatures = new bytes[](3);
         for (uint256 i; i < 3; ++i) signatures[i] = _signed(friendKey[i], digest);
-        return abi.encodeCall(AccountKeeper.recover, (safe, newOwner, deadline, friends, signatures));
+        return abi.encodeCall(AccountKeeper.recover, (safe, newOwner, true, deadline, friends, signatures));
     }
 
     function _recoverAll(address newOwner) internal view returns (bytes memory) {
         return _allSay(newOwner, block.timestamp + 1 days);
     }
 
-    /// Friend `which` stands with the owner's key.
-    function _stand(uint256 which) internal view returns (bytes memory) {
+    /// The owner's key stops it together with friend `which`.
+    function _stopWithFriend(uint256 which) internal view returns (bytes memory) {
         (address[] memory one, bytes[] memory said) = (new address[](1), new bytes[](1));
         (one[0], said[0]) = (friends[which], _signed(friendKey[which], keeper.standDigest(safe)));
-        return abi.encodeCall(AccountKeeper.stand, (safe, one, said));
+        return abi.encodeCall(AccountKeeper.stop, (safe, one, said));
     }
 
     function _recover(address newOwner) internal view returns (bytes memory) {
         uint256 deadline = block.timestamp + 1 days;
-        return _friendsSay(0, 1, newOwner, deadline, keeper.recoverDigest(safe, newOwner, deadline));
+        return _friendsSay(0, 1, newOwner, deadline, keeper.recoverDigest(safe, newOwner, false, deadline));
     }
 
     function _ownerNow() internal view returns (address) {

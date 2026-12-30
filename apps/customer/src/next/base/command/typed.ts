@@ -990,12 +990,15 @@ function moneyLine(s: Seen, text: string): Row | null {
   const p = money.preview(draft),
     stop = p.problems.find((x) => x.weight === 'stops')?.words ?? null,
     leaves = draft.do === 'send' ? `from ${PLACE.find((p) => p[1] === draft.from)![2]}` : null;
-  // Home and the phone show the reason in place of the note when stopped.
-  if (stop && leaves) where = `${leaves} ${where}`;
+  // Home and phone can replace the note with their own summary. Keep the route visible there and on refusals.
+  const inTitle = stop !== null || !!s.host.money;
+  if (inTitle && leaves) where = `${leaves} ${where}`;
+  const title = `${draft.do === 'send' ? 'Send' : draft.from === 'trading' && draft.to === 'wallet' ? 'Withdraw' : 'Move'} ${shown} ${where}`;
+  if (stop !== null) return made(title, '', stop, draft);
   return made(
-    `${draft.do === 'send' ? 'Send' : draft.from === 'trading' && draft.to === 'wallet' ? 'Withdraw' : 'Move'} ${shown} ${where}`,
+    title,
     [
-      !stop && leaves,
+      !inTitle && leaves,
       p.arrives && `${cash(p.arrives, false, 8)} ${coin} arrives`,
       p.fee && !isZero(p.fee) && `fee ${cash(p.fee, false, 8)}`,
       p.takes && `about ${p.takes < 90 ? `${p.takes} s` : `${Math.round(p.takes / 60)} min`}`,

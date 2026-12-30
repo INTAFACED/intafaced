@@ -194,7 +194,8 @@ describe('everything that trades for a person by itself, stopped at once', () =>
         asked.push(init?.headers);
         const said = isWallets ? wallets : payments;
         if (said === 'silent') throw new Error('TEST: no answer');
-        return typeof said === 'number' ? new Response('{}', { status: said }) : Response.json(said);
+        // A refusal is no answer, whatever it carries.
+        return typeof said === 'number' ? Response.json({ ...acting.offNow, ...pays() }, { status: said }) : Response.json(said);
       };
       return { asked, still: asksStill({ wallets: 'http://wallets.test/', payments: 'http://payments.test' }, answer) };
     };
