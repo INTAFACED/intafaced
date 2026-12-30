@@ -1,2 +1,2 @@
-await p2.getByRole('button', { name: 'Get more' }).click(); await p2.waitForTimeout(3000);
-const b = await p2.locator('body').innerText(); const i = b.indexOf('The money here'); print(b.slice(i, i + 900)); 
+const s = Date.now(); while (Date.now() - s < 262000) await page.waitForTimeout(4000);
+print((await txt('.lab-answer')).slice(0, 200) + ' ## ' + (await txt('.alone-against')).slice(0, 160)); await t.snap('run-many', { type: 'png' });
