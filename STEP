@@ -1,1 +1,9 @@
-return await page.locator('.watch').evaluateAll(ws=>ws.map(w=>({cls:w.parentElement.className, n:w.children.length, kids:[...w.children].map(c=>(c.textContent.slice(0,30))+' | '+getComputedStyle(c).display+' '+Math.round(c.getBoundingClientRect().height))})));
+const look = () => page.locator('.watch > *').evaluateAll(es=>es.map((c,i)=>(c.getBoundingClientRect().height?'shown ':'hidden ')+c.textContent.split(/[−+]/)[0]));
+await page.reload(); await t.settle(); await kit.wait(10000);
+await t.snap('14-home-reload2');
+const laptop = await look();
+const p = await home('phone'); await p.page.goto(kit.PUBLIC+'/home'); await p.settle(); await kit.wait(8000);
+await p.snap('15-phone-home');
+const phone = await p.page.locator('.watch > *').evaluateAll(es=>es.map((c,i)=>(c.getBoundingClientRect().height?'shown ':'hidden ')+c.textContent.split(/[−+]/)[0]));
+const skipThere = await p.page.getByRole('button',{name:'Skip',exact:true}).count();
+return {laptop, phone, skipThere, words: (await kit.squash(p.page.locator('body'))).slice(0,900)};
