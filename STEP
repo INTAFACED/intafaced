@@ -1,1 +1,7 @@
-const box = page.locator('textarea'); await box.fill("On a 5% drop in a day buy BTC, take 3% or cut it at 2%"); await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(3000); await t.snap('r1'); print((await page.locator('main').last().innerText()).slice(0,1800));
+const SENTENCES=["Buy BTC when it falls 5% in a day, take 3% or cut it at 2%","On a 5% drop in a day buy BTC, take 3% or cut it at 2%","On a 5% drop in a day buy BTC, sell at 3% profit, stop at 2%","Buy ETH on a golden cross, sell on a death cross","Buy BTC on the 4 hour chart on a new high, sell when RSI is back above 50, or after 3 days","SOL 15m: buy after three red candles, sell at the upper band","Dip hunter: buy bitcoin when it drops to sixty thousand, +3% / -2%"];
+for (const s of SENTENCES) {
+  const box = page.locator('textarea'); await box.fill(s); await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(3500);
+  let x = (await page.locator('main').last().innerText());
+  x = x.split('Your idea, in your own words or as Pine code')[1]?.split('Bitcoin, day by day')[0] ?? x;
+  print('>> ' + s); print(x.replace(/Or take one of these\.[\s\S]*?(?=Read it back)/,'[offers nearest]\n').replace(/Read it back to me[\s\S]*/,'').replace(/\n+/g,' / ').slice(0,700));
+}
