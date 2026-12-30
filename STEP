@@ -12,8 +12,5 @@ g.hold = async (p, name) => { const h=p.getByRole('button',{name}).last(); await
 g.until = async (f, s=60) => { for(let i=0;i<s*2;i++){ if(await f()) return true; await g.kitt.wait(500);} return false; };
 g.dlg = async (p, n=1200) => g.oneLine(await p.locator('[role=dialog], dialog[open]').last().innerText().catch(e=>'(no dialog)'), n);
 g.payForm = async (tt, amount, name, note) => { const p=tt.page; if(!await p.getByRole('textbox',{name:'They get $'}).count()){ await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await g.kitt.wait(1200);} await p.getByRole('textbox',{name:'They get $'}).fill(String(amount)); await p.getByRole('textbox',{name:'To',exact:true}).fill('@'+name); await g.kitt.wait(2500); await p.getByRole('button',{name:new RegExp('@'+name)}).last().click(); if(note) await p.getByRole('textbox',{name:'For'}).fill(note); await g.kitt.wait(900); };
-g.st = ()=>page.locator('[role=dialog], dialog[open], .stage').filter({visible:true}).last();
-await g.st().getByRole('button',{name:'Buy',exact:true}).first().click(); await kit.wait(1800);
-print('BUY', await g.dlg(page,1500)); print(await kit.pressable(page)); await t.snap('L28-buy');
-const w=page.getByRole('button',{name:/my wallet/i}).or(page.getByRole('radio',{name:/my wallet/i})).or(page.getByRole('tab',{name:/my wallet/i})).filter({visible:true}).first();
-if(await kit.vis(w)){ await w.click(); await kit.wait(3500); print('WALLET', await g.dlg(page,1800)); print(await kit.pressable(page)); await t.snap('L28-wallet'); }
+await page.getByRole('button',{name:/Show that it.s your wallet/}).click(); await kit.wait(5000); print('PROVED', await g.dlg(page,900).then(x=>x.slice(500))); print(await kit.pressable(page).then(x=>x.slice(-700))); await t.snap('L29-proved');
+print('desk', g.taps.get('/api/onchain/v1/desk')?.slice(0,900)); print('wallets', g.taps.get('/api/onchain/v1/wallets')?.slice(0,1500));
