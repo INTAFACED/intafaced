@@ -1,6 +1,4 @@
-await page.getByText('Scan',{exact:true}).click();
-await t.draws(40);
-await t.snap('scan-1140');
-globalThis.x=1;
-const probe=()=>page.evaluate(()=>[...document.querySelectorAll('.head')].map(h=>{const tabs=h.querySelector('.boxTabs'); if(!tabs) return null; const more=[...tabs.querySelectorAll('button')].find(b=>/^\+\d/.test(b.innerText.trim())); if(!more) return null; const r=more.getBoundingClientRect(), tr=tabs.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return {head:h.innerText.replace(/\n/g,' ').slice(0,50),headW:Math.round(h.getBoundingClientRect().width),tabsW:Math.round(tr.width),need:tabs.scrollWidth,plus:[Math.round(r.left),Math.round(r.right),Math.round(r.width)],tabsRight:Math.round(tr.right),hit:!!hit&&more.contains(hit)}}).filter(Boolean));
+await page.waitForTimeout(4000); await t.draws(60);
+await t.snap('scan-1140-settled');
+const probe=()=>page.evaluate(()=>[...document.querySelectorAll('.head')].map(h=>{const tabs=h.querySelector('.boxTabs'); if(!tabs||!h.getBoundingClientRect().width) return null; const box=h.parentElement; return {cls:box.className,boxW:Math.round(box.getBoundingClientRect().width),headW:Math.round(h.getBoundingClientRect().width),tabsW:tabs.clientWidth,need:tabs.scrollWidth,maxW:getComputedStyle(tabs).maxWidth,html:tabs.innerHTML.slice(0,600)}}).filter(x=>x&&/ticket/.test(x.cls)));
 print(await probe());
