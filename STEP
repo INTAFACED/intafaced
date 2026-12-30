@@ -1,5 +1,4 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-await t.snap('scanner-added');
-const s=page.locator('section.scanner'); print(await s.count());
-print((await s.first().innerText()).slice(0,900));
-print((await s.first().getByRole('button').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.innerText))).slice(0,20).join(' | '));
+await page.getByRole('button',{name:'Scans and conditions'}).click(); await page.waitForTimeout(1500);
+await t.snap('scan-menu');
+const pop=page.locator('.scanPop'); print(await pop.count());
+print((await pop.innerText()).slice(0,900));
