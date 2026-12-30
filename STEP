@@ -1,9 +1,8 @@
-print(await t.out(500));
-await t.go('/money');
-await page.waitForTimeout(8000);
-print((await page.locator('main').innerText()).match(/Your wallet[\s\S]{0,200}/)?.[0]);
+await page.waitForTimeout(30000);
+const bar = async()=> (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+print((await bar()).match(/Your wallet \| Only you[\s\S]{0,200}/)?.[0]);
 await page.getByRole('button',{name:'Pay somebody'}).filter({visible:true}).first().click();
 await page.getByRole('button',{name:'By link'}).filter({visible:true}).first().click();
 await page.waitForTimeout(1500);
 print(await page.getByRole('textbox').filter({visible:true}).evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.labels?.[0]?.innerText)));
-print((await page.locator('body').innerText()).match(/By link[\s\S]{0,400}/)?.[0]);
+print((await bar()).match(/To an address[\s\S]{0,400}/)?.[0]);
