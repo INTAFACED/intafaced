@@ -1,1 +1,4 @@
-globalThis.PR = print; const { l, h } = W; print('kit who', Object.keys(globalThis).filter((k) => /who|user/i.test(k)), typeof user, JSON.stringify(user).slice(0, 60), Object.keys(kit).join(' ').slice(0, 900));
+globalThis.PR = print; const { l } = W; W.h = await home('phone'); const h = W.h; await kit.wait(2000); print(h.page.url(), 'in:', await W.pane(h)); await h.snap('phone-in-again');
+await W.page(l, 'What it allows'); await l.snap('mac-allows'); const pl = () => kit.squash(l.page.locator('.fw-place').last()); const press = async (n, name, secs) => { await l.page.getByRole('button', { name: n }).last().click(); let was = ''; for (let i = 0; i < secs; i += 2) { await kit.wait(2000); const s = await pl(); if (s !== was) print(name, i + 2, s); was = s; } };
+await press('Take away what nothing needs', 'spare', 16); await W.now('spare');
+await press('Take everything away', 'nothing', 16); await W.now('nothing'); await l.snap('mac-nothing-allowed');
