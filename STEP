@@ -1,0 +1,85 @@
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.goto('https://app.local-test.invalid/trade/futures', { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('.summit .panel', { timeout: 25000 });
+await page.waitForTimeout(2500);
+
+const panelsNow = async () => page.evaluate(() => {
+  const boxes = [...document.querySelectorAll('.summit [data-box], .summit .panel, .summit .box')];
+  const heads = [...document.querySelectorAll('.summit .head b, .summit .tab.on, .summit .tab')].map(e => ({
+    cls: e.className,
+    text: e.textContent?.trim(),
+    vis: e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height > 0,
+  }));
+  const ticketText = document.querySelector('.summit .ticket')?.textContent?.trim().slice(0, 120) ?? '';
+  return { url: location.href, heads: heads.filter(h => h.text).slice(0, 40), ticketText };
+});
+
+print('INITIAL_1440', await panelsNow());
+
+// Check layout sentences for all 19 non-chart panel names via Search
+const names = [
+  'order book', 'trades', 'order', 'watchlist', 'trading', 'positions',
+  'open orders', 'history', 'funding', 'exposure', 'scanner', 'depth',
+  'trade flow', 'large trades', 'volume by price', 'technicals',
+  'hourly volume', 'performance', 'market bar',
+  'order flow', 'link scanner', 'link'
+];
+
+const results = [];
+for (const name of names) {
+  const query = ['order flow', 'link scanner', 'link'].includes(name) ? name : `btc 15m with ${name}`;
+  await page.keyboard.press('Control+k');
+  const input = page.locator('.inksearch input');
+  await input.waitFor({ state: 'visible', timeout: 5000 });
+  await input.fill(query);
+  await page.waitForTimeout(180);
+  const topRows = await page.evaluate(() => {
+    return [...document.querySelectorAll('.inkbody [role="option"]')].slice(0, 4).map(el => ({
+      id: el.id,
+      sel: el.getAttribute('aria-selected'),
+      text: el.textContent?.trim().replace(/\s+/g, ' ').slice(0, 120),
+    }));
+  });
+  results.push({ name, query, top: topRows[0]?.text ?? null, top2: topRows[1]?.text ?? null });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(80);
+}
+print('SENTENCE_CHECKS', results);
+
+// Actually apply several key sentences and verify the rendered panel in DOM
+for (const q of ['btc 15m with depth', 'btc 15m with trading', 'btc 15m with order', 'btc 15m with volume by price', 'btc 15m with technicals', 'btc 15m with scanner']) {
+  await page.keyboard.press('Control+k');
+  const input = page.locator('.inksearch input');
+  await input.waitFor({ state: 'visible', timeout: 5000 });
+  await input.fill(q);
+  await page.waitForTimeout(180);
+  const firstText = await page.locator('.inkbody [role="option"]').first().textContent().catch(() => '');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(350);
+  const activePanels = await page.evaluate(() => ({
+    heads: [...document.querySelectorAll('.summit .head b')].map(e => e.textContent?.trim()).filter(Boolean),
+    tabs: [...document.querySelectorAll('.summit .tab')].map(e => ({ text: e.textContent?.trim(), on: e.classList.contains('on') })),
+  }));
+  print('APPLIED', { q, firstText: firstText?.trim().replace(/\s+/g, ' ').slice(0, 80), activePanels });
+}
+
+// Now test 5120x1440 Pro desk
+await page.setViewportSize({ width: 5120, height: 1440 });
+await page.waitForTimeout(500);
+await page.keyboard.press('Control+k');
+const input2 = page.locator('.inksearch input');
+await input2.waitFor({ state: 'visible', timeout: 5000 });
+await input2.fill('pro desk');
+await page.waitForTimeout(200);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(1200);
+const pro5120 = await page.evaluate(() => {
+  const panels = [...document.querySelectorAll('.summit .panel')].map(p => {
+    const r = p.getBoundingClientRect();
+    const head = p.querySelector('.head b')?.textContent?.trim() ?? '';
+    return { head, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), clipped: p.scrollWidth > p.clientWidth + 4 };
+  });
+  return { vw: window.innerWidth, vh: window.innerHeight, count: panels.length, panels };
+});
+print('PRO_5120', pro5120);
