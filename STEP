@@ -1,4 +1,1 @@
-const { execSync } = await import('node:child_process'); 
-print(secs(), (await txt(t.page, '.fo-looks')).slice(0,200));
-print(execSync("ls -lat /tmp/stack-state /tmp/answers /tmp/door | head -60; find /tmp/stack-state /tmp/door /tmp/answers -maxdepth 3 -name '*follow*' | head; grep -rliE 'follow' --include=*.log /tmp/stack-state 2>/dev/null | head").toString());
-const T=Date.now(); const q=async(b)=>{const s=Date.now();const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});await r.text();return r.status+' '+(Date.now()-s)+'ms'}; print(await q({type:'meta'}), await q({type:'allMids'}));
+const p = t.page; print(secs(), await p.evaluate(() => (document.querySelector('.fo-page') ?? document.body).innerText.replace(/0x\w+/g,'0x').replace(/\n+/g,' / ').slice(0,1800)));
