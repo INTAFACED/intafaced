@@ -1,3 +1,2 @@
-const G = globalThis;
-await G.at(page,''); await page.getByRole('button',{name:/is protected|Protect your money/}).first().click(); await kit.wait(2500); print(page.url()); print(await page.evaluate(()=>{const s=document.body.innerText; const i=s.indexOf('Your money is protected'); return s.slice(Math.max(0,i),i+2200)})); await G.shot(page,'8-laptop-kept');
-await G.at(G.phone.p,''); await G.shot(G.phone.p,'8-phone-you');
+const G = globalThis; const side=async()=>page.evaluate(()=>{const s=document.body.innerText; return s.slice(s.lastIndexOf('Protected money'))});
+await page.getByRole('button',{name:/^Send back/}).click(); await kit.wait(800); print(await side()); print(await kit.pressable(page)); await G.shot(page,'9-laptop-send-back');
