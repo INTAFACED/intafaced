@@ -176,7 +176,7 @@ export const FIXES: readonly Fix[] = [
   },
   {
     is: /\b(?:stoch|stochastic) rsi\b/,
-    to: () => [['rsi', 'The lab has no Stochastic RSI. This is the plain RSI, which moves more slowly.']],
+    to: () => [['rsi', 'This is the plain RSI and not the stochastic one. It moves more slowly.']],
   },
   {
     is: /\bhas been (?=above|below|over|under)/,
@@ -244,7 +244,7 @@ export const FIXES: readonly Fix[] = [
   },
   {
     is: /\b(?:trailing|trail)(?: (stop loss|stop))?\b/,
-    to: ([, stop]) => [[stop ?? 'stop', 'The lab has no trailing stop yet, so this one stays where it is, measured from the entry.']],
+    to: ([, stop]) => [[stop ?? 'stop', 'The trailing stop could not be read, so this one stays where it is, measured from the entry.']],
   },
   {
     is: /(?:\b(?:with|use|using|at|on) )?(?:\d+(?:\.\d+)? times )?(?:leveraged?|lever|margin)\b/,

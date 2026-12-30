@@ -261,7 +261,7 @@ const NO_SUBJECT =
   /^(above|below|under|over|crosses|cross|breaks|goes|rises|climbs|falls|drops|rise|fall|drop|go|cross|break|close|hits|reaches|touches|closes|back)$/;
 /** What the lab cannot do yet, said in a way that shows what to write instead. */
 const NOT_YET: readonly (readonly [RegExp, string])[] = [
-  [/^(trailing|trail|trails)$/, 'the lab has no trailing stop yet. Say one that stays where it is, as "stop at 4%"'],
+  [/^(trailing|trail|trails)$/, 'this trailing stop could not be read. Say it as "3% trailing stop, and a stop of 5%"'],
   [/^(risk|risking)$/, 'say how big each trade is, as "use 20% of my money". The lab does not work it out from what is at risk'],
   [
     /^limit$/,
