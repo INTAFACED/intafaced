@@ -782,7 +782,7 @@ async function viewAt(
   const time = cursor !== null && cursor.time > head.time ? cursor.time : head.time;
   const [accountOrders, orders, code, strays, elsewhere] = await Promise.all([
     ordersOf(app, { wallet, account, block: { number: at === head.hash || cursor === null ? head.number : cursor.number, time }, at }),
-    orderViews(app, { wallet, now: time }),
+    orderViews(app, { wallet, now: time, at: at === head.hash ? head.hash : undefined }),
     at === 'stored' ? undefined : app.chain.code(account),
     unmatchedTrades(app, account),
     fetchesElsewhere(app, wallet, account),
