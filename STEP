@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/buy BTC on 15 minute candles.*1 try/}).click({timeout:5000}); await page.waitForTimeout(5000);
-await t.snap('lab-result');
-let x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('Desk /')+6).slice(0,700));
-print((await page.locator('button:visible').allInnerTexts()).map(b=>b.replace(/\n/g,' ')).filter(Boolean).slice(8));
+await page.getByRole('button',{name:'Let it trade anyway'}).click({timeout:5000}); await page.waitForTimeout(3000);
+await t.snap('let-1');
+const d=page.getByRole('dialog'); const src = (await d.count()) ? d.last() : page.locator('body');
+const x=(await src.innerText()).replace(/\n+/g,' / '); print(x.slice(-1500));
+print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(e=>e.offsetWidth).map(e=>(e.getAttribute('aria-label')||e.closest('label')?.innerText||'').replace(/\n/g,' ')+':'+e.value)));
