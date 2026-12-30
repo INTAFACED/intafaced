@@ -160,6 +160,7 @@ import { assertSignUpCanLeadToTrading, bootKycVault } from './kyc/boot-vault.js'
 import { parseKycDocKey } from './kyc/document-crypto.js';
 import { TradingChecksDesk, parseSanctionsPersonsList } from './kyc/trading-checks.js';
 import { identityReadyHonesty } from './ready-honesty.js';
+import { IDENTITY_LOG_SERIALIZERS, loggedPath } from './request-logging.js';
 import { SqlActionApprovalStore } from './auth/action-approval-store.js';
 import { ActionApprovalService } from './auth/action-approval-service.js';
 import { ConsolePolicyRows } from './staff/policy-rows.js';
@@ -874,7 +875,7 @@ const flushReqLog = () => {
 };
 const recordIncomingRequest = infoLogsEnabled
   ? (method: string, url: string) => {
-      reqLogBuf += `{"level":30,"time":${Date.now()},"msg":"incoming request","req":{"method":${JSON.stringify(method)},"url":${JSON.stringify(url)}}}\n`;
+      reqLogBuf += `{"level":30,"time":${Date.now()},"msg":"incoming request","req":{"method":${JSON.stringify(method)},"url":${JSON.stringify(loggedPath(url))}}}\n`;
       if (reqLogBuf.length >= 8192) {
         flushReqLog();
       } else if (!reqLogTimer) {
@@ -904,7 +905,7 @@ const interceptHotDoors = createHotDoorsHttpInterceptor({
 });
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL },
+  logger: { level: env.LOG_LEVEL, serializers: IDENTITY_LOG_SERIALIZERS },
   disableRequestLogging: true,
   maxParamLength: 5_000,
   serverFactory: (handler) =>
@@ -936,7 +937,7 @@ if (recordIncomingRequest) {
 
 app.addHook('onError', async (req, reply, err) => {
   if (reply.statusCode >= 500) {
-    app.log.error({ err, method: req.method, url: req.url, statusCode: reply.statusCode }, err.message);
+    app.log.error({ err, method: req.method, url: loggedPath(req.url), statusCode: reply.statusCode }, err.message);
   }
 });
 
