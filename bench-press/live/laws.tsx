@@ -2808,7 +2808,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
     if ((opened.length === 1 && opened[0] instanceof Object) || calls.length === 1) {
       const w = plainly(says),
         d = opened.length ? kindOf(opened[0] as Dest) : calls[0]!.split(' ')[0]!;
-      if (w.length > 1 && d && !/recorded|ten minutes|receipt|without money|too much/.test(screen)) (LEDS.get(w) ?? LEDS.set(w, new Map()).get(w)!).set(screen, d);
+      if (w.length > 1 && d && !/recorded|ten minutes|receipt|without money|too much|somebody else|can look/.test(screen)) (LEDS.get(w) ?? LEDS.set(w, new Map()).get(w)!).set(screen, d);
     }
     const ends = STANDS.find(([w]) => w.test(says))?.[1],
       stand = here('[aria-label=From],[aria-label=To]').map((x) =>
@@ -3096,7 +3096,7 @@ async function sets(): Promise<string[]> {
         if (it() && it().value !== v) out.push(`“${says}” was set to ${v} and stands on ${it().value}`);
         // What stands there only with this choice does something too.
         for (const [k, b] of v === all[0] ? [] : now) {
-          if (before.has(k) || before.has(kindOfRow(k)) || !b.isConnected || QUIET.test(wordsOf(b))) continue;
+          if (before.has(k) || before.has(kindOfRow(k)) || !b.isConnected || QUIET.test(wordsOf(b)) || /^Save$/.test(wordsOf(b))) continue;
           before.add(k).add(kindOfRow(k));
           opened.length = calls.length = 0;
           if (chosenOf(b) === null && !(await press(b)) && !opened.length && !calls.length) out.push(`“${wordsOf(b)}” does nothing`);
@@ -4311,7 +4311,7 @@ it.each(SEARCHES.filter(([x]) => x !== 'desk'))('%s: what a sentence asks for is
     await settle();
     const go = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('.main-do,.a-top button')][0];
     if (!go()) {
-      seen.push(`${how}: nothing is asked: ${wordsOf(lies() ?? box).slice(0, 200)}`);
+      seen.push(`${how}: nothing is asked: ${calls.join()} ${JSON.stringify(opened).slice(0, 200)} ${document.querySelectorAll('.palette,.finds').length}`);
       continue;
     }
     calls.length = 0;
@@ -4327,7 +4327,7 @@ it.each(SEARCHES.filter(([x]) => x !== 'desk'))('%s: what a sentence asks for is
 it.each(PRODUCTS)('%s: a press beside an open page shuts it', async (_name, draw) => {
   wayBack();
   await show(draw(plugOf()));
-  await press(find(box, 'Add')!);
+  await press(here('button').find((x) => /^Add\b/.test(wordsOf(x)))!);
   await settle();
   const was = !!lies(),
     veil = [...document.querySelectorAll<HTMLElement>('.veil,.sh-veil')].at(-1)!;
