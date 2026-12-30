@@ -9,8 +9,10 @@ import { when } from '../columns/kit.tsx';
 import { day, dollars, late, many, percent, rangeWords } from './words.ts';
 
 export const COPY_TITLE = 'Follow them';
-/** What they do comes every few seconds. Once it is this old the copy opens nothing: whoever looks at it should know. */
-const BEHIND_MS = 45_000;
+/** Just begun, or its service just started: it asks for them at once, and an answer comes in seconds. */
+const ASKS_MS = 45_000;
+/** The copy acts within seconds. One that has done nothing for so long won't any more. */
+const ACTS_MS = 60_000;
 /** An answer is about days that are over. After this long it says little about the trader of today. */
 const OLD_MS = 7 * 86_400_000;
 
@@ -62,7 +64,7 @@ export function doesWords(t: FollowTerms, { mostLoss, sharpest }: Pick<FollowAns
     `It copies their *next* trades *as soon as it sees them*, mostly within seconds.${t.delaySeconds ? ` The answer counted with ${late(t.delaySeconds)}.` : ''} What they hold already is left alone.`,
     t.size === 'theirs'
       ? 'Its trades are *as large beside your money as theirs are beside theirs*.'
-      : `At most *${dollars(t.money)} in one market* and ${dollars(mul(t.money, '3', 'floor'))} in all, at any time.`,
+      : `It opens at most *${dollars(t.money)} in one market* and ${dollars(mul(t.money, '3', 'floor'))} in all, also after it has earned something.`,
     ...(t.stop === null ? [] : [`Every order has a stop *${percent(t.stop)} away*.`]),
     `Once *${dollars(mul(t.money, mostLoss, 'floor'))}* is lost it closes everything and ends for good.`,
     // A stop is no promise: how far a price really went in one hour says what can lie beyond it.
@@ -100,13 +102,21 @@ export function copyNow(c: FollowCopy, now: Time): string {
   if (c.state === 'over')
     return `It is over${c.ended ? ` since ${when(c.ended)}` : ''}.${c.why ? ` ${c.why}` : ''}${c.closing ? ' What it held is still being closed.' : ''}${c.needsThem ? ' It can’t close what it holds any more. Only your own wallet can.' : ''}`;
   if (c.permission?.over)
-    return `Its permission to trade ended ${when(c.permission.until)}. It opens and closes nothing until you let it go on, also when they get out. Only the stops still work.`;
-  // Just begun: nobody has asked for them yet.
-  if (c.asOf === null && c.began !== null && now - c.began <= BEHIND_MS)
-    return 'It begins to follow them now. What they do comes in a moment.';
-  if (c.asOf === null || now - c.asOf > BEHIND_MS)
-    return `${c.asOf ? `What they do can’t be read since ${when(c.asOf)}` : 'What they do can’t be read right now'}. Until it can, it opens nothing, and every trade it holds has its stop.`;
+    return `Its permission to trade ended ${when(c.permission.until)}. It opens and closes nothing until you let it go on, also when they get out. ${stopsWords(c.holds)}`;
+  const { sees } = c;
+  if (sees === null && c.began !== null && now - c.began <= ASKS_MS) return 'It begins to follow them now. What they do comes in a moment.';
+  if (!sees?.opens)
+    return `${sees ? `What they do can’t be read since ${when(sees.upTo)}` : 'What they do can’t be read right now'}. Until it can, it opens nothing. ${stopsWords(c.holds)}`;
   return `It follows them${c.began ? ` since ${when(c.began)}` : ''}.${c.permission?.renews ? ` The exchange lets it trade only until ${when(c.permission.until)}.` : ''}`;
+}
+/** Only what the exchange has: a stop is promised for none that lacks one, and nothing is said of what nobody can read. */
+function stopsWords(holds: FollowCopy['holds']): string {
+  if (holds === null) return 'What it holds can’t be read right now either.';
+  if (holds.length === 0) return 'It holds nothing.';
+  const bare = holds.filter((one) => one.stop === null).map((one) => one.coin);
+  return bare.length === 0
+    ? 'Every trade it holds has its stop at the exchange.'
+    : `Its ${bare.join(' and ')} ${bare.length === 1 ? 'trade has' : 'trades have'} no stop right now.`;
 }
 export const heldRow = (h: AloneHeld): { readonly name: string; readonly more: string } => ({
   name: `${h.side === 'long' ? 'Long' : 'Short'} ${h.size} ${h.coin}`,
@@ -123,19 +133,19 @@ const NOT_COPIED: Record<NotCopied, string> = {
   missed: 'left alone, something they did in between couldn’t be seen',
   no_market: 'left alone, it can’t be traded here',
 };
-export const theirRow = (one: TheirTrade): { readonly name: string; readonly more: string } => ({
+export const theirRow = (one: TheirTrade, now: Time): { readonly name: string; readonly more: string } => ({
   name: `${when(one.at)} ${one.side === 'buy' ? 'bought' : 'sold'} ${one.size} ${one.coin} at ${price(one.price, one.price)}`,
-  more:
-    one.why !== null
-      ? NOT_COPIED[one.why]
-      : one.unsent
-        ? `${one.unsent.isSmaller ? 'less than their part' : 'nothing opened for it'}, ${one.unsent.words}`
-        : one.hold === null
-          ? 'their next one came right after it'
-          : sign(one.hold) === 0
-            ? 'yours closed with it'
-            : `yours: ${sign(one.hold) < 0 ? 'short' : 'long'} ${abs(one.hold)}`,
+  more: didWords(one, now),
 });
+/** What the copy really did about it, and why not more. */
+function didWords({ did, why, isPassed, at }: TheirTrade, now: Time): string {
+  const traded = did?.size && sign(did.size) !== 0 ? `yours ${did.side === 'sell' ? 'sold' : 'bought'} ${did.size}` : null,
+    is = traded ?? (did?.isOnItsWay ? 'yours is on its way' : did?.size === null ? 'what yours did can’t be read right now' : null),
+    not = did?.words ? `${traded ? 'less than their part' : 'nothing opened for it'}: ${did.words}` : why && NOT_COPIED[why];
+  if (is || not) return [is, not].filter(Boolean).join(', ');
+  if (isPassed) return 'their next one came right after it';
+  return now - at < ACTS_MS ? 'yours hasn’t done anything yet' : 'yours stayed as it was';
+}
 /** Why it holds nothing. Somebody whose trader just traded and who reads "it waits for their next trade" thinks it is broken. */
 export const holdsNothing = (c: Pick<FollowCopy, 'state' | 'theirs'>): string =>
   c.state === 'over' ? 'Nothing.' : c.theirs.length ? 'Nothing right now.' : 'Nothing yet. It waits for their next trade.';

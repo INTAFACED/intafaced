@@ -138,6 +138,13 @@ const TermsRow = z.object({
   ]),
 });
 const CopiedRow = z.object({ trade_id: z.string(), symbol: z.string(), at: z.date(), is_sent: z.boolean(), why: z.string() });
+const copiedFrom = (one: z.infer<typeof CopiedRow>): Copied => ({
+  tradeId: one.trade_id,
+  symbol: one.symbol,
+  at: one.at,
+  isSent: one.is_sent,
+  why: one.why,
+});
 const LimitsRow = z.object({
   version: z.number().int(),
   max_order: Money,
@@ -478,34 +485,21 @@ export class SignalStore {
   async copied({ userId, runId }: RunKey): Promise<readonly Copied[]> {
     const rows = await this.sql`
       SELECT trade_id, symbol, at, is_sent, why FROM trade.quant_run_copied WHERE user_id = ${userId} AND run_id = ${runId} ORDER BY at, trade_id`;
-    return CopiedRow.array()
-      .parse(rows)
-      .map((one) => ({ tradeId: one.trade_id, symbol: one.symbol, at: one.at, isSent: one.is_sent, why: one.why }));
+    return CopiedRow.array().parse(rows).map(copiedFrom);
   }
 
-  /**
-   * The newest trades of theirs that got no order, or a smaller one, each with why, the newest first. An order that was written down and never left, for
-   * one because the process died in between, says nothing itself: nobody noted why.
-   */
-  async notCopied(
+  /** What a run last did about the trades of the trader it follows: its newest orders and its newest words, the newest first. */
+  async lastCopied(
     { userId, runId }: RunKey,
-    { followId, most }: { readonly followId: string; readonly most: number },
-  ): Promise<readonly Pick<Copied, 'tradeId' | 'isSent' | 'why'>[]> {
-    const [notes, lost] = await Promise.all([
+    most: number,
+  ): Promise<{ readonly orders: readonly SignalOrder[]; readonly notes: readonly Copied[] }> {
+    const [orders, notes] = await Promise.all([
+      this.sql`SELECT * FROM trade.quant_live_run_orders
+        WHERE user_id = ${userId} AND run_id = ${runId} AND kind = 'strategy' ORDER BY seq DESC LIMIT ${most}`,
       this.sql`SELECT trade_id, symbol, at, is_sent, why FROM trade.quant_run_copied
         WHERE user_id = ${userId} AND run_id = ${runId} ORDER BY at DESC, trade_id DESC LIMIT ${most}`,
-      this.sql<{ action_key: string; at: Date }[]>`SELECT action_key, created_at AS at FROM trade.quant_live_run_orders
-        WHERE user_id = ${userId} AND run_id = ${runId} AND state = 'refused' AND NOT reduce_only ORDER BY created_at DESC LIMIT ${most}`,
     ]);
-    const noted = CopiedRow.array()
-      .parse(notes)
-      .map((one) => ({ tradeId: one.trade_id, at: one.at, isSent: one.is_sent, why: one.why }));
-    const names = new Set(noted.map((one) => one.tradeId));
-    const silent = lost.flatMap(({ action_key: key, at }) => {
-      const tradeId = tradeIdOf(followId, key);
-      return tradeId === null || names.has(tradeId) ? [] : [{ tradeId, at, isSent: false, why: NEVER_LEFT }];
-    });
-    return [...noted, ...silent].toSorted((x, y) => +y.at - +x.at).slice(0, most);
+    return { orders: OrderRow.array().parse(orders).map(orderOf), notes: CopiedRow.array().parse(notes).map(copiedFrom) };
   }
 
   /** Which of these trades of theirs have had their one order, or their one word why there is none. */

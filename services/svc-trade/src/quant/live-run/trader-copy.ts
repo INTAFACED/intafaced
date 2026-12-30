@@ -3,7 +3,7 @@ import type { UserVenueMarket, UserVenuePosition } from '@intafaced/venue-contra
 import { allowsMarket, EVERY_MARKET, type RunLimits } from './run-limits.js';
 import { copyOrderKey, type SignalStore, type TraderTerms } from './signal-store.js';
 import type { LiveRunEndReason, LiveRunRecord } from './store.js';
-import { fitting, stepWords, traderSteps, type TraderStep, type TraderWants } from './trader-runs.js';
+import { fitting, OPENS_BY_MS, stepWords, traderSteps, type TraderStep, type TraderWants } from './trader-runs.js';
 import { ANSWERS_WITHIN_MS, type AskTrader } from './trader-wants.js';
 import { Unreadable } from './whole-day.js';
 
@@ -79,6 +79,12 @@ export class TraderCopy {
   rests({ runId }: Pick<LiveRunRecord, 'runId'>): void {
     this.told.delete(runId);
     this.unseen.delete(runId);
+  }
+
+  /** The same rule by which `traderSteps` opens nothing any more, for whoever is told that. Null: there is no answer here, and then nothing opens either. */
+  sees({ runId }: Pick<LiveRunRecord, 'runId'>): { readonly upTo: string; readonly opens: boolean } | null {
+    const last = this.told.get(runId);
+    return last ? { upTo: new Date(last.asOfMs).toISOString(), opens: this.deps.now().getTime() - last.asOfMs <= OPENS_BY_MS } : null;
   }
 
   async step(r: LiveRunRecord, terms: TraderTerms, hands: CopyHands): Promise<void> {

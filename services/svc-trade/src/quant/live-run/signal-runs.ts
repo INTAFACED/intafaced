@@ -206,6 +206,11 @@ export class SignalRuns {
     return this.deps.store;
   }
 
+  /** Up to when the trader of a copy is known here, and whether it would open something by that now. Null: nobody has answered this process yet. */
+  sees(r: Pick<LiveRunRecord, 'runId'>): { readonly upTo: string; readonly opens: boolean } | null {
+    return this.copies.sees(r);
+  }
+
   get isOn(): boolean {
     return this.deps.isOn;
   }

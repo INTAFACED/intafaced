@@ -103,7 +103,7 @@ export function copyOf(r: RunView, all: readonly RunView[], follow: Follow): Fol
     began: when(r.startedAt),
     ended: when(r.stoppedAt),
     why: r.ended?.words ?? follow.over?.words ?? null,
-    asOf: when(follow.asOf),
+    sees: r.sees ? { upTo: Date.parse(r.sees.upTo), opens: r.sees.opens } : null,
     theirs: follow.trades.slice(0, THEIRS_TOLD).map(({ id, market: coin, side, size, price, tradedAt, hold, why }) => ({
       id,
       coin,
@@ -111,9 +111,9 @@ export function copyOf(r: RunView, all: readonly RunView[], follow: Follow): Fol
       size,
       price,
       at: Date.parse(tradedAt),
-      hold,
+      isPassed: hold === null,
       why,
-      unsent: r.notCopied?.find((one) => one.id === id) ?? null,
+      did: r.did?.find((one) => one.id === id) ?? null,
     })),
   };
 }

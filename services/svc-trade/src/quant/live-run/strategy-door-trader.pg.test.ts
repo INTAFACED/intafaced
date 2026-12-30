@@ -208,6 +208,30 @@ describe('the door to following a trader', () => {
     ).rejects.toThrow(/was started with other terms/);
   });
 
+  // Catches: "it opens nothing" beside a copy that still opens, and "it follows them" beside one that no longer does.
+  it('says that it opens nothing from just the moment on from which it does', async () => {
+    const { w, trader, follows } = world();
+    const caller = callerOf(w, follows);
+    const { run } = await begin(w, caller, asked(w, trader.followId));
+    await looks(w);
+    const get = async () => (await caller.get({ runId: run.runId })).sees!;
+    const held = async () => (await w.look(run.account)).held;
+    const { upTo } = await get();
+    // From here on nothing newer is known of them.
+    trader.state.asOf = new Date(upTo);
+    await looks(w, 16);
+    trader.holds('BTC', '0.03');
+    await looks(w);
+    expect(await get()).toEqual({ upTo, opens: true });
+    const before = await held();
+    expect(JSON.stringify(before)).toContain('0.03');
+    await looks(w, 4);
+    trader.holds('ETH', '0.3');
+    await looks(w);
+    expect(await get()).toEqual({ upTo, opens: false });
+    expect(await held()).toEqual(before);
+  });
+
   // Catches: a figure of the copy that isn't what the exchange has, an order without the trade it answers, or a trade of theirs that nobody accounts for.
   it('says of every order which trade of theirs it answers, and adds up to what the exchange says', async () => {
     const { w, trader, follows } = world();
@@ -251,10 +275,13 @@ describe('the door to following a trader', () => {
       state: 'over',
       trades: false,
       ended: { why: 'user_stop' },
-      notCopied: [
-        { id: late, isSmaller: false, words: 'too long after their trade' },
-        { id: second, isSmaller: true },
-      ],
+      sees: null,
+      did: expect.arrayContaining([
+        { id: first, side: 'buy', size: '0.03', isOnItsWay: false, words: null },
+        { id: second, side: 'buy', size: copied.orders[1]!.size, isOnItsWay: false, words: expect.stringMatching(/./) },
+        { id: late, side: null, size: '0', isOnItsWay: false, words: 'too long after their trade' },
+        { id: out, side: 'sell', size: copied.orders[1]!.size, isOnItsWay: false, words: null },
+      ]),
     });
   });
 });

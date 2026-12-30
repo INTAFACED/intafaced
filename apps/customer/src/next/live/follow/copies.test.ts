@@ -320,9 +320,10 @@ it('says that nobody can say when a copy can’t be read whole', async () => {
 });
 it('shows their copies and none of their ideas, and nothing once they are gone', async () => {
   const one = open();
-  const notCopied = [{ id: `follow:${ID}:6`, isSmaller: false, words: 'too long after their trade' }];
+  const did = [{ id: `follow:${ID}:6`, side: null, size: '0', isOnItsWay: false, words: 'too long after their trade' }],
+    sees = { upTo: '2026-12-31T00:10:03.000Z', opens: true };
   one.say.runs = [
-    { ...RUN, notCopied },
+    { ...RUN, did, sees },
     { ...RUN, runId: OTHER, followId: null, source: 'strategy' },
   ];
   const list = now(await seen(one))!;
@@ -335,15 +336,18 @@ it('shows their copies and none of their ideas, and nothing once they are gone',
     holds: [{ coin: 'ETH', side: 'long', size: '0.5' }],
     made: { total: '-12.41' },
     left: '987.59',
-    asOf: Date.parse(FOLLOW.asOf),
+    // What the copy itself knows of them, never what the service that listens to them knows.
+    sees: { upTo: Date.parse(sees.upTo), opens: true },
   });
   // The newest three of what the trader did, as they were told.
   expect(list[0]!.theirs.map(({ size }) => size)).toEqual(['7', '6', '5']);
   expect(list[0]!.theirs.slice(0, 2)).toMatchObject([
-    { coin: 'ETH', side: 'buy', price: '3000', at: Date.parse('2026-12-31T00:09:00.000Z'), hold: null, why: null },
-    { hold: '0.5', why: 'limited', unsent: { isSmaller: false, words: 'too long after their trade' } },
+    { coin: 'ETH', side: 'buy', price: '3000', at: Date.parse('2026-12-31T00:09:00.000Z'), isPassed: true, why: null },
+    { isPassed: false, why: 'limited', did: { size: '0', words: 'too long after their trade' } },
   ]);
-  expect(list[0]!.theirs[0]!.unsent).toBeNull();
+  // It was to hold 0.5 after it and the exchange has nothing: nobody reads "yours: long 0.5".
+  expect(JSON.stringify(list[0]!.theirs)).not.toContain('0.5');
+  expect(list[0]!.theirs[0]!.did).toBeNull();
   one.userId.set(null);
   expect(one.copies.all.read()).toMatchObject({ is: 'unknown' });
 });

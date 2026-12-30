@@ -46,7 +46,7 @@ import type { EverythingNow, EverythingOff } from './everything-off.js';
 import type { LabTests, NotNamed, Tested, TestStands } from './lab-tests.js';
 import { ALERT_PATH, alertMessage, newAlertKey } from './alerts.js';
 import { LiveRunError, type LiveRunCode, type LiveRuns } from './live-runs.js';
-import { copiedOf, tradesOf } from './run-result.js';
+import { copiedOf, didForTrades, tradesOf, type DidForTrade } from './run-result.js';
 import type { RunLimits } from './run-limits.js';
 import { holdsPermission, isPermissionEnding } from './run-permission.js';
 import { runLimitsSchema } from './signal-start.js';
@@ -101,8 +101,8 @@ const unlessOnItsWay = (error: unknown): null => {
 };
 const LAST_SIGNALS = 20;
 const LAST_WORDS = 50;
-/** So many of a trader's trades that were left alone are told beside a run. The app shows their last few. */
-const LAST_LEFT = 20;
+/** Of a copy: what it did about so many of the trader's last trades. The app shows fewer. */
+const LAST_COPIED = 20;
 const HUNDRED = parseAmount('100');
 
 /**
@@ -866,7 +866,7 @@ export class StrategyDoor {
     const now = this.deps.now();
     const later = here.filter((one) => one.createdAt > r.createdAt);
     const isTrader = terms.source === 'trader';
-    const [venue, open, figures, worth, madeInAll, asked, events, alertKeySince, endWords, notCopied] = await Promise.all([
+    const [venue, open, figures, worth, madeInAll, asked, events, alertKeySince, endWords, did] = await Promise.all([
       this.deps.door.venue(),
       isNewest && (!holder || holder.runId === r.runId) ? signals.holds(r).catch(unread('holds')) : [],
       isNewest ? signals.figures(r).catch(unread('figures')) : null,
@@ -876,7 +876,7 @@ export class StrategyDoor {
       this.deps.runs.events(r.userId, r.runId),
       signals.store.alertKeySince(r),
       r.endReason && signals.store.endWords(r),
-      isTrader ? signals.store.notCopied(r, { followId: terms.followId, most: LAST_LEFT }) : null,
+      isTrader ? this.didFor(signals, r, terms.followId) : null,
     ]);
     return {
       runId: r.runId,
@@ -896,7 +896,8 @@ export class StrategyDoor {
       source: terms.source,
       testId: isTrader ? null : terms.testId,
       followId: isTrader ? terms.followId : null,
-      ...(notCopied && { notCopied: notCopied.map(({ tradeId: id, isSent, why }) => ({ id, isSmaller: isSent, words: why })) }),
+      ...(did && { did: did.map((one) => ({ ...one, size: one.size === null ? null : formatAmount(one.size) })) }),
+      ...(isTrader && { sees: state === 'running' ? signals.sees(r) : null }),
       alertKeySince: alertKeySince?.toISOString() ?? null,
       account: r.subAccount,
       limits: limitsOut(limits.limits),
@@ -918,6 +919,19 @@ export class StrategyDoor {
         .map(({ at, detail }) => ({ at: at.toISOString(), words: detail })),
       test: isTestVenue(venue.venue),
     };
+  }
+
+  private async didFor(signals: SignalRuns, r: LiveRunRecord, followId: string): Promise<readonly DidForTrade[]> {
+    const { orders, notes } = await signals.store.lastCopied(r, LAST_COPIED);
+    const since = orders.at(-1)?.createdAt;
+    const venue = await this.deps.door.venue();
+    const read = since && (await venue.fills({ venueId: r.venueId, owner: r.owner, subAccount: r.subAccount }, since).catch(() => null));
+    return didForTrades(followId, {
+      orders,
+      notes,
+      fills: since ? (read?.value ?? null) : [],
+      nameOf: (key) => venueClientOrderId(r.venueId, key),
+    });
   }
 
   async result(principal: Principal, runId: string): Promise<z.input<typeof strategyRunResultSchema>> {
