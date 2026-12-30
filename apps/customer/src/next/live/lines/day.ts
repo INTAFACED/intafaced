@@ -1,7 +1,7 @@
 /**
  * "On a bad day" (`day`): reuses the person's own limits (`live/rest/rules.ts` / `plug/rest.ts`).
  *
- * - Says calmly when the person's own daily loss limit is reached (with `[OK]`, quiet until tomorrow).
+ * - Says calmly when the person's own daily loss limit is reached (with `[OK]`, quiet until that day is over).
  * - Offers a daily loss limit ONCE on a losing day, with a sensible exact figure already filled in.
  * - Once a day has lost more than that limit, says what it lost and offers the limit from the next day on, on each such day.
  * - Closing always works: never speaks against a closing, protective, or cancelling draft.
@@ -11,6 +11,7 @@ import { wholeOf } from '../../base/aside.ts';
 import { suggestDayLimit } from '../../base/day-limit.ts';
 import { abs, add, cmp, div, isDec, round, sign } from '../../base/dec.ts';
 import { clock, money } from '../../base/format.ts';
+import { opensAt } from '../../base/reviews.ts';
 import type { Dec, Draft, Known, Time } from '../../plug.ts';
 import type { Facts, Line } from '../../plug/lines.ts';
 import type { Rules } from '../../plug/rest.ts';
@@ -135,17 +136,18 @@ export function day(facts: Facts): Line | null {
 
     const shownLoss = reachedByLoss ? lost : limit.most;
     const when = sinceOf(rules.today, facts.now);
+    const again = opensAt(until, facts.now);
     if (sign(shownLoss) <= 0) return null;
 
     const words = reachedByLoss
       ? cmp(cents(lost), limit.most) <= 0
         ? limit.hard
-          ? `Lost ${usd(cents(lost))} ${when}, the limit you set. No new trades until tomorrow.`
+          ? `Lost ${usd(cents(lost))} ${when}, the limit you set. No new trades until ${again}.`
           : `Lost ${usd(cents(lost))} ${when}, the limit you set. Closing still works.`
         : limit.hard
-          ? `Lost ${usd(cents(lost))} ${when}, past the ${usd(limit.most)} limit you set. No new trades until tomorrow.`
+          ? `Lost ${usd(cents(lost))} ${when}, past the ${usd(limit.most)} limit you set. No new trades until ${again}.`
           : `Lost ${usd(cents(lost))} ${when}, past the ${usd(limit.most)} limit you set. Closing still works.`
-      : `Reached the ${usd(limit.most)} limit you set today. No new trades until tomorrow.`;
+      : `Reached the ${usd(limit.most)} limit you set today. No new trades until ${again}.`;
 
     return {
       id: `day:reached:${dayKey}`,
@@ -194,7 +196,7 @@ export function day(facts: Facts): Line | null {
     moment: 'day',
     urgency: 'day-limit',
     words: `You’ve lost ${usd(cents(lostToday))} ${sinceOf(rules.today, facts.now)} with no daily limit.`,
-    button: `Set ${usd(suggested)} limit${passed ? ' from tomorrow' : ''}`,
+    button: `Set ${usd(suggested)} limit${passed ? ` from ${opensAt(until, facts.now)}` : ''}`,
     press: { open: 'day-limit', most: suggested, ...(passed ? { from: 'tomorrow' as const } : {}) },
     stake: lostToday,
     until,

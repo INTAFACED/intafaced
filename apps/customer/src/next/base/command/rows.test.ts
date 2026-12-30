@@ -2389,6 +2389,20 @@ it('offers day limits that fit the account and leave something of today', () => 
       next: [],
     });
   expect(says('day limit tomorrow', '28000').is).toMatch(/^I don’t know/);
+  // The title says when that is on their own clock: the day of a limit often begins on this very one (#20757).
+  const night = new Date(2026, 11, 26, 3, 13).getTime(),
+    until = new Date(2026, 11, 26, 8, 0).getTime(),
+    early = partial<Rules>({ dayLoss: { now: null, coming: null }, today: { lost: '28000', trades: null, until }, met: null }),
+    soon = new Command(
+      basePlug({ rest: partial<NonNullable<Plug['rest']>>({ rules: live(early), before: () => ({ refused: null, takes: [] }) }) }),
+      { here: () => ETH.id, open: () => undefined },
+      { now: () => night },
+    );
+  soon.open('day limit 500 from tomorrow');
+  expect(soon.read().rows.find((r) => r.id === 'limit')).toMatchObject({
+    title: 'Day limit 500 USDC from 08:00',
+    note: expect.stringMatching(/^counts from 08:00, /),
+  });
   // Nobody guesses from an account, or from safe money, that can't be read.
   const unread = { is: 'How much may a day lose? Such as 500.', next: [] };
   expect(says('daily limit', '0', { account: live(partial<Account>({ equity: null })) })).toEqual(unread);
