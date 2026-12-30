@@ -1,8 +1,34 @@
+const change = () => {
+  const real = window.fetch;
+  window.fakes ??= 6;
+  window.total = '4.12';
+  const alter = (x) => {
+    if (Array.isArray(x)) return void x.forEach(alter);
+    if (!x || typeof x !== 'object') return;
+    if (x.trust && typeof x.trust.verdict === 'string' && window.sure) x.trust = { ...x.trust, verdict: 'nothing_against_it', luckIn100: 1 };
+    if (x.runId && 'made' in x && x.state) x.made = { today: window.total, total: window.total, worth: '504.12', asOf: new Date().toISOString() };
+    if (x.runId && Array.isArray(x.trades) && 'netPercent' in x)
+      x.trades = Array.from({ length: window.fakes }, (_, i) => ({
+        n: i + 1, side: 'long', size: '0.002', openedAt: new Date(Date.now() - 9e6 + i * 1e6).toISOString(), openPrice: '80000',
+        closedAt: new Date(Date.now() - 8.5e6 + i * 1e6).toISOString(), closePrice: '80900', fees: '0.1', net: '1.7',
+      }));
+    Object.values(x).forEach(alter);
+  };
+  window.fetch = async function (u, o) {
+    const a = await real.call(window, u, o), url = String(u?.url ?? u);
+    if (!/strategyRuns|strategy-runs|\/api\/lab\/v1\/tests\//i.test(url) || /start/i.test(url)) return a;
+    const text = await a.text();
+    try { const b = JSON.parse(text); alter(b); return new Response(JSON.stringify(b), { status: a.status, headers: a.headers }); } catch { return new Response(text, { status: a.status, headers: a.headers }); }
+  };
+};
+const say = (n, v) => page.getByLabel(n, { exact: true }).fill(v);
+const head = async (what, pg = page) => print(what + ': [' + (await pg.locator('.lab-answer h2 b').getAttribute('class').catch(() => '-')) + '] ' + (await pg.locator('.lab-answer').first().innerText()).replace(/\n+/g, ' | '));
+await page.addInitScript(change);
 await page.goto(kit.PUBLIC + '/lab');
 await page.waitForTimeout(1000);
-await page.evaluate(() => { window.closed = 6; });
+await page.evaluate(() => { window.fakes = 6; });
 await page.waitForTimeout(3000);
 await page.locator('.alone-list .lab-idea').first().click();
 await page.waitForTimeout(3000);
-print('closed=' + (await page.evaluate(() => window.closed)) + ' [' + (await page.locator('.lab-answer h2 b').getAttribute('class')) + '] ' + (await page.locator('.lab-answer h2').innerText()));
+print('closed=' + (await page.evaluate(() => window.fakes)) + ' [' + (await page.locator('.lab-answer h2 b').getAttribute('class')) + '] ' + (await page.locator('.lab-answer h2').innerText()));
 print((await page.locator('.alone-against').innerText()).replace(/\n+/g, ' | ').slice(0, 300));
