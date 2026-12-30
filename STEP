@@ -1,8 +1,7 @@
-const stop=()=>page.locator('.lab label:has-text("Stop") input:visible').first();
-const go=async(v)=>{ await stop().fill(v); await page.getByRole('button',{name:'Test again'}).click(); await page.waitForTimeout(3000);
+const go=async(v)=>{ await page.getByRole('textbox',{name:'Stop'}).fill(v); await page.getByRole('button',{name:'Test again'}).click(); await page.waitForTimeout(3000);
  const y=page.getByRole('button',{name:'Yes, test this'}); if(await y.count()) { print('asked to confirm'); await y.click(); }
  await page.waitForTimeout(12000); const txt=await page.locator('.lab').first().innerText();
- print('--- stop',v,'\n'+txt.slice(0,330)); print(txt.slice(txt.indexOf('Was it more'), txt.indexOf('Was it more')+200)); print(txt.slice(txt.indexOf('Change a number'), txt.indexOf('Every trade'))); };
+ print('--- stop',v,'\n'+txt.slice(0,330)); let i=txt.indexOf('Was it more'); print(txt.slice(i, i+200)); i=txt.indexOf('Change a number'); print(txt.slice(i, txt.indexOf('Every trade'))); };
 await go('5'); await go('4');
 await t.snap('back');
 await page.getByRole('button',{name:'New idea'}).first().click(); await page.waitForTimeout(2000);
