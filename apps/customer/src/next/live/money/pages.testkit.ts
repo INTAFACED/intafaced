@@ -58,6 +58,7 @@ const load = compileFunction('return import(path)', ['path'], {
  * place of a whole file, which then isn't loaded at all. `over`: what it gets in place of some of a file's exports, with the rest as it is.
  */
 export async function moneyPages(instead: Readonly<Record<string, object>>, over: Readonly<Record<string, object>>): Promise<() => Page> {
+  const t0 = performance.now();
   const tsx = createRequire(import.meta.url).resolve('tsx/package.json');
   const esbuild = createRequire(tsx)('esbuild') as { build(options: Record<string, unknown>): Promise<Built> };
   const given = new Map(Object.entries({ ...instead, ...over }).map(([path, one]) => [resolve(HERE, path), one]));
@@ -105,6 +106,7 @@ export async function moneyPages(instead: Readonly<Record<string, object>>, over
     define: { 'import.meta.env': JSON.stringify(import.meta.env) },
     logLevel: 'error',
   });
+  const t1 = performance.now();
   // one that nothing asks for any more would leave the real one in, and the test would talk to it
   for (const path of given.keys()) if (!asked.has(path)) throw new Error(`the money pages no longer import ${path}`);
   const outside = Object.values(metafile.outputs).flatMap(({ imports }) =>
@@ -121,7 +123,9 @@ export async function moneyPages(instead: Readonly<Record<string, object>>, over
     ),
   );
   const run = compileFunction(outputFiles[0]!.text, ['require', 'module', 'exports'], { filename: resolve(HERE, 'pages.js') });
+  console.log(`TRY built ${(t1 - t0).toFixed(0)} packages ${(performance.now() - t1).toFixed(0)} files ${(outputFiles[0]!.text.length / 1000).toFixed(0)} kB, ${packages.size} packages`);
   const find = (path: string) => {
+    usedM.add(path);
     const one = path.startsWith('stand-in:') ? given.get(path.slice('stand-in:'.length)) : packages.get(path);
     if (one === undefined) throw new Error(`the money pages ask for ${path}, and nobody loaded it`);
     return one;
@@ -133,3 +137,7 @@ export async function moneyPages(instead: Readonly<Record<string, object>>, over
     return (part) => parts[part]() as never;
   };
 }
+
+const usedM = new Set<string>();
+import { afterAll } from 'vitest';
+afterAll(() => console.log(`TRY used ${usedM.size}: ${[...usedM].map((one) => one.split('/').slice(-2).join('/')).sort().join(' ')}`));
