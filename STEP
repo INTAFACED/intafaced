@@ -1,3 +1,3 @@
-for (const [k, x] of [['ana', t], ['bee', P.all.bee]]) { await x.page.goto(new URL(x.page.url()).origin + '/money'); await P.open(x); await x.page.getByText('Between you and others').first().waitFor({ timeout: 20000 }).catch(() => undefined); await kit.wait(2500); const m = await kit.squash(x.page.locator('body')); print(k, m.slice(Math.max(0, m.indexOf('Between you and others')), m.indexOf('Between you and others') + 500)); await x.snap('between-' + k); }
-
-print(P.show(await P.bal()));
+const { execFileSync: x } = await import('node:child_process'); const sh = (c) => x('bash', ['-c', c]).toString();
+print(sh("pid=$(ss -ltnpH 'sport = :4038' | grep -o 'pid=[0-9]*' | cut -d= -f2 | head -1); echo pid $pid; ps -o lstart=,etimes= -p $pid; ls -l /proc/$pid/fd/1 /proc/$pid/fd/2"));
+print(sh("grep -rlE 'svc-personal-pay' --include=*.log --include=*.out / 2>/dev/null | head -5 || true"));
