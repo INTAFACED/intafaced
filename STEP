@@ -1,2 +1,0 @@
-const t2 = await home('laptop');
-print(await t2.close('BTC'));
