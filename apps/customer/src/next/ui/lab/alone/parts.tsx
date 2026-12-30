@@ -777,6 +777,8 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
       <span className="name">
         <span>{run.name}</span>
         <small>
+          {/* The same as in the list of ideas: its words may name another coin. */}
+          On {run.coin} ·{' '}
           {run.state === 'running'
             ? run.permission?.over
               ? 'Its permission ended. Let it go on, or stop it'

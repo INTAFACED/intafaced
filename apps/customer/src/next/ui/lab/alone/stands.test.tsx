@@ -8,7 +8,7 @@ import type { Known, Plug } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
 import type { Lab } from '../state.ts';
-import { Everything, RunHead, Start, StopIt } from './parts.tsx';
+import { AloneList, Everything, RunHead, Start, StopIt } from './parts.tsx';
 import { useAlone } from './state.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -276,4 +276,15 @@ it('asks again for every other size, and never twice for the same one', async ()
     ['500', false],
     ['500', true],
   ]);
+});
+
+const Listed = ({ runs }: { runs: readonly AloneRun[] }): JSX.Element => (
+  <AloneList alone={useAlone(plugWith({ runs: still(known(runs)) }))} />
+);
+// Catches: money that trades BTC under words that name SOL, with nothing but a small picture that says so.
+it('names the coin of every idea that trades, whatever coin its words name', async () => {
+  const name = 'Short SOL on the 1 hour chart';
+  await show(<Listed runs={['SOL', 'BTC'].map((coin) => ({ ...RUN, id: coin, coin, name, state: 'running' }))} />);
+  const said = [...box.querySelectorAll('.lab-idea .name small')].map((one) => one.textContent);
+  expect(said).toEqual([expect.stringContaining('On SOL · Trades by itself'), expect.stringContaining('On BTC · Trades by itself')]);
 });
