@@ -104,9 +104,8 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         AccountKeeper.Start memory s = _start();
         (s.guardians, s.threshold, s.overrule, s.heir, s.silence) = (_all, uint8(r.threshold), uint8(r.overrule), address(0), 0);
         kvm.prank(owner);
-        safe = keeper.make(s);
-        _base = keccak256(abi.encode(safe, uint256(1)));
-        ++games;
+        safe = keeper.make(s, ++games);
+        _base = keccak256(abi.encode(safe, uint256(0)));
     }
 
     function _pack(At memory a) private pure returns (uint256 p) {
@@ -130,7 +129,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
 
     function _readySlot(bool ours) private view returns (bytes32) {
         bytes32 id = keccak256(abi.encode(safe, uint64(ROUND), bytes32(0), _slowCall(ours)));
-        return keccak256(abi.encode(id, uint256(6)));
+        return keccak256(abi.encode(id, uint256(5)));
     }
 
     /// Puts the contract where the game stands.
@@ -197,7 +196,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
     }
 
     function _standsDigest(uint256 number) private view returns (bytes32) {
-        return _typed(keccak256(abi.encode(keccak256("StandWithOwner(address account,uint256 claim)"), safe, number)));
+        return _typed(keccak256(abi.encode(keccak256("StandWithOwner(address account,uint256 claim,uint256 deadline)"), safe, number, block.timestamp + 1 days)));
     }
 
     function _typed(bytes32 said) private view returns (bytes32) {
@@ -219,7 +218,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
 
     function _stopWith(uint256 from, uint256 many, bytes32 digest) private view returns (bytes memory) {
         (address[] memory signers, bytes[] memory said) = _signers(from, many, digest);
-        return abi.encodeCall(AccountKeeper.stop, (safe, signers, said));
+        return abi.encodeCall(AccountKeeper.stop, (safe, block.timestamp + 1 days, signers, said));
     }
 
     // ── Moves ───────────────────────────────────────────────────────────────
@@ -281,7 +280,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
             require(!_go(shop, _claimCall(_theirNew, strong, 0, _r.many, _claimDigest(_ourNew, strong, ROUND))), "it was signed for another key");
         }
         if (a.claim != 0) {
-            require(!_go(owner, _stopWith(0, _r.many, _standsDigest(ROUND - 1))), "an old word for the owner counts");
+            require(a.claim != 2 || !_go(owner, _stopWith(0, _r.many, _standsDigest(ROUND - 1))), "an old word for the owner counts");
             require(!_go(a.ours ? _ourNew : _theirNew, _acceptCall()), "a claimed key has another way in");
             require(a.next == 0 || !_go(a.ours ? _ourNew : _theirNew, _takeCall()), "it was taken before its time");
         }
@@ -427,9 +426,9 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         return ANSWERED + 6 + 14 + (_to() > 4 ? 7 : 0);
     }
 
-    /// The fewest that may overrule: more than a quorum, and more than half.
+    /// The fewest that may overrule: more than a quorum, and so many that the rest are fewer than one.
     function _least(uint256 n, uint256 q) private pure returns (uint256) {
-        return q + 1 > n / 2 + 1 ? q + 1 : n / 2 + 1;
+        return q + 1 > n - q + 1 ? q + 1 : n - q + 1;
     }
 
     /// Says what it went through. It fails when that is less than there is, or when the longest game isn't what the table says.
@@ -473,9 +472,11 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
     function test_1_as_many_as_overrule_win_when_they_are_late() public {
         svm.pauseGasMetering();
         for (uint256 n = 3; n <= _to(); ++n) {
-            for (uint256 k = _least(n, 2); k <= n; ++k) {
-                for (uint256 theirs; theirs <= n - k; ++theirs) {
-                    _playAll(Rules(n, 2, k, theirs, true, false, true, 0, 0, false, true), _real());
+            for (uint256 q = 2; q < n; ++q) {
+                for (uint256 k = _least(n, q); k <= n; ++k) {
+                    for (uint256 theirs; theirs <= n - k; ++theirs) {
+                        _playAll(Rules(n, q, k, theirs, true, false, true, 0, 0, false, true), _real());
+                    }
                 }
             }
         }
@@ -486,9 +487,11 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
     function test_1_copied_key() public {
         svm.pauseGasMetering();
         for (uint256 n = 3; n <= _to(); ++n) {
-            for (uint256 k = _least(n, 2); k <= n; ++k) {
-                for (uint256 theirs; theirs <= n - k; ++theirs) {
-                    for (uint256 fools; fools <= 1; ++fools) _playAll(Rules(n, 2, k, theirs, true, true, true, fools, 0, false, false), _real());
+            for (uint256 q = 2; q < n; ++q) {
+                for (uint256 k = _least(n, q); k <= n; ++k) {
+                    for (uint256 theirs; theirs <= n - k; ++theirs) {
+                        for (uint256 fools; fools <= 1; ++fools) _playAll(Rules(n, q, k, theirs, true, true, true, fools, 0, false, false), _real());
+                    }
                 }
             }
         }
@@ -533,9 +536,11 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         svm.pauseGasMetering();
         for (uint256 n = 3; n <= _to(); ++n) {
             _playAll(Rules(n, 2, 0, n, true, true, false, 0, 2, true, false), _real());
-            for (uint256 k = _least(n, 2); k <= n; ++k) {
-                for (uint256 theirs; theirs < k; ++theirs) {
-                    _playAll(Rules(n, 2, k, theirs, true, true, false, 0, 2, true, false), _real());
+            for (uint256 q = 2; q < n; ++q) {
+                for (uint256 k = _least(n, q); k <= n; ++k) {
+                    for (uint256 theirs; theirs < k; ++theirs) {
+                        _playAll(Rules(n, q, k, theirs, true, true, false, 0, 2, true, false), _real());
+                    }
                 }
             }
         }

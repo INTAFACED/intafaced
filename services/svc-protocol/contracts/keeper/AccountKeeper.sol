@@ -57,13 +57,13 @@ interface ISafe {
  *
  *   A quorum claims       the new owner has it after `recoveryWait`. Until then the owner's key alone can stop it. A quorum can't claim again before
  *                         a long peace, in which the owner has the time to replace them.
- *   `overrule` of them    more than a quorum, more than half, and as many as the owner chose. The new owner has it after `overruleWait`. They need no peace, and may
- *                         name another one meanwhile. The key can stop them only together with so many guardians that the rest are too few to
+ *   `overrule` of them    more than a quorum, and so many that the rest are fewer than a quorum. The new owner has it after `overruleWait`. They need no
+ *                         peace, and may name another one meanwhile. The key can stop them only together with so many guardians that the rest are too few to
  *                         overrule it. Zero: never, and the key has the last word.
  *   It was stopped        for `appealWait` the account stays frozen, and as many as overrule the key may still claim it. Then the key goes on.
  *
- * Any two groups that overrule the key share a guardian, and so do one that overrules it and one that stops that: only one side can have enough, unless
- * somebody gives their word to both. Nothing a guardian says is kept. It counts in the call that hands it in or not at all, and only for the claim it was given for.
+ * Where as many as overrule the key are on one side, the rest are too few for anything: to claim it, to overrule the key and to stop those who do. Only
+ * one side can have enough, unless somebody gives their word to both. Nothing a guardian says is kept. It counts in the call that hands it in or not at all, and only for the claim it was given for.
  *
  * Each of these ends by itself in a known time, whoever sleeps. Only as many as overrule the key could begin again and again, and those could take the
  * account as well. After a claim or an inheritance nothing that was set before counts any more.
@@ -109,6 +109,8 @@ contract AccountKeeper {
     struct Cap {
         uint128 perDay;
         bool set;
+        /// It was once more than the limit for everybody, and somebody waited for that. Otherwise it is never above that limit, also when that is lowered later.
+        bool waited;
     }
 
     struct Start {
@@ -144,7 +146,7 @@ contract AccountKeeper {
     address private constant SENTINEL = address(1);
     bytes32 private constant DOMAIN = keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
     bytes32 private constant RECOVER = keccak256("Recover(address account,address newOwner,bool overrules,uint256 claim,uint256 deadline)");
-    bytes32 private constant STAND = keccak256("StandWithOwner(address account,uint256 claim)");
+    bytes32 private constant STAND = keccak256("StandWithOwner(address account,uint256 claim,uint256 deadline)");
 
     ISafeFactory public immutable factory;
     address public immutable singleton;
@@ -156,7 +158,6 @@ contract AccountKeeper {
     uint256 public immutable minSilence;
     uint256 public immutable heirNotice;
 
-    uint256 private _made;
     mapping(address safe => Account) private _accounts;
     mapping(address safe => mapping(uint256 era => mapping(address token => Limit))) private _limits;
     mapping(address safe => mapping(uint256 era => mapping(address token => mapping(address payee => Cap)))) private _caps;
@@ -204,12 +205,13 @@ contract AccountKeeper {
         (minSilence, heirNotice) = (w.silence, w.notice);
     }
 
-    /// Makes a protected account for whoever calls.
-    function make(Start calldata s) external returns (address safe) {
+    /// Makes a protected account for whoever calls. `number` is any of their own: each makes one account, and its address follows from the two.
+    /// The Safe at that address can be there before, made by somebody else with nothing in it that is theirs. Then another number does it.
+    function make(Start calldata s, uint256 number) external returns (address safe) {
         address[] memory owners = new address[](1);
         owners[0] = address(this);
         bytes memory setup = abi.encodeCall(ISafe.setup, (owners, 1, address(0), "", fallbackHandler, address(0), 0, payable(address(0))));
-        safe = factory.createProxyWithNonce(singleton, setup, uint256(keccak256(abi.encode(msg.sender, ++_made))));
+        safe = factory.createProxyWithNonce(singleton, setup, uint256(keccak256(abi.encode(msg.sender, number))));
         // Safe takes `v = 1` from the owner itself when the owner is the caller.
         bytes memory byCaller = abi.encodePacked(uint256(uint160(address(this))), uint256(0), uint8(1));
         bytes memory enable = abi.encodeCall(ISafe.enableModule, (address(this)));
@@ -273,10 +275,11 @@ contract AccountKeeper {
     /// A cap of its own for one payee. The limit for the whole day still counts.
     function setCap(address safe, address token, address payee, uint128 perDay) external {
         Account storage a = _owned(safe);
-        uint256 now_ = _capNow(safe, token, payee);
+        (uint256 now_, ) = capOf(safe, token, payee);
         if (perDay < now_) ++_cuts[safe][token];
         if (perDay > now_ && !_waited(a, safe, keccak256(abi.encode(now_, _cuts[safe][token])))) return;
-        _caps[safe][a.era][token][payee] = Cap(perDay, true);
+        Cap storage cap = _caps[safe][a.era][token][payee];
+        (cap.perDay, cap.set, cap.waited) = (perDay, true, cap.waited || perDay > now_);
         emit CapSet(safe, token, payee, perDay);
     }
 
@@ -328,13 +331,14 @@ contract AccountKeeper {
     }
 
     /// Voids everything that waits, at once, and stops a claim. One that overrules the key only together with so many guardians, who sign
-    /// `standDigest`, that the rest are too few to overrule it. Otherwise it takes none of them. During the time after a stop it doesn't prolong it.
-    function stop(address safe, address[] calldata signers, bytes[] calldata signatures) external {
+    /// `standDigest`, that the rest are too few to overrule it. Otherwise nobody looks at `deadline` and signatures. After a stop it prolongs nothing.
+    function stop(address safe, uint256 deadline, address[] calldata signers, bytes[] calldata signatures) external {
         Account storage a = _ofOwner(safe);
         _alive(a);
         if (_claimed(a)) {
-            uint256 stand = _said(a, standDigest(safe), signers, signatures);
-            if (a.overrules && stand + a.overrule <= a.guardians.length) revert Disputed(a.nextFrom);
+            if (a.overrules && _said(a, standDigest(safe, deadline), deadline, signers, signatures) + a.overrule <= a.guardians.length) {
+                revert Disputed(a.nextFrom);
+            }
             a.frozenUntil = a.overrule == 0 ? 0 : uint48(block.timestamp + appealWait);
         }
         ++a.round;
@@ -349,8 +353,8 @@ contract AccountKeeper {
     function recover(address safe, address newOwner, bool overrules, uint256 deadline, address[] calldata signers, bytes[] calldata signatures) external {
         Account storage a = _accounts[safe];
         uint256 needed = overrules ? a.overrule : a.threshold;
-        if (needed == 0 || _said(a, recoverDigest(safe, newOwner, overrules, deadline), signers, signatures) < needed) revert NotAllowed();
-        if (block.timestamp >= deadline || deadline > block.timestamp + MAX_SIGNED) revert NotAllowed();
+        bytes32 digest = recoverDigest(safe, newOwner, overrules, deadline);
+        if (needed == 0 || _said(a, digest, deadline, signers, signatures) < needed) revert NotAllowed();
         if (newOwner == address(0) || newOwner == a.owner) revert NotAllowed();
         // After a claim there is peace first. Only as many as overrule the key don't wait for that, and they may also name another one than they did.
         if (!overrules && block.timestamp < a.restUntil) revert TooSoon(a.restUntil);
@@ -386,9 +390,9 @@ contract AccountKeeper {
         return _digest(keccak256(abi.encode(RECOVER, safe, newOwner, overrules, _accounts[safe].claims, deadline)));
     }
 
-    /// What a guardian signs to stop the claim that runs now, together with the owner's key. It is good for no other claim.
-    function standDigest(address safe) public view returns (bytes32) {
-        return _digest(keccak256(abi.encode(STAND, safe, _accounts[safe].claims)));
+    /// What a guardian signs to stop the claim that runs now, together with the owner's key. It is good for no other claim, and until the deadline.
+    function standDigest(address safe, uint256 deadline) public view returns (bytes32) {
+        return _digest(keccak256(abi.encode(STAND, safe, _accounts[safe].claims, deadline)));
     }
 
     // ── Heir ────────────────────────────────────────────────────────────────
@@ -419,9 +423,12 @@ contract AccountKeeper {
         return (limit.perDay, limit.perPayee);
     }
 
+    /// The most a day to this address, and whether that is a cap of its own.
     function capOf(address safe, address token, address payee) public view returns (uint128 perDay, bool set) {
         Cap memory cap = _caps[safe][_accounts[safe].era][token][payee];
-        return (cap.perDay, cap.set);
+        (, uint128 perPayee) = limitOf(safe, token);
+        if (!cap.set) return (perPayee, false);
+        return (cap.waited ? cap.perDay : _min(cap.perDay, perPayee), true);
     }
 
     /// Whose account it is, is disputed: nothing leaves and nothing is set.
@@ -433,7 +440,8 @@ contract AccountKeeper {
     function leftToday(address safe, address token, address to) public view returns (uint256) {
         (uint128 perDay, ) = limitOf(safe, token);
         uint256 day = _left(safe, token, address(0), perDay);
-        uint256 payee = _left(safe, token, to, _capNow(safe, token, to));
+        (uint128 cap, ) = capOf(safe, token, to);
+        uint256 payee = _left(safe, token, to, cap);
         return day < payee ? day : payee;
     }
 
@@ -459,16 +467,21 @@ contract AccountKeeper {
         return a.byGuardians && block.timestamp < a.frozenUntil;
     }
 
-    /// How many guardians signed this. Anything else among the signatures refuses them all, and nobody counts twice.
-    function _said(Account storage a, bytes32 digest, address[] calldata signers, bytes[] calldata signatures) private view returns (uint256) {
+    /// How many guardians signed this, no longer ahead than they may. Ascending, so that nobody counts twice. Whatever else is among them counts for
+    /// nothing and spoils nothing: a guardian whose wallet is a contract can take back what the others were counting on.
+    function _said(Account storage a, bytes32 digest, uint256 deadline, address[] calldata signers, bytes[] calldata signatures)
+        private
+        view
+        returns (uint256 said)
+    {
         if (signers.length != signatures.length) revert NotAllowed();
+        if (block.timestamp >= deadline || deadline > block.timestamp + MAX_SIGNED) return 0;
         address last;
         for (uint256 i; i < signers.length; ++i) {
-            if (signers[i] <= last || !_guards(a, signers[i])) revert NotAllowed();
-            if (!SignatureChecker.isValidSignatureNow(signers[i], digest, signatures[i])) revert NotAllowed();
+            if (signers[i] <= last) revert NotAllowed();
             last = signers[i];
+            if (_guards(a, last) && SignatureChecker.isValidSignatureNow(last, digest, signatures[i])) ++said;
         }
-        return signers.length;
     }
 
     function _digest(bytes32 said) private view returns (bytes32) {
@@ -518,13 +531,14 @@ contract AccountKeeper {
     }
 
     /// None at all, or three to ten of which two or more are needed and never all: one alone can neither take the account nor block the others.
-    /// To overrule the owner's key it takes more than a quorum and more than half, so that two groups can never both do it, or it can't be done at all.
+    /// To overrule the owner's key it takes more than a quorum, and so many that the rest are fewer than one of those, or it can't be done at all. Then two groups
+    /// can never both do it, and where enough of them are honest the others can't even claim it first.
     function _setGuardians(Account storage a, address safe, address[] calldata guardians, uint8 threshold, uint8 overrule) private {
         uint256 many = guardians.length;
         if (many != 0 || threshold != 0) {
             if (many > MAX_GUARDIANS || threshold < 2 || threshold >= many) revert NotAllowed();
         }
-        if (overrule != 0 && (overrule <= threshold || overrule > many || overrule * 2 <= many)) revert NotAllowed();
+        if (overrule != 0 && (overrule <= threshold || overrule > many || threshold + overrule <= many)) revert NotAllowed();
         address last;
         for (uint256 i; i < many; ++i) {
             address one = guardians[i];
@@ -549,12 +563,6 @@ contract AccountKeeper {
             if (a.guardians[i] == who) return true;
         }
         return false;
-    }
-
-    function _capNow(address safe, address token, address payee) private view returns (uint256) {
-        (uint128 cap, bool set) = capOf(safe, token, payee);
-        (, uint128 perPayee) = limitOf(safe, token);
-        return set ? cap : perPayee;
     }
 
     function _left(address safe, address token, address payee, uint256 most) private view returns (uint256) {
