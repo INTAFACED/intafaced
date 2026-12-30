@@ -1,4 +1,5 @@
 const G=globalThis,p=G.phone.p;
-await p.getByRole('button',{name:/^A day out of it/}).click(); await p.getByRole('textbox',{name:'How much a day'}).fill('900'); await p.getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(4000); print('REVIEW '+(await G.sheet(p)).slice(0,900)); await G.shot(p,'d1-raise');
-const h=await p.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim()).filter(x=>/^Hold/.test(x))); print(h.join('|'));
-await G.hold(p,h.at(-1)); await kit.wait(1500); await G.over(p); await kit.wait(3000); print('ASKED '+(await G.sheet(p)).slice(0,700)); await G.shot(p,'d2-asked');
+for(let i=0;i<40;i++){ if(await p.getByRole('button',{name:'It was me, do it now'}).count()) break; await kit.wait(3000); }
+await p.getByRole('button',{name:'It was me, do it now'}).click(); await kit.wait(4000); print('FINISH '+(await G.sheet(p)).slice(0,1100)); await G.shot(p,'d3-finish-review');
+await G.hold(p,'Hold to do it'); await kit.wait(1500); await G.over(p); await kit.wait(5000); print('AFTER '+(await G.sheet(p)).slice(0,700)); await G.shot(p,'d4-finished');
+await G.at(page,'?kept=protect'); await kit.wait(2500); await G.shot(page,'d5-laptop'); print('LAPTOP '+(await page.evaluate(()=>document.body.innerText)).match(/A day out of it[\s\S]{0,40}/)?.[0]);
