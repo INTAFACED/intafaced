@@ -1,3 +1,5 @@
-await page.getByRole('textbox',{name:'You pay $'}).fill('20'); await page.waitForTimeout(3000);
-print(page.url()); await t.snap('home-buy');
-print(await page.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].map(d=>d.getAttribute('aria-label')+': '+d.innerText.slice(-600)).join('\n###\n')));
+const labels=()=>page.evaluate(()=>[...document.querySelectorAll('[role=dialog], dialog[open]')].filter(d=>d.offsetParent||d.open).map(d=>(d.getAttribute('aria-label')||d.tagName)+':'+(d.innerText||'').slice(0,120).replace(/\n/g,' ')).join(' ## '));
+await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(3000);
+print('REVIEW', await labels()); await t.snap('home-review');
+for (let i=1;i<=5;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(1500); const l=await labels(); const v=await page.locator('input').first().inputValue().catch(()=>''); print('Esc'+i, page.url(), 'searchbox=',v, l.slice(0,300)); if(v.startsWith('which')) break; }
+await t.snap('home-back');
