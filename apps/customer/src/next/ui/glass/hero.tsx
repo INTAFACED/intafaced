@@ -8,11 +8,11 @@ import { isWithout } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
-import { abs, add, neg, sign, toPixel } from '../../base/dec.ts';
+import { add, sign, toPixel } from '../../base/dec.ts';
 import { exactGain, shareOf } from '../../base/made.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
-import type { Dec, Event, Plug, Point } from '../../plug.ts';
+import type { Dec, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { SOME, Unread, Why, useCounted, useGap, useHad, useLeftOut, useNoLine, useUnread, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
@@ -44,7 +44,7 @@ import { tint, useLook } from './tone.ts';
 import { useWould } from './would.ts';
 import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
 import { useScenario, PriceTotal } from '../first/scenario.tsx';
-import { useOutside } from '../columns/outside.ts';
+import { useOutside, type Crossed } from '../columns/outside.ts';
 
 export const SPANS: readonly (readonly [Span, string])[] = [
   ['day', 'Day'],
@@ -452,9 +452,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
 }
 const NONE = { read: () => ({ is: 'loading' as const }), watch: () => () => {} };
 /** Money that came in or went out, and what each trade that ended had made. */
-function marksOf(plug: Plug, came: readonly Event[]): readonly Mark[] {
+function marksOf(plug: Plug, came: readonly Crossed[]): readonly Mark[] {
   const out: Mark[] = [];
-  for (const e of came) out.push({ t: e.at, amount: e.what === 'withdrawal' ? neg(abs(e.amount!)) : e.amount!, is: 'money' });
+  for (const { at, amount, out: went } of came) out.push({ t: at, amount, out: went, is: 'money' });
   for (const t of known(everyTrade(plug)?.read()) ?? []) out.push({ t: t.closedAt, v: Number(t.result), is: 'trade' });
   return out;
 }

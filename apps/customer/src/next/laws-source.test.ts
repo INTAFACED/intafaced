@@ -1396,7 +1396,7 @@ live/money/activity.ts
   Rounding → rounding
   To and from sub-accounts, vaults, staking and loans, not cou → apart
   Together → booked
-  Total → fees
+  Total → fee
   Trading → trading
   coinsSold() flatMap#0 → closed | cost
   daysOf() map#0 → add#0:market
@@ -4949,7 +4949,8 @@ ui/columns/outcome.ts
   dueWords() → plain#0:now.words
   moveAmounts() sumIn#1 → arrives
 ui/columns/outside.ts
-  =cameOrWent → amount
+  =crossing → add#0:effect | add#1:fee
+  useOutside() map#0 → amount
 ui/columns/record.tsx
   # of → many·8 | sub#0:size | sub#1:size
   # to → from
@@ -7648,13 +7649,12 @@ ui/glass/below.tsx
   =made → add#0:a | add#1:b
   more → made
 ui/glass/came.ts
+  =cents → round·2·half-up | round#0:sum
   =clear → to
   =fits → from
   =free → to | from
-  =said → amount
-  =size → neg#0:all
-  =sum → all
-  cameSaid() → dollars·0
+  =side → sum
+  =whole → round·0·floor | round#0:cents
 ui/glass/candles.tsx
   .d → abs#0:price
   .v → price
