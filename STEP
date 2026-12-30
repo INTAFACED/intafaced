@@ -1,1 +1,15 @@
-print((await say(300)).slice(0,300)); print(count());
+const p = await open('phone'), q = p.page;
+await q.goto(q.url().replace(/^(https?:\/\/[^/]+).*/, '$1/trade/futures?symbol=ETH-PERP'));
+await q.locator('.sh.on .c-now strong').waitFor();
+await q.waitForTimeout(10000);
+await q.locator('.sh.on .c-bar').getByRole('button', { name: 'Long', exact: true }).tap();
+await q.locator('.sh.on .f-head .c-price').waitFor();
+await q.waitForTimeout(3000); await p.snap('1-form-online');
+await p.ctx.setOffline(true);
+await q.waitForTimeout(20000);
+print('form: ' + JSON.stringify(await q.locator('.f-head .c-price').allInnerTexts())); await p.snap('2-form-offline');
+await q.setViewportSize({ width: 320, height: 640 }); await q.waitForTimeout(500); await p.snap('3-form-narrow');
+await q.setViewportSize({ width: 390, height: 844 });
+await p.ctx.setOffline(false);
+await q.locator('.f-head .c-aged').waitFor({ state: 'detached', timeout: 45000 });
+print('back: ' + JSON.stringify(await q.locator('.f-head .c-price').allInnerTexts()));
