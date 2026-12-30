@@ -183,7 +183,8 @@ const testOut = (
   const said = yes?.testId === testId ? yes : null;
   const isFar = isSizeFar(tested, { money: parseAmount(money), orderValue: parseAmount(orderValue) });
   const isVerdictFine = tested.verdict === NOTHING_AGAINST_IT || said?.verdict === tested.verdict;
-  const isSizeFine = !isFar || (!!said?.size && isSame(said.size.money, money) && isSame(said.size.orderValue, orderValue));
+  // A yes that names amounts counts for just those, also below twice the tested ones: that is what they were shown.
+  const isSizeFine = said?.size ? isSame(said.size.money, money) && isSame(said.size.orderValue, orderValue) : !isFar;
   return {
     verdict: tested.verdict,
     says: tested.says,
