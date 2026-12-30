@@ -1,5 +1,15 @@
-await page.getByRole('button', { name: /^Review/ }).click();
-await page.waitForTimeout(6000);
-await t.snap('wallet-review');
-const s = await page.locator('body').innerText(); print(s.slice(s.indexOf('From my wallet')>0?s.indexOf('From my wallet'):s.length-1500).slice(0,1200));
-print((await page.locator('button:visible').allInnerTexts()).slice(-10));
+const posts = [];
+await page.route(/\/v1\/orders$/, r => {
+  if (r.request().method() !== 'POST') return r.continue();
+  const body = r.request().postDataJSON(); posts.push(Object.keys(body.order ?? body));
+  const o = body.order ?? body.json?.order; if (o) o.feeAmount = '1';
+  return r.continue({ postData: JSON.stringify(body) });
+});
+const h = page.getByRole('button', { name: 'Hold to buy' });
+await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox();
+await page.mouse.move(b.x+b.width/2, b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(30000);
+print('posts', posts.length, JSON.stringify(posts));
+await t.snap('wallet-refused');
+const s = await page.locator('body').innerText(); print(s.slice(s.indexOf('ETH, coin')).slice(400, 1900));
+print((await page.locator('button:visible').allInnerTexts()).slice(-6));
