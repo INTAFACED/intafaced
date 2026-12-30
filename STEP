@@ -1,2 +1,4 @@
-print('lost', lost); print((await pane()).slice(0, 600)); print(await btns?.()); print(count()); await shot('l-end-lost');
-print('handed in', await SQL`SELECT nonce, count(*)::int AS n FROM protocol.handed_in_transactions WHERE chain_id = 11155111 GROUP BY nonce ORDER BY nonce DESC LIMIT 4`);
+await page.goto(kit.PUBLIC + '/coin/ETH', { waitUntil: 'domcontentloaded' }); await S(3000); count();
+await page.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().click(tm); await S(1500); await page.getByText('From my wallet', { exact: true }).filter({ visible: true }).last().click({ timeout: 2500 }).catch(() => print('there already')); await S(1200);
+await way('Regularly'); await page.locator('input:visible').nth(1).fill('50', tm); await S(1300); await b(/^Review/).click(tm); await S(2500);
+await holdIt(); await done(18, /Next|first one|It repeats/); print(count()); print((await pane()).slice(0, 420)); await shot('l-week');
