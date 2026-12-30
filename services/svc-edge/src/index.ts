@@ -217,7 +217,7 @@ await app.register(async (api) => {
     if ('unwired' in resolved) {
       req.log.error({ prefix: target.upstream.prefix, envVar: target.upstream.envVar }, 'edge: upstream env unset');
       return reply.code(503).send({
-        error: userCopy('edge.upstream_unwired'),
+        error: userCopy(target.upstream.room ? 'edge.room_unavailable' : 'edge.upstream_unwired'),
         code: 'edge.upstream_unwired',
         module: target.upstream.module,
       });
@@ -277,6 +277,13 @@ await app.register(async (api) => {
 
     markAuthOutcome(req, exchanged.rejected ? 'refused' : exchanged.principal ? 'authenticated' : 'anonymous');
     rememberCaller(req, exchanged.principal);
+
+    if (target.upstream.room && !exchanged.principal) {
+      return reply.code(401).send({ error: userCopy('edge.sign_in_required'), code: 'edge.sign_in_required' });
+    }
+    if (target.upstream.room && exchanged.principal?.kid) {
+      return reply.code(API_KEY_DENIED.status).send(apiKeyRefusalBody(API_KEY_DENIED));
+    }
 
     if (explorerLiveWrite(req.method, req.headers, exchanged.principal)) {
       req.log.info({ path: url.pathname }, 'edge: explorer write with a live key refused');
@@ -393,7 +400,15 @@ await app.register(async (api) => {
           payload = response.status < 400 ? Buffer.from(await response.arrayBuffer()) : await response.text();
         } catch (err) {
           req.log.error({ err, upstream: target.upstream.prefix }, 'edge: upstream unreachable');
-          return reply.code(502).send({ error: userCopy('edge.upstream_unavailable'), code: 'edge.upstream_unavailable' });
+          return reply.code(502).send({
+            error: userCopy(target.upstream.room ? 'edge.room_unavailable' : 'edge.upstream_unavailable'),
+            code: 'edge.upstream_unavailable',
+          });
+        }
+        // What a room refuses has a status of its own and goes through as it is. A 500 is none of them: it is a fault, and may tell of inside.
+        if (target.upstream.room && response.status === 500) {
+          req.log.error({ upstream: target.upstream.prefix }, 'edge: a room failed');
+          return reply.code(502).send({ error: userCopy('edge.room_unavailable'), code: 'edge.upstream_unavailable' });
         }
         const forwarded: Record<string, string | string[]> = {
           ...forwardUpstreamResponseHeaders(url.pathname, response.headers),
