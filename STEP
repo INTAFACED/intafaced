@@ -1,0 +1,5 @@
+await page.keyboard.press('Control+k'); await t.draws(20);
+print(await page.evaluate(() => [location.pathname, [...document.querySelectorAll('input,textarea')].map(i=>i.placeholder+'|'+i.getAttribute('aria-label'))]));
+await page.keyboard.type('send 5 from trading to 0x1111111111111111111111111111111111111111', {delay: 5}); await t.draws(60);
+await t.snap('home-send-blocked-or-ready');
+print((await page.locator('[role=listbox], [role=dialog]').allInnerTexts()).join('\n---\n').slice(0,2500));
