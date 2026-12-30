@@ -1574,11 +1574,6 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           count: null,
           words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
         },
-        {
-          what: 'history_cut',
-          count: null,
-          words: 'The exchange no longer tells of trades before 25 Dec 2026, so it begins there.',
-        },
       ],
     },
     askedAt: '2026-12-30T08:11:00.000Z',

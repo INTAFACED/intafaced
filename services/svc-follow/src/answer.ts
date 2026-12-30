@@ -351,7 +351,9 @@ const NEVER_KNOWN: readonly Unknown[] = [
     words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
   },
 ];
-const cutOff = (fromMs: number, sum: Pick<SumTerms, 'fromMs'>): Unknown | false =>
+/** Where too little is left the answer itself says so, and the oldest trade that was read isn't always the oldest one that is told. */
+const cutOff = ({ fromMs, cannot }: Pick<Answer, 'fromMs' | 'cannot'>, sum: Pick<SumTerms, 'fromMs'>): Unknown | false =>
+  cannot !== 'too_little_known' &&
   fromMs > sum.fromMs && {
     what: 'history_cut',
     count: null,
@@ -373,7 +375,7 @@ export function settledAnswer(reading: AccountReading, terms: Terms, sum: SumTer
   const cannot = settledBy(tape, sum);
   if (cannot === null) return null;
   const fromMs = countedFrom(tape, sum);
-  const cut = cutOff(fromMs, sum);
+  const cut = cutOff({ fromMs, cannot }, sum);
   return { ...cannotAnswer(cannot, terms, { fromMs, untilMs: sum.untilMs }), unknown: [...NEVER_KNOWN, ...(cut ? [cut] : [])] };
 }
 
@@ -428,7 +430,7 @@ function unknown(got: Answer, { reading, sum, gapsUnknown }: Rests): FollowAnswe
       count: follower.closedUnpriced,
       words: `For ${many(follower.closedUnpriced, 'position')} the last prices are missing, so ${follower.closedUnpriced === 1 ? 'it was' : 'they were'} closed at an older one.`,
     },
-    cutOff(got.fromMs, sum),
+    cutOff(got, sum),
     got.holes > 0 && {
       what: 'missing_trades',
       count: got.holes,
