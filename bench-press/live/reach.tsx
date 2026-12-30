@@ -2707,7 +2707,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   const lost = new Set<string>();
   /** Goes the way again that led to one that went away unpressed. */
   const retrace = async (): Promise<HTMLElement | null | undefined> => {
-    const to = second && lost.size < 5 ? [...through].find(([x, y]) => y && !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0] : undefined;
+    const to = second && lost.size < 2 ? [...through].find(([x, y]) => y && !done.has(x) && !lost.has(x) && (like.get(kindOfRow(x)) ?? 0) < 2)?.[0] : undefined;
     if (to === undefined) return undefined;
     lost.add(to);
     const way: string[] = [];
@@ -2962,7 +2962,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   }
   // One that takes too much is held to be sent, by another button in its place.
   if (!/too much/.test(screen)) for (const b of asleep) wrong.push(`“${wordsOf(b)}” stays dead, whatever is typed`);
-  if (anew && 0) {
+  if (anew) {
     second = true;
     asleep.clear();
     await walk();
