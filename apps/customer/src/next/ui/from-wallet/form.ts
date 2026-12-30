@@ -66,7 +66,9 @@ export function useWalletForm(it: FromWallet, { coin, side, amount, price: first
     offered = useKept([way, side, m?.id, !!mark], () => away(mark, m, way === 'stop' ? -10 : buys ? -3 : 3)),
     priceText = typedPrice[way] ?? offered,
     price = good(priceText),
-    give = part && have ? round(mul(have, part, 'floor'), buys ? 2 : 8, 'floor') : good(text);
+    typed = part && have ? round(mul(have, part, 'floor'), buys ? 2 : 8, 'floor') : good(text),
+    /** All of a coin is all of it: what stands in the form ends after eight digits, and the rest of them would stay behind in the wallet. */
+    give = !buys && have && typed && cmp(typed, round(have, 8, 'floor')) === 0 ? have : typed;
   const ask: WalletAsk | null =
     !give || cmp(give, '0') <= 0
       ? null

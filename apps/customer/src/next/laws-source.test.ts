@@ -7324,7 +7324,7 @@ ui/from-wallet/words.ts
   # of → times.done ×2
   #, already taken off → fee
   . Each may take # from your wallet, and no → gives
-  .amount → round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | most ×2 | needed | got
+  .amount → round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | mul·floor | mul#0:times.gives | mul#1:times.done | round·2·floor | ask.give | ask | least | most ×2 | needed | got
   =all → have
   =coins → gives
   =does → gives ×2

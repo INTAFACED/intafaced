@@ -37,10 +37,12 @@ import {
   short,
   stateOf,
   sum,
+  TAKES_AWAY,
   thereIs,
   titleOf,
   underOf,
   warns,
+  WENT,
 } from './words.ts';
 import './from-wallet.css';
 
@@ -366,7 +368,7 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
       ) : null}
       {x.may.includes('go on') ? (
         <div className="hold-box nodrag">
-          <Hold thumb off={!!a.busy} go={() => a.act(x.id, 'go on')}>
+          <Hold thumb off={!!a.busy} go={() => a.act(x, 'go on')}>
             {a.busy ? 'Look at your wallet' : x.state === 'half way' ? 'Hold to go on' : 'Hold to try it again'}
           </Hold>
         </div>
@@ -375,7 +377,7 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
         {(['stop', 'rule out', 'drop'] as const)
           .filter((k) => x.may.includes(k))
           .map((k) => (
-            <button key={k} type="button" className="press" disabled={!!a.busy} onClick={() => a.act(x.id, k)}>
+            <button key={k} type="button" className="press" disabled={!!a.busy || a.went(x)} onClick={() => a.act(x, k)}>
               {a.busy === k ? 'Look at your wallet' : DOES[k]}
             </button>
           ))}
@@ -388,7 +390,7 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
           What my wallet allows
         </button>
       </div>
-      {costsOf(x) ? <p className="note">{costsOf(x)}</p> : null}
+      {a.went(x) ? <p className="note">{WENT}</p> : costsOf(x) ? <p className="note">{costsOf(x)}</p> : null}
     </div>
   );
 }
@@ -518,9 +520,7 @@ export function PhoneWalletPlace(): JSX.Element {
               {a.busy === 'nothing' ? 'Look at your wallet' : 'Take everything away'}
             </button>
           </div>
-          <p className="note">
-            Each costs a network fee. With everything taken away, nothing that waits can trade until you allow it again.
-          </p>
+          <p className="note">{TAKES_AWAY}</p>
         </>
       ) : null}
       {p.aside.length ? (

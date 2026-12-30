@@ -70,8 +70,9 @@ export function useWalletAct() {
   const it = usePlug().fromWallet,
     [busy, wait] = useState<string | null>(null),
     [bad, fail] = useState<string | null>(null),
+    [ended, end] = useState<{ id: string; state: string; what: WalletAct } | null>(null),
     once = useRef(false);
-  const run = (what: string, work: () => Promise<{ ok: true; words?: string } | Refused>): void => {
+  const run = (what: string, work: () => Promise<{ ok: true; words?: string } | Refused>, then?: () => void): void => {
     if (once.current) return;
     once.current = true;
     wait(what);
@@ -82,12 +83,20 @@ export function useWalletAct() {
         once.current = false;
         wait(null);
         if ('refused' in o || o.words) fail(o.words!);
+        else then?.();
       });
   };
   return {
     busy,
     bad,
-    act: (item: string, what: WalletAct) => run(what, () => it!.act(item, what)),
+    /** The end of it went out, and the list doesn't say so yet. A second press would only cost a second fee. */
+    went: (x: WalletOrder): boolean => ended?.id === x.id && ended.state === x.state && x.may.includes(ended.what),
+    act: (x: WalletOrder, what: WalletAct) =>
+      run(
+        what,
+        () => it!.act(x.id, what),
+        () => end({ id: x.id, state: x.state, what }),
+      ),
     allow: (to: 'needed' | 'nothing') => run(to, () => it!.allow(to)),
     bringBack: () => run('back', () => it!.bringBack()),
   };

@@ -193,6 +193,7 @@ function stand(
     opens = 0,
     quiet = false,
     user = box<string | null>('sam'),
+    read: real,
   }: {
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
@@ -203,6 +204,8 @@ function stand(
     /** It is the wallet that INTAFACED made, and changes its network without a window. */
     quiet?: boolean;
     user?: ReturnType<typeof box<string | null>>;
+    /** The app's own way to read, for what is asked about one order. */
+    read?: FromWalletDeps['read'];
   } = {},
   /** `waiting`: transactions that are in no block yet. */
   chain: { nonce: number; there: Set<string>; gas: bigint | null; waiting?: number } = { nonce: 5, there: new Set(), gas: 10n ** 18n },
@@ -263,8 +266,9 @@ function stand(
     reach: async () => ((went += 1), node),
     quiet: () => quiet,
     pay,
-    read: <T>(key: string) =>
-      derive((get) => {
+    read: <T>(key: string, ...how: [(signal: AbortSignal) => Promise<ApiResult<T>>, number, number?]) => {
+      if (real && key.startsWith('next-from-wallet-one:')) return real(key, ...how);
+      return derive((get) => {
         const of = get(user);
         if (key.startsWith('next-from-wallet-one:')) {
           const now = get(one);
@@ -279,7 +283,8 @@ function stand(
                 ? get(mine)
                 : null;
         return { data, failure: null, at: 1 };
-      }) as Store<Reading<T>>,
+      }) as Store<Reading<T>>;
+    },
     again: () => undefined,
     goings,
     runs,
@@ -599,6 +604,27 @@ describe('sending', () => {
     expect(after.sign).not.toHaveBeenCalled();
     expect(after.pay).not.toHaveBeenCalled();
   });
+  // Catches: "Not certain yet" for hours. Its page asks every few seconds and hears the same each time, and that answer never counted as a newer one.
+  it('says after a while that nobody has it, though every answer is the same', async () => {
+    const { read } = await import('../services');
+    vi.useFakeTimers();
+    try {
+      const s = stand({
+        answer: (c) => (c.path === '/v1/orders' ? LOST : null),
+        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
+      });
+      await s.it.send(await reviewed(s), []);
+      const stop = s.it.items.watch(() => undefined),
+        state = () => known(s.it.items.read())[0]!.state;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(state()).toBe('unsure');
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(state()).toBe('not there');
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   // Catches: a second order because the first one only looked lost.
   it('sends nothing again once the first one turns up after all', async () => {
     const s = stand({ answer: (c) => (c.path.startsWith('/v1/orders') && c.path !== '/v1/orders/draft' ? LOST : null) }),
@@ -817,7 +843,17 @@ describe('what is said of it', () => {
       final: false,
       may: [],
     });
-    expect(of(w.ended, p.stopSold.id)).toMatchObject({ state: 'traded', final: false });
+    // It sold, so there is nothing to stop, and until its amounts are read it says that they are still to come.
+    expect(of(w.ended, p.stopSold.id)).toMatchObject({ state: 'traded', final: false, may: [], got: { amount: '1788.41' } });
+    const uncounted = { ...p.stopSold, parts: p.stopSold.parts.map((x) => ({ ...x, fill: null })) };
+    expect(of({ ...w.ended, plans: [uncounted] }, uncounted.id)).toMatchObject({
+      state: 'traded',
+      may: [],
+      got: null,
+      words: expect.stringContaining('still being counted'),
+    });
+    // What they could still do something about stands before what only has to settle.
+    expect(all({ ...w.ended, orders: [o.filledNow, o.cancelled], plans: [] }).map((x) => x.state)).toEqual(['stopping', 'traded']);
     // Both cancellations are in the same snapshot. Only one is in a final block.
     expect(of(w.ended, p.weeklyEndedNow.id)).toMatchObject({ state: 'stopping', final: false, may: [] });
     expect(of(w.ended, p.weeklyEnded.id)).toMatchObject({ state: 'stopped', final: true, may: [] });
