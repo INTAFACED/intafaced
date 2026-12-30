@@ -1,6 +1,11 @@
-t = await home('phone'); page = t.page; await page.waitForTimeout(2000);
-await t.snap('phone-home');
-await page.getByText('Activity',{exact:true}).last().tap({timeout:8000}).catch(e=>print(e.message.split('\n').slice(0,8).join(' ')));
-await page.waitForTimeout(6000);
-await t.snap('phone-activity');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
+await page.getByRole('tab',{name:'Activity'}).first().click({timeout:8000}).catch(e=>print(e.message.split('\n')[0]));
+await page.waitForTimeout(3000);
+await page.getByText('31',{exact:true}).first().click({timeout:8000}).catch(e=>print(e.message.split('\n')[0]));
+await page.waitForTimeout(3000);
+await t.snap('picked-day');
+print((await page.locator('body').innerText()).split('Funding').at(-1).replace(/\n+/g,' | ').slice(0,500));
+await t.go('/');
+await page.getByRole('button',{name:/Test an idea/}).first().click({timeout:8000}).catch(e=>print(e.message.split('\n')[0]));
+await page.waitForTimeout(4000);
+await t.snap('idea');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
