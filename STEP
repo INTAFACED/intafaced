@@ -1,12 +1,7 @@
-await t.go('/home'); await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(8000);
-const state = () => page.evaluate(() => { const f = document.querySelector('.study.fits'); if (!f) return 'no What fits'; const b = [...f.querySelectorAll('tbody button')]; return `${b.filter((x) => x.disabled).length}/${b.length} off: ` + [...new Set(b.map((x) => x.innerText.trim().replace(/\s+/g, ' ')))].join('|') + ' · BTC mark ' + f.querySelector('tbody tr td:nth-child(2)')?.innerText; });
-print('before', await state(), await t.snap('fits-before'));
-print((await t.ask('done 2m')).slice(0, 250)); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-print((await page.locator('[role="dialog"]').filter({ visible: true }).allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 300));
-await page.keyboard.press('Control+Enter'); await page.waitForTimeout(3000);
-print('just after', await state(), await t.snap('fits-paused'));
-await page.keyboard.press('Escape'); await page.waitForTimeout(3000);
-print('5 s', await state(), await t.snap('fits-paused2'));
-const t0 = Date.now(); let last = '';
-while (Date.now() - t0 < 180_000) { const s = await state(); const k = s.split(' · ')[0]; if (k !== last) { print(Math.round((Date.now() - t0) / 1000) + 's', s); last = k; } if (k.startsWith('0/')) break; await page.waitForTimeout(5000); }
-print('end', await state(), await t.snap('fits-after'));
+print(await t.ask('withdraw'));
+if (1 === 2) await page.getByRole('option', { name: /between your own places/ }).click();
+await page.keyboard.press('Enter');
+const box = page.getByRole('textbox', { name: /amount|how much/i }).filter({ visible: true });
+await kit.wait(4000);
+print('boxes', await page.locator('input').evaluateAll((all) => all.filter((x) => x.offsetParent).map((x) => [x.getAttribute('aria-label') ?? x.name, x.value])));
+print(await t.snap('form-empty'));
