@@ -1,14 +1,8 @@
 page.setDefaultTimeout(15000);
 const head = async()=> (await page.locator('.study.fits .studyHead').innerText()).replace(/\n/g,' ');
-const rows = async()=> page.locator('.study.fits tbody tr').evaluateAll(n=>n.slice(0,3).map(x=>x.innerText.replace(/\s+/g,' ').trim()));
-const lev = page.getByRole('button',{name:'Margin mode and leverage'});
-print('button', await lev.innerText());
-await lev.click(); await page.waitForTimeout(500);
-await page.locator(':popover-open').getByRole('button',{name:'5×',exact:true}).click(); await page.waitForTimeout(500);
-print((await page.locator(':popover-open').allInnerTexts()).join(' / ').replace(/\n/g,' '));
-const apply = page.locator(':popover-open').getByRole('button',{name:/Apply/});
-if (await apply.count()) { await apply.first().click(); await page.waitForTimeout(2000); }
-if (await page.locator(':popover-open').count()) await page.keyboard.press('Escape');
-await page.waitForTimeout(2000);
-print('button', await lev.innerText(), '| head', await head()); print(await rows());
+const rows = async()=> page.locator('.study.fits tbody tr').evaluateAll(n=>n.slice(0,4).map(x=>x.innerText.replace(/\s+/g,' ').trim()));
+print((await page.locator('dialog[open], [role=dialog]:visible').allInnerTexts()).join().replace(/\n/g,' ').slice(0,600));
+await page.getByRole('button',{name:/Confirm change leverage/}).click(); await page.waitForTimeout(4000);
+if (await page.locator('dialog[open]').count()) { print((await page.locator('dialog[open]').innerText()).slice(0,400)); await page.keyboard.press('Escape'); }
+print('button', await page.getByRole('button',{name:'Margin mode and leverage'}).innerText(), '| head', await head()); print(await rows());
 await t.snap('fits-lev');
