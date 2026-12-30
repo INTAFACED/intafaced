@@ -1,3 +1,4 @@
-await B.page.getByRole('button',{name:/@ana_/}).first().click(); await B.page.waitForTimeout(2500);
+await B.page.getByRole('button',{name:/^Review/}).click(); await B.page.waitForTimeout(4000);
 print(await kit.pressable(B.page));
-await B.snap('b-pay-ready');
+print((await B.page.locator('body').innerText()).replace(/\s+/g,' ').slice(-600));
+await B.snap('b-review');
