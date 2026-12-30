@@ -111,8 +111,8 @@ describe('one daily limit for everything a person trades, by hand and by itself'
     await w.press(w.byHand('buy', '0.01'));
   });
 
-  // Catches: a limit that the hand reached and the strategies don't know of, or a strategy that can't get out any more.
-  it('stops every strategy for the day once the hand reached it, and lets them close', async () => {
+  // Catches: a limit that the hand reached and the strategies don't know of, or a strategy that keeps what it holds.
+  it('ends every strategy once the hand reached it, and closes what they hold', async () => {
     const w = world();
     const [holds, waits] = [await w.start({ signal: { stopPercent: '4' } }), await w.start()];
     await w.signal(holds, 'long');
@@ -122,10 +122,9 @@ describe('one daily limit for everything a person trades, by hand and by itself'
     await expect(w.press(w.byHand('buy', '0.01'))).rejects.toMatchObject(REACHED);
     w.price(62_000);
     w.wait(60_000);
-    await Promise.all([w.signal(holds, 'flat'), w.signal(waits, 'long')]);
+    await w.signal(waits, 'long');
     for (let look = 0; look < 2; look += 1) await w.first.runs.tick();
-    expect(await outcome(w, waits)).toBe('not opened: you reached your own limit of $60 for today');
-    expect(await outcome(w, holds)).toBe('closed');
+    for (const run of [waits, holds]) expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'person_daily_loss' });
     expect((await w.look(holds.subAccount)).positions).toEqual([]);
     expect((await w.look(waits.subAccount)).positions).toEqual([]);
   });
@@ -186,6 +185,28 @@ describe('one daily limit for everything a person trades, by hand and by itself'
     const seen = await new VenueDailyLossLimits({ door: w.first.door, store: w.personLimits, now: w.now, days }).get(w.person, w.owner);
     expect(seen.today).toMatchObject({ reached: true });
     expect(compare(a(seen.today?.loss ?? '0'), a('100'))).toBeGreaterThan(0);
+  });
+
+  // Catches: a watch over waiting orders that counts on from the desk alone, and misses for a minute what a strategy lost.
+  it('sees a loss on another account on its next look', async () => {
+    const w = world();
+    const beside = await w.account('3000');
+    await w.press(w.byHand('buy', '0.02'), beside);
+    await w.setPersonLimit('50');
+    const limits = partial<OwnRuleWatchDeps['limits']>({
+      blocking: async (venueId, now) => (await w.personLimits.blocking(venueId, now)).filter((one) => one.userId === w.userId),
+      get: (key) => w.personLimits.get(key),
+      noteReached: (key, at, since) => w.personLimits.noteReached(key, at, since),
+    });
+    const keys = partial<OwnRuleWatchDeps['keys']>({ signingKeyFor: async () => null });
+    const days = new PersonDayCounter();
+    const watch = new OwnRuleWatch({ door: w.first.door, limits, coolDowns: { holding: async () => [] }, keys, now: w.now, days });
+    await watch.tick();
+    expect(await reachedAt(w)).toBeNull();
+    w.price(56_000);
+    w.wait(5_000);
+    await watch.tick();
+    expect(await reachedAt(w)).toEqual(w.now());
   });
 
   // Catches: funding of an hour ago, added to prices of now as if it were the whole of today.
@@ -253,10 +274,7 @@ describe('one daily limit for everything a person trades, by hand and by itself'
     expect(compare(sub(a('-100'), all), sub(ZERO, sub(await dayOf(w, null), byNow)))).toBeLessThan(0);
     // From here on nothing opens, from no side.
     await expect(w.press(w.byHand('buy', '0.01'), null, handOver)).rejects.toMatchObject(REACHED);
-    w.wait(29_000);
-    await w.signal(run, 'long');
-    await byItself.runs.tick();
-    expect(await outcome(w, run)).toContain('you reached your own limit of $100 for today');
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'person_daily_loss' });
     expect(ofRun < ZERO).toBe(true);
   });
 

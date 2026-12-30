@@ -556,9 +556,11 @@ export class SignalStore {
     return { revision: row.revision, reachedAt: row.reached_at };
   }
 
-  async noteReached({ userId, venueId, owner }: PersonKey, at: Date): Promise<void> {
+  /** Keeps the first moment of the day that began at `since`. */
+  async noteReached({ userId, venueId, owner }: PersonKey, at: Date, since: Date): Promise<void> {
     await this.sql`
-      UPDATE trade.quant_run_people SET reached_at = ${at} WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}`;
+      UPDATE trade.quant_run_people SET reached_at = ${at}
+      WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner} AND (reached_at IS NULL OR reached_at < ${since})`;
   }
 
   // The orders

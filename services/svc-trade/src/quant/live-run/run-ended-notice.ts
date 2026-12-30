@@ -4,7 +4,15 @@ import type { EventBus, PayloadOf } from '@intafaced/events';
 
 type Notice = PayloadOf<'strategyRunEnded'>;
 /** The ends that nobody asked for. Whoever stopped a run, or froze their account, knows. */
-const BY_ITSELF = ['attempts_exhausted', 'daily_loss', 'total_loss', 'unprotected', 'strategy_failed', 'service_away'] as const;
+const BY_ITSELF = [
+  'attempts_exhausted',
+  'daily_loss',
+  'total_loss',
+  'person_daily_loss',
+  'unprotected',
+  'strategy_failed',
+  'service_away',
+] as const;
 const EVERY_MS = 10_000;
 
 const EndedRow = z.object({
