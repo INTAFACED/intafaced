@@ -1,7 +1,5 @@
 const ph = await home('phone');
-await ph.go('/trade'); await ph.draws(15);
-await ph.page.getByRole('button',{name:/^Long$/}).first().click();
-await ph.draws(30);
-await ph.snap('phone-first-long');
-print((await ph.page.locator('body').innerText()).slice(0,1800));
-print((await ph.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-25));
+await ph.page.getByRole('button',{name:/^Bitcoin BTC/}).first().click();
+await ph.draws(20);
+await ph.snap('phone-btc');
+print((await ph.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-15));
