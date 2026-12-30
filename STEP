@@ -1,51 +1,45 @@
-// The finished test, and the run that takes it over: four signatures of the TEST wallet.
+// It trades by itself. While a position is open trading is killed at once and stays away for 25 seconds; then it starts again.
 const G = globalThis.__proof;
-let test;
-for (let look = 0; look < 60; look += 1) {
-  test = await G.lab(`/tests/${G.test.testId}`);
-  if (test.state !== 'running') break;
-  await G.wait(5000);
-}
-print('test', test.state, 'real costs', test.trust?.realCosts, 'verdict', test.trust?.verdict, 'net', test.money?.net, 'trades', test.money?.trades);
-const crypto = process.getBuiltinModule('node:crypto');
-const saved = JSON.parse(G.fs.readFileSync(`${kit.here.state}/test-wallet-provider.json`, 'utf8'));
-const find = (one) => {
-  if (one && typeof one === 'object') {
-    if (typeof one.privateKey === 'string' && G.accounts.privateKeyToAccount(one.privateKey).address.toLowerCase() === user) return one.privateKey;
-    for (const part of Object.values(one)) {
-      const got = find(part);
-      if (got) return got;
-    }
+const { spawnSync } = process.getBuiltinModule('node:child_process');
+const of = { venueId: G.venue ?? (G.venue = (await (await fetch(`${kit.here.exchange}/venue`)).json()).venue.id), owner: user, subAccount: G.account };
+G.of = of;
+const at = () => new Date().toISOString().slice(11, 23);
+const books = async () => {
+  const [positions, orders, summary] = await Promise.all([
+    G.exchange('/positions', { account: of }),
+    G.exchange('/open-orders', { account: of }),
+    G.exchange('/account-summary', { account: of }),
+  ]);
+  return { held: positions.map((p) => `${p.side} ${p.size}`).join(), stops: orders.length, equity: summary.equity };
+};
+const until = Date.now() + 8 * 60_000;
+let was = '';
+while (Date.now() < until) {
+  const now = await books();
+  const line = `${now.held} stops ${now.stops}`;
+  if (line !== was) print(at(), line, 'worth', now.equity);
+  was = line;
+  if (!G.killed && now.held && G.turns >= 2) {
+    const records = JSON.parse(G.fs.readFileSync(`${kit.here.state}/run/processes.json`, 'utf8'));
+    const pid = records.trade?.pid;
+    process.kill(pid, 'SIGKILL');
+    G.killed = at();
+    print(at(), 'KILLED trading, process', pid, 'holding', now.held);
+    await G.wait(25_000);
+    const back = spawnSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'revive', 'trade'], { encoding: 'utf8', env: process.env });
+    print(at(), 'started again', back.status, `${back.stdout}${back.stderr}`.trim().slice(-400));
   }
-  return null;
-};
-const key = find(saved);
-if (!key) throw new Error('the TEST wallet of this person is not here');
-const wallet = G.accounts.privateKeyToAccount(key);
-G.start = {
-  runId: crypto.randomUUID(),
-  owner: user,
-  name: 'TEST turns every minute',
-  symbol: 'BTC-PERP',
-  intervalMs: 60_000,
-  money: '3000',
-  orderValue: '4500',
-  stopPercent: '0.3',
-  source: 'strategy',
-  testId: G.test.testId,
-  named: ['interval', 'size'],
-  limits: { maxOrder: '5000', maxOpen: '5000', maxLeverage: '3', dailyLoss: '50', totalLoss: '200', ordersPerMinute: 10, markets: ['BTC-PERP'] },
-};
-let answer = await G.trade('start', G.start);
-const steps = [];
-while (answer.sign) {
-  const { step, actionKey, digest, typedData } = answer.sign;
-  steps.push(step);
-  if (steps.length > 6) throw new Error(`it asks for ever: ${steps}`);
-  const { EIP712Domain: _, ...types } = typedData.types;
-  const signature = await wallet.signTypedData({ ...typedData, types });
-  answer = await G.trade('start', { ...G.start, signed: { actionKey, signature: { digest, signature, signedBy: user } } });
+  if (now.held && now.held !== G.last) G.turns = (G.turns ?? 0) + 1;
+  if (now.held) G.last = now.held;
+  const run = await G.trade('get', { runId: G.start.runId }, true).catch((e) => e.message.slice(0, 160));
+  if (typeof run === 'string') print(at(), run);
+  else if (run.state === 'over') {
+    print(at(), 'OVER', run.ended, run.made);
+    G.over = true;
+    break;
+  }
+  await G.wait(2500);
 }
-print('signed', steps.join(', '), '->', answer.run.state, answer.run.made);
-G.account = answer.run.account;
-print(new Date().toISOString());
+const run = await G.trade('get', { runId: G.start.runId }, true);
+print(run.state, run.ended, run.made, 'signals', run.signals);
+print(run.log);
