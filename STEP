@@ -1,13 +1,14 @@
-await page.getByRole('button',{name:'Let it trade anyway'}).click();
-const f = page.locator('form.alone-start'); await f.waitFor({timeout:15000});
-const asks = f.locator('.alone-asks .picks button');
-for (let i=0;i<await asks.count();i++){ const x=asks.nth(i); const w=await x.innerText(); print('pick',w); if(!/another/i.test(w)) await x.click(); }
-const ins = f.locator('.alone-fields input'); print('inputs', await ins.count());
-for (const [i,v] of ['500','100','25','50'].entries()) await ins.nth(i).fill(v);
-await page.waitForTimeout(1500);
-print(await f.innerText());
-await f.locator('button[type=submit]').click({timeout:8000});
-await page.waitForTimeout(45000);
-print('AFTER', (await page.locator('body').innerText()).slice(60,1800));
-print(await page.locator('button:visible').allInnerTexts());
-await t.snap('started');
+const look = async (name) => {
+  await page.setViewportSize({width:390,height:844}); 
+  await page.goto('/money'); await page.waitForTimeout(12000);
+  const b = await page.locator('body').innerText();
+  print(name, page.viewportSize(), 'beside:', await page.locator('.ph .places .beside').allInnerTexts(), 'moved:', await page.locator('[aria-label="Money you moved"]').allInnerTexts());
+  print(b.slice(0,900));
+  const l = page.locator('.places .beside').first(); if (await l.count()) await l.scrollIntoViewIfNeeded();
+  await t.snap(name);
+  const m = page.locator('[aria-label="Money you moved"]').first(); if (await m.count()) await m.scrollIntoViewIfNeeded();
+  await t.snap(name+'-moved');
+};
+t = await home('phone');
+await look('phone-money');
+await look('phone-money-again');
