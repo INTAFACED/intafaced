@@ -1,4 +1,5 @@
-await page.keyboard.press('Escape');
-await page.getByText('History',{exact:true}).first().click(); await page.waitForTimeout(3000);
+const h = page.locator('button:visible,[role=tab]:visible').filter({hasText:/^History/});
+print(await h.count(), await page.locator('button:visible,[role=tab]:visible').filter({hasText:/Positions|Open orders|History|Funding/}).allInnerTexts());
+await h.first().click(); await page.waitForTimeout(3000);
 print(await page.locator('tr[data-order-ref]:visible').evaluateAll(rs=>rs.map(r=>r.getAttribute('data-order-ref')+' :: '+r.innerText.replace(/\s+/g,' '))));
 await t.snap('history1');
