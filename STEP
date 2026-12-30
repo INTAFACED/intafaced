@@ -1,12 +1,17 @@
-const f = page.locator('form.alone-start'); const t0 = Date.now(); let last = '', shot = false;
-const s = () => Math.round((Date.now() - t0) / 1000) + 's ';
-page.on('response', async (r) => { const u = r.url(); if (/strategy/i.test(u) && r.request().method() === 'POST') print(s() + 'NET ' + new URL(u).pathname + ' ' + r.status() + ' ' + (await r.text().catch(() => '')).replace(/"typedData".*/, '').slice(0, 420)); });
-page.on('requestfailed', (r) => { if (/strategy/i.test(r.url())) print(s() + 'FAILED ' + new URL(r.url()).pathname); });
+await page.unrouteAll({ behavior: 'ignoreErrors' });
+print(await t.back());
+globalThis.cut = false;
+await page.route(/strategyRuns\.start/, async (r) => {
+  const key = (r.request().postData() ?? '').match(/"actionKey":"([^"]+)"/)?.[1] ?? 'none';
+  if (/fund/.test(key)) globalThis.cut = true;
+  print('START signed=' + key.replace(/[0-9a-f]{8}-[0-9a-f-]+/g, '<id>') + (globalThis.cut ? ' CUT' : ''));
+  return globalThis.cut ? r.abort('internetdisconnected') : r.continue();
+});
+await t.go('/lab');
+const go = page.getByRole('button', { name: 'Go on where you stopped' }), f = page.locator('form.alone-start');
+if (!(await kit.vis(go)) && !(await kit.vis(f))) await page.locator('.lab-mine .lab-ideas button').first().click();
+if (!(await kit.vis(f))) await go.click();
 await f.getByRole('button', { name: 'Go on', exact: true }).click();
-while (Date.now() - t0 < 110000) {
-  const now = (await kit.vis(f)) ? 'FORM ' + (await kit.squash(f.locator('footer'))) : 'NO FORM ' + (await kit.squash(page.locator('.lab-hero'))).slice(0, 200);
-  if (now !== last) { print(s() + now); last = now; }
-  if (!shot && /over for good/.test(now)) { shot = true; await t.snap('over'); }
-  await kit.wait(400);
-}
-await t.snap('later2');
+const t0 = Date.now(); let last = '';
+while (Date.now() - t0 < 60000) { const now = (await kit.vis(f)) ? await kit.squash(f.locator('footer')) : 'NO FORM ' + (await kit.squash(page.locator('.lab-hero'))).slice(0, 200); if (now !== last) print(Math.round((Date.now() - t0) / 1000) + 's ' + (last = now)); if (/No answer came/.test(now) && globalThis.cut) break; await kit.wait(400); }
+await t.snap('cut2');
