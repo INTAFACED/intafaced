@@ -67,6 +67,7 @@ import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { SignalRuns } from './quant/live-run/signal-runs.js';
 import { EverythingOff } from './quant/live-run/everything-off.js';
 import { labTests } from './quant/live-run/lab-tests.js';
+import { labWants } from './quant/live-run/lab-wants.js';
 import { registerAlertDoor } from './quant/live-run/alerts.js';
 import { otherSenders } from './quant/live-run/other-senders.js';
 import { StrategyDoor } from './quant/live-run/strategy-door.js';
@@ -590,6 +591,7 @@ const strategyRuns =
         worstPriceBps: agentAccountValues.bounds.worstPriceBps,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         largestOrder: strategyOrderBound(env.TRADE_STRATEGY_MAX_ORDER_NOTIONAL),
+        asks: labWants(env.TRADE_LAB_URL),
         now: () => new Date(),
       })
     : null;
