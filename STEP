@@ -1,3 +1,2 @@
-await page.getByRole('button',{name:'A tenth'}).click().catch(()=>{}); await page.waitForTimeout(800);
-await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(12000);
-print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ').slice(0,2000)); print(await t.snap('tested'));
+for (let i=0;i<30;i++){ await page.waitForTimeout(10000); const s = await page.locator('main, body').first().innerText(); if(!/Fetching the past|Testing|is being tested\.[\s\S]*Stop\n/.test(s) ) break; }
+print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ').slice(0,3000)); print(await t.snap('result'));
