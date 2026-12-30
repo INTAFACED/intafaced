@@ -1956,7 +1956,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
   if (!spot && part?.unit === '%') {
     if (part.n > 100n * ONE) return no('size', 'Choose up to 100%.');
     const percent = part.uses.find((one) => one.unit === '%');
-    if (percent) percent.means = risk ? 'Risk · % of equity' : 'Order value · % of available ' + m.quote;
+    if (percent) percent.means = risk ? `Risk · ${text(part.n)}% of equity` : `Order value · ${text(part.n)}% of available ${m.quote}`;
   }
   if (risk)
     how = { in: 'risk', amount: text(risk.unit === '%' ? roundScaled(mul(free!.equity, risk.n / 100n, 'floor'), 2, 'down') : risk.n) };

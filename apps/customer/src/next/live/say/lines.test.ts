@@ -113,6 +113,11 @@ it('sizes a leveraged order as a share of available dollars, independent of leve
   for (const basis of ['notional', 'of available funds', 'of free margin']) {
     expect(draft(`long sol risk 1% ${basis} 5x stop 2%`), basis).toBeNull();
   }
+  expect(read('long sol 50% 5x stop 2%', { as: 'new' }).parts).toContainEqual({
+    text: '50%',
+    means: 'Order value · 50% of available USDC',
+  });
+  expect(read('long sol risk 1% 5x stop 2%', { as: 'new' }).parts).toContainEqual({ text: '1%', means: 'Risk · 1% of equity' });
   expect(draft('long sol 50% notional 5x no stop')).toMatchObject({ size: { in: 'quote', amount: '5002.44' } });
   for (const part of ['50% margin', '50% of my free margin', 'half of available margin', 'risk 1% of free margin', '101%', '0.00001%']) {
     expect(draft(`long sol ${part} 5x no stop`), part).toBeNull();
