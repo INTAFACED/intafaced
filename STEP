@@ -1,37 +1,9 @@
-// Phone, a coin nobody has asked for: one clean time from the first letter to the answer, the page never standing still.
-const K = await import(process.cwd() + '/tooling/walk/kit.mjs');
-const f = await home('phone');
-globalThis.f = f;
 const q = f.page;
-globalThis.errors = [];
-q.on('pageerror', (e) => globalThis.errors.push(e.message));
-await kit.room('lab');
-await q.goto(K.PUBLIC + '/lab');
-await q.locator('.lab-say textarea').waitFor();
-await q.waitForTimeout(2500);
-globalThis.t0 = Date.now();
-globalThis.at = () => ((Date.now() - globalThis.t0) / 1000).toFixed(1) + 's';
-await q.locator('.lab-say textarea').fill("Buy DOGE when it falls 5% in a day, sell when it's up 3%, stop at 4%");
-await q.getByRole('button', { name: 'Read it back to me' }).tap();
-await q.locator('.lab-back').waitFor({ timeout: 30000 });
-print('read back ' + at());
-await q.waitForTimeout(700);
-await f.snap('back', { type: 'png' });
-await q.getByRole('button', { name: 'Yes, test this' }).tap();
-globalThis.pressed = Date.now();
-const since = () => ((Date.now() - globalThis.pressed) / 1000).toFixed(1) + 's after the yes';
-let last = '';
-for (let i = 0; i < 262; i++) {
-  if (await q.locator('main.lab.answered .lab-answer:not(.waits)').count()) break;
-  if (await q.locator('.lab-asks').count()) break;
-  const says = (await q.locator('.lab-longer').innerText({ timeout: 300 }).catch(() => '')).replace(/\s+/g, ' ').replace(/\d+:\d\d/, '');
-  if (says !== last) print(since() + ': ' + says);
-  last = says;
-  if (i === 12) await f.snap('waits', { type: 'png' });
+for (let i = 0; i < 250; i++) {
+  if (await q.locator('main.lab.answered .lab-answer:not(.waits)').count() || await q.locator('.lab-asks').count()) break;
   await q.waitForTimeout(1000);
 }
-print('answer or question ' + since());
+print('phone: ' + ((Date.now() - pressed) / 1000).toFixed(1) + 's after the yes');
 await q.waitForTimeout(900);
 await f.snap('answer', { type: 'png' });
-print((await q.locator('.lab-answer, .lab-asks').first().innerText().catch(() => 'nothing')).slice(0, 400));
-print(globalThis.errors.join('|') || 'no errors');
+print((await q.locator('main.lab').innerText()).slice(0, 700));
