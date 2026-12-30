@@ -1,9 +1,5 @@
-await page.getByRole('button', { name: /^Pay somebody/ }).filter({ visible: true }).first().click(); await kit.wait(1500);
-const box = () => page.evaluate(() => [...document.querySelectorAll('[role=dialog],[aria-modal]')].filter((e) => e.getClientRects().length).map((e) => e.innerText.replace(/\s+/g, ' ').slice(0, 600)));
-print('A', JSON.stringify(await box()));
-const by = page.getByRole('button', { name: /By link/ }).filter({ visible: true }).first();
-print('by link', await by.count());
-if (await by.count()) { await by.click(); await kit.wait(800); }
-await page.keyboard.type('1'); await kit.wait(3000);
-print('B', JSON.stringify(await box()), JSON.stringify(await page.locator('[role=dialog] button:visible, [aria-modal] button:visible').allInnerTexts()), JSON.stringify(await page.locator('input:visible').evaluateAll((x) => x.map((i) => [i.getAttribute('aria-label'), i.value]))));
-await t.snap('form');
+const bs = () => page.locator('button:visible').allInnerTexts().then((x) => JSON.stringify(x.map((y) => y.replace(/\s+/g, ' ')).filter(Boolean)).slice(0, 1200));
+print(await bs());
+const next = page.getByRole('button', { name: /^(Review|See|Make|Go on|Continue|Look)/ }).filter({ visible: true });
+print('next', JSON.stringify(await next.allInnerTexts()));
+await t.snap('form2');
