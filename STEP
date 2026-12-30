@@ -1,1 +1,5 @@
-print(page.url().replace(/^.*?\/\/[^/]+/,''), !!globalThis.pw, globalThis.starts);
+const p = await home('laptop').catch(e=>{print('sign-in note', e.message.slice(0,80)); return null;});
+const P = (p ?? t).page;
+await P.goto(new URL('/lab', P.url()).href); await P.waitForTimeout(7000);
+const s=(await P.locator('body').innerText()).replace(/\n+/g,' | ');
+print(s.slice(0,120), ' ... ', s.slice(s.search(/Waits for your wallet|What traded by itself/), s.search(/Waits for your wallet|What traded by itself/)+300));
