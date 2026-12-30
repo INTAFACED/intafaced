@@ -1,6 +1,9 @@
-await page.getByRole('button',{name:/^Show that it’s your wallet/}).click();
-await kit.wait(8000);
+await page.getByRole('button',{name:/^Put \$10,000/}).click();
+await kit.wait(9000);
+await page.getByText('Regularly',{exact:true}).click();
 const f = page.locator('form, .form').filter({hasText:'From my wallet'}).first();
+await f.getByRole('textbox',{name:/You pay|Each time|\$/}).first().fill('50');
+await kit.wait(3000);
 print((await f.innerText()).replace(/\s+/g,' ').slice(0,900));
 print('buttons', JSON.stringify(await f.getByRole('button').allInnerTexts()));
-await t.snap('fw-shown');
+await t.snap('fw-regular');
