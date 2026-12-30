@@ -1,4 +1,4 @@
 page.setDefaultTimeout(5000);
-await page.getByText('From my wallet',{exact:true}).first().click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'Show that it’s your wallet'}).first().click(); await page.waitForTimeout(12000);
 const d = await page.locator('body').innerText(); const i=d.indexOf('From my wallet'); print(d.slice(i, i+1100));
-await t.snap('eth-wallet');
+await t.snap('eth-proved');
