@@ -1,8 +1,8 @@
-const b = n => page.getByRole('button',{name:n}).filter({visible:true}).first();
-await b('Test these days without a final check').click(); await page.waitForTimeout(2500);
-if (await b('Test it anyway').count()) { await b('Test it anyway').click(); await page.waitForTimeout(1500); }
-if (await b('Yes, test this').isEnabled().catch(()=>false)) await b('Yes, test this').click();
-await page.waitForFunction(()=>/Let it trade|nothing was traded|After costs this/.test(document.body.innerText),null,{timeout:25000}).catch(()=>{});
-await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,800));
-print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)+(e.disabled?' (off)':'')).filter(x=>/Let it|Test/.test(x)).join(' | ')));
+const b = n => page.getByRole('button',{name:n,exact:true}).filter({visible:true}).first();
+await b('Let it trade anyway').click(); await page.waitForTimeout(2000);
+for (const [n,v] of [['It gets','200'],['One trade is worth','50'],['Stop after losing in a day','60'],['Stop after losing in all','80']]) await page.getByRole('textbox',{name:new RegExp(n)}).fill(v);
+for (const n of ['I know it lost money','I know one trade is too few']) if (await b(n).count()) await b(n).click();
+await page.waitForTimeout(1000);
+print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)+(e.disabled?' (off)':'')).filter(x=>/Let it|know|another|Start/.test(x)).join(' | ')));
+await b('Let it trade').click(); await page.waitForTimeout(12000);
+const y=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(y.slice(100,600));
