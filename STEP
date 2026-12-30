@@ -2,14 +2,12 @@ t = await home('phone'); const page = t.page;
 await t.go('/lab');
 const b = (n) => page.getByRole('button', { name: n }).filter({ visible: true }).first();
 const f = page.locator('form.alone-start');
-await b(/RSI/).click();
+if (!(await kit.vis(f))) { if (!(await kit.vis(b('Go on where you stopped')))) await b(/RSI/).click(); await b('Go on where you stopped').click(); }
+await f.getByRole('button', { name: 'Go on', exact: true }).click();
+const t0 = Date.now(); let last = '';
+while (Date.now() - t0 < 50000) { const now = await kit.squash(f.locator('footer')); if (now !== last) print(Math.round((Date.now() - t0) / 1000) + 's ' + (last = now)); await kit.wait(200); }
+await f.locator('footer').scrollIntoViewIfNeeded();
+await t.snap('phone-later');
+await f.getByRole('button', { name: 'Not now', exact: true }).click();
 await b(/^Let it trade (by itself|anyway)/).click();
-for (const [n, v] of [['It gets', '1500'], ['One trade is worth', '1000'], ['Stop after losing in a day', '200'], ['Stop after losing in all', '400']]) await f.getByRole('textbox', { name: n }).first().fill(v);
-await f.getByRole('button', { name: /^I know/ }).click();
-let cut = false;
-await page.route(/strategyRuns\.start/, async (r) => { if (/"actionKey":"algo:fund/.test(r.request().postData() ?? '')) cut = true; return cut ? r.abort('internetdisconnected') : r.continue(); });
-await f.getByRole('button', { name: 'Let it trade', exact: true }).click();
-await f.getByText('No answer came').waitFor({ timeout: 45000 });
-print('CUT ' + cut + ' ' + (await kit.squash(f.locator('footer'))));
-await page.unrouteAll({ behavior: 'ignoreErrors' });
-print(await t.out(700));
+print('AFTER NOT NOW AND BACK: ' + (await kit.squash(f.locator('footer'))));
