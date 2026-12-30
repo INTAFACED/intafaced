@@ -156,6 +156,12 @@ export class Network {
     ]);
     return { block: newest.number, time: newest.timestamp, finalBlock: final.number, finalTime: final.timestamp };
   }
+  /** What a wallet has, and at which block. */
+  async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint }> {
+    const block = await this.client.getBlockNumber({ cacheTime: 0 });
+    const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of], blockNumber: block } as const;
+    return { has: await this.client.readContract(asked), block };
+  }
   balance(of: Address): Promise<bigint> {
     return this.client.readContract({ address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] });
   }

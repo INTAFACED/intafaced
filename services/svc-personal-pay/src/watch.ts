@@ -121,12 +121,25 @@ export class Watch {
   }
 
   /**
-   * Sends what is signed, one after the other. Sending twice is harmless: the token takes each number once and the contract pays each link once, so the
-   * worst that a crash at any point costs is a fee.
+   * One service at a time, whoever is first in this round. The lock goes with its connection, so one that dies lets go of it, and one that nobody hears
+   * from any more loses it after two minutes.
    */
   private async send(head: Head): Promise<void> {
     const { app, relayer } = this;
     if (relayer === null) return;
+    await app.sql.begin(async (tx) => {
+      await tx`SET LOCAL idle_in_transaction_session_timeout = '120s'`;
+      const [lock] = await tx<{ mine: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended('personal-pay:sending', 0)) AS mine`;
+      if (lock?.mine) await this.sendAll(head, relayer);
+      else app.sends = 'on';
+    });
+  }
+  /**
+   * Sends what is signed, one after the other. Sending twice is harmless: the token takes each number once and the contract pays each link once, so the
+   * worst that a crash at any point costs is a fee.
+   */
+  private async sendAll(head: Head, relayer: PrivateKeyAccount): Promise<void> {
+    const { app } = this;
     const { sql, network } = app;
     const retry = app.settings.PERSONAL_PAY_RETRY_SECONDS;
     const due = sql`(sent_at IS NULL OR sent_at < now() - ${retry} * interval '1 second')`;

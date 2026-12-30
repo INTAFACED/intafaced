@@ -186,12 +186,22 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
   };
 }
 
-/** Signed away, due and not gone. One that is being stopped counts until the network shows it: it can still be paid. */
-export async function heldBy(db: Db, me: string, before: bigint | null): Promise<bigint> {
+/**
+ * Signed away, due and not gone. One that is being stopped counts until the network shows it: it can still be paid. `after`: also what left the wallet
+ * after this block, for whoever knows only what it had there.
+ */
+export async function heldBy(
+  db: Db,
+  me: string,
+  { before, wallet, after }: { before: bigint | null; wallet?: string; after?: bigint },
+): Promise<bigint> {
+  const from = wallet === undefined ? db`` : db`AND from_wallet = ${wallet}`;
+  const later = (seen: string) => (after === undefined ? db`` : db`OR (seen = ${seen} AND seen_block > ${after})`);
   const [row] = await db<{ units: string }[]>`
-    SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND outcome IS NULL AND seen IS NULL AND signature IS NOT NULL
-        ${before === null ? db`` : db`AND valid_after < ${before}`})
-      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND outcome IS NULL AND seen IS NULL AND signature IS NOT NULL))::text AS units`;
+    SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND signature IS NOT NULL
+        AND ((outcome IS NULL AND seen IS NULL) ${later('paid')}) ${from} ${before === null ? db`` : db`AND valid_after < ${before}`})
+      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND signature IS NOT NULL
+        AND ((outcome IS NULL AND seen IS NULL) ${later('open')}) ${from}))::text AS units`;
   return BigInt(row?.units ?? '0');
 }
 
@@ -203,7 +213,7 @@ export async function overviewOf(app: App, me: string, wallet: string | null): P
     sql<BillRow[]>`SELECT * FROM bills WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
     sql<RepeatRow[]>`SELECT * FROM repeats WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
     linksWhere(sql, wallet === null ? sql`l.owner = ${me}` : sql`l.owner = ${me} OR l.seen_to = ${wallet} OR l.collect_to = ${wallet}`),
-    heldBy(sql, me, head?.time ?? null),
+    heldBy(sql, me, { before: head?.time ?? null }),
   ]);
   const [shares, times] = await Promise.all([
     bills.length === 0 ? [] : paymentsWhere(sql, sql`p.bill_id IN ${sql(bills.map((b) => b.id))}`, 1_000),
