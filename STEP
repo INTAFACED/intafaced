@@ -1,2 +1,2 @@
-await page.goto(kit.PUBLIC + '/', { waitUntil: 'domcontentloaded' }); await S(5000); await t.snap('phone-home'); 
-print(await page.getByRole('button').filter({ visible: true }).allInnerTexts().then((a) => a.map((x) => x.replace(/\s+/g, ' ').slice(0, 50))));
+await page.getByRole('button', { name: 'Protect your money' }).filter({ visible: true }).last().click(tm); await S(3500); await t.snap('phone-protect-1'); print((await say(3000)));
+print(await page.getByRole('button').filter({ visible: true }).allInnerTexts().then((a) => a.map((x) => x.replace(/\s+/g, ' ').slice(0, 60))));
