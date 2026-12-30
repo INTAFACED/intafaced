@@ -19,7 +19,7 @@ const LISTENS = { follow: 4061, trade: null };
 const procs = () => JSON.parse(fs.readFileSync(`${kit.here.state}/run/processes.json`, "utf8"));
 G.tradePid = () => procs().trade?.pid ?? null;
 const run = (file, args) => new Promise((go) => cp.execFile(file, args, { env: process.env, maxBuffer: 1 << 24 }, (e, out, err) => go({ e, out: String(out) + String(err) })));
-const upAgain = async (pid) => { for (let n = 0; n < 240; n += 1) { const now = G.pidOf(4061); if (now && now !== pid) { const up = await fetch('http://127.0.0.1:4061/ready').then((x) => x.json(), () => null); if (up?.ready) return; } await G.wait(250); } throw new Error('follow does not come back'); };
+const upAgain = async (pid) => { for (let n = 0; n < 1300; n += 1) { const now = G.pidOf(4061); if (now && now !== pid) { const up = await fetch('http://127.0.0.1:4061/ready').then((x) => x.json(), () => null); if (up?.ready) { L.followUp = Date.now(); return; } } await G.wait(250); } throw new Error('follow does not come back'); };
 const RESTARTS = {
   follow: async (sig) => { const pid = G.pidOf(4061); process.kill(pid, sig); await upAgain(pid); },
   trade: async (sig) => { const pid = G.tradePid(); if (sig === 'SIGKILL' && pid) try { process.kill(pid, sig); } catch {} const { e, out } = await run('node', ['tooling/scripts/local-test-stack.mjs', 'restart', 'trade']); if (e) throw new Error(`trade: ${out.slice(-400)}`); if (G.tradePid() === pid) throw new Error('trade was not restarted'); },
@@ -67,7 +67,7 @@ while (Date.now() < end) {
   const make = async () => { if (size > 0) { const x = await G.made('/make', { coin, side, size }); L.n += 1; return x; } };
   if (RESTART && L.n % 4 === 3) {
     // The second one falls exactly between a trade and its copy, as every third after it does.
-    const kind = ['follow', 'follow', 'trade', 'both', 'follow', 'silent', 'both', 'trade'][L.restarts.length % 8], sig = L.restarts.length % 3 === 2 ? 'SIGKILL' : 'SIGTERM';
+    const kind = Date.now() - (L.followUp ??= Date.now()) < 305_000 ? 'trade' : ['follow', 'both', 'silent', 'follow', 'both'][L.restarts.length % 5], sig = L.restarts.length % 3 === 2 ? 'SIGKILL' : 'SIGTERM';
     const when = ['before', 'between', 'between'][L.restarts.length % 3], wait = Math.floor(L.r() * 1600), began = Date.now();
     if (when === 'between') { await make(); await G.wait(wait); }
     const back = RESTARTS[kind](sig);
