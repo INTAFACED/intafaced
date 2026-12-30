@@ -311,6 +311,21 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     ),
   );
 
+  /** Whose yes this page goes on with, or stands in line for while another tab does: by its strategy, the person. */
+  const atIt = { all: new Map() as ReadonlyMap<string, string>, tell: new Set<() => void>() };
+  const setAtIt = (all: Iterable<readonly [string, string]>): void => {
+    atIt.all = new Map(all);
+    for (const tell of atIt.tell) tell();
+  };
+  const goingOn: Store<ReadonlyMap<string, string>> = {
+    read: () => atIt.all,
+    watch: (tell) => (atIt.tell.add(tell), () => void atIt.tell.delete(tell)),
+  };
+  /** Those that this page was at already. One that got no answer waits for the next page, and isn't begun again by whatever another tab writes down. */
+  const met = new Set<string>();
+  /** Those that came to their test. The list of ideas is read a moment later, and until then it doesn't know them. */
+  const tested = new Set<string>();
+
   // ---- what is done, each by a press
   const drafts = new Map<string, Kept>();
   let carried = '';
@@ -323,7 +338,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     const hasLeft = last !== null;
     last = now;
     if (!hasLeft) return;
-    for (const all of [drafts, over, pending, elsewhereCoin]) all.clear();
+    for (const all of [drafts, over, pending, elsewhereCoin, met, tested]) all.clear();
     carried = '';
     setWaiting([]);
     turns.now++;
@@ -419,17 +434,17 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
   };
   const keepGoing = (one: LabGoing, isOn: boolean): void =>
     going?.set([...allGoing().filter((x) => x.strategy !== one.strategy), ...(isOn ? [one] : [])]);
-  /** One tab at a time goes on with it, or two of them would make two ideas of one yes. Null: another one is at it. */
-  const atIt = new Set<string>();
-  async function alone<T>(one: LabGoing, work: () => Promise<T>): Promise<T | null> {
-    if (atIt.has(one.strategy)) return null;
-    atIt.add(one.strategy);
+  /** One tab at a time goes on with it, or two of them would make two ideas of one yes. Null: another one is at it. `inLine`: then this one waits for its turn. */
+  async function alone<T>(user: string, one: LabGoing, work: () => Promise<T>, inLine = false): Promise<T | null> {
+    if (atIt.all.has(one.strategy)) return null;
+    met.add(one.strategy);
+    setAtIt([...atIt.all, [one.strategy, user]]);
     try {
       return await (locks
-        ? (locks.request(`intafaced.lab.${one.strategy}`, { ifAvailable: true }, (lock) => (lock ? work() : null)) as Promise<T | null>)
+        ? (locks.request(`intafaced.lab.${one.strategy}`, { ifAvailable: !inLine }, (lock) => (lock ? work() : null)) as Promise<T | null>)
         : work());
     } finally {
-      atIt.delete(one.strategy);
+      setAtIt([...atIt.all].filter(([strategy]) => strategy !== one.strategy));
     }
   }
   /** The idea is made, which can take the minutes of a first past, and then tested. `isBack`: the page was closed on the way, so nobody knows how far it came. */
@@ -493,18 +508,35 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     // From here on their checks are gone, also when the test itself is refused now.
     judgedAnew(user, one.givesUp ?? []);
     if (stop?.aborted) return over(STOPPED);
-    return over(await send(user, LAB_TRY, idea, one.strategy, costs, coin));
+    const began = await send(user, LAB_TRY, idea, one.strategy, costs, coin);
+    if (began.ok) tested.add(one.strategy);
+    return over(began);
   }
-  function goesOnAfterReload(): void {
+  /** Its turn has come. Did the other tab bring it to its end meanwhile, then only the lists are read again. */
+  async function takesOver(user: string, one: LabGoing): Promise<void> {
+    if (isOther(user)) return;
+    if (allGoing().some((x) => x.strategy === one.strategy)) {
+      await goOn(user, one, true, undefined, { made: () => undefined, no: noOf });
+      return;
+    }
+    tested.add(one.strategy);
+    again(keyOf(user, 'ideas'), keyOf(user, 'strategies'));
+  }
+  function goesOnAfterReload(isNew: (one: LabGoing) => boolean = () => true): void {
     const user = userId.read();
     if (user === null) return;
-    for (const one of allGoing())
-      if (Date.now() - one.since < UNFINISHED_MS)
-        void alone(one, () => goOn(user, one, true, undefined, { made: () => undefined, no: noOf })).catch(() => undefined);
+    for (const one of allGoing().filter(isNew))
+      if (Date.now() - one.since < UNFINISHED_MS) void alone(user, one, () => takesOver(user, one), true).catch(() => undefined);
       else keepGoing(one, false);
   }
   goesOnAfterReload();
-  userId.watch(goesOnAfterReload);
+  userId.watch(() => goesOnAfterReload());
+  // Said yes to in another tab, while this one was open.
+  going?.watch(() => goesOnAfterReload((one) => !met.has(one.strategy)));
+  if (typeof window !== 'undefined')
+    window.addEventListener('storage', ({ key: of }) => {
+      if (of === null || of.endsWith('.lab-going')) going?.look?.();
+    });
 
   /** What a test tested, read anew: its idea, its strategy and what it was charged. */
   async function behind(
@@ -545,9 +577,11 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
       () => '',
       (get) => ({ value: get(waits), at: Date.now() }),
     ),
+    goes: live(whose, (get) => ({ value: [...get(goingOn).values()].includes(whose(get)), at: Date.now() })),
     ideas: live(whose, (get) => map(ideas(get), (list) => list.ideas.map(ideaOf))),
     unfinished: live(whose, (get) => {
-      const mine = ideas(get);
+      const mine = ideas(get),
+        onItsWay = get(goingOn);
       return map(strategies(get), ({ strategies: said }): LabUnfinished | null => {
         const newest = said.reduce<StrategyReply | null>((a, b) => (a && a.confirmedAt >= b.confirmedAt ? a : b), null),
           words = newest && textOf(newest);
@@ -555,6 +589,8 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
         const isLeft =
           has(mine) &&
           !!newest &&
+          !onItsWay.has(newest.strategyId) &&
+          !tested.has(newest.strategyId) &&
           Date.now() - Date.parse(newest.confirmedAt) < UNFINISHED_MS &&
           !mine.value.ideas.some((one) => one.coin === newest.strategy.coin && one.interval === newest.strategy.interval);
         return isLeft && words ? { words, coin: newest.strategy.coin } : null;
@@ -625,7 +661,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
         had: kept.mine.map((one) => one.ideaId),
         since: Date.now(),
       };
-      const out = await alone(now, () =>
+      const out = await alone(user, now, () =>
         goOn(user, now, false, how.stop, {
           made: (its) => (kept.idea = its),
           no: (made) => losing(made, kept.mine),

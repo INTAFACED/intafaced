@@ -279,7 +279,7 @@ const REPLACED = no(
   'next.replaced',
   'Another transaction of your wallet went in instead of this one, so this one never took effect. Do it again if you still want it.',
 );
-const PUT_AWAY = no('next.put_away', 'You put this away in another tab meanwhile, so nothing was ordered.');
+const PUT_AWAY = no('next.put_away', 'You went on with this or put it away somewhere else meanwhile, so nothing was ordered here.');
 const JUST_CAME = no(
   'next.on_its_way',
   'An order that you placed a moment ago has just arrived. It stands in your list now. Look at it first, and order again if you still want another one.',
@@ -348,7 +348,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       viewKey(user, wallet),
       async (signal) => {
         const v = await call(deskSchemas.wallet, 'GET', `/v1/wallets/${wallet}`, undefined, signal);
-        if (v.ok && userId.read() === user) settle(v.data);
+        if (v.ok && userId.read() === user) {
+          settle(v.data);
+          void goneOnElsewhere(v.data);
+        }
         return v;
       },
       VIEW_MS,
@@ -402,6 +405,50 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       there = new Set([...v.orders.map((o) => o.uid), ...v.plans.map((p) => p.id)].map((id) => id.toLowerCase())),
       still = all.filter((g) => !there.has(g.id.toLowerCase()) && Date.now() < g.ends + LATE_MS);
     if (still.length < all.length) deps.goings.set(still);
+  }
+  /** Of these the service is being asked right now. */
+  const asking = new Set<string>();
+  /**
+   * One that is kept here and that the service's list doesn't name may have been gone on with or put away on another device. That it isn't named proves
+   * nothing, so the service is asked by its number. Then it leaves this list too, unless what went out of it from here can still arrive.
+   */
+  async function goneOnElsewhere(v: WalletView): Promise<void> {
+    const who = whoIs(),
+      d = desk((one) => one.read()),
+      named = new Set(v.begun.map((b) => b.id.toLowerCase()));
+    if (!has(d) || who.wallet === null || !same(v.wallet, who.wallet)) return;
+    const unnamed = kept().filter(
+      (g) =>
+        same(g.wallet, v.wallet) &&
+        !named.has(g.id.toLowerCase()) &&
+        !busy.has(g.id) &&
+        !asking.has(g.id) &&
+        // A signed order that went out is asked for by its own number, and one that takes the place of another isn't begun yet.
+        g.sentAt === null &&
+        g.refused === undefined &&
+        g.instead === undefined &&
+        Date.now() < g.ends,
+    );
+    await Promise.all(
+      unnamed.map(async (g) => {
+        asking.add(g.id);
+        try {
+          if ((await begins(g, d.value)) !== PUT_AWAY || changed(who) || (await mayArrive(g, d.value))) return;
+          if (!changed(who) && !busy.has(g.id)) drop(g.id);
+        } finally {
+          asking.delete(g.id);
+        }
+      }),
+    );
+  }
+  /** Whether what makes the order went out from here and is there, or can still get there. Not known is yes. */
+  async function mayArrive(g: Going, d: DeskView): Promise<boolean> {
+    const one = g.steps.at(-1);
+    if (!one?.placed || (!one.done && one.nonce === null && one.hash === null)) return false;
+    const node = deps.node(g.wallet, d.chainId);
+    if (!node) return true;
+    const waits = await stillWaits(node, g.wallet, one.nonce);
+    return waits !== false || (await isPlaced(node, one.placed)) !== false;
   }
   /** What a press in this page is carrying through right now. */
   let busy: ReadonlySet<string> = new Set();
@@ -472,7 +519,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const last = g.steps.at(-1);
     // The transaction that makes it went out, so it can be there already. The list says it once the service has counted that far.
     if (!g.order && last && (last.done || last.hash !== null || last.nonce !== null))
-      return last.done && Date.now() < g.at + LATE_MS ? item('getting ready', null) : item('unsure', null, ['go on']);
+      return !last.done
+        ? item('unsure', null, ['go on'])
+        : Date.now() < g.at + LATE_MS
+          ? item('getting ready', null)
+          : // So long after its block the list would name it.
+            item('unsure', null, ['go on', 'drop']);
     return over ? item('ended', null, ['drop']) : item('half way', halfWay(g.steps.some((x) => x.done)), ['go on', 'drop']);
   };
   /** What was gone on with afresh, from its new number to the one it had. */
@@ -1200,11 +1252,19 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (known !== null || receipt !== null) return 'waits';
     return used > nonce ? 'replaced' : 'gone';
   }
-  /** Whether what this one does is done already. Not known is no. */
-  async function isThere(node: Node, { step, placed }: GoingStep): Promise<boolean> {
-    if (!placed) return (await stillRight(node, step)) === false;
+  /** Whether the network has the order that a transaction places. Null: it didn't say. */
+  async function isPlaced(node: Node, placed: NonNullable<GoingStep['placed']>): Promise<boolean | null> {
     const says = await node('eth_call', [placed, 'latest']).catch(() => null);
-    return typeof says === 'string' && /^0x0{63}1$/.test(says);
+    return typeof says === 'string' && /^0x0{63}[01]$/.test(says) ? says.endsWith('1') : null;
+  }
+  /** Whether what this one does is done already. Not known is no. */
+  const isThere = async (node: Node, { step, placed }: GoingStep): Promise<boolean> =>
+    placed ? (await isPlaced(node, placed)) === true : (await stillRight(node, step)) === false;
+  /** Whether a transaction with this number is on its way and in no block yet. Null: the network didn't say. */
+  async function stillWaits(node: Node, wallet: string, nonce: number | null): Promise<boolean | null> {
+    if (nonce === null) return false;
+    const [sent, used] = await Promise.all([count(node, wallet, 'pending'), count(node, wallet, 'latest')]);
+    return sent === null || used === null ? null : used <= nonce && sent > nonce;
   }
   /** Sends one transaction and waits until it is in a block. `was`: what is known of it from before; `tell`: keeps what is learned, before it goes on. */
   async function sendStep(
@@ -1214,26 +1274,31 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     tell: (next: GoingStep) => void,
     /** Why nothing more may go out. Null: it may. */
     gone: () => Refused | null,
+    /** The same, asked of the service each time right before the wallet is: it alone knows what was done on another device. */
+    asks: () => Promise<Refused | null> = async () => null,
   ): Promise<Sent> {
     const node = await deps.reach(wallet, desk.chainId);
     if (!node) return { is: 'no', why: NO_NETWORK };
     let { nonce, hash } = one;
     const { step } = one;
     const unread = no('next.unread', 'The network can’t be read right now. Nothing more was sent. Try again in a moment.');
+    // Read before anything else is: one that goes in while this is looked up counts as still on its way, and never as one that can't come.
+    const used = nonce !== null && hash === null ? await count(node, wallet, 'latest') : null;
     if (hash === null && one.placed) {
       // Its permission stays as it is once the order is there, so only the order itself tells that it is.
-      const says = await node('eth_call', [one.placed, 'latest']).catch(() => null);
-      if (typeof says !== 'string' || !/^0x0{63}[01]$/.test(says)) return nonce === null ? { is: 'no', why: unread } : { is: 'lost' };
-      if (says.endsWith('1')) {
+      const there = await isPlaced(node, one.placed);
+      if (there === null) return nonce === null ? { is: 'no', why: unread } : { is: 'lost' };
+      if (there) {
         tell({ ...one, done: true });
         return { is: 'done', block: null };
       }
     }
     if (nonce !== null && hash === null) {
       // The wallet never said whether it sent it. Its number tells: once that is used up, either this one went in or another one took its place.
-      const [used, right] = [await count(node, wallet, 'latest'), await stillRight(node, step)];
+      const right = await stillRight(node, step);
       if (used === null || right === null) return { is: 'lost' };
-      if (!right) {
+      // Of one that places an order another permission says nothing: the order would be there.
+      if (!right && !one.placed) {
         tell({ ...one, done: true });
         return { is: 'done', block: null };
       }
@@ -1244,15 +1309,22 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (before) return { is: 'no', why: before };
       const right = await stillRight(node, step);
       if (right === null) return { is: 'no', why: unread };
-      if (!right)
+      const kept = nonce;
+      nonce ??= await count(node, wallet, 'pending');
+      if (nonce === null) return { is: 'no', why: unread };
+      // Asked last, whatever this browser had kept of it: from here on only the wallet can still say no.
+      const why = gone() ?? (await asks()),
+        over = gone() ?? why;
+      // It goes out no more. What went out of it before may still arrive, and then it isn't said to be gone.
+      if ((over === PUT_AWAY || (!over && !right)) && (await stillWaits(node, wallet, kept)) !== false) return { is: 'lost' };
+      if (over) return { is: 'no', why: over };
+      if (!right) {
+        tell({ ...one, nonce: null });
         return {
           is: 'no',
           why: no('next.order_old', 'Something in your wallet changed since you looked. Nothing more was sent. Review it again.'),
         };
-      nonce ??= await count(node, wallet, 'pending');
-      if (nonce === null) return { is: 'no', why: unread };
-      const over = gone();
-      if (over) return { is: 'no', why: over };
+      }
       tell({ ...one, nonce });
       const paid = await deps
         .pay({ to: step.to, data: step.data, value: '0x0', chainId: desk.chainId }, wallet, nonce)
@@ -1418,15 +1490,6 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       for (const [i, one] of g.steps.entries()) {
         if (one.done) continue;
         const last = !g.order && i === g.steps.length - 1;
-        // Asked again before the one that places it: it may have been put away on another device.
-        if (one.nonce === null && !gone()) {
-          const why = await begins(g, d);
-          const goesOn = why === null || (i > 0 && why !== PUT_AWAY);
-          if (!goesOn) {
-            if (why === PUT_AWAY || i === 0) drop(g.id);
-            return refuse(why);
-          }
-        }
         say?.(
           last
             ? 'Your wallet asks to place it. That costs a network fee.'
@@ -1443,11 +1506,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
             if (turn === by.turn) g = !last && putAway() ? now : keep(now);
           },
           gone,
+          () => begins(g, d),
         );
         if (sent.is === 'lost') return nobodyKnows;
         if (sent.is === 'no') {
-          const out = sent.why !== PUT_AWAY && g.steps.some((x) => x.done || x.nonce !== null);
-          if (!out && !left() && !g.resumed) {
+          const away = sent.why === PUT_AWAY,
+            out = !away && g.steps.some((x) => x.done || x.nonce !== null);
+          if (away || (!out && !left() && !g.resumed)) {
             drop(g.id);
             void putsAway(wallet, g.id);
           }
@@ -1727,7 +1792,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (what === 'go on') {
       if (!g) return goesOnWith(r, id);
       if (g.wallet !== r.wallet) return no('next.other_wallet', 'This was ordered with another wallet. Open that one first.');
-      const o = await onward(r, g, r.desk);
+      // While the page was still being read, the list may have come to name it, or said that it is gone.
+      const now = goingOf(id);
+      if (!now) return GONE;
+      const o = await onward(r, now, r.desk);
       return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
     }
     if (x.do === 'repeat' || x.do === 'stop') {

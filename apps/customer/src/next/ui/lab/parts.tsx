@@ -1179,11 +1179,16 @@ export function Ideas({ lab, on }: { lab: Lab; on?: string | null }): JSX.Elemen
   const all = known(lab.ideas),
     why = whyOf(lab.ideas, 'Reading your ideas.');
   if (!all)
-    return <p className="words">{lab.isVisitor ? 'Sign in, and every idea you test stays here with how often you tried it.' : why}</p>;
+    return (
+      <>
+        <p className="words">{lab.isVisitor ? 'Sign in, and every idea you test stays here with how often you tried it.' : why}</p>
+        {lab.goesOn ? <OnItsWay first /> : null}
+      </>
+    );
   if (!all.length)
     return lab.unfinished ? (
       <Unfinished lab={lab} />
-    ) : lab.goesOn !== null ? (
+    ) : lab.goesOn ? (
       <OnItsWay first />
     ) : (
       <p className="words">None yet. Every idea you test stays here, with how often you tried it.</p>
@@ -1191,7 +1196,7 @@ export function Ideas({ lab, on }: { lab: Lab; on?: string | null }): JSX.Elemen
   return (
     <>
       <Unfinished lab={lab} />
-      {lab.goesOn === null ? null : <OnItsWay />}
+      {lab.goesOn ? <OnItsWay /> : null}
       {all.map((one) => (
         <IdeaLine key={one.id} lab={lab} one={one} on={one.id === on} />
       ))}

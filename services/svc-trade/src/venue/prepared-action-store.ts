@@ -60,6 +60,8 @@ export interface PreparedActionStore {
     claim?: MarketClaim | null,
     /** What decided it by itself. Turned off since then, it isn't signed (`TurnedOff`). */
     by?: Decision | null,
+    /** How many moves of money the figures count that it was signed for (`assertMayTouch`). */
+    movesSeen?: number | null,
   ): Promise<StoredVenueAction>;
   /** How often one of these was turned off, all of them together. */
   stopsOf(userId: string, names: readonly string[]): Promise<string>;
@@ -1052,6 +1054,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     at: Date,
     claim: MarketClaim | null = null,
     by: Decision | null = null,
+    movesSeen: number | null = null,
   ) {
     const json = encodeVenueWire(signature) as Parameters<Sql['json']>[0];
     const updated: { row: Row | null } = { row: null };
@@ -1069,7 +1072,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
             await locked`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_order:${userId}`}, 0))`;
           }
           if (mine.reviewedAt) assertNotSentAlready(mine, await this.signedAfter(locked, userId, mine.reviewedAt));
-          await assertMayTouch(locked, mine, { at, sentBy: by });
+          await assertMayTouch(locked, mine, { at, sentBy: by, movesSeen });
           if (by) {
             // Shared by all who sign, and whoever turns something off waits for them (`noteStop`).
             await locked`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`trade.by_itself:${userId}`}, 0))`;

@@ -5854,6 +5854,37 @@ describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and
     });
   });
 
+  // Catches: figures of a sub-account from before money moved there, told once more right after the move.
+  it('a move forgets what was read of the sub-account too', async () => {
+    const fake = fakeVenue();
+    const none = { accountValue: '0', totalMarginUsed: '0' };
+    fake.info.clearinghouseState = () => ({
+      marginSummary: none,
+      crossMarginSummary: none,
+      crossMaintenanceMarginUsed: '0',
+      withdrawable: '0',
+      assetPositions: [],
+      time: NOW,
+    });
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(NOW),
+      timeoutMs: 50,
+      shareReads: true,
+    });
+    const reads = () => fake.infoTypes.filter((type) => type === 'clearinghouseState').length;
+    const sub = { ...account, subAccount: SUB };
+    await venue.accountSummary(sub);
+    await venue.accountSummary(sub);
+    expect(reads()).toBe(1);
+    fake.exchange.push(ok({ type: 'default' }));
+    const prepared = await venue.prepare(account, ownerSigner, into);
+    await venue.submit(prepared, await sign(ownerKey, prepared));
+    await venue.accountSummary(sub);
+    expect(reads()).toBe(2);
+  });
+
   it('refuses a name the venue would refuse, a session key, and a sub-account opening another, before anything is signed', async () => {
     const venue = venueWith(fakeVenue());
     const long = await refusedWith(venue.prepare(account, ownerSigner, { ...open, name: 'TEST seventeen ch' }), 'venue_rejected');

@@ -516,6 +516,7 @@ const protectedEngine = later(() =>
       userId,
       everyday: derive((get) => get(owner).address),
       wallet: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+      sends: walletSends,
       sign,
       pay: payFrom,
       async reach(address, chainId) {

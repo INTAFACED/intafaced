@@ -3,7 +3,7 @@
 import './no-owner-stacks.testkit.ts';
 import { act, Activity, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { cell } from '../../live/cell.ts';
 import type { Account, Draft, Fill, Hold, Known, Market, Order, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
@@ -224,6 +224,8 @@ function expectHalfWritten() {
   expect(field('Auto-close price')!.value).toBe('62500');
   expect(tick('Post only').checked).toBe(true);
 }
+/** The open desk has fetched the question's file by the time that somebody presses a price. */
+beforeAll(async () => void (await import('./PriceFrom')));
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   desk.set({ beside: [], twin: false, hidden: false });

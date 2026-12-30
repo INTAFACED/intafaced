@@ -19,7 +19,15 @@ const plug = partial<Plug>({
   account: LOADING,
   markets: LOADING,
   candles: () => CANDLES,
-  lab: partial<LabPart>({ waits: LOADING, unfinished: LOADING, ideas: LOADING, turn: LOADING, carry: () => {}, carried: () => '' }),
+  lab: partial<LabPart>({
+    waits: LOADING,
+    goes: LOADING,
+    unfinished: LOADING,
+    ideas: LOADING,
+    turn: LOADING,
+    carry: () => {},
+    carried: () => '',
+  }),
   alone: partial<AlonePart>({ may: LOADING, now: LOADING, runs: LOADING }),
 });
 const nothing = (): void => {};

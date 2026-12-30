@@ -104,6 +104,7 @@ const plug = (): Plug => {
     candles: () => CANDLES,
     lab: partial<LabPart>({
       waits: LOADING,
+      goes: LOADING,
       unfinished: LOADING,
       turn: LOADING,
       ideas: still(known(IDEAS)),

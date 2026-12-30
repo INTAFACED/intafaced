@@ -92,7 +92,7 @@ export interface Account {
   /** Its everyday wallet is the one that is open here. */
   readonly everydayHere: boolean;
   readonly everyday: string | null;
-  /** The main key on this device has it, and our service doesn't watch it for them: nobody would hear of a claim. */
+  /** It is theirs, and our service doesn't watch it for them: they would hear of no claim. */
   readonly unwarned?: true;
   /** Whatever gives the account its orders: a main key, or the wallet of whoever inherited it. */
   readonly owner: string;
@@ -156,6 +156,8 @@ export interface Offer {
   readonly everyday: string | null;
   /** Whether that wallet is open here, so that this very device can spend with it too. */
   readonly everydayHere: boolean;
+  /** The wallet that is open here signs and can't send yet, so it pays for nothing and does nothing on the network. */
+  readonly onlySigns?: true;
   readonly device: 'can hold it' | 'can’t';
   /** Whether people are found by their @name here. Else only by an address. */
   readonly byName: boolean;
@@ -296,6 +298,8 @@ export interface Protected {
   takesIn(account: string): Promise<true | Refused>;
   /** Somebody who lost everything says which account it was. It is among `looked` until something shows that it is theirs. */
   follow(address: string): Promise<true | Refused>;
+  /** Switches our warnings on for an account of theirs that is `unwarned`. A wallet or key that our service doesn't know signs once whose it is. */
+  warn(address: string): Promise<true | Refused>;
   /** Somebody told this person that they are a guardian or the heir of this account. It is kept only if it really names a wallet of theirs. */
   help(address: string, name: string): Promise<true | Refused>;
   /**

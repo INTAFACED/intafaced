@@ -44,6 +44,9 @@ function setup() {
     behind: 0n,
     /** So many blocks each round reads again. */ again: 0n,
     /** The node that is asked for events is this many blocks behind, and doesn't say so. */ lags: 0n,
+    /** The one account that can't be read. */ unread: null as Address | null,
+    /** The node gives no events, and says so. */ noLogs: false,
+    /** Every account whose state was asked for. */ asked: [] as Address[],
     /** Whose words aren't taken. */ stuck: null as string | null,
     /** The block that made the account. */ made: 0n,
     said: [] as Warning[],
@@ -71,12 +74,14 @@ function setup() {
       return { block: world.block, at: world.now };
     },
     logs: async (_, from, to) => {
+      if (world.noLogs) throw new Error('no events');
       world.reads.push(`${from}-${to}`);
       return world.logs.filter((log) => log.block >= from && log.block <= to && log.block <= world.block - world.lags);
     },
     madeIn: async () => 90n,
     account: async (_, account, block = world.block + 1n) => {
-      if (world.away) throw new Error('away');
+      if (world.away || account === world.unread) throw new Error('away');
+      world.asked.push(account);
       const { state } = stood.findLast((one) => one.from <= block)!;
       return (account === MINE || account === THEIRS) && block >= world.made ? state : { ...state, owner: zeroAddress };
     },
@@ -242,6 +247,27 @@ describe('who is told', () => {
     ]);
   });
 
+  // Catches: a theft nobody hears of, because it stood in a block that came in place of one that was there when they began to follow.
+  it('tells whoever begins to follow what comes into the last blocks after that, and not how the account was made', async () => {
+    const { world, store, warnings, happens } = setup();
+    world.behind = 3n;
+    // It was made in block 99, with an everyday wallet: that is no change of one.
+    for (const [name, i] of [
+      ['Made', 0],
+      ['DailySet', 1],
+    ] as const)
+      world.logs.push({ name, args: { safe: MINE }, block: 99n, key: `0xmake:${i}` });
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    expect((await store.of(ALICE))[0]?.seenBlock).toBe(97n);
+    // Blocks 98 to 100 are taken back, and others come in their place.
+    happens('Asked', { safe: MINE, from: T0 + DAY, call: '0x' }, 98n);
+    happens('OwnerNamed', { safe: MINE, from: T0 + 3 * DAY }, 100n);
+    world.block = 110n;
+    await w.tick();
+    await w.tick();
+    expect(world.said.map((one) => one.warning)).toEqual(['change_asked', 'owner_named']);
+  });
   it('says nothing about what happened before somebody began to follow', async () => {
     const { world, store, warnings, happens } = setup();
     happens('DailySet', { safe: MINE }, 100n);
@@ -264,6 +290,52 @@ describe('who is told', () => {
     expect(world.said.map((one) => [one.warning, one.from])).toEqual(
       Array.from({ length: 3 }, () => ['silence', new Date((T0 + 100 * DAY) * 1000).toISOString()]),
     );
+  });
+
+  // Catches: heirs who never hear that a silence runs out, because another account couldn't be read, or because one word before theirs wasn't taken.
+  it('says each account’s silence by itself, and asks again only for the one that failed', async () => {
+    const { world, warnings } = setup();
+    world.state = { ...world.state, heir: HEIR, silence: 100 * DAY };
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    await w.follow(BOB, { chainId: CHAIN, account: THEIRS });
+    await w.tick();
+    world.now = T0 + 51 * DAY;
+    for (const break_ of [() => (world.unread = MINE), () => ((world.unread = null), (world.stuck = ALICE))]) {
+      break_();
+      await w.tick();
+      expect(world.said.map(({ userId, warning }) => [userId, warning])).toEqual([[BOB, 'silence']]);
+    }
+    expect(world.errors).toEqual([CHAIN, CHAIN]);
+    world.stuck = null;
+    const asked = world.asked.length;
+    await w.tick();
+    expect(world.said.map(({ userId, warning }) => [userId, warning])).toEqual([
+      [BOB, 'silence'],
+      [ALICE, 'silence'],
+    ]);
+    // The other one isn't due for a while.
+    expect(new Set(world.asked.slice(asked))).toEqual(new Set([MINE]));
+    await w.tick();
+    expect(world.said).toHaveLength(2);
+  });
+  // Catches: the same, when something happened to the account that can't be read, or when the node gives no events at all.
+  it('says a silence also while events or another account can’t be read', async () => {
+    const { world, warnings, happens } = setup();
+    world.state = { ...world.state, heir: HEIR, silence: 100 * DAY };
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    await w.follow(BOB, { chainId: CHAIN, account: THEIRS });
+    await w.tick();
+    world.now = T0 + 51 * DAY;
+    happens('GuardiansSet', { safe: MINE }, 101n);
+    [world.block, world.unread] = [102n, MINE];
+    await w.tick();
+    expect(world.said.map((one) => one.userId)).toEqual([BOB]);
+    [world.unread, world.noLogs, world.now, world.block] = [null, true, T0 + 76 * DAY, 110n];
+    await w.tick();
+    expect(world.said.map((one) => one.userId)).toEqual([BOB, ALICE, BOB]);
+    expect(world.errors).toEqual([CHAIN, CHAIN]);
   });
 
   it('can’t be switched off in silence', async () => {

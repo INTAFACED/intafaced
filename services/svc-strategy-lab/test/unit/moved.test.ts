@@ -571,6 +571,15 @@ describe('one kind of number never becomes another', () => {
     const back = said(text);
     for (const part of parts) expect(back).toContain(part);
   });
+  it.each([
+    'sell avax short at resistance 40, stop at 42, target 35',
+    'buy avax at support 40, stop at 38, target 45',
+    'buy avax at support of 40, stop 38, target 45',
+    'buy link at 12, stop 11, tp 15',
+  ])('a stop beside a price is no percentage: %s', (text) => {
+    expect(() => read(text)).toThrow(Refusal);
+    for (const offer of offersFor(text)) expect(offer.text).not.toMatch(/(?:11|15|35|38|42|45)%/);
+  });
   it('a volume that doubles has two meanings, and both are offered', () => {
     const offers = offersFor('buy btc when volume doubles, stop 2%').map((o) => o.text);
     expect(offers.join(' ')).toContain('2 times the average volume');
@@ -590,6 +599,36 @@ describe('one kind of number never becomes another', () => {
   ])('longer than is not as long as: %s', (text, part) => expect(said(text)).toContain(part));
   it('a move without a length of time is asked about', () =>
     expect(() => read('buy eth when it drops 5% in more than 3 hours, stop 5%')).toThrow(Refusal));
+});
+
+describe('what comes first and what comes later', () => {
+  it.each([
+    'buy btc on the first green candle after it falls 5% in a day, stop 2%',
+    'buy the first green hour after btc falls 5% in a day, take 3%, stop 2%',
+    'buy btc when rsi was below 30 and now the candle is green, stop 2%',
+    'buy eth on the first close above the 20 ema after rsi was below 30, stop 3%',
+    'buy btc when it falls 5% in a day, then wait for a green hour, stop 3%',
+  ])('is never wanted at the same close: %s', (text) => expect(refusal(text).message).toContain('comes after the other'));
+  it.each([
+    ['buy btc on a green candle after a 5% drop in a day, stop 2%', '24 candles earlier) 1 candle earlier and the candle closes higher'],
+    ['buy eth when it crosses the 20 ema after a red day, stop 3%', 'the candle closes lower than it opened 1 candle earlier and'],
+  ])('the very next candle is: %s', (text, part) => expect(said(text)).toContain(part));
+  it.each([
+    ['buy bnb if monday closes red, sell wednesday morning, stop 4%', 'below the open of the day so far', 'Tuesday'],
+    ['buy bnb on tuesday if monday was red, stop 4%', 'below the open of the day so far', 'Tuesday'],
+    ['if sunday is green short btc, cover on tuesday, stop 4%', 'above the open of the day so far', 'Monday'],
+  ])('how a day went is known when the next one begins: %s', (text, way, day) => {
+    expect(said(text)).toContain(way);
+    expect(said(text)).toContain(`it is ${day} and it is 00:00 UTC`);
+  });
+  it('a day further back is asked about', () => expect(() => read('buy bnb on friday if monday was red, stop 4%')).toThrow(Refusal));
+  it.each([
+    ['buy ada after it lost a fifth of its value in a month, stop 20%', 'more than 20% below where it was 30 candles earlier'],
+    ['buy sol when price was above the 50 ema yesterday and is below it today, stop 5%', 'crosses below the exponential average'],
+    ['buy bnb if price dips under the low of the previous 4h candle, tp 2, sl 1', 'crosses below the low of the candle before'],
+    ['buy sol when it is above 20, stop 15, take 30, at most 10% away', 'at or above 30) or (the closing price is below 15'],
+    ["buy doge when it's cheaper than 0.2 and sell once it's 0.25, stop 15%", 'the closing price is below 0.2'],
+  ])('%s', (text, part) => expect(said(text)).toContain(part));
 });
 
 /** The same rule, whatever order its parts came in. */

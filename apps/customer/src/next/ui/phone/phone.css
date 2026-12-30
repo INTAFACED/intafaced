@@ -1883,6 +1883,15 @@ body {
   & .words {
     padding: 10px 18px 12px;
   }
+  & .c-aged {
+    padding: 4px 18px 6px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w3);
+  }
+  & .c-aged.warn {
+    color: var(--warn);
+  }
 }
 .ph .found-in {
   flex: none;
