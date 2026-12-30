@@ -1,0 +1,21 @@
+// Days, a coin of a few months and the newest one, on real prices, as the signed-in test person, through the app's own front door.
+print('room on port', await kit.room('lab'));
+let header = null;
+page.on('request', (r) => { const h = r.headers().authorization; if (h) header = h; });
+await page.reload();
+for (let i = 0; i < 60 && !header; i += 1) await kit.wait(500);
+if (!header) throw new Error('the page never asked anything as the signed-in person');
+const ask = (method, path, body) => page.evaluate(async ({ method, path, body, auth }) => {
+  const r = await fetch('/api/lab' + path, { method, headers: { authorization: auth, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return { status: r.status, body: await r.json().catch(() => null) };
+}, { method, path, body, auth: header });
+
+const timed = async (coin, text) => { const t = Date.now(); const d = await ask('POST', '/v1/drafts', { from: 'words', text }); const a = Date.now() - t; const u = Date.now(); const m = await ask('GET', `/v1/markets/${coin}`); return `${coin}: draft ${d.status} in ${a} ms, earliest ${d.body?.earliest}, ${d.body?.error?.message ?? ''}; market ${m.status} in ${Date.now() - u} ms`; };
+const says = (coin) => `Buy ${coin} on the 1 hour chart when the 8 EMA crosses above the 21 EMA. Sell when it crosses below. 5% stop.`;
+print('one after the other');
+for (const coin of ['XMR', 'CASHCAT', 'DOGE', 'BTC', 'XTEN', 'PONS']) print(await timed(coin, says(coin)));
+print('eight at once');
+for (const line of await Promise.all(['AAVE', 'ZEC', 'TAO', 'WIF', 'ENA', 'ONDO', 'ARB', 'LTC'].map((c) => timed(c, says(c))))) print(line);
+print(await timed('NEAR', 'Buy near when it falls 5% in a day. 3% stop'));
+const beside = await ask('POST', '/v1/drafts', { from: 'words', text: 'Buy near when it falls 5% in a day. 3% stop', settings: { coin: 'BTC' } });
+print('near beside a chosen BTC:', beside.status, beside.body?.error?.message);
