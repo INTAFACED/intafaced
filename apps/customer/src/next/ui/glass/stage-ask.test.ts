@@ -170,6 +170,31 @@ const sol = partial<Market>({
     } as SayDeps),
   });
 
+// Catches: a fallback form still filling a dollar amount after the command asked for clarification. Forms can open independently of the reader.
+it('leaves ambiguous dollar amounts in Search instead of prefilling a form', () => {
+  const mine = { ...here([]), money: partial<Money>(nothing) };
+  for (const line of [
+    'long sol 1.000 $',
+    'send $1.000 to Ana',
+    'withdraw 1.000',
+    'pay 1.234 dollars to Ana',
+    'pay Ana 1.234',
+    'send 1.000 to Ana',
+    'move 1.000 USDC to my wallet',
+  ])
+    expect(formsOf(mine, line), line).toEqual([]);
+  expect(formsOf({ ...plug([]), money: mine.money }, 'send $1.000 to Ana')).toEqual([]);
+  for (const [size, amount] of [
+    ['1', '1'],
+    ['1000', '1000'],
+    ['1.000,50', '1000.5'],
+    ['1,000', '1000'],
+    ['1.234.567', '1234567'],
+    ['1.2340', '1.234'],
+  ])
+    expect(formsOf(mine, `send $${size} to Ana`)[0]?.page, size).toMatchObject({ amount });
+});
+
 // Catches: "short btc" opening the form on the market of the coin, where nobody can sell what he doesn't own.
 it('opens a typed long or short on the futures market, and says so where there is none', () => {
   const coin = (more: Partial<Asset>): Plug => {
