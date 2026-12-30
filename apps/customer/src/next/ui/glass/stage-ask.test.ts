@@ -100,6 +100,19 @@ it('keeps the amount and the address of a send that can’t go out yet, and says
   expect(first('withdraw $5')).toMatchObject({ page: { k: 'shift', from: 'trading', to: 'wallet', amount: '5' } });
 });
 
+// Catches: an unfinished instruction losing the place the person named when picking a recipient.
+it('leaves a named source to the command and still offers a plain recipient picker', () => {
+  const mine: Plug = { ...plug([]), money: partial<Money>(nothing) };
+  for (const words of [
+    'send 5 from trading',
+    'please send from my wallet to Jo',
+    'withdraw 5 from trading or wallet',
+    'pay 5 from spending to Jo',
+  ])
+    expect(formsOf(mine, words), words).toEqual([]);
+  expect(formsOf(mine, 'send 5')[0]?.page).toEqual({ k: 'people', amount: '5' });
+});
+
 // Catches: "sell half of my btc" selling half of what lay there at the last visit, while what lies there now isn't read yet (#17397);
 // both lists have the same type, so nothing else tells them apart.
 it('works out no sale from what was there at the last visit', () => {
