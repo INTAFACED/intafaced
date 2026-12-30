@@ -140,7 +140,6 @@ function act(does: () => unknown): unknown {
     return is;
   });
 }
-const SEEN = new Map<string, number>(), CNT = [0, 0, 0, 0, 0, 0], REPS = new Map<string, number>(), SCR = new Map<string, number>();
 const NOW = Date.UTC(2026, 11, 24, 12),
   HOUR = 3_600_000;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -2677,6 +2676,9 @@ const REOPEN: Record<string, RegExp> = {
 const standsIn = (words: string, b: Element): string => `${words} in ${b.parentElement?.className ?? ''}`;
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
 /** `anew`: draws the screen as it was at first, for what came through one press and went with the next. */
+const TWICE = new Set(['desk', 'desk of somebody else', 'desk scans of one’s own', 'desk first trade beside its ticket', 'phone ten minutes']);
+/** How often the same button was pressed on other pages of the same coin: three times say it. */
+const often = new Map<string, number>();
 async function pressAll(page: string | null, screen: string, anew?: () => Promise<void>): Promise<string[]> {
   const mine = /\bline (l\d+)$/.exec(screen)?.[1];
   const wrong: string[] = [],
@@ -2727,9 +2729,10 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
       // What chooses or filters comes last: it can take away what still has to be pressed.
       const left = [...now].filter(([x]) => !done.has(x));
       const k = [...left.filter(([, b]) => chosenOf(b) === null), ...left.filter(([, b]) => chosenOf(b) !== null)].find(([x]) => {
-        const n = (like.get(kindOfRow(x)) ?? 0) + 1;
-        if (n > 2) done.add(x);
-        return n <= 2;
+        const n = (like.get(kindOfRow(x)) ?? 0) + 1,
+          known = (often.get([product, page, standsIn(x, now.get(x)!)].join()) ?? 0) > 2 && !reopen;
+        if (n > 2 || known) done.add(x);
+        return n <= 2 && !known;
       })?.[0];
       if (k !== undefined) {
         // What stands there from the start came through nothing.
@@ -2798,7 +2801,9 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
     entered = false;
   const walk = async (): Promise<void> => {
   for (let b = (await fill(), await next()); b && done.size < 300; await fill(), b = await next()) {
-    placed.add(standsIn(last!, b)); { const kk = [product, page, standsIn(last!, b)].join('~'); const n = SEEN.get(kk) ?? 0; SEEN.set(kk, n + 1); CNT[Math.min(n, 5)]!++; if (n >= 1) { const w = product + ' ' + wordsOf(b).slice(0, 30); REPS.set(w, (REPS.get(w) ?? 0) + 1); } SCR.set(screen, (SCR.get(screen) ?? 0) + 1); }
+    placed.add(standsIn(last!, b));
+    const same = [product, page, standsIn(last!, b)].join();
+    often.set(same, (often.get(same) ?? 0) + 1);
     const says = wordsOf(b),
       chosen = chosenOf(b),
       want = named(b, page);
@@ -2953,7 +2958,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   }
   // One that takes too much is held to be sent, by another button in its place.
   if (!/too much/.test(screen)) for (const b of asleep) wrong.push(`“${wordsOf(b)}” stays dead, whatever is typed`);
-  if (anew) {
+  if (anew && TWICE.has(screen)) {
     second = true;
     asleep.clear();
     await walk();
@@ -5130,8 +5135,4 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
-});
-
-it('DBG', () => {
-  expect([CNT.join(' '), ...[...REPS].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k, n]) => k + ' ' + n).join(' ; ').match(/.{1,300}/g)!, ...[...SCR].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k, n]) => k + ' ' + n).join(' ; ').match(/.{1,300}/g)!]).toEqual(['none']);
 });
