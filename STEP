@@ -1,3 +1,5 @@
-const b = globalThis.tb; const calls = []; b.page.on('response', (r) => { if (/people-pay/.test(r.url())) calls.push(r.request().method() + ' ' + new URL(r.url()).pathname + ' ' + r.status()); });
-await b.page.getByRole('button', { name: /^Pay somebody/ }).filter({ visible: true }).last().click(); await b.page.waitForTimeout(5000);
-await b.snap('b-pay'); print(calls, (await b.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300));
+const h = await home('laptop'); const pg = h.page; await pg.unrouteAll({ behavior: 'ignoreErrors' });
+const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
+await pg.goto(base + '/money'); await pg.waitForTimeout(3000);
+await pg.getByRole('button', { name: /^Pay somebody/ }).filter({ visible: true }).last().click(); await pg.waitForTimeout(4000);
+await h.snap('a-pay'); print(await pg.getByRole('button').filter({ visible: true }).allInnerTexts().then((a) => a.slice(0, 20).join(' | ').replace(/\n/g, ' ')), await pg.getByRole('tab').filter({ visible: true }).allInnerTexts().then((a) => a.join('|')), await pg.getByRole('textbox').filter({ visible: true }).evaluateAll((a) => a.map((e) => e.getAttribute('aria-label') || e.placeholder)));
