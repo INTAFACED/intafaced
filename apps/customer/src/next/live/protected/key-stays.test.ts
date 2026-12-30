@@ -378,7 +378,10 @@ describe('whose account it is', () => {
   const other = `0x${'e'.repeat(40)}`,
     shown = async () => {
       await known(plug.helps);
-      return { own: (await known(plug.account))?.address ?? null, helps: (await known(plug.helps)).map((one) => one.as) };
+      return {
+        own: (await known(plug.account))?.address ?? null,
+        helps: (await known(plug.helps)).map((one) => (one.guardian ? 'guardian' : 'heir')),
+      };
     };
   it.each([
     ['open', { open: WALLET, known: WALLET }, ['guardian']],
@@ -401,5 +404,30 @@ describe('whose account it is', () => {
     wallets = { open: null, known: null };
     expect(await plug.follow(SAFE)).toBe(true);
     expect(await shown()).toEqual({ own: SAFE, helps: [] });
+  });
+
+  // Catches: a friend whose address was typed wrong and who first hears of it on the bad day.
+  it('keeps the account of a friend only when it names one’s wallet', async () => {
+    await known(plug.offer);
+    state = stateOf(
+      other,
+      other,
+      friends.map((one) => one.address),
+    );
+    expect(await plug.help(SAFE, 'Nora')).toMatchObject({ refused: 'protected.not_named' });
+    expect(left.filter((one) => one.startsWith('called '))).toEqual([]);
+    state = stateOf(other, other, [WALLET, SHOP, other]);
+    expect(await plug.help(SAFE, 'Nora')).toBe(true);
+    expect(left).toContain(`called ${SAFE} Nora`);
+  });
+  // The heir comes with the wallet that is open, has no main key, and names no wallet for every day yet.
+  it('goes to the heir by the wallet that is open, and no main key signs', async () => {
+    const theirs = stateOf(other, other, [SHOP, friends[0]!.address, friends[1]!.address])!;
+    state = { ...theirs, heir: WALLET, silence: 1, heirFrom: NOW - 1 };
+    expect((await known(plug.helps)).map((one) => one.heir)).toEqual([true]);
+    expect(await press({ do: 'take', account: SAFE, ...settings, everyday: null })).toMatchObject({ result: 'done' });
+    expect(sent).toEqual([]);
+    expect(left.filter((one) => one.startsWith('paid '))).toHaveLength(1);
+    expect(await press({ do: 'take', ...settings, everyday: null })).toHaveProperty('refused');
   });
 });

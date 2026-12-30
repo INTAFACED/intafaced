@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import type { Account, Asked, Offer, Protected, Request } from '../../../plug/protected.ts';
 import type { Plug } from '../../../plug.ts';
@@ -9,7 +9,7 @@ import { HouseIs, type House } from '../../columns/kit.tsx';
 import { KeptSheet, KeptTrouble } from './index.tsx';
 import { visitAt } from '../../../places.ts';
 import { pageAt } from '../../columns/trail.ts';
-import { endsOf, linkTo, proposed, requestOf } from './ends.ts';
+import { endsOf, linkHelp, linkTo, proposed, requestOf } from './ends.ts';
 
 const partial = <T,>(one: Partial<T>): T => one as T,
   is = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 }),
@@ -42,14 +42,19 @@ const account = (more: Partial<Account> = {}): Account =>
     waiting: [],
     ...more,
   });
-const show = async (part: Partial<Protected>, what: 'key lost' | 'key taken' | 'kept money' | 'trouble', go = vi.fn()): Promise<string> => {
+const show = async (
+  part: Partial<Protected>,
+  what: 'key lost' | 'key taken' | 'kept money' | 'helped' | 'trouble',
+  go = vi.fn(),
+  id?: string,
+): Promise<string> => {
   const plug = partial<Plug>({
     protected: partial<Protected>({ here: is(true), offer: is(partial<Offer>({ waits })), key: is(null), mine: is(null), ...part }),
   });
   await act(async () =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug })}>
-        {what === 'trouble' ? <KeptTrouble go={go} /> : <KeptSheet act={{ do: what }} go={go} />}
+        {what === 'trouble' ? <KeptTrouble go={go} /> : <KeptSheet act={{ do: what, ...(id ? { id } : {}) }} go={go} />}
       </HouseIs.Provider>,
     ),
   );
@@ -113,4 +118,33 @@ it('opens a friend’s page only from a link that is whole', () => {
   expect(requestOf(of)).toEqual(whole);
   expect(requestOf(of.slice(0, -11))).toBeNull();
   expect(pageAt(visitAt(new URL(linkTo(whole))))).toEqual({ k: 'account', act: { do: 'help friend', id: of } });
+});
+
+describe('whom one helps', () => {
+  const address = `0x${'e'.repeat(40)}`,
+    friend = (more: Partial<Account>, as: { guardian: boolean; heir: boolean }) =>
+      is([{ ...as, who: { address, name: 'Nora' }, account: account({ address, ...more }) }]),
+    heir = { who: friends[0]!, from: 100, silence: 60, opens: null };
+  it('opens from the link of a friend and first asks whose it is', async () => {
+    const at = pageAt(visitAt(new URL(linkHelp(address))));
+    expect(at).toEqual({ k: 'account', act: { do: 'helped', id: address } });
+    expect(await show({ helps: is([]) }, 'helped', vi.fn(), address)).toContain('Somebody named you');
+    const said = await show({ helps: friend({}, { guardian: true, heir: false }) }, 'helped', vi.fn(), address);
+    expect(said).toContain('Nora');
+    expect(said).toContain(address);
+  });
+  // Catches: a friend who signed nothing and never hears that others claimed the account.
+  it('says when a new key was named', async () => {
+    const next = { key: '0xnew', by: 'guardians' as const, from: 5, until: 99, overrules: false };
+    expect(await show({ helps: friend({ next }, { guardian: true, heir: false }) }, 'helped')).toContain('A new key was named for Nora');
+  });
+  it('lets only the heir ask, and only after the silence', async () => {
+    const say = (now: number, is_: boolean, opens: number | null = null) =>
+      show({ helps: friend({ now, heir: { ...heir, opens } }, { guardian: true, heir: is_ }) }, 'helped');
+    expect(await say(50, true)).not.toContain('Ask for the account');
+    expect(await say(100, false)).not.toContain('Ask for the account');
+    expect(await say(100, true)).toContain('Ask for the account');
+    expect(await say(150, true, 200)).not.toContain('Hold to take it back');
+    expect(await say(200, true, 200)).toContain('owns it from now on');
+  });
 });
