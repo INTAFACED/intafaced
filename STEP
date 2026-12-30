@@ -1,5 +1,8 @@
-await page.waitForTimeout(2000);
+const b = page.getByRole('button', { name: /Hold to buy/ }).first();
+await b.scrollIntoViewIfNeeded(); const bx = await b.boundingBox();
+await page.mouse.move(bx.x + bx.width/2, bx.y + bx.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(18000);
 const x = await page.locator('body').innerText();
-const i = x.search(/Permission for|You pay|Review/);
-print(x.slice(Math.max(0,i-300), i+1500));
-await t.snap('review-shared2');
+const i = x.indexOf('From my wallet');
+print(x.slice(i, i+900));
+print('allowed now', await allowed());
