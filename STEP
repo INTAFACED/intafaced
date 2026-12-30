@@ -1,7 +1,6 @@
 t = await home('phone'); page = t.page; page.setDefaultTimeout(8000);
-const row = page.getByRole('button',{name:/^Buy ETH for \$100 at \$1,200 Its/}).last();
-if (!(await row.count())) { await page.getByRole('button',{name:/^Wallet orders/}).first().click(); await t.draws(8); }
-await row.click(); await t.draws(6);
-await page.getByRole('button',{name:'Stop it',exact:true}).click(); await page.waitForTimeout(12000);
-await t.snap('53-stopped-phone');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));
+const b = page.getByRole('button',{name:'Make certain that it can’t trade'});
+if (!(await b.count())) { await page.getByRole('button',{name:/^Wallet orders/}).first().click(); await t.draws(8); await page.getByRole('button',{name:/Stopped, but not for certain/}).last().click(); await t.draws(6); }
+await b.click(); await page.waitForTimeout(15000);
+await t.snap('54-certain-phone');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-450));
