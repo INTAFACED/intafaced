@@ -1,11 +1,4 @@
-const n=()=>page.evaluate(()=>{const v=localStorage.getItem(Object.keys(localStorage).find(k=>k.endsWith('drawings:BTC-PERP'))||''); return v?JSON.parse(v).length:0});
-const w=()=>page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/ box$/.test(b.getAttribute('aria-label')||'')).slice(3,5).map(b=>Math.round(b.getBoundingClientRect().x)).join(','));
-const say=async(s)=>{await page.waitForTimeout(1200); print(s,'| drawings',await n(),'| boxes',await w())};
-const loss=page.locator('input:visible').nth(1); await loss.click(); await loss.pressSequentially('7',{delay:120}); print('loss field',await loss.inputValue()); await page.keyboard.press('Control+z'); await say('ticket Ctrl Z'); print('loss field',JSON.stringify(await loss.inputValue()));
-await page.mouse.click(600,600); await say('chart focused again');
-await page.keyboard.press('Alt+z'); await say('Alt Z (layout)');
-await page.keyboard.press('Control+z'); await say('Ctrl Z 1'); 
-await page.keyboard.press('Alt+BracketRight'); await say('Alt ]');
-await page.keyboard.press('Control+z'); await say('Ctrl Z (drawing step)'); 
-await page.keyboard.press('Control+z'); await say('Ctrl Z (nothing left? layout)'); 
-await page.keyboard.press('Control+z'); await say('Ctrl Z again'); await t.snap('w3');
+const act=()=>page.evaluate(()=>{const a=document.activeElement; return a.tagName+' '+(a.getAttribute('aria-label')||a.placeholder||'')+'='+(a.value??'')});
+print('now', await act());
+await page.getByRole('button',{name:'Market',exact:true}).or(page.getByRole('tab',{name:'Market',exact:true})).first().click(); await page.waitForTimeout(500);
+await page.mouse.click(600,600); await page.waitForTimeout(800); print('after chart click in Market mode', await act()); await t.snap('f1');
