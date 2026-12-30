@@ -1,10 +1,9 @@
-await page.getByRole('button',{name:/Choose somebody else/}).click(); await page.waitForTimeout(2000);
-await page.getByRole('textbox',{name:'To',exact:true}).fill('@'+n2);
-await page.waitForTimeout(4000);
-await t.snap('new-name-typed');
-print(await right(new RegExp(n2)));
-await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Back/}).first().click(); await page.waitForTimeout(3000);
+await t.go('/money'); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:new RegExp('was @'+n1)}).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('textbox',{name:/They get/}).fill('1.02'); await page.waitForTimeout(3000);
+await t.snap('was-form');
 await page.getByRole('button',{name:/^Review/}).click({timeout:6000}).catch(e=>print(kit.why(e)));
 await page.waitForTimeout(7000);
-await t.snap('new-name-review');
+await t.snap('was-review');
 print(await page.getByRole('button').evaluateAll(x=>x.filter(e=>e.offsetParent && e.getBoundingClientRect().x>1040).map(e=>e.innerText.replace(/\s+/g,' ')+(e.disabled?'[off]':'')).join(' | ')));
