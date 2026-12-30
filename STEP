@@ -6,4 +6,6 @@ await page.evaluate(()=>Object.keys(localStorage).filter(k=>/main-key/.test(k)).
 await page.getByRole('button',{name:/Protected money|Protect your money/}).first().click(); await page.waitForTimeout(8000);
 await page.getByRole('button',{name:'I lost my main key'}).first().click(); await page.waitForTimeout(6000); await t.snap('lost-ask');
 let b=await page.locator('body').innerText(); print(b.slice(b.lastIndexOf('I lost my main key')).slice(0,900));
+await page.getByRole('button',{name:'Make a new main key'}).click(); await page.waitForTimeout(15000); await t.snap('lost-asked');
+b=await page.locator('body').innerText(); print(b.slice(b.lastIndexOf('I lost my main key\nTwo') > 0 ? b.lastIndexOf('I lost my main key\nTwo') : -1500).slice(0,1500));
 print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-6).join(' | '));
