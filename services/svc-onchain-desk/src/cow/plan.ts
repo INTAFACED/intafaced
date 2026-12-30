@@ -1,4 +1,5 @@
-import type { CowOrderWire } from '@intafaced/onchain-desk-contract';
+import { lowerHex } from '@intafaced/feature-kit';
+import { NETWORK, type CowOrderWire } from '@intafaced/onchain-desk-contract';
 import {
   decodeAbiParameters,
   encodeAbiParameters,
@@ -84,17 +85,12 @@ const STOP = [
     components: [
       { name: 'sellToken', type: 'address' },
       { name: 'buyToken', type: 'address' },
-      { name: 'sellAmount', type: 'uint256' },
-      { name: 'buyAmount', type: 'uint256' },
-      { name: 'appData', type: 'bytes32' },
       { name: 'receiver', type: 'address' },
-      { name: 'isSellOrder', type: 'bool' },
-      { name: 'isPartiallyFillable', type: 'bool' },
+      { name: 'sellAmount', type: 'uint256' },
+      { name: 'leastAmount', type: 'uint256' },
+      { name: 'trigger', type: 'uint256' },
       { name: 'validTo', type: 'uint32' },
-      { name: 'sellTokenPriceOracle', type: 'address' },
-      { name: 'buyTokenPriceOracle', type: 'address' },
-      { name: 'strike', type: 'int256' },
-      { name: 'maxTimeSinceLastOracleUpdate', type: 'uint256' },
+      { name: 'appData', type: 'bytes32' },
     ],
   },
 ] as const;
@@ -102,18 +98,13 @@ const STOP = [
 export interface StopTerms {
   readonly sellToken: Address;
   readonly buyToken: Address;
-  readonly sellAmount: bigint;
-  readonly buyAmount: bigint;
-  readonly appData: Hex;
   readonly receiver: Address;
-  readonly isSellOrder: boolean;
-  readonly isPartiallyFillable: boolean;
-  readonly validTo: number;
-  readonly sellTokenPriceOracle: Address;
-  readonly buyTokenPriceOracle: Address;
+  readonly sellAmount: bigint;
+  readonly leastAmount: bigint;
   /** Bought tokens for one sold token, with 18 decimals. */
-  readonly strike: bigint;
-  readonly maxTimeSinceLastOracleUpdate: bigint;
+  readonly trigger: bigint;
+  readonly validTo: number;
+  readonly appData: Hex;
 }
 export const encodeStop = (terms: StopTerms): Hex => encodeAbiParameters(STOP, [terms]);
 
@@ -121,6 +112,8 @@ export const encodeStop = (terms: StopTerms): Hex => encodeAbiParameters(STOP, [
 export const MOST_PARTS = 1_000;
 
 const MOST_UNITS = 2n ** 112n - 1n;
+/** The largest trigger that our contract takes. */
+const MOST_TRIGGER = 2n ** 128n - 1n;
 const LAST_SECOND = 2 ** 32 - 1;
 const BPS = 10_000n;
 
@@ -139,58 +132,33 @@ export function makeRepeat(c: RepeatChoice, limits: RepeatOrder): RepeatTerms {
   return { ...rest, sellToken: sell.address, buyToken: buy.address };
 }
 
-export interface StopChoice {
-  readonly sell: Token;
-  readonly buy: Token;
-  readonly receiver: Address;
-  readonly sellAmount: bigint;
-  /** Bought tokens for one sold token, with 18 decimals. */
-  readonly strike: bigint;
-  readonly slippageBps: number;
-  readonly validTo: number;
-  readonly appData: Hex;
-}
+export type StopChoice = Omit<StopTerms, 'sellToken' | 'buyToken'> & { readonly sell: Token; readonly buy: Token };
 /** What the stop is worth at its trigger, in the bought token. */
-export const worthAt = (c: Pick<StopChoice, 'sell' | 'buy' | 'sellAmount' | 'strike'>): bigint =>
-  (c.sellAmount * c.strike * 10n ** BigInt(c.buy.decimals)) / (ONE * 10n ** BigInt(c.sell.decimals));
+export const worthAt = (c: Pick<StopChoice, 'sell' | 'buy' | 'sellAmount' | 'trigger'>): bigint =>
+  (c.sellAmount * c.trigger * 10n ** BigInt(c.buy.decimals)) / (ONE * 10n ** BigInt(c.sell.decimals));
+/** The least it may bring when it sells this far below its trigger, in hundredths of a percent. */
+export const leastOf = (worth: bigint, slippageBps: number): bigint => (worth * (BPS - BigInt(slippageBps))) / BPS;
 /** The one place where this desk makes the terms of a stop. Reading one back goes through here as well. Throws what is wrong. */
 export function makeStop(c: StopChoice): StopTerms {
+  const { sell, buy, ...rest } = c;
   const wrong = (what: string) => new Error(`not an order of this desk: ${what}`);
-  if (c.sell === c.buy) throw wrong('two equal tokens');
-  if (c.sellAmount <= 0n || c.sellAmount > MOST_UNITS || c.strike <= 0n) throw wrong('amount');
-  if (c.slippageBps < 0 || c.slippageBps > Number(BPS)) throw wrong('slippage');
-  const buyAmount = (worthAt(c) * (BPS - BigInt(c.slippageBps))) / BPS;
-  if (buyAmount <= 0n || buyAmount > MOST_UNITS) throw wrong('it brings nothing');
-  return {
-    sellToken: c.sell.address,
-    buyToken: c.buy.address,
-    sellAmount: c.sellAmount,
-    buyAmount,
-    appData: c.appData,
-    receiver: c.receiver,
-    isSellOrder: true,
-    isPartiallyFillable: false,
-    validTo: c.validTo,
-    sellTokenPriceOracle: c.sell.feed,
-    buyTokenPriceOracle: c.buy.feed,
-    strike: c.strike,
-    maxTimeSinceLastOracleUpdate: BigInt(Math.max(c.sell.maxPriceAge, c.buy.maxPriceAge)),
-  };
+  if (sell === buy) throw wrong('two equal tokens');
+  if (c.sellAmount <= 0n || c.sellAmount > MOST_UNITS || c.trigger <= 0n || c.trigger > MOST_TRIGGER) throw wrong('amount');
+  if (c.leastAmount <= 0n || c.leastAmount > MOST_UNITS) throw wrong('it brings nothing');
+  if (c.leastAmount > worthAt(c)) throw wrong('more than it is worth');
+  return { ...rest, sellToken: sell.address, buyToken: buy.address };
 }
-/** The slippage that gives this amount, if there is one. */
-function slippageOf(c: Pick<StopChoice, 'sell' | 'buy' | 'sellAmount' | 'strike'>, buyAmount: bigint): number {
-  const worth = worthAt(c);
-  if (worth <= 0n || buyAmount > worth) throw new Error('not an order of this desk: more than it is worth');
-  return Number(BPS - (buyAmount * BPS + worth - 1n) / worth);
-}
+
+/** Our contract for stops, as it stands in the events of the chain. */
+export const STOP_ORDER: Address = lowerHex(NETWORK.ours.stopOrder);
 
 /** What was agreed, read back from the chain. */
 export type Terms = ({ kind: 'repeat' } & RepeatTerms) | ({ kind: 'stop' } & StopTerms);
 
 /**
  * Null unless it is an order this desk could have made, word for word: what a customer can choose is read from it, the order is made
- * anew from that alone, and the two must be the same bytes. So a stop that may trade in pieces, one that pays by another rule, or one
- * with another price feed is not read, and nothing in this service has to think about it. Who is paid is left to `isOwn`.
+ * anew from that alone, and the two must be the same bytes. So an order by another rule than our contracts', or one of a token that we don't
+ * list, is not read, and nothing in this service has to think about it. Who is paid is left to `isOwn`.
  */
 export function readTerms(params: PlanParams, repeatOrders: readonly RepeatOrder[]): Terms | null {
   const handler = params.handler.toLowerCase();
@@ -204,20 +172,11 @@ export function readTerms(params: PlanParams, repeatOrders: readonly RepeatOrder
       const made = makeRepeat({ ...rest, sell, buy }, limits);
       return encodeRepeat(made) === given ? { kind: 'repeat', ...made } : null;
     }
-    if (handler === COW.stopOrder.address.toLowerCase()) {
-      const [t] = decodeAbiParameters(STOP, params.staticInput);
-      const [sell, buy] = [tokenAt(t.sellToken), tokenAt(t.buyToken)];
-      if (sell === undefined || buy === undefined || t.sellAmount > MOST_UNITS) return null;
-      const chosen = {
-        sell,
-        buy,
-        receiver: t.receiver,
-        sellAmount: t.sellAmount,
-        strike: t.strike,
-        validTo: t.validTo,
-        appData: t.appData,
-      };
-      const made = makeStop({ ...chosen, slippageBps: slippageOf(chosen, t.buyAmount) });
+    if (handler === STOP_ORDER) {
+      const [{ sellToken, buyToken, ...rest }] = decodeAbiParameters(STOP, params.staticInput);
+      const [sell, buy] = [tokenAt(sellToken), tokenAt(buyToken)];
+      if (sell === undefined || buy === undefined) return null;
+      const made = makeStop({ ...rest, sell, buy });
       return encodeStop(made) === given ? { kind: 'stop', ...made } : null;
     }
   } catch {
@@ -232,7 +191,7 @@ export const orderOfStop = (terms: StopTerms): CowOrderWire => ({
   buyToken: getAddress(terms.buyToken),
   receiver: getAddress(terms.receiver),
   sellAmount: terms.sellAmount.toString(),
-  buyAmount: terms.buyAmount.toString(),
+  buyAmount: terms.leastAmount.toString(),
   validTo: terms.validTo,
   appData: terms.appData,
   feeAmount: '0',

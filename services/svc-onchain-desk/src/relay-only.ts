@@ -13,9 +13,9 @@ import { Relay, type RelayedPlan } from './relay/relay.js';
  * The relay by itself. It needs a node and nothing else: no database, no key, no account with us. Anybody who has a repeated or stop
  * order can run it, so that the order goes on when this desk is gone.
  *
- *   RELAY_RPC_URL=... RELAY_REPEAT_ORDER=0x... RELAY_FROM_BLOCK=... npm run relay
+ *   RELAY_RPC_URL=... RELAY_FROM_BLOCK=... npm run relay
  *
- * Without RELAY_REPEAT_ORDER it passes on stops only. Several addresses go in with commas between them.
+ * RELAY_OLD_REPEAT_ORDERS takes the addresses of earlier versions of our contract for repeated orders, with commas between them.
  */
 const need = (name: string): string => {
   const value = process.env[name]?.trim();
@@ -37,13 +37,13 @@ function addressIn(name: string, text: string): Address {
   return lower(text);
 }
 
-const repeats = optional('RELAY_REPEAT_ORDER', '')
+const earlier = optional('RELAY_OLD_REPEAT_ORDERS', '')
   .split(',')
   .map((text) => text.trim())
   .filter((text) => text !== '')
-  .map((text) => addressIn('RELAY_REPEAT_ORDER', text));
+  .map((text) => addressIn('RELAY_OLD_REPEAT_ORDERS', text));
 const chain = new Chain(need('RELAY_RPC_URL'), 1_000);
-const { all: repeatOrders } = await chain.checkAtBoot(repeats[0] ?? null, repeats.slice(1));
+const { all: repeatOrders } = await chain.checkAtBoot(earlier);
 const book = new OrderBook(orderBookUrl(optional('RELAY_ORDER_BOOK_URL', 'https://api.cow.fi/sepolia')));
 /** Set it to look after one wallet only. */
 const only = process.env.RELAY_WALLET?.trim() ? addressIn('RELAY_WALLET', need('RELAY_WALLET')) : null;

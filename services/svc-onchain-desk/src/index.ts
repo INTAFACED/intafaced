@@ -42,7 +42,7 @@ async function answered<T>(ask: () => Promise<T>): Promise<T> {
     await new Promise((resolve) => setTimeout(resolve, env.ONCHAIN_DESK_POLL_MS));
   }
 }
-const { repeat, all: repeatOrders } = await answered(() => chain.checkAtBoot(settings.repeatOrder, settings.oldRepeatOrders));
+const { repeat, stops, all: repeatOrders } = await answered(() => chain.checkAtBoot(settings.oldRepeatOrders));
 const app: App = {
   sql: openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX),
   chain,
@@ -50,6 +50,7 @@ const app: App = {
   settings: {
     fee: settings.fee,
     repeat,
+    stops,
     repeatOrders,
     maxOffMarketBps: settings.maxOffMarketBps,
     confirmations: env.ONCHAIN_DESK_CONFIRMATIONS,
@@ -138,7 +139,7 @@ const loops = [
 ];
 if (app.settings.relay) loops.push(loop('relay', () => relay.tick()));
 app.log.info(
-  { port: env.HTTP_PORT, chainId: CHAIN.id, repeat: repeat?.address ?? null, relay: env.ONCHAIN_DESK_RELAY },
+  { port: env.HTTP_PORT, chainId: CHAIN.id, repeat: repeat?.address ?? null, stops, relay: env.ONCHAIN_DESK_RELAY },
   'svc-onchain-desk ready',
 );
 

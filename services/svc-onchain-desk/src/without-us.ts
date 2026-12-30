@@ -18,7 +18,7 @@ const need = (name: string): string => {
 const wallet = lower(need('RELAY_WALLET'));
 if (!isAddress(wallet, { strict: false })) throw new Error('onchain_desk.setting_invalid: RELAY_WALLET is not an address');
 const chain = new Chain(need('RELAY_RPC_URL'), 1_000);
-await chain.checkAtBoot(null);
+await chain.checkAtBoot([]);
 const account = await chain.accountOf(wallet);
 const { number } = await chain.current();
 const print = (what: string, to: Address, data: string) => void process.stdout.write(`${JSON.stringify({ what, to, data })}\n`);

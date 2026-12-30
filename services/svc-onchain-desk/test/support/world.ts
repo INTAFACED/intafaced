@@ -269,7 +269,6 @@ export class World {
       DATABASE_URL: this.databaseUrl,
       ONCHAIN_DESK_RPC_URL: this.chain.url,
       ONCHAIN_DESK_ORDER_BOOK_URL: this.cow.url,
-      ONCHAIN_DESK_REPEAT_ORDER: this.chain.repeatOrder,
       ONCHAIN_DESK_FEE_BPS: String(FEE_BPS),
       ONCHAIN_DESK_FEE_RECIPIENT: FEE_RECIPIENT,
       ONCHAIN_DESK_MAX_OFF_MARKET_BPS: String(MAX_OFF_MARKET_BPS),
@@ -313,7 +312,6 @@ export class World {
     const relay = OurProcess.spawn('dist/relay-only.js', {
       RELAY_RPC_URL: this.chain.url,
       RELAY_ORDER_BOOK_URL: this.cow.url,
-      RELAY_REPEAT_ORDER: this.chain.repeatOrder,
       RELAY_FROM_BLOCK: fromBlock.toString(),
       RELAY_POLL_MS: '150',
       RELAY_RETRY_SECONDS: '1',

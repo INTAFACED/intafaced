@@ -11,11 +11,12 @@ import { SETTLEMENT_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
 import { askDoubtful, finalAnswered, follows, matchTrades, scanOnce, writeOffer } from '../../src/chain/scanner.js';
 import type { OrderBook, PlacedOrder } from '../../src/cow/order-book.js';
 import { orderUid } from '../../src/cow/order.js';
-import { encodeRepeat, encodeStop, readTerms, throughAccount, type Call, type PlanParams } from '../../src/cow/plan.js';
+import { encodeRepeat, encodeStop, readTerms, STOP_ORDER, throughAccount, type Call, type PlanParams } from '../../src/cow/plan.js';
 import { draftRepeat, draftStop, readWallet, setApprovals, stopPlan, withdraw } from '../../src/domain/plans.js';
 import { chainUnavailable, Refusal } from '../../src/errors.js';
 import { Relay, type RelayedPlan } from '../../src/relay/relay.js';
 import { openDatabase, type Sql } from '../../src/store/db.js';
+import { COW_STOP, cowStop } from '../support/cow-stop.js';
 import { ownDatabase } from '../support/database.js';
 import { MAX_OPEN_FOR, MAX_TOLERANCE_BPS, MemoryChain, REPEAT } from './memory-chain.js';
 
@@ -39,7 +40,16 @@ export async function migrated(beside: string): Promise<Sql> {
 }
 
 /** What another app, a false page or a person by hand can put into the same order account, and this desk could never have made. */
-export const FOREIGN = ['many parts', 'absurd tolerance', 'in pieces', 'buying', 'pays a stranger', 'another feed', 'rubbish'] as const;
+export const FOREIGN = [
+  'many parts',
+  'absurd tolerance',
+  'in pieces',
+  'buying',
+  'pays a stranger',
+  'more than it is worth',
+  'another feed',
+  'rubbish',
+] as const;
 export function foreign(
   kind: (typeof FOREIGN)[number],
   who: { wallet: Address; stranger: Address },
@@ -57,27 +67,27 @@ export function foreign(
     appData: word,
   };
   const times = { parts: 2, firstAt: now + 200, every: 900, openFor: 900, toleranceBps: 300 };
-  const stop = {
-    sellToken: WETH.address,
-    buyToken: USDC.address,
+  const cows = {
+    receiver: who.wallet,
     sellAmount: eth(1),
     buyAmount: usdc(strike * 0.9),
-    appData: word,
-    receiver: who.wallet,
-    isSellOrder: true,
-    isPartiallyFillable: false,
     validTo: now + 7_200,
-    sellTokenPriceOracle: WETH.feed,
-    buyTokenPriceOracle: USDC.feed,
     strike: eth(strike),
-    maxTimeSinceLastOracleUpdate: 90_000n,
+    appData: word,
+  };
+  const ours = {
+    sellToken: WETH.address,
+    buyToken: USDC.address,
+    receiver: who.wallet,
+    sellAmount: eth(1),
+    leastAmount: usdc(strike * 0.9),
+    trigger: eth(strike),
+    validTo: now + 7_200,
+    appData: word,
   };
   const repeated = (change: object) => ({ handler: REPEAT, salt: word, staticInput: encodeRepeat({ ...repeat, ...times, ...change }) });
-  const stopped = (change: object) => ({
-    handler: lower(COW.stopOrder.address),
-    salt: word,
-    staticInput: encodeStop({ ...stop, ...change }),
-  });
+  const stopped = (change: object) => ({ handler: COW_STOP, salt: word, staticInput: cowStop({ ...cows, ...change }) });
+  const byOurs = (change: object) => ({ handler: STOP_ORDER, salt: word, staticInput: encodeStop({ ...ours, ...change }) });
   switch (kind) {
     case 'many parts':
       return repeated({ parts: 1_001 });
@@ -88,14 +98,15 @@ export function foreign(
     case 'buying':
       return stopped({ isSellOrder: false });
     case 'pays a stranger':
-      return stopped({ receiver: who.stranger });
+      return byOurs({ receiver: who.stranger });
+    case 'more than it is worth':
+      return byOurs({ leastAmount: usdc(strike) + 1n });
     case 'another feed':
       return stopped({ sellTokenPriceOracle: USDC.feed });
     case 'rubbish':
       return { handler: '0x000000000000000000000000000000000000dead', salt: word, staticInput: '0x1234' };
   }
 }
-const lower = (text: Address): Address => text.toLowerCase() as Address;
 
 /** The owner makes one order impossible, from the account that owns it. */
 export const invalidate = (uid: Hex): Call => ({
@@ -154,6 +165,7 @@ export class MemoryDesk {
       settings: {
         fee: { bps: 10, recipient: '0x00000000000000000000000000000000000000fe', label: 'TEST' },
         repeat: LIMITS,
+        stops: true,
         repeatOrders: [LIMITS],
         maxOffMarketBps: 500,
         confirmations: 2,

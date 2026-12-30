@@ -252,12 +252,11 @@ const EVERY_ROOM = [
       ONCHAIN_DESK_FEE_RECIPIENT: testValue('trade', 'TRADE_USER_VENUE_BUILDER_ADDRESS'),
       // An order 5% below Chainlink's price is refused.
       ONCHAIN_DESK_MAX_OFF_MARKET_BPS: '500',
-      // Both blank: on the public test network no contract of ours stands yet, and it isn't read from anywhere.
-      ONCHAIN_DESK_REPEAT_ORDER: '',
+      // Blank: on the public test network it isn't read from anywhere yet.
       ONCHAIN_DESK_START_BLOCK: '',
     },
     // Anvil with the real code of CoW, WETH and Circle's USDC, and beside it an order book and a solver that pay what the live book of the
-    // practice exchange gives. Our contract for repeated orders has an address of its own there, which it tells.
+    // practice exchange gives.
     practice: {
       setting: 'ONCHAIN_DESK_PRACTICE',
       port: 6262,
@@ -270,7 +269,6 @@ const EVERY_ROOM = [
         PRACTICE_PRICES_URL: here(stack['test-venue']),
         PRACTICE_ANVIL_IMAGE: anvil,
       }),
-      tells: ['ONCHAIN_DESK_REPEAT_ORDER'],
       settings: {
         // packages/config lets only this one stand on a chain of this machine. It opens nothing here: a room is told what is in this list alone.
         APP_ENV: 'dev',
