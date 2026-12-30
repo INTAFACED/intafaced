@@ -1,12 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button',{name:/On SOL/}).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(2500);
-for (const n of [/I know/,'A tenth','As in its test']) { await page.getByRole('button',{name:n}).first().click({timeout:3000}).catch(e=>print('no',String(n))); await page.waitForTimeout(400); }
-await page.getByRole('button',{name:'3 losing trades'}).first().click({timeout:5000}); await page.waitForTimeout(300);
-await page.getByRole('button',{name:'5 losing trades'}).click({timeout:5000}); await page.waitForTimeout(300);
-await page.getByRole('button',{name:'Every hour is right'}).click({timeout:1500}).catch(()=>{});
-await page.getByRole('button',{name:/is right$/}).first().click({timeout:1500}).catch(()=>{});
-await page.waitForTimeout(800);
-const x=await page.locator('body').innerText(); print(x.slice(0, x.indexOf('How much its test could hurt')+80));
-print('can start', !(await page.getByRole('button',{name:'Let it trade',exact:true}).isDisabled()));
-await t.snap('sol-form');
+await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(12000);
+await t.snap('started');
+const x=await page.locator('body').innerText(); print(x.slice(0,1500));
+print(await page.locator('button:visible').allInnerTexts());
