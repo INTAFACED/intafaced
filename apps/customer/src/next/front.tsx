@@ -64,6 +64,7 @@ import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
+import type { PayCame } from './plug/pay';
 import type { AtDoor, DoorPart, In } from './ui/door';
 
 /** The products. The door is no product: it lies over one. */
@@ -233,6 +234,7 @@ const leaveAccount = (plug: Plug): void =>
   void (plug.person?.can('sign out') ? plug.person.do({ do: 'sign out' }) : signOut()).then(() => {
     if (isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
+const NO_LINK: Live<PayCame | null> = still({ is: 'known', value: null, at: 0 });
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
 export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const size = useSyncExternalStore(pageSize.watch, pageSize.read);
@@ -304,7 +306,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const borrowed = useBorrowed(plug),
     chosen = useRef(borrowed);
   chosen.current = borrowed;
-  const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting);
+  const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting),
+    link = usePart(plug.pay?.came ?? NO_LINK, (came) => came !== null);
   // Its files aren't here yet: nothing stands there until they are, and a failure is told as `lazy` tells it.
   const [asked, look] = useState<{ why: unknown } | null>(null);
   if (asked?.why) throw asked.why;
@@ -681,6 +684,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             leave={lookAround}
             alone={!stands}
             brings={brings.is === 'known' && brings.value}
+            link={link.is === 'known' && link.value}
           />
         </Suspense>
       </Leaves>
