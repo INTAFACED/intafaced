@@ -1,8 +1,6 @@
-const tk=()=>page.locator('.workArea form.orderForm');
-await page.locator('[data-box="ticket1"] button[aria-label="Order box"]').click();
-await page.getByRole('menuitem',{name:/Duplicate/}).or(page.locator('[role=menu] button',{hasText:'Duplicate'})).first().click();
+await page.getByRole('button',{name:'Duplicate Alt D'}).click();
 await page.waitForTimeout(1500);
-print('forms', await tk().count(), await page.evaluate(()=>[...document.querySelectorAll('.workArea form.orderForm')].map(f=>f.closest('[data-box]').dataset.box+' '+f.dataset.seat+' '+f.closest('.ticket').dataset.market)));
+print(await page.evaluate(()=>[...document.querySelectorAll('.workArea form.orderForm')].map(f=>f.closest('[data-box]').dataset.box+' '+f.dataset.seat+' '+f.closest('.ticket').dataset.market+' '+f.getBoundingClientRect().width+'x'+f.getBoundingClientRect().height)));
 await t.snap('two-tickets');
-print((await tk().first().innerText()));
-print(await tk().first().locator('input').evaluateAll(i=>i.map(x=>[x.name,x.getAttribute('aria-label'),x.type,x.value].join('|'))));
+const f=page.locator('.workArea form.orderForm').first();
+print(await f.locator('input').evaluateAll(i=>i.map(x=>[x.name,x.getAttribute('aria-label'),x.type,x.value,x.offsetParent?1:0].join('|'))));
