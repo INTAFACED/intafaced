@@ -1,11 +1,5 @@
-const got=[]; const on = async r => { if (r.url().includes('/api/lab')) { try { got.push({u: new URL(r.url()).pathname, s: r.status(), j: await r.json()}); } catch {} } };
-page.on('response', on);
-await page.reload(); await page.waitForTimeout(9000);
-page.off('response', on);
-const find=(o,path,out)=>{ if(o&&typeof o==='object'){ if(Array.isArray(o.trades)&&o.trades.length) out.push({path,o}); for(const k in o) find(o[k],path+'.'+k,out);} return out; };
-print(got.map(g=>g.s+' '+g.u));
-const hit = got.flatMap(g=>find(g.j,g.u,[]))[0];
-if (hit) { const {trades, ...rest}=hit.o; print(hit.path, 'keys', Object.keys(hit.o)); print(JSON.stringify(trades[0])); print(JSON.stringify(rest).slice(0,2500));
-  const S=10n**18n, dec=s=>{const m=String(s).match(/^(-?)(\d+)(?:\.(\d+))?$/); if(!m) return null; const v=BigInt(m[2])*S+BigInt((m[3]??'').padEnd(18,'0').slice(0,18)); return m[1]?-v:v;};
-  for (const k of Object.keys(trades[0])) { if (trades.every(x=>typeof x[k]==='string' && dec(x[k])!==null)) print('sum '+k+' = '+(Number(trades.reduce((a,x)=>a+dec(x[k]),0n)/10n**12n)/1e6)); } }
-else print(JSON.stringify(got).slice(0,1500));
+const got=[]; const on = async r => { if (r.url().includes('/tests')) { try { got.push(await r.json()); } catch {} } };
+page.on('response', on); await page.reload(); await page.waitForTimeout(9000); page.off('response', on);
+const j=got[0]; const test=(j.tests??[j])[0];
+print(Object.keys(j), Object.keys(test), Object.keys(test.result??test));
+print(JSON.stringify(test.result??test).slice(0,3000));
