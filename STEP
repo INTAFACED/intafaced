@@ -1,0 +1,21 @@
+// Shared by every step. Read-only at the synthetic exchange; counts what the page sends.
+const EX = kit.here.exchange, D = 10n ** 18n;
+const u = (x) => { const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(x)); if (!m) throw Error('not a decimal: ' + x); const v = BigInt(m[2]) * D + BigInt((m[3] ?? '').slice(0, 18).padEnd(18, '0')); return m[1] ? -v : v; };
+const s = (v) => { const n = v < 0n, a = n ? -v : v; const f = String(a % D).padStart(18, '0').replace(/0+$/, ''); return (n ? '-' : '') + a / D + (f ? '.' + f : ''); };
+const ask = async (path, extra = {}) => { const v = (await (await fetch(EX + '/venue')).json()).venue.id; const r = await fetch(EX + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId: v, owner: user, subAccount: null }, ...extra }) }); if (!r.ok) throw Error(path + ' HTTP ' + r.status); return (await r.json()).value; };
+const EPOCH = { since: new Date(0).toISOString() };
+const state = async () => { const [positions, orders, fills, funding, summary, free] = await Promise.all([ask('/positions'), ask('/open-orders'), ask('/fills', EPOCH), ask('/funding-payments', EPOCH), ask('/account-summary'), kit.venueMoney(user)]); return { positions, orders, fills, funding, summary, free: s(free) }; };
+const drop = (o) => Object.fromEntries(Object.entries(o).filter(([k, v]) => !/id$|ids$|owner|hash|account|ref|nonce/i.test(k) && v !== null));
+const show = (st) => ({ free: st.free, positions: st.positions.map(drop), orders: st.orders.map(drop), fills: st.fills.map(drop), funding: st.funding.length });
+globalThis.__sent ??= []; if (!page.__watched) { page.__watched = true; page.on('request', (r) => { const p = new URL(r.url()).pathname; if (r.method() === 'POST' && /\/venue\/(prepare|submit)$/.test(p)) globalThis.__sent.push(p.split('/').at(-1)); }); }
+const sent = () => globalThis.__sent.join(',') || 'nothing';
+const form = () => page.getByRole('form', { name: /^Order for / });
+const marketNow = async () => (await form().getAttribute('aria-label').catch(() => null)) ?? 'no ticket';
+const found = () => page.locator('.found, .inkbody').filter({ visible: true }).last();
+const search = async (words) => { await page.keyboard.press('Control+k'); const box = page.getByRole('combobox').filter({ visible: true }).last(); await box.waitFor(); await box.fill(''); await box.pressSequentially(words, { delay: 25 }); await kit.wait(700); /* the last answer can stand for a moment */ let last = '', same = 0; for (const end = Date.now() + 12000; Date.now() < end && same < 3; await kit.wait(250)) { const now = await kit.squash(found()); same = now && now === last ? same + 1 : 0; last = now; } return last; };
+const options = async () => (await page.getByRole('option').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+const esc = async () => { for (let i = 0; i < 4 && (await page.getByRole('dialog').filter({ visible: true }).count()); i++) { await page.keyboard.press('Escape'); await kit.wait(400); } };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+await fetch(EX + '/test/set-mark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'SOL-PERP', price: '150.02' }) });
+const st = await state(); print('build', kit.here.sha, 'free', st.free, 'pos', st.positions.length, 'orders', st.orders.length, 'fills', st.fills.length);
+const w = await t.long('SOL', 180000, { limit: 150.03, stop: 150.01, leverage: 20, send: false }).catch((e) => 'ERR ' + e.message); print(w); await t.snap('review'); await esc();
