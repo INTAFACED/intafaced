@@ -1,2 +1,4 @@
 const G = globalThis; const p = G.phone.p;
-await p.getByRole('button',{name:'Make a new main key'}).click(); await kit.wait(5000); await G.shot(p,'21-newphone-key'); print(await G.sheet(p)); print(await kit.pressable(p));
+await G.phone.t.ctx.grantPermissions(['clipboard-read','clipboard-write'],{origin:kit.PUBLIC});
+await p.getByRole('button',{name:'Send my link'}).click(); await kit.wait(800); G.link = await p.evaluate(()=>navigator.clipboard.readText()).catch(e=>'ERR '+e.message); print(G.link); print((await G.sheet(p)).slice(-250));
+const f=G.friends[0].t; await f.page.goto(G.link.replace(/^https:\/\/[^/]+/, kit.PUBLIC)); await kit.settlePage(f.page); await kit.wait(4000); print(f.page.url()); print(await G.sheet(f.page)); print(await kit.pressable(f.page)); await G.shot(f.page,'22-friend1');
