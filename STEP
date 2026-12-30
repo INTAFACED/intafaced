@@ -1,2 +1,6 @@
-await page.getByRole('button',{name:/^Set it/}).click(); await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600));
+print(await t.long('BTC', 3000, {stop:false}));
+print(await t.close('BTC'));
+await page.waitForTimeout(45000);
+await t.go('/lab').catch(async()=>page.goto(new URL('/lab', page.url()).href));
+await page.waitForTimeout(8000);
+print((await page.getByRole('main').last().innerText()).replace(/\n+/g,' | ').slice(-900));
