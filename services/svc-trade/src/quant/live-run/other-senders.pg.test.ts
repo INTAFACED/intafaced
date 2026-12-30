@@ -488,10 +488,10 @@ describe('what else opens something for a person, after a stop', () => {
     // Catches: an order that was still being made ready when its key was ended, so that it was decided only after that.
     it('signs nothing once its key is ended, however far its order was', async () => {
       const w = world();
-      const { assistants, beside, keyId, subAccount } = await connected(w, { isApproved: true });
+      const { assistants, keyId, subAccount, connections, accounts } = await connected(w, { isApproved: true });
       const prepare = w.first.door.prepare.bind(w.first.door);
       vi.spyOn(w.first.door, 'prepare').mockImplementation(async (...asked) => {
-        if (asked[1].intent.kind === 'place_order') await beside.revoke(w.person, keyId);
+        if (asked[1].intent.kind === 'place_order') await shutOut(w, { keyId, connections, accounts });
         return prepare(...asked);
       });
       const placed = assistants.place({ ...w.person, kid: keyId }, { ...ORDER, clientOrderId: 'TEST' });
