@@ -1,14 +1,6 @@
-await page.getByRole('button', {name:/Order box/}).last().click(); await page.waitForTimeout(500);
-await page.getByRole('button', {name:/^Close/}).filter({hasText:'Close'}).last().click(); await page.waitForTimeout(1500);
-await t.snap('grp');
-await page.getByText('+1', {exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(800);
-await page.getByRole('button', {name:/^Order book/}).or(page.getByRole('menuitem',{name:/Order book/})).filter({visible:true}).last().click(); await page.waitForTimeout(1500);
-await t.snap('book');
-const s = await page.getByText(/^Spread/).filter({visible:true}).first().boundingBox();
-await page.mouse.click(s.x-60, s.y+47); await page.waitForTimeout(800);
-print(await page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.textContent.trim()).filter(x=>/ticket/i.test(x)).join(' || ')));
-await t.snap('book-pressed');
-await page.getByText('+1', {exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(800);
-await page.getByRole('button', {name:/^Order$/}).or(page.getByRole('menuitem',{name:/^Order/})).filter({visible:true}).last().click(); await page.waitForTimeout(1500);
-print(await page.getByLabel('Limit price').filter({visible:true}).evaluateAll(a=>a.map(x=>x.value)));
-await t.snap('hidden-got');
+await page.getByRole('button', {name:'Add a box'}).first().click(); await page.waitForTimeout(800);
+await page.getByRole('button', {name:/^Order\s*Buy, sell/}).first().click(); await page.waitForTimeout(2000);
+await t.snap('grp2');
+const tabs = page.locator('button:visible, [role=tab]:visible').filter({hasText:/^limit$/i});
+for (let i=0;i<await tabs.count();i++) { await tabs.nth(i).click(); await page.waitForTimeout(500); }
+const p = page.getByLabel('Limit price').filter({visible:true}); print(await p.count()+' '+await p.evaluateAll(a=>a.map(x=>x.value)));
