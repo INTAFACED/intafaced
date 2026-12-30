@@ -1,11 +1,6 @@
-// position with a stop, then half closed
-await t.close('BTC', { half: true }).then(r => print(r)).catch(e => print(e.message));
-await t.snap('after-half');
-const txt = await page.locator('body').innerText();
-print(txt.slice(0, 200));
-print(txt.slice(txt.indexOf('Positions'), txt.indexOf('Positions') + 500));
-// open the history tab
-await page.getByText('History', { exact: true }).first().click(); await page.waitForTimeout(1500);
-const h = await page.locator('body').innerText();
-print(h.slice(h.indexOf('Positions'), h.indexOf('Positions') + 900));
-await page.getByText('Positions', { exact: false }).first().click();
+await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Edit exits' }).click(); await page.waitForTimeout(1500);
+await t.snap('exits-open');
+const dlg = page.getByRole('dialog').last();
+print(await dlg.innerText().catch(e => e.message));
+print(await dlg.locator('input,button').evaluateAll(es => es.map(e => `${e.tagName} ${e.getAttribute('aria-label') || e.labels?.[0]?.innerText || e.innerText} =${e.value || ''}`)));
