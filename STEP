@@ -5,7 +5,7 @@ const says=async(id)=>{const pop=await open(B(id).locator('[data-menu]').first()
 const heads=async(w)=>print(w+' heads: '+await page.evaluate(()=>[...document.querySelectorAll('.box:not([hidden])')].filter(b=>b.querySelector('.boxMark.sends')).map(b=>{const h=b.querySelector('.head'),bx=b.getBoundingClientRect();const cut=[...h.children].filter(e=>e.checkVisibility()&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().right>bx.right+1).map(e=>e.innerText||e.ariaLabel);return b.dataset.box+' '+Math.round(bx.width)+'px: '+h.innerText.replace(/\s+/g,' ').slice(0,70)+(cut.length?' CUT '+cut:'')}).join(' | ')));
 await page.goto(new URL('/trade/perps?symbol=BTC-PERP', page.url()).href); await kit.settlePage?.(page); await kit.wait(2500);
 // the ready Scan desk at laptop size
-await page.getByRole('button',{name:'Scan',exact:true}).first().click(); await kit.wait(2500);
+await page.getByRole('button',{name:'Desks',exact:true}).click(); await kit.wait(500); await page.locator('.deskList button',{hasText:'Scan'}).first().click(); await kit.wait(2500);
 print('boxes '+await page.evaluate(()=>[...document.querySelectorAll('.box')].map(b=>b.dataset.box+(b.hidden?'(tab)':'')+(b.querySelector('.boxMark.sends')?'*':'')).join(' ')));
 await t.snap('scan-default');
 const lone=await page.evaluate(()=>[...document.querySelectorAll('.box:not([hidden])')].filter(b=>/^chart/.test(b.dataset.box)).map(b=>b.dataset.box));
