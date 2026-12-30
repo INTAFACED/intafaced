@@ -1,16 +1,10 @@
 t = await open('phone'); page = t.page;
 const field = page.getByRole('textbox').last();
 const state = async (label) => {
-  const s = await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(20%|30%|50%|Most)$/.test(b.textContent)).map(b=>b.textContent+(b.getAttribute('aria-pressed')==='true'?'*':'')));
+  const s = await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(20%|30%|50%|Most)$/.test(b.textContent)).map(b=>b.textContent+(b.getAttribute('aria-pressed')==='true'?'*':'')+(b.disabled?'(off)':'')));
   print(label, '| amount=', await field.inputValue().catch(()=>'?'), '|', s.join(' '));
 };
-const press = async (w, way='put into this trade') => { await page.getByRole('button',{name:`${w}, ${way}`, exact:false}).click(); await page.waitForTimeout(700); };
-await state('start');
-for (const w of ['50%','20%','30%']) { await press(w); await state('add '+w); }
-await t.snap('p-add30');
-await page.waitForTimeout(12000); await state('12 s later');
-await field.fill('7'); await page.waitForTimeout(600); await state('typed 7');
-await press('50%'); await state('add 50% again');
-await page.getByRole('tab',{name:'Take out'}).click(); await page.waitForTimeout(1200); await state('switched to take out');
-print(await page.getByRole('textbox').last().ariaSnapshot());
+await page.getByRole('button',{name:'Take out',exact:true}).click(); await page.waitForTimeout(1200); await state('switched to take out');
 print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(20%|30%|50%|Most)$/.test(b.textContent)).map(b=>b.getAttribute('aria-label'))));
+await t.snap('p-take');
+print((await page.locator('body').innerText()).slice(-900));
