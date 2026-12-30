@@ -1,9 +1,5 @@
-await press_(/Show that it/);
-await page.waitForTimeout(3000);
-await page.locator('.fw-link').first().click({ timeout: 8000 }).catch((e) => print('gift ' + e.message.slice(0, 100)));
-await page.waitForTimeout(6000);
-await press_('Regularly');
-await press_('$25');
-await press_('4 times');
-await t.snap('fw2', { type: 'png' });
-print((await page.locator('body').innerText()).split('Buy a coin').pop().slice(0, 1500));
+await press_(/^Review/);
+await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).split('Buy a coin').pop().slice(0, 2500));
+print((await page.getByRole('button').allInnerTexts()).join(' ; ').slice(-800));
+await t.snap('fw3', { type: 'png' });
