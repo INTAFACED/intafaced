@@ -1,3 +1,2 @@
 await page.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(3000);
-const row=page.getByRole('button',{name:/Buy ETH for \$50, 12 times/}).filter({visible:true}).last(); print(await row.count()); await row.click(tm); await S(1200); print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-900));
-await page.getByRole('button',{name:'Stop it',exact:true}).filter({visible:true}).last().click(tm); await S(1500); print((await btns()).slice(-6)); 
+await page.getByRole('button',{name:/Sell 1 ETH if it falls/}).filter({visible:true}).last().click(tm); await S(1200); await page.getByRole('button',{name:'Stop it',exact:true}).filter({visible:true}).last().click(tm); await S(9000); print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-420));
