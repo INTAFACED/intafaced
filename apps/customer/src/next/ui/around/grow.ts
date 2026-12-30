@@ -3,6 +3,9 @@
  * in its final layout behind the window. It is only drawn smaller, cut to the place of the film, and let go. Nothing in it is laid out again on the way, so it
  * is the graphics chip alone that moves it, on any screen.
  */
+import { pageZoom } from '../../base/page-zoom';
+import { seen } from '../../base/rest';
+
 export interface Place {
   readonly x: number;
   readonly y: number;
@@ -31,8 +34,7 @@ export function fitted(at: Place, W: number, H: number, size: number, round: num
   };
 }
 const HALF = '.box:not([hidden]) > .boxHost > .pending';
-const deskAsItIs = (): HTMLElement | null =>
-  [...document.querySelectorAll<HTMLElement>('.summit')].find((one) => one.getClientRects().length) ?? null;
+const deskAsItIs = (): HTMLElement | null => [...document.querySelectorAll<HTMLElement>('.summit')].find(seen) ?? null;
 export const deskHere = (): HTMLElement | null => {
   const all = deskAsItIs();
   return all && all.querySelector('.box') && !all.querySelector(HALF) ? all : null;
@@ -62,7 +64,7 @@ export function stands(desk: HTMLElement, at: () => Place, round: () => number):
   const style = desk.style,
     lie = (): void => {
       const place = at(),
-        size = Number(document.documentElement.style.zoom) || 1,
+        size = pageZoom(),
         { transform, clipPath } = fitted(place, innerWidth, innerHeight, size, round());
       Object.assign(style, { zIndex: '95', transformOrigin: '0 0', transform, clipPath });
       // What opens beside the desk stays inside the window as well.
@@ -89,7 +91,7 @@ export function stands(desk: HTMLElement, at: () => Place, round: () => number):
 
 /** `at`: the place it comes out of, in points of the window. Fulfilled once the desk stands and nothing of this is left on it. `there`: it stands there already. */
 export async function grows(desk: HTMLElement, at: Place, round: number, there = false): Promise<void> {
-  const size = Number(document.documentElement.style.zoom) || 1,
+  const size = pageZoom(),
     small = fitted(at, innerWidth, innerHeight, size, round),
     way = Math.max(at.x, at.y, innerWidth - at.x - at.w, innerHeight - at.y - at.h),
     was = desk.style.zIndex;

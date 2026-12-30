@@ -47,6 +47,7 @@ import { FIRST, openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { drawUnseen, useLive, usePart } from './base/use-live';
 import { onceSeen } from './base/windows';
+import { layOutHidden, leaving, seen } from './base/rest';
 import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
 import { freeMoments, thinLine } from './base/free';
@@ -150,7 +151,7 @@ export function comeAlong(): void {
 }
 
 /** On Home a digit belongs to the amount that is open, never to the size of the page. Ignore hidden Activity subtrees. */
-const typing = (): boolean => Array.from(document.querySelectorAll('.glass [data-main]')).some((el) => el.getClientRects().length > 0);
+const typing = (): boolean => Array.from(document.querySelectorAll('.glass [data-main]')).some(seen);
 let standing: { is: Product; end(): void } | null = null;
 /** Whoever opens the desk by its address may ask for its search before it stands. */
 let early: Entry | null = null;
@@ -375,9 +376,20 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   useEffect(() => {
     if (!waitsBelow) return;
     const gone = new AbortController();
-    void import('./ui/glass/ahead').then(({ getReady }) => getReady(sizeThen('home', FIRST.home), gone.signal)).catch(() => undefined);
+    void import('./ui/glass/ahead')
+      .then(({ getReady }) => getReady(sizeThen('home', FIRST.home), gone.signal))
+      .catch(() => undefined)
+      .then(freeMoments(gone.signal))
+      .then(() => (gone.signal.aborted ? undefined : layOutHidden(sizeThen('home', FIRST.home))));
     return () => gone.abort();
   }, [waitsBelow]);
+  const deskBelow = now.is === 'home' && !atDoor && nextDesk && kept.desk;
+  useEffect(() => {
+    if (!deskBelow) return;
+    const gone = new AbortController();
+    void freeMoments(gone.signal)().then(() => (gone.signal.aborted ? undefined : layOutHidden(sizeThen('desk', FIRST.desk))));
+    return () => gone.abort();
+  }, [deskBelow]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
     const it = openWay(),
@@ -444,6 +456,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         through = door || doorIs.current,
         change = (): void => {
           step();
+          if (is !== standing?.is) leaving();
           setUp(is);
           flushSync(() => stand((was) => ({ ...next(at, was, from), ...(entry ? { entry } : {}) })));
         };

@@ -5,6 +5,8 @@
  *
  * It takes a moment of the page's time, so it belongs in one that nobody uses. A browser that can't do it throws, and then there is no picture.
  */
+import { pageZoom } from './page-zoom';
+
 const inBase64 = (blob: Blob): Promise<string> =>
   new Promise((done, fail) => {
     const reader = new FileReader();
@@ -166,12 +168,14 @@ export async function photo(room: HTMLElement, change: (copy: HTMLElement) => vo
   let page = copy;
   for (let up = room.parentElement; up; up = up.parentElement) {
     const one = up.cloneNode(false) as HTMLElement;
+    // The whole picture is drawn at the page's size, so the body doesn't say it once more.
+    if (up === document.body) one.style.removeProperty('zoom');
     one.append(page);
     page = one;
   }
   // Drawn large rather than enlarged: a page rounds its lines to the screen's dots.
   page.style.cssText = shared(page.style.cssText, sharp);
-  page.style.setProperty('zoom', String((Number(document.documentElement.style.zoom) || 1) * sharp));
+  page.style.setProperty('zoom', String(pageZoom() * sharp));
   const style = document.createElement('style'),
     [css] = await Promise.all([look(), ...come]);
   style.textContent = css + shared(more, sharp);

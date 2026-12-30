@@ -264,7 +264,7 @@ describe('openWay (instant Desk entry)', () => {
   // Catches: the page took Home's size while the desk still stood, so one press on Home styled and laid the whole desk out twice, once at a size nobody sees.
   it('keeps the size and the look of the desk from the moment the page takes the size of Home, and gives them back', () => {
     const way = openWay(),
-      page = document.documentElement;
+      page = document.body;
     page.style.zoom = '0.8';
     try {
       const desk = mountFakeDesk(),
