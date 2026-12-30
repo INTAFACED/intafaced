@@ -1,14 +1,13 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-await kit.room('lab');
-await page.goto(kit.PUBLIC + '/lab');
-globalThis.ask = async (words) => {
-  await page.locator('.lab-say textarea').fill(words);
-  await page.keyboard.press('Enter');
-  await page.locator('.lab-asks, .lab-back').first().waitFor({ timeout: 60000 });
-  await page.waitForTimeout(500);
-  print('## ' + words);
-  for (const b of await page.locator('.lab-near button').all()) print((await b.getAttribute('class')) + ': ' + (await b.innerText()).replace(/\n+/g, ' | '));
-  if (!(await page.locator('.lab-near button').count())) print((await page.locator('.lab-asks, .lab-back').first().innerText()).replace(/\n+/g, ' | ').slice(0, 300));
-};
-const all = ['Get into SUI at 3.20 and out at 3.80, stop at 3', 'buy when mercury is in retrograde', "Buy BTC when it falls 5% in a day and people are scared, sell when it's up 3%, stop at 4%", 'Buy ETH when it looks cheap and momentum turns, sell when it is overheated, stop at 5%', 'make me rich with doge', 'Buy SOL when it dips and whales are buying, take profit at 10%, stop 5%'];
-for (const [i, w] of all.entries()) { await ask(w); await t.snap('o' + i, { type: 'png' }); }
+const tap = page.locator('.lab-near button').first();
+await page.locator('.lab-say textarea').fill('Buy SOL when it dips and whales are buying, take profit at 10%, stop 5%'); await page.keyboard.press('Enter');
+await tap.waitFor(); await tap.click(); await page.locator('.lab-back').waitFor({ timeout: 60000 }); await page.waitForTimeout(400);
+print((await page.locator('.lab-ask-body').innerText()).replace(/\n+/g, ' | ').slice(0, 500)); await t.snap('taken', { type: 'png' });
+await page.getByRole('button', { name: 'Back to my words' }).click(); await page.waitForTimeout(300);
+print('back: ' + (await page.locator('.lab-say textarea').inputValue()) + ' / offers ' + (await page.locator('.lab-near button').count()) + ' / wrote ' + (await page.locator('.lab-wrote').count()));
+const p = await home('phone'); globalThis.pp = p.page; globalThis.ph = p;
+await pp.goto(kit.PUBLIC + '/lab');
+await pp.locator('.lab-say textarea').fill('Buy SOL when it dips and whales are buying, take profit at 10%, stop 5%');
+await pp.getByRole('button', { name: 'Read it back to me' }).click(); await pp.locator('.lab-near button').first().waitFor({ timeout: 60000 }); await pp.waitForTimeout(600);
+await p.snap('offers', { type: 'png' });
+await pp.locator('.lab-near button').first().click(); await pp.locator('.lab-back').waitFor({ timeout: 60000 }); await pp.waitForTimeout(600); await p.snap('taken', { type: 'png' });
+print((await pp.locator('.lab-wrote').innerText()).replace(/\n+/g, ' | '));
