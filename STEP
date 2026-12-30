@@ -1,5 +1,7 @@
-await t.page.goto(new URL(t.page.url()).origin + '/money'); await P.till; P.l0 = await P.bal();
-const drop = async () => { await P.open(t); const k = page.locator('.pay-mac button', { hasText: '@' }).first(); if (await k.count()) await k.click().catch(() => undefined); };
-await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {}); await drop();
-await P.form(t, { amount: '12.50', link: true }); await P.hold(t); print('link:', await P.till(t, /Not collected yet/)); await page.getByRole('button', { name: /Copy the link/ }).click();
-P.again = await page.evaluate(() => navigator.clipboard.readText()); P.made2 = Date.now(); print('made', new Date().toISOString(), P.show(await P.bal()));
+print(await t.ask('withdraw 100 to'));
+if (1 === 2) await page.getByRole('option', { name: /between your own places/ }).click();
+await page.keyboard.press('Enter');
+const box = page.getByRole('textbox', { name: /amount|how much/i }).filter({ visible: true });
+await kit.wait(4000);
+print('boxes', await page.locator('input').evaluateAll((all) => all.filter((x) => x.offsetParent).map((x) => [x.getAttribute('aria-label') ?? x.name, x.value])));
+print(await t.snap('form-withdraw'));
