@@ -56,7 +56,7 @@ import {
 import { useAlone, type Alone } from './alone/state.ts';
 import { useLab, useTurn, type Lab } from './state.ts';
 import { brokeWords, countOf, dollars, missedWords, numbersSaid } from './words.ts';
-import { knowOf } from './alone/words.ts';
+import { isDone, knowOf } from './alone/words.ts';
 import './lab.css';
 import './alone/alone.css';
 
@@ -183,7 +183,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
               <q>{run.name}</q>
             </p>
             <RunHead run={run} result={result} />
-            <Against result={result} test={r} isOver={run.state === 'over'} phone />
+            <Against result={result} test={r} isOver={isDone(run)} phone />
           </>
         ) : (
           <p className="words">{whyOf(alone.runs, 'Reading what it does.') ?? 'It isn’t there any more.'}</p>

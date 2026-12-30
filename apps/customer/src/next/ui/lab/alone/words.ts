@@ -189,7 +189,9 @@ export function picksFor(what: Field, form: Form, test: LabTest, room: Room, tes
   );
 }
 /** Whether what stands in a field is this amount, however it was written. */
-export const isPicked = (typed: string, value: Dec): boolean => amountIn(typed) === value;
+export const isPicked = (typed: string, value: Dec): boolean => amountIn(typed) === plain(value);
+/** Dollars as somebody types them: "54.4" becomes "54.40", and "1000" stays. */
+export const typedAs = (value: Dec): string => plain(value).replace(/^(\d+\.\d)$/, '$10');
 /** How many times larger than in its test a trade may be before that is asked about, in dollars and against the money. The service counts the same. */
 const FAR = '2';
 export interface Tested {
@@ -396,6 +398,11 @@ export function besideWords(
   if (diff === 0) return { tone: '', words: `As good as its test: ${pct(mine, 2)} a trade.` };
   return diff > 0 ? { tone: 'up', words: `Ahead of its test: ${pace}.` } : { tone: 'down', words: `Behind its test: ${pace}.` };
 }
+/** Stopped, and nothing of it is still on its way out: only then its numbers are the last ones. */
+export const isDone = (run: Pick<AloneRun, 'state' | 'closing' | 'leaving'>): boolean =>
+  run.state === 'over' && !run.closing && !run.leaving;
+/** When it looks at the price for the first time: as the next candle closes after it began. Until then nothing can happen, and the page says so. */
+export const firstLook = (began: Time, candleMs: number): Time => (Math.floor(began / candleMs) + 1) * candleMs;
 /**
  * How the headline of one begins that made or lost something, and its colour. `closed`: how many trades it closed, and null while that isn't read. A gain is
  * green only once there are enough of them, and until then the doubt comes first. A loss is red from its first dollar.

@@ -24,6 +24,8 @@ import {
   FIELDS,
   headOf,
   holdingOf,
+  firstLook,
+  isDone,
   isPicked,
   keptOf,
   kindsOf,
@@ -45,6 +47,7 @@ import {
   SIGNS,
   STEP_MS,
   testedOf,
+  typedAs,
   whyNot,
   type Field,
 } from './words.ts';
@@ -216,7 +219,7 @@ export function Start({
                       type="button"
                       aria-pressed={isPicked(typed[what], one.value)}
                       disabled={busy}
-                      onClick={() => set(what, one.value)}
+                      onClick={() => set(what, typedAs(one.value))}
                     >
                       {one.name}
                     </button>
@@ -359,8 +362,11 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
     isOver = run.state === 'over',
     // Its account went to a newer one, so only its own trades still say what it made.
     made = run.made?.total ?? (isOver && !run.unread ? (result?.net ?? null) : null),
-    head = madeOf(made ?? '0', result && closedOf(result).length, isOver),
+    // While it still closes something, no number of it is the last one.
+    done = isDone(run),
+    head = madeOf(made ?? '0', result && closedOf(result).length, done),
     last = run.signals[0],
+    first = run.began && !last ? firstLook(run.began, run.candleMs) : null,
     began = run.began ? ` since ${when(run.began)}` : '',
     // Their own limit holds for every idea of theirs, so the one it ended also says when another may trade.
     until = dayOver(null, [run], Date.now());
@@ -374,7 +380,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
         ) : made === null ? (
           'What it made can’t be read right now.'
         ) : madeZero(made) ? (
-          isOver ? (
+          done ? (
             `It made nothing${on}.`
           ) : (
             `It has made nothing yet${on}.`
@@ -410,7 +416,8 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
       ) : (
         <p>
           It trades by itself{began}, and looks at {run.coin} every {stepWords(run.candleMs)}
-          {last ? `, last at ${when(last.at)}` : ''}. <Holds run={run} />
+          {last ? `, last at ${when(last.at)}` : first && first > Date.now() ? `, for the first time at ${when(first)}` : ''}.{' '}
+          <Holds run={run} />
         </p>
       )}
     </div>

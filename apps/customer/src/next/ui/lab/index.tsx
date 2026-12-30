@@ -55,6 +55,7 @@ import {
   StopIt,
 } from './alone/parts.tsx';
 import { useAlone, type Alone } from './alone/state.ts';
+import { isDone } from './alone/words.ts';
 import { useLab, useTurn, type Lab } from './state.ts';
 import { EXAMPLES, numbersSaid } from './words.ts';
 import './lab.css';
@@ -160,7 +161,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <>
             <RunHead run={run} result={result} />
             <RunSaid alone={alone} run={run} />
-            <Against result={result} test={r} isOver={run.state === 'over'} />
+            <Against result={result} test={r} isOver={isDone(run)} />
           </>
         ) : (
           <p className="words">{whyOf(alone.runs, 'Reading what it does.') ?? 'It isn’t there any more.'}</p>
