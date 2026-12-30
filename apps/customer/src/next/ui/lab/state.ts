@@ -1,0 +1,210 @@
+/** What somebody does in this room, the same on the desktop and on the phone. Only a press reads, tests or opens anything. */
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { labMarket, labRuns } from '../../base/lab-of.ts';
+import { NOT_YET } from '../../base/known.ts';
+import { still } from '../../base/still.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Dec, Known, Live, Plug } from '../../plug.ts';
+import type { LabAnswer, LabDraft, LabIdea, LabNo, LabPart, LabPoint, LabRow, LabSettings, LabStarted, LabTest } from '../../plug/lab.ts';
+import { known } from '../columns/trail.ts';
+import { useKept } from '../columns/kept.ts';
+import { coinIn, isPine } from './words.ts';
+
+/** What a visitor typed before they went to sign in. It comes back into the field, once, and nothing begins by it. */
+let carried = '';
+
+export type Busy = 'read' | 'test' | 'final' | 'also' | null;
+const LOADING = { is: 'loading' } as const;
+const NO_TEST = still<LabTest>(LOADING);
+const NO_ROWS = still<readonly LabRow[]>(LOADING);
+
+/** The coin of a market of futures: "BTC-PERP" is BTC. One of another exchange has no past here. */
+const coinOf = (market: string | null): string | null => /^([A-Z0-9a-z]+)-PERP$/.exec(market ?? '')?.[1] ?? null;
+
+export function useLab(plug: Plug, lab: LabPart, door: () => void) {
+  const looked = coinOf(useSyncExternalStore(labMarket.watch, labMarket.read, labMarket.read)) ?? 'BTC',
+    markets = known(useLive(plug.markets)),
+    quotes = plug.quotes ? known(plug.quotes.read()) : null,
+    who = known(useLive(plug.who));
+  // The order is the one of the moment the list came: it doesn't move under a hand, however the prices move.
+  const [order, setOrder] = useState<{ of: typeof markets; priced: boolean; coins: readonly string[] }>({
+    of: null,
+    priced: false,
+    coins: [],
+  });
+  if (order.of !== markets || order.priced !== (quotes !== null))
+    setOrder({
+      of: markets,
+      priced: quotes !== null,
+      coins: (markets ?? [])
+        .filter((m) => m.kind === 'perp' && m.open && coinOf(m.id))
+        .sort((a, b) => Number(quotes?.[b.id]?.volume24h ?? 0) - Number(quotes?.[a.id]?.volume24h ?? 0))
+        .map((m) => coinOf(m.id)!),
+    });
+  const { coins } = order;
+  useLive(plug.nextDoor ?? NOT_YET);
+  /** Known to be away. While nobody knows, nothing is said about it. */
+  const away = labRuns(plug) === false;
+  const collects = useLive(lab.collects);
+  const nameOf = (coin: string): string => markets?.find((m) => m.id === `${coin}-PERP`)?.name || coin;
+
+  const [text, setText] = useState(() => carried),
+    [settings, setSettings] = useState<LabSettings>({}),
+    [draft, setDraft] = useState<LabDraft | null>(null),
+    [no, setNo] = useState<LabNo | null>(null),
+    [busy, setBusy] = useState<Busy>(null),
+    [at, setAt] = useState<string | null>(null),
+    [beside, setBeside] = useState<string | null>(null),
+    /** The idea whose words are being changed: what comes of it is one more try of the same. */ [changes, setChanges] = useState<
+      string | null
+    >(null);
+  useEffect(() => void (carried = ''), []);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+
+  const pine = isPine(text),
+    said = coinIn(text, coins),
+    coin = said ?? settings.coin ?? looked;
+  const ideas = useLive(lab.ideas),
+    test = useLive(useKept([lab, at], () => (at ? lab.test(at) : NO_TEST))),
+    other = useLive(useKept([lab, beside], () => (beside ? lab.test(beside) : NO_TEST))),
+    now = at ? known(test) : null,
+    idea: LabIdea | null = (now && known(ideas)?.find((one) => one.id === now.idea)) || null,
+    rows = useLive(useKept([lab, now?.idea], () => (now ? lab.tests(now.idea) : NO_ROWS)));
+
+  const past = useKept([plug, coin], (): Live<readonly LabPoint[]> => {
+    const all = plug.candles(`${coin}-PERP`, '1d');
+    let of: unknown = null,
+      made: Known<readonly LabPoint[]> = { is: 'loading' };
+    return {
+      watch: all.watch,
+      read(): Known<readonly LabPoint[]> {
+        const now = all.read();
+        if (now !== of) made = 'value' in now ? { ...now, value: now.value.map((one) => ({ t: one.t, v: one.c })) } : now;
+        of = now;
+        return made;
+      },
+    };
+  });
+
+  /** One press, one question. An answer that comes after they left, or after another question, changes nothing. */
+  async function ask<T>(what: Exclude<Busy, null>, work: () => Promise<LabAnswer<T>>, then: (value: T) => void): Promise<void> {
+    if (busy) return;
+    setBusy(what);
+    setNo(null);
+    const answer = await work().catch((): LabNo => ({ ok: false, words: 'That didn’t work, and nothing was tested. Try again.' }));
+    if (!here.current) return;
+    setBusy(null);
+    if (answer.ok) then(answer.value);
+    else if (answer.door) signIn();
+    else setNo(answer);
+  }
+  const show = (began: LabStarted): void => {
+    setDraft(null);
+    setChanges(null);
+    setBeside(null);
+    setAt(began.test);
+  };
+  function signIn(): void {
+    carried = text;
+    door();
+  }
+  function read(words = text): void {
+    if (!words.trim() || away) return;
+    if (who?.as === 'visitor') return signIn();
+    const named = coinIn(words, coins);
+    void ask(
+      'read',
+      () => lab.read({ text: words, by: isPine(words) ? 'pine' : 'words', settings: { ...settings, ...(named ? {} : { coin }) } }),
+      setDraft,
+    );
+  }
+  return {
+    part: lab,
+    text,
+    settings,
+    pine,
+    coin,
+    /** The field says no coin itself, so the one they looked at is taken, and the page shows which. */ isTaken: said === null,
+    coins,
+    nameOf,
+    away,
+    /** What was pressed waits for the past of a coin nobody asked for yet. */ waits: busy !== null && known(collects) === true,
+    isVisitor: who?.as === 'visitor',
+    draft,
+    no,
+    busy,
+    at,
+    test,
+    now,
+    /** What the coin did, day by day. */ past,
+    ideas,
+    idea,
+    rows,
+    beside,
+    other: beside ? known(other) : null,
+    say(next: string): void {
+      setText(next);
+      setDraft(null);
+      setNo(null);
+    },
+    set(next: Partial<LabSettings>): void {
+      setSettings((was) => ({ ...was, ...next }));
+      setDraft(null);
+    },
+    read: (): void => read(),
+    /** What was asked back, answered: it goes into their own sentence, where they can read it. */
+    answer(about: string | null, why: string, words: string): void {
+      const w = words.trim();
+      if (!w) return;
+      const next = about && text.includes(about) ? text.replace(about, w) : `${text.trim().replace(/[,.;]$/, '')}, ${w}`;
+      setText(next);
+      setDraft(null);
+      const open = no?.asks?.filter((one) => !(one.about === about && one.why === why)) ?? [];
+      // The last answer closes the round. Reading it again tests nothing.
+      if (open.length && no) return setNo({ ...no, asks: open });
+      setNo(null);
+      read(next);
+    },
+    yes: (nothingKept?: true): void => {
+      if (!draft) return;
+      const how = { ...(changes ? { idea: changes } : {}), ...(nothingKept ? { nothingKept } : {}) };
+      void ask('test', () => lab.confirm(draft.id, how), show);
+    },
+    again: (numbers: Readonly<Record<string, Dec>>): void => {
+      if (at) void ask('test', () => lab.again(at, numbers), show);
+    },
+    final: (): void => {
+      if (at)
+        void ask(
+          'final',
+          () => lab.final(at),
+          (began) => (setBeside(null), setAt(began.test)),
+        );
+    },
+    also: (to: string, then: () => void = () => undefined): void => {
+      if (at) void ask('also', () => lab.also(at, to), then);
+    },
+    open(id: string): void {
+      setNo(null);
+      setDraft(null);
+      setBeside(null);
+      setAt(id);
+    },
+    compare: (id: string | null): void => setBeside(id),
+    /** Back to the field: empty, or with the words of the idea they stand at. */
+    fresh(words = '', of: string | null = null): void {
+      setText(words);
+      setChanges(of);
+      setSettings({});
+      setNo(null);
+      setDraft(null);
+      setBeside(null);
+      setAt(null);
+    },
+  };
+}
+export type Lab = ReturnType<typeof useLab>;

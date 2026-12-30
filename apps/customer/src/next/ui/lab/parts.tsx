@@ -1,0 +1,896 @@
+/** The pieces of the room that the desktop and the phone share: what was understood, the answer, what it cost, whether it was luck, and what comes next. */
+import { Fragment, useEffect, useId, useRef, useState, type JSX, type KeyboardEvent, type ReactNode } from 'react';
+import { abs, cmp, isDec, isZero, plain, toPixel } from '../../base/dec.ts';
+import type { Dec, Known } from '../../plug.ts';
+import type { LabDraft, LabIdea, LabNo, LabNumber, LabResult, LabRow, LabSettings, LabStep, LabTest } from '../../plug/lab.ts';
+import { useLive } from '../../base/use-live.ts';
+import { Face } from '../columns/kit.tsx';
+import { known } from '../columns/trail.ts';
+import type { Lab } from './state.ts';
+import {
+  answerOf,
+  CHECK,
+  costRows,
+  costsOf,
+  countOf,
+  day,
+  dollars,
+  ENDED,
+  exact,
+  EXAMPLES,
+  falls,
+  heldFor,
+  heldWords,
+  luckWords,
+  restWords,
+  checkName,
+  withUnit,
+  apartWords,
+  KEPT,
+  lastDay,
+  pct,
+  rateRows,
+  shortDay,
+  STEP,
+  toldWords,
+  toneOf,
+  triesWords,
+  VERDICT,
+  whyWords,
+} from './words.ts';
+
+/** Why a list or a test isn't here, or null when it is. */
+export const whyOf = (of: Known<unknown>, loads: string): string | null =>
+  of.is === 'loading' ? loads : of.is === 'unknown' ? of.why : null;
+
+// ---------------------------------------------------------------- the field
+
+export function Say({ lab, placeholder }: { lab: Lab; placeholder: string }): JSX.Element {
+  const field = useRef<HTMLTextAreaElement>(null),
+    /** Code has lines of its own, so there Enter makes one. */ keys = (e: KeyboardEvent): void => {
+      if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || (lab.pine && !e.metaKey && !e.ctrlKey)) return;
+      e.preventDefault();
+      lab.read();
+    };
+  return (
+    <label className={`lab-say${lab.pine ? ' code' : ''}`}>
+      <span className="unseen">Your idea, in your own words or as Pine code</span>
+      <textarea
+        ref={field}
+        value={lab.text}
+        rows={1}
+        spellCheck={false}
+        placeholder={placeholder}
+        onChange={(e) => lab.say(e.target.value)}
+        onKeyDown={keys}
+        autoFocus={!matchMedia('(pointer: coarse)').matches}
+      />
+    </label>
+  );
+}
+export function Examples({ lab, most = EXAMPLES.length }: { lab: Lab; most?: number }): JSX.Element {
+  return (
+    <>
+      {EXAMPLES.slice(0, most).map((one) => {
+        const says = one.says(lab.coin);
+        return (
+          <button key={one.name} type="button" className="item lab-example" onClick={() => lab.say(says)}>
+            <b>{one.name}</b>
+            <span>{says}</span>
+          </button>
+        );
+      })}
+    </>
+  );
+}
+const STEPS: readonly LabStep[] = ['5m', '15m', '1h', '4h', '1d'];
+/** What pasted code can't say itself. Nothing is chosen ahead: a stop somebody never saw would be ours, not theirs. */
+export function Missing({ lab }: { lab: Lab }): JSX.Element {
+  const s = lab.settings,
+    number = (key: 'part' | 'stop' | 'target', name: string): JSX.Element => (
+      <Amount key={key} name={name} value={s[key] ?? ''} unit="%" set={(v) => lab.set({ [key]: v || undefined } as Partial<LabSettings>)} />
+    );
+  return (
+    <div className="lab-missing">
+      <p>Code doesn’t say these. What stands in it already can stay empty here.</p>
+      <div className="lab-fields">
+        <span className="picks" role="group" aria-label="Length of one candle">
+          {STEPS.map((step) => (
+            <button key={step} type="button" aria-pressed={s.step === step} onClick={() => lab.set({ step })}>
+              {STEP[step]}
+            </button>
+          ))}
+        </span>
+        {number('part', 'Per trade')}
+        {number('stop', 'Stop')}
+        {number('target', 'Take profit')}
+      </div>
+    </div>
+  );
+}
+export function Amount({
+  name,
+  value,
+  unit,
+  set,
+  enter,
+  wrong = false,
+}: {
+  name: string;
+  value: string;
+  unit: LabNumber['unit'];
+  set(v: string): void;
+  enter?: () => void;
+  wrong?: boolean;
+}): JSX.Element {
+  const id = useId();
+  return (
+    <span className={`lab-amount ${wrong ? ' wrong' : ''}`}>
+      <label htmlFor={id}>{name}</label>
+      {unit === '$' ? <u>$</u> : null}
+      <input
+        id={id}
+        inputMode="decimal"
+        autoComplete="off"
+        value={value}
+        aria-invalid={wrong}
+        style={{ width: `${Math.max(2, value.length) + 0.6}ch` }}
+        onChange={(e) => set(e.target.value.replace(',', '.').replace(/[^\d.-]/g, ''))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') enter?.();
+        }}
+        onFocus={(e) => e.target.select()}
+      />
+      {unit === '$' ? null : <i className={unit === '%' ? '' : 'far'}>{unit}</i>}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------- what was understood
+
+/** What wasn't clear is asked, one by one, and the answer goes into their own sentence. */
+export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
+  return (
+    <div className="lab-asks" role="alert">
+      <h3>{no.words}</h3>
+      {no.asks?.map((one, i) => (
+        <Ask
+          key={`${one.about ?? ''}${one.why}`}
+          first={i === 0}
+          lab={lab}
+          about={one.about}
+          why={one.why}
+          line={lab.pine ? one.line : null}
+        />
+      ))}
+      {no.seen && lab.draft ? (
+        <p>
+          <button type="button" className="press quiet" onClick={() => lab.yes(true)}>
+            Test these days without a final check
+          </button>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+function Ask({
+  lab,
+  about,
+  why,
+  line,
+  first,
+}: {
+  lab: Lab;
+  about: string | null;
+  why: string;
+  line: number | null;
+  first: boolean;
+}): JSX.Element {
+  const [words, set] = useState(''),
+    id = useId(),
+    field = useRef<HTMLInputElement>(null);
+  // Whoever types answers with the same hands. Under a thumb it would only bring the keyboard over the question.
+  useEffect(() => {
+    if (first && !matchMedia('(pointer: coarse)').matches) field.current?.focus({ preventScroll: true });
+  }, [first]);
+  return (
+    <form
+      className="lab-ask"
+      onSubmit={(e) => {
+        e.preventDefault();
+        lab.answer(about, why, words);
+      }}
+    >
+      <label htmlFor={id}>
+        {about ? (
+          <>
+            {line ? `Line ${line}: ` : null}
+            <q>{about}</q>{' '}
+          </>
+        ) : null}
+        {why}
+      </label>
+      {lab.pine ? null : (
+        <span className="small-field">
+          <input
+            ref={field}
+            id={id}
+            value={words}
+            placeholder={about ? 'Say it another way' : 'Add it here'}
+            onChange={(e) => set(e.target.value)}
+          />
+          <button type="submit" className="press quiet" disabled={!words.trim()}>
+            {about ? 'Change it' : 'Add'}
+          </button>
+        </span>
+      )}
+    </form>
+  );
+}
+/** Numbers in a sentence stand out, because they are what somebody checks. */
+export const Lit = ({ of }: { of: string }): JSX.Element => (
+  <>
+    {of
+      .replace(/(^|\s)-(?=\$?\d)/g, '$1−')
+      .split(/(−?\$?\d[\d.,]*\d%?|−?\$?\d%?)/g)
+      .map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}
+  </>
+);
+/** The past of a coin comes once, and whoever asked first waits for it. Nothing is lost and nothing is pressed twice. */
+const WAITS = 'The past of this coin is being fetched for the first time. It goes on by itself, in a minute or so.';
+/** Reads the idea, or says why nobody can now. What was typed stays either way. */
+export function Go({ lab, name }: { lab: Lab; name: string }): JSX.Element {
+  return (
+    <footer className="lab-go">
+      <button
+        type="button"
+        className="press"
+        disabled={lab.away || !lab.text.trim() || lab.busy !== null}
+        aria-busy={lab.busy === 'read'}
+        onClick={() => lab.read()}
+      >
+        {lab.busy === 'read' ? 'Reading it' : lab.isVisitor ? 'Sign in to test it' : 'Read it back to me'}
+      </button>
+      {lab.away ? (
+        <span className="warn" role="status">
+          Ideas can’t be tested right now. What you type stays here, and everything else works.
+        </span>
+      ) : lab.waits ? (
+        <span role="status">{WAITS}</span>
+      ) : (
+        <span>
+          {lab.isTaken && lab.text.trim() ? `On ${name}, unless you name another coin. ` : ''}
+          Nothing is tested before you say yes. You can also paste Pine code from TradingView.
+        </span>
+      )}
+    </footer>
+  );
+}
+export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; foot?: ReactNode }): JSX.Element {
+  const yes = useRef<HTMLButtonElement>(null);
+  // Whoever types goes on with the same key.
+  useEffect(() => yes.current?.focus({ preventScroll: true }), [draft.id]);
+  return (
+    <div className="lab-back">
+      <section>
+        <h3>This is what will be tested. Is it what you meant?</h3>
+        <ol>
+          {draft.says.map((one) => (
+            <li key={one}>
+              <Lit of={one} />
+            </li>
+          ))}
+        </ol>
+        {draft.notes.length ? (
+          <ul className="lab-notes">
+            {draft.notes.map((one, i) => (
+              <li key={i}>
+                {one.line ? `Line ${one.line}: ` : ''}
+                {one.about ? <q>{one.about}</q> : null} {one.why}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+      <section>
+        <h3>With what</h3>
+        <dl className="lab-facts">
+          <dt>Money it begins with</dt>
+          <dd>$1,000</dd>
+          {draft.from ? (
+            <>
+              <dt>Days</dt>
+              <dd>
+                {day(draft.from)} to {lastDay(draft.until)}
+              </dd>
+            </>
+          ) : null}
+          {draft.rates
+            ? rateRows(draft.rates).map(([name, says]) => (
+                <Fragment key={name}>
+                  <dt>{name}</dt>
+                  <dd>{says}</dd>
+                </Fragment>
+              ))
+            : null}
+        </dl>
+        <p>The last stretch of these days stays closed, for one final check.</p>
+      </section>
+      {draft.cannot ? (
+        <p className="warn" role="alert">
+          {draft.cannot}
+        </p>
+      ) : null}
+      <footer>
+        <button
+          ref={yes}
+          type="button"
+          className="press"
+          disabled={!!draft.cannot || lab.busy !== null}
+          aria-busy={lab.busy === 'test'}
+          onClick={() => lab.yes()}
+        >
+          {lab.busy === 'test' ? 'Starting the test' : 'Yes, test this'}
+        </button>
+        {lab.waits ? <span role="status">{WAITS}</span> : foot}
+      </footer>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the answer
+
+export function Answer({ test, result: r, name }: { test: LabTest; result: LabResult; name: string }): JSX.Element {
+  const [a, b, c] = answerOf(r),
+    why = whyWords(r),
+    luck = luckWords(r),
+    rest = restWords(r);
+  return (
+    <div className="lab-answer">
+      {test.kind === 'final' ? <small>The final check, on the days nobody had looked at</small> : null}
+      <h2>
+        {a} <b className={r.trades ? toneOf(r.net) : ''}>{b}</b> {c}
+      </h2>
+      <p>
+        {heldWords(r.held, name)} {why}
+      </p>
+      {luck || rest ? (
+        <p className="lab-trust">
+          {luck} {rest}
+        </p>
+      ) : null}
+      {test.madeUp ? <p className="lab-made-up">The prices here are made up, so this says nothing about the real {name}.</p> : null}
+    </div>
+  );
+}
+export function Waiting({ test, lab }: { test: LabTest | null; lab: Lab }): JSX.Element {
+  const why = test ? null : whyOf(lab.test, '');
+  if (why) return <Failed words={why} lab={lab} />;
+  return (
+    <div className="lab-answer waits" role="status">
+      <h2>Going through every day…</h2>
+      <p>
+        {test
+          ? `${day(test.from)} to ${lastDay(test.until)}, one candle after another, with every cost taken off each trade.`
+          : 'One candle after another, with every cost taken off each trade.'}
+      </p>
+      <i className="lab-runs" aria-hidden />
+    </div>
+  );
+}
+export const Failed = ({ words, lab }: { words: string; lab: Lab }): JSX.Element => (
+  <div className="lab-answer" role="alert">
+    <h2>There is no answer.</h2>
+    <p>{words}</p>
+    <p>
+      <button type="button" className="press quiet" onClick={() => lab.fresh(lab.now?.words ?? lab.text, lab.now?.idea ?? null)}>
+        Change the words
+      </button>
+    </p>
+  </div>
+);
+/** The answer as somebody would say it. A phone hands it to the app they choose, and only their press sends it. */
+export function Copy({
+  test,
+  result,
+  name,
+  send = false,
+}: {
+  test: LabTest;
+  result: LabResult;
+  name: string;
+  send?: boolean;
+}): JSX.Element {
+  const [done, set] = useState<'copied' | 'not' | null>(null),
+    shares = send && typeof navigator.share === 'function';
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => set(null), 1800);
+    return () => clearTimeout(t);
+  }, [done]);
+  const go = (): void => {
+    const text = toldWords(test, result, name);
+    // Closing the phone's own sheet is no fault.
+    if (shares) return void navigator.share({ text }).catch(() => undefined);
+    void navigator.clipboard.writeText(text).then(
+      () => set('copied'),
+      () => set('not'),
+    );
+  };
+  return (
+    <button type="button" className="press quiet" aria-live="polite" onClick={go}>
+      {done === 'copied' ? 'Copied' : done === 'not' ? 'Couldn’t copy' : shares ? 'Send the answer' : 'Copy the answer'}
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------- what it cost
+
+export function Costs({ result: r, test }: { result: LabResult; test: LabTest }): JSX.Element {
+  const rows = costRows(r, test.rates),
+    runs = falls(r.gross, rows),
+    all = ['0', r.gross, r.net, ...runs.map((x) => x.to)].map(toPixel),
+    lo = Math.min(...all),
+    span = Math.max(...all) - lo || 1,
+    bar = (a: Dec, b: Dec): { left: string; width: string } => {
+      const [p, q] = [toPixel(a), toPixel(b)].sort((x, y) => x - y) as [number, number];
+      return { left: `${((p - lo) / span) * 100}%`, width: `max(1.5px, ${((q - p) / span) * 100}%)` };
+    },
+    line = (key: string, name: string, of: Dec, from: Dec, to: Dec, className = ''): JSX.Element => (
+      <li key={key} className={className}>
+        <span className="name">{name}</span>
+        <i aria-hidden>
+          <u style={{ left: `${(-lo / span) * 100}%` }} />
+          <s className={toneOf(of)} style={bar(from, to)} />
+        </i>
+        <span className={`n ${className ? toneOf(of) : ''}`}>{exact(of)}</span>
+      </li>
+    );
+  return (
+    <ul className="lab-costs">
+      {line('gross', 'Before any cost', r.gross, '0', r.gross, 'sum')}
+      {rows.map((one, i) => line(one.key, one.name, one.adds, runs[i]!.from, runs[i]!.to))}
+      {line('net', 'What is left', r.net, '0', r.net, 'sum')}
+    </ul>
+  );
+}
+export const costHead = (r: LabResult): string =>
+  isZero(costsOf(r)) ? '' : `${exact(costsOf(r), false)} on ${countOf(r.trades, 'trade')}`;
+
+// ---------------------------------------------------------------- luck, and how much it can hurt
+
+/** A hundred lines for a hundred plays of the same idea at random moments. The lit ones did at least as well: many of them mean luck. */
+const Luck = ({ of }: { of: number }): JSX.Element => (
+  <span className="lab-hundred" role="img" aria-label={`${of} of 100 did at least as well`}>
+    {Array.from({ length: 100 }, (_, i) => (
+      <i key={i} className={i < of ? 'on' : ''} />
+    ))}
+  </span>
+);
+const RANK = { bad: 0, watch: 1, not_known: 2, good: 3 } as const;
+export function Trust({ result: r, test }: { result: LabResult; test: LabTest }): JSX.Element {
+  const [whole, open] = useState(false),
+    n = r.trust?.luckIn100 ?? null,
+    luck = luckWords(r),
+    // What luck did stands above, drawn. The same in a line of the list would only be longer.
+    all = (r.trust?.checks ?? [])
+      .filter((one) => n === null || one.name !== 'random_moments')
+      .sort((a, b) => RANK[a.state] - RANK[b.state]),
+    passed = all.filter((one) => one.state === 'good').length;
+  return (
+    <>
+      {n === null ? null : <Luck of={n} />}
+      <p className="words">
+        {luck ? (
+          <>
+            <Lit of={luck} />{' '}
+          </>
+        ) : null}
+        {test.kind === 'try' ? triesWords(test.nr) : 'These days were opened once. They prove nothing a second time.'}
+      </p>
+      {r.trust ? (
+        <ul className="lab-checks">
+          {all
+            .filter((one) => whole || one.state !== 'good')
+            .map((one) => (
+              <li key={one.name} className={one.state}>
+                <i aria-hidden>{CHECK[one.state][0]}</i>
+                <span>
+                  <b>{checkName(one.name)}</b>
+                  <span className="unseen">{CHECK[one.state][1]}.</span>
+                  <small>
+                    <Lit of={one.says} />
+                  </small>
+                </span>
+              </li>
+            ))}
+          {passed ? (
+            <li className="good">
+              <i aria-hidden>{CHECK.good[0]}</i>
+              <button type="button" aria-expanded={whole} onClick={() => open(!whole)}>
+                {whole ? 'Hide what it passed' : `${countOf(passed, 'more check')} passed`}
+              </button>
+            </li>
+          ) : null}
+        </ul>
+      ) : (
+        <p className="words">Whether this was luck isn’t known.</p>
+      )}
+    </>
+  );
+}
+export function Hurts({ result: r }: { result: LabResult }): JSX.Element {
+  const h = r.hurts,
+    line = (name: string, of: ReactNode, tone = 'down'): JSX.Element => (
+      <Fragment key={name}>
+        <dt>{name}</dt>
+        <dd className={tone}>{of}</dd>
+      </Fragment>
+    );
+  return (
+    <>
+      <dl className="lab-facts">
+        {line(
+          'Worst fall from its highest point',
+          `${r.fall ? `${dollars(r.fall)} · ` : ''}${pct(abs(r.fallPercent), 1, false)}`,
+          isZero(r.fallPercent) ? '' : 'down',
+        )}
+        {h?.underMs ? line('Longest under an earlier high', `${heldFor(h.underMs)}${h.stillUnder ? ', and still' : ''}`, '') : null}
+        {r.row?.trades ? line('Most losses one after another', `${r.row.trades} · ${dollars(abs(r.row.usd))}`) : null}
+        {h?.stop ? line('One trade that ends at its stop', dollars(h.stop)) : null}
+        {h?.jump ? line('If it jumps to 5 times the stop', dollars(h.jump)) : null}
+        {h?.shuffled
+          ? line('With its days shuffled, 1 in 20 fell', `${dollars(h.shuffled.usd)} · ${pct(h.shuffled.percent, 1, false)}`)
+          : null}
+        {r.skipped.count ? line('Entries that didn’t happen', r.skipped.count, '') : null}
+      </dl>
+      {h ? null : <p className="words">More than that isn’t known.</p>}
+      {r.skipped.why ? <p className="words dim">{r.skipped.why}</p> : null}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- the days kept back
+
+/** The final check, where its days lie. It works once, and it says so before anybody can press. */
+export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: LabTest; row: LabRow | null }): JSX.Element {
+  const [sure, set] = useState(false),
+    { kept } = idea,
+    lost = test.state.is === 'done' && cmp(test.state.result.net, '0') <= 0;
+  useEffect(() => set(false), [test.id]);
+  if (kept.state === 'opened')
+    return (
+      <div className="lab-seal open">
+        <b>Final check used</b>
+        <span>
+          {shortDay(kept.from)} to {day(kept.until - 1)}
+        </span>
+        {row?.netPercent ? <strong className={toneOf(row.netPercent)}>{pct(row.netPercent)}</strong> : null}
+        {row ? (
+          <button type="button" className="press quiet" onClick={() => lab.open(row.id)}>
+            See it
+          </button>
+        ) : null}
+      </div>
+    );
+  if (kept.state === 'spoiled')
+    return (
+      <div className="lab-seal">
+        <b>No final check any more</b>
+        <span>Another idea of yours has shown some of these days since, so they prove nothing.</span>
+      </div>
+    );
+  return (
+    <div className="lab-seal">
+      <b>
+        <svg viewBox="0 0 16 16" aria-hidden>
+          <path d="M4 7.500h8v6H4zM5.500 7.500V5.200a2.500 2.500 0 0 1 5 0v2.300" />
+        </svg>
+        Kept back
+      </b>
+      <span>
+        {shortDay(kept.from)} to {day(kept.until - 1)}
+      </span>
+      {sure ? (
+        <>
+          <span>
+            <em>This works once.</em> After it these days are seen, and no change to the idea can be checked on them again.
+          </span>
+          <button type="button" className="press" disabled={lab.busy !== null} aria-busy={lab.busy === 'final'} onClick={lab.final}>
+            {lab.busy === 'final' ? 'Opening them' : 'Open these days'}
+          </button>
+          <button type="button" className="press quiet" onClick={() => set(false)}>
+            Not yet
+          </button>
+        </>
+      ) : (
+        <>
+          <span>
+            {lost
+              ? 'Nobody has looked at these days. Save them for a version that makes money.'
+              : 'Nobody has looked at these days. They show whether it works on what you never saw.'}
+          </span>
+          <button type="button" className="press quiet" onClick={() => set(true)}>
+            Final check, once
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- one number changed, and what was tried
+
+export function Numbers({ lab, test }: { lab: Lab; test: LabTest }): JSX.Element {
+  const root = lab.idea?.coin ?? test.coin;
+  return test.coin === root ? (
+    <Change lab={lab} test={test} />
+  ) : (
+    <p className="words">Its numbers are changed on {root}, where it began.</p>
+  );
+}
+function Change({ lab, test }: { lab: Lab; test: LabTest }): JSX.Element {
+  const [typed, set] = useState<Readonly<Record<string, string>>>({});
+  useEffect(() => set({}), [test.id]);
+  const valueOf = (one: LabNumber): string => typed[one.key] ?? one.value,
+    isWrong = (one: LabNumber): boolean =>
+      !isDec(valueOf(one)) ||
+      (one.unit !== '' && cmp(valueOf(one), '0') <= 0) ||
+      (one.unit === 'candles' && !/^\d{1,3}$/.test(valueOf(one))),
+    changed = test.numbers.filter((one) => isWrong(one) || cmp(valueOf(one), one.value) !== 0),
+    ready = changed.length > 0 && !test.numbers.some(isWrong) && lab.busy === null,
+    go = (): void => {
+      if (ready) lab.again(Object.fromEntries(test.numbers.map((one) => [one.key, plain(valueOf(one))])));
+    };
+  return (
+    <div className="lab-numbers">
+      <div className="lab-fields">
+        {test.numbers.map((one) => (
+          <Amount
+            key={one.key}
+            name={one.name}
+            value={valueOf(one)}
+            unit={one.unit}
+            wrong={isWrong(one)}
+            set={(v) => set((was) => ({ ...was, [one.key]: v }))}
+            enter={go}
+          />
+        ))}
+      </div>
+      <button type="button" className="press" disabled={!ready} aria-busy={lab.busy === 'test'} onClick={go}>
+        {lab.busy === 'test' ? 'Testing' : 'Test again'}
+      </button>
+    </div>
+  );
+}
+export function Tries({ lab, rows }: { lab: Lab; rows: readonly LabRow[] }): JSX.Element {
+  return (
+    <ul className="lab-tries">
+      {rows.map((one) => (
+        <li key={one.id} className={one.id === lab.at ? 'on' : ''}>
+          <button type="button" className="item" aria-current={one.id === lab.at || undefined} onClick={() => lab.open(one.id)}>
+            <span className="name">{one.kind === 'final' ? 'Final check' : `Try ${one.nr}`}</span>
+            <span className="n">
+              {one.state === 'running' ? (
+                'Testing'
+              ) : one.netPercent ? (
+                <b className={toneOf(one.netPercent)}>{pct(one.netPercent)}</b>
+              ) : (
+                'No answer'
+              )}
+            </span>
+            <span className="lab-told">{apartWords(one) || (one.verdict ? VERDICT[one.verdict] : '')}</span>
+          </button>
+          {one.id !== lab.at && one.state === 'done' && one.kind === 'try' ? (
+            <button
+              type="button"
+              className="lab-beside"
+              aria-pressed={lab.beside === one.id}
+              onClick={() => lab.compare(lab.beside === one.id ? null : one.id)}
+            >
+              Compare
+            </button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+/** Two answers side by side, with the same words in the same order. */
+export function Versus({ tests: [x, y], a, b }: { tests: readonly [LabTest, LabTest]; a: LabResult; b: LabResult }): JSX.Element {
+  const names = [x, y].map((one) => (one.kind === 'final' ? 'Final check' : `Try ${one.nr}`)),
+    /** Only what they were told differently: the rest is the same idea. */
+    told = x.numbers.flatMap((one, i) => {
+      const other = y.numbers[i];
+      return other && other.name === one.name && other.value !== one.value ? [[one, other] as const] : [];
+    });
+  const row = (name: string, of: (r: LabResult) => ReactNode, tone?: (r: LabResult) => string): JSX.Element => (
+    <tr key={name}>
+      <th scope="row">{name}</th>
+      <td className={tone?.(a)}>{of(a)}</td>
+      <td className={tone?.(b)}>{of(b)}</td>
+    </tr>
+  );
+  return (
+    <table className="lab-versus">
+      <thead>
+        <tr>
+          <th>
+            <span className="unseen">What is compared</span>
+          </th>
+          <th scope="col">{names[0]}</th>
+          <th scope="col">{names[1]}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {told.map(([one, other]) => (
+          <tr key={one.key}>
+            <th scope="row">{one.name}</th>
+            <td>{withUnit(one)}</td>
+            <td>{withUnit(other)}</td>
+          </tr>
+        ))}
+        {row(
+          'After costs',
+          (r) => exact(r.net),
+          (r) => toneOf(r.net),
+        )}
+        {row('Before costs', (r) => exact(r.gross))}
+        {row('Costs', (r) => exact(costsOf(r), false))}
+        {row('Just holding', (r) => exact(r.held))}
+        {row('Worst fall', (r) => pct(abs(r.fallPercent), 1, false))}
+        {row('Trades', (r) => r.trades)}
+        {row('Luck did as well', (r) => (typeof r.trust?.luckIn100 === 'number' ? `${r.trust.luckIn100} of 100` : 'Too few to tell'))}
+        {row('Made money', (r) => `${r.won} of ${r.trades}`)}
+        {row('Verdict', (r) => (r.trust ? VERDICT[r.trust.verdict] : 'Not known'))}
+      </tbody>
+    </table>
+  );
+}
+
+// ---------------------------------------------------------------- lists
+
+export function Trades({ result: r, most = Infinity }: { result: LabResult; most?: number }): JSX.Element {
+  if (!r.list.length) return <p className="words">It never bought or sold anything.</p>;
+  const year = (at: number): number => new Date(at).getUTCFullYear(),
+    oneYear = year(r.list[0]!.inAt) === year(r.list.at(-1)!.inAt);
+  return (
+    <table className="lab-trades">
+      <thead>
+        <tr>
+          <th scope="col">In</th>
+          <th scope="col">Held</th>
+          <th scope="col">Out</th>
+          <th scope="col">After costs</th>
+        </tr>
+      </thead>
+      <tbody>
+        {[...r.list]
+          .reverse()
+          .slice(0, most)
+          .map((one) => (
+            <tr key={one.n}>
+              <td>
+                {oneYear ? shortDay(one.inAt) : day(one.inAt)} {one.side === 'short' ? 'short' : ''}
+              </td>
+              <td>{heldFor(one.outAt - one.inAt)}</td>
+              <td>{ENDED[one.ended]}</td>
+              <td className={toneOf(one.net)}>{exact(one.net)}</td>
+            </tr>
+          ))}
+      </tbody>
+    </table>
+  );
+}
+export function Ideas({ lab, on }: { lab: Lab; on?: string | null }): JSX.Element {
+  const all = known(lab.ideas),
+    why = whyOf(lab.ideas, 'Reading your ideas.');
+  if (!all)
+    return <p className="words">{lab.isVisitor ? 'Sign in, and every idea you test stays here with how often you tried it.' : why}</p>;
+  if (!all.length) return <p className="words">None yet. Every idea you test stays here, with how often you tried it.</p>;
+  return (
+    <>
+      {all.map((one) => (
+        <IdeaLine key={one.id} lab={lab} one={one} on={one.id === on} />
+      ))}
+    </>
+  );
+}
+function IdeaLine({ lab, one, on }: { lab: Lab; one: LabIdea; on: boolean }): JSX.Element {
+  const rows = known(useLive(lab.part.tests(one.id))),
+    last = rows?.find((r) => r.state === 'done') ?? null,
+    newest = rows?.[0];
+  return (
+    <button
+      type="button"
+      className={`item lab-idea${on ? ' on' : ''}`}
+      disabled={!newest}
+      onClick={() => newest && lab.open(last?.id ?? newest.id)}
+    >
+      <Face of={one.coin} />
+      <span className="name">
+        {one.name}
+        <small>
+          {countOf(one.tries.idea, 'try').replace('trys', 'tries')} · {KEPT[one.kept.state]}
+        </small>
+      </span>
+      <span className="n">
+        {last?.netPercent ? <b className={toneOf(last.netPercent)}>{pct(last.netPercent)}</b> : null}
+        <small>{last?.verdict ? VERDICT[last.verdict] : newest?.state === 'running' ? 'Testing' : ''}</small>
+      </span>
+    </button>
+  );
+}
+/** The same idea where it was never tried. One market at a time: each is a try there, and somebody chose it. */
+export function Elsewhere({ lab, test }: { lab: Lab; test: LabTest }): JSX.Element {
+  const live = useLive(lab.part.elsewhere(test.id)),
+    all = known(live),
+    why = whyOf(live, 'Reading where else you tried it.'),
+    tried = new Set([test.coin, ...(all?.rows.map((one) => one.coin) ?? []), ...(all?.without ?? [])]),
+    next = lab.coins.filter((one) => !tried.has(one)).slice(0, 5),
+    [asked, set] = useState<string | null>(null);
+  return (
+    <>
+      {all && all.rows.length + all.without.length < 2 ? (
+        <p className="words">
+          {next.length
+            ? 'An idea that only works on one coin may just fit its past. Press one to try it there.'
+            : `Only tried on ${test.coin} so far.`}
+        </p>
+      ) : all ? (
+        <ul className="lab-else">
+          {all.rows.map((one) => (
+            <li key={one.test}>
+              <button type="button" className="item" disabled={one.test === test.id} onClick={() => lab.open(one.test)}>
+                <Face of={one.coin} />
+                <span className="name">{one.coin}</span>
+                <span className="n">
+                  <b className={toneOf(one.netPercent)}>{pct(one.netPercent)}</b>
+                </span>
+                <span className="n dim">held {pct(one.coinPercent)}</span>
+                <span className="lab-told">{VERDICT[one.verdict]}</span>
+              </button>
+            </li>
+          ))}
+          {all.without.map((one) => (
+            <li key={one} className="item">
+              <Face of={one} />
+              <span className="name">{one}</span>
+              <span className="n dim">No answer yet</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="words">{why}</p>
+      )}
+      {lab.waits && lab.busy === 'also' ? (
+        <p className="words" role="status">
+          {WAITS}
+        </p>
+      ) : null}
+      {all?.says.map((one) => (
+        <p key={one} className="words">
+          <Lit of={one} />
+        </p>
+      ))}
+      {next.length ? (
+        <div className="picks lab-next" role="group" aria-label="Try it on another coin">
+          {next.map((one) => (
+            <button
+              key={one}
+              type="button"
+              disabled={lab.busy !== null}
+              aria-busy={lab.busy === 'also' && asked === one}
+              onClick={() => {
+                set(one);
+                lab.also(one);
+              }}
+            >
+              {lab.busy === 'also' && asked === one ? `Testing ${one}` : one}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </>
+  );
+}

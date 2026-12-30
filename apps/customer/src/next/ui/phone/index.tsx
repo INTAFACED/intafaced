@@ -44,6 +44,8 @@ import type { Sheet, SheetProps } from './sheet.tsx';
 import { depthOf, rest } from './slide.ts';
 import { TenRoom, type TenPart } from './ten/way.ts';
 import { byFinger, light, pressed, staysLit } from './touch.ts';
+import type { LabPhoneProps } from '../lab/phone.tsx';
+import { labMarket } from '../../base/lab-of.ts';
 import './phone.css';
 // Under a name of its own: one file for the Mac and the phone would be loaded before the styles of both, and their resets would take every button away.
 import './press.css';
@@ -56,6 +58,7 @@ const ActivityRoom = later<object>(() => import('./room-activity.tsx').then((m) 
 const ReplayRoom = later<{ plug: Plug; back: () => void; toTrades?: () => void; phone: boolean; leave?: ProductProps['leave'] }>(() =>
   import('../replay/asked.tsx').then((m) => m.AskedReplayRoom),
 );
+const LabRoom = later<LabPhoneProps>(() => import('../lab/phone.tsx').then((m) => m.LabPhone));
 const Sheets = later<SheetProps>(() => import('./sheet.tsx').then((m) => m.SheetIs));
 /** For whoever arrives on a sheet: it is drawn together with the page. */
 export const sheetsHere = Sheets.prefetch;
@@ -64,13 +67,13 @@ const Tuner = later<{ shut(): void }>(
   (p) => p.shut,
 );
 /** `ten`: the recorded trade somebody took over. */
-type PhoneRoom = Room | 'replay' | 'ten';
-const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, replay: ReplayRoom, ten: TenRoom };
+type PhoneRoom = Room | 'replay' | 'ten' | 'lab';
+const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, replay: ReplayRoom, ten: TenRoom, lab: LabRoom };
 /** The rooms of the dock, in the order they are built. */
 const BESIDE = ['markets', 'money', 'activity'] as const;
 type Beside = (typeof BESIDE)[number];
-/** These two have no dock: whoever is in one is in the middle of something. */
-const bare = (r: PhoneRoom): r is 'replay' | 'ten' => r === 'replay' || r === 'ten';
+/** These have no dock: whoever is in one is in the middle of something. */
+const bare = (r: PhoneRoom): r is 'replay' | 'ten' | 'lab' => r === 'replay' || r === 'ten' || r === 'lab';
 /** What opens a sheet: a press in a room. Signing in leads to the door. */
 const OPENS = '.ph .room :is(button, [role=button]):not([type=submit], .to-door)';
 const nearRoom = (r: PhoneRoom): void => (r === 'home' ? undefined : LATER[r].near());
@@ -108,8 +111,11 @@ function begin(
   }
   // The address of a recorded trade is the desk's own, so a link opens the same one on both.
   if (at?.room === 'desk' && recordedOnPhone() && recordedAt()) return { room: 'ten', page: null, first: 'ten', have: 0 };
+  if (at?.room === 'lab') labMarket.set(at.market);
   const room: PhoneRoom =
-    at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' || at?.room === 'replay' ? at.room : 'home';
+    at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' || at?.room === 'replay' || at?.room === 'lab'
+      ? at.room
+      : 'home';
   // The desk needs a big screen: a link to a market of it, as notices carry, opens that coin's page here, or its stop sheet when `stop=1`.
   const page =
     at?.room === 'desk' && at.market
@@ -392,7 +398,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       desk: () => {},
       home: () => visit('home'),
       leave: (to) => {
-        if (to.room === 'replay') return visit('replay');
+        if (to.room === 'replay' || to.room === 'lab') {
+          labMarket.set(to.market);
+          return visit(to.room);
+        }
         if (to.room !== 'desk' || !to.part || !recordedOnPhone()) return leave?.(to);
         hour.current = to.part;
         visit('ten');
@@ -513,6 +522,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                         <MoneyRoom />
                       ) : r === 'replay' ? (
                         <ReplayRoom plug={plug} back={() => visit('home')} toTrades={() => visit('activity')} phone leave={leave} />
+                      ) : r === 'lab' ? (
+                        <LabRoom key={scope} plug={plug} back={() => visit('home')} door={() => leave?.({ room: 'door' })} />
                       ) : r === 'ten' ? (
                         <TenRoom plug={plug} id={hour.current} part={part} turn={turn} back={home} />
                       ) : (

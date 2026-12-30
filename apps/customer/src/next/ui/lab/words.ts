@@ -1,0 +1,256 @@
+/** What the room says. Bad news is said in the same words, and stands in the same size, as good news. */
+import { abs, add, cmp, isZero, neg, round, sign, sub } from '../../base/dec.ts';
+import { money } from '../../base/format.ts';
+import { dateWords } from '../../base/locale.ts';
+import { numberFormatter } from '../../base/shared.ts';
+import type { Dec, Time } from '../../plug.ts';
+import type { LabCheck, LabKept, LabNumber, LabRates, LabResult, LabRow, LabStep, LabTest, LabTrade, LabVerdict } from '../../plug/lab.ts';
+
+const withDollar = (said: string): string => (/^[+−-]/.test(said) ? `${said[0]}$${said.slice(1)}` : `$${said}`);
+/** Whole dollars from ten on, cents below: "$214", "$3.20". */
+export const dollars = (of: Dec, plus = false): string =>
+  withDollar(money(of, { places: cmp(abs(of), '10') < 0 && !isZero(of) ? 2 : 0, plus }));
+export const exact = (of: Dec, plus = true): string => withDollar(money(of, { plus }));
+/** The service says its shares in percent already: "-21.4" is "−21.4%". */
+export const pct = (of: Dec, places = 1, plus = true): string => `${money(of, { places, plus })}%`;
+/** The colour of an amount goes with the figure that is written: what reads "$0.00" has none. */
+export const toneOf = (of: Dec): '' | 'up' | 'down' => {
+  const s = sign(round(of, 2, 'half-up'));
+  return s > 0 ? 'up' : s < 0 ? 'down' : '';
+};
+export const day = (at: Time): string => dateWords(at, { day: 'numeric', month: 'short', year: 'numeric' });
+export const shortDay = (at: Time): string => dateWords(at, { day: 'numeric', month: 'short' });
+/** The last day that counts: a period ends where the next day begins. */
+export const lastDay = (until: Time): string => day(until - 1);
+
+/** The answer in three pieces, so that the figure in it can be lit: "After costs this would have", "lost $214", "of $1,000." */
+export function answerOf(r: Pick<LabResult, 'net' | 'start' | 'trades'>): readonly [string, string, string] {
+  if (r.trades === 0) return ['This idea', 'never traded', 'on any of these days.'];
+  const s = sign(round(r.net, 2, 'half-up'));
+  if (s === 0) return ['After costs this would have', 'made nothing', `on ${dollars(r.start)}.`];
+  return [
+    'After costs this would have',
+    `${s < 0 ? 'lost' : 'made'} ${dollars(abs(r.net))}`,
+    `${s < 0 ? 'of' : 'on'} ${dollars(r.start)}.`,
+  ];
+}
+export const costsOf = (r: Pick<LabResult, 'net' | 'gross'>): Dec => sub(r.gross, r.net);
+/** What doing nothing would have done: every answer is measured against it. */
+export function heldWords(held: Dec, name: string): string {
+  const s = sign(round(held, 2, 'half-up'));
+  return `Just holding ${name} would have ${s === 0 ? 'made nothing' : `${s < 0 ? 'lost' : 'made'} ${dollars(abs(held))}`}.`;
+}
+/** Where the result came from: the idea, or its costs. */
+export function whyWords(r: Pick<LabResult, 'net' | 'gross' | 'trades'>): string | null {
+  if (r.trades === 0) return null;
+  const before = sign(round(r.gross, 2, 'half-up')),
+    took = costsOf(r),
+    cost = dollars(abs(took));
+  if (sign(took) < 0)
+    return `Before costs it ${before < 0 ? 'lost' : 'made'} ${dollars(abs(r.gross))}, and funding paid it more than it was charged.`;
+  if (before > 0 && sign(r.net) < 0) return `The idea itself made ${dollars(r.gross)}. Costs took ${cost}.`;
+  if (before > 0) return `Costs took ${cost} of the ${dollars(r.gross)} it made.`;
+  if (before === 0) return `The idea itself made nothing, and costs took ${cost}.`;
+  return `It lost ${dollars(abs(r.gross))} before any cost, and costs took another ${cost}.`;
+}
+/** The whole answer as somebody says it to a friend. */
+export function toldWords(t: LabTest, r: LabResult, name: string): string {
+  const [a, b, c] = answerOf(r);
+  return [
+    [`“${t.name}”`, t.apart?.length ? `with ${numbersSaid(t.apart)}` : null].filter(Boolean).join(' '),
+    `${a} ${b} ${c} ${heldWords(r.held, name)}`,
+    [luckWords(r), restWords(r)].filter(Boolean).join(' '),
+    `${name}, ${day(t.from)} to ${lastDay(t.until)}, ${countOf(r.trades, 'trade')}.${t.madeUp ? ' The prices are made up.' : ''}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+/** A count or a place on an axis, never somebody's amount. */
+export const figure = (n: number, places = 0): string => numberFormatter({ maximumFractionDigits: places }, 'en-US').format(n || 0);
+export const countOf = (n: number, one: string): string => `${figure(n)} ${one}${n === 1 ? '' : 's'}`;
+/** The more often somebody tries, the sooner a worthless idea looks good. So the number stands beside every answer. */
+export const triesWords = (n: number): string =>
+  n <= 1 ? 'Your first try on this coin.' : `Your try number ${n} on this coin. The more you try, the sooner one looks good by luck.`;
+
+/** What each cost took, in the order it is taken. What earned money says so. */
+export interface Cost {
+  readonly key: string;
+  readonly name: string;
+  /** What it adds to the result: "-73.20". */
+  readonly adds: Dec;
+}
+export function costRows(r: LabResult, rates: LabRates): readonly Cost[] {
+  const c = r.costs;
+  const rows: Cost[] = [
+    { key: 'fee', name: 'Exchange fees', adds: neg(c.fee) },
+    { key: 'app', name: 'INTAFACED’s fee', adds: neg(c.app) },
+    { key: 'spread', name: 'Between buyer and seller', adds: neg(c.spread) },
+    { key: 'slips', name: 'Worse prices than seen', adds: neg(c.slips) },
+    { key: 'late', name: `Arriving ${lateWords(rates.lateMs)} late`, adds: neg(c.late) },
+    { key: 'funding', name: sign(c.funding) < 0 ? 'Funding it was paid' : 'Funding it paid', adds: neg(c.funding) },
+  ];
+  return rows.filter((one) => !isZero(one.adds) || one.key !== 'app');
+}
+/** Where a running sum stands after each cost, for the picture. */
+export function falls(gross: Dec, rows: readonly Cost[]): readonly { readonly from: Dec; readonly to: Dec }[] {
+  let at = gross;
+  return rows.map((one) => {
+    const from = at;
+    at = add(at, one.adds);
+    return { from, to: at };
+  });
+}
+export const lateWords = (ms: number): string => (ms % 1000 === 0 ? `${ms / 1000} second${ms === 1000 ? '' : 's'}` : `${ms} ms`);
+/** A hundredth of a percent, as a percent: "4.5" is "0.045%". */
+const bps = (of: Dec): string => {
+  const [whole = '0', part = ''] = of.split('.'),
+    digits = whole.padStart(3, '0');
+  return `${digits.slice(0, -2)}.${digits.slice(-2)}${part}`.replace(/0+$/, '').replace(/\.$/, '') + '%';
+};
+/** What every trade is charged, a line each. What nobody has said is left out here: the page says why it can't be tested. */
+export function rateRows(r: LabRates): readonly (readonly [name: string, says: string])[] {
+  return [
+    ['Exchange fee, each way', bps(r.fee)] as const,
+    ...(r.app === null ? [] : [['INTAFACED’s fee, each way', isZero(r.app) ? 'None' : bps(r.app)] as const]),
+    ...(r.spread === null ? [] : [['Between buyer and seller', bps(r.spread)] as const]),
+    ['Worse price than seen', bps(r.slips)] as const,
+    ['Each order arrives late by', lateWords(r.lateMs)] as const,
+    ['Funding', 'As it was paid'] as const,
+  ];
+}
+
+/** Below this many trades nobody can tell skill from luck, and the page says so instead of a figure. */
+const ENOUGH = 30;
+/** How likely plain luck is, in one sentence. It never says more than what was really played. */
+export function luckWords(r: Pick<LabResult, 'trust' | 'trades' | 'net'>): string | null {
+  if (!r.trust || r.trades === 0) return null;
+  const n = r.trust.luckIn100;
+  if (n === null)
+    return r.trades < ENOUGH
+      ? `Only ${countOf(r.trades, 'trade')}: too few to tell ${sign(r.net) > 0 ? 'skill' : 'a bad idea'} from ${sign(r.net) > 0 ? '' : 'bad '}luck.`
+      : null;
+  const did =
+    n === 0
+      ? 'The same trades at random moments never did as well, in 100 plays.'
+      : `The same trades at random moments did at least as well ${n === 1 ? 'once' : `${n} times`} out of 100.`;
+  if (sign(r.net) <= 0) return did;
+  return `${did} ${n <= 5 ? 'So plain luck is unlikely, which is no proof that it works.' : n <= 20 ? 'So it may be luck.' : 'So this looks like luck.'}`;
+}
+/** The rest of the verdict, where luck isn't the whole of it. */
+export function restWords(r: Pick<LabResult, 'trust' | 'trades'>): string | null {
+  const v = r.trust?.verdict;
+  if (v === 'fragile') return 'It falls apart when something small is changed.';
+  if (v === 'failed_held_back') return 'It didn’t hold up on the days nobody had looked at.';
+  if (v === 'broken' || v === 'not_known') return r.trust!.says;
+  return null;
+}
+/** The lab's checks by the question each one answers. A new one is shown by its own name until it has a better one here. */
+const ASKS: Readonly<Record<string, string>> = {
+  no_looking_ahead: 'It never knew the future',
+  repeatable: 'Played twice, it does the same',
+  enough_trades: 'Enough trades',
+  tries: 'Counting your tries',
+  random_moments: 'Against random moments',
+  double_costs: 'With double the costs',
+  one_trade: 'Without its best trade',
+  small_changes: 'With slightly other numbers',
+  other_prices: 'With slightly other prices',
+  length: 'Enough days',
+  against_the_coin: 'Against the coin',
+  against_holding: 'Against simply holding',
+  size_against_the_market: 'Small enough for the market',
+};
+export const checkName = (name: string): string => ASKS[name] ?? `${name.slice(0, 1).toUpperCase()}${name.slice(1).replace(/_/g, ' ')}`;
+/** A number of an idea with what it counts: "3%", "$400", "8 candles". */
+export const withUnit = (one: Pick<LabNumber, 'value' | 'unit'>): string =>
+  one.unit === '$' ? `$${one.value}` : one.unit === '%' || !one.unit ? `${one.value}${one.unit}` : `${one.value} ${one.unit}`;
+export const numbersSaid = (of: readonly LabNumber[]): string => of.map((x) => `${x.name} ${withUnit(x)}`).join(', ');
+/** What a try changed, short enough for its line: "Stop 6%, Take profit 5%". */
+export const apartWords = (one: LabRow): string => (one.apart === null ? 'Other words' : numbersSaid(one.apart));
+
+export const VERDICT: Readonly<Record<LabVerdict, string>> = {
+  broken: 'Can’t be trusted',
+  lost_money: 'Lost money',
+  too_little: 'Too little to tell',
+  maybe_luck: 'Maybe luck',
+  fragile: 'Falls apart easily',
+  failed_held_back: 'Failed the final check',
+  not_known: 'Not known',
+  nothing_against_it: 'Nothing against it',
+};
+/** The signs of the checks. Each has a word for who hears the page, and none is told by its colour alone. */
+export const CHECK: Readonly<Record<LabCheck['state'], readonly [sign: string, word: string]>> = {
+  good: ['✓', 'Passed'],
+  watch: ['!', 'Watch this'],
+  bad: ['✕', 'Failed'],
+  not_known: ['?', 'Not known'],
+};
+export const ENDED: Readonly<Record<LabTrade['ended'], string>> = {
+  rule: 'by its rule',
+  stop: 'at the stop',
+  target: 'at its target',
+  turned: 'turned around',
+  end: 'still open',
+};
+export const STEP: Readonly<Record<LabStep, string>> = {
+  '1m': '1 minute',
+  '5m': '5 minutes',
+  '15m': '15 minutes',
+  '1h': '1 hour',
+  '4h': '4 hours',
+  '1d': '1 day',
+};
+export const KEPT: Readonly<Record<LabKept['state'], string>> = {
+  closed: 'Final check not used',
+  opened: 'Final check used',
+  spoiled: 'Final check spoiled',
+  none: 'No final check',
+};
+/** How long somebody held it: "3 hours", "2 days". */
+export function heldFor(ms: number): string {
+  const h = Math.max(1, Math.round(ms / 3_600_000));
+  return h < 48 ? countOf(h, 'hour') : countOf(Math.round(h / 24), 'day');
+}
+/** Pasted code of a chart, told by what only such code has. */
+export const isPine = (t: string): boolean => /\/\/\s*@version\s*=|\b(?:strategy|indicator)\s*\(/.test(t);
+
+/** Ideas anybody has had. Pressing one only writes it into the field. */
+export const EXAMPLES: readonly { readonly name: string; readonly says: (coin: string) => string }[] = [
+  { name: 'Buy the dip', says: (c) => `Buy ${c} when it falls 5% in a day, sell when it's up 3%, stop at 4%` },
+  {
+    name: 'Follow the trend',
+    says: (c) => `Buy ${c} on the 1 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%`,
+  },
+  {
+    name: 'Buy the breakout',
+    says: (c) => `Buy ${c} on the 4 hour chart when it closes above the highest high of the last 20 candles, take profit at 8%, stop at 4%`,
+  },
+  {
+    name: 'Against the crowd',
+    says: (c) => `Buy ${c} on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%`,
+  },
+  {
+    name: 'Bet on a fall',
+    says: (c) => `Short ${c} on the 4 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%`,
+  },
+];
+/** The coins somebody may have named in a sentence, by the letters a market has or by what people call them. */
+const CALLED: Readonly<Record<string, string>> = {
+  bitcoin: 'BTC',
+  ethereum: 'ETH',
+  ether: 'ETH',
+  solana: 'SOL',
+  hyperliquid: 'HYPE',
+  dogecoin: 'DOGE',
+  ripple: 'XRP',
+};
+export function coinIn(text: string, coins: readonly string[]): string | null {
+  for (const word of text.match(/[A-Za-z0-9]+/g) ?? []) {
+    const named = CALLED[word.toLowerCase()];
+    if (named) return named;
+    // Short names are words too ("ME", "IN"), so only the best known ones count in small letters.
+    if (coins.includes(word) || (/^(btc|eth|sol|xrp|doge|hype|bnb)$/i.test(word) && coins.includes(word.toUpperCase())))
+      return word.toUpperCase();
+  }
+  return null;
+}

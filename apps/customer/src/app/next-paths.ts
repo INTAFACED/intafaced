@@ -25,6 +25,7 @@ export const NEXT_PATHS: readonly string[] = [
   '/uc/safe',
   '/uc/safe/compromised',
   '/replay',
+  '/lab',
   ...DESK_PATHS,
 ];
 /** A coin's page: `/coin/BTC`. */
