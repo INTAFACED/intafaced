@@ -29,7 +29,13 @@ export const within = (ms, doing, what) => {
   return Promise.race([doing, late]).finally(() => clearTimeout(timer));
 };
 /** Filled by machine.mjs before the first step. */
-export const here = { open: null, sha: null, state: null, exchange: null, door: null, spki: null, out: null };
+export const here = { open: null, sha: null, state: null, exchange: null, door: null, spki: null, out: null, rooms: {} };
+/** Waits until a room that only the app's front door asks (`beta-rooms-list.mjs`) answers, and stops with its own log when it doesn't. */
+export const room = async (name) => {
+  const page = here.rooms[name] ?? fail(`no room is called ${name} here; there are ${Object.keys(here.rooms).join(', ')}`);
+  const stands = await page();
+  return stands.port ?? fail(stands.why);
+};
 
 export const why = (e) =>
   String(e?.message ?? e)
