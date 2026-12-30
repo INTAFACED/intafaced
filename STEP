@@ -1,2 +1,6 @@
-const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('Your idea'), s.indexOf('Your idea')+1800));
-print(await page.locator('select').evaluateAll(es=>es.map(e=>[e.value, e.labels?.[0]?.innerText])));
+await page.getByRole('button',{name:'No, change the words'}).click();
+await t.go('/markets'); await t.draws?.(10);
+await page.getByText('Ethereum',{exact:true}).first().click(); await t.draws?.(20);
+print(page.url()); print(await page.getByRole('button',{name:/test an idea|test/i}).allInnerTexts(), await page.getByRole('tab').allInnerTexts(), await page.getByRole('link',{name:/idea/i}).allInnerTexts());
+await page.keyboard.press('Control+k'); await page.keyboard.type('test an idea'); await t.draws?.(10); await page.keyboard.press('Enter'); await t.draws?.(20);
+print(page.url()); const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('Your idea'), s.indexOf('Your idea')+200), '|', s.match(/On [A-Za-z]+, unless[^.]*\./)?.[0]);
