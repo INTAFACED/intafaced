@@ -1,7 +1,3 @@
-let all = await page.locator('body').innerText(); const i=all.indexOf('What moved lately'); print(all.slice(i,i+300));
-await page.waitForTimeout(30000);
-await t.go('/activity'); await page.waitForTimeout(5000);
-all = await page.locator('body').innerText(); print(all.slice(0,2000));
-await t.snap('activity');
-await t.go('/'); await page.waitForTimeout(3000);
-all = await page.locator('body').innerText(); print(all.slice(0,900));
+await page.getByRole('button',{name:'Activity',exact:true}).or(page.getByRole('link',{name:'Activity',exact:true})).first().click(); await page.waitForTimeout(6000);
+let all = await page.locator('body').innerText(); print(all.slice(0,2500));
+await t.snap('activity2');
