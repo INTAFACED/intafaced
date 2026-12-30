@@ -95,6 +95,8 @@ const schema = serviceEnvSchema
       TRADE_QUANT_LIVE_HEARTBEAT_MS: z.string().default(''),
       /** `on`: a tested strategy may trade by itself on practice money, on an account of its own. Blank: none starts, and nobody gets such an account. */
       TRADE_STRATEGY_RUNS: z.enum(['', 'on']).default(''),
+      /** Owner value: the largest order such a strategy may send, whatever its person allows. Blank refuses every start quant.signal_order_bound. */
+      TRADE_STRATEGY_MAX_ORDER_NOTIONAL: z.string().default(''),
       IDENTITY_ADMISSION_SECRET: z.string().default(''),
 
       NOTIFY_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),

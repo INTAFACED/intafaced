@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { withdrawalAssetOf, type UserVenuePracticeRuns } from '@intafaced/venue-contracts';
+import { practiceQuoteKey, withdrawalAssetOf, type UserVenuePracticeRuns } from '@intafaced/venue-contracts';
 import { freshFiles } from './fresh-file.testkit.js';
 import {
   a,
@@ -172,6 +172,39 @@ describe('a fresh start', () => {
     w.venue.tick();
     await w.venue.settleFunding();
     expect((await fresh(w, who, await seen(w, who))).refused).toBe(null);
+  });
+
+  // Catches: an old practice coin review accepted for a different run before the reviewing tab hears about it.
+  it('keeps the run from the price review through preparation and submission in both directions', async () => {
+    const w = world();
+    const who = person('coins');
+    await loses(w, who);
+    const first = await seen(w, who);
+    const quoted = (account: string) =>
+      order('buy', {
+        symbol: 'BTC-USDC',
+        amount: '0.002',
+        price: '101000',
+        timeInForce: 'IOC',
+        clientOrderKey: `convert:${who.account.owner}:${practiceQuoteKey(account, 'reviewed')}`,
+      });
+    const old = quoted(first.stands);
+    await w.venue.preview(who.account, old);
+    const ready = await signed(w, who, old);
+    const next = await fresh(w, who, first);
+    expect(next.stands).not.toBe(first.stands);
+    const wrong = /account you had before/;
+    await expect(w.venue.preview(who.account, old)).rejects.toThrow(wrong);
+    await expect(signed(w, who, old)).rejects.toThrow(wrong);
+    await expect(signed(w, who, { ...old, clientOrderKey: `convert:${who.account.owner}:cq-legacy123` })).rejects.toThrow(wrong);
+    expect(await w.venue.submit(ready.prepared, ready.signature)).toMatchObject({ definite: true, accepted: false });
+    expect([await money(w, who), await fillsOf(w, who)]).toEqual(['10000', []]);
+    const current = quoted(next.stands);
+    expect(await send(w, who, current)).toMatchObject({ definite: true, accepted: true });
+    expect(await fillsOf(w, who)).toHaveLength(1);
+    const again = await back(w, who, await seen(w, who), first.stands);
+    expect(again.stands).toBe(first.stands);
+    await expect(signed(w, who, current)).rejects.toThrow(wrong);
   });
 
   // Catches: an order or a withdrawal somebody reviewed on the old account, in another tab, that is carried out with the new dollars.

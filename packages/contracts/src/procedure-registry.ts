@@ -115,6 +115,7 @@ import * as m_protocol_chain_procedures from './protocol-chain-procedures.js';
 import * as m_protocol_pq_account_procedures from './protocol-pq-account-procedures.js';
 import * as m_protocol_procedures from './protocol-procedures.js';
 import * as m_protocol_protected_account_procedures from './protocol-protected-account-procedures.js';
+import * as m_protocol_protected_account_use_procedures from './protocol-protected-account-use-procedures.js';
 import * as m_protocol_wallet_procedures from './protocol-wallet-procedures.js';
 import * as m_support_account_freeze from './support-account-freeze.js';
 import * as m_support_customer_procedures from './support-customer-procedures.js';
@@ -931,6 +932,16 @@ const part_protocol_protected_account_procedures: readonly ProcedureRecord[] = [
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW,
 ];
 
+const part_protocol_protected_account_use_procedures: readonly ProcedureRecord[] = [
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_LOOK,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_HELD,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_CHECK,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_SEND,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_LANDED,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_VOUCHED,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_VOUCH,
+];
+
 const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_CHALLENGE,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_OPEN,
@@ -1391,6 +1402,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_protocol_pq_account_procedures,
   ...part_protocol_procedures,
   ...part_protocol_protected_account_procedures,
+  ...part_protocol_protected_account_use_procedures,
   ...part_protocol_wallet_procedures,
   ...part_support_account_freeze,
   ...part_support_customer_procedures,

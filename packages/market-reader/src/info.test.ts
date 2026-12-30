@@ -327,3 +327,35 @@ it('a question that goes up to now asks up to the moment it goes out', async () 
   expect(bodies.map(({ req }) => req.endTime).sort((a, b) => a - b)).toEqual([askedMs, asked.sentMs()]);
   line.close();
 });
+
+// Catches: somebody asking what following a trader would have left, and everybody else's charts and accounts standing still meanwhile.
+it('months of a trader go out in a small share of each minute, and everybody who waits for less goes first', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const [months, charts, account] = [vi.fn(), vi.fn(), vi.fn()];
+  const ask = (times: number) => {
+    for (let i = 0; i < times; i += 1) void line.room(20, 'follow').then(months);
+  };
+  // Nobody is looking at anything, so it may take more.
+  ask(40);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(months.mock.calls.length * 20).toBe(600);
+  await vi.advanceTimersByTimeAsync(130_000);
+  expect(months).toHaveBeenCalledTimes(40);
+  months.mockClear();
+  for (let i = 0; i < 20; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person').answer.then(charts);
+  ask(60);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(charts).toHaveBeenCalledTimes(20);
+  expect(months.mock.calls.length * 20).toBe(300);
+  // An account that somebody pastes in the next minute finds all that it needs, and the months wait for it.
+  await vi.advanceTimersByTimeAsync(58_000);
+  for (let i = 0; i < 28; i += 1) void line.room(20, 'person').then(account);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(account).toHaveBeenCalledTimes(28);
+  const before = months.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(months.mock.calls.length).toBe(before);
+  await vi.advanceTimersByTimeAsync(240_000);
+  expect(months).toHaveBeenCalledTimes(60);
+  line.close();
+});

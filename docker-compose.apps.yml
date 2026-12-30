@@ -996,6 +996,30 @@ services:
       default:
       front: { ipv4_address: 172.30.0.15 }
 
+  # People pay each other from the app's own wallet: by name, a request, a bill, a repeat or a link. It keeps no money: each payment is signed in
+  # the wallet, and the token takes it once. Only the app's front door asks it. Its network and its fee key are in .env.d/svc-personal-pay.env.
+  # OFF BY DEFAULT: it starts only under `--profile personal-pay`, and it refuses every network but a test one.
+  svc-personal-pay:
+    <<: *app
+    container_name: intafaced-svc-personal-pay
+    profiles: ['personal-pay']
+    command: ['node', 'services/svc-personal-pay/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-personal-pay.env', required: false }]
+    environment:
+      <<: [*service-env, *edge-verify]
+      SERVICE_NAME: svc-personal-pay
+      HTTP_PORT: '4038'
+      DATABASE_URL: postgres://svc_personal_pay:${SVC_PERSONAL_PAY_DB_PASSWORD:-svc_personal_pay}@postgres:5432/intafaced
+      IDENTITY_URL: http://svc-identity:4002
+      PROTOCOL_URL: http://svc-protocol:4012
+    # relayer.json, which pays the network's fees, in .env.d/svc-personal-pay/.
+    volumes:
+      - ${SETTINGS_DIR:-./.env.d}/svc-personal-pay:/run/personal-pay:ro
+    expose: ['4038']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
   # Leaders of trading groups get a part of the app fee on their members' trades, from the exchange itself, on its test network. No money and no
   # key here. Its share of the exchange's limit, the fee and the shares are in .env.d/svc-partner-desk.env.
   # OFF BY DEFAULT: it starts only under `--profile partner-desk`, and it refuses APP_ENV=prod.

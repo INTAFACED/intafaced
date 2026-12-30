@@ -1,0 +1,197 @@
+/** What the service says of payments between people, as the screens know it. What isn't signed isn't there: nothing can leave for it. */
+import type { Bill, Link, Overview, Payment, Person, Repeat } from '@intafaced/personal-pay-contract';
+import type { Payee, PayAct, PayItem, PayState } from '../../plug/pay';
+
+export const payee = (p: Person, lastPaid: number | null = null): Payee | null =>
+  p.handle === null || p.me ? null : { handle: p.handle, was: p.handleThen, lastPaid };
+const time = (t: string): number => Date.parse(t);
+
+const PAYMENT: Record<Exclude<Payment['state'], 'to_sign'>, PayState> = {
+  asked: 'asked',
+  planned: 'planned',
+  sending: 'on its way',
+  arrived: 'arrived',
+  paid: 'arrived',
+  stopping: 'stopping',
+  stopped: 'stopped',
+  missed: 'never left',
+  declined: 'said no',
+  withdrawn: 'taken back',
+  unclear: 'unsure',
+};
+const ACTS: Record<Exclude<Payment['can'][number], 'sign'>, readonly PayAct[]> = {
+  pay: ['yes'],
+  decline: ['no', 'no for good'],
+  withdraw: ['take back'],
+  remind: ['remind'],
+  stop: ['stop'],
+};
+const actsOf = (can: Payment['can']): PayAct[] => can.flatMap((one) => (one === 'sign' ? [] : ACTS[one]));
+
+export function ofPayment(p: Payment): PayItem | null {
+  const asked = p.kind === 'ask' || p.kind === 'share';
+  // An ask that somebody is about to pay is still an ask: until it is signed nothing has happened.
+  if (p.state === 'to_sign' && !asked) return null;
+  // Whoever is asked is the one who pays, so the request goes the other way than the money.
+  const fromMe = p.from.me,
+    way = asked ? (fromMe ? 'in' : 'out') : fromMe ? 'out' : 'in';
+  return {
+    id: p.id,
+    kind: asked ? 'ask' : 'payment',
+    way,
+    who: payee(fromMe ? p.to : p.from, time(p.createdAt)),
+    amount: p.amount,
+    note: p.note || p.bill?.title || null,
+    at: time(p.createdAt),
+    state: p.state === 'to_sign' ? 'asked' : PAYMENT[p.state],
+    final: p.final,
+    waits: p.waitsFor,
+    ends: time(p.payBefore),
+    // Its words were asked for and nobody signed: it can still be paid.
+    may: [...(asked && fromMe && p.can.includes('sign') && !p.can.includes('pay') ? (['yes'] as const) : []), ...actsOf(p.can)],
+    ...(p.reminders ? { reminded: { times: p.reminders.count, next: p.reminders.nextAt === null ? null : time(p.reminders.nextAt) } } : {}),
+    proof: p.transaction?.url ?? null,
+  };
+}
+export function ofBill(b: Bill): PayItem {
+  const parts = b.shares.flatMap((s) => ofPayment(s) ?? []);
+  return {
+    id: b.id,
+    kind: 'bill',
+    way: 'out',
+    who: null,
+    amount: b.total,
+    note: b.title,
+    at: time(b.createdAt),
+    state: parts.some((p) => p.state === 'asked') ? 'asked' : parts.every((p) => p.final) ? 'ended' : 'on its way',
+    final: parts.every((p) => p.final),
+    waits: null,
+    ends: parts[0]?.ends ?? null,
+    may: [],
+    proof: null,
+    parts,
+    mine: b.own,
+    got: b.collected,
+  };
+}
+const REPEAT: Record<Exclude<Repeat['state'], 'to_sign'>, PayState> = {
+  active: 'runs',
+  stopping: 'stopping',
+  stopped: 'stopped',
+  ended: 'ended',
+  expired: 'never left',
+  unclear: 'unsure',
+};
+export function ofRepeat(r: Repeat): PayItem | null {
+  if (r.state === 'to_sign') return null;
+  const each = r.payments.flatMap(({ startsAt, payment }) =>
+    payment.state === 'to_sign' ? [] : [{ at: time(startsAt), state: PAYMENT[payment.state] }],
+  );
+  return {
+    id: r.id,
+    kind: 'repeat',
+    way: r.from.me ? 'out' : 'in',
+    who: payee(r.from.me ? r.to : r.from, time(r.createdAt)),
+    amount: r.amount,
+    note: r.note || null,
+    at: time(r.createdAt),
+    state: REPEAT[r.state],
+    final: r.final,
+    waits: r.payments.find((p) => p.payment.waitsFor)?.payment.waitsFor ?? null,
+    ends: null,
+    may: r.can.includes('stop') ? ['stop'] : [],
+    proof: null,
+    every: r.every,
+    each,
+  };
+}
+const LINK: Record<Exclude<Link['state'], 'to_sign' | 'leaving'>, PayState> = {
+  sending: 'on its way',
+  open: 'waits',
+  collected: 'collected',
+  returned: 'back',
+  missed: 'never left',
+  unclear: 'unsure',
+};
+export function ofLink(l: Link, url: string | null): PayItem | null {
+  if (l.state === 'to_sign') return null;
+  const mine = l.from.me,
+    state: PayState = l.state === 'leaving' ? (l.goes === 'back' ? 'going back' : 'collecting') : LINK[l.state];
+  return {
+    id: l.id,
+    kind: 'link',
+    way: mine ? 'out' : 'in',
+    who: mine ? (l.collectedBy ? payee(l.collectedBy) : null) : payee(l.from),
+    amount: l.amount,
+    note: l.note || null,
+    at: time(l.createdAt),
+    state,
+    final: l.final,
+    waits: l.waitsFor,
+    ends: time(l.openUntil),
+    may: l.can.includes('take_back') ? ['take back'] : [],
+    proof: l.transaction?.url ?? null,
+    ...(mine ? { url } : {}),
+  };
+}
+/** All of it, the newest first. A share of somebody's own bill stands in that bill, and a payment of a repeat in its repeat. */
+export function itemsOf(o: Overview, urlOf: (link: Link) => string | null): PayItem[] {
+  const all = new Map<string, PayItem>();
+  const add = (x: PayItem | null): void => {
+    if (x && !all.has(x.id)) all.set(x.id, x);
+  };
+  const billed = new Set(o.bills.flatMap((b) => b.shares.map((s) => s.id))),
+    repeated = new Set(o.repeats.map((r) => r.id));
+  o.bills.forEach((b) => add(ofBill(b)));
+  o.repeats.forEach((r) => add(ofRepeat(r)));
+  o.links.forEach((l) => add(ofLink(l, urlOf(l))));
+  for (const p of [...o.toAnswer, ...o.sent, ...o.received, ...o.asked])
+    if (!billed.has(p.id) && !(p.repeatId && repeated.has(p.repeatId))) add(ofPayment(p));
+  return [...all.values()].sort((a, b) => b.at - a.at);
+}
+/** Payments that were made and that the service has no signature for. If somebody confirmed one elsewhere, it can still come in until `ends`. */
+export function unsignedOf(o: Overview, now: number): PayItem[] {
+  const single = o.sent.flatMap((p) =>
+      p.state === 'to_sign' && p.kind === 'send' && p.from.me ? [{ ...p, kind: 'payment' as const, ends: time(p.payBefore) }] : [],
+    ),
+    each = o.repeats.flatMap((r) =>
+      r.state === 'to_sign' && r.from.me
+        ? [{ ...r, kind: 'repeat' as const, ends: Math.max(...r.payments.map((p) => time(p.payment.payBefore))) }]
+        : [],
+    );
+  return [...single, ...each].flatMap((x) =>
+    x.ends <= now
+      ? []
+      : [
+          {
+            id: x.id,
+            kind: x.kind,
+            way: 'out' as const,
+            who: payee(x.to, time(x.createdAt)),
+            amount: x.amount,
+            note: x.note || null,
+            at: time(x.createdAt),
+            state: 'not there' as const,
+            final: false,
+            waits: null,
+            ends: x.ends,
+            may: x.kind === 'payment' ? (['finish'] as const) : [],
+            proof: null,
+            ...('every' in x ? { every: x.every, each: [] } : {}),
+          },
+        ],
+  );
+}
+/** Everybody they had to do with, the last one first, by the name of today. `was` is of the last time only: whoever saw a new name once knows it. */
+export function peopleOf(items: readonly PayItem[]): Payee[] {
+  const all = new Map<string, Payee>();
+  for (const x of items.flatMap((one) => (one.parts ? [one, ...one.parts] : [one]))) {
+    if (!x.who) continue;
+    const key = x.who.handle.toLowerCase(),
+      known = all.get(key),
+      paid = x.way === 'out' && x.kind === 'payment' ? x.at : null;
+    if (!known) all.set(key, { ...x.who, lastPaid: paid });
+    else if (known.lastPaid === null && paid !== null) all.set(key, { ...known, lastPaid: paid });
+  }
+  return [...all.values()];
+}

@@ -394,10 +394,21 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
     ask,
     does,
     effect: effectOf(d, does, m),
+    ...termsOf(s, m, d, does),
     warns: first(s, m, mark, there, d) ?? warned,
     problem: null,
     next: [],
   };
+}
+
+/** An order that waits can't bring a leverage (plan.ts), so what it will use has to be said before it is kept. */
+function termsOf(s: Mine, m: Market, d: Draft, p: Preview): Pick<WaitLook, 'currentTerms'> {
+  if (d.do !== 'open' || m.kind !== 'perp' || p.effect === 'closes' || p.effect === 'shrinks') return {};
+  if (s.unread || s.old) return { currentTerms: null };
+  const open = posOf(s, m.id);
+  if (open) return { currentTerms: { leverage: text(open.lev), marginMode: open.iso !== null ? 'isolated' : 'cross' } };
+  const set = s.setting(m.id);
+  return { currentTerms: set && { leverage: text(set.lev), marginMode: set.mode } };
 }
 
 /** The dollars of it, in one line. */

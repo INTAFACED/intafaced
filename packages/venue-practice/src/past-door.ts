@@ -31,6 +31,9 @@ export interface PastDoorOptions {
 const MOST_AT_ONCE = 6;
 const HERE = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const CAME_FROM_OUTSIDE = ['x-forwarded-for', 'x-forwarded-host', 'forwarded', 'cf-connecting-ip', 'origin'];
+/** Asked by a program on this machine, for nobody outside it. */
+export const isFromHere = (req: http.IncomingMessage): boolean =>
+  HERE.has(req.socket.remoteAddress ?? '') && CAME_FROM_OUTSIDE.every((name) => req.headers[name] === undefined);
 
 class Bad extends Error {}
 
@@ -81,8 +84,7 @@ export function pastDoor({
       if (res.destroyed) return;
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
     };
-    if (!HERE.has(req.socket.remoteAddress ?? '') || CAME_FROM_OUTSIDE.some((name) => req.headers[name] !== undefined))
-      say(403, { error: 'only for this machine' });
+    if (!isFromHere(req)) say(403, { error: 'only for this machine' });
     else if (req.method !== 'GET') say(405, { error: 'GET only' });
     else if (inside >= MOST_AT_ONCE) say(503, { error: 'busy' });
     else {

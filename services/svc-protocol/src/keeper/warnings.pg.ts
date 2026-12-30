@@ -21,10 +21,10 @@ const toFollowed = (row: Row): Followed => ({
 
 export function postgresFollowStore(sql: Sql): FollowStore {
   return {
-    async add({ userId, chainId, account, seenBlock }, most) {
+    async add({ userId, chainId, account, seenBlock, sinceBlock }, most) {
       await sql`
-      INSERT INTO protocol.followed_accounts (user_id, chain_id, account, seen_block)
-      SELECT ${userId}::uuid, ${chainId}::bigint, ${account}::text, ${seenBlock.toString()}::bigint
+      INSERT INTO protocol.followed_accounts (user_id, chain_id, account, seen_block, since_block)
+      SELECT ${userId}::uuid, ${chainId}::bigint, ${account}::text, ${seenBlock.toString()}::bigint, ${sinceBlock.toString()}::bigint
       WHERE (SELECT count(*) FROM protocol.followed_accounts WHERE user_id = ${userId}) < ${most}
       ON CONFLICT DO NOTHING`;
       const [row] = await sql`
@@ -48,6 +48,12 @@ export function postgresFollowStore(sql: Sql): FollowStore {
       SELECT user_id, chain_id, account, seen_block, silence_said, created_at FROM protocol.followed_accounts
       WHERE chain_id = ${chainId}`;
       return rows.map(toFollowed);
+    },
+
+    async since(chainId, account) {
+      const [row] = await sql<{ since: string | null }[]>`
+      SELECT min(since_block) AS since FROM protocol.followed_accounts WHERE chain_id = ${chainId} AND account = ${account}`;
+      return row?.since ? BigInt(row.since) : null;
     },
 
     async told(rows, block) {

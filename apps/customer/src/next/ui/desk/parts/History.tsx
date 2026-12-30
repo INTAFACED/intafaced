@@ -405,7 +405,13 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
               </td>
               <td>{r.side}</td>
               <td>{r.liquidation ? 'liquidation' : r.kind}</td>
-              <td>{price(r.trigger ?? r.price)}</td>
+              <td>
+                {r.trigger === null && r.price === null && r.kind === 'market' ? (
+                  <span title="No limit price. See Fills for execution prices.">Market</span>
+                ) : (
+                  price(r.trigger ?? r.price)
+                )}
+              </td>
               <td data-own>{typeof r.filled === 'string' ? units(r.filled) : 'Unknown'}</td>
               <td data-own>{units(r.size)}</td>
               <td title={words}>{ended}</td>

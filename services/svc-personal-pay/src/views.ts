@@ -1,0 +1,239 @@
+import type { Bill, Link, Overview, Payment, PaymentState, Person, Repeat } from '@intafaced/personal-pay-contract';
+import type { App } from './app.js';
+import { sees } from './app.js';
+import type { Db } from './db.js';
+import { sumOf, toAmount } from './money.js';
+import { linksWhere, paymentsWhere, type LinkView, type PaymentView } from './rows.js';
+
+const iso = (seconds: bigint): string => new Date(Number(seconds) * 1000).toISOString();
+export const DAY_MS = 86_400_000;
+export const MOST_REMINDERS = 3;
+
+function transactionOf(app: App, tx: `0x${string}` | null): Payment['transaction'] {
+  const { explorer } = app.network.at;
+  return tx === null ? null : { hash: tx, url: explorer === null ? null : `${explorer.replace(/\/$/, '')}/tx/${tx}` };
+}
+const personOf = (now: string | null, then: string, me: boolean): Person => ({
+  handle: now,
+  handleThen: now?.toLowerCase() === then.toLowerCase() ? null : then,
+  me,
+});
+
+/** What the network says goes first. Only `outcome` is for good; until then nothing here says that something is over. */
+export function stateOf(app: App, p: PaymentView): PaymentState {
+  if (p.outcome !== null) return p.outcome;
+  if (p.signature === null && p.seen === null) return p.kind === 'ask' || p.kind === 'share' ? 'asked' : 'to_sign';
+  if (!sees(app)) return 'unclear';
+  if (p.seen === 'paid') return 'arrived';
+  if (p.seen === 'stopped' || p.stop_asked_at !== null) return 'stopping';
+  return p.valid_after >= (app.head?.time ?? 0n) ? 'planned' : 'sending';
+}
+export const nextReminder = (p: PaymentView): Date | null =>
+  p.outcome !== null || p.signature !== null || p.reminders >= MOST_REMINDERS
+    ? null
+    : new Date((p.reminded_at ?? p.created_at).getTime() + DAY_MS);
+
+const waiting = (problem: string | null, app: App): Payment['waitsFor'] =>
+  problem === 'money' ? 'money' : problem !== null || app.sends !== 'on' ? 'service' : null;
+
+export function paymentOf(app: App, p: PaymentView, me: string): Payment {
+  const state = stateOf(app, p);
+  const [pays, asked] = [p.from_user === me, p.kind === 'ask' || p.kind === 'share'];
+  const nextAt = nextReminder(p);
+  const can: Payment['can'] = [];
+  if (state === 'to_sign' && pays && p.repeat_id === null) can.push('sign');
+  if (state === 'asked') can.push(...(pays ? (['pay', 'decline'] as const) : (['withdraw'] as const)));
+  if (state === 'asked' && !pays && nextAt !== null && nextAt.getTime() <= Date.now()) can.unshift('remind');
+  if (['sending', 'planned'].includes(state) && pays && p.repeat_id === null) can.push('stop');
+  return {
+    id: p.id,
+    kind: p.kind,
+    state,
+    final: p.outcome !== null,
+    amount: toAmount(BigInt(p.units)),
+    note: p.note,
+    from: personOf(p.from_now, p.from_handle, pays),
+    to: personOf(p.to_now, p.to_handle, p.to_user === me),
+    // That somebody hasn't enough is theirs alone.
+    waitsFor: pays && (state === 'sending' || state === 'stopping') ? waiting(p.problem, app) : null,
+    reminders: asked ? { count: p.reminders, nextAt: pays ? null : (nextAt?.toISOString() ?? null) } : null,
+    bill: p.bill_id !== null && p.bill_title !== null ? { id: p.bill_id, title: p.bill_title } : null,
+    // Whoever is paid sees the payment, and not how often more of them were promised.
+    repeatId: pays ? p.repeat_id : null,
+    payBefore: iso(p.valid_before),
+    transaction: transactionOf(app, p.seen_tx),
+    can,
+    createdAt: p.created_at.toISOString(),
+  };
+}
+
+export interface BillRow {
+  readonly id: string;
+  readonly owner: string;
+  readonly title: string;
+  readonly total: string;
+  readonly own: string;
+  readonly request_hash: string;
+  readonly created_at: Date;
+}
+export function billOf(app: App, bill: BillRow, shares: readonly PaymentView[]): Bill {
+  const got = (these: readonly PaymentView[]) => toAmount(sumOf(these.map((p) => BigInt(p.units))));
+  return {
+    id: bill.id,
+    title: bill.title,
+    total: toAmount(BigInt(bill.total)),
+    own: toAmount(BigInt(bill.own)),
+    collected: got(shares.filter((p) => p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid'))),
+    collectedFinal: got(shares.filter((p) => p.outcome === 'paid')),
+    shares: shares.map((p) => paymentOf(app, p, bill.owner)),
+    createdAt: bill.created_at.toISOString(),
+  };
+}
+
+export interface RepeatRow {
+  readonly id: string;
+  readonly owner: string;
+  readonly every: Repeat['every'];
+  readonly times: number;
+  readonly request_hash: string;
+  readonly stop_asked_at: Date | null;
+  readonly created_at: Date;
+}
+export function repeatOf(app: App, repeat: RepeatRow, rows: readonly PaymentView[]): Repeat {
+  const payments = [...rows].sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
+  const [first] = payments;
+  if (!first) throw new Error('a repeat without payments');
+  const [over, signed] = [payments.every((p) => p.outcome !== null), payments.some((p) => p.signature !== null || p.seen !== null)];
+  const state: Repeat['state'] = over
+    ? repeat.stop_asked_at !== null
+      ? 'stopped'
+      : signed
+        ? 'ended'
+        : 'expired'
+    : !signed
+      ? 'to_sign'
+      : !sees(app)
+        ? 'unclear'
+        : repeat.stop_asked_at !== null
+          ? 'stopping'
+          : 'active';
+  return {
+    id: repeat.id,
+    state,
+    final: over,
+    from: personOf(first.from_now, first.from_handle, true),
+    to: personOf(first.to_now, first.to_handle, false),
+    amount: toAmount(BigInt(first.units)),
+    note: first.note,
+    every: repeat.every,
+    times: repeat.times,
+    payments: payments.map((p) => ({
+      time: p.place ?? 0,
+      startsAt: iso(p.valid_after + 1n),
+      payment: paymentOf(app, p, repeat.owner),
+    })),
+    can: state === 'to_sign' ? ['sign'] : state === 'active' ? ['stop'] : [],
+    createdAt: repeat.created_at.toISOString(),
+  };
+}
+
+export function linkOf(app: App, l: LinkView, me: string): Link {
+  const mine = l.owner === me;
+  const leaving = l.seen === 'collected' || l.seen === 'returned' || l.collect_signature !== null || l.back_signature !== null;
+  const over = (app.head?.time ?? 0n) >= l.expires;
+  const state: Link['state'] =
+    l.outcome ??
+    (l.signature === null && l.seen === null
+      ? 'to_sign'
+      : !sees(app)
+        ? 'unclear'
+        : l.seen === null
+          ? 'sending'
+          : leaving || over
+            ? 'leaving'
+            : 'open');
+  const back = l.seen === 'returned' || (l.seen !== 'collected' && (l.back_signature !== null || (over && l.collect_signature === null)));
+  const knows = mine || l.collector === me;
+  return {
+    id: l.id,
+    code: l.code,
+    state,
+    final: l.outcome !== null,
+    goes: state === 'leaving' ? (back ? 'back' : 'to_collector') : null,
+    amount: toAmount(BigInt(l.units)),
+    note: l.note,
+    from: personOf(l.owner_now, l.owner_handle, mine),
+    collectedBy:
+      knows && (l.seen === 'collected' || l.collect_to !== null)
+        ? { handle: l.collector_handle, handleThen: null, me: l.collector === me }
+        : null,
+    waitsFor: mine && (state === 'sending' || state === 'leaving') ? waiting(l.problem, app) : null,
+    openUntil: iso(l.expires),
+    transaction: transactionOf(app, l.seen_tx),
+    can: state === 'to_sign' && mine ? ['sign'] : state !== 'open' ? [] : mine ? ['take_back'] : ['collect'],
+    createdAt: l.created_at.toISOString(),
+  };
+}
+
+/** Signed away, due and not gone. One that is being stopped counts until the network shows it: it can still be paid. */
+export async function heldBy(db: Db, me: string, before: bigint | null): Promise<bigint> {
+  const [row] = await db<{ units: string }[]>`
+    SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND outcome IS NULL AND seen IS NULL AND signature IS NOT NULL
+        ${before === null ? db`` : db`AND valid_after < ${before}`})
+      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND outcome IS NULL AND seen IS NULL AND signature IS NOT NULL))::text AS units`;
+  return BigInt(row?.units ?? '0');
+}
+
+export async function overviewOf(app: App, me: string, wallet: string | null): Promise<Overview> {
+  const { sql, network, head } = app;
+  const [mine, theirs, bills, repeats, links, held] = await Promise.all([
+    paymentsWhere(sql, sql`p.from_user = ${me} AND (p.kind <> 'repeat' OR p.outcome IS NOT NULL OR p.seen IS NOT NULL)`),
+    paymentsWhere(sql, sql`p.to_user = ${me}`),
+    sql<BillRow[]>`SELECT * FROM bills WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
+    sql<RepeatRow[]>`SELECT * FROM repeats WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
+    linksWhere(sql, wallet === null ? sql`l.owner = ${me}` : sql`l.owner = ${me} OR l.seen_to = ${wallet} OR l.collect_to = ${wallet}`),
+    heldBy(sql, me, head?.time ?? null),
+  ]);
+  const [shares, times] = await Promise.all([
+    bills.length === 0 ? [] : paymentsWhere(sql, sql`p.bill_id IN ${sql(bills.map((b) => b.id))}`, 1_000),
+    repeats.length === 0 ? [] : paymentsWhere(sql, sql`p.repeat_id IN ${sql(repeats.map((r) => r.id))}`, 600),
+  ]);
+  const view = (rows: readonly PaymentView[]) => rows.map((p) => paymentOf(app, p, me));
+  const asks = (p: PaymentView) => p.kind === 'ask' || p.kind === 'share';
+  /** Asked for, and neither signed nor paid. */
+  const open = (p: PaymentView) => asks(p) && p.signature === null && p.seen === null;
+  // What a repeat will pay some day is nothing that whoever is paid can count on, so it isn't shown before it is there.
+  const came = theirs.filter((p) => !asks(p) && (p.seen === 'paid' || p.outcome === 'paid'));
+  return {
+    standing: {
+      coin: app.settings.PERSONAL_PAY_COIN,
+      network: network.at.name,
+      chainId: network.at.chainId,
+      token: network.at.token,
+      service: app.sends ?? 'off',
+      links: app.links,
+      seesNetwork: sees(app),
+      asOf: head === null ? null : iso(head.time),
+    },
+    toAnswer: view(mine.filter((p) => open(p) && p.outcome === null)),
+    sent: view(mine.filter((p) => !open(p))),
+    received: view(came),
+    asked: view(theirs.filter(asks)),
+    bills: bills.map((b) =>
+      billOf(
+        app,
+        b,
+        shares.filter((p) => p.bill_id === b.id),
+      ),
+    ),
+    repeats: repeats.map((r) =>
+      repeatOf(
+        app,
+        r,
+        times.filter((p) => p.repeat_id === r.id),
+      ),
+    ),
+    links: links.map((l) => linkOf(app, l, me)),
+    held: toAmount(held),
+  };
+}

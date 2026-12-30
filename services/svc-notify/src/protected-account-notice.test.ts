@@ -29,6 +29,7 @@ it('every warning about a protected account reaches the person once, in words, a
     const words = String(en[one.bodyKey as keyof typeof en]);
     expect(words).toContain('{account}');
     expect(words.includes('{from}'), one.kind).toBe(one.params.from !== '');
+    expect([one.params.account, one.params.address]).toEqual(['0x0000…11cE', ACCOUNT]);
     if (one.params.from !== '') expect(one.params.from).toBe('16 January 2027 at 08:00 UTC');
   }
 });

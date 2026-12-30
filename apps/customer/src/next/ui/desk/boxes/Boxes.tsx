@@ -29,7 +29,7 @@ import { useGuest } from '../parts/TakeOver';
 import { Strip } from '../parts/Markets';
 import { madeOf, useBox } from '../chart';
 import { type Box, kinds, type Link } from './desks';
-import { KINDS } from './kinds';
+import { KINDS, marks, sends } from './kinds';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
 import { Hand } from './hand';
 import { roomOf, sharpOf } from '../../../base/size';
@@ -369,7 +369,7 @@ const Content = memo(function Content({
   g,
   rect,
   shown,
-  many,
+  marked,
 }: {
   id: Id;
   /** The same id, with `@` when it stands in its own window. */ at: Id;
@@ -377,7 +377,7 @@ const Content = memo(function Content({
   g: Group | null;
   rect: { w: number; h: number };
   shown: boolean;
-  many: boolean;
+  /** Its head says its group. */ marked: boolean;
 }) {
   const bench = useBench(),
     { store, hand } = bench,
@@ -405,10 +405,10 @@ const Content = memo(function Content({
   const frame = useMemo(
     () => ({
       tabs: tabs ? <TabRow g={g} /> : null,
-      mark: (many || at !== id) && part?.market ? <Mark id={at} /> : null,
+      mark: marked || (at !== id && (part?.market || sends(box.kind))) ? <Mark id={at} /> : null,
       menu: <BoxMenu id={at} />,
     }),
-    [tabs, g, many, part, at, id],
+    [tabs, g, marked, part, box.kind, at, id],
   );
   const here = useMemo(
     () => ({
@@ -433,7 +433,11 @@ const Content = memo(function Content({
   const go = (m: string) => {
     if (box.kind === 'positions') toTrade(m);
     else if (box.link === 1) shell.go('desk', m);
-    else store.market(at, m);
+    else {
+      store.market(at, m);
+      if (sends(box.kind) && box.link && !store.joined(box.link, null, true))
+        store.tell(`${base(m)} went to group ${box.link}. No panel here shows that group yet.`);
+    }
   };
   return (
     <Activity mode={shown ? 'visible' : 'hidden'}>
@@ -625,8 +629,7 @@ export function Desk() {
   const { desk, area } = now,
     rects = useMemo(() => standIn(look, store, desk, area), [look, store, desk, area]);
   const all = useMemo(() => groups(desk.tree), [desk]);
-  const live = [...Object.values(desk.boxes), ...Object.values(now.away)].filter((b) => partOf(b.kind)?.market);
-  const many = new Set(live.map((b) => b.link || 'own')).size > 1 || live.some((b) => b.link === 0);
+  const marked = useMemo(() => marks([...Object.values(desk.boxes), ...Object.values(now.away)]), [desk, now.away]);
   // A box out there and one here may have the same name: every desk has a first chart. The one out there keeps its place in React.
   const keyOf = (id: Id) =>
     id[0] === '@' ? id.slice(1) + ':' + now.away[id.slice(1)]!.kind : (now.away[id] ? '~' : '') + id + ':' + desk.boxes[id]!.kind;
@@ -726,7 +729,7 @@ export function Desk() {
                   at={at}
                   box={b}
                   g={g}
-                  many={many}
+                  marked={marked(b)}
                   shown={!g || (now.full ? now.full === id : g.on === id)}
                   rect={g ? (now.full === id ? area : rects.groups.get(g.g)!) : (sizes[id] ?? { w: 600, h: 400 })}
                 />,

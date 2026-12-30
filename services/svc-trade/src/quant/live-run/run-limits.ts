@@ -125,7 +125,8 @@ export function openingRefusal(
   }
   if (person.limit === null) return null;
   if (person.reached) return refuse('person_day_over', `you reached your own limit of ${dollars(person.limit)} for today`);
-  const used = add(add(lost(person.day), person.lossAtStops), reserved.ofPerson);
+  // What was gained elsewhere gives this run no more room than the person's own limit.
+  const used = add(add(most(lost(person.day), lost(run.day)), person.lossAtStops), reserved.ofPerson);
   if (compare(order.lossAtStop, room(person.limit, used)) > 0)
     return refuse(
       'person_daily_loss',

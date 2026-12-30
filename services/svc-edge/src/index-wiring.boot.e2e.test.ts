@@ -279,6 +279,9 @@ beforeAll(async () => {
   lab = await standIn((seen, res) => {
     if (seen.url === '/refuses') return json(res, 422, LAB_REFUSAL);
     if (seen.url === '/breaks') return void res.socket?.destroy();
+    // Whatever stands under `/answers/` answers with the status and the body the test names.
+    const [, status, body] = /^\/answers\/(\d+)\??(.*)$/.exec(seen.url) ?? [];
+    if (status) return void res.writeHead(Number(status), { 'content-type': 'application/json' }).end(decodeURIComponent(body ?? ''));
     if (seen.url === '/fails') return json(res, 500, { error: 'connect ECONNREFUSED 127.0.0.1:5432', stack: 'at /app/services/lab' });
     return json(res, 200, { ok: true });
   });
@@ -458,6 +461,43 @@ describe('index.ts: the services beside the app', () => {
       const never = await call(edge, path, { method: 'POST', headers });
       expect(never.body, path).toMatchObject({ sent: false, error: 'This is not available right now.' });
     }
+  });
+
+  // Catches: a 502, 503 or 504 of a room that stands behind a payment read as "nothing happened", and a room's own "no" that is lost over it.
+  it('lets a room that was asked to do something say no only in words of its own', async () => {
+    const headers = { authorization: await bearer(SESSION) };
+    const answers = (status: number, body: unknown) =>
+      `/api/lab/answers/${status}?${encodeURIComponent(typeof body === 'string' ? body : JSON.stringify(body))}`;
+    const faults: [number, unknown][] = [
+      [502, ''],
+      [503, '<html>10.0.0.7 is restarting</html>'],
+      [504, { message: 'upstream 10.0.0.7 timed out' }],
+      [503, { statusCode: 503, code: 'FST_ERR_REOPENED_CLOSE_SERVER', error: 'Service Unavailable', message: 'closing 10.0.0.7' }],
+      [502, { code: 'edge.upstream_unavailable', error: 'This is not available right now.', sent: false }],
+      [500, { code: 'lab.internal', error: { code: 'lab.internal', message: 'Something went wrong on our side.' } }],
+      [503, { code: 'lab.internal', error: { code: 'lab.internal', message: 'Something went wrong on our side.' } }],
+    ];
+    for (const [status, body] of faults) {
+      const lost = await call(edge, answers(status, body), { method: 'POST', headers });
+      expect([lost.status, lost.body.code], lost.text).toEqual([502, 'edge.unanswered']);
+      expect(lost.body.error).toMatch(/may have gone through/);
+      expect(lost.body.sent).toBeUndefined();
+      const looked = await call(edge, answers(status, body), { headers });
+      expect([looked.status, looked.body.code], looked.text).toEqual([502, 'edge.upstream_unavailable']);
+      expect(lost.text + looked.text).not.toContain('10.0.0.7');
+    }
+    const refusals: [number, Record<string, unknown>][] = [
+      [503, { code: 'lab.closed', error: { code: 'lab.closed', message: 'Prices stand still. Nothing was started.' } }],
+      [503, { error: 'lab.closed', detail: 'Nothing was started.', problems: [{ at: 'prices' }] }],
+      [409, { error: 'lab.already_there', detail: 'This one runs.' }],
+    ];
+    for (const [status, body] of refusals)
+      for (const method of ['POST', 'GET']) {
+        const no = await call(edge, answers(status, body), { method, headers });
+        expect(no.status, no.text).toBe(status);
+        expect(no.body).toMatchObject(typeof body.error === 'string' ? body : { code: 'lab.closed' });
+        if (status === 503) expect(no.text).toContain('Nothing was started.');
+      }
   });
 
   // Catches: a page in Search that opens nothing, and an address of inside told to anybody.

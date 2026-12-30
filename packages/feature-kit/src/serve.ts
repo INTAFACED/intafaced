@@ -24,7 +24,15 @@ export interface Call<I> {
 const refusalBody = (code: string, message: string) => ({ code, error: { code, message } });
 
 /** Checks something against its schema and keeps the type of that schema. */
-const checkedBy = <S extends z.ZodType>(schema: S, value: unknown): z.ZodSafeParseResult<z.output<S>> => schema.safeParse(value);
+const checkedBy = <S extends z.ZodType>(schema: S, value: unknown): z.ZodSafeParseResult<z.output<S>> => {
+  const checked = schema.safeParse(value);
+  if (checked.success || !saysNothing(value)) return checked;
+  const without = schema.safeParse(undefined);
+  return without.success ? without : checked;
+};
+/** `{}`: what the app sends with a call that takes nothing. */
+const saysNothing = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length === 0;
 
 /** Serves one written call. `bodyLimit`: in bytes, where a call takes more than the server's usual. */
 export type Serve = <R extends ProcedureRecord>(

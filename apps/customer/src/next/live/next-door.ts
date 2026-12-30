@@ -6,6 +6,8 @@ import { live } from './store';
 
 const WHY = 'What else is open can’t be read right now.';
 const EVERY_MS = 30_000;
+/** The front door answers within two seconds. Whoever waits longer is told that it can't be read. */
+const ANSWERS_WITHIN_MS = 5_000;
 
 /** Whoever chooses one is sent to its page, so only a safe address is one. */
 function roomIn(one: unknown): NextDoor | null {
@@ -17,8 +19,12 @@ function roomIn(one: unknown): NextDoor | null {
 
 type Dated = { value: readonly NextDoor[]; asOf: string };
 async function load(signal: AbortSignal): Promise<ApiResult<Dated>> {
+  const late = AbortSignal.timeout(ANSWERS_WITHIN_MS);
   try {
-    const answer = await fetch('/api/rooms', { signal, credentials: 'omit' });
+    const answer = await fetch('/api/rooms', {
+      signal: typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, late]) : late,
+      credentials: 'omit',
+    });
     const { rooms } = (await answer.json()) as { rooms?: unknown };
     if (answer.ok && Array.isArray(rooms))
       return { ok: true, data: { value: rooms.map(roomIn).filter((one) => one !== null), asOf: new Date().toISOString() } };

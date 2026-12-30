@@ -1,4 +1,7 @@
-/** Our pages beside the app that Search and the account can open: what each does, in a few words. One that doesn't run isn't offered. */
+/**
+ * Our pages beside the app that Search and the account can open: what each does, in a few words. One that doesn't run isn't there. While nobody knows
+ * which of them run, each is still found and says that, and nothing opens.
+ */
 import type { Live } from '../plug.ts';
 import type { NextDoor } from '../plug/next-door.ts';
 import type { Place } from './command/rows.ts';
@@ -7,7 +10,9 @@ export interface PageNextDoor {
   readonly name: string;
   readonly title: string;
   readonly does: string;
-  readonly open: () => void;
+  /** Null: it can't be opened now, and `off` says why. */
+  readonly open: (() => void) | null;
+  readonly off: string | null;
 }
 const PAGES = [
   {
@@ -33,23 +38,28 @@ const PAGES = [
   },
 ] as const;
 
-/** An answer that is no longer sure offers nothing: a press would open a page that isn't there. */
+const CHECKING = 'Checking whether this is open…';
+const UNREAD = 'We can’t check right now whether this is open. We keep trying.';
+
+/** An answer that is no longer sure opens nothing: a press could lead to a page that isn't there. */
 const those = (rooms: Live<readonly NextDoor[]> | undefined) => {
-  const now = rooms?.read();
-  const all = now?.is === 'known' ? now.value : [];
+  if (!rooms) return [];
+  const now = rooms.read();
+  if (now.is !== 'known') return PAGES.map((one) => ({ ...one, open: null, off: now.is === 'loading' ? CHECKING : UNREAD }));
   return PAGES.flatMap((one) => {
-    const page = all.find((room) => room.name === one.name)?.page;
-    return page ? [{ ...one, open: () => void window.open(page, '_blank', 'noopener,noreferrer') }] : [];
+    const page = now.value.find((room) => room.name === one.name)?.page;
+    return page ? [{ ...one, open: () => void window.open(page, '_blank', 'noopener,noreferrer'), off: null }] : [];
   });
 };
 export const pagesNextDoor = (rooms: Live<readonly NextDoor[]> | undefined): readonly PageNextDoor[] => those(rooms);
 export const placesNextDoor = (rooms: Live<readonly NextDoor[]> | undefined): readonly Place[] =>
-  those(rooms).map(({ name, title, does, called, also, open }) => ({
+  those(rooms).map(({ name, title, does, called, also, open, off }) => ({
     id: `next-door-${name}`,
     title,
     called,
     also,
     now: () => `${does[0]!.toUpperCase()}${does.slice(1)}.`,
     kind: 'room',
-    go: open,
+    go: () => open?.(),
+    ...(off ? { off } : {}),
   }));

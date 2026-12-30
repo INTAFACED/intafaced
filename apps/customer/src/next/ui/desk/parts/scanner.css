@@ -22,12 +22,13 @@
   & > .head > .tabs button {
     padding: 0 6px;
   }
-  & .pick {
+  /* Only these two: the small window of its link has the same name. */
+  & span.pick {
     position: relative;
     display: inline-flex;
     align-items: center;
   }
-  & .pick select {
+  & span.pick select {
     appearance: none;
     height: 23px;
     padding: 0 15px 0 3px;
@@ -35,10 +36,10 @@
     font-size: var(--sm);
     color: var(--soft);
   }
-  & .pick select:hover {
+  & span.pick select:hover {
     color: var(--fg);
   }
-  & .pick > svg {
+  & span.pick > svg {
     position: absolute;
     inset-inline-end: 1px;
     pointer-events: none;

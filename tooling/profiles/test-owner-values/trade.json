@@ -126,6 +126,11 @@
       "value": "3000",
       "note": "LOCAL TEST ONLY, not an owner decision: a live strategy run with no heartbeat for 3 seconds reads unknown and goes to the reconciler (J-algo-dev-07 #4). Blank refuses every live start quant.heartbeat_interval_unset."
     },
+    "TRADE_STRATEGY_MAX_ORDER_NOTIONAL": {
+      "service": "trade",
+      "value": "5000",
+      "note": "LOCAL TEST ONLY, not an owner decision: the largest order a strategy that trades by itself may send, TEST 5000 USDC of practice money, whatever limits its person sets. Blank refuses every start quant.signal_order_bound."
+    },
     "TRADE_AGENT_MAX_LEVERAGE": {
       "service": "trade",
       "value": "5",

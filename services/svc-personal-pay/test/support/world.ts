@@ -1,0 +1,314 @@
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, request, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createEdgeContext } from '@intafaced/contracts/edge';
+import { hexOf } from '@intafaced/feature-kit';
+import {
+  freePort,
+  pretendFrontDoor,
+  startPostgres,
+  until as untilThen,
+  type LocalPostgres,
+  type Patience,
+} from '@intafaced/feature-test-kit';
+import * as call from '@intafaced/personal-pay-contract';
+import type { ProcedureRecord } from '@intafaced/contracts/procedure';
+import postgres from 'postgres';
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import type { z } from 'zod';
+import { readSettings } from '../../src/env.js';
+import { build, type Running } from '../../src/server.js';
+import { TOKEN_ABI } from '../../src/network.js';
+import { startChain, USD, type Chain } from './chain.js';
+
+const HERE = fileURLToPath(new URL('../..', import.meta.url));
+export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)) * 10_000n;
+
+/** It ends a test that waits for something that never comes. */
+export const until = <T>(what: string, read: () => T | Promise<T>, how: Patience & { readonly good: (value: T) => boolean }): Promise<T> =>
+  untilThen<T>(what, read, { seconds: 45, ...how });
+
+export interface Human {
+  /** What the pretend front door calls them. It never changes, whatever their name is. */
+  readonly key: string;
+  readonly id: string;
+  readonly wallet: PrivateKeyAccount;
+}
+interface Card {
+  handle: string;
+  hidden: boolean;
+  human: Human;
+  hasWallet: boolean;
+}
+
+/** As the beta gives a room its database (`roleSql` in tooling/beta/beta-rooms.mjs): one schema, few connections, and no right to anything else. */
+async function itsOwn(url: string): Promise<string> {
+  const sql = postgres(url, { max: 1, onnotice: () => undefined });
+  await sql`CREATE ROLE svc_personal_pay LOGIN PASSWORD 'test' CONNECTION LIMIT 5`;
+  await sql`CREATE SCHEMA personal_pay AUTHORIZATION svc_personal_pay`;
+  await sql.end();
+  return Object.assign(new URL(url), { username: 'svc_personal_pay', password: 'test' }).href;
+}
+
+/** A real Postgres, a real chain, the real service, and stand-ins for who people are, which believe the front door and nobody else. */
+export class World {
+  readonly door = pretendFrontDoor();
+  /** Whoever has a name now, by the name in small letters. */
+  readonly names = new Map<string, Card>();
+  running: Running | null = null;
+  private count = 0;
+  private readonly lines: Server[] = [];
+  url = '';
+  private constructor(
+    readonly chain: Chain,
+    private readonly postgres: LocalPostgres,
+    readonly database: string,
+    private readonly people: Server,
+    readonly dir: string,
+    readonly env: Record<string, string>,
+  ) {}
+
+  get app(): Running['app'] {
+    if (this.running === null) throw new Error('the service doesn’t run');
+    return this.running.app;
+  }
+
+  static async create(): Promise<World> {
+    const [chain, server, port, peoplePort] = await Promise.all([startChain(), startPostgres('personal-pay'), freePort(), freePort()]);
+    const database = await itsOwn(await server.database('personal_pay_test'));
+    const done = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
+      cwd: HERE,
+      encoding: 'utf8',
+      env: { ...process.env, DATABASE_URL: database },
+    });
+    if (done.status !== 0) throw new Error(`the tables could not be made:\n${done.stdout}${done.stderr}`);
+    const dir = mkdtempSync(join(tmpdir(), 'personal-pay-test-'));
+    const keyFile = join(dir, 'key.json');
+    writeFileSync(keyFile, JSON.stringify({ relayer: generatePrivateKey() }));
+    chmodSync(keyFile, 0o600);
+    const people = createServer();
+    const at = `http://127.0.0.1:${peoplePort}`;
+    const world = new World(chain, server, database, people, dir, {
+      APP_ENV: 'test',
+      NODE_ENV: 'test',
+      LOG_LEVEL: 'fatal',
+      HTTP_PORT: String(port),
+      DATABASE_URL: database,
+      PERSONAL_PAY_RPC_URL: chain.url,
+      PERSONAL_PAY_TOKEN: USD,
+      PERSONAL_PAY_RELAYER_KEY_FILE: keyFile,
+      PERSONAL_PAY_PRACTICE: 'on',
+      PERSONAL_PAY_POLL_MS: '40',
+      PERSONAL_PAY_RETRY_SECONDS: '1',
+      IDENTITY_URL: at,
+      PROTOCOL_URL: at,
+    });
+    Object.assign(world.env, world.door.settings);
+    world.answerForPeople();
+    await new Promise<void>((ready) => people.listen(peoplePort, '127.0.0.1', ready));
+    return world;
+  }
+
+  /** svc-identity and svc-protocol, as far as this service asks them. */
+  private answerForPeople(): void {
+    const { settings } = this.door;
+    const read = createEdgeContext({
+      edgePublicKey: settings.EDGE_PRINCIPAL_PUBLIC_KEY,
+      principalLimits: {
+        maxLifetimeSeconds: Number(settings.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
+        clockSkewSeconds: Number(settings.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
+      },
+      serviceName: 'svc-test',
+    });
+    this.people.on('request', (req, res) => {
+      const say = (status: number, body: unknown) =>
+        res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      const me = read({ headers: req.headers }).principal?.userId;
+      const card = [...this.names.values()].find((c) => c.human.id === me);
+      if (me === undefined || card === undefined) return void say(401, { error: { data: { code: 'UNAUTHORIZED' } } });
+      const url = new URL(req.url ?? '/', 'http://people');
+      const good = (data: unknown) => say(200, { result: { data } });
+      if (url.pathname === '/trpc/me') return void good({ userId: me, handle: card.handle });
+      if (url.pathname === '/trpc/embeddedWallet.status')
+        return void good({ ...WALLET_STATUS, wallet: card.hasWallet ? { ...WALLET, address: card.human.wallet.address } : null });
+      const { handle } = JSON.parse(url.searchParams.get('input') ?? '{}');
+      const hit = this.names.get(String(handle).toLowerCase());
+      if (!hit || (hit.hidden && hit.human.id !== me)) return void good({ found: false });
+      return void good({ found: true, userId: hit.human.id, handle: hit.handle, self: hit.human.id === me });
+    });
+  }
+
+  async start(): Promise<void> {
+    const old = { ...process.env };
+    Object.assign(process.env, this.env);
+    this.running = await build(readSettings());
+    process.env = old;
+    await this.running.server.listen({ host: '127.0.0.1', port: Number(this.env.HTTP_PORT) });
+    this.url = `http://127.0.0.1:${this.env.HTTP_PORT}`;
+    this.running.watch.start();
+    await until(
+      'the service to see the network',
+      () => fetch(`${this.url}/ready`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.status),
+      { good: (s) => s === 200 },
+    );
+  }
+  async stop(): Promise<void> {
+    await this.running?.close();
+    for (const server of [this.people, ...this.lines]) {
+      server.close();
+      server.closeAllConnections();
+    }
+    this.chain.stop();
+    await this.postgres.stop();
+    rmSync(this.dir, { recursive: true, force: true });
+  }
+
+  /** Somebody new, with a name, a wallet and this many dollars, who has opened the app's payments once. */
+  async person(handle: string, { dollars = 0, wallet = true, opened = true } = {}): Promise<Human> {
+    // Two people can have the same name one after the other.
+    const key = `${handle.toLowerCase().replaceAll('_', '-')}-${++this.count}`;
+    const human = { key, id: this.door.account(key), wallet: privateKeyToAccount(generatePrivateKey()) };
+    this.names.set(handle.toLowerCase(), { handle, hidden: false, human, hasWallet: wallet });
+    if (dollars > 0) await this.chain.mint(human.wallet.address, usd(dollars));
+    if (opened) await this.ok(human, call.OVERVIEW_READ);
+    return human;
+  }
+  rename(human: Human, handle: string): void {
+    const [old] = [...this.names].find(([, c]) => c.human.id === human.id) ?? [];
+    const card = old === undefined ? undefined : this.names.get(old);
+    if (old === undefined || card === undefined) throw new Error('nobody to rename');
+    this.names.delete(old);
+    this.names.set(handle.toLowerCase(), { ...card, handle });
+  }
+
+  /** One call as this person, straight to the service, in the front door's name. */
+  async ask(
+    who: Human | null,
+    record: ProcedureRecord,
+    { at = {}, body, by = this.url }: { at?: Record<string, string>; body?: unknown; by?: string } = {},
+  ) {
+    if (record.transport !== 'http') throw new Error('not an http call');
+    const path = record.path.replace(/:(\w+)/g, (_, name: string) => at[name] ?? '');
+    const answer = await fetch(`${by}${path}`, {
+      method: record.method,
+      signal: AbortSignal.timeout(60_000),
+      headers: {
+        ...(who === null ? {} : this.door.says(who.key)),
+        ...(record.method === 'POST' ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(record.method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
+    });
+    const json: unknown = await answer.json();
+    return { status: answer.status, json };
+  }
+  async ok<T>(
+    who: Human,
+    record: ProcedureRecord & { readonly output: z.ZodType<T> },
+    more: { at?: Record<string, string>; body?: unknown } = {},
+  ): Promise<T> {
+    const { status, json } = await this.ask(who, record, more);
+    if (status !== 200) throw new Error(`${record.name} answered ${status}: ${JSON.stringify(json)}`);
+    return record.output.parse(json);
+  }
+  /** Asks as `ask` does, by a line that is cut once the service has answered: whoever asked never hears it. */
+  async losingAnswers() {
+    const line = createServer((req, res) => {
+      const on = request(`${this.url}${req.url}`, { method: req.method, headers: req.headers }, (answer) => {
+        answer.resume().once('end', () => res.destroy());
+      });
+      req.pipe(on);
+    });
+    this.lines.push(line);
+    const port = await freePort();
+    await new Promise<void>((ready) => line.listen(port, '127.0.0.1', ready));
+    return (who: Human, record: ProcedureRecord, more: Parameters<World['ask']>[2]) =>
+      this.ask(who, record, { ...more, by: `http://127.0.0.1:${port}` });
+  }
+  /** Asks by a line that keeps every question to itself until it lets go. */
+  async lateLine() {
+    let letGo: () => void = () => undefined;
+    const promise = new Promise<void>((resolve) => (letGo = resolve));
+    let held = 0;
+    const line = createServer((req, res) => {
+      held++;
+      void promise.then(() => {
+        const on = request(`${this.url}${req.url}`, { method: req.method, headers: req.headers }, (answer) => {
+          res.writeHead(answer.statusCode ?? 502, answer.headers);
+          answer.pipe(res);
+        });
+        req.pipe(on);
+      });
+    });
+    this.lines.push(line);
+    const port = await freePort();
+    await new Promise<void>((ready) => line.listen(port, '127.0.0.1', ready));
+    return {
+      letGo,
+      waiting: (n: number) => until('the line to hold them', () => held, { good: (now) => now === n }),
+      ask: (who: Human, record: ProcedureRecord, more: Parameters<World['ask']>[2]) =>
+        this.ask(who, record, { ...more, by: `http://127.0.0.1:${port}` }),
+    };
+  }
+  /** The name of the refusal. */
+  async no(who: Human | null, record: ProcedureRecord, more: { at?: Record<string, string>; body?: unknown } = {}): Promise<string> {
+    const { status, json } = await this.ask(who, record, more);
+    if (status === 200) throw new Error(`${record.name} was meant to refuse and answered ${JSON.stringify(json)}`);
+    return `${status} ${JSON.stringify(json).match(/"code":"([^"]+)"/)?.[1] ?? ''}`;
+  }
+
+  /** As the app's wallet signs what it is given. */
+  async sign(human: Human, toSign: readonly call.ToSign[]): Promise<{ signatures: call.Signed[] }> {
+    return {
+      signatures: await Promise.all(toSign.map(async ({ id, typedData }) => ({ id, signature: await signWith(human.wallet, typedData) }))),
+    };
+  }
+  balance(of: Human): Promise<bigint> {
+    return this.chain.read.readContract({ address: USD, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of.wallet.address] });
+  }
+
+  async send(from: Human, body: { to: string; amount: string; note?: string; sawChange?: string }): Promise<string> {
+    const id = randomUUID();
+    const { toSign } = await this.ok(from, call.SENDS_CREATE, { body: { id, note: '', ...body } });
+    await this.ok(from, call.PAYMENT_SIGN, { at: { id }, body: await this.sign(from, toSign) });
+    return id;
+  }
+  payment = (who: Human, id: string) => this.ok(who, call.PAYMENT_READ, { at: { id } });
+  repeat = (who: Human, id: string) => this.ok(who, call.REPEAT_READ, { at: { id } });
+  link = async (who: Human, code: string) => (await this.ok(who, call.LINK_READ, { at: { code } })).link;
+  until = <T extends { state: string }>(what: string, read: () => Promise<T>, state: string) =>
+    until(what, read, { good: (it) => it.state === state });
+  /** The network's clock goes on by this much, and the service has seen it. */
+  async wait(seconds: bigint): Promise<void> {
+    const time = await this.chain.wait(seconds);
+    await until('the service to see the new time', () => this.app.head?.time ?? 0n, { good: (now) => now >= time, everyMs: 5 });
+  }
+  /** One round of the service that began after this. */
+  async rounds(count = 2): Promise<void> {
+    const { app } = this;
+    for (let i = 0; i < count; i++) {
+      const before = app.sawAt;
+      await until('a round of the service', () => app.sawAt, { good: (at) => at > before, everyMs: 5 });
+    }
+  }
+}
+
+export async function signWith(wallet: PrivateKeyAccount, data: call.ToSign['typedData']): Promise<`0x${string}`> {
+  const { EIP712Domain: _, ...types } = data.types;
+  const domain = { ...data.domain, verifyingContract: hexOf(data.domain.verifyingContract) };
+  return wallet.signTypedData({ domain, types, primaryType: data.primaryType, message: data.message });
+}
+/** What svc-protocol says besides the address. */
+const TEST_PROVIDER = { id: 'test', displayName: 'TEST', test: true, capabilities: { export: false, recovery: false } };
+const WALLET = {
+  providerWalletId: 'w',
+  provider: 'test',
+  idempotencyKey: 'k',
+  createdAt: '2026-12-30T00:00:00.000Z',
+  test: true,
+  holdsKey: false,
+};
+const WALLET_STATUS = { provider: TEST_PROVIDER, gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' } };
