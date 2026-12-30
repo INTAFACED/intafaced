@@ -1,10 +1,8 @@
-await C.page.route(/\/v1\/links\/[^/]+\/sign(\?|$)/, (r) => r.abort('failed'));
-await C.go('/activity'); await C.draws(10); await C.go('/money'); await C.draws(20);
-await C.page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await C.draws(15);
-await C.page.getByRole('textbox', { name: /They get/ }).click(); await C.page.keyboard.type('1');
-await C.page.getByRole('button', { name: 'By link' }).click(); await C.draws(20);
-await C.page.getByRole('textbox', { name: 'For', exact: true }).fill('Note'); await C.page.getByRole('textbox', { name: 'For', exact: true }).press('Enter'); await C.draws(60); await kit.wait(2500); await C.draws(20);
-await hold('Hold to make the link', C.page, C); await kit.wait(10000); await C.draws(30); print('--- laptop'); print(await cside(600));
-const pg = CP.page; await CP.go('/activity'); await CP.draws(10); await CP.go('/money'); await CP.draws(30); await kit.wait(4000); await CP.draws(20);
-let x = await pg.locator('body').innerText(); print('--- phone list'); print(x.slice(x.indexOf('People'), x.indexOf('Where it lies'))); await CP.snap('cp-link-list');
-await pg.getByRole('button', { name: /Your link/ }).first().click(); await CP.draws(30); x = await pg.locator('body').innerText(); print('--- phone link page'); print(x.slice(x.lastIndexOf('Activity') + 8)); print((await kit.pressable(pg)).slice(0,300));
+await C.page.unroute(/\/v1\/links\/[^/]+\/sign(\?|$)/);
+await B.go('/activity'); await B.draws(10);
+await B.page.goto(globalThis.LINK); await kit.wait(5000); await B.draws(60); await kit.wait(3000); await B.draws(30);
+let txt = await B.page.locator('body').innerText(); let i = txt.search(/sends you|Money for you/); print('--- B collected link now'); print(txt.slice(Math.max(0, i - 80), i + 300));
+await t.go('/activity'); await t.draws(10); await t.go('/money'); await t.draws(30); await kit.wait(2000);
+await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await t.draws(30); await kit.wait(2000); await t.draws(20);
+txt = await page.locator('body').innerText(); i = txt.indexOf('Between you and others'); print('--- A list'); print(txt.slice(i, i + 700)); await t.snap('a-list-end');
+print((await kit.pressable(page)).split('button "Choose a name"')[1]);
