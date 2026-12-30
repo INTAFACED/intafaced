@@ -1,5 +1,4 @@
 page.setDefaultTimeout(6000);
-await page.getByRole('button',{name:'Close',exact:true}).first().click().catch(e=>print('no close'));
-await page.getByRole('button',{name:'Activity',exact:true}).first().click(); await t.draws(5);
+await page.getByRole('tab',{name:'Activity',exact:true}).click(); await t.draws(5);
 await t.snap('05-activity');
-print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200));
