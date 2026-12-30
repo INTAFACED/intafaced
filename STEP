@@ -11,7 +11,8 @@ if (!G.sql) {
   const nameOf = (what) => new RegExp(`${what} = '([^']+)'`).exec(text)?.[1];
   const [admin, name] = [nameOf('DB_ADMIN'), nameOf('DB_NAME')];
   const { STACK_PORTS } = await import(`${process.cwd()}/tooling/scripts/local-test-facts.mjs`);
-  G.sql = createRequire(process.cwd() + '/services/svc-trade/package.json')('postgres')(`postgres://${admin}:${encodeURIComponent(pgAdmin)}@127.0.0.1:${STACK_PORTS.postgres}/${name}`, { max: 2 });
+  const pg = createRequire(process.cwd() + '/services/svc-trade/package.json')('postgres');
+  G.sql = (pg.default ?? pg)(`postgres://${admin}:${encodeURIComponent(pgAdmin)}@127.0.0.1:${STACK_PORTS.postgres}/${name}`, { max: 2 });
   G.of = { venueId: (await (await fetch(`${kit.here.exchange}/venue`)).json()).venue.id, owner: user };
   G.exPort = Number(new URL(kit.here.exchange).port);
 }
