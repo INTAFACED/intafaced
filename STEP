@@ -1,8 +1,1 @@
-await say('Open long on ETH when 9-EMA crosses above 21-EMA and RSI above 55, close the long when 9-EMA crosses below 21-EMA, 2% stop loss');
-await say('get in btc when price reclaims the 200 ema on the 4h, get out when it loses it, stop 5%');
-await say('Purchase ETH whenever the price sits 10% below its 30 bar average. Let it go when price returns to the average. 15% stop.');
-await say('buy HYPE if its down 8% today and sell it up 5%, stop 8%');
-await say('Buy bitcoin once the MACD line crosses above the signal line while price is over the 200 EMA. Exit on the opposite cross. Stop 3%.');
-await say('please buy some eth if it crashes more than 8 percent in one day. i would sell it when i am 5 percent in profit. never lose more than 6 percent');
-await say('Buy BTC if yesterday was a red day, sell after 24 hours, stop 4%');
-await say('Buy BTC when RSI is below 30 for the second time, stop 3%');
+print('alive', new URL(page.url()).pathname, typeof say); print((await page.locator('body').innerText()).slice(0,600));
