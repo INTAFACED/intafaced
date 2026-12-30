@@ -1,5 +1,6 @@
 await page.unrouteAll({behavior:'ignoreErrors'});
 await page.goto('https://app.local-test.invalid/coin/ETH'); await kit.wait(5000);
+for (let i=0;i<3&& await page.getByRole('button',{name:'Close',exact:true}).count();i++){ await page.getByRole('button',{name:'Close',exact:true}).last().click(); await kit.wait(1200); }
 await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await kit.wait(1500);
 await page.getByText('From my wallet').click(); await kit.wait(2500);
 await page.getByText('Regularly',{exact:true}).click();
