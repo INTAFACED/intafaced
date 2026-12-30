@@ -56,9 +56,10 @@ const mine = (plan.faults ?? []).filter((_, i) => i % plan.shards === me);
 if (mine.length) {
   const lanes = plan.lanes ?? 1, apps = [APP];
   if (!plan.passes.some((p) => p.args.includes(LAWS))) await sound('warm', await vitest(APP, [LAWS], 'warm'));
-  for (let l = 1; l < lanes; l++) { cpSync(APP, `apps/customer${l}`, { recursive: true, verbatimSymlinks: true }); apps.push(`apps/customer${l}`); }
   // The unchanged code first: only against a green one does red say anything.
   for (const p of plan.passes) { writeFileSync(`${APP}/${LAWS}`, lawsOf[p.name]); say({ mode: 'unchanged', pass: p.name, ...(await sound(p.name, await vitest(APP, p.args, 'clean'))) }); }
+  // Copies only now: the packages were built by the run above, and two of one name can't be built.
+  for (let l = 1; l < lanes; l++) { cpSync(APP, `apps/customer${l}`, { recursive: true, verbatimSymlinks: true }); apps.push(`apps/customer${l}`); }
   await Promise.all(apps.map(async (app) => {
     for (let f; (f = mine.shift()); ) {
       const at = `${app}/src/next/ui/${f.file}`, was = readFileSync(at, 'utf8');
