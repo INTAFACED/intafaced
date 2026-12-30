@@ -387,6 +387,34 @@ it('months of a trader go out in a small share of each minute, and everybody who
   line.close();
 });
 
+// Catches: what follows somebody's question about a trader standing still for minutes after every start, because ten-minute lookups that nobody asked for
+// went first and counted as somebody's account (seen on the beta, 30 Dec 2026).
+it('what is looked up ahead takes nothing from whoever waits, and still goes on beside them', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const [ahead, months, account] = [vi.fn(), vi.fn(), vi.fn()];
+  for (let i = 0; i < 100; i += 1) void line.room(20, 'ahead').then(ahead);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(ahead.mock.calls.length * 20).toBe(560);
+  // Whoever asks about a trader now finds their share, and it stays theirs minute after minute.
+  void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person');
+  for (let i = 0; i < 45; i += 1) void line.room(20, 'follow').then(months);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(months.mock.calls.length * 20).toBe(300);
+  await vi.advanceTimersByTimeAsync(122_000);
+  expect(months).toHaveBeenCalledTimes(45);
+  expect(ahead.mock.calls.length * 20).toBeGreaterThan(1_000);
+  // Somebody pastes an account: nothing is looked up ahead until they have it.
+  await vi.advanceTimersByTimeAsync(120_000);
+  ahead.mockClear();
+  for (let i = 0; i < 12; i += 1) void line.room(20, 'person').then(account);
+  for (let i = 0; i < 10; i += 1) void line.room(20, 'ahead').then(ahead);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([account.mock.calls.length, ahead.mock.calls.length]).toEqual([12, 0]);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(ahead).toHaveBeenCalledTimes(10);
+  line.close();
+});
+
 // Catches: the strategy lab's first price history never coming, because hundreds of charts nobody had opened stood in the same line before it.
 it('a history somebody waits for does not stand behind the charts of a start', async () => {
   const line = new InfoLine(fetchImpl, Date.now);

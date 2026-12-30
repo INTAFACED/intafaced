@@ -70,6 +70,8 @@ const SINCE_ASKED_MOST = 12;
 
 /** Who the answer is for: `person` waits for it, and the past comes after everybody who does. */
 type Turn = Parameters<Allowance['room']>[1];
+/** Those stand in a line of their own and wait for as long as it takes. */
+const isPatient = (turn: Turn): boolean => turn === 'replay' || turn === 'follow' || turn === 'ahead';
 
 /** What changes nothing here has no number of its own. */
 const idOf = ({ atMs, move }: read.MoveRow): string => (move === null || move === 'nothing' ? `${move}:${atMs}` : move.id);
@@ -237,7 +239,7 @@ export class AddressReader {
   private async ask(question: Question, turn: Turn = 'person', opts?: ReadOptions & { readonly alone?: true }): Promise<Json> {
     const { allowance } = this.options;
     const signal = opts?.signal;
-    const timeoutMs = opts?.timeoutMs ?? (turn === 'replay' || turn === 'follow' ? REPLAY_ANSWER_MS : undefined);
+    const timeoutMs = opts?.timeoutMs ?? (isPatient(turn) ? REPLAY_ANSWER_MS : undefined);
     const askOpts =
       signal || timeoutMs !== undefined ? { ...(signal ? { signal } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) } : undefined;
     const takeRoom = async (weight: number): Promise<(unused: number) => void> => {
@@ -304,8 +306,8 @@ export class AddressReader {
     const now = this.clock();
     const before = this.kept.get('coins');
     if (before && before.untilMs > now) return this.parsed(before.answer, read.coinPricesOf);
-    if (turn !== 'replay') return this.parsed(this.keep('coins', PRICES_KEPT_MS), read.coinPricesOf);
-    const raw = await this.ask({ of: 'coins' }, 'replay', opts);
+    if (turn !== 'replay' && turn !== 'ahead') return this.parsed(this.keep('coins', PRICES_KEPT_MS), read.coinPricesOf);
+    const raw = await this.ask({ of: 'coins' }, turn, opts);
     const parsed = await this.parsed(Promise.resolve(raw), read.coinPricesOf);
     this.kept.set('coins', { untilMs: this.clock() + PRICES_KEPT_MS, answer: Promise.resolve(raw) });
     return parsed;
@@ -360,7 +362,7 @@ export class AddressReader {
   async fills(address: string, turn: Turn = 'past', opts?: ReadOptions): Promise<RealLines<RealFill>> {
     const told = await Promise.all(
       (['fills', 'slices'] as const).map(async (of) => {
-        const answer = this.ask({ of, address }, turn, turn === 'replay' || turn === 'follow' ? opts : { ...opts, alone: true });
+        const answer = this.ask({ of, address }, turn, isPatient(turn) ? opts : { ...opts, alone: true });
         const lines = await this.parsed(answer, (rows) => read.fillsOf(rows, address));
         // A full answer ends somewhere among the fills of its first moment.
         return { lines, fromMs: lines.length < LINES_MOST[of] ? 0 : (lines[0]?.atMs ?? 0) + 1 };
@@ -439,8 +441,8 @@ export class AddressReader {
     const now = this.clock();
     const before = this.kept.get('lists');
     if (before && before.untilMs > now) return this.parsed(before.answer, read.tokensOf);
-    if (turn !== 'replay') return this.parsed(this.keep('lists', LISTS_KEPT_MS), read.tokensOf);
-    const raw = await this.ask({ of: 'lists' }, 'replay', opts);
+    if (turn !== 'replay' && turn !== 'ahead') return this.parsed(this.keep('lists', LISTS_KEPT_MS), read.tokensOf);
+    const raw = await this.ask({ of: 'lists' }, turn, opts);
     const parsed = await this.parsed(Promise.resolve(raw), read.tokensOf);
     this.kept.set('lists', { untilMs: this.clock() + LISTS_KEPT_MS, answer: Promise.resolve(raw) });
     return parsed;

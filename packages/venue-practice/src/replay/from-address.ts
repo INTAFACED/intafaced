@@ -820,10 +820,12 @@ export async function buildScenarioFromAddress(args: {
   readonly reads: ReplayAddressReads;
   readonly history: RealHistory;
   readonly trade?: ReplayTradeScope;
+  /** `ahead`: nobody waits for it. */
+  readonly turn?: 'replay' | 'ahead';
   readonly signal?: AbortSignal;
   readonly onProgress?: (phase: string) => void;
 }): Promise<BuiltAddressScenario> {
-  const { shown, id, nowMs, listedCoins, reads, history, trade, signal, onProgress } = args;
+  const { shown, id, nowMs, listedCoins, reads, history, trade, turn = 'replay', signal, onProgress } = args;
   const report = (phase: string) => {
     if (!signal?.aborted) onProgress?.(phase);
   };
@@ -871,10 +873,10 @@ export async function buildScenarioFromAddress(args: {
     report('Checking account and recent results…');
     if (reads.positions) {
       const [recRes, posRes, moneyRes, spotRes] = await Promise.allSettled([
-        reads.record(who, 'replay', readOpts),
-        reads.positions(who, 'replay', readOpts),
-        reads.money ? reads.money(who, 'replay', readOpts) : Promise.resolve<RealMoney>('by list'),
-        reads.spot ? reads.spot(who, 'replay', readOpts) : Promise.resolve<readonly RealCoin[]>([]),
+        reads.record(who, turn, readOpts),
+        reads.positions(who, turn, readOpts),
+        reads.money ? reads.money(who, turn, readOpts) : Promise.resolve<RealMoney>('by list'),
+        reads.spot ? reads.spot(who, turn, readOpts) : Promise.resolve<readonly RealCoin[]>([]),
       ]);
       if (signal?.aborted) return { ok: false, err: CANCELLED };
       if (recRes.status === 'rejected') {
@@ -961,8 +963,8 @@ export async function buildScenarioFromAddress(args: {
         for (let attempt = 0; attempt < 3; attempt += 1) {
           if (signal?.aborted) return { ok: false, err: CANCELLED };
           const [statesRes, nextSpotRes] = await Promise.allSettled([
-            reads.states(who, activeDexes, { turn: 'replay', ...(signal ? { signal } : {}) }),
-            reads.spot(who, 'replay', readOpts),
+            reads.states(who, activeDexes, { turn, ...(signal ? { signal } : {}) }),
+            reads.spot(who, turn, readOpts),
           ]);
           if (signal?.aborted) return { ok: false, err: CANCELLED };
           if (statesRes.status === 'rejected' || nextSpotRes.status === 'rejected') {
@@ -1015,7 +1017,7 @@ export async function buildScenarioFromAddress(args: {
     }
 
     // Legacy fallback for callers/mocks providing only `account()`.
-    const [recRes, accRes] = await Promise.allSettled([reads.record(who, 'replay', readOpts), reads.account(who, readOpts)]);
+    const [recRes, accRes] = await Promise.allSettled([reads.record(who, turn, readOpts), reads.account(who, readOpts)]);
     if (signal?.aborted) return { ok: false, err: CANCELLED };
     if (recRes.status === 'rejected') {
       if (isCancelledError(recRes.reason, signal)) return { ok: false, err: CANCELLED };
@@ -1072,7 +1074,7 @@ export async function buildScenarioFromAddress(args: {
 
   // If the pasted address looks empty, check whether it is an agent trading key for a main account.
   if (currentPositions.size === 0 && record.points.length === 0 && record.now.worth === ZERO) {
-    const role = await reads.role(address, 'replay', readOpts).catch((err: unknown) => {
+    const role = await reads.role(address, turn, readOpts).catch((err: unknown) => {
       if (isCancelledError(err, signal)) throw err;
       return { is: 'account' as const };
     });
@@ -1121,7 +1123,7 @@ export async function buildScenarioFromAddress(args: {
     if (fillState.loadedAllRecent) return null;
     report('Checking older trade history…');
     try {
-      const recent = await reads.fills(address, 'replay', readOpts);
+      const recent = await reads.fills(address, turn, readOpts);
       if (signal?.aborted) return CANCELLED;
       fillState.rawLines = recent.lines;
       fillState.lines = keepPerpFills(recent.lines);
@@ -1154,7 +1156,7 @@ export async function buildScenarioFromAddress(args: {
         (wantFromMs >= maxEndMs - RECENT_FILLS_WINDOW_MS || (isSmallAccount && wantFromMs >= reachStartMs));
       if (useWindowedFills && reads.fillsByTime) {
         // Read fills with no upper bound so any trade between `maxEndMs` and the live `currentPositions` snapshot is present.
-        const res = await reads.fillsByTime(address, { fromMs: wantFromMs }, { turn: 'replay', ...(signal ? { signal } : {}) });
+        const res = await reads.fillsByTime(address, { fromMs: wantFromMs }, { turn, ...(signal ? { signal } : {}) });
         if (signal?.aborted) return CANCELLED;
         if (!res.truncated) {
           fillState.rawLines = res.lines;
@@ -1165,7 +1167,7 @@ export async function buildScenarioFromAddress(args: {
         }
       }
       // Older span (>12h) or >2,000 fills since `wantFromMs`: read the newest 2,000 fills once (complete from `recent.fromMs` to now).
-      const recent = await reads.fills(address, 'replay', readOpts);
+      const recent = await reads.fills(address, turn, readOpts);
       if (signal?.aborted) return CANCELLED;
       fillState.rawLines = recent.lines;
       fillState.lines = keepPerpFills(recent.lines);
@@ -1349,7 +1351,7 @@ export async function buildScenarioFromAddress(args: {
                   interval: '15m',
                   startMs: coarseFrom,
                   endMs: maxEndMs - 1,
-                  turn: 'replay',
+                  turn,
                   ...(signal ? { signal } : {}),
                 });
                 const bars = new Map<number, ReplayCandle>();
@@ -1439,7 +1441,7 @@ export async function buildScenarioFromAddress(args: {
             interval: '1m',
             startMs: wantStartMs,
             endMs: wantEndMs - 1,
-            turn: 'replay',
+            turn,
             ...(signal ? { signal } : {}),
           } as const;
           const rows = await history.candles(want).catch(async (err: unknown) => {
@@ -1642,7 +1644,7 @@ export async function buildScenarioFromAddress(args: {
       return { ok: true, rows: fundingCache.rows };
     }
     try {
-      const rows = await reads.funding(address, { fromMs: wantFrom, untilMs, ...(signal ? { signal } : {}) }, 'replay');
+      const rows = await reads.funding(address, { fromMs: wantFrom, untilMs, ...(signal ? { signal } : {}) }, turn);
       if (signal?.aborted) return { ok: false, cancelled: true, reason: 'cancelled' };
       fundingCache = { fromMs: wantFrom, untilMs, rows };
       return { ok: true, rows };
@@ -1668,9 +1670,9 @@ export async function buildScenarioFromAddress(args: {
     try {
       let rows: readonly RealMarginMove[] | null;
       if (reads.marginMoves) {
-        rows = await reads.marginMoves(address, startMs, { turn: 'replay', ...(signal ? { signal } : {}) });
+        rows = await reads.marginMoves(address, startMs, { turn, ...(signal ? { signal } : {}) });
       } else if (reads.moves) {
-        const res = await reads.moves(address, startMs, 'replay');
+        const res = await reads.moves(address, startMs, turn);
         rows = res.fromMs !== null && res.fromMs > startMs ? null : marginMovesFromRealMoves(res.lines);
       } else {
         rows = null;
@@ -1702,7 +1704,7 @@ export async function buildScenarioFromAddress(args: {
       return { ok: true, pairs: null };
     }
     try {
-      const coins = await reads.coins('replay', readOpts);
+      const coins = await reads.coins(turn, readOpts);
       if (signal?.aborted) return { ok: false, cancelled: true };
       spotPairsCache = coins.pairs;
       return { ok: true, pairs: spotPairsCache };
@@ -1856,7 +1858,7 @@ export async function buildScenarioFromAddress(args: {
             coin: coinSpec.coin,
             startMs: hourOf(startMs),
             endMs,
-            turn: 'replay',
+            turn,
             ...(signal ? { signal } : {}),
           });
           return rows.map((r) => ({ coin: coinSpec.coin, timeMs: r.timeMs, rate: parseAmount(r.rate) }));
@@ -1880,13 +1882,13 @@ export async function buildScenarioFromAddress(args: {
 
     const [volumeMap, ordersTold] = await Promise.all([
       // Optional fee-tier volume read once a complete window is verified; never fails the replay.
-      reads.volume(address, 'replay', readOpts).catch((err: unknown) => {
+      reads.volume(address, turn, readOpts).catch((err: unknown) => {
         if (isCancelledError(err, signal)) throw err;
         return null;
       }),
       reads.orders
         ? reads
-            .orders(address, [...new Set(validCoins.map((c) => dexOfCoin(c.coin)))], { turn: 'replay', ...(signal ? { signal } : {}) })
+            .orders(address, [...new Set(validCoins.map((c) => dexOfCoin(c.coin)))], { turn, ...(signal ? { signal } : {}) })
             .catch((err: unknown) => {
               if (isCancelledError(err, signal)) throw err;
               return err instanceof AddressReaderError && err.code === 'unreadable' ? null : ('no answer' as const);
