@@ -1,9 +1,7 @@
 const lab = page.locator('main.lab');
-await page.getByRole('button',{name:'I know that is too little to go by'}).click(); await page.waitForTimeout(1000);
-globalThis.__seen = [];
-page.on('request', r=>{ const u=r.url(); if (r.method()!=='GET') globalThis.__seen.push(r.method()+' '+u.replace(/^https?:\/\/[^/]+/,'').replace(/0x[0-9a-fA-F]+/g,'0x').slice(0,90)); });
-await page.getByRole('button',{name:'Let it trade',exact:true}).click();
-await page.waitForTimeout(30000);
-let s = await lab.innerText(); print(s.slice(0,1800));
-print(globalThis.__seen.filter(x=>!/beacon|rum/.test(x)));
-await t.snap('started');
+page.removeAllListeners('request');
+await page.getByRole('button',{name:'Stop it'}).first().click(); await page.waitForTimeout(3000);
+print((await lab.innerText()).slice(0,500));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/stop|back|bring|yes|keep|close/i.test(x)));
+const cp = await import('node:child_process');
+print(cp.execSync("ps -eo pid,args | grep -iE 'venue|exchange' | grep -v grep | cut -c1-200").toString());
