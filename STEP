@@ -1,7 +1,10 @@
 const p=await open('phone'); const pg=p.page;
-await pg.goto(new URL('/coin/ETH', pg.url()).href); await pg.waitForTimeout(3500);
-await pg.getByRole('button',{name:'Buy',exact:true}).last().tap(); await pg.waitForTimeout(3000);
 const sheet=pg.getByRole('dialog').last();
-await sheet.getByText('From my wallet',{exact:true}).tap(); await pg.waitForTimeout(4000);
-await p.snap('p-form');
-print((await sheet.innerText()).slice(0,700));
+await sheet.getByRole('textbox').first().fill('100'); await pg.waitForTimeout(5000);
+await sheet.getByRole('button',{name:'Review'}).tap(); await pg.waitForTimeout(5000);
+await p.snap('p-review');
+const s=pg.getByRole('dialog').last();
+print(await s.innerText());
+const over=await s.locator('.fct').evaluateAll(els=>els.map(e=>{const b=e.querySelector('b'); if(!b) return null; const r=b.getBoundingClientRect(), r0=e.getBoundingClientRect(); return [e.innerText.replace(/\n/g,' | '), Math.round(r.right), Math.round(r0.right), b.scrollWidth>b.clientWidth+1, innerWidth]}));
+print(JSON.stringify(over));
+print(new Date().toISOString());
