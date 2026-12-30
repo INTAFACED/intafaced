@@ -1,7 +1,4 @@
-for (let i = 0; i < 2; i++) { const now = await page.evaluate(() => Date.now()); await kit.clock(new Date(now + 3*3600_000).toISOString()); await page.waitForTimeout(75000); }
-t = await home('phone'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(15000);
-await page.getByRole('button', { name: /Sell .*if it falls/ }).filter({visible:true}).first().click();
-await page.waitForTimeout(8000);
-let s = await page.locator('body').innerText(); print('STOP', s.slice(s.lastIndexOf('Sell 1.40')).slice(0,500));
-await t.snap('phone-stop-counted');
+t = await home('phone'); page = t.page; page.setDefaultTimeout(10000);
+await page.goto(new URL('/coin/ETH', page.url()).href); await page.waitForTimeout(10000);
+await t.snap('p-coin');
+print((await page.locator('button:visible').allInnerTexts()).slice(-12));
