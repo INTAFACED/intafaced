@@ -1,1 +1,1 @@
-await t.snap('n5'); print(page.url(), await page.evaluate(()=>[...document.querySelectorAll('[role=dialog],.r-title')].map(e=>e.innerText.slice(0,60))))
+await page.keyboard.press('Escape'); await S(600); await page.keyboard.press('Escape'); await S(600); await page.getByText('What it allows',{exact:true}).filter({visible:true}).last().click(tm); await S(1500); print(await pane()); await t.snap('n4-ends');
