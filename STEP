@@ -1,6 +1,8 @@
-await page.getByRole('button',{name:/^Review/}).last().click({timeout:4000});
-await new Promise(r=>setTimeout(r,4000));
-await t.snap('open-review-untouched');
-const tail=async()=> (await page.locator('body').innerText()).split('Look once').pop().split('What $300')[0].slice(0,700);
-print(await tail());
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/Allow|Agree|Hold|fee/i.test(x)));
+await t.snap('review-ask');
+await page.getByRole('button',{name:/agree to the fee/i}).click({timeout:4000});
+const hold=page.getByRole('button',{name:/^Hold to long/}); await hold.waitFor({timeout:20000});
+await t.snap('after-agree');
+const b=await hold.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await page.mouse.up();
+await new Promise(r=>setTimeout(r,5000));
+await t.snap('long-opened');
+const txt=await page.locator('body').innerText(); print(txt.slice(txt.lastIndexOf('1Y')).slice(0,100)); print(txt.slice(-900));
