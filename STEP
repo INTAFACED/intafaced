@@ -1,0 +1,4 @@
+await t.go('/trade'); await page.waitForTimeout(2000);
+const eth = page.getByText(/^Ethereum$/).first(); await eth.click(); await page.waitForTimeout(3000);
+print(page.url()); print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('eth');
