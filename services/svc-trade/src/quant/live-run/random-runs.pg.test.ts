@@ -509,7 +509,7 @@ class Story {
         ordersPerMinute: this.r.one([1, 2, 60, 60, 60])!,
         markets: ['BTC-PERP'],
       },
-      ...{ beside: [...saw], another: saw.length > 0 },
+      beside: [...saw],
       ...over,
     };
     const run: MyRun = {
