@@ -1,5 +1,4 @@
 const G = globalThis; const p = G.phone.p;
-await p.getByRole('button',{name:'Hand it in'}).click(); await kit.wait(1500); await G.over(p); await kit.wait(3000); await G.shot(p,'26-newphone-claim'); print(await G.sheet(p)); print(await kit.pressable(p));
-// the everyday key, while nothing may leave
-await G.at(page,''); await page.getByRole('button',{name:/protected|Something waits/}).first().click(); await kit.wait(2000); print('LAPTOP '+await page.evaluate(()=>document.body.innerText.slice(0,900))); await G.shot(page,'27-laptop-claim');
-await page.getByRole('button',{name:/^Send back/}).click(); await page.getByRole('textbox',{name:'How much'}).fill('50'); const l=page.getByRole('button',{name:'Look at it once more'}); if(await l.isEnabled()){ await l.click(); await kit.wait(3000);} print('THIEF '+await G.side(page)); await G.shot(page,'28-laptop-thief-in-claim');
+await G.hold(p,'Hold to hand it in'); await kit.wait(1500); await G.over(p); G.t0=Date.now(); await kit.wait(2500); await G.shot(p,'26-newphone-claim'); print(await G.sheet(p)); print(await kit.pressable(p));
+await kit.wait(6000); print('LAPTOP '+(await page.evaluate(()=>document.body.innerText)).slice(0,1200)); await G.shot(page,'27-laptop-claim');
+if (await page.getByRole('textbox',{name:'How much'}).count()===0) await page.getByRole('button',{name:/^Send back/}).click(); await page.getByRole('textbox',{name:'How much'}).fill('50'); const l=page.getByRole('button',{name:'Look at it once more'}); if(await l.isEnabled()){ await l.click(); await kit.wait(3000);} print('THIEF '+await G.side(page)); await G.shot(page,'28-laptop-thief-in-claim');
