@@ -1,9 +1,8 @@
 page.setDefaultTimeout(8000);
-const tail = async (n=700) => (await page.locator('body').innerText()).slice(-n);
-const pick = (n) => page.getByRole('button', { name: n, exact: true }).or(page.getByRole('tab', { name: n, exact: true })).or(page.getByRole('radio', { name: n, exact: true })).filter({visible:true}).first();
-await pick('Buy').click(); await page.waitForTimeout(1500);
+const d = page.getByRole('dialog').last();
+const txt = async () => (await d.innerText()).replace(/\n+/g,' | ');
+await d.getByRole('button', { name: 'Buy', exact: true }).first().click(); await page.waitForTimeout(2000);
 await page.getByText('From my wallet').filter({visible:true}).first().click(); await page.waitForTimeout(2000);
-await pick('At a price').click(); await page.waitForTimeout(800);
-const inputs = page.locator('input:visible');
-print(await inputs.evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label'),x.placeholder,x.value].join('/'))));
-print(await tail(900)); await t.snap('atprice-ticket');
+await page.getByRole('dialog').last().getByText('At a price', {exact:true}).click(); await page.waitForTimeout(800);
+print(await page.locator('input:visible').evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label'),x.placeholder,x.value].join('/'))));
+print((await txt()).slice(-700)); await t.snap('atprice-ticket');
