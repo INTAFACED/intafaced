@@ -1,11 +1,16 @@
 const l = await open('laptop'); const pg = l.page;
-const rect = async (s) => pg.locator(s).evaluate(e => { const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; });
-const t1 = await rect('[data-box=ticket1]'), t2 = await rect('[data-box=ticket2]'); print(JSON.stringify([t1, t2]));
-await pg.mouse.move(t2[0] + 120, t2[1] + 15); await pg.mouse.down();
-await pg.mouse.move(t2[0] + 300, t2[1] - 30, { steps: 5 });
-await pg.mouse.move(t1[0] + 110, t1[1] + 18, { steps: 8 }); await pg.waitForTimeout(1200);
-await pg.mouse.move(t1[0] + 112, t1[1] + 18, { steps: 2 }); await pg.waitForTimeout(800);
-print('ghost: ' + await pg.evaluate(() => { const g = document.querySelector('.landing'); return g ? g.textContent + ' onto=' + g.dataset.onto + ' hidden=' + g.hidden : 'none'; }));
-await pg.mouse.up(); await pg.waitForTimeout(1500);
-print(await pg.evaluate(() => [...document.querySelectorAll('[role=tab][data-tab^=ticket]')].map(e => e.dataset.tab + ' sel=' + e.getAttribute('aria-selected') + ' ' + Math.round(e.getBoundingClientRect().x))));
-await l.snap('tabbed3');
+const fits = () => pg.evaluate(() => (document.querySelector('.study.fits .fitHow')?.innerText || [...document.querySelectorAll('.pending')].map(e => e.innerText).join(' / ')).replace(/\s+/g, ' '));
+const tab = (id) => pg.locator(`[role=tab][data-tab=${id}]:visible`).first().click();
+const tk = (id) => pg.locator(`[data-box=${id}]:visible`);
+const drafts = async (id) => (await tk(id).locator('input').evaluateAll(els => els.map(e => e.value))).join('|') + ' short=' + await tk(id).getByRole('button', { name: /Sell \/ Short/ }).evaluate(b => b.getAttribute('aria-pressed') + '/' + b.className);
+print('shown ticket2: ' + await fits());
+for (let i = 0; i < 4; i++) { const id = i % 2 ? 'ticket2' : 'ticket1'; await tab(id); await pg.waitForTimeout(900); print(id + ': ' + await fits() + ' draft=' + await drafts(id)); }
+await tab('ticket2'); await pg.waitForTimeout(600);
+await pg.locator('[data-box=ticket2]:visible').locator('input').first().fill('40'); await pg.waitForTimeout(700);
+print('ticket2 typed 40: ' + await fits() + ' draft=' + await drafts('ticket2'));
+await pg.locator('.study.fits button', { hasText: /Try long/ }).nth(1).click(); await pg.waitForTimeout(1500);
+print('after Try on ticket2: ' + await fits() + ' draft=' + await drafts('ticket2'));
+await l.snap('tab2-tried');
+await tab('ticket1'); await pg.waitForTimeout(900);
+print('hidden ticket1 then: ' + await fits() + ' draft=' + await drafts('ticket1'));
+print((await pg.locator('[data-box=positions1]').innerText()).slice(0, 60).replace(/\s+/g, ' '));
