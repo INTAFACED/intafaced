@@ -1,5 +1,5 @@
 const clean = async () => (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{4,}/g,'0x[hidden]').replace(/\n+/g,' | ');
-await page.getByText('EthereumETH').first().click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:/EthereumETH|Ethereum/}).filter({visible:true}).first().click(); await page.waitForTimeout(6000);
 print(page.url().replace(/https:\/\/[^/]+/,''));
-const s = await clean(); const i = s.indexOf('wallet'); print(s.slice(0,1800));
+print((await clean()).slice(0,1800));
 await t.snap('coin');
