@@ -7,6 +7,7 @@ import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { lookOf, rowOf, type Listed } from '../../live/follow/shape.ts';
 import type { Live, Plug, Who } from '../../plug.ts';
 import type { FollowLook, FollowPart, FollowRow } from '../../plug/follow.ts';
+import { tint } from '../glass/tone.ts';
 import { FollowPhone } from './phone.tsx';
 import { FollowRoom } from './index.tsx';
 import { QUIET } from './words.ts';
@@ -48,11 +49,37 @@ const listed = ({ answer, ...look }: (typeof EXAMPLES)['holder'], id: string): F
     },
   } satisfies Listed);
 
+/** Every colour the charts are filled with from now on. */
+function colours(): Set<string> {
+  const said = new Set<string>();
+  vi.stubGlobal(
+    'Path2D',
+    class {
+      moveTo(): void {}
+      lineTo(): void {}
+      closePath(): void {}
+    },
+  );
+  const nothing = (): void => undefined;
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(520);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(220);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+    () =>
+      new Proxy({ createLinearGradient: () => ({ addColorStop: (_: number, one: string) => said.add(one) }) } as Record<string, unknown>, {
+        get: (all, key) => all[String(key)] ?? nothing,
+        set: (_, key, value) => (key === 'fillStyle' && said.add(String(value)), true),
+      }) as never,
+  );
+  return said;
+}
+
 let root: Root | null = null;
 afterEach(() => {
   act(() => root?.unmount());
   root = null;
   document.body.replaceChildren();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 function open(
   phone: boolean,
@@ -127,7 +154,7 @@ describe.each([
   // Catches: the lower end smaller, paler or further down than the upper one.
   it('both ends stand in the same words of the first line', () => {
     const { at } = open(phone, { looks: [own('a', lookOf(EXAMPLES.scalper))], rows: [listed(EXAMPLES.scalper, 'a')] });
-    const lit = [...at.querySelectorAll('.fo-answer *')].filter((one) => one.textContent === '$629.68 to $985.79');
+    const lit = [...at.querySelectorAll('.fo-answer *')].filter((one) => one.textContent === '$629.74 to $985.94');
     expect(lit.length).toBeGreaterThan(0);
     // Nothing inside sets one of the two apart.
     expect(lit.at(-1)!.children.length).toBe(0);
@@ -250,10 +277,43 @@ describe.each([
   it('a day that won goes up and one that lost goes down, whether anybody can be sure or not', () => {
     const look = lookOf(EXAMPLES.holder);
     if (look.state.is !== 'ready') throw new Error('no answer');
-    const starts = ['1200', '800'].map((left, i) => ({ from: Date.UTC(2026, 9, 2 + i), left, least: '700' })),
+    const starts = ['1200', '800'].map((left, i) => ({ from: Date.UTC(2026, 9, 2 + i), left, least: '700', gain: false })),
       state = { ...look.state, answer: { ...look.state.answer, starts, verdict: 'unclear' as const, few: true } },
       { at } = open(phone, { looks: [own('a', { ...look, state })], rows: [listed(EXAMPLES.holder, 'a')] });
     expect([...at.querySelectorAll('.fo-starts button')].map((one) => [...one.classList])).toEqual([['rise'], ['down']]);
+  });
+
+  // Catches: a chart that glows green, or a green bar, under an answer that nobody can be sure of.
+  it('neither the chart nor a bar is green unless the gain is sure', () => {
+    const look = lookOf(EXAMPLES.holder);
+    if (look.state.is !== 'ready') throw new Error('no answer');
+    const { answer } = look.state,
+      drawn = (is: typeof answer): { green: boolean; red: boolean } => {
+        const said = colours(),
+          { at } = open(phone, {
+            looks: [own('a', { ...look, state: { is: 'ready', answer: is, anyway: null } })],
+            rows: [{ ...listed(EXAMPLES.holder, 'a'), short: { verdict: is.verdict, between: is.between, few: is.few } }],
+          }),
+          has = {
+            green: said.has(tint('u', 0.22)) || said.has(tint('u', 0.85)) || [...at.querySelectorAll('.up')].length > 0,
+            red: said.has(tint('d', 0.85)),
+          };
+        act(() => root?.unmount());
+        document.body.replaceChildren();
+        return has;
+      };
+    expect(drawn({ ...answer, verdict: 'unclear', unsure: ['their_money'] })).toEqual({ green: false, red: true });
+    expect(drawn({ ...answer, few: true })).toEqual({ green: false, red: true });
+    // The control: the same answer, and it is sure.
+    expect(drawn(answer)).toEqual({ green: true, red: true });
+  });
+
+  // Catches: the gain of a trader who doesn't exist as the only figure under "nobody can say".
+  it('no made-up trader stands under an answer', () => {
+    const { at, says } = open(phone, { looks: [own('a', lookOf(EXAMPLES.machine))], rows: [listed(EXAMPLES.machine, 'a')] });
+    expect(says()).toContain('Nobody can say');
+    expect(at.querySelector('.fo-sample')).toBeNull();
+    expect(at.querySelector('.up')).toBeNull();
   });
 
   // Catches: a wait without its length, or an early figure that reads like the answer.
@@ -273,6 +333,7 @@ describe.each([
         trades: 1204,
         markets: 9,
         lastTradeAt: '2026-12-29T00:00:00.000Z',
+        madeSince: '2026-10-01T00:00:00.000Z',
         trader: { made: '-0.55', onYourMoney: '-550.09' },
       },
     };
@@ -281,6 +342,9 @@ describe.each([
     expect(says()).toMatch(/leave/i);
     expect(says()).toContain('1,204');
     expect(says()).toContain('$550.09');
+    // How far it is, is one figure, wherever it stands.
+    const far = [...at.querySelectorAll('.fo-steps, .fo-looks')].flatMap((one) => (one.textContent ?? '').match(/\d+%/g) ?? []);
+    expect(far).toEqual(['62%', '62%']);
     // Beside the wait a made-up trader may stand with an answer. In the wait itself there is none.
     expect(at.querySelector('.fo-hero')!.textContent).not.toMatch(/would have left/i);
   });

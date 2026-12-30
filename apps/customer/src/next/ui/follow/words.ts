@@ -69,12 +69,12 @@ export const daysOf = ({ from, until }: Pick<FollowAnswer, 'from' | 'until'>): n
 export const isLuck = ({ few, money, between }: Pick<FollowAnswer, 'few' | 'money' | 'between'>): boolean =>
   few && between !== null && cmp(between.least, money) > 0;
 /** Green only where the service says that everything a gain rests on is known. A loss is told as one. */
-export const toneFor = (a: Pick<FollowAnswer, 'verdict'>): '' | 'up' | 'down' =>
-  a.verdict === 'more' ? 'up' : a.verdict === 'less' ? 'down' : '';
+export const toneFor = (a: Pick<FollowAnswer, 'few' | 'verdict'>): '' | 'up' | 'down' =>
+  a.verdict === 'more' && !a.few ? 'up' : a.verdict === 'less' ? 'down' : '';
 /** The one question every figure, bar and line of an answer asks before it is green: is all of it a sure gain? */
-export const isGreen = (a: Pick<FollowAnswer, 'verdict'>): boolean => toneFor(a) === 'up';
+export const isGreen = (a: Pick<FollowAnswer, 'few' | 'verdict'>): boolean => toneFor(a) === 'up';
 /** A figure out of it. `gain`: whether this one is a sure gain by itself. */
-export const toneIn = (a: Pick<FollowAnswer, 'verdict'>, made: Dec, gain = true): '' | 'up' | 'down' => {
+export const toneIn = (a: Pick<FollowAnswer, 'few' | 'verdict'>, made: Dec, gain = true): '' | 'up' | 'down' => {
   const tone = toneOf(made);
   return tone === 'up' && !(gain && isGreen(a)) ? '' : tone;
 };
@@ -303,8 +303,8 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
       ? {
           name: 'Begun on another day',
           value: `${won} of ${a.starts.length}`,
-          more: `days surely ended above ${dollars(a.money)}`,
-          heed: won * 2 < a.starts.length,
+          more: `days surely ended above ${dollars(a.money)}${a.few && won > 0 ? ', by the same few trades' : ''}`,
+          heed: a.few || won * 2 < a.starts.length,
         }
       : { name: 'Begun on another day', value: 'Unknown', more: 'too few days to compare' },
     ...(a.fall

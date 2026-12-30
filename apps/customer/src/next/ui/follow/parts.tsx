@@ -171,7 +171,7 @@ function Picks({
 }
 
 const EXAMPLE: Readonly<Record<FollowExample, string>> = {
-  holder: 'One that gained, and little of it was left',
+  holder: 'One that gained, and so would you, by less',
   scalper: 'One that gained, and you would have lost',
   machine: 'One nobody can say anything about',
 };
