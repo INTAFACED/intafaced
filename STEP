@@ -1,2 +1,4 @@
-await t.go('/lab').catch(()=>{});
-print((await page.locator('main.lab').innerText()).slice(0,900));
+await t.go('/home'); await page.getByRole('button',{name:/^Ethereum 0\.0/}).first().click(); await t.draws(20);
+print(page.url().replace(/https:\/\/[^/]+/,''));
+const b = await page.getByRole('button').allInnerTexts(); print(b.map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1200));
+print((await page.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(0,900));
