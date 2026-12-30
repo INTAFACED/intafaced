@@ -30,6 +30,5 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-const p=g.ph.page;
-await p.getByRole('button',{name:/^Stop everything/}).first().tap(); await kit.wait(2000); const h=p.getByRole('button',{name:/^Hold to/}).filter({visible:true}); if(await h.count()) await g.hold(p,/^Hold to/); await kit.wait(12000); print('AFTER', g.oneLine(await g.see(p,'main.lab'),900)); await g.ph.snap('w7-stopped',{fullPage:true});
-await g.w('w7-stopped');
+await t.go('/money'); await t.settle(); await kit.wait(2000);
+print(await page.evaluate(()=>[...document.querySelectorAll('.aparts .vessel')].map(v=>v.outerHTML.slice(0,900)+' || '+[...v.querySelectorAll('.v-head, .v-head *')].map(e=>e.tagName+'.'+(e.className.baseVal??e.className)+' '+['x','width'].map(k=>Math.round(e.getBoundingClientRect()[k]))+' '+getComputedStyle(e).display+' '+getComputedStyle(e).justifyContent+' '+getComputedStyle(e).paddingInlineStart+' '+getComputedStyle(e).overflow).join(' ; ')).slice(0,1).join('\n')));
