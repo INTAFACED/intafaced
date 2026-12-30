@@ -5676,7 +5676,7 @@ ETH · Amount → +$18.31 | −$0.69
 ETH · Distance → 67.3%
 ETH · Interval → 1
 ETH · Liquidation → 1,023.1
-ETH · Margin @ desk whole → $499.75
+ETH · Margin @ desk whole → $499.99
 ETH · Rate → +0.0017%
 Entry #. Arrows move it, Enter reviews. → 49,800
 Entry @ desk holding → 49,800 | 0.02
