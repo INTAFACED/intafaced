@@ -1,9 +1,6 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/limit|confirm|set|yes|save/i.test(x)));
-const c = page.getByRole('button',{name:/Confirm|Set (a )?(daily|day)|Set it|Yes/i}).first();
-if (await c.count()) { await c.click(); await page.waitForTimeout(3000); }
-print((await page.locator('body').innerText()).slice(0,600));
-await t.snap('limit-set');
-print(await t.long('BTC', 4000));
-await page.waitForTimeout(3000);
-print(await t.close('BTC'));
+await page.keyboard.press('Enter').catch(()=>{}); await page.waitForTimeout(5000);
+await t.go('/'); await page.waitForTimeout(3000);
+let s = await page.locator('body').innerText(); print((s.match(/[^\n]*(limit|lost|today)[^\n]*/gi)||[]).slice(0,10));
+print(await t.long('BTC', 1000));
+s = await page.locator('body').innerText(); print((s.match(/[^\n]*(limit|reached|Nothing was sent)[^\n]*/gi)||[]).slice(0,10));
+await t.snap('limit-reached');
