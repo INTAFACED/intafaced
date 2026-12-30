@@ -224,12 +224,15 @@ export class SignalStore {
    * What the person chose, their limits, and the account, which no other run has until this one is over. The same start again changes nothing,
    * and other terms under the same run are not taken. `another`: also while a run of the same test stands. Otherwise that one is the answer, so that a
    * press on two devices starts one run.
+   *
+   * A start can end before it gets here and come back at any time. `over`: it was ended meanwhile, so it takes nothing any more. And an account that a
+   * later run had meanwhile isn't its own: that one can have left something open there.
    */
   async begin(
     terms: Omit<SignalTerms, 'baseline' | 'wantsFlat'>,
     limits: RunLimits,
     { another = false, ...account }: AccountBeside & { readonly another?: boolean },
-  ): Promise<'stored' | 'different' | 'in_use' | { readonly stands: string }> {
+  ): Promise<'stored' | 'different' | 'in_use' | 'over' | { readonly stands: string }> {
     const { userId, runId } = terms;
     const holds = accountName(account);
     if (!(await this.terms(terms))) {
@@ -239,9 +242,17 @@ export class SignalStore {
           const stands = await this.ofTest(terms, tx);
           if (stands !== null) return { stands };
         }
+        const [its] = await tx<{ is_over: boolean }[]>`
+          SELECT state NOT IN ('signing', 'running', 'unknown') AS is_over FROM trade.quant_live_runs
+          WHERE user_id = ${userId} AND run_id = ${runId} FOR UPDATE`;
+        if (its?.is_over) return 'over' as const;
         await aloneWith(tx, account);
         const others = (await usesOf(tx, account, terms.createdAt)).filter(({ is, who }) => !(is === 'start' && who === startOf(runId)));
         if (others.length > 0) return false;
+        const later = await tx`
+          SELECT 1 FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+          WHERE r.venue_id = ${account.venueId} AND lower(r.sub_account) = ${account.subAccount.toLowerCase()} AND s.created_at > ${terms.createdAt} LIMIT 1`;
+        if (later.length > 0) return false;
         // From here on the run itself keeps it. Nobody uses it, so whichever run had it before is over.
         await tx`DELETE FROM trade.quant_account_holds WHERE account = ${holds}`;
         await tx`UPDATE trade.quant_signal_runs SET holds_account = NULL WHERE holds_account = ${holds}`;
@@ -254,7 +265,7 @@ export class SignalStore {
         if (made.length > 0) await this.addLimits(tx, terms, { version: 1, limits, setAt: terms.createdAt, effectiveAt: terms.createdAt });
         return true;
       });
-      if (typeof isFree === 'object') return isFree;
+      if (typeof isFree !== 'boolean') return isFree;
       if (!isFree) return 'in_use';
     }
     const [stored, first] = [await this.terms(terms), await this.versions(this.sql, terms)];
