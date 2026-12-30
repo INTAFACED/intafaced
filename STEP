@@ -1,6 +1,9 @@
 const q=__p.page; q.setDefaultTimeout(4000);
-await q.getByRole('button',{name:'Stop it'}).filter({visible:true}).last().click(); await q.waitForTimeout(1500);
+for (let i=0;i<3;i++){ const c=q.getByRole('button',{name:'Close this page'}).filter({visible:true}); if(await c.count()) { await c.last().click(); await q.waitForTimeout(500);} }
+await __p.go('/money'); await q.waitForTimeout(1500);
+await q.getByRole('button',{name:/What it allows/}).filter({visible:true}).first().click(); await q.waitForTimeout(1200);
+const b=q.getByRole('button',{name:/^Take (everything )?away/}).filter({visible:true}).first(); await b.scrollIntoViewIfNeeded(); await b.click(); await q.waitForTimeout(2000);
 if (await q.getByRole('button',{name:/Hold to/}).filter({visible:true}).count()) await __phold();
-await q.waitForTimeout(8000);
-await __p.snap('phone-stopped');
-let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.lastIndexOf('Buy ETH for $14 at')).slice(0,700));
+await q.waitForTimeout(14000);
+await __p.snap('phone-taken');
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.lastIndexOf('From your wallet')).slice(0,1200));
