@@ -1,3 +1,3 @@
-await page.getByRole('button', {name:'Open the desk'}).first().click(); await page.waitForTimeout(8000);
-print(page.url()); await t.snap('desk');
-print((await page.locator('button:visible, [role=tab]:visible').evaluateAll(b=>b.map(x=>(x.getAttribute('role')==='tab'?'TAB:':'')+(x.getAttribute('aria-label')||x.textContent)).filter(Boolean))).slice(0,100).join(' | '));
+await page.getByRole('button', {name:'Add a box'}).first().click(); await page.waitForTimeout(1500);
+await t.snap('addbox');
+print((await page.locator('[role=dialog]:visible, [role=menu]:visible').allInnerTexts()).join('\n').slice(0,900));
