@@ -1,27 +1,6 @@
 globalThis.P = print;
-const c = process.getBuiltinModule('node:crypto');
-globalThis.finger = (me, o) => me.page.evaluate(async (o) => {
-  const raw = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (x) => x.charCodeAt(0));
-  const text = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const got = await navigator.credentials.get({ publicKey: { challenge: raw(o.challenge), rpId: o.rpId, userVerification: 'required', allowCredentials: (o.allowCredentials ?? []).map((a) => ({ type: 'public-key', id: raw(a.id) })) } });
-  return { id: got.id, rawId: text(got.rawId), type: 'public-key', response: { clientDataJSON: text(got.response.clientDataJSON), authenticatorData: text(got.response.authenticatorData), signature: text(got.response.signature), userHandle: null }, clientExtensionResults: {} };
-}, o);
-/** A key of this kind, kept in the machine's memory only. */
-globalThis.makeKey = async (me, name, kind, scopes) => {
-  const o = await me.trpc('auth.stepUpOptions');
-  if (!o.challenge) return P('no options ' + said(o));
-  const made = await me.trpc('developerKeys.create', { requestId: c.randomUUID(), name, kind, scopes, factorProof: { webauthn: await finger(me, o) } });
-  if (!made.key) return P(`${name}: refused ${said(made)}`);
-  P(`${name}: made, ${made.record.kind}, ${made.record.scopes}, signs every request ${made.record.requireSignature}`);
-  return { id: made.record.id, key: made.key, secret: made.signingSecret };
-};
-/** What a program sends, from outside the app: with the key, and each request signed. */
-globalThis.program = async (k, path, body, method = 'POST') => {
-  const text = body === undefined ? '' : JSON.stringify(body), at = String(Math.floor(Date.now() / 1000)), nonce = c.randomUUID();
-  const seal = c.createHmac('sha256', k.secret ?? '').update(['INTAFACED-REQ-V1', method, path, at, nonce, c.createHash('sha256').update(text).digest('hex')].join('\n')).digest('hex');
-  const r = await fetch('http://127.0.0.1:14500' + path, { method, headers: { authorization: 'Bearer ' + k.key, 'content-type': 'application/json', 'x-intafaced-request-timestamp': at, 'x-intafaced-request-nonce': nonce, 'x-intafaced-request-signature': seal }, ...(text ? { body: text } : {}) });
-  return { status: r.status, body: await r.json().catch(() => null) };
-};
-globalThis.trpcPost = 1;
+const was = old.call;
+const fixed = (me) => { const t0 = me.trpc; me.trpc = async (name, body) => { const r = await me.call('/api/identity/trpc/' + name, body, { method: 'POST' }); return r.body?.result?.data ?? { no: r.status, why: r.body?.error?.message ?? r.body }; }; };
+globalThis.fixed = fixed; fixed(old);
 old.ownKey = await makeKey(old, 'my program', 'personal', ['trade:read', 'trade:write']);
 old.helperKey = await makeKey(old, 'my assistant', 'agent', ['trade:read', 'trade:write']);
