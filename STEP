@@ -1,5 +1,5 @@
-const d=()=>page.locator('[role=dialog]').last(), body=async()=>(await d().innerText()).replace(/\n+/g,' / ');
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-const gets=[]; const on=(r)=>{ const p=new URL(r.url()).pathname; if(p.includes('onchain')) gets.push(p); }; page.on('request',on);
-await page.getByRole('button',{name:/^What it allows/}).click(); await page.waitForTimeout(9000);
-print(await body()); await t.snap('allows'); page.off('request',on); print([...new Set(gets)].join('\n'));
+const body=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' / ');
+let shape;
+await page.route('**/api/onchain/v1/wallets/**', async (route)=>{ const res=await route.fetch(); const j=await res.json(); shape=Object.keys(j.data??j).join(','); const v=j.data??j; v.late=true; v.balances=[]; await route.fulfill({response:res, body:JSON.stringify(j)}); });
+await page.reload(); await page.waitForTimeout(12000);
+print('shape',shape); let s=await body(); const i=s.indexOf('From your wallet'); print(s.slice(Math.max(0,i-100),i+1500)); await t.snap('behind');
