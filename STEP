@@ -12,8 +12,10 @@ g.hold = async (p, name) => { const h=p.getByRole('button',{name}).last(); await
 g.until = async (f, s=60) => { for(let i=0;i<s*2;i++){ if(await f()) return true; await g.kitt.wait(500);} return false; };
 g.dlg = async (p, n=1200) => g.oneLine(await p.locator('[role=dialog], dialog[open]').last().innerText().catch(e=>'(no dialog)'), n);
 g.payForm = async (tt, amount, name, note) => { const p=tt.page; if(!await p.getByRole('textbox',{name:'They get $'}).count()){ await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await g.kitt.wait(1200);} await p.getByRole('textbox',{name:'They get $'}).fill(String(amount)); await p.getByRole('textbox',{name:'To',exact:true}).fill('@'+name); await g.kitt.wait(2500); await p.getByRole('button',{name:new RegExp('@'+name)}).last().click(); if(note) await p.getByRole('textbox',{name:'For'}).fill(note); await g.kitt.wait(900); };
-await page.getByRole('button',{name:'Close',exact:true}).last().click(); await kit.wait(800);
-await t.go('/money'); await kit.wait(1500); const m=await g.see(page); const i=m.search(/Pay somebody|Between you|coffee/); print('money room', g.oneLine(m.slice(Math.max(0,i-300)),900)); await t.snap('L22-money');
-await page.getByRole('button',{name:/^Pay somebody/}).first().click().catch(async()=>{}); await kit.wait(1200); print('opened', await g.dlg(page,400));
-await g.payForm(t,20,g.name,'coffee'); print('form', await g.dlg(page,500));
-await page.getByRole('button',{name:/^Review/}).last().click(); await kit.wait(2500); print('review', await g.dlg(page,900)); await t.snap('L22-second'); print(await kit.pressable(page));
+await g.hold(page,/^Hold to pay/); const t0=Date.now();
+await g.until(async()=>await g.usdc(g.b.user)!=='0.000000',60); print('on chain after ms',Date.now()-t0,'A',await g.usdc(user),await g.eth(user),'B',await g.usdc(g.b.user));
+await kit.wait(3000); await t.snap('L23-paid'); let m=await g.see(page); print('A right', g.oneLine(m.slice(m.search(/Back/)),200)); print('A sums', g.sumsOf(m).slice(0,30).join(' ; '));
+await g.b.go('/money'); await kit.wait(4000); print('B', g.sumsOf(await g.see(g.b.page)).slice(0,20).join(' ; ')); await g.b.snap('L23-money');
+await g.b.go('/home'); await kit.wait(1500); print('B home', g.sumsOf(await g.see(g.b.page)).slice(0,12).join(' ; ')); await g.b.snap('L23-home');
+await page.goto('https://app.local-test.invalid/lab'); await t.settle(); await kit.wait(1500); await page.locator('main.lab .alone-list .lab-idea').first().click(); await kit.wait(2500); print('RUN', g.oneLine(await g.see(page,'main.lab'),2600)); await t.snap('L23-run');
+print('service', g.taps.get('/api/trade/trpc/strategyRuns.result')?.slice(0,1500));
