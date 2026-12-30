@@ -1,15 +1,1 @@
-globalThis.letThrough = true;
-let p = await home('phone'); let P = p.page;
-P.context().on('request', (r) => { try { if (/auth\.login/.test(r.url())) { const m = /"password"\s*:\s*"([^"]+)"/.exec(r.postData()||''); if (m) globalThis.pw = m[1]; } } catch {} });
-await P.context().clearCookies(); await P.evaluate(()=>{localStorage.clear(); sessionStorage.clear();});
-p = await home('phone'); P = p.page; await P.waitForTimeout(3000);
-print('have', !!globalThis.pw);
-await P.getByRole('button',{name:'Your account'}).click(); await P.waitForTimeout(3000);
-await P.getByRole('button',{name:/Freeze everything/}).click(); await P.waitForTimeout(2000);
-await P.locator('input[type=password]').last().fill(globalThis.pw);
-await P.waitForTimeout(800);
-const b = P.getByRole('button',{name:'Hold to freeze'}); await b.scrollIntoViewIfNeeded(); await P.waitForTimeout(500);
-const box = await b.boundingBox(); const c = await P.context().newCDPSession(P);
-await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x: box.x+box.width/2, y: box.y+box.height/2}]}); await P.waitForTimeout(3000); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-await P.waitForTimeout(3000);
-print('PHONE', (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-200));
+print(page.url().replace(/^.*?\/\/[^/]+/,''), !!globalThis.pw, globalThis.starts);
