@@ -1,1 +1,5 @@
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(Limit|Market)$/.test(b.innerText.trim())).map(b=>b.outerHTML.slice(0,200)+' in '+b.closest('[class]').parentElement.className+' vis='+b.getClientRects().length)));
+const tk = page.locator('.boxHost').filter({has: page.getByRole('button',{name:'Buy / Long'})}).first();
+await tk.getByRole('button',{name:'limit',exact:true}).click(); await page.waitForTimeout(1000);
+print((await tk.innerText()).replace(/\n+/g,' ~ ').slice(0,600));
+print(await tk.evaluate(e=>[...e.querySelectorAll('input,select,button')].map(x=>x.tagName+' '+(x.getAttribute('aria-label')||x.closest('[data-label]')?.getAttribute('data-label')||x.innerText)+'='+(x.value??'')).join(' | ')));
+print(await t.snap('ticket-limit'));
