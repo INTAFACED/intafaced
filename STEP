@@ -1,6 +1,12 @@
-await page.goto(new URL(page.url()).origin + '/lab');
-await page.locator('.lab-say textarea').fill("Buy ETH on the 1 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%");
-const press = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click({ timeout: 40000 });
-await press('Read it back to me');
-await press('Yes, test this');
-print('started');
+const flat = async (l) => (await l.innerText({ timeout: 3000 }).catch(() => 'not there')).replace(/\s+/g, ' ');
+const there = await page.locator('.lab-answer').waitFor({ timeout: 40000 }).then(() => true, () => false);
+if (!there) print('NOT YET: ' + (await flat(page.locator('main.lab'))).slice(-300));
+else {
+  print(await flat(page.locator('.lab-answer'))); print('TABLE ' + (await flat(page.locator('.lab-costs').first())));
+  await t.snap('answer');
+  const p = await home('phone');
+  await p.page.goto(new URL(page.url()).origin + '/lab');
+  await p.page.locator('.lab-idea').first().click({ timeout: 20000 });
+  await p.page.locator('.lab-answer').waitFor({ timeout: 20000 });
+  print('PHONE ' + (await flat(p.page.locator('.lab-answer')))); await p.snap('answer');
+}
