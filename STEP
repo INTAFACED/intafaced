@@ -1,14 +1,11 @@
-const sent=[]; let n=0;
-await page.route('**/*', async (route) => {
-  const q = route.request(); const b = q.method()==='POST' ? (q.postData()||'') : '';
-  if (/eth_sendRawTransaction|eth_sendTransaction/.test(b)) { n++; sent.push(new URL(q.url()).pathname+' #'+n); if (n>=2) return; }
-  else if (b) sent.push(new URL(q.url()).pathname+' '+(b.match(/"method":"([^"]+)"/)?.[1]??''));
-  await route.fallback();
-});
-await page.getByRole('button',{name:'Hold to buy'}).click({delay:1700});
-await kit.wait(15000);
-print([...new Set(sent)].join('\n').slice(0,900));
-print('tx sends', n);
-const f = page.locator('form, .form, section').filter({hasText:/wallet/}).last();
-print((await f.innerText()).replace(/\s+/g,' ').slice(0,600));
-await t.snap('fw-held');
+await page.unrouteAll({behavior:'ignoreErrors'});
+await page.goto('https://app.local-test.invalid/coin/ETH'); await kit.wait(5000);
+await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await kit.wait(1500);
+await page.getByText('From my wallet').click(); await kit.wait(2500);
+await page.getByText('Regularly',{exact:true}).click();
+const f = page.locator('form, .form').filter({hasText:'From my wallet'}).first();
+await f.getByRole('textbox').first().fill('25'); await kit.wait(2500);
+await page.getByRole('button',{name:/^Review/}).last().click(); await kit.wait(4000);
+const r = page.locator('form, .form, section').filter({hasText:/Hold|Confirm/}).last();
+print((await r.innerText()).replace(/\s+/g,' ').match(/Your wallet asks.{0,500}/)?.[0] ?? (await r.innerText()).replace(/\s+/g,' ').slice(0,500));
+print(JSON.stringify(await r.getByRole('button').allInnerTexts()));
