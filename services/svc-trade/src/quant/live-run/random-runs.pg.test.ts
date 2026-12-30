@@ -2,6 +2,7 @@ import { appendFileSync } from 'node:fs';
 import type { Sql } from 'postgres';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { TRPCError, type Context } from '@intafaced/contracts/trpc';
+import { storySeeds } from '../../../../../tooling/vitest/seeds.mjs';
 import type { TestDatabase } from '@intafaced/db';
 import { add, compare, formatAmount, mul, parseAmount as a, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
@@ -33,7 +34,15 @@ import { strategyRunsRouter } from './strategy-runs-router.js';
  * MOST_MS, and RUNS_LOG gets what happened.
  */
 const RUNS = Number(process.env.RUNS ?? 20);
-const SEED = Number(process.env.SEED ?? 1);
+/** New ones where the code that they are about changed, and the same as ever for everybody else. New ones for main itself come each night. */
+const ABOUT = [
+  'services/svc-trade/src/quant/live-run',
+  'services/svc-trade/src/venue',
+  'services/svc-trade/drizzle',
+  'packages/venue-practice',
+];
+/** Three times as many: a few stories can by chance hold too little of one thing. A number says what happens only until the stories change. */
+const SEEDS = storySeeds({ count: 3 * RUNS, from: process.env.SEED, failed: [], about: ABOUT });
 const STEPS = Number(process.env.STEPS ?? 35);
 
 const SECOND = 1_000;
@@ -1347,7 +1356,7 @@ async function tell(seed: number): Promise<ReadonlyMap<string, number>> {
 }
 
 it(
-  `${RUNS} random stories of strategies from seed ${SEED}`,
+  `${RUNS} random stories of ideas that trade by themselves, from seed ${SEEDS[0]}`,
   async () => {
     const did = new Map<string, number>();
     const failed: string[] = [];
@@ -1356,10 +1365,12 @@ it(
     // Stories in which nothing trades and no money moves prove nothing. A few stories can by chance hold too little of one thing: then more are told.
     const tooRare = () =>
       ['running', 'opened', 'sub_account_transfer', 'said off'].filter((what) => (did.get(what) ?? 0) <= Math.min(told, RUNS) / 5);
-    const more = () => told < RUNS || (told >= 20 && told < RUNS * 3 && tooRare().length > 0);
-    for (; more() && Date.now() - from < most; told += 1) {
+    const more = () => told < RUNS || (told >= 20 && tooRare().length > 0);
+    for (const seed of SEEDS) {
+      if (!more() || Date.now() - from >= most) break;
+      told += 1;
       try {
-        for (const [what, times] of await tell(SEED + told)) did.set(what, (did.get(what) ?? 0) + times);
+        for (const [what, times] of await tell(seed)) did.set(what, (did.get(what) ?? 0) + times);
       } catch (error) {
         if (!process.env.GO_ON || failed.length > 20) throw error;
         failed.push(error instanceof Error ? error.message : String(error));
@@ -1368,7 +1379,7 @@ it(
     if (process.env.RUNS_LOG)
       appendFileSync(
         process.env.RUNS_LOG,
-        `${JSON.stringify({ stories: told, seed: SEED, failed: failed.length, did: Object.fromEntries(did) })}\n${failed.join('\n\n')}`,
+        `${JSON.stringify({ stories: told, seed: SEEDS[0], failed: failed.length, did: Object.fromEntries(did) })}\n${failed.join('\n\n')}`,
       );
     expect(failed).toEqual([]);
     if (told >= 20) expect(tooRare(), JSON.stringify(Object.fromEntries(did))).toEqual([]);

@@ -1,6 +1,7 @@
-# Random stories of the wallet orders and of protected accounts, new ones each night on main: 3,000 of the orders' service, 24,000 rounds of the app
-# and 800 of protected accounts. The orders' stories play against a chain in memory, the app's against a stand-in service, network and wallet, and those of
-# protected accounts against a chain of their own that is thrown away; nothing here has a key or reaches a network. A change to that code plays
+# Random stories of the wallet orders, of protected accounts and of ideas that trade by themselves, new ones each night on main: 3,000 of the orders'
+# service, 24,000 rounds of the app, 800 of protected accounts and thousands of ideas, for half an hour on each machine. The orders' stories play
+# against a chain in memory, the app's against a stand-in service, network and wallet, those of protected accounts against a chain of their own that is
+# thrown away, and those of ideas against a practice exchange in memory; nothing here has a key or reaches a network. A change to that code plays
 # new ones of its own in CI, and every other change always the same (tooling/vitest/seeds.mjs), so a rare fault is found here and not in the checks of
 # somebody who has nothing to do with it. A red night opens one issue with the numbers that failed, or adds to it; the next green one closes it.
 name: Random stories nightly
@@ -45,6 +46,18 @@ jobs:
           - { of: protected, part: 29 }
           - { of: protected, part: 30 }
           - { of: protected, part: 31 }
+          - { of: ideas, part: 32 }
+          - { of: ideas, part: 33 }
+          - { of: ideas, part: 34 }
+          - { of: ideas, part: 35 }
+          - { of: ideas, part: 36 }
+          - { of: ideas, part: 37 }
+          - { of: ideas, part: 38 }
+          - { of: ideas, part: 39 }
+          - { of: ideas, part: 40 }
+          - { of: ideas, part: 41 }
+          - { of: ideas, part: 42 }
+          - { of: ideas, part: 43 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,7 +65,7 @@ jobs:
       - uses: ./.github/actions/node-modules
       - name: Build what they need
         env:
-          PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || '@intafaced/customer^...' }}
+          PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || matrix.of == 'ideas' && '@intafaced/svc-trade^...' || '@intafaced/customer^...' }}
           BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || '' }}
         run: pnpm turbo run build "--filter=$PACKAGE" ${BESIDE:+"$BESIDE"}
       # As in .github/actions/test-infra. The port answers on this machine alone.
@@ -62,6 +75,13 @@ jobs:
           docker run -d -p 127.0.0.1:8545:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
             "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent"
           timeout 60 bash -c 'until curl -sf -X POST -H "content-type: application/json" --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}" http://127.0.0.1:8545; do sleep 0.2; done'
+      - name: A database to throw away, in memory
+        if: matrix.of == 'ideas'
+        run: |
+          docker run -d --name stories --network host --shm-size 1g --tmpfs /var/lib/postgresql/data:rw,size=4g \
+            -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=intafaced_trade_test postgres:16-alpine \
+            -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          timeout 60 bash -c 'until docker exec stories pg_isready -h 127.0.0.1 -U postgres; do sleep 0.2; done'
       - id: first
         name: The number they begin with
         env:
@@ -79,6 +99,9 @@ jobs:
           elif [ "$OF" = protected ]; then
             export RUNS=100 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:8545
             cd services/svc-protocol && test=(src/keeper/random.test.ts)
+          elif [ "$OF" = ideas ]; then
+            export RUNS=800 MOST_MS=1800000 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/intafaced_trade_test
+            cd services/svc-trade && test=(src/quant/live-run/random-runs.pg.test.ts)
           else
             export RUNS=150
             cd services/svc-onchain-desk && test=(test/memory/random.test.ts -t 'random runs')
@@ -134,6 +157,7 @@ jobs:
           $(cat failed/*.txt 2>/dev/null || echo '- no number was kept: read the run')
 
           The service's one again: \`cd services/svc-onchain-desk && SEED=<number> RUNS=1 pnpm exec vitest run test/memory/random.test.ts\`
+          One of ideas that trade by themselves, beside a test database: \`cd services/svc-trade && SEED=<number> RUNS=1 pnpm exec vitest run src/quant/live-run/random-runs.pg.test.ts\`
           One of protected accounts again, beside a local anvil: \`cd services/svc-protocol && SEED=<number> RUNS=1 REQUIRE_EVM_CHAIN=1 pnpm exec vitest run src/keeper/random.test.ts\`
           The app's one again: \`cd apps/customer && SEED=<number> ROUNDS=1 pnpm exec vitest run src/next/live/from-wallet/from-wallet.test.ts\`
           Whoever repairs it adds the number to the ones that are always played (services/svc-onchain-desk/test/support/failed.ts, or the list in the test itself)."
