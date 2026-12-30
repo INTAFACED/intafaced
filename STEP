@@ -1,0 +1,29 @@
+await t.long('BTC', 1000, { limit: 30000, stop: false });
+await t.long('ETH', 1000, { limit: 1400, stop: false });
+print('book before: ' + (await t.book()));
+const ph = await here.open('phone');
+let cut = 0;
+await ph.page.route('**/api/v1/venue/submit', async (route) => {
+  if (cut) return route.fallback();
+  cut++;
+  const r = await route.fetch().catch((e) => ({ status: () => String(e).slice(0, 200), text: async () => '' }));
+  print('the exchange answered the first: ' + r.status() + ' ' + (await r.text()).slice(0, 160));
+  await route.abort('connectionreset');
+});
+
+await ph.go('/');
+print('search: ' + (await ph.ask('cancel all')).slice(0, 300));
+await ph.snap('search');
+await ph.page.locator('.found, .inkbody').filter({ visible: true }).last().getByRole('button', { name: /Cancel all orders/ }).first().tap();
+const hold = ph.page.getByRole('button', { name: /^Hold to / }).last();
+await ph.page.waitForTimeout(3000);
+print('review: ' + (await ph.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-700));
+await ph.snap('phone-review');
+await hold.click({ delay: 1200 });
+await ph.page.waitForTimeout(3000);
+print('at once: ' + (await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
+await ph.snap('phone-receipt');
+await ph.page.waitForTimeout(12000);
+print('later: ' + (await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
+await ph.snap('phone-later');
+print('dropped: ' + cut + ', book after: ' + (await t.book()));
