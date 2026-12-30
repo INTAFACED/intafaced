@@ -1,7 +1,13 @@
 const ph = await home('phone'); const p = ph.page;
-await p.getByRole('button', { name: /Buy 0\.025 BTC/ }).first().tap();
-await p.waitForTimeout(2000);
-await ph.snap('g-phone-order');
-const d = p.getByRole('dialog').last();
-print((await d.count()) ? (await d.innerText()).replace(/\n+/g,' | ').slice(0,600) : (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600));
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).slice(0,40).join(' || '));
+if (!(await p.getByRole('button', { name: 'Cancel it', exact: true }).isVisible().catch(()=>false))) { await p.getByRole('button', { name: /Buy 0\.025 BTC/ }).first().tap(); await p.waitForTimeout(1500); }
+globalThis.dropped = 0; const seenPosts = [];
+await p.route('**/*', r => { const q = r.request(); if (q.method()==='POST') { const d = q.postData()||''; seenPosts.push(new URL(q.url()).pathname); if (/"cancel/.test(d)) { globalThis.dropped++; return r.abort('internetdisconnected'); } } return r.fallback(); });
+await p.getByRole('button', { name: 'Cancel it', exact: true }).tap();
+await p.waitForTimeout(3000);
+await ph.snap('g-phone-cancel-1');
+print('dropped', globalThis.dropped, [...new Set(seenPosts)].join(' '));
+print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200));
+for (let i=0;i<20;i++){ const t2 = await p.locator('body').innerText(); if (/never reached/.test(t2)) break; await p.waitForTimeout(2000); }
+const b = await p.locator('body').innerText(); const k = b.indexOf('never reached'); print(k<0?'no sentence yet':b.slice(k-200,k+200).replace(/\n+/g,' | '));
+await ph.snap('g-phone-cancel-2');
+await p.unroute('**/*');
