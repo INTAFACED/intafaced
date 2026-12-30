@@ -101,11 +101,24 @@ export const unspoken = (text) =>
     .replace(BEARER, `Bearer ${LEFT_OUT}`)
     .replace(SIGNED, LEFT_OUT);
 /** What one step prints, and all of it so far. */
-export const teller = () => {
+export const teller = (wallets = new Set()) => {
   let all = '';
   return {
     print: (...said) => void (all += unspoken(`${said.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`)),
-    said: () => all,
+    said: () => {
+      // The same tester can appear in full or abbreviated on the three layouts.
+      const written = new Set(wallets);
+      for (const address of wallets)
+        for (const [left, right] of [
+          [6, 4],
+          [8, 6],
+          [10, 6],
+        ])
+          written.add(address.slice(0, left) + '…' + address.slice(-right));
+      return all.replace(/0x(?:[0-9a-f]{40}|[0-9a-f]{4,8}…[0-9a-f]{4,6})/gi, (address) =>
+        written.has(address.toLowerCase()) ? '[tester]' : address,
+      );
+    },
   };
 };
 export const why = (e) =>
