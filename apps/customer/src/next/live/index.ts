@@ -32,6 +32,7 @@ import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { createRuns } from './copy/runs';
 import { later } from './later';
+import { followLater } from './follow-later';
 import { labLater } from './lab-later';
 import { nextDoor } from './next-door';
 import { replayLater } from './replay-later';
@@ -991,6 +992,18 @@ const plug: Plug = {
         api: () => api.read(),
         userId,
         read,
+        answered,
+        again: reloadVenueReads,
+      });
+    }),
+  ),
+  follow: followLater(
+    later(async () => {
+      const { createFollow } = await import('./follow');
+      return createFollow({
+        api: () => api.read(),
+        userId,
+        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         answered,
         again: reloadVenueReads,
       });

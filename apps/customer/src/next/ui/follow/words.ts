@@ -1,0 +1,392 @@
+/** What the room says. The lower end stands beside the upper one at the same size, and bad news is said in the same words as good news. */
+import { abs, add, cmp, isZero, max, min, mul, neg, round, sign, sub, div } from '../../base/dec.ts';
+import { money } from '../../base/format.ts';
+import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
+import type { Dec, Time } from '../../plug.ts';
+import type {
+  FollowAnswer,
+  FollowCannot,
+  FollowRange,
+  FollowRow,
+  FollowSoFar,
+  FollowStep,
+  FollowTerms,
+  FollowTrader,
+} from '../../plug/follow.ts';
+
+const withDollar = (said: string): string => (/^[+−-]/.test(said) ? `${said[0]}$${said.slice(1)}` : `$${said}`);
+/** Whole cents, always cut toward less for whoever follows: nothing is shown better than it was. */
+export const dollars = (of: Dec, plus = false): string => {
+  const cut = round(of, 2, 'floor');
+  return withDollar(money(cut, { places: isZero(sub(cut, round(cut, 0, 'floor'))) ? 0 : 2, plus }));
+};
+/** What a thing took or spared, without a sign. */
+const size = (of: Dec): string => dollars(abs(of));
+/** A part as percent with one decimal, cut toward zero: "0.3142" is "31.4%". `up`: a loss, never shown smaller than it was. */
+export const percent = (of: Dec, how: { plus?: boolean; up?: boolean } = {}): string => {
+  const cut = round(mul(abs(of), '100', how.up ? 'ceil' : 'floor'), 1, how.up ? 'ceil' : 'floor'),
+    signed = sign(of) < 0 ? neg(cut) : cut;
+  return `${money(signed, { places: isZero(sub(cut, round(cut, 0, 'floor'))) ? 0 : 1, plus: how.plus ?? false })}%`;
+};
+/** The colour goes with the figure that is written: what reads "$0" has none. */
+export const toneOf = (of: Dec): '' | 'up' | 'down' => {
+  const s = sign(round(of, 2, 'floor'));
+  return s > 0 ? 'up' : s < 0 ? 'down' : '';
+};
+const isOne = (r: FollowRange): boolean => dollars(r.least) === dollars(r.most);
+/** Both ends, always: "$1,014.03 to $1,067.26". */
+export const rangeWords = (r: FollowRange): string => (isOne(r) ? dollars(r.least) : `${dollars(r.least)} to ${dollars(r.most)}`);
+/** What was made or lost, both ends: "+$14.03 to +$67.26". */
+export const gainOf = ({ least, most }: FollowRange, of: Dec): FollowRange => ({ least: sub(least, of), most: sub(most, of) });
+export const gainWords = (r: FollowRange): string =>
+  isOne(r) ? dollars(r.least, true) : `${dollars(r.least, true)} to ${dollars(r.most, true)}`;
+export const partWords = ({ least, most }: FollowRange, of: Dec): string => {
+  const [a, b] = [least, most].map((end) => percent(div(sub(end, of), of, 'floor'), { plus: true }));
+  return a === b ? a! : `${a} to ${b}`;
+};
+
+/** The service counts whole days as they are in UTC, so they have one name for everybody. */
+export const shortDay = (at: Time): string => `${Number(dayIn(at, 'UTC').slice(8))} ${monthShort(at, 'UTC')}`;
+export const day = (at: Time): string => `${shortDay(at)} ${yearOf(at, 'UTC')}`;
+export const count = (n: number): string => numberFormatter({ maximumFractionDigits: 0 }, 'en-US').format(n);
+export const many = (n: number, one: string): string => `${count(n)} ${one}${n === 1 ? '' : 's'}`;
+export const late = (seconds: number): string =>
+  seconds >= 60 && seconds % 60 === 0 ? many(seconds / 60, 'minute') : many(seconds, 'second');
+export const lateWords = (seconds: number): string => (seconds === 0 ? 'At once' : `${late(seconds)} later`);
+/** "0x1234…abcd": both ends, because the ends are what people compare. */
+export const shortOf = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
+export const daysOf = ({ from, until }: Pick<FollowAnswer, 'from' | 'until'>): number => Math.round((until - from) / 86_400_000);
+
+// ---------------------------------------------------------------- the answer
+
+/** The first line in three pieces, so that both ends in it can be lit: "Your $1,000 would have become", "$1,014.03 to $1,067.26". */
+export function headOf(a: FollowAnswer): {
+  readonly begins: string;
+  readonly lit: string;
+  readonly tone: '' | 'up' | 'down';
+  readonly ends: string;
+} {
+  if (a.verdict === 'cannot' || !a.between)
+    return { begins: '', lit: 'Nobody can say', tone: '', ends: 'what following them would have left you.' };
+  return {
+    begins: `Your ${dollars(a.money)} would have become`,
+    lit: rangeWords(a.between),
+    tone: a.verdict === 'more' ? 'up' : a.verdict === 'less' ? 'down' : '',
+    ends: '',
+  };
+}
+/** Whether it was worth it, in one sentence, with what the same money in Bitcoin did. */
+export function verdictWords(a: FollowAnswer): string {
+  if (!a.between) return '';
+  const better = a.inBitcoin === null ? 0 : cmp(a.between.least, a.inBitcoin) > 0 ? 1 : cmp(a.between.most, a.inBitcoin) < 0 ? -1 : 0,
+    bitcoin =
+      a.inBitcoin === null
+        ? ''
+        : better > 0
+          ? a.verdict === 'less'
+            ? ', though less than Bitcoin would have lost you'
+            : ', and more than Bitcoin'
+          : better < 0
+            ? a.verdict === 'less'
+              ? ', and Bitcoin would have left you more'
+              : ', but Bitcoin would have left you more'
+            : ', about as much as Bitcoin';
+  const begins =
+    a.verdict === 'more'
+      ? 'A gain after every cost'
+      : a.verdict === 'less'
+        ? 'A loss after every cost'
+        : 'Perhaps a gain, perhaps a loss: nobody can say which';
+  return `${begins}${bitcoin}.`;
+}
+/** Why the two ends are apart. */
+export const apartWords = (terms: Pick<FollowTerms, 'delaySeconds'>): string =>
+  terms.delaySeconds === 0
+    ? 'The two ends are the best and the worst price of that moment.'
+    : `The two ends are the best and the worst price in the ${late(terms.delaySeconds).replace(/^1 /, '')} before your order.`;
+export const theirsWords = ({ made, onYourMoney }: FollowTrader): string =>
+  made === null || onYourMoney === null
+    ? 'What they made themselves isn’t in the exchange’s record.'
+    : sign(onYourMoney) < 0
+      ? `They themselves lost ${percent(abs(made))}, which is ${size(onYourMoney)} on your money.`
+      : `They themselves made ${percent(made)}, which is ${dollars(onYourMoney)} on your money.`;
+
+const TOOK: Readonly<Record<FollowStep, string>> = {
+  not_followed: 'what they made with money and markets you can’t follow',
+  start: 'trades they were in before you came',
+  small: 'trades too small for your money',
+  limits: 'your own limits',
+  later: 'the price moving before your order',
+  gap: 'the gap between buyers and sellers',
+  exchange_fee: 'the exchange’s fee',
+  app_fee: 'INTAFACED’s fee',
+};
+/** Where it was a loss of theirs that you didn't share. A cost spares nobody anything, so it isn't here. */
+const SPARED: Readonly<Partial<Record<FollowStep, string>>> = {
+  not_followed: 'what they lost with money and markets you can’t follow',
+  start: 'what they lost on trades they were in before you came',
+  small: 'losses on trades too small for your money',
+  limits: 'your own limits',
+};
+export const OVER = 'Copied one to one and without your limits, their trades would have used up all your money.';
+/** Then the amounts between the two results only say how the way was cut. */
+export const usedUp = (a: FollowAnswer): boolean => {
+  const first = a.steps.find((one) => one.step === 'not_followed');
+  return a.began !== null && sign(add(a.began, first?.amount ?? '0')) <= 0;
+};
+export interface Reason {
+  readonly words: string;
+  readonly amount: string;
+}
+/**
+ * Why their result and yours are apart, with the amounts, the largest first: at most two. It stands beside the two numbers, because without it nobody
+ * believes them. Only what pulls in the direction of the whole difference explains it.
+ */
+export function reasonsOf(a: FollowAnswer): { readonly begins: string; readonly all: readonly Reason[] } | null {
+  if (a.left === null || a.began === null || usedUp(a)) return null;
+  const down = cmp(a.left, a.began) < 0,
+    least = mul(a.money, '0.005', 'floor'),
+    pulls = a.steps
+      .filter(
+        ({ step, amount }) => (down ? sign(amount) < 0 : sign(amount) > 0 && SPARED[step] !== undefined) && cmp(abs(amount), least) > 0,
+      )
+      .sort((x, y) => cmp(abs(y.amount), abs(x.amount)))
+      .slice(0, 2)
+      .map(({ step, amount }) => ({ words: down ? TOOK[step] : SPARED[step]!, amount: size(amount) }));
+  if (!pulls.length) return null;
+  return { begins: down ? 'What you would have missed or paid' : 'What you would have been spared', all: pulls };
+}
+
+const CANNOT: Readonly<Record<FollowCannot, readonly [why: string, next: string]>> = {
+  never_used: [
+    'Nobody has ever traded with this address on Hyperliquid.',
+    'Check that it is the address they trade with, not the one they hold coins in.',
+  ],
+  trading_key: ['This address is only a key that trades for another account.', 'Paste the address of that account, and it can be read.'],
+  no_trades: ['They made no trade in this time.', 'Choose more days, and older trades count too.'],
+  no_worth: [
+    'The exchange doesn’t say how much money they had, so nobody knows how large your trades would have been.',
+    'You would be following somebody whose risk nobody can see.',
+  ],
+  too_little_known: [
+    'They trade so often that the exchange no longer tells of enough of it. Less than two weeks is left, and that says nothing.',
+    'It looks like a machine. Nobody can copy that many trades in time.',
+  ],
+  missing_trades: [
+    'Too many of their trades are missing from what the exchange still tells.',
+    'Whatever is said about their result, nobody can check it.',
+  ],
+  no_prices: ['For too many of their trades the prices of that moment are gone.', 'Fewer days may still have their prices.'],
+  too_few_followed: [
+    'None of their trades could have been copied with this much money.',
+    'Their trades are too small for it, or on markets that nobody can follow. More money may change that.',
+  ],
+  too_many_markets: [
+    'They trade on more markets than can be read. Without all of them the answer would be wrong.',
+    'It looks like a machine that trades everything a little.',
+  ],
+  source_wrong: ['What the exchange told of them doesn’t fit together.', 'Read them again later. A wrong answer would be worse than none.'],
+};
+export const cannotWords = (of: FollowCannot | null): readonly [string, string] =>
+  of ? CANNOT[of] : ['Too little is known about them.', 'Read them again later.'];
+
+// ---------------------------------------------------------------- as visible as the gain
+
+export interface Fact {
+  readonly name: string;
+  readonly value: string;
+  readonly more: string;
+  /** It speaks against believing the answer. */
+  readonly heed?: boolean;
+}
+export function factsOf(a: FollowAnswer): readonly Fact[] {
+  if (!a.between) return [];
+  const won = a.starts.filter((one) => cmp(one.left, a.money) > 0).length;
+  return [
+    a.inBitcoin === null
+      ? { name: 'In Bitcoin instead', value: 'Unknown', more: 'its price of then is gone' }
+      : {
+          name: 'In Bitcoin instead',
+          value: dollars(a.inBitcoin),
+          more: 'bought once and left alone',
+          heed: cmp(a.inBitcoin, a.between.most) > 0,
+        },
+    a.starts.length
+      ? {
+          name: 'Begun on another day',
+          value: `${won} of ${a.starts.length}`,
+          more: `days ended above ${dollars(a.money)}`,
+          heed: won * 2 < a.starts.length,
+        }
+      : { name: 'Begun on another day', value: 'Unknown', more: 'too few days to compare' },
+    ...(a.fall
+      ? [
+          {
+            name: 'Deepest fall on the way',
+            value: percent(neg(a.fall.seen), { up: true }),
+            more:
+              percent(a.fall.seen, { up: true }) === percent(a.fall.atMost, { up: true })
+                ? 'from your highest point'
+                : `for a moment perhaps ${percent(neg(a.fall.atMost), { up: true })}`,
+          },
+        ]
+      : []),
+    ...(a.orders
+      ? [
+          {
+            name: 'Finished trades',
+            value: count(a.orders.closed),
+            more: a.few ? 'too few: it may be luck' : `${count(a.orders.closedWithGain)} with a gain`,
+            heed: a.few,
+          },
+        ]
+      : []),
+  ];
+}
+
+// ---------------------------------------------------------------- the way from theirs to yours
+
+export interface WayRow {
+  readonly key: 'theirs' | 'yours' | 'bitcoin' | FollowStep;
+  readonly name: string;
+  /** Where its bar begins and ends, as gain or loss on the money. */
+  readonly from: Dec;
+  readonly to: Dec;
+  readonly says: string;
+  /** Of yours: from the lower to the upper end. */
+  readonly range?: FollowRange;
+  readonly tone: '' | 'up' | 'down';
+}
+const STEP = (terms: Pick<FollowTerms, 'delaySeconds'>): Readonly<Record<FollowStep, string>> => ({
+  not_followed: 'Money and markets you can’t follow',
+  start: 'Trades from before you came',
+  small: 'Trades too small to copy',
+  limits: 'Your own limits',
+  later: terms.delaySeconds === 0 ? 'The price of the same moment' : `Being ${late(terms.delaySeconds)} later`,
+  gap: 'Gap between buyers and sellers',
+  exchange_fee: 'The exchange’s fee',
+  app_fee: 'INTAFACED’s fee',
+});
+export const STEPS: readonly FollowStep[] = ['not_followed', 'start', 'small', 'limits', 'later', 'gap', 'exchange_fee', 'app_fee'];
+/** From what they made, through all that comes off, to what you would have had, and Bitcoin beside it. */
+export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds'>): readonly WayRow[] {
+  if (a.left === null || !a.between || a.began === null) return [];
+  const names = STEP(terms),
+    begins = sub(a.began, a.money),
+    rows: WayRow[] = [
+      {
+        key: 'theirs',
+        name: a.trader.made === null ? 'Their trades, one to one' : 'They made',
+        from: '0',
+        to: begins,
+        says: dollars(begins, true),
+        tone: toneOf(begins),
+      },
+    ];
+  let at = begins;
+  if (!usedUp(a))
+    for (const { step, amount } of a.steps) {
+      const from = at;
+      at = add(at, amount);
+      if (sign(round(abs(amount), 2, 'floor')) === 0) continue;
+      rows.push({
+        key: step,
+        name: names[step],
+        from,
+        to: at,
+        says: `${sign(amount) < 0 ? '−' : '+'}${size(amount)}`,
+        tone: toneOf(amount),
+      });
+    }
+  const mine = gainOf(a.between, a.money);
+  rows.push({
+    key: 'yours',
+    name: 'You would have made',
+    from: '0',
+    to: sub(a.left, a.money),
+    range: mine,
+    says: gainWords(mine),
+    tone: a.verdict === 'more' ? 'up' : a.verdict === 'less' ? 'down' : '',
+  });
+  if (a.inBitcoin !== null) {
+    const made = sub(a.inBitcoin, a.money);
+    rows.push({ key: 'bitcoin', name: 'Bitcoin instead', from: '0', to: made, says: dollars(made, true), tone: toneOf(made) });
+  }
+  return rows;
+}
+/** While it is read: what they made if that is known, and the names of all that will come off it. */
+export function wayAhead(soFar: FollowSoFar | null, terms: Pick<FollowTerms, 'delaySeconds'>): readonly WayRow[] {
+  const theirs = soFar?.trader.onYourMoney ?? null,
+    names = STEP(terms);
+  return [
+    {
+      key: 'theirs',
+      name: 'They made',
+      from: '0',
+      to: theirs ?? '0',
+      says: theirs === null ? '' : dollars(theirs, true),
+      tone: theirs === null ? '' : toneOf(theirs),
+    },
+    ...STEPS.map((step): WayRow => ({ key: step, name: names[step], from: '0', to: '0', says: '', tone: '' })),
+    { key: 'yours', name: 'You would have made', from: '0', to: '0', says: '', tone: '' },
+  ];
+}
+/** The lowest and the highest place in the picture, with zero in it. */
+export function reach(rows: readonly WayRow[]): FollowRange {
+  const all = rows.flatMap((r) => [r.from, r.to, ...(r.range ? [r.range.least, r.range.most] : [])]);
+  return { least: all.reduce(min, '0'), most: all.reduce(max, '0') };
+}
+
+// ---------------------------------------------------------------- while it is read
+
+export const USUAL = 'It usually takes 2 to 6 minutes.';
+const USUAL_MS = 6 * 60_000;
+export const tookWords = (ms: number): string => (ms > USUAL_MS ? 'This one takes longer than most. It goes on by itself.' : USUAL);
+export const clockOf = (ms: number): string => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+export const waitsWords = (before: number): string =>
+  before > 0 ? `${before === 1 ? 'One other look goes' : `${count(before)} other looks go`} first` : 'It is next';
+/** What is certain already, and whose it is. */
+export function certainWords(s: FollowSoFar, now: number): readonly string[] {
+  if (s.trades === 0) return ['No trade of theirs is known in this time.'];
+  const hours = s.lastTradeAt === null ? null : Math.floor((now - s.lastTradeAt) / 3_600_000);
+  return [
+    theirsWords(s.trader),
+    `${many(s.trades, 'trade')} on ${many(s.markets, 'market')} since ${day(s.from)}${
+      hours === null
+        ? ''
+        : `, the last one ${hours < 1 ? 'within the hour' : hours < 48 ? `${many(hours, 'hour')} ago` : `${many(Math.floor(hours / 24), 'day')} ago`}`
+    }.`,
+  ];
+}
+
+// ---------------------------------------------------------------- the field and the list
+
+/** Why what stands in the field is no address. Null: nothing stands there. */
+export function wrongWords(text: string): string | null {
+  const t = text.trim();
+  if (!t) return 'Paste the public address of a trader first.';
+  const start = /0x([0-9a-z]*)/i.exec(t);
+  if (!start)
+    return /\.(eth|hl|sol)$/i.test(t)
+      ? 'A name can’t be read yet. Paste the address behind it, which begins with 0x.'
+      : 'That is no address. A trader’s address begins with 0x and has 40 more letters and digits.';
+  const said = start[1]!,
+    left = 40 - said.length;
+  if (left > 0) return `${many(left, 'character')} ${left === 1 ? 'is' : 'are'} missing: an address has 40 after the 0x.`;
+  if (left < 0) return `That is ${many(-left, 'character')} too long: an address has 40 after the 0x.`;
+  return 'An address has only digits and the letters a to f after the 0x.';
+}
+export const termsWords = (t: FollowTerms): string =>
+  `${dollars(t.money)}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', joined' : ''}`;
+export function rowWords(r: FollowRow): { readonly says: string; readonly tone: '' | 'up' | 'down' } {
+  if (r.state === 'reading') return { says: r.percent ? `${r.percent}%` : 'Waiting', tone: '' };
+  if (r.state === 'failed') return { says: 'Not read', tone: '' };
+  if (!r.short?.between) return { says: 'Nobody can say', tone: '' };
+  return { says: rangeWords(r.short.between), tone: r.short.verdict === 'more' ? 'up' : r.short.verdict === 'less' ? 'down' : '' };
+}
+export const QUIET = 'This only reads what is public. Nothing here follows anybody or sends an order.';
+/** The whole answer as somebody passes it on, with what it can't say. The address stays out: whom they look at is their business. */
+export const toldWords = (a: FollowAnswer): string => [...a.says, ...(a.unknown[0] ? [a.unknown[0]] : [])].join('\n');

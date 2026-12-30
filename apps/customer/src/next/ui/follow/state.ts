@@ -1,0 +1,158 @@
+/** What somebody does in this room, the same on the desktop and on the phone. It only ever asks for a reading: nothing here follows or trades. */
+import { useEffect, useRef, useState } from 'react';
+import { addressIn, followRuns } from '../../base/follow-of.ts';
+import { cmp, isDec, round } from '../../base/dec.ts';
+import { NOT_YET } from '../../base/known.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Known, Plug } from '../../plug.ts';
+import type { FollowExample, FollowLook, FollowNo, FollowPart, FollowTerms } from '../../plug/follow.ts';
+import { useKept } from '../columns/kept.ts';
+import { known } from '../columns/trail.ts';
+import { wrongWords } from './words.ts';
+
+/** What a visitor pasted before they went to sign in. It comes back into the field, once, and nothing begins by it. */
+let carried = '';
+export const USUAL: FollowTerms = { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave' };
+const LEAST = '10',
+  MOST = '1000000';
+export const moneyWrong = (money: string): boolean => !isDec(money) || cmp(money, LEAST) < 0 || cmp(money, MOST) > 0;
+
+export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
+  const who = known(useLive(plug.who)),
+    as = who?.as;
+  useLive(plug.nextDoor ?? NOT_YET);
+  /** Known to be away. While nobody knows, nothing is said about it. */
+  const away = followRuns(plug) === false;
+  const looks = useLive(part.looks),
+    rows = known(looks) ?? [];
+  const [text, setText] = useState(() => carried),
+    [terms, setTerms] = useState<FollowTerms>(USUAL),
+    [no, setNo] = useState<string | null>(null),
+    [busy, setBusy] = useState<'ask' | 'forget' | null>(null),
+    [said, setSaid] = useState<string | null>(null),
+    /** Undefined: they have chosen nothing, and the newest look lies open. Null: the examples do. */ [chosen, choose] = useState<
+      string | null | undefined
+    >(undefined),
+    [example, setExample] = useState<FollowExample>('holder');
+  // Whoever is in has their words in the field by now, and nobody after them finds these.
+  useEffect(() => {
+    if (as === 'person') carried = '';
+  }, [as]);
+  const newest = rows[0]?.id ?? null,
+    at = chosen === undefined ? newest : chosen,
+    look: Known<FollowLook> = useLive(useKept([part, at, example], () => (at ? part.look(at) : part.example(example)))),
+    now = known(look);
+  const here = useRef(true),
+    /** Which question they stand at. After another one an answer to the last changes nothing any more. */ turn = useRef(0);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+
+  function signIn(): void {
+    carried = text;
+    door();
+  }
+  function open(id: string | null | undefined): void {
+    turn.current++;
+    setBusy(null);
+    setNo(null);
+    setSaid(null);
+    choose(id);
+  }
+  /** One question about an address. The same one again is the same look, so asking twice costs nothing. */
+  async function ask(from: string, how: FollowTerms, again = false): Promise<void> {
+    if (busy || away) return;
+    const address = addressIn(from);
+    if (!address) return setNo(wrongWords(from));
+    if (moneyWrong(how.money)) return setNo('Choose an amount between $10 and $1,000,000.');
+    if (as === 'visitor') return signIn();
+    const mine = ++turn.current;
+    setBusy('ask');
+    setNo(null);
+    setSaid(null);
+    const done = await part
+      .ask(address, { ...how, money: round(how.money, 2, 'floor') }, again)
+      .catch((): FollowNo => ({ ok: false, words: 'That didn’t work, and nothing was read. Try again.' }));
+    if (turn.current !== mine) return;
+    setBusy(null);
+    if (done.ok) {
+      setText('');
+      choose(done.value);
+    }
+    // The door never opens over another room.
+    else if (done.door && here.current) signIn();
+    else setNo(done.words);
+  }
+  /** The numbers stand beside the field. With a trader open, another number is another question about them. */
+  function set(next: Partial<FollowTerms>): void {
+    const all = { ...terms, ...next };
+    setTerms(all);
+    setNo(null);
+    if (at && now && !text.trim() && !moneyWrong(all.money)) void ask(now.address, all);
+  }
+  // What lies open was asked with its own numbers, and the ones beside the field are those.
+  const of = now?.id;
+  const shown = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!now || !at || shown.current === of) return;
+    shown.current = of;
+    setTerms(now.terms);
+  }, [now, of, at]);
+
+  return {
+    text,
+    terms,
+    no,
+    busy,
+    said,
+    away,
+    isVisitor: as === 'visitor',
+    looks,
+    rows,
+    at,
+    look,
+    now,
+    /** Made-up traders show what somebody gets, until they have looked at one themselves. */
+    example: at === null ? example : null,
+    /** The list of a person isn't here yet, so nobody knows whether they looked at one before. */
+    begins: chosen === undefined && as === 'person' && looks.is === 'loading',
+    say(next: string): void {
+      setText(next);
+      setNo(null);
+    },
+    /** A whole address that is pasted is a question: it is read at once. */
+    paste(next: string): boolean {
+      if (!addressIn(next)) return false;
+      setText(next.trim());
+      void ask(next, terms);
+      return true;
+    },
+    go: (): void => void ask(text.trim() || (at && now?.address) || '', terms),
+    type: (money: string): void => {
+      setTerms((was) => ({ ...was, money }));
+      setNo(null);
+    },
+    set,
+    again: (): void => {
+      if (at && now) void ask(now.address, now.terms, true);
+    },
+    open,
+    show: (one: FollowExample): void => {
+      open(null);
+      setExample(one);
+    },
+    async forget(): Promise<void> {
+      if (!at || !now || busy) return;
+      const mine = ++turn.current;
+      setBusy('forget');
+      const gone = await part.forget(now.id).catch((): FollowNo => ({ ok: false, words: 'That didn’t work. Try again.' }));
+      if (turn.current !== mine) return;
+      setBusy(null);
+      if (!gone.ok) return setNo(gone.words);
+      choose(null);
+      setSaid('Deleted, with all that was read about them.');
+    },
+  };
+}
+export type Follow = ReturnType<typeof useFollow>;

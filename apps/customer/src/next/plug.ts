@@ -9,6 +9,7 @@
  * or removes one alone: this file is the same in the app and in the design ground.
  */
 import type { CopyPart } from './plug/copy.ts';
+import type { FollowPart } from './plug/follow.ts';
 import type { LabPart } from './plug/lab.ts';
 import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
@@ -1413,6 +1414,8 @@ export interface Plug {
   replay?: ReplayPart;
   /** An idea in somebody's own words, tested on the past: `plug/lab.ts`. */
   lab?: LabPart;
+  /** What following a public trader would have left: `plug/follow.ts`. It reads, and sends no order. */
+  follow?: FollowPart;
   /** Historical clock for an isolated desk. Quote delivery can be recent while the price is historical. */
   replayAt?: Time;
   /** Until when the minutes after `replayAt` are hidden from whoever looks. With it a chart shows all of that time and keeps the room of what is still to come. */

@@ -1,0 +1,935 @@
+/* Follow a trader. Both ends of the result are one size, and what speaks against it stands in the size of a figure that counts. Rows and hairlines, no boxes in boxes. */
+.glass main.fo {
+  display: grid;
+  gap: 11px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 1fr) 372px;
+  grid-template-rows: auto minmax(0, 1fr) 270px;
+  grid-template-areas: 'top top top side' 'hero hero hero side' 'days begun cost side';
+}
+.glass main.fo:not(.whole) {
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: 'top top top side' 'hero hero hero side';
+}
+.glass .fo {
+  & .fo-top {
+    grid-area: top;
+    padding: 12px 14px 12px 18px;
+  }
+  & .fo-hero {
+    grid-area: hero;
+  }
+  & .fo-days {
+    grid-area: days;
+  }
+  & .fo-begun {
+    grid-area: begun;
+  }
+  & .fo-cost {
+    grid-area: cost;
+  }
+  & .fo-side {
+    grid-area: side;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    min-height: 0;
+  }
+  & .fo-mine {
+    flex: 0 1 auto;
+    max-height: 44%;
+  }
+  &:not(.whole) .fo-mine {
+    max-height: none;
+  }
+  & .fo-unknown,
+  & .fo-given {
+    flex: 1 1 0;
+  }
+  & .title h2 {
+    font-size: 13px;
+  }
+  & .list h3 {
+    padding: 10px 10px 4px;
+    font-size: 11.5px;
+    font-weight: 560;
+    color: var(--w3);
+  }
+}
+.glass .fo-top > h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.glass .fo-none {
+  padding: 18px;
+}
+.glass .fo-hero > .fo-answer {
+  padding: 6px 18px 12px;
+}
+.glass .fo-hero > .fo-way {
+  flex: 1;
+  min-height: 150px;
+  margin: 6px 18px 12px;
+}
+.glass .fo-quiet {
+  flex: none;
+  padding: 0 8px 2px;
+}
+
+/* ---- what the desktop and the phone share */
+:is(.glass, .ph) .fo-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  & > .press {
+    width: auto;
+    flex: none;
+    height: 36px;
+    margin: 0;
+    padding-inline: 20px;
+  }
+}
+:is(.glass, .ph) .fo-field {
+  flex: 1 1 320px;
+  display: flex;
+  height: 36px;
+  border-radius: var(--r);
+  background: rgba(var(--g0), 0.4);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.24);
+  &:focus-within {
+    box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 13px;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--w1);
+    font-size: 14.5px;
+    font-weight: 520;
+    text-align: start;
+    user-select: text;
+  }
+  & input::placeholder {
+    color: var(--w3);
+    font-weight: 460;
+  }
+}
+:is(.glass, .ph) .fo-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  & .picks {
+    display: flex;
+    gap: 4px;
+    margin: 0;
+  }
+  & .picks button {
+    --bp: 9px;
+    color: var(--w2);
+  }
+  & .picks [aria-pressed='true'] {
+    color: var(--w1);
+    background: var(--plate);
+    border-color: var(--plate-line);
+  }
+}
+:is(.glass, .ph) .fo-money {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--r);
+  background: rgba(var(--g0), 0.34);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
+  color: var(--w3);
+  &:focus-within {
+    box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+  }
+  &.wrong {
+    box-shadow: 0 0 0 1.2px var(--warn);
+  }
+  & u {
+    margin-right: -4px;
+    color: var(--w2);
+    text-decoration: none;
+  }
+  & input {
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--w1);
+    font-size: 13px;
+    font-weight: 590;
+    text-align: right;
+  }
+}
+:is(.glass, .ph) .fo-no {
+  flex: 1 0 100%;
+  color: var(--w1);
+  text-wrap: pretty;
+}
+:is(.glass, .ph) .fo-example {
+  white-space: normal;
+  color: var(--w2);
+  &[aria-pressed='true'] {
+    color: var(--w1);
+    background: var(--plate);
+    box-shadow: inset 0 0 0 var(--hl) var(--plate-line);
+    border-radius: var(--r);
+  }
+}
+:is(.glass, .ph) .fo-whose {
+  flex: none;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px 0 18px;
+  & p {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    color: var(--w3);
+  }
+  & p b {
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & em {
+    font-style: normal;
+    color: var(--w1);
+  }
+  & .press {
+    width: auto;
+    height: 28px;
+    margin: 0;
+  }
+}
+:is(.glass, .ph) .fo-answer {
+  display: grid;
+  gap: 5px;
+  color: var(--w2);
+  font-size: 13.5px;
+  line-height: 20px;
+  user-select: text;
+  & h2 {
+    font-size: 27px;
+    line-height: 34px;
+    font-weight: 560;
+    letter-spacing: -0.014em;
+    color: var(--w1);
+    text-wrap: balance;
+  }
+  & h2 b {
+    font-weight: 640;
+    color: var(--w1);
+  }
+  & h2 b.up {
+    color: var(--up);
+  }
+  & h2 b.down {
+    color: var(--down);
+  }
+  & .fo-lead {
+    color: var(--w1);
+    font-size: 14.5px;
+    font-weight: 540;
+  }
+  & p {
+    max-width: 124ch;
+    text-wrap: pretty;
+  }
+  & p b {
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & small {
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--w3);
+  }
+  & .press {
+    width: auto;
+  }
+}
+:is(.glass, .ph) .fo-facts {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 18px;
+  border-block: 1px solid var(--hair);
+  & > div {
+    padding: 9px 14px 10px;
+    border-left: 1px solid var(--hair);
+  }
+  & > div:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  & dt {
+    color: var(--w2);
+  }
+  & dd {
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--w3);
+  }
+  & dd.n {
+    font-size: 21px;
+    line-height: 27px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--w1);
+  }
+  & .heed dd:last-child {
+    color: var(--w1);
+    font-weight: 540;
+  }
+}
+
+/* The way from theirs to yours. `--a` and `--b`: the lower and the upper end of a bar, as parts of the picture. */
+:is(.glass, .ph) .fo-way {
+  list-style: none;
+  & s,
+  & u {
+    position: absolute;
+    text-decoration: none;
+  }
+  & s {
+    background: rgba(var(--t3), 0.42);
+  }
+  & .step.up s {
+    background: rgba(var(--u), 0.55);
+  }
+  & .step.down s {
+    background: rgba(var(--d), 0.6);
+  }
+  & .end s {
+    background: rgba(var(--t1), 0.8);
+  }
+  & .bitcoin s {
+    background: rgba(var(--t3), 0.5);
+  }
+  & .yours.up s {
+    background: var(--up);
+  }
+  & .yours.down s {
+    background: var(--down);
+  }
+  /* Between its two ends nobody knows. */
+  & .yours u {
+    color: var(--w1);
+    background: repeating-linear-gradient(118deg, currentColor 0 1px, transparent 1px 4px);
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+  & .yours.up u {
+    color: var(--up);
+  }
+  & .yours.down u {
+    color: var(--down);
+  }
+  & .n {
+    font-weight: 560;
+    color: var(--w2);
+    white-space: nowrap;
+  }
+  & .end .n {
+    font-weight: 640;
+    color: var(--w1);
+  }
+  & .end.up .n {
+    color: var(--up);
+  }
+  & .end.down .n {
+    color: var(--down);
+  }
+  & .name {
+    color: var(--w3);
+  }
+  & .end .name {
+    color: var(--w1);
+    font-weight: 560;
+  }
+}
+.glass .fo-way {
+  --foot: 40px;
+  --head: 22px;
+  display: flex;
+  & li {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  & .yours {
+    flex-grow: 1.7;
+  }
+  & i {
+    position: absolute;
+    inset: var(--head) 0 var(--foot);
+  }
+  & i::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    bottom: calc(var(--zero) * 100%);
+    height: 1px;
+    background: rgba(var(--t3), 0.26);
+  }
+  & s,
+  & u {
+    left: 14%;
+    right: 14%;
+    bottom: calc(var(--a) * 100%);
+    height: max(1.5px, calc((var(--b) - var(--a)) * 100%));
+  }
+  & .n {
+    position: absolute;
+    left: 50%;
+    translate: -50% 0;
+    bottom: calc(var(--foot) + (100% - var(--foot) - var(--head)) * var(--b) + 3px);
+    font-size: 12.5px;
+    line-height: 17px;
+  }
+  & .end .n {
+    font-size: 14px;
+  }
+  & .name {
+    position: absolute;
+    inset: auto 5px 0;
+    height: calc(var(--foot) - 8px);
+    font-size: 11.5px;
+    line-height: 15px;
+    text-align: center;
+    text-wrap: balance;
+  }
+}
+:is(.glass, .ph) .fo-bar {
+  display: block;
+  position: relative;
+  height: 3px;
+  margin: 8px 0 4px;
+  overflow: hidden;
+  background: rgba(var(--t3), 0.14);
+  & s {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: rgba(var(--t1), 0.85);
+    transition: width 0.6s var(--ease);
+  }
+}
+:is(.glass, .ph) .fo-steps {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 16px;
+  font-size: 12.5px;
+  line-height: 18px;
+  & li {
+    color: var(--w4);
+  }
+  & b {
+    display: block;
+    font-weight: 560;
+  }
+  & .now {
+    color: var(--w2);
+  }
+  & .now b,
+  & .done b {
+    color: var(--w1);
+  }
+  & .done {
+    color: var(--w3);
+  }
+  & .done b::after {
+    content: ' ✓';
+    color: var(--w3);
+  }
+  & .fo-clock {
+    font-size: 15px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+:is(.glass, .ph) .fo-certain.fo-certain {
+  margin-top: 8px;
+  padding-top: 11px;
+  border-top: 1px solid var(--hair);
+  color: var(--w1);
+}
+:is(.glass, .ph) .fo-chart {
+  flex: 1;
+  min-height: 0;
+  margin: 0 12px 10px 18px;
+  display: flex;
+  flex-direction: column;
+}
+:is(.glass, .ph) .fo-key {
+  flex: none;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--w3);
+  white-space: nowrap;
+  overflow: hidden;
+  & b {
+    font-weight: 580;
+    color: var(--w1);
+  }
+  & .k-days {
+    margin-left: auto;
+  }
+  & :is(.k-you, .k-bitcoin)::before {
+    content: '';
+    display: inline-block;
+    width: 13px;
+    margin-right: 6px;
+    vertical-align: 3px;
+    border-top: 2px solid var(--w1);
+  }
+  & .k-bitcoin.k-bitcoin::before {
+    border-top: 1px solid var(--w3);
+  }
+  & .k-fell::before {
+    content: '';
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-right: 6px;
+    vertical-align: 1px;
+    border-radius: 50%;
+    background: var(--down);
+  }
+}
+:is(.glass, .ph) .fo-paper {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  touch-action: pan-y;
+  & canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+}
+:is(.glass, .ph) .fo-starts {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 18px 12px;
+  color: var(--w2);
+  & b {
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & b.up {
+    color: var(--up);
+  }
+  & b.down {
+    color: var(--down);
+  }
+  & > div {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    margin: 8px 0 4px;
+    background: linear-gradient(rgba(var(--t3), 0.3), rgba(var(--t3), 0.3)) center / 100% 1px no-repeat;
+  }
+  & button {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+  }
+  & s {
+    position: absolute;
+    inset-inline: 16%;
+    background: rgba(var(--t3), 0.5);
+    opacity: 0.85;
+  }
+  & .up s {
+    bottom: 50%;
+    background: var(--up);
+  }
+  & .down s {
+    top: 50%;
+    background: var(--down);
+  }
+  & button:is(:hover, :focus-visible) s {
+    opacity: 1;
+  }
+  & > div:hover button:not(:hover) s {
+    opacity: 0.4;
+  }
+  & footer {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--w3);
+  }
+}
+:is(.glass, .ph) .fo-list {
+  & > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 10px;
+    line-height: 24px;
+    white-space: nowrap;
+  }
+  & dt {
+    color: var(--w2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & dd {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & dd.up {
+    color: var(--up);
+  }
+  & dd.down {
+    color: var(--down);
+  }
+  & .on {
+    background: var(--plate);
+    border-radius: var(--r);
+  }
+  & .on dt {
+    color: var(--w1);
+  }
+}
+:is(.glass, .ph) .fo-lines {
+  list-style: none;
+  padding: 0 10px;
+  color: var(--w2);
+  user-select: text;
+  & li {
+    padding: 6px 0;
+    text-wrap: pretty;
+  }
+  & li + li {
+    border-top: 1px solid var(--hair);
+  }
+}
+:is(.glass, .ph) .fo-looks {
+  list-style: none;
+  & .item {
+    min-height: 42px;
+  }
+  & [aria-current] {
+    background: var(--plate);
+    box-shadow: inset 0 0 0 var(--hl) var(--plate-line);
+    border-radius: var(--r);
+  }
+  & .name {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    line-height: 16px;
+  }
+  & .name b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--w3);
+  }
+  & .item > .n {
+    position: relative;
+    font-weight: 560;
+    color: var(--w2);
+  }
+  & .item > .up {
+    color: var(--up);
+  }
+  & .item > .down {
+    color: var(--down);
+  }
+  & .item > .n i {
+    position: absolute;
+    left: 0;
+    bottom: -3px;
+    height: 2px;
+    background: rgba(var(--t1), 0.8);
+  }
+}
+:is(.glass, .ph) .fo-quiet {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--w3);
+  text-wrap: pretty;
+}
+
+/* ---- other widths of the desktop */
+@media (min-width: 2600px) {
+  .glass main.fo {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.8fr) minmax(0, 0.8fr) 1080px;
+    grid-template-rows: auto minmax(0, 1fr) 420px;
+  }
+  .glass .fo-side {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+    & .fo-mine.fo-mine {
+      grid-row: 1 / span 2;
+      max-height: none;
+    }
+    & .fo-quiet {
+      grid-column: 1 / -1;
+    }
+  }
+  .glass .fo-answer h2 {
+    font-size: 34px;
+    line-height: 42px;
+  }
+}
+@media (max-width: 1500px) {
+  .glass main.fo {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 1fr) 316px;
+  }
+}
+@media (max-width: 1200px) {
+  .glass main.fo.fo {
+    overflow: hidden auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: max-content;
+    grid-template-areas: 'top top' 'hero hero' 'days days' 'begun cost' 'side side';
+    & .fo-hero {
+      min-height: 540px;
+    }
+    & :is(.fo-days, .fo-begun, .fo-cost) {
+      height: 280px;
+    }
+    & .fo-side > * {
+      flex: none;
+      max-height: none;
+    }
+  }
+}
+
+/* ---- the phone: one column, 44 under the thumb */
+.ph main.fo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0 calc(var(--foot) + 24px);
+  & .fo-back {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    padding: 0 6px;
+    & h1 {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--w1);
+    }
+    & .back-to {
+      --bh: 32px;
+      width: auto;
+      margin: 0;
+    }
+  }
+  & .fo-top {
+    padding: 10px;
+  }
+  & .fo-field {
+    flex: 1 1 0;
+    height: 44px;
+    & input {
+      /* Below 16 the phone zooms in when somebody types. */
+      font-size: 16px;
+      padding: 0 11px;
+    }
+  }
+  & .fo-ask > .press {
+    height: 44px;
+    padding-inline: 16px;
+  }
+  & .fo-terms {
+    flex: 1 0 100%;
+    gap: 6px;
+    & .picks {
+      flex: 1;
+    }
+    & .picks button {
+      --bh: 36px;
+      --bp: 4px;
+      flex: 1;
+    }
+    & .picks:last-child {
+      flex: 1 0 100%;
+    }
+  }
+  & .fo-money {
+    height: 36px;
+    & input {
+      font-size: 16px;
+    }
+  }
+  & .fo-whose {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 12px 16px 6px;
+    & p {
+      flex: 1 0 100%;
+      display: grid;
+    }
+    & .press {
+      height: 32px;
+    }
+    & em {
+      flex: 1;
+    }
+  }
+  & .fo-answer {
+    padding: 4px 16px 12px;
+    & h2 {
+      font-size: 25px;
+      line-height: 31px;
+    }
+    & h2 b {
+      display: block;
+    }
+    &.cannot h2 b,
+    &.reading h2 b {
+      display: inline;
+    }
+  }
+  & .fo-facts {
+    margin: 0 16px 6px;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 0;
+    & > div {
+      padding: 9px 0 9px 12px;
+    }
+    & > div:nth-child(odd) {
+      padding-left: 0;
+      border-left: 0;
+    }
+    & > div:nth-child(n + 3) {
+      border-top: 1px solid var(--hair);
+    }
+  }
+  & .fo-way {
+    padding: 0 16px 10px;
+    & li {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0 10px;
+      padding: 6px 0;
+    }
+    & .end {
+      padding: 8px 0;
+    }
+    & li + li {
+      border-top: 1px solid var(--hair);
+    }
+    & .n {
+      grid-area: 1 / 2;
+      font-size: 13px;
+    }
+    & i {
+      position: relative;
+      grid-column: 1 / -1;
+      height: 7px;
+      margin-top: 4px;
+    }
+    & .end i {
+      height: 11px;
+    }
+    & i::before {
+      content: '';
+      position: absolute;
+      inset-block: -3px;
+      left: calc(var(--zero) * 100%);
+      width: 1px;
+      background: rgba(var(--t3), 0.3);
+    }
+    & s,
+    & u {
+      inset-block: 0;
+      left: calc(var(--a) * 100%);
+      width: max(1.5px, calc((var(--b) - var(--a)) * 100%));
+    }
+  }
+  & .fo-steps {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    & li:not(.fo-clock) {
+      grid-column: 1;
+    }
+    & .fo-clock {
+      grid-area: 1 / 2;
+    }
+  }
+  & .fo-chart {
+    height: 230px;
+    flex: none;
+    margin: 0 10px 8px 16px;
+  }
+  & .fo-starts {
+    height: 170px;
+    padding: 0 16px 12px;
+    flex: none;
+  }
+  & .fo-list {
+    padding: 0 6px 8px;
+    & > div {
+      line-height: 28px;
+    }
+  }
+  & .fo-lines {
+    padding: 0 16px 8px;
+  }
+  & .item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 16px;
+    text-align: start;
+  }
+  & button.item:active {
+    background: rgba(var(--t3), 0.13);
+  }
+  & .words {
+    padding: 0 16px 12px;
+  }
+  & .fo-quiet {
+    padding: 4px 16px;
+  }
+}
+/* No dock lies over this room, so nothing at its foot has to fade away under one. */
+.ph .scene:has(main.fo)::after {
+  height: var(--foot);
+}

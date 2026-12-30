@@ -20,6 +20,7 @@ const PATHS: Readonly<Record<Exclude<Room, 'coin' | 'deal'>, string>> = {
   help: '/help',
   door: '/login',
   replay: '/replay',
+  follow: '/follow',
 };
 /** The door for somebody who has no account yet. The two short ones stand in invitations that were sent out. */
 const NEW = '/register';
@@ -126,6 +127,7 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   if (path === PATHS.activity) return { room: 'activity' };
   if (path === PATHS.account) return { room: 'account' };
   if (path === PATHS.replay) return { room: 'replay' };
+  if (path === PATHS.follow) return { room: 'follow' };
   if (path === PARTS['account/security']) {
     const at = new URLSearchParams(search).get('at');
     return { room: 'account', part: at === 'compromised' || at === 'codes' ? at : 'security' };
@@ -184,6 +186,7 @@ export const ROOM_AUTH: Readonly<Record<Room, 'public' | 'private'>> = {
   door: 'public',
   deal: 'private',
   replay: 'public',
+  follow: 'public',
 };
 const DRAWN: ReadonlySet<Room> = new Set<Room>([
   'desk',
@@ -196,6 +199,7 @@ const DRAWN: ReadonlySet<Room> = new Set<Room>([
   'door',
   'deal',
   'replay',
+  'follow',
 ]);
 /** Where a room really is: one that nothing here draws opens what its address opens. */
 export const whereIs = (to: Visit): Visit => (DRAWN.has(to.room) ? to : visitAt(new URL(hrefOf(to), 'https://here.invalid')));

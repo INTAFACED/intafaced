@@ -160,6 +160,9 @@ importers:
       '@intafaced/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@intafaced/follow-contract':
+        specifier: workspace:*
+        version: link:../../packages/follow-contract
       '@intafaced/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n

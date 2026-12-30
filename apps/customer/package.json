@@ -18,6 +18,7 @@
   "dependencies": {
     "@intafaced/account-reader": "workspace:*",
     "@intafaced/contracts": "workspace:*",
+    "@intafaced/follow-contract": "workspace:*",
     "@intafaced/i18n": "workspace:*",
     "@intafaced/money-math": "workspace:*",
     "@intafaced/onchain-desk-contract": "workspace:*",

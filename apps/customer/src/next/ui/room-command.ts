@@ -3,6 +3,7 @@ import { pageForLine } from './columns/one-line.ts';
 import { Command, type Ask, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
+import { FOLLOW_ALSO, FOLLOW_CALLED, FOLLOW_TITLE, followRuns } from '../base/follow-of.ts';
 import { borrowedNow } from '../base/borrowed.ts';
 import { placesNextDoor } from '../base/next-door.ts';
 import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
@@ -93,6 +94,16 @@ export function createRoomCommand({
     kind: 'room',
     go: () => visit({ room: 'replay' }, to, looking),
   });
+  if (plug.follow)
+    places.push({
+      id: 'follow',
+      title: FOLLOW_TITLE,
+      called: FOLLOW_CALLED,
+      also: FOLLOW_ALSO,
+      now: () => 'Paste a trader’s address, and see what following them would really have left you.',
+      kind: 'room',
+      go: () => visit({ room: 'follow' }, to, looking),
+    });
   // The desk and the phone each have a screen of their own for it, at the same address.
   if (plug.replay && (phone ? recordedOnPhone() : recordedOn()))
     places.push({
@@ -118,7 +129,8 @@ export function createRoomCommand({
     owns: true,
     here,
     open: (m: MarketId) => to(coinOf(plug, m)),
-    places: () => [...places, ...placesNextDoor(plug.nextDoor)],
+    // A room of another service is offered while that service answers, and not a moment longer.
+    places: () => [...places.filter((one) => one.id !== 'follow' || followRuns(plug)), ...placesNextDoor(plug.nextDoor)],
     prepareStop: (line) => {
       const page = pageForLine(plug, line);
       if (page) to(page);

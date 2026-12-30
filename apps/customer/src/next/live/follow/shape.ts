@@ -1,0 +1,78 @@
+/** What the service answers, as the room reads it. No amount is changed or worked out here. */
+import type { FollowAnswer as Wire, Look } from '@intafaced/follow-contract';
+import type { FollowAnswer, FollowLook, FollowRow, FollowSoFar, FollowTerms } from '../../plug/follow';
+
+export type Listed = Omit<Look, 'answer'> & { readonly short: Pick<Wire, 'verdict' | 'money' | 'between'> | null };
+
+const at = (instant: string): number => Date.parse(instant);
+const when = (instant: string | null): number | null => (instant === null ? null : at(instant));
+const termsOf = ({ money, days, delaySeconds, atStart }: Look['terms']): FollowTerms => ({ money, days, delaySeconds, atStart });
+const words = (all: readonly { readonly words: string }[]): string[] => all.map((one) => one.words);
+
+export function answerOf(a: Wire): FollowAnswer {
+  return {
+    from: at(a.from),
+    until: at(a.until),
+    verdict: a.verdict,
+    cannot: a.cannot,
+    says: a.says,
+    money: a.money,
+    between: a.between,
+    trader: a.trader,
+    inBitcoin: a.inBitcoin,
+    steps: a.steps,
+    left: a.left,
+    began: a.began,
+    paid: a.paid && { exchange: a.paid.exchangeFees, app: a.paid.appFees, funding: a.paid.funding },
+    orders: a.orders,
+    fall: a.worstFall === null ? null : { seen: a.worstFall, atMost: a.worstFallAtMost ?? a.worstFall },
+    stoppedAt: when(a.stoppedAt),
+    delays: a.delays.map(({ seconds, left, least }) => ({ seconds, between: { least, most: left } })),
+    starts: a.starts.map((one) => ({ from: at(one.from), left: one.left })),
+    few: a.unknown.some((one) => one.what === 'few_trades'),
+    enough: a.enough,
+    worth: a.worth.map((one) => ({ at: at(one.at), dollars: one.dollars, bitcoin: one.bitcoin ?? null })),
+    assumed: words(a.assumed),
+    unknown: words(a.unknown),
+  };
+}
+const soFarOf = (s: NonNullable<Look['soFar']>): FollowSoFar => ({
+  from: at(s.from),
+  trades: s.trades,
+  markets: s.markets,
+  lastTradeAt: when(s.lastTradeAt),
+  trader: s.trader,
+});
+/** Its trades are read up to this part of the whole, and the prices after it (`services/svc-follow/src/looks.ts`). */
+const PRICES_FROM = 40;
+
+export function lookOf(l: Look): FollowLook {
+  return {
+    id: l.id,
+    address: l.address,
+    terms: termsOf(l.terms),
+    askedAt: at(l.askedAt),
+    readAt: when(l.readAt),
+    state:
+      l.state === 'ready' && l.answer
+        ? { is: 'ready', answer: answerOf(l.answer) }
+        : l.state === 'failed'
+          ? { is: 'failed', why: l.why ?? 'Their past could not be read just now. Try again in some minutes.' }
+          : {
+              is: 'reading',
+              at: !l.progress?.percent ? 'waits' : l.progress.percent < PRICES_FROM ? 'trades' : 'prices',
+              percent: l.progress?.percent ?? 0,
+              before: l.progress?.before ?? 0,
+              soFar: l.soFar && soFarOf(l.soFar),
+            },
+  };
+}
+export const rowOf = (l: Listed): FollowRow => ({
+  id: l.id,
+  address: l.address,
+  terms: termsOf(l.terms),
+  askedAt: at(l.askedAt),
+  state: l.state,
+  percent: l.progress?.percent ?? 0,
+  short: l.short && { verdict: l.short.verdict, between: l.short.between },
+});
