@@ -1,19 +1,17 @@
-const mobile=await home('phone')
 print(kit.bookLine(await kit.venueBook(user)))
-print((await t.long('ETH',600,{stop:2910,leverage:5,send:false})).slice(0,305))
-const net=await page.context().newCDPSession(page)
-const codes=[]
-net.on('Fetch.requestPaused',async e=>{codes.push(e.responseStatusCode)
- await net.send('Fetch.failRequest',{requestId:e.requestId,errorReason:'Failed'}).catch(()=>{})})
-await net.send('Fetch.enable',{patterns:[{urlPattern:'*/api/v1/venue/submit',requestStage:'Response'}]})
-try{
- await page.locator('dialog.review .confirmFoot').getByRole('button',{name:/^Confirm/}).click({timeout:3500})
- for(let i=0;i<25&&!codes.length;i++)await page.waitForTimeout(200)
- print(['before reload',codes,kit.bookLine(await kit.venueBook(user))])
- await Promise.all([page,mobile.page].map(p=>p.reload({waitUntil:'domcontentloaded'})))
- await page.waitForTimeout(5500)
- print(['after reload',codes,kit.bookLine(await kit.venueBook(user))])
- for(const p of [page,mobile.page])print([new URL(p.url()).pathname,(await p.locator('body').innerText()).split('\n').filter(s=>/0\.199|2910|2,910|ETH long|awaiting|checking|try again|reached|filled/i.test(s)).slice(0,12)])
-}finally{await net.detach()}
-if((await kit.venueBook(user)).positions.length)print(await t.close('ETH'))
+const key=async k=>{await page.keyboard.press(k);await page.waitForTimeout(560)}
+await key('Alt+2')
+print((await page.locator('body').innerText()).slice(0,95))
+const m=page.getByRole('button',{name:/change market or group/}).first()
+if(await m.count()){await m.click({timeout:2800});print(await page.getByRole('group',{name:'Changes market together with'}).first().ariaSnapshot({timeout:1800}).catch(()=>''));await key('Escape')}
+await key('Alt+1')
+const x=await t.ask('ETH');await key('Control+k')
+const give=page.locator('.inkmenu:visible').getByText(/Give it a short word/)
+if(await give.count()){await give.first().click({timeout:2200});await page.waitForTimeout(300);print((await page.locator('.inkbody:visible,.found:visible').allInnerTexts()).join(' ').slice(0,250));await key('Shift+Escape')}else await key('Shift+Escape')
+await page.getByRole('button',{name:'Order book box',exact:true}).focus({timeout:3000})
+const popup=page.waitForEvent('popup',{timeout:3500}).catch(()=>null)
+await key('Alt+o')
+const win=await popup
+if(win){print(['separate',await win.title(),(await win.locator('body').innerText()).slice(0,80)]);await win.close();await page.waitForTimeout(700);print(['back',await page.locator('.depth.bids:visible').count()])}
+print(['room',(await t.ask('Money')).slice(0,160)]);await key('Shift+Escape')
 print(kit.bookLine(await kit.venueBook(user)))
