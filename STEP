@@ -1,4 +1,4 @@
-await page.getByRole('group',{name:'Your stop'}).getByRole('button',{name:'5%',exact:true}).click();
-await t.draws?.(5); await page.waitForTimeout(3000);
-print((await page.locator('main.lab').innerText()).slice(0,1500));
-await t.snap('lap-after-stop');
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.locator('.lab-answer').first().waitFor({timeout:45000}).catch(()=>print('no answer yet'));
+print((await page.locator('main.lab').innerText()).slice(0,2500));
+await t.snap('lap-answer1');
