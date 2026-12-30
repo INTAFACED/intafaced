@@ -1,5 +1,7 @@
+await page.getByPlaceholder('How much can you lose?').or(page.getByLabel('How much can you lose?')).first().fill('20');
 await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
-await kit.wait(6000);
-await t.snap('desk');
-print(await page.evaluate(() => [...document.querySelectorAll('.workArea form.orderForm')].map(f=>({m:f.closest('.ticket')?.dataset.market, vis:!!f.getClientRects().length}))));
+await page.evaluate(()=>document.activeElement?.blur());
+await page.keyboard.press('Control+k');
+await page.keyboard.type('compare btc eth', {delay: 30});
+await kit.wait(2500);
+await t.snap('compare');
