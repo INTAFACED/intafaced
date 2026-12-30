@@ -182,3 +182,11 @@ test.each([
   const way = { from, asset, legs: 1 } as Way;
   expect(feeAhead({ fee, way, ...(gas ? { gas } : {}) })).toBe(says);
 });
+
+test('a receipt for another account of yours never says it arrived here', () => {
+  const deposit = move({ from: { where: 'wallet' }, to: { where: 'trading' }, elsewhere: true });
+  expect(outcomeOf(deposit)).toMatchObject({
+    lead: 'Arrived in another account of yours',
+    line: '$24.00 arrived in another account of yours',
+  });
+});

@@ -15,6 +15,7 @@ import {
   p2pLimitSchema,
   resultEnvelopeSchema,
   secondStepSchema,
+  type textProblemSchema,
 } from '@intafaced/contracts/wire-envelope';
 import type { z, ZodType } from 'zod';
 import { readFast } from './read-fast';
@@ -38,11 +39,14 @@ export type ApiResult<T> =
       p2pLimit?: P2pLimit;
       deviceAuthorisation?: DeviceAuthorisation;
       secondStep?: SecondStep;
+      /** Place by place, what was wrong with a text somebody wrote. */
+      problems?: TextProblem[];
     };
 
 export type DeviceAuthorisation = z.infer<typeof deviceAuthorisationSchema>;
 export type SecondStep = z.infer<typeof secondStepSchema>;
 export type P2pLimit = z.infer<typeof p2pLimitSchema>;
+export type TextProblem = z.infer<typeof textProblemSchema>;
 export type RequestOptions = {
   signal?: AbortSignal;
   bearer?: string;
@@ -287,6 +291,7 @@ export function createApiClient(
           ...(requestId ? { requestId } : {}),
           ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
           ...(code === 'auth.account_frozen' && error?.data?.accountState ? { accountState: error.data.accountState } : {}),
+          ...(data?.problems?.length ? { problems: data.problems } : {}),
           ...(error?.data?.p2pLimit ? { p2pLimit: error.data.p2pLimit } : {}),
           ...(code === 'auth.device_authorisation_required' && error?.data?.deviceAuthorisation
             ? { deviceAuthorisation: error.data.deviceAuthorisation }

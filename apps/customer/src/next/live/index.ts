@@ -24,6 +24,7 @@ import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { createRuns } from './copy/runs';
 import { later } from './later';
+import { labLater } from './lab-later';
 import { nextDoor } from './next-door';
 import { replayLater } from './replay-later';
 import { copyHistory } from './copy/line';
@@ -53,7 +54,7 @@ import { withFailed } from './moves/owned';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { alone } from './moves/sending/alone';
-import { depositUnanswered } from './moves/sending/own';
+import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
@@ -69,6 +70,7 @@ import { worstDaysOf } from './risk/worst-days';
 import { createComing } from './say/coming';
 import { seenNow, type SayDeps } from './say/seen-now';
 import {
+  answered,
   beginAsVisitor,
   api,
   firstStep,
@@ -561,6 +563,7 @@ const runs = createRuns({
   unanswered: depositUnanswered,
 });
 const { which, ...ownCopy } = createCopy({
+  pendingElsewhere,
   api: () => api.read(),
   owner,
   changed: accountIsAnother,
@@ -902,6 +905,18 @@ const plug: Plug = {
   replay: replayLater(
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),
     owner,
+  ),
+  lab: labLater(
+    later(async () => {
+      const { createLab } = await import('./lab');
+      return createLab({
+        api: () => api.read(),
+        userId,
+        read,
+        answered,
+        again: reloadVenueReads,
+      });
+    }),
   ),
   rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }), ...ownRules },
   ...whileLooking(withVisitors.now, {

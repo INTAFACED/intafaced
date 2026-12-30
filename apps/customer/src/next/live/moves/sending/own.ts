@@ -53,14 +53,27 @@ export const depositUnanswered = (address: string): boolean =>
   (kept(address.toLowerCase())?.read() ?? []).some(
     (one) => one.kind === 'deposit' && open(one) && Date.now() - (one.sentAt ?? one.at) < WALLET_MS,
   );
+/** After a switch, the exchange may have named the new account before a payment into the old one settled. */
+export function pendingElsewhere(address: string, stands: string, paid: readonly string[]): boolean {
+  const entries = kept(address.toLowerCase())?.read() ?? [];
+  return entries.some(
+    (one) =>
+      one.kind === 'deposit' &&
+      !ofAccount(one, stands) &&
+      one.sentAt !== null &&
+      Date.now() - one.sentAt < WALLET_MS &&
+      (open(one) ||
+        (one.is === 'left' && one.tx !== null && !paid.some((ref) => ref.toLowerCase().split(/[:/]/).includes(one.tx!.toLowerCase())))),
+  );
+}
 /** All that this browser sent for the wallet, which is the same one whatever account stands behind it. */
 export const mine = derive((get): readonly Entry[] | null => {
   const { address } = get(owner);
   return address === null ? [] : get(written(address));
 });
 /**
- * The moves of the account that stands there now. A deposit goes to the one that stood there when it arrived, which can be another than the one it was
- * sent for: then nothing of it is on its way here, and the wallet's own list tells where it went.
+ * The moves of the account that stands here now. A deposit credited to a different account is never on its way here.
+ * The wallet still lists it, so its original receipt can follow the transaction.
  */
 export const its = derive((get): readonly Entry[] | null => {
   const [{ address }, all, elsewhere] = [get(owner), get(mine), paidElsewhere(get)];
