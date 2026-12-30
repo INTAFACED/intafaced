@@ -1,0 +1,13 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await t.long('BTC', 1000, { stop: 2 }).then((x) => print('trade ' + JSON.stringify(x).slice(0, 200)), (e) => print('trade failed ' + String(e).slice(0, 300)));
+await page.locator('[data-box]').first().isVisible().then((v) => v || page.getByRole('button', { name: 'Open the desk' }).click());
+await page.waitForSelector('[data-box]:visible', { timeout: 30000 });
+const type = async (line) => {
+  await page.keyboard.press('Escape'); await page.keyboard.press('Control+K'); await page.waitForTimeout(250);
+  await page.keyboard.press('Control+A'); await page.keyboard.type(line); await page.waitForTimeout(350);
+  return page.evaluate(() => [...document.querySelectorAll('[role=option]')].slice(0, 3).map((e) => e.textContent.slice(0, 80)).join(' || ') || 'none');
+};
+for (const l of ['link 5m', 'link 5m with depth', 'link', 'link scanner', 'btc 1m with order flow', 'close btc', 'long eth $100 stop 2%']) print(l + ' => ' + (await type(l)));
+const go = async (l, n) => { await type(l); await page.keyboard.press('Enter'); await page.waitForTimeout(6500); await t.snap(n); print(n + ' ' + await page.evaluate(() => [...document.querySelectorAll('[data-box]')].map((e) => e.dataset.box + (e.hidden ? '(tab)' : '')).join(' '))); };
+await go('btc 1m 15m 4h with scanner, depth and trade flow', 'three');
+await go('btc 1m 15m 4h with history', 'history');
