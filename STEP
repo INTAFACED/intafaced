@@ -1,4 +1,5 @@
-await page.keyboard.press('Escape'); await kit.wait(500);
-await page.goto('https://app.local-test.invalid/coin/BTC'); await kit.wait(5000);
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,30));
-await t.snap('btc-coin');
+await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await kit.wait(1500);
+const inp=page.locator('[role=dialog] input, .y-form input, input[inputmode=decimal]').first();
+await inp.fill('100').catch(e=>print('no input')); await kit.wait(2000);
+await t.snap('buy-form');
+print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/buy|hold|review|confirm/i.test(x)));
