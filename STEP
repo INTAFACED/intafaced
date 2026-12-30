@@ -1,5 +1,3 @@
-await page.getByRole('button', { name: /in it$/ }).click(); await page.waitForTimeout(15000);
-const amt = page.getByText('From my wallet').last();
-await t.snap('gift');
-const txt = await page.locator('body').innerText(); const i = txt.lastIndexOf('From my wallet'); print(txt.slice(i, i+1200));
-print((await page.locator('input:visible').evaluateAll(a => a.map(x => [x.getAttribute('aria-label'), x.placeholder, x.className]))));
+await page.locator('input:visible').last().fill('200'); await page.waitForTimeout(8000);
+await t.snap('swap-200');
+const txt = await page.locator('body').innerText(); const i = txt.lastIndexOf('From my wallet'); print(txt.slice(i, i+1800));
