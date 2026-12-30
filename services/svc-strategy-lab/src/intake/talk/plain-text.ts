@@ -227,6 +227,7 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   ],
   // "A quarter of my money".
   [/\ba quarter (?=of (?:my|the) (?:money|account|cash|capital|balance)\b)/g, '25 % '],
+  [/\b(?:a|one) third (?=of (?:my|the) (?:money|account|cash|capital|balance)\b)/g, '33.33 % '],
   // "Half of my money into ETH when".
   [
     /(^|[.|] )(?:put )?(half|a third|a quarter|\d+(?:\.\d+)? ?%) (?:of )?(?:all )?(?:my|the) (?:money|account|cash|capital|balance) (?:in|into|on) (\uE000?\w+) (?=when |if |once |whenever )(?!.*\b(?:buy|long|short)\b)/g,
