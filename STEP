@@ -1,12 +1,10 @@
-await t.snap('both-final');
-await page.getByRole('button', { name: /Buy ETH for \$100 at \$1,500 Stopped/ }).filter({visible:true}).first().click();
+await page.getByRole('button', { name: 'Close' }).filter({visible:true}).first().click().catch(()=>{});
 await page.waitForTimeout(3000);
-let s = await page.locator('body').innerText(); print('ONE', s.slice(s.lastIndexOf('Buy ETH for $100')).slice(0,400));
-await page.getByRole('button', { name: 'Put it away' }).click(); await page.waitForTimeout(2000);
-print((await page.locator('button:visible').allInnerTexts()).filter(x=>/Buy ETH/.test(x)));
-await page.getByRole('button', { name: /Buy ETH for \$100 at \$1,500\s*Waits/ }).filter({visible:true}).first().click();
+let w = page.getByRole('button', { name: /Waits until/ }).filter({visible:true});
+if (!(await w.count())) { await t.go('/money'); await page.waitForTimeout(6000); w = page.getByRole('button', { name: /Waits until/ }).filter({visible:true}); }
+await w.first().click();
 await page.waitForTimeout(3000);
 print((await page.locator('button:visible').allInnerTexts()).slice(-6));
-await page.getByRole('button', { name: 'Stop it' }).filter({visible:true}).last().click();
+await page.getByRole('button', { name: /^Stop it/ }).filter({visible:true}).last().click();
 await page.waitForTimeout(12000);
-s = await page.locator('body').innerText(); print('STOPPED', s.slice(s.lastIndexOf('Buy ETH for $100')).slice(0,500));
+let s = await page.locator('body').innerText(); print('STOPPED', s.slice(s.lastIndexOf('Buy ETH for $100')).slice(0,500));
