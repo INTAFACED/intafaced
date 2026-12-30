@@ -1,7 +1,9 @@
-const c = await kit.openTester({size:'phone', shotName:x=>`c-${x}.webp`}); const cw = kit.freshTester(); await kit.signUp(c, cw); await kit.getFunded(c); globalThis.c=c;
-await c.page.bringToFront(); await c.page.goto(link2); await kit.wait(6000);
-const take = c.page.getByRole('button',{name:/^Take \$1\.11/}); print(await take.count());
-await c.snap('collect-before'); await take.last().tap(); await kit.wait(12000);
-await c.snap('collect-after');
-await sheet(c); await c.snap('people');
-print((await c.page.getByRole('dialog').last().innerText()).slice(0,250));
+const names = async (x)=> (await x.page.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,250);
+await sheet(ap); await ap.snap('A-order-phone');
+await page.bringToFront(); await t.go('/money'); await kit.wait(2500); await page.keyboard.press('Escape'); await kit.wait(800);
+await t.snap('A-order-laptop');
+const body = await page.locator('body').innerText();
+print(body.match(/Pay somebody[\s\S]{0,120}/)?.[0]);
+print(body.match(/Between you and others[\s\S]{0,400}/)?.[0]);
+await c.page.bringToFront(); await c.page.getByPlaceholder(/@handle/).filter({visible:true}).first().fill('@trader_26c0b9714542'); await kit.wait(2000);
+await c.snap('search-name'); print(await names(c));
