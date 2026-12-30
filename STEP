@@ -1,2 +1,24 @@
-const p=t.page; const look=async()=>p.evaluate(()=>[...document.querySelectorAll('[role=option]')].some(e=>/Paste a trader/.test(e.innerText)));
-for (const wait of [0, 6000]) { await p.goto(new URL('/', p.url()).href); const t1=Date.now(); await kit.wait(1500+wait); await p.keyboard.press('Control+K'); await kit.wait(500); await p.keyboard.press('Control+A'); await p.keyboard.type('follow a trader',{delay:20}); let s=null; for(let i=0;i<60;i++){ if(await look()){s=Date.now()-t1;break;} await kit.wait(250);} print('wait',wait,'offered after ms',s); if(s===null){ await p.keyboard.press('Backspace'); await kit.wait(400); print('after another key', await look()); } await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); }
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+print(await t.long('ETH', 1000, { stop: 2900 }));
+print('review: ' + (await t.long('ETH', 600, { stop: 2850, send: false })).replace(/\s+/g, ' ').slice(0, 200));
+let held = null;
+const failing = (async () => {
+  await page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/submit'), { timeout: 40000 });
+  held = await t.holdBack('orders/open', { fail: 503 });
+})();
+const act = front.theTrade(page);
+await front.send(act);
+await failing;
+const got = await front.answer(act);
+print('answer: ' + got.words.replace(/\s+/g, ' '));
+await page.waitForTimeout(6000);
+const dialog = page.getByRole('dialog').last();
+const words = async () => (await dialog.innerText()).replace(/\s+/g, ' ');
+print('while failing: ' + (await words()));
+await t.snap('failing');
+print(await held.letGo());
+await dialog.getByText('Active').first().waitFor({ timeout: 9000 }).catch(() => print('never Active'));
+print('AFTER: ' + (await words()));
+print('button: ' + (await dialog.getByRole('button', { name: 'Set auto-sell' }).count()));
+await t.snap('after');
+print(await t.book());
