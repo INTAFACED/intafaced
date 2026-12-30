@@ -1,4 +1,2 @@
-print(new Date().toISOString(), P.show(await P.bal()), '|', await P.says(t));
-const seen = []; const on = async (r) => { if (/people-pay/.test(r.url())) seen.push(`${r.request().method()} ${new URL(r.url()).pathname.replace(/[0-9a-f-]{36}/g, ':id')} ${r.status()} ${(await r.text().catch(() => '')).replace(/0x[0-9a-f]+/g, '0x').slice(0, 260)}`); };
-t.page.on('response', on); await kit.wait(14000); t.page.off('response', on); print(seen.join('\n'));
-print(await P.says(t)); await t.snap('why');
+print(await t.page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => /pay-(waits|made)/.test(k)).map(([k, v]) => [k.split('.').pop(), JSON.parse(v).map((x) => ({ ...x, signatures: x.signatures && x.signatures.length, made: undefined, id: undefined, at: undefined }))]))), Date.now());
+print(await P.says(t));
