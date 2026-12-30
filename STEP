@@ -1,7 +1,7 @@
-await ap.page.bringToFront(); const p=ap.page; await p.goto(page.url()); await kit.wait(5000);
-await ap.snap('run-on-phone');
-print((await p.locator('body').innerText()).slice(0,500));
-await p.getByRole('button',{name:'Stop it'}).first().tap(); await kit.wait(6000);
-print((await p.locator('body').innerText()).slice(0,800));
+const p=ap.page; await p.bringToFront();
+await p.getByRole('button',{name:/^Buy BTC when it falls/}).first().tap(); await kit.wait(4000);
+await ap.snap('run-phone');
+await p.getByRole('button',{name:'Stop it'}).first().tap(); await kit.wait(8000);
+print((await p.locator('body').innerText()).slice(0,700));
 print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
 await ap.snap('run-stopped-phone');
