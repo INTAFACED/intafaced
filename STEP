@@ -1,3 +1,6 @@
-await page.getByRole('button',{name:'Stop',exact:true}).first().click(); await kit.wait(2500);
-let s=await form(); print(s.slice(s.lastIndexOf('Back\n'), s.lastIndexOf('Back\n')+800)); await t.snap('stop-ask');
-print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>/stop|back|hold|yes|keep/i.test(y)).join(' | ')));
+const ph=await home('phone'); globalThis.ph=ph; const p=ph.page; await p.bringToFront(); await ph.go('/money'); await kit.wait(5000);
+const tx=async()=>p.locator('body').innerText();
+let s=await tx(); print(s.slice(0,900)); 
+await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(2000); await ph.snap('phone-pay');
+print(await p.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText||y.getAttribute('aria-label')||'').trim().replace(/\n/g,' ')).join(' | ')));
+print(await p.locator('input').evaluateAll(x=>x.map(y=>(y.labels?.[0]?.innerText||y.getAttribute('aria-label')||y.placeholder))));
