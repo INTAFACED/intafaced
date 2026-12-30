@@ -15,8 +15,13 @@ const trade = async (p) => {
   await p.getByRole('button', { name: /^(Stop it|Take it back)/ }).filter({ visible: true }).first().waitFor({ timeout: 40000 }); await p.waitForTimeout(500);
   print('it trades -> ' + await at(p));
 };
-await key(page, 'New idea', 600);
-await idea(page, 0);
-await key(page, /Final check, once/, 500); await key(page, 'Not yet', 500);
-await key(page, 'Delete this idea', 500); await key(page, 'Keep it', 500);
-await trade(page); await t.snap('laptop-runs');
+const run = async (p, back) => {
+  await key(p, back, 700);
+};
+await key(page, 'See its test', 1500); await t.snap('laptop-its-test');
+await key(page, /See how it does/, 1000); await key(page, 'Back', 700);
+print('list line in Trading by itself:'); 
+if (await find(page, 'New idea').count()) await key(page, 'New idea', 600);
+const line = page.locator('.alone-list .lab-idea').filter({ visible: true }).first(); await line.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(1000); print('  running idea from the list -> ' + await at(page));
+await key(page, 'Back', 700);
+await key(page, 'Stop everything', 800); await key(page, 'Back', 700);
