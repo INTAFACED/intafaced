@@ -1,10 +1,7 @@
-const bp = await kit.sameAt('phone', b, who); globalThis.bp=bp;
-await bp.go('/money'); await kit.wait(2000);
-await bp.page.getByRole('button',{name:/^Pay somebody/}).first().tap().catch(async()=>{await bp.page.getByRole('button',{name:/^(Pay|Send)\b/}).first().tap()}); await kit.wait(2000);
-await bp.snap('people');
+const aName = (await page.locator('body').innerText()).match(/You are (@trader_[0-9a-f]+)/)?.[1] ?? '@trader_26c0b9714542';
+globalThis.aName=aName;
+await bp.page.bringToFront();
 const box = bp.page.getByPlaceholder(/@handle|name/i).filter({visible:true}).first();
-print(await box.count());
-const aName = (await bp.page.locator('body').innerText()).match(/@trader_[0-9a-f]+/)?.[0]; print('A named on B phone: '+Boolean(aName)); globalThis.aName=aName;
-await box.fill(aName); await kit.wait(2500);
+await box.fill(aName); await kit.wait(3000);
 await bp.snap('search-name');
-print((await bp.page.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,700));
+print((await bp.page.getByRole('dialog').last().innerText()).slice(0,500));
