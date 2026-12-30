@@ -1,9 +1,5 @@
-const p = await home('phone'); const page2=p.page;
-await p.go('/money');
+const p = await open('phone'); const page2=p.page;
+await page2.getByRole('button',{name:'Close this page'}).click(); await page2.waitForTimeout(1500);
 await page2.getByRole('button',{name:/Ethereum.*Buy|Buy.*Ethereum/}).first().click().catch(async e=>{await page2.getByText('Buy').nth(1).click()});
 await page2.waitForTimeout(4000);
-await page2.getByText('From my wallet',{exact:true}).click();
-await page2.waitForTimeout(6000);
-const show=page2.getByRole('button',{name:/Show that it’s your wallet/}); if(await show.count()){await show.click(); await page2.waitForTimeout(5000);}
-print((await page2.locator('body').innerText()).split('It lands')[1]?.slice(0,600));
 print(await p.snap('phone-ticket'));
