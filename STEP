@@ -1,0 +1,6 @@
+print(page.url());
+await t.snap('start-laptop');
+print(await t.long('BTC', 600, { stop: 58000 }));
+print(await t.long('SOL', 200, { limit: 135, stop: 125 }));
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(e=>print(e.message));
+await t.snap('desk-laptop');
