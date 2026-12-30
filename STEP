@@ -1,6 +1,7 @@
+await page.keyboard.press("Escape");
 t = await home('phone'); page = t.page;
 const mark = Number((await page.locator('body').innerText()).match(/BTC\s+([\d,]{5,})/)[1].replace(/,/g,''));
-const limit = mark + 5, stop = Math.round(mark*1.03);
+const limit = mark + 30, stop = Math.round(mark*1.03);
 print('mark', mark, limit, stop);
 print(await t.short('BTC', 1000, { limit, stop, send: false }));
 await t.snap('ph-review');
