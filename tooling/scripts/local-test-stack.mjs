@@ -123,6 +123,7 @@ import {
   walletProviderNodes,
 } from './local-test-venue.mjs';
 import { builtFileOf, makeOneFiles, oneFileKey, oneFileOf } from './one-file.mjs';
+import { walletNodesWith } from '../beta/beta-rooms-list.mjs';
 import { shortWayIn } from './short-way-in.mjs';
 import { serveTestWalletProvider, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
@@ -2892,7 +2893,7 @@ function testWalletProviderEnv(env = process.env) {
     ...baseEnv(),
     APP_ENV: 'dev',
     ...(origin ? { LOCAL_STACK_PUBLIC_ORIGIN: origin } : {}),
-    TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(env.LOCAL_STACK_USER_VENUE) ?? '', env),
+    TEST_WALLET_PROVIDER_RPC_URLS: walletNodesWith(walletProviderNodes(userVenueKind(env.LOCAL_STACK_USER_VENUE) ?? '', env)),
     ...(shortWayIn(origin, env) ? { TEST_WALLET_PROVIDER_NO_PASSKEY: 'on' } : {}),
   };
 }
