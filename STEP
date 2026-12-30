@@ -1,12 +1,7 @@
-const ph = await open('phone');
-ph.lower = async (route) => { try { const r = await route.fetch(); let b = await r.text();
-  b = b.replace(/("builder":\{"address":"0x[0-9a-fA-F]+","feeBps":)"2\.5"/g,'$1"0.5"').replace(/"value":"2\.5","asOf"/g,'"value":"0","asOf"');
-  await route.fulfill({response:r, body:b}); } catch { await route.continue().catch(()=>{}); } };
-await ph.page.route(/\/(together|venue)/, ph.lower);
-const h = await home('phone');
-await h.page.getByRole('button',{name:/^Bitcoin\s*\d/}).first().click({timeout:5000});
+const h = await open('phone');
+await h.page.getByRole('button',{name:/Solana/}).first().click({timeout:5000});
 await h.draws(20);
-await h.page.getByRole('button',{name:'Short',exact:true}).last().click({timeout:5000});
+await h.page.getByRole('button',{name:'Long',exact:true}).last().click({timeout:5000});
 await new Promise(r=>setTimeout(r,2000));
 if(!(await h.page.getByRole('textbox',{name:'Worth'}).count())) await h.page.getByRole('button',{name:'Worth',exact:true}).click({timeout:3000});
 await h.page.getByRole('textbox',{name:'Worth'}).fill('100',{timeout:4000});
