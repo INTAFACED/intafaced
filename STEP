@@ -1,2 +1,0 @@
-print(page.url().replace(/^https?:..[^/]+/, ''), '| sign in there:', await page.getByRole('button', { name: /Sign in|Open my account|Create/ }).allInnerTexts());
-await page.goto(`${kit.PUBLIC}/register`); await kit.wait(2500); print(page.url().replace(/^https?:..[^/]+/, ''), (await kit.squash(page.locator('body'))).slice(0, 300)); await t.snap('register');
