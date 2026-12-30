@@ -1,2 +1,7 @@
-for (const [k,x] of Object.entries(P.all)) { print(k, x.page.url().replace(/^https?:..[^/]+/, ''), (await kit.pressable(x.page)).slice(0,160)); }
-const p=t.page; await t.go('/home'); await kit.wait(1500); print((await kit.pressable(p)).slice(0,1800));
+const { all, addr } = P;
+const rename = async (k) => { const p = all[k].page; await all[k].go('/home'); if (await p.getByRole('button', { name: P.names[k], exact: true }).count()) return; if (!(await p.getByRole('button', { name: /^trader_/ }).count())) await p.getByRole('button', { name: 'Your account' }).first().click(); await p.getByRole('button', { name: /^trader_/ }).first().click(); await kit.wait(800); const box = p.getByRole('textbox').last(); await box.fill(P.names[k]); await box.press('Enter'); await p.getByText(`Others see you as ${P.names[k]} now`).waitFor({ timeout: 10000 }); };
+await Promise.all(Object.keys(all).map(rename));
+await Promise.all(Object.entries(all).map(async ([k, x]) => { await x.go('/money'); await x.out(k === 'ana' ? 301 : 101); }));
+for (let i = 0; i < 120; i++) { const now = await P.bal(); if (Object.values(now).every((v) => v >= 99_000_000n)) break; await kit.wait(500); }
+P.first = await P.bal();
+print('people', JSON.stringify(P.names)); print('start', P.show(P.first));
