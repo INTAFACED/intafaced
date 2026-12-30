@@ -118,6 +118,7 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
   const shell = partial<ContextType<typeof Shell>>({ market: m.id, settings: { volume: false, rail: false, levels: true } });
   const hands = partial<Hands>({ held: live(null) });
   const host = document.createElement('div');
+  document.body.append(host);
   const root = createRoot(host);
   try {
     const chart = h(HandsContext, { value: hands }, h(Chart, { m }), h(Chart, { m }), h(Chart, { m: other }));
@@ -142,6 +143,7 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
       act(() => void canvases[chart]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true, ...mod })));
     save.mockClear();
     choose('Remove all');
+    expect(document.activeElement).toBe(canvases[0]);
     expect(stage.drawings).toEqual([]);
     expect(save).toHaveBeenCalledOnce();
     choose('Undo');
@@ -177,8 +179,53 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     expect(apart.drawings).toEqual([]);
     key({ ctrlKey: true }, 2);
     for (const s of [stage, beside]) expect(s.drawings).toEqual(drawn);
+
+    // Catches #20567: after using a drawing button the next Undo reached the layout.
+    // Send it to the real focus, including when the pressed button has gone away.
+    const plot = canvases[1]!.closest('.chart')!;
+    const press = (selector: string) => {
+      const button = plot.querySelector<HTMLButtonElement>(selector)!;
+      button.focus();
+      act(() => button.click());
+    };
+    const undo = (mod: KeyboardEventInit) => {
+      const e = new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', bubbles: true, cancelable: true, ...mod });
+      act(() => void document.activeElement!.dispatchEvent(e));
+      return e.defaultPrevented;
+    };
+    act(() => beside.level('110'));
+    const withLevel = beside.drawings;
+    press('.picked .swatches button:not(.on)');
+    const coloured = beside.drawings;
+    expect(coloured).not.toEqual(withLevel);
+    expect(undo({ ctrlKey: true, isComposing: true })).toBe(false);
+    expect(undo({ ctrlKey: true, altKey: true })).toBe(false);
+    expect(beside.drawings).toEqual(coloured);
+    expect(undo({ ctrlKey: true })).toBe(true);
+    expect(beside.drawings).toEqual(withLevel);
+    expect(undo({ metaKey: true, shiftKey: true })).toBe(true);
+    expect(beside.drawings).toEqual(coloured);
+
+    press('.picked [aria-label="Words"]');
+    const note = plot.querySelector<HTMLInputElement>('.note')!;
+    note.focus();
+    expect(undo({ ctrlKey: true })).toBe(false);
+    expect(beside.drawings).toEqual(coloured);
+    act(() => void note.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(document.activeElement).toBe(canvases[1]);
+    plot.querySelector<HTMLButtonElement>('[aria-label="Draw"]')!.focus();
+    expect(undo({ ctrlKey: true })).toBe(false);
+
+    press('.picked [aria-label="Remove"]');
+    expect(beside.drawings).toEqual(drawn);
+    expect(document.activeElement).toBe(canvases[1]);
+    expect(undo({ metaKey: true })).toBe(true);
+    expect(beside.drawings).toEqual(coloured);
+    expect(undo({ ctrlKey: true, shiftKey: true })).toBe(true);
+    expect(beside.drawings).toEqual(drawn);
   } finally {
     act(() => root.unmount());
+    host.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
