@@ -1733,6 +1733,7 @@ export function Review({
     try {
       const answer = await p.send(read, { stop: quit.current.signal, left: () => leaves(true) });
       if (answer.result === 'refused' && answer.code === 'next.stopped') {
+        declined?.(d);
         close();
         tell(answer.words, true);
         return;
