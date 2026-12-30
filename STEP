@@ -1,5 +1,4 @@
 await page.keyboard.press('Escape');
-print(await t.close('BTC'));
 await page.goto('https://app.local-test.invalid/trade/futures?symbol=LIT-PERP').catch(async e => print('goto', String(e).slice(0,100)));
 await page.waitForTimeout(6000);
 const body = await page.locator('body').innerText();
