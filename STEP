@@ -1,4 +1,3 @@
-await t.go('/money'); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/^What it allows/}).click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'What your wallet allows'}).click(); await page.waitForTimeout(5000);
 await t.snap('stale-place');
 const body=await page.locator('body').innerText(); const i=body.lastIndexOf('From your wallet'); print(body.slice(i,i+900));
