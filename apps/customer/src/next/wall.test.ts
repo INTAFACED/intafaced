@@ -306,17 +306,20 @@ let production: Scan | undefined;
  * All production files, read once for every rule: the parser's own threads take them side by side, and each is judged as soon as it is back.
  * What they load outside `next/` is read on the way, only for its links.
  */
+const PT:any={};const ptn=performance.now.bind(performance);let PT0=0,PE:any;let first=0,last=0,busyRead=0,busyJudge=0,lat=0;
 beforeAll(async () => {
+  PT0=ptn();PE=performance.eventLoopUtilization();
   const all = scanOf(rules);
   const links = new Map<string, Links | null>();
   const read = async (file: string, rel?: string): Promise<void> => {
     if (links.has(file)) return;
     links.set(file, null);
     const code = readFileSync(file, 'utf8');
-    const text = printed(file, await minify(file, code, PRINT));
+    const q0=ptn();const pr=minify(file, code, PRINT);busyRead+=ptn()-q0;const res=await pr;if(!first)first=ptn()-PT0;last=ptn()-PT0;
+    const text = printed(file, res);
     const loads = linksIn(text);
     links.set(file, loads);
-    if (rel !== undefined) all.judge(rel, code, text);
+    const q1=ptn();if (rel !== undefined) all.judge(rel, code, text);busyJudge+=ptn()-q1;
     const behind = (loads?.runtime ?? []).filter((from) => from.startsWith('.')).map((from) => fileOf(join(dirname(file), from)));
     await Promise.all(behind.map((one) => (one && /\.[cm]?[jt]sx?$/.test(one) ? read(one, relOf(one)) : undefined)));
   };
@@ -328,6 +331,7 @@ beforeAll(async () => {
   };
   await Promise.all([...sources].map((one) => read(join(next, one), one)));
   await read(join(SRC, 'app/next-door.ts'));
+  const u=performance.eventLoopUtilization(PE);PT.scan=ptn()-PT0;PT.active=u.active;PT.idle=u.idle;PT.first=first;PT.last=last;PT.dispatch=busyRead;PT.judge=busyJudge;
   production = { findings: all.findings, links };
 });
 function productionScan(): Scan {
@@ -1180,3 +1184,5 @@ describe('the law enforcement fortress AST walls (project-state#5644)', () => {
     ]);
   });
 });
+
+import {afterAll as AF} from 'vitest';AF(()=>{PT.all=ptn()-PT0;console.log('PHASES '+Object.entries(PT).map(([k,v]:any)=>k+' '+v.toFixed(0)).join(' ')+' cpus '+navigator.hardwareConcurrency+' '+process.env.UV_THREADPOOL_SIZE)});
