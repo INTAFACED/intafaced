@@ -65,6 +65,8 @@ let nextCheck: ProtectedAccountCheck | null;
 /** What the network says of what was handed in, and what the everyday wallet has for its fee. */
 let landed: 'unseen' | 'waiting' | 'done' | 'failed';
 let gas: bigint;
+/** The wallets of the person: the one that is open, and the one this device remembers. */
+let wallets: { open: string | null; known: string | null };
 let plug: Protected;
 
 const good: ProtectedAccountCheck = {
@@ -174,6 +176,7 @@ const still = <T>(value: T): Store<T> => ({ read: () => value, watch: () => () =
 beforeEach(() => {
   device = passkeyDevice();
   device.use();
+  wallets = { open: WALLET, known: WALLET };
   [left, sent, state, nextCheck, landed, gas] = [[], [], null, null, 'done', 10n ** 18n];
   const storage = {
     getItem: () => null,
@@ -205,8 +208,8 @@ beforeEach(() => {
   const deps: ProtectedDeps = {
     api: () => client,
     userId: still('somebody'),
-    everyday: still(WALLET),
-    wallet: still(WALLET),
+    everyday: { read: () => wallets.known, watch: () => () => undefined },
+    wallet: { read: () => wallets.open, watch: () => () => undefined },
     sign: () => Promise.reject(new Error('the wallet signs nothing here')),
     pay: async (request, from, nonce) => {
       left.push(`paid ${textOf([request, from, nonce])}`);
@@ -221,6 +224,7 @@ beforeEach(() => {
     key: keeps(null),
     names: still(new Map()),
     call: async (address, name) => void left.push(`called ${address} ${name}`),
+    theirs: keeps([]),
     request: keeps(null),
     flights: keeps([]),
     wait: () => new Promise((done) => setImmediate(done)),
@@ -253,23 +257,28 @@ async function press(order: ProtectedOrder) {
   return out;
 }
 
+const stateOf = (owner: string, daily: string, guardians: readonly string[]): ProtectedAccountView['state'] => ({
+  owner,
+  daily,
+  guardians: [...guardians],
+  threshold: 2,
+  overrule: 3,
+  stand: 1,
+  heir: null,
+  silence: 0,
+  lastSeen: NOW,
+  heirFrom: null,
+  next: null,
+  disputedUntil: null,
+  claim: '1',
+});
 /** The account is there, and the main key on this device owns it. */
 async function owns(owner: string): Promise<void> {
-  state = {
+  state = stateOf(
     owner,
-    daily: WALLET,
-    guardians: friends.map((one) => one.address),
-    threshold: 2,
-    overrule: 3,
-    stand: 1,
-    heir: null,
-    silence: 0,
-    lastSeen: NOW,
-    heirFrom: null,
-    next: null,
-    disputedUntil: null,
-    claim: '1',
-  };
+    WALLET,
+    friends.map((one) => one.address),
+  );
   expect(await plug.follow(SAFE)).toBe(true);
   await vi.waitFor(async () => expect((await known(plug.account))?.key).toBe('main'));
 }
@@ -361,5 +370,36 @@ describe('one press is one transaction', () => {
     gas = 0n;
     expect(await press(slowly)).toMatchObject({ result: 'refused', code: 'protected.no_fee' });
     expect([sent.length, paid().length]).toEqual([0, 0]);
+  });
+});
+
+// Catches: whoever signed for a friend and closed their wallet sees the friend's money as their own, and sends theirs to the friend's address.
+describe('whose account it is', () => {
+  const other = `0x${'e'.repeat(40)}`,
+    shown = async () => {
+      await known(plug.helps);
+      return { own: (await known(plug.account))?.address ?? null, helps: (await known(plug.helps)).map((one) => one.as) };
+    };
+  it.each([
+    ['open', { open: WALLET, known: WALLET }, ['guardian']],
+    ['closed', { open: null, known: WALLET }, ['guardian']],
+    ['another one', { open: SHOP, known: WALLET }, ['guardian']],
+    ['not known on this device', { open: null, known: null }, []],
+  ] as const)('is never the friend’s that one signs for, with the wallet %s', async (_, now, helps) => {
+    wallets = now;
+    state = stateOf(other, other, [WALLET, ...friends.slice(1).map((one) => one.address)]);
+    expect(await shown()).toEqual({ own: null, helps });
+  });
+  it('is one’s own with its everyday wallet, or once they said so', async () => {
+    wallets = { open: null, known: WALLET };
+    state = stateOf(
+      other,
+      WALLET,
+      friends.map((one) => one.address),
+    );
+    expect(await shown()).toEqual({ own: SAFE, helps: [] });
+    wallets = { open: null, known: null };
+    expect(await plug.follow(SAFE)).toBe(true);
+    expect(await shown()).toEqual({ own: SAFE, helps: [] });
   });
 });

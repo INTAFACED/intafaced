@@ -43,7 +43,7 @@ import type { Node, Pay } from '../moves/sending/send';
 import type { Reading } from '../services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { problemOf, readAddress } from './check';
-import { accountOf, coinsBy, low, NATIVE, ofUnits, same, unitsOf, type Mine, type Reads, type Token } from './view';
+import { accountOf, coinsBy, low, NATIVE, ofUnits, same, smallest, unitsOf, type Mine, type Reads, type Token } from './view';
 import {
   BUSY,
   KEY_WORDS,
@@ -125,6 +125,8 @@ export interface ProtectedDeps {
    */
   readonly names: Store<ReadonlyMap<string, string>>;
   readonly call: (address: string, name: string) => Promise<unknown>;
+  /** Accounts they said are theirs, on a device that has neither a key of it nor its everyday wallet. */
+  readonly theirs: Keeps<readonly string[]>;
   readonly request: Keeps<Request | null>;
   readonly flights: Keeps<readonly Flight[]>;
   readonly chain?: () => Promise<Chain>;
@@ -239,25 +241,35 @@ export function createProtected(deps: ProtectedDeps): Protected {
         }),
     );
   });
-  const helps = (one: Account, open: string | null): Helped['as'] | null =>
-    one.key === 'main' || one.key === 'next' || one.key === 'wallet' || one.everydayHere
-      ? null
-      : one.guardians.some((g) => same(g.address, open))
-        ? 'guardian'
-        : same(one.heir?.who.address ?? null, open)
-          ? 'heir'
-          : null;
-  /** Theirs: first the one this device has a say over, then one it follows without being anybody's guardian or heir. */
-  const mine = derive((get): Answer<{ account: Account; view: ProtectedAccountView } | null> => {
-    const now = get(every),
-      open = get(wallet);
-    return map(now, (list) => {
-      const own = list.filter(({ account }) => helps(account, open) === null),
-        rank = ({ account: a }: { account: Account }): number =>
-          a.key === 'main' || a.key === 'wallet' ? 0 : a.key === 'next' ? 1 : a.everydayHere ? 2 : 3;
-      return own.toSorted((a, b) => rank(a) - rank(b))[0] ?? null;
-    });
-  });
+  /** This person's wallets, also while they aren't open. */
+  const wallets = (get: Get): readonly (string | null)[] => [get(wallet), get(deps.everyday)];
+  /**
+   * What shows that an account is theirs, the strongest first: a key of it, its everyday wallet, or that they said so themselves. Null: nothing does.
+   * That they follow it shows nothing, because everybody who signs for a friend follows that friend's account too.
+   */
+  const ownBy = (get: Get, one: Account): number | null => {
+    if (one.key === 'main' || one.key === 'wallet') return 0;
+    if (one.key === 'next') return 1;
+    if (wallets(get).some((x) => same(one.everyday, x))) return 2;
+    return (valueOf(get(deps.theirs)) ?? []).some((x) => same(one.address, x)) ? 3 : null;
+  };
+  const helps = (get: Get, one: Account): Helped['as'] | null => {
+    const all = wallets(get),
+      by = ownBy(get, one);
+    if (by !== null && by < 3) return null;
+    if (one.guardians.some((g) => all.some((x) => same(g.address, x)))) return 'guardian';
+    return all.some((x) => same(one.heir?.who.address ?? null, x)) ? 'heir' : null;
+  };
+  /** Theirs: the one that the most shows it of. */
+  const mine = derive((get): Answer<{ account: Account; view: ProtectedAccountView } | null> =>
+    map(get(every), (list) => {
+      const own = list.flatMap((one) => {
+        const by = helps(get, one.account) === null ? ownBy(get, one.account) : null;
+        return by === null ? [] : [{ one, by }];
+      });
+      return own.toSorted((a, b) => a.by - b.by)[0]?.one ?? null;
+    }),
+  );
   const about = (get: Get): string => `${get(userId)}:${get(wallet)}`;
   const shown = (one: MainKeyHere): MainKey => ({ address: one.address, copied: one.copied, made: one.made });
 
@@ -538,9 +550,9 @@ export function createProtected(deps: ProtectedDeps): Protected {
   function startOf(order: Settings, chainId: number): Start | Refused {
     const limits: { token: string; perDay: bigint; perPayee: bigint }[] = [];
     for (const one of order.limits) {
-      const token = known((x) => x.read(), chainId).find((x) => x.coin === one.asset),
+      const [token, second] = known((x) => x.read(), chainId).filter((x) => x.coin === one.asset),
         [perDay, perPayee] = token ? [unitsOf(one.aDay, token.decimals), unitsOf(one.perPayee, token.decimals)] : [null, null];
-      if (!token || perDay === null || perPayee === null) return no('protected.amount', `This isn’t an amount of ${one.asset}.`);
+      if (!token || second || perDay === null || perPayee === null) return no('protected.amount', `This isn’t an amount of ${one.asset}.`);
       limits.push({ token: token.token ?? NATIVE, perDay, perPayee });
     }
     return {
@@ -553,7 +565,9 @@ export function createProtected(deps: ProtectedDeps): Protected {
     };
   }
   const tokenOf = (asset: string, view: ProtectedAccountView, of: Reads): { at: string; decimals: number } | null => {
-    for (const [at, one] of coinsBy(view, of)) if (one.asset === asset && one.decimals !== null) return { at, decimals: one.decimals };
+    for (const [at, one] of coinsBy(view, of)) {
+      if (one.decimals !== null ? one.asset === asset : smallest(one.asset) === asset) return { at, decimals: one.decimals ?? 0 };
+    }
     return null;
   };
   function paid(
@@ -833,15 +847,14 @@ export function createProtected(deps: ProtectedDeps): Protected {
       };
     }),
     account: live(about, (get) => map(get(mine), (one) => one?.account ?? null)),
-    helps: live(about, (get) => {
-      const open = get(wallet);
-      return map(get(every), (list) =>
+    helps: live(about, (get) =>
+      map(get(every), (list) =>
         list.flatMap(({ account }): Helped[] => {
-          const as = helps(account, open);
+          const as = helps(get, account);
           return as ? [{ as, account }] : [];
         }),
-      );
-    }),
+      ),
+    ),
     key: derive((get): Known<MainKey | null> => {
       const now = get(deps.key),
         key = here(get);
@@ -894,6 +907,8 @@ export function createProtected(deps: ProtectedDeps): Protected {
       if ('refused' in to) return to;
       const now = await api().follow({ chainId: at.value.chainId, account: to.address });
       if (!now.ok) return refusalOf(now);
+      const said = valueOf(deps.theirs.read()) ?? [];
+      deps.theirs.set([to.address, ...said.filter((one) => !same(one, to.address))].slice(0, 8));
       refresh();
       return true;
     },

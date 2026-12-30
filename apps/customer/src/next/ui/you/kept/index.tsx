@@ -55,7 +55,13 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
           <Trying offer={offer} choice={choice} set={set} />
         ) : account ? (
           <Road old={old} account={account} offer={offer} asked={asked} hasKey={!!mine} />
-        ) : null}
+        ) : (
+          <div className="k-say">
+            <small>{DAYS[old].title}</small>
+            <h1>Say first which account it is</h1>
+            <p>This device doesn’t know it yet. Its address is enough, and any of your friends can read it to you.</p>
+          </div>
+        )}
       </Pane>
       <Pane className="y-hand" edge={20} label={old ? DAYS[old].head : has ? 'Protected money' : 'Your phone'}>
         <div className="y-act">
@@ -91,11 +97,9 @@ export function KeptSheet({ act, go }: { act: Act; go(act: Act): void }): JSX.El
   );
 }
 export { Friend, State };
-/** The two ways out, in the list of what to do when something is wrong. */
+/** The two ways out, in the list of what to do when something is wrong. Also on a new device, which can't know that there is an account. */
 export function KeptTrouble({ go }: { go(act: Act): void }): JSX.Element | null {
-  const part = usePlug().protected,
-    has = useKnown(part?.account);
-  if (useKnown(part?.here) !== true || !has) return null;
+  if (useKnown(usePlug().protected?.here) !== true) return null;
   return (
     <div className="y-doors">
       {(['lost', 'taken'] as const).map((old) => (

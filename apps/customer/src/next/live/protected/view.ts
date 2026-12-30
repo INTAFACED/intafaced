@@ -44,13 +44,16 @@ export interface Reads {
 }
 /** Each token of the account by one name that no other one has. Only what the app knows by its contract may be called a dollar. */
 export function coinsBy(view: ProtectedAccountView, { tokens }: Reads): ReadonlyMap<string, { asset: string; decimals: number | null }> {
-  const by = new Map<string, { asset: string; decimals: number | null }>();
-  for (const one of tokens) by.set(low(one.token ?? NATIVE), { asset: one.coin, decimals: one.decimals });
+  const by = new Map<string, { asset: string; decimals: number | null }>(),
+    withAddress = (name: string, at: string): string => `${name ? `${name} ` : ''}${at.slice(0, 6)}…${at.slice(-4)}`;
+  for (const one of tokens) {
+    const at = low(one.token ?? NATIVE),
+      twice = tokens.some((x) => x.coin === one.coin && low(x.token ?? NATIVE) !== at);
+    by.set(at, { asset: twice ? withAddress(one.coin, at) : one.coin, decimals: one.decimals });
+  }
   for (const one of view.tokens) {
     const at = low(one.token);
-    if (by.has(at)) continue;
-    const said = one.symbol?.trim();
-    by.set(at, { asset: `${said ? `${said} ` : ''}${at.slice(0, 6)}…${at.slice(-4)}`, decimals: one.decimals });
+    if (!by.has(at)) by.set(at, { asset: withAddress(one.symbol?.trim() ?? '', at), decimals: one.decimals });
   }
   return by;
 }
@@ -157,13 +160,14 @@ export function accountOf(
 
 type Coins = ReturnType<typeof coinsBy>;
 type Who = (address: string) => Someone;
+export const smallest = (name: string): string => `smallest units of ${name}`;
 /** An amount whose digits nobody knows isn't guessed at: it is written in its smallest units, and says so. */
 const amountIn = (coins: Coins, token: string, units: string): { asset: string; amount: Dec } => {
   const at = coins.get(low(token)),
     name = at?.asset ?? `${low(token).slice(0, 6)}…${low(token).slice(-4)}`;
   return at && at.decimals !== null
     ? { asset: name, amount: ofUnits(BigInt(units), at.decimals) }
-    : { asset: `smallest units of ${name}`, amount: units };
+    : { asset: smallest(name), amount: units };
 };
 function coinOf(one: ProtectedAccountToken, coins: Coins, reads: Reads, who: Who): Coin {
   const of = (units: string) => amountIn(coins, one.token, units),
