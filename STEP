@@ -1,10 +1,6 @@
 const b = page.getByRole('button',{name:'Indicators and comparisons'}).first();
-const ma = page.getByText('Moving average',{exact:true}), rsi = page.getByText('Relative strength',{exact:true});
-if (!await ma.count()) { await b.click(); await page.waitForTimeout(1200); }
-print('ma', await ma.count(), await ma.first().isVisible());
-await ma.first().click(); await page.waitForTimeout(1000);
-if (!await rsi.count()) { await b.click(); await page.waitForTimeout(1200); }
-print('rsi', await rsi.count());
-await rsi.first().click(); await page.waitForTimeout(800);
+const pick = async (re) => { const o = page.getByRole('option',{name:re}).or(page.getByRole('menuitem',{name:re})).or(page.getByRole('button',{name:re})).or(page.getByRole('menuitemcheckbox',{name:re})); if (!await o.count()) { await b.click(); await page.waitForTimeout(1200); } print(String(re), await o.count()); await o.first().click(); await page.waitForTimeout(1000); };
+await pick(/^Moving average/);
+await pick(/^Relative strength/);
 await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
 await t.snap('1h-studies');
