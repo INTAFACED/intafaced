@@ -1,8 +1,20 @@
-const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-await front.windowsAway(page);
-let why = 'done';
-await front.ticketLeverage(page, 7).catch((e) => { why = e.message.split('\n')[0]; });
-print(why);
-await page.waitForTimeout(8000);
-await t.snap('leverage');
-print(await page.evaluate(() => [localStorage.getItem('__cutlog'), [...document.querySelectorAll('[role=dialog],[role=status],[role=alert],.receipt')].map((e) => e.innerText.replace(/\n+/g, '|').slice(0, 300)).filter(Boolean)]));
+await page.evaluate(() => { localStorage.removeItem('__cut'); });
+await page.addInitScript(() => {
+  if (window.__w2) return; window.__w2 = true;
+  const inner = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = String(input?.url ?? input);
+    if (localStorage.getItem('__cutb') && /\/venue\/submit/.test(url)) {
+      localStorage.setItem('__cutlog', (localStorage.getItem('__cutlog') || '') + 'never sent ' + url.replace(/^https?:\/\/[^/]+/, '') + '\n');
+      throw new TypeError('Failed to fetch');
+    }
+    return inner(input, init);
+  };
+});
+await page.reload(); await page.waitForTimeout(8000);
+print(await t.long('BTC', 500, { stop: 58800 }));
+await page.evaluate(() => { localStorage.setItem('__cutb', '1'); localStorage.removeItem('__cutlog'); });
+await page.getByRole('button', { name: /Edit exits/ }).click();
+await page.waitForTimeout(3000);
+await t.snap('edit-exits');
+print(await page.evaluate(() => [...document.querySelectorAll('input')].filter((b) => b.offsetParent).map((b) => (b.getAttribute('aria-label') ?? b.labels?.[0]?.innerText ?? b.type) + '=' + b.value).slice(-8)));
