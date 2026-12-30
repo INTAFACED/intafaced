@@ -38,8 +38,4 @@ globalThis.now=async(pg,amount)=>{
   await pg.getByRole('button',{name:/^Review/}).first().click(); await pg.waitForTimeout(8000);
   const s=await dlg(pg); return s.slice(s.lastIndexOf('Sell '+amount));
 };
-await page.locator('[role=dialog]').getByRole('button',{name:/^Sell 2 ETH if/}).last().click(); await page.waitForTimeout(5000);
-let s=await dlg(page); print(s.slice(s.lastIndexOf('Sell 2 ETH if'),s.lastIndexOf('Sell 2 ETH if')+400));
-await kit.clock(new Date(Date.now()+6*3600e3).toISOString().slice(0,19)+'Z').catch(e=>print('clock',e.message));
-let seen='';
-for(let i=0;i<60;i++){ await page.waitForTimeout(1000); const x=await dlg(page); const k=x.slice(x.lastIndexOf('Sell 2 ETH if'),x.lastIndexOf('Sell 2 ETH if')+450); if(k!==seen){seen=k; print('@'+i,k); if(/too old/i.test(k)) await t.snap('noprice-'+i);} }
+print(await permits(page)); print(new Date().toISOString());
