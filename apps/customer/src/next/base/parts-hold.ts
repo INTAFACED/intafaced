@@ -99,6 +99,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   promise: null,
   waits: null,
   leaving: null,
+  also: null,
   walkAway: null,
   shared: null,
   replay: null,

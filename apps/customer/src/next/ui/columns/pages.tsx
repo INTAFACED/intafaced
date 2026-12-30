@@ -5,6 +5,7 @@ import { Activity, AwayIs, LineIs, Next, OrderIs, Told } from './lists.tsx';
 import { Everything, MoveIs, NAME, People, PlaceIs } from './money.tsx';
 import { Trades } from './mine.tsx';
 import { Sold } from './sell.tsx';
+import { Taxes } from './taxes.tsx';
 import { Done, Lost } from './sure.tsx';
 import { baseOf, known, type Page } from './trail.ts';
 
@@ -22,6 +23,8 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
       return <AwayIs />;
     case 'activity':
       return <Activity />;
+    case 'taxes':
+      return <Taxes />;
     case 'order':
       return <OrderIs id={p.id} />;
     case 'move':
@@ -82,6 +85,8 @@ export function titleOf(plug: Plug, p: Page): string {
       return 'Last 30 days';
     case 'money':
       return 'Money';
+    case 'taxes':
+      return 'For your taxes';
     case 'place':
       return NAME[p.where];
     case 'next':

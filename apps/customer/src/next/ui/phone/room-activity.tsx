@@ -13,6 +13,7 @@ import { booked, madeIn } from '../columns/cents.ts';
 import { paidOn, rowsOf } from '../columns/happened.ts';
 import { Made, swapped } from '../columns/home.tsx';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { SaveList } from '../columns/paper.tsx';
 import { Rest, sinceWhen } from '../columns/rest.tsx';
 import { Did, Why, summed, useGap } from '../columns/state.tsx';
 import { WHOLE_TRADE, lastOf, madeBy, onlyFee, partOf, tellsWhole } from '../columns/trade-line.ts';
@@ -61,7 +62,8 @@ export function ActivityRoom(): JSX.Element {
     [what, set] = useState<NonNullable<ActivityAsk['what']>>('all'),
     [many, more] = useState(14),
     asks = useAsksTrading(),
-    live = plug.money?.activity({ what }),
+    ask = useMemo<ActivityAsk>(() => ({ what }), [what]),
+    live = plug.money?.activity(ask),
     now = useKnown(live),
     // One reading for the figure, its days and the first lines, the last whole one until the newest is there.
     drawn = useLive(plug.seen?.activity ?? NOT_YET),
@@ -210,6 +212,7 @@ export function ActivityRoom(): JSX.Element {
           Show older
         </button>
       ) : null}
+      {rows.length ? <SaveList ask={ask} className="further" /> : null}
       {a ? null : (
         <Pane label="What happened">
           <Title>What happened</Title>

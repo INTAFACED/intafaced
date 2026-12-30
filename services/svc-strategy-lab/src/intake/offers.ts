@@ -140,6 +140,24 @@ function limitOf(e: Expr | undefined): { readonly of: string; readonly up: boole
   return { of: JSON.stringify(a), up: op.startsWith('>'), at: b.num };
 }
 
+/** An amount is a size only where the words say so: "$500 per trade", "with $500", "buy $500 of". "In $500 steps" is none. */
+function speaksOfSize(text: string, size: NonNullable<Settings['size']>): boolean {
+  const money = `${('usd' in size ? size.usd : size.percentOfMoney).replace(/\.0+$/, '').replace('.', '\\.')}(?:\\.0+)? (?:percent|usd)`;
+  const before =
+    '\\b(?:use|using|with|put|putting|invest|investing|spend|spending|size|sized|bet|betting|allocate|each|position|stake|amount|only|just|buy|buying|long|short|for)(?: (?:of|is|a|an|in|about|around|only|just|like|my|size|position|:|=))* ';
+  const after =
+    ' (?:(?:of|worth|per|each|a|an|the|my|every|total|,) )*(?:trades?|positions?|orders?|time|entry|size|worth|money|account|capital|equity|balance|portfolio|funds|bankroll|cash|stake|each)\\b';
+  const isOther =
+    '(?! (?:stop|sl|steps?|apart|moves?|risk|below|above|under|over|from|up|down|drop|dip|higher|lower|off|gain|profit|target|tp|trail))';
+  return (
+    new RegExp(`${before}${money}${isOther}|${money}${after}`).test(text) || ('percentOfMoney' in size && !new RegExp(money).test(text))
+  );
+}
+const PARTLY =
+  /\b(?:mov|trail|rais|bring|pull|shift|slid)\w* (?:(?:the|my|your|a) )*(?:stop|sl)\b|\bbreak ?-?even\b|\bscale\b|\b(?:thirds?|half|halves|quarters?|partials?|partially|the rest)\b/i;
+/** A time of the day or a year that became a price of one or two digits, or of four. */
+const TIMES = /\b(\d{1,2})(?: ?: ?\d\d\b| ?(?:am|pm|utc|gmt|o'?clock)\b)|\b(?:in|over|during|since|of|from|for|on) (20[12]\d)\b/gi;
+
 class Search {
   private wordsRead = 0;
   private readonly open: State[] = [];
@@ -161,6 +179,20 @@ class Search {
     this.better = notes.length === 0 ? null : { words: wordsIn(better, asked.names), changed: notes.map((n) => `${n.why}.`) };
     const [mine, theirs] = [partsOf(this.words, asked.names), partsOf(this.better?.words ?? [], asked.names)];
     this.wrote = { ...theirs.settings, ...mine.settings };
+    // What is risked is no size, and here it would be taken for one.
+    if (/\brisk/.test(textOf(this.words)) && !/\brisk reward\b/.test(textOf(this.words))) {
+      const { size: _, ...others } = this.wrote;
+      this.wrote = others;
+    }
+    if (this.wrote.size !== undefined && !speaksOfSize(textOf(this.words), this.wrote.size)) {
+      const { size: _, ...others } = this.wrote;
+      this.wrote = others;
+    }
+    // "At 3% profit move the stop" and "a third at 80" are no target for the whole trade.
+    if (PARTLY.test(asked.text)) {
+      const { takeProfitPercent: _, ...others } = this.wrote;
+      this.wrote = others;
+    }
     // The coin they wrote is the one they mean, whatever stands beside the words.
     this.settings = { ...this.wrote, ...asked.form, ...(this.wrote.coin === undefined ? {} : { coin: this.wrote.coin }) };
     this.kept = new Set([...mine.said, ...theirs.said]);
@@ -460,6 +492,9 @@ class Search {
     if (CLAIMS.some(([claim, against]) => state.changed.some((c) => claim.test(c)) && against.test(theirs))) return;
     const text = inPlainWords(draft.strategy, draft.notNamed);
     if (text === null) return;
+    // "At 06:00 UTC" is a time and never a price of 6.
+    if ([...this.asked.text.matchAll(TIMES)].some(([, hour, year]) => new RegExp(`price [a-z ]*\\b${hour ?? year}(?!\\.?\\d)`).test(text)))
+      return;
     // What is offered is read once more, with what stands beside the text. It has to give the very same rules.
     const again = tryOut(wordsIn(text, names));
     if (again === null || !('draft' in again) || again.draft.hash !== draft.hash) return;
@@ -469,9 +504,33 @@ class Search {
     const isNew = ({ why }: { readonly why: string }): boolean =>
       state.ours === null && !isTold.has(why) && !/\busual\b|^You named no length/.test(why);
     const taken = draft.notes.filter(isNew).map((n) => (n.text === '' ? n.why : `“${n.text}” is ${n.why}.`));
-    const changed = [...this.said(state, draft, kind), ...state.changed, ...taken];
+    const said = [...this.said(state, draft, kind), ...state.changed, ...taken];
+    const changed = [...said, ...this.notSoHere(said, draft)];
     if (changed.length === 0) changed.push(`It is written in the lab's own words. Check that it is what you mean.`);
     this.found.set(draft.hash, { offer: { kind, text, changed }, out: leftOut(state).join(' ').split(' ').length });
+  }
+
+  /** What their stop, their size or their buying was, and here is not. */
+  private notSoHere(said: readonly string[], draft: Draft): string[] {
+    const text = textOf(this.words);
+    const { stopPercent } = draft.strategy;
+    const isSaid = (what: RegExp): boolean => said.some((one) => what.test(one));
+    return [
+      ...(/\btrail/.test(text) && !isSaid(/trailing/)
+        ? [`Your stop follows the price. Here it stays where it is, ${stopPercent}% from the entry.`]
+        : /\bstop\b[^.;]{0,40}? percent (?:above|below|under|over|past|beyond) (?!(?:(?:the|my|our|where|what) )*(?:entry|entered|price|buy|bought|fill|it|i|we)\b)/.test(
+              text,
+            )
+          ? [`Your stop is measured from a line. Here it is ${stopPercent}% from the entry.`]
+          : []),
+      ...(/\brisk(?:ing|s)?\b/.test(text) && !/\brisk reward\b/.test(text) && !isSaid(/risk/)
+        ? ['What you want to risk is not worked into it.']
+        : []),
+      ...(/\b(?:average (?:price|entry|cost)|dca|add (?:another|more)|adding|another \d+ (?:percent|usd)|buy more)\b/.test(text) &&
+      !isSaid(/one trade runs/)
+        ? ['Here one trade runs at a time, and nothing is added to it.']
+        : []),
+    ];
   }
 
   /** What became of their words. */

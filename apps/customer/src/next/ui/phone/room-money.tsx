@@ -13,10 +13,10 @@ import type { Move, Where } from '../../plug/money.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { shareText, useShares } from '../columns/home.tsx';
 import { Beside } from '../columns/beside.tsx';
-import { Sign, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { NOT_SAID, freePart, heldName, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
-import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
+import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
@@ -468,6 +468,29 @@ function PhoneBills(): JSX.Element | null {
     </Pane>
   );
 }
+/** The newest year for a tax form. Its page has every year, each with its file. */
+function PhoneTaxes(): JSX.Element | null {
+  const plug = usePlug(),
+    years = useKnown(plug.money?.years),
+    y = years?.[0];
+  if (!plug.money?.years || years?.length === 0) return null;
+  return (
+    <Pane label="For your taxes">
+      <Title to={{ k: 'taxes' }}>For your taxes</Title>
+      {y ? (
+        <Line
+          className="thin"
+          to={{ k: 'taxes' }}
+          face={<Sign of="dollar" />}
+          name={y.running ? `${y.id} so far` : y.id}
+          b={<span className={tone(y.booked)}>{cash(y.booked, true)}</span>}
+        />
+      ) : (
+        <Why what="Your years" of={[plug.money.years]} />
+      )}
+    </Pane>
+  );
+}
 export function MoneyRoom(): JSX.Element {
   const gap = useGap(usePlug().money?.places);
   const plug = usePlug(),
@@ -741,6 +764,7 @@ export function MoneyRoom(): JSX.Element {
             ))}
         {done.length || came(plug).length ? null : <p className="words">{none}</p>}
       </Pane>
+      <PhoneTaxes />
       <div className="home-end" />
     </div>
   );

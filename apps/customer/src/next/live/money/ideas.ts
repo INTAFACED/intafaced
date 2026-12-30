@@ -116,6 +116,11 @@ export function madeBy(run: Run, result: Result | null): IdeaMade[] {
     ...row('open', Date.parse(open), left, '0', true),
   ];
 }
+/** The accounts beside their own that their ideas trade in, in small letters. What lies there is counted and judged as theirs, by its name. */
+export const ideaAccounts: Store<Answer<readonly string[]>> = derive((get) => {
+  const now = get(runs);
+  return has(now) ? { ...now, value: now.value.map((run) => low(run.account)) } : now;
+});
 export interface IdeaMoves {
   /** The accounts of their ideas, in small letters. */
   readonly at: readonly string[];

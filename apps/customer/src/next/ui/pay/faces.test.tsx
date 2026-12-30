@@ -714,6 +714,31 @@ test.each([
   expect(rows()).toEqual([]);
 });
 
+// Catches: a payment that was pressed and never signed, because the page went, and a Home that says nothing of it.
+test.each([
+  ['the phone', () => <PhoneAsks />],
+  ['the Mac', () => <BetweenYou mine />],
+] as const)('what was pressed and never sent stands on Home on %s', async (_face, home) => {
+  const one = item({
+    id: 'cut',
+    kind: 'payment',
+    way: 'out',
+    who: ben,
+    amount: '20',
+    note: null,
+    state: 'not there',
+    cut: true,
+    may: ['finish', 'drop'],
+  });
+  await show(plugOf(payOf({ items: live([]), elsewhere: live([one]) })), home());
+  expect(box.textContent).toContain('This wasn’t sent');
+  expect(box.textContent).toContain('Nothing was sent');
+  expect(box.textContent).toContain('To @test_ben');
+  // One that may still go out isn't said to be over.
+  await show(plugOf(payOf({ items: live([]), elsewhere: live([{ ...one, cut: undefined }]) as never })), home());
+  expect(box.textContent).not.toContain('wasn’t sent');
+});
+
 // Catches: "send eth 0.5" read as fifty cents for whoever is called eth.
 // Catches: a move between their own places read as a payment to somebody.
 test('a sentence opens the filled-in form, and an address or a place of their own stays what it was', () => {

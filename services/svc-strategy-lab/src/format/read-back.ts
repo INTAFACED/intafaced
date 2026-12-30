@@ -1,6 +1,7 @@
 import { SCALE, formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import type { Expr, Interval, PriceSeries, Rules, Strategy } from '@intafaced/strategy-lab-contract';
 import { HUNDRED } from '../fx.js';
+import { nameOf } from './indicators.js';
 
 const PRICE_WORDS: Record<PriceSeries, string> = {
   open: 'the opening price',
@@ -47,8 +48,31 @@ function movedInWords(e: Expr): string | null {
   return `${wordsOf(a)} ${verb} more than ${percent}% ${up ? 'above' : 'below'} ${from}`;
 }
 
+const HELD_WORDS = {
+  entry: 'the price at the entry',
+  highest: 'the highest price since the entry',
+  lowest: 'the lowest price since the entry',
+};
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const timeOf = (minute: string): string =>
+  `${String(Math.floor(Number(minute) / 60)).padStart(2, '0')}:${String(Number(minute) % 60).padStart(2, '0')} UTC`;
+/** "It is Monday, 00:00 UTC", said of the moment a candle closes. */
+function clockInWords(e: Expr): string | null {
+  if (!('op' in e) || !('clock' in e.a) || !('num' in e.b)) return null;
+  const { num } = e.b;
+  if (e.a.clock === 'minute') {
+    const time = timeOf(num);
+    return e.op === '==' ? `it is ${time}` : e.op === '>=' ? `it is ${time} or later` : e.op === '<' ? `it is before ${time}` : null;
+  }
+  if (e.op !== '==') return null;
+  if (e.a.clock === 'weekday') return `it is ${WEEKDAYS[Number(num) - 1] ?? num}`;
+  return e.a.clock === 'date' ? `it is day ${num} of the month` : null;
+}
+
 /** Lines everybody knows by name, instead of the sums they are made of. */
 function namedInWords(e: Expr): string | null {
+  const known = nameOf(e) ?? clockInWords(e);
+  if (known !== null) return known;
   if (!('op' in e)) return null;
   if (e.op === 'and') {
     // "Three green candles in a row": the same of each candle before.
@@ -83,7 +107,7 @@ function namedInWords(e: Expr): string | null {
   if (share === 0n || share <= -SCALE) return null;
   return isNear(share)
     ? `${formatAmount(mul(share < 0n ? -share : share, HUNDRED))}% ${share > 0n ? 'above' : 'below'} ${wordsOf(e.a)}`
-    : `${e.b.num} times ${wordsOf(e.a)}`;
+    : `${e.b.num} times ${namedInWords(e.a) === null && 'op' in e.a ? `(${wordsOf(e.a)})` : wordsOf(e.a)}`;
 }
 
 /** An expression in words. Everything that could be read in two ways gets brackets. */
@@ -115,6 +139,12 @@ export function wordsOf(e: Expr): string {
   if ('of' in e) return e.ago === 0 ? wordsOf(e.of) : `${inner(e.of)} ${e.ago} candle${e.ago === 1 ? '' : 's'} earlier`;
   if ('op' in e)
     return COMPARE[e.op] === undefined ? `${inner(e.a)} ${e.op} ${inner(e.b)}` : `${inner(e.a)} ${COMPARE[e.op]} ${inner(e.b)}`;
+  if ('held' in e) return HELD_WORDS[e.held];
+  if ('atEntry' in e) return `${inner(e.atEntry)} as it was at the entry`;
+  if ('clock' in e)
+    return { minute: 'the minute of the day (UTC)', weekday: 'the weekday', date: 'the day of the month', month: 'the month' }[e.clock];
+  if ('day' in e && e.day === 'vwap') return `the VWAP of ${e.ago === 0 ? 'the day so far' : 'the day before'} (UTC)`;
+  if ('day' in e) return `the ${e.day} of ${e.ago === 0 ? 'the day so far' : 'the day before'} (UTC)`;
   const args = e.args.map(inner);
   const [a = '', n = ''] = args;
   switch (e.fn) {
@@ -138,6 +168,8 @@ export function wordsOf(e: Expr): string {
       return `the change of ${a} over ${n} candles`;
     case 'atr':
       return `the average true range over ${a} candles`;
+    case 'supertrend':
+      return `the supertrend line (${a} candles, ${n} ranges)`;
     case 'max':
       return `the larger of ${a} and ${n}`;
     case 'min':

@@ -8,6 +8,10 @@ import { createSay } from '../../live/say/index.ts';
 import { month, none as emptyLists, NOW, passed, hash } from '../../live/money/month.testkit.ts';
 import { movedOf, type Left } from '../../live/money/moved.ts';
 import { movesOf, peopleOf } from '../../live/money/moves.ts';
+import type { AloneRun } from '../../plug/alone.ts';
+import type { Also } from '../../plug/also.ts';
+import type { WalletOrder } from '../../plug/from-wallet.ts';
+import type { PayItem } from '../../plug/pay.ts';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import type { Activity, Day, Line, Money, Results, Sums, Way } from '../../plug/money.ts';
 import type {
@@ -494,6 +498,55 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   expect(title(plug(trade('BTC-PERP', 'long', { trigger: '49000' })), risk)).toBe(
     'From now, your trades can lose about $1,000.00 at the auto-sell',
   );
+  // Catches: "your trades can lose about $1,000" while an idea beside them can lose $10 more today, and "what do I have open" answered with a balance
+  // (main, 30 Dec 2026). The same idea, order and payment stand in both answers, and what can't be read is named.
+  {
+    const long = plug(trade('BTC-PERP', 'long', { trigger: '49000' }));
+    const run = partial<AloneRun>({
+      id: 'r1',
+      name: 'TEST idea',
+      coin: 'ETH',
+      state: 'running',
+      holds: [{ side: 'long', size: '0.03', coin: 'ETH', stop: null }],
+    });
+    const order = partial<WalletOrder>({
+      id: 'o',
+      do: 'at price',
+      side: 'buy',
+      coin: 'ETH',
+      gives: { asset: 'USDC', amount: '100' },
+      price: '1500',
+      state: 'waits',
+      ends: Date.now() + 9e8,
+    });
+    const pay = partial<PayItem>({
+      id: 'p',
+      kind: 'repeat',
+      who: { handle: 'test_ann' } as PayItem['who'],
+      amount: '5',
+      every: 'week',
+      each: [],
+    });
+    const nothing: Also = { ideas: [], orders: [], pays: [], unread: [], coming: false };
+    const also = (some: Partial<Also>): Plug => ({ ...long, orders: live([]), also: live({ ...nothing, ...some }) });
+    const ideas = [{ run, most: '10' }];
+    const lose = asked(also({ ideas }), risk, false);
+    expect(lose?.title).toBe('From now, your trade and your idea can lose about $1,010.00 today');
+    expect(lose?.lines.map(({ words, text }) => `${words} ${text}`)).toContain('Your idea on ETH, until it stops itself −$10.00');
+    expect(title({ ...also({ ideas }), positions: live([]) }, risk)).toBe('From now, your idea can lose about $10.00 today');
+    const unknown = asked(also({ ideas: [{ run, most: null }] }), risk, false);
+    expect(unknown?.title).not.toContain('idea');
+    expect(unknown?.lines[0]).toMatchObject({ words: 'Your idea on ETH', text: 'what it can lose isn’t known' });
+    const open = asked(also({ ideas, orders: [order], pays: [pay] }), 'what do i have open', false);
+    expect(open?.title).toBe('You have 1 trade, 1 idea, 1 order and 1 repeated payment open');
+    const rows = open!.lines.map(({ words, text }) => `${words} | ${text}`);
+    expect(rows[1]).toBe('Your idea on ETH | holds 0.03 ETH long');
+    expect(rows[2]).toContain('Buy ETH for $100');
+    expect(rows[3]).toContain('$5.00 to @test_ann every week');
+    expect(title({ ...also({}), positions: live([]) }, 'what is open')).toBe('Nothing of yours is open');
+    const dark = asked({ ...also({ unread: ['What your ideas trade'] }), positions: live([]) }, 'whats open', false);
+    expect(dark).toMatchObject({ title: 'What you have open isn’t all known now', foot: 'What your ideas trade can’t be read right now.' });
+  }
   // Catches: "down to the stop" about a short, whose stop stands above the price.
   expect(title(plug(trade('BTC-PERP', 'short', { trigger: '51000' })), risk)).toBe(
     'From now, your trades can lose about $1,000.00 at the auto-close',

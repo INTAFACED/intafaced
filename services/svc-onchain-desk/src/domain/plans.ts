@@ -61,7 +61,7 @@ import {
 } from '../store/views.js';
 import { begunOf } from './begun.js';
 import { marketValue, pairOf } from './market.js';
-import { mayBeOthers, mayTradeAt, needs, NO_LIMIT, termsOf } from './orders.js';
+import { mayBeOthers, mayTradeAt, needs, NO_LIMIT, ruledOut, termsOf } from './orders.js';
 
 /** Time for a person to look, and to send two transactions, before the first part opens. */
 const HEAD_START = 600;
@@ -90,7 +90,7 @@ export async function walletOf(app: App, text: string): Promise<{ wallet: Addres
 export async function upToDate(
   app: App,
   { wallet, account, after = 0 }: { wallet: Address; account: Address; after?: number | undefined },
-): Promise<Block> {
+): Promise<Header> {
   const [head, cursor] = await Promise.all([app.chain.current(), readCursor(app.sql)]);
   // The customer's own node may be ahead of ours, and one of ours behind another.
   if (cursor === null || head.number < BigInt(after) || head.number < cursor.number || head.number - cursor.number > MOST_AHEAD)
@@ -784,10 +784,11 @@ async function viewAt(
     newer,
   }: { wallet: Address; account: Address; head: Block; cursor: Cursor | null; at: At; newer: readonly Header[] | null },
 ): Promise<WalletView> {
-  // The node that said what is newest may stand still, far behind what we have counted already. A part that is over must not be ahead again.
-  const time = cursor !== null && cursor.time > head.time ? cursor.time : head.time;
+  // Everything is of one block, the time that it is as well: held against a later one, an order would be over whose trade isn't in the block that is asked.
+  // The node that said what is newest may also stand still, far behind what we have counted. A part that is over must not be ahead again.
+  const { number, time } = at === head.hash || cursor === null ? head : cursor;
   const [accountOrders, orders, code, strays, elsewhere, fuel] = await Promise.all([
-    ordersOf(app, { wallet, account, block: { number: at === head.hash || cursor === null ? head.number : cursor.number, time }, at }),
+    ordersOf(app, { wallet, account, block: { number, time }, at }),
     orderViews(app, { wallet, now: time, at: at === head.hash ? head.hash : undefined }),
     at === 'stored' ? undefined : app.chain.code(account),
     unmatchedTrades(app, account),
@@ -797,8 +798,10 @@ async function viewAt(
   ]);
   const { plans } = accountOrders;
   // What its owner ended on the chain, also before we counted it. One that only CoW dropped can still trade.
-  const cancelled = new Set(
+  const read = newer === null ? null : await eventsOn(app, newer).catch(() => null);
+  const cancelled = ruledOut(
     orders.filter((o) => o.state === 'cancelled' && !o.mayStillTrade && BigInt(o.validTo) >= time).map((o) => o.uid),
+    { read, now: time },
   );
   const late = at === 'stored' || behind(head) || cursor === null || head.number - cursor.number > BigInt(app.settings.confirmations);
   const balances = await Promise.all(
@@ -823,7 +826,6 @@ async function viewAt(
     plans: approvalOf(plans, { token: b.token, allowed: b.forPlans, elsewhere }),
     account: accountApprovalOf(accountOrders, b.token, b.ofAccount),
   }));
-  const read = newer === null ? null : await eventsOn(app, newer).catch(() => null);
   const all =
     judged.every((is) => is.plans === 'right' && is.account === 'right') || (!late && (await nothingIn(app, { wallet, account, read })));
   // The blocks after our copy count as counted for this wallet where nothing of it is in them. All that was read above has to be of those very blocks, so

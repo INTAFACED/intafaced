@@ -186,6 +186,30 @@ test('each amount of the wallet says which network it was counted on, and what p
   expect(box.textContent).toContain('It trades onTEST Two');
 });
 
+// Catches: "no dollars in your wallet" to somebody whose dollars lie in that very wallet on another network. They read it as money that is gone.
+test('money of the same wallet on a network where nothing can be ordered is named with its place, on both faces', async () => {
+  const plug = (dollars: string, on: string, has = '0'): Plug => ({
+    ...plugOf(wallet({ now: live({ ...now, have: { USDC: has, ETH: '0' }, network: 'TEST Two' }) })),
+    holdings: live([
+      { asset: 'USDC', where: 'wallet', amount: dollars } as never,
+      { asset: 'USDC', where: 'trading', amount: '900' } as never,
+    ]),
+    money: partial<NonNullable<Plug['money']>>({ places: live([{ where: 'wallet', on: [on] } as never]) }),
+  });
+  for (const face of [
+    <PhoneSwap key="p" id="ETH" way="buy" from="wallet" at={0} />,
+    <GlassSwap key="m" id="ETH" way="buy" from="wallet" />,
+  ]) {
+    await show(plug('25.74', 'TEST One'), face);
+    expect(box.textContent).toContain('$25.74 of yours lies on TEST One. An order from your wallet can use only what is on TEST Two.');
+    // Nothing more lies there, or it is the same network.
+    await show(plug('25.74', 'TEST One', '100'), face);
+    expect(box.textContent).not.toContain('of yours lies on');
+    await show(plug('25.74', 'TEST Two'), face);
+    expect(box.textContent).not.toContain('of yours lies on');
+  }
+});
+
 // Catches: a choice that leads nowhere, for a coin the wallet can't trade or while its service is off, and an empty place in Money.
 test('the choice stands only where the wallet can trade that coin, and nothing of it stands anywhere without its service', async () => {
   const swap = (id: string) => <PhoneSwap id={id} way="buy" from="wallet" at={0} alone={<i>TEST the form of today</i>} />;
