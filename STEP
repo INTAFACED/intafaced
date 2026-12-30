@@ -1,4 +1,5 @@
 await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await kit.wait(2000);
+await page.getByRole('button', { name: 'Back', exact: true }).filter({ visible: true }).first().click({ timeout: 3000 }).catch(() => {}); await kit.wait(1500);
 await page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.__copied = x; }; });
 await page.getByRole('tab', { name: 'People', exact: true }).filter({ visible: true }).first().click(); await kit.wait(2000);
 const mine = page.getByRole('button', { name: /Not collected yet/ }).filter({ visible: true });
