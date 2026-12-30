@@ -1,3 +1,2 @@
-await page.getByRole('button',{name:'$500',exact:true}).click(); await kit.wait(800);
-const b = await page.locator('button:visible').allInnerTexts(); print(b.map(s=>s.replace(/\s+/g,' ')).join(' | '));
-const i = (await page.locator('body').innerText()); print(i.slice(i.indexOf('Asks you for')-300, i.indexOf('Asks you for')+400));
+await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(2000);
+let i = (await page.locator('body').innerText()); print(i.slice(i.indexOf('Add money'), i.indexOf('What trading costs')));
