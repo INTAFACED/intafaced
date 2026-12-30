@@ -15,6 +15,7 @@ import type { z } from 'zod';
 import type { AppFee } from '../env.js';
 import { need } from '../fx.js';
 import { canonical, sha256 } from '../format/check.js';
+import type { Coins } from '../market/coins.js';
 import { candlesOf, fundingOf, loadCandleSet, sourceById } from '../market/history.js';
 import { workOut, type WorkedOut } from '../engine/work-out.js';
 import type { Costs } from '../engine/run.js';
@@ -121,9 +122,16 @@ export class Tests {
   private readonly appFee: AppFee | null;
   private readonly perHour: number;
   private readonly log: Log;
+  private readonly coins: Pick<Coins, 'listed' | 'widestStop'>;
 
-  constructor(parts: { readonly sql: Sql; readonly appFee: AppFee | null; readonly perHour: number; readonly log: Log }) {
-    ({ sql: this.sql, appFee: this.appFee, perHour: this.perHour, log: this.log } = parts);
+  constructor(parts: {
+    readonly sql: Sql;
+    readonly appFee: AppFee | null;
+    readonly perHour: number;
+    readonly log: Log;
+    readonly coins: Pick<Coins, 'listed' | 'widestStop'>;
+  }) {
+    ({ sql: this.sql, appFee: this.appFee, perHour: this.perHour, log: this.log, coins: this.coins } = parts);
   }
 
   /** What can be refused by looking at the request alone. */
@@ -188,6 +196,8 @@ export class Tests {
     request: Pick<TestRequest, 'money' | 'costs'>,
     prepare: (tx: Db) => Promise<{ ideaId: string; strategyId: string }>,
   ): Promise<TestReply> {
+    // With the first list of the markets comes how far away a stop may be.
+    await this.coins.listed();
     const stored = await this.sql.begin(async (tx) => {
       await lockAccount(tx, accountId);
       const { ideaId, strategyId } = await prepare(tx);
@@ -204,6 +214,14 @@ export class Tests {
           `the strategy is for ${strategy.strategy.coin} ${strategy.strategy.interval}; this period holds other candles`,
         );
       }
+      const { coin, stopPercent } = strategy.strategy;
+      const widest = this.coins.widestStop(coin);
+      if (widest !== null && parseAmount(stopPercent) > parseAmount(widest))
+        throw new Refusal(
+          'lab.stop_too_wide',
+          `on ${coin} only the money set aside for a trade stands behind it, so the exchange can close it by force before a stop at ${stopPercent}% is met. There a stop holds up to ${widest}%`,
+          { problems: [{ line: null, text: '', why: `on ${coin} a stop holds up to ${widest}%` }] },
+        );
       const { costs, appFee, specHash } = this.specOf(strategy.hash, request, spanMs);
       const [known] = await tx<{ id: string; spec_hash: string; failure_code: string | null }[]>`
         SELECT id, spec_hash, failure_code FROM tests WHERE idea_id = ${ideaId} AND kind = ${kind} AND ${kind === 'final' ? tx`true` : tx`spec_hash = ${specHash}`}`;
