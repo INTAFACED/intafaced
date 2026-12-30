@@ -1,5 +1,1 @@
-const b = page.context().pages().at(-1);
-await b.goto(new URL('/money', page.url()).href); await b.waitForTimeout(8000);
-await b.screenshot();
-print((await b.locator('button:visible').allTextContents()).join(' | ').slice(0,1500));
-print((await b.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(900, 2200));
+await t.snap('A-link-10');
