@@ -1,10 +1,4 @@
-const st = async () => { const b = await kit.venueBook(user); return b.orders.map(o=>`${o.side} ${o.trigger?('STOP '+o.trigger.price+' waits='+o.waitsForEntry):('limit '+o.price)} ${o.filled}/${o.amount}`).join(' ; ')+' | pos='+b.positions.map(p=>p.size); };
-const bookAsk = async () => { const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | '); return txt.slice(txt.indexOf('Order book'), txt.indexOf('Order book')+700); };
-print(await t.close('BANANA').catch(e=>'ERR '+e.message));
-await page.goto(`https://app.local-test.invalid/trade/futures?symbol=BANANA-PERP`); await page.waitForTimeout(4000);
-const sec = await bookAsk(); print(sec);
-const ask = Number(sec.split('Total | ')[1].split(' | ')[0]);
-const limit = +(ask-0.001).toFixed(4); const stop = +(ask*0.9).toFixed(3); print('ask',ask,'limit',limit,'stop',stop);
-print(await t.long('BANANA', 15000, { limit, stop, leverage: 3 }).catch(e=>'ERR '+e.message));
-for (let i=0;i<20;i++){ const b=await kit.venueBook(user); const e=b.orders.find(o=>!o.trigger); if (!e || Number(e.filled)>0) break; await page.waitForTimeout(1500); }
-print(await st());
+const d = page.getByRole('dialog');
+print('dialogs', await d.count(), (await d.allInnerTexts()).map(s=>s.replace(/\s+/g,' ').slice(0,500)));
+await t.snap('no-autosell-popup');
+const b = await kit.venueBook(user); print(b.orders.map(o=>`${o.side} ${o.trigger?('STOP '+o.trigger.price+' '+o.trigger.state+' waits='+o.waitsForEntry):('limit '+o.price)} ${o.filled}/${o.amount}`).join(' ; ')+' | pos='+b.positions.map(p=>p.size));
