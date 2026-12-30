@@ -173,8 +173,34 @@ const SetAside = ({ v, sums }: { v: Preview; sums: ShownOpenSums }) => (
 const long = (x: { days: number; over: boolean }) => (x.over ? 'over ' : '') + x.days;
 function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
   const { draft: d, preview: v } = sealed;
+  const openOrders = val(useFeed(usePlug().orders));
+  const singleCancelId = d.do === 'cancel' && Array.isArray(d.orders) && d.orders.length === 1 ? d.orders[0]! : null;
+  const singleOrder = singleCancelId ? (openOrders?.find((o) => o.id === singleCancelId || o.venueId === singleCancelId) ?? null) : null;
+  const cancelRef = singleOrder ? (singleOrder.venueId ?? singleOrder.id) : singleCancelId;
+  const parentOrder =
+    singleOrder?.waitsFor && singleOrder.waitsFor !== 'its entry'
+      ? (openOrders?.find((o) => o.id.toLowerCase() === singleOrder.waitsFor!.toLowerCase()) ?? null)
+      : null;
+  const childExits =
+    singleOrder && !singleOrder.waitsFor
+      ? (openOrders?.filter((o) => o.waitsFor && o.waitsFor.toLowerCase() === singleOrder.id.toLowerCase()) ?? [])
+      : [];
   return (
     <div className="facts">
+      {cancelRef && <Pair name="Order ref">{cancelRef}</Pair>}
+      {parentOrder && (
+        <Pair name="Attached to">
+          {parentOrder.side === 'buy' ? 'Buy' : 'Sell'} {units(parentOrder.size)} at {price(parentOrder.price)} (
+          {parentOrder.venueId ?? parentOrder.id})
+        </Pair>
+      )}
+      {childExits.length > 0 && (
+        <Pair name={childExits.length > 1 ? 'Waiting exits' : 'Waiting exit'}>
+          {childExits
+            .map((e) => `${e.role === 'target' ? 'Target' : 'Stop'} ${price(e.trigger ?? e.price)} (${e.venueId ?? e.id})`)
+            .join(', ')}
+        </Pair>
+      )}
       {d.do === 'open' && (
         <>
           <Pair name={d.kind === 'limit' ? 'Limit' : 'Market'}>

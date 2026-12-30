@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { visitAt } from '../../places';
 import type { Plug } from '../../plug';
 import { mostTraded, usePlug, useShell } from './core';
-import { asTicket } from './margins';
+import { asTicket } from '../../base/ticket-terms';
 import { useTicketOptions } from './parts/Preferences';
 
 export function useLook() {

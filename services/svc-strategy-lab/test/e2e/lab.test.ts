@@ -71,7 +71,7 @@ describe('from an idea to a result', () => {
       expect(t.trades.every((x) => x.closedAt <= t.to && x.decidedAt >= t.from)).toBe(true);
       expect(t.trust?.checks.find((c) => c.name === 'no_looking_ahead')?.state).toBe('good');
       expect(t.trust?.checks.find((c) => c.name === 'repeatable')?.state).toBe('good');
-      expect(t.trust?.checks.find((c) => c.name === 'tries')?.says).toContain(`${i + 1} time`);
+      expect(t.trust?.checks.find((c) => c.name === 'tries')?.says).toContain(i === 0 ? 'tried once' : `${i + 1} times`);
       expect(Number(t.money?.funding)).not.toBe(0);
       expect(t.loss?.seen.deepestFall.percent).toBe(t.money?.deepestFallPercent);
       expect(t.skippedCount).toBeGreaterThanOrEqual(t.skipped.length);
@@ -81,6 +81,8 @@ describe('from an idea to a result', () => {
     }
     // The same again is not a new try.
     const strategies = (await mine.get('/v1/strategies')).body.strategies;
+    // Every letter that was typed or pasted comes back, to change it later.
+    expect(strategies.map((s: { text: string }) => s.text)).toEqual([CODE, PINE, WORDS]);
     const again = await mine.post(`/v1/ideas/${idea.body.ideaId}/tests`, {
       strategyId: strategies[0].strategyId,
       money: '1000.00',

@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { ZodError, type z } from 'zod';
 import { div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import {
+  LAB_DELETE_IDEA,
   REFUSALS,
   REFUSAL_HTTP_STATUS,
   coinSchema,
@@ -12,18 +13,18 @@ import {
   intervalSchema,
   marketReplySchema,
   testRequestSchema,
-  type Problem,
   type RefusalCode,
 } from '@intafaced/strategy-lab-contract';
 import type { Settings } from '../env.js';
 import { BPS, iso } from '../fx.js';
 import { accountOf, confirmDraft, createDraft, createIdea, listIdeas, listStrategies } from '../lab/ideas.js';
+import { deleteIdea } from '../lab/forget.js';
 import { together, tryElsewhere } from '../lab/markets.js';
 import type { Tests } from '../lab/tests.js';
 import type { History } from '../market/history.js';
 import type { Venue } from '../market/venue.js';
 import { Refusal, messageOf, refusalFrom } from '../refusal.js';
-import type { Sql } from '../store/db.js';
+import { lockAccount, type Sql } from '../store/db.js';
 
 export interface AppParts {
   readonly sql: Sql;
@@ -38,8 +39,8 @@ const statusOf = (code: RefusalCode): number => REFUSAL_HTTP_STATUS[REFUSALS[cod
 const sayNo = (
   reply: FastifyReply,
   status: number,
-  { code, message, problems }: { readonly code: string; readonly message: string; readonly problems?: readonly Problem[] | undefined },
-): FastifyReply => reply.status(status).send({ code, error: { code, message }, ...(problems === undefined ? {} : { problems }) });
+  { code, message, ...more }: { readonly code: string; readonly message: string } & Refusal['more'],
+): FastifyReply => reply.status(status).send({ code, error: { code, message }, ...more });
 
 // Postgres cannot store these two in text or JSON, so they are refused at the door and not deep inside.
 const unstorable = (value: unknown): boolean =>
@@ -64,7 +65,7 @@ export function buildApp({ sql, settings, history, venue, tests }: AppParts): Fa
 
   app.setErrorHandler((error, request, reply) => {
     const refusal = refusalFrom(error);
-    if (refusal) return sayNo(reply, statusOf(refusal.code), { code: refusal.code, message: refusal.detail, problems: refusal.problems });
+    if (refusal) return sayNo(reply, statusOf(refusal.code), { code: refusal.code, message: refusal.detail, ...refusal.more });
     if (error instanceof ZodError) {
       const detail = error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ');
       return sayNo(reply, 400, { code: 'lab.input_invalid', message: detail });
@@ -89,11 +90,16 @@ export function buildApp({ sql, settings, history, venue, tests }: AppParts): Fa
 
   // ---- from an idea to a strategy ----
   app.post('/v1/drafts', async (req) =>
-    createDraft(sql, { accountId: await who(req), perHour: env.LAB_DRAFTS_PER_HOUR }, draftRequestSchema.parse(req.body)),
+    createDraft({ sql, history }, { accountId: await who(req), perHour: env.LAB_DRAFTS_PER_HOUR }, draftRequestSchema.parse(req.body)),
   );
-  app.post<{ Params: { draftId: string } }>('/v1/drafts/:draftId/confirm', async (req) =>
-    confirmDraft(sql, await who(req), { draftId: req.params.draftId, hash: confirmRequestSchema.parse(req.body).hash }),
-  );
+  app.post<{ Params: { draftId: string } }>('/v1/drafts/:draftId/confirm', async (req) => {
+    const accountId = await who(req);
+    const { hash } = confirmRequestSchema.parse(req.body);
+    return sql.begin(async (tx) => {
+      await lockAccount(tx, accountId);
+      return confirmDraft(tx, accountId, { draftId: req.params.draftId, hash });
+    });
+  });
   app.get('/v1/strategies', async (req) => ({ strategies: await listStrategies(sql, await who(req)) }));
 
   // ---- the period and the tests ----
@@ -127,6 +133,10 @@ export function buildApp({ sql, settings, history, venue, tests }: AppParts): Fa
     createIdea({ sql, history }, { accountId: await who(req), perHour: env.LAB_IDEAS_PER_HOUR }, ideaRequestSchema.parse(req.body)),
   );
   app.get('/v1/ideas', async (req) => ({ ideas: await listIdeas(sql, await who(req)) }));
+  app.post<{ Params: { ideaId: string } }>('/v1/ideas/:ideaId/delete', async (req) => {
+    LAB_DELETE_IDEA.input.parse(req.body ?? {});
+    return deleteIdea(sql, await who(req), req.params.ideaId);
+  });
   app.post<{ Params: { ideaId: string } }>('/v1/ideas/:ideaId/tests', async (req) =>
     tests.ask({ accountId: await who(req), ideaId: req.params.ideaId, kind: 'try' }, testRequestSchema.parse(req.body)),
   );

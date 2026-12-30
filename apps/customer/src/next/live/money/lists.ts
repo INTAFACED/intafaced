@@ -10,7 +10,19 @@ import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
 import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
 import { paidElsewhere } from './copied';
-import { movedOf, namedIn, type Apart, type Cost, type Departed, type Left, type Moved, type Passed } from './moved';
+import { between } from '../pay/whose-payment';
+import {
+  betweenIn,
+  movedOf,
+  namedIn,
+  type Apart,
+  type Between,
+  type Cost,
+  type Departed,
+  type Left,
+  type Moved,
+  type Passed,
+} from './moved';
 import { names } from './named';
 import type { Names } from './names';
 import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
@@ -286,7 +298,10 @@ const newestFunding = newest<VenueFundingPayment>((one) => one.paymentId);
 const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat(), SIDES);
 const paidThere = kept((all: readonly (readonly Cost[])[]) => all.flat(), SIDES);
 const everyMove = kept(movedOf, SIDES);
-const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names }) => namedIn(moved, called), SIDES);
+const named = kept(
+  ({ moved, called, paid }: { moved: readonly Moved[]; called: Names; paid: Between }) => betweenIn(namedIn(moved, called), paid),
+  SIDES,
+);
 
 /** The exchange's own lists, each as it was read last. */
 export const tradingReads = (get: Get): readonly Answer<unknown>[] =>
@@ -373,7 +388,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     ...(newer && walletTo !== null ? { walletTo } : {}),
   });
   return {
-    value: { moved: named({ moved, called: names(get) }), fills: traded, funding, passages: passed, gaps },
+    value: { moved: named({ moved, called: names(get), paid: get(between) }), fills: traded, funding, passages: passed, gaps },
     at: Number.isFinite(at) ? at : Date.now(),
     ...(late ? { late } : {}),
   };

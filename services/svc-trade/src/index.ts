@@ -745,6 +745,7 @@ export const appRouter = createTradeRouter(
           liveRuns: new SqlLiveRunStore(sql),
           plans: ownAgentPlanStore,
         }),
+        strategies: strategyRuns ? (whose) => strategyRuns.store.working(whose) : undefined,
         // The loss of a day belongs to the account it was made on. The one that comes back counts its own again.
         turned: async (whose) => {
           await Promise.all([dailyLossStore.forgetReached(whose, new Date(0)), strategyRuns?.store.forgetReached(whose)]);

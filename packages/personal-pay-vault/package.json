@@ -14,8 +14,8 @@
   "scripts": {
     "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
     "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
-    "test": "vitest run",
-    "test:forge": "forge test",
+    "test": "vitest run && node scripts/forge.mjs",
+    "test:forge": "node scripts/forge.mjs",
     "contract:build": "node scripts/compile.mjs",
     "clean": "rimraf dist out .turbo"
   },

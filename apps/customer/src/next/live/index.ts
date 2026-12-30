@@ -5,7 +5,14 @@
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { pageSession } from '../../features/session/page-session';
-import { onLookAgain, reloadAccountReads, reloadAfterOrder, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
+import {
+  onLookAgain,
+  refreshForAlert,
+  reloadAccountReads,
+  reloadAfterOrder,
+  reloadVenueReads,
+  speaksForNow,
+} from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
 import { dec, str, ZERO } from '../../data/decimal';
@@ -16,6 +23,7 @@ import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Usu
 import type { Way as NoticeWay } from '../plug/markets';
 import { oneLineOn } from '../base/one-line';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
+import { earlierAlerts } from './alert-refresh';
 import type { AlertsDeps } from './alerts';
 import { daily } from './around-later';
 import { cell } from './cell';
@@ -505,7 +513,7 @@ const notifyChannels = own(
 const alerts: AlertsDeps = {
   api: () => api.read(),
   userId,
-  kept: watched.now,
+  kept: earlierAlerts(watched.now, userId, market.quotes, refreshForAlert),
   newest: newestWatched,
   rang: derive((get) => map(get(rang.now), ({ items }) => items)),
   quota: quota.now,

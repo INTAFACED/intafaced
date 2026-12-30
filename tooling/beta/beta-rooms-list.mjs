@@ -203,6 +203,8 @@ const EVERY_ROOM = [
     settings: {
       // The practice exchange beside it, the one program here that reads the real market (`/past/` in packages/venue-practice/src/past-door.ts).
       LAB_HISTORY_URL: practiceExchange,
+      // Their first history takes some minutes, so it is there before anybody asks.
+      LAB_READY_COINS: 'BTC,ETH,SOL,HYPE',
       LAB_APP_FEE_BPS: testValue('lab', 'LAB_APP_FEE_BPS'),
       LAB_APP_FEE_LABEL: testValue('lab', 'LAB_APP_FEE_LABEL'),
     },
@@ -255,7 +257,12 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 384,
     reaches: [],
-    settings: {},
+    settings: {
+      // The practice exchange of the beta (`test-venue` of its stack), which holds the one line to the real one and reads for this room.
+      FOLLOW_SOURCE_URL: here(stack['test-venue']),
+      // 0.025%, the beta's TEST fee.
+      FOLLOW_APP_FEE_BPS: '2.5',
+    },
   },
 ];
 

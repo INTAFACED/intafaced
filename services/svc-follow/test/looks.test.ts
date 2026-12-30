@@ -1,0 +1,277 @@
+import { fileURLToPath } from 'node:url';
+import { applyMigrations } from '@intafaced/db';
+import { edgeTrustFromEnv } from '@intafaced/config';
+import { signedInReader } from '@intafaced/feature-kit';
+import { pretendFrontDoor, startPostgres, until, type LocalPostgres } from '@intafaced/feature-test-kit';
+import { lookSchema, type Look } from '@intafaced/follow-contract';
+import { EXAMPLES } from '@intafaced/follow-contract/examples';
+import { parseAmount } from '@intafaced/ledger-client/money';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+import { Looks } from '../src/looks.js';
+import { Source } from '../src/source.js';
+import { openDatabase, Store, type Sql } from '../src/store.js';
+import { pretendExchange } from './pretend-exchange.js';
+import { holder, machine, NOW, scalper } from './traders.js';
+
+const {
+  holder: HOLDER,
+  scalper: SCALPER,
+  machine: MACHINE,
+} = Object.fromEntries(Object.entries(EXAMPLES).map(([name, { address }]) => [name, address])) as Record<keyof typeof EXAMPLES, string>;
+const NOBODY = `0x${'9'.repeat(40)}`;
+
+let postgres: LocalPostgres;
+let sql: Sql;
+let exchange: Awaited<ReturnType<typeof pretendExchange>>;
+const door = pretendFrontDoor();
+const signedIn = signedInReader(
+  edgeTrustFromEnv({
+    EDGE_PRINCIPAL_PUBLIC_KEY: door.settings.EDGE_PRINCIPAL_PUBLIC_KEY,
+    EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: Number(door.settings.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
+    EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: Number(door.settings.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
+  }),
+  'svc-follow',
+);
+
+beforeAll(async () => {
+  postgres = await startPostgres('follow');
+  const url = await postgres.database('follow');
+  sql = openDatabase(url, 3);
+  await applyMigrations(sql, { schema: 'follow', dir: fileURLToPath(new URL('../drizzle', import.meta.url)), log: () => undefined });
+});
+afterAll(async () => {
+  await sql?.end({ timeout: 5 });
+  await postgres?.stop();
+});
+
+const running: { stop(): Promise<void> }[] = [];
+let log = '';
+beforeEach(async () => {
+  exchange = await pretendExchange(
+    new Map([
+      [HOLDER, holder()],
+      [SCALPER, scalper()],
+      [MACHINE, machine()],
+    ]),
+  );
+  log = '';
+});
+afterEach(async () => {
+  exchange.letGo();
+  for (const one of running.splice(0)) await one.stop();
+  await exchange.close();
+  await sql`TRUNCATE looks, readings, bars`;
+});
+
+function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null } = {}) {
+  const store = new Store(sql);
+  const looks = new Looks({
+    store,
+    source: new Source(exchange.url),
+    appFeeBps: parseAmount('2.5'),
+    warn: (what) => (log += `${what}\n`),
+    clock: () => NOW,
+  });
+  const app = buildApp({
+    store,
+    looks,
+    unset,
+    signedIn,
+    perHour,
+    logLevel: 'trace',
+    logTo: { write: (line) => (log += line) },
+    isUp: async () => true,
+  });
+  const stop = async () => {
+    await looks.stop();
+    await app.close();
+  };
+  running.push({ stop });
+  const ask = async (name: string | null, method: 'GET' | 'POST', url: string, body?: object) => {
+    const got = await app.inject({ method, url, headers: name === null ? {} : door.says(name), ...(body ? { payload: body } : {}) });
+    return { status: got.statusCode, body: got.json() as Record<string, never> & { code?: string } };
+  };
+  const create = async (name: string, address: string, more: object = {}): Promise<Look> => {
+    const got = await ask(name, 'POST', '/v1/looks', { address, ...more });
+    expect(got.status, JSON.stringify(got.body)).toBe(200);
+    return lookSchema.parse(got.body);
+  };
+  const ready = (name: string, id: string): Promise<Look> =>
+    until('the answer', async () => lookSchema.parse((await ask(name, 'GET', `/v1/looks/${id}`)).body), {
+      good: ({ state }) => state !== 'reading',
+      seconds: 60,
+      everyMs: 20,
+    });
+  return { ask, create, ready, looks, stop };
+}
+
+// Catches: a fixture a screen is built on that the service would never give.
+it('the three examples of the contract are what the service answers', async () => {
+  const { create, ready } = service();
+  for (const example of Object.values(EXAMPLES)) {
+    const look = await ready('anna', (await create('anna', example.address)).id);
+    expect({ ...look, id: example.id, askedAt: example.askedAt }).toEqual(example);
+  }
+});
+
+// Catches: a second question that waits for the exchange again.
+it('reads a trader once: another question, and another person with the same markets, need no new prices', async () => {
+  const { create, ready } = service();
+  const first = await create('anna', HOLDER);
+  expect(first.state).toBe('reading');
+  await ready('anna', first.id);
+  expect((await create('anna', HOLDER.toUpperCase().replace('0X', '0x'))).id).toBe(first.id);
+  const asked = exchange.asked.length;
+  const more = await ready('anna', (await create('anna', HOLDER, { terms: { money: '5000', delaySeconds: 60 } })).id);
+  expect(more.answer?.money).toBe('5000');
+  expect(exchange.asked.slice(asked)).toEqual([]);
+  await ready('boris', (await create('boris', HOLDER)).id);
+  expect(exchange.asked.slice(asked)).toEqual([`account ${HOLDER}`]);
+  await ready('anna', (await create('anna', HOLDER, { again: true })).id);
+  expect(exchange.asked.filter((one) => one.startsWith('account'))).toHaveLength(3);
+});
+
+// Catches: an answer somebody was given last week that can't be opened any more, because answers say more now.
+it('an answer from before Bitcoin stood in it still opens, alone and in the list', async () => {
+  const { ask, create, ready } = service();
+  const { id } = await create('anna', HOLDER);
+  const { answer } = await ready('anna', id);
+  await sql`UPDATE looks SET answer = answer - 'inBitcoin' WHERE id = ${id}`;
+  expect(lookSchema.parse((await ask('anna', 'GET', `/v1/looks/${id}`)).body).answer).toEqual({ ...answer, inBitcoin: null });
+  expect(await ask('anna', 'GET', '/v1/looks')).toMatchObject({ status: 200, body: { looks: [{ id }] } });
+});
+
+// Catches: one person finding out what another one looked at, or that they did.
+it('a look belongs to one person, and to everybody else it is not there', async () => {
+  const { ask, create, ready } = service();
+  const { id } = await create('anna', HOLDER);
+  await ready('anna', id);
+  const unknown = '00000000-0000-4000-8000-000000000000';
+  for (const [method, end] of [
+    ['GET', ''],
+    ['POST', '/forget'],
+  ] as const) {
+    const hers = await ask('boris', method, `/v1/looks/${id}${end}`);
+    expect(hers).toEqual(await ask('boris', method, `/v1/looks/${unknown}${end}`));
+    expect(hers).toMatchObject({ status: 404, body: { code: 'follow.look_not_found' } });
+    expect(await ask(null, method, `/v1/looks/${id}${end}`)).toMatchObject({ status: 401 });
+  }
+  expect((await ask('boris', 'GET', '/v1/looks')).body).toEqual({ looks: [] });
+  expect(await ask(null, 'GET', '/v1/looks')).toMatchObject({ status: 401, body: { code: 'follow.sign_in' } });
+  expect(await ask(null, 'POST', '/v1/looks', { address: HOLDER })).toMatchObject({ status: 401, body: { code: 'follow.sign_in' } });
+  // A person's own request can't name somebody else.
+  const forged = await ask('boris', 'POST', '/v1/looks', { address: HOLDER, person: door.account('anna') });
+  expect(forged.body).not.toMatchObject({ id });
+  expect(await ready('anna', id)).toMatchObject({ state: 'ready' });
+});
+
+// Catches: an address in the log, whatever goes wrong on the way.
+it('no address reaches the log', async () => {
+  const { ask, create, ready } = service();
+  await ready('anna', (await create('anna', HOLDER)).id);
+  await ask('anna', 'POST', '/v1/looks', { address: `${HOLDER}00` });
+  await ask('anna', 'GET', `/v1/looks/${HOLDER}`);
+  await ask('anna', 'GET', `/nothing/${HOLDER}`);
+  exchange.refuse('account');
+  await create('anna', SCALPER);
+  await until('the refusal', () => log.includes('HTTP 503'), { good: Boolean, seconds: 20, everyMs: 20 });
+  expect(log).toContain('/v1/looks/:id');
+  for (const address of [HOLDER, SCALPER]) expect(log.toLowerCase()).not.toContain(address.slice(2, 20));
+});
+
+// Catches: a look that hangs for ever after a stop, and a trader read twice for it.
+it('goes on after a stop in the middle, with what it had read', async () => {
+  const before = service();
+  exchange.hold();
+  const { id } = await before.create('anna', HOLDER);
+  await until('the first prices to be asked for', () => exchange.asked.some((one) => one.startsWith('bars')), {
+    good: Boolean,
+    seconds: 20,
+    everyMs: 10,
+  });
+  await before.stop();
+  exchange.letGo();
+  const after = service();
+  expect((await after.ask('anna', 'GET', `/v1/looks/${id}`)).body).toMatchObject({ state: 'reading' });
+  after.looks.wake();
+  const done = await after.ready('anna', id);
+  expect(done.answer).toEqual(EXAMPLES.holder.answer);
+  expect(exchange.asked.filter((one) => one.startsWith('account'))).toHaveLength(1);
+});
+
+// Catches: what was deleted coming back, and somebody waiting behind a look nobody wants any more.
+it('deleting takes the reading with it, also in the middle, and lets the next one go on', async () => {
+  const { ask, create, ready } = service();
+  exchange.hold();
+  const [hers, his] = [await create('anna', HOLDER), await create('boris', SCALPER)];
+  expect(his.progress?.before).toBe(1);
+  await until('the first prices to be asked for', () => exchange.asked.some((one) => one.startsWith('bars')), {
+    good: Boolean,
+    seconds: 20,
+    everyMs: 10,
+  });
+  expect(await ask('anna', 'POST', `/v1/looks/${hers.id}/forget`)).toEqual({ status: 200, body: { forgotten: 1 } });
+  exchange.letGo();
+  expect((await ready('boris', his.id)).answer?.verdict).toBe('less');
+  const people = await sql<{ person: string }[]>`SELECT person FROM looks UNION ALL SELECT person FROM readings`;
+  expect(new Set(people.map(({ person }) => person))).toEqual(new Set([door.account('boris')]));
+});
+
+// Catches: a second question that takes minutes, because somebody else's trader is being read just then.
+it('another question about a trader who was read already waits for nobody', async () => {
+  const { create, ready } = service();
+  await ready('anna', (await create('anna', HOLDER)).id);
+  exchange.hold();
+  await create('boris', SCALPER);
+  await until('the other trader to be read', () => exchange.asked.includes('bars DOGE 1h'), { good: Boolean, seconds: 20, everyMs: 10 });
+  const other = await create('anna', HOLDER, { terms: { money: '5000' } });
+  expect(other.progress?.before).toBe(0);
+  expect((await ready('anna', other.id)).answer?.money).toBe('5000');
+});
+
+// Catches: a question that was taken for a quick one and never gets the prices it needs, or holds up the quick ones behind it.
+it('a quick question that needs more prices after all gets them in the other line', async () => {
+  const { create, ready } = service();
+  await ready('anna', (await create('anna', HOLDER, { terms: { days: 20 } })).id);
+  exchange.hold();
+  const more = await create('anna', HOLDER);
+  await until('its prices to be asked for', async () => (await sql`SELECT 1 FROM looks WHERE id = ${more.id} AND NOT quick`).length, {
+    good: Boolean,
+    seconds: 20,
+    everyMs: 10,
+  });
+  const quick = await ready('anna', (await create('anna', HOLDER, { terms: { days: 20, money: '3000' } })).id);
+  expect(quick.answer?.money).toBe('3000');
+  exchange.letGo();
+  expect((await ready('anna', more.id)).answer).toEqual(EXAMPLES.holder.answer);
+});
+
+// Catches: one person filling the line for all the others.
+it('somebody with many looks holds up nobody with one', async () => {
+  const { create } = service();
+  exchange.hold();
+  for (const days of [90, 80, 70, 60]) await create('anna', HOLDER, { terms: { days } });
+  expect((await create('boris', SCALPER)).progress?.before).toBeLessThanOrEqual(1);
+});
+
+it('says no in words when it asks too much, and when our fee is not set', async () => {
+  const { ask, create } = service({ perHour: 1 });
+  exchange.hold();
+  await create('anna', HOLDER);
+  expect(await ask('anna', 'POST', '/v1/looks', { address: SCALPER })).toMatchObject({
+    status: 429,
+    body: { code: 'follow.too_many_requests' },
+  });
+  await create('boris', SCALPER);
+  expect(await service({ unset: 'follow.app_fee_unset' }).ask('anna', 'POST', '/v1/looks', { address: HOLDER })).toMatchObject({
+    status: 412,
+    body: { code: 'follow.app_fee_unset' },
+  });
+});
+
+it('an address nobody ever used gets an answer and not an error', async () => {
+  const { create, ready } = service();
+  const { answer } = await ready('anna', (await create('anna', NOBODY)).id);
+  expect(answer).toMatchObject({ verdict: 'cannot', cannot: 'never_used', left: null });
+});

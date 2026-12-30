@@ -19,6 +19,8 @@ export interface Payee {
   /** Nothing can arrive at theirs yet. A link reaches them all the same. */
   noWallet?: true;
   lastPaid: Time | null;
+  /** When they last paid this person. */
+  lastGot?: Time;
 }
 
 export type Every = 'day' | 'week' | 'month';

@@ -24,7 +24,10 @@ export class Newest {
 
   /** Null as long as none was proven. Later the last one stays until there is a newer one. */
   async block(): Promise<Header | null> {
-    const head = await this.chain.latest();
+    let head = await this.chain.latest();
+    // One that stands still behind our address knows nothing newer. The next question may go to another, and a stop waits for the answer.
+    const old = ({ time, number }: Header) => this.at !== null && time <= this.at.time && number <= this.at.number;
+    for (let more = 2; more > 0 && old(head); more--) head = await this.chain.latest();
     // By their own time and not only by their numbers: when the chain replaces blocks, the new ones can be fewer. And one that has the
     // same number or a higher one without being younger does not come after ours. So ours is gone, and it would never answer again.
     if (this.at !== null && head.time <= this.at.time && head.number < this.at.number) return this.at;

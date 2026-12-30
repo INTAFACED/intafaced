@@ -252,6 +252,7 @@ export function together(
             ? [
                 `Cancel ${some(resting, 'order')} in ${list(going.map(coinOf))}. Your ${heldGroup.withTargets} stay.`,
                 ...plans.flatMap((one) => one.keeps ?? []),
+                ...plans.flatMap((one) => one.attached ?? []),
               ].join(' ')
             : plans.map((one) => one.words).join(' '),
         ];
