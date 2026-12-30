@@ -1,6 +1,0 @@
-globalThis.P = print;
-const seen = page.waitForResponse((r) => /bringBack|strategyRuns/.test(r.url()) && r.request().method() === 'POST', { timeout: 15000 });
-await page.getByRole('button', { name: 'Close its trade and bring its money back', exact: true }).click();
-const j = await (await seen).json();
-const d = (Array.isArray(j) ? j : [j]).map((x) => x?.result?.data).find((x) => x?.sign);
-P(JSON.stringify(d?.closing)); P(JSON.stringify(d?.sign).slice(0, 3500));
