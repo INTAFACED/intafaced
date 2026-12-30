@@ -1,6 +1,5 @@
-for (const n of [1,2]) {
-  t = await home(); page=t.page; await page.waitForTimeout(8000);
-  const row = page.getByRole('button',{name:/Protect your money|Protected money/}).first();
-  print('home row:', (await row.count()) ? (await row.innerText()).replace(/\s+/g,' ') : 'no row on home');
-  if (await row.count()) { await row.click(); for (const s of [5,15,30]) { await page.waitForTimeout(s===5?5000:s===15?10000:15000); const b=await page.locator('body').innerText(); print(n, s+'s', /Waiting for your phone/.test(b)?'SETUP shown':'', /Nothing is in it yet|If something happens|This is how each bad day/.test(b)?'ACCOUNT shown':''); } await t.snap('protect-home-'+n); }
-}
+t = await home(); page=t.page; await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/Protected money/}).first().click(); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:'I lost my main key'}).last().click(); await page.waitForTimeout(6000); await t.snap('lost');
+let b=await page.locator('body').innerText(); print(b.slice(-1600));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-6).join(' | '));
