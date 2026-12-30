@@ -1,3 +1,4 @@
-await page.getByRole('tab',{name:/^Open orders/}).or(page.getByRole('button',{name:/^Open orders/})).first().click().catch(()=>{}); await page.waitForTimeout(1000);
-print(await page.evaluate(()=>[...document.querySelectorAll('input[type=checkbox],[role=checkbox]')].filter(b=>b.offsetParent).map(b=>b.getAttribute('aria-label')||b.parentElement.innerText).join(' | ')));
-await t.snap('orders2');
+const dlg=async()=> (await page.locator('dialog[open]').allInnerTexts()).join('\n').slice(0,900);
+await page.getByRole('button',{name:'Select',exact:true}).click(); await page.waitForTimeout(800);
+await t.snap('select');
+print(await page.evaluate(()=>[...document.querySelectorAll('[aria-pressed], input[type=checkbox], [role=checkbox], [aria-checked]')].filter(b=>b.offsetParent).map(b=>b.tagName+' '+(b.getAttribute('aria-label')||b.innerText||b.closest('tr,[role=row]')?.innerText||'').replace(/\s+/g,' ').slice(0,60)).join(' | ')));
