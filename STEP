@@ -1,3 +1,0 @@
-const seen = []; const on = (r) => { if (/api/.test(r.url())) seen.push(r.status() + ' ' + r.url().split('/api')[1].slice(0, 90)); }; page.on('response', on);
-await page.waitForTimeout(14000); page.off('response', on);
-print(seen.slice(0, 25).join('\n')); print(await txt('.alone-all'));
