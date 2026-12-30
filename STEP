@@ -1,5 +1,11 @@
-await page.getByRole('button',{name:'1D',exact:true}).first().click();
-await page.waitForTimeout(700);
+await page.getByRole('button',{name:'15m',exact:true}).first().click();
+await page.waitForTimeout(1500);
+await t.snap('15m-before-late');
+globalThis.held.forEach(h=>h.r()); globalThis.held=[];
+await page.waitForTimeout(4000);
 await page.mouse.move(400,300); await page.waitForTimeout(700);
-await t.snap('1d-held');
-print('held', globalThis.held?.map(h=>h.iv).join(','));
+await t.snap('15m-after-late');
+await page.mouse.move(5,5);
+await page.getByRole('button',{name:'1D',exact:true}).first().click();
+await page.waitForTimeout(3000);
+await t.snap('1d-answered');
