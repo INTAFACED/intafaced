@@ -1,4 +1,8 @@
-await page.getByRole('button', { name: 'Stop it and close' }).first().evaluate(b=>b.click()); await page.waitForTimeout(22000);
+globalThis.api = [];
+page.on('response', async r => { if (/strategyRuns\.(get|bringBack|list)/.test(r.url())) { const s = await r.text().catch(()=> ''); const m = s.match(/"(amount|worth|total)":"[\d.\-]+"/g); if (m) globalThis.api.push([r.url().match(/strategyRuns\.\w+/)[0], [...new Set(m)].join(' ')]); } });
+await page.getByRole('button', { name: /Bring its .* back/ }).first().evaluate(b=>b.click()); await page.waitForTimeout(20000);
 const x = await page.locator('body').innerText();
-print(x.match(/[^\n]*(lies in|over since|is back|It holds|It has (made|lost)|It (made|lost)|closed)[^\n]*/g)?.slice(0,8), (await page.getByRole('button').allInnerTexts()).filter(s=>/stop|bring|close/i.test(s)));
-await t.snap('clean-closed');
+print(x.match(/[^\n]*(is back|It lost|over since)[^\n]*/g), globalThis.api.slice(-4));
+await t.go('/money'); await page.waitForTimeout(6000);
+const y = await page.locator('body').innerText();
+print(y.match(/Free in trading\n[^\n]*|Your ideas\n[^\n]*|Everything you have\n[^\n]*/g));
