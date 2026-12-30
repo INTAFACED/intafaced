@@ -1,4 +1,4 @@
-import type { Address, Hex } from 'viem';
+import { zeroHash, type Address, type Hex } from 'viem';
 import { must } from '../must.js';
 import type { App } from '../app.js';
 import { digestInUid, onTheWire, orderUid } from '../cow/order.js';
@@ -268,7 +268,7 @@ export async function scanOnce(app: App, startBlock: bigint | null): Promise<voi
   kept(app).clear();
 
   let from: Block = cursor;
-  let read: ChainEvent[] = [];
+  let read: Awaited<ReturnType<Reports['all']>> = { events: [], open: new Set() };
   for (let i = 0; i < way.blocks.length; i += CHUNK) {
     if (i % STRETCH === 0) read = await reportsOf(app).all(way.blocks.slice(i, i + STRETCH));
     const blocks = way.blocks.slice(i, i + CHUNK);
@@ -282,7 +282,7 @@ export async function scanOnce(app: App, startBlock: bigint | null): Promise<voi
           ).map((row) => ({ ...asBlock(row), mayHold: true }));
     const first = must(blocks[0], 'the first block of a stretch');
     const to = must(blocks.at(-1), 'the last block of a stretch');
-    const events = [...(await eventsAgain(app, again)), ...read.filter((e) => e.block >= first.number && e.block <= to.number)];
+    const events = [...(await eventsAgain(app, again)), ...read.events.filter((e) => e.block >= first.number && e.block <= to.number)];
     if (events.length > 0) stopPoint('scan.read');
     const moved = await move(app, {
       from,
@@ -292,7 +292,7 @@ export async function scanOnce(app: App, startBlock: bigint | null): Promise<voi
         await doubt(
           app,
           tx,
-          blocks.filter((b) => b.mayHold && !events.some((e) => e.block === b.number)),
+          blocks.filter((b) => read.open.has(b.number)),
         );
         // An order whose time ran out in these blocks is looked at now, not when its turn comes.
         await tx`
@@ -307,9 +307,21 @@ export async function scanOnce(app: App, startBlock: bigint | null): Promise<voi
   askFinal(app, from);
 }
 
-/** How often a block in doubt is asked again. Each time it waits four times as long as before, the last time for hours. */
-const DOUBTS = 6;
-const askAfter = (app: App, asked: number): number => (app.settings.logsAgainMs / 1_000) * 4 ** (asked + 1);
+/**
+ * A block in doubt showed nothing of ours, and whoever answered couldn't prove that this is all. It is asked again until somebody can: each time after twice
+ * as long as before, up to a minute. A new order waits for it, so it isn't longer.
+ */
+const LONGEST_SECONDS = 60;
+const askAfter = (app: App, asked: number): number =>
+  Math.min(LONGEST_SECONDS, (app.settings.logsAgainMs / 1_000) * 2 ** Math.min(asked, 9));
+/** The last block before the first one in doubt. Up to there everything is known. Undefined when no block is in doubt. */
+export async function beforeDoubt(sql: Db): Promise<Pick<Block, 'number' | 'hash'> | undefined> {
+  const [row] = await sql<{ number: bigint | null; hash: Hex | null }[]>`
+    SELECT c.block_number AS number, c.block_hash AS hash FROM (SELECT min(block_number) AS first FROM doubtful_blocks) d
+    LEFT JOIN LATERAL (SELECT * FROM scan_checkpoints WHERE block_number < d.first ORDER BY block_number DESC LIMIT 1) c ON true
+    WHERE d.first IS NOT NULL`;
+  return row && { number: row.number ?? 0n, hash: row.hash ?? zeroHash };
+}
 async function doubt(app: App, tx: Db, blocks: readonly Block[]): Promise<void> {
   if (blocks.length === 0) return;
   await tx`
@@ -325,13 +337,14 @@ export async function askDoubtful(app: App): Promise<void> {
   for (const row of rows) {
     // No answer is no "nothing": then it is asked again the next time round.
     const events = await app.chain.eventsIn({ ...asBlock(row), mayHold: true });
+    const all = events.length > 0 ? events : await app.chain.everythingIn(asBlock(row)).catch(() => null);
     await transact(app.sql, async (tx) => {
       // The chain may have replaced it while we asked.
       const [still] = await tx`
         SELECT 1 FROM doubtful_blocks d JOIN scan_checkpoints c ON c.block_number = d.block_number AND c.block_hash = d.block_hash
         WHERE d.block_number = ${row.block_number} AND d.block_hash = ${row.block_hash} FOR UPDATE OF d`;
-      if (still) for (const event of events) await apply(app, tx, event);
-      if (!still || events.length > 0 || row.asked + 1 >= DOUBTS)
+      if (still) for (const event of all ?? []) await apply(app, tx, event);
+      if (!still || all !== null)
         await tx`DELETE FROM doubtful_blocks WHERE block_number = ${row.block_number} AND block_hash = ${row.block_hash}`;
       else
         await tx`
