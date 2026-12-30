@@ -295,8 +295,20 @@ test('a question whose answers didn’t load says so, and is answered by the sec
   expect(said()).toContain('From your own account');
 });
 
+// Catches: on wide Home, a first search waited behind the dock's files even after the last letter.
+test('Home asks for answers on mount, before the hand moves, and shares that request with the first search', () => {
+  expect(file.asked).toBe(1);
+  expect(box.querySelector('.found')).toBeNull();
+  type('withdraw 5');
+  expect(file.asked).toBe(1);
+  expect(field().value).toBe('withdraw 5');
+});
+
 // Catches: the first ⌘K of the day waiting for a file, because nobody asked for it while the page rested.
-test('a page that rests asks for the answers by itself, and a mouse on the line at once', async () => {
+test('on a thin line a page that rests asks for the answers by itself, and a mouse on the line at once', async () => {
+  leaves();
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { connection: { saveData: true } }));
+  await stands();
   expect(file.asked).toBe(0);
   act(() => void box.querySelector('.palette')!.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
   expect(file.asked).toBe(1);
@@ -319,6 +331,7 @@ test('a page that rests asks for the answers by itself, and a mouse on the line 
     );
   }
   act(() => root.render(<Rests />));
+  expect(file.asked).toBe(0);
   await passes(1_000);
   expect(file.asked).toBe(1);
   expect(box.querySelector('.found')).toBeNull();
