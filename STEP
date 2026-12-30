@@ -1,6 +1,6 @@
-await page.getByRole('button',{name:'Go back'}).first().click().catch(()=>{});
-print(await t.long('BTC', 1000, { stop: 46000 }));
-print(await t.close('BTC', { half: true }));
-await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,4000));
-await t.snap('halved');
+const names = await page.getByRole('button').allInnerTexts();
+print(names.filter(n=>/exit|stop|target|edit|level/i.test(n)));
+const lv = page.locator('.levels').first();
+print(await lv.count() ? await lv.innerText() : 'no levels box visible');
+await page.locator('.levels').first().scrollIntoViewIfNeeded().catch(()=>{});
+await t.snap('levels');
