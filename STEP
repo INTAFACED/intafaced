@@ -1,5 +1,4 @@
 const main = async () => (await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ');
-await page.locator('textarea').fill('Buy ETH when it falls 5% in a day, sell when it\'s up 3%');
-await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(8000);
+await page.getByText('Buy ETH when the price falls 5% in a day. Stop at 3%. Take profit at 3%.', {exact:true}).click(); await page.waitForTimeout(8000);
 print((await main()).slice(0,1800));
-await t.snap('lab-readback');
+await t.snap('lab-understood');
