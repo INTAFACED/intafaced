@@ -1,10 +1,2 @@
-const who = kit.freshTester();
-const b = await kit.openTester({ size: 'laptop' });
-await kit.signUp(b, who);
-await kit.getFunded(b);
-globalThis.B = b; globalThis.BW = who;
-await b.go('/money'); await b.draws(10);
-const text = await b.page.locator('body').innerText();
-print((text.match(/.*(@|You are|finds you).*/g) || []).join('\n'));
-await t.go('/money'); await t.draws(5);
-print((await page.locator('body').innerText()).match(/[\s\S]{0,300}Send to somebody[\s\S]{0,400}/)?.[0]);
+print('B?', typeof globalThis.B, globalThis.BW?.handle ? 'has' : 'no');
+if (globalThis.B) { await B.draws(5); print((await B.page.locator('body').innerText()).slice(0, 900)); }
