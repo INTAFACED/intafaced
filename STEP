@@ -1,46 +1,5 @@
 const q = second.page;
-for (const [n, v] of [['It gets', '500'], ['One trade is worth', '200'], ['Stop after losing in a day', '20'], ['Stop after losing in all', '100']]) await say(n, v, q);
-for (const b of await q.locator('.alone-asks .picks button:first-child').all()) await b.click();
+q.on('response', async (x) => { if (/strategyRuns\.start/.test(x.url())) print('RAW ' + x.status() + ' ' + (await x.text().catch(() => '')).slice(0, 700)); });
 await q.locator('.alone-start button[type=submit]').click();
-await q.waitForTimeout(12000);
+await q.waitForTimeout(6000);
 print('REFUSED ' + (await q.locator('.alone-start footer').innerText()).replace(/\n+/g, ' | '));
-await second.snap('n-frozen', { type: 'png' });
-// Now the third: the money moved, the last step cut, then signed out and in again.
-globalThis.third = await kit.another('laptop', 'third');
-const r = third.page;
-await r.setViewportSize({ width: 1710, height: 980 });
-await r.addInitScript(() => {
-  const real = window.fetch;
-  window.cut = 99;
-  window.fetch = async function (u, o) {
-    const url = String(u?.url ?? u), sent = String(o?.body ?? (u instanceof Request ? await u.clone().text() : ''));
-    if (/strategyRuns\.start/.test(url) && window.cut > 0 && /"actionKey":"[a-z:_-]*deploy/.test(sent)) throw new TypeError('Failed to fetch');
-    return real.call(window, u, o);
-  };
-});
-await r.goto(kit.PUBLIC + '/lab');
-await r.locator('.lab-say textarea').waitFor();
-await r.waitForTimeout(2500);
-await r.locator('.lab-say textarea').fill("Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%");
-await r.keyboard.press('Enter');
-await r.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
-await r.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 400000 });
-await r.locator('.alone-offer button').first().click();
-for (const [n, v] of [['It gets', '500'], ['One trade is worth', '200'], ['Stop after losing in a day', '20'], ['Stop after losing in all', '100']]) await say(n, v, r);
-for (const b of await r.locator('.alone-asks .picks button:first-child').all()) await b.click();
-await r.locator('.alone-start button[type=submit]').click();
-await r.waitForTimeout(25000);
-print('THIRD ' + (await r.locator('.alone-start footer').innerText()).replace(/\n+/g, ' | '));
-await r.goto(kit.PUBLIC + '/account');
-await r.getByRole('button', { name: 'Sign out', exact: true }).last().click();
-await r.waitForTimeout(3000);
-print('OUT ' + r.url());
-await kit.signIn(third, third.who);
-await r.goto(kit.PUBLIC + '/lab');
-await r.waitForTimeout(5000);
-print('LAB ' + (await r.locator('main.lab').innerText()).replace(/\n+/g, ' | ').slice(-900));
-await third.snap('n-third-lab', { type: 'png' });
-await r.goto(kit.PUBLIC + '/money');
-await r.waitForTimeout(5000);
-print('MONEY ' + (await r.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1500));
-await third.snap('n-third-money', { type: 'png' });
