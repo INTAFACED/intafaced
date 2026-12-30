@@ -1,4 +1,7 @@
-const P = ph.page; await ph.snap('pay-filled2');
-await P.getByRole('button', {name:/^Review/}).last().click(); await ph.draws(60); await kit.wait(5000);
-globalThis.end = async (x=ph, n=600) => (await x.page.locator('body').innerText()).slice(-n);
-print(await end()); await ph.snap('pay-review');
+const P = ph.page;
+const b = P.getByRole('button', {name:/^Hold to pay/}).last(); const bb = await b.boundingBox();
+await P.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await P.mouse.down(); await ph.draws(150); await kit.wait(2000); await P.mouse.up(); await ph.draws(30);
+const stop = P.getByRole('button', {name:/^Stop$/}).last();
+const seen = await stop.waitFor({timeout:8000}).then(()=>true).catch(()=>false);
+print('stop shown', seen, await end(ph,250));
+if (seen) { await stop.click(); await ph.draws(40); await kit.wait(2000); await ph.draws(30); print('AFTER', await end(ph,400)); await ph.snap('pay-stopping'); }
