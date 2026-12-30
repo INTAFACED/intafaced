@@ -1,14 +1,12 @@
-await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(3000);
-// keyboard focus on a boxed chart toolbar
-await page.mouse.move(5,5);
-const first = page.locator('.box[data-box="chart2"] .tools button:not(.boxMark):not(.boxMore)').first();
-await page.locator('.box[data-box="chart2"] .tools button').first().focus(); await page.keyboard.press('Tab'); await page.waitForTimeout(400);
-print(await page.evaluate(()=>{const c=document.querySelector('.box[data-box="chart2"] .chart'); return {within:c.matches(':focus-within'), focused:document.activeElement?.outerHTML.slice(0,100), op:[...c.querySelectorAll('.tools > :is(button,span,div):not(.boxMark,.boxTabs,.intervals)')].map(e=>getComputedStyle(e).opacity).join()}}));
-await t.snap('k-focus');
-// row highlight
-const row = page.locator('.box[data-box="positions1"] tbody tr').nth(1);
-const bg = () => row.evaluate(r=>[...r.cells].map(c=>getComputedStyle(c).backgroundColor).join('|'));
-await page.mouse.move(5,5); await page.waitForTimeout(200); const b0 = await bg(); await row.hover({position:{x:60,y:8}}); await page.waitForTimeout(300); print({rowAway:b0.split('|')[0], rowOver:await bg()});
-// indicators
-await page.locator('.box[data-box="chart1"] .tools').getByRole('button',{name:'Indicators'}).click(); await page.waitForTimeout(800);
-print((await page.locator('[popover]:popover-open, dialog[open]').first().innerText().catch(()=>'none')).replace(/\s+/g,' ').slice(0,600));
+await page.locator('[popover]:popover-open').getByText('Exponential average').click(); await page.waitForTimeout(800);
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+const lg = page.locator('.box[data-box="chart1"] .legend');
+print(await lg.evaluate(l=>({html:l.innerHTML.replace(/\s+/g,' ').slice(0,900), text:l.innerText})));
+const rm = lg.locator('[aria-label^="Remove "]');
+print({removes: await rm.count()});
+const op = () => rm.evaluateAll(a=>a.map(e=>getComputedStyle(e).opacity).join());
+await page.mouse.move(5,5); await page.waitForTimeout(300); print({away: await op()});
+const row = lg.locator('> div:not([popover])').first(); const bb = await row.boundingBox(); await page.mouse.move(bb.x+20, bb.y+9); await page.waitForTimeout(300);
+const c = await rm.first().boundingBox(); 
+if (c) { await page.mouse.move(c.x+c.width/2, c.y+c.height/2); await page.waitForTimeout(300);} print({over: await op(), box:c});
+await t.snap('legend-hover');
