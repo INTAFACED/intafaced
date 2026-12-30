@@ -1,0 +1,4 @@
+await t.go('/trade');
+await t.draws(20);
+await t.snap('trade');
+print((await page.locator('body').innerText()).slice(0,2500));
