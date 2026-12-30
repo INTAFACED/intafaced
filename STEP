@@ -1,4 +1,7 @@
 const p = C.page;
-await p.getByRole('button',{name:'Hold to hand it in'}).waitFor({state:'hidden',timeout:30000}).catch(()=>print('hold button still there'));
-await p.waitForTimeout(3000); await C.snap('handed2');
-const b=await p.locator('body').innerText(); print(b.slice(b.lastIndexOf('I lost my main key')).slice(0,900).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
+await p.evaluate(([o])=>{ for (const k of Object.keys(localStorage)) if (/main-key/.test(k)) localStorage.removeItem(k); for (const [k,v] of Object.entries(o)) localStorage.setItem(k,v); }, [cOld]);
+await p.reload(); await p.waitForTimeout(6000); await C.snap('oldkey');
+let b=await p.locator('body').innerText(); print('OLD KEY SEES:', b.slice(-1100).replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
+print((await p.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-6).join(' | '));
+t = await home('phone'); page = t.page; await page.waitForTimeout(4000); await t.snap('friendA-home');
+b=await page.locator('body').innerText(); print('A HOME:', b.split('\n').filter(l=>/friend|claim|somebody|account|protected|asks|warn/i.test(l)).slice(0,14).join(' / ').replace(/0x[0-9a-fA-F]{12,}/g,'0x…'));
