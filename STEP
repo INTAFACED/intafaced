@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Take away what nothing needs'}).last().click(); await page.waitForTimeout(6000);
-let b=await page.locator('body').innerText(); let i=b.lastIndexOf('From your wallet'); print(b.slice(i,i+1500)); await t.snap('tidy-review');
-print(await page.locator('button:visible').evaluateAll(a=>a.slice(-5).map(e=>e.innerText.replace(/\n/g,' ').slice(0,50)+(e.disabled?' off':''))));
+t = await home('phone'); page = t.page;
+await t.go('/money'); await page.waitForTimeout(5000);
+let b=await page.locator('body').innerText(); let i=b.indexOf('From your wallet'); print(b.slice(Math.max(0,i),i+900)); await t.snap('ph-money');
+print(await page.locator('button:visible').evaluateAll(a=>a.map(e=>e.innerText.replace(/\n/g,' ').slice(0,40)).join(' | ')));
