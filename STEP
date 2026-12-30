@@ -1,9 +1,3 @@
-const v = {'It gets':'500','One trade is worth':'200','Stop after losing in a day':'50','Stop after losing in all':'100'};
-for (const [n,x] of Object.entries(v)) await page.getByRole('textbox',{name:n}).fill(x);
-await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000});
-await page.waitForTimeout(9000);
-await t.snap('start-3');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-10));
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('New idea').slice(1).join(' ').slice(0,200));
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print([...b.matchAll(/.{0,300}(Sign|Trading by itself|is trading|wallet).{0,300}/g)].map(m=>m[0]).slice(0,3));
+await page.getByRole('button',{name:'Stop it'}).click({timeout:8000}); await page.waitForTimeout(2500);
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-8));
+await t.snap('stop-ask');
