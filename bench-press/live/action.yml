@@ -1,0 +1,5 @@
+name: Press laws, live
+description: Runs the laws file of the branch again each time it changes, and hands back what it said as an artifact of this run.
+runs:
+  using: node24
+  main: live.mjs
