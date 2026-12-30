@@ -1,3 +1,6 @@
-for (let i = 0; i < 50; i++) { await page.waitForTimeout(8000); if (await page.getByRole('button', { name: /Let it trade|trade by itself|final check/i }).count()) break; }
-print((await page.locator('main, body').first().innerText()).replace(/\n+/g, ' / ').slice(0, 2500));
-await t.snap('tested');
+await page.getByRole('button', { name: /Let it trade anyway/ }).click();
+await page.waitForTimeout(5000);
+const box = page.getByRole('region', { name: 'Let it trade by itself' }).or(page.getByLabel('Let it trade by itself')).first();
+print((await box.innerText().catch(async () => (await page.locator('body').innerText()))).replace(/\n+/g, ' / ').slice(0, 2500));
+print(await page.locator('input').evaluateAll((els) => els.map((e) => e.outerHTML.slice(0, 200))));
+await t.snap('alone-form');
