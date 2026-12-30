@@ -39,6 +39,7 @@ class Writer {
       if (same(of, CLOSE)) return `the ${n.num} ${e.fn.toUpperCase()}`;
       return e.fn === 'sma' && same(of, { price: 'volume' }) ? `the average volume over ${n.num} bars` : null;
     }
+    if ('of' in e && e.ago === 1 && same(e.of, { price: 'volume' })) return "the previous candle's volume";
     if ('of' in e && e.ago === 1 && 'fn' in e.of && (e.of.fn === 'highest' || e.of.fn === 'lowest')) {
       const [of, n] = e.of.args;
       if (of === undefined || n === undefined || !('price' in of) || !('num' in n)) return null;
