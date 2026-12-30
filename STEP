@@ -1,9 +1,14 @@
-const ask = async () => { await page.keyboard.press('Control+k'); const box = page.getByRole('combobox',{name:'Search, trade or do anything'}); await box.fill('protected money'); await page.waitForTimeout(1500); const s=(await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,200); return {box,s}; };
-for (const fail of [503, 0]) {
-  const h = await t.holdBack('protectedAccount.where', { fail });
-  await page.goto('https://app.local-test.invalid/trade/futures'); await page.waitForTimeout(3500);
-  const {box,s} = await ask(); print(fail, s); print(await t.snap('prot-'+fail));
-  const before = page.url(); await box.press('Enter'); await page.waitForTimeout(1500); print('after Enter', before===page.url(), await page.getByRole('dialog').count(), (await page.getByRole('dialog').last().innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,100));
-  await page.keyboard.press('Escape');
-  print(await h.letGo().catch(e=>e.message.slice(0,100)));
+await page.keyboard.press('Escape');
+for (const [w,h_] of [[1440,900],[390,844]]) {
+  await page.setViewportSize({width:w,height:h_});
+  for (const fail of [503, null]) {
+    const h = fail ? await t.holdBack('protectedAccount.where', { fail }) : null;
+    await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3500);
+    const box = page.getByRole('combobox',{name:/Search or say what to do|Search, trade or do anything/}).first();
+    await box.click(); await box.fill('protected money'); await page.waitForTimeout(1800);
+    print(w, fail ?? 'normal', (await page.getByRole('listbox').last().innerText().catch(()=> (page.locator('body').innerText()))).toString().replace(/\n+/g,' | ').slice(0,160));
+    print(await t.snap(`home-prot-${w}-${fail}`));
+    await box.press('Enter'); await page.waitForTimeout(1500); print('after Enter', new URL(page.url()).pathname, (await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\n+/g,' | ').slice(0,140));
+    if (h) print(await h.letGo().catch(e=>e.message.slice(0,100)));
+  }
 }
