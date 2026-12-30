@@ -23,7 +23,6 @@ import {
   falls,
   heldFor,
   heldWords,
-  isOpen,
   isReal,
   luckWords,
   missedWords,
@@ -45,6 +44,7 @@ import {
   shortDay,
   STEP,
   toldWords,
+  toneIn,
   toneOf,
   triesWords,
   VERDICT,
@@ -663,7 +663,7 @@ export function Costs({ result: r, test }: { result: LabResult; test: LabTest })
     );
   return (
     <ul className="lab-costs">
-      {line('gross', 'Before any cost', r.gross, '0', r.gross, 'sum', undefined, isOpen(r) ? '' : toneOf(r.gross))}
+      {line('gross', 'Before any cost', r.gross, '0', r.gross, 'sum', undefined, toneIn(r, r.gross))}
       {rows.map((one, i) => line(one.key, one.name, one.adds, runs[i]!.from, runs[i]!.to, '', one.says))}
       {line('net', 'What is left', r.net, '0', r.net, 'sum', undefined, resultTone(r))}
     </ul>

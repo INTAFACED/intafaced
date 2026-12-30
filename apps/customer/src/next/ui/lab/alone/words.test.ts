@@ -14,6 +14,7 @@ import {
   knowOf,
   laneOf,
   lossOf,
+  madeOf,
   missingIn,
   whyNot,
   wrongIn,
@@ -173,6 +174,16 @@ it('says behind as plainly as ahead', () => {
   expect(usual).toBe('5');
   expect([Number(low) <= -1, Number(high) >= 11]).toEqual([true, true]);
   expect(laneOf(test, 10)).toEqual(lane);
+});
+// Catches: a green "It has made $4.12" after two trades, over a line that says it is too early to say.
+it('begins with the doubt while a run that made money has too few trades', () => {
+  expect(madeOf('4.12', 2, false)).toEqual({ tone: '', begins: 'Too early to say: it has' });
+  expect(madeOf('4.12', 2, true)).toEqual({ tone: '', begins: 'Too few trades to tell: it' });
+  expect(madeOf('4.12', 5, false)).toEqual({ tone: 'up', begins: 'It has' });
+  expect(madeOf('-4.12', 2, false)).toEqual({ tone: 'down', begins: 'It has' });
+  // How many trades it closed isn't read yet, so nobody can say that a gain is sure.
+  expect(madeOf('4.12', null, false)).toEqual({ tone: '', begins: 'It has' });
+  expect(madeOf('-4.12', null, true)).toEqual({ tone: 'down', begins: 'It' });
 });
 // Catches: "Everything is off" on the page while a wallet still buys by itself, something is still being closed, or a service didn't answer.
 it('says off only when nothing acts and everything was read', () => {

@@ -28,6 +28,7 @@ import {
   bigWords,
   knowOf,
   lossOf,
+  madeOf,
   madeZero,
   mayStop,
   meanOf,
@@ -71,7 +72,7 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
           {run.made ? (
             <>
               , and {sign(run.made.total) < 0 ? 'lost' : 'made'}{' '}
-              <b className={toneOf(run.made.total)}>{exact(abs(run.made.total), false)}</b>
+              <b className={madeOf(run.made.total, null, false).tone}>{exact(abs(run.made.total), false)}</b>
             </>
           ) : null}
           .
@@ -285,6 +286,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
   const { made } = run,
     on = result ? ` on ${dollars(result.money)}` : '',
     isOver = run.state === 'over',
+    head = madeOf(made?.total ?? '0', result && closedOf(result).length, isOver),
     last = run.signals[0],
     began = run.began ? ` since ${when(run.began)}` : '';
   return (
@@ -304,8 +306,8 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           )
         ) : (
           <>
-            {isOver ? 'It' : 'It has'}{' '}
-            <b className={toneOf(made.total)}>
+            {head.begins}{' '}
+            <b className={head.tone}>
               {sign(made.total) < 0 ? 'lost' : 'made'} {exact(abs(made.total), false)}
             </b>
             {on}.
@@ -617,7 +619,8 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
       </span>
       <span className="n">
         {run.state === 'waiting' ? null : run.made ? (
-          <b className={toneOf(run.made.total)}>{exact(run.made.total)}</b>
+          // A line doesn't know how many trades stand behind it, so a gain has its colour only on its own page.
+          <b className={madeOf(run.made.total, null, false).tone}>{exact(run.made.total)}</b>
         ) : (
           <small>Not known</small>
         )}
