@@ -1,4 +1,0 @@
-await page.goto(kit.PUBLIC + '/'); await page.waitForTimeout(5000); await t.snap('home', { type: 'png' }); print((await page.locator('body').innerText()).split('\n').filter((l) => /ideas/i.test(l)).join(' | '));
-await page.goto(kit.PUBLIC + '/money'); await page.waitForTimeout(4000); await t.snap('money', { type: 'png' }); print((await page.locator('body').innerText()).split('\n').filter((l) => /ideas/i.test(l)).join(' | '));
-await pp.goto(kit.PUBLIC + '/'); await pp.waitForTimeout(4000); await ph.snap('home', { type: 'png' }); print((await pp.locator('body').innerText()).split('\n').filter((l) => /ideas/i.test(l)).join(' | '));
-print(errors.join('; '));
