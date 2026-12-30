@@ -1,6 +1,6 @@
-const q=__p.page; q.setDefaultTimeout(4000); await __B.close(); await q.bringToFront();
-await q.unroute('**/__test-wallet-provider/client/signtyped');
-await q.waitForTimeout(6000);
-await __p.snap('phone-14');
-let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(-500));
-print((await q.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/close|stop/i.test(x)||x==='').length, (await q.getByRole('button',{name:'Close this page'}).filter({visible:true}).count()));
+const q=__p.page; q.setDefaultTimeout(4000);
+await q.getByRole('button',{name:'Stop it'}).filter({visible:true}).last().click(); await q.waitForTimeout(1500);
+if (await q.getByRole('button',{name:/Hold to/}).filter({visible:true}).count()) await __phold();
+await q.waitForTimeout(8000);
+await __p.snap('phone-stopped');
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.lastIndexOf('Buy ETH for $14 at')).slice(0,700));
