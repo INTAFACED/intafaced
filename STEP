@@ -1,9 +1,5 @@
-const validTo=1798632078;
-print('left now', validTo-Math.floor(Date.now()/1000));
-while(Date.now()/1000 < validTo-45) await page.waitForTimeout(1000);
-const hold=page.getByRole('button',{name:/Hold to buy/});
-print('button', await hold.count(), 'left', validTo-Math.floor(Date.now()/1000));
-await hold.click({delay:1300});
-await page.waitForTimeout(25000);
-await t.snap('l-late');
-print((await page.locator('[role=dialog]').last().innerText()).slice(0,1200));
+const rpc=async(method,params)=>(await (await fetch('http://127.0.0.1:6262',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json());
+const b=(await rpc('eth_getBlockByNumber',['latest',false])).result;
+print('chain minus clock (s)', Number(b.timestamp)-Math.floor(Date.now()/1000));
+const d=page.locator('[role=dialog]').last();
+const x=page.getByRole('button',{name:/What my wallet allows|What your wallet allows/}); print(await x.count());
