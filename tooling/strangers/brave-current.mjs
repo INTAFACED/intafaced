@@ -982,110 +982,47 @@ async function lifecycle(page, feed) {
   }
 }
 
-// Keep the trace in memory. Report timing, counts, fixed UI labels and public asset positions only.
-async function startLayoutTrace(page) {
+// Only clocks, counts, public bundle positions and fixed Chromium event kinds leave memory.
+async function startLayoutTrace(page, sample) {
   const client = await page.context().newCDPSession(page);
   const events = [];
   const allowed =
-    /^(UpdateLayoutTree|Layout|Document::updateStyle|StyleRecalcInvalidationTracking|ScheduleStyleInvalidationTracking|LayoutInvalidationTracking|EventDispatch|desk-probe-[a-z]+)$/;
+    /^(RunTask|FunctionCall|FireAnimationFrame|TimerFire|RunMicrotasks|HandlePostMessage|WebSocketReceive|WebSocketReceivedHandshakeResponse|UpdateLayoutTree|Layout|PrePaint|Paint|Commit|EventDispatch|V8.GCScavenger|MajorGC|MinorGC|desk-probe-[a-z]+)$/;
   const position = (frame) => {
     const name = frame.url?.match(/\/assets\/([\w.-]+\.js)$/)?.[1];
-    return [name ?? 'other', frame.lineNumber, frame.columnNumber];
+    return name ? [name, frame.lineNumber, frame.columnNumber] : null;
   };
   client.on('Tracing.dataCollected', ({ value }) => {
     for (const e of value) {
       if (!allowed.test(e.name)) continue;
       const d = e.args?.data ?? e.args?.beginData ?? {};
-      const source = d.stackTrace?.slice(0, 4).map(position);
-      const node = d.nodeName?.toLowerCase() ?? '';
-      const tag =
-        ['html', 'body', 'dialog', 'input', 'div', 'canvas', 'button', 'section', 'main', 'span', 'svg'].find(
-          (t) => node === t || node.startsWith(t + ' '),
-        ) ?? 'other';
-      const part = [
-        'workarea',
-        'summit',
-        'cmdpanel',
-        'besidechart',
-        'chartpreview',
-        'inkbody',
-        'inksearch',
-        'chart',
-        'boxes',
-        'plot',
-        'ticket',
-        'watchrow',
-      ].find((t) => node.includes(t));
-      const reason = [
-        'Attribute',
-        'PseudoClass',
-        'Dialog',
-        'Related style rule',
-        'Inline CSS style',
-        'Style attribute change',
-        'Animation',
-        'Inserted into layout tree',
-        'Added to layout',
-        'Style changed',
-        'Class',
-        'Style sheet change',
-        'Style rule change',
-        'Node inserted',
-        'Node removed',
-        'AncestorClass',
-        'Inheritance',
-        'Tree change',
-        'Viewport units',
-        'Focus',
-        'Sibling selector',
-      ].find((r) => r === d.reason);
-      const attr = [
-        'open',
-        'modal',
-        'inert',
-        'aria-hidden',
-        'class',
-        'style',
-        'hidden',
-        '-internal-dialog-in-top-layer',
-        ':focus-visible',
-        ':focus',
-        'focus',
-        'focus-visible',
-        ':focus-within',
-        'focus-within',
-        'aria-selected',
-        'aria-pressed',
-        'tabindex',
-        'disabled',
-        'value',
-      ].find((a) => a === d.extraData || a === d.changedAttribute || a === d.changedPseudo);
-      const count = e.args?.elementCount ?? d.dirtyObjects ?? 0;
-      const counters = e.args?.counters;
+      const type = ['keydown', 'keyup', 'beforeinput', 'input', 'message', 'focus', 'focusin', 'change', 'resize'].includes(d.type)
+        ? d.type
+        : null;
+      if (e.name === 'EventDispatch' && !type && !(e.dur >= 3000)) continue;
+      if (e.name === 'FunctionCall' && !(e.dur >= 1000)) continue;
+      if (!type && !e.name.startsWith('desk-') && e.name !== 'WebSocketReceive' && !(e.dur >= 1000)) continue;
       events.push({
-        name: e.name,
+        name: type ?? e.name,
         id: e.pid + '/' + e.tid,
         ts: e.ts,
         dur: e.dur ?? 0,
-        tag: part ?? tag,
-        reason,
-        attr,
-        source,
-        count,
-        styled: counters?.elementsStyled,
-        changed: counters?.stylesChanged,
-        unchanged: counters?.stylesUnchanged,
-        cache: counters?.matchedPropertyCacheHit,
-        type: ['keydown', 'keyup', 'input', 'beforeinput', 'focusin', 'focus'].includes(d.type) ? d.type : null,
+        source: position(d),
+        count: e.args?.elementCount ?? d.dirtyObjects,
       });
     }
   });
   await client.send('Tracing.start', {
-    categories:
-      '-*,devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.stack,disabled-by-default-devtools.timeline.invalidationTracking,blink.user_timing,blink',
+    categories: '-*,devtools.timeline,disabled-by-default-devtools.timeline,blink.user_timing',
     transferMode: 'ReportEvents',
   });
+  if (sample) {
+    await client.send('Profiler.enable');
+    await client.send('Profiler.setSamplingInterval', { interval: 1000 });
+    await client.send('Profiler.start');
+  }
   return async (turn) => {
+    const profile = sample ? (await client.send('Profiler.stop')).profile : null;
     const done = new Promise((resolve) => client.once('Tracing.tracingComplete', resolve));
     await client.send('Tracing.end');
     const info = await Promise.race([done, wait(10000).then(() => null)]);
@@ -1097,57 +1034,37 @@ async function startLayoutTrace(page) {
       return;
     }
     const rel = (ts) => Math.round((ts - anchor.ts) / 100) / 10;
-    const ordered = events.filter((e) => e.id === anchor.id && e.ts >= anchor.ts - 1000).sort((a, b) => a.ts - b.ts);
-    const stamps = ordered.filter((e) => e.name.startsWith('desk-probe-')).map((e) => [e.name.slice(11), rel(e.ts)]);
-    const end = ordered.find((e) => e.name === 'desk-probe-answer')?.ts ?? anchor.ts + 1300000;
-    const relevant = ordered.filter((e) => e.ts <= end + 50000);
-    const changes = relevant.filter((e) => e.name.endsWith('InvalidationTracking'));
-    report(
-      'trace markers',
-      JSON.stringify({
-        turn,
-        stamps,
-        lost: info.dataLossOccurred ?? false,
-        invalidations: changes.length,
-        input: relevant
-          .filter((e) => e.name === 'EventDispatch' && e.type)
-          .map((e) => [e.type, rel(e.ts), rel(e.dur + anchor.ts)])
-          .slice(0, 20),
-      }),
-    );
-    let prev = anchor.ts - 1000;
-    for (const op of relevant.filter((e) => e.name === 'UpdateLayoutTree' || e.name === 'Layout')) {
-      const invalid = changes.filter((e) => e.ts >= prev && e.ts < op.ts);
-      prev = op.ts;
-      if (op.dur < 1500 && op.count < 200) continue;
-      const style = ordered.find((e) => e.name === 'Document::updateStyle' && e.ts >= op.ts && e.ts < op.ts + op.dur);
-      const byCause = new Map();
-      for (const e of invalid) {
-        const key = [e.name[0], e.tag, e.reason ?? '', e.attr ?? ''].join('/');
-        const row = byCause.get(key) ?? { n: 0, ms: rel(e.ts), source: e.source?.[0] };
-        row.n++;
-        byCause.set(key, row);
+    const end = events.find((e) => e.name === 'desk-probe-answer')?.ts ?? anchor.ts + 1200000;
+    const main = events
+      .filter((e) => e.id === anchor.id && e.ts + e.dur >= anchor.ts - 1000 && e.ts <= end + 10000)
+      .sort((a, b) => a.ts - b.ts);
+    const key = main.find((e) => e.name === 'desk-probe-letter')?.ts ?? end;
+    const timeline = main.map((e) => [e.name, rel(e.ts), rel(e.dur + anchor.ts), ...(e.source ?? (e.count ? [e.count] : []))]);
+    for (let i = 0; i < timeline.length; i += 40)
+      report('timeline', JSON.stringify({ turn, i, lost: info.dataLossOccurred ?? false, rows: timeline.slice(i, i + 40) }));
+    if (profile) {
+      const nodes = new Map(profile.nodes.map((n) => [n.id, n]));
+      const parent = new Map(profile.nodes.flatMap((n) => (n.children ?? []).map((child) => [child, n.id])));
+      let at = profile.startTime;
+      const tally = new Map();
+      for (const [i, id] of profile.samples.entries()) {
+        at += profile.timeDeltas[i];
+        if (at < key - 60000 || at > end) continue;
+        const phase = at < key ? 'prior' : 'typing';
+        const seen = new Set();
+        for (let p = id; p != null; p = parent.get(p)) {
+          const src = position(nodes.get(p).callFrame);
+          if (!src || src[0].startsWith('vendor-')) continue;
+          const loc = src.join('/');
+          if (seen.has(loc)) continue;
+          seen.add(loc);
+          const row = tally.get(loc) ?? { src, prior: 0, typing: 0 };
+          row[phase]++;
+          tally.set(loc, row);
+        }
       }
-      const top = Array.from(byCause.entries()).sort((a, b) => b[1].n - a[1].n);
-      const causes = top
-        .filter(([k], i) => i < 5 || /inert|aria-hidden|modal|Dialog|workarea|dialog|html|summit|besidechart/.test(k))
-        .slice(0, 16);
-      report(
-        'layout',
-        JSON.stringify({
-          turn,
-          kind: op.name,
-          at: rel(op.ts),
-          ms: rel(anchor.ts + op.dur),
-          count: op.count,
-          source: op.source,
-          styled: style?.styled,
-          changed: style?.changed,
-          unchanged: style?.unchanged,
-          cache: style?.cache,
-          causes,
-        }),
-      );
+      const sorted = [...tally.values()].sort((a, b) => b.typing - a.typing || b.prior - a.prior).slice(0, 30);
+      report('samples', JSON.stringify({ turn, sorted }));
     }
     if (info.dataLossOccurred) failures.push('trace incomplete ' + turn);
   };
@@ -1169,7 +1086,7 @@ async function isolateSearch(page, feed, attempt) {
     }
     if (group) await groups(page, id);
     const before = await page.evaluate(() => ({ at: performance.now(), frames: window.plotTrial.frames }));
-    const stop = capture ? await startLayoutTrace(page) : null;
+    const stop = capture ? await startLayoutTrace(page, id > 18) : null;
     const prior = feed.marks;
     await wait(idle);
     const target = move ? price() : null;
@@ -1217,47 +1134,14 @@ async function isolateSearch(page, feed, attempt) {
     }
   };
   for (let i = 0; i < 2; i++) await attempt('prime', () => run('prime', false, 350, false));
-  // Same five-minute interval and 30 s price timer as the endurance desk, once.
-  const epoch = Date.now();
-  let moves = 0,
-    misses = 0,
-    lastIssued = 0;
-  let tenth;
-  const due = new Promise((resolve) => {
-    tenth = resolve;
-  });
-  const timer = setInterval(() => {
-    moves++;
-    lastIssued = Date.now();
-    mark(price()).catch(() => misses++);
-    if (moves === 10) tenth();
-  }, 30000);
-  try {
-    await cycle(page);
-    await chart(page);
-    await groups(page, 1);
-    await due;
-    await attempt('five-minute', () => run('five-minute', false, 0, false));
-    report('timed moves', JSON.stringify({ moves, misses, lastIssued, elapsed: Date.now() - epoch }));
-    if (misses || moves !== 10) failures.push('moves');
-  } finally {
-    clearInterval(timer);
-  }
-  // Reopen immediately, close as soon as the price is confirmed, same as the rapid checks.
-  for (let i = 0; i < 4; i++) await attempt('rapid', () => run('diagnostic', false, 350, false));
-  // Cross workspace history, foreground delay and a simultaneous local mark change.
-  // Both symbols occur twice per cell. Reverse the order and swap neighbours to distribute time effects.
-  const order = [0, 7, 3, 4, 5, 2, 6, 1];
-  for (const row of [order, order.toReversed(), order.map((v) => v ^ 7), order.map((v) => v ^ 7).toReversed()]) {
-    for (const mask of row) await attempt('matrix ' + mask, () => run('matrix', !!(mask & 4), mask & 2 ? 5000 : 350, !!(mask & 1)));
-  }
-  for (const [cycleFirst, idle, move, group] of [
-    [false, 350, false, false],
-    [true, 5000, true, true],
-    [true, 5000, false, false],
-    [false, 350, true, false],
-  ]) {
-    await attempt('trace', () => run('trace', cycleFirst, idle, move, true, group));
+  await cycle(page);
+  await chart(page);
+  await groups(page, 1);
+  // Paired ETH and SOL searches, with and without a concurrent TEST tick.
+  for (let round = 0; round < 6; round++) {
+    for (const move of round % 2 ? [true, false, false, true] : [false, true, true, false]) {
+      await attempt('trace', () => run('trace', round % 2 === 0, 350, move, true));
+    }
   }
   report('feed final', JSON.stringify(feed));
 }
