@@ -1,5 +1,8 @@
-const m = page.getByRole('button', {name:/Order box/});
-print(await m.evaluateAll(a=>a.map(x=>x.getAttribute('aria-label'))));
-const h = page.getByText('Order', {exact:true}).filter({visible:true}).last(); await h.hover();
-await m.last().click(); await page.waitForTimeout(800);
-await t.snap('menu');
+globalThis.x=1;
+await page.getByRole('button', {name:/^Close/}).filter({hasText:'Close'}).last().click(); await page.waitForTimeout(1500);
+const read = () => page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.offsetParent&&/Limit price|lose/.test(i.getAttribute('aria-label')||i.labels?.[0]?.textContent||'')).map(i=>i.value).join(' / '));
+print('before '+await read());
+const spread = await page.getByText(/^Spread/).first().boundingBox();
+await page.mouse.click(1000, spread.y + 47); await page.waitForTimeout(800);
+print('one ticket, after press '+await read());
+await t.snap('one');
