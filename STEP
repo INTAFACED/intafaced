@@ -1,4 +1,5 @@
-const l=await home('laptop'), pg=l.page; await pg.bringToFront();
-await pg.goto(kit.PUBLIC+'/trade/futures?symbol=BTC-PERP'); await pg.waitForTimeout(4000);
-await pg.keyboard.press('Control+k'); await pg.waitForTimeout(600); await pg.keyboard.type('scanner',{delay:30}); await pg.waitForTimeout(2000);
-print((await pg.getByRole('option').allInnerTexts()).join(' || ').replace(/\n/g,' ').slice(0,700));
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+await t.snap('scanner-added');
+const s=page.locator('section.scanner'); print(await s.count());
+print((await s.first().innerText()).slice(0,900));
+print((await s.first().getByRole('button').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.innerText))).slice(0,20).join(' | '));
