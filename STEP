@@ -1,14 +1,11 @@
 const lab = page.locator('main.lab');
-const run = async (label) => {
-  const skip = page.getByRole('button',{name:'Test these days without a final check'}); if (await skip.isVisible().catch(()=>false)) await skip.click();
-  await page.waitForTimeout(1500);
-  await page.getByRole('button',{name:'Yes, test this'}).click({timeout:30000});
-  await lab.getByText('Copy the answer').waitFor({timeout:400000});
-  await page.waitForTimeout(2000);
-  const txt = await lab.innerText();
-  print(label, '=>', txt.split('\n').filter(Boolean).slice(3,8).join(' / '));
-  print(await page.evaluate(()=>[...document.querySelectorAll('main.lab *')].filter(e=>e.children.length===0&&/^(made|lost) /.test(e.textContent)).map(e=>e.textContent+' '+getComputedStyle(e).color)));
-  return txt;
-};
-await run('short');
+print((await lab.innerText()).slice(0,900));
+await page.getByRole('button',{name:'Test it anyway'}).click(); await page.waitForTimeout(2000);
+const y = page.getByRole('button',{name:'Yes, test this'});
+if (await y.isEnabled().catch(()=>false)) await y.click();
+await lab.getByText('Copy the answer').waitFor({timeout:420000});
+await page.waitForTimeout(2000);
+const txt = await lab.innerText();
+print(txt.slice(0,900));
+print(await page.evaluate(()=>[...document.querySelectorAll('main.lab *')].filter(e=>e.children.length===0&&/^(made|lost) |[+−]\$[\d,.]+$/.test(e.textContent)).map(e=>e.textContent+' '+getComputedStyle(e).color)));
 await t.snap('short');
