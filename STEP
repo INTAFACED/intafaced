@@ -1,11 +1,19 @@
 // The wallet buys each week by itself.
 const G = globalThis.__proof;
+// A call without a body.
+G.room = async (path, body) => {
+  const { status, said } = body === 'post'
+    ? await page.evaluate(async ([path, bearer]) => { const r = await fetch(path, { method: 'POST', headers: { authorization: bearer } }); return { status: r.status, said: await r.json() }; }, [path, G.bearer])
+    : await G.ask(path, body);
+  if (status >= 300) throw new Error(`${path}: ${status} ${JSON.stringify(said).slice(0, 500)}`);
+  return said;
+};
 const { createRequire } = process.getBuiltinModule('node:module');
 const viem = createRequire(process.cwd() + '/services/svc-protocol/package.json')('viem');
 const w = `/api/onchain/v1/wallets/${user}`;
-const proof = await G.room(`${w}/proof`, {});
+const proof = await G.room(`${w}/proof`, "post");
 await G.room(`${w}/prove`, { at: proof.at, signature: await G.sign(proof.typedData.types, proof.typedData) });
-print('money', await G.room(`${w}/practice-money`, {}));
+print('money', await G.room(`${w}/practice-money`, "post"));
 const desk = await G.room('/api/onchain/v1/desk');
 print(desk.tokens.map((t) => `${t.symbol} ${t.address}`));
 const of = (s) => desk.tokens.find((t) => t.symbol === s).address;
