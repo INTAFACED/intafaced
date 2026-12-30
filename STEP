@@ -1,4 +1,5 @@
+const p = await open('phone'); page = p.page;
 await page.getByText('Make my main key', { exact: true }).last().click({ timeout: 8000 });
 await page.waitForTimeout(10000);
-await t.snap('protect-phone-key');
+await p.snap('protect-phone-key');
 print((await page.locator('body').innerText()).slice(-1800));
