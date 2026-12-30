@@ -12,6 +12,7 @@ import type { Bill, Dec, Live } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { shareText, useShares } from '../columns/home.tsx';
+import { Beside } from '../columns/beside.tsx';
 import { Sign, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { NOT_SAID, freePart, heldName, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
@@ -634,6 +635,7 @@ export function MoneyRoom(): JSX.Element {
             {g.words}
           </p>
         ))}
+        <Beside />
       </Pane>
       <PhoneFromWallet />
       <PhoneBills />

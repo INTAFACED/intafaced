@@ -73,16 +73,19 @@ export function Why({
   const w = useWhyOr(none ?? null, what, of, long);
   return w ? <p className={className}>{w}</p> : null;
 }
-/** What stands where no move is listed. That none happened is only said once every list was read: `coming` names the ones that weren't. */
+/** What stands where no move is listed. That none happened is only said once every list was read: `coming` names the ones that weren't. What went to an idea or a sub-account is no move with a page of its own, and Activity has it. */
 export function useNoMoves(none = 'No money has moved yet.'): string | null {
   const of = usePlug().money?.activity({ what: 'money' }),
-    coming = useKnown(of)?.coming ?? [];
+    now = useKnown(of),
+    coming = now?.coming ?? [];
   return useWhyOr(
     coming.some((x) => x.includes('couldn’t be read'))
       ? 'What moved can’t be read right now.'
       : coming.length
         ? 'Still reading what moved…'
-        : none,
+        : now?.lines.length
+          ? 'Activity shows what moved.'
+          : none,
     'What moved',
     [of],
   );
