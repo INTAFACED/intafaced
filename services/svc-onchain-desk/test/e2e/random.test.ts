@@ -427,7 +427,8 @@ it(
   `${RUNS} random runs from seed ${SEED}`,
   async () => {
     let trades = 0;
-    for (let i = 0; i < RUNS; i++) {
+    // Ten runs bring about 15 trades, and once it was 3 (#20430). Then more of them are played, and each has to hold as well.
+    for (let i = 0; i < RUNS || (trades <= RUNS / 2 && i < 3 * RUNS); i++) {
       const seed = SEED + i;
       if (w.processes.size === 0) await w.start();
       w.cow.solving = false;
@@ -446,8 +447,8 @@ it(
 `,
         );
     }
-    // Runs in which nothing trades prove nothing. How often they do is chance: about 15 trades in ten runs, and once it was 3 (#20430).
-    if (RUNS >= 10) expect(trades).toBeGreaterThan(RUNS / 10);
+    // Runs in which nothing trades prove nothing.
+    expect(trades).toBeGreaterThan(RUNS / 2);
   },
   RUNS * 60_000,
 );
