@@ -666,7 +666,12 @@ export function Commands({
       ...places,
       ...scanPlaces(
         newest,
-        (scan) => hand.go(showScan(store, scan), true),
+        (scan) => {
+          const id = showScan(store, scan);
+          hand.go(id, true);
+          // On the scan's own name, so that a screen reader says which one stands there now.
+          if (id) requestAnimationFrame(() => hand.slots.get(id)?.querySelector<HTMLElement>('.scanFace')?.focus({ preventScroll: true }));
+        },
         () => shell.tell('That scan isn’t there any more.'),
       ),
     ],

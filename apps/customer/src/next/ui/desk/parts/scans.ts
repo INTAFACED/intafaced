@@ -5,7 +5,6 @@
 import { useMemo } from 'react';
 import { isRecord } from '@intafaced/contracts/guards';
 import type { Place } from '../../../base/command';
-import { plain } from '../../../base/command/match';
 import type { Dec, Market, Plug } from '../../../plug';
 import { groups, ids, type Id } from '../boxes/layout';
 import type { Store } from '../boxes/store';
@@ -90,14 +89,15 @@ const SORTED: Record<Sort, string> = {
   range: '24h range',
   out: 'most extreme',
 };
-/** What a scan asks for, the conditions first. */
-const wordsOf = ({ when, which, floor, span, sort, up }: Settled): string[] => [
-  ...when.map((one) => `${HOW[one.of].name(span)} ${signOf(one)}`),
-  LOOKS[which],
-  ...(which === 'list' || which === 'held' ? [] : [FLOOR_WORDS[FLOORS.indexOf(floor)]!]),
-  ...(when.some((one) => one.of === 'strength') ? [] : [`Strength over ${span}h`]),
-  `Sorted by ${SORTED[sort]}, ${up ? 'lowest' : 'highest'} first`,
-];
+/** What a scan asks for, the conditions first, and what of it is worth a line. The rest is only said where it tells two scans apart. */
+function wordsOf({ when, which, floor, span, sort, up }: Settled): { all: string[]; main: string[] } {
+  const main = [
+    ...when.map((one) => `${HOW[one.of].name(span)} ${signOf(one)}`),
+    LOOKS[which],
+    ...(which === 'list' || which === 'held' ? [] : [floor ? `Volume ${FLOOR_WORDS[FLOORS.indexOf(floor)]}` : FLOOR_WORDS[0]]),
+  ];
+  return { main, all: [...main, `vs BTC over ${span}h`, `${SORTED[sort]}, ${up ? 'lowest' : 'highest'} first`] };
+}
 export const alike = (a: Settled, b: Settled): boolean => JSON.stringify(settled(a)) === JSON.stringify(settled(b));
 /** What a panel holds once this scan is opened in it. */
 export const opened = (scan: Scan): ScannerChosen => ({ ...scan.set, scan: scan.id });
@@ -332,14 +332,14 @@ export function showScan(store: Pick<Store, 'read' | 'set1' | 'show' | 'fill' | 
  */
 export function scanPlaces(newest: () => readonly Scan[], open: (scan: Scan) => void, gone: () => void): Place[] {
   const all = newest(),
-    named = (one: Scan): readonly Scan[] => all.filter((x) => plain(x.name) === plain(one.name));
+    named = (one: Scan): readonly Scan[] => all.filter((x) => x.name.toLowerCase() === one.name.toLowerCase());
   return all.flatMap((one): Place[] => {
     const twins = named(one);
     if (twins.find((x) => alike(x.set, one.set)) !== one) return [];
-    const words = wordsOf(one.set),
-      others = twins.filter((x) => x !== one).map((x) => wordsOf(x.set)),
-      shared = (word: string): boolean => others.every((x) => x.includes(word)),
-      note = (others.length ? [...words.filter((w) => !shared(w)), ...words.filter(shared)] : words).join(' · ');
+    const { all: every, main } = wordsOf(one.set),
+      others = twins.filter((x) => x !== one).map((x) => wordsOf(x.set).all),
+      apart = every.filter((word) => !others.every((x) => x.includes(word))),
+      note = (others.length ? [...apart, ...main.filter((word) => !apart.includes(word))] : main).join(' · ');
     return [
       {
         id: 'scan-' + one.id,
