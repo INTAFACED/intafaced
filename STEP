@@ -1,6 +1,14 @@
-const r = await t.long('BTC', 500, { stop: 59000 });
-print(r);
+await page.getByRole('button',{name:/^Done/}).click().catch(async()=>{await page.keyboard.press('Enter')});
+print(await t.close('BTC'));
 await page.waitForTimeout(3000);
-await t.snap('after-long');
-const body=await page.locator('body').innerText();
-const i=body.indexOf('Positions\n'); print(body.slice(Math.max(0,i),i+900));
+// resting limit order, away from the price
+print(await t.long('BTC', 100, { limit: 58000, stop: 57000 }));
+await page.waitForTimeout(3000);
+await t.snap('after-limit');
+let body=await page.locator('body').innerText();
+let i=body.indexOf('Positions\n'); print(body.slice(i,i+200));
+await page.getByRole('button',{name:/^Done/}).click().catch(()=>{});
+await page.getByRole('tab',{name:/Open orders/}).click().catch(async()=>page.getByText('Open orders',{exact:false}).first().click());
+await page.waitForTimeout(1500);
+body=await page.locator('body').innerText(); i=body.indexOf('Positions\n'); print('--- ORDERS',body.slice(i,i+600));
+await t.snap('open-orders');
