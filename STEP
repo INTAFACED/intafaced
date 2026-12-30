@@ -1,12 +1,4 @@
 const vals = async()=>page.getByLabel('Limit price').filter({visible:true}).evaluateAll(a=>a.map(x=>x.value));
-const pick = async (re) => { await page.locator(':popover-open').getByText(re).first().click(); await page.waitForTimeout(1200); };
-await pick(/^Order$/);
-print('hidden tab now shown: '+await vals());
-for (let k=0;k<3;k++) {
-  await page.getByText('+1', {exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(700);
-  await pick(/^Order book$/);
-  await page.mouse.click(1290, 300); await page.waitForTimeout(1000);
-  print('after switch to book, click: '+await vals());
-  await page.getByText('+1', {exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(700);
-  await pick(/^Order$/); print('both shown: '+await vals());
-}
+await page.mouse.click(1010, 200, {button:'right'}); await page.waitForTimeout(900);
+await t.snap('chartmenu');
+print((await page.locator('[role=menu]:visible').allInnerTexts()).join(' | ').slice(0,500));
