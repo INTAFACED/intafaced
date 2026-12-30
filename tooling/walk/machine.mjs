@@ -38,7 +38,8 @@ async function settings() {
 
 /**
  * The pages beside the app, kept by the beta's own keeper (beta-rooms.mjs) on their practice networks, under names that lead nowhere. They start
- * beside the first tester. `page` says where one stands once it answers, and why not when it doesn't.
+ * beside the first tester. `page` says where one stands once it answers, and why not when it doesn't. Each stands under its public name, or
+ * under its own when only the app's front door asks it.
  */
 async function rooms(state, sha) {
   const { ROOMS } = await app('tooling/beta/beta-rooms-list.mjs');
@@ -73,7 +74,7 @@ async function rooms(state, sha) {
         }
         return { port: room.port };
       };
-      return [kit.nameHere(room.host), page];
+      return [room.host ? kit.nameHere(room.host) : room.name, page];
     }),
   );
 }
@@ -184,10 +185,8 @@ async function stand() {
   const root = path.join(env.RUNNER_TEMP, 'answers');
   const start = JSON.parse(readFileSync(path.join(walk, 'START'), 'utf8'));
   Object.assign(kit.here, { sha: start.app, state: env.LOCAL_STACK_STATE, exchange: `http://127.0.0.1:${STACK_PORTS['test-venue']}` });
-  Object.assign(
-    kit.here,
-    await door(STACK_PORTS, await rooms(env.LOCAL_STACK_STATE, start.app).catch((e) => (console.log(kit.why(e)), {}))),
-  );
+  kit.here.rooms = await rooms(env.LOCAL_STACK_STATE, start.app).catch((e) => (console.log(kit.why(e)), {}));
+  Object.assign(kit.here, await door(STACK_PORTS, kit.here.rooms));
   const answer = async (name, work) => {
     const dir = path.join(root, name);
     mkdirSync(dir, { recursive: true });
