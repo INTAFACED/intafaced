@@ -3,7 +3,7 @@ const safe = async (tag, fn) => {
   try {
     print(tag, JSON.stringify(await fn()));
   } catch (e) {
-    print(tag + '_ERR', String(e?.message || e).slice(0, 300));
+    print(tag + '_ERR', String(e?.message || e).slice(0, 320));
   }
 };
 const closeOverlays = async () => {
@@ -12,15 +12,28 @@ const closeOverlays = async () => {
     await page.waitForTimeout(80);
   }
 };
-const readReview = async () => {
-  const dlg = page.locator('[role="dialog"]').last();
-  await dlg.waitFor({ state: 'visible', timeout: 5000 });
+const openDialog = () => page.locator('dialog[open]').last();
+const readReview = async (confirm = false) => {
+  const dlg = openDialog();
+  await dlg.waitFor({ state: 'visible', timeout: 6000 });
   const text = (await dlg.innerText()).replace(/\s+/g, ' ').trim();
-  const cancelBtn = dlg.getByRole('button', { name: /cancel|back|close/i }).first();
+  if (confirm) {
+    const btn = dlg.locator('button.primary, button.dangerAction, button').filter({ hasText: /Confirm|Buy|Sell|Long|Short|Close|Allow|Place|Cancel order/i }).last();
+    await btn.waitFor({ state: 'visible', timeout: 4000 });
+    await page.waitForTimeout(500);
+    await btn.click();
+    await page.waitForTimeout(1200);
+    const after = (await dlg.innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+    const doneBtn = dlg.getByRole('button', { name: /Done|Close|OK/i }).first();
+    if (await doneBtn.isVisible().catch(() => false)) await doneBtn.click().catch(() => {});
+    else await closeOverlays();
+    return { text: text.slice(0, 420), after: after.slice(0, 260) };
+  }
+  const cancelBtn = dlg.getByRole('button', { name: /Cancel|Back|Close/i }).first();
   if (await cancelBtn.isVisible().catch(() => false)) await cancelBtn.click().catch(() => {});
   else await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
-  return text;
+  return text.slice(0, 420);
 };
 const askSearch = async (query, enter = true) => {
   await closeOverlays();
@@ -28,36 +41,36 @@ const askSearch = async (query, enter = true) => {
   const inp = page.locator('input[aria-label*="Search" i], input[placeholder*="Search" i], input[placeholder*="Ask" i]').first();
   await inp.waitFor({ state: 'visible', timeout: 4000 });
   await inp.fill(query);
-  await page.waitForTimeout(550);
-  const preview = (await page.locator('[role="dialog"], .searchPop, .cmd').last().innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+  await page.waitForTimeout(600);
+  const box = page.locator('dialog[open], .searchPop, .cmd').last();
+  const preview = (await box.innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
   let review = null;
   if (enter) {
     await inp.press('Enter');
     await page.waitForTimeout(600);
-    const dlg = page.locator('[role="dialog"]').last();
-    if (await dlg.isVisible().catch(() => false)) review = (await dlg.innerText()).replace(/\s+/g, ' ').trim();
+    if (await openDialog().isVisible().catch(() => false)) {
+      review = (await openDialog().innerText()).replace(/\s+/g, ' ').trim();
+    }
   }
   await closeOverlays();
-  return { preview: preview.slice(0, 260), review: review?.slice(0, 420) ?? null };
+  return { preview: preview.slice(0, 320), review: review?.slice(0, 420) ?? null };
 };
 
 await page.setViewportSize({ width: 1440, height: 900 });
-await page.goto(origin + '/trade/futures', { waitUntil: 'domcontentloaded' });
+await page.goto(origin + '/trade/futures?symbol=BTC-PERP', { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('.summit .panel', { timeout: 25000 });
 await page.waitForTimeout(1200);
 
-// 1. Two charts -> Order book on Group 2 (SOL), focus Order book + press 's', vs Control on Chart 2
+// 1. Focus SOL Order book (Group 2) + press 's' vs Chart 2 + press 's'
 await safe('BOOK_VS_CHART_KEY_S', async () => {
   const howMany = page.locator('button[aria-label^="How many charts"]').first();
   await howMany.click();
   await page.waitForTimeout(250);
   await page.getByRole('button', { name: '2 charts', exact: true }).click();
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(900);
 
   const bookPanel = page.locator('.summit .panel').filter({ has: page.locator('.depth.bids') }).first();
-  const markBtn = bookPanel.locator('button.boxMark').first();
-  const beforeMark = await markBtn.innerText();
-  await markBtn.click();
+  await bookPanel.locator('button.boxMark').first().click();
   await page.waitForTimeout(250);
   await page.locator('[aria-label^="Group 2,"]').first().click();
   await page.waitForTimeout(250);
@@ -66,74 +79,262 @@ await safe('BOOK_VS_CHART_KEY_S', async () => {
   await page.waitForTimeout(250);
   await findInp.press('Enter');
   await page.waitForTimeout(500);
-  const afterMark = await bookPanel.locator('button.boxMark').first().innerText();
+  const bookMark = await bookPanel.locator('button.boxMark').first().innerText();
 
-  // Focus inside SOL Order book
-  await bookPanel.locator('.head button').first().focus();
+  // Click Order book tab to focus inside SOL Order book
+  await bookPanel.locator('.head button').first().click();
   await page.waitForTimeout(150);
-  const activeHead = await page.evaluate(() => document.activeElement?.closest('.summit .panel')?.querySelector('.head')?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 50));
   await page.keyboard.press('s');
-  const bookSReview = await readReview();
+  const bookSReview = await readReview(false);
 
-  // Control: click the second chart and press 's'
-  const charts = page.locator('.summit .panel').filter({ has: page.locator('.chart') });
-  const c2 = charts.nth(1);
+  // Control: focus Chart 2 and press 's'
+  const c2 = page.locator('.summit .panel').filter({ has: page.locator('.chart') }).nth(1);
   const c2Mark = await c2.locator('button.boxMark').first().innerText().catch(() => '');
   await c2.locator('.chart').first().click({ position: { x: 80, y: 80 } });
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(150);
   await page.keyboard.press('s');
-  const chartSReview = await readReview();
+  const chartSReview = await readReview(false);
 
-  // Reset to 1 chart + Group 1
+  // Return to Group 1 and 1 chart
   await bookPanel.locator('button.boxMark').first().click();
   await page.waitForTimeout(200);
   await page.locator('[aria-label^="Group 1,"]').first().click();
   await closeOverlays();
-  return { beforeMark, afterMark, activeHead, bookSReview: bookSReview.slice(0, 200), c2Mark, chartSReview: chartSReview.slice(0, 200) };
+  await page.locator('button[aria-label^="How many charts"]').first().click();
+  await page.waitForTimeout(200);
+  await page.getByRole('button', { name: '1 chart', exact: true }).click();
+  await page.waitForTimeout(500);
+  return { bookMark, bookSReview: bookSReview.slice(0, 180), c2Mark, chartSReview: chartSReview.slice(0, 180) };
 });
 
-// 2. SOL 5x Isolated: Ticket 50% vs Desk Search 50% no stop vs Desk Search 50% 5x no stop vs Desk Search $300 no stop vs Home Search
-await safe('SOL_5X_PARITY', async () => {
-  await askSearch('sol', true);
-  await page.waitForTimeout(700);
+// 2. Allow trading (verify 0 orders/positions), check Home Search SOL leverage after allowing trading
+await safe('ALLOW_AND_HOME_SOL', async () => {
   const ticket = page.locator('.summit .panel').filter({ has: page.locator('form[aria-label^="Order for "]') }).first();
-  const mBtn = ticket.locator('button[aria-label="Margin mode and leverage"]').first();
-  await mBtn.click();
-  await page.waitForTimeout(250);
-  await page.locator('[aria-label="Margin mode"]').getByRole('button', { name: 'Isolated', exact: true }).click();
-  await page.waitForTimeout(150);
-  await page.locator('[aria-label="Quick leverage"]').getByRole('button', { name: '5×', exact: true }).click();
-  await page.waitForTimeout(200);
-  await closeOverlays();
-  const marginText = await mBtn.innerText();
+  const allowBtn = ticket.locator('button').filter({ hasText: /Allow trading/i }).first();
+  let allowed = false;
+  if (await allowBtn.isVisible().catch(() => false)) {
+    await allowBtn.click();
+    await page.waitForTimeout(1800);
+    // If a dialog opens for allow, confirm it
+    if (await openDialog().isVisible().catch(() => false)) {
+      const b = openDialog().locator('button').filter({ hasText: /Allow|Confirm|Agree/i }).last();
+      if (await b.isVisible().catch(() => false)) {
+        await page.waitForTimeout(500);
+        await b.click();
+        await page.waitForTimeout(1500);
+      }
+      await closeOverlays();
+    }
+    allowed = true;
+  }
+  const posAfterAllow = await page.locator('tr[data-market]').count();
 
-  await ticket.getByRole('button', { name: 'market', exact: true }).click();
-  await page.waitForTimeout(150);
-  await ticket.getByRole('button', { name: '50%', exact: true }).click();
-  await page.waitForTimeout(300);
-  const ticketSize50 = await ticket.getByLabel(/^Size$/i).first().inputValue().catch(() => '');
-
-  const deskLong50 = await askSearch('long sol 50% no stop', true);
-  const deskLong50Exp = await askSearch('long sol 50% 5x no stop', true);
-  const deskLong300 = await askSearch('long sol $300 no stop', true);
-  const deskBuy300 = await askSearch('buy sol $300 no stop', true);
-
-  // Also test "long eth $300 stop 2930" (or dynamic -3% stop) on Desk vs Home
+  // Check Home Search for long sol $300 no stop AFTER trading is allowed (so full review with leverage is shown!)
   await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
-  const homeLong300 = await askSearch('long sol $300 no stop', true);
-  const homeLong50 = await askSearch('long sol 50% no stop', true);
-  const homeBuy300 = await askSearch('buy sol $300', true);
+  const homeLongSol300 = await askSearch('long sol $300 no stop', true);
+  // Also check if Home Search opens a review dialog or stage card
+  await page.goto(origin + '/trade/futures?symbol=BTC-PERP', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.summit .panel', { timeout: 25000 });
+  await page.waitForTimeout(1200);
+  return { allowed, posAfterAllow, homeLongSol300 };
+});
 
-  return {
-    marginText,
-    ticketSize50,
-    deskLong50,
-    deskLong50Exp,
-    deskLong300,
-    deskBuy300,
-    homeLong300,
-    homeLong50,
-    homeBuy300,
+// 3. Open small BTC long ($300 with auto-sell stop) + rest a small BTC limit buy ($100 at -10%)
+await safe('OPEN_BTC_AND_RESTING_LIMIT', async () => {
+  const ticket = page.locator('.summit .panel').filter({ has: page.locator('form[aria-label^="Order for "]') }).first();
+  // Ensure Market, Buy / Long, size 300, Auto-sell checked
+  await ticket.getByRole('button', { name: 'Buy / Long' }).click();
+  await ticket.getByRole('button', { name: 'market', exact: true }).click();
+  await page.waitForTimeout(150);
+  await ticket.getByLabel(/^Size$/i).first().fill('300');
+  await page.waitForTimeout(300);
+  await ticket.locator('form button[type="submit"], form button.primary, form button.buy').last().click();
+  const openRes = await readReview(true);
+  await page.waitForTimeout(1500);
+
+  // Read mark price and place resting limit buy at 90% of mark
+  await ticket.getByRole('button', { name: 'limit', exact: true }).click();
+  await page.waitForTimeout(300);
+  const priceInp = ticket.getByLabel(/Limit price|Price/i).first();
+  const curPx = Number((await priceInp.inputValue()).replace(/,/g, '')) || 48000;
+  const lowPx = String(Math.round(curPx * 0.90));
+  await priceInp.fill(lowPx);
+  // Uncheck Auto-sell so it is a plain resting limit buy
+  const stopChk = ticket.getByLabel(/Auto-sell/i).first();
+  if (await stopChk.isChecked().catch(() => false)) await stopChk.uncheck();
+  await ticket.getByLabel(/^Size$/i).first().fill('100');
+  await page.waitForTimeout(300);
+  await ticket.locator('form button[type="submit"], form button.primary, form button.buy').last().click();
+  const limitRes = await readReview(true);
+  await page.waitForTimeout(1200);
+
+  const posRows = await page.locator('tr[data-market]').allInnerTexts();
+  return { openRes, lowPx, limitRes, posRows: posRows.map(s => s.replace(/\s+/g, ' ').trim()) };
+});
+
+// 4. Reduce-only unit reset LIVE
+await safe('REDUCE_ONLY_UNIT_RESET', async () => {
+  const ticket = page.locator('.summit .panel').filter({ has: page.locator('form[aria-label^="Order for "]') }).first();
+  const unitBtn = ticket.locator('button[aria-label="Size in"]');
+  await unitBtn.click();
+  await page.waitForTimeout(200);
+  await page.getByRole('option', { name: /BTC/i }).first().click().catch(async () => {
+    await page.getByRole('button', { name: /BTC/i }).last().click().catch(() => {});
+  });
+  await page.waitForTimeout(150);
+  const before = await unitBtn.innerText();
+  const reduceChk = ticket.getByLabel(/Reduce only/i);
+  await reduceChk.check();
+  await page.waitForTimeout(150);
+  const whileOn = await unitBtn.innerText().catch(() => '(hidden)');
+  await reduceChk.uncheck();
+  await page.waitForTimeout(150);
+  const afterOff = await unitBtn.innerText();
+  return { before, whileOn, afterOff };
+});
+
+// 5. Compare 4 Close paths while resting BTC limit buy is open
+await safe('CLOSE_PATHS_COMPARE', async () => {
+  const row = page.locator('tr[data-market="BTC-PERP"]').first();
+  // (a) Row Close click
+  await row.getByRole('button', { name: 'Close', exact: true }).click();
+  const rowClose = await readReview(false);
+
+  // (b) Position modal Close position
+  await row.locator('td').nth(3).click(); // click entry cell or edit exits? Let's check Position modal via Search or row
+  await page.waitForTimeout(200);
+  // Close via Search
+  const searchClose = await askSearch('close btc', true);
+
+  // (d) Hold F 800ms
+  await closeOverlays();
+  await page.locator('.summit .chart').first().click({ position: { x: 80, y: 80 } });
+  await page.waitForTimeout(150);
+  await page.keyboard.down('f');
+  await page.waitForTimeout(800);
+  await page.keyboard.up('f');
+  const holdF = await readReview(false);
+
+  // (e) Row Half hold 450ms: check if dialog[open] appears BEFORE release
+  const halfBtn = row.getByRole('button', { name: /Close half of BTC|Half/i }).first();
+  const box = await halfBtn.boundingBox();
+  let dlgAt450 = false;
+  if (box) {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(450);
+    dlgAt450 = await openDialog().isVisible().catch(() => false);
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    await closeOverlays();
+  }
+  return { rowClose, searchClose, holdF, dlgAt450 };
+});
+
+// 6. Focus BTC position row while Ticket is on ETH -> test s, m, Shift+H, Hold F
+await safe('POS_ROW_KEYS_ON_ETH', async () => {
+  await askSearch('eth', true);
+  await page.waitForTimeout(600);
+  const row = page.locator('tr[data-market="BTC-PERP"]').first();
+  const pressRowKey = async (key, holdMs = 0) => {
+    await closeOverlays();
+    await row.locator('td').nth(3).click();
+    await page.waitForTimeout(150);
+    if (holdMs > 0) {
+      await page.keyboard.down(key);
+      await page.waitForTimeout(holdMs);
+      await page.keyboard.up(key);
+    } else {
+      await page.keyboard.press(key);
+    }
+    await page.waitForTimeout(350);
+    if (await openDialog().isVisible().catch(() => false)) return (await readReview(false)).slice(0, 150);
+    return '(no dialog)';
   };
+  const keyS = await pressRowKey('s');
+  const keyM = await pressRowKey('m');
+  const keyShiftH = await pressRowKey('Shift+H');
+  const keyHoldF = await pressRowKey('f', 800);
+  await askSearch('btc', true);
+  await page.waitForTimeout(500);
+  return { keyS, keyM, keyShiftH, keyHoldF };
+});
+
+// 7. Exposure + Search risk ONLINE vs OFFLINE (16s)
+await safe('RISK_ONLINE_VS_OFFLINE', async () => {
+  await askSearch('add exposure', true);
+  await page.waitForTimeout(600);
+  const expPanel = page.locator('.summit .panel.riskBox').first();
+  const expOnline = (await expPanel.innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 320);
+  const qOnline = {
+    safe: (await askSearch('am i safe', false)).preview,
+    hurt: (await askSearch('what can hurt me', false)).preview,
+    whatIf: (await askSearch('what if btc -10%', false)).preview,
+    atPrice: (await askSearch('btc at 40000', false)).preview,
+  };
+
+  await page.context().setOffline(true);
+  await page.waitForTimeout(16000);
+  const expOffline = (await expPanel.innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 320);
+  const qOffline = {
+    safe: (await askSearch('am i safe', false)).preview,
+    hurt: (await askSearch('what can hurt me', false)).preview,
+    whatIf: (await askSearch('what if btc -10%', false)).preview,
+    atPrice: (await askSearch('btc at 40000', false)).preview,
+  };
+  await page.context().setOffline(false);
+  await page.waitForTimeout(4000);
+  return { expOnline, qOnline, expOffline, qOffline };
+});
+
+// 8. Second tab + stale Review + close flat
+await safe('TWO_TABS_AND_CLEANUP', async () => {
+  // Open Close review in Tab 1 and leave it open
+  const row = page.locator('tr[data-market="BTC-PERP"]').first();
+  await row.getByRole('button', { name: 'Close', exact: true }).click();
+  await openDialog().waitFor({ state: 'visible', timeout: 5000 });
+
+  // Tab 2: open desk, Hold F to close BTC position & cancel resting BTC order
+  const page2 = await page.context().newPage();
+  await page2.setViewportSize({ width: 1440, height: 900 });
+  await page2.goto(origin + '/trade/futures?symbol=BTC-PERP', { waitUntil: 'domcontentloaded' });
+  await page2.waitForSelector('tr[data-market="BTC-PERP"]', { timeout: 20000 });
+  await page2.waitForTimeout(1000);
+  await page2.locator('.summit .chart').first().click({ position: { x: 80, y: 80 } });
+  await page2.keyboard.down('f');
+  await page2.waitForTimeout(800);
+  await page2.keyboard.up('f');
+  const dlg2 = page2.locator('dialog[open]').last();
+  await dlg2.waitFor({ state: 'visible', timeout: 5000 });
+  await page2.waitForTimeout(500);
+  await dlg2.locator('button').filter({ hasText: /Close|Confirm/i }).last().click();
+  await page2.waitForTimeout(2000);
+  const pos2After = await page2.locator('tr[data-market]').count();
+  await page2.close();
+
+  // Back in Tab 1: check whether stale Close review dialog is still open and what happens on Confirm
+  await page.waitForTimeout(1500);
+  const tab1StillOpen = await openDialog().isVisible().catch(() => false);
+  let tab1Result = null;
+  if (tab1StillOpen) {
+    const beforeTxt = (await openDialog().innerText()).replace(/\s+/g, ' ').trim().slice(0, 220);
+    const btn = openDialog().locator('button').filter({ hasText: /Close|Confirm/i }).last();
+    const disabled = await btn.isDisabled().catch(() => null);
+    let afterClick = null;
+    if (disabled === false) {
+      await btn.click();
+      await page.waitForTimeout(1500);
+      afterClick = (await openDialog().innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 240);
+    }
+    await closeOverlays();
+    tab1Result = { beforeTxt, disabled, afterClick };
+  }
+
+  // Final check: verify 0 positions and 0 open orders
+  await page.waitForTimeout(1000);
+  const finalPos = await page.locator('tr[data-market]').count();
+  const ordersTab = page.locator('.summit .panel button').filter({ hasText: /^Open orders/ }).first();
+  const ordersTabTxt = await ordersTab.innerText().catch(() => '');
+  return { pos2After, tab1StillOpen, tab1Result, finalPos, ordersTabTxt };
 });
