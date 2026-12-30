@@ -1,6 +1,5 @@
-await page.getByRole('button',{name:'Add a box'}).click();
-await page.waitForTimeout(1000);
-print((await page.locator('body').ariaSnapshot()).split('- main:')[0].slice(0,3000));
-const dlg = page.getByRole('dialog').or(page.getByRole('menu'));
-print(await dlg.count() ? (await dlg.first().ariaSnapshot()).slice(0,3000) : 'no dialog');
-print(await t.snap('addbox'));
+await page.getByRole('dialog',{name:'Add a box'}).getByRole('button',{name:'Order Buy, sell'}).click();
+await page.waitForTimeout(1500);
+const sec = await page.evaluate(()=>[...document.querySelectorAll('form')].map(f=>{const r=f.getBoundingClientRect();return [f.className,f.getAttribute('aria-label'),Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height), f.closest('[data-box],[data-panel],section,aside')?.outerHTML.slice(0,300)]}));
+print(sec);
+print(await t.snap('two'));
