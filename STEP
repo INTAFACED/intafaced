@@ -6,7 +6,7 @@ const state = () => pg.evaluate(() => {
   return {path:location.pathname, q:document.querySelector('label.say input')?.value, focus:a===document.body?'body':a.tagName+':'+(a.textContent||a.getAttribute('aria-label')||'').replace(/\s+/g,' ').slice(0,30), answer:document.body.innerText.includes('did better'), x:heads.length, heads};
 });
 const cdp = await pg.context().newCDPSession(pg);
-const drag = async () => { const t0=(x,y)=>[{x,y}]; await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:t0(195,30)}); for(let y=60;y<=700;y+=40){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:t0(195,y)}); await kit.wait(16);} await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); };
+const drag = async () => { const b = await pg.locator('button.sh-x:visible').last().boundingBox(); const y0=Math.max(20,b.y-8); await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:195,y:y0}]}); for(let y=y0+30;y<=y0+620;y+=40){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:195,y}]}); await kit.wait(16);} await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); };
 const closeBy = async (how) => { if (how==='back') await pg.goBack().catch(e=>print('goBack',String(e).slice(0,80))); else if (how==='esc') await pg.keyboard.press('Escape'); else if (how==='x') await pg.locator('button.sh-x:visible').last().tap(); else await drag(); await kit.wait(1800); };
 const ask = async () => { await pg.locator('label.say input').first().tap(); await pg.locator('label.say input').first().fill('compare btc eth'); await kit.wait(2000); };
 const run = async (coin, how, buy) => {
@@ -23,7 +23,7 @@ const toReview = async (coin) => {
   await pg.getByRole('button',{name:'Review',exact:true}).tap(); await kit.wait(3000);
 };
 const money = () => pg.evaluate(()=>(document.body.innerText.match(/You can use \$[0-9,.]+|Dollars in trading\s*\$[0-9,.]+/g)||[]).join(' / ').replace(/\s+/g,' '));
-for (const [c,how] of [['BTC','x'],['ETH','esc'],['BTC','drag']]) {
+for (const [c,how] of [['BTC','drag'],['ETH','drag']]) {
   await toReview(c); if (how==='back' ) await h.snap('review-'+c);
   print(c,how,'at review', (await state()).heads.map(s=>s.slice(0,30)));
   for (let i=1;i<=4;i++) { await closeBy(how); const s = await state(); print(c,how,'step',i,{p:s.path,q:s.q,focus:s.focus,answer:s.answer,heads:s.heads.map(x=>x.slice(0,30)), m: await money()}); if (!s.heads.length) break; }
