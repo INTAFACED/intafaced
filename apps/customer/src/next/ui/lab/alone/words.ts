@@ -342,7 +342,7 @@ const SOON = 3;
 export function besideWords(run: readonly Dec[], test: readonly Dec[]): { readonly tone: '' | 'up' | 'down'; readonly words: string } {
   const n = run.length,
     [mine, its] = [meanOf(run), meanOf(test)];
-  if (its === null) return { tone: '', words: 'Its test has no trades to compare with.' };
+  if (its === null) return { tone: '', words: 'Its test never closed a trade by its rule, so there is nothing to compare it with.' };
   if (n === 0 || mine === null)
     return { tone: '', words: `No trade is closed yet. In its test a trade came to ${pct(its, 2)} on average.` };
   const lane = laneOf(test, n).at(-1)!,
@@ -387,9 +387,15 @@ export const sentence = (of: string): string => {
 };
 /** What the service writes for itself, in words for a person. Null: it says nothing to them, or the signals say it better. */
 function logWords(of: string): string | null {
-  if (/^(Candle of|Deployed version)/.test(of)) return null;
+  if (/^(Candle of|Deployed version|Reconciler read|Restarted )/.test(of)) return null;
   if (of.startsWith('Agent permission signed')) return 'You signed the last step, and it began.';
-  if (of.startsWith('Nothing of this run is open')) return 'It holds nothing any more.';
+  if (/^(Nothing of this run is open|The venue shows no position)/.test(of)) return 'It holds nothing any more.';
+  if (of.startsWith('The account freeze ended this run before it started')) return 'Your account was frozen, so it ended before it began.';
+  if (of.startsWith('The account freeze revoked')) return 'Your account was frozen, so it may not trade any more.';
+  if (of.startsWith('Stopped by the account freeze')) return 'Your account was frozen, so it stopped. What it holds stays open.';
+  if (of.startsWith('The venue refused the funding move')) return 'The exchange didn’t take its money, so it never began.';
+  const away = /^No heartbeat for (\d+) s/.exec(of);
+  if (away) return `It gave no sign for ${away[1]} seconds, so the exchange was asked what stands there.`;
   const moved = /^Your wallet moved ([\d.]+) /.exec(of);
   return moved ? `${exact(moved[1]!, false)} went into its account.` : of;
 }
