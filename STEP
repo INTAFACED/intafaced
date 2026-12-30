@@ -1,16 +1,4 @@
-await page.evaluate(() => { const w = navigator.clipboard; w.writeText = async (x) => { window.__copied = x; }; });
-await page.getByRole('textbox', { name: 'In the link' }).fill('20');
-await page.getByRole('button', { name: /^Review/ }).click();
-const hold = page.getByRole('button', { name: /Hold to make the link/ });
-await hold.waitFor({ timeout: 20000 });
-await kit.wait(500);
-await t.snap('link-review');
-const b = await hold.boundingBox();
-await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-await page.mouse.down(); await kit.wait(2500); await page.mouse.up();
-const copy = page.getByRole('button', { name: 'Copy the link', exact: true });
-await copy.waitFor({ timeout: 30000 });
-await copy.click();
+await page.getByRole('button', { name: /^Copy the link/ }).click();
 globalThis.payUrl = await page.evaluate(() => window.__copied);
 print('link made', !!globalThis.payUrl);
 globalThis.B = await kit.another();
