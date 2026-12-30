@@ -36,12 +36,12 @@ const ledger=async()=>{const st=await state();let q=0n,g=0n,fees=0n;for(const f 
 print('totals',st.fills.length,s(q),s(g/D),s(fees),s(u('10000')+g/D-fees),st.free,st.summary.equity,st.funding.length,view(st),sent())};
 const last=await state();if(last.positions.length||last.orders.length)throw Error('not flat');
 print('previous receipt',await receipt());await F.windowsAway(page);await kit.price('SOL',150);await ledger();
-const target=false,moves=[146,150];
+const target=false,moves=[151];
 const base=await state();if(base.positions.length||base.orders.length)throw Error('not flat');
 await F.windowsAway(page);
-await F.fillTicket(page,{market:'SOL-PERP',side:'long',size:'400',price:'150.01',stop:'146.5',...(target?{target:'153'}:{})});
+await F.fillTicket(page,{market:'SOL-PERP',side:'long',size:'360',price:'150.01',stop:'146.5',...(target?{target:'153'}:{})});
 await F.ticketLeverage(page,10);await kit.wait(950);
-const act=F.theTrade(page);const r=await F.review(act);print(r);if(!r.sends||!r.words.includes('400 SOL')||!r.words.includes('146.5')||(target&&!r.words.includes('153')))return;
+const act=F.theTrade(page);const r=await F.review(act);print(r);if(!r.sends||!r.words.includes('360 SOL')||!r.words.includes('146.5')||(target&&!r.words.includes('153')))return;
 await yes.click();let prior='',hit=false,seen='';const start=Date.now();
 for(let i=0;i<90;i++){
  const st=await kit.venueBook(user),ms=Date.now()-start;const line=JSON.stringify(view(st));
@@ -51,3 +51,7 @@ for(let i=0;i<90;i++){
  await kit.wait(i<30?15:80)
 }
 const end=await state();print('fills',end.fills.slice(base.fills.length).map(drop));await ledger();
+const beginAt=await state();print('receipt pre-offline',view(beginAt),await receipt());
+if(!beginAt.orders.some(o=>o.side==='buy')||!beginAt.positions.length||!(await d.count()))return;
+try{await page.context().setOffline(true);await set(150);await kit.wait(2600);print('rest filled',view(await state()),await receipt());await set(146);await kit.wait(17600);print('offline',await page.evaluate(()=>navigator.onLine),view(await state()),await receipt());}finally{await page.context().setOffline(false)}
+await kit.wait(5900);print('back',await receipt());await ledger();
