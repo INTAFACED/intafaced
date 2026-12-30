@@ -1,4 +1,4 @@
-await page.getByRole('tab',{name:'From my wallet'}).click(); await page.waitForTimeout(3000);
-await t.snap('wallet-form');
-const d=()=>page.locator('[role=dialog]');
-for(let i=0;i<await d().count();i++){const s=await d().nth(i).innerText(); if(s.trim()) print(s.slice(0,1500));}
+await page.getByRole('button',{name:/Show that it’s your wallet/}).click(); await page.waitForTimeout(6000);
+await t.snap('proved');
+const d=page.locator('[role=dialog]');
+for(let i=0;i<await d.count();i++){const s=await d.nth(i).innerText(); if(s.trim()) print(s.slice(s.indexOf('From my wallet')));}
