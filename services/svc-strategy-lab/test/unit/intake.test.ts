@@ -30,6 +30,15 @@ const AVERAGES =
   'Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA. Sell when it crosses below. Use a 3% stop and $200 per trade.';
 
 describe('plain words', () => {
+  // Catches: a first idea answered in the reader's own terms ("expected crosses above"), with half of the sentence called unclear.
+  it('ask a beginner how much is a lot, and take the answer in its place', () => {
+    const first = 'buy bitcoin when it drops a lot and sell when it is up 3% in a day, stop 5%',
+      asked = refusal(() => words(first)).problems?.[0];
+    expect(asked).toMatchObject({ text: 'a lot', why: expect.stringContaining('5% in a day') });
+    expect(words(first.replace(asked!.text, '5% in a day')).strategy.signal).toMatchObject({ enterLong: expect.anything() });
+    const up = refusal(() => words('buy bitcoin when it goes up, stop 5%')).problems?.[0]?.why;
+    expect(up).toContain('how far');
+  });
   it('become the strict format, and the format is read back', () => {
     const d = words(AVERAGES);
     expect(d.strategy).toMatchObject({ coin: 'BTC', interval: '1h', size: { usd: '200' }, stopPercent: '3' });
