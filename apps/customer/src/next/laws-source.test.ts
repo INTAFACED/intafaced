@@ -863,7 +863,7 @@ live/lab/shape.ts
   .net → net ×2
   .netPercent → netPercent ×3
   .part → strategy.size
-  .percent → oneIn20.percent | loss
+  .percent → net | size | openPrice | oneIn20.percent | loss
   .percentOfMoney → part
   .says → trust.says | says
   .shuffled → loss
@@ -4471,7 +4471,7 @@ ui/columns/below.tsx
   warn=<Row → needs
 ui/columns/beside.tsx
   =own → amount
-  =worth → add#0:a | add#1:b
+  =worth → add#0:a | add#1:b | round·2·floor | round#0:worth
   besideOf() cash#0 → worth
 ui/columns/called.tsx
   onChange=<input → target.value | target

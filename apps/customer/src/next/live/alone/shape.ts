@@ -1,0 +1,154 @@
+/** What the two services say, as the screen's plug takes it. Pure, and every amount stays the service's own. */
+import type { STRATEGY_RUNS_LIST, STRATEGY_RUNS_NOW, STRATEGY_RUNS_RESULT } from '@intafaced/contracts/trade-strategy-runs-procedures';
+import type { ActingView } from '@intafaced/onchain-desk-contract';
+import type { z } from 'zod';
+import { add, sign } from '../../base/dec.ts';
+import type { Dec } from '../../plug';
+import type { AloneActs, AloneNow, AlonePays, AloneResult, AloneRun, AloneTrade } from '../../plug/alone';
+import { tradePercent } from '../trade-percent';
+
+type RunView = z.output<(typeof STRATEGY_RUNS_LIST)['output']>['runs'][number];
+type NowView = z.output<(typeof STRATEGY_RUNS_NOW)['output']>;
+type ResultView = z.output<(typeof STRATEGY_RUNS_RESULT)['output']>;
+
+const at = (iso: string): number => Date.parse(iso);
+const atOf = (iso: string | null): number | null => (iso === null ? null : at(iso));
+export const coinOf = (symbol: string): string => symbol.replace(/-PERP$/, '');
+
+export const runOf = (r: RunView): AloneRun => ({
+  id: r.runId,
+  name: r.name,
+  coin: coinOf(r.symbol),
+  candleMs: r.intervalMs,
+  state: r.state,
+  closing: r.isClosing,
+  holds: r.open && r.open.map((one) => ({ side: one.side, size: one.size, coin: coinOf(one.symbol), stop: one.stop })),
+  each: r.orderValue,
+  stop: r.stopPercent,
+  test: r.testId,
+  limits: { open: r.limits.maxOpen, times: r.limits.maxLeverage, day: r.limits.dailyLoss, total: r.limits.totalLoss },
+  made: r.made && { today: r.made.today, total: r.made.total, worth: r.made.worth, at: at(r.made.asOf) },
+  began: atOf(r.startedAt),
+  ended: atOf(r.stoppedAt),
+  why: r.ended?.words ?? null,
+  signals: r.signals.map((one) => ({ at: at(one.candle), wants: one.target, became: one.outcome })),
+  log: r.log.map((one) => ({ at: at(one.at), words: one.words })),
+});
+
+const tradeOf = (t: ResultView['trades'][number]): AloneTrade => ({
+  n: t.n,
+  side: t.side,
+  inAt: at(t.openedAt),
+  outAt: atOf(t.closedAt),
+  net: t.net,
+  percent: tradePercent(t.net, t.size, t.openPrice),
+});
+export const resultOf = (r: ResultView): AloneResult => ({
+  money: r.money,
+  net: r.net,
+  netPercent: r.netPercent,
+  from: atOf(r.from),
+  until: at(r.to),
+  trades: r.trades.map(tradeOf),
+  won: r.won,
+  lost: r.lost,
+  skipped: r.skipped,
+});
+
+/** What each part is called while it can't be read. */
+export const UNREAD = {
+  ours: 'What trades by itself on the exchange',
+  wallets: 'What your own wallet does by itself',
+  recurring_buy: 'Repeated buys',
+  order_in_parts: 'Orders in parts',
+  agent_plan: 'Plans of your agents',
+  assistant: 'Assistants',
+  armed_entry: 'Coin buys that wait for a price',
+  payment: 'Payments that repeat',
+} as const;
+/** The service's own names, where they aren't ours. */
+const CALLED: Readonly<Record<string, string>> = { ...UNREAD, wallet_orders: UNREAD.wallets };
+
+/**
+ * What lies in the accounts of the runs, each account once. An account goes to the next run once it is empty, so the newest one that says what stands
+ * there says it for all. They come the newest first.
+ */
+export function moneyOf(runs: readonly RunView[]): { readonly worth: Dec | null; readonly trades: boolean } | null {
+  const newest = new Map<string, RunView>();
+  for (const one of runs) if (!newest.get(one.account)?.made && (one.made || !newest.has(one.account))) newest.set(one.account, one);
+  const all = [...newest.values()].filter((one) => one.state !== 'waiting' || (one.made !== null && sign(one.made.worth) !== 0));
+  if (all.every((one) => one.made !== null && sign(one.made.worth) === 0)) return null;
+  return {
+    worth: all.every((one) => one.made !== null) ? add('0', ...all.map((one) => one.made!.worth)) : null,
+    trades: all.some((one) => one.trades),
+  };
+}
+const short = (wallet: string): string => `${wallet.slice(0, 6)}…${wallet.slice(-4)}`;
+
+/**
+ * Both sides in one answer. `ours`: null while it couldn't be read. `wallets`: 'none' where that service doesn't run, so there is nothing of it to ask;
+ * null while it couldn't be read. It is off only when nothing is missing and nothing is on.
+ */
+export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null, open: string | null): AloneNow {
+  const acts: AloneActs[] = [],
+    pays: AlonePays[] = [],
+    unread = new Set<string>(),
+    stays = new Set<string>();
+  /** What the wallets do as our own service heard it. It counts while nobody told the app itself. */
+  const heard: ActingView['wallets'] = [];
+  if (!ours) unread.add(UNREAD.ours);
+  else {
+    for (const r of ours.runs)
+      acts.push({
+        id: r.runId,
+        kind: 'strategy',
+        name: r.name,
+        state: r.isOnItsWay ? 'leaving' : r.trades ? 'on' : r.isClosing ? 'closing' : r.isCertain ? 'off' : 'unsure',
+        wallet: null,
+      });
+    for (const o of ours.others)
+      acts.push({ id: o.id, kind: o.kind, name: null, state: o.isOnItsWay ? 'leaving' : o.trades ? 'on' : 'off', wallet: null });
+    for (const kind of ours.unread) unread.add(CALLED[kind] ?? UNREAD.ours);
+    for (const one of ours.stillActs)
+      if (one.kind === 'payment') pays.push({ id: one.id, to: one.to, amount: one.amount, every: one.every, stopping: one.isStopping });
+      else
+        heard.push({
+          wallet: one.wallet,
+          known: true,
+          runs: one.orders.map((id) => ({ id, kind: 'repeat' })),
+          stays: [],
+          elsewhere: one.ofOtherApps,
+          settled: false,
+        });
+  }
+  if (wallets === null) unread.add(UNREAD.wallets);
+  const own = wallets === null || wallets === 'none' ? heard : wallets.wallets;
+  // The wallet that can't be read is named itself, so it isn't said a second time without its name.
+  if (wallets !== null && own.some((w) => !w.known)) unread.delete(UNREAD.wallets);
+  for (const w of own) {
+    if (!w.known) unread.add(`Your wallet ${short(w.wallet)}`);
+    for (const r of w.runs) acts.push({ id: r.id, kind: 'wallet', name: null, state: 'on', wallet: w.wallet });
+    for (const id of w.elsewhere) acts.push({ id, kind: 'elsewhere', name: null, state: 'on', wallet: w.wallet });
+    for (const s of w.stays)
+      stays.add(s.why === 'protects' ? 'Stops that protect a coin in your wallet' : 'Orders you signed for one price in your wallet');
+  }
+  const tradesNothing =
+    [...unread].every((one) => one === UNREAD.payment) &&
+    ours?.tradesNothing === true &&
+    (wallets === 'none' || (wallets !== null && wallets.isOff)) &&
+    acts.every((one) => one.state === 'off');
+  return {
+    off: tradesNothing && unread.size === 0 && pays.length === 0 && ours?.isOff === true,
+    tradesNothing,
+    pays,
+    acts: acts.filter((one) => one.state !== 'off'),
+    unread: [...unread],
+    wallets: own.flatMap((w) => {
+      const count = w.runs.length + w.elsewhere.length;
+      return count
+        ? [{ wallet: w.wallet, here: open !== null && w.wallet.toLowerCase() === open.toLowerCase(), count, elsewhere: w.elsewhere.length }]
+        : [];
+    }),
+    stays: [...stays],
+  };
+}

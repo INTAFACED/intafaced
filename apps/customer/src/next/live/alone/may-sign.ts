@@ -1,0 +1,109 @@
+/**
+ * What a wallet may be asked to sign so that a tested idea trades by itself: for each step the one message it is, down to every field. It is signed for
+ * play money only, whatever our own service asks for: a real exchange knows none of these messages, and one that it knows is refused here.
+ */
+import { z } from 'zod';
+import type { TypedData } from '@intafaced/onchain-desk-contract';
+import { compare, dec, ZERO } from '../../../data/decimal';
+import { isPlayMoneyDomain } from '../../../features/protocol/plain';
+import type { Dec } from '../../plug';
+
+const ADDRESS = z.string().regex(/^0x[0-9a-f]{40}$/i);
+const FIELDS = ['venue', 'owner', 'subAccount', 'signer', 'signerRole', 'kind', 'payload', 'nonce'] as const;
+const message = z.strictObject({
+  venue: z.string().min(1),
+  owner: ADDRESS,
+  subAccount: z.string(),
+  signer: ADDRESS,
+  signerRole: z.literal('owner'),
+  kind: z.string(),
+  payload: z.string(),
+  nonce: z.string().min(1),
+});
+const open = z.strictObject({ kind: z.literal('create_sub_account'), name: z.string(), subAccountKey: z.string() });
+const moves = z.strictObject({
+  kind: z.literal('sub_account_transfer'),
+  subAccount: ADDRESS,
+  direction: z.enum(['into_sub_account', 'out_of_sub_account']),
+  asset: z.string(),
+  amount: z.string(),
+  moveKey: z.string(),
+});
+const fee = z.strictObject({ kind: z.literal('approve_builder_fee'), builder: ADDRESS, maxFeeBps: z.string() });
+const lets = z.strictObject({
+  kind: z.literal('approve_agent'),
+  agentAddress: ADDRESS,
+  agentName: z.literal('strategy'),
+  validUntil: z.string().datetime(),
+});
+
+export interface Signer {
+  readonly owner: string;
+  readonly venue: string;
+}
+/** `account`: the one beside their own on which it trades. Null: it doesn't stand yet. */
+export type Allowed =
+  | { readonly step: 'open_account' }
+  | { readonly step: 'app_fee'; readonly account: string; readonly builder: string; readonly mostBps: Dec }
+  | { readonly step: 'move_money'; readonly account: string; readonly most: Dec }
+  | { readonly step: 'let_it_trade'; readonly account: string }
+  | { readonly step: 'bring_back'; readonly account: string; readonly amount: Dec };
+
+const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+const upTo = (said: string, most: Dec): boolean => {
+  const [a, b] = [dec(said), dec(most)];
+  return a !== null && b !== null && compare(a, ZERO) > 0 && compare(a, b) <= 0;
+};
+const NOT = 'What your wallet would sign isn’t what you were shown. Nothing was signed.';
+
+/** Null: it is exactly that. */
+export function wrongWith(typed: TypedData, allowed: Allowed, by: Signer): string | null {
+  const { domain, types, primaryType } = typed,
+    { EIP712Domain: _, ...own } = types as Record<string, readonly { name: string; type: string }[]>,
+    declared = own['Action'] ?? [];
+  if (!isPlayMoneyDomain(domain.name))
+    return 'This would move real money, and ideas don’t trade by themselves with that. Nothing was signed.';
+  if (
+    primaryType !== 'Action' ||
+    Object.keys(own).length !== 1 ||
+    declared.length !== FIELDS.length ||
+    !FIELDS.every((name, i) => declared[i]?.name === name && declared[i].type === 'string')
+  )
+    return NOT;
+  const said = message.safeParse(typed.message);
+  if (!said.success) return NOT;
+  const m = said.data;
+  if (m.venue !== by.venue) return NOT;
+  if (!same(m.owner, by.owner) || !same(m.signer, by.owner))
+    return 'This is for another wallet than the one that is open here. Open that one first. Nothing was signed.';
+  let payload: unknown;
+  try {
+    payload = JSON.parse(m.payload);
+  } catch {
+    return NOT;
+  }
+  const is = <T extends { kind: string }>(schema: z.ZodType<T>, on: string): T | null => {
+    const read = schema.safeParse(payload);
+    return read.success && read.data.kind === m.kind && same(m.subAccount, on) ? read.data : null;
+  };
+  switch (allowed.step) {
+    case 'open_account':
+      return is(open, '') ? null : NOT;
+    case 'app_fee': {
+      const x = is(fee, allowed.account);
+      return x && same(x.builder, allowed.builder) && upTo(x.maxFeeBps, allowed.mostBps) ? null : NOT;
+    }
+    case 'move_money': {
+      const x = is(moves, '');
+      return x && x.direction === 'into_sub_account' && same(x.subAccount, allowed.account) && upTo(x.amount, allowed.most) ? null : NOT;
+    }
+    case 'let_it_trade':
+      return is(lets, allowed.account) ? null : NOT;
+    case 'bring_back': {
+      const x = is(moves, '');
+      return x && x.direction === 'out_of_sub_account' && same(x.subAccount, allowed.account) && upTo(x.amount, allowed.amount)
+        ? null
+        : NOT;
+    }
+  }
+}

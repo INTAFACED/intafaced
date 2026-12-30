@@ -337,6 +337,39 @@ describe('the door to strategies that trade by themselves', () => {
     expect(run).toMatchObject({ state: 'running', account: over.run?.account });
   });
 
+  // Catches: money that went into the account of a start they took back, and that no page names or offers to bring home.
+  it.each([{ usedBefore: false }, { usedBefore: true }])(
+    'names the money of a start that was taken back, and brings it home (its account was used before: $usedBefore)',
+    async ({ usedBefore }) => {
+      const w = world();
+      const caller = callerOf(w);
+      const bringHome = async (runId: string) => {
+        const { sign } = await caller.bringBack({ runId });
+        if (sign) await caller.bringBack({ runId, signed: await signed(w, sign) });
+      };
+      if (usedBefore) {
+        const { run } = await begin(w, caller, asked(w));
+        await caller.stop({ runId: run.runId, positions: 'close' });
+        await w.first.runs.tick();
+        await bringHome(run.runId);
+        w.wait(1000);
+      }
+      const start = asked(w);
+      let { sign } = await caller.start(start);
+      while (sign && sign.step !== 'let_it_trade') ({ sign } = await caller.start({ ...start, signed: await signed(w, sign) }));
+      await caller.stop({ runId: start.runId, positions: 'close' });
+      expect(await caller.get({ runId: start.runId })).toMatchObject({
+        state: 'over',
+        startedAt: null,
+        open: [],
+        made: { total: '0', worth: '1000' },
+      });
+      await bringHome(start.runId);
+      expect(await caller.get({ runId: start.runId })).toMatchObject({ made: { worth: '0' } });
+      expect(formatAmount((await w.look(null)).equity)).toBe('10000');
+    },
+  );
+
   const signs = async (w: SignalWorld, start: Asked, sign: Sign | null) => ({
     ...start,
     signed: await signed(w, sign ?? fail('nothing to sign')),

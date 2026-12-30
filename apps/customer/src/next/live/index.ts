@@ -32,6 +32,8 @@ import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { createRuns } from './copy/runs';
 import { later } from './later';
+import type { AloneAsk } from '../plug/alone';
+import { aloneLater } from './alone/later';
 import { labLater } from './lab-later';
 import { nextDoor } from './next-door';
 import { replayLater } from './replay-later';
@@ -1037,6 +1039,31 @@ const plug: Plug = {
   replay: replayLater(
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),
     owner,
+  ),
+  alone: aloneLater(
+    later(async () => {
+      const { createAlone } = await import('./alone');
+      return createAlone({
+        api: () => api.read(),
+        userId,
+        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+        venue: () => {
+          const up = access.status();
+          if (!up || up.chainId === null) return null;
+          return { id: up.venue.id, chainId: up.chainId, fee: up.builder && { to: up.builder.address, mostBps: up.builder.feeBps } };
+        },
+        sign,
+        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
+        again: reloadVenueReads,
+        wallets: derive((get) => {
+          const rooms = get(nextDoor);
+          return rooms.is === 'known' ? rooms.value.some((one) => one.name === 'onchain') : null;
+        }),
+        walletActs: kept<boolean>('alone-wallet-acts', false),
+        asks: kept<readonly AloneAsk[]>('alone-asks', []),
+        endWallet: (elsewhere) => fromWallet.endAll(elsewhere),
+      });
+    }),
   ),
   lab: labLater(
     later(async () => {

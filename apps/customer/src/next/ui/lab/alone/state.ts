@@ -1,0 +1,227 @@
+/** What somebody does with an idea that trades by itself, the same on the desktop and on the phone. Only a press starts, stops or moves anything. */
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { aloneAsked } from '../../../base/alone-of.ts';
+import { round } from '../../../base/dec.ts';
+import { NOT_YET, still } from '../../../base/known.ts';
+import { useLive } from '../../../base/use-live.ts';
+import type { Plug } from '../../../plug.ts';
+import type { AloneResult, AloneRun, AloneStep } from '../../../plug/alone.ts';
+import type { LabTest } from '../../../plug/lab.ts';
+import { useKept } from '../../columns/kept.ts';
+import { known } from '../../columns/trail.ts';
+import { exact } from '../words.ts';
+import { amountsOf, askOf, formOf, knowNow, missingIn, wrongIn, type Field, type Form, type Know, type Room } from './words.ts';
+
+/** `start`: the form of this test. `run`: one of theirs. `all`: everything that trades without them. */
+export type View =
+  { readonly is: 'start'; readonly test: string } | { readonly is: 'run'; readonly id: string } | { readonly is: 'all' } | null;
+const LOADING = still<never>({ is: 'loading' });
+const EMPTY = { money: '', each: '', day: '', total: '' } as const;
+const fresh = (): Form => ({ id: crypto.randomUUID(), typed: EMPTY, candle: false, knows: false });
+const ANY: Room = { mostEach: null, least: null, leaves: null, times: null };
+const LOST = 'That didn’t work. Look at what stands here before you press again.';
+
+/** The last time somebody came from Search to stop things. The room may only open now, and then it opens there. */
+let came = aloneAsked.read();
+
+export function useAlone(plug: Plug) {
+  const part = plug.alone,
+    may = useLive(part?.may ?? NOT_YET),
+    now = useLive(part?.now ?? NOT_YET),
+    runs = useLive(part?.runs ?? NOT_YET),
+    account = known(useLive(plug.account)),
+    markets = known(useLive(plug.markets)),
+    asked = useSyncExternalStore(aloneAsked.watch, aloneAsked.read, aloneAsked.read);
+  const [view, setView] = useState<View>(null),
+    [forms, setForms] = useState<Readonly<Record<string, Form>>>({}),
+    /** What the lab said about a test when it was asked to start, where that isn't what this page had said, and whether they agreed to it. */
+    [asks, setAsks] = useState<Readonly<Record<string, { readonly know: Know; readonly yes: boolean }>>>({}),
+    [step, setStep] = useState<AloneStep | null>(null),
+    [busy, setBusy] = useState<string | null>(null),
+    /** The last one that began to trade here. */ [trades, setTrades] = useState<string | null>(null),
+    /** What came of the last press, where it was pressed. */ [said, setSaid] = useState<{
+      at: string;
+      words: string;
+      good: boolean;
+    } | null>(null);
+  useEffect(() => {
+    if (asked === came || !part) return;
+    came = asked;
+    setSaid(null);
+    setView({ is: 'all' });
+  }, [asked, part]);
+
+  // The service said that it trades. A list from a moment before still calls it one that waits for a signature.
+  const list =
+      known(runs)?.map((one): AloneRun => (one.state === 'waiting' && one.id === trades ? { ...one, state: 'running' } : one)) ?? null,
+    run: AloneRun | null = view?.is === 'run' ? (list?.find((one) => one.id === view.id) ?? null) : null,
+    result = useLive(
+      useKept([part, run?.id], () => (part && run ? part.result(run.id) : (LOADING as ReturnType<NonNullable<typeof part>['result']>))),
+    );
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+
+  /** One press at a time. What came of it is said where it was pressed. */
+  async function press<T>(at: string, work: () => Promise<T>, then: (answer: T) => { words: string; good: boolean } | null): Promise<void> {
+    if (busy) return;
+    setBusy(at);
+    setSaid(null);
+    const next = await work().then(then, () => ({ words: LOST, good: false }));
+    if (!here.current) return;
+    setBusy(null);
+    setStep(null);
+    setSaid(next && { at, ...next });
+  }
+  const look = (to: View): void => {
+    setView(to);
+    if (!busy) setSaid(null);
+  };
+
+  const begunOf = (test: string): Form | null => {
+    const ask = part?.begun(test);
+    return ask && list?.find((one) => one.id === ask.id)?.state !== 'over' ? formOf(ask) : null;
+  };
+  const room = (coin: string): Room => {
+    const m = markets?.find((one) => one.id === `${coin}-PERP`),
+      m0 = known(may);
+    return {
+      mostEach: m0?.mostEach ?? null,
+      least: m && !m.unread?.includes('minValue') ? m.minValue : null,
+      leaves: account && !account.unread?.includes('withdrawable') ? account.withdrawable : null,
+      times: m && !m.unread?.includes('maxLeverage') ? m.maxLeverage : null,
+    };
+  };
+  return {
+    here: part !== undefined,
+    may,
+    now,
+    runs,
+    list,
+    view,
+    look,
+    run,
+    result: result as ReturnType<typeof useLive<AloneResult>>,
+    busy,
+    step,
+    said,
+    /** This test's own, the one that still trades first. */
+    of: (test: string): AloneRun | null => {
+      const all = list?.filter((one) => one.test === test) ?? [];
+      return all.find((one) => one.state !== 'over') ?? all[0] ?? null;
+    },
+    begun: (test: string): boolean => begunOf(test) !== null,
+    /** The form of a test: what was begun and has no end yet, or what they typed. `know`: what the lab holds against it. */
+    form(test: LabTest, held: Know | null) {
+      const begun = begunOf(test.id),
+        now = asks[test.id] ?? null,
+        know = now?.know ?? held,
+        typed = begun ?? forms[test.id] ?? null,
+        form = typed && now ? { ...typed, knows: now.yes } : typed,
+        at = `start:${test.id}`,
+        // What was begun was right when it was signed, and its money has left the account since.
+        of = begun ? ANY : room(test.coin),
+        turn = (what: 'candle' | 'knows') => (): void =>
+          setForms((all) => {
+            const was = all[test.id] ?? fresh();
+            return { ...all, [test.id]: { ...was, [what]: !was[what] } };
+          });
+      return {
+        form,
+        /** What they have to say yes to. Null: nothing, or they did when they began it. */ know: begun && !now ? null : know,
+        /** Something of it stands already, so its amounts can't be changed any more. */ begun: begun !== null,
+        room: of,
+        wrong: form ? wrongIn(form, test, of) : {},
+        /** What the amounts come to, as soon as they are right. */ means: form ? amountsOf(form, test, of) : null,
+        /** What would be signed now. */ ready: form ? askOf(form, test, of, know) : null,
+        missing: form ? missingIn(form, test, know) : null,
+        set: (what: Field, value: string): void =>
+          setForms((all) => {
+            const was = all[test.id] ?? fresh();
+            return { ...all, [test.id]: { ...was, typed: { ...was.typed, [what]: value } } };
+          }),
+        candle: turn('candle'),
+        knows: now ? (): void => setAsks((all) => ({ ...all, [test.id]: { ...now, yes: !now.yes } })) : turn('knows'),
+        go(): void {
+          const ask = form && askOf(form, test, of, know);
+          if (!ask || !part) return;
+          void press(
+            at,
+            () => part.start(ask, setStep),
+            (a) => {
+              if (a.is === 'trades') {
+                setTrades(a.id);
+                setForms((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== test.id)));
+                setView((v) => (v?.is === 'start' && v.test === test.id ? { is: 'run', id: a.id } : v));
+                return null;
+              }
+              // Nothing of it stands, so whatever they change is a new one with a number of its own.
+              if (a.is !== 'unanswered' && !a.begun && part.begun(test.id) === null)
+                setForms((all) => ({ ...all, [test.id]: { ...(form ?? fresh()), id: crypto.randomUUID() } }));
+              if (a.is === 'asks') {
+                setAsks((all) => ({ ...all, [test.id]: { know: knowNow(a), yes: false } }));
+                return {
+                  words: 'The lab says more about this test than this page did. Say yes to that first. Nothing more was signed.',
+                  good: false,
+                };
+              }
+              return { words: a.words, good: false };
+            },
+          );
+        },
+        at,
+      };
+    },
+    open(test: string): void {
+      setForms((all) => (all[test] ? all : { ...all, [test]: fresh() }));
+      look({ is: 'start', test });
+    },
+    stop(id: string, closes: boolean): void {
+      if (part)
+        void press(
+          `stop:${id}`,
+          () => part.stop(id, closes),
+          (a) => (a.ok ? null : { words: a.words, good: false }),
+        );
+    },
+    stopAll(closes: boolean): void {
+      if (part)
+        void press(
+          'all',
+          () => part.stopAll(closes),
+          (a) => (a.ok ? null : { words: a.words, good: false }),
+        );
+    },
+    endWallet(elsewhere: boolean): void {
+      if (part)
+        void press(
+          'wallet',
+          () => part.endWallet(elsewhere),
+          (a) =>
+            a.ok
+              ? { words: 'You signed it. The network is writing it down, and this page says so as soon as it did.', good: true }
+              : { words: a.words, good: false },
+        );
+    },
+    bringBack(id: string): void {
+      if (part)
+        void press(
+          `back:${id}`,
+          () => part.bringBack(id),
+          (a) =>
+            a.ok
+              ? {
+                  words:
+                    a.amount === null
+                      ? 'Nothing is there any more.'
+                      : `${exact(round(a.amount, 2, 'floor'), false)} is back with the rest of your money.`,
+                  good: true,
+                }
+              : { words: a.words, good: false },
+        );
+    },
+  };
+}
+export type Alone = ReturnType<typeof useAlone>;

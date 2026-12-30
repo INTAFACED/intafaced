@@ -607,6 +607,38 @@ describe('before anybody signs', () => {
       expect(await press()).toHaveProperty('refused', 'next.order_differs');
     expect(s.pay).not.toHaveBeenCalled();
   });
+  // Catches: "stop everything" that takes away a stop which protects a coin, or moves one.
+  it('ends with one transaction what buys by itself, and never a stop that protects', async () => {
+    const running = EXAMPLES.wallet.running,
+      rule = { handler: desk.contracts.repeatOrder as Address, salt: SALT },
+      buys = {
+        ...running.plans.find((p) => p.kind === 'repeat')!,
+        schedule: scheduleId({ funder: ME as Address, account: ACCOUNT, ...rule }),
+        canStop: true,
+      },
+      protects = running.plans.find((p) => p.kind === 'stop')!,
+      // One that is over is still listed, and nothing can end it any more.
+      gone = { ...buys, id: `0x${'9'.repeat(64)}`, state: 'finished' as const, canStop: false },
+      theirs = { id: `0x${'8'.repeat(64)}`, handler: null, transaction: null },
+      view: WalletView = { ...running, plans: [buys, gone, protects], elsewhere: [theirs] },
+      press = async (elsewhere: boolean, calls: Call_[]) => {
+        const steps = [{ label: 'TEST', to: desk.contracts.accounts, data: throughAccount(calls), value: '0', onlyIf: null }],
+          s = stand({ view, answer: (c) => (c.path.endsWith('/acting/end') ? { ok: true, data: { ends: [], steps, tidy: [] } } : null) });
+        return { said: await s.it.endAll(elsewhere), sent: s.pay.mock.calls.length };
+      },
+      pressed = (...calls: Call_[]) => press(false, calls),
+      ends = (p: { id: string }) => removeCall(p.id as `0x${string}`),
+      revoke = revokeCall(rule, { epoch: 0n, wallet: ME as Address, account: ACCOUNT });
+    expect(await pressed(ends(buys), revoke)).toEqual({ said: { ok: true }, sent: 1 });
+    for (const more of [ends(protects), transferCall(USDC as Address, { to: THEIRS, units: 1n })])
+      expect(await pressed(ends(buys), revoke, more)).toMatchObject({ said: { refused: 'next.order_differs' }, sent: 0 });
+    // It could start again: only half of its end came back.
+    expect(await pressed(ends(buys))).toMatchObject({ said: { refused: 'next.not_stopped' }, sent: 0 });
+    // An order of another app goes only where somebody said so.
+    const both = [ends(buys), revoke, ends(theirs)];
+    expect(await press(false, both)).toMatchObject({ said: { refused: 'next.order_differs' }, sent: 0 });
+    expect(await press(true, both)).toEqual({ said: { ok: true }, sent: 1 });
+  });
   // Catches: a signature for something else, under a name that isn’t on a list of what is forbidden.
   it('signs only whose wallet it is, and the end of the one order that was pressed', async () => {
     const mine = proofToSign({ person: 'sam', wallet: ME as Address, at: 7 }),
