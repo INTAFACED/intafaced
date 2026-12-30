@@ -604,6 +604,58 @@ describe('the door to strategies that trade by themselves', () => {
     },
   );
 
+  // Catches: a strategy that gets more than its person said, or money that goes to an account it doesn't trade on. A start died after its move was made
+  // ready and before it stood, and meanwhile another one had that account.
+  it.each([
+    { other: 'left its money there', money: '1000', total: '1000' },
+    { other: 'left a part of it there', money: '400', total: '1000' },
+    { other: 'still trades there, and another account is free', money: '1000', total: '1000' },
+  ])('moves no money that was worked out before another strategy came: that one $other', async ({ other, money, total }) => {
+    const w = world();
+    const caller = callerOf(w);
+    const isThere = other.startsWith('still');
+    const free = isThere ? (await begin(w, caller, asked(w, { money: '100', orderValue: '100' }))).run : null;
+    if (free) w.wait(1000);
+    const first = asked(w, { money: total });
+    const died = vi.spyOn(w.first.live, 'insertOnce').mockRejectedValueOnce(new Error('TEST: it died'));
+    const opening = await caller.start(first);
+    await expect(caller.start({ ...first, signed: await signed(w, opening.sign!) })).rejects.toThrow();
+    died.mockRestore();
+    w.wait(61_000);
+    const { run } = await begin(w, caller, asked(w, { money, orderValue: money }));
+    expect(run.account).not.toBe(free?.account);
+    const over = isThere ? free! : run;
+    await caller.stop({ runId: over.runId, positions: 'close' });
+    await w.first.runs.tick();
+    // Empty, it lacks just what the move from before would bring to the other account.
+    const home = isThere ? await caller.bringBack({ runId: over.runId }) : null;
+    if (home?.sign) await caller.bringBack({ runId: over.runId, signed: await signed(w, home.sign) });
+    w.wait(1000);
+    const [before, main] = [moves(w), (await w.look(null)).equity];
+    expect(await refusedWith(caller.start(first))).toBe(OVER);
+    expect(moves(w)).toBe(before);
+    expect((await w.look(null)).equity).toBe(main);
+    const next = await begin(w, caller, asked(w, { money: total }));
+    expect(next.run.account).toBe(over.account);
+    expect(formatAmount((await w.look(next.run.account)).equity)).toBe(total);
+  });
+
+  // Catches: the same where the money came after the start stood, and before its person signed for the rest.
+  it('moves nothing once what lies there and what is moved are more than they said', async () => {
+    const w = world();
+    const start = asked(w);
+    const last = await upTo(w, start, 'move_money');
+    const summary = w.venue.accountSummary!.bind(w.venue);
+    const more = vi.spyOn(w.venue, 'accountSummary').mockImplementation(async (account) => {
+      const read = await summary(account);
+      return account.subAccount === null ? read : { ...read, value: { ...read.value, equity: a('0.01') } };
+    });
+    expect(await refusedWith(callerOf(w).start(last))).toBe(OVER);
+    more.mockRestore();
+    expect(moves(w)).toBe(0);
+    expect(await callerOf(w).get({ runId: start.runId })).toMatchObject({ state: 'over', trades: false });
+  });
+
   // Catches: "over" said of a start whose account went to another one, only with the press after.
   it('says that a start is over when another strategy got its account first', async () => {
     const w = world();
@@ -1600,6 +1652,28 @@ describe('the door to strategies that trade by themselves', () => {
       expect(formatAmount((await w.look(account)).equity)).toBe('1000');
     },
   );
+
+  // Catches: money that never comes home, because each press asks for all of it while a part is still owed and the exchange lets less leave.
+  it('brings home what may leave, and leaves behind what is still owed', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const { run } = await begin(w, caller, start);
+    const { runId } = start;
+    await caller.stop({ runId, positions: 'close' });
+    await w.first.runs.tick();
+    const summary = w.venue.accountSummary!.bind(w.venue);
+    vi.spyOn(w.venue, 'accountSummary').mockImplementation(async (account) => {
+      const read = await summary(account);
+      const { equity } = read.value;
+      return { ...read, value: { ...read.value, withdrawable: equity > a('0.002043') ? sub(equity, a('0.002043')) : 0n } };
+    });
+    const { amount, sign } = await caller.bringBack({ runId });
+    expect(amount).toBe('999.997957');
+    await caller.bringBack({ runId, signed: await signed(w, sign!) });
+    expect(formatAmount((await w.look(run.account)).equity)).toBe('0.002043');
+    expect(await caller.bringBack({ runId })).toEqual({ amount: null, sign: null });
+  });
 
   // Catches: an account that nobody gets any more, and money that stays there, because a press or a start died in the middle.
   it('lets go what a start left behind, and only after a minute', async () => {

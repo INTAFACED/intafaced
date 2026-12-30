@@ -72,6 +72,18 @@ export const NOT_SHOWN = no(
   'protected.not_shown',
   'Our service doesn’t know this wallet as yours yet, so it can’t warn you. Open it here, try again and sign when it asks. That signature says only whose it is.',
 );
+export const DEARER = no(
+  'protected.dearer',
+  'The network takes more now than this page said, so nothing was sent. Look at it once more: it shows what it takes now.',
+);
+export const UNLIKE = no(
+  'protected.unlike',
+  'What waits here isn’t what this page says it is, or this app doesn’t know it. Nothing was signed. If you didn’t ask for it, stop it.',
+);
+export const OTHER_NAME = no(
+  'protected.other_name',
+  'The search came back with somebody else than you typed. Nobody was added. Try again, or add them by the address of their wallet.',
+);
 export const MOVED_ON = no(
   'next.moved_on',
   'Something went out from here since then. Look at what happened first, then do it again if you still want it.',

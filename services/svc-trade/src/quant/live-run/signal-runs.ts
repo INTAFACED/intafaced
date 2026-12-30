@@ -178,8 +178,8 @@ const endKey = (runId: string): string => `algo:liquidate:${runId}:close`;
  */
 export class SignalRuns {
   private readonly days: DayCounter;
-  /** The runs whose position was seen without a whole stop on the last look. One look can fall between a stop and its trade. */
-  private readonly bare = new Set<string>();
+  /** The markets in which a run was seen without a whole stop on the last look. One look can fall between a stop and its trade. */
+  private readonly bare = new Map<string, ReadonlySet<string>>();
   /** Since when a daily limit of a run has had nothing to look at, in a row. */
   private readonly blindSince = new Map<string, number>();
   private readonly personSeen = new Map<string, { readonly limit: Amount; readonly next: number }>();
@@ -252,7 +252,6 @@ export class SignalRuns {
     }
   }
 
-  /** Nobody asks its strategy or about its trader now, so that is no silence of theirs. It counts anew from the next question. */
   /** An opening is answered. A way out isn't lost: it is done with the next permission, or by the stop at the exchange before that. */
   private async waitsForPermission(
     r: LiveRunRecord,
@@ -444,13 +443,12 @@ export class SignalRuns {
     return before !== undefined && now - Math.min(before, since) >= BLIND_MS;
   }
 
-  /** One look can fall between a stop and its trade, so it takes two in a row. */
+  /** One look can fall between a stop and its trade, so it takes two in a row at the same position. Two of them, each at another one, are no such thing. */
   private isUnprotected(r: LiveRunRecord, { open }: AccountStands): boolean {
-    const isBare = open.some((one) => !one.covered);
-    if (isBare && this.bare.has(r.runId)) return true;
-    if (isBare) this.bare.add(r.runId);
-    else this.bare.delete(r.runId);
-    return false;
+    const now = new Set(open.filter((one) => !one.covered).map((one) => one.symbol));
+    const before = this.bare.get(r.runId);
+    this.bare.set(r.runId, now);
+    return before !== undefined && [...now].some((symbol) => before.has(symbol));
   }
 
   private async isSilent(r: LiveRunRecord, terms: SignalTerms): Promise<boolean> {
@@ -1038,7 +1036,9 @@ export class SignalRuns {
       const open = await this.openOf(venue, r);
       for (const one of open) await this.close(r, one, { venue, hands, key: `${endKey(r.runId)}:${one.symbol}`, kind: 'liquidate' });
       if (error !== null) throw error;
-      if (open.length > 0 || !isSettled) return;
+      // Noted in the look that closed the last of it: until then its person could still be asked for a permission that closes nothing.
+      const isDone = open.length === 0 || ((await this.openOf(venue, r)).length === 0 && (await this.store.unsettled(r)).length === 0);
+      if (!isDone || !isSettled) return;
       await this.store.wantFlat(r, false);
       await this.log(r, 'flat', 'Nothing of this run is open any more.');
       this.trouble.delete(r.runId);

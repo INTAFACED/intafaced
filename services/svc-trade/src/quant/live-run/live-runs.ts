@@ -449,8 +449,9 @@ export class LiveRuns {
     const seed = this.seed();
     const fundKey = liveFundKey(strategyId, runId);
     const storedFund = await this.deps.door.stored(principal, fundKey);
-    const storedAmount = storedFund?.prepared.intent.kind === 'sub_account_transfer' ? storedFund.prepared.intent.amount : null;
-    if (storedFund && storedAmount !== fund) {
+    const storedMove = storedFund?.prepared.intent.kind === 'sub_account_transfer' ? storedFund.prepared.intent : null;
+    const storedAmount = storedMove?.amount ?? null;
+    if (storedFund && (storedAmount !== fund || storedMove?.subAccount.toLowerCase() !== subAccount)) {
       fail('quant.live_run_reused', `run ${runId} was started with another funding move; a new run needs a new id`, 409);
     }
 
@@ -1584,6 +1585,14 @@ export class LiveRuns {
 
   private async freezeStop(r: LiveRunRecord): Promise<void> {
     this.workers.delete(this.id(r));
+    // It has nothing at the exchange but its stop, which stays. So nothing is waited for: a freeze that is lifted again starts nobody's strategy.
+    if (await this.isSignals(r)) {
+      this.heldFor.delete(this.id(r));
+      const over = await this.frozenOver(r);
+      if (over.moved)
+        await this.log(over.run, 'stopped', 'Stopped by the account freeze. What is open stays open, with its stop at the exchange.');
+      return void (await this.revokePermission(over.run));
+    }
     let n: number;
     try {
       n = await this.cancelOpen(ownerPrincipal(r.userId, 'none'), r, `algo:stop:${r.runId}:freeze`);
@@ -1619,11 +1628,16 @@ export class LiveRuns {
 
   async applySelfFreeze(userId: string): Promise<{ readonly runs: number }> {
     const runs = await this.deps.store.listForUser(userId);
+    const waiting: string[] = [];
     for (const r of runs) {
       await this.locked(r, async () => {
         const run = await this.deps.store.find(r.userId, r.runId);
         if (!run) return;
-        if (STOPPABLE.includes(run.state)) return this.freezeStop(run);
+        if (STOPPABLE.includes(run.state)) {
+          await this.freezeStop(run);
+          if (STOPPABLE.includes((await this.run(run.userId, run.runId)).state)) waiting.push(run.runId);
+          return;
+        }
         if (run.state === 'signing') {
           const moved = await this.deps.store.move(run.userId, run.runId, ['signing'], {
             state: 'ended',
@@ -1643,6 +1657,8 @@ export class LiveRuns {
         if (run.permission === 'active') await this.revokePermission(run);
       });
     }
+    // The word of a freeze comes again until all of it is done, also when the freeze is lifted by then.
+    if (waiting.length > 0) throw new Error(`the freeze waits for the venue to cancel the orders of ${waiting.join(', ')}`);
     return { runs: runs.length };
   }
 

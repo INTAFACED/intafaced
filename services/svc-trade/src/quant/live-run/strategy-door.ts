@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
-import { add, compare, div, formatAmount, isNegative, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, compare, div, formatAmount, isNegative, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type {
   strategyRunLimitsSchema,
   strategyRunResultSchema,
@@ -180,6 +180,11 @@ const GIVEN_AWAY = [
   'the account you opened for this start went to another strategy meanwhile, so nothing was started and no money moved. Start it again as a new one',
   409,
 ] as const;
+const OTHER_MONEY = [
+  IS_OVER,
+  'the money on the account for this start changed meanwhile, so it would get more or less than you said. Nothing moved. Start it again as a new one',
+  409,
+] as const;
 const NOT_ANSWERED = [
   'quant.live_plan_unavailable',
   'the exchange has not said yet whether it took what you signed. Ask again in a moment, there is nothing new to sign',
@@ -336,8 +341,9 @@ export class StrategyDoor {
     const money = parseAmount(asked.money);
     if (run && strategy !== null) await signals.store.keepStrategy(run, strategy);
     if (signed) {
-      if (signed.actionKey === liveApproveKey(STRATEGY, runId))
-        await this.assertFunded(principal, runId, { venue: await this.deps.door.venue(), money });
+      const at = { venue: await this.deps.door.venue(), money };
+      if (signed.actionKey === liveApproveKey(STRATEGY, runId)) await this.assertFunded(principal, runId, at);
+      if (signed.actionKey === liveFundKey(STRATEGY, runId)) await this.assertNotTooMuch(principal, runId, at);
       await this.sign(principal, runId, signed);
       run = await this.deps.runs.find(principal.userId, runId);
     }
@@ -366,6 +372,7 @@ export class StrategyDoor {
     const { next } = view.next?.signed ? await begins() : view;
     if (next?.signed) return refuse(...NOT_ANSWERED);
     if (next?.actionKey === liveApproveKey(STRATEGY, runId)) await this.assertFunded(principal, runId, { venue, money });
+    if (next?.actionKey === liveFundKey(STRATEGY, runId)) await this.assertNotTooMuch(principal, runId, { venue, money });
     return {
       run: await this.get(principal, runId),
       sign: next && toSign(next.actionKey.startsWith('algo:fund:') ? 'move_money' : 'let_it_trade', next.actionKey, next.prepared),
@@ -450,6 +457,24 @@ export class StrategyDoor {
       'the money for this run left its account meanwhile, so it is over and sent nothing. Start it again',
       409,
     );
+  }
+
+  /** Before the money moves: what lies there and what is moved are together no more than the person said. One that was signed can be there already. */
+  private async assertNotTooMuch(
+    principal: Principal,
+    runId: string,
+    { venue, money }: { readonly venue: UserVenue; readonly money: Amount },
+  ): Promise<void> {
+    const run = await this.deps.runs.find(principal.userId, runId);
+    if (run?.state !== 'signing' || !venue.accountSummary) return;
+    // Read before the move is looked at: one that isn't signed by then has brought nothing of what was counted.
+    const { equity } = (await venue.accountSummary({ venueId: run.venueId, owner: run.owner, subAccount: run.subAccount })).value;
+    const move = await this.deps.door.stored(principal, liveFundKey(STRATEGY, runId));
+    if (!move || move.signature) return;
+    const { intent } = move.prepared;
+    if (intent.kind === 'sub_account_transfer' && compare(add(equity, intent.amount), money) <= 0) return;
+    await this.deps.runs.move(principal.userId, runId, ['signing'], { state: 'abandoned' });
+    refuse(...OTHER_MONEY);
   }
 
   /** What was tested. Null: signals come from outside, and no test of it was named. */
@@ -663,13 +688,16 @@ export class StrategyDoor {
     principal: Principal,
     { venue, runId, account, money }: { venue: UserVenue; runId: string; account: UserVenueAccount; money: Amount },
   ): Promise<string | null> {
-    const stored = await this.deps.door.stored(principal, liveFundKey(STRATEGY, runId));
-    if (stored) return stored.prepared.intent.kind === 'sub_account_transfer' ? formatAmount(stored.prepared.intent.amount) : null;
-    if ((await this.deps.runs.find(principal.userId, runId)) || !venue.accountSummary) return null;
+    const move = (await this.deps.door.stored(principal, liveFundKey(STRATEGY, runId)))?.prepared.intent;
+    const moved = move?.kind === 'sub_account_transfer' ? move : null;
+    if ((await this.deps.runs.find(principal.userId, runId)) || !venue.accountSummary) return moved && formatAmount(moved.amount);
     const { equity } = (await venue.accountSummary(account)).value;
     // More came in since it was picked. The next press looks for one that fits.
     if (compare(equity, money) > 0) refuse(...IN_USE_NOW);
     const missing = movable(sub(money, equity));
+    // An earlier try ended before the run stood, and its move stays as it was made ready. Somebody else can have had that account since, or this try
+    // got another one.
+    if (moved && (moved.amount !== missing || moved.subAccount.toLowerCase() !== account.subAccount?.toLowerCase())) refuse(...OTHER_MONEY);
     return compare(missing, ZERO) > 0 ? formatAmount(missing) : null;
   }
 
@@ -1007,7 +1035,8 @@ export class StrategyDoor {
     const asked = await this.askedOf(principal, account);
     const moves = asked.filter(({ businessKey }) => businessKey.startsWith(HOME_PREFIX));
     const lastSent = lastSentOf(asked);
-    const amount = movable(value.equity);
+    // What is still owed there, an hour's funding for one, stays behind: the exchange takes no move that is larger than what may leave.
+    const amount = movable(min(value.equity, value.withdrawable ?? value.equity));
     if (compare(amount, ZERO) <= 0) return { amount: null, sign: null };
     // The same question gets the same move, for as long as it fits and can still be sent, and nothing went out after it was made ready.
     const same = moves.find(
