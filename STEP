@@ -1,8 +1,7 @@
-await t.snap('review-ask');
-await page.getByRole('button',{name:/agree to the fee/i}).click({timeout:4000});
-const hold=page.getByRole('button',{name:/^Hold to long/}); await hold.waitFor({timeout:20000});
-await t.snap('after-agree');
-const b=await hold.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await page.mouse.up();
-await new Promise(r=>setTimeout(r,5000));
-await t.snap('long-opened');
-const txt=await page.locator('body').innerText(); print(txt.slice(txt.lastIndexOf('1Y')).slice(0,100)); print(txt.slice(-900));
+const seen=[];
+const on=async r=>{const u=new URL(r.url()); if(!/venue|together/.test(u.pathname))return; let b=''; try{b=await r.text()}catch{return}; const i=b.indexOf('"builder"'); if(i>=0) seen.push('STATUS '+u.pathname.split('/').slice(-3).join('/')+' '+b.slice(i,i+160)); if(u.href.includes('builder-fee-approval')) seen.push('APPROVAL '+u.pathname.split('/').slice(-3).join('/')+' asks='+u.searchParams.getAll('ask').map(a=>a.split('?')[0].split('/').pop()).join(',')+' '+b.slice(0,300).replace(/0x[0-9a-fA-F]{8,}/g,'0x…'));};
+page.on('response',on);
+await t.go('/money'); await new Promise(r=>setTimeout(r,2000)); await t.go('/trade'); await new Promise(r=>setTimeout(r,3000));
+await page.goto(page.url()); await new Promise(r=>setTimeout(r,9000));
+page.off('response',on);
+print(seen.slice(0,8).join('\n'));
