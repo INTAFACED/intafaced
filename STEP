@@ -1,23 +1,6 @@
-const sweep = async () => page.evaluate(() => {
-  const hand = document.querySelector('.money .hand');
-  const all = [...hand.querySelectorAll('button, input, a, [role=button], [role=tab]')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(e).visibility !== 'hidden'; });
-  const covered = [];
-  for (const e of all) {
-    e.scrollIntoView({ block: 'center' });
-    const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-    if (!hit || !(e === hit || e.contains(hit) || hit.contains(e) && hit.closest('button,a,label') )) covered.push((e.innerText || e.getAttribute('aria-label') || e.tagName).slice(0, 30).replace(/\n/g, ' ') + ' <- ' + (hit?.className || hit?.tagName));
-  }
-  hand.scrollTop = 0; document.scrollingElement.scrollTop = 0;
-  const boxes = [...hand.children].map(e => `${e.className.replace('pane ', '')}:${Math.round(e.getBoundingClientRect().height)}/${e.scrollHeight}`);
-  return { tried: all.length, covered, boxes, col: `${hand.clientHeight}/${hand.scrollHeight}` };
-});
-for (const [tab, open] of [['move', async () => {}], ['add', async () => { await page.locator('.money .m-hand').getByRole('tab', { name: 'Add money' }).or(page.locator('.money .m-hand').getByRole('button', { name: 'Add money' })).first().click(); }]]) {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await t.go('/money'); await page.getByRole('button', { name: /Move it to your wallet/ }).first().click(); await open(); await page.waitForTimeout(1500);
-  for (const [w, h] of [[1366,768],[1440,900],[1280,720],[1920,1080],[1100,900],[1000,800]]) {
-    await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(700);
-    print(`${tab} ${w}x${h} ${JSON.stringify(await sweep())}`);
-    if (w === 1440 || w === 1100) await t.snap(`g-${tab}-${w}`);
-  }
-}
-await page.setViewportSize({ width: 1440, height: 900 });
+const p = await home('phone');
+await p.t?.go?.('/money');
+await p.go('/money'); await p.page.waitForTimeout(3000);
+await p.snap('g-phone-money');
+print((await p.page.locator('body').innerText()).slice(0, 900).replace(/\n+/g, ' | '));
+print('wide=' + await p.page.evaluate(() => `${document.scrollingElement.scrollWidth}/${innerWidth}`));
