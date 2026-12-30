@@ -186,7 +186,7 @@ test.each([
   ['the Mac', GlassSurePay],
 ] as const)('a name that changed is agreed to before the payment can be held on %s', async (_face, Sure) => {
   const to: Payee = { ...ana, was: 'test_old' },
-    draft = { do: 'pay', to, amount: '20', opened: 1 } as const,
+    draft = { do: 'pay', to: { ...ana, handle: 'test_old' }, amount: '20', opened: 1 } as const,
     r = partial<PayReviewed>({
       draft,
       to,
@@ -202,6 +202,9 @@ test.each([
     });
   await show(plugOf(payOf({ now: live({ most: null, off: null, links: true }), review: async () => r })), <Sure draft={draft} at={0} />);
   await vi.waitFor(() => expect(box.textContent).toContain('You allow one payment of $20.00 to @test_ana'));
+  // The title too: it carries the name the money goes to, and not the one they came with.
+  expect(box.textContent).toContain('Pay @test_ana $20');
+  expect(box.textContent).not.toContain('Pay @test_old');
   // What nobody knows says so, and is no zero.
   expect(box.textContent).toContain('Not known');
   expect(box.textContent).toContain('Not read right now');

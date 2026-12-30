@@ -17,7 +17,8 @@ export function titleOf(d: PayDraft, r: PayReviewed | null, items: readonly PayI
     const x = items?.find((i) => i.id === d.item);
     return r ? `Pay ${nameOf(r.to)} ${short(r.amount)}` : x ? `Pay ${nameOf(x.who)} ${short(x.amount)}` : 'Pay what they ask';
   }
-  return `Pay ${nameOf(d.to)} ${short(d.amount)}${d.do === 'repeat' ? ` ${EVERY[d.every]}` : ''}`;
+  // Whom the money goes to by now: the name they came with may be somebody's old one.
+  return `Pay ${nameOf(r?.to ?? d.to)} ${short(d.amount)}${d.do === 'repeat' ? ` ${EVERY[d.every]}` : ''}`;
 }
 /** One of them, or a share of a bill among them. */
 const partOf = (items: readonly PayItem[] | null, id: string): PayItem | undefined =>
