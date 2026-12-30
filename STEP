@@ -1,6 +1,14 @@
 const p = await home('phone'); const P = p.page;
-if (!(await P.getByRole('button',{name:/Freeze everything/}).count())) { await P.getByRole('button',{name:'Your account'}).click(); await P.waitForTimeout(4000); }
-while (await P.getByRole('dialog',{name:'Who may act for you'}).count()) { await P.getByRole('button',{name:'Close this page'}).last().click(); await P.waitForTimeout(2000); }
-await P.getByRole('button',{name:/Freeze everything/}).click(); await P.waitForTimeout(5000);
-await p.snap('freeze-asks');
-print('ASKS', (await P.getByRole('button').allInnerTexts()).filter(x=>x).slice(-8));
+const b = P.getByRole('button',{name:'Hold to freeze'});
+const box = await b.boundingBox();
+const c = await P.context().newCDPSession(P);
+const pt = [{x: box.x+box.width/2, y: box.y+box.height/2}];
+await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:pt}); await P.waitForTimeout(3000); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+await P.waitForTimeout(5000);
+await p.snap('frozen');
+print('AFTER', (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-400));
+const main = () => page.getByRole('main').last();
+print('LAPTOP', page.url().replace(/^.*?\/\/[^/]+/,''), (await main().innerText()).replace(/\n+/g,' | ').slice(0,200));
+await main().getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}).catch(e=>print('no button '+e.message.slice(0,200))); await page.waitForTimeout(20000);
+const s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const k=s.search(/frozen|turned down/i); print('RESULT', k<0? s.slice(-800) : s.slice(Math.max(0,k-300), k+400));
+await t.snap('frozen-start');
