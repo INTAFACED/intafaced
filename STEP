@@ -1,6 +1,4 @@
-await page.getByRole('button',{name:'150.01', exact: true}).last().click(); await page.waitForTimeout(1500);
-const f = page.locator('input:focus');
-print(await f.count());
-if (await f.count()) { await f.fill('149.50'); await page.keyboard.press('Enter'); await page.waitForTimeout(2500); }
-await t.snap('single-edit');
-print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog],[role=alert],[role=status]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,500)).filter(Boolean)));
+const box = page.getByLabel('Price', { exact: true }).last();
+await box.fill('149.50'); await page.getByRole('button',{name:'Review change'}).click(); await page.waitForTimeout(2500);
+await t.snap('single-edit-refused');
+print(await page.evaluate(() => { const b=[...document.querySelectorAll('button')].find(e=>/Review change|Confirm/.test(e.innerText)); let e=b; for (let i=0;i<4&&e?.parentElement;i++) e=e.parentElement; return e? e.innerText.replace(/\s+/g,' ').slice(0,600):null; }));
