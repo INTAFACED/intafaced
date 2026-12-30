@@ -1,10 +1,7 @@
-const b = globalThis.B; const bn='trader_ebeda0044485';
-const form = page.locator('.pay-mac');
-await form.locator('input[data-main]').fill('20.50');
-await form.getByPlaceholder('Their @handle').fill(bn); await kit.wait(2500);
-await form.getByPlaceholder('Their @handle').press('Enter');
-await form.getByPlaceholder('Say what it is for').fill('lunch test'); await kit.wait(1000);
-print('FORM', await kit.squash(form));
-await form.locator('button.m-go').click(); await kit.wait(3500); await t.snap('a-review');
-print('REVIEW', (await kit.squash(page.locator('main'))).slice(-1500));
-print(await kit.within(5000, kit.pressable(page), 'x'));
+const b = globalThis.B;
+const h = page.getByRole('button',{name:'Hold to pay'}); await h.hover(); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(1500); await t.snap('a-sent');
+const right = async(x)=> (await kit.squash(x.page.locator('main'))).replace(/.*What trading costs you/,'').slice(0,0) || '';
+await kit.wait(25000);
+await t.snap('a-arrived'); await b.go('/money'); await kit.wait(6000); await b.snap('b-got');
+const s = await kit.squash(page.locator('body')); print('A:', (s.match(/.{0,40}(Arrived|On its way|Not certain|Didn’t|It is there).{0,160}/)||[''])[0]); print('A wallet', (s.match(/Your wallet.{0,120}/)||[''])[0]);
+const sb = await kit.squash(b.page.locator('body')); print('B:', (sb.match(/Between you and others.{0,200}/)||[''])[0]); print('B wallet', (sb.match(/Your wallet.{0,120}/)||[''])[0]);
