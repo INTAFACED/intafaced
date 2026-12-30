@@ -214,6 +214,8 @@ export const planSchema = z.object({
   id: hashSchema,
   /** Under this number CoW's contract fetches its money from the wallet. Null: it fetches nothing for it. */
   schedule: hashSchema.nullable(),
+  /** All that the order account agreed to. The number is the hash of it, so whoever reads the order can prove every term of it without us. */
+  params: z.object({ handler: addressSchema, salt: hashSchema, staticInput: hexSchema }),
   kind: planKindSchema,
   wallet: addressSchema,
   account: addressSchema,

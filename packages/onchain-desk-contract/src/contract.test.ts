@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { procedureSchemaFiles } from '@intafaced/contracts/procedure';
 import { EXAMPLES } from './examples.js';
+import { provenPlan } from './signed/index.js';
 import { ONCHAIN_DESK_PROCEDURES } from './procedure-registry.js';
 import {
   actingSchema,
@@ -56,4 +57,6 @@ it('every example is an answer that the service could give', () => {
     [outcomeSchema, Object.values(EXAMPLES.outcomes)],
   ];
   for (const [schema, answers] of all) for (const answer of answers) expect(schema.parse(answer)).toEqual(answer);
+  // Each repeated order and stop is what its number is the hash of, as with a real one.
+  for (const plan of Object.values(EXAMPLES.plans)) expect(provenPlan(plan, plan), plan.id).not.toBeNull();
 });

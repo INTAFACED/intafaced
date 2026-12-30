@@ -2,9 +2,10 @@ import { encodeFunctionData, formatUnits, maxUint256, parseAbi, parseUnits, toHe
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES } from '../examples.js';
 import { NETWORK } from '../network.js';
+import { madePlan, madeWallet } from '../sample.js';
 import type { PlanView, Step, WalletView } from '../schemas.js';
 import { ACCOUNTS_ABI, TOKEN_ABI } from './abi.js';
-import { knownDesk, placesRepeat, placesStop, wrongIn, type Act } from './check.js';
+import { knownDesk, placesRepeat, placesStop, provenPlan, wrongIn, type Act } from './check.js';
 import { orderAppData, orderOf, orderUid, planAppData } from './orders.js';
 import {
   allowanceCall,
@@ -41,6 +42,7 @@ const eth = (x: string) => parseUnits(x, 18);
 
 const empty = EXAMPLES.wallet.empty;
 const running = EXAMPLES.wallet.running;
+const weekly = EXAMPLES.plans.weekly;
 const wallet = lower(empty.wallet as Address);
 const accountOf = (view: WalletView) => lower(view.account as Address);
 const word = (n: bigint) => toHex(n, { size: 32 });
@@ -162,7 +164,7 @@ describe('placing an order', () => {
   // Catches: a new order placed on the permission that another one needs, which then can’t trade any more.
   it('leaves the others all that they need', () => {
     const { calls, there, steps, act, token, units } = placing('repeat');
-    const more = { ...running, balances: running.balances.map((b) => ({ ...b, neededForPlans: '7', neededFromAccount: '7' })) };
+    const more = madeWallet(running, { plans: [madePlan({ ...weekly, sellPerPart: '7', stillTakes: '7', stillUses: '7' })] });
     expect(wrong(steps, act, more)).toBe('changed');
     const all = units + usdc('7');
     const enough = (inAccount: bigint) => [
@@ -179,14 +181,13 @@ describe('placing an order', () => {
   // Catches: a new order that takes a little of what another app's order in the same account needs.
   it('leaves another app all that is allowed for it, to the last unit', () => {
     const { calls, there, act, token, units } = placing('repeat');
+    const mine = madeWallet(running, { plans: [madePlan({ ...weekly, sellPerPart: '7', stillTakes: '7', stillUses: '7' })] });
     const as = (planApproval: 'shared' | 'unknown'): WalletView => ({
-      ...running,
-      balances: running.balances.map((b) => ({
+      ...mine,
+      balances: mine.balances.map((b) => ({
         ...b,
-        neededForPlans: '7',
         allowedForPlans: '20',
         planApproval,
-        neededFromAccount: '7',
         allowedFromAccount: '30',
         accountApproval: planApproval,
       })),
@@ -260,32 +261,22 @@ describe('placing an order', () => {
 
 describe('ending an order', () => {
   // Another repeated order of the same coin goes on, with six times 100 dollars to come.
-  const other = {
-    ...running.plans.find((p) => p.kind === 'repeat')!,
-    id: word(6n),
-    schedule: word(66n),
-    stillTakes: '600',
-    stillUses: '700',
-  };
+  const other = madePlan({ ...weekly, stillTakes: '600', stillUses: '700' }, word(6n));
+  const plan = madePlan(weekly, SALT);
+  const alone = madeWallet(running, { plans: [plan, EXAMPLES.plans.stop] });
+  const together = madeWallet(running, { plans: [...alone.plans, other] });
   const both: WalletView = {
-    ...running,
-    plans: [...running.plans, other],
-    balances: running.balances.map((b) =>
-      b.token === USDC.address
-        ? { ...b, allowedForPlans: '1700', neededForPlans: '1700', allowedFromAccount: '1800', neededFromAccount: '1800' }
-        : b,
-    ),
+    ...together,
+    balances: together.balances.map((b) => (b.token === USDC.address ? { ...b, allowedForPlans: '1700', allowedFromAccount: '1800' } : b)),
   };
   const account = accountOf(running);
   const params = { handler: NETWORK.ours.repeatOrder, salt: SALT };
-  const schedule = scheduleId({ funder: wallet, account, ...params });
-  const plan = { ...running.plans.find((p) => p.kind === 'repeat')!, schedule };
   const act: Act = { does: 'end', plans: [plan] };
   const revoke = revokeCall(params, { epoch: 0n, wallet, account });
 
   it('takes out this one and lowers what may be taken', () => {
     const calls = [removeCall(plan.id as Hex), revoke, approve(USDC.address, vaultRelayer, 0n)];
-    expect(wrong([viaAccount(calls), allows(USDC.address, poller, 0n, usdc('1100'))], act, running)).toBeNull();
+    expect(wrong([viaAccount(calls), allows(USDC.address, poller, 0n, usdc('1100'))], act, alone)).toBeNull();
     // The other one keeps what it needs.
     const less = [removeCall(plan.id as Hex), revoke, approve(USDC.address, vaultRelayer, usdc('700'))];
     expect(wrong([viaAccount(less), allows(USDC.address, poller, usdc('600'), usdc('1700'))], act, both)).toBeNull();
@@ -391,9 +382,9 @@ describe('ending an order', () => {
       [[allows(USDC.address, vaultRelayer, 0n, usdc('500'))], 'other'],
       [[allows(WETH.address, poller, 0n, eth('1'))], 'other'],
     ];
-    for (const [i, [given, how]] of all.entries()) expect(wrong(given, act, running), `${i}`).toBe(how);
+    for (const [i, [given, how]] of all.entries()) expect(wrong(given, act, alone), `${i}`).toBe(how);
     // Without the number that the service names, nobody can say whose money it switches off.
-    expect(wrong([viaAccount([revoke])], { does: 'end', plans: [{ ...plan, schedule: null }] }, running)).toBe('other');
+    expect(wrong([viaAccount([revoke])], { does: 'end', plans: [{ ...plan, schedule: null }] }, alone)).toBe('other');
   });
 
   it('an order that was signed is ruled out by its own number and nothing more', () => {
@@ -412,10 +403,10 @@ describe('ending an order', () => {
 });
 
 describe('setting permissions right', () => {
-  const view: WalletView = {
-    ...running,
-    balances: running.balances.map((b) => ({ ...b, neededForOrders: '7', neededForPlans: '8', neededFromAccount: '9' })),
-  };
+  const view = madeWallet(running, {
+    orders: [{ ...EXAMPLES.orders.limit, sellAmount: '7' }],
+    plans: [madePlan({ ...weekly, sellPerPart: '1', stillTakes: '8', stillUses: '9' }), EXAMPLES.plans.stop],
+  });
   it('sets each to the figure on the page, or to nothing', () => {
     const right = [
       allows(USDC.address, vaultRelayer, usdc('7'), usdc('500')),
@@ -482,11 +473,10 @@ describe('setting permissions right', () => {
   // Catches: an order of another app that lives on the same permission, dead because one of ours set it anew; or a sum on top that nobody allows now.
   it('puts a new signed order on top of what another app may need, and leaves one without a limit alone', () => {
     const act: Act = { does: 'order', token: USDC.address, units: usdc('100') };
-    const of = (allowed: string, how: 'shared' | 'high' | 'right', needed = '0'): WalletView => ({
-      ...running,
-      balances: running.balances.map((b) =>
-        b.token === USDC.address ? { ...b, allowedForOrders: allowed, neededForOrders: needed, orderApproval: how } : b,
-      ),
+    const none = madeWallet(running, { orders: [] });
+    const of = (allowed: string, how: 'shared' | 'high' | 'right'): WalletView => ({
+      ...none,
+      balances: none.balances.map((b) => (b.token === USDC.address ? { ...b, allowedForOrders: allowed, orderApproval: how } : b)),
     });
     const sets = (units: string, before: string) => [allows(USDC.address, vaultRelayer, usdc(units), usdc(before))];
     expect(wrong(sets('600', '500'), act, of('500', 'shared'))).toBeNull();
@@ -518,7 +508,7 @@ describe('setting permissions right', () => {
     // A weekly buy that can still take 1,100 dollars, and a signed order over 500.
     const act: Act = { does: 'raise', token: USDC.address, of: 'plans', units: usdc('1100') };
     const signed = { ...EXAMPLES.orders.limit, state: 'open' as const, sellToken: USDC.address, sellAmount: '500' };
-    const page: WalletView = { ...running, orders: [signed] };
+    const page = madeWallet(running, { orders: [signed] });
     const raise = (units: string, before = '5', spender: Address = poller) => allows(USDC.address, spender, usdc(units), usdc(before));
     expect(wrong([raise('1100')], act, page)).toBeNull();
     expect(wrong([raise('500', '0', vaultRelayer)], { ...act, of: 'orders', units: usdc('500') }, page)).toBeNull();
@@ -549,7 +539,7 @@ describe('setting permissions right', () => {
 });
 
 describe('bringing money home', () => {
-  const ended = { ...running.plans[0]!, id: word(9n), state: 'stopped' as const, sellToken: USDC.address };
+  const ended = madePlan({ ...weekly, state: 'stopped', stillTakes: '0', stillUses: '0' }, word(9n));
   const view: WalletView = {
     ...running,
     plans: [...running.plans, ended],
@@ -634,9 +624,9 @@ describe('bringing money home', () => {
       expect(wrong([viaAccount([once, ...check, home])], act, now), JSON.stringify(is)).toBe(has ? 'missing' : null);
     }
     expect(wrong([viaAccount([once, ...check, ends, ends, home])], act, view)).toBe('other');
-    const other = { ...ended, id: word(8n) };
+    const other = madePlan(ended, word(8n));
     const both = { ...view, plans: [...view.plans, other] };
-    expect(wrong([viaAccount([once, ...check, removeCall(other.id), ends, home])], act, both)).toBeNull();
+    expect(wrong([viaAccount([once, ...check, removeCall(other.id as Hex), ends, home])], act, both)).toBeNull();
     expect(wrong([viaAccount([once, ...check, ends, home])], act, both)).toBe('missing');
     expect(wrong([viaAccount([once, ...check, ends, ends, home])], act, both)).toBe('missing');
   });
@@ -668,6 +658,64 @@ describe('bringing money home', () => {
         expect(wrong([{ label: '', to, data, value: '0', onlyIf: null }], act, view)).toBe('other');
     const odd = encodeFunctionData({ abi: parseAbi(['function increaseAllowance(address, uint256)']), args: [NOBODY, 1n] });
     expect(wrong([{ label: '', to: USDC.address, data: odd, value: '0', onlyIf: null }], act, view)).toBe('other');
+  });
+});
+
+describe('what the service says of the orders that stand', () => {
+  const account = accountOf(running);
+  const act: Act = { does: 'plan', id: '0x', token: USDC.address, units: 0n, fee, handler: NOBODY, terms: () => '0x' };
+
+  // Catches: a stop that is listed as something else, so that whoever ends or keeps it does so for the wrong reason.
+  it('is what its number stands for, term by term', () => {
+    const { stop } = EXAMPLES.plans;
+    for (const plan of [weekly, stop]) {
+      expect(provenPlan(plan, { wallet, account })).not.toBeNull();
+      const others: Partial<PlanView>[] = [
+        { id: word(1n) },
+        { schedule: word(1n) },
+        { params: { ...plan.params, salt: word(1n) } },
+        { kind: plan.kind === 'stop' ? 'repeat' : 'stop' },
+        { wallet: NOBODY },
+        { account: NOBODY },
+        { sellToken: plan.buyToken, buyToken: plan.sellToken },
+        { sellPerPart: '0.5' },
+        { atLeast: '0.0001' },
+        { atLeast: null },
+        { endsAt: plan.endsAt + 1 },
+        { partsInAll: plan.partsInAll + 1 },
+        plan.kind === 'stop' ? { trigger: '1801' } : { toleranceBps: 101 },
+        // It takes more than all of it, or something although it is over or nothing is fetched for it.
+        { stillTakes: '1201', stillUses: '1201' },
+        { stillTakes: '2', stillUses: '1' },
+        { state: 'stopped' },
+        { schedule: null },
+      ];
+      for (const other of others) expect(provenPlan({ ...plan, ...other }, { wallet, account }), JSON.stringify(other)).toBeNull();
+      expect(provenPlan({ ...plan, schedule: null, stillTakes: '0' }, { wallet, account })).not.toBeNull();
+    }
+  });
+
+  // Catches: a permission for a million because the service says that much is needed, with nothing on the page that needs it.
+  it('adds up to what it says they need, or no permission changes', () => {
+    const order: Act = { does: 'order', token: USDC.address, units: usdc('100') };
+    const sets = (units: string) => [allows(USDC.address, vaultRelayer, usdc(units), usdc('900'))];
+    expect(wrong(sets('1000'), order, running)).toBeNull();
+    const says = (more: Partial<WalletView['balances'][number]>): WalletView => ({
+      ...running,
+      balances: running.balances.map((b) => (b.token === USDC.address ? { ...b, ...more } : b)),
+    });
+    expect(wrong(sets('5100'), order, says({ neededForOrders: '5000' }))).toBe('changed');
+    for (const more of [{ neededForPlans: '5000' }, { neededFromAccount: '5000' }])
+      for (const [steps, one] of [
+        [sets('1000'), order],
+        [[allows(USDC.address, poller, usdc('5000'), usdc('1100'))], { ...act, units: usdc('100') }],
+      ] as const)
+        expect(wrong(steps, one, says(more)), JSON.stringify(more)).not.toBeNull();
+    // Nor when one of them isn't what its number says.
+    const other = { ...running, plans: running.plans.map((p) => (p.kind === 'stop' ? { ...p, trigger: '900' } : p)) };
+    expect(wrong(sets('1000'), order, other)).toBe('changed');
+    const end: Act = { does: 'end', plans: other.plans.filter((p) => p.kind === 'stop') };
+    expect(wrong([viaAccount([removeCall(end.plans[0]!.id as Hex)])], end, other)).toBe('changed');
   });
 });
 

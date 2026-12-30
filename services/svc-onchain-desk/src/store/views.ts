@@ -582,6 +582,7 @@ export function planView(plan: Plan, note: string | null): PlanView {
   return {
     id: plan.id,
     schedule: plan.schedule,
+    params: { handler: getAddress(plan.params.handler), salt: plan.params.salt, staticInput: plan.params.staticInput },
     kind: terms.kind,
     wallet: getAddress(plan.wallet),
     account: getAddress(plan.account),
