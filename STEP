@@ -1,8 +1,6 @@
 const read = async(p)=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-if (!t.seenOrders) { t.seenOrders=[]; page.on('response', async r=>{ if(!/onchain/i.test(r.url())) return; const j=await r.json().catch(()=>null); if(!j) return;
-  const walk=(o)=>{ if(Array.isArray(o)) o.forEach(walk); else if(o&&typeof o==='object'){ if(typeof o.state==='string' && ('fill' in o || 'fills' in o || /order|swap/i.test(Object.keys(o).join()))) t.seenOrders.push({id:o.id,state:o.state,fill:o.fill===undefined?(o.fills===undefined?'n/a':o.fills?.length):(o.fill===null?null:'yes'),keys:Object.keys(o).join()}); Object.values(o).forEach(walk);} }; walk(j); }); }
-await page.getByRole('textbox').filter({visible:true}).last().fill('100');
-await page.waitForTimeout(4000);
-print((await read(page)).match(/From my wallet[\s\S]{0,700}/)?.[0]);
-print(await page.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.filter(x=>/hold|review|allow|buy/i.test(x))));
-await t.snap('eth-100');
+await page.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click();
+await page.waitForTimeout(3000);
+print((await read(page)).match(/(Buy ETH|From my wallet|Look once)[\s\S]{0,900}/)?.[0]);
+print(await page.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.filter(x=>/hold|allow/i.test(x))));
+await t.snap('eth-review');
