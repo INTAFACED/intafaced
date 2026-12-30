@@ -1,6 +1,0 @@
-globalThis.btns=async(p=page)=>p.locator('button:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\s+/g,' ').slice(0,50)));
-await two.goto(kit.PUBLIC+'/uc/account',{waitUntil:'domcontentloaded'}); await S(2500);
-await two.getByRole('button',{name:'Sign out',exact:true}).filter({visible:true}).last().click(tm); await S(900); await two.getByRole('button',{name:/^(Sign out|Yes)/}).filter({visible:true}).last().click(tm); await S(3000);
-print('two:', two.url(), (await two.locator('body').innerText()).replace(/\s+/g,' ').slice(0,120)); print('halt words left', await two.evaluate(()=>Object.keys(localStorage).filter(k=>/from-wallet/.test(k)).length));
-globalThis.posts=[]; page.on('request',r=>{ if(r.method()!=='GET') posts.push(r.method()+' '+r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,60)+' '+((r.postData()||'').match(/"method":"[^"]+"/g)||[]).join(',').slice(0,120)) });
-asleep=false; sleepers.splice(0).forEach(go=>go()); for(let i=0;i<4;i++){ await S(2500); print('one:', page.url(), (await say()).slice(-420)) } print(posts.join('\n')); await t.snap('m10-woken');
