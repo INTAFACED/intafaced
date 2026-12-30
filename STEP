@@ -1,5 +1,7 @@
-await page.waitForTimeout(40000);
-print(await (await fetch('http://127.0.0.1:17532/')).text());
-await t.snap('away-two');
-const d = await page.locator('body').innerText();
-print(d.match(/Back\n[\s\S]{0,450}/)?.[0]);
+const got = [];
+page.on('response', async (r) => { if (/people-pay|\/v1\/(people|outcomes|payments|overview)/.test(r.url())) { const b = await r.text().catch(()=>''); got.push([new URL(r.url()).pathname.replace(/[0-9a-zA-Z_-]{16,}/g,'ID'), r.status(), b.match(/"standing":\{[^}]*\}/)?.[0], b.match(/"waitsFor":[^,}]*/g)?.join(), r.status()>=400 ? b.slice(0,200) : (b.match(/"state":"[^"]*"/)?.[0])]); } });
+await page.getByRole('button', { name: 'Back', exact: true }).click();
+await page.waitForTimeout(12000);
+print(got.slice(0,12));
+await t.snap('away-list');
+print((await page.locator('body').innerText()).match(/(To @trader_|Between you)[\s\S]{0,300}/)?.[0]);
