@@ -62,8 +62,9 @@ export const PROTECTED_ACCOUNTS_FOLLOWED = 20;
 const account = z.object({ chainId: z.number().int().positive(), account: address });
 const ACCOUNT = { chainId: 84_532, account: '0x00000000000000000000000000000000000a11ce' };
 const followed = z.object({
-  /** `keys`: those this person showed they hold. One of them owns the account, or did: that tells their other devices that it is theirs. */
-  accounts: z.array(account.extend({ keys: z.array(address) })),
+  /** `keys`: those this person showed they hold. One of them owns the account, or did: that tells their other devices that it is theirs. None from a
+   * service that doesn't say it yet. */
+  accounts: z.array(account.extend({ keys: z.array(address).default([]) })),
 });
 
 /** The accounts this person is warned about: a payment that waits, a recovery, the heir, a long silence. */
