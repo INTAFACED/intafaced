@@ -1,5 +1,5 @@
 t = await open('laptop'); page = t.page;
-await page.getByRole('button',{name:/Bring \$2.25 from trading/}).click(); await page.waitForTimeout(3000);
-await t.snap('l-bring');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-6));
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(3000);
+await t.snap('l-bring-review');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/hold|review|move|bring|sign|allow/i.test(x)));
 print((await page.locator('[role=dialog]').last().innerText().catch(()=>'no dialog')).slice(0,700));
