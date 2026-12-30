@@ -1,4 +1,3 @@
-await page.getByRole('button', { name: 'Yes, test this' }).click();
-await page.waitForTimeout(25000);
-const txt = async () => (await page.locator('main, body').first().innerText()).replace(/\n+/g, ' / ').slice(0, 2500);
-print(await txt());
+for (let i = 0; i < 50; i++) { await page.waitForTimeout(8000); if (await page.getByRole('button', { name: /Let it trade|trade by itself|final check/i }).count()) break; }
+print((await page.locator('main, body').first().innerText()).replace(/\n+/g, ' / ').slice(0, 2500));
+await t.snap('tested');
