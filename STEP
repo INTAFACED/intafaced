@@ -1,3 +1,3 @@
-await page.locator('input:visible').last().fill('200'); await page.waitForTimeout(8000);
-await t.snap('swap-200');
-const txt = await page.locator('body').innerText(); const i = txt.lastIndexOf('From my wallet'); print(txt.slice(i, i+1800));
+await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(12000);
+await t.snap('swap-review');
+const txt = await page.locator('body').innerText(); const i = txt.lastIndexOf('Traded in 24h'); print(txt.slice(i, i+2500));
