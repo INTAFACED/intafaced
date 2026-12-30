@@ -1,7 +1,9 @@
-await page.getByRole('button', { name: /Hold to buy/ }).click({ delay: 1400 }); 
-const seen=[]; for (let i=0;i<8;i++){ await page.waitForTimeout(3000); }
-await t.snap('g-laptop-walletorder-sent');
-const b = await page.locator('body').innerText(); print(b.slice(-700).replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n+/g,' | '));
-await t.go('/'); await page.waitForTimeout(8000);
-const h = await page.locator('body').innerText(); print('HOME', h.match(/Everything you have\s+(\$[\d,.]+)/)?.[1], h.slice(h.indexOf('What you own'), h.indexOf('More you can do')).replace(/\n+/g,' | '));
-await t.go('/money'); await page.waitForTimeout(3000); const m = await page.locator('body').innerText(); print('MONEY', m.slice(m.indexOf('Everything you have'), m.indexOf('Trading\nKept')).replace(/\n+/g,' | '));
+const ph = await home('phone'); const p = ph.page;
+await p.waitForTimeout(12000);
+await ph.snap('g-phone-home-orders');
+let b = await p.locator('body').innerText(); print('HOME', b.match(/Everything you have\s+(\$[\d,.]+)/)?.[1], b.slice(b.indexOf('What you own'), b.indexOf('More you can do')).replace(/\n+/g,' | '));
+await ph.go('/money'); await p.waitForTimeout(5000);
+await ph.snap('g-phone-money-orders');
+b = await p.locator('body').innerText(); print('MONEY', b.replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').slice(0,700).replace(/\n+/g,' | '));
+await ph.go('/'); await p.waitForTimeout(1500);
+print('ASK', await ph.ask('how much money do I have'));
