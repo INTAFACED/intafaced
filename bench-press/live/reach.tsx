@@ -100,12 +100,13 @@ vi.mock('react/jsx-dev-runtime', async () => {
   const element = Symbol.for('react.transitional.element'),
     checked = { validated: 1 };
   const G = globalThis as any;
-  G.__drawn = new Set<string>(); G.__called = new Set<string>();
+  G.__drawn = new Set<string>(); G.__called = new Set<string>(); G.__where = {};
   const jsxDEV = (type: unknown, given: Record<string, unknown>, key?: unknown, _s?: unknown, src?: any): object => {
     if (typeof type === 'string' && src) for (const h of ['onClick', 'onKeyDown', 'onChange', 'onSubmit', 'onPointerDown', 'onPointerUp', 'onDoubleClick', 'onContextMenu']) {
       const f = given[h] as any;
       if (typeof f !== 'function') continue;
       const at = src.fileName.split('/next/ui/')[1] + ':' + src.lineNumber + ':' + h;
+      if (!G.__where[at]) G.__where[at] = []; { const t = (globalThis as any).expect?.getState?.().currentTestName ?? ''; if (G.__where[at].length < 4 && !G.__where[at].includes(t)) G.__where[at].push(t); }
       G.__drawn.add(at + (given['disabled'] ? ':off' : ''));
       given = { ...given, [h]: (...x: unknown[]) => { G.__called.add(at); return f(...x); } };
     }
@@ -4653,5 +4654,5 @@ it('the laws met what they are about', () => {
 
 it('writes down what was reached', async () => {
   const { writeFileSync } = await vi.importActual<typeof import('node:fs')>('node:fs');
-  writeFileSync(process.env['REACH']!, JSON.stringify({ drawn: [...(globalThis as any).__drawn], called: [...(globalThis as any).__called] }));
+  writeFileSync(process.env['REACH']!, JSON.stringify({ drawn: [...(globalThis as any).__drawn], called: [...(globalThis as any).__called], where: (globalThis as any).__where }));
 });
