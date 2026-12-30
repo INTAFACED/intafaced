@@ -1,6 +1,6 @@
 page.setDefaultTimeout(5000);
-await t.ask('cancel all');
+await page.getByRole('option',{name:/Cancel all/}).first().click().catch(async()=>{ await page.keyboard.press('Enter'); });
 await page.waitForTimeout(1500);
-await t.snap('p-ask');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/cancel|order/i.test(x)).join(' | '));
-print((await page.getByRole('option').allInnerTexts()).slice(0,6).join(' | '));
+await t.snap('p-review');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/cancel|confirm|hold/i.test(x)).join(' | '));
+print((await page.getByRole('dialog').allInnerTexts()).join(' ').slice(0,500));
