@@ -1,1 +1,25 @@
-return await page.evaluate(() => ({ total: window.__ws.reduce((a, r) => ({ ok: a.ok + r.ok, no: a.no + r.no }), { ok: 0, no: 0 }), refused: window.__ws.map((r, i) => r.no ? { i, no: r.no, codes: r.codes, sub: r.sub, unsub: r.unsub } : null).filter(Boolean) }));
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+print('long: ' + (await t.long('BTC', 100, { stop: 54000 })));
+const dialog = page.getByRole('dialog').last();
+const words = async () => (await dialog.innerText({ timeout: 1000 }).catch(() => 'gone')).replace(/\s+/g, ' ');
+let hold = null;
+const sentOne = (q) => { if (!hold && new URL(q.url()).pathname.endsWith('/submit')) hold = t.holdBack('orders/open', { fail: 503 }); };
+const act = front.reverse(page, 'BTC-PERP');
+const r = await front.review(act); print('review: ' + r.words.replace(/\s+/g, ' ').slice(0, 300));
+page.on('request', sentOne);
+const from = Date.now();
+await front.send(act);
+let last = '', open = '';
+const says = async (name) => {
+  const now = await words();
+  if (now !== last) print(`${name} +${Date.now() - from}ms: ${(last = now).slice(-420)}`);
+  const held = await t.book();
+  if (held !== open) print(`${name} +${Date.now() - from}ms exchange: ${(open = held)}`);
+};
+while (Date.now() - from < 80000 && !/^Receipt/.test(last)) { await says('failing'); await page.waitForTimeout(250); }
+for (const s = Date.now(); Date.now() - s < 3000; await page.waitForTimeout(250)) await says('failing');
+print(await (await hold).letGo());
+for (const s = Date.now(); Date.now() - s < 25000; await page.waitForTimeout(250)) await says('back');
+print('END: ' + (await words()));
+print(await t.snap('half'));
+print('exchange: ' + (await t.book()));
