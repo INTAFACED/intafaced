@@ -1,3 +1,10 @@
 const p=t.page;
-for (const r of ['/money','/']) { await t.go(r); await p.waitForTimeout(6000); print(r, (await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1800)); await t.snap('run'+(r==='/'?'-home':'-money')); }
-await t.go('/lab'); await p.waitForTimeout(4000); print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500)); await t.snap('lab-running');
+await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(3000);
+print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(-1800)); await t.snap('account'); await p.keyboard.press('Escape');
+const m=await home('phone'); const q=m.page;
+await m.go('/lab').catch(e=>print(e.message.slice(0,100))); await q.waitForTimeout(5000);
+print('PHONE', (await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900)); await m.snap('lab');
+await q.getByText('Trades by itself since',{exact:false}).first().click(); await q.waitForTimeout(3000);
+print((await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900)); await m.snap('run');
+await q.getByRole('button',{name:'See its test'}).click(); await q.waitForTimeout(3000);
+print('TEST', (await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900)); await m.snap('test');
