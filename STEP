@@ -1,0 +1,2 @@
+const p = t.page; await p.keyboard.press('Escape'); await p.keyboard.press('Control+K'); await kit.wait(700); await p.keyboard.press('Control+A'); await p.keyboard.type('follow a trader', { delay: 25 }); await kit.wait(3500); await p.keyboard.press('Enter'); await kit.wait(3500); print(new URL(p.url()).pathname);
+await t.snap('e-sample'); const ex = p.locator('.fo-mine button'); print(await ex.count(), (await p.evaluate(() => document.querySelector('.fo-mine')?.innerText ?? '')).replace(/\n+/g, ' / '));
