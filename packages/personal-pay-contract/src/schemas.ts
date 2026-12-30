@@ -1,0 +1,226 @@
+import { z } from 'zod';
+
+/** Dollars: a decimal string with at most the token's 6 decimals. Never a JavaScript number. */
+export const amountSchema = z.string().regex(/^(0|[1-9]\d{0,11})(\.\d{1,6})?$/, 'an amount is a decimal string with at most 6 decimals');
+/** A sum we report. Wider than what may be asked for, so nothing that is stored can make an answer fail. */
+const sumSchema = z.string().regex(/^(0|[1-9]\d{0,19})(\.\d{1,6})?$/);
+export const addressSchema = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'not an address');
+export const signatureSchema = z.string().regex(/^0x[0-9a-fA-F]{130}$/, 'not a signature');
+/** The names svc-identity gives. A person may type an @ in front of it. */
+export const handleSchema = z.string().regex(/^@?[a-zA-Z0-9_]{3,32}$/, 'a name has 3 to 32 letters, digits and underscores');
+/** Made by the app before anything is sent, so a lost answer is asked about under the same id and never repeated. */
+export const idSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, 'not an id');
+const hashSchema = z.string().regex(/^0x[0-9a-f]{64}$/);
+export const instantSchema = z.string().datetime();
+/** One line of plain text. Characters nobody can see are refused: those that turn a line around can make it read as something else. */
+const ONE_LINE = new RegExp(String.raw`^[^\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]*$`);
+const typed = (min: number) => z.string().min(min).max(200).regex(ONE_LINE, 'one line of plain text');
+export const noteSchema = typed(0);
+export const titleSchema = typed(1);
+
+export const EVERY = ['day', 'week', 'month'] as const;
+export const everySchema = z.enum(EVERY);
+export type Every = z.infer<typeof everySchema>;
+/** Each payment of a repeat is signed at its start, so a repeat has an end that the person sees before they sign. */
+export const MOST_TIMES = 12;
+export const MOST_SHARES = 20;
+
+/** What the wallet signs (EIP-712), as `eth_signTypedData_v4` takes it. */
+export const typedDataSchema = z.object({
+  domain: z.object({ name: z.string(), version: z.string(), chainId: z.number().int(), verifyingContract: addressSchema }),
+  types: z.record(z.string(), z.array(z.object({ name: z.string(), type: z.string() }))),
+  primaryType: z.string(),
+  message: z.record(z.string(), z.string()),
+});
+/** One thing to sign. `id` goes back with the signature. */
+export const toSignSchema = z.object({ id: idSchema, typedData: typedDataSchema });
+export type ToSign = z.infer<typeof toSignSchema>;
+export const signedSchema = z.object({ id: idSchema, signature: signatureSchema });
+export type Signed = z.infer<typeof signedSchema>;
+
+/**
+ * Somebody with an account here. A payment is made out to this person and never to a name: `handle` is what they are called now, and
+ * `handleThen` what they were called when it was made, when that differs. Neither can turn it into a payment to somebody else.
+ */
+export const personSchema = z.object({ handle: z.string().nullable(), handleThen: z.string().nullable(), me: z.boolean() });
+export type Person = z.infer<typeof personSchema>;
+
+export const transactionSchema = z.object({ hash: hashSchema, url: z.string().nullable() });
+
+/**
+ * Who a typed name is, before anything is made. `found: false` says the same for a name nobody has, one that is hidden and one that is closed.
+ *
+ * `changed`: this person paid somebody under the typed name before, and it is not what it was. `renamed`: the same person is called
+ * `person.handle` now. `other_person`: it belongs to somebody else today. A payment then needs `sawChange`, exactly as given here.
+ */
+export const lookupSchema = z.discriminatedUnion('found', [
+  z.object({ found: z.literal(false) }),
+  z.object({
+    found: z.literal(true),
+    person: personSchema,
+    /** False: they have no wallet yet, so nothing can arrive. A link reaches them all the same. */
+    canBePaid: z.boolean(),
+    paidBefore: z.boolean(),
+    changed: z.object({ what: z.enum(['renamed', 'other_person']), typed: z.string(), sawChange: z.string() }).nullable(),
+  }),
+]);
+export type Lookup = z.infer<typeof lookupSchema>;
+
+/**
+ * What has become of one payment. Everything about money comes from the network itself, read at its newest block.
+ *
+ * - `to_sign`: made, and nobody signed it. Nothing can leave.
+ * - `asked`: somebody asked for it, and it isn't answered.
+ * - `planned`: signed, and its time hasn't begun.
+ * - `sending`: signed, and in no block that we know.
+ * - `arrived`: in a block. The money is there; the network could still take back its newest blocks, so `final` is false.
+ * - `paid`: it arrived and nothing can change that. `final` is true.
+ * - `stopping`: the person stopped it, and it is NOT certain yet: until it is `stopped` it can still be paid. Say so.
+ * - `stopped`: nobody can take this money any more, whoever has the signature. `final` is true.
+ * - `missed`: its time ran out without a payment, for good. `final` is true.
+ * - `declined`, `withdrawn`: the one who was asked said no, or the one who asked took it back. Nothing was ever signed.
+ * - `unclear`: we can't see the network right now. Conclude nothing: not that it was paid, and not that it wasn't.
+ */
+export const paymentStateSchema = z.enum([
+  'to_sign',
+  'asked',
+  'planned',
+  'sending',
+  'arrived',
+  'paid',
+  'stopping',
+  'stopped',
+  'missed',
+  'declined',
+  'withdrawn',
+  'unclear',
+]);
+export type PaymentState = z.infer<typeof paymentStateSchema>;
+
+/** Why it isn't on its way although it is signed. It goes on by itself once that is over, until `payBefore`. */
+export const waitsForSchema = z.enum(['money', 'service']);
+
+export const paymentSchema = z.object({
+  id: idSchema,
+  kind: z.enum(['send', 'ask', 'share', 'repeat']),
+  state: paymentStateSchema,
+  /** Nothing can change the state any more. */
+  final: z.boolean(),
+  amount: sumSchema,
+  note: z.string(),
+  from: personSchema,
+  to: personSchema,
+  waitsFor: waitsForSchema.nullable(),
+  /** For an ask or a share, seen by the one who asked: how often they were reminded, and when they can be again. Null: not again. */
+  reminders: z.object({ count: z.number().int(), nextAt: instantSchema.nullable() }).nullable(),
+  bill: z.object({ id: idSchema, title: z.string() }).nullable(),
+  repeatId: idSchema.nullable(),
+  /** After this it can't be paid any more. */
+  payBefore: instantSchema,
+  transaction: transactionSchema.nullable(),
+  /** What the person who reads this can do now. A screen offers these and works out nothing itself. */
+  can: z.array(z.enum(['sign', 'pay', 'decline', 'withdraw', 'remind', 'stop'])),
+  createdAt: instantSchema,
+});
+export type Payment = z.infer<typeof paymentSchema>;
+export const paymentToSignSchema = z.object({ payment: paymentSchema, toSign: z.array(toSignSchema) });
+
+export const billSchema = z.object({
+  id: idSchema,
+  title: z.string(),
+  total: sumSchema,
+  /** The part of the person who split it. With the shares it always comes to the total. */
+  own: sumSchema,
+  /** What has arrived. */
+  collected: sumSchema,
+  /** What of it nothing can change any more. */
+  collectedFinal: sumSchema,
+  shares: z.array(paymentSchema),
+  createdAt: instantSchema,
+});
+export type Bill = z.infer<typeof billSchema>;
+
+/**
+ * `stopping`: stopped, and not certain yet: at least one of its payments could still be taken. `stopped`: none can, whoever has the signatures.
+ * `ended`: every payment is over by itself. `unclear`: we can't see the network right now.
+ */
+export const repeatSchema = z.object({
+  id: idSchema,
+  state: z.enum(['to_sign', 'active', 'stopping', 'stopped', 'ended', 'expired', 'unclear']),
+  final: z.boolean(),
+  from: personSchema,
+  to: personSchema,
+  amount: sumSchema,
+  note: z.string(),
+  every: everySchema,
+  times: z.number().int(),
+  /** One for each time, in order. */
+  payments: z.array(z.object({ time: z.number().int(), startsAt: instantSchema, payment: paymentSchema })),
+  can: z.array(z.enum(['sign', 'stop'])),
+  createdAt: instantSchema,
+});
+export type Repeat = z.infer<typeof repeatSchema>;
+export const repeatToSignSchema = z.object({ repeat: repeatSchema, toSign: z.array(toSignSchema) });
+
+/**
+ * Money that waits for whoever has the link. It lies in a contract that pays only the holder of the link or its sender.
+ *
+ * - `to_sign`: nothing has left the wallet.
+ * - `sending`: signed, on its way into the contract.
+ * - `open`: it can be collected.
+ * - `leaving`: somebody is collecting it or it goes back, in no block that nothing can change. `goes` says which. Not certain yet.
+ * - `collected`, `returned`: over for good.
+ * - `missed`: it never went in, for good.
+ * - `unclear`: we can't see the network right now.
+ */
+export const linkSchema = z.object({
+  id: idSchema,
+  /** Finds the link. It opens nothing: that needs the secret, which only the sender's browser and the link itself have. */
+  code: z.string().regex(/^[A-Za-z0-9_-]{16,40}$/),
+  state: z.enum(['to_sign', 'sending', 'open', 'leaving', 'collected', 'returned', 'missed', 'unclear']),
+  final: z.boolean(),
+  goes: z.enum(['to_collector', 'back']).nullable(),
+  amount: sumSchema,
+  note: z.string(),
+  from: personSchema,
+  /** For the sender and the collector alone. */
+  collectedBy: personSchema.nullable(),
+  waitsFor: waitsForSchema.nullable(),
+  /** From then on nobody can collect it, and it goes back by itself. */
+  openUntil: instantSchema,
+  transaction: transactionSchema.nullable(),
+  can: z.array(z.enum(['sign', 'collect', 'take_back'])),
+  createdAt: instantSchema,
+});
+export type Link = z.infer<typeof linkSchema>;
+export const linkToSignSchema = z.object({ link: linkSchema, toSign: z.array(toSignSchema) });
+/** What the link's own key signs, in the browser, so that the money goes to the wallet of whoever is signed in and to nobody else. */
+export const linkOpenedSchema = z.object({ link: linkSchema, claim: typedDataSchema.nullable() });
+
+/** Where the money lies, and whether we can work. `service` is `off` or `waiting`: what is signed stays signed and goes out later. */
+export const standingSchema = z.object({
+  coin: z.string(),
+  network: z.string(),
+  chainId: z.number().int(),
+  token: addressSchema,
+  service: z.enum(['on', 'off', 'waiting']),
+  links: z.boolean(),
+  /** We can see the newest blocks. False: whatever isn't final is `unclear`. */
+  seesNetwork: z.boolean(),
+  asOf: instantSchema.nullable(),
+});
+
+export const overviewSchema = z.object({
+  standing: standingSchema,
+  /** What others ask of this person, and it isn't answered. */
+  toAnswer: z.array(paymentSchema),
+  sent: z.array(paymentSchema),
+  received: z.array(paymentSchema),
+  asked: z.array(paymentSchema),
+  bills: z.array(billSchema),
+  repeats: z.array(repeatSchema),
+  links: z.array(linkSchema),
+  /** Dollars that are signed away and haven't left yet, so a screen doesn't offer them a second time. */
+  held: sumSchema,
+});
+export type Overview = z.infer<typeof overviewSchema>;

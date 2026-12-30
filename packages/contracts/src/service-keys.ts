@@ -17,6 +17,7 @@ export const SERVICE_NAMES = [
   'svc-p2p',
   'svc-partner-desk',
   'svc-pay',
+  'svc-personal-pay',
   'svc-protocol',
   'svc-quant',
   'svc-support',

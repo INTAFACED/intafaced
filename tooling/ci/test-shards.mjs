@@ -35,6 +35,7 @@ export const NO_SERVICES = new Set([
   '@intafaced/money-math',
   '@intafaced/partner-desk-contract',
   '@intafaced/payout-desk-contract',
+  '@intafaced/personal-pay-contract',
   '@intafaced/pretend-chain',
   '@intafaced/pretend-venue',
   '@intafaced/safe-regex',
