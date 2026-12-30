@@ -1,4 +1,11 @@
-await t.go('/lab'); await t.draws?.(20);
-print(page.url(), (await page.locator('main, body').first().innerText()).slice(0,1200));
-print(await page.locator('textarea, input:visible').evaluateAll(es=>es.map(e=>[e.tagName,e.placeholder,e.getAttribute('aria-label')])));
-await t.snap('lab-start');
+const read = async (text) => {
+  const box = page.locator('textarea').first(); await box.fill(text);
+  const t0 = Date.now();
+  const [r] = await Promise.all([page.waitForResponse(r=>/\/api\/lab\//.test(r.url()) && r.request().method()==='POST',{timeout:60000}), page.getByRole('button',{name:'Read it back to me'}).click()]);
+  const j = await r.json().catch(()=>null);
+  print('ms', Date.now()-t0, r.status(), r.url().replace(/.*\/api/,''), JSON.stringify(j).slice(0,900));
+  await t.draws?.(10);
+  print((await page.locator('main').first().innerText().catch(async()=>page.locator('body').innerText())).slice(0,1100));
+};
+await read('Buy near when it falls 5% in a day');
+await t.snap('near-asks');
