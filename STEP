@@ -1,8 +1,5 @@
-globalThis.PR = print; const { l } = W; let h = W.h;
-W.keys = (x) => x.page.evaluate(() => Object.keys(localStorage).filter((k) => /wallet/.test(k)).map((k) => k.replace(/[0-9a-f-]{20,}/g, '…') + ' ' + localStorage.getItem(k).length + (/signature":"0x/.test(localStorage.getItem(k)) ? ' HOLDS A SIGNATURE' : '')));
-W.out = async (x) => { await x.go('/account'); await kit.wait(1500); await x.page.getByRole('button', { name: /^Sign out$/ }).last().click(); await kit.wait(2000); const o = x.page.getByRole('button', { name: 'Sign out', exact: true }); if (await o.count()) { await o.last().click(); await kit.wait(3500); } };
-print('before', await W.keys(h)); print('list before', await W.pane(h)); await W.out(h); print('after', await W.keys(h), h.page.url());
-W.h = await home('phone'); h = W.h; await kit.wait(2000); print('in again', await W.pane(h)); await h.snap('p-in-again');
-await W.pend(h); await W.start(h, 'Buy'); await W.tap(h, 'Regularly'); await W.fill(h, 'You pay', '40'); await kit.wait(800); await W.tap(h, /^Review/); await kit.wait(6000); print('REFUSAL phone', await W.said(h)); await h.snap('p-refused');
-await W.start(l, 'Buy'); await W.tap(l, 'Regularly'); await W.fill(l, /You pay/, '40'); await kit.wait(1200); await W.tap(l, /^Review/); await kit.wait(6000); print('REFUSAL mac', await W.said(l)); await l.snap('m-refused');
-print(await W.rpc('txpool_status', []));
+globalThis.PR = print; const { l, h } = W;
+// a signed order whose answer is lost on both sizes, then out: nothing of it may stay
+const lose = (r) => r.request().method() === 'POST' ? r.abort() : r.continue();
+print('sent', await W.rpc('eth_sendRawTransaction', [W.raw])); W.raw = null; await kit.wait(14000); print('after release', await W.pane(h));
+for (const x of [h, l]) { await x.page.route(/\/api\/onchain\/v1\/orders$/, lose); await W.start(x, 'Buy'); await W.tap(x, 'At a price'); await W.fill(x, /You pay/, '100'); await W.fill(x, /At or below/, '2100'); await kit.wait(1000); await W.tap(x, /^Review/); await kit.wait(5000); await x.page.getByRole('button', { name: /^Hold to buy/ }).last().click({ delay: 1300 }); await kit.wait(6000); print('lost', (await W.said(x)).slice(0, 220)); print('kept', await W.keys(x)); }
