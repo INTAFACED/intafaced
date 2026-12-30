@@ -1,19 +1,10 @@
-await page.locator('input[aria-label="How much"]').fill('200');
-await page.getByRole('button', { name: 'Look at it once more' }).first().click();
-await page.waitForTimeout(5000);
-const boxes = page.getByRole('checkbox'); if (await boxes.count()) await boxes.first().check().catch(()=>{});
-const h = page.getByRole('button', { name: /Hold to/ }).first();
-print(await h.innerText());
-await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox();
-await page.mouse.move(b.x+b.width/2, b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(500);
-await t.go('/money');
-const seen = [];
-for (let i = 0; i < 35; i++) {
-  const s = await page.locator('body').innerText();
-  const line = s.slice(s.indexOf('All your money'), s.indexOf('Trading\nKept')).replace(/\n+/g,' | ');
-  if (seen.at(-1) !== line) { seen.push(line); print(i, line); await t.snap('send-back-moving-' + i); }
-  await page.waitForTimeout(1000);
-}
-print((await page.locator('body').innerText()).split('What moved lately')[1]?.slice(0, 500));
-await t.snap('money-after-back');
+await t.go('/'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /Protected money/ }).first().click(); await page.waitForTimeout(4000);
+print('HOME PRESS URL', page.url().replace(/.*invalid/,''));
+const p = await open('phone'); const q = p.page;
+await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(9000);
+const s = await q.locator('body').innerText();
+print('PHONE', s.slice(0, 80), s.slice(s.indexOf('Where it lies'), s.indexOf('Safe money')), s.slice(s.indexOf('Money you moved'), s.indexOf('Money you moved')+300));
+const urls = []; page.on('request', r => { const u = r.url(); if (/protected|keeper|protocol/i.test(u)) urls.push(u.replace(/^https?:\/\/[^/]+/,'').slice(0,160)); });
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(12000);
+print([...new Set(urls)].slice(0,15).join('\n'));
