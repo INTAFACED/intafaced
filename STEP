@@ -1,4 +1,12 @@
 const lab = page.locator('main.lab');
 const f=(n)=>page.getByRole('textbox',{name:n});
-await f('It gets').fill('1000'); await f('One trade is worth').fill('1000'); await page.waitForTimeout(1500);
-let s = await lab.innerText(); print(s.slice(s.indexOf('How much may'), s.indexOf('Where the money')));
+await page.getByRole('button',{name:'Not now'}).click(); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:/^Buy BTC on the 1 hour chart when the 20 /}).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(2500);
+let s = await lab.innerText(); print(s.slice(s.indexOf('What its test found'), s.indexOf('How much may')));
+print(await page.locator('main.lab input[type=checkbox], main.lab [role=checkbox], main.lab [aria-pressed], main.lab [aria-checked]').evaluateAll(a=>a.map(e=>(e.labels?.[0]?.textContent||e.textContent)+' '+(e.checked??e.getAttribute('aria-pressed')??e.getAttribute('aria-checked')))));
+print(await page.getByRole('textbox').evaluateAll(a=>a.map(e=>e.value)));
+await f('It gets').fill('5000'); await f('One trade is worth').fill('5000'); await f('Stop after losing in a day').fill('500'); await f('Stop after losing in all').fill('1000');
+await page.waitForTimeout(1500);
+s = await lab.innerText(); print(s.slice(s.indexOf('One trade would be'), s.indexOf('One trade would be')+200), (s.match(/Say [^\n]+first\.|Say that you want[^\n]+/g)||[]).join(' | '), 'canStart', await page.getByRole('button',{name:'Let it trade',exact:true}).isEnabled());
