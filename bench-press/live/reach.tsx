@@ -4311,7 +4311,7 @@ it('the desk: the arrows go from trade to trade in the picture of an answer', as
     went: number[] = [];
   expect(end).toBeGreaterThan(0);
   const out: unknown[] = [];
-  for (const q of ['am i safe?', 'what can i lose?', 'how safe am i?', 'what can hurt me?', 'what if the market crashes?', 'what if btc falls 90%?', 'what if my trades go to zero?', 'which trade is closest to liquidation?', 'what if doge falls 10%?', 'what if everything falls 50%?']) {
+  for (const q of ['if everything falls 10%', 'what if all falls 10%?', 'what if all -10%', 'what if everything -10%', 'what if the market falls 10%?', 'what if all coins fall 10%?', 'whatif crypto falls 10%', 'what if crypto falls 10%?', 'what if btc falls 90%?', 'what if my trades go to zero?', 'which trade is closest to liquidation?', 'what if doge falls 10%?', 'what if everything falls 50%?']) {
     const f = await ask('desk', q), n = modal()!.querySelectorAll('.ap-row').length, w = modal()!.querySelector('.inkbody')?.textContent?.slice(0, 40);
     await key(f, 'ArrowDown');
     out.push([q, n, lit(), modal()!.querySelectorAll('[role=option]').length, w].join('|'));
