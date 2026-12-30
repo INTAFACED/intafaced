@@ -1,8 +1,7 @@
-await page.getByRole('button',{name:'150.01',exact:false}).filter({hasText:'150.01'}).last().count();
-const row = page.getByRole('row').filter({hasText:'Limit'}).first();
-await row.getByRole('button',{name:/150\.01|Change/}).or(row.locator('button[title="Change order"]')).first().click();
-await page.waitForTimeout(1500);
-print(JSON.stringify(await page.getByRole('dialog').allInnerTexts()).slice(0,1500));
-print(JSON.stringify(await page.getByRole('textbox').evaluateAll(a=>a.map(i=>[i.getAttribute('aria-label')||i.labels?.[0]?.innerText,i.value]))));
-print(JSON.stringify(await page.locator('[role=status],[role=alert]').allInnerTexts()));
-print(await t.snap('price-editor2'));
+const d = page.getByRole('dialog').last();
+await d.getByRole('textbox',{name:'Price'}).fill('149.50');
+await d.getByRole('button',{name:'Review change'}).click();
+await page.waitForTimeout(2500);
+print((await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,700));
+print(await t.snap('edit-refused2'));
+const b = await kit.venueBook(user); print(JSON.stringify(b.orders.map(o=>[o.venueOrderId,o.remaining,o.trigger?.price??o.price])));
