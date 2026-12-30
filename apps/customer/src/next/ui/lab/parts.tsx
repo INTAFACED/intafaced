@@ -1191,7 +1191,8 @@ function IdeaLine({ lab, one, on }: { lab: Lab; one: LabIdea; on: boolean }): JS
         {/* The words of the result beside them. An idea may have begun with others. */}
         <span>{(last ?? newest)?.name ?? one.name}</span>
         <small>
-          {countOf(one.tries.idea, 'try').replace('trys', 'tries')} · {KEPT[one.kept.state]}
+          {/* Its words may name the coin it was tried on first. */}
+          On {one.coin} · {countOf(one.tries.idea, 'try').replace('trys', 'tries')} · {KEPT[one.kept.state]}
         </small>
       </span>
       <span className="n">
