@@ -1,5 +1,7 @@
-await page.setViewportSize({width:1440,height:900});
-print(page.url(), page.viewportSize());
-print((await page.locator('body').innerText()).slice(0,1500));
-await t.snap('start');
-print(await page.locator('nav, header').first().innerText());
+await t.go('/desk').catch(async e=>{print('go err',e.message); await page.getByRole('link',{name:'Desk'}).first().click()});
+await page.waitForTimeout(4000);
+print(page.url());
+await t.snap('desk');
+print((await page.locator('body').innerText()).slice(0,900));
+print(await page.evaluate(()=>[...document.querySelectorAll('.workArea [data-box]')].map(e=>e.dataset.box+':'+(e.querySelector('[aria-label]')?.getAttribute('aria-label')||'')+(e.querySelector('form.orderForm')?' FORM '+e.querySelector('.ticket')?.dataset.market:''))));
+print(await page.getByRole('button').evaluateAll(bs=>bs.filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\n/g,' ').slice(0,40)).filter(Boolean)));
