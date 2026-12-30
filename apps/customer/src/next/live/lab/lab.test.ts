@@ -1,0 +1,229 @@
+/** Test an idea against a lab that answers in its own contract: whose it is, what begins only by a press, and what is refused instead of guessed. */
+import { beforeEach, expect, it, vi } from 'vitest';
+import { hashSchema, strategySchema, testReplySchema, type RefusalCode, type Strategy } from '@intafaced/strategy-lab-contract';
+import draft from '@intafaced/strategy-lab-contract/examples/draft-understood.json';
+import lost from '@intafaced/strategy-lab-contract/examples/test-lost-after-costs.json';
+import type { ApiResult } from '../../../shared/api';
+import type { Reading } from '../services';
+import type { Answer, Store } from '../store';
+import { createLab } from '.';
+import { apart, changed, numbersOf } from './numbers';
+import { LOST } from './said';
+
+type Call = { readonly method: string; readonly path: string; readonly body: unknown };
+const ONE = '11111111-1111-4111-8111-111111111111',
+  TWO = '22222222-2222-4222-8222-222222222222';
+const STRATEGY = strategySchema.parse(draft.strategy),
+  TEST = testReplySchema.parse(lost);
+const refused = (code: RefusalCode): ApiResult<never> => ({ ok: false, reason: 'error', message: 'its own words', code });
+
+function labOf(answers: (call: Call, nth: number) => ApiResult<unknown> | undefined = () => undefined) {
+  let user: string | null = ONE;
+  const calls: Call[] = [],
+    told = new Set<() => void>(),
+    kept = new Map<string, { of: Reading<unknown>; load: () => void }>();
+  const ideaOf = (of: string) => ({
+    ideaId: TEST.ideaId,
+    name: of === ONE ? 'only the first person’s' : 'only the second person’s',
+    coin: 'BTC',
+    interval: '1h',
+    test: { from: TEST.from, to: TEST.to, data: TEST.data },
+    heldBack: { from: TEST.to, to: TEST.to, state: 'closed', openedAt: null },
+    tries: { thisIdea: 1, thisMarket: 1, elsewhere: 0 },
+  });
+  const usual = ({ method, path }: Call): unknown => {
+    if (path === '/v1/drafts') return draft;
+    if (path.endsWith('/confirm')) return { ...draft, strategyId: TEST.strategyId, from: 'words', confirmedAt: TEST.from };
+    if (path === '/v1/strategies')
+      return { strategies: [{ ...draft, strategyId: TEST.strategyId, from: 'words', confirmedAt: TEST.from }] };
+    if (path.startsWith('/v1/markets/'))
+      return { coin: 'BTC', spreadBps: '0.5', venueFeeBps: '4.5', appFeeBps: '2.5', earliest: [{ interval: '1h', day: '2026-06-01' }] };
+    if (path === '/v1/ideas') return method === 'POST' ? ideaOf(user ?? '') : { ideas: [] };
+    return TEST;
+  };
+  const api = {
+    scopedRest: async (_module: string, path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
+      const call = { method: opts.method ?? 'GET', path, body: opts.body };
+      calls.push(call);
+      const nth = calls.filter((one) => one.method === call.method && one.path === path).length;
+      return answers(call, nth) ?? { ok: true, data: usual(call) };
+    },
+  };
+  const read = <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>): Store<Reading<T>> => {
+    const go = (): void =>
+      void load(new AbortController().signal).then((answer) => {
+        kept.get(key)!.of = answer.ok ? { data: answer.data, failure: null, at: 1 } : ({ data: null, failure: answer, at: 1 } as never);
+        for (const tell of told) tell();
+      });
+    if (!kept.has(key)) {
+      kept.set(key, { of: { data: null, failure: null, at: 0 } as Reading<unknown>, load: go });
+      go();
+    }
+    return { read: () => kept.get(key)!.of as Reading<T>, watch: (tell) => (told.add(tell), () => void told.delete(tell)) };
+  };
+  const lab = createLab({
+    api: () => api as never,
+    userId: { read: () => user, watch: (tell) => (told.add(tell), () => void told.delete(tell)) },
+    read,
+    answered: <T>(one: Reading<{ value: T }>): Answer<T> =>
+      one.data ? { value: one.data.value, at: 1 } : one.failure ? { missing: 'unread', why: one.failure.message } : { missing: 'loading' },
+    again: (...keys) => keys.forEach((key) => kept.get(key)?.load()),
+  });
+  return {
+    lab,
+    calls,
+    sent: (end: string) => calls.filter((one) => one.method === 'POST' && one.path.endsWith(end)),
+    become(next: string | null) {
+      user = next;
+      for (const tell of told) tell();
+    },
+  };
+}
+const SAID = { text: 'buy when the quick average crosses above the slow one', by: 'words', settings: {} } as const;
+beforeEach(() => void vi.useRealTimers());
+
+// Catches: another person's ideas on the page after a change of account, from the list or from an answer that was still on its way. No type knows
+// whose an idea is.
+it('shows nobody another person’s ideas', async () => {
+  const { lab, become } = labOf(({ method, path }) =>
+      method === 'GET' && path === '/v1/ideas'
+        ? {
+            ok: true,
+            data: {
+              ideas: [
+                {
+                  ideaId: TEST.ideaId,
+                  name: 'of the first',
+                  coin: 'BTC',
+                  interval: '1h',
+                  test: { from: TEST.from, to: TEST.to },
+                  heldBack: { from: TEST.to, to: TEST.to, state: 'closed', openedAt: null },
+                  tries: { thisIdea: 1, thisMarket: 1, elsewhere: 0 },
+                },
+              ],
+            },
+          }
+        : undefined,
+    ),
+    stop = lab.ideas.watch(() => undefined);
+  lab.ideas.read();
+  await vi.waitFor(() => expect(lab.ideas.read()).toMatchObject({ is: 'known', value: [{ name: 'of the first' }] }));
+  become(TWO);
+  expect(lab.ideas.read()).toEqual({ is: 'loading' });
+  become(null);
+  expect(lab.ideas.read()).toMatchObject({ is: 'unknown' });
+  stop();
+
+  const slow = labOf();
+  const asked = slow.lab.read(SAID);
+  slow.become(TWO);
+  expect(await asked).toMatchObject({ ok: false });
+  // What the first one had understood can't be tested by the second.
+  slow.become(ONE);
+  const mine = await slow.lab.read(SAID);
+  slow.become(TWO);
+  if (!mine.ok) throw new Error(mine.words);
+  expect(await slow.lab.confirm(mine.value.id)).toMatchObject({ ok: false });
+  expect(slow.sent('/tests')).toEqual([]);
+});
+
+// Catches: a test that begins by reading an idea back, or one with a cost nobody has said, which would look better than it is.
+it('tests nothing before the yes, and nothing while a cost isn’t known', async () => {
+  const { lab, sent } = labOf();
+  const read = await lab.read(SAID);
+  if (!read.ok) throw new Error(read.words);
+  expect(read.value.says).toEqual(draft.readBack);
+  expect([...sent('/confirm'), ...sent('/ideas'), ...sent('/tests')]).toEqual([]);
+  expect(await lab.confirm(read.value.id)).toMatchObject({ ok: true, value: { test: TEST.testId } });
+  expect(sent('/tests').map((one) => one.body)).toEqual([
+    { strategyId: TEST.strategyId, money: '1000', costs: { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 } },
+  ]);
+
+  const unset = labOf(({ path }) =>
+    path.startsWith('/v1/markets/')
+      ? {
+          ok: true,
+          data: { coin: 'BTC', spreadBps: '0.5', venueFeeBps: '4.5', appFeeBps: null, earliest: [{ interval: '1h', day: '2026-06-01' }] },
+        }
+      : undefined,
+  );
+  const known = await unset.lab.read(SAID);
+  if (!known.ok) throw new Error(known.words);
+  expect(known.value.cannot).toContain('INTAFACED’s own fee isn’t set');
+  expect(await unset.lab.confirm(known.value.id)).toMatchObject({ ok: false });
+  expect(unset.sent('/tests')).toEqual([]);
+});
+
+// Catches: a second idea, and so a second try and a second stretch of closed days, because the answer to the first press was lost on its way.
+it('goes on from where a lost answer left it', async () => {
+  const { lab, sent } = labOf(({ method, path }, nth) =>
+    method === 'POST' && path.endsWith('/tests') && nth === 1 ? { ok: false, reason: 'uncertain', message: 'lost' } : undefined,
+  );
+  const read = await lab.read(SAID);
+  if (!read.ok) throw new Error(read.words);
+  // It may have been tested, so nothing here says that it wasn’t.
+  expect(await lab.confirm(read.value.id)).toEqual({ ok: false, words: LOST });
+  expect((await lab.confirm(read.value.id)).ok).toBe(true);
+  expect(sent('/v1/ideas')).toHaveLength(1);
+  expect(sent('/confirm')).toHaveLength(1);
+  expect(sent('/tests')[0]!.body).toEqual(sent('/tests')[1]!.body);
+});
+
+// Catches: whoever is first to ask for a coin is turned away, or their one press becomes two tests, while its past is still being fetched.
+it('waits for a coin’s past and asks the same again', async () => {
+  vi.useFakeTimers();
+  const { lab, sent } = labOf(({ method, path }, nth) =>
+    method === 'POST' && path.endsWith('/tests') && nth < 3 ? refused('lab.collecting') : undefined,
+  );
+  const read = await lab.read(SAID);
+  if (!read.ok) throw new Error(read.words);
+  const asked = lab.confirm(read.value.id);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(lab.collects.read()).toMatchObject({ value: true });
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect((await asked).ok).toBe(true);
+  expect(lab.collects.read()).toMatchObject({ value: false });
+  expect(new Set(sent('/tests').map((one) => JSON.stringify(one.body))).size).toBe(1);
+});
+
+// Catches: a changed number that changes only the way in and not the way out, a test of something else than the numbers somebody typed, and the final
+// check of a changed idea without its own costs.
+it('changes a number everywhere it stands, and tests exactly that', async () => {
+  const quick = numbersOf(STRATEGY).find((one) => one.name === 'Quick average')!,
+    next = changed(STRATEGY, { [quick.key]: '13', stop: '2' })!;
+  expect(quick.value).toBe('8');
+  expect(JSON.stringify(next.signal)).not.toContain('"num":"8"');
+  expect(JSON.stringify(next.signal).match(/"num":"13"/g)).toHaveLength(2);
+  expect(apart(next, STRATEGY)?.map(({ name, value }) => [name, value])).toEqual([
+    ['Quick average', '13'],
+    ['Stop', '2'],
+  ]);
+  const other = (strategy: Strategy) =>
+    labOf(({ method, path }) =>
+      path === '/v1/drafts'
+        ? { ok: true, data: { ...draft, hash: hashSchema.parse('ab'.repeat(32)), strategy } }
+        : method === 'GET' && path === '/v1/ideas'
+          ? {
+              ok: true,
+              data: {
+                ideas: [
+                  {
+                    ideaId: TEST.ideaId,
+                    coin: 'BTC',
+                    interval: '1h',
+                    name: 'x',
+                    test: TEST,
+                    heldBack: { from: TEST.to, to: TEST.to, state: 'closed', openedAt: null },
+                  },
+                ],
+              },
+            }
+          : undefined,
+    );
+  const same = other(next);
+  expect((await same.lab.again(TEST.testId, { [quick.key]: '13', stop: '2' })).ok).toBe(true);
+  expect(same.sent('/tests')).toHaveLength(1);
+  const wrong = other(STRATEGY);
+  expect((await wrong.lab.again(TEST.testId, { [quick.key]: '13', stop: '2' })).ok).toBe(false);
+  expect(wrong.sent('/tests')).toEqual([]);
+});

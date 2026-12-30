@@ -89,7 +89,7 @@ export function moveAmounts(m: Move): MoveAmount[] {
 
 export function outcomeOf(m: Move): Outcome {
   const out = m.to.where === 'somebody' || m.to.where === 'outside',
-    to = endWords(m.to),
+    to = m.elsewhere ? 'another account of yours' : endWords(m.to),
     there = `${out ? 'at' : 'in'} ${to}`,
     from = endWords(m.from),
     left = sumIn(m.asset, m.amount),

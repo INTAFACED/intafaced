@@ -57,6 +57,9 @@ export const p2pLimitSchema = z.object({
     .optional(),
 });
 
+/** One place in a text somebody wrote, and why it was refused. `line` counts from 1; null: it is about what isn't there. */
+export const textProblemSchema = z.object({ line: z.number().int().min(0).nullable(), text: z.string(), why: z.string() });
+
 export const errorEnvelopeSchema = z
   .object({
     error: z
@@ -92,6 +95,7 @@ export const errorEnvelopeSchema = z
     requiredTier: kycLadderLevelSchema.optional().catch(undefined),
     name: z.string().optional(),
     sent: z.literal(false).optional().catch(undefined),
+    problems: z.array(textProblemSchema).max(200).optional().catch(undefined),
   })
   .passthrough();
 

@@ -1,0 +1,404 @@
+/**
+ * Test an idea, as our own lab answers it (`/api/lab`). Reading an idea back, saying yes to it and testing it are calls of their own, and only a press
+ * makes one of them: nothing here begins by itself. What is read belongs to one person and leaves with them.
+ */
+import {
+  LAB_CONFIRM,
+  LAB_CREATE_IDEA,
+  LAB_DRAFT,
+  LAB_ELSEWHERE,
+  LAB_FINAL,
+  LAB_IDEAS,
+  LAB_MARKET,
+  LAB_MARKETS,
+  LAB_STRATEGIES,
+  LAB_TEST,
+  LAB_TESTS,
+  LAB_TRY,
+  type DraftReply,
+  type IdeaReply,
+  type RefusalCode,
+  type Strategy,
+  type StrategyReply,
+  type TestReply,
+} from '@intafaced/strategy-lab-contract';
+import { sleep } from '@intafaced/contracts/sleep';
+import type { ZodType } from 'zod';
+import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { Live } from '../../plug';
+import type { LabAnswer, LabNo, LabPart, LabRates, LabStarted, LabTest } from '../../plug/lab';
+import type { Reading } from '../services';
+import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
+import { DOOR, nameOf, noOf, OTHER, readable, wordsOf } from './said';
+import { costsOf, daysFor, draftOf, elsewhereOf, ideaOf, ratesOf, rowsOf, settingsOf, START, testOf, unsetIn, type Days } from './shape';
+import { changed, isSame } from './numbers';
+
+export interface LabDeps {
+  readonly api: () => Pick<ApiClient, 'scopedRest'>;
+  readonly userId: Store<string | null>;
+  readonly read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) => Store<Reading<T>>;
+  readonly answered: <T>(one: Reading<{ value: T }>, why?: string) => Answer<T>;
+  /** Reads these keys again, now. */
+  readonly again: (...keys: string[]) => void;
+}
+
+type Call = { readonly method: 'GET' | 'POST'; readonly path: string; readonly output: ZodType };
+type Out<R extends Call> = R['output'] extends ZodType<infer T> ? T : never;
+
+const LIST_MS = 60_000;
+/** While a test runs, somebody is waiting for it. */
+const RUNS_MS = 900;
+/** Reading an idea and testing it both take the lab longer than a price does. */
+const WAITS_MS = 60_000;
+const COLLECTING: RefusalCode = 'lab.collecting';
+const COLLECTS_MS = 3 * 60_000;
+const AGAIN_MS = 2_000;
+const SIGN_IN = { missing: 'unread', why: DOOR } as const;
+
+interface Kept {
+  readonly user: string;
+  readonly draft: DraftReply;
+  readonly days: Days | null;
+  readonly rates: LabRates | null;
+  readonly mine: readonly IdeaReply[];
+  /** What they typed for it. */
+  readonly typed?: string;
+  /** What was already done for it when an answer was lost on the way, so that a second press goes on from there. */
+  strategy?: StrategyReply;
+  idea?: IdeaReply;
+}
+
+export function createLab({ api, userId, read, answered, again }: LabDeps): LabPart {
+  const once = <R extends Call>(record: R, ids: Readonly<Record<string, string>>, body?: unknown, signal?: AbortSignal) =>
+    api().scopedRest(
+      'lab',
+      record.path.replace(/:(\w+)/g, (_, k: string) => encodeURIComponent(ids[k]!)),
+      record.output as ZodType<Out<R>>,
+      {
+        method: record.method,
+        ...(body === undefined ? {} : { body }),
+        ...(signal ? { signal } : { timeoutMs: WAITS_MS }),
+      },
+    ) as Promise<ApiResult<Out<R>>>;
+  /**
+   * Whoever pressed waits while a coin's past is being fetched for the first time. The lab did nothing yet when it says so, and asking the same again is
+   * the same question: it starts no second test.
+   */
+  const waits = { at: 0, tell: new Set<() => void>() };
+  const count = (by: 1 | -1): void => {
+    waits.at += by;
+    for (const tell of waits.tell) tell();
+  };
+  const collects: Store<boolean> = {
+    read: () => waits.at > 0,
+    watch: (tell) => (waits.tell.add(tell), () => void waits.tell.delete(tell)),
+  };
+  async function ask<R extends Call>(record: R, ids: Readonly<Record<string, string>>, body?: unknown): Promise<ApiResult<Out<R>>> {
+    const user = userId.read(),
+      end = Date.now() + COLLECTS_MS;
+    let answer = await once(record, ids, body);
+    if (answer.ok || answer.code !== COLLECTING) return answer;
+    count(1);
+    try {
+      while (!answer.ok && answer.code === COLLECTING && Date.now() < end && userId.read() === user) {
+        await sleep(AGAIN_MS);
+        if (userId.read() !== user) break;
+        answer = await once(record, ids, body);
+      }
+      return answer;
+    } finally {
+      count(-1);
+    }
+  }
+
+  // ---- what is read, by whose it is
+  const keyOf = (user: string, what: string, id = ''): string => `lab:${user}:${what}:${id}`;
+  const own = <R extends Call>(what: string, record: R, param: string | null, every = LIST_MS) => {
+    const of = perKey((key) => {
+      const id = key.slice(key.indexOf(' ') + 1);
+      return read(
+        keyOf(key.slice(0, key.indexOf(' ')), what, id),
+        async (signal) => readable(await once(record, param ? { [param]: id } : {}, undefined, signal)),
+        every,
+      );
+    });
+    return (get: Get, id = ''): Answer<Out<R>> => {
+      const user = get(userId);
+      return user === null ? SIGN_IN : answered(get(of(`${user} ${id}`)));
+    };
+  };
+  const ideas = own('ideas', LAB_IDEAS, null);
+  const strategies = own('strategies', LAB_STRATEGIES, null);
+  const testsOf = own('tests', LAB_TESTS, 'ideaId');
+  const marketsOf = own('markets', LAB_MARKETS, 'testId');
+  const whose = (get: Get): string => get(userId) ?? '';
+
+  /** Tests that are over. They never change again, so they are asked for once. */
+  const over = new Map<string, TestReply>();
+  const MOST_OVER = 60;
+  const came = (user: string, t: TestReply): void => {
+    if (t.state === 'running') return;
+    const key = `${user} ${t.testId}`;
+    over.delete(key);
+    over.set(key, t);
+    if (over.size > MOST_OVER) over.delete(over.keys().next().value!);
+  };
+  /** Tests on other coins that still run, by the test they came from: whoever looks at that list waits for them. */
+  const pending = new Map<string, { readonly user: string; readonly root: string }>();
+  const running = perKey((key) => {
+    const [user = '', id = ''] = key.split(' ');
+    return read(
+      keyOf(user, 'test', id),
+      async (signal) => {
+        const answer = await once(LAB_TEST, { testId: id }, undefined, signal);
+        if (answer.ok) {
+          came(user, answer.data);
+          if (answer.data.state !== 'running') {
+            const root = pending.get(id)?.root;
+            pending.delete(id);
+            again(keyOf(user, 'ideas'), keyOf(user, 'tests', answer.data.ideaId), ...(root ? [keyOf(user, 'markets', root)] : []));
+          }
+        }
+        return readable(answer);
+      },
+      RUNS_MS,
+    );
+  });
+  const testNow = (get: Get, id: string): Answer<TestReply> => {
+    const user = get(userId);
+    if (user === null) return SIGN_IN;
+    const done = over.get(`${user} ${id}`);
+    return done ? { value: done, at: Date.now() } : answered(get(running(`${user} ${id}`)));
+  };
+
+  /** The idea as it was first said in these words: whatever has the same name since came from it by changing a number. */
+  const firstOf = (all: readonly StrategyReply[], { name, interval }: Strategy): StrategyReply | null =>
+    all
+      .filter((one) => one.strategy.name === name && one.strategy.interval === interval)
+      .reduce<StrategyReply | null>((a, b) => (a && a.confirmedAt <= b.confirmedAt ? a : b), null);
+  /** The coin a test ran on. One on another market has that market's name nowhere but in the list of its idea's markets. */
+  const elsewhereCoin = new Map<string, string>();
+  const coinOf = (get: Get, t: TestReply, strategy: Strategy): string => {
+    const said = elsewhereCoin.get(t.testId);
+    if (said) return said;
+    const list = ideas(get);
+    return (has(list) && list.value.ideas.find((one) => one.ideaId === t.ideaId)?.coin) || strategy.coin;
+  };
+
+  /** What somebody typed for a strategy they said yes to. The lab keeps only what it understood. */
+  const typed = new Map<string, string>();
+  const test = perKey((id): Live<LabTest> =>
+    live(
+      (get) => `${whose(get)} ${id}`,
+      (get): Answer<LabTest> => {
+        const now = testNow(get, id),
+          list = strategies(get);
+        if (!has(now)) return now;
+        if (!has(list)) return list;
+        const t = now.value,
+          of = list.value.strategies.find((s) => s.strategyId === t.strategyId);
+        // A test of just now: the list with what it tested is being read again.
+        if (!of) return LOADING;
+        const coin = coinOf(get, t, of.strategy);
+        return {
+          value: testOf(t, of, coin, firstOf(list.value.strategies, of.strategy), typed.get(`${whose(get)} ${t.strategyId}`), wordsOf),
+          at: now.at,
+          ...(now.late ? { late: true } : {}),
+        };
+      },
+    ),
+  );
+
+  // ---- what is done, each by a press
+  const drafts = new Map<string, Kept>();
+  /** Somebody else is signed in than when it was asked: what came back isn't theirs. */
+  const isOther = (user: string): boolean => userId.read() !== user;
+  const door: LabNo = { ok: false, words: DOOR, door: true };
+
+  async function readIn(user: string, body: unknown, typedFor?: string): Promise<LabAnswer<Kept>> {
+    const draft = await ask(LAB_DRAFT, {}, body);
+    if (isOther(user)) return OTHER;
+    if (!draft.ok) return noOf(draft);
+    const { coin, interval } = draft.data.strategy;
+    const [market, mine] = await Promise.all([ask(LAB_MARKET, { coin }), ask(LAB_IDEAS, {})]);
+    if (isOther(user)) return OTHER;
+    if (!market.ok) return noOf(market);
+    if (!mine.ok) return noOf(mine);
+    const kept: Kept = {
+      user,
+      draft: draft.data,
+      rates: ratesOf(market.data),
+      mine: mine.data.ideas,
+      days: daysFor(mine.data.ideas, market.data, coin, interval, Date.now()),
+      ...(typedFor ? { typed: typedFor } : {}),
+    };
+    drafts.set(draft.data.draftId, kept);
+    return { ok: true, value: kept };
+  }
+  const cannot = ({ rates, days }: Kept): string | null =>
+    rates ? (unsetIn(rates) ?? (days ? null : 'This coin has no past prices for that length of candle.')) : null;
+
+  /** What a new test changes in what is already on the page. */
+  function began(user: string, t: TestReply, coin: string): LabAnswer<LabStarted> {
+    came(user, t);
+    elsewhereCoin.set(t.testId, coin);
+    again(keyOf(user, 'ideas'), keyOf(user, 'tests', t.ideaId), keyOf(user, 'strategies'));
+    return { ok: true, value: { test: t.testId, idea: t.ideaId, repeated: t.repeated } };
+  }
+  async function say(user: string, kept: Kept): Promise<LabAnswer<StrategyReply>> {
+    if (kept.strategy) return { ok: true, value: kept.strategy };
+    const yes = await ask(LAB_CONFIRM, { draftId: kept.draft.draftId }, { hash: kept.draft.hash });
+    if (isOther(user)) return OTHER;
+    if (!yes.ok) return noOf(yes);
+    kept.strategy = yes.data;
+    if (kept.typed) typed.set(`${user} ${yes.data.strategyId}`, kept.typed);
+    return { ok: true, value: yes.data };
+  }
+  async function send(
+    user: string,
+    record: typeof LAB_TRY | typeof LAB_FINAL,
+    ideaId: string,
+    strategyId: string,
+    costs: NonNullable<ReturnType<typeof costsOf>>,
+    coin: string,
+  ): Promise<LabAnswer<LabStarted>> {
+    // The same test asked for twice is one try: the lab finds the first one again (`repeated`), so a lost answer costs nothing.
+    const made = await ask(record, { ideaId }, { strategyId, money: START, costs });
+    if (isOther(user)) return OTHER;
+    return made.ok ? began(user, made.data, coin) : noOf(made);
+  }
+  /** What a test tested, read anew: its idea, its strategy and what it was charged. */
+  async function behind(user: string, id: string): Promise<LabAnswer<{ t: TestReply; of: StrategyReply; idea: IdeaReply }>> {
+    const done = over.get(`${user} ${id}`);
+    const [t, list, mine] = await Promise.all([
+      done ? ({ ok: true, data: done } as const) : ask(LAB_TEST, { testId: id }),
+      ask(LAB_STRATEGIES, {}),
+      ask(LAB_IDEAS, {}),
+    ]);
+    if (isOther(user)) return OTHER;
+    if (!t.ok) return noOf(t);
+    if (!list.ok) return noOf(list);
+    if (!mine.ok) return noOf(mine);
+    const of = list.data.strategies.find((one) => one.strategyId === t.data.strategyId),
+      idea = mine.data.ideas.find((one) => one.ideaId === t.data.ideaId);
+    return of && idea ? { ok: true, value: { t: t.data, of, idea } } : { ok: false, words: wordsOf('lab.not_found')! };
+  }
+  const chargedAs = ({ costs }: TestReply) => ({
+    venueFeeBps: costs.venueFeeBps,
+    spreadBps: costs.spreadBps,
+    slippageBps: costs.slippageBps,
+    delayMs: costs.delayMs,
+  });
+
+  return {
+    collects: live(
+      () => '',
+      (get) => ({ value: get(collects), at: Date.now() }),
+    ),
+    ideas: live(whose, (get) => map(ideas(get), (list) => list.ideas.map(ideaOf))),
+    tests: perKey((id) =>
+      live(
+        (get) => `${whose(get)} ${id}`,
+        (get) => {
+          const list = strategies(get);
+          // Without the strategies the tries stand there all the same, only not what set them apart.
+          return map(testsOf(get, id), (now) => rowsOf(now, has(list) ? list.value.strategies : []));
+        },
+      ),
+    ),
+    test,
+    elsewhere: perKey((id) =>
+      live(
+        (get) => `${whose(get)} ${id}`,
+        (get) => {
+          const now = marketsOf(get, id),
+            user = get(userId);
+          for (const [other, of] of pending) if (of.root === id && of.user === user) testNow(get, other);
+          if (has(now)) for (const m of now.value.markets) elsewhereCoin.set(m.testId, m.coin);
+          return map(now, elsewhereOf);
+        },
+      ),
+    ),
+    async read({ text, by, settings }) {
+      const user = userId.read();
+      if (user === null) return door;
+      const said = settingsOf(settings),
+        // Pine brings a name of its own.
+        name = by === 'words' ? nameOf(text) : undefined;
+      const kept = await readIn(user, { from: by, text, ...(name ? { name } : {}), ...(said ? { settings: said } : {}) }, text.trim());
+      return kept.ok ? { ok: true, value: draftOf(kept.value.draft, kept.value.rates, kept.value.days, cannot(kept.value)) } : kept;
+    },
+    async confirm(id, how = {}) {
+      const user = userId.read(),
+        kept = drafts.get(id);
+      if (user === null) return door;
+      if (!kept || kept.user !== user) return { ok: false, words: wordsOf('lab.hash_wrong')! };
+      const costs = kept.rates && costsOf(kept.rates),
+        { days } = kept;
+      if (!costs || !days) return { ok: false, words: cannot(kept) ?? wordsOf('lab.cost_unset')! };
+      const yes = await say(user, kept);
+      if (!yes.ok) return yes;
+      const { coin, interval, name } = yes.value.strategy;
+      // The same words again, or other words for an idea they were changing, are one more try of it. On another coin or candle it is another idea:
+      // its days are others.
+      let idea =
+        kept.idea ??
+        (how.nothingKept
+          ? undefined
+          : kept.mine.find(
+              (one) => (how.idea ? one.ideaId === how.idea : one.name === name) && one.coin === coin && one.interval === interval,
+            ));
+      if (!idea) {
+        const made = await ask(
+          LAB_CREATE_IDEA,
+          {},
+          { name, coin, interval, ...days, ...(how.nothingKept ? { withoutHeldBack: true } : {}) },
+        );
+        if (isOther(user)) return OTHER;
+        if (!made.ok) return noOf(made);
+        idea = made.data;
+      }
+      kept.idea = idea;
+      return send(user, LAB_TRY, idea.ideaId, yes.value.strategyId, costs, coin);
+    },
+    async again(id, numbers) {
+      const user = userId.read();
+      if (user === null) return door;
+      const was = await behind(user, id);
+      if (!was.ok) return was;
+      const { t, of, idea } = was.value,
+        next = changed(of.strategy, numbers);
+      if (!next) return { ok: false, words: wordsOf('lab.format_invalid')! };
+      const kept = await readIn(user, { from: 'format', text: JSON.stringify(next) }, typed.get(`${user} ${of.strategyId}`));
+      if (!kept.ok) return kept;
+      // They said yes to these numbers by typing them. Anything else that came back is another idea, and would have to be read first.
+      if (!isSame(kept.value.draft.strategy, next)) return { ok: false, words: wordsOf('lab.hash_wrong')! };
+      const yes = await say(user, kept.value);
+      return yes.ok ? send(user, LAB_TRY, idea.ideaId, yes.value.strategyId, chargedAs(t), idea.coin) : yes;
+    },
+    async final(id) {
+      const user = userId.read();
+      if (user === null) return door;
+      const was = await behind(user, id);
+      if (!was.ok) return was;
+      const { t, of, idea } = was.value;
+      return send(user, LAB_FINAL, idea.ideaId, of.strategyId, chargedAs(t), idea.coin);
+    },
+    async also(id, coin) {
+      const user = userId.read();
+      if (user === null) return door;
+      const market = await ask(LAB_MARKET, { coin });
+      if (isOther(user)) return OTHER;
+      if (!market.ok) return noOf(market);
+      const rates = ratesOf(market.data),
+        costs = costsOf(rates);
+      if (!costs) return { ok: false, words: unsetIn(rates)! };
+      const made = await ask(LAB_ELSEWHERE, { testId: id }, { coin, costs });
+      if (isOther(user)) return OTHER;
+      if (!made.ok) return noOf(made);
+      if (made.data.state === 'running') pending.set(made.data.testId, { user, root: id });
+      again(keyOf(user, 'markets', id));
+      return began(user, made.data, coin);
+    },
+  };
+}
