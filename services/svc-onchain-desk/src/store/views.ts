@@ -5,7 +5,7 @@ import type { App } from '../app.js';
 import type { Block } from '../chain/chain.js';
 import { COW, tokenAt, TOKENS, type Token } from '../chain/network.js';
 import { hashesOf, readCursor, type Cursor } from '../chain/scanner.js';
-import { digestInUid, orderUid, uidOf } from '../cow/order.js';
+import { digestInUid, onTheWire, orderUid, uidOf } from '../cow/order.js';
 import { orderOfStop, readTerms, type PlanParams, type Terms } from '../cow/plan.js';
 import { wire } from '../money.js';
 import { must } from '../must.js';
@@ -387,25 +387,36 @@ async function readPlan(
   // Its time is over, we saw no trade, and nobody can be asked now.
   const unasked = at === 'stored' ? unsure.filter((p) => p.state === 'missed') : [];
   for (const part of unasked) part.state = 'open';
+  // A part gets its price just before it begins. When the network replaces blocks from before that, the part can have a second order, and
+  // cancelling the first one doesn't stop that.
+  const givesAnother = async (part: { to: number; digests: readonly Hex[] }, block: Exclude<At, 'stored'>): Promise<boolean> => {
+    if (terms.kind === 'stop' || Number(now) > part.to) return false;
+    const given = await app.chain.ask(account, params, block);
+    const order = given.at === 'order' ? onTheWire(given.order) : null;
+    return order !== null && !part.digests.includes(digestInUid(orderUid(order, account)));
+  };
   if (at !== 'stored')
     await Promise.all(
-      unsure.flatMap((part) =>
-        part.digests.map(async (digest) => {
-          const uid = uidOf(digest, account, part.to);
-          const { at: what } = await app.chain.filled(uid, at);
-          if (what === 'traded') part.state = 'filled';
-          // Its owner made it impossible on the chain. We saw no trade of it, and there can be none any more.
-          if (what !== 'cancelled' || part.state === 'filled') return;
-          part.state = 'cancelled';
-          const forGood =
-            final !== null &&
-            (await app.chain.filled(uid, final).then(
-              (f) => f.at !== 'nothing',
-              () => false,
-            ));
-          if (!forGood) undone = true;
-        }),
-      ),
+      unsure.map(async (part) => {
+        const says = await Promise.all(
+          part.digests.map(async (digest) => {
+            const uid = uidOf(digest, account, part.to);
+            const { at: what } = await app.chain.filled(uid, at);
+            if (what !== 'cancelled') return what;
+            // Its owner made it impossible on the chain. We saw no trade of it, and there can be none any more.
+            const forGood =
+              final !== null &&
+              (await app.chain.filled(uid, final).then(
+                (f) => f.at !== 'nothing',
+                () => false,
+              ));
+            if (!forGood) undone = true;
+            return what;
+          }),
+        );
+        if (says.includes('traded')) part.state = 'filled';
+        else if (says.every((what) => what === 'cancelled') && !(await givesAnother(part, at))) part.state = 'cancelled';
+      }),
     );
   const over = parts.every(isOver);
   const settling = over && parts.some((p) => p.state === 'filled' && p.fill?.settled !== true);
@@ -417,21 +428,29 @@ async function readPlan(
   const canSpend = (spendable.get(sell.address) ?? 0n) >= perPart;
   const document = await reads.document(terms.appData);
   // Each part that ended did so in a final block, or the account doesn't agree to the order there any more. A stop is one and the same order from its
-  // first second to its last, so cancelling that is the end of it. A part of a repeated order gives another one as soon as the price moves.
+  // first second to its last. A part of a repeated order is only once the final block has its price.
   const finalTime = Number(cursor?.finalTime ?? 0n);
-  const overForGood = parts.every(
-    (p) =>
-      (p.state === 'filled' && p.fill?.settled === true) ||
-      (p.state === 'missed' && p.to < finalTime) ||
-      (p.state === 'cancelled' && (p.to < finalTime || (terms.kind === 'stop' && !undone))),
-  );
+  const cancelledForGood = async (part: PartView & { digests: Hex[] }): Promise<boolean> => {
+    if (part.to < finalTime) return true;
+    if (undone || final === null) return false;
+    return terms.kind === 'stop' || (part.from <= finalTime && !(await givesAnother(part, final).catch(() => true)));
+  };
+  const overForGood = async (): Promise<boolean> => {
+    const each = parts.map((p) =>
+      p.state === 'cancelled'
+        ? cancelledForGood(p)
+        : (p.state === 'filled' && p.fill?.settled === true) || (p.state === 'missed' && p.to < finalTime),
+    );
+    return (await Promise.all(each)).every(Boolean);
+  };
   const stoppedForGood = async (): Promise<boolean> =>
     at !== 'stored' &&
     !agreed &&
     final !== null &&
     parts.every((p) => p.state !== 'filled' || p.fill?.settled === true) &&
     !(await app.chain.planAgreed(account, row.plan, final).catch(() => true));
-  const settled = !canTrade && !settling && row.block_number <= (cursor?.final ?? 0n) && (overForGood || (await stoppedForGood()));
+  const settled =
+    !canTrade && !settling && row.block_number <= (cursor?.final ?? 0n) && ((await overForGood()) || (await stoppedForGood()));
   return {
     id: row.plan,
     schedule: row.schedule,

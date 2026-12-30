@@ -44,6 +44,14 @@ async function placed(trigger = '1800'): Promise<Stop> {
     schedule: scheduleId({ funder: WALLET, handler: created.params.handler, account: ACCOUNT, salt: created.params.salt }),
   };
 }
+/** A repeated order of one part, which begins in twenty minutes and stays open for an hour. */
+async function weekly() {
+  chain.give(USDC, WALLET, usdc(100));
+  const firstAt = Number(chain.time) + 1_200;
+  const terms = { wallet: WALLET, sellPerPart: '100', parts: 1, everySeconds: 7_200, openForSeconds: 3_600, toleranceBps: 100 };
+  return { ...(await desk.repeat({ ...terms, firstAt, leastPerPart: null })), endsAt: firstAt + 3_600 };
+}
+
 async function uidOf({ params }: Stop): Promise<Hex> {
   const asked = await chain.ask(ACCOUNT, params);
   if (asked.at !== 'order') throw new Error(asked.reason);
@@ -188,35 +196,45 @@ describe('an order that was stopped', () => {
     expect((await desk.view(WALLET)).plans).toMatchObject([{ state: 'stopped', settled: true, note: null }]);
   });
 
-  // Catches: a repeated order called over because one of its numbers was cancelled. The contract gives another number at the next price.
-  it('and a repeated one is not over when only the order of its last part was cancelled on the chain', async () => {
-    chain.give(USDC, WALLET, usdc(100));
-    const { steps, planId, firstAt } = await desk.repeat({
-      wallet: WALLET,
-      sellPerPart: '100',
-      parts: 1,
-      everySeconds: 7_200,
-      openForSeconds: 3_600,
-      toleranceBps: 100,
-      firstAt: null,
-      leastPerPart: null,
-    });
+  // Catches: a repeated order called over because one of its numbers was cancelled. When blocks from before a part are replaced by others with
+  // another price, the part has a second number that can trade.
+  it('and a repeated one only when no order that its part can give is left', async () => {
+    const { steps, planId, firstAt } = await weekly();
     for (const s of steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
-    await desk.settle();
+    chain.goTo(firstAt - 200);
+    await desk.scan();
+    const before = chain.newest;
     chain.goTo(firstAt + 10);
-    await desk.pass(120);
-    const [uid] = desk.book.held.keys();
-    expect(desk.asAccount(WALLET, [invalidate(uid as Hex)]).ok).toBe(true);
-    await desk.pass(1_000, 60);
+    await desk.pass(60);
+    const [first] = desk.book.held.keys();
     const plan = async () => (await desk.view(WALLET)).plans.find((p) => p.id === planId);
-    expect(await plan()).toMatchObject({ settled: false, canStop: true, note: expect.stringContaining('gives a new one') });
+    // The blocks since then are replaced by others, in which the price moved before the part began.
+    chain.rewind(before, true);
     desk.setPrice(1_900);
-    await desk.pass(200);
+    chain.goTo(firstAt + 200);
+    expect(desk.asAccount(WALLET, [invalidate(first as Hex)]).ok).toBe(true);
+    await desk.scan();
+    // Even before the second one was passed on, and also once the cancelling is final.
+    expect(await plan()).toMatchObject({ state: 'active', settled: false });
+    await desk.pass(1_000, 60);
     expect(await plan()).toMatchObject({ state: 'active', settled: false });
     expect(desk.book.held.size).toBe(2);
-    for (const s of (await desk.end(WALLET, planId)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    const second = [...desk.book.held.keys()].find((uid) => uid !== first)!;
+    expect(desk.asAccount(WALLET, [invalidate(second)]).ok).toBe(true);
+    await desk.settle();
+    expect(await plan()).toMatchObject({
+      state: 'stopped',
+      settled: false,
+      canStop: true,
+      note: expect.stringContaining('not in a final block yet'),
+    });
     await desk.pass(1_000, 60);
-    expect(await plan()).toMatchObject({ settled: true, canStop: false });
+    expect(await plan()).toMatchObject({
+      state: 'stopped',
+      settled: true,
+      canStop: true,
+      note: expect.stringContaining('nothing more of it can trade'),
+    });
   });
 
   it('or that sold, or whose time ran out, is over only then as well', async () => {
@@ -244,6 +262,20 @@ describe('an order that was stopped', () => {
 });
 
 describe('2: one of our nodes stands still for a quarter of an hour', () => {
+  // Catches: the clock of a node that stands still, by which an order that is over had not begun.
+  it('an order whose time is over stays over, whichever node answers', async () => {
+    const { steps, planId, endsAt } = await weekly();
+    for (const s of steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    await desk.settle();
+    chain.standStill();
+    chain.goTo(endsAt + 5);
+    await desk.pass(1_200, 60);
+    const plan = async () => (await desk.view(WALLET)).plans.find((p) => p.id === planId);
+    expect(await plan()).toMatchObject({ state: 'finished', settled: true });
+    chain.nodes = ['still', 'fine', 'fine', 'fine'];
+    for (let i = 0; i < 4; i++) expect(await plan()).toMatchObject({ state: 'finished', settled: true, parts: [{ state: 'missed' }] });
+  });
+
   it('a stop whose price has fallen is offered in the first round, whichever node answers', async () => {
     for (let round = 0; round < 15; round++) {
       const stop = await placed();
