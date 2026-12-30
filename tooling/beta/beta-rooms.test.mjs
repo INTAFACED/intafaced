@@ -374,6 +374,18 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   assert.equal(pagesBeside('https://app.local-test.invalid', 'all', page), 'https://app.local-test.invalid,x=http://127.0.0.1:1');
 });
 
+// Catches: a test of an idea, or of following somebody, that counts another fee than the one that is taken when it trades.
+test('what a room says a trade costs is what the exchange takes', () => {
+  const values = JSON.parse(fs.readFileSync(new URL('../profiles/test-owner-values/trade.json', import.meta.url), 'utf8')).values;
+  const taken = values.TRADE_USER_VENUE_BUILDER_FEE_BPS.value;
+  assert.match(taken, /^\d+(\.\d+)?$/);
+  const said = ROOMS.flatMap(({ settings }) => Object.entries(settings).filter(([name]) => name.endsWith('_APP_FEE_BPS')));
+  assert.deepEqual(said, [
+    ['LAB_APP_FEE_BPS', taken],
+    ['FOLLOW_APP_FEE_BPS', taken],
+  ]);
+});
+
 // Catches: money behind two keys opening on the beta before it passed on a machine for a walk, and a part that never opens once its word is gone.
 test('a part inside a service that waits is shut on the beta, and open on a machine for a walk', () => {
   assert.deepEqual(

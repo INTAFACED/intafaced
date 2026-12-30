@@ -115,13 +115,13 @@ Every result names its source, period and number of candles. A period with a hol
 
 ## Settings
 
-| Name                                                              | Default                     |                                                                                                                                 |
-| ----------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                                    | none                        | A login that may write the schema `strategy_lab`                                                                                |
-| `EDGE_PRINCIPAL_PUBLIC_KEY`                                       | none                        | How `svc-edge` signs who is asking. Without it the lab does not start                                                           |
-| `LAB_HISTORY_URL`                                                 | none                        | The practice exchange on this machine. Anything but `http://127.0.0.1` refuses to start                                         |
-| `LAB_APP_FEE_BPS`, `LAB_APP_FEE_LABEL`                            | **none, the owner decides** | Together. Blank refuses every test with `lab.app_fee_unset`. The TEST value is in `tooling/profiles/test-owner-values/lab.json` |
-| `LAB_TESTS_PER_HOUR`, `LAB_IDEAS_PER_HOUR`, `LAB_DRAFTS_PER_HOUR` | 120, 20, 300                | For one account. They protect the process; they are not a plan                                                                  |
+| Name                                                              | Default                     |                                                                                                                                                                                                        |
+| ----------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                                                    | none                        | A login that may write the schema `strategy_lab`                                                                                                                                                       |
+| `EDGE_PRINCIPAL_PUBLIC_KEY`                                       | none                        | How `svc-edge` signs who is asking. Without it the lab does not start                                                                                                                                  |
+| `LAB_HISTORY_URL`                                                 | none                        | The practice exchange on this machine. Anything but `http://127.0.0.1` refuses to start                                                                                                                |
+| `LAB_APP_FEE_BPS`, `LAB_APP_FEE_LABEL`                            | **none, the owner decides** | Together. Blank refuses every test with `lab.app_fee_unset`. The TEST values are in `tooling/profiles/test-owner-values`: the fee is the one that trades pay (`trade.json`), its name is in `lab.json` |
+| `LAB_TESTS_PER_HOUR`, `LAB_IDEAS_PER_HOUR`, `LAB_DRAFTS_PER_HOUR` | 120, 20, 300                | For one account. They protect the process; they are not a plan                                                                                                                                         |
 
 It runs as the room `lab` beside the beta (`tooling/beta/beta-rooms-list.mjs`), behind `/api/lab`. It is not in the container files yet: there the practice exchange would be on another machine, and the lab asks only its own.
 

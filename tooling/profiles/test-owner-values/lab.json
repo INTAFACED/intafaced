@@ -1,15 +1,10 @@
 {
   "label": "TEST: CX-8 rig and local test stack only. Not an owner decision and not a product default.",
   "values": {
-    "LAB_APP_FEE_BPS": {
-      "service": "lab",
-      "value": "2.5",
-      "note": "INTAFACED's app fee that every strategy test takes off: 0.025%, the beta's own (PARTNER_DESK_APP_FEE_TENTHS_BP). Without one a test is refused."
-    },
     "LAB_APP_FEE_LABEL": {
       "service": "lab",
       "value": "TEST",
-      "note": "How a result names that fee."
+      "note": "How a result names INTAFACED's app fee. The fee itself is TRADE_USER_VENUE_BUILDER_FEE_BPS in trade.json, the one the exchange takes."
     }
   }
 }
