@@ -1,10 +1,17 @@
-t = await home('phone');
 const p = t.page;
-globalThis.refused = 0;
-globalThis.isFollow = (url) => /protectedAccount\.follow(?!ed)/.test(decodeURIComponent(url.href));
-await p.context().route(isFollow, (r) => { globalThis.refused += 1; return r.abort(); });
-await p.goto(new URL('/account/protect', p.url()).href).catch(() => {});
-await t.settle();
-print(p.url());
-print((await p.locator('body').innerText()).slice(0, 900));
-print(await t.snap('protect-start'));
+await p.getByRole('button', { name: /Protect your money/ }).last().click();
+await p.getByRole('button', { name: 'Make my main key' }).click();
+await p.getByLabel(/^A friend:/).waitFor({ timeout: 30000 });
+for (const [n, name] of [['1','Ana'],['2','Ben'],['3','Cem']]) {
+  await p.getByLabel(/^A friend:/).fill('0x' + (n + 'a').repeat(20));
+  await p.getByLabel('What you call them').first().fill(name);
+  await p.getByRole('button', { name: 'Add', exact: true }).first().click();
+  await p.getByText(name, { exact: false }).first().waitFor();
+}
+print(await t.snap('friends'));
+const look = p.getByRole('button', { name: 'Look at it once more' });
+await look.click();
+const hold = p.getByRole('button', { name: 'Hold to protect' });
+await hold.waitFor({ timeout: 30000 }).catch(() => {});
+print((await p.locator('.k-set').last().innerText()).slice(0, 1800));
+print(await t.snap('review'));
