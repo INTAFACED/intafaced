@@ -1,0 +1,5 @@
+const seen = [];
+page.on('response', async (r) => { if (/people-pay|next-door|doors|rooms/.test(r.url())) seen.push(r.status() + ' ' + r.url().replace(/^https?:\/\/[^/]+/, '') + ' ' + (await r.text().catch(() => '')).slice(0, 300)); });
+await page.reload(); await page.waitForTimeout(6000);
+print(seen.join('\n'));
+print(await kit.pressable(page));
