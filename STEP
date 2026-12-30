@@ -1,5 +1,9 @@
-print(Object.keys(kit.here ?? {}));
-await t.go('/money');
+await page.getByText('Bitcoin', {exact:true}).first().click().catch(e=>print(e.message));
+await page.waitForTimeout(500);
+await t.go('/markets').catch(e=>print('go', e.message));
+await page.waitForTimeout(500);
+await page.keyboard.press('Control+k');
+await page.keyboard.type('from my wallet');
 await page.waitForTimeout(1500);
-await t.snap('money');
-print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('search');
+print((await page.locator('body').innerText()).slice(0,1500));
