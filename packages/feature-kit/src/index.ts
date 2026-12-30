@@ -1,7 +1,6 @@
 export * from './caller.js';
 export * from './exchange.js';
 export * from './hex.js';
-export * from './line.js';
 export * from './person-key.js';
 export * from './serve.js';
 export * from './signed-in.js';

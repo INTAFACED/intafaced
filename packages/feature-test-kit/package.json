@@ -20,12 +20,11 @@
   },
   "dependencies": {
     "@intafaced/contracts": "workspace:*",
-    "embedded-postgres": "16.16.0-beta.19",
-    "postgres": "^4.4.0"
+    "embedded-postgres": "16.16.0-beta.19"
   },
   "devDependencies": {
-    "@intafaced/feature-kit": "workspace:*",
     "@types/node": "^22.20.8",
+    "postgres": "^4.4.0",
     "rimraf": "^6.1.5",
     "tsx": "^4.23.15",
     "vitest": "^4.1.12"
