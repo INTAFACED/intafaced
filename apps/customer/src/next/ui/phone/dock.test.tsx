@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cell } from '../../live/cell.ts';
-import type { Account, Known, Market, Plug, Position, Quote, Who } from '../../plug.ts';
+import type { Account, Known, Market, Order, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
 import type { House } from '../columns/kit.tsx';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -21,6 +21,7 @@ vi.mock('./finds.tsx', () => ({
 vi.mock('./lens.tsx', () => ({ Lens: () => null }));
 
 const partial = <T,>(some: Partial<T>): T => some as T;
+const unread = { equity: null, free: null, marginUsed: null };
 const known = <T,>(value: T): Known<T> => ({ is: 'known', at: 1, value });
 const market = (base: string): Market =>
   partial<Market>({
@@ -35,7 +36,12 @@ const market = (base: string): Market =>
     sizeStep: '0.001',
   });
 
-let box: HTMLDivElement, root: Root, positions: ReturnType<typeof cell<readonly Position[]>>, account: ReturnType<typeof cell<Account>>;
+let box: HTMLDivElement,
+  root: Root,
+  markets: ReturnType<typeof cell<readonly Market[]>>,
+  orders: ReturnType<typeof cell<readonly Order[]>>,
+  positions: ReturnType<typeof cell<readonly Position[]>>,
+  account: ReturnType<typeof cell<Account>>;
 const open = vi.fn(),
   visit = vi.fn(),
   /** Every sentence the search read, in order. */ read: string[] = [];
@@ -56,16 +62,19 @@ beforeEach(async () => {
   files.real = (await vi.importActual<typeof import('./finds.tsx')>('./finds.tsx')).Finds;
   positions = cell<readonly Position[]>();
   account = cell<Account>();
+  markets = cell<readonly Market[]>(known([market('BTC'), market('GLINT')]));
+  orders = cell<readonly Order[]>(known([]));
   const none = cell(known([])),
     plug = partial<Plug>({
       mode: 'test',
-      markets: cell(known([market('BTC'), market('GLINT')])),
+      markets,
       positions,
       account,
       holdings: none,
       holds: none,
       dangers: none,
-      orders: none,
+      orders,
+      preview: () => partial<Preview>({ problems: [], before: unread, after: unread }),
       watchlist: { ...cell(known([])), set: () => {} },
       who: cell<Who>(known({ as: 'person' as const, name: null, blocked: null })),
       quotes: cell(known({})),
@@ -264,4 +273,27 @@ it('forgets a letter that nobody has read when the line is cleared', async () =>
   await passes(200);
   expect(field().value).toBe('');
   expect(says()).toContain('nvidia');
+});
+
+// Catches: "eth orders down 10" on the phone moving the futures order and keeping silent about the coin order it leaves (#20719).
+it('says which waiting orders a move leaves in place, and offers the line for those', async () => {
+  const future = market('GLINT'),
+    coin: Market = { ...future, id: 'GLINT-USDC', kind: 'spot' },
+    bid = (id: string, at: Market): Order =>
+      partial<Order>({ id, market: at.id, side: 'buy', kind: 'limit', price: '10', size: '1', filled: '0', trigger: null });
+  await does(() => {
+    markets.set(known([future, coin]));
+    orders.set(known([bid('a', future), bid('b', coin)]));
+  });
+  for (const l of 'glint orders down 1') await letter(l);
+  await passes(1000);
+  expect(says()).toContain('Move GLINT orders down 1');
+  expect(says()).toContain('GLINT coin orders stay where they are');
+  const other = [...box.querySelectorAll<HTMLButtonElement>('.found button')].find((b) => b.textContent === 'glint coin orders down 1')!;
+  await does(() => other.click());
+  await passes(1000);
+  expect(field().value).toBe('glint coin orders down 1');
+  expect(says()).toContain('Move GLINT coin orders down 1');
+  expect(says()).not.toContain('stay where they are');
+  expect(open).not.toHaveBeenCalled();
 });

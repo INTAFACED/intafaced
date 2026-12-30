@@ -68,7 +68,9 @@ export class RunPermissions {
     if (signed)
       return refuse('quant.live_request_invalid', 'the exchange did not take that signature. Nothing changed. Ask for a new one', 409);
     const same = stand.find(({ signature, lastOutcome, createdAt }) => {
-      return !signature && lastOutcome === null && now().getTime() - createdAt.getTime() < SAME_FOR_MS;
+      // What was made ready before it was stopped is no longer sent (`assertMayTouch`).
+      const isPassed = r.stoppedAt !== null && createdAt <= r.stoppedAt;
+      return !signature && lastOutcome === null && !isPassed && now().getTime() - createdAt.getTime() < SAME_FOR_MS;
     });
     if (same) return { actionKey: same.businessKey, prepared: same.prepared };
     const no = Math.max(r.permissionNo, ...stand.map((one) => noOf(one.businessKey))) + 1;

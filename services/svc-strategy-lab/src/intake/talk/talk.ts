@@ -686,6 +686,17 @@ class Talk extends Phrases {
           this.always.push(need(days[isWeek ? 'weekdays' : 'weekends']));
           return true;
         }
+        const DAYS = '(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?';
+        const off = this.take(
+          `(?:(?:and|but|,|\\(|i|just|please) )*(?:not|no|never|except|skip|avoid|excluding|without|dont)(?: (?:on|at|during|the|trade|trades|trading|open|buy|over|entries|new|for|it is))* ${DAYS}(?: (?:or|and|,)+ (?:on )?${DAYS})?(?= [.,;|)])`,
+        );
+        if (off !== null) {
+          const order = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+          for (const day of [off[1], off[2]])
+            if (day) this.always.push({ op: '!=', a: { clock: 'weekday' }, b: line.num(order.indexOf(day) + 1) });
+          this.note('A day begins at 00:00 UTC, and a trade that is open then stays open.');
+          return true;
+        }
         if (
           !this.lead(
             '(?:(?:and|but|,|\\(|i|just|only|trade|trades|trading|take|take trades|entries|enter|test|during) )*(?:only|just|trade|trading|test) (?=(?:between|from) \\d)',
@@ -2304,6 +2315,17 @@ function isNever(e: Expr): boolean {
   if (ways.some(([way, of]) => way === 'crossover' && ways.some(([other, its]) => other === 'crossunder' && its === of))) return true;
   return times.some(([clock, at], i) => times.slice(i + 1).some(([other, then]) => other === clock && then !== at));
 }
+/** One thing above and below the same line, or above 70 and below 30: said by somebody, one of the two was meant for something else. */
+function isAgainstItself(e: Expr): boolean {
+  const both = (x: Expr): Expr[] => ('op' in x && x.op === 'and' && 'b' in x ? [...both(x.a), ...both(x.b)] : [x]);
+  const sides = both(e).flatMap((x) => {
+    if (!('op' in x) || !('b' in x) || !/^[<>]=?$/.test(x.op) || 'clock' in x.a || 'num' in x.a) return [];
+    return [{ over: x.op.startsWith('>'), of: JSON.stringify(x.a), line: JSON.stringify(x.b), at: 'num' in x.b ? Number(x.b.num) : null }];
+  });
+  return sides.some(
+    (x) => x.over && sides.some((y) => !y.over && y.of === x.of && (y.line === x.line || (x.at !== null && y.at !== null && x.at >= y.at))),
+  );
+}
 /** The same rule on both sides of an "and" or an "or". */
 function isTwice(e: Expr): boolean {
   if (!('op' in e) || !('b' in e) || (e.op !== 'and' && e.op !== 'or')) return false;
@@ -2360,6 +2382,17 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
   const all = JSON.stringify(rules);
   if (VOLUME_OF_THE_DAY_BEFORE.test(s) && (settings.interval ?? assumed) !== '1d' && all.includes('{"of":{"price":"volume"},"ago":1}'))
     throw new Unclear('', 'to hold the volume against that of the day before it needs candles of one day');
+  // "RSI below 30, wait for a green candle": it can come later, when the first is over.
+  if (
+    /\bwait(?:ing)? (?:for|until) (?:(?:a|an|the|first|next|one|it|there|is|closes|to|close|print|prints) )*(?:green|red|bullish|bearish|hammer|engulfing|inside|outside|doji|bounce|retest|pullback)\b/.test(
+      s,
+    ) &&
+    [rules.enterLong, rules.enterShort].some((e) => e !== undefined && 'op' in e && e.op === 'and')
+  )
+    throw new Unclear(
+      '',
+      'it is not clear how long it may wait. Say which candle, as "the RSI was below 30 one candle earlier and the candle is green"',
+    );
   // "8 < 21" is always so, and was meant for two averages.
   if (
     /"op":"[<>]=?","a":\{"num":"\d{1,3}"\},"b":\{"num":"\d{1,3}"|"args":\[\{"num":"\d{1,3}"\},\{"num":"\d{1,3}"\}\]/.test(
@@ -2411,7 +2444,11 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
   )
     throw new Unclear('', 'it is not clear what ends the trade');
   // It is never Monday and Wednesday at once, nor eight and ten.
-  if ([rules.enterLong, rules.exitLong, rules.enterShort, rules.exitShort].some((rule) => rule !== undefined && isNever(rule)))
+  if (
+    [rules.enterLong, rules.exitLong, rules.enterShort, rules.exitShort].some(
+      (rule) => rule !== undefined && (isNever(rule) || isAgainstItself(rule)),
+    )
+  )
     throw new Unclear('', 'these two are never so at the same moment. Say what comes first, or what happens at each');
   // "Above both" is two things. Somebody may well say one thing twice, too, as "double the volume, yes, twice the average".
   if (

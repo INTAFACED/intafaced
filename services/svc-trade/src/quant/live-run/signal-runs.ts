@@ -60,7 +60,7 @@ const UNSENT_MS = 20_000;
 const AWAY_MS = 24 * 60 * 60 * 1000;
 /** A strategy that says nothing for three candles, and for this long at least, no longer watches its position. */
 const [SILENT_CANDLES, SILENT_MS] = [3, 15 * 60_000];
-/** No process has looked at a run for so long: then nobody has asked its strategy either. */
+/** Its strategy could not be asked for so long: that is no silence of its own. A single look that fails is too short to count. */
 const UNSEEN_MS = 60_000;
 /** A price older than this decides nothing: the exchange stopped telling it. */
 const PRICE_LASTS_MS = 15_000;
@@ -188,9 +188,11 @@ export class SignalRuns {
   private readonly asked = new Map<string, { readonly at: number; isOpen: boolean }>();
   private readonly unanswered = new Set<string>();
   private readonly copies: TraderCopy;
+  /** The last look at each run in which its strategy could be asked. */
+  private readonly couldAsk = new Map<string, number>();
   /**
-   * When a look at a run last ended before its strategy could be asked. The first look here counts as one: how long nobody had asked before that, only
-   * whoever looked then knew.
+   * Until when nobody had asked a run's strategy for longer than a moment. The first look here counts as one: how long nobody had asked before that,
+   * only whoever looked then knew.
    */
   private readonly notAsked = new Map<string, number>();
 
@@ -220,7 +222,7 @@ export class SignalRuns {
     if (now.getTime() - (r.heartbeatAt ?? r.startedAt ?? r.createdAt).getTime() > AWAY_MS)
       return void (await this.stop(r, 'service_away', true));
     let mayAsk = false;
-    if (!this.notAsked.has(r.runId) || now.getTime() - (r.heartbeatAt ?? now).getTime() > UNSEEN_MS) this.noteNotAsked(r, now);
+    if (now.getTime() - (this.couldAsk.get(r.runId) ?? 0) > UNSEEN_MS) this.notAsked.set(r.runId, now.getTime());
     try {
       const venue = await this.deps.door.venue();
       const settled = await this.settledEarlier(r, hands);
@@ -246,16 +248,11 @@ export class SignalRuns {
       if (isGone(error)) return this.accountIsGone(r);
       await this.told(r, error);
     } finally {
-      if (!mayAsk) this.noteNotAsked(r, now);
+      if (mayAsk) this.couldAsk.set(r.runId, now.getTime());
     }
   }
 
   /** Nobody asks its strategy or about its trader now, so that is no silence of theirs. It counts anew from the next question. */
-  private noteNotAsked(r: LiveRunRecord, now: Date): void {
-    this.notAsked.set(r.runId, now.getTime());
-    this.copies.rests(r);
-  }
-
   /** An opening is answered. A way out isn't lost: it is done with the next permission, or by the stop at the exchange before that. */
   private async waitsForPermission(
     r: LiveRunRecord,
@@ -266,7 +263,7 @@ export class SignalRuns {
     if (terms.source !== 'trader') {
       await this.store.turnAway(r, { at: this.deps.now(), outcome: 'not opened: its permission to trade has run out' });
       await this.follow(r, terms, at);
-    }
+    } else this.copies.rests(r);
     await this.toldOnce(
       r,
       'Its permission to trade has run out. It opens and closes nothing until you give it a new one. What is open keeps its stop.',
@@ -342,20 +339,25 @@ export class SignalRuns {
     return sub(await madeSinceOpened(await this.deps.door.venue(), accountOf(r)), began);
   }
 
+  /** Notes what its account has made until now, right before it may trade. */
+  async beginsWith(r: LiveRunRecord): Promise<void> {
+    await this.store.noteBegin(r, await madeSinceOpened(await this.deps.door.venue(), accountOf(r)));
+  }
+
   /**
-   * What its account had made before it began. Before its first look it has traded nothing, so that is all the account has made until now. One that never
-   * began left the account as the next one found it.
+   * What its account had made before it began. Where that wasn't noted it traded nothing, and left the account as the next one found it. What the account
+   * has made by now is its own figure only while it has the account: anybody can trade there afterwards, so then it is told and never noted.
    */
   async baselineOf(r: LiveRunRecord, later: readonly LiveRunRecord[]): Promise<Amount> {
     const venue = await this.deps.door.venue();
     const terms = await this.store.terms(r);
     if (terms && terms.baseline !== null) return terms.baseline;
-    if (r.startedAt !== null) return this.noted(r, await madeSinceOpened(venue, accountOf(r)));
-    for (const one of later) {
+    for (const one of later.toSorted((x, y) => +x.createdAt - +y.createdAt)) {
       const next = (await this.store.terms(one))?.baseline ?? null;
       if (next !== null) return next;
     }
-    return madeSinceOpened(venue, accountOf(r));
+    const made = await madeSinceOpened(venue, accountOf(r));
+    return later.length === 0 && (r.state === 'running' || r.state === 'unknown') ? this.noted(r, made) : made;
   }
 
   /** Its account can have had another run before it on the same day. What that one made or lost is nothing of its own, so its day is all it made. */

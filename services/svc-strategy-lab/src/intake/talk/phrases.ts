@@ -983,7 +983,9 @@ export class Phrases {
         this.has(
           '(?:crosses|cross|crossing|crossed|breaks|break|goes|moves|passes|pass|turns)(?: back)? (?:down|downwards|downward|to the downside|bearish|lower)(?: (?:the|its|under|below|through))*',
         ) ||
-        this.has('(?:loses?|lost|crossunder|gives up|breakdown below|breakdown under|undercuts?)(?= (?:the|its|that|\\d))(?: (?:the|its))*')
+        this.has(
+          '(?:loses?|lost|crossunder|gives up|breakdown below|breakdown under|undercuts?)(?= (?:the|its|that|vwap|ema|sma|\\d))(?: (?:the|its))*',
+        )
       )
         return { up: false, crosses: true };
       if (
@@ -2629,6 +2631,8 @@ export class Phrases {
     if (cond !== null) {
       const after = this.afterSome();
       if (after !== null) return { is: 'all', of: [cond, after] };
+      const back = this.candlesBack(cond);
+      if (back !== null) return back;
       const row = this.inARow(cond);
       if (row !== null) return row;
     }
@@ -2674,6 +2678,25 @@ export class Phrases {
       const one: Expr = { op: c.up === true ? (c.orEqual ? '>=' : '>') : c.orEqual ? '<=' : '<', a: c.left.e, b: c.right.e };
       const row = { a: c.left.e, b: c.right.e, up: c.up === true, many };
       return { is: 'so', e: Array.from({ length: many - 1 }, (_, i) => line.ago(one, i + 1)).reduce(line.and, one), row };
+    });
+  }
+  /** "The RSI was below 30 one candle earlier": the same rule, looked at so many candles ago. */
+  private candlesBack(cond: Cond): Cond | null {
+    if (cond.is !== 'compared' || cond.c.up === null) return null;
+    const { left, right, up, crosses, orEqual } = cond.c;
+    // "Above the 50 EMA 3 candles ago" can be the average of then, or all of it.
+    if (!('num' in right.e)) return null;
+    return this.attempt(() => {
+      const got = this.take(
+        '(?:<n>|one|a|the) candles? (?:earlier|ago|before)(?= (?:[.,;:|)]|and|then|buy|sell|go|long|short|enter|with|stop))',
+      );
+      if (got === null) return null;
+      const n = Number(got[1] || '1');
+      if (n < 1 || n > 60) return this.fail('say how many candles before, from 1 to 60');
+      const e: Expr = crosses
+        ? { fn: up ? 'crossover' : 'crossunder', args: [left.e, right.e] }
+        : { op: up ? (orEqual ? '>=' : '>') : orEqual ? '<=' : '<', a: left.e, b: right.e };
+      return { is: 'so', e: line.ago(e, n) };
     });
   }
   /** "Reclaims the 21 EMA after at least a week below": the closes before it were all on the other side. */

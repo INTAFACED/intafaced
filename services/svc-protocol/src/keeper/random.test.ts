@@ -48,8 +48,8 @@ import { keeperPlaces, SAFE_CODE_HASHES } from './where.js';
 const SEEDS = storySeeds({
   count: Number(process.env.RUNS ?? 4),
   from: process.env.SEED,
-  // Each found something: a word to somebody who was out by then, and a payment that went twice.
-  failed: [18, 23],
+  // Each found something: a word to somebody who was out by then, a payment that went twice, and an heir who was back and heard no more.
+  failed: [18, 23, 62_230_290_059],
   about: [
     'services/svc-protocol/src/keeper',
     'services/svc-protocol/contracts/keeper',

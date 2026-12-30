@@ -248,6 +248,17 @@ export function settledBy({ fills, worth, knownFromMs }: Pick<Tape, 'fills' | 'w
 }
 
 /**
+ * Both amounts of money that can have stood behind their trades are followed. Where only one of them more than doubles the follower's, and leaves twice
+ * as much as the other, that end is a guess and the one figure anybody would remember. The same goes for a range that begins with a loss and ends at ten
+ * times as much: with their size a guess, stops and margin make it wider still. So it is no answer at all.
+ */
+export function restsOnAGuess(of: Readonly<Record<'money' | 'left' | 'otherLeft' | 'least' | 'most', Amount>>): boolean {
+  const [lesser, larger] = [min(of.left, of.otherLeft), max(of.left, of.otherLeft)];
+  const isWild = of.least < of.money && of.most > 2n * of.money && of.most > 10n * of.least;
+  return isWild || (larger > 2n * of.money && larger > 2n * lesser);
+}
+
+/**
  * The whole answer for one trader and one set of terms. Terms that reach further back than the trades known are cut to what is known. It walks
  * through the time some sixty times, and `pause` is waited for between two of them, so a server can answer others meanwhile.
  */
@@ -379,12 +390,7 @@ export async function answer(
     ofDollars: dollarsOf(inTime),
   });
   const isMuch = (part: Amount): boolean => part * BigInt(PART) > SCALE;
-  // Both amounts of money that can have stood behind their trades are followed. Where only one of them more than doubles the follower's, and leaves
-  // twice as much as the other, that end is a guess and the one figure anybody would remember. So it is no answer at all.
-  const [lesser, larger] = otherSize ? [min(follower.left, otherSize.left), max(follower.left, otherSize.left)] : [ZERO, ZERO];
-  // The same goes for a range that begins with a loss and ends at ten times as much: with their size a guess, stops and margin make it wider still.
-  const isWild = otherSize !== null && between.least < money && between.most > 2n * money && between.most > 10n * between.least;
-  const isAnySize = isWild || (larger > 2n * money && larger > 2n * lesser);
+  const isAnySize = otherSize !== null && restsOnAGuess({ money, left: follower.left, otherLeft: otherSize.left, ...between });
   const cannot: Cannot | null =
     settledBy(tape, asked) ??
     (holes * HOLES > inTime.length - other.length || isMuch(holesAre) || (lost !== null && isMuch(lost))

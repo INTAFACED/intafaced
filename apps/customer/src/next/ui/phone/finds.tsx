@@ -246,7 +246,10 @@ export function Finds({
       !typed.open || !typed.text || asking
         ? []
         : one
-          ? typed.rows.filter((r, i) => i !== at && r.thing.is === 'line' && !r.off).slice(0, 2)
+          ? typed.rows
+              // A move in one market also offers the line for the orders that it leaves in the other.
+              .filter((r, i) => i !== at && !r.off && (r.thing.is === 'line' || (on?.id === 'moves' && r.thing.is === 'more')))
+              .slice(0, 2)
           : onePage(
               typed.rows.filter((r) => !endsHere(r)),
               plug,
@@ -373,6 +376,7 @@ export function Finds({
           {page.k === 'sure' ? (
             <>
               <After />
+              {on.id === 'moves' && on.note ? <p className="words">{plain(on.note)}</p> : null}
               <DraftSum draft={page.draft} />
             </>
           ) : (

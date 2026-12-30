@@ -201,6 +201,9 @@ const NOTHING_THERE = [
   'what that would close is not open any more, so nothing was sent. Ask again for what is there now',
   409,
 ] as const;
+/** When the last of these was signed. Whatever was made ready before that is no longer sent (`assertMayTouch`), so it isn't offered either. */
+const lastSentOf = (asked: readonly StoredVenueAction[]): number =>
+  Math.max(0, ...asked.map(({ signature, sentAt, createdAt }) => (signature ? (sentAt ?? createdAt).getTime() : 0)));
 const STILL_OPEN = ['quant.signal_account_in_use', 'something is still open on that account. Close it first', 409] as const;
 
 const limitsOut = (limits: RunLimits): z.input<typeof strategyRunLimitsSchema> => ({
@@ -320,10 +323,7 @@ export class StrategyDoor {
     const runId = input.runId.toLowerCase();
     let run = await this.deps.runs.find(principal.userId, runId);
     // One press on two devices is one start. What decides is the step that stores it; this only saves a signature.
-    const stands =
-      run || (input.source !== 'trader' && input.another)
-        ? null
-        : await signals.store.ofSame({ ...input, userId: principal.userId, runId });
+    const stands = run ? null : await signals.store.ofSame({ ...input, userId: principal.userId, runId });
     if (stands !== null) return { run: await this.get(principal, stands), sign: null, test: null };
     const { told, asked } =
       input.source === 'trader'
@@ -379,7 +379,7 @@ export class StrategyDoor {
     input: IdeaStart,
     { signals, run, forwarded }: { signals: SignalRuns; run: LiveRunRecord | null; forwarded: AskedAs['forwarded'] },
   ): Promise<{ readonly told: Told; readonly asked: Asked }> {
-    const { runId, owner, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, another, limits } = input;
+    const { runId, owner, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits } = input;
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
     const tested = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
@@ -391,7 +391,7 @@ export class StrategyDoor {
         owner: owner.toLowerCase(),
         money,
         symbol,
-        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, another, limits },
+        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits },
       },
     };
   }
@@ -1004,14 +1004,17 @@ export class StrategyDoor {
     const isUsed = refusalOf(closes && !isClosed ? uses.filter((one) => !movesMoney(one)) : uses);
     if (isUsed) return refuse(...isUsed);
     if (!isClosed) return closes ? this.closing(principal, r, { signals, venue }) : refuse(...STILL_OPEN);
-    const moves = await this.movesHome(principal, account);
+    const asked = await this.askedOf(principal, account);
+    const moves = asked.filter(({ businessKey }) => businessKey.startsWith(HOME_PREFIX));
+    const lastSent = lastSentOf(asked);
     const amount = movable(value.equity);
     if (compare(amount, ZERO) <= 0) return { amount: null, sign: null };
-    // The same question gets the same move, for as long as it fits and can still be sent.
+    // The same question gets the same move, for as long as it fits and can still be sent, and nothing went out after it was made ready.
     const same = moves.find(
-      ({ signature, lastOutcome, prepared }) =>
+      ({ signature, lastOutcome, prepared, createdAt }) =>
         !signature &&
         lastOutcome === null &&
+        createdAt.getTime() >= lastSent &&
         prepared.intent.kind === 'sub_account_transfer' &&
         prepared.intent.amount === amount &&
         endOf(prepared) > this.deps.now().getTime() + OFFERED_FOR_MS,
@@ -1049,7 +1052,7 @@ export class StrategyDoor {
     const closing = oneHeld({ ...shown, size: position.size });
     const asked = await this.askedOf(principal, account);
     const closes = asked.filter(({ businessKey }) => businessKey.startsWith(CLOSE_PREFIX));
-    const lastSent = Math.max(0, ...asked.map(({ signature, sentAt, createdAt }) => (signature ? (sentAt ?? createdAt).getTime() : 0)));
+    const lastSent = lastSentOf(asked);
     // The same question gets the same order, for as long as it fits and can still be sent, and nothing went out after it was made ready.
     for (const { signature, lastOutcome, prepared, businessKey, createdAt } of closes.toReversed())
       if (

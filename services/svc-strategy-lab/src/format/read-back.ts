@@ -64,6 +64,11 @@ function clockInWords(e: Expr): string | null {
     const time = timeOf(num);
     return e.op === '==' ? `it is ${time}` : e.op === '>=' ? `it is ${time} or later` : e.op === '<' ? `it is before ${time}` : null;
   }
+  if (e.a.clock === 'weekday') {
+    if (e.op === '!=') return `it is not ${WEEKDAYS[Number(num) - 1] ?? num}`;
+    if (e.op === '<=' && num === '5') return 'it is Monday to Friday';
+    if (e.op === '>=' && num === '6') return 'it is Saturday or Sunday';
+  }
   if (e.op !== '==') return null;
   if (e.a.clock === 'weekday') return `it is ${WEEKDAYS[Number(num) - 1] ?? num}`;
   return e.a.clock === 'date' ? `it is day ${num} of the month` : null;

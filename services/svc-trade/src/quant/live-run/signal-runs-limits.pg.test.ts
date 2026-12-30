@@ -232,8 +232,8 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     const away = what === 'the exchange was away' ? vi.spyOn(w.venue, 'positions').mockRejectedValue(new Error('TEST: no answer')) : null;
     const isGone = what === 'its permission was gone';
     if (isGone) await w.first.live.move(run.userId, run.runId, ['running'], { permissionUntil: w.now() });
-    for (let look = 0; look < 5; look += 1) {
-      w.wait(5 * 60_000);
+    for (let look = 0; look < 30; look += 1) {
+      w.wait(50_000);
       if (away || isGone) await w.first.runs.tick();
     }
     away?.mockRestore();
@@ -253,6 +253,27 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
     expect((await w.look(run.subAccount)).positions).toHaveLength(1);
     await looks(w, 17, runs);
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'strategy_failed' });
+    expect((await w.look(run.subAccount)).positions).toEqual([]);
+  });
+
+  it('notices that a strategy went silent also while the exchange misses a look now and then', async () => {
+    // Catches: a single look that fails and begins the count anew, so that whoever is silent is never noticed.
+    const w = world();
+    const run = await w.start();
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    const positions = w.venue.positions.bind(w.venue);
+    let isAway = false;
+    vi.spyOn(w.venue, 'positions').mockImplementation(async (of) => {
+      if (isAway) throw new Error('TEST: no answer');
+      return positions(of);
+    });
+    for (let look = 0; look < 48; look += 1) {
+      w.wait(20_000);
+      isAway = look % 3 === 0;
+      await w.first.runs.tick();
+    }
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'strategy_failed' });
     expect((await w.look(run.subAccount)).positions).toEqual([]);
   });

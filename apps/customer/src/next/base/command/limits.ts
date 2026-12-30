@@ -10,11 +10,11 @@ import { dayLimits } from '../day-limit.ts';
 import { percent, price } from '../format.ts';
 import { accountAmount } from '../total.ts';
 import { rest } from './deeds.ts';
-import type { Shelf } from './markets.ts';
+import { label, type Shelf } from './markets.ts';
 import { whichDollars } from './numbers.ts';
 import type { Row, Seen } from './rows.ts';
 import { val } from './rows.ts';
-import { marketBy } from './typed.ts';
+import { marketBy, marketsBy } from './typed.ts';
 import { amountOf, cash, comma } from './words.ts';
 
 const row = (id: string, title: string, note: string, off: string | null, means: string, more: Partial<Row> = {}): Row => ({
@@ -194,6 +194,39 @@ const SIDE: Readonly<Record<string, 'buy' | 'sell' | 'both'>> = {
 };
 const WAY: Readonly<Record<string, 1 | -1>> = { up: 1, higher: 1, raise: 1, down: -1, lower: -1, drop: -1 };
 const QUIET = /^(?:move|bump|shift|push|my|all|every|the|by|open|waiting|of|please|limit|and|more)$/;
+
+/** The first market moves. The others have matching orders that need a press of their own. */
+function moveMarkets(s: Seen, names: Shelf, said: string, side: 'buy' | 'sell' | 'both'): Market[] {
+  if (!said) {
+    const here = s.here && names.by.get(s.here);
+    return here ? [here] : [];
+  }
+  const base = said.replace(/ coin$/, '');
+  const options = marketsBy(s, names, base);
+  // Even the future can be quoted in USDC, so its pair name can look like the coin's exact id.
+  const exact = options.find((m) => m.id.toLowerCase() === said);
+  if (exact) return [exact];
+  const same = options.filter((m) => m.base === options[0]?.base && (base === said || m.kind === 'spot'));
+  if (same.length < 2) return same;
+  const orders = s.plug.orders.read();
+  if (orders.is !== 'known') return same.slice(0, 1);
+  // The plug's version of waiting in live/orders/move-orders.ts. An entry can have its own stop and still move.
+  const waiting = same.filter((m) =>
+    orders.value.some(
+      (o) =>
+        o.market === m.id &&
+        o.kind === 'limit' &&
+        o.price !== null &&
+        !o.trigger &&
+        !o.waitsFor &&
+        o.role !== 'stop' &&
+        o.role !== 'target' &&
+        (side === 'both' || o.side === side),
+    ),
+  );
+  return waiting.length ? waiting : same.slice(0, 1);
+}
+
 /** "btc bids up 0.1%", "asks down 50", "raise eth orders 0.2%", "btc bids +25". */
 export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
   const t = text.trim().toLowerCase();
@@ -211,6 +244,7 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
   let way: 1 | -1 | null = null,
     side: 'buy' | 'sell' | 'both' | null = null,
     by: { in: 'share' | 'price'; amount: Dec } | null = null,
+    typedStep = '',
     twice = false,
     conflicting = false;
   const direction = (value: 1 | -1) => {
@@ -227,6 +261,7 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
         continue;
       }
       const unit = n[3];
+      typedStep = n[2]! + (unit ?? '');
       by =
         unit === '%' || unit === 'percent'
           ? { in: 'share', amount: div(v, '100', 'half-up') }
@@ -245,10 +280,12 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
   if (!plural || !way) return null;
   side ??= 'both';
   const said = left.join(' '),
-    m: Market | null = said ? marketBy(s, names, said) : s.here ? (names.by.get(s.here) ?? null) : null;
+    [m, ...others] = moveMarkets(s, names, said, side);
   const kind = side === 'buy' ? 'bids' : side === 'sell' ? 'asks' : 'orders',
     up = way === 1 ? 'up' : 'down',
-    low = (m?.base ?? 'btc').toLowerCase(),
+    named = m ? label(m, names.by) : 'btc',
+    name = m?.kind === 'spot' && named === m.base ? `${named} coin` : named,
+    low = said || m?.id.toLowerCase() || 'btc',
     next = [`${low} ${kind} ${up} 0.1%`, `${low} ${kind} ${up} 0.5%`];
   const title = (what: string): string => `Move ${what} ${up}`,
     odd =
@@ -257,9 +294,9 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
         .filter((w) => !marketBy(s, names, w))
         .join(' ') || said;
   if (!m) return row('moves', title(kind), `btc ${kind} ${up} 0.1%`, said ? strange(odd) : 'Which market?', t, {});
-  if (conflicting) return row('moves', `Move ${m.base} ${kind}`, '', 'Two directions in one line. Which one?', t, {});
-  if (twice) return row('moves', title(`${m.base} ${kind}`), next[0]!, 'Two steps in one line. Which one?', t, { next });
-  if (!by || sign(by.amount) <= 0) return row('moves', title(`${m.base} ${kind}`), next[0]!, 'By how much?', t, { next });
+  if (conflicting) return row('moves', `Move ${name} ${kind}`, '', 'Two directions in one line. Which one?', t, {});
+  if (twice) return row('moves', title(`${name} ${kind}`), next[0]!, 'Two steps in one line. Which one?', t, { next });
+  if (!by || sign(by.amount) <= 0) return row('moves', title(`${name} ${kind}`), next[0]!, 'By how much?', t, { next });
   const draft: Draft = {
     do: 'move orders',
     market: m.id,
@@ -272,17 +309,29 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
     at = (x: Dec): string => price(x, m.priceStep(x));
   const step = by.in === 'share' ? `${cash(mul(by.amount, '100', 'half-up'), false, 8)}%` : cash(by.amount, false, 8),
     one = moves.length === 1;
+  const stays = others.map((o) => {
+    const what = o.kind === 'perp' && o.id === `${o.base}-PERP` ? `${o.base} futures` : label(o, names.by);
+    return `${what} ${kind} stay where they are`;
+  });
+  // "eth coin" where that is one market, else its id, and the original step, before any rounding for display.
+  const lone = (o: Market): boolean =>
+    o.kind === 'spot' && [...names.by.values()].filter((x) => x.kind === 'spot' && x.base === o.base).length === 1;
+  const more = others
+    .filter((o) => /^(?:\w+:\w+|(?:\w+:)?\w+-[a-z]+)$/i.test(o.id))
+    .map((o) => `${(lone(o) ? `${o.base} coin` : o.id).toLowerCase()} ${kind} ${up} ${typedStep}`);
   return row(
     'moves',
-    `Move ${moves.length || ''} ${m.base} ${one ? kind.slice(0, -1) : kind} ${up} ${step}`.replace(/\s+/g, ' '),
-    moves
-      .slice(0, 3)
-      .map((x) => `${at(x.from)} → ${at(x.to)}`)
-      .join(' · ') + (moves.length > 3 ? ` · ${moves.length - 3} more` : ''),
+    `Move ${moves.length || ''} ${name} ${one ? kind.slice(0, -1) : kind} ${up} ${step}`.replace(/\s+/g, ' '),
+    [
+      ...stays,
+      ...moves.slice(0, 3).map((x) => `${at(x.from)} → ${at(x.to)}`),
+      ...(moves.length > 3 ? [`${moves.length - 3} more`] : []),
+    ].join(' · '),
     stop,
     `${m.id}|${side}|${draft.by.in}|${draft.by.amount}|${moves.map((x) => x.order).join()}`,
     {
       of: [m.id],
+      ...(more.length ? { next: more } : {}),
       ...(stop ? {} : { acts: [{ id: 'review', title: 'Review', do: { to: 'review', draft } }] }),
     },
   );
