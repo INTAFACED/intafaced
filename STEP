@@ -1,4 +1,13 @@
-const p = globalThis.__p, tp = globalThis.__tp; await p.bringToFront(); await p.reload(); await kit.wait(12000);
-const goMoney = async (pg) => { await pg.getByRole('tab',{name:'Money'}).or(pg.getByRole('button',{name:'Money',exact:true})).or(pg.getByRole('link',{name:'Money'})).first().click(); await kit.wait(2500); };
-await goMoney(p); await globalThis.__fill(p, '5'); print('LATER $5: ' + await globalThis.__sheet(p)); await tp.snap('runs-later');
-print((await p.locator('button:visible').allInnerTexts()).filter(x=>/pay again|hold|check/i.test(x)).join(' | ').replace(/\s+/g,' '));
+const p = globalThis.__p, tp = globalThis.__tp;
+const q = await tp.ctx.newPage(); await q.goto(p.url()); await kit.wait(8000);
+await q.getByRole('tab',{name:'Money'}).or(q.getByRole('button',{name:'Money',exact:true})).or(q.getByRole('link',{name:'Money'})).first().click(); await kit.wait(2500);
+const form = async (pg, amt, every) => { if (!(await pg.getByRole('textbox',{name:/They get/}).count())) { await pg.getByRole('button',{name:'Pay',exact:true}).click(); await kit.wait(1500); }
+  if (!(await pg.getByRole('button',{name:/Choose somebody else/}).count())) { await pg.getByRole('button',{name:/^T? ?@?trader_2d5afdc6ae4f$/}).last().click(); await kit.wait(800); }
+  await pg.getByRole('textbox',{name:/They get/}).fill(amt); await pg.getByRole('button',{name:every,exact:true}).click(); await kit.wait(800); };
+await form(q, '4', 'Once');
+await p.bringToFront(); await p.getByRole('button',{name:'Close this page'}).click(); await kit.wait(800);
+await form(p, '4', 'Every week'); await p.getByRole('button',{name:/^Review/}).click(); await kit.wait(3500);
+await globalThis.__phold(p);
+await q.bringToFront(); await q.getByRole('button',{name:/^Review/}).click(); await kit.wait(900); print('AT ONCE: ' + await globalThis.__sheet(q)); await q.screenshot({path:'/tmp/q.png'}).catch(()=>{});
+await kit.wait(30000); await q.getByRole('button',{name:'Close this page'}).click(); await kit.wait(1500); await form(q,'4','Once'); await q.getByRole('button',{name:/^Review/}).click(); await kit.wait(4000); print('AFTER ARRIVAL: ' + await globalThis.__sheet(q));
+globalThis.__q = q;
