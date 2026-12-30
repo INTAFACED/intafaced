@@ -209,7 +209,6 @@ describe('plain words', () => {
     ['when price is not above 3', is('<=', close, num('3'))],
     ['only when price is above 3', above('3')],
     ['when price is above 3 unless the volume is below 5', is('and', above('3'), { not: is('<', price('volume'), num('5')) })],
-    ['when price is above 3 until the volume is below 5', above('3')],
     ['when price is above 3 except on Monday', 'except'],
     ['when price crosses above 3 twice', 'twice'],
     ['when price crosses above 3 again', { fn: 'crossover', args: [close, num('3')] }],
@@ -241,12 +240,10 @@ describe('plain words', () => {
     // What "it" and an exit speak of.
     ['when the 14 RSI is below 30 and price is above 3. Sell when it is above 70', 'what \\"it\\" is'],
     ['when the 14 RSI is below 30. Sell when it goes higher', 'higher'],
-    ['when the 14 RSI is below 30. Sell when it makes a new 20 bar high', is('<', rsi('14'), num('30'))],
     ['when price is above 3. Short when price is below 2. Exit when price is above 9', above('3')],
     ['when price is above 3. Short when price is below 2. Sell when price is above 9', 'which position'],
     // Size and stop.
     ['when price is above 3. A stop 3% above the entry', 'does not stop a long'],
-    ['when price is above 3. A 3% trailing stop', above('3')],
     ['when price is above 3. 3% stop of the candle', 'of the candle'],
     ['when price is above 3. $200 per bar', 'per bar'],
     ['when price is above 3. Risk $200 per trade', 'risk'],
@@ -258,6 +255,18 @@ describe('plain words', () => {
     if (typeof expected !== 'string') return expect(read().strategy.signal).toMatchObject({ enterLong: expected });
     const r = refusal(read);
     expect([r.code, `${r.detail} ${JSON.stringify(r.problems)}`]).toEqual(['lab.not_understood', expect.stringContaining(expected)]);
+  });
+
+  // A way out that is read is in the rules: leaving it out would trade past what the person said.
+  it.each([
+    ['when price is above 3 until the volume is below 5', is('<', price('volume'), num('5'))],
+    [
+      'when the 14 RSI is below 30. Sell when it makes a new 20 bar high',
+      is('>', close, { of: { fn: 'highest', args: [price('high'), num('20')] }, ago: 1 }),
+    ],
+    ['when price is above 3. A 3% trailing stop', is('<', close, is('*', { held: 'highest' }, num('0.97')))],
+  ])('keeps the way out of "%s"', (rest, exitLong) => {
+    expect((words(`${START} Buy ${rest}.`).strategy.signal as Rules).exitLong).toEqual(exitLong);
   });
 
   it('reads any brackets, "and" and "or" as they are written: random sentences against a separate evaluation', () => {

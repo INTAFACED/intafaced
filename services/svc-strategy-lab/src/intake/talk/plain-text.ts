@@ -1,4 +1,4 @@
-import { formatAmount, parseAmount } from '@intafaced/money-math';
+import { SCALE, formatAmount, parseAmount } from '@intafaced/money-math';
 import { unmarked, type CoinNames } from '../coins.js';
 
 /**
@@ -68,8 +68,31 @@ const SAME: readonly (readonly [string, string])[] = [
   ['pdh', 'previous day high'],
   ['pdl', 'previous day low'],
   ['yesterdays|(?:the )?day before yesterdays', 'previous day'],
+  ['(high|low|open|close) (?:of|from) (?:(?:the )?(?:yesterday|day before|previous day|prior day|last day|prev day))', 'previous day $1'],
+  ['(high|low) of (?:the )?(?:last|previous|prior|prev) (candle|week|month)', 'previous $2 $1'],
   ['(?:yesterday|previous days|prior days|last days|prior day|prev day)(?= (?:high|low|open|close|range))', 'previous day'],
+  ['more high(?= (?:than|i|,))', 'higher'],
+  ['more low(?= (?:than|i|,))', 'lower'],
+  ['long / short|short / long|short and long', 'long and short'],
+  ['(?:that|the|this) same (?:one|line|average|ma|ema|sma)(?= [.,;|])', 'it'],
   ['prev|prior', 'previous'],
+  ['ret|rets', 'return'],
+  ['(?:daily|every day|each day)(?: at)?(?= \\d{1,2}(?::\\d\\d)? ?(?:utc|am|pm))', 'at'],
+  ['closes? the day(?= (?:higher|lower|up|down|above|below|green|red))', 'closes'],
+  ['(im|i am) done (once|when)', 'sell when'],
+  ['chandelier (?:stop|exit)(?= (?:of|at) \\d)', 'trailing stop'],
+  ['trail (?:with )?an? trailing stop', 'trailing stop'],
+  ['it is been', 'it has been'],
+  ['third(?= (?:\\w+ )?(?:close|candle|day) in a row)', '3'],
+  ['fourth(?= (?:\\w+ )?(?:close|candle|day) in a row)', '4'],
+  ['second(?= (?:\\w+ )?(?:close|candle|day) in a row)', '2'],
+  ['no short|no shorts|no shorting', 'long only'],
+  ['(up|down)(?: and)? not (?:up|down)', '$1'],
+  ['tradingview', ''],
+  ['we(?= (?:closes?|get|break|lose|drop|fall|dip|trade|go|reclaim|cross|hit|touch|bounce|stay) )', 'it'],
+  ['(?:the )?first close(?= back)', 'when it closes'],
+  ['half back|back half', 'recovers half'],
+  ['atr %', 'atr in % of price'],
   ['px', 'price'],
   ['acct|accnt|port|portfolio|equity|capital|bankroll|balance|wallet|deposit|stack|funds', 'account'],
   ['stochastics?|stochs?', 'stochastic'],
@@ -126,6 +149,10 @@ const SAME: readonly (readonly [string, string])[] = [
   ['ichi', 'ichimoku'],
   ['kumo cloud|kumo', 'cloud'],
   ['bnc|bnce', 'bounce'],
+  ['mid ?line|mid ?band', 'middle band'],
+  ['3 white soldiers', '3 green candle in a row'],
+  ['3 black crows', '3 red candle in a row'],
+  ['nr7', 'nr 7'],
   ['nav', 'account'],
   ['re ?sell', 'sell'],
   ['byu|buuy', 'buy'],
@@ -163,6 +190,24 @@ export function plainText(text: string, names: CoinNames): string {
     .mark(text.replaceAll('\r', ''))
     .replace(/\b1M\b/g, '1 month')
     .toLowerCase()
+    // "Entry: ... / Exit: ... / Stop: ...": a slash before a name ends a line.
+    .replace(
+      /\s*\/(?=(?:(?:long|short)[ _])?(?:entry|exit|stop|stop.?loss|sl|tp|target|take.profit|filter|trigger|size|position.size|sizing|fees?|side|tf|timeframe|candles?|bar size|max hold|risk|cooldown|initial capital|capital|coin|short|long|strategy|session)[a-z_ ]{0,12}:)/g,
+      ' | ',
+    )
+    .replace(
+      /\b(max|min) ?\( ?(high|low|close)s? ?\[ ?1 ?(?:\.\.|:|-) ?(\d+) ?\] ?\)/g,
+      (_, ...[most, of, n]: string[]) => `the ${most === 'max' ? 'highest' : 'lowest'} ${of} of the previous ${n} candles`,
+    )
+    .replace(
+      /\b(max|min) ?\( ?(high|low|close)s? ?\[ ?t ?- ?(\d+) ?: ?t ?\] ?\)/g,
+      (_, ...[most, of, n]: string[]) => `the ${most === 'max' ? 'highest' : 'lowest'} ${of} of the previous ${n} candles`,
+    )
+    // "L BTC 15m", "S AVAX 1h": the side of a trade in one letter.
+    .replace(/^\s*(l|s) (?=[\uE000a-z]+ (?:\d|m\d|h\d|d\b))/, (_, side: string) => (side === 'l' ? 'long ' : 'short '))
+    .replace(/\bbar ?:/g, 'timeframe:')
+    .replace(/(?<!\bpin )(?<!\bpin-)\bbar\b(?! ?(?:size|:))/g, 'candle')
+    .replace(/(?<=\bmacd\b.*) \(?12[ ,/]{1,3}26[ ,/]{1,3}9\)?(?![\d%])/gs, ' ')
     .replace(/[’'`´]/g, '')
     .replace(/(?<=\d) ?\* ?(?=[a-z(])/g, ' times ')
     .replace(/(?<=[a-z]) ?\* ?(?=\d)/g, ' times ')
@@ -190,7 +235,7 @@ export function plainText(text: string, names: CoinNames): string {
     .replace(/\b(?:per ?cents?|pct|precents?|percents?|percnet|procents?|perc)\b/g, ' % ')
     .replace(/%/g, ' % ');
   s = withNumbers(s)
-    .replace(/(?<=% )eq\b/g, 'account')
+    .replace(/(?<=% {1,3})eq\b/g, 'account')
     .replace(/(\d(?:\.\d+)?)k\b/g, (_, n: string) => `${n}k`)
     .replace(/\b(\d+(?:\.\d{1,6})?)k\b/g, (_, n: string) => formatAmount(parseAmount(n) * 1_000n))
     // "$500", "500$", "500 bucks".
@@ -242,11 +287,64 @@ export function plainText(text: string, names: CoinNames): string {
       (_, verb: string, part: string) => `${verb} ${part === 'half' ? '50' : '25'} %`,
     );
   // "Out at +0.4 or -0.3": beside other percentages a signed number is one too.
+  s = s.replace(
+    /(?<=\b(?:cover|cut|out|sell|exit|stopped|stop|sl|target|tp|profit|loss) (?:it )?(?:at )?)(plus|minus|[+-]) ?(\d+(?:\.\d+)?)(?= (?:[.,;|)]|or|and|then|sl|tp|stop|take|cut|cover)(?: |$)|$)/g,
+    (_, sign: string, n: string) => `${/[+p]/.test(sign) ? 'plus' : 'minus'} ${n} %`,
+  );
+  // "Three days red, buy on day 4": that is the close of the third.
+  s = s.replace(
+    /\b(\d) (day|candle)\b([^.|;]{0,40}?) (?:in|on|at) (?:the )?(?:(?:day|candle) (\d)|(\d)(?:th|st|nd|rd) (?:day|candle))(?: (?:morning|open))?(?= )/g,
+    (all: string, ...[n, unit, between, a, b]: (string | undefined)[]) =>
+      Number(a ?? b) === Number(n) + 1 ? `${n} ${unit}${between}` : all,
+  );
+  // "Hold it from Friday close through Sunday night" is bought on the one and sold on the other.
+  s = s.replace(
+    /\b(?:hold|holding|own|owning|be long|long|keep)((?: (?!from)[^ .,;|]+){0,3}) from ((?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?: \w+)?) (?:through|thru|to|until|into) ((?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?: (?:open|close|morning|night|evening|noon))?)/g,
+    'buy$1 on $2 , sell on $3',
+  );
+  // "Down five in a day, take 3%": beside other percentages a move is one too.
+  if (/%/.test(s))
+    s = s.replace(
+      /\b(down|up|drops|falls|dips|rises|jumps) (\d{1,2}(?:\.\d+)?)(?= (?:in|within|over) (?:a|an|the|one|\d+) ?(?:minute|hour|day|week))/g,
+      '$1 $2 %',
+    );
   if (/%/.test(s) && !/z score|zscore|\bz\b|williams|cci|macd [<>]/.test(s))
     s = s.replace(
       /(?<=^| )([+-]|(?:plus|minus) )(\d+(?:\.\d+)?)(?= (?:[.,;|)]|or|and|then|sl|tp|stop|take|buy|sell)(?: |$)|$)/g,
       (_, sign: string, n: string) => `${/[+p]/.test(sign) ? 'plus' : 'minus'} ${n} %`,
     );
+  s = s.replace(/\b(?:gives?|gave) back(?= \d+(?:\.\d+)? % (?:from|off) (?:the|its) (?:peak|top|high))/g, 'drops');
+  // "Filter: A | Trigger: B" are one rule in two lines.
+  s = s.replace(/\| filter : ([^|]+?) \| (?:trigger|entry|signal|long|long entry) : ([^|]+?)(?= \|)/g, (all, only: string, rule: string) =>
+    / or /.test(`${only} ${rule}`) ? all : `| entry : ${rule} and ${only}`,
+  );
+  s = s
+    // "Below 35, wait make it 30": the last word counts.
+    .replace(
+      /(?<= )\d+(?:\.\d+)?(?: usd)?(?: ,)? (?:(?:no|wait|actually|sorry)(?: ,)? )+(?:(?:lets make it|make it|make that|lets say|i mean|say) )?(?=\d+(?:\.\d+)?(?: usd)?(?: |$)(?!%))/g,
+      '',
+    )
+    .replace(
+      /(?<= )(\d+) ?([<>]) ?(\d+) ?\2 ?(\d+) (ema|sma|ma)(?= )/g,
+      (_, ...[a, sign, b, c, kind]: string[]) => `${kind} ${a} ${sign} ${kind} ${b} ${sign} ${kind} ${c}`,
+    )
+    .replace(/\brsi (\d+) in(?: ,)?(?: and)?(?: rsi)? (\d+) out(?= |$)/g, 'buy at rsi $1 , sell at rsi $2')
+    .replace(/(?<=[a-z)] )\[ t \] ?/g, '')
+    .replace(/(?<=[a-z)] )\[ (?:t ?- ?)?(\d+) \]/g, 'of $1 candle ago');
+  // "Once I make $100 profit on a $1000 trade" is 10%.
+  s = s.replace(
+    /\b(?:(?:i|we) (?:make|earn|win|am up|gain)|im up|up) (\d+(?:\.\d+)?) usd (?:of |in )?(?:profit )?(?:on|with|per) (?:a|my|the|each) (\d+(?:\.\d+)?) usd (?:trade|position|buy)\b/g,
+    (all, won: string, size: string) => {
+      const [a, b] = [parseAmount(won) * 100n, parseAmount(size)];
+      const share = b === 0n ? 1n : (a * SCALE) / b;
+      return b === 0n || share % 10n ** 14n !== 0n ? all : `i make ${formatAmount(share)} % , ${size} usd per trade`;
+    },
+  );
+  // "Two deviations under the 50 day is where I start buying TON": the rule stands before the order.
+  s = s.replace(
+    /(?<=^|[.;|] )([^.;|,]{8,90}) is where i (?:(?:start|begin|like to|usually) )*(buy|buying|short|shorting|sell|selling|get in|go long|go short)(?= )/g,
+    (_, rule: string, order: string) => `when ${rule} , ${order.replace(/ing$/, '')}`,
+  );
   // "Any coin, let's say Solana, has ..." is about Solana.
   s = s.replace(
     /\b(?:any|a|some|whatever|which|what) (?:big |random |alt |meme )?(?:coin|altcoin|alt|token)s?(?: [a-z]+){0,4} [;,] (?:lets (?:say|use|take|do)|say|maybe|try|like|for example|eg|yeah)(?: lets (?:do|say|use))? ([\uE000a-z0-9]+)(?: [;,])?(?= )/g,

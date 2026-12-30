@@ -27,18 +27,18 @@ describe('a sentence that is not understood gets ideas near it', () => {
   // As somebody wrote it, the nearest idea in plain words, and what has to be named beside it.
   it.each([
     [
-      'Buy BTC when it falls 5% in a day, but not on weekends. Sell when it is up 3%. Stop 4%',
+      'Buy BTC when it falls 5% in a day, but not on holidays. Sell when it is up 3%. Stop 4%',
       'buy BTC when it falls 5% in a day, take profit at 3%, stop 4%',
-      '“not on weekends”',
+      '“not on holidays”',
     ],
     ['Buy BTC with 3x leverage when it falls 5% in a day, stop 4%', 'buy BTC when it falls 5% in a day, stop 4%', 'the leverage'],
     [
-      'Buy BTC at 80k with a stop at 76k and target at 90k',
+      'Buy BTC at 80k with a stop at 76k and target at 90k, but not on holidays',
       'buy BTC when the price falls to 80000, stop 5%, take profit at 12.5%',
       '76000 is about 5% away from 80000',
     ],
     [
-      'Get into SUI at 3.20 and out at 3.80, stop at 3',
+      'Get into SUI at 3.20 and out at 3.80, stop at 3, but not on holidays',
       'buy SUI when the price falls to 3.20, sell when the price rises to 3.80, stop 6.2%',
       '3 is about 6.2% away from 3.20',
     ],
@@ -110,6 +110,13 @@ describe('a sentence that is not understood gets ideas near it', () => {
     }
   });
 
+  it('a stop at a price stays that price, and only how far away it may be at most is asked', () => {
+    const text = 'Buy BTC at 80k with a stop at 76k and target at 90k';
+    expect(offersFor(text)).toMatchObject([{ kind: 'almost', text: `${text}. At most 10% away.` }]);
+    expect(read(`${text}. At most 10% away.`).strategy.stopPercent).toBe('10');
+    expect(read(`${text}. At most 10% away.`).readBack.join(' ')).toContain('the closing price is below 76000');
+  });
+
   it('only words get offers, and what is understood gets none', () => {
     expect(offersFor({ from: 'pine', text: '//@version=6\nstrategy("x")\nplot(foo)' })).toEqual([]);
     expect(read('buy BTC when it falls 5% in a day, stop 4%').strategy.coin).toBe('BTC');
@@ -162,7 +169,7 @@ describe('an offer never passes for something else', () => {
     expect(told(offersFor('Buy BTC if it is up 3% but not more than 6% in a day, stop 5%'))).not.toContain('You did not say');
     expect(told(offersFor('buy near when near is near its low, stop 5%'))).not.toContain('no coin in your words');
     // They named a stop the lab could not read, or wanted none.
-    expect(told(offersFor('Buy SOL with stop at the low of the last candle when it crosses the 50 EMA upwards'))).toContain(
+    expect(told(offersFor('Buy SOL with stop at the last order block when it crosses the 50 EMA upwards'))).toContain(
       'could not read your stop',
     );
     expect(told(offersFor('Buy BTC when it falls 5% in a day, sell when it is up 3%, no stop'))).toContain('You want no stop');
@@ -212,7 +219,7 @@ describe('every offer can be tapped', () => {
   });
 
   it('what was filled in without their words still counts as not named', () => {
-    const [offer] = offersFor('Buy BTC when it falls 5% in a day, but not on weekends. Stop 4%');
+    const [offer] = offersFor('Buy BTC when it falls 5% in a day, but not on holidays. Stop 4%');
     expect(read(offer?.text ?? '').notNamed).toEqual(['interval', 'size']);
   });
 });
