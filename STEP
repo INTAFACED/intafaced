@@ -1,5 +1,15 @@
 const field = page.locator('.lab-say textarea');
-const b0 = Date.now();
-await page.locator('.lab-back, .lab-asks').first().waitFor({ timeout: 240000 }).catch(() => print('still nothing'));
-print('XMR read back, at least ' + ((Date.now() - b0) / 1000 + 30).toFixed(0) + ' s, page clock ' + at());
-print((await page.locator('.lab-back, .lab-asks').first().innerText()).replace(/\n+/g, ' / ').slice(0, 700));
+const say = async (words, name) => {
+  await field.fill(words);
+  const b = Date.now();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  await page.locator('.lab-back, .lab-asks').first().waitFor({ timeout: 80000 }).catch(() => undefined);
+  print('--- ' + words + ' (' + (Date.now() - b) + ' ms)\n' + (await page.locator('.lab-back, .lab-asks').first().innerText({ timeout: 500 }).catch(() => 'nothing yet')).replace(/\n+/g, ' / ').slice(0, 800));
+  await page.waitForTimeout(500);
+  await t.snap(name, { type: 'png' });
+};
+await say('Buy CASHCAT when it falls 5% in a day, sell when it is up 3%, stop at 4%', 'young');
+await say('Buy near when it falls 5% in a day, sell when it is up 3%, stop at 4%', 'near');
+await say('Buy SUI when it falls 5% in a day, sell when it is up 3%, stop at 4%', 'sui');
+print(globalThis.errors.join('|') || 'no errors');
