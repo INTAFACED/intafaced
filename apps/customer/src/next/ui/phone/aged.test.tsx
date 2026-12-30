@@ -17,6 +17,9 @@ import { Dock } from './dock.tsx';
 import { PhoneHome } from './home.tsx';
 
 vi.mock('./candles.tsx', () => ({ PhoneCandles: () => null }));
+vi.stubGlobal('reportError', (e: unknown) => {
+  throw e;
+});
 vi.mock('./lens.tsx', () => ({ Lens: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -36,6 +39,8 @@ const btc = partial<Asset>({
   markets: ['BTC-PERP'],
   about: null,
 });
+const waits = still<never>({ is: 'loading' });
+const unread = { equity: null, free: null, marginUsed: null };
 const figures = partial<Quote>({ mark: '48816', change24h: '0.0169' });
 
 let box: HTMLElement, root: Root;
@@ -74,7 +79,9 @@ function draw(
     quotes = cell<Readonly<Record<string, Quote>>>({ is: 'known', value: {}, at: NOON });
   const plug = partial<Plug>({
     who: still(known(partial<Who>({ as: 'person', name: 'TEST', blocked: null }))),
-    markets: still(known([partial<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', kind: 'perp', priceStep: () => '1' })])),
+    markets: still(
+      known([partial<Market>({ id: 'BTC-PERP', base: 'BTC', name: 'Bitcoin', quote: 'USDC', kind: 'perp', priceStep: () => '1' })]),
+    ),
     quotes,
     quote: () => quote,
     lately: still(known({})),
@@ -91,7 +98,8 @@ function draw(
     worth: () => still(known([])),
     change: () => still({ is: 'loading' }),
     watchlist: { ...still<readonly string[]>(known([])), set: vi.fn() },
-    preview: () => partial<Preview>({ problems: [], price: '48816', size: '0.01' }),
+    preview: () => partial<Preview>({ problems: [], price: '48816', size: '0.01', before: unread, after: unread }),
+    book: () => still({ is: 'loading' }),
     say: () => partial<Said>({ draft: null, parts: [], problems: [], next: [] }),
     previewChanges: still(known(0)),
     ...(home
@@ -100,6 +108,9 @@ function draw(
           daily: partial<MarketsPart>({
             assets: still(known([btc])),
             asset: () => still(known(btc)),
+            alerts: { ...waits, ways: waits } as never,
+            lists: waits as never,
+            inbox: waits as never,
             board: still(known({ rows: {}, groups: [] })),
             find: (words) => (/btc|bitcoin/i.test(words) ? [partial<Found>({ asset: btc, why: null })] : []),
           }),
@@ -209,7 +220,16 @@ async function types(words: string) {
 }
 const found = () => box.querySelector('.found')?.textContent ?? '';
 const SEARCH = (plug: Plug) => (
-  <Dock plug={plug} open={vi.fn()} under={false} covered={false} here={null} room="home" visit={vi.fn()} box={{ current: box }} />
+  <Dock
+    plug={plug}
+    open={vi.fn()}
+    under={false}
+    covered={false}
+    here={null}
+    room="home"
+    visit={vi.fn()}
+    box={{ current: box as HTMLDivElement }}
+  />
 );
 
 // Catches: "Bitcoin is at $48,816, up 1.69% in 24 hours. Price now $48,816" for as long as the phone is offline (#20800). It covers the room's own line.
