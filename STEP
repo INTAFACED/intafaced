@@ -1,3 +1,8 @@
-await page.goto('https://app.local-test.invalid/coin/BTC'); await kit.wait(5000);
-await t.snap('held-btc');
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/stop|falls|sell|protect|auto|buy|set|every|repeat/i.test(x)));
+await page.getByRole('button',{name:/Auto-sell Set auto-sell/}).click(); await kit.wait(2000);
+print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-8), await page.locator('[role=dialog] input').count());
+await t.snap('auto-sell');
+const go=page.getByRole('button',{name:/^Review/}); if(await go.count()){ await go.click(); await kit.wait(1500);} 
+const h=page.getByRole('button',{name:/^Hold to/}); if(await h.count()){ await h.hover(); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(6000);} 
+await t.snap('auto-sell-set');
+await page.goto('https://app.local-test.invalid/uc/account'); await kit.wait(5000); await page.getByText('The money here').first().click(); await kit.wait(2000);
+print((await page.locator('.y-form').first().innerText()).replace(/\s+/g,' '));
