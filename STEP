@@ -1,6 +1,10 @@
 const main = () => page.getByRole('main').last();
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(4000);
-await page.getByRole('textbox').last().fill('Buy BTC on the 1 hour chart when the 14 RSI is below 99, sell when it rises above 100, stop at 2%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(5000);
-await main().getByRole('button',{name:/^(Yes|Test it|Run)/}).first().click();
-await main().getByText('Where the money went').waitFor({timeout:60000}).then(()=>print('tested'), ()=>print('still testing'));
+await main().getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(3000);
+await main().getByRole('button',{name:'I know that is too little to go by'}).click({timeout:5000}).catch(()=>{});
+const i = main().locator('input');
+for (const [n,v] of [[0,'500'],[1,'200'],[2,'20'],[3,'100']]) await i.nth(n).fill(v);
+globalThis.starts = 0; globalThis.letThrough = false;
+await page.route(/strategyRuns\.start/, async (r) => { globalThis.starts++; if (globalThis.starts >= 3 && !globalThis.letThrough) return r.abort(); return r.fallback(); });
+await page.waitForTimeout(3000);
+await main().getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(40000);
+const s=(await main().innerText()).replace(/\n+/g,' | '); print('calls', globalThis.starts, s.slice(s.indexOf('What your wallet may'), s.indexOf('Where the money went')));
