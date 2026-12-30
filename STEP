@@ -1,4 +1,11 @@
+t = await home('phone'); page = t.page;
 const main = () => page.locator('main').last().innerText().then(s=>s.replace(/\s+/g,' '));
-await page.getByRole('button', { name: 'Yes, test this' }).click(); await page.waitForTimeout(25000);
-const s = await main(); print(s.slice(0,1800));
-await t.snap('n-answer');
+const said = s => (s.match(/(would have (made|lost)[^.]*\.\d*[^.]*\.)|(Costs took[^.]*(\.\d+)?[^.]*\.)|(It lost[^.]*(\.\d+)?[^.]*(\.\d+)?[^.]*\.)|(The idea itself made[^.]*(\.\d+)?[^.]*\.)|Where the money went.{0,330}/g)||[]).join(' // ');
+for (const [name, label] of [['Against the crowd','crowd'],['Buy the dip','dip'],['Bet on a fall','fall']]) {
+  await page.goto('/lab').catch(async()=>{ await t.go('/lab'); }); await page.waitForTimeout(6000);
+  await page.getByRole('button', { name: new RegExp(name) }).first().click(); await page.waitForTimeout(1500);
+  const rb = page.getByRole('button', { name: 'Read it back to me' }); if (await rb.count()) await rb.first().click(); 
+  await page.getByRole('button', { name: 'Yes, test this' }).click({timeout:40000}); await page.waitForTimeout(20000);
+  print(label, said(await main()));
+  await t.snap('r-'+label);
+}
