@@ -1,5 +1,5 @@
-await page.setViewportSize({ width: 1440, height: 900 });
-await page.goto(new URL('/trade/futures?from=film&layout=pro&place=positions', page.url()).href);
-await page.waitForTimeout(6000);
-print(await page.evaluate(() => ({ try: document.documentElement.dataset.try ?? null, mode: document.querySelector('[data-money-mode]')?.getAttribute('data-money-mode') ?? null, text: document.body.innerText.slice(0, 900) })));
-await t.snap('pro-1440');
+print(await t.long('ETH', 100, { limit: 2900, stop: 2850 }));
+print(await t.short('ETH', 100, { limit: 3100, stop: 3150 }));
+await t.go('/trade/futures');
+await page.waitForTimeout(1500);
+await t.snap('pro-two-orders');
