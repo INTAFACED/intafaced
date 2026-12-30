@@ -1,5 +1,11 @@
 const p = (await open('phone')).page;
-await p.waitForTimeout(4000);
+await p.getByRole('button', { name: /What it allows/ }).first().evaluate(b=>b.click());
+await p.waitForTimeout(2500);
 let x = await p.locator('body').innerText();
-const i = x.indexOf('From your wallet'); print(x.slice(i, i+700));
-await (await open('phone')).snap('phone-after-cut');
+let i = x.indexOf('What it allows'); print(x.slice(i, i+500));
+await t.go('/money'); await page.waitForTimeout(3000);
+const w = page.getByRole('button', { name: /What it allows/ }).first();
+if (await w.count() && !/Allow only|Up to \$/.test(await page.locator('body').innerText())) await w.evaluate(b=>b.click());
+await page.waitForTimeout(1500);
+x = await page.locator('body').innerText();
+i = x.indexOf('From your wallet'); print('LAPTOP', x.slice(i, i+500));
