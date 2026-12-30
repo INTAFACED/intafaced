@@ -31,6 +31,5 @@ const panel = async (x) => {
   return { begin: b, told: async () => (await x.page.locator('.y-done, .y-wrong').allTextContents()).join(' | '), back: x.page.getByRole('button', { name: /^Bring back/ }) };
 };
 const words = async (x) => (await kit.squash(x.page.locator('.m-form').first())).replace(/0x[0-9a-fA-F…]{4,}/g, '0x[hidden]').slice(0, 400);
-await look('settled'); print('receipt',await words(p),new URL(p.page.url()).pathname.split('/').slice(0,3));
-print('move notices', (await kit.squash(p.page.locator('body'))).match(/.{0,55}(?:on your lists|on its way|saved account|set aside|other account|credited|reached trading|to trading|back in trading).{0,65}/ig));
-const s = await panel(q);print('choices',await s.back.allTextContents());
+const view=async()=>{print('receipt',await words(p));print('activity', (await kit.squash(p.page.locator('body'))).match(/.{0,34}\$40\.00.{0,34}/ig));};
+await view();await p.page.reload();await p.settle();await kit.wait(6000);await view();
