@@ -1,7 +1,16 @@
-await page.keyboard.press('Enter'); await new Promise(r => setTimeout(r, 1500));
-await t.long('ETH', 100, { stop: false }).then(x => print('eth', String(x).slice(0, 80))).catch(e => print('eth', String(e).slice(0, 200)));
-await page.keyboard.press('Enter'); await new Promise(r => setTimeout(r, 1500));
-await page.getByRole('button', { name: 'Open the desk' }).first().click({ timeout: 6000 }).catch(async () => { await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); });
-await new Promise(r => setTimeout(r, 6000));
-await t.snap('ca1');
-print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/Positions.{0,200}/)?.[0]);
+await page.addInitScript(() => {
+  const inner = window.fetch; window.__posts = []; window.__dropped = 0;
+  window.fetch = async (...a) => {
+    const u = String(a[0]?.url ?? a[0]); let body = a[1]?.body;
+    if (body === undefined && a[0] instanceof Request && a[0].method !== 'GET') body = await a[0].clone().text().catch(() => '');
+    const post = body !== undefined && body !== null;
+    if (post) window.__posts.push([u.replace(/^https?:\/\/[^/]+/, '').slice(0, 90), String(body).slice(0, 160)]);
+    const res = await inner(...a);
+    if (post && window.__drop && !window.__dropped && /venue/.test(u) && !/cancel/i.test(u + body) && /BTC-PERP/.test(String(body)) && /reduceOnly"?:\s*true|"r":true|close/i.test(u + String(body))) { window.__dropped++; throw new TypeError('Failed to fetch'); }
+    return res;
+  };
+});
+await page.reload(); await new Promise(r => setTimeout(r, 8000));
+await page.getByRole('button', { name: 'Close all' }).first().click({ timeout: 6000 }); await new Promise(r => setTimeout(r, 3000));
+await t.snap('ca2');
+print((await page.getByRole('button').allInnerTexts()).filter(x => /Close|Hold|Confirm|Cancel/i.test(x)).join(' / ').replace(/\n/g, ' ').slice(0, 200));
