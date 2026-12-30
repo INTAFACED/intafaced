@@ -114,6 +114,111 @@ describe('a press without an answer', () => {
     expect(told!.words).toBe('What you cancelled in BTC no longer waits at the exchange. It was cancelled, or it filled first.');
   });
 
+  // Catches: "the cancel did reach the exchange" in front of an order that wasn't placed. The old one may have filled, and whoever places another one then
+  // holds both.
+  it.each(['change order', 'move orders'] as const)('never says so of the cancel in front of a new order either: %s', async (does) => {
+    const x = exchange();
+    const tab = x.tab();
+    const id = await rests(tab, BTC, '45000');
+    x.faults.set(BTC, 'cut before');
+    const draft = (
+      does === 'change order'
+        ? { do: does, orderId: id, price: '46000' }
+        : { do: does, market: BTC, which: 'all', by: { in: 'price', amount: '100' } }
+    ) as Draft;
+    const { made, answer } = await press(tab, draft);
+    expect(answer).toMatchObject({ result: 'unanswered', presses: [made.id] });
+    x.fill(id, '1');
+    const [told] = await heard(tab);
+    expect(told).toMatchObject({ review: made.id });
+    expect(told!.words).not.toContain('did reach the exchange');
+    expect(told!.words).toContain(' no longer waits at the exchange. It was cancelled, or it filled first.');
+    expect(told!.words).toMatch(/The new order wasn't placed\.|No new one was placed for it\./);
+  });
+
+  describe('that cancels more orders than the exchange takes at once', () => {
+    /** Four orders, one signature each. `faults`: what happens to each of them on its way. */
+    async function four(...faults: (Parameters<ReturnType<typeof exchange>['faults']['set']>[1] | null)[]) {
+      const x = exchange();
+      x.state.cancelsPerAction = 1;
+      const tab = x.tab();
+      const ids: string[] = [];
+      for (const price of ['45000', '44000', '43000', '42000']) ids.push(await rests(tab, BTC, price));
+      const before = x.state.submits;
+      x.state.onTheWay = () => {
+        const fault = faults[x.state.submits - before - 1];
+        if (fault) x.faults.set(BTC, fault);
+        else x.faults.delete(BTC);
+      };
+      const { made, answer } = await press(tab, { do: 'cancel', market: BTC, orders: ids });
+      expect(answer).toMatchObject({ result: 'unanswered', presses: [made.id] });
+      return { x, answer, told: (await heard(tab))[0]!, left: () => x.resting(BTC).map((one) => one.price) };
+    }
+
+    // Catches: "What you cancelled no longer waits", while the exchange turned one of them down and never heard of another.
+    it('keeps what was refused, what went and what never left beside the one without an answer', async () => {
+      const { answer, told, left } = await four('cancels', null, 'cut after');
+      expect(left()).toEqual(['45000', '42000']);
+      for (const words of [(answer as { words: string }).words, told.words]) {
+        expect(words).toContain(
+          "This didn't go through before it: The exchange didn't cancel that order, so it still rests: cancels are down.",
+        );
+        expect(words).toContain("The cancel of 1 other BTC order wasn't sent.");
+        expect(words).toContain('This did go through before it: 1 BTC order is cancelled.');
+      }
+      expect(told.words).toMatch(/^1 BTC order no longer waits at the exchange\. It was cancelled, or it filled first\./);
+      expect(told.words).not.toMatch(/What you cancelled|did reach/);
+    });
+
+    it('says of the first one that the others never left', async () => {
+      const { told, left } = await four('cut after');
+      expect(left()).toEqual(['44000', '43000', '42000']);
+      expect(told.words).toBe(
+        "1 BTC order no longer waits at the exchange. It was cancelled, or it filled first. The cancel of 3 other BTC orders wasn't sent.",
+      );
+    });
+  });
+
+  // Catches: "What was sent did reach the exchange" about two cancels in one signature, of which the exchange turned one down.
+  it('says of several cancels in one signature when not all of them are gone', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    const ids = [await rests(tab, BTC, '45000'), await rests(tab, BTC, '44000')];
+    x.state.keeps = ids[1]!;
+    x.faults.set(BTC, 'cut after');
+    const { answer } = await press(tab, { do: 'cancel', market: BTC, orders: ids });
+    expect(answer.result).toBe('unanswered');
+    expect(x.resting(BTC).map((one) => one.price)).toEqual(['44000']);
+    const [told] = await heard(tab);
+    expect(told!.words).toBe(
+      'What you cancelled in BTC did reach the exchange, but not every order was gone when we looked. Check your open orders.',
+    );
+  });
+
+  // Catches: "What you cancelled no longer waits" after a stop was moved. Nobody cancelled anything, and nothing is said of the new stop.
+  it('says of a stop that was moved that the new one is there, when only taking off the old one had no answer', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    const { answer: opened } = await press(tab, { ...limit(BTC, '60000'), stop: '48000' } as Draft);
+    expect(opened).toMatchObject({ result: 'accepted' });
+    const before = x.state.submits;
+    x.state.onTheWay = () => {
+      if (x.state.submits !== before + 2) return;
+      x.faults.set(BTC, 'cut after');
+      x.state.reads = false;
+    };
+    const { made, answer } = await press(tab, { do: 'protect', market: BTC, stop: '49000', target: 'keep' });
+    expect(answer).toMatchObject({ result: 'unanswered', presses: [made.id] });
+    expect(x.resting(BTC).map((one) => one.trigger?.price)).toEqual(['49000']);
+    x.state.reads = true;
+    x.state.onTheWay = null;
+    const stop = tab.start();
+    await vi.advanceTimersByTimeAsync(180_000);
+    stop();
+    const now = tab.became.read();
+    expect('value' in now && now.value.map((one) => one.words)).toEqual(['The stop in BTC at 49,000 did reach the exchange.']);
+  });
+
   it('names the part of a press that has no answer, beside the one that is done', async () => {
     const x = exchange();
     const tab = x.tab();
