@@ -14,11 +14,9 @@ const direct=async(size)=>{await page.setViewportSize(size);const start=Date.now
 const resize=async(size)=>{const start=Date.now();await page.setViewportSize(size);for(const ms of [400,4000]){await waitTo(start,ms);await inspect('resize '+size.width+' '+(Date.now()-start)+'ms',ms===4000)}};
 const box=id=>page.locator('[data-box="'+id+'"]:visible');
 const q=x=>kit.squash(x), ticket=()=>page.getByRole('form',{name:/^Order for/});
-const s=box('scanner1'),row=s.locator('tbody tr').filter({hasText:/ETH/}).first();
-const state=async tag=>print(tag,await s.locator('table').getAttribute('aria-rowcount'),await q(s.locator('.whyLine')),await row.count(),await row.count()?[await row.getAttribute('class'),(await q(row)).slice(0,90)]:null,(await q(box('chart3'))).slice(0,113),await ticket().getAttribute('aria-label'));
-await page.mouse.move(90,35);await kit.wait(750);await state('original');
-if(await row.count())await row.locator('button').first().hover();
-await kit.price('ETH',2700);await kit.wait(2800);await state('pointer');
-await page.mouse.move(90,35);await kit.wait(1200);await state('away');
-print('reopen',(await t.ask('my scans')).slice(0,145));await page.keyboard.press('Enter');await kit.wait(1200);await state('reopened');
-await kit.price('ETH',3000);await kit.wait(2200);await state('restored');
+const read=async label=>print(label,await page.evaluate(()=>{
+ const shown=[...document.querySelectorAll('.box[data-box]')].filter(e=>e.offsetWidth);
+ const measure=e=>{const r=e.getBoundingClientRect();return [e.dataset.box,e.querySelector('[data-menu]')?.getAttribute('aria-label'),e.innerText.replace(/\s+/g,' ').match(/O [\d,.]+ H [\d,.]+ L [\d,.]+ C [\d,.]+/)?.[0],[...e.querySelectorAll('canvas')].map(c=>{const canvas=document.createElement('canvas');canvas.width=128;canvas.height=64;const ctx=canvas.getContext('2d');ctx.drawImage(c,0,0,128,64);const rgba=new Uint32Array(ctx.getImageData(0,0,128,64).data.buffer);return [c.width,c.height,new Set(rgba).size]}),r.width>0&&r.bottom<=innerHeight&&r.right<=innerWidth]};
+ return [shown.length,shown.filter(e=>e.querySelector('.chart')).map(measure),[...document.querySelectorAll('[data-tab],[data-box]')].map(e=>e.dataset.box||e.dataset.tab).filter(x=>/pulse|technical|heat/i.test(x)),document.querySelector('[aria-label^="Order for"]')?.getAttribute('aria-label'),[...document.querySelectorAll('[aria-label^="Order for"] input[type=text]')].filter(e=>e.offsetWidth).map(e=>e.value)]}));
+await read('wide');
+for(const size of [L,W]){await page.setViewportSize(size);await kit.wait(3600);await read('resized '+size.width)}
