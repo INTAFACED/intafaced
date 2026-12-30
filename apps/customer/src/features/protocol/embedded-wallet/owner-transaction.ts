@@ -47,6 +47,8 @@ const MOST_FEE = 10n ** 17n;
 const AGAIN_MS = [500, 1_500, 4_000];
 /** So many blocks have to lie on one before it is told as settled that another one took a number. */
 const DEEP = 3n;
+/** And so many where nobody can show which one it was. A node still knows what was there then. */
+const FAR = 64n;
 /** A node takes another one under the same number only for a tenth more. */
 const dearer = (fee: bigint): bigint => (fee * 9n) / 8n + 1n;
 const largest = (...all: bigint[]): bigint => all.reduce((a, b) => (a > b ? a : b));
@@ -240,25 +242,32 @@ async function sendAlone(
     return { ok: true, data: { hash } };
   };
   /**
-   * Nothing that ever went in for this payment is in a block, and something else with its number is, so deep that nothing takes it back. All of it is read
-   * of one and the same block, which is still that one afterwards.
+   * Another one has its number, so deep that nothing takes it back: one of ours that has a receipt there while nothing of this payment does. Of one that
+   * didn't come through us nobody has a receipt to show, and a node that lags looks just the same, so that counts only far deeper. All of it is read
+   * while one and the same block stands.
    */
   const isTaken = async (): Promise<boolean> => {
     const head = quantity(await ask('eth_blockNumber', []));
-    if (head === null || head < DEEP) return false;
-    const at = `0x${(head - DEEP).toString(16)}`;
+    if (head === null) return false;
+    const under = (blocks: bigint) => `0x${largest(0n, head - blocks).toString(16)}`;
+    const isUsedUnder = async (blocks: bigint) =>
+      (quantity(await ask('eth_getTransactionCount', [address, under(blocks)])) ?? 0n) > BigInt(nonce);
     const block = async () => {
-      const answer = await ask('eth_getBlockByNumber', [at, false]);
+      const answer = await ask('eth_getBlockByNumber', [under(DEEP), false]);
       return typeof answer === 'object' && answer !== null && 'hash' in answer && typeof answer.hash === 'string' ? answer.hash : null;
     };
     const first = await block();
-    const then = quantity(await ask('eth_getTransactionCount', [address, at]));
-    if (first === null || then === null || then <= BigInt(nonce)) return false;
-    const handed = left() ? null : await door.handedIn(chainId, address, nonce).catch(() => null);
+    if (first === null || !(await isUsedUnder(DEEP)) || left()) return false;
+    const handed = await door.handedIn(chainId, address, nonce).catch(() => null);
     if (!handed) return false;
-    const its = handed.filter((one) => one.nonce === nonce && one.call === call);
-    const receipts = await Promise.all(its.map(({ hash }) => ask('eth_getTransactionReceipt', [hash])));
-    return receipts.every((receipt) => receipt === null) && (await block()) === first && !left();
+    const those = await Promise.all(
+      handed
+        .filter((one) => one.nonce === nonce)
+        .map(async (one) => ({ isIts: one.call === call, receipt: await ask('eth_getTransactionReceipt', [one.hash]) })),
+    );
+    if (those.some(({ isIts, receipt }) => isIts && receipt !== null)) return false;
+    const isOurs = those.some(({ isIts, receipt }) => !isIts && typeof receipt === 'object' && receipt !== null);
+    return (isOurs || (await isUsedUnder(FAR))) && (await block()) === first && !left();
   };
   /** What became of this payment, which went in at least once. Null: it isn't settled, and it may go in again. */
   const became = async (its: readonly [Handed, ...Handed[]], usedThen?: bigint): Promise<SendResult | null> => {

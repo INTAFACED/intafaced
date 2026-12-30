@@ -592,6 +592,8 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
           run.silence ||
           heard.has('down') ||
           since.gave.some((one) => one.call === call) ||
+          // It went out from somewhere else.
+          ours.notes().some((one) => one.nonce === nonce && one.call === call) ||
           knows(run).length > 0 ||
           isUsed ||
           (isOpen && (run.beside || hands.some((one) => one.run === run))),
