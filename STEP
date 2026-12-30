@@ -1,5 +1,4 @@
-const box = page.getByRole('combobox',{name:'Search, trade or do anything'});
-if (!await page.getByRole('button',{name:/Confirm buy/}).isVisible().catch(()=>false)) { await page.keyboard.press('Control+k'); await box.fill('long $600 of eth stop 1550'); await page.waitForTimeout(1500); await box.press('Enter'); }
-await page.getByRole('button',{name:/Confirm buy ETH futures/}).click(); await page.waitForTimeout(5000);
-print((await page.getByRole('dialog').last().ariaSnapshot().catch(()=> 'none')).slice(0,600));
-const b = await kit.venueBook(user, undefined, true); print(kit.bookLine(b), JSON.stringify(b.positions));
+await page.getByRole('button',{name:/^Done/}).click().catch(()=>{});
+print(await t.close('ETH'));
+const keys = await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/margin|pref|setting|lever/i.test(k)).map(([k,v])=>[k.replace(/0x[0-9a-f]+/i,'x'),v.slice(0,300)]));
+print(keys);
