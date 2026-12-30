@@ -307,7 +307,7 @@ test('Home asks for answers on mount, before the hand moves, and shares that req
 // Catches: the first ⌘K of the day waiting for a file, because nobody asked for it while the page rested.
 test('on a thin line a page that rests asks for the answers by itself, and a mouse on the line at once', async () => {
   leaves();
-  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { connection: { saveData: true } }));
+  vi.stubGlobal('navigator', { platform: navigator.platform, userAgent: navigator.userAgent, connection: { saveData: true } });
   await stands();
   expect(file.asked).toBe(0);
   act(() => void box.querySelector('.palette')!.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
