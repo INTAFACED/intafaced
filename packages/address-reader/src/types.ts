@@ -234,7 +234,7 @@ export interface ReadOptions {
 /** How this reader takes its part of what one internet address may ask. It is counted together with the prices everybody uses. */
 export interface Allowance {
   /** Waits until this much more may be asked. `first`: every account needs it, so it is asked once for all of them and waits behind none. */
-  room(weight: number, turn: 'first' | 'person' | 'past' | 'replay', signal?: AbortSignal): Promise<void>;
+  room(weight: number, turn: 'first' | 'person' | 'past' | 'replay' | 'follow', signal?: AbortSignal): Promise<void>;
   /** The exchange said that it was asked too often. */
   held(ms: number): void;
 }

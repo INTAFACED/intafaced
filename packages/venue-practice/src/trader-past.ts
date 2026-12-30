@@ -1,0 +1,217 @@
+import type http from 'node:http';
+import { AddressReader, AddressReaderError, type RealFill } from '@intafaced/address-reader';
+import { formatAmount, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { MarketReaderError, type MarketReader } from '@intafaced/market-reader';
+import { marketFeeRate, type AsOf, type VenueBook } from '@intafaced/venue-contracts';
+import { ASSET } from './engine.js';
+import { tierAt } from './fees.js';
+import { practiceMarket, type ListedCoin } from './market.js';
+import { isFromHere } from './past-door.js';
+
+/**
+ * What svc-follow needs of a trader's past: their public trades, what holding cost them, what they were worth, and past prices. It stands here
+ * because this process holds the one line to the real exchange, and what is asked goes out in its own small share of each minute
+ * (`follow` in packages/market-reader/src/info.ts).
+ *
+ * It reads, and answers on this machine only. Whose past somebody wants to see is their private matter: no error and no log line here holds an
+ * address, and nothing of an answer is kept.
+ */
+export interface TraderPastOptions {
+  readonly addresses: Pick<AddressReader, 'fills' | 'fillsByTime' | 'funding' | 'record' | 'states' | 'role'> | null;
+  readonly prices: Pick<MarketReader, 'pastCandles'>;
+  readonly listed: () => readonly ListedCoin[];
+  readonly book: (coin: string) => Promise<AsOf<VenueBook>>;
+  readonly dexs: readonly string[];
+}
+
+export const TRADER_PAST = '/trader-past/';
+const DAY_MS = 86_400_000;
+const LONGEST_MS = 200 * DAY_MS;
+const BODY_MOST = 4_096;
+const COINS_MOST = 100;
+/** The exchange keeps the newest 10,000 trades of an account and tells 2,000 at once. */
+const PAGES = 5;
+
+type Body = Readonly<Record<string, unknown>>;
+class Asked extends Error {}
+
+const text = (body: Body, name: string): string => {
+  const value = body[name];
+  if (typeof value !== 'string' || value.length > 100) throw new Asked(`${name} is missing`);
+  return value;
+};
+const time = (body: Body, name: string): number => {
+  const value = body[name];
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Asked(`${name} is not a time`);
+  return value;
+};
+const span = (body: Body): { startMs: number; endMs: number } => {
+  const [startMs, endMs] = [time(body, 'startMs'), time(body, 'endMs')];
+  if (endMs <= startMs || endMs - startMs > LONGEST_MS) throw new Asked('that is no time this can read');
+  return { startMs, endMs };
+};
+
+/**
+ * Every trade since `fromMs`, as far as the exchange still tells of them, and from when on none is missing. The newest come first, in one answer.
+ * Whoever trades more than that is read from the older end up to there, and their time is made shorter when it would take too many answers.
+ */
+async function tradesOf(
+  reads: NonNullable<TraderPastOptions['addresses']>,
+  address: string,
+  { startMs, endMs, signal }: { readonly startMs: number; readonly endMs: number; readonly signal: AbortSignal },
+): Promise<{ readonly knownFromMs: number | null; readonly fills: readonly RealFill[] }> {
+  const newest = await reads.fills(address, 'follow', { signal });
+  const known = newest.fromMs;
+  if (known === null || known <= startMs) return { knownFromMs: known, fills: newest.lines };
+  const reach = Math.max(startMs, known - Math.floor(((endMs - known) * (PAGES - 1) * 3) / 4));
+  const older: RealFill[] = [];
+  let from = reach;
+  let isWhole = false;
+  for (let page = 0; page < PAGES && !isWhole; page += 1) {
+    const got = await reads.fillsByTime(address, { fromMs: from, untilMs: known - 1 }, { turn: 'follow', signal });
+    const until = got.truncated ? (got.wholeBeforeMs ?? from) : null;
+    older.push(...(until === null ? got.lines : got.lines.filter(({ atMs }) => atMs < until)));
+    isWhole = until === null;
+    // A single moment with more trades than one answer holds: nothing here gets past it.
+    if (until !== null && until <= from) break;
+    from = until ?? from;
+  }
+  if (!isWhole) return { knownFromMs: known, fills: newest.lines };
+  // Nothing says whether the exchange has dropped what lies before the oldest trade it still tells of, so the known time begins there.
+  const before = await reads.fillsByTime(
+    address,
+    { fromMs: Math.max(0, reach - 30 * DAY_MS), untilMs: reach - 1 },
+    { turn: 'follow', signal },
+  );
+  return {
+    knownFromMs: before.lines.length > 0 ? reach : (older[0]?.atMs ?? known),
+    fills: [...older, ...newest.lines],
+  };
+}
+
+async function account({ addresses, dexs }: TraderPastOptions, body: Body, signal: AbortSignal): Promise<unknown> {
+  if (addresses === null) throw new AddressReaderError('closed', 'no public account is read here');
+  const address = AddressReader.address(text(body, 'address'));
+  if (address === null) throw new Asked('that is no address');
+  const { startMs, endMs } = span(body);
+  const [{ knownFromMs, fills }, record, lists] = await Promise.all([
+    tradesOf(addresses, address, { startMs, endMs, signal }),
+    addresses.record(address, 'follow', { signal }),
+    addresses.states(address, ['', ...dexs], { turn: 'follow', signal }),
+  ]);
+  const open = lists.flatMap(({ positions }) => positions.map(({ coin, size }) => ({ coin, size: formatAmount(size) })));
+  const [funding, role] = await Promise.all([
+    fills.length === 0 && open.length === 0
+      ? []
+      : addresses.funding(address, { fromMs: Math.floor(startMs / DAY_MS) * DAY_MS, untilMs: endMs, signal }, 'follow'),
+    fills.length === 0 ? addresses.role(address, 'follow', { signal }) : null,
+  ]);
+  return {
+    knownFromMs,
+    // Whose key it is stays here: only that it is one is told.
+    role: role?.is ?? 'account',
+    fills: fills
+      .filter(({ atMs, size }) => atMs <= endMs && size !== ZERO)
+      .map(({ id, side, coin, price, size, before, fee, feeCoin, atMs }) => ({
+        id: `${id}:${side}`,
+        coin,
+        side,
+        price: formatAmount(price),
+        size: formatAmount(size),
+        before: formatAmount(before),
+        fee: feeCoin === ASSET ? formatAmount(fee) : null,
+        atMs,
+      })),
+    open,
+    funding:
+      funding?.map(({ coin, size, amount, atMs, samples }) => ({
+        coin,
+        size: formatAmount(size),
+        amount: formatAmount(amount),
+        atMs,
+        hours: samples ?? 1,
+      })) ?? null,
+    worth: record.points.map(({ atMs, worth, made }) => ({ atMs, worth: formatAmount(worth), made: formatAmount(made) })),
+  };
+}
+
+/** Half of what lies between the best buyer and the best seller, in basis points of the price in the middle. */
+function gapOf({ bids, asks }: VenueBook): Amount | null {
+  const [bid, ask] = [bids[0]?.price, asks[0]?.price];
+  return bid && ask && ask > bid ? ((ask - bid) * 10_000n * SCALE) / (ask + bid) : null;
+}
+
+async function markets({ listed, book }: TraderPastOptions, body: Body): Promise<unknown> {
+  const { coins } = body;
+  if (!Array.isArray(coins) || coins.length > COINS_MOST) throw new Asked('coins is not a list of markets');
+  const wanted = new Set(coins.map(String));
+  return Promise.all(
+    listed()
+      .filter(({ coin }) => wanted.has(coin))
+      .map(async (one) => {
+        const { coin, szDecimals, feeTerms } = practiceMarket(one);
+        // What somebody pays who has traded nothing yet.
+        const fee = marketFeeRate({ known: true, value: tierAt(ZERO).taker }, feeTerms);
+        const gap = await book(coin).then(
+          ({ value }) => gapOf(value),
+          () => null,
+        );
+        return {
+          coin,
+          lotDecimals: szDecimals,
+          exchangeFeeBps: fee.known ? formatAmount(fee.value) : null,
+          gapBps: gap === null ? null : formatAmount(gap),
+        };
+      }),
+  );
+}
+
+async function bars({ prices }: TraderPastOptions, body: Body, signal: AbortSignal): Promise<unknown> {
+  const { startMs, endMs } = span(body);
+  const [coin, interval] = [text(body, 'coin'), text(body, 'interval')];
+  // What opens at the end is still open.
+  const rows = await prices.pastCandles({ coin, interval, startMs, endMs: endMs - 1, signal, turn: 'follow' });
+  return rows.map(({ openMs, open, high, low, close }) => [openMs, open, high, low, close]);
+}
+
+/** Answers what begins with `TRADER_PAST`. False: it is somebody else's. */
+export function traderPast(options: TraderPastOptions): (req: http.IncomingMessage, res: http.ServerResponse) => boolean {
+  const does: Readonly<Record<string, (body: Body, signal: AbortSignal) => Promise<unknown>>> = {
+    account: (body, signal) => account(options, body, signal),
+    markets: (body) => markets(options, body),
+    bars: (body, signal) => bars(options, body, signal),
+  };
+  return (req, res) => {
+    if (!req.url?.startsWith(TRADER_PAST)) return false;
+    const left = new AbortController();
+    res.once('close', () => left.abort());
+    const say = (status: number, answer: unknown) => {
+      if (!res.headersSent && !res.destroyed) res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
+    };
+    if (!isFromHere(req)) {
+      say(403, { error: 'only for this machine' });
+      return true;
+    }
+    const name = req.url.slice(TRADER_PAST.length);
+    const act = req.method === 'POST' && Object.hasOwn(does, name) ? does[name] : undefined;
+    void (async () => {
+      if (!act) return say(404, { error: 'not_found' });
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > BODY_MOST) return say(413, { error: 'refused' });
+        chunks.push(chunk);
+      }
+      const body: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new Asked('that is no question');
+      say(200, await act({ ...body }, left.signal));
+    })().catch((error: unknown) => {
+      if (error instanceof Asked || error instanceof SyntaxError) return say(400, { error: 'refused' });
+      if (error instanceof AddressReaderError || error instanceof MarketReaderError)
+        return say(error.code === 'refused' ? 400 : 503, { error: error.code });
+      return say(500, { error: 'failed' });
+    });
+    return true;
+  };
+}
