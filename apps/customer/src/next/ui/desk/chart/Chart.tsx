@@ -758,7 +758,7 @@ function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
     }),
     plug = usePlug(),
     // Stage supplies the candle. The quote only changes this row's freshness and whether the candle is still on its way.
-    q = usePart(
+    quoteStatus = usePart(
       useMemo(() => plug.quote(m.id), [plug, m.id]),
       () => stage.waits,
     ),
@@ -796,7 +796,7 @@ function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
           {w >= 900 && !r.chosen && <Today m={m} />}
         </>
       )}
-      {s.is === 'old' && q.is !== 'known' && <State of={{ is: 'old', value: 0, at: s.at }} />}
+      {s.is === 'old' && quoteStatus.is !== 'known' && <State of={{ is: 'old', value: 0, at: s.at }} />}
     </div>
   );
 }
