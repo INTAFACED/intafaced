@@ -207,6 +207,21 @@ test.each(FACES)('a link that came opens its page on %s, and collects only when 
   await vi.waitFor(() => expect(opened.at(-1)).toEqual({ k: 'paid', id: 'c1' }));
 });
 
+// Catches: "Sign in to collect it" without a way to do that, on a page whose closing puts the link away.
+test.each(FACES)('whoever looks around with a link has the sign-in to press on %s', async (_face, _form, _page, link) => {
+  const leave = vi.fn(),
+    collect = vi.fn(),
+    came: PayCame = { item: null, from: null, words: 'TEST sign in', can: false },
+    plug = partial<Plug>({
+      ...plugOf(payOf({ came: live(came), collect })),
+      who: live({ as: 'visitor', name: null, next: null } as never),
+    });
+  await act(async () => root.render(<HouseIs.Provider value={partial<House>({ plug, leave })}>{link()}</HouseIs.Provider>));
+  await press('Sign in');
+  expect(leave.mock.calls).toEqual([[{ room: 'door' }]]);
+  expect(collect).not.toHaveBeenCalled();
+});
+
 // Catches: a request and what it says for whoever has a friend's old name now, sent without a word about it, also in a bill.
 test.each(FACES)('who has a known name now stands in the form before anybody is asked, on %s', async (_face, form) => {
   const SAYS = '@test_ana is somebody else now, not the one you know by that name.',

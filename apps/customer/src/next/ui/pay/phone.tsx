@@ -720,10 +720,10 @@ export function PhoneCollect({ at }: { at: number }): JSX.Element {
       ) : (
         <p className="note">{COLLECTS}</p>
       )}
-      {c.x && (c.can || c.busy || c.step) ? (
+      {c.press ? (
         <div className="pay-acts nodrag">
           <button type="button" className="go" disabled={c.busy} onClick={() => (c.step ? void c.step.start() : c.go())}>
-            {c.step ? c.step.words : c.busy ? 'One moment' : `Take ${short(c.x.amount)}`}
+            {c.press}
           </button>
         </div>
       ) : null}
