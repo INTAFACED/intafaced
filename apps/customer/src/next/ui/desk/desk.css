@@ -146,9 +146,10 @@
   }
   & td {
     height: var(--tr);
+    background-color: var(--row-hover, transparent);
   }
-  & tr:hover td {
-    background-color: var(--quiet);
+  & tr:hover {
+    --row-hover: var(--quiet);
   }
   & tbody tr:has(td:first-child button) {
     cursor: pointer;

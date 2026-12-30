@@ -99,7 +99,7 @@
   }
   @media (hover: hover) {
     &:hover::before,
-    button:hover &::before {
+    button:hover &:where(em)::before {
       --wake: 1;
     }
   }

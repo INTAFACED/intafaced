@@ -11,6 +11,7 @@ import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { veil } from '../../../base/veil';
 import { still } from '../../../base/known';
+import { usePart } from '../../../base/use-live';
 import type { Dec, Live, Market, MarketId, Position, Time, Trade } from '../../../plug';
 import type { Alert, Alerts } from '../../../plug/markets';
 import {
@@ -746,12 +747,21 @@ function useLate(waits: boolean): boolean {
   }, [waits]);
   return late;
 }
+// A new timestamp on a current feed changes no labels. The candle itself arrives through stage.reading.
+const CURRENT = { is: 'known' } as const;
 function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
   const r = useSlot(stage.reading),
     c = r.candle,
-    s = useSlot(stage.state),
+    s = useSyncExternalStore(stage.state.watch, () => {
+      const state = stage.state.read();
+      return state.is === 'known' ? CURRENT : state;
+    }),
     plug = usePlug(),
-    q = useFeed(useMemo(() => plug.quote(m.id), [plug, m.id])),
+    // Stage supplies the candle. The quote only changes this row's freshness and whether the candle is still on its way.
+    quoteStatus = usePart(
+      useMemo(() => plug.quote(m.id), [plug, m.id]),
+      () => stage.waits,
+    ),
     late = useLate(!c && s.is === 'loading');
   if (!c)
     return (
@@ -786,7 +796,7 @@ function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
           {w >= 900 && !r.chosen && <Today m={m} />}
         </>
       )}
-      {s.is === 'old' && q.is !== 'known' && <State of={{ is: 'old', value: 0, at: s.at }} />}
+      {s.is === 'old' && quoteStatus.is !== 'known' && <State of={{ is: 'old', value: 0, at: s.at }} />}
     </div>
   );
 }
