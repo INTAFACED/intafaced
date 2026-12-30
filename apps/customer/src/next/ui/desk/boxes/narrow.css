@@ -187,3 +187,12 @@
     gap: 7px;
   }
 }
+/* Over a narrow order the tabs take all that its leverage leaves, so that its name and the way to the others stay whole. */
+@container room (max-width:270px) {
+  .summit .boxHost .ticket > .head:has(> .boxTabs) {
+    gap: 6px;
+    & > .boxTabs {
+      max-width: none;
+    }
+  }
+}

@@ -117,6 +117,15 @@
     padding: 0 4px;
     font-size: var(--sm);
   }
+  /* The way to the other tabs is never cut: where even one name and the number don't fit, the name gives way. */
+  & .boxTabs:has(> [data-rest]:not([hidden])) .active {
+    flex-shrink: 1;
+    min-width: 0;
+    & > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
   & .floating.tabRest {
     width: 150px;
   }
