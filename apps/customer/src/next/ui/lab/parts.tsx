@@ -30,6 +30,7 @@ import {
   lastDay,
   pct,
   rateRows,
+  minus,
   shortDay,
   STEP,
   toldWords,
@@ -230,8 +231,7 @@ function Ask({
 /** Numbers in a sentence stand out, because they are what somebody checks. */
 export const Lit = ({ of }: { of: string }): JSX.Element => (
   <>
-    {of
-      .replace(/(^|\s)-(?=\$?\d)/g, '$1−')
+    {minus(of)
       .split(/(−?\$?\d[\d.,]*\d%?|−?\$?\d%?)/g)
       .map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}
   </>
@@ -296,7 +296,7 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
         <h3>With what</h3>
         <dl className="lab-facts">
           <dt>Money it begins with</dt>
-          <dd>$1,000</dd>
+          <dd>{dollars(draft.money)}</dd>
           {draft.from ? (
             <>
               <dt>Days</dt>

@@ -56,6 +56,8 @@ export interface LabDraft {
   /** What it left out, or does otherwise than they may think. */
   readonly notes: readonly LabRemark[];
   readonly rates: LabRates | null;
+  /** What the test begins with. */
+  readonly money: Dec;
   /** The days it will be tested on. The last stretch of them stays closed for the final check. */
   readonly from: Time | null;
   readonly until: Time;

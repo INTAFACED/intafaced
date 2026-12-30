@@ -65,6 +65,8 @@ export function toldWords(t: LabTest, r: LabResult, name: string): string {
     .filter(Boolean)
     .join('\n');
 }
+/** The service writes a loss with a hyphen, and beside our own figures that looks like another sign. */
+export const minus = (words: string): string => words.replace(/(?<=^|\s)-(?=\$?\d)/g, '−');
 /** A count or a place on an axis, never somebody's amount. */
 export const figure = (n: number, places = 0): string => numberFormatter({ maximumFractionDigits: places }, 'en-US').format(n || 0);
 export const countOf = (n: number, one: string): string => `${figure(n)} ${one}${n === 1 ? '' : 's'}`;

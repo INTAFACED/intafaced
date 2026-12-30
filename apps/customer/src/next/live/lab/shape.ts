@@ -108,6 +108,7 @@ export const draftOf = (d: DraftReply, rates: LabRates | null, days: Days | null
   says: d.readBack,
   notes: d.notes.map(remark),
   rates,
+  money: START,
   from: days && at(days.from),
   until: days ? at(days.to) : Date.now(),
   cannot,
