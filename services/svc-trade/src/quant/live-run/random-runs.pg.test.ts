@@ -46,8 +46,11 @@ const ABOUT = [
   'services/svc-trade/drizzle',
   'packages/venue-practice',
 ];
-/** Told each time. Two for each of: "off" while one trades, a strategy that was never asked, and a day that is over and begins again. */
-const FAILED = [45, 93, 142, 190, 455, 479];
+/**
+ * Told each time. Two for each of: "off" while one trades, a strategy that was never asked, a day that is over and begins again, and a trade that is
+ * closed by force before its stop. The last one waited for ever for a process that it held up itself.
+ */
+const FAILED = [45, 93, 142, 190, 455, 479, 80_160_008, 80_160_060, 70_960_219];
 /** Three times as many: a few stories can by chance hold too little of one thing. A number says what happens only until the stories change. */
 const SEEDS = storySeeds({ count: 3 * RUNS, from: process.env.SEED, failed: FAILED, about: ABOUT });
 const STEPS = Number(process.env.STEPS ?? 35);
@@ -1910,11 +1913,21 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(async () => db?.drop(), 30_000);
 
+/** A story takes seconds. One that isn't over after this long waits for something that never comes, and that is a fault like any other. */
+const ENDS_WITHIN_MS = 5 * MINUTE;
+async function within<T>(story: Story, work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`it never ended. The last thing it told: ${story.log.at(-1)?.trim()}`)), ENDS_WITHIN_MS);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 /** One story, and with its fault everything that led to it. */
 async function tell(seed: number): Promise<ReadonlyMap<string, number>> {
   const story = new Story(db.sql, numbers(seed), seed, aloneIn(seed));
   try {
-    await story.go();
+    await within(story, story.go());
     if (process.env.TELL_ALL) appendFileSync(process.env.TELL_ALL, `seed ${seed}\n${story.log.join('\n')}\n\n`);
     return story.did;
   } catch (error) {
