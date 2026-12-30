@@ -1,20 +1,4 @@
-await page.setViewportSize({ width: 5120, height: 1440 });
-await page.addInitScript(() => {
-  window.__ws = []; window.__down = false;
-  const W = window.WebSocket;
-  window.WebSocket = class extends W {
-    constructor(url, p) {
-      super(window.__down ? 'ws://127.0.0.1:1/' : url, p);
-      const r = { path: new URL(url, location.href).pathname, ws: this, sub: 0, unsub: 0, resync: 0, ok: 0, no: 0, codes: [], msgs: 0, data: 0, last: 0, active: new Set(), max: 0, opened: false };
-      window.__ws.push(r);
-      this.addEventListener('open', () => (r.opened = true));
-      this.addEventListener('message', (e) => { r.msgs++; try { const b = JSON.parse(e.data); if (b.data) { r.data++; r.last = Date.now(); } if (b.op === 'ack') for (const x of b.results || []) x.ok ? r.ok++ : (r.no++, r.codes.push(x.code || x.error || x.reason)); if (b.op === 'error' || b.error) r.codes.push(b.code || b.error); } catch {} });
-      const send = this.send.bind(this);
-      this.send = (d) => { try { const f = JSON.parse(d); for (const c of f.channels || []) { const k = [c.ch, c.market, c.interval].join(':'); if (f.op === 'subscribe') { r.sub++; r.active.add(k); } else if (f.op === 'unsubscribe') { r.unsub++; r.active.delete(k); } else if (f.op === 'resync') r.resync++; } r.max = Math.max(r.max, r.active.size); } catch {} return send(d); };
-    }
-  };
-});
-await page.goto(new URL('/trade', page.url()).href);
-await page.waitForTimeout(8000);
-await t.snap('desk');
-return await page.evaluate(() => ({ ws: window.__ws.map(({ ws, active, ...r }) => ({ ...r, active: active.size, state: ws.readyState })), buttons: [...document.querySelectorAll('button,[role=tab]')].filter(b => b.offsetWidth).map(b => (b.getAttribute('aria-label') || b.innerText).replace(/\s+/g, ' ').slice(0, 30)).slice(0, 200) }));
+await page.getByRole('button', { name: 'Open the desk', exact: true }).first().click();
+await page.waitForTimeout(12000);
+await t.snap('desk2');
+return await page.evaluate(() => ({ url: location.pathname, ws: window.__ws.map(({ ws, active, ...r }) => ({ ...r, activeN: active.size, active: [...active], state: ws.readyState })) }));
