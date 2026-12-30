@@ -1,4 +1,2 @@
-const G = globalThis, p = G.pp;
-await p.getByRole('button',{name:'Make my main key'}).click(); await kit.wait(3500);
-print(await G.sheet(p)); await G.shot(p,'phone-key'); print(await kit.pressable(p));
-print(JSON.stringify((await G.pcdp.send('WebAuthn.getCredentials',{authenticatorId:G.auth})).credentials.map(c=>[c.rpId,c.signCount])));
+const p=globalThis.pp; const seen=[]; const h=async(r)=>{ if(/deposit|route|into|bridge|spending/i.test(r.url())) seen.push(r.status()+' '+decodeURIComponent(r.url()).slice(20,220)+' '+(await r.text().catch(()=>'')).slice(0,500)); }; p.on('response',h);
+await p.reload(); await kit.wait(6000); p.off('response',h); print(seen.join('\n')||'none');
