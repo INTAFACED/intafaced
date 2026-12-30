@@ -104,6 +104,7 @@ const service = (path: string, input: Record<string, unknown>): unknown => {
       return {
         is: 'good',
         nonce: input.from === net.owner ? net.nonce : net.wallet,
+        ahead: 0,
         gas: '1',
         maxFeePerGas: '1',
         maxPriorityFeePerGas: '1',

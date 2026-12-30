@@ -25,20 +25,19 @@ const T0 = 1_800_000_000;
 const waits = { slow: DAY, recovery: 3 * DAY, appeal: 7 * DAY, overrule: 14 * DAY, silence: 90 * DAY, notice: 30 * DAY };
 
 function setup() {
+  /** What stood in the account, and from which block on. */
+  const stood: { from: bigint; state: AccountState }[] = [];
   const world = {
+    get state(): AccountState {
+      return stood.at(-1)!.state;
+    },
+    /** It changes with the next block. */
+    set state(state) {
+      stood.push({ from: this.block + 1n, state });
+    },
     block: 100n,
     now: T0,
     logs: [] as KeeperLog[],
-    state: {
-      owner: at(9),
-      daily: at(8),
-      next: zeroAddress,
-      guardians: [at(21), at(22), at(23)],
-      heir: zeroAddress,
-      lastSeen: T0,
-      silence: 0,
-      heirFrom: 0,
-    } as AccountState,
     down: false,
     /** Only what stands in the account can't be read. */ away: false,
     refuse: false,
@@ -49,6 +48,19 @@ function setup() {
     reads: [] as string[],
     wallets: { [ALICE]: [at(21)], [BOB]: [at(22)] } as Record<string, Address[]>,
   };
+  stood.push({
+    from: 0n,
+    state: {
+      owner: at(9),
+      daily: at(8),
+      next: zeroAddress,
+      guardians: [at(21), at(22), at(23)],
+      heir: zeroAddress,
+      lastSeen: T0,
+      silence: 0,
+      heirFrom: 0,
+    },
+  });
   const store = new MemoryFollowStore();
   const chain: WatchedChain = {
     head: async () => {
@@ -60,9 +72,10 @@ function setup() {
       return world.logs.filter((log) => log.block >= from && log.block <= to);
     },
     madeIn: async () => 90n,
-    account: async (_, account, block = world.block) => {
+    account: async (_, account, block = world.block + 1n) => {
       if (world.away) throw new Error('away');
-      return (account === MINE || account === THEIRS) && block >= world.made ? world.state : { ...world.state, owner: zeroAddress };
+      const { state } = stood.findLast((one) => one.from <= block)!;
+      return (account === MINE || account === THEIRS) && block >= world.made ? state : { ...state, owner: zeroAddress };
     },
   };
   const warnings = () =>
@@ -330,6 +343,23 @@ describe('who may hear of an account', () => {
     expect(await store.of(ALICE)).toEqual([]);
   });
 
+  // Catches: one round over several blocks that tells a former owner what the new one does.
+  it('hears nothing after that in the same round either', async () => {
+    const { world, warnings, happens } = setup();
+    world.wallets[BOB] = [at(9)];
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    await w.follow(BOB, { chainId: CHAIN, account: MINE });
+    world.state = { ...world.state, owner: at(66) };
+    happens('OwnerChanged', { safe: MINE, from: at(9), to: at(66) }, 101n);
+    happens('Asked', { safe: MINE, from: T0 + DAY, call: '0x' }, 102n);
+    world.block = 102n;
+    await w.tick();
+    const heard = (who: string) => world.said.filter((one) => one.userId === who).map((one) => one.warning);
+    expect(heard(BOB)).toEqual(['owner_changed']);
+    expect(heard(ALICE)).toEqual(['owner_changed', 'change_asked']);
+  });
+
   // Catches: an owner who set it up a moment ago and is taken for a stranger, because the round looks at a block from before their account was there.
   it('is still in it when the account is newer than the block that is looked at', async () => {
     const { world, store, warnings, happens } = setup();
@@ -355,18 +385,19 @@ describe('who may hear of an account', () => {
     const w = warnings();
     await w.follow(ALICE, { chainId: CHAIN, account: MINE });
     await w.tick();
+    world.state = { ...world.state, guardians: [] };
     happens('GuardiansSet', { safe: MINE }, 101n);
     world.block = 101n;
     world.away = true;
     await w.tick();
     world.away = false;
     expect(await store.of(ALICE)).toHaveLength(1);
-    world.state = { ...world.state, guardians: [] };
     await w.tick();
     expect(await store.of(ALICE)).toEqual([]);
     world.state = { ...world.state, guardians: [at(21)] };
     await w.follow(ALICE, { chainId: CHAIN, account: MINE });
     world.state = { ...world.state, guardians: [] };
+    world.block = 102n;
     await warnings().tick();
     expect(await store.of(ALICE)).toEqual([]);
   });
