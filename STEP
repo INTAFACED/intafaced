@@ -1,0 +1,9 @@
+await kit.room('onchain')
+const out = await page.evaluate(async () => {
+  const r = {}
+  for (const p of ['/api/onchain/v1/desk', '/api/onchain/ready', '/api/onchain/v1/practice/money']) {
+    const a = await fetch(p, { credentials: 'include' }); r[p] = [a.status, (await a.text()).slice(0, 1800)]
+  }
+  return r
+})
+console.log(JSON.stringify(out, null, 1))
