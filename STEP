@@ -1,8 +1,10 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/Confirm close position/}).click(); await page.waitForTimeout(5000);
-const b=(await page.locator('body').innerText()).replace(/\s+/g,' ');
-print(b.slice(b.indexOf('Positions'),b.indexOf('Positions')+120));
-const o=b.indexOf('Open orders'); print(b.slice(o,o+160));
-const h=b.indexOf('History'); print(b.slice(h,h+400));
-print('trading: '+b.slice(b.indexOf('Trading $'),b.indexOf('Trading $')+120));
-await t.snap('10-closed');
+const n0=await page.locator('[aria-label$=" box"]').count();
+await page.getByRole('button',{name:'Add a box'}).click(); await page.waitForTimeout(800);
+await page.getByRole('button',{name:/^Depth/}).or(page.getByRole('menuitem',{name:/^Depth/})).first().click(); await page.waitForTimeout(1500);
+const n1=await page.locator('[aria-label$=" box"]').count();
+print('boxes '+n0+' -> '+n1+'; labels: '+(await page.locator('[aria-label$=" box"]').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')))).join(', '));
+await t.snap('11-depth-added');
+await page.keyboard.press('Escape');
+await page.reload(); await page.waitForTimeout(9000);
+print('after reload boxes: '+await page.locator('[aria-label$=" box"]').count()+' depth: '+(await page.getByText('Depth',{exact:true}).count()));
