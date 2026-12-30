@@ -34,7 +34,8 @@ const view=st=>[st.positions.map(p=>[p.size,p.markPrice]),st.orders.map(o=>[o.si
 const receipt=async()=> (await d.count()?await kit.squash(d):'').slice(0,480);
 const ledger=async()=>{const st=await state();let q=0n,g=0n,fees=0n;for(const f of st.fills){const a=u(f.amount)*(f.side==='buy'?1n:-1n);q+=a;g-=a*u(f.price);fees+=u(f.venueFee)+u(f.builderFee)}
 print('totals',st.fills.length,s(q),s(g/D),s(fees),s(u('10000')+g/D-fees),st.free,st.summary.equity,st.funding.length,view(st),sent())};
-const before=await state();print('before',view(before),await receipt());
-if(!before.orders.some(o=>o.side==='buy'&&o.price==='150.01'))return;
-await F.windowsAway(page);const act=F.cancel(page,'150.01');const r=await F.review(act);print('review',r);if(!r.sends||!/cancel/i.test(r.words))return;
-await yes.click();await kit.wait(1800);print('after',await receipt());await ledger();
+const before=await state();if(before.orders.some(o=>!o.reduceOnly)||!before.positions.length)throw Error('expected only position with exits');
+print('before',view(before));await F.windowsAway(page);
+const query='am i safe?';print('online',(await search(query)).slice(0,320));
+try{await page.context().setOffline(true);await kit.price('SOL',146);await kit.wait(15800);print('offline',await page.evaluate(()=>navigator.onLine),(await kit.squash(found())).slice(0,350));await ledger();const line=page.getByRole('combobox').filter({visible:true}).last();await line.fill('');await line.fill(query);await kit.wait(1500);print('retyped',(await kit.squash(found())).slice(0,350))}finally{await page.context().setOffline(false)}
+await kit.wait(5400);print('online again',(await kit.squash(found())).slice(0,350));await esc();await page.reload();await form().waitFor();await kit.wait(2800);print('reloaded',await F.positionsShown(page));await ledger();print('fills',(await state()).fills.slice(before.fills.length).map(drop))
