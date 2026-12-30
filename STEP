@@ -1,6 +1,4 @@
 const c = t; const say = async () => kit.squash(c.page.locator('.side:visible').last()).catch(() => '(none)'); 
-print('absent', await say()); await c.snap('macabsent');
-await c.page.getByRole('button', { name: 'Hold to try it again' }).click({ delay: 1300 }); await kit.wait(30000); await c.snap('macagain'); print('again', await say());
-await c.page.getByRole('button', { name: 'Ethereum' }).click(); await kit.wait(1500);
+await c.page.getByRole('button', { name: 'Ethereum', exact: true }).last().click(); await kit.wait(1500);
 await c.page.getByRole('button', { name: 'Sell', exact: true }).first().click(); await kit.wait(1500); await c.page.getByRole('tab', { name: 'From my wallet' }).click(); await kit.wait(800);
-await c.page.getByRole('textbox', { name: 'You sell' }).fill('0.4'); await kit.wait(2000); await c.page.getByRole('button', { name: /^Review/ }).last().click(); await kit.wait(6000); print('sure', await say()); for (const r of R) print(r);
+await c.page.getByRole('textbox', { name: 'You sell' }).fill('0.4'); await kit.wait(2000); R.length = 0; await c.page.getByRole('button', { name: /^Review/ }).last().click(); await kit.wait(6000); print('sure', (await say()).slice(0, 400)); for (const r of R) print(r);
