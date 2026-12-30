@@ -1,4 +1,6 @@
 const t2 = await open('phone'); const p = t2.page;
-await p.getByRole('dialog').getByText('Ethereum', { exact: true }).first().click({ timeout: 6000 }).catch(()=>p.getByText('Ethereum', { exact: true }).last().click({ timeout: 6000 }));
-await p.waitForTimeout(3000);
-print(await t2.snap('phone-eth-ticket'));
+await p.getByText('From my wallet', { exact: true }).last().click({ timeout: 6000 });
+await p.waitForTimeout(2000);
+await p.getByText('At a price', { exact: true }).last().click({ timeout: 6000 });
+await p.waitForTimeout(1500);
+const ins = p.locator('input'); print(await ins.evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>[e.value, e.getAttribute('aria-label'), e.closest('label')?.innerText?.slice(0,30)])));
