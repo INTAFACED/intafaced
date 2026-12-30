@@ -23,14 +23,17 @@ const compare=async()=>{await K('Control+k');await page.keyboard.type('compare b
 const back=page.locator('[data-goes=comparison]');
 const repeat=async()=>{await page.locator('.inkBoth button').first().waitFor();await W(600);check(await dial.getByRole('combobox').inputValue()==='compare btc eth'&&await dial.getByRole('combobox').evaluate(e=>document.activeElement===e),'same comparison and keyboard focus restored')};
 const values=async(c,size,price,stop)=>{await expectMarket(c);const v=Object.fromEntries((await draft()).fields);check(v.Size===size&&v['Limit price']===price&&v[c==='ETH'?'Auto-sell price':'Auto-close price']===stop,c+' size, limit, and stop restored')};
-await repeat();await K('Enter',1000);await values('ETH','237','2901','2803');
-const tabUntil=async target=>{for(let i=0;i<180;i++){if(await target.evaluate(e=>e===document.activeElement)){print('Tab count',i);return true}await page.keyboard.press('Tab')}return false};
-const rev=one.getByRole('button',{name:/^Review/});check(await tabUntil(rev),'Review reachable by Tab');await K('Enter',1200);check(/Est. fee/i.test(await txt(dial)),'fee on review via keyboard');print('review', (await txt(dial)).slice(0,670));await t.snap('20-key-review');
-await K('Escape',620);check(await rev.evaluate(e=>document.activeElement===e),'focus returns to review button');await K('Escape',1000);await repeat();await values('BTC','731','51234','53789');await snapshot('21-keys-return');
-await repeat();await page.locator('.inkBoth button').filter({hasText:/Open ETH/}).click();await W(1100);await values('ETH','237','2901','2803');
-await back.click();await repeat();await values('BTC','731','51234','53789');await K('Enter',1000);await values('ETH','237','2901','2803');await snapshot('22-before-reload');
-await page.reload();await one.waitFor({timeout:15000});await W(2500);await snapshot('23-reloaded');await expectMarket('ETH');print('charts after reload',await chartInfo());
-const fresh=async()=>{check(!await one.locator('.keptDraft').isVisible()&&!/\b(237|731|51234|53789|2803|2901)\b/.test(JSON.stringify(await draft())),'no pre-reload draft');};
-await fresh();check(!await back.isVisible()&&!await dial.isVisible(),'no stale return or review');
-await compare();await K('Control+Enter',1100);await snapshot('24-btc-reloaded');await expectMarket('BTC');await fresh();await K('Escape',1100);await repeat();await expectMarket('ETH');await fresh();await snapshot('25-reopen-compare');
+await page.setViewportSize({width:1710,height:980});
+const pay=page.getByRole('textbox',{name:/^You pay/}), hold=page.getByRole('button',{name:/^Hold to buy/i});
+const inspect=async name=>{
+await pay.fill('500');await W(1000);print(name,'ticket',await txt(pay.locator('xpath=ancestor::*[self::section or @role="dialog" or self::form][1]')));
+const review=page.getByRole('button',{name:/^Review\b/,disabled:false});await review.click();await hold.waitFor();await W(700);
+const terms=await txt(hold.locator('xpath=ancestor::*[self::section or @role="dialog" or self::form][1]'));print(name,'review',terms);await t.snap(name);
+await K('Escape',450);check(!await hold.isVisible(),'review left without buying');return terms;
+};
+await page.goto('https://app.local-test.invalid/home');await page.getByRole('button',{name:/^Bitcoin\s*BTC.*Buy$/}).click({timeout:12000});
+const homeTerms=await inspect('26-home-btc');
+await page.goto('https://app.local-test.invalid/trade');await page.getByRole('listbox',{name:'Markets'}).getByRole('option',{name:/\bBTC\b/}).click({timeout:12000});
+await page.getByRole('navigation',{name:'What you can do'}).getByRole('button',{name:'Buy',exact:true}).click();
+const marketTerms=await inspect('27-markets-btc');print('identical review text',homeTerms===marketTerms);
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
