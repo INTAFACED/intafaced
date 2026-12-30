@@ -1,4 +1,8 @@
-await page.getByRole('button',{name:/^Review · add to long/}).click(); await page.waitForTimeout(3500);
-print(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,700))));
-await page.getByRole('button',{name:/Confirm/}).click(); await page.waitForTimeout(8000); print(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,700))));
-await t.snap('receipt-partial');
+await page.getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(1500);
+await page.mouse.click(1368,76); await page.waitForTimeout(800);
+await page.mouse.click(1209,104); await page.waitForTimeout(800);
+const type=async(x,y,v)=>{ await page.mouse.click(x,y); await page.keyboard.press('Control+A'); await page.keyboard.type(v); await page.keyboard.press('Tab'); await page.waitForTimeout(400); };
+await type(1340,133,'3200');
+await type(1300,165,'0.05');
+await page.waitForTimeout(1500);
+await t.snap('reduce-ticket');
