@@ -103,9 +103,78 @@ describe('ideas in ordinary words', () => {
     ],
     ['buy eth between 2 and 4 in the afternoon when rsi is below 30, stop 2%', ['it is 14:00 UTC or later and it is before 16:00 UTC']],
     ['buy eth when it goes up 1% in 5 minutes, take 1%, stop half a percent', ['on 5 minute candles', 'Stop: 0.5% from']],
+    [
+      'half of my money into eth when it falls 6% in two days, sell 4% up, stop 5',
+      ['Buy (go long)', '48 candles earlier', 'uses 50% of the money', 'that is 4% or more'],
+    ],
+    [
+      'put 25% in sui when it falls for 3 days straight, out after 2 days, stop 7%',
+      ['on 1 day candles', '3 candles in a row', 'held the long position for 2 candles', 'uses 25% of the money'],
+    ],
+    ['put a quarter of my money in sui when it falls 5% in a day, stop 7%', ['uses 25% of the money']],
+    [
+      'buy btc when the fast average crosses the slow one, 20 and 50, sell when it crosses back, stop 4%',
+      ['over 20 candles crosses above the simple average of the closing price over 50', 'over 20 candles crosses below the simple average'],
+    ],
+    [
+      'buy btc when the slow ema goes below the fast one, 50 and 20, stop 4%',
+      ['over 50 candles crosses below the exponential average of the closing price over 20 candles'],
+    ],
+    ['buy sol when the last 5 candles were all red, stop 4%', ['the candle closes lower than it opened, 5 candles in a row']],
+    [
+      'go long sol if the last 3 hours were all green, bail if it drops 2%, take 4%',
+      ['the candle closes higher than it opened, 3 candles in a row', 'Stop: 2%', 'that is 4% or more'],
+    ],
+    ["buy doge when it's down for the third day in a row, stop 5%", ['on 1 day candles', 'the candle before, 3 candles in a row']],
+    ['short btc at new york close, buy back at the open, stop 2%', ['Sell short when the stock market in New York closes', 'York opens']],
+    ['buy sol at 9:30 new york time and sell at 4pm new york time, stop 2%', ['New York opens (14:30 UTC in winter', 'New York closes']],
+    [
+      "buy eth on a 7% drop from this week's high, sell when it's back at the high, stop 8%",
+      ['more than 7% below the highest high of the 7 candles before', 'the high is at or above the highest high of the 7 candles before'],
+    ],
+    ['buy hype when it breaks out of its 10 day range to the upside, trail 4%', ['the highest high of the 10 candles before']],
+    ["when rsi is under 35 and it's a weekday buy btc, stop 3", ['is below 35) and it is Monday to Friday']],
+    ['get me into solana after a 6% crash in 12 hours, get me out 4% higher or 3% lower', ['12 candles earlier', 'Stop: 3%', 'that is 4%']],
+    ["buy near protocol when it's 15% below its monthly high, stop 10", ['Market: NEAR', 'the 30 candles before']],
+    [
+      'buy btc 1000 dollars every monday morning at 9, sell friday at 5pm, stop 5%',
+      ['it is Monday and it is 09:00 UTC', 'it is Friday and it is 17:00 UTC', 'Each trade is $1000'],
+    ],
+    [
+      'buy ada if yesterday was red and today is green, stop 4%, sell after 2 days',
+      ['on 1 day candles', 'closes lower than it opened 1 candle earlier and the candle closes higher than it opened'],
+    ],
+    [
+      "buy btc when it's the lowest in 30 days, sell when it's the highest in 10 days, stop 8%",
+      ['lowest low of the 30', 'highest high of the 10'],
+    ],
+    ['buy sui on the way up through 4 dollars, stop 6%, trail 6%', ['crosses above 4.']],
+    ['buy btc when rsi is under 35 on weekends, stop 3', ['it is Saturday or Sunday']],
   ])('%s', (text, parts) => {
     const back = said(text);
     for (const part of parts) expect(back).toContain(part);
+  });
+
+  // An hour is too short to look back 50 days, and a day too long to see 4 hours.
+  it('a drop of some hours above an average of many days is seen on candles between the two', () => {
+    const draft = read('buy sol when it falls 3% in 4 hours but only above the 50 day average, stop 3%');
+    expect(draft.strategy.interval).toBe('4h');
+    expect(draft.readBack.join(' ')).toContain('above the simple average of the closing price over 300 candles');
+  });
+  it('a stop that would be far from the price they name is in percent, and it says so', () => {
+    const draft = read('if btc closes under 90000 short it, take profit 5, stop 3');
+    expect(draft.strategy).toMatchObject({ stopPercent: '3', takeProfitPercent: '5' });
+    expect(draft.notes.map((n) => n.why).join(' ')).toContain('"Stop 3" is read as 3%, because as a price');
+  });
+  it.each(['buy eth above 3400, stop 33, take 36', 'buy sol above 150, stop 5, take 8', 'buy eth when it is above 3000, stop 3'])(
+    'a stop that could be a price is asked about: %s',
+    (text) => expect(() => read(text)).toThrow(Refusal),
+  );
+  it('ten times the money is refused as borrowing, and offered without', () => {
+    const [offer, ...more] = offersFor('buy sol with 10x when it dips 2% in an hour, stop 1%, take 3%');
+    expect(more).toEqual([]);
+    expect(offer?.changed.join(' ')).toContain('Left out the leverage');
+    expect(refusal('buy sol with 10x when it dips 2% in an hour, stop 1%, take 3%').message).toContain('does not borrow');
   });
 
   it('a stop without a unit is 10% where nothing else could be meant, and it says so', () => {
@@ -232,6 +301,28 @@ describe('days', () => {
   it.each(['at the close on thursday', 'thursday at the close', "at thursday's close"])('the close of a day is its end: %s', (when) =>
     expect(said(`Buy SOL ${when}, stop 5%`)).toContain('when it is Friday and it is 00:00 UTC'),
   );
+  // A market never rings its bell at 00:00: such a rule would never buy.
+  it.each([
+    'buy sol at the new york open on mondays, sell at the close on friday, stop 5%',
+    'buy sol on monday at the new york open, sell on friday at the new york close, stop 5%',
+    'buy sol at market open in new york if it is monday, sell on friday at the close, stop 5%',
+  ])('a day beside a stock market is that market on that day: %s', (text) => {
+    const { signal } = read(text).strategy;
+    const { enterLong, exitLong } = signal.kind === 'rules' ? signal : {};
+    for (const [rule, day] of [
+      [enterLong, '1'],
+      [exitLong, '5'],
+    ] as const) {
+      expect(JSON.stringify(rule)).toContain(`{"op":"==","a":{"clock":"weekday"},"b":{"num":"${day}"}}`);
+      expect(JSON.stringify(rule)).not.toContain('{"clock":"minute"},"b":{"num":"0"}');
+    }
+    expect(said(text)).toContain('it is Monday and the stock market in New York opens');
+    expect(said(text)).toContain('it is Friday and the stock market in New York closes');
+  });
+  it('a week that is over is looked at once, when the day begins', () =>
+    expect(said('buy btc on sunday if the whole week was red, sell on wednesday, stop 5%')).toContain(
+      '(it is Sunday and it is 00:00 UTC) and',
+    ));
   it('one move after another is asked about, and never wanted at the same close', () =>
     expect(() => read('if sol pumps 10% in a day wait for a 3% pullback and buy, stop 4%')).toThrow(Refusal));
 });

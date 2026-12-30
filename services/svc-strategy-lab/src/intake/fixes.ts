@@ -247,7 +247,7 @@ export const FIXES: readonly Fix[] = [
     to: ([, stop]) => [[stop ?? 'stop', 'The trailing stop could not be read, so this one stays where it is, measured from the entry.']],
   },
   {
-    is: /(?:\b(?:with|use|using|at|on) )?(?:\d+(?:\.\d+)? times )?(?:leveraged?|lever|margin)\b/,
+    is: /(?:\b(?:with|use|using|at|on) )?(?:\d+(?:\.\d+)? times )?(?:leveraged?|lever|margin)\b|\b(?:with|use|using|at|on) \d+(?:\.\d+)? times(?= (?:when|if|once|whenever|stop|[.,])|[.,]|$)/,
     to: () => [[',', 'Left out the leverage: the lab tests without it.']],
   },
   {

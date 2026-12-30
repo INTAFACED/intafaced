@@ -778,7 +778,11 @@ class Talk extends Phrases {
       )
     )
       return true;
-    if (this.sees('(?:(?:with|at|use|using|and|on|max|high) )*(?:<n> times (?:leverage|lev|levrage|long|short|margin|levered)|leverage)'))
+    if (
+      this.sees(
+        '(?:(?:with|at|use|using|and|on|max|high) )*(?:<n> times (?:leverage|lev|levrage|long|short|margin|levered)|leverage)|(?:with|at|use|using|on) <n> times(?= (?:when|if|once|whenever|stop|[.,|])|$)',
+      )
+    )
       return this.fail('the lab does not borrow, so there is no leverage. It tests with your own money only');
     if (
       this.has(
@@ -2282,7 +2286,12 @@ function readOnce(
     const inDays = once(assumed);
     // "Up 3% in one hour, and sold after 2 days" is seen on candles of an hour, and so is "the high of the last 24 hours".
     if (got.said !== undefined && (inDays.finer !== null || /\d hour/.test(s))) assumed = '1h';
-    else got = inDays;
+    else {
+      // "Falls 3% in 4 hours, but only above its 50 day average": an hour is too short to reach back so far, a day too long.
+      const between = got.said === undefined && inDays.said === undefined && inDays.finer !== null ? once('4h') : undefined;
+      if (between?.said !== undefined) assumed = '4h';
+      got = between?.said === undefined ? (inDays.finer !== null && got.error !== undefined ? got : inDays) : between;
+    }
   } else if (named === undefined && given.interval === undefined && got.finer !== null) {
     // "Falls 2% in 15 minutes" cannot be seen on candles of an hour.
     const { finer } = got;
