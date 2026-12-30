@@ -1,0 +1,59 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { getAddress, type Address } from 'viem';
+import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
+import { createDb } from '@intafaced/db/drizzle';
+import { postgresFollowStore } from './warnings.pg.js';
+
+const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
+const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
+if (!(await postgresAvailable(URL))) throw new Error('postgres unavailable');
+const db = createDb({ url: URL, schema: 'protocol', max: 2 }, {});
+const ALICE = '77777777-7777-4777-8777-7777777770a1';
+const BOB = '77777777-7777-4777-8777-7777777770b2';
+const CHAIN = 84_532;
+const at = (n: number): Address => getAddress(`0x${n.toString(16).padStart(40, 'a')}`);
+
+describe('who follows which protected account (Postgres)', () => {
+  const store = postgresFollowStore(db.sql);
+  const cleanup = () => db.sql`DELETE FROM protocol.followed_accounts WHERE user_id IN (${ALICE}, ${BOB})`;
+  beforeAll(async () => {
+    await assertTestDatabase(db.sql, 'svc-protocol warnings.pg.test');
+    await applyMigrations(db.sql, { schema: 'protocol', dir: drizzle, log: () => undefined });
+    await cleanup();
+  });
+  afterAll(async () => {
+    await cleanup();
+    await db.close();
+  });
+
+  it('keeps each person’s own list, follows once, and stops at the most', async () => {
+    const add = (userId: string, n: number) => store.add({ userId, chainId: CHAIN, account: at(n), seenBlock: 10n }, 2);
+    expect([await add(ALICE, 1), await add(ALICE, 1), await add(ALICE, 2), await add(ALICE, 3), await add(BOB, 1)]).toEqual([
+      true,
+      true,
+      true,
+      false,
+      true,
+    ]);
+    // Full, and still true for one that is there already.
+    expect(await add(ALICE, 2)).toBe(true);
+    expect((await store.of(ALICE)).map((row) => row.account)).toEqual([at(1), at(2)]);
+    expect((await store.of(BOB)).map((row) => row.account)).toEqual([at(1)]);
+  });
+
+  it('moves on only those who were told, never back, and removes only the one that is named', async () => {
+    const alice = await store.of(ALICE);
+    await store.told(alice, 9_007_199_254_740_993n);
+    await store.told(alice, 50n);
+    expect((await store.of(ALICE)).map((row) => row.seenBlock)).toEqual([9_007_199_254_740_993n, 9_007_199_254_740_993n]);
+    expect((await store.of(BOB)).map((row) => row.seenBlock)).toEqual([10n]);
+    await store.saidSilence(alice[0]!, 'silence:1:50');
+    expect((await store.of(ALICE)).map((row) => row.silenceSaid)).toEqual(['silence:1:50', null]);
+    expect((await store.on(CHAIN)).filter((row) => row.userId === ALICE || row.userId === BOB)).toHaveLength(3);
+    await store.remove(alice[0]!);
+    expect((await store.of(ALICE)).map((row) => row.account)).toEqual([at(2)]);
+    expect(await store.of(BOB)).toHaveLength(1);
+  });
+});

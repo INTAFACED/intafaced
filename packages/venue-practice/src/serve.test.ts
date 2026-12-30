@@ -93,7 +93,7 @@ class Exchange {
 }
 
 const closing: (() => Promise<void>)[] = [];
-const start = async (exchange: Exchange, file: string) => {
+const start = async (exchange: Exchange, file: string, more: Partial<Parameters<typeof startPracticeServer>[0]> = {}) => {
   const server = await startPracticeServer({
     host: '127.0.0.1',
     port: 0,
@@ -106,6 +106,7 @@ const start = async (exchange: Exchange, file: string) => {
     addresses: null,
     log: () => undefined,
     reader: { connect: exchange.connect, fetch: exchange.fetch },
+    ...more,
   });
   closing.push(server.close);
   await vi.waitFor(async () => {
@@ -156,6 +157,17 @@ it('tells the owner of a waiting order that it was refused before it closes, and
   expect(await submit(third, unheard)).toMatchObject({ definite: true, accepted: true });
   expect(await submit(third, unheard)).toEqual({ definite: false, reason: 'already_submitted' });
   expect(await fills(third)).toEqual([a('400.1')]);
+});
+
+// Catches: practice that no longer says that it reads which account a deposit is for, so that every payment goes out without it.
+it('says beside the way in that a payment names its account', async () => {
+  const route = { chainId: 84_532, token: `0x${'11'.repeat(20)}`, tokenDecimals: 6, address: `0x${'22'.repeat(20)}`, asset: 'USDC' };
+  // nobody answers there, and the way in is told all the same
+  const chain = { route, rpcUrl: 'http://127.0.0.1:1', isTestWallet: async () => false };
+  const told = async ({ url }: Server): Promise<unknown> => (await fetch(`${url}/venue`)).json();
+  const open = await told(await start(new Exchange(), freshFile(), { chain }));
+  expect(open).toMatchObject({ venue: { practice: true }, deposit: { ...route, namesAccount: true } });
+  expect(await told(await start(new Exchange(), freshFile()))).toMatchObject({ deposit: null });
 });
 
 // Catches: an order in a market that was let go, filled at the book from before that because it was still on its way.

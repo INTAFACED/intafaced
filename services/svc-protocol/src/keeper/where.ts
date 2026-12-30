@@ -1,10 +1,7 @@
 import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protected-account-procedures';
-import { PROTOCOL_PROTECTED_ACCOUNT_WHERE } from '@intafaced/contracts/protocol-protected-account-procedures';
-import { router } from '@intafaced/contracts/trpc';
 import { createPublicClient, getAddress, http, keccak256, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 import { deployedCodeMatches, loadArtifact } from '../chain/artifacts.js';
-import { mountProtocolRecord } from '../record-mount.js';
 
 /** Networks whose coins are worth nothing. The contract has had no outside audit, so no setting offers it anywhere else. */
 const TEST_CHAINS: ReadonlySet<number> = new Set([31_337, 84_532, 421_614]);
@@ -92,10 +89,4 @@ export function keeperPlaces({ keepers, nodeOf, open = keeperChain }: KeeperDeps
         return place;
       }),
     );
-}
-
-export function createProtectedAccountRouter(places: () => Promise<ProtectedAccountPlace[]>) {
-  return router({
-    where: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_WHERE, async () => ({ places: await places() })),
-  });
 }

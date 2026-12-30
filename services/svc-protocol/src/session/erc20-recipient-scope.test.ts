@@ -62,6 +62,12 @@ describe('every function with an address input in the compiled contracts is clas
     'MockERC20.mint(address,uint256)': 'test token faucet; not a deployed protocol surface',
     'MockERC20Dec.mint(address,uint256)': 'test token faucet; not a deployed protocol surface',
     'TestToken.mint(address,uint256)': 'test token faucet on the LOCAL TEST chain only; not a deployed protocol surface',
+    'TestToken.transferWithAuthorization(address,address,uint256,uint256,uint256,bytes32,bytes)':
+      "TEST dollars on the LOCAL TEST chain only; moves a payer's tokens where that payer's own wallet key signed for, never the calling account's",
+    'TestToken.receiveWithAuthorization(address,address,uint256,uint256,uint256,bytes32,bytes)':
+      "TEST dollars on the LOCAL TEST chain only; brings the caller what a payer's own wallet key signed for it, never takes the calling account's",
+    'TestToken.cancelAuthorization(address,bytes32,bytes)':
+      "TEST dollars on the LOCAL TEST chain only; uses up a payer's own number under that payer's signature; moves no asset",
     'TestPlainToken.mint(address,uint256)': 'test token faucet on the LOCAL TEST chain only; not a deployed protocol surface',
     'TestResetToken.mint(address,uint256)': 'test token faucet on the LOCAL TEST chain only; not a deployed protocol surface',
     'TestBridgeToken.burn(bytes32,uint256,address,uint256)':

@@ -599,6 +599,13 @@ export class PracticeEngine {
     return out;
   }
 
+  /** Money that comes to an account that is set aside. Its trades stay as they were: they meet the prices again when it is brought back. */
+  protected changeAside(no: number, standing: number, work: (tx: AccountChange) => void): void {
+    const tx = new AccountChange(this.store.aside(no), this.clock());
+    work(tx);
+    this.store.commitAside(tx.written(null), standing);
+  }
+
   /**
    * The same for many accounts in one write. Each write waits for the disk, and nobody gets an answer meanwhile: at the full hour of 26 Dec 2026
    * one write per account kept the whole venue silent for longer than its callers wait. An account that can't be done holds only itself back.
