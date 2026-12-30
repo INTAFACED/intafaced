@@ -1,0 +1,4 @@
+t = await home('phone'); page = t.page;
+await t.snap('p-home');
+print((await page.locator('body').innerText()).slice(0,1500));
+print(await page.locator('button, a').evaluateAll(els=>els.filter(e=>/idea/i.test(e.innerText||e.getAttribute('aria-label')||'')).map(e=>(e.innerText||'').trim()+' | '+(e.getAttribute('href')||''))));
