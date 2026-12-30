@@ -1,12 +1,12 @@
-globalThis.f = await home('phone');
-const q = f.page, field = q.locator('.lab-say textarea');
-globalThis.errors = [];
-q.on('pageerror', (e) => globalThis.errors.push(e.message));
-await kit.room('lab');
-await q.goto(kit.PUBLIC + '/lab');
-await field.waitFor();
-await field.fill("Buy BTC when it falls 3% in a day, sell when it's up 3%, stop at 4%");
-await q.getByRole('button', { name: 'Read it back to me' }).tap();
-await q.getByRole('button', { name: 'Yes, test this' }).tap({ timeout: 60000 });
-globalThis.pressed = Date.now();
-await q.waitForTimeout(250000);
+const q = f.page;
+if (!(await q.locator('main.lab').count())) { await q.goto(kit.PUBLIC + '/lab'); await q.waitForTimeout(3000); print('own: ' + (await q.locator('.lab-idea').first().innerText()).replace(/\s+/g, ' ')); await q.locator('.lab-idea').first().tap(); 
+  if (await q.locator('.lab-say textarea').count()) { await q.getByRole('button', { name: 'Read it back to me' }).tap(); await q.getByRole('button', { name: 'Yes, test this' }).tap({ timeout: 60000 }); } }
+for (let i = 0; i < 240 && !(await q.locator('main.lab.answered .lab-answer:not(.waits)').count()); i++) await q.waitForTimeout(1000);
+print('answer, ' + ((Date.now() - pressed) / 1000).toFixed(1) + 's after the yes');
+await q.waitForTimeout(900);
+await f.snap('answer', { type: 'png' });
+print((await q.locator('main.lab').innerText()).slice(0, 330));
+await q.locator('.lab-costs').scrollIntoViewIfNeeded();
+await q.waitForTimeout(500);
+await f.snap('costs', { type: 'png' });
+print((await q.locator('.lab-costs').innerText()).replace(/\n+/g, ' | '));
