@@ -192,7 +192,7 @@ const windows = (terms: Terms): { from: number; to: number }[] =>
       }));
 
 /** Every order that is not over counts, however old. Of the others the newest are shown. */
-const MOST_RUNNING = 500;
+export const MOST_RUNNING = 500;
 const MOST_OVER = 50;
 /** So many parts that were offered or paid for, and have no trade, are looked up on the chain, the newest ones. */
 const ASKED_AGAIN = 5;

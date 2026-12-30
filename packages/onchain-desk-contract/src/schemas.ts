@@ -302,6 +302,30 @@ export const walletSchema = z.object({
 });
 export type WalletView = z.infer<typeof walletSchema>;
 
+/**
+ * What still buys or sells for a person without them, in one wallet of theirs. This service has no key, so only the wallet can end it, and nothing
+ * may say "everything is off" before this does.
+ */
+export const actingWalletSchema = z.object({
+  wallet: addressSchema,
+  /** Everything up to the newest block was read. False: more may run than is named here, so nobody says that it is off. */
+  known: z.boolean(),
+  /** What `onchain_desk.acting.end` ends: repeated orders, and orders that buy at a price. */
+  runs: z.array(z.object({ id: hashSchema, kind: planKindSchema })),
+  /** What stays: `protects` is a stop that sells a coin when it falls, `waits` a swap or a limit order that the person signed for one price. */
+  stays: z.array(z.object({ id: hexSchema, why: z.enum(['protects', 'waits']) })),
+  /** Orders that another app made in the order account. Nobody here knows what they do, so they may trade. */
+  elsewhere: z.array(hashSchema),
+  /** What was ended stands in a final block. False for some minutes after an end: until then the network can take it back. */
+  settled: z.boolean(),
+});
+export const actingSchema = z.object({
+  /** Nothing `runs` and nothing from `elsewhere` is there in any wallet of this person's, and all of them were read. What `stays` may still trade. */
+  isOff: z.boolean(),
+  wallets: z.array(actingWalletSchema),
+});
+export type ActingView = z.infer<typeof actingSchema>;
+
 /** The wallets that the signed-in person has proven to be theirs. Nobody else's are ever named. */
 export const linkedSchema = z.object({ wallets: z.array(z.object({ wallet: addressSchema, provenAt: z.string() })) });
 export type LinkedWallets = z.infer<typeof linkedSchema>;
