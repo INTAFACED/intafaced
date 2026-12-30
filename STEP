@@ -1,3 +1,0 @@
-const { b, c } = P;
-print('back', await P.till(t, /Back with you|back/i, 20000)); print(await P.sum());
-await t.go('/home'); await t.go('/money'); await t.snap('money-after'); await b.go('/home'); await b.go('/money'); await b.snap('money-after');
