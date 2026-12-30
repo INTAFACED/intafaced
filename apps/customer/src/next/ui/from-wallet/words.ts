@@ -259,7 +259,7 @@ export function meansOf(x: WalletOrder): string | null {
     case 'runs':
       return 'It takes the money from your wallet each time, so keep enough there. A time with too little is left out.';
     case 'traded':
-      return x.final ? null : 'The network can still take this back for a few minutes.';
+      return x.final ? null : 'The network can still take this back for about a quarter of an hour.';
     case 'stopping':
       return null;
     case 'stopped':
@@ -366,7 +366,7 @@ export const GONE_NOW = 'This isn’t here any more. If your wallet still allows
 /** The rows of the page of one order. */
 export function orderFacts(x: WalletOrder): readonly (readonly [string, string])[] {
   const traded = x.state === 'traded',
-    // Called off for good, but for the few minutes in which the network could take that back.
+    // Called off for good, but for the quarter of an hour in which the network could take that back.
     over = isOver(x) || traded || (x.state === 'stopping' && !x.may.includes('rule out')),
     nothing = over && !x.got && !traded,
     // Of one that repeats and is over, only what went: the rest never left.

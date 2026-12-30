@@ -571,8 +571,13 @@
     "edits": [
       [
         "provider-client.ts",
-        "sendTransaction(walletId, transaction, visit) ?? { ok: false, failure: 'down' },",
-        "sendTransaction(walletId, transaction, visit) ?? (UNLOADED as never),"
+        "(await signer().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? LOST",
+        "(await signer().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? (UNLOADED as never)"
+      ],
+      [
+        "provider-client.ts",
+        "(await client().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? LOST",
+        "(await client().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? (UNLOADED as never)"
       ]
     ],
     "env": {

@@ -427,6 +427,116 @@ it('goes on after the page was closed while it waited, as the same one test', as
   expect(all).toEqual([]);
 });
 
+// Catches: a yes that waits for its test, offered as "Not tested yet" after a reload until the lab has answered, or in a second tab for all of that time (#20804).
+it('says from the first moment after a reload that a kept yes is on its way', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.parse(TEST.from) + 60_000);
+  let all: readonly LabGoing[] = [];
+  const told = new Set<() => void>(),
+    going = {
+      read: () => ({ is: 'known', value: all, at: 1 }) as const,
+      watch: (tell: () => void) => (told.add(tell), () => void told.delete(tell)),
+      set: (next: typeof all) => ((all = next), told.forEach((tell) => tell())),
+    };
+  /** What they typed is what an idea that was never tested is offered again with. */
+  const typed = { ...draft, strategyId: TEST.strategyId, from: 'words', text: SAID.text, confirmedAt: TEST.from };
+  let isFetching = true;
+  const answers = ({ method, path }: Call) =>
+      path === '/v1/strategies'
+        ? { ok: true as const, data: { strategies: [typed] } }
+        : isFetching && method === 'POST' && path === '/v1/ideas'
+          ? refused('lab.collecting')
+          : undefined,
+    /** Everything the list ever said, as somebody who looks at it all the time sees it. */
+    watched = (lab: ReturnType<typeof labOf>['lab']) => {
+      const seen: { goes: unknown; unfinished: unknown }[] = [],
+        look = (): void => {
+          const [goes, unfinished] = [lab.goes.read(), lab.unfinished.read()];
+          seen.push({ goes: 'value' in goes && goes.value, unfinished: 'value' in unfinished ? unfinished.value : null });
+        };
+      look();
+      lab.goes.watch(look);
+      lab.unfinished.watch(look);
+      return seen;
+    };
+  // A tab that was open before they said yes in the other one.
+  const beside = labOf(answers, going),
+    there = watched(beside.lab);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(there.at(-1)).toMatchObject({ goes: false, unfinished: { coin: 'BTC' } });
+  const first = labOf(answers, going),
+    read = await first.lab.read(SAID);
+  if (!read.ok) throw new Error(read.words);
+  void first.lab.confirm(read.value.id);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(there.at(-1)).toEqual({ goes: true, unfinished: null });
+  expect(beside.sent('/v1/ideas')).toEqual([]);
+
+  // The page that was at it is closed: the other tab takes over at once, and one that is opened now stands in line behind it.
+  first.become(null);
+  const after = labOf(answers, going),
+    here = watched(after.lab);
+  expect(here).toEqual([{ goes: true, unfinished: null }]);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(beside.sent('/v1/ideas').length).toBeGreaterThan(1);
+  expect(after.sent('/v1/ideas')).toEqual([]);
+  isFetching = false;
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(all).toEqual([]);
+  expect(beside.sent('/tests')).toHaveLength(1);
+  expect(after.sent('/tests')).toEqual([]);
+  // Not for one moment was it offered as not tested, in either of them.
+  expect(here.filter((one) => one.unfinished)).toEqual([]);
+  expect(there.slice(there.findIndex((one) => one.goes)).filter((one) => one.unfinished)).toEqual([]);
+  for (const seen of [here, there]) expect(seen.at(-1)).toEqual({ goes: false, unfinished: null });
+
+  // Turned down after the reload, it was never tested: then the list says so, and a press brings the words back.
+  all = [{ strategy: TEST.strategyId, name: 'x', coin: 'BTC', interval: '1h', days: {}, costs: {}, had: [], since: Date.now() } as never];
+  const no = labOf((call) => (call.method === 'POST' ? refused('lab.hour_full') : answers(call)), going),
+    said = watched(no.lab);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(said[0]).toEqual({ goes: true, unfinished: null });
+  expect(said.at(-1)).toMatchObject({ goes: false, unfinished: { coin: 'BTC' } });
+});
+
+// Catches: a test that waits for its past prices, gone without a word because the sign-in was renewed in one of those minutes (seen on the beta, 30 Dec 2026).
+it('goes on when the sign-in runs out while it waits, and loses no yes by it', async () => {
+  vi.useFakeTimers();
+  const ranOut: ApiResult<never> = { ok: false, reason: 'unauthorized', message: 'expired', status: 401 };
+  let all: readonly LabGoing[] = [];
+  const going = {
+    read: () => ({ is: 'known', value: all, at: 1 }) as const,
+    watch: () => () => undefined,
+    set: (next: typeof all) => void (all = next),
+  };
+  // Of the questions for the idea the first and the third meet a sign-in that just ran out, and so does the first one for its test.
+  const { lab, sent } = labOf(({ method, path }, nth) => {
+    if (method !== 'POST') return undefined;
+    if (path === '/v1/ideas') return nth === 1 || nth === 3 ? ranOut : nth < 5 ? refused('lab.collecting') : undefined;
+    return path.endsWith('/tests') && nth === 1 ? ranOut : undefined;
+  }, going);
+  const read = await lab.read(SAID);
+  if (!read.ok) throw new Error(read.words);
+  const asked = lab.confirm(read.value.id);
+  await vi.advanceTimersByTimeAsync(6_500);
+  expect(all).toHaveLength(1);
+  expect(lab.goes.read()).toMatchObject({ value: true });
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect((await asked).ok).toBe(true);
+  expect(sent('/v1/ideas')).toHaveLength(5);
+  expect(all).toEqual([]);
+
+  // It stays run out: they are asked to sign in, and the yes is still there for the page after that.
+  const shut = labOf(({ method, path }) => (method === 'POST' && path === '/v1/ideas' ? ranOut : undefined), going),
+    again = await shut.lab.read(SAID);
+  if (!again.ok) throw new Error(again.words);
+  const no = shut.lab.confirm(again.value.id);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(await no).toMatchObject({ ok: false, door: true });
+  expect(shut.sent('/v1/ideas')).toHaveLength(2);
+  expect(all).toHaveLength(1);
+});
+
 // Catches: the wait for a coin's past ends with "isn't answering" because the lab was away for one of its questions (#20448).
 it('waits on when one question in between is turned away at the door', async () => {
   vi.useFakeTimers();

@@ -37,6 +37,8 @@ import {
   FLOOR_WORDS,
   FLOORS,
   GROUPS,
+  HOW,
+  sourceHours,
   matchOf,
   matching,
   scanPool,
@@ -61,6 +63,8 @@ const COLUMNS: readonly { id: Sort; least: number; rank: number }[] = [
   { id: 'day', least: 82, rank: 5 },
   { id: 'strength', least: 88, rank: 1 },
   { id: 'turnover', least: 68, rank: 2 },
+  { id: 'btc4h', least: 102, rank: 11 },
+  { id: 'rsi', least: 80, rank: 12 },
   { id: 'interest', least: 96, rank: 3 },
   { id: 'funding', least: 100, rank: 4 },
   { id: 'volume', least: 78, rank: 7 },
@@ -130,6 +134,9 @@ function cellOf(row: Row, col: Sort, { span, from, noted }: Basis): ReactNode {
           title={`${pct(Math.abs(row.strength), 2, false)} ${row.strength < 0 ? 'behind' : 'ahead of'} bitcoin ${since}. It moved ${pct(row.move)} itself.`}
         />
       );
+    case 'btc4h':
+    case 'rsi':
+      return row[col] === null ? <None why={HOW[col].missing} /> : <span title={sourceHours(row, col)}>{HOW[col].show(row)}</span>;
     case 'turnover':
       return row.turnover === null ? (
         <None why="Its trading by the hour isn’t known." />
@@ -281,14 +288,16 @@ function Why({
           <>
             <span>{is === 'yes' ? 'matches' : is === 'no' ? 'doesn’t match' : 'can’t be checked'}</span>
             {reasonsOf(row, when, span).map((one) => (
-              <span key={one.of} data-meets={one.meets === null ? 'unknown' : one.meets ? 'yes' : 'no'}>
+              <span key={one.of} title={one.source || undefined} data-meets={one.meets === null ? 'unknown' : one.meets ? 'yes' : 'no'}>
                 <i role="img" aria-label={one.meets === null ? 'Unknown:' : one.meets ? 'Met:' : 'Not met:'}>
                   {one.meets === null ? '?' : one.meets ? '✓' : '✕'}
                 </i>
                 {one.name} <b>{one.is}</b>{' '}
-                <small role="img" aria-label={one.want}>
-                  {one.sign}
-                </small>
+                {one.of !== 'volumeChange' && (
+                  <small role="img" aria-label={one.want}>
+                    {one.sign}
+                  </small>
+                )}
               </span>
             ))}
           </>
@@ -309,6 +318,16 @@ export function Scanner(props: BoxProps<ScannerChosen>) {
         <Head name="Scanner" />
         <div className="pending">
           <span className="muted">A recorded hour holds only its own market.</span>
+        </div>
+      </section>
+    );
+  const problem = settled(props.chosen).unsupported;
+  if (problem)
+    return (
+      <section className="panel scanner">
+        <Head name="Scanner" />
+        <div className="nothing" role="status">
+          {problem} <button onClick={() => props.choose({})}>Clear panel</button>
         </div>
       </section>
     );
@@ -339,7 +358,7 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
 
   const markets = val(look.markets),
     quotes = val(look.quotes),
-    days = val(look.days);
+    days = look.days.is === 'known' ? look.days.value : undefined;
   // Everything below stands on one look, and is worked out again only for the next one.
   const exactListings = which === 'held' || which === 'list';
   const every = useMemo(
@@ -401,6 +420,8 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
     mark: ['Mark', 'Mark price'],
     day: ['24h', 'Change in 24 hours'],
     strength: [`vs BTC ${span}h`, `How far each market went against bitcoin ${since}`],
+    btc4h: ['BTC · 4h close', 'Relative return vs BTC over the last four complete hours'],
+    rsi: ['RSI 14 · 1h', 'Wilder RSI from consecutive hourly closes in the last day'],
     turnover: [
       'Vol 1h',
       `The last full hour against the average hour of the day before it${usual === null ? '' : `. The middle market here is at ${times(usual)}`}`,

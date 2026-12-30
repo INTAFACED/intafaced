@@ -3114,8 +3114,30 @@
   padding-block-end: 8px;
 }
 
+/* "Auto-sell on chart" takes a line of its own where the percentages leave it too little: it ran over the edge of the box. */
+@container order (max-width: 340px) {
+  .summit .ticket .orderForm .chips[data-size-chips] {
+    flex-wrap: wrap;
+    & button {
+      min-width: max-content;
+    }
+  }
+}
+
 /* Keep the ordinary ticket mounted so its stop and keyboard controls are the ones used in Details. */
 .summit .ticket .orderForm[data-loss] {
+  /* The question has a line of its own: beside it the "$" lay over its last word, and the amount was cut off or had no room at all. */
+  @container order (max-width: 340px) {
+    & .field:has(.unitNow) {
+      flex-wrap: wrap;
+      height: auto;
+      padding-block: 5px;
+      gap: 3px 8px;
+      & label {
+        flex: 1 0 100%;
+      }
+    }
+  }
   & .lossDetails {
     align-self: flex-start;
     color: var(--dim);
@@ -3143,7 +3165,7 @@
     padding: 0;
   }
   /* Details only folds order fields above Review. The studies and position actions stay visible. */
-  &[data-loss='simple'] > :is(.chips, .toggles, .exitFields, .estimate):has(~ .orderAction) {
+  &[data-loss='simple'] > :is(small:has(+ .chips), .chips, .toggles, .exitFields, .estimate):has(~ .orderAction) {
     display: none;
   }
 }

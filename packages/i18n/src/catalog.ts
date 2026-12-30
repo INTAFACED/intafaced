@@ -213,18 +213,18 @@ export const en = {
   'notify.wallet.received.title': 'Money received',
   'notify.wallet.received.title_test': 'Money received',
   'notify.wallet.received.body': '{amount} {asset} to your wallet.',
-  'notify.protocol.protected_account.payment_asked.title': 'A payment above your limits is waiting',
+  'notify.protocol.protected_account.payment_asked.title': 'A payment above an account’s limits is waiting',
   'notify.protocol.protected_account.payment_asked.body':
     'Somebody holding the main key of protected account {account} asked for a payment above its limits. It can go out from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, its friends have to claim the account before then: from that moment nothing leaves.',
-  'notify.protocol.protected_account.leave_asked.title': 'Somebody asked to end your protection',
+  'notify.protocol.protected_account.leave_asked.title': 'Somebody asked to end the protection of an account',
   'notify.protocol.protected_account.leave_asked.body':
     'Somebody holding the main key of protected account {account} asked to hand everything in it to another address, without limits, friends or an heir. It can happen from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, its friends have to claim the account before then: from that moment nothing leaves.',
-  'notify.protocol.protected_account.change_asked.title': 'A change to your protected account is waiting',
+  'notify.protocol.protected_account.change_asked.title': 'A change to a protected account is waiting',
   'notify.protocol.protected_account.change_asked.body':
     'Somebody holding the main key of protected account {account} asked to change its limits, friends, heir or main key. It can happen from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, its friends have to claim the account before then: from that moment nothing changes.',
-  'notify.protocol.protected_account.daily_changed.title': 'Your everyday wallet was changed',
+  'notify.protocol.protected_account.daily_changed.title': 'The everyday wallet of an account was changed',
   'notify.protocol.protected_account.daily_changed.body':
-    'Protected account {account} has another everyday wallet now, or none. An everyday wallet can pay within your limits. If it wasn’t you, take it away with the main key and lower the limits, which counts at once.',
+    'Protected account {account} has another everyday wallet now, or none. An everyday wallet can pay within the account’s limits. If it wasn’t the owner, the main key can take it away and lower the limits, and both count at once.',
   'notify.protocol.protected_account.owner_named.title': 'Somebody asked to take over an account',
   'notify.protocol.protected_account.owner_named.body':
     'A new main key was named for protected account {account}. It can take the account from {from}. If it is a mistake or a theft, the main key it has now can stop it before then.',
@@ -240,9 +240,9 @@ export const en = {
   'notify.protocol.protected_account.heir_waits.title': 'The heir has come forward',
   'notify.protocol.protected_account.heir_waits.body':
     'The heir of protected account {account} asked for it after a long silence. They can take it from {from}. Any use of the main key before then stops this.',
-  'notify.protocol.protected_account.silence.title': 'Your account hasn’t heard from you for a long time',
+  'notify.protocol.protected_account.silence.title': 'An account hasn’t heard from its owner for a long time',
   'notify.protocol.protected_account.silence.body':
-    'The main key of protected account {account} has been silent for a long time. From {from} its heir may come forward. Use the main key once to show that you are there.',
+    'The main key of protected account {account} has been silent for a long time. From {from} its heir may come forward. If the owner uses the main key once, the silence starts anew.',
   'notify.protocol.protected_account.unfollowed.title': 'Warnings about an account are off',
   'notify.protocol.protected_account.unfollowed.body':
     'You no longer get warnings about protected account {account}. If you didn’t switch them off, somebody else is in your INTAFACED account: change your password and switch the warnings on again.',

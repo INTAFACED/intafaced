@@ -17,6 +17,7 @@ import { inOurWords } from './our-words.ts';
 import { answer } from './typed.ts';
 import { besideNames, besideOf, type BesideNow } from './beside.ts';
 import { room, sendMoney } from './deeds.ts';
+import { asksTaxes } from './question-words.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 import { besideTheirs, lookedAtAnswer } from './looked-at.ts';
@@ -486,6 +487,8 @@ export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sle
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
   if (!questionsOn(s.plug) || !text.trim()) return null;
+  // The year's own figures answer it, and say that what is owed isn't worked out here.
+  if (s.plug.money?.years && soundsLikeQuestion(text) && asksTaxes(text)) return null;
   const primary = questionOf(text);
   const unknown: Question = { intent: 'unknown', de: primary?.de ?? false, when: 'week' };
   if (s.spoken?.()) {

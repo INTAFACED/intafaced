@@ -24,7 +24,7 @@ import { clockTime } from '../shared.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
 import { DOING } from './lines.ts';
 import { besideTheirs } from './looked-at.ts';
-import type { Shelf } from './markets.ts';
+import { label, type Shelf } from './markets.ts';
 import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
 import { priceWord, whichDollars } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
@@ -61,8 +61,10 @@ export function marketsBy(s: Seen, names: Shelf, words: string): Market[] {
     const q = typedOf(words);
     ms = names.list.filter((x) => (fits(q, x.names) ?? 9) <= BEGUN).map((x) => x.market);
   }
+  // The action writes a listing ID. A normalized pair alias can also name its future.
+  const exact = words.trim().toLowerCase();
   const rank = (m: Market): number => (m.id === s.here ? 1e18 : 0) + (m.kind === 'perp' ? 1e16 : 0) + (s.volume.get(m.id) ?? 0);
-  return [...ms].sort((a, b) => rank(b) - rank(a));
+  return [...ms].sort((a, b) => Number(b.id.toLowerCase() === exact) - Number(a.id.toLowerCase() === exact) || rank(b) - rank(a));
 }
 export function marketBy(s: Seen, names: Shelf, words: string): Market | null {
   return marketsBy(s, names, words)[0] ?? null;
@@ -850,8 +852,8 @@ function alertLine(s: Seen, names: Shelf, text: string): Row | null {
   if (!m) return name ? null : make('Tell me at a price', 'alert btc 90000', 'Which market?');
   const could = name ? unsure(s, names, name) : [];
   if (could.length) return { ...make('Tell me at a price', could.map((x) => x.base).join(', '), WHICH), next: eachOf(could, text, name) };
-  if (more.length) return make(`Tell me about ${m.base}`, '', 'Which price? An alert takes one.');
-  if (!raw) return make(`Tell me about ${m.base}`, `alert ${m.base.toLowerCase()} ${markOf(s, m) ?? '90000'}`, 'At which price?');
+  if (more.length) return make(`Tell me about ${label(m, names.by)}`, '', 'Which price? An alert takes one.');
+  if (!raw) return make(`Tell me about ${label(m, names.by)}`, `alert ${name || m.id} ${markOf(s, m) ?? '90000'}`, 'At which price?');
   const mark = markOf(s, m),
     n = /^([+−-])?(.+?)(%)?$/.exec(raw)!,
     v = num(n[2]!),
@@ -861,12 +863,12 @@ function alertLine(s: Seen, names: Shelf, text: string): Row | null {
     n[1] || n[3]
       ? mark && toStep(mul(mark, div(add('100', down ? neg(v) : v), '100', 'half-up'), 'half-up'), m.priceStep(mark), 'half-up')
       : v;
-  if (!goal) return make(`Tell me about ${m.base}`, '', `No price for ${m.base} yet.`);
+  if (!goal) return make(`Tell me about ${label(m, names.by)}`, '', `No price for ${label(m, names.by)} yet.`);
   const ask = { market: m.id, price: goal, again },
     l = alerts.look(ask),
     where = val(alerts.read())?.watched === 'while open' ? ' · rings while a page is open' : '';
   return make(
-    `Tell me when ${m.base} ${l.way === 'down' ? 'falls' : 'rises'} to ${at(m, goal)}`,
+    `Tell me when ${label(m, names.by)} ${l.way === 'down' ? 'falls' : 'rises'} to ${at(m, goal)}`,
     `${l.away ? `${percent(abs(l.away), { plus: false, places: 2 })} away` : ''}${again ? ', every time' : ''}${where}`,
     l.problem,
     [
@@ -881,10 +883,10 @@ function alertLine(s: Seen, names: Shelf, text: string): Row | null {
               ? { to: 'told', words: r.words, good: false }
               : {
                   to: 'told',
-                  words: `You will hear when ${m.base} reaches ${at(m, r.price)}.`,
+                  words: `You will hear when ${label(m, names.by)} reaches ${at(m, r.price)}.`,
                   good: true,
                   undo: {
-                    words: `the ${m.base} alert`,
+                    words: `the ${label(m, names.by)} alert`,
                     do: {
                       to: 'work',
                       run: async () => {

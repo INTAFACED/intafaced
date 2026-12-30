@@ -8,14 +8,113 @@ These are **behaviour targets**. To describe a particular version, check its cod
 
 1. **Enter.** Identify the person, account, mode and permissions. Keep a public view, a practice copy and a replay distinct. A copy can have working orders. Clearing a watched address does not settle those orders. After an account change, an old review must never be actionable. Start at [routes](../../apps/customer/src/next/places.ts) and [account views](../../apps/customer/src/next/ui/account-scope.ts).
 2. **Find.** Home, Markets, Watchlist, Scanner and alerts can all start research. Carry the chosen instrument and the reason for the selection. A market name such as LINK opens the asset. Grouping panels needs an explicit action. A change to ranks while the user presses a row must not select its new occupant.
-3. **Investigate.** Each [panel](../../apps/customer/src/next/ui/desk/boxes/kinds.ts) has a scope. Distinguish a list sending a selection, a panel following it, an independent chart and an account-wide warning. If a list cannot address the desired group, say so rather than redirecting an order. A pointer resting on another chart does not choose a trade. Keep the group's symbol separate from each chart's timeframe. Order book shows levels. Depth shows cumulative liquidity. A [layout sentence](../../apps/customer/src/next/ui/desk/boxes/say.ts) and an Add command should agree on the panel.
+3. **Investigate.** Each [panel](../../apps/customer/src/next/ui/desk/boxes/kinds.ts) has a scope. Distinguish a list sending a selection, a panel following it, an independent chart and an account-wide warning. [Name the target](#name-the-target-before-you-change-it) before changing any of them. Keep the group's symbol separate from each chart's timeframe. Order book shows levels. Depth shows cumulative liquidity. A [layout sentence](../../apps/customer/src/next/ui/desk/boxes/say.ts) and an Add command should agree on the panel.
 4. **Return.** Opening a preset explicitly should preserve the user's saved work. A normal return should restore their choice at that screen size. Recover detached panels on a remaining screen after interruption. Restore layout preferences without reviving authorization. See [saved desks](../../apps/customer/src/next/ui/desk/boxes/store.ts) and the [order box walk](../../apps/customer/tests/real-app/next-boxes-venue.pw.mjs).
+
+## Name the target before you change it
+
+This part is about the desk, where several markets can be on screen at once. Most mistakes here come from code that asks for "the market" or "the chart" and gets the wrong one.
+
+| What people see                       | What it decides                                                                                                                                             |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The order's market, **group 1**       | The main ticket and everything linked to it, in every window of this desk. A Scanner in another window that says group 1 still means this order.            |
+| A research group, **2 to 6**          | Every panel in that group, on every desk of this person. A ticket in it moves too.                                                                          |
+| A chart set to **Alone**              | Only itself.                                                                                                                                                |
+| The **selected** chart                | The panel that has the keyboard. Remember its panel id and its exact listing before Search takes the keyboard. ETH spot and ETH perpetual are two listings. |
+| A highlighted result, a resting mouse | Nothing. They may show a preview.                                                                                                                           |
+
+The first chart in the layout, the largest chart and the order's market are not substitutes for the selected chart. When a target is gone, has changed or could be two things, or the account changed meanwhile, change nothing, say why and let the person choose. The desk already has such questions: `askTicket` in [the desk](../../apps/customer/src/next/ui/desk/index.tsx) and [a price from another market](../../apps/customer/src/next/ui/desk/PriceFrom.tsx). Use them before you write a new one. With no chart selected, a fallback is fine if the result names it.
+
+**Run the row's check on your revision first.** These are targets, so a row may not hold there yet. If it fails, that is the gap to close. If it holds, keep it that way.
+
+| Action                                                  | It changes                                                                                                                                                                                                                                         | It leaves alone                                                                                                              | Decided in, and the test to extend                                                                                                                                                                               |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add or take off a study from Search                     | The selected chart, named in the result before Enter                                                                                                                                                                                               | Every other chart, also one of the same listing, and the order                                                               | [Search on the desk](../../apps/customer/src/next/ui/desk/Commands.tsx), [its test](../../apps/customer/src/next/ui/desk/search-scans.test.tsx)                                                                  |
+| `alert 1800` without a market                           | One alert on the selected chart's listing, named in the result. `alert btc 60000` means BTC, whatever is selected. The alert keeps its listing when the chart moves on.                                                                            | Charts, groups and the order                                                                                                 | [`alertLine`](../../apps/customer/src/next/base/command/typed.ts), [its test](../../apps/customer/src/next/base/command/command.test.ts)                                                                         |
+| Pick a market in a list                                 | The group under **Sends a market to**. From another window, a pick that would move the order says so and waits for a yes.                                                                                                                          | Other groups and every half-written order                                                                                    | [Panel routing](../../apps/customer/src/next/ui/desk/boxes/Boxes.tsx), [its test](../../apps/customer/src/next/ui/desk/boxes/list-target.test.tsx)                                                               |
+| Press a price                                           | The limit of the one ticket on that listing: one in sight first, else one behind a tab. With several, the price waits until the person picks a ticket. With none, ask before switching. A trigger goes, because the order now rests at that price. | Side, size, a typed stop, **Post only**, a ladder and the other drafts. A stop the desk only suggested moves with the price. | [Price and ticket](../../apps/customer/src/next/ui/desk/index.tsx), [which ticket](../../apps/customer/src/next/ui/desk/ticket-target.ts), [its test](../../apps/customer/src/next/ui/desk/kept-drafts.test.tsx) |
+| Press a trading key                                     | The selected chart's market, else the order's. With several tickets on it, ask which.                                                                                                                                                              | The other tickets, and anything under a resting mouse                                                                        | [Desk keys](../../apps/customer/src/next/ui/desk/DeskKeys.tsx), [its test](../../apps/customer/src/next/ui/desk/stop-keys.test.tsx)                                                                              |
+| Save, rename or remove a desk while another tab is open | That one desk                                                                                                                                                                                                                                      | Every desk the other tab saved, and what each tab shows                                                                      | [Saved desks](../../apps/customer/src/next/ui/desk/boxes/store.ts), [browser storage](../../apps/customer/src/next/live/kept.ts), [its test](../../apps/customer/src/next/ui/desk/boxes/store.test.ts)           |
+
+**Two tabs share one saved list.** Before writing, read what the browser holds now and change only your own entry in it. Writing back the whole list this tab loaded earlier deletes the other tab's work. `edit` in [saved scans](../../apps/customer/src/next/ui/desk/parts/scans.ts) shows the pattern. Unsent orders are different: they stay in the [memory of one page](../../apps/customer/src/next/ui/desk/drafts.ts) and never go into storage or to another tab.
+
+### Work out a case nobody has written down
+
+Name the target, then what must stay. Try to answer each case before you read its result.
+
+1. **Two ETH perpetual charts, 5m and 1h. The 1h chart is selected. Search `macd`, Enter.** Only the 1h chart gets it. Swapping the two panels changes nothing about that. One Undo takes it off again.
+2. **An ETH spot chart is selected and the order is on BTC. Search `alert 1800`.** The result names ETH spot. Nothing is set until Enter, and the BTC order stays as typed.
+3. **The selected ETH chart is in group 2 and Search is open. A list in another window sends SOL to group 2. Enter on `macd`.** No chart gets the study. Say that the chart changed and let the person choose again.
+4. **BTC order for 777 with a stop. Scan is open in its own window, in group 1. Pick ETH.** The order stays on BTC until the person says yes to the switch. With the list in group 2 the research chart shows ETH at once and nobody is asked.
+5. **Two BTC tickets, limits 46,000 and 51,500. Press 59,000 in the book, then click into the size field of the second.** The second now says 59,000 and the first still 46,000. Nobody types the price again. From the keyboard, the first Enter in a ticket chooses it. Only a second Enter opens the review.
+6. **Tab A saves a desk called Morning. Tab B, not reloaded, saves Evening. Tab A removes Morning, then B edits Evening.** After reloading both, Evening is there with its edit. Morning has not come back.
+
+### Show that nothing else moved
+
+A right result on the target is half the proof. Read these before and after, and compare them field by field:
+
+- each ticket: listing, side, unit, size, limit, trigger, stop, target, duration, **Post only** and ladder
+- each panel: group, listing, interval and studies, and the names of all saved desks
+- open orders, positions, fills, free money and alerts
+
+Use distinct values, such as 777 in one ticket and 321 in the other, so that a copied field shows. Reverse the panel order once: a check that passes only because the right chart stood first proves nothing. Do the action by key and by press. Then go back with Esc or Undo and compare again.
+
+Start with the nearest test, from `apps/customer`:
+
+```sh
+node_modules/.bin/vitest run src/next/ui/desk/kept-drafts.test.tsx -t 'one is chosen for the pressed price'
+```
+
+Then try it in a real browser. Start a tester with [`walk.mjs`](../../tooling/walk/walk.mjs), with `--own-prices` so that prices stand still. This step tries the study and the alert on the second chart. Save it as `step.js`, outside the repository:
+
+```js
+await page.goto('https://beta.intafaced.com/trade/futures?symbol=BTC-PERP');
+const order = page.locator('form.orderForm').first().getByRole('textbox').first();
+await order.fill('777');
+const charts = page.locator('[data-box]:has(.chart)');
+const seen = async () => ({
+  order: [
+    await page.locator('.ticket').first().getAttribute('data-market'),
+    await order.inputValue(),
+  ],
+  charts: await charts.evaluateAll((all) =>
+    all.map((x) => [x.querySelector('.chart').dataset.market, x.textContent.includes('MACD')]),
+  ),
+});
+const ask = async (words) => {
+  await charts.nth(1).locator('canvas[tabindex]').focus();
+  await page.keyboard.press('Control+k');
+  await page.locator('dialog[open] input').first().fill(words);
+  await page.waitForTimeout(800);
+  print(words, await page.locator('dialog[open] [role=option]').first().innerText());
+};
+print('before', await seen());
+await ask('macd');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(800);
+print('after', await seen());
+await ask('alert 1800');
+```
+
+```sh
+node tooling/walk/walk.mjs start /tmp/walk --branch <your pushed branch> --own-prices
+node tooling/walk/walk.mjs do g<n> < step.js
+node tooling/walk/walk.mjs stop g<n>
+```
+
+`macd` has to name the second chart and change only that one. `alert 1800` has to name that chart's market. The order has to say the same before and after.
+
+Three things that make a check lie:
+
+- **A press inside a chart's plot is a price press.** Select a chart by its interval button or from the keyboard.
+- **The size field has another name when an order is sized by its loss:** **How much can you lose?**
+- **A second window is not a second tab.** **Own window** in a panel's menu and **In its own window** under Desks belong to the desk that opened them. A tab shares only what the browser stores. For case 6 open a second page, save a different desk in each, and reload both. A component test proves neither, so say in the pull request which of them you ran.
 
 ## One action, several ways in
 
 Describe an action by its verb, exact target and inputs. For example, reduce this account's ETH long by half. A row, shortcut, Search or saved word should preserve those facts. Use the existing [command engine](../../apps/customer/src/next/base/command/command.ts), [room entry](../../apps/customer/src/next/ui/room-command.ts) and [desk entry](../../apps/customer/src/next/ui/desk/Commands.tsx). The phone and the rest of desktop have their own layouts. Desk-only controls belong on the desk.
 
-- Offer the actions that make sense for the selected item. Keep the selection stable as replies arrive. Back out to the same result. Let text fields own normal editing keys. Ask about ambiguous speech, price, units or market. Do not guess a money action from a near match.
+- Offer the actions that make sense for the selected item. Keep the selection stable as replies arrive. The words that find an action in Search, such as `alert` or `notify`, should find it in that item's **Actions** too. Back out to the same result. Let text fields own normal editing keys. Ask about ambiguous speech, price, units or market. Do not guess a money action from a near match.
 - Show the intended account, side, quantity, terms, cost and protection before committing. Permission is separate from placing an order. Check the price and position again if they change. A saved word or link cannot confirm. The deliberate exception in the app rules is holding **Half** or **Close** on a position row. That gesture can only shrink the position.
 - The separate [Raycast extension](../../apps/raycast/README.md) reads a public exchange address. It cannot inspect a private practice session or place orders. Compare its [answers](../../apps/raycast/src/engine/agrees.test.ts) only on equivalent inputs.
 

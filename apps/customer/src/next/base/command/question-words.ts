@@ -1,5 +1,5 @@
 /** A question only reads. Never send its words through the order parser, even as a speech alternative. */
-import { START } from './shared-words.ts';
+import { START, soundsLikeQuestion } from './shared-words.ts';
 
 /** "What happened while I was away?", "What did I miss?": what became of everything since they left. */
 export const asksMissed = (text: string): boolean =>
@@ -84,6 +84,14 @@ export const asksLeverage = (text: string): boolean =>
   /^(?:(?:what(?:['’]?s| is)|how (?:high|much) is|show(?: me)?) my (?:current |total |overall |real )?leverage|(?:what|how much) leverage (?:do i (?:have|use)|am i (?:using|on|at)))(?: (?:right )?now| today)?[?!. ]*$/i.test(
     evenly(text).trim(),
   );
+
+/** "Taxes", "tax report for 2026", "download my tax file". Money that is sent or set aside for them is another wish. */
+export const asksTaxes = (t: string): boolean =>
+  /\btax(?:es|able)?\b/i.test(t) &&
+  !/^(?:please )?(?:send|pay|move|transfer|withdraw|put|keep|set|add|buy|sell|remind|split|ask|protect)\b/i.test(t) &&
+  !/\$|\b(?!20\d\d\b)\d/.test(t) &&
+  // "Should I sell before the tax year ends?" asks what to do, and last year's figures are no answer to it.
+  !(soundsLikeQuestion(t) && /\b(?:should i|buy|sell|short|long|close|trade|swap|convert|send|transfer|move|withdraw)\b/i.test(t));
 
 export type Intent =
   | 'safety'

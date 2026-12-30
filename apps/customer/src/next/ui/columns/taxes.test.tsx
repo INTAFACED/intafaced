@@ -42,6 +42,7 @@ const BEFORE: Year = {
 const plugOf = (
   years: Money['years'],
   months = true,
+  reader = false,
   file = vi.fn<Money['file']>(async () => ({ refused: 'TEST', words: 'No file here' })),
 ) => {
   const month = partial<Statement>({
@@ -64,6 +65,7 @@ const plugOf = (
     file,
     plug: partial<Plug>({
       mode: 'test',
+      lines: partial<NonNullable<Plug['lines']>>({ on: reader, now: live(null) as never }),
       markets: list(),
       positions: list(),
       holdings: list(),
@@ -136,9 +138,15 @@ it.each([true, false])('opens from Money on a laptop, and each year gives its ow
 });
 
 // Catches: "taxes" that the search doesn't understand (#20608), that answers with another year than was asked for, or that shows an unread year as none.
-it.each([false, true])('the search leads to the year that was asked for (phone: %s)', (phone) => {
+// The app's own search has a question reader, which took "how much tax do I owe" first and understood none of it (#20802).
+it.each([
+  [false, false],
+  [false, true],
+  [true, false],
+  [true, true],
+])('the search leads to the year that was asked for (phone: %s, question reader: %s)', (phone, reader) => {
   const answer = (text: string, years: Money['years'] = live([YEAR, BEFORE])) => {
-    const { plug } = plugOf(years),
+    const { plug } = plugOf(years, true, reader),
       go = vi.fn(),
       { c, lead } = createRoomCommand({ plug, here: () => null, go, visit: vi.fn(), onColours: () => undefined, phone });
     c.open();
@@ -167,6 +175,29 @@ it.each([false, true])('the search leads to the year that was asked for (phone: 
     expect(answer(text), text).toMatchObject({ title, page: { k: 'taxes' } });
   const unread: Known<readonly Year[]> = { is: 'unknown', why: 'The exchange didn’t answer.', since: 0 } as never;
   expect(answer('tax report for 2026', still(unread)).text).toContain('The exchange didn’t answer.');
-  for (const text of ['send 50 to the tax office', 'set aside 500 for taxes'])
+  for (const text of [
+    'how much tax do i owe',
+    'How much tax do I owe?',
+    'how much taxes do I have to pay',
+    'do I have to pay taxes?',
+    'what taxes will I owe',
+    'Did I pay too much tax last year?',
+  ]) {
+    const got = answer(text);
+    expect(got.title, text).toMatch(/^20\d\d for your taxes$|^Nothing was booked in 20\d\d$/);
+    if (!/last year/.test(text))
+      expect(got.text, text).toContain('What you owe on it depends on where you live, and isn’t worked out here.');
+    // The desk's search has only its rows for it, and none of them is an order.
+    expect(got.rows, text).toContain('Tax file of 2026');
+    expect(got.rows.join(), text).not.toMatch(/\b(?:buy|sell|long|short|send|pay)\b/i);
+  }
+  expect(answer('what was my tax for 2025?')).toMatchObject({ title: '2025 for your taxes' });
+  expect(answer('what was my tax for 2025?').rows[0]).toBe('Tax file of 2025');
+  for (const text of [
+    'send 50 to the tax office',
+    'set aside 500 for taxes',
+    'should I sell my btc before the tax year ends?',
+    'will I owe tax if I sell btc',
+  ])
     expect(answer(text).title ?? '', text).not.toMatch(/for your taxes/);
 });

@@ -1665,7 +1665,8 @@ const browser = ({
         return is === 0n ? [] : [{ ...step, onlyIf: { to: token, data: allowance(token, spender), result: `0x${hex(is)}` } }];
       }),
     );
-  const tab = (n: number, each: Each = () => undefined) => {
+  /** `on`: the locks of the browser it is open in, where that is another one. */
+  const tab = (n: number, each: Each = () => undefined, on = locks) => {
     const user = box<string | null>('sam'),
       s = stand(
         {
@@ -1674,7 +1675,7 @@ const browser = ({
           told,
           goings: keeper(user)<readonly Going[]>('from-wallet-goings', []),
           halts: keeper(user)<Readonly<Record<string, string>>>('from-wallet-halts', {}),
-          alone: (wallet, work) => alone(locks, wallet, work, waits),
+          alone: (wallet, work) => alone(on, wallet, work, waits),
           answer: (c) => {
             if (c.path.startsWith('/v1/plans/') && c.method === 'POST')
               return { ok: true, data: missing(planOf(c.body, { salt: `0x${`${n}`.repeat(64)}`, view: s.mine.read() })) };
@@ -1688,7 +1689,14 @@ const browser = ({
             if (c.path === `/v1/wallets/${ME}`) {
               const counted = chain.block - (theirs.has(chain.block) ? 1 : 0),
                 plans = came.plans.filter((_, at) => [...theirs][at]! <= counted);
-              return { ok: true, data: { ...madeWallet({ ...now(), ...(lists ? { ...came, plans } : {}) }), ...upTo(counted) } };
+              return {
+                ok: true,
+                data: {
+                  ...madeWallet({ ...now(), ...(lists ? { ...came, plans } : {}) }),
+                  ...upTo(counted),
+                  begun: [...told.begun.values()],
+                },
+              };
             }
             if (c.path !== '/v1/orders') return null;
             const uid = orderUid((c.body as { order: CowOrderWire }).order, ME as Address);
@@ -1847,6 +1855,142 @@ describe('an order whose owner signs out before its last step', () => {
     const s = stand({ answer: (c) => (c.path.endsWith('/begun') ? { ok: false, reason: 'error', status: 503, message: '' } : null) });
     expect(await s.it.send(await reviewed(s, weekly), [])).toMatchObject({ result: 'refused' });
     expect([s.pay.mock.calls.length, known(s.it.items.read())]).toEqual([0, []]);
+  });
+});
+
+describe('an order that is gone on with on another device', () => {
+  beforeEach(() => localStorage.clear());
+  type Tab = ReturnType<ReturnType<typeof browser>['tab']>;
+  /** Its page closes while the wallet is asked for the transaction that places it. What that device kept is there again when it is opened later. */
+  const cut = async (ask: WalletAsk) => {
+    const b = browser(),
+      first = b.tab(1),
+      r = await reviewed(first, ask),
+      real = first.pay.getMockImplementation()!;
+    let says: (yes: boolean) => void = () => undefined;
+    first.pay.mockImplementation(async (...tx) => {
+      if (isAt(desk.contracts.accounts, tx[0].to))
+        if (!(await new Promise<boolean>((go) => (says = go)))) return { is: 'no', refused: 'next.wallet_rejected', words: 'no' };
+      return real(...tx);
+    });
+    const goes = first.it.send(r, []);
+    await vi.waitFor(() => expect(first.pay).toHaveBeenCalledTimes(2));
+    const its = { ...localStorage } as Record<string, string>;
+    const [paid] = r.permits;
+    b.came.balances = EXAMPLES.wallet.empty.balances.map((x) =>
+      isAt(x.token, paid!.asset === 'USDC' ? USDC : WETH) ? { ...x, allowedForPlans: paid!.most, planApproval: 'high' as const } : x,
+    );
+    const sees = (s: Tab): void => s.mine.set({ ...EXAMPLES.wallet.empty, ...b.came });
+    /** The other device, which knows nothing but what the service was told. */
+    const other = async (what: 'go on' | 'drop'): Promise<void> => {
+      localStorage.clear();
+      const two = b.tab(2, undefined, locksOf());
+      sees(two);
+      expect(await two.it.act(r.id, what)).toEqual({ ok: true });
+      expect(b.told.away.has(r.id)).toBe(true);
+    };
+    /** The first device once more, before it has read its list anew. */
+    const opened = (): Tab => {
+      localStorage.clear();
+      for (const [key, value] of Object.entries(its)) localStorage.setItem(key, value);
+      return b.tab(3, undefined, locksOf());
+    };
+    const card = (s: Tab) => known(s.it.items.read()).filter((x) => x.id === r.id);
+    /** Another order of theirs changed what may be fetched. */
+    const changes = (): void => {
+      const token = paid!.asset === 'USDC' ? USDC : WETH;
+      enters(b.chain.there, { to: token, data: approveCall(token as Address, poller as Address, 7n).callData });
+      b.chain.nonce += 1;
+    };
+    return { b, r, first, goes, says: (yes: boolean) => says(yes), other, opened, card, changes, sees };
+  };
+
+  // Catches: an entry that was gone on with or put away elsewhere and is still offered here.
+  it.each([
+    ['a weekly buy', weekly],
+    ['a stop', guard],
+  ])('leaves the first one when it is pressed there: %s', async (_what, ask) => {
+    for (const what of ['go on', 'drop'] as const) {
+      localStorage.clear();
+      const { b, r, other, opened, card } = await cut(ask);
+      await other(what);
+      const back = opened();
+      expect(card(back)).toMatchObject([{ state: 'unsure', may: ['go on'] }]);
+      expect(await back.it.act(r.id, 'go on'), what).toMatchObject({ refused: 'next.put_away' });
+      expect([b.all(), back.pay.mock.calls.length, card(back)]).toEqual([what === 'go on' ? 1 : 0, 0, []]);
+      expect(JSON.stringify({ ...localStorage })).not.toContain(r.id);
+    }
+  });
+  // Catches: the old entry beside the new one, for as long as nobody presses it.
+  it('leaves the list of the first one by itself, also where its permission is another one by now', async () => {
+    for (const changed of [false, true]) {
+      localStorage.clear();
+      const { b, other, opened, card, changes } = await cut(weekly);
+      await other('go on');
+      if (changed) changes();
+      const back = opened();
+      expect(card(back)).toHaveLength(1);
+      await back.reads();
+      await vi.waitFor(() => expect(card(back)).toEqual([]));
+      expect([b.all(), back.pay.mock.calls.length]).toEqual([1, 0]);
+    }
+  });
+  // Catches: an entry that leaves because the list didn't name it, though nobody went on with it.
+  it('stays where the service doesn’t say that it was put away', async () => {
+    const { b, r, opened, card } = await cut(weekly),
+      kept = b.told.begun.get(r.id)!;
+    b.told.begun.clear();
+    const back = opened();
+    expect(card(back)).toHaveLength(1);
+    await back.reads();
+    await vi.waitFor(() => expect(b.told.begun.get(r.id)).toMatchObject({ kind: kept.kind }));
+    expect(card(back)).toHaveLength(1);
+    expect(await back.it.act(r.id, 'go on')).toEqual({ ok: true });
+    expect(b.all()).toBe(1);
+  });
+  // Catches: "nothing was ordered" about one whose transaction is still on its way.
+  it('stays in the list while what went out of it can still arrive', async () => {
+    const { b, r, other, opened, card } = await cut(weekly);
+    await other('drop');
+    const back = opened();
+    expect(card(back)).toHaveLength(1);
+    b.chain.waiting = 1;
+    await back.reads();
+    await vi.waitFor(() => expect(back.calls.filter((c) => c.path.endsWith('/begun'))).toHaveLength(1));
+    expect(await back.it.act(r.id, 'go on')).toMatchObject({ ok: true, words: expect.stringContaining('No answer yet') });
+    expect([back.pay.mock.calls.length, card(back).length]).toEqual([0, 1]);
+    b.chain.waiting = 0;
+    await back.reads();
+    await vi.waitFor(() => expect(card(back)).toEqual([]));
+  });
+  // Catches: an order that goes on without the service knowing of it.
+  it('waits while the service can’t be asked', async () => {
+    const s = stand({
+      answer: (c, nth) => (c.path.endsWith('/begun') && nth > 1 ? { ok: false, reason: 'error', status: 503, message: '' } : null),
+    });
+    expect(await s.it.send(await reviewed(s, weekly), [])).toMatchObject({ result: 'refused' });
+    expect(s.pay).toHaveBeenCalledTimes(1);
+    expect(known(s.it.items.read())).toMatchObject([{ state: 'half way', may: ['go on', 'drop'] }]);
+  });
+  // Catches: one that says "getting ready" for good because its permission is another one by now, and that nobody can remove.
+  it('can be put away where its permission doesn’t fit any more', async () => {
+    const { b, r, opened, card, changes } = await cut(weekly);
+    changes();
+    const back = opened();
+    expect(await back.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.order_old' });
+    expect(card(back)).toMatchObject([{ state: 'half way', may: ['go on', 'drop'] }]);
+    expect(await back.it.act(r.id, 'drop')).toEqual({ ok: true });
+    expect([b.all(), back.pay.mock.calls.length, card(back)]).toEqual([0, 0, []]);
+  });
+  // Catches: an entry that stays on a page which was open all the while.
+  it('leaves the first one too where its page is still open', async () => {
+    const { b, first, goes, says, other, card } = await cut(weekly);
+    await other('go on');
+    says(true);
+    expect(await goes).toMatchObject({ result: 'refused' });
+    expect(b.all()).toBe(1);
+    await first.reads();
+    await vi.waitFor(() => expect(card(first)).toEqual([]));
   });
 });
 
@@ -2447,7 +2591,7 @@ describe('what is said of it', () => {
       state: 'refused',
       final: false,
       may: [],
-      words: expect.stringContaining('in a few minutes it is certain'),
+      words: expect.stringContaining('in about a quarter of an hour it is certain'),
     });
     const over = one({ mayStillTrade: false, settled: true });
     expect(over).toMatchObject({

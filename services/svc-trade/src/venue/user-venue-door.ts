@@ -371,6 +371,8 @@ export interface DoorCaller {
   readonly preloadedRow?: StoredVenueAction | null;
   /** Whoever sends what our own key signed says so. What opens something and isn't named here is not sent. */
   readonly sentBy?: SentBy;
+  /** Of what a run's person signs about its money: how many moves on its account the figures count that they were shown. */
+  readonly movesSeen?: number;
 }
 
 const decisionOf = (caller: DoorCaller | undefined): Decision | null =>
@@ -4614,7 +4616,16 @@ export class UserVenueDoor {
         await caller?.beforeFirstSend?.(row.prepared, key);
         const claim = await this.marketClaim(venue, row, caller);
         const sign = (held: MarketClaim | null) =>
-          this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), held, decisionOf(caller), admitted);
+          this.deps.store.signOnce(
+            principal.userId,
+            key,
+            signature,
+            this.deps.now(),
+            held,
+            decisionOf(caller),
+            caller?.movesSeen ?? null,
+            admitted,
+          );
         signed = claim ? await this.onMarkets({ venue, account: row.prepared.account, claim }, sign) : await sign(null);
       } catch (error) {
         // It was refused before it was signed, so nothing went out and its market is free. If this fails, the hold ends by itself.

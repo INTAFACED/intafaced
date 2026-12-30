@@ -572,7 +572,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     const done = (result: unknown) => says(200, { activity: { status: 'ACTIVITY_STATUS_COMPLETED', result } });
     /** It answers nothing to whoever asks this time. */
     let isDeaf = false;
-    return page.it.ownerProviderClient({
+    const client = page.it.ownerProviderClient({
       wallet: { address: account.address, providerWalletId: walletId },
       door,
       read: page.it.withNumberBack(read, door.handedIn, now),
@@ -623,6 +623,8 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
         return done({ signRawPayloadResult: { r: r.slice(2), s: s.slice(2), v: `0${yParity}` } });
       },
     });
+    // Some answers need nothing of what is loading.
+    return { ...client, sendTransaction: (...one) => client.sendTransaction(...one).finally(arrived) } satisfies typeof client;
   };
   const runOf = (press: Press, page: Tab, beside: boolean): Run => ({
     press,

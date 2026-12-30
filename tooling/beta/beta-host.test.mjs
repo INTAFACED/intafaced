@@ -469,6 +469,16 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
     { 84532: 'http://127.0.0.1:8545', 421614: HL_TESTNET_WALLET_NODE.url, 11155111: 'http://127.0.0.1:6262' },
     "the owner's wallet reaches every practice network the beta plays",
   );
+  // Catches: a tester's wallet on a stack without the owner's provider that can neither read what it holds nor send it.
+  for (const provider of ['test', 'no-export'])
+    assert.deepEqual(
+      JSON.parse(
+        protocolEnv({ LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: provider }, () => ({ rpcUrl: 'http://127.0.0.1:8545' }))
+          .PROTOCOL_WALLET_NODE_URLS,
+      ),
+      { 84532: 'http://127.0.0.1:8545' },
+      "a tester's wallet is read and sends through this service, on the stack's own TEST chain too",
+    );
   const journey = protocolEnv({});
   assert.equal(journey.PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'TEST:test', 'a journey stack stays on the TEST provider');
   assert.equal(journey.PROTOCOL_PAID_SIGNATURES_PER_MONTH, undefined);
