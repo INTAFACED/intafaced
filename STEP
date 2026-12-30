@@ -1,6 +1,4 @@
-const b = await kit.another('laptop','friend');
-await b.go('/money'); await b.page.getByRole('button',{name:/Pay somebody/}).first().click(); await b.page.waitForTimeout(5000);
-const txt = await b.page.locator('body').innerText();
-globalThis.B = b; globalThis.HB = txt.match(/You are (@\S+)/)?.[1];
-print('friend handle', globalThis.HB);
-print(txt.slice(-600));
+await t.out(500).catch(e=>print('out',e.message.slice(0,300)));
+await page.waitForTimeout(5000);
+await t.go('/money'); await page.getByRole('button',{name:/Pay somebody/}).first().click(); await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).match(/.{0,80}in your wallet/)?.[0]);
