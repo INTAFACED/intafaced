@@ -314,8 +314,9 @@ describe('paying somebody', () => {
     expect((await s.pay.send(first, [])).result).toBe('unanswered');
     // Nothing is left here, and the service knows of it without a signature.
     const its = payment(1, 'to_sign', { id: first.id, payBefore: new Date(Date.now() + 3e6).toISOString() }),
+      words = word(its.amount, { validBefore: String(Math.floor(Date.parse(its.payBefore) / 1000)) }),
       after = stand(
-        (c) => (c.path === `/v1/payments/${first.id}/words` ? { ok: true, data: { payment: its, paidTo, toSign: [toSign(1)] } } : null),
+        (c) => (c.path === `/v1/payments/${first.id}/words` ? { ok: true, data: { payment: its, paidTo, toSign: [words] } } : null),
         { ...emptyOverview, sent: [its] },
       ),
       again = await reviewed(after, draft({ opened: 8 }));
@@ -327,7 +328,9 @@ describe('paying somebody', () => {
     expect(same.id).toBe(first.id);
     expect(await after.pay.send(same, [])).toMatchObject({ result: 'accepted' });
     expect(signs(after).map((c) => c.path)).toEqual([`/v1/payments/${first.id}/sign`]);
-    expect(after.sign.mock.calls).toEqual(s.sign.mock.calls);
+    const numbers = [s, after].map(({ sign }) => JSON.stringify(sign.mock.calls).match(/"nonce":"0x[0-9a-f]{64}"/g));
+    expect(numbers[0]).toHaveLength(1);
+    expect(numbers[1]).toEqual(numbers[0]);
   });
 
   it('offers no second answer to an ask whose payment has no answer yet', async () => {
