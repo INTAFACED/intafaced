@@ -1,3 +1,10 @@
-await page.goto('https://app.local-test.invalid/follow'); await page.waitForTimeout(6000);
-print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200));
-print(await t.snap('follow'));
+page.__look = async (a, days='90 days') => {
+  await page.getByLabel('A trader’s public address').fill(a, {timeout:5000});
+  await page.getByText(days,{exact:true}).first().click({timeout:3000}).catch(()=>{});
+  await page.getByRole('button',{name:/^Look$/}).first().click({timeout:4000});
+  await page.waitForTimeout(12000);
+  const tx = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = tx.indexOf('We recommend nobody.');
+  return tx.slice(i+20, i+900);
+};
+print(await page.__look('0xc12d7bdbdabd98d369d4163720d032c1e8c7174c'));
+print(await t.snap('f1'));
