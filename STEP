@@ -1,6 +1,13 @@
-print(await page.evaluate(async () => (await fetch('/api/rooms')).text()));
-for (const [w, name] of [['track record','record'],['payouts','payouts'],['partner','desks'],['pay','pay'],['desk','desk'],['link','link']]) {
-  const a = await t.ask(w); print(w, '=>', String(a).slice(0, 260));
-  if (['record','desks'].includes(name)) await t.snap('search-' + name);
+for (const [w, title] of [['track record','record'],['payroll','payouts'],['partner','desks']]) {
+  await t.ask(w);
+  const popup = page.context().waitForEvent('page', { timeout: 15000 });
+  await page.keyboard.press('Enter');
+  const p = await popup; await p.waitForLoadState('load').catch(() => {});
+  await p.waitForTimeout(1500);
+  print(w, '=>', p.url(), await p.title(), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,160));
+  await p.close();
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 }
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(2500);
+for (const n of ['A trader’s record','Payout desk','Partner desk']) { const b = page.getByRole('button', { name: new RegExp(n) }); print(n, await b.count()); }
+await page.getByRole('button', { name: /Payout desk/ }).last().scrollIntoViewIfNeeded(); await t.snap('account');
