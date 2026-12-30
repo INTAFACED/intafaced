@@ -1,9 +1,4 @@
-const p=t.page;
-const ae=()=>p.evaluate(()=>{const e=document.activeElement;return e?`${e.tagName}.${e.className} tab=${e.getAttribute('tabindex')} role=${e.getAttribute('role')} :: ${(e.innerText||'').slice(0,150).replace(/\n/g,' / ')}`:'none'});
-const h=await t.holdBack('strategyRuns.start',{fail:503});
-const b=p.getByRole('button',{name:'Let it trade',exact:true}).first(); await b.focus({timeout:8000}); await p.keyboard.press('Enter');
-await p.locator('.alone-said').first().waitFor({timeout:40000}).catch(()=>print('no words yet'));
-await p.waitForTimeout(1500); await t.draws(30);
-print('asked', h.times(), 'SAID', await p.locator('.alone-said').allInnerTexts()); print('AE', await ae());
-await t.snap('start-refused');
-print(await h.letGo());
+t=await home('phone'); const p=t.page;
+await t.go('/lab').catch(e=>print('go', e.message.slice(0,150)));
+await t.draws(30);
+print(p.url()); print('BUTTONS', (await p.locator('button:visible').allInnerTexts()).filter(Boolean));
