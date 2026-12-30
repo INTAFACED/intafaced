@@ -19,6 +19,8 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.REPEAT_DRAFT,
   m_procedures.STOP_DRAFT,
   m_procedures.PLAN_STOP,
+  m_procedures.ACTING_READ,
+  m_procedures.ACTING_END,
   m_procedures.APPROVAL_DRAFT,
   m_procedures.WITHDRAW_DRAFT,
   m_procedures.WALLET_READ,

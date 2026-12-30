@@ -184,6 +184,7 @@ export class Store {
           row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn FROM looks WHERE state = 'reading' AND quick = ${row.quick}) o WHERE o.id = ${row.id})`;
       before = n;
     }
+    const answer = row.answer === null ? null : answerSchema.parse({ ...LATER, ...Object(row.answer) });
     return {
       id: row.id,
       address: row.address,
@@ -202,9 +203,9 @@ export class Store {
                     : 'Reading the prices of that time.',
             }
           : null,
-      soFar: row.state === 'reading' && row.so_far !== null ? soFarSchema.parse(row.so_far) : null,
+      soFar: row.so_far !== null && (row.state === 'reading' || answer?.verdict === 'cannot') ? soFarSchema.parse(row.so_far) : null,
       why: row.why,
-      answer: row.answer === null ? null : answerSchema.parse({ ...LATER, ...Object(row.answer) }),
+      answer,
       askedAt: row.asked_at.toISOString(),
       readAt: row.read_at?.toISOString() ?? null,
     };

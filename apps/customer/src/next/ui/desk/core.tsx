@@ -32,6 +32,8 @@ export type Popup =
   /** A price of another market than the ticket's. `from`: the ticket's market when it was pressed. */
   | { pressed: { price: Dec; market: MarketId; side?: 'long' | 'short' | undefined }; from: MarketId };
 export type Intent = {
+  /** A shortcut addressed to an existing ticket stays there if another tab opens later. */
+  ticket?: string;
   action: string;
   market: string;
   example?: { amount: Dec; unit: 'base' | 'quote'; leverage: Dec; stop: Dec; side: 'long' | 'short' };

@@ -108,11 +108,47 @@ describe('a limit order', () => {
 });
 
 describe('a repeated order', () => {
+  // Catches: one press for everything, "all is off", and the wallet goes on buying; or somebody else's orders named or ended.
+  it('ends with every other one in a single transaction, and the stop stays; nobody else is told of them', async () => {
+    const [c, other] = [await w.customer(), await w.customer()];
+    const [mine, theirs] = [c, other].map((x) => w.people.get(x.address.toLowerCase()));
+    const acting = async (who = mine) => {
+      const { status, body } = await w.call('GET', '/v1/acting', undefined, who);
+      expect(status).toBe(200);
+      return body;
+    };
+    const first = await c.repeat({ parts: 2 });
+    const second = await c.repeat({ parts: 3 });
+    const stop = await c.stop({ sellAmount: '1', trigger: '1500' });
+    await c.untilPlan(stop.planId, 'the stop', () => true);
+    const before = await acting();
+    expect(before).toMatchObject({ isOff: false, wallets: [{ wallet: c.address, stays: [{ id: stop.planId, why: 'protects' }] }] });
+    expect(before.wallets[0].runs.map((r: { id: string }) => r.id).sort()).toEqual([first.planId, second.planId].sort());
+    expect(await acting(theirs)).toMatchObject({ isOff: true, wallets: [{ wallet: other.address }] });
+    const end = `/v1/wallets/${c.address}/acting/end`;
+    expect(await w.call('POST', end, {}, theirs)).toMatchObject({ status: 403, body: { code: 'onchain_desk.wallet_not_yours' } });
+
+    const { steps, tidy } = (await w.call('POST', end, {}, mine)).body;
+    expect([steps.length, tidy.length]).toEqual([1, 1]);
+    await c.do(steps);
+    const off = await w.until('the wallet to be off', async () => {
+      const now = await acting();
+      return now.isOff && now;
+    });
+    expect(off.wallets).toMatchObject([{ runs: [], stays: [{ id: stop.planId }], settled: false }]);
+    await w.chain.goTo(first.firstAt + 60);
+    await w.rounds();
+    expect(await w.moved(USDC, { from: c.address })).toEqual([]);
+    expect(await c.untilPlan(stop.planId, 'the stop', () => true)).toMatchObject({ state: 'active' });
+  });
+
   it('takes each part out of the wallet only when it trades, at the price of its own day', async () => {
     const c = await w.customer();
     const plan = await c.repeat({ parts: 3 });
     expect(plan.terms.sells).toBe('300');
     expect(plan.steps).toHaveLength(2);
+    // The floor of a quarter guards against a wrong price. Beside a real one it would read like the price.
+    expect(plan.steps[1]!.label).toContain("each at Chainlink's price when its turn comes, at most 1% below it, until");
     const before = await c.untilPlan(plan.planId, 'the order', () => true);
     expect(before).toMatchObject({ kind: 'repeat', state: 'active', sellPerPart: '100', toleranceBps: 100, feeBps: FEE_BPS });
     expect(await c.units(USDC)).toBe(usdc(1_000));

@@ -49,6 +49,12 @@ export function percent(part: Amount): string {
 /** The same for a loss: never shown smaller than it was. */
 export const percentLost = (part: Amount): string => percent(part + ((SCALE / 1_000n - (part % (SCALE / 1_000n))) % (SCALE / 1_000n)));
 const many = (n: number, one: string, more = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : more}`;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "25 Dec 2026": days count as they are in UTC. */
+const day = (atMs: number): string => {
+  const at = new Date(atMs);
+  return `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]} ${at.getUTCFullYear()}`;
+};
 const seconds = (n: number): string => (n >= 60 && n % 60 === 0 ? many(n / 60, 'minute') : many(n, 'second'));
 
 const CANNOT: Readonly<Record<NonNullable<FollowAnswer['cannot']>, string>> = {
@@ -205,8 +211,7 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
       out.push(`What took the most on the way to you: ${TAKES[took.step]}, ${dollars(-took.amount)}.`);
     if (spared && spared.amount * 100n > money) out.push(`What spared you the most: ${SPARES[spared.step]}, ${dollars(spared.amount)}.`);
   }
-  if (follower.stoppedAtMs !== null)
-    out.push(`Your loss limit would have ended it on ${new Date(follower.stoppedAtMs).toISOString().slice(0, 10)}.`);
+  if (follower.stoppedAtMs !== null) out.push(`Your loss limit would have ended it on ${day(follower.stoppedAtMs)}.`);
   if (starts.length > 0) {
     const won = starts.filter(({ left }) => left > money).length;
     out.push(
@@ -319,7 +324,7 @@ function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['
     got.fromMs > sum.fromMs && {
       what: 'history_cut',
       count: null,
-      words: `The exchange no longer tells of trades before ${new Date(got.fromMs).toISOString().slice(0, 10)}, so it begins there.`,
+      words: `The exchange no longer tells of trades before ${day(got.fromMs)}, so it begins there.`,
     },
     got.holes > 0 && {
       what: 'missing_trades',
