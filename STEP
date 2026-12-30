@@ -1,0 +1,5 @@
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await page.waitForTimeout(3000);
+print(await page.evaluate(()=>[...document.querySelectorAll('[data-box]')].map(b=>({box:b.dataset.box, text:b.innerText.replace(/\s+/g,' ').slice(0,90)}))));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\s+/g,' ').slice(0,30)).filter(Boolean).join(' | ')));
+await t.snap('desk');
