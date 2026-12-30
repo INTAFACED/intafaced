@@ -1,5 +1,8 @@
-await page.getByRole('button',{name:/^EthereumETH/}).first().click(); await page.waitForTimeout(2500);
-await t.snap('eth-sheet');
-print((await page.locator('body').innerText()).slice(0,900));
+await page.getByRole('button',{name:'$100',exact:true}).click(); await page.waitForTimeout(2500);
+await t.snap('eth-100');
+const d=page.locator('[role=dialog]');
+print('dialogs',await d.count());
+for(let i=0;i<await d.count();i++) print((await d.nth(i).innerText()).slice(0,1500));
 const b=await page.getByRole('button').allInnerTexts();
-print(JSON.stringify(b.filter(x=>x).slice(0,60)));
+print(JSON.stringify(b.filter(x=>x).slice(-20)));
+print(JSON.stringify(await page.getByRole('radio').allInnerTexts()), JSON.stringify(await page.getByRole('tab').allInnerTexts()));
