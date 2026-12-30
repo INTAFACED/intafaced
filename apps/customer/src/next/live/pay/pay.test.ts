@@ -82,6 +82,8 @@ function stand(
     one = box<ApiResult<Outcome> | null>(null),
     /** The link this page was opened with, as the service reads it. */
     came = box<LinkOpened | null>(null),
+    address = box<string | null>(ME),
+    linkReads: string[] = [],
     moved = vi.fn(),
     secrets = keptOf<Readonly<Record<string, `0x${string}`>>>({});
   const usual = ({ path, body }: Call): ApiResult<unknown> => {
@@ -116,11 +118,12 @@ function stand(
         },
       }),
     userId: user,
-    address: box<string | null>(ME),
+    address,
     sign,
     asksThem: () => false,
     read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) =>
-      (key.startsWith('next-people-pay-one:') ? reads?.(key, load, everyMs) : undefined) ??
+      (key.startsWith('next-people-pay-link:') && linkReads.push(key),
+      key.startsWith('next-people-pay-one:') ? reads?.(key, load, everyMs) : undefined) ??
       (derive((get) => {
         if (key.startsWith('next-people-pay-one:sam')) {
           const now = get(one);
@@ -137,7 +140,7 @@ function stand(
     runs,
     wait: async () => undefined,
   };
-  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came, moved };
+  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came, moved, address, linkReads };
 }
 const draftTo = { handle: 'nina', was: null, lastPaid: null };
 const draft = (more: Partial<Extract<PayDraft, { do: 'pay' }>> = {}): PayDraft => ({
@@ -1146,6 +1149,69 @@ describe('what is said of it', () => {
     const [who] = peopleOf(its);
     expect(who).toMatchObject({ lastPaid: null, lastGot: Date.parse(share.createdAt) });
   });
+  // Catches: "not paid yet" beside somebody who collected a link, on both sides, and somebody paid today who stands under an older one.
+  it('counts a collected link as a payment between the two, from when it was collected', () => {
+    const day = (n: number) => new Date(NOW + n * 86_400_000).toISOString(),
+      theirs = links.find((l) => l.state === 'collected')!,
+      kim = theirs.collectedBy!,
+      nina = linkForMe.from,
+      out = { ...theirs, createdAt: day(-9), collectedAt: day(-1) },
+      into = {
+        ...linkForMe,
+        id: `${theirs.id.slice(0, -1)}1`,
+        state: 'collected' as const,
+        arrived: true,
+        collectedBy: { handle: 'sam', handleThen: null, me: true },
+        createdAt: day(-8),
+        collectedAt: day(-2),
+      },
+      between = { ...payment(4, 'arrived'), to: { ...nina, handle: 'lena' }, createdAt: day(-5) },
+      people = (of: Partial<Overview>) => peopleOf(itemsOf({ ...emptyOverview, ...of }, () => null));
+    expect(people({ links: [out, into], sent: [between] })).toEqual([
+      { handle: kim.handle, was: null, lastPaid: Date.parse(day(-1)) },
+      { handle: nina.handle, was: null, lastPaid: null, lastGot: Date.parse(day(-2)) },
+      { handle: 'lena', was: null, lastPaid: Date.parse(day(-5)) },
+    ]);
+    // One collected before the service kept the moment: the day it was made is the nearest that is known.
+    expect(people({ links: [{ ...out, collectedAt: null }] })).toMatchObject([{ lastPaid: Date.parse(day(-9)) }]);
+    // Not there yet, and nobody can say: neither is a payment.
+    for (const state of ['leaving', 'unclear'] as const)
+      expect(people({ links: [{ ...out, state, goes: 'to_collector', arrived: false, collectedAt: null }] })).toMatchObject([
+        { lastPaid: null },
+      ]);
+  });
+  // Catches: "not paid yet" beside somebody who is paid every week.
+  it('counts each time of a repeat that went, and none that is still to come', () => {
+    const one = repeats.find((r) => r.state === 'active'),
+      last = (state: 'arrived' | 'planned') =>
+        peopleOf(
+          itemsOf(
+            {
+              ...emptyOverview,
+              repeats: [
+                { ...one!, payments: one!.payments.map((p, i) => ({ ...p, payment: payment(70 + i, i < 2 ? state : 'planned') })) },
+              ],
+            },
+            () => null,
+          ),
+        );
+    expect(one!.payments.length).toBeGreaterThan(2);
+    expect(last('arrived')).toMatchObject([{ lastPaid: Date.parse(one!.payments[1]!.startsAt) }]);
+    expect(last('planned')).toMatchObject([{ lastPaid: null }]);
+  });
+  // Catches: "you never paid them" and nothing else beside somebody who paid them, once their whole name is typed.
+  it('says who paid them also for a name that is looked up', async () => {
+    const got = { ...payment(4, 'arrived'), from: linkForMe.from, to: { handle: 'sam', handleThen: null, me: true } },
+      { handle } = linkForMe.from,
+      s = stand(
+        (c) =>
+          c.path === `/v1/people/${handle}`
+            ? { ok: true, data: { found: true, person: linkForMe.from, canBePaid: true, changed: null } }
+            : null,
+        { ...emptyOverview, received: [got] },
+      );
+    expect(await s.pay.find(handle!)).toMatchObject({ handle, lastPaid: null, lastGot: Date.parse(got.createdAt) });
+  });
   it('offers only what the service says can be done', () => {
     expect(of(20)?.may).toEqual(['yes', 'no', 'no for good']);
     expect(of(22)?.may).toEqual(['take back']);
@@ -1335,6 +1401,27 @@ describe('a link', () => {
       stop();
     }
   });
+  // Catches: somebody new who signed up for a link and reads the sum without a button, and without a word about why.
+  it('says to somebody new that their wallet comes first, and can be collected once it is there', () => {
+    const stop = open('sam').stop,
+      claim = claimTypedData(at, `0x${'cd'.repeat(32)}`, ME),
+      s = stand();
+    try {
+      s.address.set(null);
+      s.came.set({ link: linkForMe, claim: null });
+      expect(known(s.pay.came.read())).toMatchObject({
+        words: 'Your wallet isn’t ready yet. Once it is, you can take it here.',
+        can: false,
+      });
+      s.address.set(ME);
+      s.came.set({ link: linkForMe, claim });
+      expect(known(s.pay.came.read())).toMatchObject({ words: null, can: true });
+      expect(s.linkReads).toEqual([`next-people-pay-link:sam ${linkForMe.code} no wallet`, `next-people-pay-link:sam ${linkForMe.code}`]);
+    } finally {
+      forgetLink();
+      stop();
+    }
+  });
   // Catches: "it is on its way to your wallet" for good, about money that has long been there.
   it('that was used says who has it and since when, and that nothing is left to do', () => {
     const stop = open('sam').stop,
@@ -1474,6 +1561,47 @@ describe('a link', () => {
     expect(cameLink.read()).toBeNull();
     expect(left()).not.toContain('ab'.repeat(8));
     stop();
+    forgetLink();
+  });
+
+  // Catches: a tab with a link that lay open signed out while somebody signed in and out in another one, and then offered it to the next person (#20517).
+  it('in a tab that nobody touched is never handed to whoever comes after the first person', () => {
+    const first = open(null),
+      tab = sessionStorage.getItem('if.pay.link')!;
+    first.stop();
+    /** The other tab, which has no link of its own. */
+    const other = (...people: (string | null)[]): void => {
+      forgetLink();
+      const who = box<string | null | undefined>(undefined),
+        stop = watchPayLinks(who);
+      for (const one of people) who.set(one);
+      stop();
+    };
+    /** The tab with the link is loaded again, and this is who is signed in by then. */
+    const back = (now: string | null): string | undefined => {
+      forgetLink();
+      sessionStorage.setItem('if.pay.link', tab);
+      const who = box<string | null | undefined>(undefined),
+        stop = watchPayLinks(who);
+      who.set(now);
+      const is = cameLink.read()?.secret;
+      stop();
+      return is;
+    };
+    expect(back(null)).toBe(secret);
+    other('sam');
+    expect(back('sam')).toBe(secret);
+    other(null);
+    expect(back(null)).toBeUndefined();
+    other('kim');
+    expect(back('kim')).toBeUndefined();
+    expect(left()).not.toContain('ab'.repeat(8));
+    // Somebody who was here before the link came doesn't count.
+    other(null);
+    const next = open(null);
+    next.who.set('kim');
+    expect(cameLink.read()?.secret).toBe(secret);
+    next.stop();
     forgetLink();
   });
 

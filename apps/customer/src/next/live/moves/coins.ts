@@ -604,7 +604,7 @@ export function createCoins(deps: CoinsDeps) {
     if (!mine) return Promise.resolve(refused(refusal('next.not_reviewed', 'Review this first. Nothing was sent.')));
     // Whoever pressed always gets an answer, also when something here breaks: nothing went out, or nobody knows yet.
     mine.sending ??= sendOnce(reviewed, mine).catch((): Outcome =>
-      mine.left === null ? refused(FAILED) : { result: 'unanswered', words: mine.left },
+      mine.left === null ? refused(FAILED) : { result: 'unanswered', words: mine.left, presses: [keyOf(mine.quote)] },
     );
     return mine.sending;
   }
@@ -695,7 +695,7 @@ export function createCoins(deps: CoinsDeps) {
         // If that can't be written, it stands on the list as it was, which holds the coin back just as well.
         quietly(() => book.put({ ...hold, words: answer.words, lost: true }));
         market.over(false);
-        return answer;
+        return { ...answer, presses: [key] };
       }
       // If it stays on the list, it is asked about again: that can hold one back, never send one twice.
       if (hold.sent.length > 0) quietly(() => book.drop(key));

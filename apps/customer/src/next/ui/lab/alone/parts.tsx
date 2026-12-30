@@ -47,9 +47,13 @@ import {
   type Field,
 } from './words.ts';
 
+/** The button that was pressed is gone or can't be pressed any more, and the focus with it. So it goes to what came of the press. */
+const land = (to: HTMLElement | null): void => {
+  if (to && (document.activeElement ?? document.body) === document.body) to.focus({ preventScroll: true });
+};
 const Said = ({ alone, at }: { alone: Alone; at: string }): JSX.Element | null =>
   alone.said?.at === at ? (
-    <p className={alone.said.good ? 'alone-said' : 'alone-said warn'} role={alone.said.good ? 'status' : 'alert'}>
+    <p ref={land} tabIndex={-1} className={alone.said.good ? 'alone-said' : 'alone-said warn'} role={alone.said.good ? 'status' : 'alert'}>
       {alone.said.words}
     </p>
   ) : null;
@@ -143,6 +147,8 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
   if (!form || !typed || !test.asRun) return null;
   return (
     <form
+      ref={land}
+      tabIndex={-1}
       className="alone-start"
       aria-label="Let it trade by itself"
       onSubmit={(e) => {
@@ -167,9 +173,16 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
           {FIELDS.map(([what, name]) => (
             <div key={what}>
               <fieldset disabled={busy || begun}>
-                <Amount name={name} value={typed[what]} unit="$" wrong={wrong[what] !== undefined} set={(v) => set(what, v)} />
+                <Amount
+                  name={name}
+                  about={`alone-about-${what}`}
+                  value={typed[what]}
+                  unit="$"
+                  wrong={wrong[what] !== undefined}
+                  set={(v) => set(what, v)}
+                />
               </fieldset>
-              <small className={wrong[what] ? 'warn' : ''} role={wrong[what] ? 'alert' : undefined}>
+              <small id={`alone-about-${what}`} className={wrong[what] ? 'warn' : ''} role={wrong[what] ? 'alert' : undefined}>
                 {wrong[what] ?? hints[what]}
               </small>
             </div>
@@ -304,24 +317,25 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
 // ---------------------------------------------------------------- one that trades
 
 export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | null }): JSX.Element {
-  const { made } = run,
-    on = result ? ` on ${dollars(result.money)}` : '',
+  const on = result ? ` on ${dollars(result.money)}` : '',
     isOver = run.state === 'over',
-    head = madeOf(made?.total ?? '0', result && closedOf(result).length, isOver),
+    // Its account went to a newer one, so only its own trades still say what it made.
+    made = run.made?.total ?? (isOver && !run.unread ? (result?.net ?? null) : null),
+    head = madeOf(made ?? '0', result && closedOf(result).length, isOver),
     last = run.signals[0],
     began = run.began ? ` since ${when(run.began)}` : '',
     // Their own limit holds for every idea of theirs, so the one it ended also says when another may trade.
     until = dayOver(null, [run], Date.now());
   return (
     <div className="lab-answer">
-      <h2>
+      <h2 ref={land} tabIndex={-1}>
         {run.state === 'waiting' ? (
           'It waits for your wallet.'
         ) : isOver && run.began === null ? (
           'It never traded.'
-        ) : !made ? (
+        ) : made === null ? (
           'What it made can’t be read right now.'
-        ) : madeZero(made.total) ? (
+        ) : madeZero(made) ? (
           isOver ? (
             `It made nothing${on}.`
           ) : (
@@ -331,7 +345,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           <>
             {head.begins}{' '}
             <b className={head.tone}>
-              {sign(made.total) < 0 ? 'lost' : 'made'} {exact(abs(made.total), false)}
+              {sign(made) < 0 ? 'lost' : 'made'} {exact(abs(made), false)}
             </b>
             {on}.
           </>
@@ -372,29 +386,39 @@ const stepWords = (ms: number): string => {
 export function Against({
   result,
   test,
+  isOver,
   phone = false,
 }: {
   result: AloneResult | null;
   test: LabResult | null;
+  isOver: boolean;
   phone?: boolean;
 }): JSX.Element {
   if (!result || !test)
     return <p className="words">{!result ? 'What it did can’t be read right now.' : 'Its test can’t be read right now.'}</p>;
   const [run, its] = [closedOf(result), testedOf(test)],
-    says = besideWords(run, its);
+    says = besideWords(run, its, isOver);
   return (
     <div className="alone-against">
       <p role="status">
         <b className={says.tone}>{says.words}</b>
       </p>
-      <Track run={run} test={its} phone={phone} />
-      <p className="lab-key" aria-hidden>
-        <span className="k-idea">
-          <b>What it did</b>
-        </span>
-        <span className="k-hold">The usual pace of its test</span>
-        <span className="k-lane">Where trades like its test’s end up 9 times out of 10</span>
-      </p>
+      {run.length || its.length ? (
+        <>
+          <Track run={run} test={its} phone={phone} />
+          <p className="lab-key" aria-hidden>
+            <span className="k-idea">
+              <b>What it did</b>
+            </span>
+            {its.length ? (
+              <>
+                <span className="k-hold">The usual pace of its test</span>
+                <span className="k-lane">Where trades like its test’s end up 9 times out of 10</span>
+              </>
+            ) : null}
+          </p>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -534,8 +558,9 @@ export function LeftOut({ result }: { result: AloneResult | null }): JSX.Element
     </ul>
   );
 }
-export function RunTrades({ result }: { result: AloneResult | null }): JSX.Element {
-  if (!result?.trades.length) return <p className="words">{result ? 'No trade yet.' : 'This can’t be read right now.'}</p>;
+export function RunTrades({ result, isOver }: { result: AloneResult | null; isOver: boolean }): JSX.Element {
+  if (!result?.trades.length)
+    return <p className="words">{!result ? 'This can’t be read right now.' : isOver ? 'It made no trade.' : 'No trade yet.'}</p>;
   return (
     <table className="lab-trades">
       <thead>
@@ -663,6 +688,9 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
         {run.state === 'waiting' ? null : run.made ? (
           // A line doesn't know how many trades stand behind it, so a gain has its colour only on its own page.
           <b className={madeOf(run.made.total, null, false).tone}>{exact(run.made.total)}</b>
+        ) : run.state === 'over' && !run.unread ? (
+          // Its account went to a newer one. Its own page counts it from its trades.
+          <small>{run.began === null ? 'Never traded' : 'See what it made'}</small>
         ) : (
           <small>Not known</small>
         )}
@@ -737,7 +765,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
   if (!now)
     return (
       <div className="lab-answer">
-        <h2 role="status">
+        <h2 role="status" ref={land} tabIndex={-1}>
           {busy ? 'Stopping everything…' : alone.now.is === 'loading' ? 'Looking…' : 'This can’t be checked right now.'}
         </h2>
         <p>{why}</p>
@@ -770,10 +798,14 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
   return (
     <div className="alone-all">
       <div className="lab-answer">
-        <h2 role="status">{busy ? 'Stopping everything…' : headOf(now, alone.list ?? [])}</h2>
+        <h2 role="status" ref={land} tabIndex={-1}>
+          {busy ? 'Stopping everything…' : headOf(now, alone.list ?? [])}
+        </h2>
         <p>
           {now.off
-            ? 'Nothing of yours trades or pays by itself.'
+            ? now.stays.length
+              ? 'What stays trades by itself once its price comes. You end it in Money, under “From your wallet”.'
+              : 'Nothing of yours trades or pays by itself.'
             : now.tradesNothing
               ? now.pays.length
                 ? `${now.pays.length === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`

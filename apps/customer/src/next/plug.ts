@@ -1095,13 +1095,19 @@ export type Outcome =
          * this part is something else, such as the leverage that was set first.
          */
         placed?: boolean;
+        /** Only of a part without an answer: the name its press goes by, under which `Told.review` says what became of it. */
+        press?: string;
       }[];
       /** Several markets: what everything this press closed earned, fees and funding included, the sum of its `parts`. Of one market says `Plug.records`. */
       earned?: Dec;
     }
   | { result: 'refused'; code: string; words: string }
-  /** It may have gone out. The market stays held until the engine knows, and nothing sends it again. */
-  | { result: 'unanswered'; words: string };
+  /**
+   * It may have gone out. The market stays held until the engine knows, and nothing sends it again.
+   * `presses`: every press in it that has no answer, by the name under which `Told.review` says what became of it. Absent: nobody can say which answer is
+   * this one's, and then it stays unknown here. `atOnce`: what the rest of it was told at once, which stays true whatever is heard later.
+   */
+  | { result: 'unanswered'; words: string; presses?: readonly string[]; atOnce?: string };
 
 /** Between the press and the answer. An engine that takes it always says `left`: until then a screen says that nothing is sent. */
 export interface Underway {
@@ -1118,6 +1124,8 @@ export interface Underway {
 export interface Hold {
   market: MarketId;
   since: Time;
+  /** The name of its press: what becomes of it is told under exactly that one (`Told.review`). */
+  review?: string;
   words: string;
   orderId?: string;
 }
@@ -1126,6 +1134,8 @@ export interface Hold {
 export interface Told {
   market: MarketId;
   at: Time;
+  /** The one press this is about, by the name its answer gave (`Outcome`). A market and a time are no name: two presses can share both. */
+  review?: string;
   words: string;
   /** It did arrive, and it bought, sold or rests. */
   reached: boolean;

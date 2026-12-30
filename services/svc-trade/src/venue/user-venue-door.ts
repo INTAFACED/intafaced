@@ -168,6 +168,7 @@ import {
   type ReviewCode,
   type TargetNow,
 } from './action-guard.js';
+import { AccountInUse, type AccountUse } from './account-use.js';
 import {
   blockingHolder,
   claimedOrders,
@@ -510,6 +511,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_whole_close_taken'
   | 'trade.venue_market_busy'
   | 'trade.venue_same_order_sent'
+  | 'trade.venue_account_in_use'
   | ReviewCode
   | 'trade.venue_stop_left_open'
   | 'trade.equity_licence_unset'
@@ -615,6 +617,17 @@ export class UserVenueDoorError extends Error {
   ) {
     super(message);
     this.name = 'UserVenueDoorError';
+  }
+}
+
+/** A move of money for an account that belongs to something else right now. `by` null: the run that the money was for is over. */
+export class AccountUsedError extends UserVenueDoorError {
+  constructor(
+    message: string,
+    readonly by: AccountUse | null,
+  ) {
+    super(message, 'trade.venue_account_in_use', 409);
+    this.name = 'AccountUsedError';
   }
 }
 
@@ -4020,6 +4033,33 @@ export class UserVenueDoor {
     return this.deps.store.find(principal.userId, actionKey);
   }
 
+  /**
+   * What became of a move between somebody's accounts that was signed. A second copy only ever hears that it was sent before, so the exchange's own
+   * list says it: what stands there was made, and what doesn't when it can't go through any more never will be. The answer is stored, and nothing
+   * else frees the account that the move is about (`usesOf`).
+   */
+  async answerOfMove(principal: Principal, actionKey: string): Promise<'made' | 'refused' | 'open'> {
+    const { store, now } = this.deps;
+    const row = await store.find(principal.userId, actionKey);
+    if (row?.prepared.intent.kind !== 'sub_account_transfer' || !row.signature) return 'open';
+    const known = row.lastOutcome;
+    if (known?.definite) return known.accepted ? 'made' : 'refused';
+    const { venueId, account, nonce } = row.prepared;
+    const asked = now();
+    try {
+      const venue = await this.venue();
+      if (venueId !== venue.venue.id || !hasSubAccountReads(venue)) return 'open';
+      const { value, asOf } = await venue.transfer({ ...account, subAccount: null }, nonce);
+      if (value === null) return (await this.lapsedUnanswered(principal.userId, row, asked)) ? 'refused' : 'open';
+      const made = { definite: true, accepted: true, venueRef: value.nonce, order: null, asOf } as const;
+      await store.recordOutcome(principal.userId, actionKey, made, asOf);
+      return 'made';
+    } catch (error) {
+      if (error instanceof VenueRefusalError) return 'open';
+      throw error;
+    }
+  }
+
   async abandon(principal: Principal, actionKey: string): Promise<void> {
     await this.deps.store.abandonMarkets({ userId: principal.userId, businessKey: actionKey });
   }
@@ -4530,7 +4570,7 @@ export class UserVenueDoor {
           const outcome = now.lastOutcome ?? { definite: false, reason: 'already_submitted' };
           return { actionKey: key, outcome, readBack: readBackOf(now.prepared, outcome) };
         }
-        throw markedBeforeSending(saidOnce(error));
+        throw markedBeforeSending(error instanceof AccountInUse ? new AccountUsedError(error.message, error.by) : saidOnce(error));
       }
       const withdrawn = withdrawnOutcome(signed);
       if (withdrawn) return { actionKey: key, outcome: withdrawn, readBack: null };

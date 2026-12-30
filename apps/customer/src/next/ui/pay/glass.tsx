@@ -481,9 +481,9 @@ export function GlassCollect(): JSX.Element {
       <p className={c.says ? 'm-warn' : 'm-note'} role="status">
         {c.says ?? COLLECTS}
       </p>
-      {c.x && (c.can || c.busy || c.step) ? (
+      {c.press ? (
         <Main off={c.busy} press={c.go} step={c.step}>
-          {c.busy ? 'One moment' : `Take ${short(c.x.amount)}`}
+          {c.press}
         </Main>
       ) : null}
     </div>

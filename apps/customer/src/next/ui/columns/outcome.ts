@@ -1,7 +1,7 @@
 /** What a move of money comes to, written once: who got how much, and what it cost them. Its page, the lists and the way there all read these words. */
 import { carried } from '../../base/carried.ts';
 import { cmp, isZero } from '../../base/dec.ts';
-import { A_LINK, YOUR_LINK } from '../../base/pay-said.ts';
+import { A_LINK, YOUR_LINK } from '../../base/pay-link-names.ts';
 import type { Dec } from '../../plug.ts';
 import type { End, Move, MoneyPreview, Way } from '../../plug/money.ts';
 import { costs, exact } from './cents.ts';

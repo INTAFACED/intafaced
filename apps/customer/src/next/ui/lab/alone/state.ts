@@ -104,9 +104,21 @@ export function useAlone(plug: Plug) {
   };
 
   const begunOf = (test: string): Form | null => {
-    const ask = part?.begun(test);
-    return ask && list?.find((one) => one.id === ask.id)?.state !== 'over' ? formOf(ask) : null;
+    const ask = part?.begun(test),
+      stands = ask && list?.find((one) => one.id === ask.id);
+    // Another device may have finished it, and this one still keeps what was typed.
+    return ask && (!stands || stands.state === 'waiting') ? formOf(ask) : null;
   };
+  // The same start can be open in another tab. Once it trades there, its form here goes to it too, instead of standing there empty.
+  const onForm = view?.is === 'start' ? view.test : null,
+    begunHere = onForm === null ? null : (begunOf(onForm)?.id ?? null),
+    was = useRef<{ readonly test: string; readonly id: string } | null>(null),
+    tradesNow = begunHere === null && was.current?.test === onForm && list?.find((one) => one.id === was.current?.id)?.state === 'running';
+  useEffect(() => {
+    if (onForm !== null && begunHere !== null) was.current = { test: onForm, id: begunHere };
+    if (onForm === null) was.current = null;
+    if (tradesNow && !busy) setView({ is: 'run', id: was.current!.id });
+  }, [onForm, begunHere, tradesNow, busy]);
   const room = (coin: string): Room => {
     const m = markets?.find((one) => one.id === `${coin}-PERP`),
       m0 = known(may);

@@ -271,6 +271,8 @@ export const en = {
     'Its position stood without a stop, so it is being closed. Look at the run to see what it made.',
   'notify.trade.strategy_run.ended.body_strategy_failed':
     'It gave no answer for several candles in a row. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_day_unread':
+    'For some minutes nobody could say what it made today, so nobody knew whether a daily limit was reached. What it held is being closed. You can start it again when you like.',
   'notify.trade.strategy_run.ended.body_service_away':
     'We couldn’t run it for a day, so it doesn’t go on by itself. What it held is being closed. We’re sorry. You can start it again when you like.',
   'notify.trade.strategy_run.ended.body_attempts_exhausted':

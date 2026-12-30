@@ -313,6 +313,8 @@ const PLAN = {
   ...PAIR,
   'onchain_desk.no_fresh_price': 'SERVICE_UNAVAILABLE',
   'onchain_desk.schedule_invalid': 'BAD_REQUEST',
+  /** An earlier one can't trade, because its permission is gone. A new one would give that back, so the earlier one is stopped first. */
+  'onchain_desk.stop_earlier_first': 'CONFLICT',
   'onchain_desk.price_off_market': 'CONFLICT',
 } as const;
 

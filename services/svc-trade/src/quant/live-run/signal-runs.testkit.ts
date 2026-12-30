@@ -46,6 +46,8 @@ const HALT = {
 type Submit = (prepared: PreparedVenueAction, forward: () => Promise<VenueSubmitOutcome>) => Promise<VenueSubmitOutcome>;
 
 const isWrite = (text: unknown): boolean => /^\s*(insert|update|delete|with)\b/i.test(String(text));
+/** Only a part of a question: nobody waits for it, so nobody hears that it failed. */
+const isPart = (text: string): boolean => !isWrite(text) && !/^\s*select\b/i.test(text);
 
 /** Something a test waits for. */
 export function moment(): { readonly is: Promise<void>; readonly now: () => void } {
@@ -87,6 +89,7 @@ const mortal = (sql: Sql, death: Death): Sql =>
     apply: (target, self, args: unknown[]) => {
       const text = Array.isArray(args[0]) ? args[0].join('?') : '';
       const ask = (): PromiseLike<unknown> => Reflect.apply(target, self, args);
+      if (Array.isArray(args[0]) && 'raw' in args[0] && isPart(text)) return ask();
       if (isWrite(text)) return death.step(text.trim().replace(/\s+/g, ' ').slice(0, 60), ask);
       return death.isDead ? Promise.reject(new Error('TEST: this process is dead')) : ask();
     },

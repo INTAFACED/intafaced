@@ -100,6 +100,28 @@ const val = (k: Known<unknown>): unknown => ('value' in k ? k.value : undefined)
 export const boxOf = (n: Now, id: Id): Box | undefined => (id[0] === '@' ? n.away[id.slice(1)] : n.desk.boxes[id]);
 
 export class Store {
+  // A detached panel stays in this store. A whole desk in another window has its own tickets, even for identical box ids.
+  private readonly rooms: { desks: Set<Store>; next: number };
+  private readonly prefix: string;
+  // Normally the same ticket survives a new arrangement. If two layouts have shown it side by side,
+  // closing the detached one must not silently replace the other draft. Keep the second key until the desk closes.
+  private readonly splitTickets = new Set<string>();
+  panelKey(at: Id, now = this.now): string {
+    const away = at[0] === '@',
+      id = away ? at.slice(1) : at,
+      kind = boxOf(now, at)!.kind,
+      home = this.homes.get(id)?.setUp,
+      desk = now.setUp.research?.from ?? now.setUp.id,
+      key = id + ':' + kind;
+    if (kind === 'ticket' && (away || !now.away[id] || home !== desk)) {
+      const distinct = (away ? (home ?? desk) : desk) + ':' + id;
+      return this.splitTickets.has(distinct) ? '~' + distinct : key;
+    }
+    return !away && now.away[id] ? '~' + key : key;
+  }
+  seat(key: string): string {
+    return this.prefix + key;
+  }
   private on = new Set<() => void>();
   private past: Step[] = [];
   private later: Step[] = [];
@@ -134,11 +156,13 @@ export class Store {
     kept: Kept | null,
     older: unknown,
     topOf: () => readonly MarketId[],
-    from?: { desks: Desks; on: string },
+    from?: { on: string; opener: Store },
     initialOn?: string,
     initialArea?: { w: number; h: number },
     came?: Came,
   ) {
+    this.rooms = from?.opener.rooms ?? { desks: new Set<Store>(), next: 0 };
+    this.prefix = from ? 'room:' + ++this.rooms.next + ':' : '';
     this.kinds = kinds;
     this.kept = kept;
     this.topOf = topOf;
@@ -147,12 +171,12 @@ export class Store {
       none = raw === null || raw === undefined,
       sits = came?.sits?.() === true,
       desks = from
-        ? { ...from.desks, on: from.on }
+        ? { ...from.opener.read().desks, on: from.on }
         : // Only somebody who kept nothing, or has only now come from the film, begins on `initialOn`. Everybody else comes back to the desk they left.
           (none || sits) && initialOn && saved.all.some((d) => d.id === initialOn)
           ? { ...saved, on: initialOn }
           : saved;
-    if (from) this.front = from.desks.on;
+    if (from) this.front = from.opener.read().desks.on;
     else this.unsaid = none;
     if ((this.unsaid || sits) && came) this.came = { ...came, on: desks.on };
     if (!from && !none && desks.on !== saved.on) this.left = saved.on;
@@ -177,7 +201,8 @@ export class Store {
   brought = 0;
   /** Another tab, or the account that has only now answered. */
   listen(): () => void {
-    return (
+    this.rooms.desks.add(this);
+    const stop =
       this.kept?.watch(() => {
         const raw = val(this.kept!.read());
         if (raw === this.mine || raw === undefined || JSON.stringify(raw) === JSON.stringify(this.mine)) return;
@@ -194,8 +219,11 @@ export class Store {
           desks: stays ? { ...desks, on: this.now.desks.on } : desks,
           said: hurt ? { words: hurt, n: ++this.n, back: false } : this.now.said,
         });
-      }) ?? (() => {})
-    );
+      }) ?? (() => {});
+    return () => {
+      this.rooms.desks.delete(this);
+      stop();
+    };
   }
   private see(x: Omit<Now, 'setUp' | 'desk' | 'width' | 'undo' | 'redo' | 'found'>): Now {
     if (!this.top.length) this.top = this.topOf();
@@ -280,6 +308,16 @@ export class Store {
     if (x.desks?.all.some((s) => s.research && s.id !== x.desks!.on))
       x = { ...x, desks: { ...x.desks, all: x.desks.all.filter((s) => !s.research) } };
     this.now = this.see({ ...before, ...x });
+    for (const [id, home] of this.homes) {
+      const desk = this.now.setUp.research?.from ?? this.now.setUp.id;
+      if (
+        desk !== home.setUp &&
+        this.now.away[id]?.kind === 'ticket' &&
+        this.now.desk.boxes[id]?.kind === 'ticket' &&
+        !this.splitTickets.has(home.setUp + ':' + id)
+      )
+        this.splitTickets.add(desk + ':' + id);
+    }
     // The same desk is the same object, so that a box that didn't change isn't drawn again.
     if (JSON.stringify(before.desk) === JSON.stringify(this.now.desk)) this.now.desk = before.desk;
     for (const f of Array.from(this.on)) f();
@@ -681,6 +719,12 @@ export class Store {
   }
   /** Whether another box, here or in a window of its own, already goes with this group. `showing`: one that shows the group's market. */
   joined(link: Link, but: Id | null, showing = false): boolean {
+    if (this.joinedHere(link, but, showing)) return true;
+    // Group markets are shared across open desks. Only exclude the initiating panel in its own window.
+    for (const other of this.rooms.desks) if (other !== this && other.joinedHere(link, null, showing)) return true;
+    return false;
+  }
+  private joinedHere(link: Link, but: Id | null, showing: boolean): boolean {
     const { desk, away } = this.now,
       all = [...Object.entries(desk.boxes), ...Object.entries(away).map(([id, b]) => ['@' + id, b] as const)];
     return all.some(

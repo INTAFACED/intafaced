@@ -16,7 +16,7 @@ import {
 } from '../../data/venue-markets';
 import { priceStepOf } from '../../features/trade/screen/perps/price-step';
 import type { VenueMarket } from '../../features/trade/venue-api';
-import type { LiveRead } from '../../features/trade/venue/shared-read';
+import { onLookAgain, type LiveRead } from '../../features/trade/venue/shared-read';
 import { liveBest, liveBook, liveCandles, liveTape } from '../../features/trade/venue/live-updates';
 import { candlesOf as linesOf } from '../../data/venue-day-lines';
 import { coinFullName } from '../../shared/coin-names';
@@ -33,7 +33,7 @@ import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
 import { readNoAnswer } from './orders/words';
-import { derive, has, LOADING, live, map, perKey, perKeyLately, toldOnce, type Answer, type Get } from './store';
+import { derive, has, LOADING, live, map, perKey, perKeyLately, toldOnce, type Answer, type Get, type Store } from './store';
 import { standingSince } from './standing';
 import { together } from './together';
 
@@ -69,6 +69,16 @@ export const publicMarks: LiveRead<VenueTickersRead> = {
 };
 const PRICES_AWAY = 'The prices could not be read.';
 const PRICES_MS = 30_000;
+// The listing can expire before the tab comes back. In that case neither read changes on return.
+let returnedAt = -Infinity;
+const lastReturn: Store<Time> = {
+  read: () => returnedAt,
+  watch: (tell) =>
+    onLookAgain(() => {
+      returnedAt = Date.now();
+      tell();
+    }),
+};
 /** For somebody confirmed: the live marks come with their own listing. */
 const listedPrices = polled(venueTickersSource, PRICES_AWAY);
 /** Whoever isn't signed in has no listing of their own, so the exchange's live marks go into the prices that anybody may read. */
@@ -279,6 +289,8 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   const prior = previousQuotes;
   previousQuotes = undefined;
   if (!has(day)) return day;
+  // Watch even with a listing: it can also expire just after the return signal.
+  const missed = get(firstStep) === null && get(lastReturn) - day.at >= PRICES_MS;
   const mine = byName(has(own) ? own.value : NOBODY);
   const facts = byName(has(now) ? now.value.value.markets : NOBODY);
   const value: Record<MarketId, Quote> = {};
@@ -329,7 +341,8 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   const since = away.filter((one) => one !== null);
   if (since.length > 0 && since.length === away.length) return { value, at: Math.max(...since), late: true };
   const at = has(own) ? own.at : day.at;
-  return { value, at, ...(day.late || (has(own) && own.late) ? { late: true } : {}) };
+  const late = day.late || (has(own) ? own.late : missed);
+  return { value, at, ...(late ? { late: true } : {}) };
 });
 
 export const best = perKeyLately((symbol) =>

@@ -206,6 +206,20 @@ export const scalper = (seed = 257): Past =>
       { coin: 'XRP', price: '2.41', lotDecimals: 0, gapBps: '0.9', moves: 220 },
     ],
   });
+/**
+ * A trade a week. What they left is worked out in a moment, for whoever needs many traders and not what they left.
+ * On a market of their own, because each market has one past for everybody.
+ */
+export const seldom = (): Past =>
+  trader({
+    seed: 11,
+    worth: 60_000,
+    times: '0.8',
+    everyHours: 160,
+    holdsHours: 2,
+    right: 60,
+    markets: [{ coin: 'LTC', price: '104', lotDecimals: 2, gapBps: '1.6', moves: 260 }],
+  });
 /** The exchange tells of the newest ten thousand trades only, and for a machine those are some days. */
 export const machine = (): Past =>
   trader({

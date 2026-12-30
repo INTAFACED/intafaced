@@ -1,5 +1,6 @@
 import { orderEditProblem } from '../../base/order-edit.ts';
 import { aboutSize } from '../../base/about-size.ts';
+import { answersTo, answerTo } from '../../base/answer-to.ts';
 import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
@@ -807,15 +808,30 @@ function Confirm({
     </>
   );
 }
-/** What the exchange said in the end about an order that had no answer, and what stands there now. */
-function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () => void }) {
+/** What the exchange said in the end about a press that had no answer, and what stands there now. `atOnce`: what the rest of that press was told at once. */
+function Late({
+  told: all,
+  atOnce,
+  draft: d,
+  close,
+}: {
+  told: readonly Told[];
+  atOnce?: string | undefined;
+  draft: Draft;
+  close: () => void;
+}) {
   const p = usePlug(),
     positions = useFeed(p.positions),
     orders = useFeed(p.orders);
-  useHeard(p, [told]);
-  const pos = positions.is === 'known' && positions.at >= told.at ? positions.value.find((r) => r.market === told.market) : undefined,
+  useHeard(p, all);
+  const says: readonly Pick<Told, 'review' | 'words' | 'reached'>[] = atOnce ? [...all, { words: atOnce, reached: false }] : all;
+  // What stands in one market says nothing about a press that was in several.
+  const told = all.length === 1 && !atOnce ? all[0]! : null;
+  const pos =
+      told && positions.is === 'known' && positions.at >= told.at ? positions.value.find((r) => r.market === told.market) : undefined,
     status = pos && coverage(pos);
   const bare =
+    told &&
     !pos &&
     (opening(d) || d.do === 'flip') &&
     positions.is === 'known' &&
@@ -825,8 +841,15 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
     !orders.value.some((o) => o.market === told.market);
   return (
     <div className="receipt" role="status">
-      <p className="statement">{dollars(told.words)}</p>
-      {bare && <p className="warn">You have no position and no order in {base(told.market)}.</p>}
+      {says.map((one) => (
+        <p key={one.review ?? 'at once'} className={says.length > 1 && !one.reached ? 'statement warn' : 'statement'}>
+          {dollars(one.words)}
+        </p>
+      ))}
+      {d.do === 'cancel' && (
+        <Left ids={d.orders} open={orders.is === 'known' && all.every((one) => orders.at > one.at) ? orders.value : null} />
+      )}
+      {told && bare && <p className="warn">You have no position and no order in {base(told.market)}.</p>}
       {pos && status && (
         <div className="facts">
           <Pair name="Open position">
@@ -850,10 +873,34 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
     </div>
   );
 }
+/**
+ * After a cancel whose answer got lost: which of exactly these orders still wait. One that is gone may have filled before the cancel came, so it is never
+ * called cancelled. `open`: null until the orders were read after the answer.
+ */
+function Left({ ids, open }: { ids: readonly string[] | 'all'; open: readonly { id: string; venueId?: string }[] | null }) {
+  const history = usePlug().past ? 'History → Orders' : 'History → Fills';
+  if (ids === 'all' || !ids.length || !open) return <p className="warn">Check Open orders to see what still waits.</p>;
+  const still = ids.filter((id) => open.some((o) => o.id === id || o.venueId === id)).length,
+    one = ids.length === 1;
+  if (still)
+    return (
+      <p className="warn">
+        {one ? 'That order is still open.' : `${still} of these ${ids.length} orders ${still === 1 ? 'is' : 'are'} still open.`}
+      </p>
+    );
+  return (
+    <p>
+      {one
+        ? `That order is no longer open. Check ${history} to see whether it filled.`
+        : `These orders are no longer open. Check ${history} to see whether any of them filled.`}
+    </p>
+  );
+}
 /** What an exit is called while nobody has read what became of it. */
 const UNREAD = /^(Unknown|Check|Unconfirmed|Waiting)/;
 /** So long an answer may be there before the account was read again. Whoever is still waiting then is told to look. */
 const READ_AGAIN_MS = 5000;
+type Part = NonNullable<Extract<Outcome, { result: 'accepted' }>['parts']>[number];
 function Receipt({
   out: answer,
   accountUnread = false,
@@ -881,11 +928,16 @@ function Receipt({
     holds = useFeed(p.holds);
   const d = sealed.draft,
     market = 'market' in d ? d.market : null;
+  const told = val(useFeed(toldOf(p)));
+  /** What became of a part that had no answer, by the name of its own press. */
+  const endOf = (r: Part) => (r.state === 'unanswered' && !accountUnread ? answerTo(r.press, told) : undefined);
+  useHeard(p, d.do === 'cancel' && answer.result === 'accepted' ? (answer.parts?.flatMap((r) => endOf(r) ?? []) ?? []) : []);
   const listed = useFeed(p.markets);
   const coinStop = d.do === 'protect' && val(listed)?.some((m) => m.id === market && m.kind === 'spot');
   // An execution is history. Its position and exits still need a current read.
   const [later, advance] = useState<Made['record']>(null);
   const [stood, stands] = useState<'open' | 'gone' | null>(null);
+  /** When the account was first read without the part that filled. */ const [none, sees] = useState<number | null>(null);
   const over = stood === 'gone';
   // A resting limit can fill after the acknowledgement. Only its own execution record can advance the receipt.
   // A position alone might be from another order, and an attached exit has its own fills.
@@ -1003,6 +1055,13 @@ function Receipt({
     );
   const waitingStop =
     rest && orders.is === 'known' && orders.value.some((o) => o.market === rest.market && o.role === 'stop' && o.waitsFor === rest.id);
+  /**
+   * What filled is closed again, and the rest still waits with its stop behind it. Never kept: the rest can open a new position. The first look at the
+   * account may have left before the fill, so one look without a position says nothing yet: a later one has to say the same.
+   */
+  const empty = partial && d.do === 'open' && fresh && !pos && !!rest && !!waitingStop ? positions.at : null;
+  if (empty === null ? none !== null : none === null || empty < none) sees(empty);
+  const ended = !reads && empty !== null && none !== null && empty > none;
   /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
   const became = filled ? becameOf(d, out, made.record, undefined) : null;
   /** Something of the trade went and the rest is still there, or nobody knows that yet: then the receipt is about both. */
@@ -1136,7 +1195,11 @@ function Receipt({
       {!filled && !out.parts && !(coinStop && d.do === 'protect' && d.stop === 'none') && (
         <p>{dollars(d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words)}</p>
       )}
-      {partial && <p className="warn">{rest ? 'The rest is still open.' : 'Remainder unconfirmed.'}</p>}
+      {partial && (
+        <p className="warn">
+          {ended ? 'What filled is no longer open. The rest still waits.' : rest ? 'The rest is still open.' : 'Remainder unconfirmed.'}
+        </p>
+      )}
       {less && (
         <Rest
           b={base(market)}
@@ -1160,6 +1223,8 @@ function Receipt({
               ) : (
                 'Unconfirmed'
               )
+            ) : ended ? (
+              'Awaiting fill'
             ) : (checked || parted) && checking ? (
               'Checking'
             ) : checked && pos ? (
@@ -1195,7 +1260,7 @@ function Receipt({
         <div className="facts">
           {out.parts.map((r, i) => (
             <p key={i} className={r.state === 'done' ? '' : 'warn'}>
-              {dollars(r.words)}
+              {dollars(endOf(r)?.words ?? r.words)}
             </p>
           ))}
         </div>
@@ -1335,12 +1400,12 @@ function Cleared({
 }) {
   const p = usePlug(),
     { popup } = useShell(),
-    positions = val(useFeed(p.positions)),
+    read = useFeed(p.positions),
+    positions = val(read),
     trades = val(useFeed(p.trades ?? NOTRADES)),
     told = val(useFeed(toldOf(p)));
   // A close without an answer hears its end here too, each for itself: the exchange is asked until it knows.
-  const endOf = (r: NonNullable<typeof out.parts>[number]) =>
-    r.state === 'unanswered' ? told?.find((t) => t.market === r.market && t.at >= since) : undefined;
+  const endOf = (r: Part) => (r.state === 'unanswered' ? answerTo(r.press, told) : undefined);
   useHeard(
     p,
     out.parts!.flatMap((r) => endOf(r) ?? []),
@@ -1348,7 +1413,7 @@ function Cleared({
   const parts = out.parts!.map((r) => {
     const end = endOf(r);
     if (!end) return r;
-    const gone = end.reached && positions && !positions.some((x) => x.market === r.market),
+    const gone = end.reached && read.is === 'known' && read.at > end.at && !read.value.some((x) => x.market === r.market),
       trade = gone ? trades?.find((t) => t.market === r.market && t.closedAt >= since) : null;
     return trade
       ? { ...r, state: 'done' as const, words: base(r.market) + ' ' + trade.side, result: trade.result }
@@ -1616,6 +1681,7 @@ export function Review({
     sentAt = useRef(0),
     scope = useFeed(p.noticeScope ?? NOT_YET),
     sentFor = useRef<string | null>(null),
+    sentBy = useRef<Plug>(null),
     heldSide = useRef<Side | undefined>(undefined);
   const [left, leaves] = useState(false),
     [asked, ask] = useState(false);
@@ -1818,6 +1884,7 @@ export function Review({
     refuse(null);
     sentAt.current = Date.now();
     sentFor.current = val(scope) ?? null;
+    sentBy.current = p;
     heldSide.current = 'market' in d ? val(p.positions.read())?.find((r) => r.market === d.market)?.side : undefined;
     setBusy(true);
     leaves(false);
@@ -1863,7 +1930,8 @@ export function Review({
   const took = useEffectEvent((draft: Draft) => accepted(draft)),
     tookNo = useEffectEvent((draft: Draft) => declined?.(draft));
   useEffect(() => {
-    if (out?.result !== 'unanswered' || !sealed || 'refused' in sealed) return;
+    // Only whoever sent it knows this press: anybody else would say that nothing was sent.
+    if (out?.result !== 'unanswered' || !sealed || 'refused' in sealed || p !== sentBy.current) return;
     if (held) {
       waited.current = true;
       return;
@@ -1886,14 +1954,12 @@ export function Review({
   }, [out, held, sealed, p]);
   const listed = val(useFeed(p.markets));
   const told = val(useFeed(toldOf(p))),
-    late =
-      out?.result === 'unanswered' && 'market' in draft
-        ? told?.find((t) => t.market === draft.market && t.at >= sentAt.current)
-        : undefined;
+    // Only by the names of this press, and only on the account that sent it. An answer for the same market, even of the same moment, is another press's.
+    late = out?.result === 'unanswered' && !anotherAccount && !accountUnread ? answersTo(out.presses, told) : undefined;
   // What did reach the exchange can be a step before the order, so this never says that the order went through: the words below do.
   const goes = sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft,
     title = late
-      ? late.reached
+      ? late.some((one) => one.reached)
         ? 'Exchange answered'
         : 'Declined'
       : out
@@ -1907,7 +1973,9 @@ export function Review({
         : 'Review · ' + headline(goes) + sortOf(goes, listed);
   if (dismiss) return null;
   /** There is nothing left to decide or to find out. */
-  const final = late ? late.reached : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');
+  const final = late
+    ? late.every((one) => one.reached) && !(out?.result === 'unanswered' && out.atOnce)
+    : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');
   return (
     <Window title={title} kind="review" busy={busy} beside={final} stop={stop} close={close}>
       {p.mode === 'watching' && <small>View only</small>}
@@ -1920,8 +1988,10 @@ export function Review({
           <NotYet draft={draft} why={sealed} close={close} again={refresh} />
         )
       ) : late ? (
-        <Late told={late} draft={draft} close={close} />
-      ) : anotherAccount && out?.result === 'accepted' && sealed.draft.do === 'open' ? (
+        <Late told={late} atOnce={out?.result === 'unanswered' ? out.atOnce : undefined} draft={sealed.draft} close={close} />
+      ) : anotherAccount && out?.result === 'unanswered' ? (
+        <OtherAccount unanswered close={close} />
+      ) : anotherAccount && out?.result === 'accepted' && (sealed.draft.do === 'open' || sealed.draft.do === 'close all') ? (
         <OtherAccount close={close} />
       ) : out ? (
         <Receipt
@@ -1951,10 +2021,14 @@ export function Review({
     </Window>
   );
 }
-function OtherAccount({ close }: { close: () => void }) {
+function OtherAccount({ unanswered = false, close }: { unanswered?: boolean; close: () => void }) {
   return (
     <div className="receipt" role="status">
-      <p>Switch back to the account that placed this order to see its receipt.</p>
+      <p>
+        {unanswered
+          ? 'This was sent from your other account and has no answer yet. Don’t send it again. Switch back to that account to see what became of it.'
+          : 'Switch back to the account that placed this order to see its receipt.'}
+      </p>
       <button className="primary" onClick={close}>
         Done
       </button>

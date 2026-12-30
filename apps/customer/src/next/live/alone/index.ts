@@ -68,7 +68,9 @@ type Typed = NonNullable<z.output<(typeof STRATEGY_RUNS_START)['output']>['sign'
 
 const LOOK_MS = 10_000;
 const RETRY_MS = 3_000;
-const RESULT_MS = 30_000;
+/** What it makes, while somebody looks at it. A trade closes at the exchange, so a page that is slower than this shows an amount that is over. */
+const RUNS_MS = 4_000;
+const RESULT_MS = 8_000;
 /** A line beside a total, on pages that are open all day. A press here asks at once. */
 const MONEY_MS = 60_000;
 /** Between a signature and the next one the exchange has to answer. */
@@ -93,10 +95,10 @@ export function createAlone(deps: AloneDeps): AlonePart {
         : LOADING;
 
   const nowRead = perKey((user) =>
-    deps.read(key(user, 'now'), (signal) => api().call(STRATEGY_RUNS_NOW, {}, { signal }), LOOK_MS, RETRY_MS),
+    deps.read(key(user, 'now'), (signal) => api().call(STRATEGY_RUNS_NOW, {}, { signal }), RUNS_MS, RETRY_MS),
   );
   const listRead = perKey((user) =>
-    deps.read(key(user, 'runs'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), LOOK_MS, RETRY_MS),
+    deps.read(key(user, 'runs'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), RUNS_MS, RETRY_MS),
   );
   const moneyRead = perKey((user) =>
     deps.read(key(user, 'money'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), MONEY_MS, LOOK_MS),

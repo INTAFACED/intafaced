@@ -511,7 +511,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     if (!instruction || instruction.market !== m.id || instruction === carried.current || t.p.mode === 'watching') return;
     carried.current = instruction;
     const { action, example } = instruction;
-    if (instruction.ticket && instruction.ticket !== form.current?.closest<HTMLElement>('[data-box]')?.dataset.box) return;
+    if (instruction.ticket && instruction.ticket !== seat) return;
     // A market change can bring a second ticket into view between the key and this layout effect.
     const { matching } = visibleTickets(m.id);
     if (matching.length > 1) {
@@ -616,6 +616,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         }}
         onChange={() => edit(true)}
         className="scroll orderForm"
+        data-seat={seat}
         data-loss={byLoss ? (details ? 'details' : 'simple') : undefined}
         data-market-estimate={marketEstimate ? estimate : undefined}
         data-limit-estimate={rests && !t.ladder && m.kind === 'perp' ? estimate : undefined}

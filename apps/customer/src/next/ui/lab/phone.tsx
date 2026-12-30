@@ -182,7 +182,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
               <q>{run.name}</q>
             </p>
             <RunHead run={run} result={result} />
-            <Against result={result} test={r} phone />
+            <Against result={result} test={r} isOver={run.state === 'over'} phone />
           </>
         ) : (
           <p className="words">{whyOf(alone.runs, 'Reading what it does.') ?? 'It isn’t there any more.'}</p>
@@ -202,7 +202,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             name="Every trade"
             more={result && result.won + result.lost > 0 ? `${result.won} of ${result.won + result.lost} made money` : null}
           >
-            <RunTrades result={result} />
+            <RunTrades result={result} isOver={run.state === 'over'} />
           </Part>
           <Part name="What it did">
             <Did run={run} />

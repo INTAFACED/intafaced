@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ADDRESS_WATCHES_NAMESPACE, type AddressWatchesValue } from '@intafaced/contracts/protocol-watch-preferences';
 import type { Answer, Store } from '../store';
 import { ago, hash, iso, month, none, NOW, passed } from './month.testkit';
-import { YOUR_LINK } from '../../base/pay-said';
+import { YOUR_LINK } from '../../base/pay-link-names';
 import { betweenIn, movedOf, namedIn, type Left } from './moved';
 import { movesOf, peopleOf } from './moves';
 import { createNames, type NamesRecord } from './names';

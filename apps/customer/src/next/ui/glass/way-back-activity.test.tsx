@@ -242,7 +242,7 @@ describe('Glass history & Activity hide/re-show invariants', () => {
 
   // Catches: a payment link opened signed out, and forgotten the moment its reader had signed in, because the way to Money took its page away.
   it('keeps the page of a payment link that waited behind the Door, and forgets the link only once that page is closed', () => {
-    history.replaceState(null, '', '/login?redirect=%2Fmoney');
+    history.replaceState(null, '', '/home');
     const forget = vi.fn(),
       now = { is: 'known', value: { item: null, from: null, words: 'TEST', can: false } as PayCame, at: 0 } as const,
       came: Pay['came'] = { read: () => now, watch: () => () => undefined },
@@ -252,6 +252,7 @@ describe('Glass history & Activity hide/re-show invariants', () => {
       useCollects(
         plug,
         trail.some((p) => p.k === 'collect'),
+        under,
         () => {
           go('home');
           set([{ k: 'collect' }]);
@@ -263,6 +264,10 @@ describe('Glass history & Activity hide/re-show invariants', () => {
     document.body.append(host);
     const root = createRoot(host),
       page = () => host.querySelector('button')!;
+    // They look around first, and go to the Door from the page of the link.
+    act(() => root.render(<Collects at={{ room: 'home' }} under={false} />));
+    expect(page().dataset['trail']).toBe('collect');
+    history.pushState(null, '', '/login?redirect=%2Fmoney');
     act(() => root.render(<Collects at={{ room: 'home' }} under />));
     expect(page().dataset['trail']).toBe('collect');
 
