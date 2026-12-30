@@ -1,4 +1,12 @@
-await page.getByText('Buy, sell',{exact:true}).click(); await kit.wait(2500);
-const forms = () => page.evaluate(() => [...document.querySelectorAll('.workArea .ticket')].map(t=>{const f=t.querySelector('form.orderForm'); return t.dataset.market+':vis='+!!f?.getClientRects().length+':'+f?.querySelector('[data-label]')?.getAttribute('data-label')+':'+f?.querySelector('input')?.value}));
-print(await forms());
-await t.snap('two');
+await page.locator('.workArea form.orderForm input').nth(0); 
+const inputs = page.locator('.workArea form.orderForm [data-label="How much can you lose?"] input');
+print('n', await inputs.count());
+await inputs.nth(1).fill('15'); await page.evaluate(()=>document.activeElement?.blur()); await kit.wait(1500);
+const seen = () => page.evaluate(() => ({ dialogs:[...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].filter(d=>d.getClientRects().length).map(d=>d.innerText.replace(/\s+/g,' ').slice(0,80)), msg:(document.body.innerText.match(/(Choose|Open) the [^\n]*ticket[^\n]*/g)||[]), active:document.activeElement?.tagName }));
+await page.keyboard.press('Control+k'); await page.keyboard.type('compare btc eth',{delay:30}); await kit.wait(2500); await page.keyboard.press('Enter'); await kit.wait(2500);
+print('afterOpen', await seen());
+await page.keyboard.press('Enter'); await kit.wait(1200);
+print('enter', await seen());
+await t.snap('two-enter');
+await page.keyboard.down('Enter'); for(let i=0;i<8;i++){await page.keyboard.down('Enter'); await kit.wait(80);} await page.keyboard.up('Enter'); await kit.wait(2500);
+print('held', await seen());
