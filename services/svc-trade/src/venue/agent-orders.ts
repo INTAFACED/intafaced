@@ -154,7 +154,8 @@ interface SignedOrder {
   readonly key: string;
   readonly signature: VenueSignature;
   readonly venue: UserVenue;
-  readonly sentBy: SentBy;
+  /** Of one that is signed for the first time. */
+  readonly sentBy?: SentBy;
 }
 
 export class AgentOrders {
@@ -463,7 +464,10 @@ export class AgentOrders {
     const principal = freezePrincipal(userId, 'none');
     const now = this.deps.now();
     const connections = await this.deps.connections.listActive(userId);
-    for (const c of connections) await this.deps.connections.end(c.keyId, now);
+    for (const { keyId } of connections) {
+      await this.deps.connections.end(keyId, now);
+      await this.deps.door.byItself.off(userId, { sender: 'assistant', id: keyId });
+    }
     for (const c of connections) {
       try {
         await this.revoke(principal, c.keyId);
@@ -622,12 +626,6 @@ export class AgentOrders {
   async place(principal: Principal, req: Record<string, unknown>): Promise<AgentOrderView> {
     await assertNotSelfFrozen(this.deps.freeze, principal.userId, "an assistant's order");
     const { keyId, account: a } = await this.boundAccount(principal);
-    const sentBy = await this.deps.door.byItself.decide(
-      principal.userId,
-      { sender: 'assistant', id: keyId },
-      async () => (await this.deps.connections.active(keyId)) !== null,
-    );
-    if (!sentBy) throw new AgentAccountError('agents.key_not_connected', 'this API key is not connected to an agent account any more', 403);
     const seed = this.deps.values.keySeed;
     if (seed === null)
       throw new AgentAccountError(
@@ -680,7 +678,7 @@ export class AgentOrders {
           409,
         );
       }
-      return this.readBackOrResend(principal, a, { keyId, clientOrderId, key, signature: stored.signature, venue, sentBy });
+      return this.readBackOrResend(principal, a, { keyId, clientOrderId, key, signature: stored.signature, venue });
     }
 
     const market = (await venue.markets(sub)).value.find((m) => m.symbol === symbol);
@@ -764,6 +762,16 @@ export class AgentOrders {
       await this.deps.door.abandon(principal, key);
       throw this.signRefusal(error, venue, key);
     }
+    // Its key may have been ended since. The last look before it leaves.
+    const sentBy = await this.deps.door.byItself.decide(
+      principal.userId,
+      { sender: 'assistant', id: keyId },
+      async () => (await this.deps.connections.active(keyId)) !== null,
+    );
+    if (!sentBy) {
+      await this.deps.door.abandon(principal, key);
+      throw new AgentAccountError('agents.key_not_connected', 'this API key is not connected to an agent account any more', 403);
+    }
     return this.send(principal, a, { keyId, clientOrderId, key, signature, venue, sentBy, replayed: false });
   }
 
@@ -818,7 +826,7 @@ export class AgentOrders {
       ) {
         throw new UserVenueDoorError(`the key ${key} was already used for a different order`, 'idempotency.conflict', 409);
       }
-      return this.readBackOrResend(principal, account, { keyId: tag, clientOrderId: key, key, signature: stored.signature, venue, sentBy });
+      return this.readBackOrResend(principal, account, { keyId: tag, clientOrderId: key, key, signature: stored.signature, venue });
     }
     const market = (await venue.markets(sub)).value.find((m) => m.symbol === order.symbol);
     if (!market)
@@ -1013,7 +1021,7 @@ export class AgentOrders {
     let outcome: VenueSubmitOutcome;
     let wasReplay = replayed;
     try {
-      const sent = await this.deps.door.submit(principal, key, signature, { agentAccount: true, sentBy });
+      const sent = await this.deps.door.submit(principal, key, signature, { agentAccount: true, ...(sentBy && { sentBy }) });
       outcome = sent.outcome;
       wasReplay = wasReplay || sent.replayed;
     } catch (error) {
