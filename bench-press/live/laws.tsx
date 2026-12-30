@@ -23,7 +23,7 @@ import { ColIs, HouseIs, type House } from './ui/columns/kit.tsx';
 import { Called } from './ui/columns/called.tsx';
 import { GoIs, ReadSum } from './ui/glass/read-told.tsx';
 import { TenRoom, type TenPart } from './ui/phone/ten/way.ts';
-import { FIRST, askAgain, doneRecorded } from './base/recorded.ts';
+import { FIRST, askAgain, doneRecorded, takeOver } from './base/recorded.ts';
 import { PageOf } from './ui/columns/pages.tsx';
 import { Yours, Moves } from './ui/columns/coin.tsx';
 import { Stage } from './ui/glass/stage.tsx';
@@ -842,7 +842,7 @@ const inside = (name: string): symbol => Object.getOwnPropertySymbols(document.b
     inside('nodeArray'),
     Object.getOwnPropertySymbols(document.createTextNode('')).find((x) => x.description === 'data')!,
   ];
-type Raw = Element & Record<symbol, never>;
+type Raw = Element & Record<symbol, unknown>;
 /** Every element of the page by its tag, in the order of the page, and all of them under “*”. */
 const tagged = seenAt(new WeakMap<Element, [number, Map<string, HTMLElement[]>]>(), (where: Element): Map<string, HTMLElement[]> => {
   const all: HTMLElement[] = [],
@@ -1617,7 +1617,7 @@ const told = (press: LinePress, words: string, button: string, moment: Moment = 
   ...more,
 });
 /** The sentence that stands there now. */
-const spoken = cell<Known<OneLine | null>>(known(null));
+const spoken = cell<OneLine | null>(known(null));
 const NO_RULES = {
   dayLoss: null,
   pause: null,
@@ -1631,7 +1631,7 @@ const teller = (step?: string) =>
     rest: partial({
       rules: live(NO_RULES),
       do: async (x: unknown) => (calls.push(`rest ${JSON.stringify(x)}`), { result: 'done' }) as never,
-    }),
+    }) as never,
     lines: {
       on: true,
       now: spoken,
@@ -1736,7 +1736,7 @@ const recorder = (hour: ReplayScenarioPublic | null) =>
         calls.push(`ran ${DECIDED(decisionB)}`),
         { ok: false as const, words: 'TEST' }
       ),
-    }),
+    }) as never,
   }));
 const recorded = recorder(HOUR_WAS),
   unrecorded = recorder(null);
@@ -1802,7 +1802,10 @@ const crowd = but((p) => {
 });
 /** Who can look at an account of their own by its address. */
 const copier = but(() => ({
-  copy: partial({ now: live({ at: 'none' as const }), read: async (x: object) => (calls.push(`read ${JSON.stringify(x)}`), null) }),
+  copy: partial({
+    now: live({ at: 'none' as const }),
+    read: async (x: object) => (calls.push(`read ${JSON.stringify(x)}`), null),
+  }) as never,
 }));
 /** Who isn't signed in and is offered the recorded trade, or has done it already. */
 const guest = (p: Plug, done = false): Plug => {
@@ -2080,8 +2083,8 @@ const RECEIPTS: [string, Draft, Out][] = [
   ['a close of all', { do: 'close all' } as Draft, accepted({ parts: parts2('refused') })],
   ['a cancel of all', { do: 'cancel', orders: 'all' } as Draft, accepted({ parts: parts2('unanswered') })],
   ['a trade turned round', { do: 'flip', market: 'BTC-PERP' } as Draft, accepted({ left: { side: 'short', size: '2' } })],
-  ['a refusal', TAKEN, { result: 'refused', code: 'TEST', words: 'The exchange said no.' } as Out],
-  ['no answer', TAKEN, { result: 'unanswered', words: 'It may have gone out.' } as Out],
+  ['a refusal', TAKEN, { result: 'refused', code: 'TEST', words: 'The exchange said no.' } as never],
+  ['no answer', TAKEN, { result: 'unanswered', words: 'It may have gone out.' } as never],
 ];
 const hands = partial<Hands>({
   press: (market, price, side) => void opened.push({ market, price, side }),
@@ -2447,7 +2450,10 @@ const SCREENS: Screen[] = [
         ...p,
         money: {
           ...p.money!,
-          places: live([{ ...place('trading', 'Trading', '0'), read: 'known', mayLeave: '0', stuck: [] }, place('wallet', 'Your wallet', '60020')] as never),
+          places: live([
+            { ...place('trading', 'Trading', '0'), read: 'known', mayLeave: '0', stuck: [] },
+            place('wallet', 'Your wallet', '60020'),
+          ] as never),
         },
       }),
   ],
@@ -5350,6 +5356,33 @@ it.each(SEARCHES.filter(([x]) => x !== 'phone'))(
     ]);
   },
 );
+// Catches: a question between two coins whose Enter opens nothing, or a way back from the coin to that question that Escape doesn’t take.
+it('the desk: of two coins Enter opens the first, and Escape leads back to the question', async () => {
+  await show(desktop(plugOf()));
+  const field = await ask('desk', 'btc or eth?');
+  opened.length = 0;
+  await key(field, 'Enter');
+  await settle();
+  const to = (opened as Dest[]).findLast((d) => d?.market)?.market,
+    offers = here('[data-goes=comparison]').map(wordsOf).join();
+  await key(document.body, 'Escape');
+  await settle();
+  expect([to, /Back to .* and /.test(offers), modal()?.querySelector('input')?.value]).toEqual(['BTC-PERP', true, 'btc or eth?']);
+});
+// Catches: a recorded hour that Escape doesn’t end, or that can’t be asked for again after it didn’t come.
+it('the desk: Escape leads from the recorded hour back to now, and one that didn’t come is asked for again', async () => {
+  wayBack();
+  for (const hour of [HOUR_WAS, null]) {
+    askAgain();
+    calls.length = 0;
+    await show(<b />);
+    await show(desktop(recorder(hour)(plugOf())));
+    await act(async () => takeOver(FIRST));
+    await settle();
+    await settle();
+    expect(`${here('.timeWaits').map(wordsOf)} | ${here('.otherTime').length} | ${calls}`).toBe('x');
+  }
+});
 // Catches: a “Back” of the search that keeps the question, and a search that stays closed under what is typed after Escape; each search has its own.
 it.each(SEARCHES)('%s: the search goes one step back, and opens again under what is typed', async (name, draw) => {
   wayBack();
@@ -5542,8 +5575,10 @@ it.each([
           const did = await changes(() => act(async () => first.click())),
             by = JSON.stringify(opened),
             of = firstCoin(wordsOf(row!));
-          for (const d of opened as Dest[]) if (d.market && of && d.market.split('-')[0] !== of) wrong.push(`${kind}: “${wordsOf(row!).slice(0, 60)}” opens ${by}`);
-          for (const d of opened as Dest[]) if (d.market && d['room'] && d['room'] !== 'desk') wrong.push(`${kind}: “${wordsOf(row!).slice(0, 60)}” opens ${by}`);
+          for (const d of opened as Dest[])
+            if (d.market && of && d.market.split('-')[0] !== of) wrong.push(`${kind}: “${wordsOf(row!).slice(0, 60)}” opens ${by}`);
+          for (const d of opened as Dest[])
+            if (d.market && d['room'] && d['room'] !== 'desk') wrong.push(`${kind}: “${wordsOf(row!).slice(0, 60)}” opens ${by}`);
           // The desk stands on ETH already.
           if (!did && by === '[]' && of && of !== 'ETH') wrong.push(`${kind}: “${wordsOf(first)}” does nothing`);
           opened.length = 0;
