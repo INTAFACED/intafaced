@@ -12,7 +12,7 @@ page.on('response', async (r) => {
   globalThis.last = line;
 });
 globalThis.t0 = Date.now();
-await page.locator('.lab-say textarea').fill('Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA, use all the money, sell when it crosses back below, stop at 5%');
+await page.locator('.lab-say textarea').fill('Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA, $1000 a trade, sell when it crosses back below, stop at 5%');
 await page.keyboard.press('Enter');
 await page.locator('.lab-asks, .lab-back').first().waitFor({ timeout: 30000 });
 print('reply ' + at());
