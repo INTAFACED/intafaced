@@ -68,8 +68,9 @@ await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n
 };
 const selected=async(c,tag)=>{await K('Control+k');await page.keyboard.type('compare btc eth',{delay:25});await W(950);const ans=await txt(dial);print('compare',ans.slice(0,650));check(ans.includes('Open '+c),'comparison offers '+c);const chooseEthFirst=ans.indexOf('Open ETH')<ans.indexOf('Open BTC');await trace('initial');await K((c==='ETH')===chooseEthFirst?'Enter':'Control+Enter',800);await report(tag);check((await inspected()).focus[0]==='BODY'&&await back.isVisible(),'focus outside controls');await trace('selection')};
 const showReview=async tag=>{const prior=await inspected();check(prior.focus[0]==='BODY'||prior.focus[1]==='Size','only using neutral focus or Size');await page.keyboard.press('Enter');await W(880);print(tag,await inspected());await trace(tag+' events ms');if(!await dial.isVisible()){print('NO REVIEW',await forms());return}print('review',tag,(await txt(dial)).slice(0,620));await t.snap(tag);await K('Escape',520);check(!await dial.isVisible(),'dismissed without confirming')};
-print('comparison after waiting',await txt(dial));await K('Escape',300);await K('Escape',450);
-await choose(1,'BTC');await choose(2,'ETH');await report('11-replay-ready');
-await K('Control+k');await page.keyboard.type('eth',{delay:30});await W(1200);print('ETH search',(await txt(dial)).slice(0,720));await t.snap('12-replay-eth');
+check((await txt(dial)).includes('Open ETH'),'Open ETH selected');await K('Enter',720);await report('13-eth-selected');await trace('ETH chosen');
+await showReview('14-eth-bare');await probe('15-shift-q','Shift+q');await showReview('16-eth-size');
+for(const n of [1,2]){await form(n).locator('[data-label="Size"] input').click();await W(180);await showReview('17-size-'+n)}
+await report('18-two-unchanged');
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
