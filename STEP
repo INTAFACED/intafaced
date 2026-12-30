@@ -1,5 +1,5 @@
 const ph = P, pg = ph.page;
-await pg.getByRole('button', { name: /^T trader_87b54b097ba9/ }).first().click(); await ph.draws(30);
+await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await ph.draws(30);
 print((await pg.locator('body').innerText()).slice(0,900));
 print((await kit.pressable(pg)).slice(0,900));
 await ph.snap('phone-payform');
