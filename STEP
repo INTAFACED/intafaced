@@ -1,13 +1,1 @@
-const { h, b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
-P.name = 'walk_' + Date.now().toString(36).slice(-6);
-await h.page.getByRole('textbox', { name: 'Others see' }).fill(P.name); await h.page.getByRole('button', { name: 'Take it' }).tap(); await kit.wait(3000); await h.snap('named'); print(await top(h));
-await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(1000); print(await kit.squash(h.page.locator('.pay-me')));
-await h.page.getByRole('button', { name: 'Split', exact: true }).tap();
-const d = h.page.getByRole('dialog').last(), wth = d.getByRole('textbox', { name: 'With' });
-await d.getByRole('textbox', { name: 'The whole bill' }).fill('120');
-for (const n of [P.nb, P.nc]) { await wth.fill(n); await d.getByRole('button', { name: new RegExp('@' + n) }).first().waitFor(); await wth.press('Enter'); await d.getByRole('button', { name: `Leave @${n} out` }).waitFor(); }
-await d.getByRole('textbox', { name: 'For' }).fill('Dinner'); await d.getByRole('button', { name: /^Ask 2 people/ }).tap(); await kit.wait(3000);
-await b.page.goto(kit.PUBLIC + '/home'); await kit.settlePage(b.page); await kit.wait(2000); await b.snap('home');
-await c.page.goto(kit.PUBLIC + '/home'); await kit.settlePage(c.page); await kit.wait(2000); await c.snap('home');
-await b.page.getByRole('button', { name: /asks you/ }).first().tap(); await kit.wait(1500); await b.page.getByRole('button', { name: 'Pay $40' }).tap(); await kit.wait(3500); await b.snap('short'); print(await top(b));
-await b.page.getByRole('button', { name: /^Bring/ }).tap(); await kit.wait(2000); await b.snap('bring'); print(await top(b)); print(await kit.pressable(b.page));
+await P.c.page.reload(); await kit.settlePage(P.c.page); await kit.wait(2500); print(await kit.squash(P.c.page.locator('.pay-between')));
