@@ -1,0 +1,31 @@
+name: On-chain random stories
+# Lives on branches named onchain/stories* alone and is never merged: many random stories of the on-chain desk, side by side.
+on:
+  push:
+    branches: ['onchain/stories*']
+permissions:
+  contents: read
+jobs:
+  stories:
+    name: Stories (${{ matrix.part }}/15, 100 each)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: pnpm turbo run build --filter=@intafaced/svc-onchain-desk
+      - name: 100 random stories
+        working-directory: services/svc-onchain-desk
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          export RUNS=100 SEED=$(( GITHUB_RUN_ID % 800000 * 1000 + PART * 100 )) RUNS_LOG="$RUNNER_TEMP/stories.txt"
+          pnpm exec vitest run test/memory/random.test.ts || bad=1
+          cat "$RUNS_LOG" 2>/dev/null | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${bad:-0}"
