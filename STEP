@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Yes, test this'}).click();
-for (let i=0;i<100;i++){ await page.waitForTimeout(5000); const x=await page.locator('main.lab').innerText(); if (/this would have|it would have|never traded/.test(x)) break; }
-print((await page.locator('main.lab').innerText()).slice(0,3500)); await t.snap('doge');
+await page.locator('main.lab').getByRole('button',{name:'BTC',exact:true}).click();
+for (let i=0;i<100;i++){ await page.waitForTimeout(5000); const x=await page.locator('main.lab').innerText(); if (/it made money on|It made money on/i.test(x)) break; }
+const x=await page.locator('main.lab').innerText();
+print(x.slice(0,1500)); const k=x.search(/made money on/); print('TOGETHER', x.slice(Math.max(0,k-500), k+900)); await t.snap('together');
