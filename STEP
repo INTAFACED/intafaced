@@ -1,7 +1,1 @@
-t = await home('phone'); page = t.page;
-await t.go('/trade');
-await page.waitForTimeout(1500);
-print(page.url(), await page.evaluate(()=>({desk:document.querySelectorAll('.summit .chart').length, footerKey:!!document.querySelector('footer .dangerAction')})));
-await t.snap('trade');
-await page.keyboard.press('Shift+H'); await page.waitForTimeout(1000);
-print('dialogs after Shift+H', await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(x=>x.innerText.slice(0,120))));
+t = await home('laptop'); page = t.page; print(await t.close('ETH')); print(await t.close('BTC'));
