@@ -1,0 +1,6 @@
+t = await home();
+page = t.page;
+await t.ask('stop everything');
+await page.waitForTimeout(6000);
+await t.snap('s1-first-ask');
+print((await page.locator('main').innerText()).slice(0, 700));
