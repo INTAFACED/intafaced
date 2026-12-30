@@ -15,7 +15,9 @@ import { isPrivateRoom } from '../../places.ts';
 import type { Danger, Dec, Draft, Known, MarketId, Outcome, Plug, Position, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
+import type { PayDraft } from '../../plug/pay.ts';
 import type { PersonOrder } from '../../plug/person.ts';
+import type { PayAsked } from '../pay/form.ts';
 
 /** One thing somebody does to their account, or a part of it that has a page of its own. It stands in the browser's history, so it never holds what was typed. */
 export interface Act {
@@ -73,6 +75,12 @@ export type Page =
   | { k: 'add' }
   | { k: 'people'; asset?: string; amount?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
+  /** Paying people, asking them and sharing a bill are one form; then its review, and the page of what became of it. */
+  | ({ k: 'pay' } & PayAsked)
+  | { k: 'surepay'; draft: PayDraft }
+  | { k: 'paid'; id: string }
+  /** Money that came as a link. */
+  | { k: 'collect' }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
   /** `said`: what was typed for it, where it came from a typed line. `beside`: the smaller size it was offered beside, after money left trading. */
   | { k: 'sure'; draft: Draft; said?: string; beside?: Dec }
@@ -119,6 +127,10 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   add: 'money',
   people: 'money',
   send: 'money',
+  pay: 'money',
+  surepay: 'money',
+  paid: 'money',
+  collect: 'money',
   shift: 'money',
   suremoney: 'money',
   suresell: 'money',

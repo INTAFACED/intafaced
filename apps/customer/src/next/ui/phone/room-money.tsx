@@ -19,6 +19,8 @@ import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
+import { usePay } from '../pay/here.ts';
+import { PhonePeople } from '../pay/phone.tsx';
 import { came, saidOf } from './add.tsx';
 import { Line, Presses, Title, Tube, useLines } from './home.tsx';
 import { useOpens } from './opens.ts';
@@ -450,7 +452,8 @@ export function MoneyRoom(): JSX.Element {
   const gap = useGap(usePlug().money?.places);
   const plug = usePlug(),
     none = useNoMoves(),
-    open = useOpens();
+    open = useOpens(),
+    pay = usePay();
   useLines(plug);
   useLook();
   const { places, gaps, byPlace } = usePlaces(),
@@ -540,7 +543,7 @@ export function MoneyRoom(): JSX.Element {
         )}
       </Lead>
       <KeepUsual plug={plug} />
-      <Presses />
+      <Presses people={!!pay} />
       {waits.length ? (
         <Pane className="warm" needs label="Needs you">
           <Title>Needs you</Title>
@@ -558,6 +561,15 @@ export function MoneyRoom(): JSX.Element {
             />
           ))}
         </Pane>
+      ) : null}
+      {pay ? (
+        <PhonePeople
+          address={
+            <button type="button" className="to-address" onClick={() => open({ k: 'people' }, -1)}>
+              To an address
+            </button>
+          }
+        />
       ) : null}
       {going.length ? (
         <Pane label="On its way">
@@ -648,27 +660,29 @@ export function MoneyRoom(): JSX.Element {
           ) : null}
         </Pane>
       ) : null}
-      <Pane className="people" label="People">
-        <Title to={{ k: 'people' }}>Send to somebody</Title>
-        <div className="faces" style={{ gridTemplateColumns: `repeat(${Math.max(4, Math.min(4, people.length) + 1)},minmax(0,1fr))` }}>
-          {people.slice(0, 4).map((p) => (
-            <button key={p.id} type="button" onClick={() => open({ k: 'send', to: p.address, name: p.name }, -1)}>
-              {p.name ? <i>{[...p.name][0]!.toUpperCase()}</i> : <Sign of="person" />}
-              <b>{p.name ?? `${p.address.slice(0, 6)}…`}</b>
-              <small>{p.lastSent ? when(p.lastSent) : ''}</small>
+      {pay ? null : (
+        <Pane className="people" label="People">
+          <Title to={{ k: 'people' }}>Send to somebody</Title>
+          <div className="faces" style={{ gridTemplateColumns: `repeat(${Math.max(4, Math.min(4, people.length) + 1)},minmax(0,1fr))` }}>
+            {people.slice(0, 4).map((p) => (
+              <button key={p.id} type="button" onClick={() => open({ k: 'send', to: p.address, name: p.name }, -1)}>
+                {p.name ? <i>{[...p.name][0]!.toUpperCase()}</i> : <Sign of="person" />}
+                <b>{p.name ?? `${p.address.slice(0, 6)}…`}</b>
+                <small>{p.lastSent ? when(p.lastSent) : ''}</small>
+              </button>
+            ))}
+            <button type="button" onClick={() => open({ k: 'people' }, -1)}>
+              <i className="new">
+                <svg viewBox="0 0 16 16" aria-hidden>
+                  <path d="M8 3.500v9M3.500 8h9" />
+                </svg>
+              </i>
+              <b>New</b>
+              <small />
             </button>
-          ))}
-          <button type="button" onClick={() => open({ k: 'people' }, -1)}>
-            <i className="new">
-              <svg viewBox="0 0 16 16" aria-hidden>
-                <path d="M8 3.500v9M3.500 8h9" />
-              </svg>
-            </i>
-            <b>New</b>
-            <small />
-          </button>
-        </div>
-      </Pane>
+          </div>
+        </Pane>
+      )}
       <Pane label="Money you moved">
         <Title>Money you moved</Title>
         {done.map((m) => (

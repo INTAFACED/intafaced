@@ -10,9 +10,9 @@ export interface Stand {
   room: Room;
   trail: readonly Page[];
 }
-const REVIEW: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell']);
+const REVIEW: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell', 'surepay']);
 /** A review, an answer or a slip is never opened again by a reload or a link: what was looked at then is no longer so. A trade that came as a link opens itself. */
-const ONCE: ReadonlySet<string> = new Set([...REVIEW, 'done', 'sold', 'told', 'lost', 'taken']);
+const ONCE: ReadonlySet<string> = new Set([...REVIEW, 'done', 'sold', 'told', 'lost', 'taken', 'collect']);
 const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity', 'account', 'replay']);
 /** Where a stand is, for the address: the trade or the coin that lies open, or else the room. */
 export function visitOf(s: Stand): Visit {
