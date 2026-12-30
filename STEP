@@ -1,5 +1,4 @@
-await globalThis.fx2.send('Fetch.disable').catch(() => {});
-globalThis.wire = [];
-await page.keyboard.press('Escape');
-await t.go('/lab').catch(async () => page.goto('https://app.local-test.invalid/lab')); await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).replace(/\n+/g, ' / ').slice(0, 1400));
+await page.getByText('Waits for your wallet').first().click(); await page.waitForTimeout(6000);
+const s = await page.locator('body').innerText();
+print(s.replace(/\n+/g, ' / ').slice(0, 1200));
+print(await page.getByRole('button').allInnerTexts().then((a) => a.filter((x) => /Go on|Take it back|Let it|Stop|Sign/i.test(x))));
