@@ -5,6 +5,7 @@
 import { coinName } from '@intafaced/contracts/coin-name';
 import type { VenueOwnMoves } from '@intafaced/contracts/protocol-venue-account';
 import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
+import { A_LINK, YOUR_LINK } from '../../base/pay-said';
 import type { Dec, Event, MarketId, Time } from '../../plug';
 import type { Move, Where } from '../../plug/money';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
@@ -213,9 +214,8 @@ export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, stri
           ? one
           : { ...one, name, words: `${one.asset} ${one.kind === 'in' ? 'received from' : 'sent to'} ${name}` };
       });
-/** Payments between people, by the transaction in small letters: "@bee", or `YOUR_LINK`. */
+/** Payments between people, by the transaction in small letters: "@bee", or `YOUR_LINK`. That one also by the address that holds the money of all links. */
 export type Between = Readonly<Record<string, string>>;
-export const YOUR_LINK = 'Your link';
 /**
  * The same moves, those between people saying who it was: whoever pays by name never saw an address. `between`: by the transaction. A link's money goes
  * over one address for all of them, so another move there was a link of theirs, too.
@@ -223,11 +223,13 @@ export const YOUR_LINK = 'Your link';
 export function betweenIn(moved: readonly Moved[], between: Between): readonly Moved[] {
   const by = (one: Moved): string | undefined =>
       one.other !== null && one.proof ? (between[low(one.proof.value)] as string | undefined) : undefined,
-    links = new Set(moved.flatMap((one) => (by(one) === YOUR_LINK ? [low(one.other)] : [])));
+    links = new Set(moved.flatMap((one) => (by(one) === YOUR_LINK ? [low(one.other)] : []))),
+    isLinks = (one: Moved): boolean => one.other !== null && (links.has(low(one.other)) || between[low(one.other)] === YOUR_LINK);
   return moved.map((one) => {
-    const name = by(one) ?? (links.has(low(one.other)) ? YOUR_LINK : undefined);
+    // What comes from there is theirs again or somebody's gift, and only the transaction says which.
+    const name = by(one) ?? (isLinks(one) ? (one.kind === 'in' ? A_LINK : YOUR_LINK) : undefined);
     if (name === undefined) return one;
-    const said = name === YOUR_LINK ? 'your link' : name;
+    const said = name === YOUR_LINK || name === A_LINK ? name.toLowerCase() : name;
     return {
       ...one,
       name,
