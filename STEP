@@ -48,18 +48,7 @@ globalThis.weekly=async(pg,amount)=>{
   await pg.getByRole('button',{name:/^Review/}).first().click(); await pg.waitForTimeout(8000);
   const s=await dlg(pg); return s.slice(s.lastIndexOf('Buy ETH for'));
 };
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-for (const n of [1,2]) {
- await page.goto(new URL('/coin/ETH',page.url()).href, {waitUntil:'commit'});
- await page.getByRole('button',{name:/^Buy$/}).first().click();
- await page.getByRole('button',{name:/From my wallet/}).or(page.getByRole('tab',{name:/From my wallet/})).first().click();
- await page.getByRole('tab',{name:'Sell',exact:true}).first().click();
- await page.getByRole('tab',{name:'At a price'}).first().click();
- await page.locator('input:visible').nth(4).fill('0.1');
- await page.locator('input:visible').last().fill('1800');
- const t0=Date.now();
- await page.getByRole('button',{name:/^Review/}).first().click();
- const seen=[]; for(let i=0;i<40;i++){ const s=await dlg(page); const k=s.slice(s.lastIndexOf('Sell 0.1')).slice(0,200); if(!seen.includes(k)){seen.push(k);} if(/You allow one trade|still being read|can.t (read|be)/i.test(k)) break; await page.waitForTimeout(250);}
- print(n, Date.now()-t0, seen.at(-1));
- await page.keyboard.press('Escape');
-}
+print((await place(page,'At a price','0.2','+3%')).slice(0,80));
+const p=ph.page;
+try{ await p.keyboard.press('Escape'); print((await place(p,'At a price','0.2','+3%')).slice(0,200)); }
+catch(e){ print('phone',e.message.slice(0,300)); await ph.snap('phone-form'); print(red(await p.locator('body').innerText()).slice(0,900)); }
