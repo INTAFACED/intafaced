@@ -35,7 +35,7 @@ const receipt=async()=> (await d.count()?await kit.squash(d):'').slice(0,480);
 const ledger=async()=>{const st=await state();let q=0n,g=0n,fees=0n;for(const f of st.fills){const a=u(f.amount)*(f.side==='buy'?1n:-1n);q+=a;g-=a*u(f.price);fees+=u(f.venueFee)+u(f.builderFee)}
 print('totals',st.fills.length,s(q),s(g/D),s(fees),s(u('10000')+g/D-fees),st.free,st.summary.equity,st.funding.length,view(st),sent())};
 const checkout=(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();print('app checkout',checkout);if(checkout!==kit.readStatus().sha)throw Error('checkout mismatch');
-const mark=146.5,size='600',price='146.51',stop='143',moves=[142];
+const mark=142,size='400',price='142.01',stop='139',moves=[138,142];
 const base=await state();if(base.positions.length||base.orders.length)throw Error('not flat');
 await F.windowsAway(page);
 await kit.price('SOL',mark);
