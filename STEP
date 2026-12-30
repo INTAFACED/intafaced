@@ -1,3 +1,5 @@
-const p = await home('phone'); print('phone', p.page.url().replace(/^https?:\/\/[^/]+/,''), p.page.viewportSize().width);
-print((await p.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
-await p.snap('phone-home');
+const p = await home('phone'), pg = p.page;
+await pg.getByRole('tab',{name:'Money'}).click().catch(async()=>pg.getByRole('button',{name:'Money'}).click()); await pg.waitForTimeout(3000);
+print((await pg.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
+print((await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/dollar|again|begin|search|say|more|money/i.test(x)).join(' | '));
+await p.snap('phone-money');
