@@ -9,6 +9,7 @@ import { safeAgainst } from '../../base/safe-short.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { useCovered } from '../../base/veil.ts';
 import type { Live, Plug } from '../../plug.ts';
+import type { PayItem } from '../../plug/pay.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { known } from './trail.ts';
 
@@ -90,12 +91,17 @@ export function useSafeNote(plug: Plug): SafeNote {
     words = useCovered(short ? `${short}. ` : '');
   return !source || short === '' ? CLEAR : { clear: false, words, reading };
 }
+/** Somebody asks them for money, and that stands in a card of its own beside this one. */
+export const useAsked = (plug: Plug): boolean =>
+  known(usePart(plug.pay?.items ?? NONE, (all: readonly PayItem[]) => all.some((x) => x.may.includes('yes')))) === true;
 /** What the card is called. `trades`: something is open. */
-export const aloneTitle = (trades: boolean, walk: Walk | null, safe: SafeNote = CLEAR): string =>
+export const aloneTitle = (trades: boolean, walk: Walk | null, safe: SafeNote = CLEAR, asked = false): string =>
   !safe.clear
     ? 'What needs you'
     : !trades || !walk
-      ? 'Nothing needs you now'
+      ? asked
+        ? 'Nothing else needs you now'
+        : 'Nothing needs you now'
       : walk.is === 'go'
         ? 'You can leave it alone'
         : 'Before you leave';
