@@ -1,6 +1,3 @@
-await b.page.goto('https://app.local-test.invalid/money'); await kit.wait(8000);
-let s=await b.page.locator('body').innerText(); print('B wallet:', (s.match(/Your wallet\n\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0]);
-await b.page.goto(link); await kit.wait(7000); s=await b.page.locator('body').innerText(); const i=s.search(/You collected/); print('reopened:', i<0?'(none)':s.slice(i-200, i+200)); await b.snap('link-again'); print('url', b.page.url().replace(/#.*/,'#…'));
-await kit.go(b.page,'/home'); await kit.go(b.page,'/money'); await kit.wait(4000); s=await b.page.locator('body').innerText(); print('next page mentions "You collected":', /You collected/.test(s), b.page.url().replace('https://app.local-test.invalid',''));
-await b.page.reload(); await kit.wait(6000); s=await b.page.locator('body').innerText(); print('after reload:', /You collected/.test(s), (s.match(/Your wallet\n\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0]);
-await page.bringToFront(); await t.go('/money'); await kit.wait(5000); s=await form(); print('A wallet:', (s.match(/Your wallet\n(?:−?\$[\d.,]+\n)?\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0]); print(s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+400));
+await b.page.bringToFront(); await kit.go(b.page,'/home'); await kit.go(b.page,'/money'); await kit.wait(5000);
+let s=await b.page.locator('body').innerText(); print('B', s.slice(s.indexOf('All your money'), s.indexOf('Trading\n'))); 
+await page.bringToFront(); await t.go('/home'); await t.go('/money'); await kit.wait(5000); s=await form(); print('A', s.slice(s.indexOf('All your money'), s.indexOf('Trading\n'))); 
