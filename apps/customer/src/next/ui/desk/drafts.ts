@@ -1,0 +1,134 @@
+import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
+import { NOT_YET } from '../../base/known';
+import type { CopyNow } from '../../plug/copy';
+import type { Wallets } from '../../plug/person';
+import type { RunsNow } from '../../plug/runs';
+import type { TicketUnit } from '../../base/use-loss-unit';
+import type { Dec, MarketId, Side } from '../../plug';
+import { useDeskEvents, useFeed, usePlug, val, type DeskEventState } from './core';
+
+/** What a hand put into the ticket of one market. No price that was only proposed, no answer of a review and nothing that could send it. */
+export interface Typed {
+  readonly side: Side;
+  /** Somebody chose that side, and not the ticket. */
+  readonly sided: boolean;
+  readonly kind: 'market' | 'limit';
+  readonly size: string | null;
+  readonly unit: TicketUnit | 'free' | null;
+  readonly limit: Dec | null;
+  readonly stop: Dec | null;
+  readonly target: Dec | null;
+  readonly targetEnabled: boolean;
+  readonly when: string | null;
+  readonly lasts: 'rests' | 'maker only' | 'now or never' | 'time';
+  readonly expiry: string;
+  readonly protect: boolean | null;
+  readonly reduce: boolean;
+  readonly laddered: boolean;
+  readonly from: Dec | null;
+  readonly to: Dec | null;
+  readonly count: number;
+}
+/** The trade that was open in that market while it was typed. */
+export interface Beside {
+  readonly side: Side | null;
+  readonly openedAt: number | null;
+}
+export interface KeptDraft {
+  readonly typed: Typed;
+  readonly beside: Beside;
+  /** What the desk had asked of the ticket until then. It was carried out, and is never carried out again. */
+  readonly heard: Pick<DeskEventState, 'limit' | 'instruction'>;
+  readonly at: number;
+}
+/** Whose ticket this is. A part that isn't known yet is left out: it never counts as another account. */
+export interface Whose {
+  readonly who?: string | undefined;
+  readonly wallet?: string | undefined;
+  readonly copy?: string | undefined;
+  readonly run?: string | undefined;
+}
+const VISITOR = 'visitor';
+
+/**
+ * One unsent order for each market, for as long as this desk is open and the account stays the same. It lives in this page's memory only and never
+ * goes to a server or to storage. An order that went out, or whose answer is awaited, is no longer here.
+ */
+export function makeDrafts() {
+  const all = new Map<MarketId, KeptDraft>(),
+    tickets = new Map<MarketId, number>(),
+    watchers = new Set<() => void>();
+  let whose: Whose = {},
+    epoch = 0;
+  return {
+    read: (market: MarketId): KeptDraft | null => all.get(market) ?? null,
+    keep: (market: MarketId, draft: Omit<KeptDraft, 'at'> | null) => {
+      if (draft) all.set(market, { ...draft, at: Date.now() });
+      else all.delete(market);
+    },
+    /** The trade beside it changed. It never brings a draft back that is gone. */
+    beside: (market: MarketId, beside: Beside) => {
+      const was = all.get(market);
+      if (was) all.set(market, { ...was, beside });
+    },
+    drop: (market: MarketId) => void all.delete(market),
+    /** A ticket for this market can be seen on the desk. */
+    stands: (market: MarketId) => {
+      tickets.set(market, (tickets.get(market) ?? 0) + 1);
+      return () => {
+        const left = (tickets.get(market) ?? 1) - 1;
+        if (left > 0) tickets.set(market, left);
+        else tickets.delete(market);
+      };
+    },
+    has: (market: MarketId) => tickets.has(market),
+    /** Another account, copy or practice run: nothing that was typed for the last one stays, also not in the ticket that stands. */
+    belongs: (next: Whose) => {
+      const other = (['who', 'wallet', 'copy', 'run'] as const).some(
+        (k) => whose[k] !== undefined && next[k] !== undefined && whose[k] !== next[k] && whose[k] !== VISITOR,
+      );
+      whose = other ? next : { ...whose, ...Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) };
+      if (!other) return;
+      all.clear();
+      epoch++;
+      for (const run of watchers) run();
+    },
+    epoch: () => epoch,
+    watch: (run: () => void) => {
+      watchers.add(run);
+      return () => void watchers.delete(run);
+    },
+  };
+}
+export type Drafts = ReturnType<typeof makeDrafts>;
+export const useDrafts = (): Drafts | null => useDeskEvents().drafts ?? null;
+const still = () => () => {},
+  first = () => 0;
+/** Changes with the account: a ticket under another number starts from nothing. */
+export function useDraftEpoch(): number {
+  const drafts = useDrafts();
+  return useSyncExternalStore(drafts?.watch ?? still, drafts?.epoch ?? first);
+}
+/** Says whose desk this is, and takes away what was typed for an order that may already be on its way. */
+export function DraftKeeper() {
+  const p = usePlug(),
+    drafts = useDrafts(),
+    who = val(useFeed(p.who)),
+    wallets = val(useFeed<Wallets | null>(p.person?.wallets ?? NOT_YET)),
+    copy = useFeed<CopyNow | null>(p.copy?.now ?? NOT_YET),
+    run = val(useFeed<RunsNow | null>(p.runs?.now ?? NOT_YET))?.now.id;
+  const name = !who ? undefined : who.as === 'visitor' ? VISITOR : (who.name ?? undefined),
+    wallet = wallets?.used?.toLowerCase(),
+    made = val(copy),
+    copied =
+      made === undefined ? undefined : made && 'made' in made && made.made ? made.made.copied + ':' + (made.made.address ?? '') : 'own';
+  const whose = useMemo<Whose>(() => ({ who: name, wallet, copy: copied, run }), [name, wallet, copied, run]);
+  useLayoutEffect(() => drafts?.belongs(whose), [drafts, whose]);
+  useEffect(() => {
+    if (!drafts) return;
+    const look = () => val(p.holds.read())?.forEach((h) => drafts.drop(h.market));
+    look();
+    return p.holds.watch(look);
+  }, [p, drafts]);
+  return null;
+}

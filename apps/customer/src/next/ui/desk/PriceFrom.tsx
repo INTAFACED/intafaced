@@ -1,0 +1,113 @@
+import { useEffect, useState } from 'react';
+import type { Market, MarketId } from '../../plug';
+import { base, cash, Pair, price as priced, units, useMarket, useQuote, useShell, val } from './core';
+import { Window } from './card';
+import { useDrafts, type Typed } from './drafts';
+
+/** A second press of a double click, or a key that is still held, is no answer to a question nobody has read. */
+const READ_MS = 400;
+
+const sideWords = (m: Market | undefined, side: 'long' | 'short') =>
+  m?.kind === 'spot' ? (side === 'long' ? 'Buy' : 'Sell') : side === 'long' ? 'Buy / Long' : 'Sell / Short';
+function sizeWords(t: Typed, coin: string): string | null {
+  if (!t.size) return null;
+  if (t.reduce) return `close ${t.size}%`;
+  if (!/^\d+(\.\d+)?$/.test(t.size)) return t.size;
+  switch (t.unit) {
+    case 'base':
+      return `${units(t.size)} ${coin}`;
+    case 'percent':
+    case 'free':
+      return `${t.size}% of free money`;
+    case 'risk':
+    case 'loss':
+      return `${cash(t.size)} at risk`;
+    default:
+      return cash(t.size);
+  }
+}
+/** What was typed for a market, in the order the ticket has it. The limit isn't in it: that is what the new price takes the place of. */
+export function draftWords(t: Typed, m: Market | undefined, coin: string, side: 'long' | 'short' = t.side): string {
+  return [
+    t.reduce ? null : sideWords(m, side),
+    sizeWords(t, coin),
+    // A price that was typed for the other side goes with it.
+    t.protect !== false && t.stop && side === t.side ? `stop ${priced(t.stop, m)}` : null,
+    t.targetEnabled && t.target && side === t.side ? `target ${priced(t.target, m)}` : null,
+    t.lasts === 'maker only' ? 'post only' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * A price was pressed in a panel of another market than the ticket's. A price means nothing without its market, so the ticket would have to go
+ * along: that is asked, with both markets named. Nothing has changed until somebody says yes.
+ */
+export function PriceFrom({
+  price,
+  market,
+  side,
+  from,
+  take,
+  keep,
+}: {
+  price: string;
+  market: MarketId;
+  side?: 'long' | 'short' | undefined;
+  from: MarketId;
+  take: () => void;
+  keep: () => void;
+}) {
+  const { market: now } = useShell(),
+    m = useMarket(market),
+    q = val(useQuote(market)),
+    drafts = useDrafts(),
+    coin = base(market),
+    old = base(from),
+    there = drafts?.read(market)?.typed,
+    [read, reads] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => reads(true), READ_MS);
+    return () => clearTimeout(t);
+  }, []);
+  // The desk went on to another market by itself, such as by the address: then this question is about nothing any more.
+  useEffect(() => {
+    if (now !== from) keep();
+  }, [now, from, keep]);
+  return (
+    <Window title={`Order is on ${old}`} kind="drawer" beside={read} close={keep}>
+      <p className="statement">
+        You pressed {coin} at {priced(price, m)}.
+      </p>
+      <Pair name={`${coin} order`}>
+        {side ? sideWords(m, side) + ' · ' : ''}Limit {priced(price, m)}
+      </Pair>
+      {q && <Pair name={`${coin} now`}>{priced(q.mark, m)}</Pair>}
+      {there && (
+        <p>
+          Your unsent {coin} order comes back with this price: {draftWords(there, m, coin, side)}.
+        </p>
+      )}
+      <p>
+        {drafts?.read(from) ? `Your unsent ${old} order is kept for when you return. ` : ''}
+        Panels that follow the order change to {coin} too.
+      </p>
+      <button
+        type="button"
+        className="primary"
+        onKeyDown={(e) => {
+          if (e.repeat) e.preventDefault();
+        }}
+        onClick={() => {
+          if (read) take();
+        }}
+      >
+        Change order to {coin}
+      </button>
+      <button type="button" data-start onClick={keep}>
+        Keep {old} <kbd>Esc</kbd>
+      </button>
+    </Window>
+  );
+}
