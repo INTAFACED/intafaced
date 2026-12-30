@@ -1,5 +1,6 @@
-await page.getByRole('tab', { name: 'At a price' }).click();
-await t.draws(20);
-await t.snap('g-wallet-ticket3');
-print(await page.getByRole('textbox').evaluateAll(es => es.map(e => `${e.getAttribute('aria-label') ?? e.labels?.[0]?.innerText} | ${e.value}`)));
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.slice(-10)));
+await page.getByRole('textbox').first().fill('20');
+await t.draws(30);
+await t.snap('g-wallet-filled');
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.slice(-4)));
+const go = page.getByRole('button', { name: /^(Review|Order|Allow|Hold|Set|Place)/ }).last();
+if (await go.count()) print('go: ' + (await go.innerText()));
