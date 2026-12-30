@@ -1,12 +1,6 @@
-const pg = page;
-const body = async () => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-await pg.waitForTimeout(45000);
-print('LAPTOP', (await body()).match(/What trades without you.{0,500}/)?.[0]);
-await t.snap('g-off-later');
 let p = await home('phone');
-await p.page.keyboard.press('Control+k'); await p.page.waitForTimeout(800);
-await p.page.keyboard.type('stop everything'); await p.page.waitForTimeout(3000);
-print('OPTS', (await p.page.getByRole('option').allInnerTexts()).join(' / ').replace(/\s+/g,' '), p.page.url().replace(/^https?:\/\/[^/]+/,''));
-await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(8000);
-print('PHONE', p.page.url().replace(/^https?:\/\/[^/]+/,''), (await p.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,600));
-await p.snap('g-phone-off');
+await p.page.goto(new URL('/lab', p.page.url()).href); await p.page.waitForTimeout(20000);
+const b = (await p.page.locator('body').innerText()).replace(/\s+/g,' ');
+print('PHONE', p.page.url().replace(/^https?:\/\/[^/]+/,''), b.length, b.match(/.{0,80}(Everything is off|Nothing of yours|Over since|trades by itself|What trades).{0,200}/i)?.[0] ?? b.slice(0,500));
+print((await p.page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,15).join(' | '));
+await p.snap('g-phone-lab');
