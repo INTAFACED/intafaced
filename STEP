@@ -1,13 +1,15 @@
-await page.getByRole('button', { name: 'Desks', exact: true }).click();
-await page.waitForTimeout(700);
-print(await page.evaluate(() => [...document.querySelectorAll('.floating button,[role=menu] button,[role=menuitem],[role=option],[popover] button')].filter((b) => b.offsetParent).map((b) => b.innerText).join(' | ')));
-await page.getByText('Scan', { exact: true }).first().click();
-await page.waitForTimeout(2500);
-await page.locator('.orderForm .unitNow').first().click();
-await page.waitForTimeout(300);
-print(await page.locator('.unitMenu').innerText());
-await page.locator('[data-unit="loss"]').click({ timeout: 4000 }).catch((e) => print('no loss', String(e).slice(0, 300)));
-await page.waitForTimeout(800);
-globalThis.measure = null;
-print(await page.evaluate(() => [...document.querySelectorAll('.orderForm .field')].map((f) => ({ l: f.dataset.label, w: f.clientWidth, h: f.clientHeight, finish: document.querySelector('.summit')?.dataset.finish, font: getComputedStyle(f).fontSize, kids: [...f.children].map((c) => { const r = document.createRange(); r.selectNodeContents(c); const b = c.getBoundingClientRect(), t = r.getBoundingClientRect(); return [c.tagName, Math.round(b.left), Math.round(b.right), 'text', Math.round(t.left), Math.round(t.right)].join(' ') }) }))));
-await t.snap('scan1140');
+const css = `
+.summit .ticket .orderForm[data-loss] .field:has(.unitNow) { height:auto; min-height:26px; }
+.summit .ticket .orderForm[data-loss] .field:has(.unitNow) label { white-space:normal; text-wrap:balance; line-height:1.15; padding-block:2px }
+.summit .ticket .orderForm[data-loss] .field:has(.unitNow) input { min-width:7ch }
+`;
+const look = (tag) => page.evaluate((tag) => { const f = document.querySelector('.orderForm .field:has(.unitNow)'); const T = (c) => { const r = document.createRange(); r.selectNodeContents(c); return r.getBoundingClientRect(); }; const [l, i, s] = f.children; const o = document.querySelector('.orderForm'); return [tag, innerWidth, 'field', f.clientWidth + 'x' + f.clientHeight, 'label text ends', Math.round(T(l).right), 'lines', Math.round(T(l).height / 13), 'input', Math.round(i.getBoundingClientRect().left) + '-' + Math.round(i.getBoundingClientRect().right), 'value', i.value, 'needs', i.scrollWidth, '$', Math.round(T(s).left), 'form scrolls', o.scrollHeight - o.clientHeight].join(' '); }, tag);
+for (const w of [900, 1000, 1140, 1280, 1440, 1700, 1920]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(500); print(await look('before')); }
+await page.addStyleTag({ content: css });
+const input = page.locator('.orderForm .field:has(.unitNow) input');
+for (const w of [900, 1000, 1140, 1280, 1440, 1700, 1920]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(500); print(await look('after')); }
+await page.setViewportSize({ width: 1140, height: 800 });
+await page.waitForTimeout(500);
+await t.snap('after1140-empty');
+await input.fill('1234.56'); await page.waitForTimeout(500); print(await look('typed'));
+await t.snap('after1140-typed');
