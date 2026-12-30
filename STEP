@@ -1,3 +1,6 @@
-await t.go('/money'); await kit.wait(3000);
-let a=await page.locator('body').innerText(); const hits=[...a.matchAll(/5\.37/g)].map(m=>JSON.stringify(a.slice(Math.max(0,m.index-250), m.index+40))); print(hits.length, hits.join('\n---\n'));
-await t.snap('after-back2');
+globalThis.hold = async (pg, label=/Hold to pay/) => { const h=pg.getByRole('button',{name:label}).first(); await h.scrollIntoViewIfNeeded(); const bx=await h.boundingBox(); await pg.mouse.move(bx.x+bx.width/2,bx.y+bx.height/2); await pg.mouse.down(); await kit.wait(2500); await pg.mouse.up(); };
+await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(2500);
+await hold(page); const t0=Date.now(); const seen=[];
+for(let k=0;k<16;k++){ const s=await page.locator('body').innerText(); const w=(s.match(/Your wallet\n(?:−?\$[\d.,]+\n)?\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0].replace(/\n/g,' '); const st=(s.match(/On its way|Arrived|Not certain[^\n]*/g)||[]).join(','); seen.push(Math.round((Date.now()-t0)/1000)+'s '+w+' ['+st+']'); if(k===3) await t.snap('after-hold'); await kit.wait(1000);} 
+print(seen.join('\n'));
+await t.snap('after-pay'); const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('Add money'), s.indexOf('What trading costs')));
