@@ -331,7 +331,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
         <p>
           <b>It is over</b>
           {run.ended ? ` since ${when(run.ended)}` : ''}. {run.why}{' '}
-          {until ? `None opens anything before ${opensAt(until, Date.now())}. ` : ''}
+          {until ? `No idea of yours opens anything before ${opensAt(until, Date.now())}. ` : ''}
           {run.closing ? 'What it held is still being closed.' : <Holds run={run} />}
         </p>
       ) : run.state === 'waiting' ? (

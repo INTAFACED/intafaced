@@ -354,9 +354,7 @@ it('goes on with the same start after a refusal that lifts, and lets go of it on
     'you froze this account, so INTAFACED takes no action for you: a live start is refused and the run stays as it is.',
   ];
   one.world.answers = (path) =>
-    path === 'strategyRuns.start' && one.world.at === 3 && frozen
-      ? { ok: false, reason: 'error', status: 400, message, code }
-      : undefined;
+    path === 'strategyRuns.start' && one.world.at === 3 && frozen ? { ok: false, reason: 'error', status: 400, message, code } : undefined;
   expect(await start()).toEqual({
     is: 'no',
     words:
