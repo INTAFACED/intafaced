@@ -109,6 +109,22 @@ interface Late {
   readonly arrive: () => Promise<VenueSubmitOutcome>;
 }
 
+/** An idea that can lose little with each trade, so there is room for several. */
+const ROOMY = {
+  money: '1000',
+  orderValue: '300',
+  stopPercent: '1',
+  limits: {
+    maxOrder: '2500',
+    maxOpen: '5000',
+    maxLeverage: '10',
+    dailyLoss: '200',
+    totalLoss: '400',
+    ordersPerMinute: 60,
+    markets: ['BTC-PERP'],
+  },
+} satisfies Partial<Asked>;
+
 const movable = (value: Amount): Amount => value - (value % DUST);
 
 class Story {
@@ -486,7 +502,7 @@ class Story {
     };
     this.runs.push(run);
     this.judge.chosen.set(asked.runId, asked);
-    this.count(`started:${run.asked.source}`);
+    this.count(`started: ${run.asked.source}`);
     await this.goOn(run, false);
     return run;
   }
@@ -859,11 +875,15 @@ class Story {
   }
   /** One that holds something. */
   private async holder(source?: Source): Promise<MyRun | null> {
-    const run = await this.trader(source);
-    if (!run) return null;
-    if (!(await this.holds(run))) await this.hears(run, this.r.one(['long', 'short'] as const)!);
-    await this.tick(2);
-    return (await this.holds(run)) ? run : null;
+    // One that trades already may have no room left for another trade. Then a new one is started that has.
+    for (const find of [() => this.trader(source), () => this.startWhole({ ...ROOMY, ...(source && { source }) })]) {
+      const run = await find();
+      if (!run || run.key === null || run.over !== null) continue;
+      if (!(await this.holds(run))) await this.hears(run, this.r.one(['long', 'short'] as const)!);
+      await this.tick(2);
+      if (await this.holds(run)) return run;
+    }
+    return null;
   }
   private async holds(run: MyRun): Promise<boolean> {
     const place = (await this.judge.stored()).find((one) => one.run_id === run.asked.runId)?.place;
@@ -1060,6 +1080,8 @@ class Story {
       if (!('no' in answer) && answer.is.sign) shown.push(answer.is.sign);
       else if ('no' in answer && !this.isShaky) this.must(false, `they can't close what ${short(runId)} holds: ${answer.no}`);
       await this.pass(r.one([SECOND, 20 * SECOND])!);
+      // At another price the order they were shown closes nothing any more, and they are shown another one.
+      if (looks > 1 && r.is(0.5)) await this.price(r.one([-0.01, 0.01])!);
     }
     for (const sign of r.is(0.5) ? shown.toReversed() : shown) await this.sendsHome({ runId, sign }, r.is(0.2));
   }
