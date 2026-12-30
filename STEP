@@ -28,11 +28,16 @@ const d = page.locator('dialog.review'), yes = d.locator('.confirmFoot').getByRo
 const leverFace = () => kit.squash(page.getByRole('button', { name: 'Margin mode and leverage', exact: true }));
 const book = async () => { const x = await state(); return { free: x.free, equity: x.summary.equity, positions: x.positions, orders: x.orders, fills: x.fills }; };
 const F=await import((await import('node:path')).join(process.cwd(),'apps/customer/tests/real-app/next-front.mjs'));
-const base=await state();if(base.orders.length||base.positions.length)throw Error('not flat');
-print('receipt later',(await kit.squash(d)).slice(0,450));await F.windowsAway(page);await F.fillTicket(page,{market:'SOL-PERP',side:'long',size:'400',price:'142.01',stop:'139'});
-await F.ticketLeverage(page,10);await kit.wait(800);
-const a=F.theTrade(page);const r=await F.review({...a,stops:null});print(r);if(!r.sends||!r.words.includes('400 SOL')||!r.words.includes('139'))return;
-const set=async price=>{const r=await fetch(EX+'/test/set-mark',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol:'SOL-PERP',price:String(price)})});if(!r.ok)throw Error('mark failed')};
-await yes.click();let prior='',hit=false;const start=Date.now();
-for(let i=0;i<128;i++){const st=await kit.venueBook(user),ms=Date.now()-start;const line=JSON.stringify([st.positions.map(p=>[p.size,p.markPrice]),st.orders.map(o=>[o.side,o.remaining,o.trigger?.price,o.waitsForEntry,o.reduceOnly])]);if(!hit&&st.positions.length){hit=true;await set(138);await set(142);print('cross',ms,Date.now()-start)}if(prior!==line){print(ms,line);prior=line;}if(i===20||i===80)print('receipt',(await kit.squash(d)).slice(0,320));await kit.wait(45);}
-const end=await state();print('fills',end.fills.slice(base.fills.length).map(drop),'open',end.positions.map(drop),end.orders.map(drop),'free',end.free,'funding',end.funding.length);
+print("later",(await kit.squash(d)).slice(0,280));globalThis.__sent.length=0;await F.windowsAway(page);const initial=await state();if(initial.positions.length||initial.orders.length)throw Error('not flat');
+const reconcile=async()=>{const st=await state(),fund=st.funding.length;
+let gross=0n,fees=0n,qty=0n,spent=0n,cost=0n,n=0;for(const f of st.fills){const amount=u(f.amount)*(f.side==='buy'?1n:-1n);qty+=amount;spent-=amount*u(f.price);cost+=u(f.venueFee)+u(f.builderFee);if(qty===0n){print('trade',++n,s(spent/D),s(cost),s(spent/D-cost));gross+=spent;fees+=cost;spent=0n;cost=0n;}}
+print('reconcile',s(gross/D),s(fees),s(qty),fund,s(u('10000')+gross/D-fees),st.free,st.fills.length,st.orders.length,st.positions.length,st.summary.equity);};
+await reconcile();
+const activity=async()=>{await page.goto(kit.PUBLIC+'/money/activity');const list=page.getByRole('region',{name:'What happened',exact:true});await list.getByRole('tab',{name:'Trades',exact:true}).click({timeout:16000});await kit.wait(2200);return (await kit.squash(list)).slice(0,1600)};
+const before=await activity();print('Activity',before);
+await page.goto(kit.PUBLIC+'/trade/futures');await form().waitFor();await kit.wait(2500);
+if(await marketNow()!=='Order for SOL-PERP'){await search('sol');print('SOL',(await options())[0]);if(!/^SOL .*future/.test((await options())[0]))return;await page.keyboard.press('Enter');await kit.wait(2300)}
+print(await marketNow());const menu=page.getByRole('button',{name:'Play back a trade',exact:true}).first();await menu.click();await kit.wait(600);
+const choices=page.getByRole('button',{name:/^Long /});print('options',await choices.allInnerTexts());const one=choices.filter({hasText:'364.85'}).first();await one.click();
+const replay=page.getByRole('group',{name:'Trade played back'}).first(),time=replay.getByRole('slider',{name:'Moment'});await time.press('Home');print('home',await time.inputValue());await time.press('End');await kit.wait(600);print('end',await time.inputValue(),await kit.squash(replay));await replay.getByRole('button',{name:'Back to chart'}).click();print('replay closed',!(await replay.isVisible()));
+const after=await activity();print('Activity identical',before===after);if(before!==after)print(after);const final=await state();print('untouched',same(initial.orders,final.orders),same(initial.fills,final.fills),same(initial.positions,final.positions),same(initial.funding,final.funding),initial.free===final.free,'sha',kit.readStatus().sha);await reconcile();print("sent",sent());
