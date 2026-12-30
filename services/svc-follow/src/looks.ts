@@ -12,6 +12,8 @@ export const DELAYS_MS = [0, 5_000, 30_000, 300_000];
 const TRIES = 5;
 /** Until one that could not be read is tried again, and twice as long each time after that. */
 const AGAIN_MS = 15_000;
+/** The program that reads keeps the answers of a reading that was stopped for half an hour (packages/venue-practice/src/reading-file.ts). */
+const GOES_ON_MS = 25 * 60_000;
 const FAILED = 'Their past could not be read just now. Try again in some minutes.';
 /** So often the exchange is asked for one look in a row. Somebody on many markets needs hundreds, and lets those behind them go in between. */
 const ASKS_IN_A_ROW = 12;
@@ -128,7 +130,7 @@ export class Looks {
   /** What went wrong with one look concerns nobody else: it steps aside, and is tried again some times, each time later. */
   private async broke(look: Waiting, error: unknown): Promise<void> {
     const { store, againMs = AGAIN_MS } = this.options;
-    const tries = await store.tried(look.id, againMs);
+    const tries = await store.tried(look.id, { againMs, isAway: error instanceof SourceError && error.code === 'away' });
     if (tries === null) return;
     this.warn(error);
     if (tries >= TRIES) await this.fail(look);
@@ -219,7 +221,7 @@ export class Looks {
     const read = (async (): Promise<First> => {
       const begun = await store.begun(look.id);
       if (begun && clock() - begun.readAt.getTime() < FRESH_MS) return { ...begun, now: begun.readAt.getTime() };
-      const now = clock();
+      const now = (await store.beginsAt(look.id, new Date(clock()), GOES_ON_MS)).getTime();
       // The last whole hour whose payments are told already.
       const untilMs = Math.floor((now - PAID_WITHIN_MS) / HOUR_MS) * HOUR_MS;
       const fromMs = untilMs - daysRead(look.terms) * DAY_MS;

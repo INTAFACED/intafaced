@@ -6,6 +6,7 @@ import type { UserVenueDepositRoute } from '@intafaced/venue-contracts';
 import { deployedMarketTerms, userVenueHandler } from '@intafaced/venue-hyperliquid';
 import { startChainDeposits } from '@intafaced/venue-sim';
 import { CandleFile } from './candle-file.js';
+import { ReadingFile } from './reading-file.js';
 import { symbolOf, type ListedCoin } from './market.js';
 import { pastDoor } from './past-door.js';
 import { ratesOfMany } from './rates.js';
@@ -39,7 +40,7 @@ export interface PracticeServerOptions {
   readonly file: string;
   /** Where a whole copy of that file is kept, at most an hour old, for a backup to take. */
   readonly copy?: string | null;
-  /** Where the real market's closed candles are kept, so that a restart reads none of them again. */
+  /** Where the real market's closed candles are kept, and what is there of a trader's past that is still being read, so that a restart reads none of it again. */
   readonly candles?: string | null;
   readonly start: string;
   /** The real market's own names, or null for every market it lists. */
@@ -68,6 +69,7 @@ export async function startPracticeServer(
   const warn = (message: string) => log({ level: 'warn', msg: 'practice.warning', message });
   const store = new PracticeStore(options.file);
   const candles = options.candles ? new CandleFile(options.candles) : null;
+  const readings = options.candles ? new ReadingFile(options.candles) : null;
   const reader: MarketReader = new MarketReader({
     ...options.reader,
     dexs: options.dexs,
@@ -154,6 +156,7 @@ export async function startPracticeServer(
     listed: () => listed,
     book: (coin) => venue.book(symbolOf(coin), 1),
     dexs: options.dexs,
+    kept: readings,
   });
   const asked = new Set<http.ServerResponse>();
   const server = http.createServer((req, res) => {
@@ -221,6 +224,7 @@ export async function startPracticeServer(
     addresses?.close();
     reader.close();
     candles?.close();
+    readings?.close();
     server.closeAllConnections();
     await gone;
     await venue.settleFunding();

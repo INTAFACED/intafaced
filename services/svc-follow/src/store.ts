@@ -70,6 +70,8 @@ function opened(kept: object): FollowAnswer {
 
 /** A page asks for the look it shows every second and a half (`apps/customer/src/next/live/follow`). After so long without that nobody looks. */
 const LOOKS_MS = 8_000;
+/** While the program that reads starts again nothing is wrong with a look, so that is no try, for this long after somebody asked. */
+const AWAY = '2 hours';
 /** What comes sooner needs no notice: they are still there. */
 const WAITED = '20 seconds';
 
@@ -180,9 +182,9 @@ export class Store {
     await this.sql`UPDATE looks SET so_far = ${this.sql.json(plain(known))} WHERE id = ${id} AND state = 'reading'`;
   }
   /** It could not be read. Two lines that waited for the same answer are one try. Null: it was counted already, or nobody wants it any more. */
-  async tried(id: string, againMs: number): Promise<number | null> {
+  async tried(id: string, { againMs, isAway }: { readonly againMs: number; readonly isAway: boolean }): Promise<number | null> {
     const [row] = await this.sql<{ tries: number }[]>`
-      UPDATE looks SET tries = tries + 1, try_at = now() + make_interval(secs => ${againMs / 1_000}::float8 * power(2, tries))
+      UPDATE looks SET tries = tries + CASE WHEN ${isAway} AND asked_at > now() - ${AWAY}::interval THEN 0 ELSE 1 END, try_at = now() + make_interval(secs => ${againMs / 1_000}::float8 * power(2, tries))
       WHERE id = ${id} AND state = 'reading' AND (try_at IS NULL OR try_at <= now()) RETURNING tries`;
     return row?.tries ?? null;
   }
@@ -253,6 +255,13 @@ export class Store {
     return reading.success && funding.success
       ? { fromMs: Number(row.from_ms), untilMs: Number(row.until_ms), readAt: row.read_at, reading: reading.data, funding: funding.data }
       : null;
+  }
+  /** When its first reading began: now, or lately, if that one was stopped in the middle. */
+  async beginsAt(id: string, now: Date, goesOnMs: number): Promise<Date> {
+    const [row] = await this.sql<{ begun_at: Date }[]>`
+      UPDATE looks SET begun_at = CASE WHEN begun_at > ${new Date(now.getTime() - goesOnMs)} THEN begun_at ELSE ${now} END
+      WHERE id = ${id} RETURNING begun_at`;
+    return row?.begun_at ?? now;
   }
   /** Only while somebody still wants it. */
   async begin(id: string, { fromMs, untilMs, readAt, reading }: Kept): Promise<void> {

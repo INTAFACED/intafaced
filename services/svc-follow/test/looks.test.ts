@@ -91,7 +91,7 @@ class Early extends Store {
     return super.next(quick);
   }
 }
-function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, againMs = 15_000, Kept = Store } = {}) {
+function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, againMs = 15_000, Kept = Store, clock = () => NOW } = {}) {
   const store = new Kept(sql);
   const teller = new Teller({
     store,
@@ -110,7 +110,7 @@ function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, 
     source: new Source(exchange.url),
     appFeeBps: parseAmount('2.5'),
     warn: (what) => (log += `${what}\n`),
-    clock: () => NOW,
+    clock,
     againMs,
   });
   const app = buildApp({
@@ -503,6 +503,24 @@ it('one that broke is tried again by itself, and after some tries it says that i
     state: 'failed',
     why: expect.stringContaining('Try again'),
   });
+});
+
+// Catches: an answer that never comes on a day with many new versions, told as a trader who could not be read, or begun again in the next hour.
+it('while the program that reads starts again nothing is counted as a try, and the reading goes on with the same span', async () => {
+  let now = NOW;
+  const { create, ready } = service({ againMs: 5, clock: () => now });
+  exchange.away(true);
+  const { id } = await create('anna', SCALPER);
+  await until('many tries', () => exchange.upTo.length, { good: (tries) => tries >= 8, seconds: 20, everyMs: 5 });
+  // It is back a while later, in the next hour, and an hour after that nothing of it stands any more.
+  now += 20 * 60_000;
+  await until('more of them', () => exchange.upTo.length, { good: (tries) => tries >= 12, seconds: 20, everyMs: 5 });
+  expect(new Set(exchange.upTo).size).toBe(1);
+  now += 60 * 60_000;
+  await until('a new span', () => new Set(exchange.upTo).size, { good: (spans) => spans === 2, seconds: 20, everyMs: 5 });
+  now = NOW;
+  exchange.away(false);
+  expect(await ready('anna', id)).toMatchObject({ state: 'ready' });
 });
 
 // Catches: a look that stands still for ever, because the time of its next try came while the line was being closed.

@@ -1,4 +1,5 @@
 import type { Amount } from '@intafaced/ledger-client/money';
+import type { Json } from '@intafaced/venue-hyperliquid/public-wire';
 
 export type AddressReaderErrorCode = 'refused' | 'down' | 'unreadable' | 'closed' | 'aborted';
 
@@ -234,6 +235,8 @@ export interface RealLines<T> {
 export interface ReadOptions {
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
+  /** Whoever reads in many questions and may be stopped in the middle keeps the answers here: a question it knows isn't asked again. */
+  readonly once?: (question: string, ask: () => Promise<Json>) => Promise<Json>;
 }
 
 /** How this reader takes its part of what one internet address may ask. It is counted together with the prices everybody uses. */
