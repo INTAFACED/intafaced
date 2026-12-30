@@ -1,7 +1,1 @@
-await page.getByRole('button',{name:'Back'}).first().click(); await page.waitForTimeout(3000);
-const n = page.getByRole('button',{name:'New idea'}); if (await n.count()) { await n.first().click(); await page.waitForTimeout(2000); }
-await page.getByRole('textbox').filter({hasNot: page.locator('[role=combobox]')}).last().fill('Buy SOL on the 1 minute chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
-print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ').slice(0,900));
-print(await page.evaluate(()=>[...document.querySelectorAll('input,select')].filter(i=>i.getClientRects().length).map(i=>i.type+':'+(i.getAttribute('aria-label')||i.closest('label')?.innerText||i.parentElement.innerText)+'='+i.value).join(' | ')));
-print(await t.snap('readback2'));
+print((await page.locator('main').last().getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).join(' / ').slice(0,800));
