@@ -1,13 +1,11 @@
-page.setDefaultTimeout(8000);
+page.setDefaultTimeout(6000);
 const d = () => page.getByRole('dialog').last();
 const txt = async (n=900) => (await d().innerText()).replace(/\n+/g,' | ').slice(-n);
-const hold = async (name) => { const b = d().getByRole('button', { name }).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
-await page.goto(new URL('/coin/ETH', page.url()).href); await page.waitForTimeout(4000);
+await d().getByRole('button', { name: 'Ethereum', exact: true }).click(); await page.waitForTimeout(2000);
 await d().getByRole('button', { name: 'Sell', exact: true }).first().click(); await page.waitForTimeout(1500);
 await page.getByText('From my wallet').filter({visible:true}).first().click(); await page.waitForTimeout(1500);
 await d().getByText('If it falls', {exact:true}).click(); await page.waitForTimeout(800);
 await page.locator('input[placeholder="0"]:visible').fill('0.5'); await page.waitForTimeout(1500);
+print(await txt(500));
 await d().getByRole('button', { name: /^Review/ }).first().click(); await page.waitForTimeout(5000);
-print(await txt(1000)); await t.snap('stop-review');
-await hold(/Hold to/); await page.waitForTimeout(16000);
-print(await txt(600)); await t.snap('stop-done');
+print(await txt(1100)); await t.snap('stop-review');
