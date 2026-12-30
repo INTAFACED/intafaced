@@ -1,5 +1,7 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'Back',exact:true}).click(); await t.draws(5);
-await page.getByRole('button',{name:/^Buy BTC on the 4 hour chart.*Waits for your wallet/}).click(); await t.draws(8);
-await t.snap('30-pending');
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,40)).slice(4,14));
+await page.getByRole('button',{name:'New idea'}).click(); await t.draws(6);
+await t.snap('30-list');
+const names=(await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')); print(names.filter(n=>/4 hour|1 day|Waits/.test(n)).map(n=>n.slice(0,30)+' …'+n.slice(-60)));
+await page.getByRole('button').filter({hasText:/Waits for your wallet/}).first().click(); await t.draws(8);
+await t.snap('31-pending');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,300)); print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30)).slice(4,14));
