@@ -80,6 +80,8 @@ export function ruledOut(uids: readonly string[], { read, now }: { read: Read | 
     const known = e.kind === 'invalidated' ? at.get(e.uid) : undefined;
     // Doing it once more changes nothing.
     if (e.kind === 'invalidated' && known !== undefined && e.time < known) at.set(e.uid, e.time);
+    // It traded first. So it took its money, and leaves nothing of its permission behind.
+    if (e.kind === 'trade') at.delete(e.uid);
   }
   return at;
 }
