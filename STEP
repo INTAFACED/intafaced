@@ -1,1 +1,1 @@
-print(new Date().toISOString(), globalThis.busy, JSON.stringify(globalThis.done));
+const fs = await import('node:fs'); fs.cpSync(`/tmp/tapes/3.json`, kit.here.out + `/3.json`); print(globalThis.busy);
