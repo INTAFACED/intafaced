@@ -1,5 +1,5 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 const p = await home('phone');
-await p.page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await p.page.waitForTimeout(5000);
-await p.snap('coin');
-let x = await p.page.locator('body').innerText(); print(x.slice(0, 1800));
+await p.page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await p.page.waitForTimeout(4000);
+await p.page.getByText('Move auto-sell').locator('visible=true').first().click(); await p.page.waitForTimeout(2500);
+await p.snap('move-stop');
+let x = await p.page.locator('body').innerText(); print('SHEET', (await p.page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0, 900) || x.slice(-900));
