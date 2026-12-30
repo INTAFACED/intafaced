@@ -5,7 +5,7 @@
  */
 import { compare, dec, str, sub, ZERO, add, type Scaled } from '../../../data/decimal';
 import { mul } from '@intafaced/money-math';
-import { venueClientOrderId } from '@intafaced/venue-contracts';
+import { practiceQuoteKey, venueClientOrderId } from '@intafaced/venue-contracts';
 import {
   chooseSigner,
   createVenueActions,
@@ -25,7 +25,7 @@ import {
   type VenueOrder,
   type VenueUp,
 } from '../../../features/trade/plain';
-import { accountTurn } from '../../../shared/account-stands';
+import { accountStanding, accountTurn } from '../../../shared/account-stands';
 import type { ConvertPair, ConvertPairs, ConvertQuote, VenueConvertApi } from '../../../features/trade/venue-convert-api';
 import { holdMarket } from '../../../features/trade/venue/give-back';
 import type { Draft, Outcome, Preview, Problem, Refused, Reviewed, Short } from '../../plug';
@@ -402,7 +402,9 @@ export function createCoins(deps: CoinsDeps) {
     for (let tries = 0; tries < TRIES; tries += 1) {
       // What it may cost at most decides the size of a purchase, so the size is asked for by what it costs at the worst price.
       const spend = within ?? (side === 'buy' ? mul(size, dec(limit)!, 'ceil') : size);
-      const quoteKey = `cq-${draftId(Date.now(), (asked += 1))}`;
+      const id = draftId(Date.now(), (asked += 1));
+      const quoteKey = up.venue.practice ? practiceQuoteKey(accountStanding(owner), id) : `cq-${id}`;
+      if (!quoteKey) return refusal('next.account_unread', 'Checking which account is open. Review it again in a moment.');
       const [from, to] = side === 'buy' ? [pair.quote, pair.base] : [pair.base, pair.quote];
       const at = Date.now();
       const answer = await convert().quote({ owner, from, to, amount: str(spend), quoteKey });
