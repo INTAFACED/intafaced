@@ -3452,6 +3452,19 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     expect(all()).toBe('1000');
   });
 
+  // Catches: "Close it with your wallet" that has the wallet close nothing, because the count of the money dropped that word on its way.
+  it('passes on that their wallet closes the trade first', async () => {
+    account('0xann', 'ann', '1000');
+    const { countsIdeas } = await load('./ideas');
+    for (const list of [[], [run({ made: { today: '0', total: '0', worth: '500', asOf: iso(0) } })]]) {
+      await ideas(says(...list));
+      const asked: unknown[][] = [];
+      const part = countsIdeas({ bringBack: async (...given: unknown[]) => (asked.push(given), { ok: true, amount: null }) } as never);
+      await part.bringBack('r1', true);
+      expect(asked).toEqual([['r1', true]]);
+    }
+  });
+
   const desk = (more: Row = {}) => ({
     value: { wallet: 'ready', chainId: 9, network: 'our own network', have: { USDC: '300', ETH: '0' }, fuel: '0', ...more },
     at: Date.now(),

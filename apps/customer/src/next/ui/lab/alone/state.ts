@@ -275,7 +275,8 @@ export function useAlone(plug: Plug) {
         void press(
           `back:${id}`,
           async () => {
-            const done = await part.stop(id, true);
+            // It can't close anything itself any more, so our service isn't told to try.
+            const done = await part.stop(id, false);
             return done.ok ? part.bringBack(id, true) : done;
           },
           broughtBack,

@@ -616,6 +616,16 @@ it('has their own wallet close what an idea can’t close any more, and then bri
       : answers(path, nth);
   expect(await early.alone.bringBack(RUN, true)).toEqual({ ok: true, amount: '412.5' });
   expect([early.signs.length, lists > 2, early.world.ours === knows]).toEqual([2, true, true]);
+  // The service still settles what the idea had sent, and says for a moment that the account is in use.
+  const busy = await stuck(),
+    then = busy.world.answers!;
+  let asked = 0;
+  busy.world.answers = (path, nth) =>
+    path === 'strategyRuns.bringBack' && asked++ < 2
+      ? { ok: false, reason: 'error', status: 409, message: 'still used', code: 'quant.signal_account_in_use' }
+      : then(path, nth);
+  expect(await busy.alone.bringBack(RUN, true)).toEqual({ ok: true, amount: '412.5' });
+  expect(busy.signs).toHaveLength(2);
   // A button that says nothing of a trade has the wallet close none.
   const quiet = await stuck();
   quiet.world.ours = { runs: [{ ...ENDED, open: null }] };

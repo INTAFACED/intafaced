@@ -78,6 +78,8 @@ const RESULT_MS = RUNS_MS;
 const MONEY_MS = 60_000;
 /** Between a signature and the next one the exchange has to answer. */
 const AGAIN_MS = [600, 1_500, 3_000] as const;
+/** So long our service gets to settle what an idea sent before it was stopped. */
+const SETTLES_MS = [600, 1_500, 3_000, 5_000] as const;
 /** Four signatures, and a lost answer after each of them. */
 const MOST_ROUNDS = 16;
 /** In a thin market one order can close a part only. So often the wallet is asked in one press. */
@@ -465,10 +467,26 @@ export function createAlone(deps: AloneDeps): AlonePart {
       }
       return held;
     };
+    const user = userId.read();
+    /** Right after a stop our service still settles what the idea had sent, and says so for a few seconds. */
+    const isSettling = (answer: ApiResult<unknown>): boolean => !answer.ok && closes && answer.code === 'quant.signal_account_in_use';
     const done = await settle(
       id,
-      (run, with_) => api().call(STRATEGY_RUNS_BRING_BACK, { runId: id, signed: with_, closes: closes || run.needsThem === true }),
+      async (run, with_) => {
+        const ask = () => api().call(STRATEGY_RUNS_BRING_BACK, { runId: id, signed: with_, closes: closes || run.needsThem === true });
+        let answer = await ask();
+        for (const ms of SETTLES_MS) {
+          if (!isSettling(answer)) break;
+          await wait(ms);
+          // Whoever is there now gets nothing of the one before. The loop around this says so.
+          if (userId.read() !== user) break;
+          answer = await ask();
+        }
+        return answer;
+      },
       {
+        no: (answer) =>
+          isSettling(answer) ? 'What it sent last is still being settled, so nothing was signed. Press again in a moment.' : null,
         next: async (run, { amount, sign, closing }) => {
           if (sign && closing) {
             const held = await heldBy(run, closing.symbol);
