@@ -1,14 +1,8 @@
-await page.getByText('Moving average',{exact:true}).click();
-await page.waitForTimeout(800);
-if (!await page.getByText('Relative strength',{exact:true}).count()) await page.getByRole('button',{name:'Indicators and comparisons'}).first().click();
-await page.getByText('Relative strength',{exact:true}).click();
+for (const name of ['Moving average','Relative strength']) {
+  if (!await page.getByText(name,{exact:true}).isVisible()) await page.getByRole('button',{name:'Indicators and comparisons'}).first().click();
+  await page.getByText(name,{exact:true}).click();
+  await page.waitForTimeout(800);
+}
 await page.keyboard.press('Escape');
 await page.waitForTimeout(1500);
-const seen=[]; const log=r=>{const u=r.url(); if(/candle|klines|info|ohlc|history|bars/i.test(u)) seen.push(r.method()+' '+u.replace(/^https?:\/\/[^/]+/,'').slice(0,120)+' '+(r.postData()||'').slice(0,160))};
-page.on('request',log);
-page.on('websocket',ws=>ws.on('framesent',f=>seen.push('ws '+String(f.payload).slice(0,160))));
-await page.getByRole('button',{name:'5m',exact:true}).first().click();
-await page.waitForTimeout(4000);
-page.off('request',log);
-print(seen.slice(0,20).join('\n'));
-await t.snap('5m-studies');
+await t.snap('1h-studies');
