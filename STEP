@@ -1,0 +1,12 @@
+const p = await kit.another('laptop', 'one');
+globalThis.P = p;
+print('trading', String(await kit.venueMoney(p.user)));
+const q = await kit.openTester({ shotName: (x) => `two-${x}.webp` });
+globalThis.Q = q; q.user = p.user;
+await kit.signIn(q, p.who);
+print('second browser signed in on its own', new URL(q.page.url()).pathname);
+await q.go('/money');
+print((await kit.squash(q.page.locator('body'))).slice(0, 600));
+await q.page.goto(kit.PUBLIC + '/you'); await q.settle();
+print(new URL(q.page.url()).pathname, await kit.pressable(q.page));
+await q.snap('you');
