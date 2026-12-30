@@ -191,8 +191,13 @@ vi.mock('react/jsx-dev-runtime', async () => {
   const { Fragment, jsx, jsxs } = await import('react/jsx-runtime');
   return { Fragment, jsxDEV: (of: never, props: never, key: never, many: boolean) => (many ? jsxs : jsx)(of, props, key) };
 });
+// A timed-out setup can still be awaiting imports or a draw when the suite closes.
+const roots: Root[] = [];
+let ended = false;
+const unmount = () => roots.splice(0).forEach((root) => root.unmount());
 /** Does it, and waits until React has drawn what came of it. */
 const act = async (work: () => unknown): Promise<void> => {
+  if (ended) throw new Error('The screen check has already ended.');
   await work();
   for (let i = 0; i < 8; i++) await new Promise((done) => void setImmediate(done));
 };
@@ -7637,7 +7642,6 @@ beforeAll(async () => {
   const { views, more, times, asked, toldOf } = await screens(plug);
   // A window of the desk looks for the order box through the whole page: here it finds one at once.
   document.body.innerHTML = '<div class="boxes"><i class="ticket"></i></div>';
-  const roots: Root[] = [];
   const boxes = new Map<string, Element>();
   const mount = async (all: readonly View[]): Promise<void> => {
     await act(async () => {
@@ -7872,9 +7876,16 @@ beforeAll(async () => {
   await comes(EMPTY_NEW, () => [empty], 'empty');
   empty = await read(2000);
   if (process.env.TOLD === 'write') await writeAgain();
-  await act(async () => roots.forEach((root) => root.unmount()));
+  await act(unmount);
 }, 60_000);
-afterAll(() => void vi.useRealTimers());
+afterAll(() => {
+  ended = true;
+  try {
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 // Catches: a walk that ends elsewhere because a price is written with another digit, and so no longer opens what it opened: #19802 took the list of all
 // markets on Home out of these laws that way, and they stayed green.
