@@ -2,6 +2,7 @@
 import { act, useInsertionEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi, type Mock, onTestFinished } from 'vitest';
+import { marginStore, pickIn } from '../../base/ticket-terms.ts';
 import { HELD, letSee } from '../../base/first-picture.ts';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { NOT_YET, still } from '../../base/known.ts';
@@ -922,4 +923,65 @@ it('keeps the leverage and proposed stop when cutting a Loss entry to the safe s
   } finally {
     localStorage.removeItem(ONE_LINE_STORAGE_KEY);
   }
+});
+
+// Catches: starting every phone trade at 5× with a 3% stop, including markets with a different ticket setting.
+it.each([
+  [undefined, '58.8'],
+  ['55', '53.9'],
+] as const)('uses the saved market terms and the ticket stop on the phone at %s', (at, stop) => {
+  let source: Plug;
+  orderSheet(
+    (plug) => {
+      source = plug;
+      const markets = plug.markets.read();
+      if (markets.is !== 'known') throw new Error('No market');
+      pickIn(marginStore(plug), 'SOL-PERP', { leverage: '4', marginMode: 'cross' });
+      Object.assign(plug, {
+        setting: () => live({ leverage: '20', marginMode: 'isolated' }),
+        markets: live([{ ...markets.value[0]!, priceStep: () => '0.1' }]),
+      });
+      return { k: 'trade', market: 'SOL-PERP', id: 'SOL', side: 'long', amount: '600', ...(at ? { at } : {}) };
+    },
+    (box, opened) => {
+      const review = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Review')!;
+      expect(box.querySelector('.f-row [aria-pressed="true"]')?.textContent).toBe('4×');
+      act(() => review.click());
+      act(() => pickIn(marginStore(source), 'SOL-PERP', { leverage: '2', marginMode: 'isolated' }));
+      expect(opened).toMatchObject([
+        {
+          k: 'sure',
+          draft: {
+            kind: at ? 'limit' : 'market',
+            ...(at ? { price: at } : {}),
+            size: { in: 'quote', amount: '600' },
+            leverage: '4',
+            marginMode: 'cross',
+            stop,
+          },
+        },
+      ]);
+    },
+  );
+});
+
+// Catches: a phone that kept saying "checking" after sign-out or a failed account read.
+it.each([
+  ['visitor', 'Sign in to trade.'],
+  ['person', 'Your open trades can’t be read right now.'],
+] as const)('explains why the phone has no open trades to read for a %s', (as, words) => {
+  orderSheet(
+    (plug) => {
+      Object.assign(plug, {
+        who: live<Who>({ as, name: null, blocked: as === 'visitor' ? words : null }),
+        positions: still({ is: 'unknown', why: 'Unavailable' }),
+      });
+      return { k: 'trade', market: 'SOL-PERP', id: 'SOL', side: 'long', amount: '600' };
+    },
+    (box, opened) => {
+      expect(box.textContent).toContain(words);
+      expect(box.textContent).not.toContain('Checking your open trades.');
+      expect(opened).toEqual([]);
+    },
+  );
 });

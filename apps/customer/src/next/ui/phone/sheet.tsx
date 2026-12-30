@@ -17,6 +17,7 @@ import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftFo
 import { Lens } from './lens.tsx';
 import { BehindSheet } from './pool.tsx';
 import { firstPicture } from '../../base/first-picture.ts';
+import type { Asked } from './compared.ts';
 import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from './opens.ts';
 import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
@@ -32,6 +33,7 @@ export interface Sheet {
   out: boolean;
   /** The line it was opened from. */ line: From | null;
   /** What had the focus when it was opened. */ back?: HTMLElement | null;
+  /** The comparison it was chosen from. */ asked?: Asked | undefined;
 }
 /** Pages that need the whole height. The others come up only as high as they need, so that everything on them is near the thumb and what they are about stays in sight. */
 /** Forms and reviews: whoever says or confirms an amount has to read it, also while amounts are hidden. */

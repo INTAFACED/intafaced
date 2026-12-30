@@ -1,3 +1,4 @@
+import { keptOnce, type Stored } from '../../base/kept';
 import { clockTime, dayDate, numberFormatter, shownZone } from '../../base/shared.ts';
 import { useRef, useLayoutEffect, useState, createContext, useContext, useSyncExternalStore, useMemo, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
@@ -32,6 +33,8 @@ export type Popup =
   /** A price of another market than the ticket's. `from`: the ticket's market when it was pressed. */
   | { pressed: { price: Dec; market: MarketId; side?: 'long' | 'short' | undefined }; from: MarketId };
 export type Intent = {
+  /** A shortcut addressed to an existing ticket stays there if another tab opens later. */
+  ticket?: string;
   action: string;
   market: string;
   example?: { amount: Dec; unit: 'base' | 'quote'; leverage: Dec; stop: Dec; side: 'long' | 'short' };
@@ -243,18 +246,6 @@ export function useAccountScope(active = true): string | null {
     copyPart = made ? `copied:${made.copied}:${(made.address ?? '').toLowerCase()}` : 'own';
   }
   return `${p.mode}:${who.name ?? ''}:${wallet}:${copyPart}`;
-}
-
-/** One store for each name, so that a change in Settings reaches every open ticket: `kept` gives each caller a reader of its own. */
-const keptBy = new WeakMap<Plug, Map<string, Live<never> & { set(next: never): void }>>();
-type Stored<T> = Live<T> & { set(next: T): void };
-function keptOnce<T>(p: Plug, name: string, create: () => Stored<T>): Stored<T> {
-  const all = keptBy.get(p) ?? new Map<string, Live<never> & { set(next: never): void }>();
-  keptBy.set(p, all);
-  const known = all.get(name) as Stored<T> | undefined,
-    one = known ?? create();
-  if (!known) all.set(name, one as never);
-  return one;
 }
 
 export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] {

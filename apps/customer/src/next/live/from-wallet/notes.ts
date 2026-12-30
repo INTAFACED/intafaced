@@ -1,0 +1,122 @@
+/**
+ * What the service says of an order in a sentence of its own. None of that may get lost: somebody who thinks that a stop protects them has to read that
+ * it sells nothing. It is said again here in words for somebody who never used a wallet, and one that nobody here knows is shown as it came.
+ */
+import type { DeskView, OrderView, PlanView, WalletView } from '@intafaced/onchain-desk-contract';
+import { compare, dec, ZERO } from '../../../data/decimal';
+import type { WalletOrder } from '../../plug/from-wallet';
+
+const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+type Said = Pick<WalletOrder, 'stuck' | 'words'>;
+const NOTHING: Said = { words: null };
+const other = (words: string): Said => ({ stuck: { is: 'other' }, words });
+const less = (a: string, b: string): boolean => compare(dec(a) ?? ZERO, dec(b) ?? ZERO) < 0;
+/** The app's own name for a coin, wherever the service's sentence names it. */
+const tidy = (note: string): string => note.replace(/\bWETH\b/g, 'ETH');
+
+/** By how each begins. `null`: a state, a figure or another line of the page says it already. */
+const PLAN: readonly (readonly [RegExp, Said | null])[] = [
+  [/^It traded, but not in a final block/, null],
+  [/^We cannot tell yet whether it traded/, null],
+  [
+    /^It was stopped, as far as we have read/,
+    { words: 'It was stopped, as far as the network has been read. This page looks again once all of it was.' },
+  ],
+  [/^You stopped it, but not in a final block/, { words: 'You stopped it. For a few minutes the network can still take that back.' }],
+  [
+    /^You cancelled (it|an order of it) on the chain/,
+    other(
+      'It was called off in the network, but not all of it: money may still be taken from your wallet for it. Stop it here, and that is over too.',
+    ),
+  ],
+  [
+    /^Your order account no longer lets CoW take the money/,
+    other('Its money can’t be taken any more, so it trades nothing. Stop it, and set it again if you still want it.'),
+  ],
+  [
+    /^The money that was fetched for this order is no longer there/,
+    other('The money that was put aside for it is gone, or not all of it is there, so it can’t trade. Stop it, and set it again.'),
+  ],
+  [
+    /^CoW fetches no more money for this order/,
+    other('No more money is taken from your wallet for it. Only what was put aside already can still trade. Stop it to end that too.'),
+  ],
+  [
+    /^CoW Protocol may take .* and your running orders need .*The last parts cannot trade/,
+    { words: 'Your permission isn’t enough for all that waits: what comes last won’t trade. Allow the rest again, or stop one of them.' },
+  ],
+];
+/** The money and the permission are read from the figures themselves: they hold whatever the sentence says. */
+const lacks = (holds: string, allows: string, needs: string): Said | null =>
+  less(holds, needs)
+    ? { stuck: { is: 'money', has: holds, needs }, words: null }
+    : less(allows, needs)
+      ? { stuck: { is: 'permission', has: allows, needs }, words: null }
+      : null;
+
+export function ofPlanNote(p: PlanView, v: WalletView | null): Said {
+  const known = p.note === null ? undefined : PLAN.find(([begins]) => begins.test(p.note!));
+  if (known) return known[1] ?? NOTHING;
+  const next = p.state === 'active' ? p.parts.find((x) => x.state === 'open' || x.state === 'upcoming') : undefined,
+    b = v?.balances.find((x) => same(x.token, p.sellToken));
+  // Money that was put aside for it already doesn't have to be in the wallet.
+  const lack = next && !next.funded && b ? lacks(b.wallet, b.allowedForPlans, p.sellPerPart) : null;
+  return lack ?? (p.note === null ? NOTHING : { words: tidy(p.note) });
+}
+
+export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
+  switch (o.state) {
+    case 'stored':
+    case 'open': {
+      const b = v?.balances.find((x) => same(x.token, o.sellToken)),
+        // One that trades at once is over in minutes, and its money may be on its way out this very moment.
+        lack = b && o.kind === 'limit' ? lacks(b.wallet, b.allowedForOrders, o.sellAmount) : null;
+      if (lack) return lack;
+      if (o.note === null) return NOTHING;
+      return o.state === 'stored'
+        ? {
+            words:
+              'It hasn’t been handed over to those who trade it yet. That is tried again by itself, and your money stays in your wallet.',
+          }
+        : { words: tidy(o.note) };
+    }
+    case 'filled':
+      return o.fill ? NOTHING : { words: 'It traded. What came back for it is still being counted.' };
+    case 'refused':
+      return {
+        words: `Those who trade such orders turned it down${o.note ? ` (“${tidy(o.note).replace(/^CoW refused it: /, '')}”)` : ''}. It didn’t trade, and your money never left your wallet.`,
+      };
+    case 'cancelling':
+      return { words: o.note?.startsWith('It may be trading') ? 'It may be trading at this moment. Only the network can tell.' : null };
+    default:
+      return NOTHING;
+  }
+}
+
+/** What belongs to no single order. The one about being away stands in `late`. */
+export function notesOf(desk: DeskView, v: WalletView): string[] {
+  const sold = /^([\d.]+) (\w+) were sold from your order account by an order we cannot name\. Transaction (0x[0-9a-f]+)/i,
+    used = v.balances.filter((b) => (b.home === 'order' || b.home === 'other_app') && less('0', b.account));
+  return [
+    ...v.notes.flatMap((note) => {
+      const [, amount, symbol, tx] = sold.exec(note) ?? [];
+      if (amount)
+        return [
+          `${amount} ${tidy(symbol!)} of the money that was put aside for your orders was sold by an order that isn’t one of these. Its transaction is ${tx}.`,
+        ];
+      if (note.startsWith('Your order account has more orders'))
+        return ['Your wallet has more orders than fit here. Taking every permission away ends those too.'];
+      return v.late ? [] : [tidy(note)];
+    }),
+    ...(v.elsewhere.length
+      ? [
+          `Another app set ${v.elsewhere.length === 1 ? 'an order' : `${v.elsewhere.length} orders`} that can use the money put aside for yours. Nobody here knows what ${v.elsewhere.length === 1 ? 'it does' : 'they do'}.`,
+        ]
+      : []),
+    ...used.map((b) => {
+      const symbol = desk.tokens.find((t) => same(t.address, b.token))?.symbol ?? '?';
+      return `${symbol === 'USDC' ? `$${b.account}` : `${b.account} ${tidy(symbol)}`} is put aside for ${b.home === 'order' ? 'an order that still runs' : 'an order of another app'}, and isn’t counted in what your wallet holds.`;
+    }),
+  ];
+}

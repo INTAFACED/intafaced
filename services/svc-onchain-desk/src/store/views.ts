@@ -5,7 +5,7 @@ import type { App } from '../app.js';
 import type { Block } from '../chain/chain.js';
 import { COW, tokenAt, TOKENS, type Token } from '../chain/network.js';
 import { hashesOf, readCursor, type Cursor } from '../chain/scanner.js';
-import { digestInUid, orderUid, uidOf } from '../cow/order.js';
+import { digestInUid, onTheWire, orderUid, uidOf } from '../cow/order.js';
 import { orderOfStop, readTerms, type PlanParams, type Terms } from '../cow/plan.js';
 import { wire } from '../money.js';
 import { must } from '../must.js';
@@ -57,6 +57,15 @@ async function askedAgain(app: App, uids: readonly Hex[], cursor: Cursor | null)
   return says;
 }
 
+const NOT_FINAL = 'If the network takes that back, the order can trade again.';
+/** What to say of an order that is over as far as we see, while the network can still take that back. */
+const endsSoon = (state: OrderState): string | null =>
+  state === 'filled'
+    ? `It traded, but not in a final block yet. ${NOT_FINAL}`
+    : state === 'cancelled'
+      ? `You cancelled it on the chain, but not in a final block yet. ${NOT_FINAL}`
+      : null;
+
 /**
  * Whether an order traded, was made impossible or ran out is what the chain says. The stored word is what we did about it, and loses
  * when the two disagree: the chain can take blocks back, and then an order that had run out is open again.
@@ -75,13 +84,13 @@ export async function orderViews(app: App, by: { uid: string } | { wallet: Addre
       state: OrderState;
       note: string | null;
       created_at: Date;
-      gone: boolean;
+      gone_block: bigint | null;
       over: boolean;
     })[]
   >`
     SELECT o.uid, o.wallet, o.kind, o.sell_token, o.buy_token, o.sell_units::text AS sell_units, o.buy_units::text AS buy_units, o.valid_to,
            o.state, o.note, o.created_at, f.sold::text AS sold, f.bought::text AS bought, f.block_number AS fill_block, f.tx_hash AS fill_tx,
-           i.uid IS NOT NULL AS gone, o.valid_to < COALESCE((SELECT max(block_time) FROM scan_cursor), 0) AS over
+           i.block_number AS gone_block, o.valid_to < COALESCE((SELECT max(block_time) FROM scan_cursor), 0) AS over
     FROM signed_orders o LEFT JOIN fills f ON f.uid = o.uid LEFT JOIN invalidated i ON i.uid = o.uid
     WHERE ${'uid' in by ? app.sql`o.uid = ${by.uid}` : app.sql`o.wallet = ${by.wallet}`}
     -- What can still trade comes first: it must never be hidden by a hundred newer ones.
@@ -91,7 +100,7 @@ export async function orderViews(app: App, by: { uid: string } | { wallet: Addre
   const final = cursor?.final ?? 0n;
   const says = await askedAgain(
     app,
-    rows.filter((r) => !r.fill_tx && !r.gone && !r.over && r.state !== 'refused').map((r) => r.uid),
+    rows.filter((r) => !r.fill_tx && r.gone_block === null && !r.over && r.state !== 'refused').map((r) => r.uid),
     cursor,
   );
   return rows.map((row) => {
@@ -100,8 +109,17 @@ export async function orderViews(app: App, by: { uid: string } | { wallet: Addre
     const traded = filledRow(row);
     const stored = row.state === 'expired' && !row.over ? 'open' : row.state;
     const said = says.get(row.uid);
-    const gone = row.gone || said === 'cancelled';
+    const gone = row.gone_block !== null || said === 'cancelled';
     const state: OrderState = traded || said === 'traded' ? 'filled' : gone ? 'cancelled' : stored;
+    const fill = traded ? fillView(traded, { sell, buy, final }) : null;
+    // CoW dropping it is nobody's last word. Its time being over is, once a final block says so.
+    const settled =
+      state === 'filled'
+        ? fill?.settled === true
+        : state === 'refused' ||
+          ((state === 'cancelled' || state === 'expired') &&
+            ((row.gone_block !== null && row.gone_block <= final) || row.valid_to < (cursor?.finalTime ?? 0n)));
+    const ends = (state === 'filled' && traded) || (state === 'cancelled' && gone) ? endsSoon(state) : null;
     return {
       uid: row.uid,
       kind: row.kind,
@@ -112,10 +130,18 @@ export async function orderViews(app: App, by: { uid: string } | { wallet: Addre
       atLeast: wire(buy, BigInt(row.buy_units)),
       validTo: Number(row.valid_to),
       state,
-      note: state === 'filled' && !traded ? 'It traded. We are looking up the amounts.' : state === row.state ? row.note : null,
-      fill: traded ? fillView(traded, { sell, buy, final }) : null,
+      note:
+        state === 'filled' && !traded
+          ? 'It traded. We are looking up the amounts.'
+          : ends !== null && !settled
+            ? ends
+            : state === row.state
+              ? row.note
+              : null,
+      fill,
       // Whoever has it already is not asked, neither while CoW is being told nor after that.
       mayStillTrade: (state === 'cancelling' || state === 'cancelled') && !gone && !row.over,
+      settled,
       createdAt: row.created_at.toISOString(),
     };
   });
@@ -141,6 +167,8 @@ export interface Plan {
   readonly agreed: boolean;
   /** All of it traded or is over, but a trade is not in a final block. If the network takes it back, the order can trade again. */
   readonly settling: boolean;
+  /** It is over or stopped for good: a final block says so, and nothing wakes it. */
+  readonly settled: boolean;
   /** Money in the account is still its own: it can trade, or it could again if the network took back its trade or its cancelling. */
   readonly holds: boolean;
   /** The time of a part is over, and whether it traded could not be asked. */
@@ -164,7 +192,7 @@ const windows = (terms: Terms): { from: number; to: number }[] =>
       }));
 
 /** Every order that is not over counts, however old. Of the others the newest are shown. */
-const MOST_RUNNING = 500;
+export const MOST_RUNNING = 500;
 const MOST_OVER = 50;
 /** So many parts that were offered or paid for, and have no trade, are looked up on the chain, the newest ones. */
 const ASKED_AGAIN = 5;
@@ -359,25 +387,36 @@ async function readPlan(
   // Its time is over, we saw no trade, and nobody can be asked now.
   const unasked = at === 'stored' ? unsure.filter((p) => p.state === 'missed') : [];
   for (const part of unasked) part.state = 'open';
+  // A part gets its price just before it begins. When the network replaces blocks from before that, the part can have a second order, and
+  // cancelling the first one doesn't stop that.
+  const givesAnother = async (part: { to: number; digests: readonly Hex[] }, block: Exclude<At, 'stored'>): Promise<boolean> => {
+    if (terms.kind === 'stop' || Number(now) > part.to) return false;
+    const given = await app.chain.ask(account, params, block);
+    const order = given.at === 'order' ? onTheWire(given.order) : null;
+    return order !== null && !part.digests.includes(digestInUid(orderUid(order, account)));
+  };
   if (at !== 'stored')
     await Promise.all(
-      unsure.flatMap((part) =>
-        part.digests.map(async (digest) => {
-          const uid = uidOf(digest, account, part.to);
-          const { at: what } = await app.chain.filled(uid, at);
-          if (what === 'traded') part.state = 'filled';
-          // Its owner made it impossible on the chain. We saw no trade of it, and there can be none any more.
-          if (what !== 'cancelled' || part.state === 'filled') return;
-          part.state = 'cancelled';
-          const forGood =
-            final !== null &&
-            (await app.chain.filled(uid, final).then(
-              (f) => f.at !== 'nothing',
-              () => false,
-            ));
-          if (!forGood) undone = true;
-        }),
-      ),
+      unsure.map(async (part) => {
+        const says = await Promise.all(
+          part.digests.map(async (digest) => {
+            const uid = uidOf(digest, account, part.to);
+            const { at: what } = await app.chain.filled(uid, at);
+            if (what !== 'cancelled') return what;
+            // Its owner made it impossible on the chain. We saw no trade of it, and there can be none any more.
+            const forGood =
+              final !== null &&
+              (await app.chain.filled(uid, final).then(
+                (f) => f.at !== 'nothing',
+                () => false,
+              ));
+            if (!forGood) undone = true;
+            return what;
+          }),
+        );
+        if (says.includes('traded')) part.state = 'filled';
+        else if (says.every((what) => what === 'cancelled') && !(await givesAnother(part, at))) part.state = 'cancelled';
+      }),
     );
   const over = parts.every(isOver);
   const settling = over && parts.some((p) => p.state === 'filled' && p.fill?.settled !== true);
@@ -388,6 +427,30 @@ async function readPlan(
   const fetches = canTrade && row.schedule !== null && (at === 'stored' || (await app.chain.schedule(row.schedule, at)).wallet === wallet);
   const canSpend = (spendable.get(sell.address) ?? 0n) >= perPart;
   const document = await reads.document(terms.appData);
+  // Each part that ended did so in a final block, or the account doesn't agree to the order there any more. A stop is one and the same order from its
+  // first second to its last. A part of a repeated order is only once the final block has its price.
+  const finalTime = Number(cursor?.finalTime ?? 0n);
+  const cancelledForGood = async (part: PartView & { digests: Hex[] }): Promise<boolean> => {
+    if (part.to < finalTime) return true;
+    if (undone || final === null) return false;
+    return terms.kind === 'stop' || (part.from <= finalTime && !(await givesAnother(part, final).catch(() => true)));
+  };
+  const overForGood = async (): Promise<boolean> => {
+    const each = parts.map((p) =>
+      p.state === 'cancelled'
+        ? cancelledForGood(p)
+        : (p.state === 'filled' && p.fill?.settled === true) || (p.state === 'missed' && p.to < finalTime),
+    );
+    return (await Promise.all(each)).every(Boolean);
+  };
+  const stoppedForGood = async (): Promise<boolean> =>
+    at !== 'stored' &&
+    !agreed &&
+    final !== null &&
+    parts.every((p) => p.state !== 'filled' || p.fill?.settled === true) &&
+    !(await app.chain.planAgreed(account, row.plan, final).catch(() => true));
+  const settled =
+    !canTrade && !settling && row.block_number <= (cursor?.final ?? 0n) && ((await overForGood()) || (await stoppedForGood()));
   return {
     id: row.plan,
     schedule: row.schedule,
@@ -402,6 +465,7 @@ async function readPlan(
     canTrade,
     agreed,
     settling,
+    settled,
     holds: agreed && ((canTrade && canSpend) || settling || undone),
     unsure: unasked.length > 0,
     fetches,
@@ -489,6 +553,7 @@ export function planView(plan: Plan, note: string | null): PlanView {
         : over && !parts.every((p) => p.state === 'cancelled')
           ? 'finished'
           : 'stopped',
+    settled: plan.settled,
     // As long as it could trade again, it can be stopped.
     canStop: plan.agreed && (plan.canTrade || plan.settling || parts.some((p) => p.state === 'cancelled')),
     partsInAll: parts.length,
