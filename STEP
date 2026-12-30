@@ -1,6 +1,5 @@
-print(page.url().replace(/\?.*/,''), page.viewportSize());
-await t.snap('start');
-await page.keyboard.press('Control+k');
-await kit.wait(1500);
-await t.snap('search');
-print(await page.evaluate(() => [...document.querySelectorAll('input')].filter(i=>i.getClientRects().length).map(i=>(i.getAttribute('aria-label')||i.placeholder||i.name)).join(' | ')));
+await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
+await kit.wait(6000);
+await t.snap('desk');
+print(await page.evaluate(() => [...document.querySelectorAll('.workArea form.orderForm')].map(f=>({m:f.closest('.ticket')?.dataset.market, vis:!!f.getClientRects().length}))));
