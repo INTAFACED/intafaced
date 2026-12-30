@@ -1,15 +1,13 @@
-const fs = await import('node:fs');
-await t.long('BTC', 1000); await t.close('BTC');
-await t.long('ETH', 700); await t.close('ETH');
-await t.go('/money');
-await t.snap('money');
-await page.getByRole('button', { name: 'For your taxes', exact: true }).click();
-await page.getByText('Every trade as a file').waitFor();
-await t.snap('taxes-from-money');
-print('PAGE', await page.locator('.columns').filter({ hasText: 'For your taxes' }).last().innerText());
-const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Every trade as a file' }).click()]);
-print('FILE', d.suggestedFilename(), '\n' + fs.readFileSync(await d.path(), 'utf8'));
-await page.goto(new URL('/home', page.url()).href);
-print('taxes:', await t.ask('taxes')); await t.snap('search-taxes');
-print('report:', await t.ask('tax report for 2026')); await t.snap('search-report');
-await page.keyboard.press('Enter'); await page.getByText('Every trade as a file').waitFor(); await t.snap('taxes-from-search');
+const names = {pro:'Linked charts, market breadth',execution:'Three timeframes, order flow',scan:'Compare markets and pick',portfolio:'Exposure, positions, orders and',trading:'Everything for one market',open:'Your positions as live charts',focus:'One large chart, the order',scalp:'Fast candles beside',frames:'One market from the day',majors:'Yours first, then',manage:'Positions and orders first',flow:'Book, tape and order between'};
+const q = () => page.evaluate(() => [...document.querySelectorAll('.boxTabs')].filter(x => x.clientWidth).map(row => { const m = row.querySelector('[data-rest]'); if (m.hidden) return row.scrollWidth > row.clientWidth + 1 ? { box: row.closest('[data-box]').dataset.box, over: row.scrollWidth - row.clientWidth } : null; const b = m.getBoundingClientRect(); return { box: row.closest('[data-box]').dataset.box, head: row.parentElement.offsetWidth, row: row.clientWidth, need: row.scrollWidth, on: row.querySelector('.active').innerText.replace(/\n/g,' '), n: m.innerText, cut: +(Math.max(0, b.right - row.getBoundingClientRect().right, row.getBoundingClientRect().left - b.left)).toFixed(1), named: (() => { const s = row.querySelector('.active > span'); return s.scrollWidth <= s.clientWidth; })(), hit: m.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) }; }).filter(Boolean));
+await t.go('/trade/futures'); await page.waitForTimeout(800);
+const pick = async (name) => { await page.locator('[data-desks]').click(); await page.waitForTimeout(150); await page.getByText(names[name]).first().click({ timeout: 4000 }); await page.waitForTimeout(400); };
+
+await page.setViewportSize({ width: 1140, height: 800 }); await pick('scan'); await page.waitForTimeout(800);
+const mine = async () => (await q()).find((r) => r.box === 'ticket1');
+print('issue', JSON.stringify(await mine())); await t.snap('scan1140');
+const b = await page.locator('[data-box=ticket1] [data-rest]:visible').boundingBox();
+await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(300);
+print('menu', JSON.stringify(await page.locator('.tabRest:popover-open').innerText())); await t.snap('menu1140');
+await page.locator('.tabRest:popover-open button').first().click(); await page.waitForTimeout(600);
+print('now open', JSON.stringify(await q())); await t.snap('book1140');
