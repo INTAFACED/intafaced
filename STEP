@@ -1,4 +1,4 @@
-page.setDefaultTimeout(8000);
-const tail = async (n=1400) => (await page.locator('body').innerText()).slice(-n);
-await page.getByRole('button', { name: /^Review/ }).filter({visible:true}).first().click(); await page.waitForTimeout(6000);
-print(await tail(1500)); await t.snap('weekly-review');
+const tail = async (n=900) => (await page.locator('body').innerText()).slice(-n);
+const hold = async (name) => { const b = page.getByRole('button', { name }).filter({visible:true}).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
+await hold(/Hold to buy/); await page.waitForTimeout(20000);
+print(await tail()); await t.snap('weekly-done');
