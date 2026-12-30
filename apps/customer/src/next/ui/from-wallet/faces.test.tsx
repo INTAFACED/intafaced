@@ -13,6 +13,7 @@ import { useSureWallet } from './acts.ts';
 import { useCountedOn } from './form.ts';
 import { GlassFromWallet, GlassSwap, GlassWalletOrder, GlassWalletPlace, SureWallet } from './glass.tsx';
 import { CoinWalletLines, PhoneFromWallet, PhoneSureWallet, PhoneSwap, PhoneWalletOrder, PhoneWalletPlace } from './phone.tsx';
+import { factsOf } from './words.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -221,7 +222,7 @@ test('before a stop is signed it says what leaves, what comes back at least, wha
     'Our service has to be running at that moment. It sells everything or nothing, and it is no guarantee',
     'or while the network has no fresh price',
     'You get at least$1,746.00',
-    'The network takesabout 0.0004 ETH',
+    'The network takesabout 0.0004 ETH, and a part of the trade',
     'It ends by itself',
     'Permission for 1 ETH',
     'You can stop it at any time, for a network fee.',
@@ -230,6 +231,32 @@ test('before a stop is signed it says what leaves, what comes back at least, wha
   ])
     expect(says).toContain(words);
   expect(says).not.toMatch(/solver|slippage|approv|allowance/i);
+});
+
+// Catches: "The network takes about $0.15" for a small buy that loses another part to the network inside the trade, and nobody says so.
+test('what the network takes out of the trade stands beside what its transactions cost', () => {
+  const swap = (side: 'buy' | 'sell', some: Partial<WalletReviewed>): string =>
+    Object.fromEntries(
+      factsOf(
+        reviewed(
+          { do: 'now', side, coin: 'ETH', give: '5', opened: 1 },
+          {
+            least: { asset: side === 'buy' ? 'ETH' : 'USDC', amount: '4' },
+            transactions: 1,
+            takes: { asset: 'ETH', amount: '0.00005' },
+            ...some,
+          },
+        ),
+        '3000',
+      ),
+    )['The network takes']!;
+  expect(swap('buy', { network: '0.0000166' })).toBe('about $0.15, in ETH, and about $0.05 out of the trade');
+  expect(swap('sell', { network: '0.0501' })).toBe('about $0.15, in ETH, and about $0.06 out of the trade');
+  expect(swap('buy', { network: '0.0000166', transactions: 0, takes: null })).toBe('about $0.05, already taken off');
+  // Nobody can say yet what the trade of one that waits will cost, but that it will is known.
+  expect(swap('buy', { network: null })).toBe('about $0.15, in ETH, and a part of the trade');
+  expect(swap('buy', { network: null, transactions: 0, takes: null })).toBe('Taken off when it trades');
+  expect(swap('buy', { network: '0.0000166', takes: null })).toBe('Not known right now');
 });
 
 // Catches: "at least 0.0083 ETH" for a weekly $100 that brings four times that, and a price nobody pays (the floor only guards against a broken price).
@@ -352,6 +379,43 @@ test('what was stopped can’t be stopped again, also when its permission may st
     expect(button('Stop it')!.disabled).toBe(true);
     await press('Stop it');
     expect(ends).toHaveBeenCalledTimes(1);
+  }
+});
+
+// Catches: “Stopped” over an order that nobody stopped: it was turned down after it was signed, and somebody who has it could still trade it.
+test('one that was turned down says so, also while it could still trade', async () => {
+  for (const face of [<PhoneWalletOrder key="p" id="w" at={0} />, <GlassWalletOrder key="g" id="w" />]) {
+    const at = (some: Partial<WalletOrder>) =>
+      plugOf(wallet({ items: live([order({ id: 'w', state: 'stopping', may: ['rule out'], stopping: 'transaction', ...some })]) }));
+    await show(at({ turnedDown: true }), face);
+    expect(box.querySelector('.fw-state')!.textContent).toBe('Turned down, but could still trade');
+    expect(button('Make certain')).toBeDefined();
+    await show(at({}), face);
+    expect(box.querySelector('.fw-state')!.textContent).toBe('Stopped, but not for certain');
+  }
+});
+
+// Catches: a weekly buy that is gone after money was brought home, and nobody had said so before the press.
+test('bringing money back names every order that ends with it, and no other', async () => {
+  const weekly = order({ id: 'w', do: 'repeat', state: 'runs', price: null, times: { done: 1, all: 4, next: SOON, gives: '50' } }),
+    stop = order({ id: 's', do: 'stop', side: 'sell', gives: { asset: 'ETH', amount: '1' }, price: '1800' });
+  for (const face of [<PhoneWalletPlace key="p" />, <GlassWalletPlace key="g" />]) {
+    const at = (ends?: readonly string[]) =>
+        plugOf(wallet({ items: live([weekly, stop]), aside: live([{ asset: 'USDC', amount: '50', ...(ends ? { ends } : {}) }]) })),
+      named = () => box.querySelector('.fw-ends')?.textContent ?? '';
+    await show(at(['w']), face);
+    expect(named()).toContain('ends this order for good');
+    expect(named()).toContain('Buy ETH for $50, 4 times');
+    expect(named()).not.toContain('if it falls');
+    await show(at(['w', 's']), face);
+    expect(named()).toContain('ends these 2 orders for good');
+    expect(named()).toContain('if it falls to $1,800');
+    // One that this page can't show is still counted: it ends all the same.
+    await show(at(['w', 'elsewhere']), face);
+    expect(named()).toContain('ends these 2 orders for good');
+    expect(named()).toContain('One of them can’t be shown here');
+    await show(at(), face);
+    expect(named()).toBe('');
   }
 });
 

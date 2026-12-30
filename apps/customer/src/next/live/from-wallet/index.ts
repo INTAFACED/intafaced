@@ -39,6 +39,7 @@ import type { Dec, Known, Refused } from '../../plug';
 import type {
   FromWallet,
   Permit,
+  Put,
   Sum,
   WalletAct,
   WalletAsk,
@@ -370,7 +371,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       return map(v, (is) => of(d.value, is));
     });
   const permits = fromView<Permit>(permitsOf),
-    aside = fromView<Sum>(asideOf);
+    aside = fromView<Put>(asideOf);
   const now = live(whose, (get): Answer<WalletNow> => {
     const [d, m] = [desk(get), mine(get)];
     if (!has(d)) return d;

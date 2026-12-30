@@ -28,9 +28,11 @@ import {
   DOES,
   eachWords,
   endsHow,
+  endsToo,
   factsOf,
   fullDay,
   isOver,
+  liesApart,
   meansOf,
   nameOf,
   orderFacts,
@@ -467,7 +469,8 @@ export function PhoneWalletPlace(): JSX.Element {
     a = useWalletAct(),
     none = useNothingThere();
   if (!p) return <p className="words">{none}</p>;
-  const spare = p.permits?.some((x) => x.needed !== null && cmp(x.needed, x.most) < 0);
+  const spare = p.permits?.some((x) => x.needed !== null && cmp(x.needed, x.most) < 0),
+    too = endsToo(p.aside, p.items);
   return (
     <div className="sure fw-place">
       <div className="s-head">
@@ -526,8 +529,16 @@ export function PhoneWalletPlace(): JSX.Element {
       ) : null}
       {p.aside.length ? (
         <>
-          <h3>Put aside for an order that is over</h3>
-          <p className="note">{p.aside.map(sum).join(' and ')} lies in your order account. Only you can take it back.</p>
+          <h3>Can come back to your wallet</h3>
+          <p className="note">{liesApart(p.aside)}</p>
+          {too ? (
+            <div className="fw-ends">
+              <p className="note warn">{too.words}</p>
+              {too.shown.map((x) => (
+                <WalletLine key={x.id} x={x} />
+              ))}
+            </div>
+          ) : null}
           <div className="fw-acts nodrag">
             <button type="button" className="press" disabled={!!a.busy} onClick={a.bringBack}>
               {a.busy === 'back' ? 'Look at your wallet' : 'Bring it back to my wallet'}

@@ -24,6 +24,11 @@ export interface Sum {
   asset: string;
   amount: Dec;
 }
+/** Money that lies apart and can come back to the wallet. */
+export interface Put extends Sum {
+  /** The orders that end for good in the same transaction, by their `id`. Left out: none does. */
+  ends?: readonly string[];
+}
 export interface WalletProblem {
   field: 'amount' | 'price' | 'times' | 'account';
   words: string;
@@ -138,6 +143,8 @@ export interface WalletOrder {
   /** Why it stands like that, in a sentence. */
   words: string | null;
   stuck?: Stuck;
+  /** It is `stopping`, and nobody stopped it: it was turned down after it was signed, and whoever has it could still trade it. */
+  turnedDown?: true;
   /** What came in for it so far. */
   got: Sum | null;
   /** For a repeated one: every time that is known, in order. `next`: the next one. */
@@ -184,7 +191,7 @@ export interface FromWallet {
   /** What the wallet has allowed. Only what is above zero. */
   permits: Live<readonly Permit[]>;
   /** What lies in the order account of a repeated buy or a stop that is over, and can come back to the wallet. */
-  aside: Live<readonly Sum[]>;
+  aside: Live<readonly Put[]>;
   /** One signature that says the wallet is theirs. */
   prove(): Promise<{ ok: true } | Refused>;
   gift(): Promise<{ ok: true } | Refused>;
