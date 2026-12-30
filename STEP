@@ -1,8 +1,0 @@
-await t.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(t.page); await kit.wait(2500);
-const seen = []; t.page.on('request', (r) => { if (/wallet|rpc|onchain/.test(r.url())) seen.push(r.method() + ' ' + r.url().split('/').slice(3).join('/') + ' ' + (r.postData() ?? '').slice(0, 160)); });
-t.page.on('response', async (r) => { if (/read|rpc/.test(r.url())) seen.push('  -> ' + r.status() + ' ' + (await r.text().catch(() => '')).slice(0, 200)); });
-const buy = t.page.locator('.s-do button:visible', { hasText: 'Buy' }).first(); if (await buy.count()) await buy.click(); await kit.wait(1500);
-await t.page.locator('.side .lens button:visible', { hasText: 'From my wallet' }).click(); await kit.wait(800);
-await t.page.locator('.side .big input:visible').fill('50'); await kit.wait(2500); seen.length = 0;
-await t.page.locator('.side .form > .press:visible').click(); await t.page.getByText('The network takes').first().waitFor({ timeout: 20000 }); await kit.wait(1500);
-for (const s of seen.slice(0, 40)) print(s);
