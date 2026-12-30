@@ -1,6 +1,7 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestClient, encodeEventTopics, encodeFunctionData, getAddress, http, parseEther, type Address, type Hex } from 'viem';
+import { createTestClient, encodeEventTopics, encodeFunctionData, getAddress, http, parseEther, toHex, type Address, type Hex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
 import {
@@ -115,6 +116,7 @@ interface Link {
   readonly by: Person;
   readonly request: Request;
 }
+const walletOf = (r: Numbers) => privateKeyToAccount(toHex(Uint8Array.from({ length: 32 }, () => r.whole(1, 255))));
 const seenIn = { steps: 0, told: new Map<string, number>() };
 const count = (what: string): void => void seenIn.told.set(what, (seenIn.told.get(what) ?? 0) + 1);
 
@@ -151,11 +153,11 @@ class Story {
     this.about = r.one(['every day', 'lost', 'taken', 'heir']);
     this.net = new StoryNet({ url: rpcUrl, keeper, coin, r, trouble: r.one([0, 0.3, 1]) });
     const names = ['ann', 'hal', 'mal', 'bob', 'cat', 'dan', 'eve'];
-    this.people = names.map((name, i) => new Person(name, i + 1, r));
+    this.people = names.map((name, i) => new Person(name, i + 1, walletOf(r)));
     const [ann, hal, mal, ...friends] = this.people;
     if (!ann || !hal || !mal) throw new Error('nobody is here');
     [this.ann, this.hal, this.mal, this.friends] = [ann, hal, mal, friends];
-    this.shops = [new Person('shop', 8, r).address, new Person('shop', 9, r).address];
+    this.shops = [walletOf(r).address, walletOf(r).address];
     const places = keeperPlaces({
       keepers: new Map([[chain.id, keeper]]),
       nodeOf: () => rpcUrl,

@@ -4,7 +4,7 @@ import { SCOPES, type Principal } from '@intafaced/auth';
 import { router, type Context } from '@intafaced/contracts/trpc';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { getAddress, keccak256, toHex, type Address, type Hex } from 'viem';
-import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import type { PrivateKeyAccount } from 'viem/accounts';
 import { z } from 'zod';
 import { createProtectedAccountRouter, type ProtectedAccounts } from './router.js';
 import type { Numbers, StoryNet } from './story-net.testkit.js';
@@ -151,7 +151,6 @@ interface Passkey {
 }
 export class Person {
   readonly user: string;
-  readonly wallet: PrivateKeyAccount;
   readonly session = box<string | null>(null);
   readonly names = box<ReadonlyMap<string, string>>(new Map());
   /** On the device they have now. */
@@ -162,10 +161,9 @@ export class Person {
   constructor(
     readonly name: string,
     at: number,
-    r: Numbers,
+    readonly wallet: PrivateKeyAccount,
   ) {
     this.user = `${String(at).repeat(8)}-0000-4000-8000-000000000000`;
-    this.wallet = privateKeyToAccount(toHex(Uint8Array.from({ length: 32 }, () => r.whole(1, 255))));
     this.session.set(this.user);
   }
   get address(): Address {
