@@ -1,0 +1,6 @@
+page = t.page;
+await page.setViewportSize({width:1710,height:980});
+print(page.url());
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+print(await page.getByRole('button').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,60)));
+await t.snap('01-home');
