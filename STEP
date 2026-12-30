@@ -1,3 +1,4 @@
-await page.getByRole('button', { name: '$1,000' }).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Review Enter' }).or(page.getByRole('button', { name: /^Review/ })).first().click(); await page.waitForTimeout(2000);
 let body = await page.locator('body').innerText(); print(body.slice(body.indexOf('Withdraw'), body.indexOf('What trading costs')));
-const btns = await page.locator('button:visible').allInnerTexts(); print(btns.filter(x=>/move|hold|send|confirm|review/i.test(x)));
+print((await page.locator('button:visible').allInnerTexts()).filter(x=>/move|hold|send|confirm/i.test(x)));
+await t.snap('move-review');
