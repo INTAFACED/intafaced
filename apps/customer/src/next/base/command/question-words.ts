@@ -64,10 +64,15 @@ export const asksNoPast = (text: string): boolean => {
 
 /** About what may leave now, and what is held back. */
 export const asksToLeave = (text: string): boolean => /\b(withdraw\w*|take .*out|cash ?out|pay ?out|held|locked in)\b/i.test(text);
-/** "Why can’t I withdraw?": the account's own answer names what is held back, so no order is read from it. */
-export const asksWhyHeld = (text: string): boolean =>
-  /^why (?:can(?:['’]?t|not| not)|am i (?:not able|unable) to|won['’]?t it let me|is it not letting me)\b/i.test(evenly(text).trim()) &&
-  /\b(withdraw|take .*out|cash ?out)\b/i.test(text);
+const HELD =
+  /^why (?:can(?:['’]?t|not| not)|am i (?:not able|unable) to|won['’]?t it let me|is it not letting me)\b.*\b(?:withdraw|take .*out|cash ?out)\b/i;
+const MAY_LEAVE =
+  /^(?:(?:how much|what)(?: money| cash)? can i|can i) (?:withdraw|take out|cash ?out)(?: (?:my|any|the|all my) (?:money|cash|dollars))?(?: (?:right )?now| today)?[?!. ]*$/i;
+/** "Why can’t I withdraw?", "How much can I withdraw?": the account's own answer says what may leave and what is held back, so no order is read from it. */
+export const asksWhatLeaves = (text: string): boolean => {
+  const t = evenly(text).trim();
+  return HELD.test(t) || MAY_LEAVE.test(t);
+};
 /** "What is my leverage?": what is used now. How to change it, or the most there is, are other questions. */
 export const asksLeverage = (text: string): boolean =>
   /^(?:(?:what(?:['’]?s| is)|how (?:high|much) is|show(?: me)?) my (?:current |total |overall |real )?leverage|(?:what|how much) leverage (?:do i (?:have|use)|am i (?:using|on|at)))(?: (?:right )?now| today)?[?!. ]*$/i.test(

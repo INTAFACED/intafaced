@@ -426,7 +426,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       notAll(unread),
     );
   }
-  if (/\bhow much\b.*\b(spend|use|trade with|buy with|invest)\b/.test(t) && !/\bdid\b/.test(t)) {
+  if (/\bhow much\b.*\b(spend|use|trade with|buy with|invest)\b/.test(t) && !/\b(did|leverage)\b/.test(t)) {
     const no = notSure('balances', plug.account) ?? (plug.money?.places && notSure('balances', plug.money.places));
     if (no) return no;
     const { free } = wholeOf(account);

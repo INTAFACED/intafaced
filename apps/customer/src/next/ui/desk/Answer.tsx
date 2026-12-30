@@ -1,6 +1,6 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { asksAhead, asksLeverage, asksToLeave, asksWhyHeld } from '../../base/command/question-words.ts';
+import { asksAhead, asksLeverage, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
@@ -205,7 +205,7 @@ function Week({ asked, told, when }: { asked: string; told: Told; when: string }
   );
 }
 
-/** "Why can’t I withdraw?" while nobody can say what may leave. */
+/** "Why can’t I withdraw?", "How much can I withdraw?" while nobody can say what may leave. */
 function Unread({ of }: { of: Live<unknown> }) {
   const now = useFeed(of);
   return (
@@ -316,7 +316,7 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
   // Of an account somebody only looks at, Home's own answer would be about another one.
   const own = val(p.who.read())?.as === 'person' && !borrowedNow(p);
   if (asksSafe(asked) || (own && asksLeverage(asked))) return <Safe asked={asked} clear={clear} />;
-  if (own && asksWhyHeld(asked)) return <Unread of={p.money?.mayLeave ?? p.account} />;
+  if (own && asksWhatLeaves(asked) && !namedIn(p, asked).length) return <Unread of={p.money?.mayLeave ?? p.account} />;
   // Of an account somebody only looks at, nobody knows when they left it.
   return asksMissed(asked) && val(p.who.read())?.as === 'person' && p.mode !== 'watching' ? (
     <Missed asked={asked} clear={clear} />

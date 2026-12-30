@@ -9,6 +9,7 @@ import type { Asset, MarketsPart } from '../../plug/markets';
 import type { Activity, Day, Line, Sums } from '../../plug/money';
 import type { Paid, Rest, Told } from '../../plug/rest';
 import { told as answered } from '../../live/rest/told';
+import { asked } from '../glass/asked';
 import { pageAt } from '../columns/trail';
 import { Commands, useDeskReader } from './Commands';
 import { Engine, Shell } from './core';
@@ -642,15 +643,20 @@ test.each([
     /What can leave now can’t be confirmed.*As it was .*at 14:30/,
   ],
   ['Why can’t I withdraw?', /\$600\.50 can leave your trading account/, /What can leave now can’t be confirmed/],
+  ['How much can I withdraw?', /\$600\.50 can leave your trading account/, /What can leave now can’t be confirmed/],
+  ['Why cant I withdraw my money?', /\$600\.50 can leave your trading account/, /What can leave now can’t be confirmed/],
+  ['How much leverage do I use?', /Your trades are worth 2\.0 times what lies in trading/, /Your current risk can’t be confirmed/],
   ['What is my leverage?', /Your trades are worth 2\.0 times what lies in trading/, /Your current risk can’t be confirmed/],
 ])('%s is answered in the desk’s search, as of now or not at all', async (text, fresh, old) => {
   await import('../glass/stage-told');
   for (const on of [false, true]) {
     asksItself = on;
-    await withAccount(async (put) => {
+    await withAccount(async (put, own) => {
       await type(text);
       await vi.waitFor(() => expect(says()).toMatch(fresh), { interval: 1 });
       expect(says()).not.toMatch(/don’t understand|No matches/);
+      // and Home says the same
+      expect(says()).toContain(asked(own, text, false)!.title);
       // nothing in the sentence can become an order or a withdrawal
       expect(document.querySelectorAll('.inkbody [role=option]')).toHaveLength(0);
       await put('old');
