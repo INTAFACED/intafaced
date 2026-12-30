@@ -1,10 +1,6 @@
-await globalThis.cdp.send('Fetch.disable');
-await page.getByRole('button',{name:/^Done/}).click().catch(e=>print(e.message.slice(0,100)));
-await page.reload(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/^History/}).or(page.getByRole('tab',{name:/^History/})).first().click().catch(async()=>page.getByText('History',{exact:true}).first().click());
-await page.waitForTimeout(1000);
-await page.getByRole('button',{name:/^Orders$/}).or(page.getByRole('tab',{name:/^Orders$/})).first().click().catch(e=>print(e.message.slice(0,100)));
-await page.waitForTimeout(1500);
-print((await page.locator('body').innerText()).split('Funding').slice(1).join('|').slice(0,500));
-print(await t.snap('history'));
-print(await kit.venueBook(user).then(kit.bookLine), globalThis.subs.length);
+await t.go('/trade/futures');
+print(await t.long('BTC', 500, { stop: false }));
+print(await t.long('ETH', 500, { stop: false }));
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+await page.keyboard.type('protect all'); await page.waitForTimeout(1500);
+print((await page.locator('body').ariaSnapshot()).match(/- dialog[\s\S]{0,900}/)?.[0]);
