@@ -1,0 +1,33 @@
+const wanted='9093b9d0ba61fa5931262e3e7bd295e12bb35afd';
+if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!==wanted)throw Error('expected isolated build');
+print('build',kit.readStatus().sha);
+page.setDefaultTimeout(6000);
+const W={width:5120,height:1440},L={width:1710,height:980};
+const url=kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions';
+const box=id=>page.locator('[data-box="'+id+'"]:visible');
+const ticket=()=>page.getByRole('form',{name:/^Order for/});
+const active=new Map(), requests=new Map(), count=()=>[...active.values()].flatMap(x=>[...x]);
+page.on('websocket',socket=>{
+ const streams=new Set();active.set(socket,streams);socket.on('close',()=>active.delete(socket));
+ socket.on('framesent',({payload})=>{try{const msg=JSON.parse(payload.toString());if(!['subscribe','unsubscribe'].includes(msg.op))return;
+ for(const c of msg.channels||[]) if(c.ch==='candles'&&/^[A-Z0-9.-]+$/.test(c.market)&&/^\d+[mhdw]$/.test(c.interval)){const k=c.market+' '+c.interval; if(msg.op==='subscribe')streams.add(k);else streams.delete(k)}
+ }catch{}});
+});
+page.on('request',r=>{const u=new URL(r.url());if(!u.pathname.endsWith('/candles')&&!u.pathname.endsWith('/chart-candles'))return;const market=u.searchParams.get('symbol'),iv=u.searchParams.get('interval');if(!/^(ETH|BTC)-PERP$/.test(market)||!/^\d+[mhdw]$/.test(iv))return;const k=market+' '+iv;requests.set(k,(requests.get(k)||0)+1)});
+const draft=async()=>[await ticket().getAttribute('aria-label'),await ticket().getByRole('textbox').first().inputValue()];
+const state=async label=>{const v=await page.evaluate(()=>[...document.querySelectorAll('.box[data-box]')].filter(e=>e.offsetWidth&&/^(chart[1-4]|strip1|watchlist1)$/.test(e.dataset.box)).map(e=>[e.dataset.box,e.querySelector('[data-menu]')?.getAttribute('aria-label'),e.innerText.replace(/\s+/g,' ').match(/O [\d,.]+ H [\d,.]+ L [\d,.]+ C [\d,.]+/)?.[0]??e.innerText.replace(/\s+/g,' ').slice(0,98),e.innerText.match(/stale|late|ago|last updated|delayed|loading/ig)]));print(label,v,await draft())};
+const budget=stage=>print(stage,count().length,count().filter(s=>/^(ETH|BTC)-PERP/.test(s)),[...requests]);
+const link=async id=>{await box(id).locator('[data-menu]').first().click();await page.locator('.boxMenu:popover-open').getByRole('button',{name:/^Group 2/}).click();await page.keyboard.press('Escape')};
+const at=async(start,ms)=>kit.wait(Math.max(0,start+ms-Date.now()));
+await page.setViewportSize(W);await page.goto(url);await kit.wait(5000);budget('preset');
+await ticket().getByRole('textbox').first().fill('25');await link('chart3');await link('scanner1');
+const eth=box('scanner1').locator('tbody tr td:first-child button').filter({hasText:/ETH/}).first();await eth.click();await page.mouse.move(30,35);await kit.wait(3800);
+await state('before');budget('research');
+const time=Date.now();await Promise.all([kit.price('BTC',60900),kit.price('ETH',3100)]);
+for(const ms of [3200,8000,15000]){await at(time,ms);await state(Date.now()-time)}
+budget('moved');
+const second=Date.now();await kit.price('ETH',3222);
+for(const ms of [3500,9000]){await at(second,ms);await state(Date.now()-second)}
+budget('second');
+await page.setViewportSize(L);await kit.wait(4100);await state('laptop');budget('laptop');
+await page.setViewportSize(W);await kit.wait(5000);await state('back');budget('back');
