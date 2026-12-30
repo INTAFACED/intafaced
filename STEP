@@ -1,6 +1,6 @@
-// How long does the figure on the page stay behind the chain after a payment?
-const w = async () => ((await P.says(t).catch(() => '')).match(/In your wallet[^A-Z]*/) || ['?'])[0].trim();
-await P.form(t, { amount: '3', note: 'extra' }); 
-let was = ''; const began = Date.now();
-for (const end = Date.now() + 15000; Date.now() < end; await kit.wait(1000)) { const y = await w(); if (y !== was) print(Math.round((Date.now() - began) / 1000), 's', y); was = y; }
-print('chain', P.show(await P.bal()));
+const p = t.page, w = async () => ((await P.says(t).catch(() => '')).match(/In your wallet[^A-Z]*/) || ['?'])[0].trim();
+await p.reload(); await kit.wait(1500);
+await P.form(t, { amount: '2', note: 'one' }); await P.till(t, /gets/); print('before', await w(), '| chain', P.show(await P.bal())); await P.hold(t);
+const began = Date.now(), s = () => Math.round((Date.now() - began) / 1000); await kit.wait(1500);
+await P.form(t, { amount: '1', note: 'two' });
+let was = ''; for (const end = Date.now() + 35000; Date.now() < end; await kit.wait(700)) { const y = `page ${await w()} | chain ${P.show(await P.bal())}`; if (y !== was) print(s(), 's', y); was = y; }
