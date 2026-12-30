@@ -2,7 +2,7 @@
  * The two bad days: the main key is lost, or somebody else has it. Both go the same way, a new key and enough friends who say it is you, and differ in
  * how many and how long. So it is one flow, and what it says of the other day stands in `DAYS`.
  */
-import { useState, type CSSProperties, type JSX } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { cmp, round } from '../../../base/dec.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { Account, Asked, MainKey, Offer, ProtectedOrder, ProtectedOutcome, Request } from '../../../plug/protected.ts';
@@ -287,9 +287,16 @@ function Steps({
     fresh = !!held && (held.address === mine?.newKey || account.key === 'next'),
     it = whereOf(old, account, offer, asked, !!mine),
     [sent, copy] = useState(false),
-    to = mine ? linkTo(mine) : '';
+    to = mine ? linkTo(mine) : '',
+    /** The new key was about to take it. */ taking = useRef(false),
+    has = account.key === 'main' && !account.next;
+  // It is theirs again: from here on they see the account, and not the first step of a bad day that is over.
+  useEffect(() => {
+    if (taking.current && has) go({ do: 'kept money' });
+    taking.current = it.step === 'take';
+  });
   // The key they lost is found, or the new one has taken it already. Friends can't do more for them then.
-  if (old === 'lost' && account.key === 'main' && !account.next)
+  if (has && (old === 'lost' || taking.current))
     return (
       <div className="k-set k-rescue">
         <p className="y-lead">Your main key is on this device, and the account listens to it. Nothing is lost.</p>
