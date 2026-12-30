@@ -1,3 +1,6 @@
-await page.getByRole('button',{name:'Activity',exact:true}).or(page.getByRole('link',{name:'Activity',exact:true})).first().click(); await kit.wait(3500);
-const a=(await page.locator('main').last().innerText()).replace(/\s+/g,' '); print(page.url()); print(a.slice(0,1500));
-await t.snap('activity-laptop');
+await page.keyboard.press('Escape'); await kit.wait(800);
+await t.go('/money'); await kit.wait(1500);
+print((await page.locator('nav a:visible, nav button:visible, header a:visible, header button:visible').allInnerTexts()).join(' | '));
+await t.go('/history'); await kit.wait(3500);
+let a=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(page.url()); print(a.slice(0,1200));
+await t.snap('history-laptop');
