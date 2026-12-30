@@ -1,7 +1,0 @@
-const fs = await import('node:fs'); for (const n of [5,6]) fs.cpSync(`/tmp/tapes/${n}.json`, kit.here.out + `/${n}.json`);
-// money that came and left, for each recorded person, straight from the reader's own list
-const out = {};
-for (const n of [0,1,2,3,4,5,6]) { const t = JSON.parse(fs.readFileSync(`/tmp/tapes/${n}.json`)); 
-  const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'userNonFundingLedgerUpdates', user: t.person.a, startTime: t.from - 20 * 86400000 }) });
-  out[n] = await r.json(); }
-fs.writeFileSync(kit.here.out + '/moves.json', JSON.stringify(out)); print(Object.entries(out).map(([n, m]) => n + ':' + m.length).join(' '), globalThis.busy);
