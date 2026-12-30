@@ -1,6 +1,4 @@
-await kit.room('onchain')
-await page.goto(kit.PUBLIC + '/', { waitUntil: 'domcontentloaded' }); await kit.settlePage(page)
-const got = []
-page.on('response', (r) => { if (r.url().includes('/api/onchain')) got.push([r.status(), r.url().split('/api')[1].slice(0,60)]) })
-await page.goto(kit.PUBLIC + '/trade/ETH', { waitUntil: 'domcontentloaded' }).catch(()=>{}); await kit.settlePage(page)
-print(page.url()); print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500)); print(got)
+globalThis.see = async (n=1800) => (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,n)
+globalThis.btns = async (p=page) => (await p.locator('button:visible, a:visible, input:visible').evaluateAll(e=>e.map(x=>(x.tagName[0]+':'+(x.getAttribute('aria-label')||x.innerText||x.placeholder||x.name||'')).replace(/\s+/g,' ').slice(0,60))))
+await page.getByText('Ethereum',{exact:true}).first().click(); await kit.settlePage(page); await kit.wait(1500)
+print(page.url()); print(await see(1200)); print((await btns()).slice(0,90)); await t.snap('w1')
