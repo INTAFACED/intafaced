@@ -1,9 +1,6 @@
-await page.getByRole('button', { name: /^Pay somebody/ }).first().click();
-await page.waitForTimeout(3000);
-const d = page.getByRole('dialog').filter({ hasText: 'They get' }).first();
-await d.getByRole('button', { name: 'By link' }).click();
-await page.waitForTimeout(1000);
-await d.locator('input').first().fill('60');
+await page.getByRole('button', { name: 'By link' }).click();
 await page.waitForTimeout(1500);
-print((await d.innerText()).replace(/\s+/g,' '));
+await page.getByRole('textbox', { name: /They get/ }).fill('60');
+await page.waitForTimeout(1500);
 await t.snap('link-60');
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(e=>/link|Make|how much|Sign|Confirm|Pay \$/i.test(e.textContent)).map(e => e.textContent.trim().slice(0,60)+(e.disabled?' [off]':''))));
