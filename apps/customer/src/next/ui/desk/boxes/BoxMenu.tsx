@@ -25,7 +25,7 @@ function MarketRow({ id, choose }: { id: MarketId; choose: () => void }) {
     q = val(s),
     { move, closed } = dayOf(q);
   return (
-    <button type="button" className="pickRow" onClick={choose}>
+    <button className="pickRow" onClick={choose}>
       <b>{base(id)}</b>
       <span>{price(q?.mark)}</span>
       <span title={closed === null ? '24h' : undefined} className={tone(move, 'percent')}>
