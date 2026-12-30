@@ -2385,7 +2385,10 @@ export class Phrases {
       }
       const clock = (of: 'minute' | 'weekday' | 'date', n: number): Expr => ({ op: '==', a: { clock: of }, b: line.num(n) });
       const at = (minute: number): Expr => {
-        if ((minute * 60_000) % INTERVAL_MS[this.interval] !== 0) this.fail(`no candle of ${this.interval} ends at that time`);
+        if ((minute * 60_000) % INTERVAL_MS[this.interval] !== 0) {
+          this.finer = [60, 15, 5].find((step) => minute % step === 0) ?? 1;
+          this.fail(`no candle of ${this.interval} ends at that time`);
+        }
         this.note('Days and hours are read in UTC.');
         return clock('minute', minute % 1440);
       };
