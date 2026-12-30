@@ -538,6 +538,25 @@ body {
     opacity: 0.45;
   }
 }
+/* The name stays whole, and what it does gives way at its end. */
+.home .doors-card {
+  flex: none;
+  & .name {
+    flex: none;
+  }
+  & .tells {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: right;
+    font-size: 11px;
+    color: var(--w3);
+  }
+  & .on .tells {
+    color: var(--w1);
+  }
+}
 .glass button.beside:hover {
   color: var(--w1);
 }

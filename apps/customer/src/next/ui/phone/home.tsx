@@ -16,6 +16,7 @@ import { Balance, Welcome } from '../first/welcome.tsx';
  */
 import { numberWords } from '../columns/locale.ts';
 import {
+  useCallback,
   Fragment,
   memo,
   useContext,
@@ -71,7 +72,7 @@ import {
   whole,
 } from '../columns/kit.tsx';
 import { Beside } from '../columns/beside.tsx';
-import { Doors } from '../columns/doors.tsx';
+import { DOORS_TITLE, useDoors } from '../columns/doors.tsx';
 import { Brings, useShares, soon, swapped, useSoonLines } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
@@ -609,6 +610,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {reading?.snapshot ? null : <Beside press={() => open({ k: 'money' })} />}
         </Pane>
       ) : null}
+      {visits || reading || first.previewing ? null : <Doors />}
       <Watch mine={mine} />
       {visits ? firstCoins : null}
       {recorded.again && recorded.ten ? <Again ten={recorded.ten} /> : null}
@@ -639,7 +641,6 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           ))}
         </Pane>
       ) : null}
-      {visits || reading || first.previewing ? null : <Doors phone open={(p) => open(p, -1)} />}
       <div className="home-end" />
     </div>
   );
@@ -1167,6 +1168,29 @@ const Have = memo(function Have({ asset, where, name }: { asset: string; where: 
     </Swipe>
   );
 });
+
+/** What else can be done here, each with what it does. What goes on already stands first, and brighter. */
+function Doors(): JSX.Element | null {
+  const plug = usePlug(),
+    open = useOpens(),
+    opens = useCallback((p: Page) => open(p, -1), [open]),
+    all = useDoors(plug, opens);
+  return all.length ? (
+    <Pane className="doors-card" label={DOORS_TITLE}>
+      <Title>{DOORS_TITLE}</Title>
+      {all.map((one) => (
+        <Line
+          key={one.name}
+          className={`door${one.on ? ' on' : ''}`}
+          press={one.go}
+          face={<Sign of={one.sign} />}
+          name={one.name}
+          sub={one.tells}
+        />
+      ))}
+    </Pane>
+  ) : null;
+}
 
 /** The small ones together, in one line: what they are worth and what the day did to them. A touch lays them out, another folds them again. */
 const FIRST = 6;

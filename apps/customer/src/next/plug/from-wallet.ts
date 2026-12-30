@@ -198,6 +198,8 @@ export interface WalletNow {
 export interface FromWallet {
   /** Whether its service runs. Until it does a screen looks complete without it. */
   here: Live<boolean>;
+  /** Whether the open wallet can send a transaction itself. False: a permission, a repeated buy or a stop would be turned away. Left out: it can. */
+  sends?: Live<boolean>;
   now: Live<WalletNow>;
   /** The ones that wait first, then the newest. */
   items: Live<readonly WalletOrder[]>;
