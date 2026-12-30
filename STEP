@@ -1,3 +1,8 @@
-print(await t.long('BTC', 100).catch(e=>'REFUSED? '+String(e.message).slice(0,500)));
-await t.snap('back-order-try');
-print((await t.book()));
+let p = await home('phone'); let pg = p.page;
+await p.go('/uc/account').catch(e=>print('go:', e.message.slice(0,150)));
+await pg.waitForTimeout(3000);
+if (!/Begin again/.test(await pg.locator('body').innerText())) { await pg.goto(new URL('/uc/account', pg.url()).href); await pg.waitForTimeout(8000); }
+await p.snap('room-before');
+const you = async () => (await pg.locator('body').innerText()).replace(/\s+/g,' ').match(/(You have ).{0,500}/)?.[0];
+print(await you());
+print((await pg.getByRole('button',{name:/^Bring back the account/}).evaluateAll(n=>n.map(x=>x.getAttribute('aria-label')))).join(' / '));
