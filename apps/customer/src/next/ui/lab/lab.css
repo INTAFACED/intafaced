@@ -407,7 +407,6 @@
     }
   }
   & strong {
-    grid-column: 1 / -1;
     font-size: 12px;
     font-weight: 560;
     color: var(--w2);
@@ -421,15 +420,20 @@
     font-weight: 600;
   }
   & em {
-    display: block;
     font-style: normal;
     font-size: 12px;
-    line-height: 16px;
     color: var(--w3);
   }
 }
+/* Beside the name of the offer on a wide page, and under the idea on the phone. */
+.glass .lab-near em {
+  grid-area: 1 / 2;
+}
 .ph .lab-near button {
   grid-template-columns: minmax(0, 1fr);
+}
+.ph .lab-near em {
+  margin-top: 5px;
 }
 :is(.glass, .ph) .lab-wrote {
   display: flex;

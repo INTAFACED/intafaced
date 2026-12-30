@@ -95,7 +95,10 @@ function Room({ plug, part, back, door }: { plug: Plug; part: LabPart; back: () 
   useEffect(() => {
     if (!asked || lab.at) return;
     (document.activeElement as HTMLElement | null)?.blur();
-    top.current?.querySelector('.lab-back, .lab-asks')?.scrollIntoView({ block: 'nearest' });
+    // With an idea of the lab's in the field, their own words come first: the two are there to be compared.
+    const own = top.current?.querySelector('.lab-wrote');
+    if (own) own.scrollIntoView({ block: 'start' });
+    else top.current?.querySelector('.lab-back, .lab-asks')?.scrollIntoView({ block: 'nearest' });
   }, [asked, lab.at]);
   // Why a press did nothing stands above the chart, screens away from the coins and numbers at the foot.
   const { no } = lab;

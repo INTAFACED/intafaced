@@ -286,8 +286,8 @@ export const ENDED: Readonly<Record<LabTrade['ended'], string>> = {
 };
 /** What each kind of offer is, in the same two or three words everywhere. Its sign is a second way to tell them apart, next to its frame. */
 export const NEAR: Readonly<Record<LabOffer['kind'], readonly [sign: string, name: string, why: string]>> = {
-  almost: ['≈', 'Your idea, nearly', 'What is different'],
-  like_it: ['⇄', 'One of ours, close to yours', 'What is different'],
+  almost: ['≈', 'Nearly your idea', 'What is different'],
+  like_it: ['⇄', 'Partly our idea', 'What is different'],
   to_start: ['+', 'Not your idea', 'What it is'],
 };
 /**

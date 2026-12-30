@@ -209,8 +209,8 @@ export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
                 <span>
                   <Lit of={one.words} />
                 </span>
+                <em>{why}</em>
                 <span>
-                  <em>{why}</em>
                   <Lit of={one.changed.join(' ')} />
                 </span>
               </button>
