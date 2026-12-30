@@ -34,8 +34,8 @@ export function Begin(): JSX.Element {
   const { runs } = usePlug(),
     now = useKnown(runs?.now),
     why = useWhy('Your money here', runs?.now);
-  if (!runs || now === null) return <p className="y-say">This can’t be done here.</p>;
-  if (!now) return <p className="y-say">{why}</p>;
+  // `why` is there while it is read and when it can't be. Without one it was read, and there is no such thing here.
+  if (!runs || !now) return <p className="y-say">{(runs && why) || 'This can’t be done here.'}</p>;
   return <Runs runs={runs} now={now} />;
 }
 

@@ -56,6 +56,20 @@ async function show(over: Partial<RunsNow> = {}, says: Partial<Pick<RunsPart, 'a
   return { part, button, press, type, off: (name: string) => button(name)!.getAttribute('aria-disabled') === 'true' };
 }
 
+// Catches: "This can't be done here" said to somebody whose account is only still being read, or couldn't be.
+it('says that it is reading, or why it can’t, and only then that there is no such thing', async () => {
+  const says = async (now: ReturnType<RunsPart['now']['read']>) => {
+    const plug = partial<Plug>({ runs: partial<RunsPart>({ now: still(now) }) });
+    await act(async () => root.render(<HouseIs.Provider value={partial<House>({ plug })}>{<Begin />}</HouseIs.Provider>));
+    return document.body.textContent;
+  };
+  expect(await says({ is: 'loading' })).toBe('Reading your money here…');
+  expect(await says({ is: 'unknown', why: 'This can’t be read right now. We keep asking.' })).toBe(
+    'This can’t be read right now. We keep asking.',
+  );
+  expect(await says({ is: 'known', value: null, at: 0 })).toBe('This can’t be done here.');
+});
+
 // Catches: no way back for somebody who lost it all, or a page that doesn't say whose money it is.
 it('adds dollars or begins again with one amount, and says that it isn’t real money', async () => {
   const { part, press, type } = await show();
