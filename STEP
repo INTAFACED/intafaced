@@ -1,6 +1,10 @@
 const c = globalThis.__c, n = globalThis.__n;
-await c.snap('c-rename');
-print(await globalThis.__body(c, 3000).then(s=>s.slice(0,200)));
-print('retry', await globalThis.__rename(c, n.one));
-await c.snap('c-rename2');
-print((await c.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,300}(taken|Take another|Others see|held|not available).{0,300}/i)?.[0]);
+await c.page.goto('https://app.local-test.invalid/uc/account'); await c.page.waitForTimeout(6000);
+await c.page.getByRole('button',{name:/the name others see/}).click();
+await c.page.getByRole('textbox',{name:'Others see'}).fill(n.one);
+await c.page.waitForTimeout(2000);
+await c.page.getByRole('button',{name:'Take it'}).click();
+await c.page.waitForTimeout(3000);
+await c.snap('c-rename3');
+print(await c.page.getByRole('dialog').last().innerText().catch(()=>'no dialog'));
+print(n.one);
