@@ -1,6 +1,6 @@
 /**
  * The money pages as one file, for a test that opens them anew in every case: each time with nothing left of the one before, as after a reload. Put
- * together once, a page opens in about a millisecond. Loaded by the test runner, its files are fetched and compiled one by one every time.
+ * together once, a page opens in a few milliseconds. Loaded by the test runner, its files are fetched and compiled one by one every time.
  */
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
