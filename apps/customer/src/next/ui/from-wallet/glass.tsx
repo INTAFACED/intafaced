@@ -591,7 +591,7 @@ export function GlassWalletPlace(): JSX.Element {
             </div>
           ) : null}
           <div className="fw-acts">
-            <button type="button" disabled={!!a.busy} onClick={a.bringBack}>
+            <button type="button" disabled={!!a.busy} onClick={() => a.bringBack(p.aside)}>
               {a.busy === 'back' ? 'Look at your wallet' : 'Bring it back to my wallet'}
             </button>
           </div>

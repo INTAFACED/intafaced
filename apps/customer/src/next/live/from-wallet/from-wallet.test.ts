@@ -17,11 +17,13 @@ import {
   accountCall,
   allowanceCall,
   approve as approveCall,
+  balanceCheck,
   cancellationToSign,
   invalidateCall,
   encodeRepeat,
   encodeStop,
   fundingCall,
+  homeCall,
   orderAppData,
   orderOf,
   orderToSign,
@@ -261,6 +263,7 @@ function stand(
     told = { begun: new Map(), away: new Set() },
     account = ACCOUNT,
     ofAccount = 0n,
+    placed: known_,
   }: {
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
@@ -291,6 +294,8 @@ function stand(
     account?: Address;
     /** What CoW may take out of that account. */
     ofAccount?: bigint;
+    /** The orders that the network has for that account. Null: it doesn't say. Left out: what went out here. */
+    placed?: readonly string[] | null;
   } = {},
   /** `waiting`: transactions that are in no block yet. `block`: the newest one. */
   chain: { nonce: number; there: Set<string>; gas: bigint | null; waiting?: number; block?: number; lost?: boolean } = {
@@ -333,6 +338,7 @@ function stand(
         // An address is the same one however its letters are written.
         there = [...chain.there].map((x) => x.toLowerCase());
       if (isAt(desk.contracts.composable, to)) {
+        if (known_ !== undefined) return known_ && (known_.some((id) => data.endsWith(id.slice(2).toLowerCase())) ? IS_THERE : NOT_YET);
         const rule = inIt.get(data.slice(-64));
         return there.some((x) => isAt(desk.contracts.accounts, x.slice(0, 42)) && rule !== undefined && x.includes(rule))
           ? IS_THERE
@@ -729,7 +735,12 @@ describe('before anybody signs', () => {
       }),
       listed = known(s.it.items.read());
     const plan = listed.find((x) => x.may.includes('stop') && x.do === 'repeat')!;
-    for (const press of [() => s.it.act(plan.id, 'stop'), () => s.it.allow('nothing'), () => s.it.allow('needed'), () => s.it.bringBack()])
+    for (const press of [
+      () => s.it.act(plan.id, 'stop'),
+      () => s.it.allow('nothing'),
+      () => s.it.allow('needed'),
+      () => s.it.bringBack([]),
+    ])
       expect(await press()).toHaveProperty('refused', 'next.order_differs');
     expect(s.pay).not.toHaveBeenCalled();
   });
@@ -925,6 +936,54 @@ describe('before anybody signs', () => {
       expect(await s.it.act(plan.id, 'stop')).toMatchObject(own ? { ok: true } : { refused: 'next.order_differs' });
       expect(s.pay).toHaveBeenCalledTimes(own ? 1 : 0);
     }
+  });
+  // Catches: a stop that still protects a coin, ended by "bring it back" because the service called it stopped, or let nobody know that it ends too.
+  it('brings money home only with the ends that were read, and only of what can’t trade any more', async () => {
+    const { running } = EXAMPLES.wallet,
+      stop = running.plans.find((p) => p.kind === 'stop')!,
+      epoch = 3n,
+      amount = 5n * 10n ** 17n,
+      with_ = (more: Partial<PlanView>, allowedFromAccount = '1'): WalletView =>
+        madeWallet({
+          ...running,
+          plans: running.plans.map((p) => (p === stop ? { ...p, ...more } : p)),
+          balances: running.balances.map((b) =>
+            b.token === WETH ? { ...b, account: '0.5', free: '0.5', home: 'free' as const, allowedFromAccount } : b,
+          ),
+        }),
+      press = async (view: WalletView, { named = [stop.id], placed = true, may = 10n ** 18n, silent = false } = {}) => {
+        const b = view.balances.find((x) => x.token === WETH)!,
+          calls = [
+            homeCall({ epoch, wallet: ME as Address, account: ACCOUNT }),
+            balanceCheck(desk.contracts.repeatOrder as Address, { token: WETH as Address, account: ACCOUNT, units: amount }),
+            balanceCheck(desk.contracts.repeatOrder as Address, {
+              token: WETH as Address,
+              account: ME as Address,
+              units: unitsOf(b.wallet, 18)!,
+            }),
+            removeCall(stop.id as Address),
+            transferCall(WETH as Address, { to: ME as Address, units: amount }),
+          ],
+          step = { label: 'TEST home', to: desk.contracts.accounts, data: throughAccount(calls), value: '0', onlyIf: null };
+        const s = stand({
+          view,
+          ofAccount: may,
+          placed: silent ? null : placed ? [stop.id] : [],
+          answer: (c) => (c.path.endsWith('/withdrawal') ? { ok: true, data: { steps: [step] } } : null),
+        });
+        return { said: await s.it.bringBack(named), sent: s.pay.mock.calls.length };
+      },
+      ended = with_({ state: 'stopped', stillTakes: '0', stillUses: '0', settled: false, canStop: false }),
+      starved = with_({}, '0.5');
+    expect(await press(ended, { placed: false })).toEqual({ said: { ok: true }, sent: 1 });
+    // The service says that it was stopped, and the network still has it.
+    expect(await press(ended)).toMatchObject({ said: { refused: 'next.stop_first' }, sent: 0 });
+    // It goes on, and can't trade while CoW may take less than a part of it. The network says how much that is.
+    expect(await press(starved, { may: amount })).toEqual({ said: { ok: true }, sent: 1 });
+    expect(await press(starved)).toMatchObject({ said: { refused: expect.any(String) }, sent: 0 });
+    // Nobody was told that it ends, or nobody can say.
+    expect(await press(ended, { placed: false, named: [] })).toMatchObject({ said: { refused: 'next.order_old' }, sent: 0 });
+    expect(await press(ended, { silent: true })).toMatchObject({ said: { refused: 'next.unread' }, sent: 0 });
   });
   // Catches: contracts, coins or a network that only the answer of a server vouches for.
   it('works only with the contracts it knows itself', async () => {
@@ -1828,7 +1887,7 @@ describe('two tabs of one browser', () => {
     await vi.waitFor(() => expect(one.pay).toHaveBeenCalled());
     const busy = { words: expect.stringContaining('another tab') };
     expect(await two.it.send(second, [])).toMatchObject({ result: 'refused', code: 'next.busy', ...busy });
-    expect(await two.it.bringBack()).toMatchObject({ refused: 'next.busy', ...busy });
+    expect(await two.it.bringBack([])).toMatchObject({ refused: 'next.busy', ...busy });
     expect(two.pay).not.toHaveBeenCalled();
     // In the tab itself it is the same as ever.
     expect(await one.it.allow('nothing')).toMatchObject({ refused: 'next.busy', words: expect.stringContaining('the thing before this') });
@@ -2058,7 +2117,7 @@ describe('a tab that sleeps in the middle of an order', () => {
       sends = two.it.send(second, []);
     await vi.advanceTimersByTimeAsync(6_100);
     expect(await sends).toMatchObject({ result: 'refused', code: 'next.busy' });
-    for (const press of [() => two.it.raise('x', '1'), () => two.it.bringBack()]) {
+    for (const press of [() => two.it.raise('x', '1'), () => two.it.bringBack([])]) {
       const goesOn = press();
       await vi.advanceTimersByTimeAsync(6_100);
       expect(await goesOn).toMatchObject({ refused: 'next.busy' });

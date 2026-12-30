@@ -23,6 +23,7 @@ import {
   invalidateCall,
   isPlacedCall,
   knownDesk,
+  lowerHex,
   orderAppData,
   orderOf,
   orderToSign,
@@ -31,6 +32,7 @@ import {
   placesRepeat,
   placesStop,
   proofToSign,
+  provenPlan,
   type Act,
 } from '@intafaced/onchain-desk-contract/signed';
 import type { ZodType } from 'zod';
@@ -222,6 +224,18 @@ const NO_ACCOUNT = no(
 const NOT_YOURS = no(
   'next.order_differs',
   'Our service named an order account that isn’t this wallet’s own, or a permission that it doesn’t have. Nothing was sent.',
+);
+const STOP_FIRST = no(
+  'next.stop_first',
+  'One of the orders that would end with this can still trade. Nothing was sent. If you don’t need it any more, stop it first, and then bring the money back.',
+);
+const NOBODY_SAYS = no(
+  'next.unread',
+  'The network can’t be asked right now whether the orders that end with this can still trade. Nothing was sent. Try again in a moment.',
+);
+const ENDS_MOVED = no(
+  'next.order_old',
+  'Other orders would end with this than the ones you just read. Nothing was sent. Look at them, and then press again.',
 );
 const ON_ITS_WAY = no(
   'next.on_its_way',
@@ -1064,6 +1078,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const says = await node('eth_call', [{ to: onlyIf.to, data: onlyIf.data }, 'latest']).catch(() => null);
     return typeof says === 'string' ? says.toLowerCase() === onlyIf.result.toLowerCase() : null;
   }
+  /** One word of 32 bytes that a contract answers now. Null: nobody said. */
+  const asks =
+    (node: Node | null) =>
+    async ({ target, callData }: ReturnType<typeof accountCall>): Promise<string | null> => {
+      const says = await node?.('eth_call', [{ to: target, data: callData }, 'latest']).catch(() => null);
+      return typeof says === 'string' && /^0x[0-9a-f]{64}$/i.test(says) ? says.toLowerCase() : null;
+    };
   /** Asked of the network once for each wallet: which order account is its own never changes. */
   const accounts = new Map<string, string>();
   /**
@@ -1071,19 +1092,16 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
    * out of there is so too, where that is more than the orders on the page need. A new order puts its own on top of it.
    */
   async function ownAccount({ wallet, desk, view }: Ready, sells?: DeskView['tokens'][number]): Promise<Refused | null> {
-    const low = (address: string) => address.toLowerCase() as Hex,
-      node = deps.node(wallet, desk.chainId) ?? (await deps.reach(wallet, desk.chainId).catch(() => null)),
-      ask = async ({ target, callData }: ReturnType<typeof accountCall>): Promise<string | null> => {
-        const says = await node?.('eth_call', [{ to: target, data: callData }, 'latest']).catch(() => null);
-        return typeof says === 'string' && /^0x[0-9a-f]{64}$/i.test(says) ? says.toLowerCase() : null;
-      },
-      says = accounts.get(wallet) ?? (await ask(accountCall(low(wallet))));
+    const ask = asks(deps.node(wallet, desk.chainId) ?? (await deps.reach(wallet, desk.chainId).catch(() => null))),
+      says = accounts.get(wallet) ?? (await ask(accountCall(lowerHex(wallet))));
     if (says === null) return NO_ACCOUNT;
     accounts.set(wallet, says);
     if (!same(says, `0x${view.account.slice(2).padStart(64, '0')}`)) return NOT_YOURS;
     const b = sells && view.balances.find((x) => same(x.token, sells.address));
     if (!b || !sells || unitsOf(b.allowedFromAccount, sells.decimals) === unitsOf(b.neededFromAccount, sells.decimals)) return null;
-    const may = await ask(allowanceCall(low(sells.address), { owner: low(view.account), spender: low(desk.contracts.vaultRelayer) }));
+    const may = await ask(
+      allowanceCall(lowerHex(sells.address), { owner: lowerHex(view.account), spender: lowerHex(desk.contracts.vaultRelayer) }),
+    );
     if (may === null) return NO_ACCOUNT;
     if (BigInt(may) === unitsOf(b.allowedFromAccount, sells.decimals)) return null;
     again();
@@ -1774,13 +1792,44 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       asIs,
       true,
     );
-  const bringBack = () =>
+  /**
+   * Null: none of these can trade any more, says the network. The service says so of each order that ends with money that comes home, and nobody would hear
+   * it otherwise if that were a stop that still protects something.
+   */
+  async function noneTrades({ wallet, desk, view }: Ready, ids: ReadonlySet<string>): Promise<Refused | null> {
+    const ask = asks(deps.node(wallet, desk.chainId) ?? (await deps.reach(wallet, desk.chainId).catch(() => null))),
+      account = lowerHex(view.account),
+      trades = view.plans
+        // Its number holds its end as well. What is past that is over, whoever says so.
+        .filter((p) => ids.has(p.id.toLowerCase()) && !(provenPlan(p, view) && p.endsAt * 1000 < Date.now()))
+        .map(async (p): Promise<boolean | null> => {
+          const [coin, there] = [desk.tokens.find((t) => same(t.address, p.sellToken)), await ask(isPlacedCall(account, lowerHex(p.id)))];
+          if (there === null || !coin) return null;
+          if (BigInt(there) === 0n) return false;
+          if (p.state !== 'active') return true;
+          // It goes on, and CoW may take less than a part of it out of the order account: so it says.
+          const may = await ask(allowanceCall(lowerHex(coin.address), { owner: account, spender: lowerHex(desk.contracts.vaultRelayer) }));
+          return may === null ? null : BigInt(may) >= (unitsOf(p.sellPerPart, coin.decimals) ?? 0n);
+        });
+    const says = await Promise.all(trades);
+    return says.includes(true) ? STOP_FIRST : says.includes(null) ? NOBODY_SAYS : null;
+  }
+  const bringBack = (named: readonly string[]) =>
     alone<{ ok: true } | Refused>(async () => {
       const r = await ready();
       if ('refused' in r) return r;
+      const ending = new Set(asideOf(r.desk, r.view).flatMap((x) => (x.ends ?? []).map((id) => id.toLowerCase())));
+      // They read which orders end with it, and those are all that may.
+      if ([...ending].some((id) => !named.some((x) => same(x, id)))) {
+        again();
+        return ENDS_MOVED;
+      }
       const d = await draftSteps(`/v1/wallets/${r.wallet}/withdrawal`, after(r.wallet));
       if (changed(r)) return OTHER;
-      return 'refused' in d ? d : run(r, d.steps, { does: 'bring home' });
+      if ('refused' in d) return d;
+      const trades = ending.size ? await noneTrades(r, ending) : null;
+      if (changed(r)) return OTHER;
+      return trades ?? run(r, d.steps, { does: 'bring home' });
     }, asIs);
   const endAll = (elsewhere: boolean) =>
     alone<{ ok: true } | Refused>(
