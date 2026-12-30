@@ -17,11 +17,11 @@ const options = async () => (await page.getByRole('option').filter({ visible: tr
 const esc = async () => { for (let i = 0; i < 4 && (await page.getByRole('dialog').filter({ visible: true }).count()); i++) { await page.keyboard.press('Escape'); await kit.wait(400); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const t0 = await state(); globalThis.__sent.length = 0;
-print('holdings', { ticket: await marketNow(), venuePositions: t0.positions.length, venueOrders: t0.orders.length, free: t0.free });
-for (const q of ['what do i have', 'how much money do i have', 'am i safe']) print('search', q, '=>', (await search(q)).slice(0, 400));
-await page.keyboard.press('Escape'); await kit.wait(300); await page.keyboard.press('Escape'); await esc();
-print('after holdings: ticket', await marketNow());
-const q = 'long eth $300 stop 2930';
-print('search', q, '=>', (await search(q)).slice(0, 600)); print('  options', await options());
-await t.snap('03-draft-line');
+if (!(await options()).length) await search('long eth $300 stop 2930');
+await page.keyboard.press('Enter'); await kit.wait(3000);
+const d = page.getByRole('dialog').filter({ visible: true });
+print('dialogs', await d.count(), (await kit.squash(d)).slice(0, 1500));
+print('ticket', await marketNow(), '|', (await kit.squash(form())).slice(0, 900));
+print('fields', await form().locator('input').evaluateAll((a) => a.map((i) => (i.closest('.field')?.dataset.label ?? i.ariaLabel ?? i.type) + '=' + (i.type === 'checkbox' ? i.checked : i.value))));
 print('sent', sent(), '| unchanged', same(show(t0), show(await state())));
+await t.snap('04-after-enter');
