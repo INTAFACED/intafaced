@@ -1,4 +1,1 @@
-const p=globalThis.pp; await p.goto(kit.PUBLIC+'/uc/account?kept=protect'); await kit.wait(2500);
-print(await p.evaluate(async()=>{ const out=[]; for (const u of ['/api/v1/venue/deposit-route','/api/v1/venue/fund-chains']) out.push(u); return out.join(); }));
-const r=[]; page.on('response',(x)=>r.push(x.status()+' '+decodeURIComponent(x.url()).slice(20,200))); await t.go('/money'); await kit.wait(4000); print(r.filter(x=>!/assets|\.js|\.css|candles|quotes/.test(x)).join('\n').slice(0,5000));
-await t.snap('money');
+print('awake')
