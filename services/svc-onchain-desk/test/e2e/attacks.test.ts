@@ -16,7 +16,7 @@ import {
 } from '../../src/cow/plan.js';
 import type { Held } from '../support/fake-cow.js';
 import { USDC, WETH } from '../support/local-chain.js';
-import { DAY, eth, HOUR, usdc, World, type Customer } from '../support/world.js';
+import { DAY, eth, FEE_BPS, HOUR, usdc, World, type Customer } from '../support/world.js';
 
 /**
  * Every way we could think of to take a customer's money, tried against CoW's real contracts and ours. `services/svc-onchain-desk/
@@ -535,7 +535,8 @@ describe('what the server refuses to take', () => {
       { firstAt: 5 },
     ])
       expect(await repeat(change)).toMatchObject(refused(400, 'schedule_invalid'));
-    expect(await repeat({ toleranceBps: 19 })).toMatchObject(refused(400, 'schedule_invalid'));
+    // CoW's own costs come to 0.1%, and our fee stands on top of that.
+    expect(await repeat({ toleranceBps: FEE_BPS + 9 })).toMatchObject(refused(400, 'schedule_invalid'));
     expect(await repeat({ after: 1_000_000 }, 'call')).toMatchObject(refused(409, 'still_counting'));
     expect(await repeat({ parts: 1_001 })).toMatchObject(refused(400, 'input_invalid'));
     const stop = {
