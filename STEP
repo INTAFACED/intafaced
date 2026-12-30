@@ -1,10 +1,11 @@
-await page.getByRole('button',{name:/@trader_2d5afdc6ae4f/}).click(); await kit.wait(2000);
-const st = async (p) => { let i = (await p.locator('body').innerText()); const s = i.indexOf('\nPay\nAsk'); return i.slice(s, i.indexOf('Between you and others')).replace(/\n+/g,' / '); };
-print(await st(page));
-// second tab of the same browser, filled and left at the same point
-const two = await t.ctx.newPage(); globalThis.__two = two;
-await two.goto(page.url()); await kit.wait(6000);
+const two = globalThis.__two;
+const st = async (p) => { let i = (await p.locator('body').innerText()); const s = i.indexOf('\nPay\nAsk'); return s<0? i.slice(0,500).replace(/\n+/g,' / ') : i.slice(s, i.indexOf('Between you and others')).replace(/\n+/g,' / '); };
+globalThis.__st = st;
+await two.getByRole('button',{name:'Pay somebody'}).click(); await kit.wait(1500);
 await two.getByPlaceholder('Their @handle').or(two.getByLabel('Their @handle')).first().fill(globalThis.__bh);
 await two.locator('input[aria-label="0"], input[placeholder="0"]').first().fill('20'); await kit.wait(2000);
-await two.getByRole('button',{name:/@trader_2d5afdc6ae4f/}).click(); await kit.wait(2000);
+await two.getByRole('button',{name:/@trader_2d5afdc6ae4f/}).click(); await kit.wait(1500);
 print('TAB2 ' + await st(two));
+// both reviews opened before either is pressed
+await page.bringToFront(); await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(4000); print('TAB1 review: ' + await st(page)); await t.snap('review-1');
+await two.bringToFront(); await two.getByRole('button',{name:/^Review/}).click(); await kit.wait(4000); print('TAB2 review: ' + await st(two));
