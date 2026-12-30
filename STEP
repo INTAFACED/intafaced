@@ -1,5 +1,6 @@
-const p = two.page; await p.goto('https://app.local-test.invalid/'); await p.waitForTimeout(6000);
-await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await p.waitForTimeout(1500);
-await p.getByRole('button', { name: 'To an address' }).click(); await p.waitForTimeout(1500);
-const d = p.getByRole('dialog').last();
-print((await d.locator('button,[role=radio],[role=tab]').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('title')||e.innerText).trim()))).join(' | '));
+const p = two.page, d = p.getByRole('dialog').last();
+await d.getByRole('button', { name: 'ETH', exact: true }).or(d.getByRole('radio', { name: 'ETH' })).or(d.getByRole('tab', { name: 'ETH' })).first().click(); await p.waitForTimeout(1500);
+await d.getByRole('textbox').first().fill(user);
+await d.getByRole('textbox', { name: /Amount/ }).fill('0.001'); await p.waitForTimeout(3000);
+await two.snap('two-ethform');
+print((await d.getByRole('button').allInnerTexts()).slice(-3).join(' || ').replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n/g,' '), (await d.innerText()).replace(/0x[0-9a-fA-F]{2,}(…[0-9a-fA-F]+)?/g,'0x…').replace(/\n+/g,' | ').slice(-400));
