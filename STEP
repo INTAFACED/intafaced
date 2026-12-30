@@ -1,7 +1,9 @@
-await page.getByRole('button',{name:'Go back'}).click().catch(()=>{});
-print(await t.long('BTC', 100, { stop: false }));
-await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
-await page.getByText(/^Positions/).first().click(); await page.waitForTimeout(1500);
-await t.snap('positions');
-print(await page.getByRole('button').evaluateAll(a=>a.map(b=>b.getAttribute('aria-label')||b.innerText).filter(x=>/close|flat/i.test(x))));
+await page.getByRole('button',{name:'Close all'}).first().click(); await page.waitForTimeout(2000);
+const dlg=()=>page.getByRole('dialog').allInnerTexts().then(a=>a.join(' | ').replace(/\s+/g,' ').slice(0,1200));
+print(await dlg()); await t.snap('closeall-review');
+await page.evaluate(()=>{ window.__sent=[]; window.__drop=1; Object.defineProperty(window,'__hold',{configurable:true,get:()=>window.__sent.length===1?1:0,set:()=>{}}); });
+const confirm=page.getByRole('dialog').getByRole('button',{name:/^Confirm/});
+await confirm.click();
+let last=''; for(let i=0;i<80;i++){ await page.waitForTimeout(500); const x=await dlg(); const k=x.replace(/· \d+s/,''); if(k!==last){ last=k; print((i*0.5)+'s: '+x); await t.snap('closeall-'+i).catch(()=>{}); } if(i>30 && !/no answer|Waiting|asking/i.test(x)) break; }
+print('sent', await page.evaluate(()=>window.__sent));
 print(kit.bookLine(await kit.venueBook(user)));
