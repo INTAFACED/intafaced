@@ -1,7 +1,2 @@
-const L = await open('laptop'), p = L.page; await L.go('/'); await p.waitForTimeout(1000); await p.getByRole('tab', { name: 'Activity' }).click(); await p.waitForTimeout(6000);
-const read = async () => { const btn = p.getByRole('button', { name: /Save this list as a file|Save it as a file/ }).first(); const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), btn.click()]); const s = await dl.createReadStream(); let x=''; for await (const c of s) x+=c; return x; };
-const sum = (csv) => { const rows = csv.replace(/^\uFEFF/,'').trim().split(/\r?\n/).map(l=>[...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(,|$)/g)].map(m=>m[1].replace(/^"|"$/g,''))); const i = rows.findIndex(r=>r[1]==='Total'); const body = rows.slice(1,i); const add = (k) => body.reduce((a,r)=>a+(Number(r[k])||0),0); return `rows ${body.length} [${body.map(r=>r[6]).join(' ')}] sumFee ${add(6).toFixed(10)} TOTALfee ${rows[i][6]} | sumEffect ${add(7).toFixed(10)} TOTALeffect ${rows[i][7]}`; };
-globalThis.sum = sum;
-print('ALL', sum(await read()));
-for (const n of ['Trades','Money']) { await p.getByRole('tab', { name: n, exact: true }).or(p.getByRole('button', { name: n, exact: true })).first().click(); await p.waitForTimeout(2500); print(n, sum(await read())); }
-await L.snap('g-l-activity-money');
+const L = await open('laptop'), p = L.page; await L.go('/'); await p.waitForTimeout(1000); await p.getByRole('tab', { name: 'Activity' }).click(); await p.waitForTimeout(5000);
+print((await p.getByRole('button').or(p.getByRole('tab')).or(p.getByRole('radio')).filter({visible:true}).evaluateAll(es=>es.map(e=>e.getAttribute('role')+':'+(e.innerText||'').trim().slice(0,20)))).slice(0,30).join(' | '));
