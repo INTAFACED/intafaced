@@ -36,6 +36,9 @@ export interface AccountUse {
   readonly who: string;
 }
 
+/** Money on its way, and no order that closes. An order that closes takes no money along, so it needn't wait for that. */
+export const movesMoney = ({ is, who }: AccountUse): boolean => is === 'move' && !who.startsWith(CLOSE_PREFIX);
+
 /** Whoever asked for the account doesn't get it. */
 export class AccountInUse extends Error {
   constructor(
@@ -109,7 +112,8 @@ interface Signing {
 /**
  * Everything that is signed for a run or for what it left, by the beginning of its key. `runs`: only while no other run has the account, or is being
  * given it. `trades`: that, and the run itself isn't over. `gets`: money for a run, only while it waits for that and nothing else is on its way there.
- * `nobodys`: money home, or an order that closes what is left, only while the account is nobody's.
+ * `nobodys`: money home, only while the account is nobody's. `closes`: an order that closes what is left, only while no run has the account and no
+ * other such order is on its way. Money that is on its way, there or home, holds it back by nothing: a way out is never shut.
  */
 export const OF_A_RUN = {
   [FUND_PREFIX]: { only: 'gets', runOf: (key: string) => key.split(':').at(-2) },
@@ -118,9 +122,9 @@ export const OF_A_RUN = {
   'algo:liquidate:': { only: 'runs', runOf: (key: string) => key.split(':')[2] },
   'algo:stop:': { only: 'runs', runOf: (key: string) => key.split(':')[2] },
   [HOME_PREFIX]: { only: 'nobodys', runOf: () => undefined },
-  [CLOSE_PREFIX]: { only: 'nobodys', runOf: () => undefined },
+  [CLOSE_PREFIX]: { only: 'closes', runOf: () => undefined },
 } as const satisfies Readonly<
-  Record<string, { readonly only: 'gets' | 'trades' | 'runs' | 'nobodys'; readonly runOf: (key: string) => string | undefined }>
+  Record<string, { readonly only: 'gets' | 'trades' | 'runs' | 'nobodys' | 'closes'; readonly runOf: (key: string) => string | undefined }>
 >;
 
 type Harmless = string | ((signing: Signing, sentBy: Decision | null) => string | null);
@@ -186,22 +190,23 @@ export async function assertMayTouch(
   const run = ofRun?.runOf(key) ?? null;
   const isOwn = ({ is, who }: AccountUse) => run !== null && ((is === 'run' && who === run) || (is === 'start' && who === `start:${run}`));
   const others = uses.filter((use) => !isOwn(use));
-  const isEveryone = ofRun?.only === 'nobodys' || ofRun?.only === 'gets';
-  const other = others.find(({ is }) => isEveryone || is !== 'move');
+  const only = ofRun?.only ?? null;
+  const mayStand = (use: AccountUse) => (only === 'closes' ? movesMoney(use) : only !== 'nobodys' && only !== 'gets' && use.is === 'move');
+  const other = others.find((use) => !mayStand(use));
   if (other) throw new AccountInUse(other);
-  if (ofRun?.only === 'nobodys' && (await isPassedBy(tx, signing, account)))
+  if ((only === 'nobodys' || only === 'closes') && (await isPassedBy(tx, signing, account)))
     throw new AccountInUse(
       null,
       'something else was signed for that account since this was made ready, so nothing was sent. Ask for it again',
     );
-  if (run === null || (ofRun?.only !== 'gets' && ofRun?.only !== 'trades')) return;
+  if (run === null || (only !== 'gets' && only !== 'trades')) return;
   // A run of saved orders has its account by other means.
   const [its] = StandRow.array().parse(
     await tx`
       SELECT r.state, r.sub_account FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id) WHERE s.run_id::text = ${run}`,
   );
   if (!its) return;
-  const isThere = ofRun.only === 'gets' ? uses.length > 0 : CAN_TRADE.has(its.state);
+  const isThere = only === 'gets' ? uses.length > 0 : CAN_TRADE.has(its.state);
   if (!isThere || !sameAccount(its.sub_account, subAccount)) throw new AccountInUse(null);
 }
 /** It was made ready for what lay there then. Since that, another close or another move home was signed, so it could do the same a second time. */
