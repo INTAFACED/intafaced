@@ -1,4 +1,7 @@
 const tp = await home('phone'); const p = tp.page;
-await p.waitForTimeout(4000);
-print(await tp.snap('home'));
-print((await p.locator('body').ariaSnapshot()).split('\n').filter(l=>/combobox|Search|Desk|textbox|button "(Ask|Find|Menu|Speak)/i.test(l)).slice(0,20));
+await p.getByRole('combobox',{name:/Search/}).first().click();
+await p.waitForTimeout(800);
+await p.keyboard.type('if btc rises to 52k, long btc 0.01 stop 46000', { delay: 10 });
+await p.waitForTimeout(3000);
+print(await tp.snap('search-open'));
+print((await p.locator('body').innerText()).split('\n').filter(l=>/Currently|Current leverage|nothing is sent/i.test(l)));
