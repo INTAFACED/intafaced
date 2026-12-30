@@ -1,3 +1,3 @@
-print(await t.long('BTC', 1000, { stop: 46500 }).then(x=>x.slice(-120)).catch(e=>'ERR '+e.message.slice(0,200)));
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3500);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type('am I safe'); await page.waitForTimeout(8000); await t.snap('a-safe'); print((await page.locator('body').innerText()).replace(/\n+/g,' / ').split(/ \/ Live \/| \/ Checking your account| \/ Your account \/| \/ Prices /)[0].slice(0,500));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const h = await t.holdBack('nothing-of-that-name', { fail: 503 }); await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(7000);
+print((await h.letGo().catch(e=>e.message)).slice(0,2500));
