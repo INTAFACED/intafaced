@@ -1,7 +1,14 @@
+const lines = ['buy $1.000 btc','send $1.000 to Ana','withdraw 1.000','long sol 1.000 $','buy $1000 btc','buy $1.000,50 btc','buy $1,250.50 btc','long btc $1.234 stop 2%','buy $1.2340 xrp','buy exactly 0.125 btc','short btc risk 1.000 stop 2%'];
 let i=0;
-for (const line of ['long btc risk 1.000 stop 2%','buy 1.000 of btc','buy btc with 1.000','request 1.000 from Ana','repay 1.000']) {
+for (const line of lines) {
   await page.keyboard.press('Control+a'); await page.keyboard.type(line);
-  await page.waitForTimeout(2500);
-  await t.snap('p'+(++i));
-  print(line, (await page.locator('#found-list').allInnerTexts()).join(' ').replace(/\n+/g,' | ').slice(0,300));
+  await page.waitForTimeout(1800);
+  const txt = await page.evaluate(() => { const i=document.activeElement; let p=i; const all=[...document.querySelectorAll('body *')].filter(e=>e.getClientRects().length && /Review|Check the number|Too small|don’t understand|Dollars or/.test(e.innerText||'')); return all.length? all.find(e=>e.innerText.length>30 && e.innerText.length<500)?.innerText : ''; });
+  print(line, ' => ', (txt||'').replace(/\n+/g,' | ').slice(0,260));
+  if (line==='send $1.000 to Ana' || line==='long btc $1.234 stop 2%') await t.snap('q'+(++i));
 }
+// Enter on the asking row must change nothing
+await page.keyboard.press('Control+a'); await page.keyboard.type('send 1.000 to Ana'); await page.waitForTimeout(1200);
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+print('after enter value=', await page.evaluate(()=>document.activeElement.value), 'url', page.url());
+await t.snap('enter');
