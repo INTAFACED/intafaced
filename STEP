@@ -1,5 +1,5 @@
 const t2 = await home('laptop'); const pg = t2.page;
 const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
-await pg.goto(base + '/coin/ETH'); await pg.waitForTimeout(5000);
-const x = pg.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true });
-print(await x.count()); await x.last().click(); await pg.waitForTimeout(2500); await t2.snap('buy-sheet');
+await pg.goto(base + '/coin/ETH'); await pg.waitForTimeout(4000);
+await pg.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().click(); await pg.waitForTimeout(1500);
+await pg.getByText('From my wallet', { exact: true }).last().click(); await pg.waitForTimeout(4000); await t2.snap('from-wallet');
