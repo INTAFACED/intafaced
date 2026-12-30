@@ -24,6 +24,9 @@ import {
   FIELDS,
   headOf,
   holdingOf,
+  firstLook,
+  isDone,
+  isPicked,
   keptOf,
   kindsOf,
   bigWords,
@@ -37,12 +40,14 @@ import {
   namedOf,
   opensAt,
   paceOf,
+  picksFor,
   roomWords,
   sentence,
   signWords,
   SIGNS,
   STEP_MS,
   testedOf,
+  typedAs,
   whyNot,
   type Field,
 } from './words.ts';
@@ -122,7 +127,20 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
 const said = (...all: readonly (string | null | undefined)[]): string => all.filter(Boolean).join(' ');
 
 /** Nothing is filled in for them. What their amounts come to stands beside them while they type. */
-export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; test: LabTest; result: LabResult }): JSX.Element | null {
+export function Start({
+  alone,
+  lab,
+  test,
+  result,
+  phone = false,
+}: {
+  alone: Alone;
+  lab: Lab;
+  test: LabTest;
+  result: LabResult;
+  /** A thumb types slowly, so every amount has a few to press. */
+  phone?: boolean;
+}): JSX.Element | null {
   const { form, know, begun, room, waits, wrong, means, far, wants, ready, missing, set, candle, bigger, knows, go, at } = alone.form(
       test,
       knowOf(result, known(lab.rows) ?? []),
@@ -193,6 +211,21 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
               <small id={`alone-about-${what}`} className={wrong[what] ? 'warn' : ''} role={wrong[what] ? 'alert' : undefined}>
                 {wrong[what] ?? hints[what]}
               </small>
+              {phone && !begun ? (
+                <span className="picks" role="group" aria-label={name}>
+                  {picksFor(what, form, test, room, { money: result.start, each: test.asRun?.each ?? null }).map((one) => (
+                    <button
+                      key={one.name}
+                      type="button"
+                      aria-pressed={isPicked(typed[what], one.value)}
+                      disabled={busy}
+                      onClick={() => set(what, typedAs(one.value))}
+                    >
+                      {one.name}
+                    </button>
+                  ))}
+                </span>
+              ) : null}
             </div>
           ))}
           {left.includes('candle') ? (
@@ -329,8 +362,11 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
     isOver = run.state === 'over',
     // Its account went to a newer one, so only its own trades still say what it made.
     made = run.made?.total ?? (isOver && !run.unread ? (result?.net ?? null) : null),
-    head = madeOf(made ?? '0', result && closedOf(result).length, isOver),
+    // While it still closes something, no number of it is the last one.
+    done = isDone(run),
+    head = madeOf(made ?? '0', result && closedOf(result).length, done),
     last = run.signals[0],
+    first = run.began && !last ? firstLook(run.began, run.candleMs) : null,
     began = run.began ? ` since ${when(run.began)}` : '',
     // Their own limit holds for every idea of theirs, so the one it ended also says when another may trade.
     until = dayOver(null, [run], Date.now());
@@ -344,7 +380,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
         ) : made === null ? (
           'What it made can’t be read right now.'
         ) : madeZero(made) ? (
-          isOver ? (
+          done ? (
             `It made nothing${on}.`
           ) : (
             `It has made nothing yet${on}.`
@@ -380,7 +416,8 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
       ) : (
         <p>
           It trades by itself{began}, and looks at {run.coin} every {stepWords(run.candleMs)}
-          {last ? `, last at ${when(last.at)}` : ''}. <Holds run={run} />
+          {last ? `, last at ${when(last.at)}` : first && first > Date.now() ? `, for the first time at ${when(first)}` : ''}.{' '}
+          <Holds run={run} />
         </p>
       )}
     </div>

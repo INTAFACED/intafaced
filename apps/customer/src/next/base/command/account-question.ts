@@ -279,6 +279,9 @@ function read(s: Seen, names: Shelf, q: Question): Row {
         // What a trade could cost is told by its coin's worst day. Said by 10% first, the amount would change under the reader.
         (worst !== null && facts.positions?.some((one) => !Object.hasOwn(worst, one.market)) === true);
       reads ||= never || [p.dangers, p.lines?.now, safe].some(coming);
+      const also = p.also && current(p.also);
+      facts.also = also;
+      reads ||= also?.coming === true;
       const own = current(safe);
       facts.safe = own;
       let spared: ReturnType<NonNullable<typeof facts.spare>> | undefined;

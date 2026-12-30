@@ -16,7 +16,8 @@ export interface LabRemark {
 }
 /**
  * A refusal in words for a person. `away`: nobody answered. `door`: signing in comes first. `asks`: what wasn't understood, or is missing; it is asked,
- * and never guessed. `seen`: these days were looked at before, so they can only be tested without a final check.
+ * and never guessed. `seen`: these days were looked at before, so they can only be tested without a final check. `keeps`: the idea of theirs whose final
+ * check still holds these days closed.
  */
 export interface LabNo {
   readonly ok: false;
@@ -24,6 +25,7 @@ export interface LabNo {
   readonly away?: true;
   readonly door?: true;
   readonly seen?: true;
+  readonly keeps?: LabIdea;
   readonly asks?: readonly LabRemark[];
   readonly offers?: readonly LabOffer[];
 }

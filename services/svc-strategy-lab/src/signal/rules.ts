@@ -88,6 +88,26 @@ function averageTrueRange(n: number): (b: Candle) => Num {
   };
 }
 
+/** The line that follows a trend at so many average ranges, and changes sides when the close is through it: how Pine does it. */
+function superTrend(n: number, factor: (b: Candle) => Num): Step {
+  const range = averageTrueRange(n);
+  let last: { readonly top: bigint; readonly bottom: bigint; readonly close: bigint; readonly up: boolean } | null = null;
+  return (b) => {
+    const [r, by] = [range(b), factor(b)];
+    if (r === null || by === null) return null;
+    const middle = (b.h + b.l) / 2n;
+    const away = times(r, by);
+    let [top, bottom] = [middle + away, middle - away];
+    if (last !== null) {
+      if (last.close <= last.top && top > last.top) top = last.top;
+      if (last.close >= last.bottom && bottom < last.bottom) bottom = last.bottom;
+    }
+    const up: boolean = last === null ? false : last.up ? b.c >= bottom : b.c > top;
+    last = { top, bottom, close: b.c, up };
+    return up ? bottom : top;
+  };
+}
+
 /** One value a candle from one series, with the memory it needs. */
 function lengthFunction(name: FunctionName, n: number): (x: Num) => Num {
   const window = new Window(name === 'change' ? n + 1 : n);
@@ -144,6 +164,54 @@ function lengthFunction(name: FunctionName, n: number): (x: Num) => Num {
   }
 }
 
+const most = (a: bigint, b: bigint): bigint => (a > b ? a : b);
+const least = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+
+interface Day {
+  readonly open: bigint;
+  readonly high: bigint;
+  readonly low: bigint;
+  readonly close: bigint;
+  /** null: nothing was traded yet. */
+  readonly vwap: Num;
+}
+/** The UTC day a candle is in, and the one before. A day of which the beginning was not seen has no price. */
+class Days {
+  now: Day | null = null;
+  before: Day | null = null;
+  clock = { minute: 0, weekday: 1, date: 1, month: 1 };
+  private started: number | null = null;
+  private traded = 0n;
+  private paid = 0n;
+  private lastOpen: number | null = null;
+
+  next({ t, o, h, l, c, v }: Candle): void {
+    const closes = new Date(t + (this.lastOpen === null ? 0 : t - this.lastOpen));
+    this.lastOpen = t;
+    this.clock = {
+      minute: closes.getUTCHours() * 60 + closes.getUTCMinutes(),
+      weekday: closes.getUTCDay() === 0 ? 7 : closes.getUTCDay(),
+      date: closes.getUTCDate(),
+      month: closes.getUTCMonth() + 1,
+    };
+    const day = Math.floor(t / DAY_MS);
+    if (this.started !== day) {
+      this.before = this.started === day - 1 ? this.now : null;
+      this.now = t % DAY_MS === 0 ? { open: o, high: h, low: l, close: c, vwap: null } : null;
+      this.started = day;
+      this.traded = 0n;
+      this.paid = 0n;
+    }
+    // Whole numbers, so nothing is lost however long the day is.
+    this.traded += v;
+    this.paid += ((h + l + c) / 3n) * v;
+    if (this.now === null) return;
+    const vwap = this.traded === 0n ? null : this.paid / this.traded;
+    this.now = { ...this.now, high: most(this.now.high, h), low: least(this.now.low, l), close: c, vwap };
+  }
+}
+const DAY_MS = 86_400_000;
+
 const isYes = (v: Value): boolean => v === true;
 function numberOf(v: Value): Num {
   if (typeof v === 'boolean') throw new Error('lab: a yes or no where a number has to be');
@@ -157,8 +225,11 @@ function numberOf(v: Value): Num {
 export function rulesSignal(rules: Rules): Signal {
   const inputs = inputsOf(rules);
   const known = new Map<string, Value>();
-  /** What is held at the close being looked at. */
+  /** What is held at the close being looked at, and what the market did since it began. */
   let holds: Position = 'flat';
+  let since: { readonly entry: bigint; highest: bigint; lowest: bigint } | null = null;
+  let isFirst = false;
+  const days = new Days();
 
   const compile = (e: Expr): Step => {
     if ('num' in e) return constant(parseAmount(e.num));
@@ -190,6 +261,20 @@ export function rulesSignal(rules: Rules): Signal {
         return isYes(w) ? y : n;
       };
     }
+    if ('held' in e) return () => since?.[e.held] ?? null;
+    if ('clock' in e) return () => whole(days.clock[e.clock]);
+    if ('day' in e) return () => (e.ago === 0 ? days.now : days.before)?.[e.day] ?? null;
+    if ('atEntry' in e) {
+      const inner = compile(e.atEntry);
+      let last: Value = null;
+      let kept: Value = null;
+      return (b) => {
+        // The position is seen for the first time one candle after the close that decided it.
+        if (isFirst) kept = last;
+        last = inner(b);
+        return holds === 'flat' ? null : kept;
+      };
+    }
     const inner = compile(e.of);
     const past: Value[] = [];
     return (b) => {
@@ -207,6 +292,8 @@ export function rulesSignal(rules: Rules): Signal {
 
   const callOf = (name: FunctionName, args: readonly Expr[]): Step => {
     if (name === 'atr') return averageTrueRange(lengthOf(need(args[0]), inputs, { where: name, most: 2 * MAX_LENGTH }));
+    if (name === 'supertrend')
+      return superTrend(lengthOf(need(args[0]), inputs, { where: name, most: 2 * MAX_LENGTH }), numbers(need(args[1])));
     const a = numbers(need(args[0]));
     if (name === 'abs') return (b) => ((v) => (v === null ? null : v < 0n ? -v : v))(a(b));
     if (name === 'max' || name === 'min' || name === 'crossover' || name === 'crossunder') {
@@ -238,7 +325,15 @@ export function rulesSignal(rules: Rules): Signal {
 
   return {
     next(candle, position): Wish {
+      isFirst = position !== 'flat' && position !== holds;
       holds = position;
+      since =
+        position === 'flat'
+          ? null
+          : isFirst || since === null
+            ? { entry: candle.o, highest: candle.h, lowest: candle.l }
+            : { ...since, highest: most(since.highest, candle.h), lowest: least(since.lowest, candle.l) };
+      days.next(candle);
       let where = '';
       try {
         for (const [name, step] of lines) {

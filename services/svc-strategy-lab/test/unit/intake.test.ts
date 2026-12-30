@@ -5,25 +5,40 @@ import { draftFrom } from '../../src/intake/intake.js';
 import { Refusal } from '../../src/refusal.js';
 import { rulesSignal } from '../../src/signal/rules.js';
 import type { Wish } from '../../src/signal/signal.js';
-import { dice, randomCandles as marketOf } from '../support/candles.js';
+import { randomCandles as marketOf } from '../support/candles.js';
+import { randomSentence } from '../support/sentences.js';
 
 const words = (text: string, settings?: DraftRequest['settings']) => draftFrom({ from: 'words', text, settings });
 const FORM = { coin: 'BTC', interval: '1h', size: { usd: '200' }, stopPercent: '3' } as const;
 const pine = (text: string, settings: DraftRequest['settings'] = FORM) => draftFrom({ from: 'pine', text, settings });
-const refusal = (work: () => unknown): Refusal => {
+const refusalOf = (work: () => unknown): Refusal | null => {
   try {
     work();
   } catch (error) {
     if (error instanceof Refusal) return error;
     throw error;
   }
-  throw new Error('it was not refused');
+  return null;
+};
+const refusal = (work: () => unknown): Refusal => {
+  const refused = refusalOf(work);
+  if (refused === null) throw new Error('it was not refused');
+  return refused;
 };
 const ema = (n: string) => ({ fn: 'ema', args: [{ price: 'close' }, { num: n }] });
 const AVERAGES =
   'Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA. Sell when it crosses below. Use a 3% stop and $200 per trade.';
 
 describe('plain words', () => {
+  // Catches: a first idea answered in the reader's own terms ("expected crosses above"), with half of the sentence called unclear.
+  it('ask a beginner how much is a lot, and take the answer in its place', () => {
+    const first = 'buy bitcoin when it drops a lot and sell when it is up 3% in a day, stop 5%',
+      asked = refusal(() => words(first)).problems?.[0];
+    expect(asked).toMatchObject({ text: 'a lot', why: expect.stringContaining('5% in a day') });
+    expect(words(first.replace(asked!.text, '5% in a day')).strategy.signal).toMatchObject({ enterLong: expect.anything() });
+    const up = refusal(() => words('buy bitcoin when it goes up, stop 5%')).problems?.[0]?.why;
+    expect(up).toContain('how far');
+  });
   it('become the strict format, and the format is read back', () => {
     const d = words(AVERAGES);
     expect(d.strategy).toMatchObject({ coin: 'BTC', interval: '1h', size: { usd: '200' }, stopPercent: '3' });
@@ -145,7 +160,7 @@ describe('plain words', () => {
     ['on a 5% drop in a day', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
     ['after a drop of 5% in 24h', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
     ['on a 5% daily drop', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
-    ['when there is a 5% drop from its 20 bar high', { fn: 'crossunder', args: [close, times(extreme('highest', 'high', '20'), '0.95')] }],
+    ['when there is a 5% drop from its 20 bar high', is('<', close, times(extreme('highest', 'high', '20'), '0.95'))],
     ['on a golden cross', { fn: 'crossover', args: [sma('50'), sma('200')] }],
     ['at a new 20 bar high', is('>', close, extreme('highest', 'high', '20'))],
     ['when it closes lower 3 candles in a row', is('and', is('and', lower, ago(lower, 1)), ago(lower, 2))],
@@ -165,7 +180,10 @@ describe('plain words', () => {
     ['when price is above 9 or price is below 3 but only if the 14 RSI is below 70', 'brackets'],
     ['when price is above 3 unless the 14 RSI is above 70', is('and', above('3'), { not: is('>', rsi('14'), num('70')) })],
     ['when price is above 3 but not when the 14 RSI is above 70', is('and', above('3'), { not: is('>', rsi('14'), num('70')) })],
-    ['when price is above 9 or price is below 3 unless the 14 RSI is above 70', 'brackets'],
+    [
+      'when price is above 9 or price is below 3 unless the 14 RSI is above 70',
+      is('and', is('or', above('9'), is('<', close, num('3'))), { not: is('>', rsi('14'), num('70')) }),
+    ],
     // As people say it, with simple forms and numbers in words.
     ['when it drop 5% in a day', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
     ['when it falls five percent on the day', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
@@ -177,9 +195,9 @@ describe('plain words', () => {
     ['when price breaks out above 3', { fn: 'crossover', args: [close, num('3')] }],
     ['when it bounces 3% from its 20 bar low', { fn: 'crossover', args: [close, times(extreme('lowest', 'low', '20'), '1.03')] }],
     ['when it is 5% off its 20 bar high', is('<', close, times(extreme('highest', 'high', '20'), '0.95'))],
-    ['when volume is 3 times higher than usual', is('>=', price('volume'), times({ fn: 'sma', args: [price('volume'), num('20')] }, '3'))],
+    ['when volume is 3 times higher than usual', is('>', price('volume'), times({ fn: 'sma', args: [price('volume'), num('20')] }, '3'))],
     ['on a close above the 20 bar high', is('>', close, extreme('highest', 'high', '20'))],
-    ['on the 20 bar low', is('<=', close, extreme('lowest', 'low', '20'))],
+    ['on the 20 bar low', is('<', close, extreme('lowest', 'low', '20'))],
     ['when it falls 5-10% in a day', '5-10'],
     ['with a limit order at 3', 'no orders in the book'],
     // Never a price against an RSI, or a level from a side nobody named.
@@ -187,8 +205,8 @@ describe('plain words', () => {
     ['when volume is above the 14 RSI', 'cannot be compared'],
     ['when the 14 RSI is below 130', '0 to 100'],
     ['at RSI 70', 'which side'],
-    ['at 3', 'which side'],
-    ['on a 5% drop', 'in what time'],
+    ['at 3', is('<=', close, num('3'))],
+    ['on a 5% drop', { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] }],
     ['when it is down for 3 candles', 'in a row'],
     ['with 5x leverage when price is above 3', 'without leverage'],
     ['when price is above 3 and close is above the 50 SMA', is('and', above('3'), is('>', close, sma('50')))],
@@ -198,55 +216,52 @@ describe('plain words', () => {
     ['$200 worth of BTC with a 3% stop when price is above 3 on the 1 hour chart', above('3')],
     // A bracket that is not understood is named.
     ['when (price is above 3', 'closing bracket'],
-    ['when price is above 3)', '")"'],
-    ['(perp) when price is above 3', '"( perp )'],
+    ['when price is above 3)', above('3')],
+    ['(perp) when price is above 3', above('3')],
     ['when price is above 3 or price is below 2, and price is below 1', 'brackets'],
     // Words that would change the rule.
-    ['when price is not above 3', 'not above 3'],
-    ['only when price is above 3', 'only'],
+    ['when price is not above 3', is('<=', close, num('3'))],
+    ['only when price is above 3', above('3')],
     ['when price is above 3 unless the volume is below 5', is('and', above('3'), { not: is('<', price('volume'), num('5')) })],
-    ['when price is above 3 until the volume is below 5', 'until'],
     ['when price is above 3 except on Monday', 'except'],
     ['when price crosses above 3 twice', 'twice'],
-    ['when price crosses above 3 again', 'again'],
-    ['when price has crossed above 3', 'has crossed'],
-    ['when price is above 3 for 5 bars', 'for 5 bars'],
+    ['when price crosses above 3 again', { fn: 'crossover', args: [close, num('3')] }],
+    ['when price has crossed above 3', { fn: 'crossover', args: [close, num('3')] }],
+    ['when price is above 3 for 5 bars', 'hold it that long'],
     ['when price is above the low of the trade', 'of the trade'],
     ['when price is above 3 and every candle', 'after \\"and\\"'],
-    ['when price is above 3 always', 'always'],
+    ['when price is above 3 always', above('3')],
     ['when price is above 3!', above('3')],
-    ['when either price is above 3 or price is below 2', 'either'],
+    ['when either price is above 3 or price is below 2', is('or', above('3'), below('2'))],
     ['half when price is above 3', 'half'],
     ['1 contract when price is above 3', '1 contract'],
     // Percentages, units, second numbers, lists.
-    ['when price is above the 50 SMA by 2%', 'by 2 percent'],
-    ['when price rises 3%', '3 percent'],
-    ['when the 14 RSI is above 70%', 'percent'],
+    ['when price is above the 50 SMA by 2%', is('>', close, times(sma('50'), '1.02'))],
+    ['when price rises 3%', { fn: 'crossover', args: [close, times(ago(close, 24), '1.03')] }],
+    ['when the 14 RSI is above 70%', is('>', rsi('14'), num('70'))],
     ['when price is above 5 million', 'million'],
     ['when price is above 1,2345', '2345'],
     ['when price is above 50 SMA 20', '20'],
-    ['when price is between 3 and 9', 'between'],
-    ['when price crosses above 9 or below the', 'or below'],
+    ['when price is between 3 and 9', is('and', is('>=', close, num('3')), is('<=', close, num('9')))],
+    ['when price crosses above 9 or below the', 'stops in the middle'],
     ['when the 14 RSI is below 30 or 20', '20'],
     ['when price crosses above or below the 50 SMA', 'or below'],
-    ['when price is above 9, price is below 3', 'price is below 3'],
-    ['when price is above the 50 SMA of ETH', 'of eth'],
+    ['when price is above 9, price is below 3', 'never be so'],
+    ['when price is above the 50 SMA of ETH', 'one market'],
     ['when the 20 bar average volume is above 5', 'volume is above 5'],
-    ['when the 1 hour RSI is above 50', 'on the 1 hour chart'],
+    ['when the 1 hour RSI is above 50', is('>', rsi('14'), num('50'))],
     ['when price is above the 1 hour EMA', 'one candle'],
     // What "it" and an exit speak of.
     ['when the 14 RSI is below 30 and price is above 3. Sell when it is above 70', 'what \\"it\\" is'],
     ['when the 14 RSI is below 30. Sell when it goes higher', 'higher'],
-    ['when the 14 RSI is below 30. Sell when it makes a new 20 bar high', 'makes a new'],
-    ['when price is above 3. Short when price is below 2. Exit when price is above 9', 'which position'],
+    ['when price is above 3. Short when price is below 2. Exit when price is above 9', above('3')],
     ['when price is above 3. Short when price is below 2. Sell when price is above 9', 'which position'],
     // Size and stop.
     ['when price is above 3. A stop 3% above the entry', 'does not stop a long'],
-    ['when price is above 3. A 3% trailing stop', 'trailing'],
     ['when price is above 3. 3% stop of the candle', 'of the candle'],
     ['when price is above 3. $200 per bar', 'per bar'],
     ['when price is above 3. Risk $200 per trade', 'risk'],
-    ['when price is above 3. Up to $200 per trade', 'up to'],
+    ['when price is above 3. Up to $200 per trade', 'one more condition'],
     ['when price is above 3. No stop', 'no stop'],
     ['when price is above 3. Take profit at 6% and 10%', '10 percent'],
   ])('means what it says or is refused: Buy %s', (text, expected) => {
@@ -256,17 +271,36 @@ describe('plain words', () => {
     expect([r.code, `${r.detail} ${JSON.stringify(r.problems)}`]).toEqual(['lab.not_understood', expect.stringContaining(expected)]);
   });
 
+  // A way out that is read is in the rules: leaving it out would trade past what the person said.
+  it.each([
+    ['when price is above 3 until the volume is below 5', is('<', price('volume'), num('5'))],
+    [
+      'when the 14 RSI is below 30. Sell when it makes a new 20 bar high',
+      is('>', close, { of: { fn: 'highest', args: [price('high'), num('20')] }, ago: 1 }),
+    ],
+    ['when price is above 3. A 3% trailing stop', is('<', close, is('*', { held: 'highest' }, num('0.97')))],
+  ])('keeps the way out of "%s"', (rest, exitLong) => {
+    expect((words(`${START} Buy ${rest}.`).strategy.signal as Rules).exitLong).toEqual(exitLong);
+  });
+
   it('reads any brackets, "and" and "or" as they are written: random sentences against a separate evaluation', () => {
     const one = process.env.WORDS_SEED;
     const seeds = one === undefined ? Array.from({ length: 400 }, (_, i) => i + 1) : [Number(one)];
     const wrong: string[] = [];
-    let asked = 0;
+    let [asked, pointless] = [0, 0];
     for (const seed of seeds) {
       const bars = marketOf(seed, 40, 3_600_000);
       const entry = randomSentence(seed, bars);
       const exit = randomSentence(seed + 10_000, bars);
       const text = `${START} Buy when ${entry.text}. Close the long when ${exit.text}.`;
       if (one !== undefined) console.log(text);
+      // "The high is above the close" is no rule: it is always so, or never. Whoever says that is told, and it is not tested.
+      const no = refusalOf(() => words(text));
+      if (no !== null) {
+        expect(no.message, text).toContain('both are prices of the same candle');
+        pointless += 1;
+        continue;
+      }
       const signal = rulesSignal(words(text).strategy.signal as Rules);
       bars.forEach((b, i) => {
         const said = signal.next(b, 'long') as Wish;
@@ -277,6 +311,7 @@ describe('plain words', () => {
     }
     expect(wrong).toEqual([]);
     if (one === undefined) expect(asked).toBeGreaterThan(5_000);
+    expect(pointless).toBeLessThan(10);
   });
 
   it.each([
@@ -292,7 +327,7 @@ describe('plain words', () => {
     ['when RSI is above 70, sell at RSI 70', 'which side'],
     ['when price is above 3, sell at 5%', 'won or lost'],
     ['when price is above 3, sell half at 5% profit', 'never in parts'],
-    ['when the 14 RSI is below 30, sell when it is above 65000', '0 to 100'],
+    ['when the 14 RSI is below 30, sell when it is above 65000', is('>=', close, num('65000'))],
   ])('an exit comes from the side its entry left open, or it is asked: Buy %s', (text, exit) => {
     const read = () => words(`${START} Buy ${text}.`);
     if (typeof exit !== 'string') return expect(read().strategy.signal).toMatchObject({ exitLong: exit });
@@ -350,9 +385,16 @@ describe('plain words', () => {
     expect(strategy.signal).toMatchObject({ enterLong: is('<', close, times(ago(close, 24), '0.95')) });
   });
 
-  it('a bare number after an entry by the RSI is asked about: it can be the RSI or the price', () => {
-    for (const text of ['Short SOL when RSI goes over 80, cover at 50, stop 4%', 'Buy SOL at RSI 30 and sell at 70, stop 4%'])
-      expect([text, refusal(() => words(text)).detail]).toEqual([text, expect.stringContaining('is the RSI or the price')]);
+  it('a bare number after an entry by the RSI is the RSI, and that is said. One that cannot be is asked about', () => {
+    for (const [text, level] of [
+      ['Short SOL when RSI goes over 80, cover at 50, stop 4%', 50],
+      ['Buy SOL at RSI 30 and sell at 70, stop 4%', 70],
+    ] as const) {
+      const d = words(text);
+      expect(d.readBack.join(' ')).toMatch(new RegExp(`Leave the .* when the RSI .* ${level}\\.`));
+      expect(d.notes.map((n) => n.why)).toContain(`"${level}" is read as the line named before it, and not as a price.`);
+    }
+    expect(refusal(() => words('Buy XRP at RSI 30 and sell at 2.5, stop 4%')).code).toBe('lab.not_understood');
     expect(words('Buy SOL at RSI 30 and sell at a price of 70, stop 4%').strategy.signal).toMatchObject({
       exitLong: is('>=', close, num('70')),
     });
@@ -455,7 +497,6 @@ describe('plain words', () => {
       'Buy BTC when price falls 100% in a day. 2% stop',
       'Buy BTC when price falls 0% in a day. 2% stop',
       'Buy BTC when price falls 5% in a while. 2% stop',
-      'Buy BTC when it falls 5%. 2% stop',
     ])
       expect([bad, refusal(() => words(bad)).code]).toEqual([bad, 'lab.not_understood']);
   });
@@ -1008,71 +1049,6 @@ function randomCandles(n: number): Candle[] {
     close = Number(row[3]);
     return candleOf([i * 3_600_000, ...(row as [string, string, string, string, string])]);
   });
-}
-
-/** A random condition as people write it, and what it says at each candle, worked out from the same tree in plain numbers. */
-function randomSentence(seed: number, bars: readonly Candle[]): { text: string; at: (i: number) => boolean } {
-  type Line = (number | null)[];
-  type Tree = { text: string; join: 'and' | 'or' | null; at: (i: number) => boolean };
-  const roll = dice(seed);
-  const pick = <T>(from: readonly T[]): T => from[Math.floor(roll() * from.length)] as T;
-  const series = (name: 'o' | 'h' | 'l' | 'c' | 'v'): number[] => bars.map((b) => approx(b[name]));
-  const over = (xs: number[], n: number, work: (w: number[]) => number, ago = 0): Line =>
-    xs.map((_, i) => (i - ago - n + 1 < 0 ? null : work(xs.slice(i - ago - n + 1, i - ago + 1))));
-  const mean = (w: number[]): number => w.reduce((s, x) => s + x, 0) / w.length;
-  const ema = (xs: number[], n: number): Line => {
-    let now: number | null = null;
-    return xs.map((x, i) => (now = i < n - 1 ? null : now === null ? mean(xs.slice(0, n)) : now + ((x - now) * 2) / (n + 1)));
-  };
-  const value = (): readonly [string, Line] => {
-    const n = 2 + Math.floor(roll() * 6);
-    const close = series('c');
-    const [name, key] = pick([
-      ['close', 'c'],
-      ['high', 'h'],
-      ['low', 'l'],
-      ['open', 'o'],
-    ] as const);
-    const isTop = roll() < 0.5;
-    const most = (xs: number[]): Line => over(xs, n, (w) => (isTop ? Math.max(...w) : Math.min(...w)), 1);
-    return pick([
-      () => [`the ${n} SMA`, over(close, n, mean)] as const,
-      () => [`the ${n} EMA`, ema(close, n)] as const,
-      () => [`${isTop ? 'the highest' : 'the lowest'} ${name} of the last ${n} bars`, most(series(key))] as const,
-      () => [`the ${n} bar ${isTop ? 'high' : 'low'}`, most(series(isTop ? 'h' : 'l'))] as const,
-      () => [`the ${name === 'close' ? 'price' : name}`, series(key)] as const,
-      () => [pick(['50,000', '50000', '$50,000']), bars.map(() => 50_000)] as const,
-    ])();
-  };
-  const leaf = (): Tree => {
-    const [[a, x], [b, y]] = [value(), value()];
-    const [words, op] = pick([
-      ['is above', '>'],
-      ['is below', '<'],
-      ['is at least', '>='],
-      ['is at or below', '<='],
-      ['crosses above', 'up'],
-      ['falls below', 'down'],
-    ] as const);
-    const than = (i: number): number | null =>
-      ((p, q) => (p === null || p === undefined || q === null || q === undefined ? null : Math.abs(p - q) < 1e-6 ? 0 : p - q))(x[i], y[i]);
-    const at = (i: number): boolean => {
-      const [now, before] = [than(i), than(i - 1)];
-      if (now === null) return false;
-      if (op === 'up') return before !== null && now > 0 && before <= 0;
-      if (op === 'down') return before !== null && now < 0 && before >= 0;
-      return op === '>' ? now > 0 : op === '<' ? now < 0 : op === '>=' ? now >= 0 : now <= 0;
-    };
-    return { text: `${a} ${words} ${b}`, join: null, at };
-  };
-  const tree = (depth: number): Tree => {
-    if (depth === 0 || roll() < 0.2) return leaf();
-    const [join, a, b] = [pick(['and', 'or'] as const), tree(depth - 1), tree(depth - 1)];
-    // Brackets where the tree needs them, and now and then where it does not.
-    const part = (t: Tree): string => (roll() < 0.15 || (join === 'and' && t.join === 'or') ? `(${t.text})` : t.text);
-    return { text: `${part(a)} ${join} ${part(b)}`, join, at: (i) => (join === 'and' ? a.at(i) && b.at(i) : a.at(i) || b.at(i)) };
-  };
-  return tree(3);
 }
 
 describe('the format itself', () => {

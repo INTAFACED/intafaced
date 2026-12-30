@@ -687,11 +687,12 @@ export class LiveRuns {
     });
   }
 
+  private permissions: RunPermissions | null = null;
   private get renewals(): RunPermissions | null {
     const { door, store, signals, now } = this.deps;
     if (!signals) return null;
     const addressOf = ({ userId, runId }: LiveRunRecord, no: number) => agentAddressFor(this.seed(), userId, runAgentId(runId, no));
-    return new RunPermissions({ door, store, now, agentName: SIGNAL_AGENT, addressOf, refuse: fail });
+    return (this.permissions ??= new RunPermissions({ door, store, now, agentName: SIGNAL_AGENT, addressOf, refuse: fail }));
   }
 
   /** Asked for again under the same run, it is the same permission. */
@@ -1468,8 +1469,10 @@ export class LiveRuns {
 
   /** A permission that its person signed counts from the moment the exchange has it, also when nobody asks about it again. */
   private async stepSignals(r: LiveRunRecord, tier: Principal['tier'], mayOpen: boolean): Promise<void> {
-    const renewed = isPermissionEnding(r, this.deps.now()) ? await this.renewals?.taken(ownerPrincipal(r.userId, tier), r) : r;
-    await this.deps.signals?.step(renewed ?? r, await this.hands(renewed ?? r, tier, mayOpen));
+    const { renewals } = this;
+    const person = ownerPrincipal(r.userId, tier);
+    const run = (isPermissionEnding(r, this.deps.now()) ? await renewals?.taken(person, r) : await renewals?.still(person, r)) ?? r;
+    await this.deps.signals?.step(run, await this.hands(run, tier, mayOpen));
   }
 
   private readonly signalRuns = new Map<string, boolean>();

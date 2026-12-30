@@ -4081,7 +4081,7 @@ export class UserVenueDoor {
   /**
    * What became of a move between somebody's accounts that was signed. A second copy only ever hears that it was sent before, so the exchange's own
    * list says it: what stands there was made, and what doesn't when it can't go through any more never will be. The answer is stored, and nothing
-   * else frees the account that the move is about (`usesOf`).
+   * else frees the account that the move is about (`usesOf`). The permission of a strategy is asked about in the same way.
    */
   async answerOfMove(principal: Principal, actionKey: string): Promise<'made' | 'refused' | 'open'> {
     const { store, now } = this.deps;
@@ -4093,12 +4093,20 @@ export class UserVenueDoor {
       const { state } = await this.orderState(principal.userId, row);
       return state === 'accepted' ? 'made' : state === 'refused' ? 'refused' : 'open';
     }
-    if (row.prepared.intent.kind !== 'sub_account_transfer') return 'open';
-    const { venueId, account, nonce } = row.prepared;
+    const { venueId, account, nonce, intent } = row.prepared;
+    if (intent.kind !== 'sub_account_transfer' && intent.kind !== 'approve_agent') return 'open';
     const asked = now();
     try {
       const venue = await this.venue();
       if (venueId !== venue.venue.id || !hasSubAccountReads(venue)) return 'open';
+      if (intent.kind === 'approve_agent') {
+        const { value: agents, asOf } = await venue.agents(account, true);
+        if (!agents.some(({ address }) => address.toLowerCase() === intent.agentAddress.toLowerCase()))
+          return (await this.lapsedUnanswered(principal.userId, row, asked)) ? 'refused' : 'open';
+        const stands = { definite: true, accepted: true, venueRef: null, order: null, asOf } as const;
+        await store.recordOutcome(principal.userId, actionKey, stands, asOf);
+        return 'made';
+      }
       const { value, asOf } = await venue.transfer({ ...account, subAccount: null }, nonce);
       if (value === null) return (await this.lapsedUnanswered(principal.userId, row, asked)) ? 'refused' : 'open';
       const made = { definite: true, accepted: true, venueRef: value.nonce, order: null, asOf } as const;

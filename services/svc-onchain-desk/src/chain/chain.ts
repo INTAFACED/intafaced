@@ -480,7 +480,7 @@ export class Chain {
         args: [uid],
         ...from(at),
       } as const;
-      return readFilled(await this.client.readContract(call));
+      return readFilled(await this.many.readContract(call));
     }, at);
   }
 

@@ -19,6 +19,7 @@ import type { ActivityAsk, Day, Drawn, Line } from '../../plug/money.ts';
 import { booked, listed, madeIn } from '../columns/cents.ts';
 import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { SaveList } from '../columns/paper.tsx';
 import { Rest } from '../columns/rest.tsx';
 import { Why, summed } from '../columns/state.tsx';
 import { WHOLE_TRADE, lastOf, madeBy, onlyFee, partOf, starts, tellsWhole } from '../columns/trade-line.ts';
@@ -433,7 +434,7 @@ export function List({
             {look.span && rows.some((r) => r.line && tellsWhole(r.line, tradeOf(r.line), inPart(r.line))) ? (
               <p className="a-note">{WHOLE_TRADE}</p>
             ) : null}
-            <Save ask={ask} />
+            <SaveList ask={ask} className="a-older" />
           </>
         ) : null}
       </div>
@@ -529,27 +530,3 @@ const OneRow = memo(function OneRow({
     </div>
   );
 });
-/** The lines that stand here as a file, with all that wasn't read yet. */
-function Save({ ask }: { ask: ActivityAsk }): JSX.Element {
-  const plug = usePlug(),
-    [said, tell] = useState('');
-  const save = async (): Promise<void> => {
-    const f = await plug.money!.file({ activity: ask }).catch(() => null);
-    if (!f || 'refused' in f) {
-      tell(f && 'refused' in f ? f.words : 'It didn’t work. Try again.');
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([f.text], { type: f.type }));
-    a.download = f.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    tell('Saved');
-  };
-  useEffect(() => tell(''), [ask]);
-  return (
-    <button type="button" className="a-older" onClick={() => void save()}>
-      {said || 'Save this list as a file'}
-    </button>
-  );
-}

@@ -531,7 +531,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
 const ROOMS = [
   ['home', 'Home', ['portfolio', 'start', 'overview', 'dashboard'], 'everything total worth'],
   ['markets', 'Markets', ['prices'], 'coins shares'],
-  ['money', 'Money', ['wallet', 'deposit'], 'withdraw send tax statement bills rent safe savings set aside'],
+  ['money', 'Money', ['wallet', 'deposit'], 'withdraw send taxes statement bills rent safe savings set aside'],
   ['activity', 'Activity', ['profit'], 'history trades orders results journal pnl loss what happened'],
   ['account', 'Account', ['profile'], 'security devices password notices notifications settings'],
 ] as const;

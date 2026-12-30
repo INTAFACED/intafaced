@@ -55,7 +55,21 @@ const FORMS: ReadonlySet<string> = new Set([
   'surewallet',
   'add',
 ]);
-const TALL = new Set(['coin', 'deal', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
+const TALL = new Set([
+  'coin',
+  'deal',
+  'markets',
+  'activity',
+  'worth',
+  'taxes',
+  'place',
+  'next',
+  'away',
+  'month',
+  'trades',
+  'money',
+  'order',
+]);
 const tall = (p: Any): boolean => (p.k === 'account' ? !p.act || p.act.do === 'news' || p.act.do === 'keys' : TALL.has(p.k));
 
 /** Somebody asked for less movement. */

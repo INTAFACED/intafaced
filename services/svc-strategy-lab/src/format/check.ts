@@ -30,7 +30,7 @@ export function kindOf(e: Expr, inputs: ReadonlyMap<string, string>, lines: Read
   const yesNo = (x: Expr, where: string): void => {
     if (kindOf(x, inputs, lines) !== 'yes or no') throw new Wrong(`${where} needs a yes or no, not a number`);
   };
-  if ('num' in e || 'price' in e) return 'number';
+  if ('num' in e || 'price' in e || 'held' in e || 'clock' in e || 'day' in e) return 'number';
   if ('yes' in e || 'position' in e) return 'yes or no';
   if ('input' in e) {
     if (!inputs.has(e.input)) throw new Wrong(`there is no input called ${e.input}`);
@@ -74,7 +74,7 @@ export function kindOf(e: Expr, inputs: ReadonlyMap<string, string>, lines: Read
     if (kindOf(e.else, inputs, lines) !== kind) throw new Wrong('both sides of a choice must give the same kind of value');
     return kind;
   }
-  return kindOf(e.of, inputs, lines);
+  return kindOf('atEntry' in e ? e.atEntry : e.of, inputs, lines);
 }
 
 /** Which of its values is a length. -1: none. */
@@ -102,6 +102,7 @@ export function childrenOf(e: Expr): readonly Expr[] {
   if ('neg' in e) return [e.neg];
   if ('when' in e) return [e.when, e.so, e.else];
   if ('of' in e) return [e.of];
+  if ('atEntry' in e) return [e.atEntry];
   return [];
 }
 /** Counts no further than needed: parts can be shared, and counting them all could take longer than the world has. */
@@ -219,7 +220,7 @@ export function warmUpOf(strategy: Strategy): number {
     const i = lengthPlace(e.fn);
     if (i < 0) return inner + 1;
     const n = lengthOf(need(e.args[i]), inputs, { where: e.fn });
-    return inner + (['ema', 'rma', 'rsi', 'atr'].includes(e.fn) ? 6 * n : n + 1);
+    return inner + (['ema', 'rma', 'rsi', 'atr', 'supertrend'].includes(e.fn) ? 6 * n : n + 1);
   };
   for (const line of signal.lines) lines.set(line.name, candles(line.is));
   return Math.min(4_000, 10 + Math.max(...exprsOf(signal).map(candles)));

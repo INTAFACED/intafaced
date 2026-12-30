@@ -55,7 +55,8 @@ import {
 } from './alone/parts.tsx';
 import { useAlone, type Alone } from './alone/state.ts';
 import { useLab, useTurn, type Lab } from './state.ts';
-import { countOf, numbersSaid } from './words.ts';
+import { brokeWords, countOf, dollars, missedWords, numbersSaid } from './words.ts';
+import { isDone, knowOf } from './alone/words.ts';
 import './lab.css';
 import './alone/alone.css';
 
@@ -182,7 +183,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
               <q>{run.name}</q>
             </p>
             <RunHead run={run} result={result} />
-            <Against result={result} test={r} isOver={run.state === 'over'} phone />
+            <Against result={result} test={r} isOver={isDone(run)} phone />
           </>
         ) : (
           <p className="words">{whyOf(alone.runs, 'Reading what it does.') ?? 'It isn’t there any more.'}</p>
@@ -255,7 +256,7 @@ function Asking({ lab, alone, back }: { lab: Lab; alone: Alone; back: () => void
         </Part>
       ) : null}
       {/* Whoever comes back comes for their own. */}
-      {all?.length || lab.unfinished ? (
+      {all?.length || lab.unfinished || lab.goesOn !== null ? (
         <Part name="Your ideas">
           <Ideas lab={lab} />
         </Part>
@@ -274,6 +275,19 @@ function Asking({ lab, alone, back }: { lab: Lab; alone: Alone; back: () => void
   );
 }
 
+/** What an answer warns of beside its verdict. The form says the verdict itself. */
+function Heeds({ result }: { result: LabResult }): JSX.Element | null {
+  const all = [brokeWords(result), missedWords(result)].filter((one) => one !== null);
+  return all.length ? (
+    <div className="lab-answer">
+      {all.map((one) => (
+        <p key={one} className="lab-heed">
+          {one}
+        </p>
+      ))}
+    </div>
+  ) : null;
+}
 function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
   const t = lab.now,
     r = t?.state.is === 'done' ? t.state.result : null,
@@ -294,17 +308,18 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <p className="lab-said">
             <q>{t.name}</q>
           </p>
-          <Answer test={t} result={r} name={name} />
-          <Start alone={alone} lab={lab} test={t} result={r} />
+          {/* What the test found stands in the form, beside the yes to it. Said twice, it only pushes the amounts off the screen. */}
+          {knowOf(r, rows) ? <Heeds result={r} /> : <Answer test={t} result={r} name={name} />}
+          <Start alone={alone} lab={lab} test={t} result={r} phone />
         </Pane>
-        <Part name="How much its test could hurt">
+        <Part name="How much its test could hurt" more={`with ${dollars(r.start)}`}>
           <Hurts result={r} />
         </Part>
       </>
     );
   return (
     <>
-      <Way back={() => lab.fresh()} name="← New idea">
+      <Way back={() => lab.fresh()} name={lab.hasLater ? '← What you wrote' : '← New idea'}>
         {t && r ? <Copy test={t} result={r} name={name} send /> : null}
       </Way>
       <Pane className="lab-hero">

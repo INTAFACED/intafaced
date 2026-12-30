@@ -19,11 +19,12 @@ import { readOrder } from '../../src/domain/orders.js';
 import { Refusal } from '../../src/errors.js';
 import { toUnits } from '../../src/money.js';
 import type { Sql } from '../../src/store/db.js';
+import { OLDEST_COPY } from '../../src/store/views.js';
 import { answer, eth, FOREIGN, foreign, invalidate, LIMITS, MemoryDesk, migrated, PERSON, USDC, usdc, WETH } from './desk.js';
 import { lies, type Heard } from './liar.js';
 import { accountOf, MemoryChain, uidOnChain } from './memory-chain.js';
 import { storySeeds } from '../../../../tooling/vitest/seeds.mjs';
-import { ABOUT, FAILED } from '../support/failed.js';
+import { ABOUT, FAILED, OLDER } from '../support/failed.js';
 
 /**
  * The same story as `test/e2e/random.test.ts`, on a chain in memory, so that thousands of runs take minutes. Several orders of one wallet
@@ -87,6 +88,8 @@ class Run {
     heard: Heard,
     /** Decides alone about what is done between the steps of a story, so a story that is kept by its seed stays the same. Null: nothing is. */
     private readonly between: ReturnType<typeof numbers> | null = null,
+    /** Decides in the same way whether the network replaces blocks around such a trade, the last one that we counted among them. */
+    private readonly swaps: ReturnType<typeof numbers> | null = null,
   ) {
     const desk = new MemoryDesk(this.chain, sql);
     this.desk = desk;
@@ -230,16 +233,16 @@ class Run {
     this.log.push(`another app may take ${units} ${token.symbol}`);
   }
 
-  /** What the signed orders of one coin can still take, as the contract says it. */
-  private async signedNeeds(token: Token): Promise<bigint> {
+  /** What the signed orders of one coin can still take, as the contract says it: now, or at a block. */
+  private async signedNeeds(token: Token, at?: Hex): Promise<bigint> {
     let needs = 0n;
     for (const [uid, { order }] of this.desk.signed)
-      if (order.sellToken.toLowerCase() === token.address.toLowerCase() && (await this.maySell(uid, order.validTo)))
+      if (order.sellToken.toLowerCase() === token.address.toLowerCase() && (await this.maySell(uid, order.validTo, at)))
         needs += BigInt(order.sellAmount);
     return needs;
   }
-  private maySell = async (uid: Hex, validTo: number): Promise<boolean> =>
-    validTo >= this.chain.time && (await this.chain.filled(uid)).at === 'nothing';
+  private maySell = async (uid: Hex, validTo: number, at?: Hex): Promise<boolean> =>
+    validTo >= Number(at ? this.chain.header(at).time : this.chain.time) && (await this.chain.filled(uid, at)).at === 'nothing';
 
   /** A swap or a limit order. The book may take it, turn it down or say nothing, and has the signature in each case. */
   private async signed(): Promise<void> {
@@ -313,32 +316,41 @@ class Run {
 
   /**
    * What the page says at this very moment, before anything newer is counted. The contract is the judge, whatever we did about an order: one that was called
-   * back or turned down trades like any other, and what is over takes nothing any more.
+   * back or turned down trades like any other, and what is over takes nothing any more. An answer is of the newest block. Only where blocks were replaced
+   * under our copy, or it is far behind, it is of the last one that was counted, and is then held against that very block, its time as well.
    */
   private async signedNow(): Promise<void> {
     const { chain, desk } = this;
     const view = await desk.view(WALLET);
-    // After blocks were replaced the copy stands on one that is gone, until the new ones are more. What was counted there is said to be not final yet.
     const [counted] = await chain.headers([BigInt(view.countedTo)]);
-    if (view.late || counted?.hash !== view.countedHash) return;
-    const sold = new Set((await chain.events(0n, chain.newest)).flatMap((e) => (e.kind === 'trade' ? [e.uid] : [])));
+    const newest = counted?.hash === view.countedHash && view.balances.length > 0;
+    const { hash, time } = chain.header(newest ? (await chain.latest()).hash : (view.countedHash as Hex));
+    const sold = chain.soldBy(hash);
+    // An ordinary node has forgotten what the contract knew at so old a block. Then only a trade that was reported is known, and the rest may still trade.
+    const forgotten = !newest && chain.time - Number(time) > OLDEST_COPY;
     for (const shown of view.orders) {
       const uid = shown.uid as Hex;
-      const { at: says } = await chain.filled(uid);
-      // Ruled out after it had traded: the contract has forgotten the trade, and only its report still tells.
-      if (says === 'cancelled' && this.untold.has(uid)) continue;
+      const { at: says } = await chain.filled(uid, hash);
       const at = says === 'cancelled' && sold.has(uid) ? 'traded' : says;
-      const over = shown.validTo < chain.time;
-      const name = `the signed ${shown.uid.slice(0, 8)}, ${over ? 'over' : 'not over'}`;
-      expect(shown.state === 'filled', `${name}, is ${shown.state}, and the contract says ${at}`).toBe(at === 'traded');
+      const over = shown.validTo < Number(time);
+      const name = `the signed ${shown.uid.slice(0, 8)}, ${over ? 'over' : 'not over'}${newest ? '' : ' at our block'}`;
       const takes = shown.state === 'stored' || shown.state === 'open' || shown.mayStillTrade;
+      if (forgotten && takes) {
+        expect(shown.settled, `${name}, of which nobody can be asked`).toBe(false);
+        continue;
+      }
+      // One of which no node told, ruled out after it had traded: the contract has forgotten the trade, so nobody can know of it.
+      if (!(says === 'cancelled' && this.untold.has(uid)))
+        expect(shown.state === 'filled', `${name}, is ${shown.state}, and the contract says ${at}`).toBe(at === 'traded');
       expect(takes, `${name}, ${shown.state}: whether it can still trade`).toBe(at === 'nothing' && !over);
       if (takes) expect(shown.settled, `${name} was said to be over for good`).toBe(false);
     }
-    for (const [i, token] of [USDC, WETH].entries())
-      expect(toUnits0(token, view.balances[i]!.neededForOrders), `${token.symbol}: what the signed orders need now`).toBe(
-        await this.signedNeeds(token),
+    for (const { token: address, neededForOrders } of forgotten ? [] : view.balances) {
+      const token = address.toLowerCase() === USDC.address.toLowerCase() ? USDC : WETH;
+      expect(toUnits0(token, neededForOrders), `${token.symbol}: what the signed orders need now`).toBe(
+        await this.signedNeeds(token, hash),
       );
+    }
   }
   /** Whoever has a signature uses it in its last seconds. Then the network rests or runs on, and a node may never tell of it. */
   private async lastSeconds(b: ReturnType<typeof numbers>): Promise<void> {
@@ -353,6 +365,8 @@ class Run {
       await answer(desk.callBack(it.uid));
       await desk.scan();
     }
+    const swapped = this.swaps !== null && this.swaps.next() < 0.3;
+    if (swapped && this.swaps.next() < 0.7) this.replaces(this.swaps.whole(1, 5));
     if (it && b.next() < 0.7 && chain.settleSigned(it.order, it.owner)) {
       this.trades++;
       const untold = b.next() < 0.5;
@@ -370,9 +384,26 @@ class Run {
     chain.goTo(chain.time + seconds);
     await this.signedNow();
     this.log.push(`nothing for ${seconds} seconds, and then a block`);
+    if (swapped && this.swaps.next() < 0.5) {
+      this.replaces(this.swaps.whole(1, 5));
+      await this.signedNow();
+    }
     if (b.next() < 0.5) await desk.scan();
     await this.signedNow();
     desk.setPrice(this.price);
+    if (!swapped) return;
+    // The new blocks are more than the old ones were, and then all of them are counted.
+    chain.mine(12);
+    for (let i = 0; i < 4; i++) await desk.scan();
+    await this.signedNow();
+  }
+  /** Not in a final block, so the network may still put others there. */
+  private replaces(blocks: number): void {
+    const { chain } = this;
+    if (chain.newest - BigInt(blocks) < chain.finalNumber || chain.newest <= BigInt(blocks) + 2n) return;
+    chain.rewind(chain.newest - BigInt(blocks));
+    this.muddled.add(USDC).add(WETH);
+    this.log.push(`the chain replaces its last ${blocks} blocks by one`);
   }
 
   private fill(uid: Hex, bare: boolean): boolean {
@@ -763,7 +794,7 @@ it(
     let trades = 0;
     const heard: Heard = { told: 0, passed: 0 };
     for (const seed of SEEDS) {
-      const run = new Run(numbers(seed), heard, numbers(~seed));
+      const run = new Run(numbers(seed), heard, numbers(~seed), OLDER.includes(seed) ? null : numbers(seed ^ 0x5bd1e995));
       try {
         await run.go();
       } catch (err) {

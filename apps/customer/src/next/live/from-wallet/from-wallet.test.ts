@@ -71,9 +71,10 @@ const box = <T>(first: T): Store<T> & { set(x: T): void } => {
   const c = cell<{ v: T }>({ is: 'known', value: { v: first }, at: 0 });
   return { ...derive((get) => known(get(c)).v), set: (v) => c.set({ is: 'known', value: { v }, at: Date.now() }) };
 };
-const keptOf = <T>(first: T): Live<T> & { set(value: T): void; look(): void } => {
+const keptOf = <T>(first: T): Live<T> & { set(value: T): boolean; look(): void } => {
   const c = cell<T>({ is: 'known', value: first, at: 0 });
-  return { read: c.read, watch: c.watch, set: (value: T) => c.set({ is: 'known', value, at: Date.now() }), look: () => undefined };
+  const set = (value: T) => (c.set({ is: 'known', value, at: Date.now() }), true);
+  return { read: c.read, watch: c.watch, set, look: () => undefined };
 };
 const NOT_YET = `0x${hex(0n)}`,
   IS_THERE = `0x${hex(1n)}`;
@@ -440,7 +441,7 @@ const reviewed = async (s: ReturnType<typeof stand>, ask = swap()): Promise<Wall
 };
 const orders = (s: ReturnType<typeof stand>) => s.calls.filter((c) => c.path === '/v1/orders');
 const later = (s: ReturnType<typeof stand>): void =>
-  s.goings.set(known(s.goings.read()).map((g) => ({ ...g, sentAt: g.sentAt === null ? null : g.sentAt - 60_000 })));
+  void s.goings.set(known(s.goings.read()).map((g) => ({ ...g, sentAt: g.sentAt === null ? null : g.sentAt - 60_000 })));
 
 describe('before anybody signs', () => {
   // Catches: terms on the screen that are not the ones that get signed.
@@ -1776,6 +1777,19 @@ describe('a tab that sleeps in the middle of an order', () => {
   });
   afterEach(() => void vi.useRealTimers());
 
+  /** This browser has no room left for anything new. */
+  const full = (): (() => void) => {
+    const real = localStorage,
+      refuses = () => {
+        throw new DOMException('TEST it is full', 'QuotaExceededError');
+      };
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => real.getItem(key),
+      removeItem: (key: string) => real.removeItem(key),
+      setItem: refuses,
+    });
+    return () => void vi.stubGlobal('localStorage', real);
+  };
   /** One tab has its permission before the wallet and says nothing more. */
   async function asleep(ask: WalletAsk = weekly) {
     const b = browser(),
@@ -1843,6 +1857,56 @@ describe('a tab that sleeps in the middle of an order', () => {
         expect([one.pay, one.sign].map((x) => x.mock.calls.length)).toEqual([0, 0]);
         expect([orders(one).length, b.all()]).toEqual([0, 0]);
       }
+  });
+  // Catches: "done" about everything that was taken away, while the sleeping tab could never read that it was, and orders once it wakes up.
+  it('is said to be there where this browser takes no word for it any more, and nothing is changed', async () => {
+    for (const ask of [weekly, guard, dip]) {
+      localStorage.clear();
+      const { one, two, goes, wakes } = await asleep(ask);
+      const opens = full();
+      const ends = two.it.allow('nothing');
+      await vi.advanceTimersByTimeAsync(6_100);
+      expect(await ends, ask.do).toMatchObject({ refused: 'next.other_tab_asleep' });
+      expect(two.pay).not.toHaveBeenCalled();
+      // Whoever does as they were told has nobody in the way any more.
+      wakes({ is: 'no', refused: 'next.wallet_rejected', words: 'TEST no' });
+      expect(await goes).toMatchObject({ result: 'refused' });
+      expect(await two.it.allow('nothing')).toEqual({ ok: true });
+      expect(one.pay).toHaveBeenCalledTimes(1);
+      opens();
+    }
+  });
+  it('isn’t begun where this browser takes no word for it, because no other tab could stop it', async () => {
+    for (const ask of [weekly, guard, dip]) {
+      localStorage.clear();
+      const one = browser().tab(1),
+        r = await reviewed(one, ask);
+      const opens = full();
+      for (let n = 0; n < 2; n += 1) expect(await one.it.send(r, []), ask.do).toMatchObject({ result: 'refused', code: 'next.no_room' });
+      expect([one.pay, one.sign].map((x) => x.mock.calls.length)).toEqual([0, 0]);
+      opens();
+    }
+  });
+  // Catches: an order that comes back into the browser after its owner signed out and in, because the wallet said no to its last transaction only then.
+  it('leaves nothing of an order behind whose owner signed out and in before the wallet answered', async () => {
+    for (const ask of [weekly, guard]) {
+      localStorage.clear();
+      const one = browser().tab(1),
+        r = await reviewed(one, ask);
+      let asked = 0;
+      const real = one.pay.getMockImplementation()!;
+      one.pay.mockImplementation(async (...tx) => {
+        asked += 1;
+        if (asked < r.permits.length + 1) return real(...tx);
+        one.user.set(null);
+        sweep(null);
+        one.user.set('sam');
+        return { is: 'no', refused: 'next.wallet_rejected', words: 'TEST no' };
+      });
+      expect(await one.it.send(r, []), ask.do).toMatchObject({ result: 'refused' });
+      expect(asked).toBe(r.permits.length + 1);
+      expect(localStorage.getItem('intafaced.next.sam.from-wallet-goings') ?? '[]').toBe('[]');
+    }
   });
   // Catches: the second of two transactions put before whoever signed out and in again after the first.
   it('goes no further with anything else either once its person has changed', async () => {

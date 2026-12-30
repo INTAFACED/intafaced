@@ -33,6 +33,10 @@ interface Coin {
   readonly heldOver: Map<number, ReadonlyMap<number, Amount>>;
 }
 
+/** What one of a market was worth at a moment: the price every run takes that ends then. Null: nothing is known from before it. */
+export const priceAt = ({ coins }: Pick<Ready, 'coins'>, coin: string, atMs: number): Amount | null =>
+  coins.get(coin)?.prices.last(atMs)?.close ?? null;
+
 /** What every run over the same tape needs, worked out once. */
 export interface Ready {
   readonly tape: Tape;
@@ -574,7 +578,7 @@ export function run(
     if (to === ZERO) open.delete(one);
     else open.add(one);
     [one.price, one.pricedMs, one.seen] = [middle, atMs, middle];
-    tell?.({ atMs, coin: market.coin, side, size: abs(change), price, after: to, fillId: like?.id ?? null });
+    tell?.({ atMs, coin: market.coin, side, size: abs(change), price, fee: exchangeFee + appFee, after: to, fillId: like?.id ?? null });
     look(atMs);
   };
 

@@ -177,9 +177,13 @@ export interface FromWalletDeps {
   readonly goings: Keeps<readonly Going[]> & { look(): void };
   /**
    * For each wallet, a word that changes when something was ended or taken away without waiting for another tab. Whatever order that tab was at goes no
-   * further, and neither does it when a sign-out took the word away: no word ever comes a second time.
+   * further, and neither does it when a sign-out took the word away: no word ever comes a second time. `set` says whether the browser took it: other tabs
+   * read nothing else.
    */
-  readonly halts: Keeps<Readonly<Record<string, string>>> & { look(): void };
+  readonly halts: Pick<Keeps<Readonly<Record<string, string>>>, 'read' | 'watch'> & {
+    set(next: Readonly<Record<string, string>>): boolean;
+    look(): void;
+  };
   /** Does this alone for that wallet, over all tabs of the browser. Null: another one is still at it. */
   readonly alone: <T>(wallet: string, work: () => Promise<T>) => Promise<{ readonly done: T } | null>;
   /** The front door says that its service runs. */
@@ -228,6 +232,14 @@ const OTHER_TAB = no(
 const HALTED = no(
   'next.halted',
   'You stopped something, took a permission away or signed out in another tab meanwhile, so this went no further. Look at your orders first. Then order it if you still want it.',
+);
+const NO_ROOM = no(
+  'next.no_room',
+  'This browser has no room left to remember an order, so nothing was sent. Sign out and in again. If it says so again, use another browser.',
+);
+const ANOTHER_ASLEEP = no(
+  'next.other_tab_asleep',
+  'Another tab of this browser is in the middle of something with this wallet, and there is no way to stop it from here. Nothing was changed. Close that tab, and then press again.',
 );
 const NEVER_CAME = no(
   'next.never_arrived',
@@ -1208,11 +1220,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     deps.halts.look();
     return valueOf(deps.halts.read()) ?? {};
   };
-  /** Another word than any before it, and gives it back. */
-  const halt = (wallet: string): string => {
-    const word = `${Date.now()}-${crypto.randomUUID()}`;
-    deps.halts.set({ ...halts(), [wallet]: word });
-    return word;
+  /** Another word than any before it, and gives it back. Null: the browser didn't take it, so no other tab would ever read it. */
+  const halt = (wallet: string): string | null => {
+    const [word, before] = [`${Date.now()}-${crypto.randomUUID()}`, halts()];
+    if (deps.halts.set({ ...before, [wallet]: word })) return word;
+    deps.halts.set(before);
+    return null;
   };
   /** The word that stood there when this tab got its turn. Null: what this tab is at doesn't stop for another one. */
   let since: { readonly wallet: string; readonly word: string } | null = null;
@@ -1224,9 +1237,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const it = (async (): Promise<T> => {
       const wallet = address.read();
       if (wallet === null) return work();
-      const mine = () => {
+      const mine = async () => {
         deps.goings.look();
-        since = ends ? null : { wallet, word: halts()[wallet] ?? halt(wallet) };
+        const word = ends ? null : (halts()[wallet] ?? halt(wallet));
+        // No other tab could stop this one then, so nothing is begun.
+        if (!ends && word === null) return said(NO_ROOM);
+        since = word === null ? null : { wallet, word };
         return work();
       };
       const turned = await deps.alone(wallet, async () => {
@@ -1236,8 +1252,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       });
       if (turned?.done) return turned.done.is;
       if (!ends) return said(OTHER_TAB);
-      const past = () => (halt(wallet), mine());
-      halt(wallet);
+      const past = async () => (halt(wallet) === null ? said(ANOTHER_ASLEEP) : mine());
+      if (halt(wallet) === null) return said(ANOTHER_ASLEEP);
       return ((await ending(wallet, past)) ?? { done: await past() }).done;
     })();
     hands = it.catch(() => null);
@@ -1336,8 +1352,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           one,
           (next) => {
             const now = { ...g, steps: g.steps.map((x, n) => (n === i ? next : x)) };
-            // Once somebody else is signed in, what is kept is theirs. This one was kept before it went out. A permission doesn't bring back what was put away.
-            if (userId.read() === by.user) g = !last && putAway() ? now : keep(now);
+            // Once somebody signed out, what is kept is of whoever signs in after that, they themselves too. This one was kept before it went out. A permission
+            // doesn't bring back what was put away.
+            if (turn === by.turn) g = !last && putAway() ? now : keep(now);
           },
           gone,
         );

@@ -1,6 +1,6 @@
 /** "From my wallet", where somebody buys or sells a coin: what is typed, what it would come to, and what stands in the way. Once, for the phone and the Mac. */
 import { useEffect, useRef, useState } from 'react';
-import { cmp, div, isDec, isZero, mul, round, sub, toStep } from '../../base/dec.ts';
+import { add, cmp, div, isDec, isZero, mul, round, sub, toStep } from '../../base/dec.ts';
 import type { Dec, Market, MarketId, Refused } from '../../plug.ts';
 import type { Every, FromWallet, Sum, WalletAsk, WalletNow, WalletOrder, WalletProblem, WalletWay } from '../../plug/from-wallet.ts';
 import { useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
@@ -49,6 +49,7 @@ export function useWalletForm(it: FromWallet, { coin, side, amount, price: first
     now = useKnown(it.now),
     m = useKnown(plug.markets)?.find((x) => x.id === market) ?? null,
     mark = useKnown(market ? plug.quote(market) : undefined)?.mark ?? null,
+    elsewhere = useLiesElsewhere(now ?? null, side === 'buy' ? 'USDC' : coin),
     noWallet = useStep('wallet'),
     [opened] = useState(() => Date.now()),
     [way, turn] = useState<WalletWay>(first ? 'at price' : 'now'),
@@ -171,6 +172,7 @@ export function useWalletForm(it: FromWallet, { coin, side, amount, price: first
     setDays,
     now: now ?? null,
     have,
+    elsewhere,
     mark,
     market: m,
     ask,
@@ -203,6 +205,22 @@ export function useCountedOn(): string | null {
     on = useKnown(plug.money?.places)?.find((x) => x.where === 'wallet')?.on;
   if (!here || !on?.length || !now?.network || on.includes(now.network) || !Object.values(now.have).some((x) => !isZero(x))) return null;
   return on.length > 2 ? `${on.length} other networks` : on.join(' and ');
+}
+export interface Elsewhere extends Sum {
+  /** The networks it lies on, by name. */
+  readonly on: readonly string[];
+}
+/** The same wallet has more of it on networks that no order from it trades on. Null: it hasn't, or nobody can say. */
+export function useLiesElsewhere(now: WalletNow | null, asset: string): Elsewhere | null {
+  const plug = usePlug(),
+    all = useKnown(plug.holdings),
+    on = useKnown(plug.money?.places)?.find((x) => x.where === 'wallet')?.on,
+    here = now?.wallet === 'ready' ? now.have[asset] : undefined;
+  if (!all || !on?.length || !now?.network || on.includes(now.network) || here === undefined) return null;
+  const amount = all
+    .filter((x) => x.where === 'wallet' && x.asset === asset && !x.onItsWay && !x.aside)
+    .reduce((n, x) => add(n, x.amount), '0');
+  return cmp(amount, here) > 0 ? { asset, amount, on } : null;
 }
 /** What the wallet has of it, for the line over the button. */
 export const haveWords = (now: WalletNow | null, asset: string, words: (x: Sum) => string): string | null => {

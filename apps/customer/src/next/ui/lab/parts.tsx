@@ -230,6 +230,33 @@ export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
           </button>
         </p>
       ) : null}
+      {no.keeps ? <Keeper lab={lab} one={no.keeps} /> : null}
+    </div>
+  );
+}
+/** The idea in the way, with the way to it: there its final check can be used, or the idea deleted. Both free the days. */
+function Keeper({ lab, one }: { lab: Lab; one: LabIdea }): JSX.Element {
+  const rows = known(useLive(lab.part.tests(one.id)));
+  return (
+    <div className="lab-keeper">
+      {rows?.length === 0 ? (
+        <>
+          <p>
+            <q>{one.name}</q> keeps {daysWords(one.kept.from, one.kept.until)} closed, and it was never tested.
+          </p>
+          <button type="button" className="press quiet" disabled={lab.busy !== null} onClick={() => lab.clear(one.id)}>
+            Delete it and free these days
+          </button>
+        </>
+      ) : (
+        <>
+          <p>
+            It keeps {daysWords(one.kept.from, one.kept.until)} closed. Open it and use its final check, or delete it, and these days are
+            free. What you wrote here waits for you.
+          </p>
+          <IdeaLine lab={lab} one={one} on={false} />
+        </>
+      )}
     </div>
   );
 }
@@ -513,7 +540,8 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
             ref={yes}
             type="button"
             className="press"
-            disabled={!!draft.cannot || lab.busy !== null}
+            // The same yes would only be refused again. What stands above says what does help.
+            disabled={!!draft.cannot || lab.busy !== null || !!lab.no?.keeps || !!lab.no?.seen}
             aria-busy={lab.busy === 'test'}
             onClick={() => lab.yes()}
           >
@@ -1000,23 +1028,26 @@ export function Ideas({ lab, on }: { lab: Lab; on?: string | null }): JSX.Elemen
   if (!all.length)
     return lab.unfinished ? (
       <Unfinished lab={lab} />
+    ) : lab.goesOn !== null ? (
+      <OnItsWay first />
     ) : (
       <p className="words">None yet. Every idea you test stays here, with how often you tried it.</p>
     );
   return (
     <>
       <Unfinished lab={lab} />
-      {lab.goesOn === null ? null : (
-        <p className="words" role="status">
-          One more is on its way. It waits for the past prices of its coin, and then comes in here by itself.
-        </p>
-      )}
+      {lab.goesOn === null ? null : <OnItsWay />}
       {all.map((one) => (
         <IdeaLine key={one.id} lab={lab} one={one} on={one.id === on} />
       ))}
     </>
   );
 }
+const OnItsWay = ({ first = false }: { first?: boolean }): JSX.Element => (
+  <p className="words" role="status">
+    {first ? 'Your test' : 'One more'} is on its way. It waits for the past prices of its coin, and then comes in here by itself.
+  </p>
+);
 /** The app was closed while the first prices came. The words go back into the field, and only another yes tests them. */
 const Unfinished = ({ lab }: { lab: Lab }): JSX.Element | null =>
   lab.unfinished ? (

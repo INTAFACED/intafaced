@@ -8,7 +8,7 @@ import { Pane } from '../glass/pool.tsx';
 import { useBetween } from './all-between.ts';
 import { usePay } from './here.ts';
 import { MyName } from './my-name.tsx';
-import { at as nameOf, hasPaid, keyOf, lastOf, moneyOf, needsMe, saysOf, STATE } from './words.ts';
+import { at as nameOf, hasPaid, keyOf, lastOf, moneyOf, needsMe, needsWords, saysOf, STATE } from './words.ts';
 import './pay.css';
 
 export const Face = ({ of }: { of: Payee | null }): JSX.Element =>
@@ -69,18 +69,18 @@ export function PeopleByName({ lit }: { lit: string }): JSX.Element {
   );
 }
 
-/** `mine`: only what waits for their answer, for wherever paying isn't what they came for. */
+/** `mine`: only what waits for their answer, and what was never sent although they pressed, for wherever paying isn't what they came for. */
 export function BetweenYou({ most = 8, mine = false }: { most?: number; mine?: boolean }): JSX.Element | null {
   const pay = usePay(),
     open = useOpen(),
     all = useBetween(pay);
   if (!pay) return null;
   const said = pay.items.read(),
-    shown = !all ? [] : mine ? all.needs : [...all.needs, ...all.unsure, ...all.on, ...all.done];
+    shown = !all ? [] : mine ? [...all.needs, ...all.unsure.filter((x) => x.cut)] : [...all.needs, ...all.unsure, ...all.on, ...all.done];
   if (mine && !shown.length) return null;
   return (
-    <Pane className="pay-between" needs={mine} label={mine ? 'Somebody asks you' : 'Between you and others'}>
-      <h2>{mine ? 'Somebody asks you' : 'Between you and others'}</h2>
+    <Pane className="pay-between" needs={mine} label={mine ? needsWords(shown) : 'Between you and others'}>
+      <h2>{mine ? needsWords(shown) : 'Between you and others'}</h2>
       {mine ? null : <MyName className="m-note" go={(to) => open('', to)} />}
       {said.is === 'unknown' ? <p className="m-note">This can’t be read right now. Everything else works.</p> : null}
       {all && !shown.length ? <p className="m-note">Nobody owes anybody anything.</p> : null}

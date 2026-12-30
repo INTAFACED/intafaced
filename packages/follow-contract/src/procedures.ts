@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure } from '@intafaced/contracts/procedure';
-import { answerSchema, followSchema, lookRequestSchema, lookSchema } from './schemas.js';
+import { answerSchema, besideAskedSchema, besideSchema, followSchema, lookRequestSchema, lookSchema } from './schemas.js';
 
 const service = 'svc-follow';
 /** The person that the front door says is signed in. Nobody else can find out that a look exists. */
@@ -143,4 +143,26 @@ export const FOLLOW_GET = defineProcedure({
   access,
   refusals: { ...SIGN_IN, 'follow.follow_not_found': 'NOT_FOUND' },
   output: followSchema,
+});
+
+/**
+ * What the page would have said about the same days, beside what the copy did, with a reason for each part of the difference. Whoever asks brings what
+ * svc-trade told them of their own copy; it is kept nowhere.
+ */
+export const FOLLOW_BESIDE = defineProcedure({
+  name: 'follow.follows.beside',
+  service,
+  transport: 'http',
+  method: 'POST',
+  path: '/v1/follows/:id/beside',
+  params: id,
+  access,
+  refusals: { ...SIGN_IN, ...INVALID, 'follow.follow_not_found': 'NOT_FOUND' },
+  input: besideAskedSchema,
+  output: besideSchema,
+  samples: [
+    { verdict: 'accept', input: { money: '1000', orders: [], funding: [], unsent: [] } },
+    { verdict: 'refuse', input: { money: 1000, orders: [], funding: [], unsent: [] } },
+    { verdict: 'refuse', input: { orders: [], funding: [], unsent: [] } },
+  ],
 });

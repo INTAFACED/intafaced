@@ -1,0 +1,270 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { DraftRequest } from '@intafaced/strategy-lab-contract';
+import { readBack } from '../../src/format/read-back.js';
+import type { Wish } from '../../src/signal/signal.js';
+import { CoinNames } from '../../src/intake/coins.js';
+import { draftFrom, draftOrOffers } from '../../src/intake/intake.js';
+import { Unclear } from '../../src/intake/talk/phrases.js';
+import { readTalk } from '../../src/intake/talk/talk.js';
+import { Refusal } from '../../src/refusal.js';
+import { rulesSignal } from '../../src/signal/rules.js';
+import { randomCandles } from '../support/candles.js';
+import { randomSentence } from '../support/sentences.js';
+
+const LISTED =
+  'BTC ETH SOL NEAR HYPE XRP DOGE LINK AVAX LTC kPEPE BNB TAO SUI GRAM ADA DOT ARB OP UNI AAVE BCH TRX TON APT INJ ATOM FIL ETC MATIC POL kSHIB kBONK WIF FET RENDER SEI TIA JUP ENA ONDO LDO CRV MKR XLM ALGO ICP HBAR kFLOKI PENDLE WLD STX IMX RUNE PYTH JTO ORDI TRUMP FARTCOIN PENGU VIRTUAL ZEC XMR GALA SAND APE DYDX GMX SNX COMP PAXG'.split(
+    ' ',
+  );
+const names = new CoinNames(LISTED);
+/** What every reading ends with, whatever was said. */
+const USUAL = [
+  ' It decides only when a candle closes.',
+  ' It is always there.',
+  ' One position at a time. It never adds to one.',
+  ' Each trade uses all the money there is at that moment.',
+  ' Nothing but the stop ends a long position.',
+  ' Nothing but the stop ends a short position.',
+];
+/** The reader alone, as a person reads it back. A stop of 0% stands for one that was not named: what is risked is then worked out from 10%. */
+function meaning(text: string): string {
+  const { rules, settings, assumed } = readTalk(text, { stopPercent: '10' }, names);
+  const { coin = 'NOCOIN', interval = assumed ?? '1h', size = { percentOfMoney: '100' }, stopPercent = '0', takeProfitPercent } = settings;
+  const lines = readBack({
+    format: 'strategy-lab/1',
+    name: 'x',
+    coin,
+    interval,
+    size,
+    stopPercent,
+    signal: rules,
+    ...(takeProfitPercent === undefined ? {} : { takeProfitPercent }),
+  });
+  return USUAL.reduce((said, usual) => said.replace(usual, ''), lines.join(' '));
+}
+const why = (text: string): string => {
+  try {
+    return `it was read as: ${meaning(text)}`;
+  } catch (error) {
+    if (error instanceof Unclear) return error.message;
+    throw error;
+  }
+};
+const words = (text: string, settings?: DraftRequest['settings']) => draftFrom({ from: 'words', text, settings }, LISTED);
+
+describe('ideas as people say them', () => {
+  // Written by people and models who did not know this reader, each held against the meaning they wrote beside it.
+  const said: unknown = JSON.parse(readFileSync(new URL('../fixtures/talk.json', import.meta.url), 'utf8'));
+  const rows = (Array.isArray(said) ? said : []).map((r: { say: string; means: string }) => [r.say, r.means] as const);
+  it('are all here', () => expect(rows.length).toBeGreaterThan(140));
+  it.each(rows)('%s', (say, means) => expect(meaning(say)).toBe(means));
+  // Catches: "risk 1% of equity" beside a stop at a line, tested with all the money.
+  it('whoever says what a trade may lose never gets all the money in it', () => {
+    const risks = rows.filter(([say]) => /\brisk(?:ing)? (?:\$?\d|only)|% of (?:equity|a \$)|costs me \d/i.test(say));
+    expect(risks.length).toBeGreaterThan(3);
+    for (const [say, means] of risks) expect(means, say).toContain('Each trade uses');
+  });
+});
+
+describe('a sentence read wrongly is worse than one not read', () => {
+  // Each of these was read wrongly once, by a reading somebody else held against what was meant.
+  it.each([
+    ['Buy ETH when it drops through the 50 EMA, 5% stop', 'Buy ETH when price crosses below the 50 EMA, 5% stop'],
+    ['Short ETH when it breaks through the 50 EMA, 5% stop', 'Short ETH when price crosses below the 50 EMA, 5% stop'],
+    [
+      'Buy XRP on the 4h when rsi goes under 25, sell when it hits 65, stop 7%',
+      'Buy XRP on the 4h when rsi goes under 25, sell when rsi is at 65, stop 7%',
+    ],
+    [
+      'Buy BTC when it goes up 2 days in a row, sell when it goes down 1 day, stop 5%',
+      'Buy BTC when it goes up 2 days in a row, sell when it goes down 1 day in a row, stop 5%',
+    ],
+    ['Buy BTC above the ichimoku cloud, sell below, stop 5%', 'Buy BTC above the ichimoku cloud, sell below the cloud, stop 5%'],
+    [
+      'SOL 5m, long when it dumps 2% in one candle, out at +0.4 or -0.3',
+      'SOL 5m, long when it dumps 2% in one candle, take profit 0.4%, stop 0.3%',
+    ],
+    ['SOL 15m, take 5%, cut at 3. Buy when RSI is below 30', 'SOL 15m, take profit 5%, stop 3%. Buy when RSI is below 30'],
+    ['Enter short on BTC as long as RSI is above 70, stop 5%', 'Short BTC while RSI is above 70, stop 5%'],
+    ['Buy BTC at $80,000 or above, stop 5%', 'Buy BTC when price is at or above 80000, stop 5%'],
+    ['Buy BTC when RSI holds beneath 30, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
+    ['Buy SOL at 20:00 UTC on Fridays, stop 5%', 'Buy SOL on friday at 20:00, stop 5%'],
+    ['Buy BTC when RSI is below 30, Monday to Friday only, stop 5%', 'Buy BTC when RSI is below 30, only on weekdays, stop 5%'],
+    ['BTC 1h. S: rsi(14) > 75. stop 5%', 'BTC 1h. Short when RSI is above 75. stop 5%'],
+    ['Get in long on BTC whenever RSI holds beneath 30, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
+    ['Buy BTC when RSI is below 30, close at the end of 12 bars, stop 5%', 'Buy BTC when RSI is below 30, sell after 12 bars, stop 5%'],
+    ['Buy SOL when it dips 6% in 4 hours, sell at +4%, 3% stop, over 2025', 'Buy SOL when it dips 6% in 4 hours, sell at +4%, 3% stop'],
+    ['Buy LINK when it goes up to 30, stop 5%', 'Buy LINK when price is at or above 30, stop 5%'],
+    ['SOL 1h: buy after 4 consecutive higher closes, stop 5%', 'SOL 1h: buy when it closes higher 4 candles in a row, stop 5%'],
+    ["Long ETH if volume is over 2x previous candle's volume, stop 5%", 'Long ETH if volume is above 2 * volume[1], stop 5%'],
+    ['Buy BTC 1h when MACD line crosses above 0, stop 5%', 'Buy BTC 1h when the MACD crosses above zero, stop 5%'],
+    [
+      'BTC 1d: buy at a new 20 day high, exit on a 15 day low, stop 5%',
+      'BTC 1d: buy at a new 20 day high, exit when price makes a new 15 day low, stop 5%',
+    ],
+  ])('%s', (say, plainly) => expect(meaning(say)).toBe(meaning(plainly)));
+
+  it.each([
+    // Two things that cannot be so together, or an end that is there from the beginning.
+    ['Buy BTC when RSI is below 30 and RSI is above 40, stop 5%', 'never be so'],
+    ['Buy BTC when RSI is above 70, sell at RSI 70, stop 5%', 'end at the same moment'],
+    ['Buy BTC when price falls 0% in a day, stop 5%', 'no move'],
+    // What was not said to the end, or can be meant in two ways.
+    ['Buy BTC when price crosses above 9 or below the. stop 5%', 'stops in the middle'],
+    ['Buy BTC when RSI crosses above 30 and. stop 5%', 'stops in the middle'],
+    ['Buy BTC when price is above the 4 hour EMA, stop 5%', 'names the candles'],
+    ['Buy BTC when price is above 3 for 5 candles, stop 5%', 'hold it that long'],
+    ['Buy BTC at RSI 70, stop 5%', 'which side'],
+    ['Buy BTC when RSI < 30 < 50, stop 3%', 'what is compared'],
+    ['Buy BTC when RSI is below 30, take 5% of my money, stop 3%', 'does not know'],
+    ['Buy ETH below 3000 and again below 2800, stop 10%', 'another way in'],
+    ['Buy BTC when price is above the 50 SMA and the 200 SMA, sell when it falls below the average, stop 3%', 'more than one average'],
+    ['Buy PEPE below 0.00001, sell at 0.00002, stop 5%', 'a thousand coins'],
+    ['Buy BTC when price crosses above the 50 SMA, sell when it touches the 20 SMA, stop 5%', 'which side'],
+    ['Buy BTC when RSI is below 30 and price is above 3. Sell when it is above 70. stop 5%', 'price or the line'],
+    ['Buy BTC when price is above 3. Short when price is below 2. Sell when price is above 9. stop 5%', 'which one this ends'],
+    ['Buy BTC when price is above 9 or price is below 3, only if RSI is below 70 or volume is above 5. stop 5%', 'belongs together'],
+    ['Buy BTC when price is above 3. No stop. Stop 5%', 'to have no stop'],
+    ['Buy BTC when RSI is below 30. Sell when it goes higher. stop 5%', 'does not know'],
+    // What the lab does not do is never left out in silence.
+    ['Buy BTC when price is far above the 200 SMA, stop 5%', ''],
+    ['Buy BTC at 4200, sell when it goes to forty four, stop 5%', ''],
+    ['Buy BTC when RSI is below 30, sell at the highs, stop 5%', ''],
+    ['Buy BTC when RSI is below 30, rebalance weekly, stop 5%', ''],
+    ['Short ETH on a shooting star and high volume or a red candle, stop 5%', ''],
+    ['Buy BTC when RSI is below 30, sell half at 5% and the rest at 10%, stop 5%', ''],
+    ['Buy BTC when RSI is below 30, add more every 2% down, stop 5%', ''],
+    ['Buy ETH when BTC falls 5% in a day, stop 5%', 'one market'],
+    ['Buy BTC with 5x leverage when RSI is below 30, stop 5%', 'does not borrow'],
+    ['ETH 1h, when the Stochastic RSI is below 20 and cross up, open long, stop 5%', 'what crosses'],
+    ['Buy BTC when price falls 5% in a while, stop 5%', ''],
+    ['Buy BTC when price is above 3. 3% stop of the candle', ''],
+    ['Buy ETH when Elon tweets, stop 5%', ''],
+    ['Buy ETH when RSI is below 30 and Elon tweets, stop 5%', ''],
+    ['Do not buy ETH when RSI is above 70, stop 5%', ''],
+  ])('%s', (text, reason) => {
+    expect(why(text)).not.toContain('it was read as');
+    expect(why(text)).toContain(reason);
+    expect(() => words(text)).toThrow(Refusal);
+  });
+
+  // #20625: three ways to say it that were refused, though they were said to be read.
+  it.each([
+    ['Buy BTC when it falls 5% in a day, take 3% or cut it at 2%', 'Buy BTC when it falls 5% in a day, take profit 3%, stop 2%'],
+    ['buy BTC when RSI is below 30, sell at +3% / -2%', 'buy BTC when RSI is below 30, take profit 3%, stop 2%'],
+    ['buy BCT when RSI is below 30, sell above 55, stop 3%', 'buy BTC when RSI is below 30, sell above 55, stop 3%'],
+  ])('%s', (say, plainly) => expect(meaning(say)).toBe(meaning(plainly)));
+  it('a slip in a coin is named, and only two swapped letters are one', () => {
+    const { notes } = words('buy BCT when RSI is below 30, stop 3%');
+    expect(notes.map((n) => n.why).join(' ')).toContain('"BCT" was read as "BTC"');
+    for (const other of ['BTH', 'TEH', 'SXL']) expect(() => words(`buy ${other} when RSI is below 30, stop 3%`), other).toThrow(Refusal);
+  });
+
+  // Said in an order the grammar does not know. Every word is still accounted for, and one word more is refused.
+  it.each([
+    ['my entry trigger is RSI under 30 on BTC, stop 5%', 'Buy BTC when RSI is below 30, stop 5%'],
+    ['BTC: 95 percent of the 20 SMA or less is where I buy, stop 5%', 'Buy BTC when price is 5% below the 20 SMA, stop 5%'],
+    ['SOL. RSI goes from under 30 to over 30, enter long, stop 5%', 'Buy SOL when RSI crosses above 30, stop 5%'],
+    ['ETH 4h. A buy as the supertrend turns up from down, stop 5%', 'ETH 4h. Buy when the supertrend turns green, stop 5%'],
+    [
+      'as soon as the MACD line pokes above its signal line I go long ETH, stop 5%',
+      'Buy ETH when the MACD crosses above its signal line, stop 5%',
+    ],
+  ])('a second look: %s', (say, plainly) => {
+    expect(meaning(say)).toBe(meaning(plainly));
+    for (const more of ['unless it rains', 'until wednesday', 'not', '77', 'frobnicate'])
+      expect(why(say.replace(', stop', ` ${more}, stop`)), more).not.toBe(`it was read as: ${meaning(plainly)}`);
+  });
+
+  it('the price at the open, the highest low and a closing high are not the usual ones', () => {
+    expect(meaning('Buy BTC when the open is above the 6 EMA, stop 5%')).toContain('the opening price is above');
+    expect(meaning('Buy BTC when price crosses above the highest low of the last 5 candles, stop 5%')).toContain('the highest low of');
+    expect(meaning('Buy BTC when price crosses above the 20 day closing high, stop 5%')).toContain('highest closing price');
+    expect(meaning('ADA 1d RSI<30 buy, RSI>65 sell, SL 8%')).toContain('Market: ADA, on 1 day candles.');
+    expect(words('ADA 1d RSI<30 buy, RSI>65 sell, SL 8%').strategy.interval).toBe('1d');
+  });
+
+  it('the settings somebody names are the ones used, and yesterday is not today', () => {
+    expect(meaning('Buy BTC when price closes below the lower band of BB(20, 2.5), stop 5%')).toContain('2.5 deviations');
+    expect(meaning('SOL 1d: buy when RSI is below 30, stop at the previous candle low')).toContain(
+      'low of the candle before as it was at the entry',
+    );
+    const cross = meaning('BTC 8/21 EMA crossover, long and short, stop 5%');
+    expect(cross).toMatch(/Buy \(go long\) when [^.]* 8 candles crosses above/);
+    expect(cross).toMatch(/Sell short when [^.]* 8 candles crosses below/);
+  });
+
+  it('brackets, "and" and "or" are read as written, or not at all: random sentences against a separate evaluation', () => {
+    const wrong: string[] = [];
+    let read = 0;
+    // More are refused since "A and B or C" counts only where it is plain what belongs together: so more are tried.
+    for (let seed = 1; seed <= 800; seed += 1) {
+      const bars = randomCandles(seed, 40, 3_600_000);
+      const [entry, exit] = [randomSentence(seed, bars), randomSentence(seed + 10_000, bars)];
+      const text = `BTC on 1h candles, 3% stop. Buy when ${entry.text}. Close the long when ${exit.text}.`;
+      if (why(text).startsWith('it was read as') === false) continue;
+      read += 1;
+      const signal = rulesSignal(readTalk(text, {}, names).rules);
+      bars.forEach((b, i) => {
+        const said = signal.next(b, 'long') as Wish;
+        if (said.enterLong !== entry.at(i) || said.exitLong !== exit.at(i)) wrong.push(`${seed}/${i}: ${text}`);
+      });
+    }
+    expect(wrong).toEqual([]);
+    expect(read).toBeGreaterThan(30);
+  });
+});
+
+describe('what was not said is filled in openly, or asked for', () => {
+  it('the usual lengths, candles and size stand in the notes', () => {
+    const d = words('buy btc when it dips 5%, get out up 4%, stop 3%');
+    const notes = d.notes.map((n) => n.why).join(' ');
+    expect(notes).toContain('You did not say in what time it falls by 5%, so the lab looks at 24 hours.');
+    expect(notes).toContain('no length of candle');
+    expect(d.notNamed.length).toBeGreaterThan(0);
+  });
+  it('what is risked decides the size, and what is won is a multiple of it', () => {
+    const { strategy } = words('SOL: buy when the 20 ema crosses over the 50 ema, stop 4%, risk 2% per trade, target 2R');
+    expect(strategy).toMatchObject({ stopPercent: '4', takeProfitPercent: '8', size: { percentOfMoney: '50' } });
+    expect(why('SOL: buy when the 20 ema crosses over the 50 ema, stop 1%, risk 2% per trade')).toContain('does not borrow');
+  });
+  it('where only the stop is missing, their own words with one are a tap away', () => {
+    const more = (text: string): unknown => {
+      try {
+        draftOrOffers({ from: 'words', text }, LISTED);
+      } catch (error) {
+        if (error instanceof Refusal) return error.more;
+        throw error;
+      }
+      return undefined;
+    };
+    const text = 'buy SOL every monday and sell friday';
+    expect(more(text)).toMatchObject({ offers: [{ kind: 'almost', text: `${text}. Stop at 5%.` }] });
+    expect(words(`${text}. Stop at 5%.`).readBack.join(' ')).toContain('Monday');
+    expect(more('buy SOL at the 20 day low, stop below the last swing low')).toMatchObject({
+      offers: [{ text: expect.stringContaining('At most 10% away') }],
+    });
+  });
+  it('what the person set beside the words counts, and two different ones are a contradiction', () => {
+    expect(words('yo i wanna buy sol whenever it dumps 5% in a day and sell once im up 6%', { stopPercent: '3' }).strategy).toMatchObject({
+      coin: 'SOL',
+      stopPercent: '3',
+      takeProfitPercent: '6',
+    });
+    expect(() => words('yo i wanna buy sol whenever it dumps 5% in a day, stop 4%', { stopPercent: '3' })).toThrow(Refusal);
+  });
+  it('a long story is read or refused within a moment', () => {
+    for (const text of [
+      `buy BTC when ${'the price is above 3 and '.repeat(40)}RSI is below 30, stop 5%`,
+      `${'a b '.repeat(290)}`,
+      `${'(('.repeat(550)}`,
+      `buy ${'and then or '.repeat(90)}`,
+      '9'.repeat(1_190),
+      `stop ${'at the '.repeat(160)}`,
+    ]) {
+      const began = performance.now();
+      why(text);
+      expect(performance.now() - began).toBeLessThan(2_000);
+    }
+  });
+});
