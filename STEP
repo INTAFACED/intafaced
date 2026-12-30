@@ -1,4 +1,4 @@
-await t.go('/money'); await t.draws(30);
-print(await t.snap('money-laptop'));
-const names = await page.getByRole('button').allInnerTexts(); print('buttons', names.map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,60));
+await page.getByRole('button',{name:/EthereumETH/}).first().click(); await t.draws(30); await page.waitForTimeout(3000);
+print(await t.snap('eth-laptop'));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,70));
 print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500));
