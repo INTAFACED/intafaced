@@ -1,6 +1,3 @@
-const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(5000);
-const h = np.getByRole('button', { name: /^Hold to protect/ }).first();
-await h.scrollIntoViewIfNeeded(); const r = await h.boundingBox(); print('box', JSON.stringify(r), JSON.stringify(np.viewportSize()));
-await np.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await np.mouse.down(); await np.waitForTimeout(3000); await np.mouse.up();
-await np.waitForTimeout(12000);
-const b = await np.locator('body').innerText(); print('--- after', b.slice(b.lastIndexOf('Protect your money')).slice(-1500));
+const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1];
+const b = await np.locator('body').innerText(); print(np.url().replace(/0x[0-9a-fA-F]{20,}/g,'0x…')); print(b.slice(-1600));
+await np.screenshot({ path: '/tmp/claude-walk-5838/g/protected-after.png' });
