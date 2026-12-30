@@ -1,8 +1,5 @@
-const ask = async (s, tag) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type(s); await page.waitForTimeout(5000); await t.snap(tag+'-'+s.replace(/\W+/g,'-')); print('##',tag,s,'=>',(await page.locator('body').innerText()).replace(/\n+/g,' / ').split(/ \/ Live \/| \/ Checking your account| \/ Your account \/| \/ Prices /)[0].slice(0,380)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); };
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(9000);
-await ask('what do I have open','plain');
-const h = await t.holdBack('overview', { fail: 503 });
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(14000);
-await ask('what do I have open','nopay');
-await ask('am I safe','nopay');
-print(await h.letGo().catch(e=>e.message.slice(0,100)));
+const p = await home('phone'), pg = p.page;
+await pg.getByRole('button',{name:/Test an idea/}).first().click({timeout:5000}); await pg.waitForTimeout(2000);
+await pg.getByRole('textbox',{name:/Your idea/}).fill('yo i wanna buy sol whenever it dumps 5% in a day and sell once im up 6%, stop 3%',{timeout:5000}); await pg.getByRole('button',{name:'Read it back to me'}).click({timeout:5000}); await pg.waitForTimeout(3000); await p.snap('lab-read');
+const x=(await pg.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('This is what')).slice(0,500));
+await pg.getByRole('textbox',{name:/Your idea/}).fill('buy BTC when RSI is below 30 and volume is above average or price is above the 200 EMA, stop 3%'); await pg.getByRole('button',{name:'Read it back to me'}).click({timeout:5000}); await pg.waitForTimeout(3000); await p.snap('lab-andor'); const y=(await pg.locator('body').innerText()).replace(/\n+/g,' / '); print(y.slice(y.indexOf('This is what')).slice(0,400));
