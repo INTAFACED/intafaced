@@ -1,7 +1,8 @@
-await page.locator('dialog[open]').getByRole('button',{name:/Done/}).click();
-await page.locator('[data-box="positions1"]').getByRole('button',{name:/History/}).or(page.locator('[data-box="positions1"] [role=tab]',{hasText:'History'})).first().click().catch(async()=>{await page.getByText('History',{exact:true}).first().click()});
-await page.waitForTimeout(2000);
-print((await page.locator('[data-box="history1"], [data-box="positions1"]').allInnerTexts()).join('|').slice(0,900));
-await t.close('BTC');
-await page.waitForTimeout(2000);
-print((await page.locator('[data-box="positions1"], [data-box="history1"]').allInnerTexts()).join('|').slice(0,900));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.waitForTimeout(1000);
+const w=page.context().pages().find(p=>p!==page); globalThis;
+print('windows', page.context().pages().length, (await page.locator('dialog[open]').allInnerTexts()).map(x=>x.slice(0,100)));
+const all=async()=>{const out={}; let i=0; for (const pg of page.context().pages()) out[pg===page?'main':'out'+(i++)]=await pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')+' @'+Math.round(f.getBoundingClientRect().width)+'x'+Math.round(f.getBoundingClientRect().height))); return JSON.stringify(out)};
+print(await all());
+await t.snap('flat');
+for (const pg of page.context().pages()) print((await pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>f.innerText.replace(/\n/g,' ').slice(0,200)))).join(' || '));
