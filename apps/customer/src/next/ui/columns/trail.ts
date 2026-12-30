@@ -51,6 +51,8 @@ export type Page =
   | { k: 'trades' }
   | { k: 'month' }
   | { k: 'money' }
+  /** Each calendar year as a tax form asks for it, with its file. */
+  | { k: 'taxes' }
   | { k: 'place'; where: Where }
   | { k: 'next' }
   | { k: 'away' }
@@ -160,6 +162,7 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   deal: 'deal',
   money: 'money',
   worth: 'money',
+  taxes: 'money',
   place: 'money',
   move: 'money',
   add: 'money',

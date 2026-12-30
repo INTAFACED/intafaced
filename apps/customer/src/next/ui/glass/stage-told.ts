@@ -49,6 +49,7 @@ import {
 import { unreadHere, walletHas } from '../columns/can.ts';
 import { walletSays } from '../from-wallet/words.ts';
 import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
+import { NO_YEAR, yearLacks, yearLines } from '../columns/taxes.tsx';
 import { broughtWords, guardsUnread, sharesOf, shareText, soon, waitingFor, type Soon } from '../columns/home.tsx';
 import { leavesOf } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
@@ -2029,6 +2030,33 @@ function costs(plug: Plug, t: string): Asked | null {
   );
 }
 
+/** "Taxes", "tax report for 2026", "download my tax file". Money that is sent or set aside for them is another wish. */
+export const asksTaxes = (t: string): boolean =>
+  /\btax(?:es|able)?\b/i.test(t) &&
+  !/^(?:please )?(?:send|pay|move|transfer|withdraw|put|keep|set|add|buy|sell|remind|split|ask|protect)\b/i.test(t) &&
+  !/\$|\b(?!20\d\d\b)\d/.test(t);
+/** The year that was named, or the newest. Its page has the others, and the files. */
+function taxes(plug: Plug, t: string): Asked | null {
+  const live = plug.money?.years;
+  if (!live || !asksTaxes(t)) return null;
+  const page = ['Open your tax figures', { k: 'taxes' }] as const,
+    got = live.read(),
+    all = known(got);
+  if (!all?.length) return read('For your taxes', [whyNow({ what: 'Your years', of: [live], none: NO_YEAR })], page);
+  const now = new Date().getFullYear(),
+    id = /\b20\d\d\b/.exec(t)?.[0] ?? (/\blast year\b/.test(t) ? String(now - 1) : null),
+    y = id ? all.find((x) => x.id === id) : all[0];
+  if (!y) return read(`Nothing was booked in ${id}`, ['No trade of yours ended in that year.'], page);
+  return say(
+    `${y.id} for your taxes`,
+    yearLines(y).map(([name, v]) => made(name, v, 2)),
+    page,
+    /\b(owe|due|have to pay|must (?:i )?pay|how much tax)\b/.test(t)
+      ? 'What you owe on it depends on where you live, and isn’t worked out here.'
+      : yearLacks(y),
+  );
+}
+
 /** One question, one answer, or none. */
 export function toldOf(plug: Plug, text: string): Asked | null {
   const t = numbersIn(text)
@@ -2047,9 +2075,11 @@ export function toldOf(plug: Plug, text: string): Asked | null {
       ],
       null,
     );
+  const tax = taxes(plug, t);
+  if (tax) return tax;
   // "Export my trades" wants the file, and isn't answered with how many stand open.
   if (
-    /^(?:please )?(?:export|download|save) (?:all )?(?:of )?(?:my |the )?(?:trades?|trading|trade history|history|activity|orders?|taxes|tax report)\b/.test(
+    /^(?:please )?(?:export|download|save) (?:all )?(?:of )?(?:my |the )?(?:trades?|trading|trade history|history|activity|orders?)\b/.test(
       t,
     )
   )
