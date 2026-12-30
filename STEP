@@ -1,3 +1,5 @@
+t = await open('phone'); page = t.page;
+await t.snap('phonenow');
 globalThis.fault = null; globalThis.seenReq.splice(0);
 await page.getByRole('button',{name:'Pay',exact:true}).click(); await page.waitForTimeout(2000);
 const bl = page.getByRole('button',{name:/By link/}); if (await bl.isVisible()) await bl.click(); await page.waitForTimeout(800);
