@@ -29,25 +29,40 @@ const called = (at: Time): string => NAMES[new Date(at).getUTCMonth()]!;
 const titled = (begins: Time): string => `${called(begins)} ${new Date(begins).getUTCFullYear()}`;
 
 const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees'] as const;
-/** The line that takes the cent which rounding every other one leaves over: the first of these in which something happened. */
-const TAKES = ['coins', 'trading', 'funding', 'fees', 'in', 'out', 'apart'] as const;
+/**
+ * The lines that are made of prices: the first of these in which something happened takes the cents that rounding every other one leaves over. Money
+ * that was paid, came in or went out is never bent for it. Where no price has a part in it, they are told as what they are (`rounding`).
+ */
+const PRICED = ['coins', 'trading'] as const;
+/** More than the rounding of all the lines can come to. */
+const MOST_ROUNDING = dec('0.04')!;
 type Lines = Readonly<Record<(typeof LINES)[number], Scaled>>;
 
 /** What happened between two moments, in whole cents that come from `start` to the end in cents. */
-function countedIn(a: Moment, b: Moment, from: { readonly start: Scaled; readonly corrected: Scaled }): Lines & { readonly end: Scaled } {
+function countedIn(
+  a: Moment,
+  b: Moment,
+  from: { readonly start: Scaled; readonly corrected: Scaled },
+): Lines & { readonly end: Scaled; readonly rounding: Scaled } {
   const { deposits, withdrawals, apart = '0', trading, coins, funding, fees } = changeOf(a, b);
   const exact = { in: deposits, out: withdrawals, apart, trading, coins, funding, fees };
   const all = Object.fromEntries(LINES.map((line) => [line, inCents(dec(exact[line])!)])) as Record<(typeof LINES)[number], Scaled>;
   const end = inCents(b.worth);
-  const takes = TAKES.find((line) => all[line] !== ZERO) ?? 'coins';
-  all[takes] = add(all[takes], sub(end, sumOf([from.start, from.corrected, ...LINES.map((line) => all[line])])));
-  return { ...all, end };
+  const over = sub(end, sumOf([from.start, from.corrected, ...LINES.map((line) => all[line])]));
+  const takes = PRICED.find((line) => dec(exact[line]) !== ZERO);
+  if (takes === undefined) return { ...all, end, rounding: over };
+  all[takes] = add(all[takes], over);
+  return { ...all, end, rounding: ZERO };
 }
 
-/** What stands in our service, as the screens read it. */
-function told({ id, note, from, to, apart, corrected, made: _m, prices: _p, ...sums }: KeptMonth): Statement {
+/** What stands in our service, as the screens read it. It has no line for the rounding, which lies with the coins there: whoever had no coin had only that. */
+function told({ id, note, from, to, apart, corrected, coins, made: _m, prices, ...sums }: KeptMonth): Statement {
+  const cents = dec(coins)!;
+  const rounded = cents !== ZERO && prices.length === 0 && cents <= MOST_ROUNDING && -cents <= MOST_ROUNDING;
   return {
     ...sums,
+    coins: rounded ? '0' : coins,
+    ...(rounded ? { rounding: coins } : {}),
     id,
     name: titled(beginOf(id)),
     from: Date.parse(from),
@@ -159,7 +174,7 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
       if (running) break;
       continue;
     }
-    const { end, ...lines } = countedIn(a, b, { start, corrected });
+    const { end, rounding, ...lines } = countedIn(a, b, { start, corrected });
     const opens = a.t === Date.parse(opening.at);
     const words = [
       ...(corrected === ZERO
@@ -178,7 +193,7 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
       out: str(lines.out),
       apart: str(lines.apart),
       trading: str(lines.trading),
-      coins: str(lines.coins),
+      coins: str(add(lines.coins, rounding)),
       funding: str(lines.funding),
       fees: str(lines.fees),
       corrected: str(corrected),
@@ -186,7 +201,9 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
       ...(running ? { made: '0', prices: [] } : countedWith(past, b)),
       note: words === '' ? null : words.slice(0, 600),
     };
-    found.push({ ...told(one), running });
+    // The month that runs is counted with no prices yet, so it says itself which of the two it is.
+    const line = rounding === ZERO ? { coins: one.coins, rounding: undefined } : { coins: '0', rounding: str(rounding) };
+    found.push({ ...told(one), ...(running ? line : {}), running });
     if (running) break;
     over.push(one);
     [a, start, corrected] = [b, end, ZERO];
