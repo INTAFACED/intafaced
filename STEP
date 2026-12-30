@@ -1,4 +1,3 @@
-const sheet=page.getByRole('dialog',{name:'Ethereum'});
-await sheet.getByRole('button',{name:'Buy',exact:true}).click(); await page.waitForTimeout(1500);
-print(page.url(), await sheet.evaluate(e=>[...e.querySelectorAll('.side input, .side button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText||b.placeholder||'input').replace(/\n/g,' ').slice(0,40)).join(' | ')));
-await t.snap('home-buy');
+await page.getByRole('textbox',{name:'You pay $'}).fill('20'); await page.waitForTimeout(3000);
+print(page.url()); await t.snap('home-buy');
+print(await page.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].map(d=>d.getAttribute('aria-label')+': '+d.innerText.slice(-600)).join('\n###\n')));
