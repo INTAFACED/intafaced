@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /** Orders from somebody's own wallet: nobody signs something else than they read, nothing goes out twice whatever becomes of an answer, and what waits is told as it is. */
 import {
+  type CowOrderWire,
   EXAMPLES,
   ONCHAIN_DESK_PROCEDURES,
   type DeskView,
@@ -11,11 +12,17 @@ import {
 import {
   allowanceCall,
   approve as approveCall,
+  cancellationToSign,
   encodeRepeat,
   encodeStop,
   fundingCall,
+  orderAppData,
+  orderOf,
+  orderToSign,
+  orderUid,
   planAppData,
   planId,
+  proofToSign,
   scheduleId,
   startCalls,
   throughAccount,
@@ -131,26 +138,25 @@ function planOf(body: Record<string, unknown>, change: { rule?: object; calls?: 
     ],
   };
 }
-/** What the service answers to an honest draft. */
-function draftOf(body: Record<string, unknown>) {
+/** What the service answers to an honest draft. `change`: one thing in the order that nobody typed, with a number that fits it. */
+function draftOf(body: Record<string, unknown>, change: Partial<CowOrderWire> = {}) {
   const [from, to] = body['sellToken'] === USDC ? [6, 18] : [18, 6],
     validTo = Math.floor(Date.now() / 1000) + (body['validForSeconds'] as number),
-    order: Record<string, unknown> = {
-      sellToken: body['sellToken'],
-      buyToken: body['buyToken'],
-      receiver: WALLET,
-      sellAmount: String(unitsOf(body['sellAmount'] as string, from)),
-      buyAmount: String(unitsOf(body['atLeast'] as string, to)),
-      validTo,
-      appData: `0x${'22'.repeat(32)}`,
-      feeAmount: '0',
-      kind: 'sell',
-      partiallyFillable: false,
-      sellTokenBalance: 'erc20',
-      buyTokenBalance: 'erc20',
+    units = unitsOf(body['sellAmount'] as string, from)!,
+    order: CowOrderWire = {
+      ...orderOf({
+        sellToken: body['sellToken'] as Address,
+        buyToken: body['buyToken'] as Address,
+        wallet: ME as Address,
+        sellUnits: units,
+        buyUnits: unitsOf(body['atLeast'] as string, to)!,
+        validTo,
+        appData: orderAppData(desk.fee).hash,
+      }),
+      ...change,
     };
   return {
-    uid: `0x${'55'.repeat(32)}${ME.slice(2)}${hex(BigInt(validTo), 4)}`,
+    uid: orderUid(order, ME as Address),
     terms: {
       ...EXAMPLES.before.swap,
       sellToken: body['sellToken'],
@@ -160,13 +166,8 @@ function draftOf(body: Record<string, unknown>) {
       endsAt: validTo,
     } as Record<string, unknown>,
     order,
-    typedData: {
-      domain: { name: 'TEST', version: 'v2', chainId: desk.chainId, verifyingContract: desk.contracts.settlement },
-      types: { Order: [] },
-      primaryType: 'Order',
-      message: { ...order },
-    },
-    steps: [approve(body['sellToken'] as string, desk.contracts.vaultRelayer, BigInt(order['sellAmount'] as string))],
+    typedData: orderToSign(order),
+    steps: [approve(body['sellToken'] as string, vaultRelayer, units)],
   };
 }
 /** Whether the service would read what is sent, by its own record of that call. It refuses an empty `{}` where a call takes nothing. */
@@ -346,15 +347,7 @@ describe('before anybody signs', () => {
         path.endsWith('/proof')
           ? {
               ok: true,
-              data: {
-                at: 1,
-                typedData: {
-                  domain: { name: 'TEST', version: '1', chainId: desk.chainId },
-                  types: { Mine: [] },
-                  primaryType: 'Mine',
-                  message: { wallet: ME },
-                },
-              },
+              data: { at: 1, typedData: proofToSign({ person: 'sam', wallet: ME as Address, at: 1 }) },
             }
           : path.endsWith('/prove') || path.endsWith('/practice-money')
             ? {
@@ -387,13 +380,29 @@ describe('before anybody signs', () => {
   });
   // Catches: a service, or whoever stands between, that has the wallet sign or allow something else than what is on the screen.
   it('lets nobody sign or allow anything else than what was typed', async () => {
+    const forged: Record<string, Partial<CowOrderWire>> = {
+      'another receiver': { receiver: THEIRS },
+      'less for it': { buyAmount: '1' },
+      'more of it': { sellAmount: '600000000' },
+      'another coin for it': { buyToken: USDC },
+      'a fee for somebody else': { appData: orderAppData({ bps: 100, recipient: THEIRS }).hash },
+      'a fee on top': { feeAmount: '1' },
+      'another kind': { kind: 'buy' as 'sell' },
+      'one that trades in pieces': { partiallyFillable: true as false },
+      'one that runs for longer': { validTo: Math.floor(Date.now() / 1000) + 9_999_999 },
+    };
+    for (const [what, change] of Object.entries(forged)) {
+      const s = stand({ answer: (c) => (c.path === '/v1/orders/draft' ? { ok: true, data: draftOf(c.body, change) } : null) });
+      expect(await s.it.review(swap()), what).toHaveProperty('refused', 'next.order_differs');
+      expect(s.sign, what).not.toHaveBeenCalled();
+    }
     const wrong: Record<string, (d: ReturnType<typeof draftOf>) => void> = {
-      'another receiver': (d) => (d.order['receiver'] = d.typedData.message['receiver'] = `0x${'9'.repeat(40)}`),
-      'less for it': (d) => (d.order['buyAmount'] = d.typedData.message['buyAmount'] = '1'),
-      'more of it': (d) => (d.order['sellAmount'] = d.typedData.message['sellAmount'] = '600000000'),
       'another text than the order': (d) => (d.typedData.message = { ...d.typedData.message, sellAmount: '600000000' }),
       'a permission instead': (d) => (d.typedData.primaryType = 'Permit'),
       'another network': (d) => (d.typedData.domain.chainId = 1),
+      'another contract': (d) => (d.typedData.domain.verifyingContract = THEIRS),
+      'one field more': (d) => (d.typedData.types = { Order: [...d.typedData.types['Order']!, { name: 'more', type: 'address' }] }),
+      'another number': (d) => (d.uid = `0x${'55'.repeat(32)}${d.uid.slice(66)}`),
       'a permission for a stranger': (d) => (d.steps = [approve(USDC, THEIRS, 500_000_000n)]),
       'a permission for another contract of theirs': (d) => (d.steps = [approve(USDC, poller, 500_000_000n)]),
       'a payment': (d) => (d.steps = [{ ...d.steps[0]!, data: `0xa9059cbb${'0'.repeat(128)}` }]),
@@ -464,7 +473,7 @@ describe('before anybody signs', () => {
               ? {
                   ok: true,
                   data: {
-                    typedData: draftOf({ ...c.body, validForSeconds: 1, sellAmount: '1', atLeast: '1' }).typedData,
+                    typedData: cancellationToSign(`0x${'12'.repeat(56)}`),
                     onChain: stolen.steps[0],
                   },
                 }
@@ -475,6 +484,54 @@ describe('before anybody signs', () => {
     for (const press of [() => s.it.act(plan.id, 'stop'), () => s.it.allow('nothing'), () => s.it.allow('needed'), () => s.it.bringBack()])
       expect(await press()).toHaveProperty('refused', 'next.order_differs');
     expect(s.pay).not.toHaveBeenCalled();
+  });
+  // Catches: a signature for something else, under a name that isn’t on a list of what is forbidden.
+  it('signs only whose wallet it is, and the end of the one order that was pressed', async () => {
+    const mine = proofToSign({ person: 'sam', wallet: ME as Address, at: 7 }),
+      uid = EXAMPLES.orders.limit.uid as Address,
+      end = cancellationToSign(uid),
+      strange: Record<string, (t: typeof mine) => object> = {
+        'calls through the order account': (t) => ({ ...t, primaryType: 'ExecuteHooks', types: { ExecuteHooks: [] } }),
+        'another network': (t) => ({ ...t, domain: { ...t.domain, chainId: 1 } }),
+        'another contract': (t) => ({ ...t, domain: { ...t.domain, verifyingContract: THEIRS } }),
+        'something more': (t) => ({ ...t, message: { ...t.message, more: uid } }),
+      };
+    const asked = (typedData: object, at = 7) =>
+      stand({
+        view: EXAMPLES.wallet.running,
+        answer: (c) =>
+          c.path.endsWith('/proof')
+            ? { ok: true, data: { at, typedData } }
+            : c.path.endsWith('/cancellation')
+              ? { ok: true, data: { typedData, onChain: approve(USDC, poller, 0n) } }
+              : c.path.endsWith('/cancel')
+                ? { ok: true, data: EXAMPLES.orders.cancelled }
+                : c.path.endsWith('/prove')
+                  ? { ok: true, data: EXAMPLES.linked.one }
+                  : null,
+      });
+    const honest = [asked(mine), asked(end)] as const;
+    expect(await honest[0].it.prove()).toEqual({ ok: true });
+    expect(await honest[1].it.act(uid, 'stop')).toEqual({ ok: true });
+    for (const s of honest) expect(s.sign).toHaveBeenCalledTimes(1);
+    for (const [what, change] of Object.entries(strange)) {
+      const [one, two] = [asked(change(mine)), asked(change(end))];
+      expect(await one.it.prove(), what).toHaveProperty('refused', 'next.order_differs');
+      expect(await two.it.act(uid, 'stop'), what).toHaveProperty('refused', 'next.order_differs');
+      for (const s of [one, two]) expect(s.sign, what).not.toHaveBeenCalled();
+    }
+    const others = [
+      asked({ ...end, message: { orderUids: [uid, EXAMPLES.orders.filled.uid] } }),
+      asked(cancellationToSign(EXAMPLES.orders.filled.uid as Address)),
+    ];
+    for (const s of others) expect(await s.it.act(uid, 'stop')).toHaveProperty('refused', 'next.order_differs');
+    const proofs = [
+      asked(proofToSign({ person: 'kim', wallet: ME as Address, at: 7 })),
+      asked(proofToSign({ person: 'sam', wallet: THEIRS, at: 7 })),
+      asked(mine, 8),
+    ];
+    for (const s of proofs) expect(await s.it.prove()).toHaveProperty('refused', 'next.order_differs');
+    for (const s of [...others, ...proofs]) expect(s.sign).not.toHaveBeenCalled();
   });
   // Catches: contracts, coins or a network that only the answer of a server vouches for.
   it('works only with the contracts it knows itself', async () => {
@@ -542,7 +599,7 @@ describe('sending', () => {
   it('shows the one from before first when the same is ordered afresh', async () => {
     const s = stand({ answer: (c) => (c.path.startsWith('/v1/orders') && c.path !== '/v1/orders/draft' ? LOST : null) });
     await s.it.send(await reviewed(s), []);
-    s.goings.set(known(s.goings.read()).map((g) => ({ ...g, id: g.id.replace('0x55', '0x66') })));
+    s.goings.set(known(s.goings.read()).map((g) => ({ ...g, id: g.id.replace(/^0x../, '0x66') })));
     const again = await reviewed(s, swap({ opened: 2 }));
     expect(again.open).toHaveLength(1);
     expect(await s.it.send(again, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });

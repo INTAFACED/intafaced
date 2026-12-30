@@ -4,8 +4,21 @@
  * with its signature and with the number of each transaction. After a lost answer or a reload that same order goes on. No new one is ever made for it:
  * an order's own number is its key, and a transaction with the same number goes into the network only once.
  */
+import type { CowOrderWire } from '@intafaced/onchain-desk-contract';
 import { desk as deskSchemas, type DeskView, type OrderTerms, type OrderView, type Step, type TypedData, type WalletView } from './schemas';
-import { isPlacedCall, knownDesk, placesRepeat, placesStop, type Act } from '@intafaced/onchain-desk-contract/signed';
+import {
+  cancellationToSign,
+  isPlacedCall,
+  knownDesk,
+  orderAppData,
+  orderOf,
+  orderToSign,
+  orderUid,
+  placesRepeat,
+  placesStop,
+  proofToSign,
+  type Act,
+} from '@intafaced/onchain-desk-contract/signed';
 import type { ZodType } from 'zod';
 import { add, compare, dec, str, sub, ZERO } from '../../../data/decimal';
 import { estimateCallFee, readNonce } from '../../../features/protocol/embedded-wallet/venue-deposit';
@@ -32,7 +45,7 @@ import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { notesOf } from './notes';
 import { asideOf, coinsOf, DOLLARS, itemsOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
-import { movesMoney, ofUnits, permitsIn, refusedSteps, unitsOf, wrongOrder, type CowOrder } from './steps';
+import { agrees, ofUnits, permitsIn, refusedSteps, unitsOf } from './steps';
 import { AWAY, refusalOf } from './words';
 
 const PATH = 'onchain';
@@ -84,7 +97,7 @@ export interface Going {
   readonly at: number;
   readonly ends: number;
   readonly steps: readonly GoingStep[];
-  readonly order: { readonly body: CowOrder; readonly signature: string } | null;
+  readonly order: { readonly body: CowOrderWire; readonly signature: string } | null;
   /** When the signed order went to the service. */
   readonly sentAt: number | null;
   /** The front door said that it never got there. */
@@ -413,7 +426,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     readonly id: string;
     readonly desk: DeskView;
     readonly steps: readonly Step[];
-    readonly order: { readonly body: CowOrder; readonly typed: TypedData } | null;
+    readonly order: { readonly body: CowOrderWire; readonly typed: TypedData } | null;
     /** The order account, where a repeated order or a stop stands. */
     readonly account: string;
     going: Promise<WalletOutcome> | null;
@@ -525,17 +538,19 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       least = unitsOf(atLeast, pair.buy.decimals) ?? 0n;
       act = { does: 'order', token: sides.sellToken, units };
       ({ uid: id, terms, steps } = d.data);
-      order = { body: d.data.order, typed: d.data.typedData };
-      const wrong = wrongOrder(d.data.typedData, d.data.order, id, {
-        desk: r.desk,
-        wallet: r.wallet,
-        sell: pair.sell.address,
-        buy: pair.buy.address,
-        sells: units,
-        least,
-        until: Math.ceil(Date.now() / 1000) + seconds + 300,
+      const body = orderOf({
+        sellToken: sides.sellToken,
+        buyToken: sides.buyToken,
+        wallet: sides.receiver,
+        sellUnits: units,
+        buyUnits: least,
+        validTo: terms.endsAt,
+        appData: orderAppData(r.desk.fee).hash,
       });
-      if (wrong) return no('next.order_differs', wrong);
+      order = { body, typed: orderToSign(body) };
+      // Its number is made of every field, the network and the wallet.
+      if (!same(orderUid(body, sides.receiver), id) || !agrees(d.data.typedData, order.typed))
+        return no('next.order_differs', 'What has to be signed isn’t the order you were shown. Nothing was signed.');
     } else if (ask.do === 'repeat') {
       const every = EVERY[ask.every],
         open = Math.min(REPEAT_OPEN, r.desk.limits.maxOpenForSeconds ?? REPEAT_OPEN),
@@ -1026,12 +1041,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (changed(r)) return OTHER;
     if (!c.ok) return refusalOf(c);
     if (what === 'rule out') return run(r, [c.data.onChain], { does: 'rule out', uid: id as Hex });
-    const { typedData } = c.data;
-    if (
-      movesMoney(typedData) ||
-      typedData.domain.chainId !== r.desk.chainId ||
-      !JSON.stringify(typedData.message).toLowerCase().includes(id.toLowerCase())
-    )
+    const typedData = cancellationToSign(id as Hex);
+    if (!agrees(c.data.typedData, typedData))
       return no('next.order_differs', 'What has to be signed isn’t the end of this order. Nothing was signed.');
     const signature = await signed(typedData, r.desk.chainId);
     if (typeof signature !== 'string') return no(signature.refused, signature.words.replace('Nothing was ordered.', 'Nothing changed.'));
@@ -1067,14 +1078,11 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const p = await sure(() => post(deskSchemas.proof, `/v1/wallets/${wallet}/proof`));
     if (changed({ user, wallet })) return OTHER;
     if (!p.ok) return refusalOf(p);
-    const { typedData, at } = p.data;
-    const said = JSON.stringify(typedData).toLowerCase();
-    if (
-      movesMoney(typedData) ||
-      [d.value.contracts.settlement, ...d.value.tokens.map((t) => t.address)].some((a) => said.includes(a.toLowerCase()))
-    )
+    const { at } = p.data;
+    const typedData = proofToSign({ person: user.toLowerCase(), wallet: wallet as Hex, at });
+    if (!agrees(p.data.typedData, typedData))
       return no('next.order_differs', 'What has to be signed does more than say whose wallet this is. Nothing was signed.');
-    const signature = await signed(typedData, typedData.domain.chainId);
+    const signature = await signed(typedData, d.value.chainId);
     if (typeof signature !== 'string') return no(signature.refused, signature.words.replace('Nothing was ordered.', 'Nothing changed.'));
     if (changed({ user, wallet })) return OTHER;
     const done = await sure(() => post(deskSchemas.linked, `/v1/wallets/${wallet}/prove`, { at, signature }));
