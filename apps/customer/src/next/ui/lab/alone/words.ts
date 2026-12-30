@@ -203,13 +203,13 @@ export function laneOf(test: readonly Dec[], most: number): readonly Lane[] {
   const mean = meanOf(test),
     lanes: Lane[] = [{ n: 0, low: '0', high: '0', usual: '0' }];
   if (mean === null) return lanes;
-  const each = test.map((one) => Number(inUnits(one, 4, 'half-up'))),
+  const each = test.map((one) => inUnits(one, 4, 'half-up')),
     next = draws(),
-    stands = Array.from({ length: PLAYS }, () => 0),
-    back = (units: number): Dec => div(String(units), '10000', 'half-up');
+    stands = Array.from({ length: PLAYS }, () => 0n),
+    back = (units: bigint): Dec => div(String(units), '10000', 'half-up');
   for (let n = 1; n <= most; n++) {
     for (let i = 0; i < PLAYS; i++) stands[i]! += each[Math.floor(next() * each.length)]!;
-    const inOrder = stands.toSorted((a, b) => a - b);
+    const inOrder = stands.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     lanes.push({ n, low: back(inOrder[EDGE]!), high: back(inOrder[PLAYS - 1 - EDGE]!), usual: mul(mean, String(n), 'half-up') });
   }
   return lanes;
