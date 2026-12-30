@@ -738,7 +738,7 @@ live/from-wallet/index.ts
   =fits → decimals ×3 | give
   =free → sub#1:needed
   =fromView → value
-  =fuelShort → fuel.amount ×2 | takes ×2 | takes.amount
+  =fuelShort → fuel | fuel.amount ×2 | takes ×2 | takes.amount
   =give → give ×2
   =have → have
   =it → done
@@ -1492,7 +1492,7 @@ live/money/copied.ts
   copyReadAt() → value
 live/money/have.ts
   # keeps it back# .amount → sub#0:value | sub#1:leaves
-  .amount → add#0:amount | amount
+  .amount → worth | add#0:amount | amount
   .value → amount
   =apart → asset | amount
   =aside → forCoins
@@ -1519,7 +1519,7 @@ live/money/have.ts
   together() filter#0 → amount
 live/money/index.ts
   .all → total
-  .amount → total | sub#0:amount | sub#1:fee | amount ×4
+  .amount → total | sub#0:amount | sub#1:fee | worth | amount ×4
   .apart → value | amount
   .buysCoins → free | value ×2
   .change → change24h
@@ -1626,7 +1626,7 @@ live/money/moved.ts
   =links → other
   =list → value
   =name → other
-  =out → funding
+  =out → funding | ideas.made
   =own → to
   =paid → add#0:fee.inside | add#0:fee | add#1:fee.beside | add#1:fee | sub#0:gross | sub#1:amount
   =signed → left
@@ -1640,7 +1640,7 @@ live/money/moved.ts
   movedOf() of#0 → amount ×5
   movedOf() set#0 → value
   movedOf() → add#0:hash | add#0:id ×3 | add#0:line.id | apart
-  trade .amount → realisedPnl ×2
+  trade .amount → realisedPnl ×2 | add#0:net | add#1:cost
   transfer .amount → sub#0:amount | sub#1:paid
   transfer .more → place
   transfer deposit .amount → amount ×2
@@ -1721,7 +1721,7 @@ live/money/past.ts
   =feeOf → fee.amount | fee ×2
   =fees → sub#0:fees | sub#1:cost
   =from → max#1:from
-  =futures → sub#0:futures | sub#1:fees
+  =futures → sub#0:futures | sub#1:fees | add#0:futures | add#1:amount
   =gone → worth
   =halves → proof.value
   =inWallet → amount
@@ -7359,7 +7359,7 @@ ui/from-wallet/words.ts
   #, already taken off → fee
   , # of → times.done
   . Each may take # from your wallet, and no → gives
-  .amount → round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | before | most ×2 | others.cut | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
+  .amount → round#0:fuel | round·4·floor | round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | before | most ×2 | others.cut | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
   .asset → least
   .each → most
   =all → have

@@ -12,12 +12,16 @@ export const PLACE: Record<Where, string> = {
   wallet: 'your wallet',
   spending: 'Spending',
   protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
 };
 const HOLDS: Record<Where, string> = {
   trading: 'In your trading account.',
   wallet: 'In your wallet.',
   spending: 'In Spending.',
   protected: 'In protected money.',
+  ideas: 'With your ideas.',
+  orders: 'In your wallet for orders.',
 };
 const size = (one: Scaled) => (one < ZERO ? -one : one);
 const time = (one: string | null | undefined): Time | null => (one ? Date.parse(one) : null);

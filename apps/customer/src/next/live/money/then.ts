@@ -284,6 +284,8 @@ const darkOf = (get: Get, out: ReadonlySet<string>): string =>
   );
 const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const PROTECTED_AS_NOW = 'Not everything that came into protected money or left it is listed, so the rest of it counts here as it is now.';
+const IDEAS_AS_NOW = 'Not everything your ideas made is listed, so the rest of it counts here as it is now.';
+const ORDERS_AS_NOW = 'Your wallet for orders counts here as it is now: what was in it before isn’t recorded.';
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
 /** Nobody keeps what lay in it before, so on paper it is a place outside, and the sums have to say so. */
 const WITHOUT_SPENDING = 'Spending isn’t in here: what you move there counts as gone out.';
@@ -335,13 +337,13 @@ const spent = (get: Get, holdings: readonly Holding[]): boolean =>
   spending(get) !== null &&
   holdings.some((one) => one.where === 'spending' && !one.onItsWay && positive(dec(one.value) ?? ZERO) > dec('1')!);
 
-/** The moves don't come to what lies in the protected accounts: somebody else sent something there, or it was there before it was theirs. */
-function isUnlisted(holdings: readonly Holding[], moved: readonly Moved[]): boolean {
+/** The moves don't come to what lies there: somebody else sent something, it was there before it was theirs, or a list is behind. */
+function isUnlisted(place: 'protected' | 'ideas', holdings: readonly Holding[], moved: readonly Moved[]): boolean {
   const left = new Map<string, Scaled>();
   const put = (asset: string, amount: Scaled) => void left.set(asset, add(left.get(asset) ?? ZERO, amount));
-  for (const one of holdings) if (one.where === 'protected' && !one.onItsWay && one.value !== null) put(one.asset, dec(one.amount) ?? ZERO);
+  for (const one of holdings) if (one.where === place && !one.onItsWay && one.value !== null) put(one.asset, dec(one.amount) ?? ZERO);
   if (left.size === 0) return false;
-  for (const { legs } of moved) for (const leg of legs) if (leg.where === 'protected') put(leg.asset, -leg.amount);
+  for (const { legs } of moved) for (const leg of legs) if (leg.where === place) put(leg.asset, -leg.amount);
   return [...left.values()].some((one) => one !== ZERO);
 }
 
@@ -518,7 +520,11 @@ function groundNow(key: string, firstOnly: boolean) {
     const silent = !atExchange(of) && spent(get, holdings);
     // on paper it stays outside also after everything came back from it, or a month that is over would be counted anew with it
     const without = of === 'recorded' && (silent || usesSpending(moved));
-    const only: Pick<PastIn, 'only'> = atExchange(of) ? { only: ['trading'] } : without ? { only: ['trading', 'wallet', 'protected'] } : {};
+    const only: Pick<PastIn, 'only'> = atExchange(of)
+      ? { only: ['trading'] }
+      : without
+        ? { only: ['trading', 'wallet', 'protected', 'ideas', 'orders'] }
+        : {};
     const dark = atExchange(of) ? '[]' : darkOf(get, new Set(hidden.map((one) => one.id)));
     const counted = of === 'trading' ? dollarsOf(there) : seenOnly({ moved: atExchange(of) ? there : moved, dark });
     const lying = of === 'place' ? here : without ? holdings.filter((one) => one.where !== 'spending') : holdings;
@@ -574,7 +580,9 @@ function groundNow(key: string, firstOnly: boolean) {
           notes: [
             ...(atExchange(of) ? [] : [...unread, ...empty.map((one) => `${one.words}, so it isn’t counted here.`)]),
             ...(without ? [WITHOUT_SPENDING] : silent ? [SPENDING_AS_NOW] : []),
-            ...(!atExchange(of) && isUnlisted(holdings, moved) ? [PROTECTED_AS_NOW] : []),
+            ...(!atExchange(of) && isUnlisted('protected', holdings, moved) ? [PROTECTED_AS_NOW] : []),
+            ...(!atExchange(of) && isUnlisted('ideas', holdings, moved) ? [IDEAS_AS_NOW] : []),
+            ...(!atExchange(of) && holdings.some((one) => one.where === 'orders') ? [ORDERS_AS_NOW] : []),
             ...Object.entries(NOT_COUNTED).flatMap(([words, places]) =>
               moved.some((one) => one.beside !== undefined && places.includes(one.beside)) ? [words] : [],
             ),

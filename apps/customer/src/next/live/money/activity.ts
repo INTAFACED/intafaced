@@ -71,7 +71,7 @@ export function rowsOf(
   orders?: ReadonlyMap<string, string>,
   only?: PastIn['only'],
 ): Row[] {
-  const moved = only ? cameIn(all) : all;
+  const moved = (only ? cameIn(all) : all).filter((one) => !one.open);
   const of = new Map<MarketId, Trade[]>();
   const endedByFill = new Map<string, string>();
   for (const trade of trades) {
@@ -84,7 +84,7 @@ export function rowsOf(
   // only selling a coin makes something here, and months of futures alone have none
   const sales = moved.some((one) => one.kind === 'spot') ? soldOf(moved) : new Map<string, Scaled | null>();
   const tradeAt = (one: Moved): string | undefined => {
-    if (one.market === null) return undefined;
+    if (one.market === null || one.where === 'ideas') return undefined;
     const hit = endedByFill.get(one.id);
     if (hit !== undefined) return hit;
     const list = of.get(one.market);

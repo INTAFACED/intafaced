@@ -35,13 +35,24 @@ const WHERE: Record<Where, readonly [string, string]> = {
   wallet: ['Your wallet', 'wallet'],
   spending: ['Spending', 'card'],
   protected: ['Protected money', 'shield'],
+  ideas: ['Your ideas', 'find'],
+  orders: ['Wallet for orders', 'clock'],
 };
-const USABLE: Record<Where, string> = { wallet: 'in wallet', trading: 'in trading', spending: 'to spend', protected: 'in protected money' };
+const USABLE: Record<Where, string> = {
+  wallet: 'in wallet',
+  trading: 'in trading',
+  spending: 'to spend',
+  protected: 'in protected money',
+  ideas: 'with your ideas',
+  orders: 'for orders',
+};
 const HELD_IN: Record<Where, string> = {
   wallet: 'held in wallet',
   trading: 'held in trading',
   spending: 'held in Spending',
   protected: 'in protected money',
+  ideas: 'with your ideas',
+  orders: 'for orders from your wallet',
 };
 const lower = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
 const FaceOf = ({ m }: { m: Move }): JSX.Element => (

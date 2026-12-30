@@ -54,7 +54,14 @@ import { walletSays } from '../from-wallet/words.ts';
 import { CoinWalletOrders } from '../from-wallet/glass.tsx';
 import { SOME, Why, notKnownOf, useCoinUnread, useOnce, useSellUnread } from '../columns/state.tsx';
 
-const WHERE = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend', protected: 'in protected money' } as const;
+const WHERE = {
+  wallet: 'in your wallet',
+  trading: 'in trading',
+  spending: 'to spend',
+  protected: 'in protected money',
+  ideas: 'with your ideas',
+  orders: 'in your wallet for orders',
+} as const;
 export function useGo(): (p: Page) => void {
   const h = useContext(HouseIs),
     c = useCol();

@@ -20,7 +20,9 @@ import { copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
 import { coinsReadAt, landedIn, listed, passages } from './lists';
 import type { Moved } from './moved';
+import { type InIdeas, inIdeas, waysOfIdeas } from './ideas';
 import { createOnce, type Lying, type Way } from './once';
+import { inOrders, type InOrders } from './orders-wallet';
 import { cameIn, isDollar } from './past';
 import { type InProtected, inProtected, outOfProtected, protectedMoves } from './protected';
 import { credits, depositRoute, intoSpending, spending, wallet } from './reads';
@@ -213,6 +215,7 @@ function between(get: Get): Answer<readonly Way[]> {
         ];
       }),
       ...outOfProtected(get, address),
+      ...waysOfIdeas(get),
       ...landing
         .filter((one) => one.status !== 'not_credited' && by?.credits !== 'account')
         .map((one) => ({
@@ -270,7 +273,7 @@ function between(get: Get): Answer<readonly Way[]> {
   });
 }
 /** What lies in each of the person's places by itself. In trading that is the cash: its worth changes with every price. */
-function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending'], behind: Seen['protected']): Lying[] {
+function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending'], behind: Seen['protected'], ideas: Seen['ideas']): Lying[] {
   const [cash, now] = [account.balances(get), account.summary(get)];
   const known = (coins: Answer<readonly Coin[]>) => (has(coins) && !coins.late ? coins.value.filter((one) => one.sure) : null);
   const atOf = (one: Answer<unknown>) => (has(one) ? one.at : undefined);
@@ -301,6 +304,14 @@ function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending'], be
           },
         ]
       : []),
+    // an account that isn't there yet holds nothing, so the first money that goes to an idea is seen to arrive
+    {
+      id: 'ideas',
+      where: 'ideas',
+      coins: ideas ? known(map(ideas, (one) => [{ asset: 'USDC', amount: one.worth, sure: true }])) : [],
+      at: ideas ? atOf(ideas) : Date.now(),
+      silent: ideas ? silent(ideas) : false,
+    },
   ];
 }
 
@@ -323,8 +334,13 @@ function seenNow(get: Get): Answer<Seen> {
   const [coins, bank] = [wallet(get), spending(get)];
   const priced = pricesOf(asAnswer(get(quotes)));
   const behind = inProtected(get, (asset) => priced.price(asset, 'protected') !== null);
-  const moving = once(whose, lyingNow(get, coins, bank, behind), between(get));
-  const seen = seenOf(get, coins, bank, behind, moving);
+  const ideas = inIdeas(get);
+  const orders = inOrders(
+    get,
+    coins.map((one) => one.chainId),
+  );
+  const moving = once(whose, lyingNow(get, coins, bank, behind, ideas), between(get));
+  const seen = seenOf(get, coins, bank, { behind, ideas, orders }, moving);
   if (moving.apart && whole?.whose === whose && has(whole.seen) && has(seen)) return whole.seen;
   whole = { whose, seen };
   return seen;
@@ -333,7 +349,7 @@ function seenOf(
   get: Get,
   coins: Seen['wallet'],
   bank: Seen['spending'],
-  behind: Answer<InProtected> | null,
+  { behind, ideas, orders }: { behind: Answer<InProtected> | null; ideas: Answer<InIdeas> | null; orders: Answer<InOrders> | null },
   moving: Seen['between'],
 ): Answer<Seen> {
   const { address } = get(owner);
@@ -344,7 +360,7 @@ function seenOf(
     own,
     ...coins.map((one) => one.coins),
     ...(bank ? [bank] : []),
-    ...(behind ? [behind] : []),
+    ...[behind, ideas, orders].filter((one) => one !== null),
     moving,
     prices,
   ];
@@ -362,6 +378,8 @@ function seenOf(
       // a bank that names no address for this person pays nothing out for them either
       spending: bank && has(bank) && till && has(till) ? { ...bank, value: { ...bank.value, stays: till.value === null } } : bank,
       ...(behind ? { protected: behind } : {}),
+      ...(ideas ? { ideas } : {}),
+      ...(orders ? { orders } : {}),
       between: moving,
       ...pricesOf(prices),
       copied: copied.value,
@@ -439,7 +457,7 @@ export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   const counted = written(now.value).places.filter((one) => !one.aside);
   const sum = sumOf(counted.map((one) => dec(one.mayLeave) ?? ZERO));
   // A separate account with no price makes trading's total unknown, but the main account still says what may leave.
-  if (sum === ZERO && counted.some((one) => one.where !== 'trading' && one.where !== 'protected' && one.read === 'unknown'))
+  if (sum === ZERO && counted.some((one) => (one.where === 'wallet' || one.where === 'spending') && one.read === 'unknown'))
     return { missing: 'unread', why: UNSAID };
   // what a place said before it fell silent is no promise for now: the sum is of that time
   const { stands } = now.value;

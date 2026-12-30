@@ -122,12 +122,11 @@ export function useWalletPlace() {
     now = useKnown(it?.now),
     items = useKnown(it?.items) ?? [],
     permits = useKnown(it?.permits),
-    aside = useKnown(it?.aside) ?? [],
-    counted = useKnown(plug.money?.places)?.find((x) => x.where === 'wallet')?.on;
+    aside = useKnown(it?.aside) ?? [];
   if (!it || !here || (!items.length && !permits?.length && !aside.length && !now?.notes?.length)) return null;
   return {
     now: now ?? null,
-    /** What lies in it, with its network. */ has: holds(now, counted),
+    /** What lies in it, with its network. */ has: holds(now),
     items,
     /** Undefined: they weren't read. */ permits,
     aside,

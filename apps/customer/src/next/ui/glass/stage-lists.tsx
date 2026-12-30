@@ -3,7 +3,7 @@ import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
 import { stopNoun } from '../../base/stop-words.ts';
-import { useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { type CSSProperties, type JSX, type ReactNode, useContext, useId, useMemo, useRef, useState } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -17,6 +17,7 @@ import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor,
 import {
   Away,
   Face,
+  HouseIs,
   Left,
   Moved,
   Price,
@@ -44,7 +45,7 @@ import { baseOf, coinOf, known, placePage, type Page } from '../columns/trail.ts
 import { brought, onlyPaid } from '../columns/trade-line.ts';
 import { Did, SOME, useHad, useUnread, Why as Said } from '../columns/state.tsx';
 import { shadeOf, useLook } from './tone.ts';
-import { Copy } from './money-form.tsx';
+import { Copy, NAME, SIGN } from './money-form.tsx';
 import { Lens } from './parts.tsx';
 import { notYet, useMadeInADay } from './reach.ts';
 import { SmallOf } from './small.tsx';
@@ -56,8 +57,6 @@ import { trades } from '../columns/landed.ts';
 import { useRecordOf } from '../columns/made.ts';
 import { useKept } from '../columns/kept.ts';
 
-const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending', protected: 'Protected money' },
-  SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card', protected: 'shield' };
 const KIND: Record<string, string> = {
   deposit: 'in',
   withdrawal: 'out',
@@ -276,6 +275,7 @@ const OwnDay = ({ h }: { h: Holding }): JSX.Element => {
 export function PlaceIs({ where }: { where: Where }): JSX.Element {
   const plug = usePlug(),
     go = useGo(),
+    { leave } = useContext(HouseIs),
     /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
       useState<Range>('1W'),
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
@@ -336,6 +336,11 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {others.map((o) => act(o === 'wallet' ? 'To your wallet' : `To ${o}`, { k: 'shift', from: where, to: o }))}
         {byName ? act('Pay by name', { k: 'pay' }) : null}
         {ways.some((w) => w.from === where && w.to === 'somebody') ? act('Send', { k: 'people' }) : null}
+        {where === 'ideas' && leave ? (
+          <button type="button" onClick={() => leave({ room: 'lab' })}>
+            Open your ideas
+          </button>
+        ) : null}
       </nav>
       {byName ? (
         <Group name="Can be paid by name now, free" more={cash(byName.amount)} className="sum">

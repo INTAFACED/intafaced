@@ -16,7 +16,7 @@ import type { Gap, Place } from '../../plug/money';
 import type { Have } from '../money/have';
 import type { Depth } from '../orders/cost';
 import { isVenueOrderWorking } from '../orders/order-status';
-import { resolveSafeTarget } from '../lines/safe/math';
+import { isFree, resolveSafeTarget } from '../lines/safe/math';
 import { toImpactBills } from './bills';
 import {
   assessDraftImpact,
@@ -304,7 +304,7 @@ function mainPoolCrossEquityOf(account: HurtAccount, marketsBySymbol: ReadonlyMa
 
 /** Whether a gap leaves outside cash (wallet/spending dollars) uncertain. Ignores unpriced volatile altcoins. */
 function blocksOutsideCash(g: Gap): boolean {
-  if (g.aside || g.where === 'trading' || g.where === 'protected') return false;
+  if (g.aside || (g.where !== null && !isFree(g.where))) return false;
   if (g.id === 'spending' || g.id.startsWith('wallet') || g.id.startsWith('leaves-')) return true;
   if (g.asset !== null && PAR_ASSETS.has(coinName(g.asset))) return true;
   return false;
@@ -321,8 +321,7 @@ export function safeOutsideCashFromHave(have: Known<Have> | null): string | null
 
   const mayLeaveByWhere = new Map<'wallet' | 'spending', bigint>();
   for (const p of places) {
-    // it can't go to trading from there, only by its own page and its own limit
-    if (p.aside || p.where === 'trading' || p.where === 'protected') continue;
+    if (p.aside || !isFree(p.where)) continue;
     if (p.read !== 'known') return null;
     const leaves = dec(p.mayLeave);
     if (leaves === null) return null;
@@ -331,7 +330,7 @@ export function safeOutsideCashFromHave(have: Known<Have> | null): string | null
 
   const parByWhere = new Map<'wallet' | 'spending', bigint>();
   for (const h of holdings) {
-    if (h.aside || h.onItsWay || h.where === 'trading' || h.where === 'protected') continue;
+    if (h.aside || h.onItsWay || !isFree(h.where)) continue;
     if (!PAR_ASSETS.has(coinName(h.asset))) continue;
     const v = dec(h.value);
     if (v === null) return null;
@@ -356,7 +355,7 @@ export function safeOutsideCashOf(places: readonly Place[] | null, gaps: readonl
   if (gaps.some(blocksOutsideCash)) return null;
   let total = ZERO;
   for (const p of places) {
-    if (p.aside || p.where === 'trading' || p.where === 'protected') continue;
+    if (p.aside || !isFree(p.where)) continue;
     if (p.read !== 'known') return null;
     const v = dec(p.mayLeave);
     if (v === null) return null;

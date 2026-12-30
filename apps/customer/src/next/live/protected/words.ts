@@ -1,6 +1,6 @@
 /** Why something with a protected account didn't happen, in words that say what is true and what to do. */
 import type { ProtectedAccountCheck } from '@intafaced/contracts/protocol-protected-account-use-procedures';
-import type { MainKeyFailure } from '../../../features/protocol/plain';
+import type { MainKeyFailure } from '../../../features/protocol/protected-account/main-key';
 import type { ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
 import { restsWords } from '../../base/protected-said';

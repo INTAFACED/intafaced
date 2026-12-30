@@ -139,7 +139,14 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     return out;
   });
 }
-const PLACE = { wallet: 'your wallet', trading: 'trading', spending: 'spending', protected: 'protected money' } as const;
+const PLACE = {
+  wallet: 'your wallet',
+  trading: 'trading',
+  spending: 'spending',
+  protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
+} as const;
 export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
   const plug = usePlug(),
     // Somebody nobody knows yet has nothing here, and no line is needed to say so.
