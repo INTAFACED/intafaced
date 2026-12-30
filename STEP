@@ -1,6 +1,5 @@
-await page.getByRole('button',{name:'Close',exact:true}).first().click(); await page.waitForTimeout(1500);
-await t.go('/home'); await page.waitForTimeout(1500);
-await page.getByText('Activity',{exact:true}).first().click(); await page.waitForTimeout(6000);
-print(page.url());
-print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('activity');
+const f=page.getByPlaceholder('Filter activity').first();
+const run=async q=>{await f.fill(q); await page.waitForTimeout(1500); const x=await page.locator('body').innerText(); const i=x.indexOf('Everything that happened'); const j=x.search(/Nothing fits|\d+ lines?\b/); print(q,'=>',x.slice(j>0?j:i).replace(/Save this list as a file[\s\S]*/,'').replace(/\n+/g,' | ').slice(0,330));};
+for (const q of ['3,977.52','$3,977.52','3977','3,979.88','4.49','-4.49','−$4.49','$0.0081','0.0081','1.99','$1.99','0.19','-$0.19','0.15','$0.15','0.00611','48,799','999']) await run(q);
+await run('4.49'); await t.snap('filter-449');
+await f.fill('');
