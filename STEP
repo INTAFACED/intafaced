@@ -1,0 +1,4 @@
+print(page.url());
+await t.long('BTC', 1000, { stop: false }).then(r => print(r)).catch(e => print(e.message));
+print(page.url());
+await t.snap('after-long');
