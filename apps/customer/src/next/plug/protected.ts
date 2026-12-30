@@ -14,6 +14,12 @@ export interface Someone {
   readonly address: string;
   readonly name: string | null;
 }
+/** Whom a typed @name or address is. The account goes by the address, so whatever the name becomes later changes nothing about it. */
+export interface Found {
+  readonly who: Someone;
+  /** The name isn't what it was for this person: said before they go on with it. Null: nothing is odd. */
+  readonly odd: string | null;
+}
 /** A passkey on this very device that is a main key. Nothing here is secret. */
 export interface MainKey {
   readonly address: string;
@@ -145,6 +151,8 @@ export interface Offer {
   /** Whether that wallet is open here, so that this very device can spend with it too. */
   readonly everydayHere: boolean;
   readonly device: 'can hold it' | 'can’t';
+  /** Whether people are found by their @name here. Else only by an address. */
+  readonly byName: boolean;
 }
 /** What somebody asks their guardians, as it stands in the link they get. With the key the account has now, it asks them to stand with that one. */
 export interface Request {
@@ -261,6 +269,8 @@ export interface Protected {
    */
   readonly draft: Live<Draft | null>;
   keep(draft: Draft): void;
+  /** Somebody by their @name, or by an address that is typed by hand. */
+  find(typed: string): Promise<Found | Refused>;
   /** Asks the device twice, and only a key that comes back the same is kept. */
   makeKey(): Promise<MainKey | Refused>;
   /** One that is on this device already, though this browser doesn't remember it. */

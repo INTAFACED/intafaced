@@ -260,3 +260,36 @@ describe('several accounts', () => {
     expect(document.querySelectorAll('.k-part')).toHaveLength(2);
   });
 });
+
+describe('friends by name', () => {
+  const key = is({ address: '0xkey', copied: false, made: 0 }),
+    offer = is(partial<Offer>({ waits, byName: true, assets: [], dollar: 'USDC' })),
+    ana = { address: `0x${'a'.repeat(40)}`, name: '@ana' },
+    typeName = async (text: string): Promise<string> => {
+      const field = document.querySelector<HTMLInputElement>('.k-add input')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => document.querySelector<HTMLButtonElement>('.k-add button')!.click());
+      return document.querySelector('.k-friends')?.textContent ?? '';
+    };
+  it('adds the one a name leads to, with the address beside it, and each once', async () => {
+    const find = vi.fn(async () => ({ who: ana, odd: null }));
+    await show({ accounts: is([]), key, offer, find, draft: is(null), keep: vi.fn() }, 'protect');
+    const said = await typeName('@ana');
+    expect(find).toHaveBeenCalledWith('@ana');
+    expect(said).toContain('@ana0xaaaa…aaaa');
+    expect(await typeName('ana')).toContain('stands here already');
+    expect(document.querySelectorAll('.k-friends .k-off')).toHaveLength(1);
+  });
+  // Catches: a name that somebody else has now, taken for the friend it was.
+  it('adds nobody under a name that is odd before the person said yes', async () => {
+    const find = async () => ({ who: ana, odd: 'It belongs to somebody else.' });
+    await show({ accounts: is([]), key, offer, find, draft: is(null), keep: vi.fn() }, 'protect');
+    expect(await typeName('ana')).toContain('It belongs to somebody else.');
+    expect(document.querySelectorAll('.k-off')).toHaveLength(0);
+    await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Add @ana')!.click());
+    expect(document.querySelectorAll('.k-off')).toHaveLength(1);
+  });
+});
