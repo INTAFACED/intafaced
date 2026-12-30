@@ -1,8 +1,6 @@
-await page.getByRole('button', { name: 'Buy', exact: true }).click();
-await page.waitForTimeout(2000);
-await page.getByText('From my wallet').first().click();
-await page.waitForTimeout(8000);
+await page.getByRole('button', { name: /Show that it’s your wallet/ }).click();
+await page.waitForTimeout(12000);
 let s = await page.locator('body').innerText();
-print(s.slice(s.indexOf('PURRDAT')+30));
+print(s.slice(s.indexOf('Traded in 24h')));
 print((await page.getByRole('button').allInnerTexts()).filter(x=>x && x.length<80).join(' | '));
-await t.snap('eth-from-wallet');
+await t.snap('eth-proven');
