@@ -853,7 +853,9 @@ export class RecurringBuys {
     });
   }
 
+  /** A buy asks whether its rule still buys once more right before it is signed: being made ready takes a moment, and a stop can fall into it. */
   private send(rule: RecurringRule, actor: Principal, intent: PlaceUserOrderIntent): Promise<'done' | 'refused' | 'pending'> {
+    const beforeSign = async () => LIVE.includes((await this.stored(rule.ruleId)).status);
     return this.rt.sendAsAgent({
       userId: rule.userId,
       venueId: rule.venueId,
@@ -862,6 +864,7 @@ export class RecurringBuys {
       intent,
       catchDoorError: true,
       checkTypedData: true,
+      ...(intent.side === 'buy' ? { beforeSign } : {}),
       outsideMessage: (key) => `order ${key} was prepared outside rule ${rule.ruleId}'s account; nothing is signed`,
     });
   }

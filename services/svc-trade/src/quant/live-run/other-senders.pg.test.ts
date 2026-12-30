@@ -152,6 +152,37 @@ describe('what else opens something for a person, after a stop', () => {
       expect(await store.orders(ruleId)).toMatchObject([{ orderKey, status: 'refused' }]);
     });
 
+    // Catches: a buy that was still being made ready when the stop said "off", and that went out a moment later.
+    it('signs nothing that was being made ready at the stop', async () => {
+      const w = world();
+      const rule = await buying(w, {});
+      const { buys, store, ruleId } = rule;
+      await cutOff(w, rule);
+      let said: Awaited<ReturnType<ReturnType<typeof off>['stop']>> | undefined;
+      const { door } = w.first;
+      vi.spyOn(w.venue, 'markets').mockResolvedValue({ value: [], asOf: w.now() } as never);
+      const book = { bids: [{ price: a('9'), size: a('1000') }], asks: [{ price: a('10'), size: a('1000') }] };
+      vi.spyOn(w.venue, 'book').mockResolvedValue({ value: book, asOf: w.now() } as never);
+      vi.spyOn(door, 'prepare').mockImplementation(async (_who, { signer, owner, actionKey }) => {
+        said = await off(w, { buys }).stop();
+        const typedData = { domain: {}, types: {}, primaryType: 'TEST', message: {} };
+        return {
+          actionKey,
+          signed: false,
+          lastOutcome: null,
+          prepared: { account: { owner, subAccount: null }, signer, typedData },
+        } as never;
+      });
+      const [signTypedData, submit] = [vi.fn(), vi.spyOn(door, 'submit')];
+      const keys = Reflect.get(Reflect.get(buys, 'rt'), 'keys');
+      vi.spyOn(keys, 'signingKeyFor').mockResolvedValue({ signer: { signTypedData }, key: { agentAddress: `0x${'aa'.repeat(20)}` } });
+      await buys.tickAll();
+      expect(said).toMatchObject({ isOff: true, others: [{ id: ruleId, trades: false, isOnItsWay: false }] });
+      expect(signTypedData).not.toHaveBeenCalled();
+      expect(submit).not.toHaveBeenCalled();
+      expect((await store.orders(ruleId)).filter(({ status }) => status === 'open')).toEqual([]);
+    });
+
     // Catches: a coin of a basket bought after the stop: the second one, or the first one while its price was being read.
     it.each([
       { when: 'its first order leaves', reads: 0, asked: ['BTC-USDC'] },
