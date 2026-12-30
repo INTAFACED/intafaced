@@ -1,7 +1,6 @@
-await page.waitForTimeout(25000);
-await t.snap('stopped-one');
-await page.mouse.click(1330,100); await page.waitForTimeout(3000);
+t = await home('phone'); page = t.page; await page.waitForTimeout(2000);
+const skip = page.getByRole('button',{name:'Skip'}); if (await skip.count()) await skip.first().click().catch(()=>{});
+await t.go('/money'); await page.waitForTimeout(5000);
+await t.snap('money');
 const s = (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{4,}/g,'0x[hidden]').replace(/\n+/g,' | ');
-const i = s.indexOf('From your wallet'); print(s.slice(i,i+400));
-await page.getByText('What it allows').filter({visible:true}).first().click(); await page.waitForTimeout(3000);
-await t.snap('allows-one');
+const i = s.search(/From your wallet/); print(i, s.slice(Math.max(0,i-100), i+500));
