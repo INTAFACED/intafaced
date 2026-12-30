@@ -13,9 +13,11 @@ const state = async (n) => print(n, '|', await face(), '| ticket', await ticket(
 
 const shut = async () => { for (let i = 0; i < 4 && await field.count(); i++) { await page.keyboard.press('Escape'); await kit.wait(250); } };
 
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`); await kit.settlePage(page);
+
 // somebody else on this browser
 await page.keyboard.press('Control+k'); await field.waitFor(); await field.fill('sign out'); await kit.wait(300); print((await list()).join('\n')); await page.keyboard.press('Enter');
-await kit.wait(500); print('asks', await q(page.locator('.commandAsk')).catch(() => '-')); if (await page.locator('.commandAsk').count()) await page.keyboard.press('Control+Enter');
+await kit.wait(500); print('asks', await q(page.locator('.commandAsk')).catch(() => '-')); await kit.wait(800); await page.locator('.commandAsk button', { hasText: 'Sign out' }).last().click();
 await kit.wait(4000); print('after', page.url().replace(/^https?:..[^/]+/, ''));
 const who2 = kit.freshTester(); await kit.signUp(t, who2);
 await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`); await kit.settlePage(page);
