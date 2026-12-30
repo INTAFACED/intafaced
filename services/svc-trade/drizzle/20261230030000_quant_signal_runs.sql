@@ -5,7 +5,7 @@
 -- quant_run_limits: rows are only added. The highest version whose time has come is the one that holds, so a lower limit counts at once and ends
 -- a raise that still waits.
 -- quant_run_signals: the first word about a candle counts.
--- quant_run_people: revision grows with every order let through for a person's account, whichever run it is for. An order is judged on figures
+-- quant_run_people: revision grows with every order let through for a person's account and with every one that ended, whichever run it is for. An order is judged on figures
 -- read at one revision and is let through only while that one still stands: so two orders never both use the last room.
 CREATE TABLE trade.quant_signal_runs (
   user_id text NOT NULL,
@@ -17,7 +17,6 @@ CREATE TABLE trade.quant_signal_runs (
   source text NOT NULL CHECK (source IN ('strategy', 'alert')),
   test_id text,
   baseline numeric(38,18),
-  failures integer NOT NULL DEFAULT 0 CHECK (failures >= 0),
   wants_flat boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL,
   PRIMARY KEY (user_id, run_id)

@@ -184,10 +184,50 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const limit = a('100');
     const one = await ask(first, opening(run, '1', '95'), person, { limit });
     if (one.is !== 'admitted') throw new Error(one.is);
-    await first.note(one.order, 'unknown');
+    expect(await first.mayLeave(one.order)).toBe(true);
     expect((await ask(first, opening(run, '2', '10'), person, { limit })).is).toBe('refused');
     await first.settle(one.order, 'refused', T0);
     expect((await ask(first, opening(run, '2', '10'), person, { limit })).is).toBe('admitted');
+  });
+
+  // Catches: an order that ends between the look at the account and the decision: its loss is in neither the figures nor the reservations.
+  it('judges nothing on an account that was read before an order ended', async () => {
+    const person = newPerson();
+    const [one, two] = [await newRun(person), await newRun(person)];
+    const sent = await ask(first, opening(one, '1', '95'), person);
+    if (sent.is !== 'admitted') throw new Error(sent.is);
+    const { revision } = await second.person(person);
+    await first.settle(sent.order, 'accepted', T0);
+    expect((await ask(second, opening(two, '1', '10'), person, { limit: a('100'), revision })).is).toBe('stale');
+  });
+
+  // Catches: an order that was taken back by one process and still sent by another.
+  it('either sends an order or takes it back, never both', async () => {
+    const person = newPerson();
+    const run = await newRun(person);
+    for (let round = 0; round < 25; round++) {
+      const one = await ask(first, opening(run, String(round), '1'), person);
+      if (one.is !== 'admitted') throw new Error(one.is);
+      const [left, back] = await Promise.all([first.mayLeave(one.order), second.callOff(one.order)]);
+      expect(left).toBe(!back);
+    }
+  });
+
+  // Catches: a run that is stopped without a word that its position is still to be closed, and one that is forgotten after a stop.
+  it('remembers after a stop what is left to do', async () => {
+    const person = newPerson();
+    const run = await newRun(person);
+    const waits = async () => (await second.unfinished()).some((one) => one.runId === run.runId);
+    const one = await ask(first, opening(run, '1', '1'), person);
+    if (one.is !== 'admitted') throw new Error(one.is);
+    expect(await waits()).toBe(false);
+    expect(await first.stop(run, { reason: 'daily_loss', at: T0, wantsFlat: true })).toBe(true);
+    expect(await second.stop(run, { reason: 'user_stop', at: T0, wantsFlat: false })).toBe(false);
+    expect((await runs.find(run.userId, run.runId))?.endReason).toBe('daily_loss');
+    await first.wantFlat(run, false);
+    expect(await waits()).toBe(true);
+    await first.settle(one.order, 'refused', T0);
+    expect(await waits()).toBe(false);
   });
 
   // Catches: a stopped run that opens once more, or one that can no longer close.

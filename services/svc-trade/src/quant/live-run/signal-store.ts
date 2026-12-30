@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { claimRow } from '@intafaced/db';
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { raises, sameLimits, tighter, type Exposure, type LimitRefusal, type Reserved, type RunLimits } from './run-limits.js';
-import type { LiveOrderKind, LiveOrderState, LiveRunState } from './store.js';
+import type { LiveOrderKind, LiveOrderState, LiveRunEndReason, LiveRunState } from './store.js';
 
 /** Raising a limit is a decision for tomorrow, not for the minute in which a run has just lost money. */
 export const RAISE_WAITS_MS = 24 * 60 * 60 * 1000;
@@ -31,7 +31,6 @@ export interface SignalTerms extends RunKey {
   readonly source: 'strategy' | 'alert';
   readonly testId: string | null;
   readonly baseline: Amount | null;
-  readonly failures: number;
   readonly wantsFlat: boolean;
   readonly createdAt: Date;
 }
@@ -66,6 +65,7 @@ export interface SignalOrder extends RunKey {
   readonly settledAt: Date | null;
   readonly createdAt: Date;
 }
+type OrderKey = Pick<SignalOrder, 'userId' | 'runId' | 'seq'>;
 export type NewOrder = Omit<SignalOrder, 'seq' | 'state' | 'settledAt'>;
 
 /** What an order is judged on. It counts only while nothing was let through, and no limit changed, since it was read. */
@@ -96,7 +96,6 @@ const TermsRow = z.object({
   source: z.enum(['strategy', 'alert']),
   test_id: z.string().nullable(),
   baseline: Money.nullable(),
-  failures: z.number().int(),
   wants_flat: z.boolean(),
   created_at: z.date(),
 });
@@ -148,7 +147,6 @@ const termsOf = (r: z.infer<typeof TermsRow>): SignalTerms => ({
   source: r.source,
   testId: r.test_id,
   baseline: r.baseline,
-  failures: r.failures,
   wantsFlat: r.wants_flat,
   createdAt: r.created_at,
 });
@@ -201,7 +199,7 @@ export class SignalStore {
   constructor(private readonly sql: Sql) {}
 
   /** What the person chose, and their limits. The same start again changes nothing; other terms under the same run are not taken. */
-  async begin(terms: Omit<SignalTerms, 'baseline' | 'failures' | 'wantsFlat'>, limits: RunLimits): Promise<'stored' | 'different'> {
+  async begin(terms: Omit<SignalTerms, 'baseline' | 'wantsFlat'>, limits: RunLimits): Promise<'stored' | 'different'> {
     const { userId, runId } = terms;
     await this.sql.begin(async (tx) => {
       const made = await tx`
@@ -228,7 +226,7 @@ export class SignalStore {
   async terms({ userId, runId }: RunKey): Promise<SignalTerms | null> {
     const rows = TermsRow.array().parse(
       await this.sql`
-        SELECT user_id, run_id, symbol, interval_ms, order_value::text, stop_percent::text, source, test_id, baseline::text, failures, wants_flat, created_at
+        SELECT user_id, run_id, symbol, interval_ms, order_value::text, stop_percent::text, source, test_id, baseline::text, wants_flat, created_at
         FROM trade.quant_signal_runs WHERE user_id = ${userId} AND run_id = ${runId}`,
     );
     return rows[0] ? termsOf(rows[0]) : null;
@@ -240,18 +238,32 @@ export class SignalStore {
       UPDATE trade.quant_signal_runs SET baseline = ${formatAmount(baseline)} WHERE user_id = ${userId} AND run_id = ${runId} AND baseline IS NULL`;
   }
 
-  async noteFailures({ userId, runId }: RunKey, failures: number): Promise<void> {
-    await this.sql`UPDATE trade.quant_signal_runs SET failures = ${failures} WHERE user_id = ${userId} AND run_id = ${runId}`;
+  /** It trades no more, and `wantsFlat` says that what is open is still to be closed. Both at once, so that nothing in between can forget it. */
+  async stop(
+    { userId, runId }: RunKey,
+    stop: { readonly reason: LiveRunEndReason; readonly at: Date; readonly wantsFlat: boolean },
+  ): Promise<boolean> {
+    return this.sql.begin(async (tx) => {
+      const stopped = await tx`
+        UPDATE trade.quant_live_runs SET state = 'stopped', end_reason = ${stop.reason}, stopped_at = ${stop.at}, updated_at = now()
+        WHERE user_id = ${userId} AND run_id = ${runId} AND state IN ('running', 'unknown') RETURNING run_id`;
+      if (stopped.length > 0)
+        await tx`UPDATE trade.quant_signal_runs SET wants_flat = ${stop.wantsFlat} WHERE user_id = ${userId} AND run_id = ${runId}`;
+      return stopped.length > 0;
+    });
   }
 
   async wantFlat({ userId, runId }: RunKey, wants: boolean): Promise<void> {
     await this.sql`UPDATE trade.quant_signal_runs SET wants_flat = ${wants} WHERE user_id = ${userId} AND run_id = ${runId}`;
   }
 
-  /** Stopped runs that still have something to close. */
-  async closing(): Promise<readonly RunKey[]> {
+  /** Stopped runs with something left to do: a position to close, or an order whose end nobody has read. */
+  async unfinished(): Promise<readonly RunKey[]> {
     const rows = await this.sql<{ user_id: string; run_id: string }[]>`
-      SELECT user_id, run_id FROM trade.quant_signal_runs WHERE wants_flat ORDER BY created_at`;
+      SELECT s.user_id, s.run_id FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE r.state = 'stopped' AND (s.wants_flat OR EXISTS (
+        SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL))
+      ORDER BY s.created_at`;
     return rows.map((r) => ({ userId: r.user_id, runId: r.run_id }));
   }
 
@@ -477,27 +489,35 @@ export class SignalStore {
     return this.ordersWhere(this.sql, this.sql`o.user_id = ${userId} AND o.run_id = ${runId}`);
   }
 
-  /** Nothing can change this order any more, and whatever it did stands on the account. Only now its part is free. */
-  async settle(
-    { userId, runId, seq }: Pick<SignalOrder, 'userId' | 'runId' | 'seq'>,
-    state: 'accepted' | 'refused',
-    at: Date,
-  ): Promise<void> {
+  /**
+   * Nothing can change this order any more, and whatever it did stands on the account. Only now its part is free, and whoever read the account
+   * before that reads it again: their figures may lack what this order did.
+   */
+  async settle({ userId, runId, seq }: OrderKey, state: 'accepted' | 'refused', at: Date): Promise<void> {
     await this.sql`
-      UPDATE trade.quant_live_run_orders SET state = ${state}, settled_at = ${at}
-      WHERE user_id = ${userId} AND run_id = ${runId} AND seq = ${seq} AND settled_at IS NULL`;
+      WITH settled AS (
+        UPDATE trade.quant_live_run_orders SET state = ${state}, settled_at = ${at}
+        WHERE user_id = ${userId} AND run_id = ${runId} AND seq = ${seq} AND settled_at IS NULL RETURNING user_id, run_id
+      )
+      UPDATE trade.quant_run_people p SET revision = p.revision + 1
+      FROM settled JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE p.user_id = r.user_id AND p.venue_id = r.venue_id AND p.owner = r.owner`;
   }
 
-  /** Taken back before it was signed. Whoever was about to sign it finds that out and stops. */
-  async callOff({ userId, runId, seq }: Pick<SignalOrder, 'userId' | 'runId' | 'seq'>): Promise<void> {
-    await this.sql`
-      UPDATE trade.quant_live_run_orders SET state = 'refused'
-      WHERE user_id = ${userId} AND run_id = ${runId} AND seq = ${seq} AND state = 'admitted'`;
+  /** The last word before an order is sent. False: it was called off, and it must not leave. */
+  async mayLeave(order: OrderKey): Promise<boolean> {
+    return this.turn(order, 'unknown');
   }
 
-  async note({ userId, runId, seq }: Pick<SignalOrder, 'userId' | 'runId' | 'seq'>, state: 'accepted' | 'unknown'): Promise<void> {
-    await this.sql`
+  /** Takes back an order that was not on its way yet. Of this and `mayLeave` only one is ever true. */
+  async callOff(order: OrderKey): Promise<boolean> {
+    return this.turn(order, 'refused');
+  }
+
+  private async turn({ userId, runId, seq }: OrderKey, state: 'unknown' | 'refused'): Promise<boolean> {
+    const turned = await this.sql`
       UPDATE trade.quant_live_run_orders SET state = ${state}
-      WHERE user_id = ${userId} AND run_id = ${runId} AND seq = ${seq} AND settled_at IS NULL`;
+      WHERE user_id = ${userId} AND run_id = ${runId} AND seq = ${seq} AND state = 'admitted' RETURNING seq`;
+    return turned.length > 0;
   }
 }
