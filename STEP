@@ -1,11 +1,7 @@
 const pg = page;
-await pg.getByRole('button',{name:'I know it lost money'}).click(); await pg.waitForTimeout(1000);
-for (const [l,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','5'],['Stop after losing in all','20']]) await pg.getByLabel(l).first().fill(v);
-await pg.waitForTimeout(5000);
+await pg.waitForTimeout(240000);
 const b = (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-print(b.match(/What that means.{0,700}/)?.[0]);
-await t.snap('g-amounts');
-await pg.getByRole('button',{name:'Let it trade',exact:true}).click(); await pg.waitForTimeout(12000);
-print('BTN', (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
-print((await pg.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
-await t.snap('g-started');
+print(b.match(/(It has made|It made|It is).{0,500}/)?.[0]);
+print(b.match(/What it did (?!The).{0,500}/)?.[0]);
+print(b.match(/What it may lose.{0,200}/)?.[0]);
+await t.snap('g-trading');
