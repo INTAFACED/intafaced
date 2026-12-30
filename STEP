@@ -1,3 +1,5 @@
-await t.go('/money'); await t.snap('money');
-print((await page.locator('main').innerText()).slice(0,1500));
-const second = await open('phone'); print(Object.keys(kit).join(' '));
+print(Object.keys(kit).join(' '));
+await btn(page,'Send to somebody').catch?.(()=>{});
+await page.getByRole('button',{name:'Send to somebody'}).first().click(); await t.draws?.(20);
+await page.waitForTimeout(1500); await t.snap('send');
+print((await page.locator('body').innerText()).slice(0,2500));
