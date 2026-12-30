@@ -13,6 +13,7 @@ import type {
   BorrowedBook,
   UserVenueAccountCopy,
 } from './account-copy.js';
+import type { PracticeRunBack, PracticeRunStart, UserVenuePracticeRuns } from './practice-runs.js';
 import type {
   ReplayAddressResult,
   ReplayFrom,
@@ -1901,6 +1902,13 @@ export interface UserVenue {
   undoCopy?(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>>;
   /** Nobody knows any more whose account the copy was made of. The copy stays. */
   forgetCopied?(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>>;
+
+  /** The person's play-money accounts: the one that stands here, and those that are kept. */
+  practiceRuns?(account: UserVenueAccount): Promise<AsOf<UserVenuePracticeRuns>>;
+  /** Opens a fresh one with dollars of its own and keeps the one before. The same call twice opens one. */
+  startRun?(account: UserVenueAccount, wanted: PracticeRunStart): Promise<AsOf<UserVenuePracticeRuns>>;
+  /** Puts a kept one in its place again, as it was, and keeps the one that stood there. */
+  bringRunBack?(account: UserVenueAccount, wanted: PracticeRunBack): Promise<AsOf<UserVenuePracticeRuns>>;
 
   /** Built-in recorded ten-minute replay scenarios. */
   replayScenarios?(): Promise<AsOf<readonly ReplayScenarioSummary[]>>;

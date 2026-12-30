@@ -509,6 +509,8 @@ const UNDROPPABLE_PATHS: ReadonlySet<string> = new Set([
   '/copy-account',
   '/undo-copy',
   '/forget-copied',
+  '/start-run',
+  '/bring-run-back',
 ]);
 
 /** Non-pure-read routes that must never emit ETag or return 304 Not Modified. */
