@@ -50,6 +50,30 @@ describe('which rooms run', () => {
     expect(one.asked).toEqual(['/ready']);
   });
 
+  // Catches: a public link used as the readiness destination, or a probe that leaves this machine.
+  it('derives sibling links from the app and only probes local ports', async () => {
+    const local = await room(200);
+    const pages = pageRooms(`https://app.local-test.invalid,record=${local.url}`);
+    expect(pages).toEqual([{ name: 'record', page: 'https://record.local-test.invalid', asks: local.url }]);
+    if (!pages) throw Error('Missing page configuration');
+    const rooms = door({ pages, envLookup: () => undefined, appEnv: 'prod', isKilled: () => false });
+    expect(await rooms()).toEqual([{ name: 'record', page: 'https://record.local-test.invalid' }]);
+    expect(local.asked).toEqual(['/ready']);
+    expect(pageRooms('https://app.local-test.invalid')).toBeNull();
+    for (const bad of ['http://app.local-test.invalid', 'https://app.local-test.invalid/path', 'https://user@app.local-test.invalid']) {
+      expect(pageRooms(bad + ',record=' + local.url)).toBeNull();
+    }
+    for (const bad of [
+      'record=http://elsewhere.test:6230',
+      'record=http://127.0.0.1:65536',
+      'record=' + local.url + '/x',
+      'record=' + local.url + ',record=' + local.url,
+      'x.y=' + local.url,
+    ]) {
+      expect(pageRooms('https://app.local-test.invalid,' + bad)).toBeNull();
+    }
+  });
+
   // Catches: a page on an open line or with more than a name, where people would be sent.
   it('takes a page by its safe name alone', () => {
     expect(pageRooms('')).toEqual([]);

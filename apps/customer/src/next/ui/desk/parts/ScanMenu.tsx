@@ -24,7 +24,7 @@ import {
   type ScannerChosen,
   type Settled,
 } from './scans';
-import type { Span } from './scanner';
+import type { Span } from './scanner-rules';
 
 export interface Tally {
   /** How many markets the conditions are asked of. */

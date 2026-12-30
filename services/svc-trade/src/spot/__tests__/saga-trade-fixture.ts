@@ -1,9 +1,7 @@
-import { testPostgres } from '@intafaced/db/test-postgres';
 import type { TestDatabase } from '@intafaced/db';
 import { formatAmount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import { invalidateFeeScheduleCache } from '../fee-schedule-store.js';
-import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { readyMarket } from '../testing.js';
 import type { Market } from '../types.js';
 
@@ -11,23 +9,6 @@ export const SECRET = 'svc-trade-test-secret-0123456789';
 export const ALICE = '11111111-1111-4111-8111-111111111111';
 export const BOB = '22222222-2222-4222-8222-222222222222';
 export const MARKET_ID = '77777777-7777-4777-8777-777777777777';
-
-async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
-  const envUrl = process.env.TEST_DATABASE_URL?.trim();
-  if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await testPostgres('postgres:16-alpine')
-    .withDatabase('intafaced_saga_test')
-    .withUsername('intafaced')
-    .withPassword('intafaced')
-    .start();
-  return { url: container.getConnectionUri(), stop: async () => void (await container.stop()) };
-}
-
-export async function openTradeDatabase(): Promise<{ db: TestDatabase; stop: () => Promise<void> }> {
-  const admin = await openAdmin();
-  const db = await createTradeDatabase(admin.url);
-  return { db, stop: admin.stop };
-}
 
 /**
  * Empties every table of the schema but `order_events`, which refuses a TRUNCATE. It names only a table

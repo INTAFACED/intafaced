@@ -81,6 +81,8 @@ import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
 import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
+import { DraftKeeper, makeDrafts } from './drafts';
+import { PriceFrom } from './PriceFrom';
 import { useWake } from '../glass/wake.ts';
 import './desk.css';
 import './search.css';
@@ -686,6 +688,7 @@ function WorkspaceApp({
     heard.current = told.at;
     if (!reviewing) tell(told.words, told.reached);
   }, [told, reviewing, tell]);
+  const drafts = useMemo(() => (void p, makeDrafts()), [p]);
   const [settings, keepSettings] = useStored<DeskOptions>('desk', { volume: true, rail: true, levels: true });
   // It is a new function at every draw. As one that stays, the shell below stays too, and with it every box that reads it: a new shell draws the whole desk.
   const keeps = useRef(keepSettings);
@@ -710,10 +713,21 @@ function WorkspaceApp({
     },
     [],
   );
-  const prepare = useCallback((intent: Intent) => {
-    setPlace({ page: 'desk', market: intent.market });
-    limitTo(null);
-    instruct(intent);
+  const prepare = useCallback(
+    (intent: Intent) => {
+      // "Buy at market" is said about a market that isn't in the ticket: that is a whole new order, and nothing of an older one there slips into it.
+      if (!drafts.has(intent.market) && (intent.example || /^(Buy|Sell)/.test(intent.action))) drafts.drop(intent.market);
+      setPlace({ page: 'desk', market: intent.market });
+      limitTo(null);
+      instruct(intent);
+    },
+    [drafts],
+  );
+  /** The ticket takes this price, and with it the market the price is of. */
+  const take = useCallback((price: string, market: string, side?: 'long' | 'short') => {
+    setPlace((prev) => (prev.market === market ? prev : { page: 'desk', market }));
+    instruct(null);
+    limitTo({ market, price, side });
   }, []);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
@@ -796,7 +810,7 @@ function WorkspaceApp({
   }, [size, tell]);
   const asking = modal && typeof modal === 'object' && 'draft' in modal ? modal.draft : null;
   const connected = !!leave;
-  const deskEvents = useMemo(() => ({ limit, accepted, instruction, asking }), [limit, accepted, instruction, asking]);
+  const deskEvents = useMemo(() => ({ limit, accepted, instruction, asking, drafts }), [limit, accepted, instruction, asking, drafts]);
   const shell = useMemo(
     () => ({
       ...place,
@@ -823,13 +837,20 @@ function WorkspaceApp({
           tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
           return;
         }
-        setPlace({ page: 'desk', market });
-        instruct(null);
-        limitTo({ market, price, side });
+        if (market === place.market) take(price, market, side);
+        else if (drafts.has(market)) {
+          // That market has a ticket of its own on this desk. The other one stays as it is.
+          instruct(null);
+          limitTo({ market, price, side });
+        } else {
+          popup({ pressed: { price, market, side }, from: place.market });
+          // It may have been pressed in a window of its own, and the question stands here.
+          if (!document.hasFocus()) window.focus();
+        }
       },
     }),
     // The mode is read when a price is pressed. Volatile ticket/review state flows through DeskEvents.
-    [p, tell, connected, place, go, signOut, popup, compared, choose, recompare, review, settings, setSettings, prepare],
+    [p, tell, connected, place, go, signOut, popup, compared, choose, recompare, review, settings, setSettings, prepare, take, drafts],
   );
   useEffect(() => {
     if (under) return;
@@ -1024,6 +1045,16 @@ function WorkspaceApp({
                 <EditModal shut={shutModal} props={{ item: modal.edit, ...(modal.stop ? { stop: modal.stop } : {}) }} />
               ) : 'margin' in modal ? (
                 <EditMarginModal shut={shutModal} props={{ r: modal.margin }} />
+              ) : 'pressed' in modal ? (
+                <PriceFrom
+                  {...modal.pressed}
+                  from={modal.from}
+                  keep={shutModal}
+                  take={() => {
+                    show(null);
+                    take(modal.pressed.price, modal.pressed.market, modal.pressed.side);
+                  }}
+                />
               ) : 'receipt' in modal ? (
                 <PastReceiptModal kept={modal.receipt} close={shutModal} />
               ) : (
@@ -1031,11 +1062,15 @@ function WorkspaceApp({
                   key={modal.draft.do}
                   hold={modal.hold}
                   accepted={(draft) => {
+                    if (draft.do === 'open' || draft.do === 'ladder' || draft.do === 'close') drafts.drop(draft.market);
                     setAccepted(draft);
                     setChosen(null);
                     stood.current = null;
                     limitTo(null);
                     instruct(null);
+                  }}
+                  refused={(draft) => {
+                    if ('market' in draft && draft.market) drafts.refused(draft.market);
                   }}
                   draft={modal.draft}
                   close={shutModal}
@@ -1050,6 +1085,7 @@ function WorkspaceApp({
 /** Each part of it hears by itself of what it shows. As one piece it isn't drawn again with everything around it, such as at each way here and back. */
 const WORK = (
   <>
+    <DraftKeeper />
     <Pulse />
     <ActivityNotice />
     <Top />

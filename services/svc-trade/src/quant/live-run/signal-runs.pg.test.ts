@@ -16,9 +16,7 @@ describe('a strategy that trades by itself on practice money', () => {
     return made;
   };
   beforeAll(async () => {
-    const url = process.env.TEST_DATABASE_URL?.trim();
-    if (!url) throw new Error('TEST_DATABASE_URL is unset');
-    db = await createTradeDatabase(url);
+    db = await createTradeDatabase();
   }, 120_000);
   afterEach(() => {
     for (const one of worlds.splice(0)) one.close();

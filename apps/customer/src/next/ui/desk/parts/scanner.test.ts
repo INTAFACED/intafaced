@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Plug, Quote } from '../../../plug';
 import { Engine, Shell } from '../core';
 import { Scanner, type ScannerChosen } from './Scanner';
-import { closeBefore, coversOf, HOUR, Interest, marked, rowsOf, sinceOf, sorted, turnoverOf } from './scanner';
+import { closeBefore, coversOf, HOUR, Interest, marked, rowsOf, sinceOf, sorted, turnoverOf } from './scanner-rules';
 import { feedOf } from './scanner-feed';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

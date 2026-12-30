@@ -780,3 +780,30 @@ test('a visitor learns what the trade comes to, and gets the door', async () => 
   expect(goes).toHaveBeenCalledWith('door');
   expect(sent).toEqual([]);
 });
+
+// Catches: the unchanged stop's loss appearing above the new target after a partial close (#20122).
+test('a target-only review leaves out the retained stop’s result', async () => {
+  const account: Plug = {
+    ...plug,
+    async review(draft) {
+      const reviewed = await plug.review(draft);
+      if (!('preview' in reviewed)) return reviewed;
+      return {
+        ...reviewed,
+        preview: {
+          ...reviewed.preview,
+          aheadIfStop: '-3',
+          restIfStop: '-12.6',
+          carriedByRest: '0.1',
+          aheadIfTarget: '18.63',
+          restIfTarget: '20',
+        },
+      };
+    },
+  };
+  await show({ do: 'protect', market: 'BTC-PERP', stop: 'keep', target: '55000' }, account);
+  await pass(1000);
+  expect(said()).toContain('Target 55,000 · from now');
+  expect(said()).toContain('+$18.63');
+  expect(said()).not.toContain('−$12.70');
+});

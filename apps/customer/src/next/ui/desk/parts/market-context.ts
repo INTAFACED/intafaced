@@ -1,6 +1,6 @@
 import type { Candle, MarketId } from '../../../plug';
 import { atr, columns, ema, rsi } from '../chart/studies';
-import { HOUR } from './scanner';
+import { HOUR } from './scanner-rules';
 
 export const intervals = ['1m', '15m', '4h'] as const;
 export const periods = [9, 21, 50, 200] as const;

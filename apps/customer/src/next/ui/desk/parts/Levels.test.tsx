@@ -14,13 +14,13 @@ const partial = <T,>(some: Partial<T>): T => some as T;
 const market = partial<Market>({ id: 'X-PERP', base: 'X', kind: 'perp', priceStep: () => '1', sizeStep: '1' });
 
 /** What the box says, and how often it asked the account what a price would do. */
-function box(many: number): { said: string; asked: number } {
+function box(many: number, whole?: string): { said: string; asked: number } {
   const orders = Array.from({ length: many }, (_, i) =>
       partial<Order>({ id: `o${i}`, market: 'X-PERP', side: 'sell', kind: 'limit', price: String(2000 - i), size: '1', filled: '0' }),
     ),
     whatIf = vi.fn<Plug['whatIf']>((prices) =>
       partial<ReturnType<Plug['whatIf']>>({
-        positions: [partial({ market: 'X-PERP', profit: prices['X-PERP']!, price: prices['X-PERP']!, ends: null })],
+        positions: [partial({ market: 'X-PERP', whole, profit: prices['X-PERP']!, price: prices['X-PERP']!, ends: null })],
       }),
     ),
     plug = partial<Plug>({ orders: live<readonly Order[]>(orders), whatIf }),
@@ -58,4 +58,10 @@ it('asks for the orders nearest to the price, however many wait', () => {
   expect(many.said).not.toContain('1,019');
   expect(many.said).toContain('Nearest 8 of 990 order prices');
   expect(many.asked).toBeLessThanOrEqual(few.asked + 5);
+});
+
+// Catches: a trade older than the fills we can read silently showing the move as net proceeds (#20121).
+it('says when costs and earlier closes are missing, even if a full result would be zero', () => {
+  expect(box(0).said).toContain('Price move only · before costs');
+  expect(box(0, '0').said).not.toContain('before costs');
 });
