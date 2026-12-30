@@ -1,18 +1,8 @@
 const read = async(p)=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-const ph = await open('phone'); const p = ph.page;
-const d = p.getByRole('dialog').last();
-await d.getByRole('button',{name:'Review'}).tap(); await p.waitForTimeout(3000);
-print((await d.innerText()).replace(/\n+/g,' | ').slice(0,500));
-await ph.snap('ph-review');
-const hold = p.getByRole('button',{name:/Hold to make/}).filter({visible:true}).last();
-const b = await hold.boundingBox(); const c = await p.context().newCDPSession(p);
-const pt={x:b.x+b.width/2,y:b.y+b.height/2};
-await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pt]}); await p.waitForTimeout(2300); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-await p.waitForTimeout(1200);
-print('made:', (await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,400));
-await ph.snap('ph-made');
-await p.getByRole('button',{name:'Take back'}).filter({visible:true}).last().tap(); await p.waitForTimeout(800);
-print('pressed:', (await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,300));
-for (let i=0;i<40;i++){ await p.waitForTimeout(3000); if(/Back with you/.test(await p.getByRole('dialog').last().innerText())) break; }
-print('end:', (await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,300));
-await ph.snap('ph-back');
+const ph = await open('phone'); await ph.page.keyboard.press('Escape');
+page = t.page;
+await t.go('/money'); await page.waitForTimeout(5000);
+print((await read(page)).match(/From your wallet[\s\S]{0,400}/)?.[0]);
+print((await read(page)).match(/From outside[\s\S]{0,200}/)?.[0]);
+print(await page.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.filter(x=>/wallet|Ethereum|ether/i.test(x))));
+await t.snap('money2');
