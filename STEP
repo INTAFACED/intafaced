@@ -1,1 +1,1 @@
-const G = globalThis.__proof; G.out = print; await G.does('ETH', 'buy', 3);
+const G = globalThis.__proof; const r = await G.trade('get', { runId: G.runId }, true); print(r.state, JSON.stringify(r.ended), JSON.stringify(r.permission), 'holds', JSON.stringify(await G.held()), 'fills', (await G.fills()).length, JSON.stringify(r.log.slice(0,2)));
