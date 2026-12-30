@@ -1,5 +1,5 @@
-await page.getByRole('button', {name:'Close'}).first().click().catch(()=>{});
-await t.go('/markets'); await t.settle();
-await t.snap('03-markets');
-const b = await page.getByRole('button').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')||e.innerText.replace(/\s+/g,' ')).filter(Boolean));
-return b.slice(0,80);
+print(page.url().replace(kit.PUBLIC,''));
+await page.getByRole('button',{name:'Markets',exact:true}).or(page.getByRole('link',{name:'Markets',exact:true})).first().click(); await t.settle();
+print(page.url().replace(kit.PUBLIC,''));
+await t.snap('04-markets');
+return (await page.locator('[aria-label*="ollow"], [aria-label*="atch"], [aria-label*="tar"]').evaluateAll(es=>es.slice(0,30).map(e=>e.tagName+' '+e.getAttribute('aria-label')+' '+e.getAttribute('aria-pressed'))));
