@@ -1,15 +1,12 @@
-const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-await form.getByRole('textbox', { name: 'Size' }).fill('60');
-await form.getByRole('textbox', { name: 'Limit price' }).fill('59900');
-await form.getByRole('checkbox', { name: /^Auto-sell$/ }).setChecked(false);
-await form.getByRole('checkbox', { name: /Post only/ }).check();
-await form.getByRole('button', { name: /^Review/ }).click();
-await page.waitForTimeout(2500);
-const go = page.getByRole('button', { name: /^Confirm/ }).last();
-print(await go.innerText());
-await kit.price('BTC', 59000);
-await go.click({ timeout: 3000 }).catch(() => print('not pressable'));
-await page.waitForTimeout(8000);
-const x = (await page.locator('body').innerText()).split('\n').filter(Boolean); const k = x.findIndex((s) => /Receipt|go through|Exchange|Declined|Unconfirmed|Review ·|turned down|refused|Rejected|Not placed/i.test(s)); print(x.slice(k, k + 12).join(' / '));
-await t.snap('post-only-answer');
-print(kit.bookLine(await kit.venueBook(user)));
+await page.goto(new URL('/money', page.url()).href);
+await page.getByRole('button', { name: 'For your taxes', exact: true }).waitFor();
+await t.snap('no-month');
+await t.long('BTC', 1000); await t.close('BTC'); await t.long('ETH', 700); await t.close('ETH');
+await page.goto(new URL('/money', page.url()).href);
+await page.getByRole('button', { name: 'Save it as a file', exact: true }).waitFor();
+for (const [w, h] of [[1710, 980], [1300, 700], [1024, 768], [1280, 620], [2560, 1200]]) {
+  await page.setViewportSize({ width: w, height: h }); await new Promise((r) => setTimeout(r, 1200));
+  const b = page.getByRole('button', { name: 'For your taxes', exact: true });
+  print(w, h, 'door', await b.count(), JSON.stringify(await b.first().boundingBox().catch(() => null)), 'card', await page.getByRole('button', { name: 'Every trade as a file' }).count());
+  await t.snap(`money-${w}x${h}`);
+}
