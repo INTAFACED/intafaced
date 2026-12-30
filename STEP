@@ -1,1 +1,3 @@
-print(await page.evaluate(()=>{const e=[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/Buy \/ Long/.test(b.innerText)); let n=e; for(let i=0;i<4;i++)n=n.parentElement; return n.className+' || '+n.innerText.slice(0,500)+' || '+[...n.querySelectorAll('input,select,button,[role=tab]')].map(e=>e.tagName+(e.getAttribute('role')?'['+e.getAttribute('role')+']':'')+' '+(e.getAttribute('aria-label')||e.closest('[data-label]')?.getAttribute('data-label')||e.innerText)+'='+(e.value??'')).join(' | ')}));
+const tk = page.locator('.boxHost').filter({has: page.getByRole('button',{name:'Buy / Long'})}).first();
+await tk.getByRole('button',{name:'Limit',exact:true}).click(); await page.waitForTimeout(800);
+print((await tk.innerText()).replace(/\n+/g,' ~ ').slice(0,700));
