@@ -1,7 +1,7 @@
 const read = () => page.evaluate(() => ({ worth: document.querySelector('.has .g-lead strong')?.innerText, big: document.querySelector('.has .g-lead span')?.innerText.replace(/\s+/g, ' '), line: document.querySelector('.has-where')?.innerText.replace(/\s+/g, ' ') }));
 const num = (s) => Number(s.replace('−', '-').replace(/[$,+]/g, ''));
 let n = 0, different = 0, turned = 0, shot = 0;
-for (const p of [152.22,148.05,155.55,143.21,158.9,146.6]) {
+for (const p of [151.17,149.3,153.71,144.44,157.03,145.9]) {
   await kit.price('SOL', p);
   await page.goto(page.url()); await page.locator('.has .g-lead span b').first().waitFor({ timeout: 30000 }).catch(() => {});
   let r, ok = false;
