@@ -1,5 +1,5 @@
 import { parseAmount } from '@intafaced/money-math';
-import { INTERVAL_MS, decimalSchema, figureSchema, type Interval } from '@intafaced/strategy-lab-contract';
+import { INTERVAL_MS, figureSchema, type Interval } from '@intafaced/strategy-lab-contract';
 import { z } from 'zod';
 import { starterOf } from '../engine/work-out.js';
 import { targetReached } from '../engine/run.js';
