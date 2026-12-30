@@ -1,7 +1,8 @@
-const b = page.getByRole('button',{name:/^Hold to/}).first(); await b.scrollIntoViewIfNeeded();
-const r = await b.boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2);
-await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up();
-// a second hold straight away, to see that nothing goes out twice
-await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up();
-for (let k=0;k<3;k++){ await page.waitForTimeout(k?15000:1500);
- print('--', k, (await page.locator('[role=dialog]').last().innerText()).replace(/\n+/g,' / ').split('From its top / – / ')[1]?.slice(0,700)); await t.snap('held'+k); }
+const d=()=>page.locator('[role=dialog]').last(), body=async()=>(await d().innerText()).replace(/\n+/g,' / ').split('From its top / – / ')[1]?.slice(0,900);
+const seen=[]; const on=(r)=>{ if(r.method()!=='GET') seen.push(r.method()+' '+new URL(r.url()).pathname+' '+(r.postData()||'').match(/"method":"[a-zA-Z_]+"/)?.[0]); };
+page.on('request',on);
+const t0=Date.now();
+await page.getByRole('button',{name:'Stop it'}).click();
+let last='';
+for (let k=0;k<30;k++){ await page.waitForTimeout(1000); const s=await body(); const key=s.split(' / ').slice(1,3).join('|'); const off=await page.getByRole('button',{name:'Stop it'}).count()? await page.getByRole('button',{name:'Stop it'}).isDisabled():'gone'; const now=key+' btn='+off; if(now!==last){print(((Date.now()-t0)/1000).toFixed(1)+'s '+now); last=now;} }
+print(await body()); page.off('request',on); print(seen.join('\n').slice(0,1500)); await t.snap('stopped');
