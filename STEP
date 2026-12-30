@@ -1,7 +1,3 @@
 page.setDefaultTimeout(8000);
-await page.setViewportSize({width:1440,height:900});
-print(await t.close('BTC'));
-const d=page.getByRole('button',{name:/^Done/}); if(await d.count()) await d.first().click();
-await page.goto(new URL('/lab',page.url()).href); await page.waitForTimeout(6000);
-await page.getByRole('button',{name:/^Follow the trend/}).click(); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(4000);
+print(await page.getByRole('button').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\s+/g,' ').trim()).filter(x=>x&&!/^(Home|Markets|Money|Activity|Desk)$/.test(x)).join(' | ').slice(0,600)));
