@@ -1,1 +1,1 @@
-await S(1500); await holdP(); for(let i=0;i<3;i++){ await S(5000); print((await see(330)).slice(0,330)); } await ph.snap('p9-went-on');
+await pp.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(6000); print((await bb()).filter(x=>/ETH/.test(x))); await vis('What it allows').tap(tm); await S(2000); await btn('Take everything away').tap(tm); for(let i=0;i<6;i++){ await S(4000); if(/Nobody may take anything/.test(await see(1400))) break } print(await see(900)); await ph.snap('p10-away'); print('stops, weekly:', (await bb()).filter(x=>/ETH/.test(x)));
