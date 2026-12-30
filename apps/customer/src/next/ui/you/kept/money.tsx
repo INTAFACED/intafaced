@@ -6,7 +6,7 @@ import type { Account, Deed, Offer, ProtectedOrder, Someone } from '../../../plu
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
-import { atLeast, linkHelp, linkTo, long, proposed } from './ends.ts';
+import { atLeast, limitOf, linkHelp, linkTo, long, proposed } from './ends.ts';
 import { Copy, helpedNow } from './helping.tsx';
 import { Order } from './order.tsx';
 import { Friends, NotCovered, short, Square } from './protect.tsx';
@@ -131,11 +131,17 @@ const Tell = ({ account, who }: { account: Account; who: string }): JSX.Element 
 );
 export const alarmed = (account: Account): boolean =>
   account.key !== 'next' && (!!account.next || account.waiting.length > 0 || !!account.heir?.opens);
+/** What the easiest theft gets. With the wallet that is open here as its owner, as after an inheritance, that is all of it, and no everyday key stands before it. */
+export const riskOf = (account: Account, offer: Offer | null): string =>
+  account.key === 'wallet'
+    ? `Whoever has the wallet that is open here can take ${offer ? sum(limitOf(account, offer)) : 'some'} a day, and all of it ${offer ? `after ${long(offer.waits.slow)}` : 'later'}`
+    : `A stolen everyday key could take ${sum(account.canTake)} today`;
 /** The first thing they see of it, in the account beside how they get in. */
 export function State({ go }: { go: Go }): JSX.Element | null {
   const part = usePlug().protected,
     here = useKnown(part?.here),
     account = useKnown(part?.account),
+    offer = useKnown(part?.offer) ?? null,
     helps = useKnown(part?.helps) ?? [],
     worried = helps.find((one) => helpedNow(one).worry);
   if (here !== true) return null;
@@ -168,11 +174,7 @@ export function State({ go }: { go: Go }): JSX.Element | null {
         <Mark of={alarm ? 'alarm' : 'lock'} />
         <span>
           {alarm ? 'Something waits. Look at it now' : `${sum(account.inside)} is protected`}
-          <small>
-            {account.restsUntil !== null
-              ? 'Nothing leaves at the moment'
-              : `A stolen everyday key could take ${sum(account.canTake)} today`}
-          </small>
+          <small>{account.restsUntil !== null ? 'Nothing leaves at the moment' : riskOf(account, offer)}</small>
         </span>
       </button>
       {people}
@@ -210,7 +212,7 @@ export function Kept({ phone, go }: { phone: boolean; go: Go }): JSX.Element {
             ? `Nothing leaves until it is clear whose it is, ${at(account.restsUntil)} at the latest.`
             : account.inside === '0'
               ? 'Nothing is in it yet. Only what you send in is protected.'
-              : `A stolen everyday key could take ${sum(account.canTake)} today.`}
+              : `${riskOf(account, offer)}.`}
         </p>
       </div>
       {signs && fuel?.low ? (

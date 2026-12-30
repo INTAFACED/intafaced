@@ -417,8 +417,8 @@ async function shutAll(
   return wrong ?? { result: 'done', words: 'Nothing leaves by the limit any more.' };
 }
 export const Letters = ({ of }: { of: string }): JSX.Element => (
-  <p className="k-letters" aria-label={of.split('').join(' ')}>
-    {of.match(/.{1,4}/g)?.map((four, i) => (
+  <p className="k-letters" aria-label={of.replaceAll('-', '').split('').join(' ')}>
+    {of.split('-').map((four, i) => (
       <span key={i}>{four}</span>
     ))}
   </p>

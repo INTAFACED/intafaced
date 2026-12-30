@@ -105,6 +105,12 @@ it('still has the friends somebody typed when the page starts anew', async () =>
   await act(async () => document.querySelector<HTMLButtonElement>('.k-off')!.click());
   expect(keep).toHaveBeenLastCalledWith({ aDay: '200', guardians: [friends[1]], heir: null });
 });
+// Catches: an inherited account that says a thief gets $0 today, while the wallet that is open here is itself the key to all of it.
+it('says what the wallet can take that owns an account itself', async () => {
+  const said = await show({ account: is(account({ key: 'wallet', everyday: null, canTake: '0' })) }, 'kept money');
+  expect(said).not.toContain('could take $0');
+  expect(said).toContain('all of it after 3 days');
+});
 it('shows nothing of it where it is switched off', async () => {
   expect(await show({ here: is(false), account: is(account()) }, 'trouble')).toBe('');
 });
@@ -158,5 +164,18 @@ describe('whom one helps', () => {
     expect(await say(100, true)).toContain('Ask for the account');
     expect(await say(150, true, 200)).not.toContain('Hold to take it back');
     expect(await say(200, true, 200)).toContain('owns it from now on');
+    // Another friend, who may know that they are only on a long journey.
+    expect(await say(150, false, 200)).toContain('The heir of Nora asked for the account');
+  });
+  it('goes on to the money once the heir has it', async () => {
+    const go = vi.fn();
+    await show(
+      { account: is(null), helps: friend({ heir: { ...heir, opens: 1 }, now: 2 }, { guardian: false, heir: true }) },
+      'helped',
+      go,
+    );
+    expect(go).not.toHaveBeenCalled();
+    await show({ account: is(account({ address, key: 'wallet' })), helps: is([]) }, 'helped', go);
+    expect(go).toHaveBeenCalledWith({ do: 'kept money' });
   });
 });

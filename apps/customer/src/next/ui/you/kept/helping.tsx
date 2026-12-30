@@ -2,7 +2,7 @@
  * The other side: whom somebody helps back in, and whose heir they are. They get here first by the link their friend sent after setting it up, which
  * shows that it is the right wallet and leaves the friend's address with them. That address is what a person without any device needs first.
  */
-import { useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Refused } from '../../../plug.ts';
 import type { Helped } from '../../../plug/protected.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
@@ -22,7 +22,7 @@ export function Copy({ of, children }: { of: string; children: ReactNode }): JSX
   );
 }
 /** What goes on at that account. `worry`: they had better call, because only the person knows whether it is right. */
-export function helpedNow({ who, account }: Helped): { readonly head: string; readonly words: string; readonly worry: boolean } {
+export function helpedNow({ who, account, heir }: Helped): { readonly head: string; readonly words: string; readonly worry: boolean } {
   const name = who.name ?? 'your friend';
   if (account.next?.by === 'guardians')
     return {
@@ -30,6 +30,14 @@ export function helpedNow({ who, account }: Helped): { readonly head: string; re
       words: `On ${at(account.next.from)} the account goes to it, and nothing leaves until then. If ${name} knows nothing of it, they have to stop it before.`,
       worry: true,
     };
+  if (account.heir?.opens)
+    return heir
+      ? { head: 'You asked for the account', words: `If ${name} is there after all, one press of theirs ends it.`, worry: false }
+      : {
+          head: `The heir of ${name} asked for the account`,
+          words: `They get it on ${at(account.heir.opens)}. If ${name} is alive, call them: one press of theirs ends it.`,
+          worry: true,
+        };
   if (account.waiting.length > 0 || account.next)
     return {
       head: `Something waits at the account of ${name}`,
@@ -42,7 +50,13 @@ export function Helping({ id, phone, go }: { id: string | undefined; phone: bool
   const part = usePlug().protected,
     all = useKnown(part?.helps),
     own = useKnown(part?.account)?.address.toLowerCase(),
-    asked = addressIn(id);
+    asked = addressIn(id),
+    /** Whose heir they were a moment ago. */ heirOf = useRef<readonly string[]>([]);
+  // It has just become theirs: from here on they see it, and not a list that it has left.
+  useEffect(() => {
+    if (own && heirOf.current.includes(own)) go({ do: 'kept money' });
+    heirOf.current = (all ?? []).flatMap((one) => (one.heir ? [one.who.address.toLowerCase()] : []));
+  });
   if (!part || !all) return <p className="y-say">The network can’t be read right now.</p>;
   if (asked && asked.toLowerCase() === own)
     return <p className="y-say">This is your own account. Send the link to your friends: it opens on their devices, with their wallets.</p>;
