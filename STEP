@@ -1,0 +1,12 @@
+t = await home('phone');
+print(await t.long('BTC', 1000, { limit: 55000, stop: false }));
+await t.go('/home');
+const pane = t.page.getByRole('region', { name: 'Comes next' }).or(t.page.locator('[aria-label="Comes next"]')).first();
+await pane.waitFor({ timeout: 15000 });
+await pane.scrollIntoViewIfNeeded();
+print('CARD', (await pane.innerText()).replace(/\s+/g, ' '));
+await t.snap('1-phone-waiting');
+await pane.getByRole('button').filter({ hasText: 'BTC' }).first().tap();
+await new Promise((r) => setTimeout(r, 1500));
+print('SHEET', (await t.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
+await t.snap('2-phone-order');
