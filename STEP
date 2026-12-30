@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:'By link'}).click(); await page.waitForTimeout(800);
-const amt = page.locator('input[placeholder="0"]:visible').first(); await amt.fill('5'); await page.waitForTimeout(1500);
-await t.snap('link5');
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(4000);
+await t.snap('review');
 print(globalThis.seenReq.splice(0).join('\n'));
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.join(' | ').slice(-500)));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.join(' | ').slice(-400)));
