@@ -352,6 +352,7 @@ describe('index.ts: the services beside the app', () => {
       'x-intafaced-principal': raw,
       'X-Intafaced-Principal-Sig': signPrincipalHeaderEd25519(raw, generateEdgePrincipalKeyPair().privateKey),
       'x-intafaced-region': 'XX',
+      'x-intafaced-service': 'svc-trade',
     };
   };
 
@@ -374,6 +375,7 @@ describe('index.ts: the services beside the app', () => {
     expect(who(seen)).toBe(USER);
     expect(JSON.stringify(seen?.headers)).not.toContain(OTHER_USER);
     expect(seen?.headers).not.toHaveProperty('authorization');
+    expect(seen?.headers).not.toHaveProperty('x-intafaced-service');
   });
 
   // Catches: two people at the same moment mixed up by something the door keeps between requests.
@@ -396,7 +398,8 @@ describe('index.ts: the services beside the app', () => {
     });
     expect(ended.status, ended.text).toBe(401);
     const key = await call(edge, '/api/lab/v1/ideas', { headers: { authorization: `Bearer ${SANDBOX_KEY}`, host: SANDBOX_HOST } });
-    expect(key.status, key.text).toBe(403);
+    expect(key.status, key.text).toBe(401);
+    expect(key.body.code).toBe('edge.api_key_denied');
     expect(lab.seen.slice(before)).toEqual([]);
   });
 
