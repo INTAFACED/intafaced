@@ -31,7 +31,7 @@ env:
   # Run the same pinned probes against both production TEST builds.
   PROBE: 101e39de757b0495d63cbe532fdca5d24d7b7165
   PARENT_PRODUCT: 82d6add436c4d46a6b5c66bf89a31ca43015c05e
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '77fb5bc2442fefed8dc015681b0d83329fe3fbc5' || github.sha }}
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && 'a88f494f4fceeb8213cbad31a7b2726df1e1a36e' || github.sha }}
 
 jobs:
   build-practice-js:
@@ -92,14 +92,14 @@ jobs:
           git diff --exit-code HEAD^ HEAD -- packages services crates pnpm-lock.yaml
           echo "Building product $PRODUCT, FAST_FRONT=$LOCAL_STACK_FAST_FRONT"
           git diff --name-status HEAD^ HEAD
-          test "$(git diff --name-only HEAD^ HEAD | paste -sd ' ' -)" = "apps/customer/src/next/ui/desk/parts/Book.tsx apps/customer/src/next/ui/desk/parts/book.test.tsx"
+          test "$(git diff --name-only HEAD^ HEAD | paste -sd ' ' -)" = "apps/customer/src/next/ui/desk/parts/Scanner.tsx apps/customer/src/next/ui/desk/parts/scanner.test.ts"
           test "$(git hash-object apps/customer/src/next/ui/desk/ChartPreview.tsx)" = 8a61058a8efe21e619183ce28b705dfac327d96e
           test "$(git hash-object apps/customer/src/next/ui/desk/Commands.tsx)" = 143243db83ef159726716811fb363a465668a69c
           test "$(git hash-object apps/customer/src/next/ui/desk/chart/Chart.tsx)" = d7317dc6ea317823c46b8095cd3b29a7d4b13668
           test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage.ts)" = 383dbd4730346302f73d143833acfb95ca815123
-          test "$(git hash-object apps/customer/src/next/ui/desk/parts/Book.tsx)" = b88fbcf84a96de7483c5c339b0cf184fffcb275b
-          test "$(git hash-object apps/customer/src/next/ui/desk/parts/book.test.tsx)" = d5ef510ab018f623be0d32c8bb157ba12317dbcf
-          git ls-tree HEAD apps/customer/src/next/ui/desk/ChartPreview.tsx apps/customer/src/next/ui/desk/Commands.tsx apps/customer/src/next/ui/desk/chart/Chart.tsx apps/customer/src/next/ui/desk/chart/stage.ts apps/customer/src/next/ui/desk/parts/Book.tsx apps/customer/src/next/ui/desk/parts/book.test.tsx
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/Scanner.tsx)" = 452db4898d5b771e7e754f5c54004dfc99f400fc
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/scanner.test.ts)" = 7361268730691823a82da3582dc981d6e2c7f60c
+          git ls-tree HEAD apps/customer/src/next/ui/desk/ChartPreview.tsx apps/customer/src/next/ui/desk/Commands.tsx apps/customer/src/next/ui/desk/chart/Chart.tsx apps/customer/src/next/ui/desk/chart/stage.ts apps/customer/src/next/ui/desk/parts/Scanner.tsx apps/customer/src/next/ui/desk/parts/scanner.test.ts
           pnpm --filter @intafaced/customer... \
                --filter @intafaced/svc-identity... \
                --filter @intafaced/svc-protocol... \
@@ -127,9 +127,9 @@ jobs:
           test "$(git hash-object apps/customer/src/next/ui/desk/Commands.tsx)" = 143243db83ef159726716811fb363a465668a69c
           test "$(git hash-object apps/customer/src/next/ui/desk/chart/Chart.tsx)" = d7317dc6ea317823c46b8095cd3b29a7d4b13668
           test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage.ts)" = 383dbd4730346302f73d143833acfb95ca815123
-          test "$(git hash-object apps/customer/src/next/ui/desk/parts/Book.tsx)" = 3ea46c5b7698d4568172691b6cc186f3844eb3f5
-          test "$(git hash-object apps/customer/src/next/ui/desk/parts/book.test.tsx)" = a8210a4f1d78c40ed3113ceab869812dcf3ea477
-          git ls-tree HEAD apps/customer/src/next/ui/desk/ChartPreview.tsx apps/customer/src/next/ui/desk/Commands.tsx apps/customer/src/next/ui/desk/chart/Chart.tsx apps/customer/src/next/ui/desk/chart/stage.ts apps/customer/src/next/ui/desk/parts/Book.tsx apps/customer/src/next/ui/desk/parts/book.test.tsx
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/Scanner.tsx)" = 9f8aec930269c79448feb363cdbf31e537791d72
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/scanner.test.ts)" = 4594ab9a9bba8ee46ba75ca54a6942ab299ab1f4
+          git ls-tree HEAD apps/customer/src/next/ui/desk/ChartPreview.tsx apps/customer/src/next/ui/desk/Commands.tsx apps/customer/src/next/ui/desk/chart/Chart.tsx apps/customer/src/next/ui/desk/chart/stage.ts apps/customer/src/next/ui/desk/parts/Scanner.tsx apps/customer/src/next/ui/desk/parts/scanner.test.ts
           pnpm --filter @intafaced/customer build
           mv apps/customer/dist "$RUNNER_TEMP/search-parent"
           git switch --detach "$PRODUCT"
