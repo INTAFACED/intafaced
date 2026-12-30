@@ -23,7 +23,7 @@ import { ColIs, HouseIs, type House } from './ui/columns/kit.tsx';
 import { Called } from './ui/columns/called.tsx';
 import { GoIs, ReadSum } from './ui/glass/read-told.tsx';
 import { TenRoom, type TenPart } from './ui/phone/ten/way.ts';
-import { FIRST, askAgain, doneRecorded, takeOver } from './base/recorded.ts';
+import { recordedAt, recordedOn, FIRST, askAgain, doneRecorded, takeOver } from './base/recorded.ts';
 import { PageOf } from './ui/columns/pages.tsx';
 import { Yours, Moves } from './ui/columns/coin.tsx';
 import { Stage } from './ui/glass/stage.tsx';
@@ -5396,10 +5396,10 @@ it('the desk: Escape leads from the recorded hour back to now, and one that didn
     history.replaceState(null, '', location.href);
     for (let n = 0; n < 40; n++) await act(waits.turn);
     await settle();
-    did.push(`${location.href} ${here('.timeWaits').map(wordsOf)} | ${here('.otherTime').length} | ${calls}`);
+    did.push(`${recordedAt()} ${recordedOn()} ${here('.otherTime,.thisTime,.timeWaits').length} ${here('.timeWaits').map(wordsOf)} | ${here('.otherTime').length} | ${calls}`);
     await key(document.body, 'Escape');
     await settle();
-    did.push(`${location.href} ${here('.timeWaits').map(wordsOf)} | ${here('.otherTime').length} | ${calls}`);
+    did.push(`${recordedAt()} ${recordedOn()} ${here('.otherTime,.thisTime,.timeWaits').length} ${here('.timeWaits').map(wordsOf)} | ${here('.otherTime').length} | ${calls}`);
   }
   history.replaceState(null, '', at);
   expect(did).toEqual(['x']);
