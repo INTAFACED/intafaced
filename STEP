@@ -34,13 +34,9 @@ const view=st=>[st.positions.map(p=>[p.size,p.markPrice]),st.orders.map(o=>[o.si
 const receipt=async()=> (await d.count()?await kit.squash(d):'').slice(0,480);
 const ledger=async()=>{const st=await state();let q=0n,g=0n,fees=0n;for(const f of st.fills){const a=u(f.amount)*(f.side==='buy'?1n:-1n);q+=a;g-=a*u(f.price);fees+=u(f.venueFee)+u(f.builderFee)}
 print('totals',st.fills.length,s(q),s(g/D),s(fees),s(u('10000')+g/D-fees),st.free,st.summary.equity,st.funding.length,view(st),sent())};
-{
-const st=await state();if(st.orders.some(o=>!o.reduceOnly)||!st.positions.length)throw Error('expected only position with exits');
-await kit.price('SOL',146);await ledger();print((await state()).fills.slice(st.fills.length).map(drop));print('later',await receipt());
-}
 const last=await state();if(last.positions.length||last.orders.length)throw Error('not flat');
 print('previous receipt',await receipt());await F.windowsAway(page);await kit.price('SOL',150);await ledger();
-const target=false,moves=[146];
+const target=false,moves=[146,150];
 const base=await state();if(base.positions.length||base.orders.length)throw Error('not flat');
 await F.windowsAway(page);
 await F.fillTicket(page,{market:'SOL-PERP',side:'long',size:'400',price:'150.01',stop:'146.5',...(target?{target:'153'}:{})});
