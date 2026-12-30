@@ -234,7 +234,12 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 384,
     reaches: [],
-    settings: {},
+    settings: {
+      // The practice exchange of the beta (`test-venue` of its stack), which holds the one line to the real one and reads for this room.
+      FOLLOW_SOURCE_URL: here(stack['test-venue']),
+      // 0.025%, the beta's TEST fee.
+      FOLLOW_APP_FEE_BPS: '2.5',
+    },
   },
 ];
 

@@ -119,6 +119,7 @@ function enoughAlone({ fills, coins, theirMoney }: Ready, terms: Terms): Amount 
   needs.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return needs[Math.ceil((needs.length * 9) / 10) - 1] ?? null;
 }
+const AS_ASKED: Partial<Terms> = {};
 const TEN = 10n * SCALE;
 const upToTen = (value: Amount): Amount => ((value + TEN - 1n) / TEN) * TEN;
 const ENOUGH_TRIES = 5;
@@ -138,9 +139,10 @@ export async function answer(
   const known = Math.ceil((tape.knownFromMs ?? 0) / HOUR_MS) * HOUR_MS;
   const terms: Terms = { ...asked, fromMs: Math.min(Math.max(asked.fromMs, known), asked.untilMs) };
   const { fromMs, untilMs, money } = terms;
-  const go = async (counts: Counts, other: Partial<Terms> = {}, theirs: MoneyAs = 'most'): Promise<Run> => {
+  const go = async (counts: Counts, other: Partial<Terms> = AS_ASKED, theirs: MoneyAs = 'most'): Promise<Run> => {
     await pause?.();
-    return run(all, { ...terms, ...other }, { counts, theirs });
+    // Only the first run is asked how deep it can have been in between, and that takes as long as the rest of it.
+    return run(all, { ...terms, ...other }, { counts, theirs, inside: counts === ALL && other === AS_ASKED && theirs === 'most' });
   };
 
   const follower = await go(ALL);

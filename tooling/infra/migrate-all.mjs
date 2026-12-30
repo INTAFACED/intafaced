@@ -15,6 +15,7 @@ const SERVICES = [
   ['svc-personal-pay', 'personal_pay'],
   ['svc-partner-desk', 'partner_desk'],
   ['svc-trader-record', 'trader_record'],
+  ['svc-follow', 'follow'],
 ];
 
 const host = process.env.POSTGRES_HOST ?? 'postgres';
