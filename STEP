@@ -1,11 +1,6 @@
 t = await open('laptop'); page = t.page;
-const sheet=async()=>{let x=await page.locator('body').innerText(); return x.slice(x.lastIndexOf('From its top')).slice(0,500)};
-await page.getByRole('button',{name:'Stop it',exact:true}).last().click(); await page.waitForTimeout(20000);
-print(await sheet()); await t.snap('lap-stopended');
+await page.getByText('Buy ETH for $50 at $1,419.90',{exact:true}).last().click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'Make certain that it can’t trade'}).last().click(); await page.waitForTimeout(25000);
 await page.getByRole('button',{name:'What your wallet allows'}).last().click(); await page.waitForTimeout(6000);
-let x=await page.locator('body').innerText(); print('=== '+x.slice(x.lastIndexOf('From your wallet')).slice(0,900)); await t.snap('lap-allows-after');
-await page.getByText('Buy ETH for $60, 12 times',{exact:true}).last().click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:'Stop it',exact:true}).last().click(); await page.waitForTimeout(25000);
-print('=== '+await sheet()); await t.snap('lap-repeat-ended');
-await page.getByRole('button',{name:'What your wallet allows'}).last().click(); await page.waitForTimeout(8000);
-x=await page.locator('body').innerText(); print('=== '+x.slice(x.lastIndexOf('From your wallet')).slice(0,900)); await t.snap('lap-allows-end');
+await page.getByRole('button',{name:'Take everything away'}).last().click(); await page.waitForTimeout(25000);
+let x=await page.locator('body').innerText(); print(x.slice(x.lastIndexOf('From your wallet')).slice(0,800)); await t.snap('lap-closed');
