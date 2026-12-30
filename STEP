@@ -1,6 +1,8 @@
 const lab = page.locator('main.lab');
-print((await lab.innerText()).slice(0,1500));
-await page.getByRole('button',{name:'Yes, test this'}).click();
-await page.waitForTimeout(25000);
-print((await lab.innerText()).slice(0,3500));
-await t.snap('dip');
+await page.context().grantPermissions(['clipboard-read','clipboard-write']).catch(e=>print('perm', e.message.slice(0,80)));
+await page.getByRole('button',{name:'Copy the answer'}).click();
+await page.waitForTimeout(800);
+print('CLIP:', await page.evaluate(()=>navigator.clipboard.readText()).catch(e=>e.message.slice(0,100)));
+const colors = await page.evaluate(()=>{const out=[];const w=document.createTreeWalker(document.querySelector('main.lab'),NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){const s=n.textContent.trim();if(/[$%]/.test(s)&&s.length<120){const e=n.parentElement;out.push(`${s} | ${getComputedStyle(e).color} | ${e.className?.baseVal ?? e.className}`)}}return out});
+print(colors.join('\n'));
+await t.snap('dip-top');
