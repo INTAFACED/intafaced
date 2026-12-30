@@ -1,4 +1,2 @@
-await page.keyboard.press('Escape'); await t.draws(10);
-await page.locator('.head:visible [role=tab]:visible',{hasText:/^Order$/}).first().click({timeout:5000});
-await page.waitForTimeout(800); await t.draws(20); await t.snap('now-Order');
-print((await page.locator('.panel.ticket').first().innerText()).replace(/\n/g,' ').slice(0,120));
+await page.getByRole('button',{name:'Desks',exact:true}).click({timeout:5000}); await t.draws(20); await t.snap('desks-all');
+print((await page.locator(':popover-open').allInnerTexts()).join(' / ').replace(/\n/g,' | '));
