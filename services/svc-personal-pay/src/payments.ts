@@ -1,0 +1,378 @@
+import { hexOf, Refusal } from '@intafaced/feature-kit';
+import { splitBill, type Bill, type Payment, type Signed, type ToSign } from '@intafaced/personal-pay-contract';
+import type { Address } from 'viem';
+import type { App } from './app.js';
+import { sees } from './app.js';
+import { transact, type Db } from './db.js';
+import { hashOf, idFrom, nonceOf } from './ids.js';
+import { toUnits } from './money.js';
+import { signedBy, type Head } from './network.js';
+import { payee, remember, somebody, walletOf, type Row, type Who } from './people.js';
+import { paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
+import { billOf, DAY_MS, heldBy, MOST_REMINDERS, nextReminder, paymentOf, type BillRow } from './views.js';
+
+export type Wallet = Row & { readonly wallet: Address };
+/** A payment that is made now is over after an hour: nobody is surprised by one from yesterday. */
+const SEND_SECONDS = 3_600n;
+const DAY = 86_400n;
+const MOST_OPEN = 60;
+/** How often one person can ask the same other one within a day. */
+const ASKS_A_DAY = 5;
+
+const notFound = () => new Refusal('personal_pay.not_found', 'There is nothing of yours here.');
+const over = (why = 'It is too late for this one.') => new Refusal('personal_pay.over', why);
+export const wrongSignature = () => new Refusal('personal_pay.signature_wrong', 'The signature doesn’t fit. Nothing was sent.');
+
+export function seenNow(app: App): Head {
+  if (!sees(app) || app.head === null)
+    throw new Refusal('personal_pay.network_unseen', 'We can’t see the network right now. Nothing was sent. Try again in a moment.');
+  return app.head;
+}
+/** Asked of the network now, less what this person has already signed away. The token itself has the last word. */
+export async function enough(app: App, me: Wallet, units: bigint): Promise<void> {
+  const { time } = seenNow(app);
+  const [has, held] = await Promise.all([
+    app.network.balance(me.wallet).catch(() => {
+      throw new Refusal('personal_pay.network_unseen', 'We can’t read your wallet right now. Nothing was sent. Try again in a moment.');
+    }),
+    heldBy(app.sql, me.user_id, time),
+  ]);
+  if (has - held < units) throw new Refusal('personal_pay.not_enough', 'There isn’t enough in your wallet for this.');
+}
+export function positive(amount: string): bigint {
+  const units = toUnits(amount);
+  if (units <= 0n) throw new Refusal('personal_pay.amount_zero', 'How much?');
+  return units;
+}
+/** One thing at a time for one person, so that two calls at once can't both pass a limit. */
+export const onePersonAtATime = (tx: Db, id: string) => tx`SELECT pg_advisory_xact_lock(hashtextextended(${`personal-pay:${id}`}, 0))`;
+/** The same id made this before: `true`. With something else in it, or from somebody else: a refusal that says no more. */
+export function madeBefore(row: { readonly request_hash: string } | undefined, by: { who: boolean; hash: string }): boolean {
+  if (!row) return false;
+  if (!by.who || row.request_hash !== by.hash) throw new Refusal('personal_pay.id_used', 'This id stands for something else already.');
+  return true;
+}
+export async function room(tx: Db, me: string): Promise<void> {
+  const [row] = await tx<{ n: number }[]>`
+    SELECT ((SELECT count(*) FROM payments WHERE creator = ${me} AND outcome IS NULL AND (kind <> 'repeat' OR place = 1))
+      + (SELECT count(*) FROM links WHERE owner = ${me} AND outcome IS NULL))::int AS n`;
+  if ((row?.n ?? 0) >= MOST_OPEN)
+    throw new Refusal('personal_pay.too_many_open', 'You have a lot open already. Finish or take back some of it first.');
+}
+
+interface Making {
+  readonly id: string;
+  readonly kind: PaymentRow['kind'];
+  readonly from: Wallet;
+  readonly to: Wallet;
+  readonly creator: string;
+  readonly units: bigint;
+  readonly note: string;
+  readonly validAfter: bigint;
+  readonly validBefore: bigint;
+  readonly hash: string;
+  /** In a bill or a repeat: the first is 1. */
+  readonly place?: number;
+  readonly bill?: string;
+  readonly repeat?: string;
+}
+export async function addPayment(tx: Db, m: Making): Promise<void> {
+  // Two accounts with one wallet would pay themselves.
+  if (m.from.wallet === m.to.wallet) throw new Refusal('personal_pay.yourself', 'This is your own wallet.');
+  await tx`
+    INSERT INTO payments (id, kind, creator, from_user, to_user, from_wallet, to_wallet, from_handle, to_handle, units, note, bill_id, repeat_id, place,
+      valid_after, valid_before, nonce, request_hash)
+    VALUES (${m.id}, ${m.kind}, ${m.creator}, ${m.from.user_id}, ${m.to.user_id}, ${m.from.wallet}, ${m.to.wallet}, ${m.from.handle}, ${m.to.handle},
+      ${m.units.toString()}, ${m.note}, ${m.bill ?? null}, ${m.repeat ?? null}, ${m.place ?? null}, ${m.validAfter}, ${m.validBefore},
+      ${nonceOf(m.id)}, ${m.hash})`;
+}
+
+/** Whose it is decides who sees it: the one who pays and the one who is paid. For anybody else it isn't there. */
+export async function mine(app: App, who: Who, id: string): Promise<PaymentView> {
+  const { sql } = app;
+  const [row] = await paymentsWhere(sql, sql`p.id::text = ${id} AND ${who.id} IN (p.from_user, p.to_user)`);
+  // A promise that somebody has signed for later is theirs alone until it has come.
+  if (!row || (row.to_user === who.id && row.kind === 'repeat' && row.seen !== 'paid' && row.outcome !== 'paid')) throw notFound();
+  return row;
+}
+/**
+ * A request is for the person. When the app has given them another wallet since, they pay from that one: nobody has signed anything, and nothing has
+ * moved, so its number is still free.
+ */
+async function fromTheirWallet(app: App, who: Who, row: PaymentView): Promise<PaymentView> {
+  if ((row.kind !== 'ask' && row.kind !== 'share') || row.signature !== null || row.seen !== null || row.outcome !== null) return row;
+  const { wallet } = await walletOf(app, who);
+  if (wallet === row.from_wallet) return row;
+  await app.sql`UPDATE payments SET from_wallet = ${wallet} WHERE id = ${row.id} AND signature IS NULL AND seen IS NULL AND outcome IS NULL AND to_wallet <> ${wallet}`;
+  return iPay(app, who, row.id);
+}
+async function iPay(app: App, who: Who, id: string): Promise<PaymentView> {
+  const row = await mine(app, who, id);
+  if (row.from_user !== who.id || row.repeat_id !== null) throw notFound();
+  return row;
+}
+const answer = async (app: App, who: Who, id: string): Promise<Payment> => paymentOf(app, await mine(app, who, id), who.id);
+
+export async function createSend(
+  app: App,
+  who: Who,
+  input: { id: string; to: string; amount: string; note: string; sawChange?: string | undefined },
+): Promise<{ payment: Payment; toSign: ToSign[] }> {
+  const me = await walletOf(app, who);
+  const [units, hash] = [positive(input.amount), hashOf(['send', input.to, input.amount, input.note])];
+  const known = async (db: Db) => {
+    const [row] = await db<PaymentRow[]>`SELECT * FROM payments WHERE id = ${input.id}`;
+    return madeBefore(row, { who: row?.creator === who.id, hash });
+  };
+  if (!(await known(app.sql))) {
+    const { time } = seenNow(app);
+    const to = await payee(app, who, { typed: input.to, saw: input.sawChange });
+    await enough(app, me, units);
+    await transact(app.sql, async (tx) => {
+      await onePersonAtATime(tx, who.id);
+      if (await known(tx)) return;
+      await room(tx, who.id);
+      const when = { validAfter: 0n, validBefore: time + SEND_SECONDS };
+      await addPayment(tx, { ...when, id: input.id, kind: 'send', creator: who.id, from: me, to, units, note: input.note, hash });
+    });
+  }
+  return wordsFor(app, who, { id: input.id, again: true });
+}
+
+/** What to sign. Nothing when it is signed already. */
+export async function wordsFor(
+  app: App,
+  who: Who,
+  { id, again = false }: { id: string; again?: boolean },
+): Promise<{ payment: Payment; toSign: ToSign[] }> {
+  const row = await fromTheirWallet(app, who, await iPay(app, who, id));
+  const payment = paymentOf(app, row, who.id);
+  // Made before, and signed or over by now: the answer to the same call again is what became of it.
+  if (row.signature !== null || (again && row.outcome !== null)) return { payment, toSign: [] };
+  open(app, row);
+  await enough(app, await walletOf(app, who), BigInt(row.units));
+  return { payment, toSign: [{ id: row.id, typedData: app.network.payData(termsOf(row)) }] };
+}
+function open(app: App, row: PaymentRow): void {
+  if (row.outcome !== null || row.seen !== null) throw over('This one is over already.');
+  if (row.valid_before <= seenNow(app).time) throw over();
+}
+
+/** Finds the one signature that belongs to each of these. */
+export async function fitting(
+  rows: readonly PaymentRow[],
+  signatures: readonly Signed[],
+  data: (p: PaymentRow) => Parameters<typeof signedBy>[1],
+): Promise<Map<string, `0x${string}`>> {
+  const good = new Map<string, `0x${string}`>();
+  for (const row of rows) {
+    const given = signatures.find((s) => s.id === row.id);
+    if (!given) throw new Refusal('personal_pay.signatures_missing', 'Something isn’t signed yet. Nothing was sent.');
+    const signature = hexOf(given.signature);
+    if (!(await signedBy(row.from_wallet, data(row), signature))) throw wrongSignature();
+    good.set(row.id, signature);
+  }
+  return good;
+}
+
+/** Written down first and sent afterwards by the watch, so an answer that got lost changes nothing. */
+export async function takeSignatures(
+  app: App,
+  who: Who,
+  { rows, signatures }: { rows: readonly PaymentRow[]; signatures: readonly Signed[] },
+): Promise<void> {
+  const fresh = rows.filter((p) => p.signature === null);
+  if (fresh.length === 0) return;
+  for (const row of fresh) open(app, row);
+  const good = await fitting(fresh, signatures, (p) => app.network.payData(termsOf(p)));
+  const due = fresh.filter((p) => p.valid_after < seenNow(app).time);
+  const me = await walletOf(app, who);
+  for (const row of due) await enough(app, me, BigInt(row.units));
+  await transact(app.sql, async (tx) => {
+    await onePersonAtATime(tx, who.id);
+    for (const row of fresh) {
+      const [done] = await tx`
+        UPDATE payments SET signature = ${good.get(row.id) ?? null}, signed_at = now() WHERE id = ${row.id} AND signature IS NULL AND outcome IS NULL
+          AND stop_asked_at IS NULL RETURNING id`;
+      if (done) continue;
+      // Somebody took the request back meanwhile, or the very same signature came twice.
+      const [now] = await tx<PaymentRow[]>`SELECT * FROM payments WHERE id = ${row.id}`;
+      if (now?.signature === null) throw over('This one was taken back. Nothing was sent.');
+    }
+    const [first] = fresh;
+    if (first) await remember(tx, who.id, { name: first.to_handle, person: first.to_user });
+  });
+}
+export async function signPayment(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Payment> {
+  await takeSignatures(app, who, { rows: [await iPay(app, who, id)], signatures });
+  return answer(app, who, id);
+}
+
+/** Everything of these that somebody could still take, or could take again if the network takes back its newest blocks. */
+export function stoppable(rows: readonly PaymentRow[]): PaymentRow[] {
+  const left = rows.filter((p) => p.outcome === null && (p.signature !== null || p.seen !== null));
+  if (left.length === 0) throw new Refusal('personal_pay.nothing_to_stop', 'There is nothing left to stop.');
+  return left;
+}
+export const stopWords = (app: App, rows: readonly PaymentRow[]): ToSign[] => {
+  seenNow(app);
+  return stoppable(rows).map((p) => ({ id: p.id, typedData: app.network.stopData(termsOf(p)) }));
+};
+/** From the moment this is stored we send none of it. The token then makes sure that nobody else can either, and only the network says when. */
+export async function takeStops(tx: Db, rows: readonly PaymentRow[], good: ReadonlyMap<string, string>): Promise<void> {
+  for (const { id } of rows)
+    await tx`
+      UPDATE payments SET stop_signature = coalesce(stop_signature, ${good.get(id) ?? null}), stop_asked_at = coalesce(stop_asked_at, now()), sent_at = NULL
+      WHERE id = ${id} AND outcome IS NULL`;
+}
+export async function stopPayment(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Payment> {
+  const rows = stoppable([await iPay(app, who, id)]);
+  const good = await fitting(rows, signatures, (p) => app.network.stopData(termsOf(p)));
+  await transact(app.sql, (tx) => takeStops(tx, rows, good));
+  return answer(app, who, id);
+}
+
+/** Somebody who may be asked for money by this person, or the reason why not. */
+async function mayAsk(tx: Db, me: string, them: string): Promise<void> {
+  const [row] = await tx<{ no: boolean; n: number }[]>`
+    SELECT EXISTS (SELECT 1 FROM not_wanted WHERE person = ${them} AND asker = ${me}) AS no,
+      (SELECT count(*) FROM payments WHERE creator = ${me} AND from_user = ${them} AND kind IN ('ask', 'share')
+        AND created_at > now() - interval '1 day')::int AS n`;
+  if (row?.no) throw new Refusal('personal_pay.not_wanted', 'They don’t want to be asked by you.');
+  if ((row?.n ?? 0) >= ASKS_A_DAY) throw new Refusal('personal_pay.asked_often', 'You asked them often today. Try again tomorrow.');
+}
+/** A request goes by the network's clock when we see it, because the token does. */
+const payBefore = (app: App, days: number): bigint => {
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const time = sees(app) ? (app.head?.time ?? now) : now;
+  return time + BigInt(days) * DAY;
+};
+
+export async function createAsk(
+  app: App,
+  who: Who,
+  input: { id: string; of: string; amount: string; note: string; payWithinDays: number },
+): Promise<Payment> {
+  const me = await walletOf(app, who);
+  const [units, hash] = [positive(input.amount), hashOf(['ask', input.of, input.amount, input.note, input.payWithinDays])];
+  const known = async (db: Db) => {
+    const [row] = await db<PaymentRow[]>`SELECT * FROM payments WHERE id = ${input.id}`;
+    return madeBefore(row, { who: row?.creator === who.id, hash });
+  };
+  if (!(await known(app.sql))) {
+    const { row: from } = await somebody(app, who, input.of);
+    await transact(app.sql, async (tx) => {
+      await onePersonAtATime(tx, who.id);
+      if (await known(tx)) return;
+      await room(tx, who.id);
+      await mayAsk(tx, who.id, from.user_id);
+      const when = { validAfter: 0n, validBefore: payBefore(app, input.payWithinDays) };
+      await addPayment(tx, { ...when, id: input.id, kind: 'ask', creator: who.id, from, to: me, units, note: input.note, hash });
+    });
+  }
+  return answer(app, who, input.id);
+}
+
+export async function readBill(app: App, who: Who, id: string): Promise<Bill> {
+  const { sql } = app;
+  const [bill] = await sql<BillRow[]>`SELECT * FROM bills WHERE id::text = ${id} AND owner = ${who.id}`;
+  if (!bill) throw notFound();
+  return billOf(app, bill, await paymentsWhere(sql, sql`p.bill_id = ${bill.id}`));
+}
+export async function createBill(
+  app: App,
+  who: Who,
+  input: {
+    id: string;
+    title: string;
+    total: string;
+    includeMe: boolean;
+    shares: readonly { of: string; amount?: string | undefined }[];
+    payWithinDays: number;
+  },
+): Promise<Bill> {
+  const me = await walletOf(app, who);
+  const total = positive(input.total);
+  const hash = hashOf(['bill', input.title, input.total, input.includeMe, input.shares, input.payWithinDays]);
+  const known = async (db: Db) => {
+    const [row] = await db<BillRow[]>`SELECT * FROM bills WHERE id = ${input.id}`;
+    return madeBefore(row, { who: row?.owner === who.id, hash });
+  };
+  if (await known(app.sql)) return readBill(app, who, input.id);
+  const split = splitBill(
+    total,
+    input.shares.map((s) => (s.amount === undefined ? null : positive(s.amount))),
+    input.includeMe,
+  );
+  if ('no' in split) throw new Refusal('personal_pay.shares_do_not_add_up', split.no);
+  const people: Wallet[] = [];
+  for (const { of } of input.shares) {
+    const { row } = await somebody(app, who, of);
+    if (people.some((p) => p.user_id === row.user_id)) throw new Refusal('personal_pay.person_twice', `${row.handle} stands in it twice.`);
+    people.push(row);
+  }
+  await transact(app.sql, async (tx) => {
+    await onePersonAtATime(tx, who.id);
+    if (await known(tx)) return;
+    await room(tx, who.id);
+    await tx`
+      INSERT INTO bills (id, owner, title, total, own, request_hash)
+      VALUES (${input.id}, ${who.id}, ${input.title}, ${total.toString()}, ${split.own.toString()}, ${hash})`;
+    const when = { validAfter: 0n, validBefore: payBefore(app, input.payWithinDays) };
+    for (const [i, from] of people.entries()) {
+      await mayAsk(tx, who.id, from.user_id);
+      const units = split.shares[i];
+      if (units === undefined) throw new Error('a share without an amount');
+      const id = idFrom(input.id, from.user_id);
+      await addPayment(tx, {
+        ...when,
+        id,
+        kind: 'share',
+        creator: who.id,
+        from,
+        to: me,
+        units,
+        note: '',
+        hash,
+        bill: input.id,
+        place: i + 1,
+      });
+    }
+  });
+  return readBill(app, who, input.id);
+}
+
+const signedAlready = () => new Refusal('personal_pay.signed_already', 'It is signed already, so it is on its way.');
+/** Ends a request that nobody signed, in one step: a signature that comes at the same moment finds it over, or this finds the signature. */
+async function endRequest(app: App, row: PaymentRow, how: 'declined' | 'withdrawn'): Promise<void> {
+  if (row.kind !== 'ask' && row.kind !== 'share') throw notFound();
+  const [done] = await app.sql`
+    UPDATE payments SET outcome = ${how} WHERE id = ${row.id} AND signature IS NULL AND seen IS NULL AND outcome IS NULL RETURNING id`;
+  if (done || row.outcome === how) return;
+  throw signedAlready();
+}
+export async function decline(app: App, who: Who, { id, forGood }: { id: string; forGood: boolean }): Promise<Payment> {
+  const row = await iPay(app, who, id);
+  await endRequest(app, row, 'declined');
+  if (forGood) await app.sql`INSERT INTO not_wanted (person, asker) VALUES (${who.id}, ${row.creator}) ON CONFLICT DO NOTHING`;
+  return answer(app, who, id);
+}
+export async function withdraw(app: App, who: Who, id: string): Promise<Payment> {
+  const row = await mine(app, who, id);
+  if (row.creator !== who.id) throw notFound();
+  await endRequest(app, row, 'withdrawn');
+  return answer(app, who, id);
+}
+export async function remind(app: App, who: Who, id: string): Promise<Payment> {
+  const row = await mine(app, who, id);
+  if (row.creator !== who.id || (row.kind !== 'ask' && row.kind !== 'share')) throw notFound();
+  const next = nextReminder(row);
+  const [done] =
+    next === null || next.getTime() > Date.now()
+      ? []
+      : await app.sql`
+          UPDATE payments SET reminders = reminders + 1, reminded_at = now() WHERE id = ${row.id} AND reminders = ${row.reminders} AND reminders < ${MOST_REMINDERS}
+            AND outcome IS NULL AND signature IS NULL AND coalesce(reminded_at, created_at) <= now() - ${DAY_MS} * interval '1 millisecond' RETURNING id`;
+  if (!done) throw new Refusal('personal_pay.cannot_remind', 'Not now: at most three times, a day apart, and never after an answer.');
+  return answer(app, who, id);
+}

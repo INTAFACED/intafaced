@@ -267,7 +267,12 @@ test("a room gets nothing of the beta's own, and nobody can point it anywhere el
     assert.equal(own.TURNKEY_API_PRIVATE_KEY, undefined);
     assert.equal(own.HTTP_HOST, '127.0.0.1');
     // `dev` belongs to a chain of this machine alone, and to no room that stands on a real network.
-    assert.equal(own.APP_ENV, one.practice?.settings.APP_ENV ?? 'staging');
+    assert.equal(own.APP_ENV, one.practice?.settings.APP_ENV ?? one.settings.APP_ENV ?? 'staging');
+    if (one.settings.APP_ENV !== undefined) {
+      assert.equal(one.settings.APP_ENV, 'dev');
+      assert.deepEqual(one.reaches, [], `${one.name} may name nothing outside this machine`);
+      for (const value of Object.values(own).filter((v) => /^https?:/.test(v))) assert.equal(new URL(value).hostname, '127.0.0.1');
+    }
     if (one.door) assert.equal(own[one.door], '127.0.0.1');
     const url = new URL(own.DATABASE_URL);
     assert.equal(url.username, `svc_${one.schema}`);
