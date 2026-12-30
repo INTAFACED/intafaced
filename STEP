@@ -1,18 +1,10 @@
-const fs_=()=>page.locator('.workArea form.orderForm');
-const vals=()=>page.evaluate(()=>[...document.querySelectorAll('.workArea form.orderForm')].map(f=>f.dataset.seat+': '+f.querySelector('button.on, button[aria-pressed=true]')?.textContent+' '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')));
-const vis=i=>fs_().nth(i).locator('input:not([type=checkbox]):visible');
-await vis(0).nth(0).fill('45000');
-await vis(1).nth(0).fill('46000');
-const said=async()=>await page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert],.toast,[data-toast]')].map(e=>e.innerText.trim()).filter(x=>x&&x.length<200));
-const state=async k=>print(k, await vals(), await said(), (await page.locator('dialog[open]').allInnerTexts()).map(x=>x.slice(0,200)));
-await state('set');
-await page.locator('[data-box="book1"]').click({position:{x:60,y:150}});
-await page.waitForTimeout(900);
-await state('bookclick');
-for (const k of ['b','s','Shift+Q','Enter']) {
-  await page.evaluate(()=>document.activeElement?.blur());
-  await page.keyboard.press(k);
-  await page.waitForTimeout(900);
-  await state(k);
-}
-await t.snap('after-keys');
+const popup=page.context().waitForEvent('page',{timeout:15000});
+await page.locator('[data-box="ticket2"] button[aria-label="Order box"]').or(page.locator('[data-box="ticket2"] button[aria-label="BTC, change market or group"]')).first().click();
+print((await page.locator('[role=menu], :popover-open').allInnerTexts()).join('|').slice(0,200));
+await page.getByRole('button',{name:'Own window Alt O'}).click();
+const w=await popup; globalThis.win=w;
+await page.waitForTimeout(1500);
+print('windows', page.context().pages().length);
+const read=async pg=>pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')));
+print('main',await read(page),'out',await read(w));
+await w.screenshot({path:'/tmp/w20544/gh/popup.png'}).catch(e=>print('shot',e.message));
