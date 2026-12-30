@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:new RegExp(bh)}).first().click().catch(async()=>{await page.getByText(bh).first().click()}); await kit.wait(2500);
-await t.snap('pay-picked');
-const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('They get')-60, s.indexOf('Between you and others')));
-print(await page.getByRole('button').evaluateAll(b=>b.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(x=>/pay|review|confirm|send|say|\$5/i.test(x)).join(' | ')));
+print('amount', await page.getByRole('textbox',{name:/They get/}).inputValue());
+await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(3000);
+await t.snap('pay-review');
+const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('Add money'), s.indexOf('What trading costs')));
+print(await page.getByRole('button').evaluateAll(b=>b.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(x=>/pay|back|confirm|change|cancel|\$5/i.test(x)).join(' | ')));
