@@ -1,17 +1,6 @@
-t.page.setDefaultTimeout(5000);
-const eth = async (pg) => (await pg.locator('body').innerText()).match(/On our own network:[^\n]*/g)?.slice(-1)[0];
-print('laptop', await eth(t.page));
-let desk; const on = async (r) => { if (/\/api\/onchain\/v1\/desk$/.test(r.url())) desk = await r.json().catch(()=>null); };
-t.page.on('response', on); await t.page.reload(); await t.page.waitForTimeout(8000); t.page.off('response', on);
-const weth = desk.tokens.find(x=>x.symbol==='WETH').address;
-const rpc = async (method, params=[]) => (await (await fetch('http://127.0.0.1:6262',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(5000)})).json());
-const sent = await rpc('eth_sendTransaction',[{from:user,to:weth,data:'0xa9059cbb'+globalThis.__acc.slice(2).toLowerCase().padStart(64,'0')+(10n**17n).toString(16).padStart(64,'0')}]); print('sent', !!sent.result);
-await t.page.waitForTimeout(8000);
-const p = await home('phone'); p.page.setDefaultTimeout(5000);
-await p.page.reload(); await p.page.waitForTimeout(8000);
-await p.go('/money'); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button',{name:/Wallet for orders|What it allows/}).last().click().catch(e=>print('no open')); await p.page.waitForTimeout(3000);
-const msg = async () => (await p.page.locator('body').innerText()).split('\n').filter(x=>/nothing was|Other orders|can still trade|Nothing was|also ends|lies in your/i.test(x));
-print(await eth(p.page), await msg());
-const b = p.page.getByRole('button',{name:'Bring it back to my wallet'}).first();
-if (await b.count()) { await b.click(); await p.page.waitForTimeout(10000); print('AFTER', await eth(p.page), await msg()); if (await b.count()) await b.scrollIntoViewIfNeeded(); await p.snap('fresh-phone'); }
+t = await home('laptop'); page = t.page; page.setDefaultTimeout(5000);
+await page.keyboard.press('Escape');
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('test an idea'); await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+print(page.url().replace(/^https?:\/\/[^/]+/,'')); const d = await page.locator('body').innerText(); print(d.slice(-900));
+print(await page.locator('textarea:visible, input:visible').evaluateAll(es=>es.map(e=>[e.tagName,e.getAttribute('aria-label'),e.placeholder])));
+await t.snap('lab-start');
