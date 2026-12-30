@@ -98,7 +98,11 @@ export function GlassPay({
     once = useRef(false),
     typed = useNumber(f.text, f.type, { group: true });
   const leaves = f.draft ? f.amount : null;
-  useOn([leaves], () => flows(leaves));
+  // The form takes its figure along when it goes: whatever stands in its place takes nothing out.
+  useOn([leaves], () => {
+    flows(leaves);
+    return () => flows(null);
+  });
   const press = (): void => {
     if (f.way === 'pay') {
       if (f.draft) open('go', { k: 'surepay', draft: f.draft }, true);
