@@ -1,0 +1,73 @@
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import type { TestDatabase } from '@intafaced/db';
+import type { PayloadOf } from '@intafaced/events';
+import { createTradeDatabase } from '../../trade-database.testkit.js';
+import { tellEnded } from './run-ended-notice.js';
+import { signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+
+let db: TestDatabase;
+const worlds: SignalWorld[] = [];
+const world = () => {
+  const made = signalWorld(db.sql);
+  worlds.push(made);
+  return made;
+};
+beforeAll(async () => {
+  db = await createTradeDatabase();
+}, 120_000);
+afterEach(() => {
+  for (const one of worlds.splice(0)) one.close();
+});
+afterAll(async () => db?.drop(), 30_000);
+
+const reachesItsLimit = async (w: SignalWorld) => {
+  const run = await w.start({ limits: { dailyLoss: '20' } });
+  await w.signal(run, 'long');
+  await w.first.runs.tick();
+  w.price(57_000);
+  await w.first.runs.tick();
+  expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'daily_loss' });
+  return run;
+};
+
+// Catches: a strategy that stops while its person is away and says nothing, one that says it again and again, and a notice lost with its process.
+it('tells the person once that their strategy stopped by itself, also when the first word is lost', async () => {
+  const w = world();
+  const run = await reachesItsLimit(w);
+  const said: PayloadOf<'strategyRunEnded'>[] = [];
+  await tellEnded(db.sql, async () => Promise.reject(new Error('TEST: nobody takes it')), w.now);
+  const tell = async (one: PayloadOf<'strategyRunEnded'>) => void said.push(one);
+  for (let look = 0; look < 3; look += 1) await tellEnded(db.sql, tell, w.now);
+  expect(said).toEqual([
+    {
+      endKey: `strategy-run-ended:${run.runId}`,
+      userId: run.userId,
+      runId: run.runId,
+      name: 'TEST trend',
+      symbol: 'BTC-PERP',
+      reason: 'daily_loss',
+      endedAt: expect.any(String),
+    },
+  ]);
+});
+
+// Catches: a notice about something the person did themselves, or about a strategy that still trades.
+it('says nothing about a strategy that runs or that its person stopped, and one that fails holds up no other', async () => {
+  const [mine, other, stopped, runs] = [world(), world(), world(), world()];
+  const ended = [await reachesItsLimit(mine), await reachesItsLimit(other)];
+  const own = await stopped.start();
+  await stopped.first.runs.all(stopped.person, { closes: true });
+  expect((await stopped.state(own))?.endReason).toBe('user_stop');
+  await runs.start();
+  const said: string[] = [];
+  let fails = true;
+  const tell = async ({ runId }: PayloadOf<'strategyRunEnded'>) => {
+    if (fails && runId === ended[0]?.runId) throw new Error('TEST: not this one');
+    said.push(runId);
+  };
+  await tellEnded(db.sql, tell, mine.now);
+  expect(said).toEqual([ended[1]?.runId]);
+  fails = false;
+  await tellEnded(db.sql, tell, mine.now);
+  expect(said).toEqual([ended[1]?.runId, ended[0]?.runId]);
+});

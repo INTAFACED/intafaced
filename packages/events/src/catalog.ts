@@ -1085,6 +1085,24 @@ export const venueAutoTopUpEnded = defineEvent(
   'Automatic top-up left the app, and one that was switched on for this trade has ended: nothing goes into it by itself any more. svc-trade publishes before it writes the end down, republishing until it is written; consumers dedupe on (endKey), so the person is told once per trade.',
 );
 
+export const strategyRunEnded = defineEvent(
+  'trade',
+  'strategy_run',
+  'closed',
+  1,
+  z.object({
+    endKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    runId: z.string().uuid(),
+    /** What the person called it. */
+    name: z.string().min(1).max(256),
+    symbol: z.string().min(1).max(64),
+    reason: z.enum(['attempts_exhausted', 'daily_loss', 'total_loss', 'unprotected', 'strategy_failed', 'service_away']),
+    endedAt: z.string().datetime({ offset: true }),
+  }),
+  'A strategy that traded by itself has ended without its person asking for it. svc-trade publishes before it writes that down, republishing until it is written; consumers dedupe on (endKey), so the person is told once per run.',
+);
+
 export const venueUrgentNotice = defineEvent(
   'trade',
   'venue_urgent_notice',
@@ -1470,6 +1488,7 @@ export const EVENT_CATALOG = {
   venueExitFailed,
   venueUrgentNotice,
   venueAutoTopUpEnded,
+  strategyRunEnded,
 } as const;
 
 export type EventCatalog = typeof EVENT_CATALOG;

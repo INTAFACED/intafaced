@@ -71,6 +71,7 @@ import { labWants } from './quant/live-run/lab-wants.js';
 import { registerAlertDoor } from './quant/live-run/alerts.js';
 import { otherSenders } from './quant/live-run/other-senders.js';
 import { asksStill } from './quant/live-run/still-acts.js';
+import { busRunEnded, keepTelling, tellEnded } from './quant/live-run/run-ended-notice.js';
 import { StrategyDoor } from './quant/live-run/strategy-door.js';
 import { strategyOrderBound } from './quant/live-run/signal-start.js';
 import { SignalStore } from './quant/live-run/signal-store.js';
@@ -618,6 +619,7 @@ const liveRuns = userVenue
     })
   : null;
 liveRuns?.supervise();
+if (strategyRuns) keepTelling(() => tellEnded(sql, busRunEnded(bus), () => new Date()));
 await userVenueWiring.startAtBoot();
 const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
 const { builderFees } = builderFeeWiring;
