@@ -21,6 +21,7 @@
     "@intafaced/i18n": "workspace:*",
     "@intafaced/money-math": "workspace:*",
     "@intafaced/ui": "workspace:*",
+    "@intafaced/strategy-lab-contract": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
     "@intafaced/venue-hyperliquid": "workspace:*",
     "@noble/hashes": "2.5.1",
