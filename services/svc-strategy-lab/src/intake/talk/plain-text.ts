@@ -204,6 +204,8 @@ const inARowOf = (_: string, ...[, n = '', unit = '']: string[]): string =>
 /** The words as the reader of talk sees them. "|" is the end of a line. */
 /** Ways to say what the lab knows by another name. Each says the same thing in its words, and leaves nothing out. */
 const EVERYDAY: readonly (readonly [RegExp, string])[] = [
+  // "Today it is down 5%".
+  [/\btoday (it is|its) ((?:up|down) (?:by |more than |over )*\d[\d.]* ?%)/g, '$1 $2 on the day'],
   // Other words for going in, each with a coin behind it.
   [
     /\b(?:hop into|jump into|ape into|ape|invest in|(?:start|open) (?:a |my )?position in|go for|snag|swing|trade) (\uE000?\w+) (?=when |if |once |whenever )(?!.*\b(?:buy|long|short)\b)/g,
@@ -224,7 +226,7 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
     /\b(?:cant|cannot|can not|fails to|doesnt|does not) hold (?:above )?(?=(?:the |its )?(?:\d|yester|previous|last|low|sup|ema|sma|ma|average))/g,
     'closes below ',
   ],
-  [/(?<=\b(?:from|off|below|above|under|over) )(?:its|the) previous week (high|low)\b/g, 'the 7 day $1'],
+  [/(?<=\b(?:from|off|below|above|under|over) )(?:its|the) previous week (high|low)\b/g, 'the $1 of the last 168 hour'],
   // "Cheaper than yesterday and the day before": two closes it is under.
   [
     /\b(?:cheaper|lower) than (?:it was )?yesterday and (?:than )?the day before(?: that)?\b/g,
@@ -233,8 +235,8 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   [/\b(?:cheaper|lower) than (?:it was )?yesterday\b(?! (?:close|high|low|open))/g, 'below the close 1 day ago'],
   [/\b(?:higher|dearer|more expensive) than (?:it was )?yesterday\b(?! (?:close|high|low|open))/g, 'above the close 1 day ago'],
   // "Its top of the last week", "its monthly high".
-  [/\b(?:top|peak|high|highest) (?:of|in|over) the (?:last|past) week\b/g, 'high of the last 7 day'],
-  [/\b(?:bottom|low|lowest) (?:of|in|over) the (?:last|past) week\b/g, 'low of the last 7 day'],
+  [/\b(?:top|peak) (?:of|in|over) the (?:last|past) week\b/g, 'high of the last 168 hour'],
+  [/\bbottom (?:of|in|over) the (?:last|past) week\b/g, 'low of the last 168 hour'],
   [/\b(?:top|peak) (of|in|over) the (last|past)\b/g, 'high $1 the $2'],
   [/\b(the|its) monthly (high|low)\b/g, '$1 30 day $2'],
   [/\b(the|its) weekly (high|low)\b/g, '$1 7 day $2'],

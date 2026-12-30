@@ -327,6 +327,10 @@ export const FIXES: readonly Fix[] = [
     to: () => [['the volume is above 2 times the average volume', 'A high volume is taken as twice the average one.']],
   },
   {
+    is: /\b(?:(?:it|rsi) )?(?:is|gets|goes|comes|returns)?(?: back)? ?(?:to |at )?neutral\b/,
+    to: () => [['the 14 rsi is above 50', 'Neutral is taken as an RSI of 50.']],
+  },
+  {
     is: /\b(?:the |its |a )?(?:new )?(?:all time high|ath|record high)\b/,
     to: () => [['the 20 day high', 'The lab does not look back over all time. Here it is the highest price of the last 20 days.']],
   },

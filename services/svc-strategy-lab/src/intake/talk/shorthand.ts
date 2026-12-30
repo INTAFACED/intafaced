@@ -153,9 +153,69 @@ export function settingFirst(s: string): string {
   return isSetting ? `${words.join(' ')} . ${s.slice(colon + 1).trimStart()}` : s;
 }
 
-/** The same thing in words that both readers know. */
-export const sameThing = (s: string): string =>
+/** "Above the highest of the last 10 days, out below the lowest of the last 5": days again, and never candles. */
+function unitAgain(s: string): string {
+  const LAST = /\b(?:last|past|previous) \d+ (minute|hour|day|week|month|candle|bar)s?\b/i;
+  return s.replace(
+    /\b((?:highest|lowest|high|low)(?: (?:price|close|high|low|point))? (?:of|in|over) the (?:last|past|previous) \d+)(?=\s*(?:[.,;)\n]|$|and\b|or\b|with\b|stop\b))/gi,
+    (all, words: string, at: number) => {
+      const [, unit] = LAST.exec(s.slice(0, at)) ?? LAST.exec(s.slice(at)) ?? [];
+      return unit === undefined ? all : `${words} ${unit}s`;
+    },
+  );
+}
+/** What is won or how long it is held, said as holding on: "hold it until it's 6% up", "sell the next day". */
+const heldOn = (s: string): string =>
   s
+    .replace(
+      /\b(?:(?:and|then) )*(?:hold|keep)(?: (?:it|on|onto it))? (?:until|till) (?:(?:it|i|its|it's|im|i'm|is|am|up|price) )*(?:up |plus |\+)?(\d+(?:\.\d+)?) ?%(?: (?:up|higher|in profit|profit|in the green))?(?=\s*(?:[.,;\n]|$|and\b|or\b|with\b))/gi,
+      ', take profit $1%',
+    )
+    .replace(
+      /\b(sell|cover|exit|close|out)(?: it)? (?:(?:on )?the (?:next|following) day|tomorrow|a day later|the day after)\b/gi,
+      '$1 after 1 day',
+    );
+
+/** "Between 9 and 11 in the morning" are hours, and no two prices: "from 09:00 to 11:00". */
+const hoursBetween = (s: string): string =>
+  s
+    .replace(
+      /\bbetween (\d{1,2})(?::(\d\d))?(?: ?am| ?pm)? and (\d{1,2})(?::(\d\d))?(?: ?(am|pm)\b| (?:in the|at) (morning|afternoon|evening|night)\b| (utc)\b|(?<=:\d\d)\b)(?: utc\b)?/gi,
+      (...[all = '', from = '', fromMinute = '00', to = '', toMinute = '00', half = '', part = '']: string[]) => {
+        const isLate = /pm/i.test(half) || /^(?:afternoon|evening|night)$/i.test(part);
+        const hour = (n: string): number => Number(n) + (isLate && Number(n) < 12 ? 12 : 0);
+        // "Between 9am and 5pm" says the half of the day at each end.
+        if (hour(from) > 23 || hour(to) > 23 || hour(from) >= hour(to) || /\d ?[ap]m and/i.test(all)) return all;
+        const clock = (n: number, minute: string): string => `${String(n).padStart(2, '0')}:${minute}`;
+        return `from ${clock(hour(from), fromMinute)} to ${clock(hour(to), toMinute)} UTC`;
+      },
+    )
+    // "Buy ETH from 09:00 to 11:00 UTC if ...": the hours go behind the rule they hold for.
+    .replace(
+      /\b((?:buy|short|long|go long|go short)(?: [\w$\uE000]+)?) (?:only )?(from \d\d:\d\d to \d\d:\d\d UTC) ((?:if|when|whenever|once) [^.;,|\n]+)/g,
+      '$1 $3, only $2',
+    );
+
+/** The same thing in words that both readers know. */
+export const sameThing = (text: string): string =>
+  hoursBetween(heldOn(unitAgain(text)))
+    .replace(/\b(?:half a|half of a|a half) ?(?:percent|per cent|pct|%)(?!\w)/gi, '0.5%')
+    .replace(
+      /(%|percent) (higher|lower|above|below) (?:than )?(?:it|the day|the candle|where it) opened\b/gi,
+      (_, unit: string, way: string) => `${unit} ${/higher|above/i.test(way) ? 'above' : 'below'} its open`,
+    )
+    // "Bitcoin closes the day more than 3% above its open" is its candle of a day.
+    .replace(/\b(it|\$?[\w\uE000]+) closes the day (?=(?:more than |over |at least )?\d)/gi, (_, who: string) =>
+      /^it$/i.test(who) ? 'the daily candle closes ' : `${who}'s daily candle closes `,
+    )
+    // "It's been falling for 4 hours straight".
+    .replace(
+      /\b(?:it's|its|it is|it has|it|price|price is|price has)? ?(?:been |keeps |kept )(fall|dropp|go|ris|climb)ing( up| down)? (?:for )?(\d+ (?:candle|hour|day)s?) (?:straight|in a row|running|now)\b/gi,
+      (_, verb: string, way: string | undefined, long: string) =>
+        `it ${/^(?:ris|climb)/i.test(verb) || /up/i.test(way ?? '') ? 'rises' : 'falls'} ${long} in a row`,
+    )
+    // "Cheaper than 50 cents".
+    .replace(/(?<![\w.$])(\d{1,2}) ?cents?\b/gi, (_, n: string) => `$0.${n.padStart(2, '0')}`)
     // "10bp stop, 20 bps take": a hundredth of a percent each.
     .replace(/(?<![\w.])(\d{1,5}(?:\.\d{1,4})?) ?(?:bps?|basis points?)\b/gi, (_, n: string) => `${formatAmount(parseAmount(n) / 100n)}%`)
     // "4% take" beside a "2% stop".
