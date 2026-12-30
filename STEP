@@ -1,14 +1,4 @@
-const wanted='79cdf547d1f396a430f0eb6867f37f35ea4a53e0';
-if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!==wanted)throw Error('isolated tester only');
-await page.setViewportSize({width:5120,height:1440});
-await page.goto(kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions',{waitUntil:'domcontentloaded'});
-print(await page.evaluate(async()=>{
-const readings={};let allAt;let fullAt;
-for(let i=0;i<130;i++){
-const panels=[...document.querySelectorAll('.box[data-box]')];const shown=panels.flatMap(x=>[...x.querySelectorAll('.chart.panel[data-market]')]);
-if(panels.length===30&&!fullAt)fullAt=Math.round(performance.now());
-let count=0;
-for(const e of shown){const ohlc=e.querySelector('.ohlc');if(ohlc&&ohlc.querySelectorAll('b').length>=4&&[...ohlc.querySelectorAll('b')].every(x=>/[0-9]/.test(x.innerText))){count++;readings[e.dataset.market]??=Math.round(performance.now())}}
-if(fullAt&&count===12&&count===shown.length){allAt=Math.round(performance.now());break}
-await new Promise(r=>setTimeout(r,150))}
-return {panels:document.querySelectorAll('.box[data-box]').length,readings,fullAt,allAt,pending:[...document.querySelectorAll('.chart.panel')].filter(e=>e.querySelectorAll('.ohlc b').length<4).map(e=>[e.dataset.market,e.querySelector('.pending')?.innerText,e.querySelector('.ohlc')?.innerText?.slice(0,40)])}}));
+if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!=='79cdf547d1f396a430f0eb6867f37f35ea4a53e0')throw Error("isolated tester only");
+print(await page.evaluate(()=>[...document.querySelectorAll('.chart.panel')].map(e=>[e.dataset.market,e.querySelector('canvas[aria-label]')?.ariaLabel?.split('.')[0]]))); 
+await page.keyboard.press('Control+k');
+const q=page.getByRole('combobox').filter({visible:true}).last();await q.fill('How much did I withdraw?');await kit.wait(1800);print('past',(await kit.squash(page.locator('.found, .inkbody').filter({visible:true}).last())).slice(0,250));await page.keyboard.press('Shift+Escape');await page.setViewportSize({width:1440,height:900});
