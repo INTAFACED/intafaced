@@ -1,4 +1,5 @@
-globalThis.two = await kit.another('laptop'); const p = two.page;
-await kit.go(p, '/'); await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await p.waitForTimeout(4000);
-await two.snap('two-pay');
-print((await p.locator('body').innerText()).slice(-900).replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n+/g,' | '));
+const p = two.page;
+await p.getByRole('textbox', { name: /^They get/ }).fill('0.40');
+await p.getByRole('textbox', { name: /^To/ }).first().fill('@trader_1e0346dcc67d'); await p.waitForTimeout(3000);
+await two.snap('two-pay2');
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-6).join(' || ').replace(/\n/g,' '));
