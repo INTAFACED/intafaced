@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import { isTestVenue, type UserVenue } from '@intafaced/venue-contracts';
+import type { ByItself } from './by-itself.js';
 import { AgentAccountError } from './agent-account.js';
 import type { AgentAccountStore } from './agent-account-store.js';
 import type { AgentConnectionRecord, AgentConnectionStore } from './agent-connection-store.js';
@@ -15,6 +16,7 @@ const REQUEST_ID_RE = /^[A-Za-z0-9:_-]{8,200}$/;
 
 export interface AgentDeskDeps {
   readonly connections: AgentConnectionStore;
+  readonly byItself: Pick<ByItself, 'off'>;
   readonly accounts: AgentAccountStore;
   readonly audit: AgentDeskAuditStore;
   readonly keys: AgentKeyReader;
@@ -167,6 +169,8 @@ export class AgentDesk {
     });
     const ended = c.endedAt ?? (await this.deps.connections.end(keyId, this.deps.now()))?.endedAt;
     if (!ended) throw new Error(`the connection of key ${keyId} did not end`);
+    // Also what it had decided before that is not signed any more.
+    await this.deps.byItself.off(c.userId, { sender: 'assistant', id: keyId });
     return { quarantine: auditRow(row), endedAt: ended.toISOString(), replayed: !created };
   }
 

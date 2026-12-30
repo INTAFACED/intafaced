@@ -12,6 +12,8 @@ import { InMemoryAgentAccountStore, type AgentAccountRecord } from '../../venue/
 import { parseAgentAccountValues } from '../../venue/agent-account.js';
 import { InMemoryAgentConnectionStore } from '../../venue/agent-connection-store.js';
 import { agentAddressFor } from '../../venue/agent-key.js';
+import { AgentDesk } from '../../venue/agent-desk.js';
+import { InMemoryAgentDeskAuditStore } from '../../venue/agent-desk-store.js';
 import { AgentOrders, agentRevokeKey } from '../../venue/agent-orders.js';
 import type { SentBy, Switch } from '../../venue/by-itself.js';
 import { InMemoryPlanStore, type PlanRecord } from '../../venue/own-agent-plan-store.js';
@@ -353,6 +355,30 @@ describe('what else opens something for a person, after a stop', () => {
   });
 
   describe('an assistant with a key', () => {
+    const ORDER = { side: 'buy', type: 'market', timeInForce: 'IOC', symbol: 'BTC-PERP', amount: '0.001', price: '61000', leverage: '1' };
+    interface Way {
+      readonly is: string;
+      readonly isStopped: boolean;
+      readonly alone: boolean;
+      readonly isShutOut?: true;
+      readonly isFrozen?: true;
+    }
+    const shutOut = async (
+      w: SignalWorld,
+      { keyId, ...stores }: { keyId: string; connections: InMemoryAgentConnectionStore; accounts: InMemoryAgentAccountStore },
+    ) => {
+      const { byItself } = w.process().door;
+      const desk = new AgentDesk({
+        ...stores,
+        byItself,
+        audit: new InMemoryAgentDeskAuditStore(),
+        keys: partial({}),
+        calls: partial({}),
+        venue: null,
+        now: w.now,
+      });
+      await desk.quarantine(w.person, { keyId, reason: 'TEST', requestId: 'TEST:shut-out' });
+    };
     const connected = async (w: SignalWorld, { isApproved = false } = {}) => {
       const [accounts, connections] = [new InMemoryAgentAccountStore(), new InMemoryAgentConnectionStore()];
       const [accountId, keyId] = [randomUUID(), randomUUID()];
@@ -405,7 +431,7 @@ describe('what else opens something for a person, after a stop', () => {
           freeze: w.freeze,
           now: w.now,
         });
-      return { assistants: engine(w.first.door), beside: engine(w.process().door), keyId, accountId, subAccount };
+      return { assistants: engine(w.first.door), beside: engine(w.process().door), keyId, accountId, subAccount, connections, accounts };
     };
 
     // Catches: "off" because its key ended, while its orders and its permission still stand; or a press that doesn't try again.
@@ -432,10 +458,12 @@ describe('what else opens something for a person, after a stop', () => {
     it.each([
       { is: 'sends nothing that had not left when everything was stopped', isStopped: true, alone: false },
       { is: 'sends nothing that had not left when its key was ended', isStopped: true, alone: true },
+      { is: 'sends nothing that had not left when an operator shut its key out', isStopped: true, alone: false, isShutOut: true },
+      { is: 'sends nothing that had not left when its person froze the account', isStopped: true, alone: false, isFrozen: true },
       { is: 'sends its order when nobody ended its key', isStopped: false, alone: false },
-    ])('$is', async ({ isStopped, alone }) => {
+    ] as readonly Way[])('$is', async ({ isStopped, alone, isShutOut, isFrozen }) => {
       const w = world();
-      const { assistants, beside, keyId, subAccount } = await connected(w, { isApproved: true });
+      const { assistants, beside, keyId, subAccount, connections, accounts } = await connected(w, { isApproved: true });
       const [there, go] = [moment(), moment()];
       const submit = w.first.door.submit.bind(w.first.door);
       vi.spyOn(w.first.door, 'submit').mockImplementation(async (...asked) => {
@@ -445,15 +473,30 @@ describe('what else opens something for a person, after a stop', () => {
         }
         return submit(...asked);
       });
-      const order = { side: 'buy', type: 'market', timeInForce: 'IOC', symbol: 'BTC-PERP', amount: '0.001', price: '61000', leverage: '1' };
-      const placed = assistants.place({ ...w.person, kid: keyId }, { ...order, clientOrderId: 'TEST' }).catch((error: unknown) => error);
+      const placed = assistants.place({ ...w.person, kid: keyId }, { ...ORDER, clientOrderId: 'TEST' }).catch((error: unknown) => error);
       await Promise.race([there.is, placed.then((early) => Promise.reject(early))]);
       if (alone) await beside.revoke(w.person, keyId);
+      else if (isFrozen) await beside.applySelfFreeze(w.userId);
+      else if (isShutOut) await shutOut(w, { keyId, connections, accounts });
       else if (isStopped)
         expect(await off(w, { assistants: beside }).stop()).toMatchObject({ isOff: true, others: [{ id: keyId, trades: false }] });
       go.now();
       expect(await placed).toMatchObject(isStopped ? { refusal: { code: 'never_sent' } } : { state: 'accepted' });
       expect((await w.look(subAccount)).positions).toEqual(isStopped ? [] : [{ side: 'long', size: '0.001' }]);
+    });
+
+    // Catches: an order that was still being made ready when its key was ended, so that it was decided only after that.
+    it('signs nothing once its key is ended, however far its order was', async () => {
+      const w = world();
+      const { assistants, keyId, subAccount, connections, accounts } = await connected(w, { isApproved: true });
+      const prepare = w.first.door.prepare.bind(w.first.door);
+      vi.spyOn(w.first.door, 'prepare').mockImplementation(async (...asked) => {
+        if (asked[1].intent.kind === 'place_order') await shutOut(w, { keyId, connections, accounts });
+        return prepare(...asked);
+      });
+      const placed = assistants.place({ ...w.person, kid: keyId }, { ...ORDER, clientOrderId: 'TEST' });
+      await expect(placed).rejects.toMatchObject({ code: 'agents.key_not_connected' });
+      expect((await w.look(subAccount)).positions).toEqual([]);
     });
   });
 

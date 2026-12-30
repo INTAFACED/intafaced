@@ -1341,9 +1341,10 @@ export class UserVenueDoor {
       unansweredByItself: (userId) => this.deps.store.unansweredByItself(userId),
     },
     async (userId, actionKey) => {
-      const read = await this.ownOrderState(userId, actionKey);
-      if (read === null || read.state === 'refused') return false;
-      return read.state !== 'accepted' || read.order === null || !VENUE_ORDER_FINAL[read.order.status];
+      const row = await this.deps.store.find(userId, actionKey);
+      const { state, order } = row ? await this.orderState(userId, row) : { state: 'refused' as const, order: null };
+      if (state === 'refused') return false;
+      return state !== 'accepted' || order === null || !VENUE_ORDER_FINAL[order.status];
     },
   );
   private readonly orderLabelCache = new Map<string, CachedOrderLabel>();
