@@ -261,29 +261,95 @@ export const lookSchema = z.object({
 });
 export type Look = z.infer<typeof lookSchema>;
 
+/** Why something the trader did isn't copied, or not all of it. */
+export const whyNotNames = [
+  /** They held it before the follower came. */
+  'before_you',
+  /** Below the smallest order. */
+  'too_small',
+  /** The follower's own limits, or the exchange's, cut it. */
+  'limited',
+  /** Nobody can say what part of the trader's money it was. */
+  'money_unknown',
+  'too_late',
+  /** The copy lost it without the trader: a stop took it, or its person closed it. */
+  'closed_here',
+  /** Nobody could see what they did in between. */
+  'missed',
+  /** This market can't be traded here. */
+  'no_market',
+] as const;
+const followId = z.string().uuid();
+
 /**
- * One trade of a trader somebody follows, for whoever turns it into an order: a run with limits in svc-trade. Nothing sends this yet.
- *
- * It says what to hold and not what to buy. So a signal that comes twice, late or after a lost one never adds up to more than was meant, and the
- * run alone decides with its own limits whether an order leaves. The rules for whoever takes it:
- * - `id` names the trade, and the same trade always has the same one. One `id` leads to one order at most.
- * - After `notAfter` it opens or adds nothing any more. One that only makes a position smaller is still carried out.
- * - `hold` is measured by the money of the run at that moment. Below the smallest order nothing is sent, unless it closes the position.
+ * What a run with limits in svc-trade asks, on this machine: what to hold now of a trader it follows. `worth`: what its account is worth now. `held`:
+ * everything it holds, once no order of its own is on its way. A size below zero is a short.
  */
-export const signalSchema = z.object({
-  id: z.string().regex(/^follow:[0-9a-f-]{36}:\d+:(buy|sell)$/),
-  followId: z.string().uuid(),
-  /** The exchange's own name of the market. */
-  market: z.string().min(1).max(40),
-  did: z.enum(['opened', 'added', 'reduced', 'closed', 'turned']),
-  /** The position to hold after it, as so many times the money of the run. Below zero: a short. "0": none. */
-  hold: amount,
-  /** Whether it can only make a position smaller. */
-  onlySmaller: z.boolean(),
-  /** What the trader got. An order far from it is a worse trade than theirs. */
-  traderPrice: amount,
-  tradedAt: instantSchema,
-  seenAt: instantSchema,
-  notAfter: instantSchema,
+export const wantsAskedSchema = z.strictObject({
+  followId,
+  worth: amount,
+  held: z.array(z.strictObject({ market: z.string().min(1).max(40), size: amount })).max(200),
 });
-export type FollowSignal = z.infer<typeof signalSchema>;
+export type WantsAsked = z.infer<typeof wantsAskedSchema>;
+/**
+ * It says what to hold and not what to buy. So an answer that comes twice, late or after a lost one never adds up to more than was meant, and the run
+ * alone decides with its own limits whether an order leaves. The rules for whoever takes it:
+ * - `asOf`: everything the trader did up to then is in it. When it gets old, nothing opens any more.
+ * - Every market that was asked about is in it. One that is missing is an unknown and never a zero.
+ * - `id` names the trader's own trade behind it, and the same one always has the same `size`. One `id` opens at most one order.
+ * - After `opensUntil` it only makes a position smaller.
+ * - `over`: it can't go on. Everything is "0" then.
+ */
+export const wantsSchema = z.object({
+  followId,
+  asOf: instantSchema,
+  wants: z.array(
+    z.object({
+      /** The exchange's own name of the market. */
+      market: z.string(),
+      size: amount,
+      id: z.string().regex(/^follow:[0-9a-f-]{36}:\d+$/),
+      opensUntil: instantSchema,
+      why: z.enum(whyNotNames).nullable(),
+    }),
+  ),
+  over: z.object({ why: z.enum(['emptied']), words: z.string() }).nullable(),
+});
+export type Wants = z.infer<typeof wantsSchema>;
+
+/** Whether a follow may run, and what stands against it. A run asks before it begins. */
+export const followStandsSchema = z.object({
+  is: z.enum(['may_run', 'not_theirs']),
+  /** The answer they said yes to: its verdict, its first sentence and its terms. Null: it isn't theirs. */
+  shown: z.object({ verdict: answerSchema.shape.verdict, few: z.boolean(), says: z.string(), terms: takenTermsSchema }).nullable(),
+});
+export type FollowStands = z.infer<typeof followStandsSchema>;
+
+export const followSchema = z.object({
+  id: followId,
+  /** The answer behind it. */
+  lookId: z.string().uuid(),
+  address: z.string(),
+  terms: takenTermsSchema,
+  verdict: answerSchema.shape.verdict,
+  madeAt: instantSchema,
+  /** Up to when their trades are known. Null: it hasn't begun. */
+  asOf: instantSchema.nullable(),
+  over: wantsSchema.shape.over,
+  /** What they traded since it began, the newest first, and what the copy should hold after each. At most two hundred. */
+  trades: z.array(
+    z.object({
+      id: wantsSchema.shape.wants.element.shape.id,
+      market: z.string(),
+      side: z.enum(['buy', 'sell']),
+      price: amount,
+      size: amount,
+      tradedAt: instantSchema,
+      heardAt: instantSchema,
+      /** Null: another trade came before the copy could act on it. */
+      hold: amount.nullable(),
+      why: z.enum(whyNotNames).nullable(),
+    }),
+  ),
+});
+export type Follow = z.infer<typeof followSchema>;
