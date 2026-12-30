@@ -1,5 +1,10 @@
+t = await home('phone'); page = t.page;
+await t.go('/money');
+await page.waitForTimeout(3000);
+await t.ask('protect my money');
+await page.waitForTimeout(3000);
+await t.snap('p-ask');
 await page.keyboard.press('Enter');
 await page.waitForTimeout(5000);
-await t.snap('protected-page');
-const d = page.getByRole('dialog'); print(await d.count());
-print((await page.locator('.you.room, [role=dialog]').allInnerTexts()).join('\n---\n').slice(0,3000));
+await t.snap('p-protect');
+print((await page.locator('.you.room, [role=dialog], .sheet').allInnerTexts()).join('\n').replace(/\n+/g,'\n').slice(0,3000));
