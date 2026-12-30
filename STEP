@@ -1,6 +1,4 @@
-const dump=async(n=900)=>{const txt=await page.locator('body').innerText(); const j=txt.indexOf('From my wallet'); print(txt.slice(j-60,j+n));};
-globalThis.d=dump;
-await page.getByRole('tab',{name:'If it falls'}).first().click();
-await page.waitForTimeout(1500);
-print(await page.locator('input:visible').evaluateAll(a=>a.map(i=>[i.ariaLabel,i.placeholder,i.value,i.name,i.id].join('/'))));
-await dump();
+await page.locator('input:visible').nth(4).fill('1');
+await page.getByRole('button',{name:'−5%'}).first().click();
+await page.waitForTimeout(2000);
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/review|see|sell|type|check/i.test(x)).join('|'));
