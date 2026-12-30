@@ -1,7 +1,6 @@
-const box = page.getByRole('textbox',{name:/Another amount/i});
-const b = page.getByRole('button',{name:/^Add( \$[\d,]+)?$/}).last();
-await box.fill('99'); await t.draws(3); print('99:', await b.innerText(), await b.isDisabled());
-await box.fill('100'); await t.draws(3); print('100:', await b.innerText(), await b.isDisabled());
-await b.click(); await page.waitForTimeout(3000); print(await t.snap('added-laptop'));
-await t.go('/activity'); await page.waitForTimeout(3000); await t.draws(3);
+await page.keyboard.press('Escape'); await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(3000); await t.draws(3);
 print(await t.snap('activity-laptop'));
+const line = page.getByRole('button',{name:/Added|from us|INTAFACED|\+\$100/i}).first();
+print((await line.innerText({timeout:8000}).catch(e=>'no line')).replace(/\s+/g,' '));
+await line.click({timeout:8000}).catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(2000); await t.draws(3);
+print(await t.snap('receipt-laptop'));
