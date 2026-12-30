@@ -72,6 +72,9 @@ export function lookedAtAnswer(p: Plug, names: Shelf, q: Question, now: number):
   const read = desk.positions.read();
   if (read.is === 'loading') return said(de ? 'Dieses Konto wird gerade gelesen …' : 'Reading this account…');
   if (!('value' in read)) return said(de ? 'Dieses Konto kann gerade nicht gelesen werden.' : 'This account can’t be read right now.');
+  // Its trades keep standing while its prices can't be read, and what it said about them then is no answer about now. One price that is missing is less.
+  if (read.is === 'old' && desk.quotes?.read().is !== 'known')
+    return said(de ? 'Das aktuelle Risiko dieses Kontos lässt sich nicht bestätigen.' : 'This account’s current risk can’t be confirmed.');
   const open = [...read.value].sort((a, b) => cmp(b.value, a.value));
   if (!open.length) return said(de ? 'Dieses Konto hat keine offenen Trades.' : 'This account has no open trades.');
   const whose = de ? 'Dieses Konto: ' : 'This account: ';

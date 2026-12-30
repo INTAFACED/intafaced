@@ -26,6 +26,7 @@ import {
   type Row,
   type Seen,
   type Undo,
+  UNREAD,
   actsOf,
   again,
   find,
@@ -511,8 +512,18 @@ export class Command {
     const byId = new Map<string, Row>();
     for (const g of foundGroups) for (const r of g.rows) byId.set(r.id, r);
     let same = true;
+    /** Warnings that nobody can confirm now each say so in their own place, so the line that says it for all of them isn't needed. */
+    const warned = rows.some((r) => r.id.startsWith('danger:'));
     const turned = (was: Row): Row => {
       let r = byId.get(was.id) ?? null;
+      // They can be read again: the worst of them takes the place of the line that stood there for them, and the others come below.
+      const back = !r && was.id === UNREAD ? foundRows.find((x) => x.thing.is === 'danger' && !names.has(x.id)) : undefined;
+      if (back) {
+        names.set(back.id, back);
+        this.changed.set(back.id, now);
+        same = false;
+        return back;
+      }
       if (!r) {
         try {
           r = again(this.seen, was, text);
@@ -547,7 +558,11 @@ export class Command {
       byId.get('line')?.means !== names.get('line')?.means || byId.get('spoken:conflict')?.means !== names.get('spoken:conflict')?.means;
     const late = foundGroups.flatMap((g) => {
       const fresh = g.rows.filter(
-        (r) => !names.has(r.id) && (r.thing.is !== 'more' || lineChanged || this.spoken) && !/^(market|place):/.test(r.id),
+        (r) =>
+          !names.has(r.id) &&
+          !(warned && r.id === UNREAD) &&
+          (r.thing.is !== 'more' || lineChanged || this.spoken) &&
+          !/^(market|place):/.test(r.id),
       );
       return fresh.length ? [{ title: g.title, rows: fresh }] : [];
     });

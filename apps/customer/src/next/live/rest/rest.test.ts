@@ -131,6 +131,38 @@ describe('questions about the own account', () => {
     expect(told('are my positions protected?')?.title).toBe('Every position has an auto-sell');
   });
 
+  // Catches: "Every position has an auto-sell" and "BTC is nearest, 12.0% away" told as of now from what was read before the connection went
+  //; an old answer has the same type as a fresh one.
+  it('says neither that a trade is protected nor how far its liquidation is from an answer of before', () => {
+    const { reads, told } = world();
+    const open = [
+      long('BTC-PERP', { stop: { orderId: '1', trigger: '90', result: '-5', open: '-5' }, room: '0.12', liquidation: '88' }),
+      long('SOL-PERP', { stop: { orderId: '2', trigger: '90', result: '-5', open: '-5' } }),
+    ];
+    const old = <T>(value: T): Known<T> => ({ is: 'old', value, at: NOW });
+    const unsure = {
+      title: 'Your current risk can’t be confirmed',
+      lines: [
+        { words: 'BTC long', text: 'Being checked' },
+        { words: 'SOL long', text: 'Being checked' },
+      ],
+      before: expect.stringContaining('last read at 15:00'),
+    };
+    const asked = ['are my positions protected?', 'how far am I from liquidation?'];
+    reads.positions.set(old(open));
+    for (const one of asked) expect(told(one), one).toMatchObject(unsure);
+    // Their orders are what protects them. How far the liquidation is doesn't ask those.
+    reads.positions.set(known(open));
+    reads.orders.set(old([]));
+    expect(told(asked[0]!)).toMatchObject(unsure);
+    expect(told(asked[1]!)?.title).toBe('BTC is nearest, 12.0% away');
+    reads.positions.set(old([]));
+    for (const one of asked) expect(told(one)?.title, one).toBe(unsure.title);
+    reads.positions.set(known(open));
+    reads.orders.set(known([]));
+    expect(told(asked[0]!)?.title).toBe('Every position has an auto-sell');
+  });
+
   // Catches: "No transfer is on its way" while a deposit waits for the network, so that somebody sends it a second time.
   it('finds a deposit that is still being confirmed, and says when one was not credited', () => {
     const { reads, told, asks } = world();

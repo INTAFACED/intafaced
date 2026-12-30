@@ -51,25 +51,30 @@ interface Said {
   readonly words: string;
 }
 /** What each place says about this account. `own`: signed in. `looked`: the same account, pasted or borrowed. */
-function everywhere(x: Exchange, worstDay: Days): { own: Record<string, Said>; looked: Record<string, Said> } {
+function everywhere(
+  x: Exchange,
+  worstDay: Days,
+  is: 'known' | 'old' = 'known',
+): { own: Record<string, Said>; looked: Record<string, Said> } {
   const positions = positionsOf(x);
+  const read = <T,>(value: T): Live<T> => ({ ...live(value), read: () => ({ is, value, at: 0 }) });
   const equity = String(x.equity(''));
   const leaving = { words: '', stays: { stops: 0, targets: 0, orders: 0 }, ends: 0, bare: [], fix: null };
   const plugOf = (mode: Plug['mode'], walk: Walk): Plug =>
     partial<Plug>({
       mode,
       markets: live([]),
-      positions: live(positions),
+      positions: read(positions),
       holdings: live([]),
-      orders: live([]),
-      dangers: live([]),
+      orders: read([]),
+      dangers: read([]),
       holds: live([]),
       watchlist: { ...live([]), set: () => undefined },
-      quotes: live({}),
+      quotes: read({}),
       account: live(partial<Account>({ equity })),
       who: live({ as: mode === 'watching' ? 'visitor' : 'person', name: null, blocked: null }),
       lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null), worstDay: live(worstDay) }),
-      walkAway: live<Leaving>({ ...leaving, walk }),
+      walkAway: read<Leaving>({ ...leaving, walk }),
       say: () => ({ draft: null, parts: [], problems: [], next: [] }),
     });
   const line = (plug: Plug): Said => {
@@ -77,7 +82,7 @@ function everywhere(x: Exchange, worstDay: Days): { own: Record<string, Said>; l
     box.open('can i walk away');
     const words = box.read().rows[0]!.title;
     box.close();
-    return { yes: !/^(?:No|This account: no)\b|can’t (?:tell|be checked)|^Reading/.test(words), words };
+    return { yes: !/^(?:No|This account: no)\b|can’t (?:tell|be checked|be confirmed)|^Reading/.test(words), words };
   };
   const window = (plug: Plug): Said => {
     const html = renderToStaticMarkup(
@@ -199,6 +204,20 @@ describe('can I walk away', () => {
     for (const [place, { yes, words }] of Object.entries(looked)) {
       expect(yes, `${place}: ${words}`).toBe(false);
       expect(words, place).toMatch(/every trade has an auto-sell for all of it\. More can’t be checked from here/i);
+    }
+  });
+
+  // Catches: "You can go", or a loss of before, still standing in one of them after the connection was gone.
+  it('says neither yes nor what it costs in any place while the account is of before', () => {
+    for (const stops of [[stop('BTC', 47_500), stop('ETH', 57)], []]) {
+      const { own, looked } = everywhere(account([btc, eth], stops), DAYS, 'old');
+      const places = { ...own, ...looked };
+      for (const place of ['the command line', 'the window', 'the phone', 'its command line', 'its window'] as const) {
+        const { yes, words } = places[place]!;
+        expect(yes, `${place}: ${words}`).toBe(false);
+        expect(words, place).toMatch(/risk can’t be confirmed|Reading your account/);
+        expect(words, place).not.toMatch(/\$|every trade has|has no|You can go/);
+      }
     }
   });
 

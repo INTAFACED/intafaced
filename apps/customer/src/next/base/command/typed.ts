@@ -20,6 +20,7 @@ import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
 import { ownedNow } from './beside.ts';
 import { sendMoney } from './deeds.ts';
+import { clockTime } from '../shared.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
 import { DOING } from './lines.ts';
 import { besideTheirs } from './looked-at.ts';
@@ -593,6 +594,14 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
       return mine(p?.margin, (v) => usd(v), 'Margin');
     case 'liquidation':
     case 'liq':
+      // It moves with the money behind the trade, so one of before is no answer about now.
+      if (readAt !== undefined && p)
+        return {
+          title: `Your ${m.base} liquidation price can’t be confirmed`,
+          note: `position last read at ${clockTime(readAt)}`,
+          of,
+          more,
+        };
       return mine(p?.liquidation, px, 'Liquidation');
     default:
       return mine((p as { breakEven?: Dec | null } | undefined)?.breakEven, px, 'Break-even');

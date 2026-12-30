@@ -13,7 +13,7 @@ import { placeOf } from '../../base/total';
 import { compare, dec, ratio, roundScaled, SCALE, str, sub, sumOf, times, toFixedString, ZERO } from '../../../data/decimal';
 import { nearestStep } from '../../../features/trade/screen/futures/ticket-size';
 import { chartValue } from '../../../shared/chart-value';
-import { dayDate, weekdayShort } from '../../../shared/time';
+import { clockTime, dayDate, weekdayShort } from '../../../shared/time';
 import type { Dec, Draft, Order, Position, Time } from '../../plug';
 import type { Told, Topic } from '../../plug/rest';
 import { cents, coinOf, shown } from '../orders/words';
@@ -132,6 +132,22 @@ function refused(reads: ToldReads, topic: Topic | null, asked: string): Told | n
     go: DESK,
     topic,
     about: { kind: 'order', id: one.order.id },
+  };
+}
+
+/**
+ * What they had open when it was read last, and no more: whether a stop still stands and how far a liquidation is may have changed since. The names stay,
+ * so that a question about one coin is still answered.
+ */
+function notNow(open: readonly Position[], at: Time, topic: Topic | null): Told {
+  const lines = open.map((one): Line => ({ words: `${coinOf(one.market)} ${one.side}`, text: 'Being checked', bad: true }));
+  return {
+    title: 'Your current risk can’t be confirmed',
+    lines: lines.length > 0 ? lines : [{ words: 'Your trades', text: 'Being checked' }],
+    before: `Your account was last read at ${clockTime(at)}. We keep checking.`,
+    go: DESK,
+    topic,
+    about: NOTHING,
   };
 }
 
@@ -394,6 +410,13 @@ export function told(reads: ToldReads, asked: string): Told | null {
   const topic = find(asked)[0] ?? null;
   const [who, open] = [valueOf(reads.who), valueOf(reads.positions)];
   const visitor = who?.as === 'visitor';
+  if ((kind === 'liquidation' || kind === 'stop') && !visitor) {
+    // Their orders are what protects the trades, so one of before can't say it either.
+    const old = [reads.positions.read(), ...(kind === 'stop' ? [reads.orders.read()] : [])].flatMap((one) =>
+      one.is === 'old' ? [one.at] : [],
+    );
+    if (open && old.length > 0) return notNow(open, Math.min(...old), topic);
+  }
   if (kind === 'stop' && (visitor || open?.length === 0)) return example(reads, kind, topic);
   // What they already paid is never answered with what a trade would cost.
   const past = /\b(did|have|paid|spent)\b/i.test(asked);

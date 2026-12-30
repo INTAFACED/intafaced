@@ -123,6 +123,42 @@ it('distinguishes no position from an unlisted market and keeps the amount of a 
   expect(answer('eth profit', { positions: live([]) })?.title).toMatch(/no ETH position/i);
   expect(answer('eth profit', {})?.acts?.find((a) => a.id === 'copy')?.do).toEqual({ to: 'copy', text: '10' });
 });
+// Catches: a forced-close price of before, with an age that stands still for as long as nothing arrives.
+it('says no liquidation price from a list of before', () => {
+  const near = { ...ethPos, liquidation: '1234.5', room: '0.177' };
+  expect(answer('eth liquidation', { positions: live([near]) })?.title).toContain('1,234.5');
+  const row = answer('eth liquidation', { positions: { ...live([]), read: () => ({ is: 'old', value: [near], at: 1 }) } });
+  expect(row?.title).toBe('Your ETH liquidation price can’t be confirmed');
+  expect(JSON.stringify(row)).not.toMatch(/1,?234\.5/);
+});
+// Catches: "No. ETH has no auto-sell; … would cost $300" while the trades are of before: Home's line has no word for that and always looks like new, so
+// the loss of then stood as today's answer, with its button.
+it.each(['positions', 'orders', 'dangers'] as const)('takes no loss from Home’s line while the %s are of before', (part) => {
+  const bare = { ...ethPos, stop: null },
+    fix = { do: 'protect', market: ETH.id, stop: '1455', target: 'keep' } as const,
+    words = 'Your ETH trade has no auto-sell; this year’s worst drop would cost $300. Want one?',
+    line = { id: 'leave:ETH-PERP', moment: 'leave', words, button: 'Set auto-sell', press: fix, stake: '300', until: null, market: ETH.id },
+    feeds = { positions: [bare], orders: [], dangers: [{ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix }] };
+  let is: 'known' | 'old' = 'known';
+  const plug = basePlug({
+    ...Object.fromEntries(Object.entries(feeds).map(([k, value]) => [k, live(value)])),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(line as never) }),
+    [part]: { ...live([]), read: () => ({ is, value: feeds[part], at: 0 }) },
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+  for (const question of ['Am I safe?', 'Can I sleep?', 'Which trade needs attention?']) {
+    is = 'known';
+    box.open(question);
+    const shown = box.read().rows[0]!;
+    expect(shown.title, question).toContain('$300');
+    is = 'old';
+    expect(box.turned(shown), question).toBe(true);
+    const now = box.read().rows[0]!;
+    expect([now.title, now.acts], question).toEqual(['Your current risk can’t be confirmed.', []]);
+    expect(JSON.stringify(now.picture ?? null), question).not.toContain('300');
+    box.close();
+  }
+});
 // Catches: the profit from a second forecast pasted over the account total of the first.
 it('reads one forecast for the amount and the total, and none on an old account', () => {
   const whatIf = vi.fn(() => ({
@@ -748,7 +784,6 @@ it('says that it reads the account until all of it is here, and only then that i
     ['line', loading],
     ['walk', loading],
     ['walk', summary],
-    ['positions', { is: 'old', at: 0, value: [] }],
   ] as const) {
     reads[name] = read;
     expect(says('Am I safe?'), `${name} ${read.is}`).toBe('Reading your account…');
@@ -756,6 +791,10 @@ it('says that it reads the account until all of it is here, and only then that i
     delete reads[name];
   }
   expect(says('Am I safe?')).toMatch(/^You have no open trades or orders/);
+  // Offline it can stay like this, so it says that there is no answer and doesn't promise one.
+  reads.positions = { is: 'old', at: 0, value: [] };
+  expect(says('Am I safe?')).toBe('Your current risk can’t be confirmed.');
+  expect(says('Bin ich sicher?')).toBe('Dein aktuelles Risiko lässt sich nicht bestätigen.');
   // Whoever can’t be read isn’t being read.
   reads.positions = { is: 'unknown', why: 'offline' };
   expect(says('Am I safe?')).toBe('I can’t tell from the current account data.');
@@ -924,8 +963,19 @@ it('answers for the account on screen while somebody only looks at it, says whos
     stop: null,
     ...more,
   });
+  let [trades, prices]: ('known' | 'old')[] = ['known', 'known'];
+  const as = <T>(is: () => 'known' | 'old' | undefined, value: T): Live<T> => ({
+    ...live(value),
+    read: () => ({ is: is() ?? 'known', value, at: 0 }),
+  });
   const looked = (all: readonly Position[]) =>
-    partial<Plug>({ mode: 'watching', positions: live(all), holdings: live([]), orders: live([]), quotes: live({}) });
+    partial<Plug>({
+      mode: 'watching',
+      positions: as(() => trades, all),
+      holdings: live([]),
+      orders: live([]),
+      quotes: as(() => prices, {}),
+    });
   const found = partial<Found>({ address: null, at: 0, here: '1', dollars: '1', trades: [] });
   const says = (question: string, all: readonly Position[], who: 'visitor' | 'person' = 'visitor') => {
     // On Home the page's own data stands beside it: a visitor has none, and a person's own trade must not answer for this account.
@@ -971,6 +1021,12 @@ it('answers for the account on screen while somebody only looks at it, says whos
   );
   expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its auto-sells couldn’t be read.'));
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
+  // Catches: "every trade has an auto-sell for all of it" still told after the connection was gone. One missing price isn't that.
+  trades = 'old';
+  expect(says('Am I safe?', [{ ...ant, ...covered }])[0]).toContain('every trade has an auto-sell');
+  prices = 'old';
+  expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account’s current risk can’t be confirmed.'));
+  expect(says('How far am I from liquidation?', [])).toEqual(both('This account’s current risk can’t be confirmed.'));
 });
 
 // Catches: the worst day of a short taken off the account without what the same rise makes for the coin that is owned beside it (#20096, seen on the beta).
