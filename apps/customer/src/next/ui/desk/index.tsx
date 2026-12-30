@@ -66,7 +66,7 @@ import {
   type Place,
   type Popup,
 } from './core';
-import { KeyGuide, Keys, DeskKeys } from './Workspace';
+import { DeskKeys } from './DeskKeys';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
@@ -133,6 +133,7 @@ const EditMarginModal = modalLater<ComponentProps<typeof import('./Review').Edit
 );
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
+const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
 const NO_PROPS = {};
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
@@ -543,7 +544,7 @@ function Footer() {
         {keys('mod K')} Search
       </button>
       <DeskKeys />
-      <button aria-label="Desk keys" onClick={() => popup('keyGuide')}>
+      <button aria-label="Desk keys" onFocus={ShortcutsModal.near} onPointerEnter={ShortcutsModal.near} onClick={() => popup('keyGuide')}>
         ?
       </button>
       <button data-goes="risk" onClick={() => popup('risk')}>
@@ -1097,8 +1098,7 @@ function WorkspaceApp({
             {modal === 'search' && <SearchModal shut={shutModal} first={command} reader={reader} />}
             {modal === 'settings' && <SettingsModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
-            {modal === 'keys' && <Keys />}
-            {modal === 'keyGuide' && <KeyGuide />}
+            {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}
             {modal === 'account' && <AccountBox />}
             {modal === 'watch' && (
               <Card title="Markets">
