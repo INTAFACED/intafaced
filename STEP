@@ -1,5 +1,5 @@
 t = await open('laptop'); page = t.page;
-await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(3000);
-await t.snap('l-bring-review');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/hold|review|move|bring|sign|allow/i.test(x)));
-print((await page.locator('[role=dialog]').last().innerText().catch(()=>'no dialog')).slice(0,700));
+const b = page.getByRole('button',{name:'Hold to withdraw $2.25'});
+const bb = await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(8000);
+await t.snap('l-brought');
+const body = await page.locator('body').innerText(); print((body.match(/[^\n]*(in your wallet|\$2\.25|came|went|way)[^\n]*/gi)||[]).slice(0,10));
