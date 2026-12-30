@@ -1,0 +1,8 @@
+await page.setViewportSize({width:5120,height:1440});
+await page.getByRole('button',{name:'Desk',exact:true}).or(page.getByRole('link',{name:'Desk',exact:true})).first().click();
+await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Desks',exact:true}).click();
+await page.getByText('Pro desk',{exact:true}).first().click();
+await page.waitForTimeout(4000);
+print(page.url(), await page.evaluate(()=>({panels:document.querySelectorAll('.panel').length, canvas:document.querySelectorAll('canvas').length, sheets:[...document.styleSheets].map(s=>(s.href||'inline').split('/').pop())})));
+print(await t.snap('pro'));
