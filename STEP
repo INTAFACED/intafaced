@@ -1,9 +1,0 @@
-await page.bringToFront(); await page.goto('https://app.local-test.invalid/money'); await kit.wait(5000);
-print((await page.locator('body').innerText()).match(/Free in trading[\s\S]{0,70}/)?.[0]);
-await b.page.bringToFront(); await b.go('/money'); await kit.wait(2000);
-await b.page.getByRole('button',{name:/every week/}).first().click(); await kit.wait(2000);
-await b.page.getByRole('button',{name:/^Stop/}).last().click(); await kit.wait(2000);
-const s = b.page.getByRole('button',{name:/^(Hold to stop|Yes, stop|Stop the rest)/}); if (await s.count()) { await hold(b.page,/^(Hold to stop|Yes, stop|Stop the rest)/); }
-await kit.wait(15000);
-print((await b.page.locator('body').innerText()).split('For your taxes')[1]?.slice(0,300));
-await b.snap('weekly-stopped');
