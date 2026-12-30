@@ -1,0 +1,3 @@
+print(page.url(), await t.snap('home-start'));
+print((await page.locator('input').evaluateAll(es=>es.map(e=>[e.placeholder,e.getAttribute('aria-label'),e.type,e.getBoundingClientRect().width>0]))));
+print(await page.evaluate(()=>({save:navigator.connection?.saveData, type:navigator.connection?.effectiveType, ua:navigator.userAgent})));
