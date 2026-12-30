@@ -30,7 +30,8 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-const p=g.ph.page; print(await g.dlg(p,300)); await p.keyboard.press('Escape'); await kit.wait(500); await p.goto('https://app.local-test.invalid/home'); await g.ph.settle(); await kit.wait(1500);
-// split on the phone
-await p.getByRole('button',{name:'Pay',exact:true}).filter({visible:true}).first().tap(); await kit.wait(1200); await p.getByRole('tab',{name:/^Split/}).or(p.getByRole('button',{name:/^Split/})).filter({visible:true}).first().tap(); await kit.wait(1500);
-print('SPLIT', await g.dlg(p,600)); print(await kit.pressable(p).then(x=>x.slice(-700))); await g.ph.snap('A10-split');
+const p=g.ph.page; await p.getByRole('textbox',{name:/The whole bill/}).fill('30'); await g.d1(p).getByRole('button',{name:new RegExp(g.bname+'$')}).first().tap(); await p.getByRole('textbox',{name:'For'}).fill('dinner'); await kit.wait(1500); print('SPLIT', await g.dlg(p,500)); await g.ph.snap('A11-split');
+const b=g.d1(p).getByRole('button',{name:/^(Ask|Split|Review|Send)\b.*/}).filter({visible:true}).last(); print('press', await b.innerText()); await b.tap(); await kit.wait(3500); print('ASKED', await g.dlg(p,500)); await p.keyboard.press('Escape');
+await g.b.go('/home'); await kit.wait(3000); print('B home', g.oneLine((await g.see(g.b.page)).slice(0,700))); await g.b.snap('A11-bhome'); print(await kit.pressable(g.b.page).then(x=>x.slice(0,600)));
+// manual trade on the phone with a stop, second coin
+print('t.long', String(t.long).slice(0,900));
