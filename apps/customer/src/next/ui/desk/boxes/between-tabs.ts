@@ -1,8 +1,12 @@
 /**
  * Two tabs keep the same desks in one place. Each writes only what its own hand changed, onto what the browser holds by then, so a layout that was saved,
  * changed or deleted in one is never undone by the next save in the other.
+ *
+ * A busy tab may still read what was there before the other one wrote. So every write says which writes of which tab it knows (`by`). A tab that hears of
+ * one that doesn't know its last changes makes them once more on top of it.
  */
-import { type Box, type Desk, type Desks, freeName, kinds, knows, type SetUp, type Width } from './desks.ts';
+import { type Box, type Desk, type Desks, freeName, kinds, knows, read, type SetUp, type Width, asKept, deskAt, written } from './desks.ts';
+import type { Store } from './store.ts';
 import { groupOf, groups, type Id, ids, isGroup, type Node, plant, show, without } from './layout.ts';
 
 /** Whether both hold the same. A key that says `undefined` is not written, so it counts as absent. */
@@ -60,7 +64,7 @@ function desk(was: Desk, mine: Desk, there: Desk): Desk {
   return { tree, boxes };
 }
 /** A ready desk that nobody changed is not kept. This is how it stood before the hand, and how one of them comes (`ready`). */
-export interface Stood {
+interface Stood {
   id: string;
   width: Width;
   desk: Desk;
@@ -97,7 +101,7 @@ function put(all: readonly SetUp[], one: SetUp, like: readonly SetUp[]): SetUp[]
  * What changed from `was` to `mine`, done to `there`. `revive`: a desk that is deleted there comes back when it was changed here. Without it, it stays
  * deleted: to look at another tab of it says nothing about keeping it.
  */
-export function carry(was: Desks, mine: Desks, there: Desks, { revive = true, stood }: { revive?: boolean; stood?: Stood } = {}): Desks {
+function carry(was: Desks, mine: Desks, there: Desks, { revive = true, stood }: { revive?: boolean; stood?: Stood } = {}): Desks {
   let all = there.all.flatMap((t): SetUp[] => {
     const b = find(was.all, t.id),
       m = find(mine.all, t.id);
@@ -137,7 +141,7 @@ export function carry(was: Desks, mine: Desks, there: Desks, { revive = true, st
  * What a window shows of `there`: everything, except that nothing moves under somebody's hands. The desk that stands here (`on`) and the markets of the
  * groups stay as they are in `here`: an order somebody is typing never turns to another market because of another tab.
  */
-export function shown(there: Desks, here: Desks, on: string | null): Desks {
+function shown(there: Desks, here: Desks, on: string | null): Desks {
   const mine = on === null ? undefined : find(here.all, on),
     theirs = mine && find(there.all, mine.id);
   const all = !mine
@@ -149,4 +153,162 @@ export function shown(there: Desks, here: Desks, on: string | null): Desks {
         : there.all.map((s) => (s !== theirs ? s : mine.name === s.name ? mine : { ...mine, name: s.name }));
   return { ...there, all, links: here.links, on: find(all, here.on) ? here.on : there.on };
 }
-export const alike = (a: Desks, b: Desks): boolean => same(a.all, b.all) && same(a.gone, b.gone) && same(a.links, b.links);
+const alike = (a: Desks, b: Desks): boolean => same(a.all, b.all) && same(a.gone, b.gone) && same(a.links, b.links);
+
+// ---------------------------------------------------------------- one tab and what the browser holds
+
+/** A look at what a scan found is never kept. */
+const own = (d: Desks): Desks => (d.all.some((s) => s.research) ? { ...d, all: d.all.filter((s) => !s.research) } : d);
+
+type By = Readonly<Record<string, number>>;
+/** How long a tab makes sure that the others know a change of its own. */
+const SURE_MS = 30_000;
+/** So many tabs are remembered in what is kept. */
+const TABS = 8;
+interface Page {
+  id: string;
+  n: number;
+  /** `Store.others` as it was: the changes below are of that person alone. */
+  whose: number;
+  /** Where the browser keeps their desks. */
+  key: string | null;
+  last: { n: number; at: number; again(d: Desks): Desks }[];
+}
+const pages = new WeakMap<Store['rooms'], Page>();
+function pageOf(s: Store): Page {
+  let page = pages.get(s.rooms);
+  if (!page) pages.set(s.rooms, (page = { id: Math.random().toString(36).slice(2, 10), n: 0, whose: s.others, key: null, last: [] }));
+  if (page.whose !== s.others) Object.assign(page, { whose: s.others, key: null, last: [] });
+  return page;
+}
+function byOf(raw: unknown): By {
+  const by = (raw as { by?: unknown } | null | undefined)?.by;
+  return typeof by === 'object' && by !== null
+    ? Object.fromEntries(Object.entries(by).filter((one): one is [string, number] => Number.isSafeInteger(one[1])))
+    : {};
+}
+const covers = (a: By, b: By): boolean => Object.entries(b).every(([id, n]) => (a[id] ?? 0) >= n);
+const missing = (page: Page, by: By): Page['last'] => page.last.filter((x) => x.n > (by[page.id] ?? 0) && Date.now() - x.at < SURE_MS);
+
+const parsed = new WeakMap<object, Desks>();
+/** The desks in what is kept, or null when nothing of it can be read. */
+function desksIn(raw: unknown, s: Store): Desks | null {
+  if (!Array.isArray((raw as { all?: unknown } | null | undefined)?.all)) return null;
+  const known = parsed.get(raw as object);
+  if (known) return known;
+  const { desks, hurt } = read(raw, s.kinds),
+    named = new Set((raw as { all: ({ id?: unknown } | null)[] }).all.map((x) => x?.id)),
+    // One that can't be read there any more is not one that somebody deleted.
+    whole = hurt ? s.seen.all.filter((x) => named.has(x.id) && !find(desks.all, x.id)) : [],
+    out = { ...desks, all: [...desks.all, ...whole] };
+  parsed.set(raw as object, out);
+  return out;
+}
+const raw = (s: Store): unknown => {
+  const now = s.kept?.read();
+  return now && 'value' in now ? now.value : undefined;
+};
+function write(s: Store, page: Page, file: Desks, by: By): void {
+  const { [page.id]: _mine, ...others } = by,
+    all = { ...Object.fromEntries(Object.entries(others).slice(1 - TABS)), [page.id]: page.n },
+    now = { ...(written(file) as object), by: all };
+  parsed.set(now, file);
+  for (const one of new Set([s, ...s.rooms.desks])) one.mine = now;
+  s.quietly('look', () => s.kept?.set(now));
+  if (page.key || typeof localStorage === 'undefined') return;
+  const text = JSON.stringify(now);
+  try {
+    page.key = Object.keys(localStorage).find((key) => key.endsWith('.desk:boxes') && localStorage.getItem(key) === text) ?? null;
+  } catch {
+    // The browser keeps nothing: then there is no other tab either.
+  }
+}
+/** The steps back know nothing of the other tab yet: without this, one of them would take away what was saved there. */
+function rebase(s: Store, was: Desks, now: Desks): void {
+  if (alike(was, now)) return;
+  const on = <T extends { desks: Desks }>(step: T): T => ({ ...step, desks: carry(was, now, step.desks) });
+  s.past = s.past.map(on);
+  s.later = s.later.map(on);
+  s.hold(on);
+}
+/** Writes what a hand changed in this window onto what the browser has by now, and says which desks the window has from then on. */
+export function keep(s: Store, next: Desks, byHand: boolean): Desks {
+  const page = pageOf(s);
+  s.quietly('look', () => s.kept?.look?.());
+  const now = raw(s) ?? s.mine,
+    by = byOf(now),
+    heard = desksIn(now, s),
+    there = heard && missing(page, by).reduce((d, x) => x.again(d), heard),
+    was = s.seen,
+    { setUp, width, desk, desks: old, area } = s.read(),
+    stands = next.on === old.on ? next.on : null,
+    mine = own(next),
+    ready = (id: string): Desk | null => {
+      const one = find(old.all, id);
+      return one?.made ? asKept(deskAt({ ...one, at: {}, before: {} }, area.w, area.h, s.kinds)) : null;
+    },
+    how = { revive: byHand, stood: { id: setUp.id, width, desk: asKept(desk), ready } },
+    out = there ? carry(was, mine, there, how) : mine;
+  if (there) rebase(s, was, shown(there, was, stands));
+  const front = s.front ?? s.left ?? next.on,
+    on = find(next.all, front)?.research?.from ?? front,
+    file = { ...out, on: find(out.all, on) ? on : out.on },
+    view = shown(file, next, stands);
+  s.unjoined = false;
+  s.seen = own(view);
+  page.n += 1;
+  page.last = [
+    ...page.last.filter((x) => Date.now() - x.at < SURE_MS),
+    { n: page.n, at: Date.now(), again: (d) => carry(was, mine, d, how) },
+  ];
+  write(s, page, file, by);
+  for (const other of s.rooms.desks) if (other !== s) follow(other, was, mine, file);
+  return view;
+}
+/** Another window of this page changed something: the same here, and what it found of another tab. */
+function follow(s: Store, was: Desks, mine: Desks, file: Desks): void {
+  const { desks } = s.read(),
+    here = (d: Desks): Desks => shown(file, carry(was, mine, d), desks.on),
+    next = here(desks),
+    seen = own(here(s.seen));
+  rebase(s, s.seen, seen);
+  s.seen = seen;
+  s.take({ ...next, on: file.on });
+}
+/** What was changed here before this file came, while another tab had written. */
+export function late(s: Store): void {
+  if (s.unjoined) s.set({ desks: keep(s, s.read().desks, true) });
+}
+/** Hears of every write of another tab, and makes sure that it knows the last changes of this one. */
+export function joins(s: Store): () => void {
+  late(s);
+  if (typeof window === 'undefined') return () => {};
+  const hear = ({ key, newValue }: StorageEvent): void => {
+    const page = pageOf(s);
+    if (!page.key || key !== page.key || !newValue) return;
+    let told: unknown;
+    try {
+      told = JSON.parse(newValue);
+    } catch {
+      return;
+    }
+    s.quietly('look', () => s.kept?.look?.());
+    const now = raw(s),
+      [mine, theirs] = [byOf(now), byOf(told)],
+      from = covers(mine, theirs) ? now : told,
+      lost = missing(page, byOf(from)),
+      desks = lost.length ? desksIn(from, s) : null;
+    if (!desks) return;
+    const by = Object.fromEntries(
+      [...new Set([...Object.keys(mine), ...Object.keys(theirs)])].map((id) => [id, Math.max(mine[id] ?? 0, theirs[id] ?? 0)]),
+    );
+    write(
+      s,
+      page,
+      lost.reduce((d, x) => x.again(d), desks),
+      by,
+    );
+  };
+  window.addEventListener('storage', hear);
+  return () => window.removeEventListener('storage', hear);
+}

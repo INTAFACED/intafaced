@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { keeper } from '../../../live/kept.ts';
 import { asItCame, drop, keepAs, kinds, rename, type SetUp } from './desks.ts';
 import { ids } from './layout.ts';
-import { Store } from './store.ts';
+import { Store, withTabs } from './store.ts';
 
 // Two tabs of one browser: each page has its own keeper and its own desks, and only localStorage is the same.
 const person = (first: string | null) => {
@@ -46,6 +46,7 @@ const own = (s: Store) =>
 const reload = () => tab();
 const kindsOn = (s: Store) => ids(s.read().desk.tree).map((id) => s.read().desk.boxes[id]!.kind);
 
+beforeAll(() => withTabs());
 beforeEach(() => localStorage.clear());
 afterEach(() => {
   for (const stop of stops.splice(0)) stop();
@@ -281,4 +282,130 @@ test('what cannot be read in the browser takes no layout with it', () => {
   localStorage.setItem(key, JSON.stringify(raw));
   saveAs(b, 'Third');
   expect(own(reload()).sort()).toEqual(['Alpha', 'Bravo', 'Third']);
+});
+
+// ---- a busy tab still reads what was there before the other one wrote
+const KEY = 'intafaced.next.ann.desk:boxes';
+/** `does` in a tab whose browser process has not yet heard of the last write. */
+const late = (old: string | null, does: () => void) => {
+  const real = localStorage;
+  vi.stubGlobal('localStorage', { getItem: () => old, setItem: (key: string, text: string) => real.setItem(key, text) });
+  does();
+  vi.unstubAllGlobals();
+};
+// This page plays every tab, and hears of each write at once. A real tab hears later, so here it hears only what a test tells.
+const said = new WeakSet<Event>();
+beforeAll(() => window.addEventListener('storage', (e) => said.has(e) || e.stopImmediatePropagation(), true));
+const told = (newValue: string | null, key = KEY) => {
+  const e = new StorageEvent('storage', { key, newValue });
+  said.add(e);
+  window.dispatchEvent(e);
+};
+const here = async () => {
+  const s = tab();
+  await withTabs();
+  await Promise.resolve();
+  return s;
+};
+
+test('a save that a busy tab wrote over comes back, from the tab that made it', async () => {
+  const [a, b] = [await here(), await here()];
+  a.open('focus');
+  b.open('scalp');
+  const old = localStorage.getItem(KEY);
+  saveAs(a, 'Alpha');
+  late(old, () => b.open('majors'));
+  expect(own(reload())).toEqual([]);
+  told(localStorage.getItem(KEY));
+  expect(own(reload())).toEqual(['Alpha']);
+  // Nothing goes back and forth after that.
+  const now = localStorage.getItem(KEY);
+  told(now);
+  expect(localStorage.getItem(KEY)).toBe(now);
+});
+
+test('it comes back from the busy tab too, when the one that saved is closed by then', async () => {
+  const [a, b] = [await here(), await here()];
+  a.open('focus');
+  b.open('scalp');
+  const old = localStorage.getItem(KEY);
+  saveAs(a, 'Alpha');
+  const saved = localStorage.getItem(KEY);
+  stops[0]!();
+  late(old, () => saveAs(b, 'Bravo'));
+  expect(own(reload())).toEqual(['Bravo']);
+  told(saved);
+  expect(own(reload())).toEqual(['Alpha', 'Bravo']);
+});
+
+test('a delete that a busy tab wrote over holds, and one that was meant is never taken back', async () => {
+  const first = tab();
+  saveAs(first, 'Alpha');
+  const [a, b] = [await here(), await here()];
+  b.open('trading');
+  const old = localStorage.getItem(KEY);
+  a.commit(drop(a.read().desks, named(a, 'Alpha').id), 'deleted');
+  late(old, () => b.open('focus'));
+  expect(own(reload())).toEqual(['Alpha']);
+  told(localStorage.getItem(KEY));
+  expect(own(reload())).toEqual([]);
+
+  saveAs(a, 'Bravo');
+  b.open('scalp');
+  b.commit(drop(b.read().desks, named(b, 'Bravo').id), 'deleted');
+  told(localStorage.getItem(KEY));
+  expect(own(reload())).toEqual([]);
+});
+
+test('a tab of an older version that writes its old list takes no fresh save with it', async () => {
+  const a = await here();
+  a.open('focus');
+  const { by: _by, ...older } = JSON.parse(localStorage.getItem(KEY)!) as { by: unknown };
+  saveAs(a, 'Alpha');
+  localStorage.setItem(KEY, JSON.stringify(older));
+  told(localStorage.getItem(KEY));
+  expect(own(reload())).toEqual(['Alpha']);
+});
+
+test('what another person’s tab writes is never mixed with this one’s', async () => {
+  const who = person('ann'),
+    page = tab(who);
+  await withTabs();
+  await Promise.resolve();
+  saveAs(page, 'Alpha');
+  const hers = localStorage.getItem(KEY);
+  who.set('ben');
+  saveAs(page, 'Bravo');
+  const { by: _by, ...older } = JSON.parse(hers!) as { by: unknown };
+  told(JSON.stringify(older));
+  expect(localStorage.getItem(KEY)).toBe(hers);
+  expect(own(page)).toEqual(['Bravo']);
+  expect(localStorage.getItem('intafaced.next.ben.desk:boxes')).not.toContain('Alpha');
+});
+
+// Catches: the first change right after the page opens, before the file above has come, writes over the other tab.
+test('a change before the page knows how to join two lists waits for it, and loses nothing', async () => {
+  vi.resetModules();
+  const fresh = await import('./store.ts'),
+    a = tab(),
+    b = new fresh.Store(kinds, keeper(person('ann'))<unknown>('desk:boxes', null), undefined, () => twenty, undefined, 'trading');
+  stops.push(b.listen());
+  saveAs(a, 'Alpha');
+  saveAs(b, 'Bravo');
+  expect(own(b)).toEqual(['Bravo']);
+  expect(own(reload())).toEqual(['Alpha']);
+  await vi.waitFor(() => expect(own(reload())).toEqual(['Alpha', 'Bravo']));
+  expect(own(b)).toEqual(['Alpha', 'Bravo']);
+});
+
+// Catches: a page that has only just opened deletes a layout, and the tab that saved it a moment ago brings it back.
+test('a delete right after the page opens holds', async () => {
+  const a = await here();
+  saveAs(a, 'Alpha');
+  vi.resetModules();
+  const fresh = await import('./store.ts'),
+    b = new fresh.Store(kinds, keeper(person('ann'))<unknown>('desk:boxes', null), undefined, () => twenty, undefined, 'trading');
+  b.commit(drop(b.read().desks, named(b, 'Alpha').id), 'deleted');
+  told(localStorage.getItem(KEY));
+  expect(own(reload())).toEqual([]);
 });
