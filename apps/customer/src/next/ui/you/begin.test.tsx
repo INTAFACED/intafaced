@@ -102,7 +102,7 @@ it('lists the accounts from before and brings one back', async () => {
   const { part, press } = await show({ aside: [before] });
   const text = document.querySelector('.y-told')!.textContent;
   expect(text).toContain('$12.50 + 2 SOL');
-  expect(text).toMatch(/Began with \$10,000(?:\.00)? on .*, got \$5,000(?:\.00)? more, /);
+  expect(text).toMatch(/Began with \$10,000(?:\.00)? on .*, got \$5,000(?:\.00)? more, lost \$14,987\.50/);
   await press('Bring back');
   expect(part.back).toHaveBeenCalledWith('1');
 });

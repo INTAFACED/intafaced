@@ -19,7 +19,9 @@ const holdsOf = ({ worth, coins }: Run): string =>
     ...coins.slice(0, 2).map(({ coin, size }) => `${many(size)} ${coin}`),
     ...(coins.length > 2 ? [`${coins.length - 2} more coins`] : []),
   ].join(' + ');
-const madeOf = (made: Dec): string => (sign(made) === 0 ? 'made nothing' : makes(made));
+/** In words, because a minus at the end of a line would leave a loss that reads as a gain. */
+const madeOf = (made: Dec): string =>
+  sign(made) === 0 ? 'made nothing' : `${sign(made) < 0 ? 'lost' : 'made'} ${makes(made).replace(/^[^$]+/, '')}`;
 const pastOf = ({ start, began, added, made, open }: Run): string =>
   [
     start === null ? 'A copied account' : `Began with ${cash(start)} on ${day(began)}`,
