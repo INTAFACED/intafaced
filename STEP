@@ -1,4 +1,6 @@
-const pg = globalThis.p;
-print((await pg.locator('body').innerText()).slice(0, 1200));
-await pg.screenshot({ type: 'png' }).then(()=>{});
-const q = await browser('phone'); await q.snap('eth');
+const q = await home('laptop'); const pg = q.page;
+globalThis.seenViews = [];
+pg.on('response', async r => { if (/\/api\/onchain\/v1\/wallets\//.test(r.url()) && r.request().method()==='GET') { try { globalThis.seenViews.push(await r.text()); } catch {} } });
+await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(9000);
+const j = JSON.parse(globalThis.seenViews.at(-1)); print(new Date(j.asOf*1000).toISOString(), j.balances.map(b=>[b.wallet,b.account,b.allowedForOrders,b.allowedForPlans,b.neededForPlans]), j.orders.map(o=>[o.kind,o.state,o.settled,o.fill?.bought]), j.plans.map(p=>[p.kind,p.state,p.partsFilled,p.trigger,p.note,p.parts.filter(x=>x.state!=='upcoming').map(x=>[x.number,x.state,x.funded,x.fill])]));
+const head = await pg.locator('body').innerText(); print((head.match(/EthereumETH\s+[\d,.]+/)||[])[0]);
