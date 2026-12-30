@@ -8,6 +8,7 @@ import type { FollowAnswer } from '../../plug/follow.ts';
 import {
   apartWords,
   cannotWords,
+  certainWords,
   endedWords,
   factsOf,
   gainWords,
@@ -152,7 +153,7 @@ describe('a result nobody can be sure of', () => {
       rowWords({
         id: 'a',
         address: '',
-        terms: { money: a.money, days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful' },
+        terms: { money: a.money, days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful', stop: null },
         askedAt: 0,
         state: 'ready',
         percent: 0,
@@ -374,6 +375,27 @@ it('while it is read it says what is read, and what is certain already', () => {
   expect(reading(0, 3)).toMatchObject({ at: 'waits', before: 3 });
   expect(reading(5)).toMatchObject({ at: 'trades', soFar: null });
   expect(reading(62)).toMatchObject({ at: 'prices', percent: 62 });
+});
+
+// Catches: "That took 7 trades" and "All of that is theirs" about a result that was just said to be missing, or that goes back further than those trades.
+it('says their trades on their own where their result is unknown or is about another time', () => {
+  const [from, now] = [Date.UTC(2026, 9, 1), Date.UTC(2026, 11, 30, 15)],
+    lastTradeAt = now - 5 * 3_600_000,
+    some = { from, madeSince: from, trades: 7, markets: 2, lastTradeAt, trader: { made: null, onYourMoney: null } },
+    lost = { made: '-0.1148', onYourMoney: '-114.8' };
+  expect(certainWords(some, now)).toBe(
+    'They made 7 trades on 2 markets since 1 Oct 2026, the last one 5 hours ago. What they made themselves isn’t in the exchange’s record.',
+  );
+  expect(certainWords({ ...some, trades: 1, markets: 1, lastTradeAt: null }, now)).toMatch(
+    /^They made 1 trade on 1 market since 1 Oct 2026\. /,
+  );
+  expect(certainWords({ ...some, trader: lost }, now)).toBe(
+    'They themselves lost 11.5%, which is $114.80 on your money. That took 7 trades on 2 markets since 1 Oct 2026, the last one 5 hours ago. All of that is theirs.',
+  );
+  expect(certainWords({ ...some, from: Date.UTC(2026, 11, 25), trader: lost }, now)).toBe(
+    'They themselves lost 11.5%, which is $114.80 on your money. That counts since 1 Oct 2026. Of their trades only the newest are still told of: 7 trades on 2 markets since 25 Dec 2026, the last one 5 hours ago. All of that is theirs.',
+  );
+  expect(certainWords({ ...some, trades: 0, markets: 0, lastTradeAt: null }, now)).toBe('No trade of theirs is known in this time.');
 });
 
 // Catches: "it usually takes 3 to 10 minutes" in an hour in which the last ones took twenty, or when nobody knows.

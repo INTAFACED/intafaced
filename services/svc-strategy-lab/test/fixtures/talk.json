@@ -204,6 +204,10 @@
     "means": "Market: SOL, on 1 hour candles. Sell short when (the closing price is below the exponential average of the closing price over 50 candles) and (the RSI of the closing price over 14 candles is below 45). Leave the short position when the RSI of the closing price over 14 candles is below 30. Stop: 2% from the entry."
   },
   {
+    "say": "Is it actually profitable to buy BTC every time it drops 2% in an hour and sell it 4 hours later?",
+    "means": "Market: BTC, on 1 hour candles. Buy (go long) when the closing price is more than 2% below where it was 1 candle earlier. Leave the long position when it has held the long position for 4 candles. Stop: 0% from the entry."
+  },
+  {
     "say": "15m ETH range scalp: buy when Stochastic RSI hits 0 and turns up, short when it hits 100 and turns down. Only when ADX(14) < 20. Stop 0.8%, TP 1.2%.",
     "means": "Market: ETH, on 15 minute candles. Buy (go long) when (the stochastic of the RSI over 14 candles, smoothed over 3 is at or below 0) and the candle closes higher than it opened. Sell short when ((the stochastic of the RSI over 14 candles, smoothed over 3 is at or above 100) and the candle closes lower than it opened) and (the ADX over 14 candles is below 20). A signal the other way closes the position and opens the opposite one. Stop: 0.8% from the entry. Target: it leaves at the first close that is 1.2% or more in profit."
   },
