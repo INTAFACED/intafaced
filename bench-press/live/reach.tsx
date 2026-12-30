@@ -2526,13 +2526,19 @@ const REOPEN: Record<string, RegExp> = {
   'mac money in trading, none': /^Add money/,
   'desk boxes of a visitor': /^(BTC|ETH|SOL|DOGE)\b/,
 };
+/** A button by its words and the part of the screen it stands in: “Add” of the bills isn’t “Add” of the money. */
+const standsIn = (words: string, b: Element): string => `${words} in ${b.parentElement?.className ?? ''}`;
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
 /** `anew`: draws the screen as it was at first, for what came through one press and went with the next. */
 async function pressAll(page: string | null, screen: string, anew?: () => Promise<void>): Promise<string[]> {
   const mine = /\bline (l\d+)$/.exec(screen)?.[1];
   const wrong: string[] = [],
     reopen = REOPEN[screen],
-    done = new Set<string>([...(pressed.get(AS[screen] ?? screen.replace(/^columns/, 'mac')) ?? [])].filter((k) => !reopen?.test(k.split('|').slice(1).join(' ').trim()))),
+    /** What was pressed in the state this one is another of, with the part of the screen it stood in. */
+    knew = pressed.get(AS[screen] ?? screen.replace(/^columns/, 'mac')),
+    known = new Set([...(knew ?? [])].filter((k) => !reopen?.test(k.split('|').slice(1).join(' ').trim()))),
+    placed = new Set<string>(knew ?? []),
+    done = new Set<string>(),
     /** What came only through a press, by that press. */
     through = new Map<string, string>(),
     again = new Map<string, number>(),
@@ -2565,6 +2571,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   const next = async (): Promise<HTMLElement | undefined> => {
     for (let i = 0; i < 40; i++) {
       const now = pressable('');
+      for (const [k, b] of now) if (known.has(standsIn(k, b))) done.add(k);
       for (const k of now.keys()) if (last && !done.has(k) && !through.has(k)) through.set(k, last);
       // A long list is one list in the code: its first two lines say it for all.
       // What chooses or filters comes last: it can take away what still has to be pressed.
@@ -2641,6 +2648,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
     entered = false;
   const walk = async (): Promise<void> => {
   for (let b = (await fill(), await next()); b && done.size < 300; await fill(), b = await next()) {
+    placed.add(standsIn(last!, b));
     const says = wordsOf(b),
       chosen = chosenOf(b),
       want = named(b, page);
@@ -2771,7 +2779,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   }
   };
   await walk();
-  pressed.set(screen, done);
+  pressed.set(screen, placed);
   // Another amount, or a price a little above or below the one of now, and it is awake.
   const near = Number(priceOf(page ?? 'ETH'));
   for (const v of asleep.size ? ['1', near * 1.05, near * 0.95, '123456'] : [])
@@ -2799,7 +2807,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
     second = true;
     asleep.clear();
     await walk();
-    pressed.set(screen, done);
+    pressed.set(screen, placed);
   }
   return wrong;
 }
@@ -3030,12 +3038,21 @@ async function sets(): Promise<string[]> {
         what === 'select'
           ? [...it().querySelectorAll('option')].filter((o) => !o.disabled).map((o) => o.value)
           : [it().min, it().max].map((v) => String(Number(v)));
+      const before = new Set([...pressable('').keys()].flatMap((k) => [k, kindOfRow(k)]));
       // The first one comes last, so that everything stands as before.
       for (const v of [...all.slice(1, 4), all[0]!]) {
         await put(it(), v);
         await settle();
-        pressable('');
+        const now = pressable('');
         if (it() && it().value !== v) out.push(`“${says}” was set to ${v} and stands on ${it().value}`);
+        // What stands there only with this choice does something too.
+        for (const [k, b] of v === all[0] ? [] : now) {
+          if (before.has(k) || before.has(kindOfRow(k)) || !b.isConnected || QUIET.test(wordsOf(b))) continue;
+          before.add(k).add(kindOfRow(k));
+          opened.length = calls.length = 0;
+          if (chosenOf(b) === null && !(await press(b)) && !opened.length && !calls.length) out.push(`“${wordsOf(b)}” does nothing`);
+          if (!it()) break;
+        }
       }
     }
   // Colours are kept for the next visit.
