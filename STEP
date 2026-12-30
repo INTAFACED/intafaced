@@ -1,10 +1,14 @@
-await page.reload(); await page.waitForTimeout(9000);
-const d = () => page.evaluate(()=>document.querySelector('dialog[open]')?.innerText.replace(/\s+/g,' ').slice(0,70));
-const open = async (q) => { await page.keyboard.press('Control+k'); await page.keyboard.type(q); await page.waitForTimeout(1200); };
-const tab = (n) => page.locator('dialog[open]').locator('button,[role=tab],[role=radio]').filter({hasText:new RegExp('^'+n+'$')}).first().click();
-await open('eth'); await tab('1W'); await page.waitForTimeout(2500); print('first 1W', await d());
-await page.keyboard.press('Escape'); await page.waitForTimeout(80000);
-await open('eth'); print('reopen', await d()); 
-const sel = await d(); if (!/1W/.test(sel||'')) {}
-await tab('1W'); for (const i of [1,2,3]) { await page.waitForTimeout(3000); print('reopen 1W +'+(i*3)+'s', await d()); }
-await page.keyboard.press('Escape');
+await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(3000);
+// keyboard focus on a boxed chart toolbar
+await page.mouse.move(5,5);
+const first = page.locator('.box[data-box="chart2"] .tools button:not(.boxMark):not(.boxMore)').first();
+await page.locator('.box[data-box="chart2"] .tools button').first().focus(); await page.keyboard.press('Tab'); await page.waitForTimeout(400);
+print(await page.evaluate(()=>{const c=document.querySelector('.box[data-box="chart2"] .chart'); return {within:c.matches(':focus-within'), focused:document.activeElement?.outerHTML.slice(0,100), op:[...c.querySelectorAll('.tools > :is(button,span,div):not(.boxMark,.boxTabs,.intervals)')].map(e=>getComputedStyle(e).opacity).join()}}));
+await t.snap('k-focus');
+// row highlight
+const row = page.locator('.box[data-box="positions1"] tbody tr').nth(1);
+const bg = () => row.evaluate(r=>[...r.cells].map(c=>getComputedStyle(c).backgroundColor).join('|'));
+await page.mouse.move(5,5); await page.waitForTimeout(200); const b0 = await bg(); await row.hover({position:{x:60,y:8}}); await page.waitForTimeout(300); print({rowAway:b0.split('|')[0], rowOver:await bg()});
+// indicators
+await page.locator('.box[data-box="chart1"] .tools').getByRole('button',{name:'Indicators'}).click(); await page.waitForTimeout(800);
+print((await page.locator('[popover]:popover-open, dialog[open]').first().innerText().catch(()=>'none')).replace(/\s+/g,' ').slice(0,600));
