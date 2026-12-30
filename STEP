@@ -1,8 +1,8 @@
-const h=page.getByRole('button',{name:/^Hold to buy/});
-const b=await h.boundingBox();
-await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(12000);
-await t.snap('limit-placed');
-const d=page.getByRole('dialog').last();
-const tx=await d.innerText(); print(tx.slice(tx.indexOf('Ethereum\n\nBuy')>=0?tx.indexOf('Ethereum\n\nBuy'):Math.max(0,tx.length-900)));
-print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(x=>/Stop|Take|Bring/.test(x))));
+await page.getByRole('button',{name:'Stop it',exact:true}).click();
+await page.waitForTimeout(9000);
+await t.snap('limit-stopped');
+const tx=await page.getByRole('dialog').last().innerText(); print(tx.slice(tx.indexOf('Buy ETH for')));
+await page.getByRole('button',{name:/What your wallet allows/}).click().catch(e=>print('no',String(e).slice(0,100)));
+await page.waitForTimeout(4000);
+await t.snap('allows');
+print((await page.locator('body').innerText()).split('From your wallet').slice(1).join('From your wallet').slice(0,900));
