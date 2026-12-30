@@ -1,10 +1,6 @@
-print(await t.close('ETH'));
-const b = await kit.another('laptop','b'); globalThis.__b = b;
-print(await b.out(500));
-await b.page.waitForTimeout(45000);
-await b.page.goto('https://app.local-test.invalid/money'); await b.page.waitForTimeout(15000);
-await b.snap('money-b');
-for (const l of ['What moved lately','Month by month']) print(l, '=>', (await b.page.getByLabel(l,{exact:true}).first().innerText()).replace(/\n+/g,' | '));
-const [dl] = await Promise.all([b.page.waitForEvent('download'), b.page.getByLabel('Month by month',{exact:true}).getByRole('button',{name:'Save it as a file'}).click()]);
-const fs = await import('node:fs'); print(dl.suggestedFilename(), fs.readFileSync(await dl.path(),'utf8'));
-print('user', !!b.user, typeof b.keep);
+const p = await home('phone');
+await p.go('/money'); await p.page.waitForTimeout(12000);
+await p.snap('money-phone');
+print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3500));
+const m = p.page.getByText('Month by month', {exact:true}).first();
+if (await m.count()) { await m.scrollIntoViewIfNeeded(); await m.tap(); await p.page.waitForTimeout(3000); await p.snap('month-phone'); print('AFTER', (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500)); }
