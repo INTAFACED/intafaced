@@ -549,6 +549,15 @@ test('the TEST wallet of the app finds the network of a room only where that roo
   assert.match(walletNodesWith('', 'on', [free]), /6262/);
 });
 
+// Catches: the TEST address is read in another way than before, comes back blank without a word, and the room never starts.
+test('a room that takes a fee has an address that it goes to', () => {
+  const asked = ROOMS.flatMap((one) => Object.entries(one.settings ?? {})).filter(([name]) =>
+    /_(BUILDER_ADDRESS|FEE_RECIPIENT)$/.test(name),
+  );
+  assert.ok(asked.length >= 2);
+  for (const [name, value] of asked) assert.match(value, /^0x[0-9a-f]{40}$/i, name);
+});
+
 test('the names, ports and roles of the rooms are their own', () => {
   // Every one of them, also those whose service isn't here yet.
   const all = roomsIn(everyService());
@@ -565,7 +574,11 @@ test('the names, ports and roles of the rooms are their own', () => {
     6290,
     6291,
     6295,
-    ...all.flatMap((r) => [r.port, ...(r.listen ? [r.listen] : []), ...(r.practice ? [r.practice.port] : [])]),
+    ...all.flatMap((r) => [
+      r.port,
+      ...(r.listen ? [r.listen] : []),
+      ...(r.practice ? [r.practice.port, ...(r.practice.beside ?? [])] : []),
+    ]),
   ];
   assert.equal(new Set(ports).size, ports.length);
   // The database has 100 connections where rooms run, and the beta's own services and tools need up to 40 of them.

@@ -10,6 +10,7 @@ import { readTerms } from './cow/plan.js';
 import { placeOnce } from './domain/place.js';
 import { readSettings } from './env.js';
 import { reasonOf } from './errors.js';
+import { practiceAt } from './practice.js';
 import { Relay, type RelayedPlan } from './relay/relay.js';
 import { refusalBody, registerApi } from './routes/api.js';
 import { Limits } from './routes/limits.js';
@@ -56,6 +57,7 @@ const app: App = {
     logsAgainMs: 5_000,
     relay: env.ONCHAIN_DESK_RELAY === 'on',
   },
+  practice: settings.practice ? await answered(() => practiceAt(settings.orderBookUrl)) : null,
   log: server.log,
 };
 const startBlock = env.ONCHAIN_DESK_START_BLOCK ?? null;
