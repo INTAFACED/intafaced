@@ -1,5 +1,4 @@
 // My own practice exchange with the real reader. SIGUSR2 cuts every line to the real accounts; a file `away` keeps them cut.
-import { createRequire } from 'node:module';
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 const R = process.env.ROOT + '/';
 const { startPracticeServer } = await import(R + 'packages/venue-practice/dist/index.js');

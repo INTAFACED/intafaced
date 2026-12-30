@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync, rmSync, appendFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { setTimeout as sleep } from 'node:timers/promises';
 const { ROOT, OUT, PG, MINUTES = '30', TRADERS = '10', CUTS = '' } = process.env;
 const [MIN, N] = [Number(MINUTES), Number(TRADERS)],
   R = ROOT + '/',
@@ -51,8 +52,7 @@ for (const address of picks) {
   await sql`INSERT INTO follows (id,person,address,look,terms,verdict,few,says) VALUES (${id},${randomUUID()},${address},${randomUUID()},${sql.json({ ...termsSchema.parse({}), stop: '0.05', mostLeverage: '5', mostPerMarket: '1', share: '1' })},'less',false,'x')`;
 }
 const t0 = Date.now(),
-  end = t0 + MIN * 60_000,
-  sleep = (ms) => new Promise((go) => setTimeout(go, ms));
+  end = t0 + MIN * 60_000;
 // "4:0,9:45" = after 4 minutes one cut, after 9 minutes away for 45 seconds.
 const cuts = CUTS.split(',')
   .filter(Boolean)
