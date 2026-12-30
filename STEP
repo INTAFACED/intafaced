@@ -1,5 +1,5 @@
-const l = await open('laptop'); const p = l.page;
-await p.getByRole('button',{name:'Close',exact:true}).first().click({timeout:8000}).catch(e=>print('close',e.message.slice(0,80))); await p.waitForTimeout(2000);
-await p.getByText('$150 is protected').last().click({timeout:8000}); await p.waitForTimeout(6000);
-await l.snap('laptop-protected3');
-print(await p.getByRole('button',{name:/Send back/}).count());
+const l = await open('laptop');
+const q = await l.page.context().newPage(); q.setDefaultTimeout(15000);
+await q.goto(new URL('/money', l.page.url()).href, {timeout:30000}).catch(e=>print(e.message.slice(0,150))); await q.waitForTimeout(9000);
+print((await q.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300));
+print(await q.getByText('Protected money').count());
