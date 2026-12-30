@@ -1,6 +1,0 @@
-const cp = process.getBuiltinModule('node:child_process');
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('LOCAL_STACK_'))), NO_COLOR: '1', CI: '1', GITHUB_ACTIONS: '' };
-for (const [d, t] of [['apps/customer', ['src/next/base', 'src/next/live/lines', 'src/next/live/copy', 'src/next/ui/phone/home.test.tsx', 'src/next/one-verdict.test.tsx']], ['apps/raycast', []]]) {
-  const r = cp.spawnSync('pnpm', ['exec', 'vitest', 'run', ...t], { cwd: process.cwd() + '/' + d, encoding: 'utf8', timeout: 400000, env }), all = r.stdout + r.stderr;
-  print(d, (all.match(/^\s+Tests .*$/m) || [all.slice(-500)])[0].trim(), [...new Set([...all.matchAll(/^ FAIL +(.*)$/gm)].map((x) => x[1].slice(0, 200)))].join('\n'));
-}
