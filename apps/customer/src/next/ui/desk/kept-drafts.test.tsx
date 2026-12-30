@@ -736,6 +736,17 @@ describe('two tickets that go to another market together', () => {
       expect(limits()).toEqual(['46000', '51500']);
     });
 
+    // Catches: two tickets behind tabs, where the press that shows one of them already throws the price away.
+    it('waits while somebody opens the tab a ticket is behind', async () => {
+      const tab = document.createElement('button');
+      tab.dataset.tab = 'ticket2';
+      document.querySelector('.workArea')!.append(tab);
+      await point(tab);
+      expect(question()).toContain('Choose the BTC-PERP ticket for 59,000');
+      await point(field('Size', twin())!);
+      expect(limits()).toEqual(['46000', '59000']);
+    });
+
     it('a newer price takes its place', async () => {
       await point(at('[data-press="BTC"]')!);
       expect(question()).toContain('Choose the BTC-PERP ticket for 59,000');
