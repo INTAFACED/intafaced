@@ -1,9 +1,92 @@
-await page.getByRole('button',{name:'Cancel all'}).first().click().catch(async()=>{ await page.getByRole('tab',{name:/Open orders/}).click(); await page.getByRole('button',{name:'Cancel all',exact:true}).click(); });
-await page.waitForTimeout(800); const c=page.getByRole('button',{name:/Confirm/}); if (await c.count()) await c.first().click(); else { await page.getByRole('tab',{name:/Open orders/}).click(); await page.getByRole('button',{name:'Cancel all',exact:true}).click(); await page.waitForTimeout(800); await page.getByRole('button',{name:/Confirm/}).first().click(); }
-await page.waitForTimeout(5000);
-print(await t.close('ETH'));
-await page.getByRole('button',{name:'Home',exact:true}).click(); await page.waitForTimeout(5000);
-await t.snap('home');
-await page.reload(); await page.waitForTimeout(150); await t.snap('home-reload-early'); await page.waitForTimeout(6000); await t.snap('home-reload-late');
-t = await home('phone'); page=t.page; await page.waitForTimeout(4000); await t.snap('home');
-await page.reload(); await page.waitForTimeout(6000); await t.snap('home-reload');
+const { chainUsd, chainRpc } = await import(process.cwd() + '/apps/customer/tests/real-app/chain-node.mjs');
+const D = 10n ** 6n; // one dollar in the smallest unit the test chain knows
+const units = (s) => { const [w, c = ''] = String(s).replace(/[$,]/g, '').split('.'); return BigInt(w) * D + BigInt(c.padEnd(6, '0')); };
+const usd = (n) => { const s = String(n < 0n ? -n : n).padStart(7, '0'); return `${n < 0n ? '-' : ''}$${s.slice(0, -6).replace(/\B(?=(\d{3})+$)/g, ',')}.${s.slice(-6).replace(/0{1,4}$/, '')}`; };
+const same = (what, got, want) => { if (got !== want) throw Error(`WRONG ${what}: ${typeof got === 'bigint' ? usd(got) : got}, expected ${typeof want === 'bigint' ? usd(want) : want}`); print(`ok  ${what}: ${typeof got === 'bigint' ? usd(got) : got}`); };
+const until = async (what, ask, s = 45) => { for (const end = Date.now() + s * 1000; ; await kit.wait(250)) { const got = await ask().catch(() => null); if (got) return got; if (Date.now() > end) throw Error(`WRONG ${what}: not within ${s} s`); } };
+// Read past the app: Trading at the practice exchange, the wallet at the private chain.
+const free = async (x) => (await kit.venueMoney(x.user)) / 10n ** 12n;
+const held = async (x) => ({ trading: await free(x), wallet: await chainUsd(x.user) });
+const pane = (x) => x.page.locator('.m-form');
+const words = async (x) => (await kit.squash(pane(x))).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-fA-F]{4})?/g, '0x[hidden]');
+const go = async (x, to) => { await x.page.goto(kit.PUBLIC + to); await x.settle(); };
+const button = (x) => pane(x).locator('button.hold');
+/** Fills the form, opens the review and waits until the button could really send. `to`: the receiver's wallet, for a send. */
+const review = async (x, way, amount, { to, from } = {}) => {
+  await go(x, `/money/move${way ? `?do=${way}` : ''}`);
+  const p = pane(x);
+  if (to) {
+    const box = p.getByPlaceholder('0x…');
+    if (!(await kit.shows(box, 3000))) await p.getByRole('button', { name: 'New address', exact: true }).click();
+    await box.fill(to);
+    // The choice stands there only when both places hold money.
+    const pay = p.getByRole('button', { name: from, exact: true });
+    if (await kit.shows(pay, 3000)) await pay.click();
+  }
+  await p.locator('.m-amount input').fill(amount);
+  await p.locator('.m-go:not([aria-disabled=true]):not([disabled])').click();
+  await button(x).waitFor();
+  if (to) {
+    if (!(await p.innerText()).toLowerCase().includes(to)) throw Error('WRONG the review does not show the whole address of the receiver');
+    if (from === 'Trading') await until('the review pays from Trading', async () => /from trading to/.test(await words(x)), 10);
+  }
+  // What the review asks comes a moment after it opens: the last four characters, a risk, or "Once more" for an amount that went the same way lately.
+  await until('the review is ready', async () => {
+    const four = p.locator('.four input');
+    if (to && (await four.count()) && !(await four.inputValue())) await four.fill(to.slice(-4));
+    for (const box of await p.locator('.m-check').all()) if (!(await box.locator('input').isChecked())) { print('asks', await kit.squash(box)); await box.locator('input').check({ force: true }); }
+    return (await button(x).getAttribute('aria-disabled')) !== 'true';
+  });
+};
+const letGo = async (x, what) => {
+  const before = JSON.stringify(Object.values(await held(x)).map(String));
+  await button(x).click({ delay: 300 });
+  await until(`${what}: "Keep holding" after letting go`, async () => /Keep holding until it is full/.test(await words(x)), 3);
+  await kit.wait(4000);
+  same(`${what}, let go early, changes nothing`, JSON.stringify(Object.values(await held(x)).map(String)) === before, true);
+};
+const hold = async (x) => { await until('the button can be held', async () => (await button(x).getAttribute('aria-disabled')) !== 'true'); await button(x).click({ delay: 1200 }); };
+const onScreen = async (x, to, what, says) => { await go(x, to); await until(what, async () => says.test(await kit.squash(x.page.locator('body'))), 30); print(`ok  ${what}`); };
+/** Nothing came or went but the fees, over both people and both places. */
+const ends = async ([a, a0], [b, b0], fees) => { const all = (h) => h.trading + h.wallet; const [a1, b1] = [await held(a), await held(b)]; same('together they lost only the $1.00 fees', all(a0) + all(b0) - all(a1) - all(b1), fees * D); };
+const a = Object.assign(t, { user });
+const a0 = await held(a);
+const b = await kit.another('laptop', 'receiver');
+const b0 = await held(b);
+same('the receiver has a wallet of their own', a.user !== b.user, true);
+same('the receiver starts in Trading with', b0.trading, 10000n * D);
+same('the receiver starts in the wallet with', b0.wallet, 0n);
+same('making the receiver left the sender alone', (await held(a)).trading, a0.trading);
+
+await review(a, 'withdraw', '137.25');
+await letGo(a, 'withdraw $137.25');
+await hold(a);
+await until('the withdrawal arrives', async () => (await chainUsd(a.user)) === a0.wallet + units('136.25'));
+same('sender: Trading paid', await free(a), a0.trading - units('137.25'));
+same('sender: wallet got that less the $1.00 fee', await chainUsd(a.user), a0.wallet + units('136.25'));
+
+await review(a, 'send', '20.01', { to: b.user, from: 'Your wallet' });
+await letGo(a, 'send $20.01');
+await hold(a);
+await until('the payment arrives', async () => (await chainUsd(b.user)) === b0.wallet + units('20.01'));
+same('sender: wallet paid exactly $20.01', await chainUsd(a.user), a0.wallet + units('116.24'));
+same('receiver: wallet got the whole amount', await chainUsd(b.user), b0.wallet + units('20.01'));
+
+// The receiver's own browser.
+await onScreen(b, '/money', 'receiver: Money says $20.01 in the wallet', /Your wallet Only you have the key \$20\.01/);
+await onScreen(b, '/money/activity', 'receiver: Activity lists it', /USDC received\s*From \S+\s*\+\$20\.01/);
+await b.snap('activity');
+await onScreen(b, '/money/move', 'receiver: can’t move it yet, for want of test ETH', /You need ETH on Base Sepolia for the network’s fee/);
+await b.snap('needs-test-eth');
+await review(b, 'withdraw', '5');
+await hold(b);
+await until('$4.00 arrives', async () => (await chainUsd(b.user)) === b0.wallet + units('24.01'));
+await until('the test ETH arrives', async () => BigInt(await chainRpc('eth_getBalance', [b.user, 'latest'])) > 0n);
+print('ok  receiver: a $5.00 withdrawal brought $4.00 and test ETH');
+await review(b, '', '24.01');
+await hold(b);
+await until('the move to Trading arrives', async () => (await free(b)) === b0.trading + units('19.01'));
+await ends([a, a0], [b, b0], 2n);
+await onScreen(b, '/money', 'receiver: Money after a reload', new RegExp(`Free in trading \\${usd(b0.trading + units('19.01'))}`));
+await b.snap('end');
+print('PASSED wallet');
