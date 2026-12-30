@@ -3,7 +3,7 @@ import { execSync, spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { PLANTS } from './plants.mjs';
 const { MACHINE, MACHINES, RUNNER_TEMP, GITHUB_WORKSPACE: root } = process.env,
-  MOST = 400,
+  MOST = 1600,
   EACH = 25,
   WORKERS = 4;
 const svc = `${root}/services/svc-trade`,
@@ -11,8 +11,12 @@ const svc = `${root}/services/svc-trade`,
   TEST = 'src/quant/live-run/random-runs.pg.test.ts';
 mkdirSync(out, { recursive: true });
 const all = ['none', ...Object.keys(PLANTS).filter((n) => !['CTRL', 'M1a', 'M1b'].includes(n))];
-const mine = all.filter((_, i) => i % Number(MACHINES) === Number(MACHINE) - 1),
-  end = Date.now() + 42 * 60_000;
+// Those that 400 stories didn't meet, each on machines of its own.
+const ROUND = readFileSync(new URL('./rare.txt', import.meta.url), 'utf8')
+  .trim()
+  .split('\n');
+const mine = (ROUND[Number(MACHINE) - 1] ?? '').split(',').filter(Boolean),
+  end = Date.now() + 44 * 60_000;
 for (const name of mine) {
   execSync('git checkout -q -- services/svc-trade/src', { cwd: root });
   for (const [file, from, to] of PLANTS[name]?.edits ?? []) {
@@ -30,7 +34,7 @@ for (const name of mine) {
   let told = 0,
     red = 0;
   const why = new Map(),
-    base = 3_000_000 + all.indexOf(name) * 10_000,
+    base = 5_000_000 + all.indexOf(name) * 100_000 + Number(MACHINE) * 10_000,
     from = Date.now();
   for (let round = 0; told < MOST && red < 3 && Date.now() < end; round += 1) {
     await Promise.all(

@@ -1,14 +1,14 @@
 # Mistakes planted into strategies, to see that the random stories find each. It lives on its own branch and starts with a push to it.
-name: Planted mistakes
+name: Planted mistakes, the rare ones
 on:
   push:
-    branches: [judge/plants]
+    branches: [judge/plants-rare]
 
 permissions:
   contents: read
 
 concurrency:
-  group: judge-plants
+  group: judge-plants-rare
   cancel-in-progress: true
 
 jobs:
@@ -18,9 +18,9 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 10
       matrix:
-        machine: [1, 2, 3, 4, 5, 6, 7, 8]
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       MACHINE: ${{ matrix.machine }}
