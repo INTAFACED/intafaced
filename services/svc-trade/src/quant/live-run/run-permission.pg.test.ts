@@ -163,7 +163,6 @@ describe('the permission under which a strategy trades', () => {
     // The way out that waited is done now, and then it trades as before, on the same account.
     await w.first.runs.tick();
     expect((await w.look(account)).positions).toEqual([]);
-    w.wait(20_000);
     await next('short');
     expect((await w.look(account)).positions).toMatchObject([{ side: 'short' }]);
     await tell();
@@ -199,7 +198,6 @@ describe('the permission under which a strategy trades', () => {
       }
       expect((await w.venue.agents({ venueId: 'practice', owner: w.owner, subAccount: account })).value).toHaveLength(1);
       expect(await get()).toMatchObject({ permission: { until: '2027-06-18T12:00:00.000Z', mayRenew: false } });
-      w.wait(20_000);
       await next('short');
       expect((await w.look(account)).positions).toMatchObject([{ side: 'short' }]);
     },
