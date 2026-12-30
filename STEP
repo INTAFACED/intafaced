@@ -1,7 +1,11 @@
-const state = () => page.evaluate(() => ({f:[...document.querySelectorAll('.workArea .ticket')].map(t=>{const f=t.querySelector('form.orderForm'); return t.dataset.market+':'+f?.querySelector('input')?.value+':'+(f.innerText.match(/Buys[^\n]*|Waiting[^\n]*|Enter a[^\n]*/)||[''])[0].slice(0,90)}), d:[...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].filter(d=>d.getClientRects().length).map(d=>d.innerText.replace(/\s+/g,' ').slice(0,90)), msg:(document.body.innerText.match(/(Choose|Open) the [^\n]*ticket[^\n]*/g)||[])}));
-await kit.wait(8000);
+await page.reload(); await kit.wait(7000);
+const eth = () => page.locator('.workArea .ticket[data-market="ETH-PERP"] form.orderForm input').first();
+const btc = () => page.locator('.workArea .ticket[data-market="BTC-PERP"] form.orderForm input').first();
+await btc().fill('20'); await eth().fill('15'); await kit.wait(8000);
+const state = () => page.evaluate(() => [...document.querySelectorAll('.workArea .ticket')].map(t=>{const f=t.querySelector('form.orderForm'); return t.dataset.market+':'+f?.querySelector('input')?.value+':'+(f.innerText.match(/Buys[^\n]*|Waiting[^\n]*|Enter a[^\n]*/)||[''])[0].slice(0,90)}));
+print(await state());
 await page.evaluate(()=>document.activeElement?.blur());
-print(await state());
 await page.keyboard.press('Enter'); await kit.wait(3000);
-print(await state());
-await t.snap('detached3');
+print('review', await page.evaluate(() => [...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].filter(d=>d.getClientRects().length).map(d=>d.innerText.replace(/\s+/g,' ').slice(0,150))));
+await t.snap('detached4');
+await page.keyboard.press('Escape');
