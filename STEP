@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/^Review/}).last().click({timeout:4000});
-await new Promise(r=>setTimeout(r,4000));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/^(Allow|Agree|Hold)/i.test(x)));
-await t.snap('phone-next-open-ask');
+await new Promise(r=>setTimeout(r,3000));
+await page.getByRole('button',{name:'Review',exact:true}).last().click({timeout:4000}).catch(()=>{});
+await new Promise(r=>setTimeout(r,3000));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/^(Allow|Agree|Hold|Review)/i.test(x)));
+await t.snap('phone-next-open-ask2');
