@@ -10,7 +10,7 @@ export type Extra = { k: 'close'; id: string; market: MarketId; share?: string }
 export type Any = Page | Extra;
 export type Open = (page: Any | null, at?: number, fromId?: number) => void;
 /** Whether the phone's form for a coin can hold what a sentence said of it. It counts dollars to pay and coins to sell: anything else would be left out in silence. */
-export const fills = (p: Page): boolean => p.k === 'swap' && !!(p.amount || p.at) && (!p.amount || isDec(p.amount));
+export const fills = (p: Page): boolean => p.k === 'pay' || (p.k === 'swap' && !!(p.amount || p.at) && (!p.amount || isDec(p.amount)));
 /** "Buy me some bitcoin": the coin is named and no number is, so its form opens and asks how much. A number it couldn't read would be left out in silence.
  * `asks`: it was other money than dollars, and the form says so. */
 export const asksMuch = (f: { deed: string; page: Page; asks?: true }, text: string): boolean =>
@@ -216,15 +216,18 @@ const FORM = new Set<Any['k']>([
   'suresell',
   'sure',
   'suremoney',
+  'pay',
+  'surepay',
   'markets',
 ]);
 const MONEY = new Set<Any['k']>(['send', 'shift', 'people', 'suremoney', 'move']);
+const PAY = new Set<Any['k']>(['pay', 'surepay', 'paid', 'collect']);
 /** The answer that says an order didn't go out, and offers it again. */
 const refused = (p: Any | undefined): boolean => p?.k === 'done' && p.out.result === 'refused';
 /** An answer that didn't complete: refused or still unanswered. Neither may survive beneath a later receipt for the same market. */
 const unsettled = (p: Any | undefined): boolean => p?.k === 'done' && (p.out.result === 'refused' || p.out.result === 'unanswered');
-const REVIEW = new Set<Any['k']>(['sure', 'suremoney', 'suresell']),
-  ANSWER = new Set<Any['k']>(['done', 'move', 'sold']);
+const REVIEW = new Set<Any['k']>(['sure', 'suremoney', 'suresell', 'surepay']),
+  ANSWER = new Set<Any['k']>(['done', 'move', 'sold', 'paid']);
 const coinKey = (raw: string): string =>
   raw
     .replace(/^.*:/, '')
@@ -233,6 +236,7 @@ const coinKey = (raw: string): string =>
 /** Domain-tagged key for a form, review or answer so unrelated flows (e.g. money vs close-all vs wallet sales) never collide on `""`. */
 export function about(p: Any): string {
   if (MONEY.has(p.k)) return 'money';
+  if (PAY.has(p.k)) return 'pay';
   if (p.k === 'suresell') return `sale:${coinKey(p.ask.asset)}`;
   if (p.k === 'sold') return `sale:${coinKey(p.asset)}`;
   if (p.k === 'sell') return `sell:${coinKey(p.id)}`;

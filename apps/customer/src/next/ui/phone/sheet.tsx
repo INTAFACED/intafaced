@@ -22,6 +22,7 @@ import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
+import { PhoneCollect, PhonePaid, PhonePay, PhoneSurePay } from '../pay/phone.tsx';
 import { AccountSheet } from '../you/sheet.tsx';
 import { EDGE, SWIPES, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
@@ -46,6 +47,8 @@ const FORMS: ReadonlySet<string> = new Set([
   'close',
   'shift',
   'send',
+  'pay',
+  'surepay',
   'add',
 ]);
 const TALL = new Set(['coin', 'deal', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
@@ -622,6 +625,26 @@ function body(p: Any, at: number): JSX.Element {
     case 'send':
       return (
         <SendForm to={p.to} name={p.name} {...(p.asset ? { asset: p.asset } : {})} {...(p.amount ? { amount: p.amount } : {})} at={at} />
+      );
+    case 'pay':
+      return <PhonePay asked={p} at={at} />;
+    case 'surepay':
+      return (
+        <div className="sh-body">
+          <PhoneSurePay draft={p.draft} at={at} />
+        </div>
+      );
+    case 'collect':
+      return (
+        <div className="sh-body">
+          <PhoneCollect at={at} />
+        </div>
+      );
+    case 'paid':
+      return (
+        <div className="sh-body">
+          <PhonePaid id={p.id} at={at} />
+        </div>
       );
     case 'markets':
       return (

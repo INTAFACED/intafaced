@@ -17,10 +17,13 @@ import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/stat
 import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, known, type Page } from '../columns/trail.ts';
-import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, planOf, useTill } from './money-form.tsx';
+import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, paysPeople, planOf, useTill } from './money-form.tsx';
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
 import { CENT, Picture } from './money-picture.tsx';
+import { usePay } from '../pay/here.ts';
+import { BetweenYou } from '../pay/between.tsx';
+import { GlassPaid, GlassSurePay } from '../pay/glass.tsx';
 import { Pane } from './pool.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
 import { useWould } from './would.ts';
@@ -40,8 +43,11 @@ const BESIDE: ReadonlySet<string> = new Set([
     'told',
     'activity',
     'done',
+    'pay',
+    'surepay',
+    'paid',
   ]),
-  FILLS: ReadonlySet<string> = new Set(['add', 'people', 'send', 'shift']);
+  FILLS: ReadonlySet<string> = new Set(['add', 'people', 'send', 'shift', 'pay']);
 const WIDE = matchMedia('(min-width:2500px) and (min-height:1150px)'),
   VAST = matchMedia('(min-width:4200px) and (min-height:1150px)');
 function useMedia(m: MediaQueryList): boolean {
@@ -95,6 +101,10 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
     /** Nothing of theirs has moved yet. */
     quiet = useKnown(plug.money?.activity({ what: 'money' }))?.lines.length === 0;
   const form = !side || FILLS.has(side.k),
+    pay = usePay(),
+    people = form && !!pay && paysPeople(plug, t),
+    /** The form for people stays under its review, so that whoever goes back finds what they typed. */
+    under = side?.k === 'surepay' && t.mode === 'send' && !t.outside,
     away = !!house.elsewhere?.({ room: 'money', part: 'move' }),
     pour = (from: Where, to: Where, text: string): void => {
       if (away) {
@@ -139,23 +149,25 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
                 {trail.length > 1 ? titleOf(plug, trail.at(-2)!) : 'Back'}
               </button>
             ) : null}
-            <div className="m-scroll" ref={hand} key={form ? 'form' : keyOf(side!)}>
+            <div className="m-scroll" ref={hand} key={form || under ? 'form' : keyOf(side!)}>
               <Guard>
-                {form ? (
-                  <ColIs.Provider value={HOME}>
-                    {away ? (
-                      <Doors />
-                    ) : (
-                      <Form t={t} set={set} unsure={fresh && (empty === true || places.is === 'loading' || gaps.is === 'loading')} />
-                    )}
-                  </ColIs.Provider>
-                ) : (
-                  <Beside page={side!} col={col} leave={() => (trail.length > 1 ? back(trail.length - 2) : shut())} />
-                )}
+                {form || under ? (
+                  <div className="m-stays" hidden={!form}>
+                    <ColIs.Provider value={HOME}>
+                      {away ? (
+                        <Doors />
+                      ) : (
+                        <Form t={t} set={set} unsure={fresh && (empty === true || places.is === 'loading' || gaps.is === 'loading')} />
+                      )}
+                    </ColIs.Provider>
+                  </div>
+                ) : null}
+                {form ? null : <Beside page={side!} col={col} leave={() => (trail.length > 1 ? back(trail.length - 2) : shut())} />}
               </Guard>
             </div>
           </Pane>
-          {(form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
+          {pay && form ? <BetweenYou mine={!people} /> : null}
+          {people && !vast ? null : (form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
             <Costs under={form ? <BillsPane /> : null} />
           ) : form ? (
             <BillsPane />
@@ -206,6 +218,16 @@ function Beside({ page, col, leave }: { page: Page; col: Col; leave?: () => void
     return (
       <ColIs.Provider value={HOME}>
         <Review draft={page.draft} leave={leave} />
+      </ColIs.Provider>
+    );
+  if (page.k === 'surepay' || page.k === 'paid')
+    return (
+      <ColIs.Provider value={page.k === 'paid' ? col : HOME}>
+        {page.k === 'paid' ? (
+          <GlassPaid key={page.id} id={page.id} />
+        ) : (
+          <GlassSurePay key={JSON.stringify(page.draft)} draft={page.draft} />
+        )}
       </ColIs.Provider>
     );
   return (

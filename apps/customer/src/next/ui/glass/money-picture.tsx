@@ -36,6 +36,8 @@ import { short } from '../columns/outcome.ts';
 import type { End } from './money-lines.ts';
 import { Routes } from './money-routes.tsx';
 import { Dot, Title, Track } from './parts.tsx';
+import { usePay } from '../pay/here.ts';
+import { PeopleByName } from '../pay/between.tsx';
 import { Pane } from './pool.tsx';
 import { useMadeInADay } from './reach.ts';
 import { Small } from './small.tsx';
@@ -107,7 +109,7 @@ export function Picture({
     if (!can(a, z)) return;
     if (z === 'somebody') {
       const p = people.find((x) => x.id === who);
-      open('', p ? { k: 'send', to: p.address, name: p.name } : { k: 'people' });
+      open('', p ? { k: 'send', to: p.address, name: p.name } : known(plug.pay?.here.read()) ? { k: 'pay' } : { k: 'people' });
     } else open('', { k: 'shift', from: a, to: z as Where });
   };
   const road =
@@ -553,7 +555,9 @@ function Outside({ road, lit }: { road: Road | undefined; lit: string }): JSX.El
 function People({ lit, who }: { lit: string; who: string | null }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    all = useKnown(plug.money?.people) ?? [];
+    all = useKnown(plug.money?.people) ?? [],
+    pay = usePay();
+  if (pay) return <PeopleByName lit={lit} />;
   return (
     <Pane className={`people${lit}`} label="Send to somebody">
       <Title press={() => open('', { k: 'people' })}>Send to somebody</Title>
