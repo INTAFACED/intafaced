@@ -1,5 +1,4 @@
 t = await open('phone'); page = t.page;
 const list=async()=>print(await page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>(e.innerText||e.placeholder||e.value||'').replace(/\n/g,' ').slice(0,30)).join(' | ')));
-await page.getByText('Markets',{exact:true}).last().click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Ethereum ETH, \$/}).first().click(); await page.waitForTimeout(5000);
-let x=await page.locator('body').innerText(); print((x.match(/You have [^\n]*/)||['-'])[0]);
+const seen=[]; let at=0; for (const w of [0,3000,7000,15000,30000,30000]) { await page.waitForTimeout(w); at+=w/1000; const x=await page.locator('body').innerText(); seen.push([at, (x.match(/You have [^\n]*/)||['-'])[0], (x.match(/\nSell\n/)?'Sell':'no Sell'), (x.match(/[^\n]*(Can’t read|couldn’t|not known|Stale|Old)[^\n]*/i)||[''])[0]]); }
+print(seen); await t.snap('ph-coin-idle');
