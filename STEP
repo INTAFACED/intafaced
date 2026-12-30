@@ -1,10 +1,4 @@
-await page.getByRole('button',{name:/^Ethereum/}).first().click(); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await page.waitForTimeout(1500);
-await page.getByText('From my wallet',{exact:true}).first().click(); await page.waitForTimeout(1500);
-await page.getByText('Regularly',{exact:true}).first().click(); await page.waitForTimeout(500);
-await page.locator('input:visible').last().count();
-const inputs = page.locator('input:visible'); print('inputs',await inputs.count(), await inputs.evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.placeholder||x.id)));
-await page.getByLabel('You pay').first().fill('100').catch(e=>print(e.message.slice(0,100)));
-await page.waitForTimeout(3000);
-const txt=await page.locator('body').innerText(); const i=txt.lastIndexOf('It lands in your own wallet'); print(txt.slice(i,i+900));
+await page.getByRole('tab',{name:'Regularly'}).click(); await page.waitForTimeout(500);
+await page.getByRole('textbox',{name:/You pay/}).fill('100'); await page.waitForTimeout(4000);
+const txt=await page.locator('[role=dialog]').last().innerText(); print(txt.replace(/\n+/g,' / ').slice(0,900));
 await t.snap('rep1');
