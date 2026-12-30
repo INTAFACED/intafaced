@@ -38,7 +38,7 @@ export function walletNodesFromSetting(value: string | undefined): WalletNodes {
 
 export type NodePost = (url: string, body: string) => Promise<unknown>;
 
-const nodePost: NodePost = async (url, body) => {
+export const nodePost: NodePost = async (url, body) => {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -77,7 +77,7 @@ interface NodeAsk {
   params: unknown[];
 }
 
-async function ask(post: NodePost, { url, chainId, method, params }: NodeAsk): Promise<Omit<WalletNodeAnswer, 'chainId'>> {
+export async function askNode(post: NodePost, { url, chainId, method, params }: NodeAsk): Promise<Omit<WalletNodeAnswer, 'chainId'>> {
   let answer: unknown;
   try {
     answer = await post(url, JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }));
@@ -134,7 +134,7 @@ export function walletNodeReader(deps: WalletNodeReadDeps) {
     const key = `${req.chainId}\0${req.url}\0${req.method}\0${JSON.stringify(req.params)}`;
     const existing = rpcInFlight.get(key);
     if (existing) return existing;
-    const pending = ask(post, req).finally(() => {
+    const pending = askNode(post, req).finally(() => {
       if (rpcInFlight.get(key) === pending) rpcInFlight.delete(key);
     });
     rpcInFlight.set(key, pending);

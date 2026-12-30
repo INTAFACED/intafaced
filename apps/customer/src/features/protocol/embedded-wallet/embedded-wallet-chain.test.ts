@@ -26,7 +26,7 @@ const client = (): EmbeddedWalletClient => ({
   signTypedData: unused,
   exportKey: unused,
   addRecoveryPasskey: unused,
-  sendTransaction: unused,
+  sendTransaction: async () => ({ ok: false, failure: 'down' }),
   read: vi.fn(async () => '0x66eee'),
 });
 

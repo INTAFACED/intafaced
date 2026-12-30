@@ -33,19 +33,22 @@ import {
   protocolVenueWalletStatusOutputSchema,
 } from './protocol-venue-wallet.js';
 
-const base = { service: 'svc-protocol', module: 'protocol', transport: 'trpc' } as const;
+export const base = { service: 'svc-protocol', module: 'protocol', transport: 'trpc' } as const;
 const serviceBase = { service: 'svc-protocol', transport: 'trpc' } as const;
 const SIGNATURE_PREPARE_SERVICES = { caller: 'service', callers: ['svc-trade'] } as const;
 
 const SIGNED_IN = { caller: 'scope', scope: 'protocol:read', module: 'protocol', plane: 'protocol' } as const;
-const PERSON = { ...SIGNED_IN, person: true } as const;
+export const PERSON = { ...SIGNED_IN, person: true } as const;
 
-const refuse = (status: RefusalStatus, ...codes: string[]): Refusals => Object.fromEntries(codes.map((c) => [c, status]));
-const join = (...parts: Refusals[]): Refusals => Object.freeze(Object.assign({}, ...parts) as Refusals);
+export const refuse = (status: RefusalStatus, ...codes: string[]): Refusals => Object.fromEntries(codes.map((c) => [c, status]));
+export const join = (...parts: Refusals[]): Refusals => {
+  const all: Refusals = Object.assign({}, ...parts);
+  return Object.freeze(all);
+};
 
 const ADDRESS = '0x00000000000000000000000000000000000a11ce';
 
-const PAID_SIGNATURES = join(
+export const PAID_SIGNATURES = join(
   refuse('TOO_MANY_REQUESTS', 'wallet.paid_signatures_spent'),
   refuse('PRECONDITION_FAILED', 'wallet.paid_signature_ceiling_unset'),
 );
@@ -275,11 +278,12 @@ export const PROTOCOL_EMBEDDED_WALLET_SPEND = defineProcedure({
   kind: 'mutation',
   path: 'embeddedWallet.spend',
   access: SIGNATURE_PREPARE_SERVICES,
-  refusals: PAID_SIGNATURES,
+  refusals: join(PAID_SIGNATURES, refuse('TOO_MANY_REQUESTS', 'wallet.paid_signatures_gone'), refuse('BAD_REQUEST', 'wallet.send_refused')),
   input: protocolEmbeddedWalletSpendInputSchema,
   output: protocolEmbeddedWalletSpendOutputSchema,
   samples: [
     { verdict: 'accept', input: { userId: ID, address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'accept', input: { userId: ID, address: ADDRESS, actionKey: 'venue:owner:revoke-agent:1', json: '{}' } },
     { verdict: 'refuse', input: { userId: 'not-a-uuid', address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
     { verdict: 'refuse', input: { userId: ID, address: '0x12', actionKey: 'venue:owner:approve-agent:1' } },
     { verdict: 'refuse', input: { userId: ID, address: ADDRESS, actionKey: '' } },

@@ -70,7 +70,7 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
     expect(await code(p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] }))).toBe(4900);
   });
 
-  it('sends a transaction once at the wallet’s nonce; a chosen fee or a replacement is refused, nothing sent', async () => {
+  it('sends a transaction once at the wallet’s nonce; a chosen fee or a number that leaves a gap is refused, nothing sent', async () => {
     const c = client();
     const p = connected(c);
     const tx = { from: OWNER, to: `0x${'33'.repeat(20)}`, data: '0x', value: '0x0' };
@@ -79,8 +79,11 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
     expect(
       await code(p.request({ method: 'eth_sendTransaction', params: [{ ...tx, maxFeePerGas: '0x1', maxPriorityFeePerGas: '0x1' }] })),
     ).toBe(4200);
-    expect(await code(p.request({ method: 'eth_sendTransaction', params: [{ ...tx, nonce: '0x1' }] }))).toBe(4200);
+    expect(await code(p.request({ method: 'eth_sendTransaction', params: [{ ...tx, nonce: '0x1' }] }))).toBe(-32602);
     expect(c.sendTransaction).toHaveBeenCalledOnce();
+    // Whoever keeps a book names the number, and names the same one again after a lost answer.
+    await p.request({ method: 'eth_sendTransaction', params: [{ ...tx, nonce: '0x0' }] });
+    expect(c.sendTransaction).toHaveBeenLastCalledWith('testw_1', { chainId: 84532, to: tx.to, data: '0x', value: '0x0', nonce: 0 });
   });
 
   it('refuses every other method with 4200', async () => {

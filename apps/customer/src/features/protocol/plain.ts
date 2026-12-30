@@ -35,3 +35,4 @@ export { networkLabel } from './blockers';
 export { createEmbeddedWalletApi } from './embedded-wallet/embedded-wallet-api';
 export { walletMaker, type WalletMade } from './embedded-wallet/make-wallet';
 export { embeddedWalletClient, type ClientFailure, type NodeRead } from './embedded-wallet/provider-client';
+export type { WalletDoor } from './embedded-wallet/owner-transaction';

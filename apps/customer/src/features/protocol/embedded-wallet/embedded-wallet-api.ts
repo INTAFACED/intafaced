@@ -11,6 +11,8 @@ import {
   PROTOCOL_EMBEDDED_WALLET_STATUS,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { onWalletLeaving } from './leaving';
+import type { WalletDoor } from './owner-transaction';
 import type { NodeRead } from './provider-client';
 
 const keepSessionFor = PROTOCOL_EMBEDDED_WALLET_REFUSALS;
@@ -24,7 +26,12 @@ interface SharedStatusEntry {
 }
 
 let statusGeneration = 0;
-const sharedStatuses = new WeakMap<Pick<ApiClient, 'call'>, SharedStatusEntry>();
+let sharedStatuses = new WeakMap<Pick<ApiClient, 'call'>, SharedStatusEntry>();
+
+onWalletLeaving(() => {
+  statusGeneration += 1;
+  sharedStatuses = new WeakMap();
+});
 
 function awaitWithSignal<T>(flight: Promise<ApiResult<T>>, signal?: AbortSignal): Promise<ApiResult<T>> {
   if (!signal) return flight;
@@ -84,14 +91,31 @@ export function readSharedEmbeddedStatus(
 }
 
 export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
-  const read: NodeRead = async (method, params, chainId) => {
+  const plain: NodeRead = async (method, params, chainId) => {
     const ask = protocolEmbeddedWalletReadInputSchema.safeParse({ chainId, method, params });
-    if (!ask.success) return null;
+    if (!ask.success) return undefined;
     const answer = await api.call(PROTOCOL_EMBEDDED_WALLET_READ, ask.data, { keepSessionFor }).catch(() => null);
-    return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : null;
+    return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : undefined;
+  };
+  /** Loaded when somebody signs, so nobody waits for it before the page stands. */
+  const opened = () => import('./wallet-door').then(({ walletDoor }) => walletDoor(api, () => forgetEmbeddedWalletStatus(api)));
+  const door: WalletDoor = {
+    maySign: async (what) => (await opened()).maySign(what),
+    handedIn: (chainId) =>
+      opened()
+        .then((there) => there.handedIn(chainId))
+        .catch(() => null),
+    handIn: async (chainId, signed) => (await opened()).handIn(chainId, signed),
+  };
+  /** Only whoever is about to send asks for the next number, so what knows the ones that still wait is loaded then. */
+  const read: NodeRead = async (method, params, chainId) => {
+    if (method !== 'eth_getTransactionCount' || params[1] !== 'pending') return plain(method, params, chainId);
+    const sending = await import('./owner-transaction').catch(() => null);
+    return sending?.withNumberBack(plain, door.handedIn)(method, params, chainId);
   };
   return {
     read,
+    door,
     status: async (signal?: AbortSignal) => {
       const gen = statusGeneration;
       const result = await api.call(PROTOCOL_EMBEDDED_WALLET_STATUS, undefined, { keepSessionFor, signal });
