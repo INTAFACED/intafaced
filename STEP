@@ -1,2 +1,7 @@
-const pg = B.page;
-const d = await pg.locator('[role=dialog]').first().innerText().catch(()=>'' ); print(d.replace(/\s+/g,' ').slice(0,900));
+globalThis.bName = (await B.page.locator('body').innerText()).match(/trader_[0-9a-f]+/)[0];
+const A = await open('laptop'); const pg = A.page;
+if (!await pg.getByPlaceholder('Their @handle').isVisible().catch(()=>false)) { await home('laptop'); await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await pg.waitForTimeout(2500); }
+await pg.getByPlaceholder('Their @handle').fill(bName); await pg.waitForTimeout(500); await pg.keyboard.press('Enter'); await pg.waitForTimeout(2500);
+await pg.getByPlaceholder('Say what it is for').fill('lunch');
+await pg.getByLabel('They get').fill('5'); await pg.waitForTimeout(3000); await A.snap('pay-filled');
+print(await pg.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').match(/They get.{0,400}/)?.[0]));
