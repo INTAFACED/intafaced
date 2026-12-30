@@ -1,9 +1,4 @@
-await page.getByRole('button',{name:/^Cancel these 2 orders/}).click(); await page.waitForTimeout(2000);
-const dlg=()=>page.getByRole('dialog').last().innerText().then(a=>a.replace(/\s+/g,' ').slice(0,900)).catch(()=>'(no dialog)');
-print(await dlg());
-await page.evaluate(()=>{ window.__sent=[]; window.__drop=2; });
-await page.getByRole('button',{name:/^Hold to/}).last().click({delay:1800}).catch(e=>print(String(e).slice(0,100)));
-let last=''; for(let i=0;i<30;i++){ await page.waitForTimeout(500); const x=await dlg(); const k=x.replace(/· \d+s/,''); if(k!==last){ last=k; print((i*0.5)+'s: '+x); } }
-await t.snap('phone-cancel-end');
-print('sent', await page.evaluate(()=>window.__sent));
-print(kit.bookLine(await kit.venueBook(user)));
+t = await home('laptop'); page = t.page;
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(6000);
+const txt=(await page.locator('body').innerText()).replace(/\s+/g,' ');
+print(txt.slice(txt.indexOf('Order book'), txt.indexOf('Order book')+1200));
