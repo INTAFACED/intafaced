@@ -340,7 +340,10 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
     return made.ok ? began(user, made.data, coin) : noOf(made);
   }
   /** What a test tested, read anew: its idea, its strategy and what it was charged. */
-  async function behind(user: string, id: string): Promise<LabAnswer<{ t: TestReply; of: StrategyReply; idea: IdeaReply }>> {
+  async function behind(
+    user: string,
+    id: string,
+  ): Promise<LabAnswer<{ t: TestReply; of: StrategyReply; idea: IdeaReply; all: readonly StrategyReply[] }>> {
     const done = over.get(`${user} ${id}`);
     const [t, list, mine] = await Promise.all([
       done ? ({ ok: true, data: done } as const) : ask(LAB_TEST, { testId: id }),
@@ -353,7 +356,9 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
     if (!mine.ok) return noOf(mine);
     const of = list.data.strategies.find((one) => one.strategyId === t.data.strategyId),
       idea = mine.data.ideas.find((one) => one.ideaId === t.data.ideaId);
-    return of && idea ? { ok: true, value: { t: t.data, of, idea } } : { ok: false, words: wordsOf('lab.not_found')! };
+    return of && idea
+      ? { ok: true, value: { t: t.data, of, idea, all: list.data.strategies } }
+      : { ok: false, words: wordsOf('lab.not_found')! };
   }
   const chargedAs = ({ costs }: TestReply) => ({
     venueFeeBps: costs.venueFeeBps,
@@ -468,9 +473,12 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       if (user === null) return door;
       const was = await behind(user, id);
       if (!was.ok) return was;
-      const { t, of, idea } = was.value,
+      const { t, of, idea, all } = was.value,
         next = changed(of.strategy, numbers);
       if (!next) return { ok: false, words: wordsOf('lab.format_invalid')! };
+      // Said yes to before: a number changed back, or a test that broke. Sent anew as rules, the lab would forget the words somebody typed for it.
+      const known = all.find((one) => isSame(one.strategy, next));
+      if (known) return send(user, LAB_TRY, idea.ideaId, known.strategyId, chargedAs(t), idea.coin);
       const kept = await readIn(user, { from: 'format', text: JSON.stringify(next) });
       if (!kept.ok) return kept;
       // They said yes to these numbers by typing them. Anything else that came back is another idea, and would have to be read first.

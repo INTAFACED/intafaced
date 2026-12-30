@@ -238,7 +238,7 @@ it('waits for a coin’s past and asks the same again', async () => {
 // Catches: "There is no answer" standing for good over a test that broke on our side, although the lab tested it again under the same number.
 it('shows the answer of a test that broke here and was tested again', async () => {
   let broke = true;
-  const { lab } = labOf(({ method, path }) => {
+  const { lab, sent } = labOf(({ method, path }) => {
     if (method === 'POST' && path.endsWith('/tests')) {
       broke = false;
       return { ok: true, data: { ...TEST, state: 'running', report: null } };
@@ -254,6 +254,8 @@ it('shows the answer of a test that broke here and was tested again', async () =
   test.read();
   await vi.waitFor(() => expect(test.read()).toMatchObject({ value: { state: { is: 'failed', ours: true } } }));
   expect((await lab.again(TEST.testId, {})).ok).toBe(true);
+  // Read in anew, it would lose the words they typed for it.
+  expect(sent('/v1/drafts')).toEqual([]);
   await vi.waitFor(() => expect(test.read()).toMatchObject({ value: { state: { is: 'done' } } }));
   done();
 });
