@@ -183,6 +183,10 @@ describe('ideas in ordinary words', () => {
       "buy avax when it's 10% lower than its average price of the last 30 days, sell at that average, stop 12%",
       ['more than 10% below the simple average', '30 candles'],
     ],
+    ["buy bnb if it's 3% under its open today, sell at the close of the day, stop 3%", ['more than 3% below the open of the day so far']],
+    ["buy bnb when it's 3% below its open, stop 3%", ['more than 3% below the open of the day so far']],
+    ['buy bnb when the 1 hour candle is 3% below its open, stop 3%', ['more than 3% below the opening price']],
+    ["buy ton if it's green 3 days straight, stop 6%", ['on 1 day candles', 'closes higher than it opened, 3 candles in a row']],
     ['short xrp for 24 hours whenever it rallies 8% in a day, stop 5%', ['Sell short when', 'held the short position for 24 candles']],
     [
       'if doge does 10% in an hour sell it short, stop 5%',
