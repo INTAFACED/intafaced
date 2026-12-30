@@ -1,0 +1,10 @@
+globalThis.P = print;
+globalThis.flat = (s) => s.replace(/\n+/g, ' | ');
+globalThis.on = (page, snap, tapIt) => ({
+  page,
+  say: async (name, most = 1500, of = 'main.lab') => { await page.waitForTimeout(700); P(name + ' ' + flat(await page.locator(of).first().innerText()).slice(0, most)); await snap(name); },
+  hit: (name, n = 0) => { const b = page.getByRole('button', { name, exact: typeof name === 'string' }).nth(n); return tapIt ? b.tap() : b.click(); },
+  field: () => page.locator('.lab-say textarea'),
+  answer: () => page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 420000 }),
+});
+
