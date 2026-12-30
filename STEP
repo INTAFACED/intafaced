@@ -1,5 +1,4 @@
 const G = globalThis.__proof;
-await page.locator('.fo-field input').fill(G.WHO); await page.locator('.fo-ask button[type=submit]').click();
-for (let n = 0; n < 36; n += 1) { await G.wait(2500); if (await page.locator('.fo-offer').count()) break; }
-print('answer:', (await G.say(page, '.fo-hero')).slice(0, 900));
+for (let n = 0; n < 34; n += 1) { if (await page.locator('.fo-offer').count()) break; await G.wait(2500); }
+print('answer:', (await G.say(page, '.fo-hero')).slice(0, 1500));
 await t.snap('r-answer');
