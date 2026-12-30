@@ -1,10 +1,14 @@
-const p = await home('phone'); 
-print('phone', p.page.url());
-await page.getByRole('button',{name:/^Review/}).last().click();
-await kit.wait(4000);
-const d = page.locator('body');
-print((await d.innerText()).replace(/\s+/g,' ').split('It lands').pop().slice(0,200));
-const f = page.locator('form, .form, section').filter({hasText:/Hold|Confirm/}).last();
-print((await f.innerText()).replace(/\s+/g,' ').slice(0,900));
-print('buttons', JSON.stringify(await f.getByRole('button').allInnerTexts()));
-await t.snap('fw-review');
+const sent=[]; let n=0;
+await page.route('**/*', async (route) => {
+  const q = route.request(); const b = q.method()==='POST' ? (q.postData()||'') : '';
+  if (/eth_sendRawTransaction|eth_sendTransaction/.test(b)) { n++; sent.push(new URL(q.url()).pathname+' #'+n); if (n>=2) return; }
+  else if (b) sent.push(new URL(q.url()).pathname+' '+(b.match(/"method":"([^"]+)"/)?.[1]??''));
+  await route.fallback();
+});
+await page.getByRole('button',{name:'Hold to buy'}).click({delay:1700});
+await kit.wait(15000);
+print([...new Set(sent)].join('\n').slice(0,900));
+print('tx sends', n);
+const f = page.locator('form, .form, section').filter({hasText:/wallet/}).last();
+print((await f.innerText()).replace(/\s+/g,' ').slice(0,600));
+await t.snap('fw-held');
