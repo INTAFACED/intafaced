@@ -1,6 +1,6 @@
 await page.setViewportSize({ width: 1710, height: 980 });
-await t.go('/trade').catch(() => page.goto(home + '/trade').catch(()=>{}));
-await page.waitForSelector('[data-box]', { timeout: 30000 });
+await page.locator('[data-box]').first().isVisible().then((v) => v || page.getByRole('button', { name: 'Open the desk' }).click());
+await page.waitForSelector('[data-box]:visible', { timeout: 30000 });
 const names = ['Order book','Trades','Order','Watchlist','Trading','Positions','Open orders','History','Funding','Exposure','Scanner','Depth','Trade flow','Large trades','Volume by price','Technicals','Hourly volume','Performance','Market bar'];
 const out = [];
 const type = async (line) => {
