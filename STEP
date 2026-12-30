@@ -1,8 +1,6 @@
 const p=t.page;
-await p.getByRole('button',{name:/Follow the trend/}).click();
+await p.getByRole('button',{name:'Yes, test this'}).click();
+await p.getByRole('button',{name:/trade by itself/i}).first().waitFor({timeout:120000}).catch(e=>print('no trade button', e.message.slice(0,150)));
 await t.draws(30);
-const rb=p.getByRole('button',{name:/Read it back to me/});
-if(await rb.count()) { await rb.click(); await t.draws(30); }
-await p.waitForTimeout(3000);
-print((await p.locator('main, body').first().innerText()).slice(0,1500));
-print('BUTTONS', await p.locator('main button').allInnerTexts());
+const x=(await p.locator('main, body').first().innerText()); print(x.slice(0,2500));
+print('BUTTONS', (await p.locator('main button').allInnerTexts()).filter(Boolean));
