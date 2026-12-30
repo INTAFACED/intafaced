@@ -1,9 +1,12 @@
 globalThis.P = print;
-P(JSON.stringify(Object.keys(kit.here)) + ' ' + kit.here.exchange);
-const { execFileSync } = process.getBuiltinModule('node:child_process');
-P(String(execFileSync('ss', ['-ltnH'])).split('\n').map((l) => l.trim().split(/\s+/)[3]).join(' ').slice(0, 900));
+const { createHmac, createHash, randomUUID } = process.getBuiltinModule('node:crypto');
 const { STACK_PORTS } = await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs');
-P('edge ' + STACK_PORTS.edge);
-for (const h of ['127.0.0.1', 'localhost', '[::1]']) P(h + ' ' + (await fetch(`http://${h}:${STACK_PORTS.edge}/api/v1/venue/chart-markets`).then((r) => r.status, (e) => e.cause?.code)));
-P('book ' + said(await X('/book', { venueId: VEN, symbol: 'BTC-PERP', depth: 1 })));
-P('book ' + said(await fetch(kit.here.exchange + '/book?symbol=BTC-PERP&depth=1').then((r) => r.json())));
+globalThis.program = async (k, path, body, method = 'POST') => {
+  const text = body === undefined ? '' : JSON.stringify(body), at = String(Math.floor(Date.now() / 1000)), nonce = randomUUID();
+  const seal = createHmac('sha256', k.secret ?? '').update(['INTAFACED-REQ-V1', method, path, at, nonce, createHash('sha256').update(text).digest('hex')].join('\n')).digest('hex');
+  const r = await fetch(`http://127.0.0.1:${STACK_PORTS.edge}` + path, { method, headers: { authorization: 'Bearer ' + k.key, 'content-type': 'application/json', 'x-intafaced-request-timestamp': at, 'x-intafaced-request-nonce': nonce, 'x-intafaced-request-signature': seal }, ...(text ? { body: text } : {}) });
+  return { status: r.status, body: await r.json().catch(() => null) };
+};
+await byKey(old, 'buy', false);
+await page.waitForTimeout(1500);
+P('FILLS ' + (await fillsOf(old.owner)));
