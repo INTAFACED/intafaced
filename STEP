@@ -30,6 +30,8 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-await page.goto('https://app.local-test.invalid/lab'); await t.settle(); await kit.wait(2000); await page.getByRole('button',{name:'Stop everything',exact:true}).click(); await kit.wait(3000);
-print('BEFORE', g.oneLine(await g.see(page,'main.lab'),1800)); print(await kit.pressable(page)); await t.snap('L60-before');
-print('acting', g.taps.get('/api/onchain/v1/acting')); print([...g.taps.keys()].filter(k=>/strateg|kill|acting|stop|repeats|standing/i.test(k)));
+const list=async()=>{ const r=JSON.parse(g.taps.get('/api/trade/trpc/strategyRuns.list')||'{}').result?.data?.runs?.[0]; return r&&{state:r.state,open:r.open,made:r.made,closing:r.isClosing}; };
+print('idea', await list());
+await page.getByRole('button',{name:/^Stop everything and close|^Stop everything$/}).first().click(); const t0=Date.now(); await kit.wait(1200); print('at 1s', g.oneLine(await g.see(page,'main.lab .lab-hero'),500));
+for(let i=0;i<30;i++){ await kit.wait(1000); const s=await g.see(page,'main.lab .lab-hero'); if(!/Stopping|closing/i.test(s)) break; } print('ms',Date.now()-t0,'AFTER', g.oneLine(await g.see(page,'main.lab .lab-hero'),1500)); await t.snap('L61-stopped'); print(await kit.pressable(page));
+print('idea', await list()); print('hand trade still there?', kit.bookLine(await kit.venueBook(user))); print('acting', g.taps.get('/api/onchain/v1/acting')?.slice(0,400));
