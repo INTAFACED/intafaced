@@ -1,17 +1,7 @@
-const form = page.locator('form.alone-start');
-await form.getByRole('button', { name: /^I know/ }).click();
-globalThis.cut = false; globalThis.steps = [];
-await page.route(/strategyRuns\.start/, async (r) => {
-  if (globalThis.cut) return r.abort('internetdisconnected');
-  const a = await r.fetch(); const s = await a.text();
-  globalThis.steps.push((s.match(/"step":"(\w+)"/) ?? [])[1] ?? s.slice(0, 300));
-  if (/"step":"move_money"/.test(s)) globalThis.cut = true;
-  return r.fulfill({ response: a, body: s });
-});
-await form.getByRole('button', { name: 'Let it trade', exact: true }).click();
-const end = Date.now() + 60000;
-while (Date.now() < end && !(await form.getByRole('alert').count())) await kit.wait(300);
-print(globalThis.steps.join(' > '));
-print('ALERT: ' + (await kit.squash(form.getByRole('alert'))));
-print(await kit.squash(form.locator('footer')));
-await t.snap('cut');
+print(await t.out(8500));
+await t.go('/lab');
+const go = page.getByRole('button', { name: 'Go on where you stopped' });
+if (!(await kit.vis(go)) && !(await kit.vis(page.locator('form.alone-start')))) print('no offer: ' + (await kit.squash(page.locator('main'))).slice(0, 900));
+if (await kit.vis(go)) await go.click();
+await t.snap('back');
+print(await kit.squash(page.locator('form.alone-start footer')));
