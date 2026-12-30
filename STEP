@@ -8,20 +8,12 @@ globalThis.on = (page, snap, tapIt) => ({
   answer: () => page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 420000 }),
 });
 await kit.room('lab');
-await F.hit('Test it anyway');
-await pp.waitForFunction(() => /20 EMA/.test(document.querySelector('main.lab')?.textContent ?? '') && !document.querySelector('.lab-keeper'), null, { timeout: 120000 });
-await F.answer();
-await F.say('p-anyway-answer', 700);
-await F.hit('← New idea');
-await F.say('p-list', 900);
-await F.field().fill('Buy ETH on the 4 hour chart when the 10 EMA crosses above the 30 EMA, sell when it crosses back below, stop at 6%');
-await F.hit('Read it back to me');
-await pp.getByRole('button', { name: 'Yes, test this' }).tap({ timeout: 60000 });
+await F.hit('Test these days without a final check');
 await pp.locator('.lab-keeper').waitFor({ timeout: 120000 });
 await F.say('p-only-days', 1300);
 await pp.getByRole('button', { name: /^Test only/ }).tap();
 await F.answer();
-await F.say('p-only-days-answer', 900);
+await F.say('p-only-days-answer', 1500);
 await F.hit('← New idea');
 await F.say('p-list-after', 900);
 await pp.locator('.lab-ideas .lab-idea', { hasText: 'short ETH' }).first().tap();
