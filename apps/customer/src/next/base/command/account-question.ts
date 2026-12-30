@@ -15,6 +15,7 @@ import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { inOurWords } from './our-words.ts';
 import { answer } from './typed.ts';
+import { besideNames, besideOf, type BesideNow } from './beside.ts';
 import { room, sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
@@ -145,6 +146,23 @@ function stopOf(
   return { id: `ask:${market}:stop`, moment: 'leave', words, button, press: fix, stake: danger?.cost ?? '0', until: null, market };
 }
 
+/**
+ * What a finding stands on was read before, and not now. Home's line and its amounts go on as they were through that and look like new, so for a question
+ * about what can still hurt this counts more than any finding: a loss of then is no answer, and neither is "no". `safe`: it is about the safe money alone,
+ * and that is known without the trades.
+ */
+function before(p: Plug, { intent }: Question, safe: boolean): boolean {
+  if (!PICTURED.has(intent)) return false;
+  const from: readonly (Live<unknown> | undefined)[] = safe
+    ? [p.safeMoney?.status]
+    : intent === 'liquidation'
+      ? [p.positions]
+      : intent === 'stops'
+        ? [p.positions, p.orders]
+        : [p.positions, p.orders, p.dangers];
+  return from.some((one) => one?.read().is === 'old');
+}
+
 /** What the answer is made from, beside its own feed. */
 function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | undefined)[] {
   switch (intent) {
@@ -172,11 +190,12 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
   }
 }
 
-function read(s: Seen, q: Question): Row {
+function read(s: Seen, names: Shelf, q: Question): Row {
   const p = s.plug,
     now = s.now();
   const who = current(p.who);
   const facts: QuestionFacts = { now };
+  let beside: BesideNow = [];
   let from: Live<unknown> | undefined,
     line: Line | null = null;
   // Until all of it is here nothing is an answer: neither "I can’t tell" nor anything that sounds like a finding about the account.
@@ -189,6 +208,10 @@ function read(s: Seen, q: Question): Row {
     const a = current(p.account);
     facts.positions = current(p.positions);
     facts.orders = current(p.orders);
+    if (PICTURED.has(q.intent) && facts.positions?.length) {
+      beside = besideOf(p, names, facts.positions);
+      facts.owns = besideNames(beside);
+    }
     facts.dangers = current(p.dangers);
     facts.equity = a?.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading;
     facts.backingEquity = behindEach(a, facts.positions ?? []);
@@ -283,18 +306,24 @@ function read(s: Seen, q: Question): Row {
   const found = answerQuestion(q, facts),
     // The check of the whole account names the same trade as the warnings do, so a finding doesn't wait for it. An all-clear waits for everything.
     finding = found.is === 'no' || (q.intent === 'trouble' && found.market !== null),
-    waits = finding ? never : reads,
+    past = before(p, q, finding && (found.safe === true || (found.market === null && line?.moment === 'start'))),
+    waits = finding ? never || past : reads,
     answer = q.intent !== 'unknown' && (waits || (unsure && found.is === 'yes')) ? answerQuestion(q, { now }) : found;
   const title =
     who?.as === 'visitor' && q.intent !== 'unknown'
       ? q.de
         ? 'Melde dich an, um dein Konto zu prüfen.'
         : 'Sign in to check your account.'
-      : waits && q.intent !== 'unknown'
-        ? q.de
-          ? 'Dein Konto wird gerade gelesen …'
-          : 'Reading your account…'
-        : sentence(answer);
+      : waits && past
+        ? // It may stay like this for as long as they are offline, and "reading" would promise an answer.
+          q.de
+          ? 'Dein aktuelles Risiko lässt sich nicht bestätigen.'
+          : 'Your current risk can’t be confirmed.'
+        : waits && q.intent !== 'unknown'
+          ? q.de
+            ? 'Dein Konto wird gerade gelesen …'
+            : 'Reading your account…'
+          : sentence(answer);
   // Only an explicit press may open the exact protection Home offered. Never turn an answer into an order.
   // Home and the desk stay quiet about a trade its worst day wouldn't close. Whoever asks still gets the stop with the answer.
   const own =
@@ -417,6 +446,8 @@ function read(s: Seen, q: Question): Row {
         facts,
         { market: answer.market, stake: spoke, leads: stop !== null },
         answer.is !== 'cant tell' ? 'said' : reads ? 'reading' : 'unknown',
+        false,
+        beside,
       )
     : null;
   // Every trade has its stop and nothing is left to do about it: the next thing one asks, with the same picture.
@@ -458,7 +489,7 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
     for (const alt of (s.alternatives?.() ?? []).map((one) => inOurWords(one))) {
       if (alt === text) continue;
       const other = questionOf(alt);
-      if (!primary && (other || soundsLikeQuestion(alt))) return read(s, unknown);
+      if (!primary && (other || soundsLikeQuestion(alt))) return read(s, names, unknown);
       if (
         primary &&
         other &&
@@ -468,18 +499,18 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
           other.move !== primary.move ||
           other.limits !== primary.limits)
       )
-        return read(s, unknown);
+        return read(s, names, unknown);
     }
   }
-  if (primary?.intent === 'unknown') return read(s, primary);
+  if (primary?.intent === 'unknown') return read(s, names, primary);
   if (primary && !scoped(names, text)) {
-    const theirs = lookedAtAnswer(s.plug, primary, s.now());
+    const theirs = lookedAtAnswer(s.plug, names, primary, s.now());
     if (theirs) return theirs;
     // Keep exact legacy reads. Of everything they have there is one answer, and it says where it lies too.
     const all = primary.intent === 'balance' && !primary.trading;
     if (!all && ['balance', 'result', 'fees', 'funding', 'withdrawable', 'liquidation'].includes(primary.intent) && answer(s, names, text))
       return null;
-    const own = read(s, primary);
+    const own = read(s, names, primary);
     return besideTheirs(s.plug) ? { ...own, title: `${primary.de ? 'Dein eigenes Konto' : 'Your own account'}: ${own.title}` } : own;
   }
   if (
@@ -490,6 +521,6 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
     !/^what if\b/i.test(text) &&
     !answer(s, names, text)
   )
-    return read(s, unknown);
+    return read(s, names, unknown);
   return null;
 }

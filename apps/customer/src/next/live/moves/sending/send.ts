@@ -45,7 +45,8 @@ import { wentNowhere, type ApiClient, type ApiResult } from '../../../../shared/
 import type { Dec, Refused } from '../../../plug';
 import type { MoneyDraft, MoneyGiven, MoneyOutcome, MoneyPreview, MoneyReviewed, Must, Place, Reply } from '../../../plug/money';
 import { noAnswer, passes, refusedAs, said as cleanWords, shown, type Refusal } from '../../orders/words';
-import { begun, BookUnread, ofAccount, open, type Book, type Entry } from './book';
+import { alone as inTurn, type Locks } from './alone';
+import { begun, BookUnread, ofAccount, open, WALLET_MS, type Book, type Entry } from './book';
 import {
   AGAIN,
   callOf,
@@ -86,10 +87,6 @@ import {
 const REVIEW_MS = 60_000;
 const LOOK_MS = 4_000;
 const OLD_MS = 3_600_000;
-/** A press waits this long for whatever else this browser does with the same wallet's money. */
-const TURN_MS = 6_000;
-/** A wallet that never answered about a deposit can still be holding the question: this long nobody says that it didn't leave. */
-const WALLET_MS = 10 * 60_000;
 /** After this long a deposit that nobody has seen holds back nothing any more. The person is asked before the same goes out again. */
 const UNSEEN_MS = 60 * 60_000;
 /** A payment out of Spending that the bank doesn't list after this long never reached it. */
@@ -168,7 +165,7 @@ export interface SendingDeps {
   /** Which move a press in this page is carrying through right now. */
   readonly works?: (id: string | null) => void;
   readonly book: (owner: string) => Book;
-  readonly locks?: Pick<LockManager, 'request'>;
+  readonly locks?: Locks;
   /** What tells this page from every other: two tabs that review in the same moment never name two moves the same. */
   readonly page?: string;
   readonly now?: () => number;
@@ -365,26 +362,7 @@ export function createSending(deps: SendingDeps) {
   const handed = new Set<string>();
   let reviews = 0;
 
-  /** One thing at a time for one wallet, over all tabs. Null: somebody else is at it. */
-  async function alone<T>(owner: string, work: () => Promise<T>, waits: boolean): Promise<{ done: T } | null> {
-    const name = `if.next.money.${owner}`;
-    if (!waits) return locks.request(name, { ifAvailable: true }, async (lock) => (lock ? { done: await work() } : null));
-    const over = new AbortController();
-    let mine = false;
-    const timer = setTimeout(() => over.abort(), TURN_MS);
-    try {
-      return await locks.request(name, { signal: over.signal }, async () => {
-        mine = true;
-        clearTimeout(timer);
-        return { done: await work() };
-      });
-    } catch (error) {
-      if (over.signal.aborted && !mine) return null;
-      throw error;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
+  const alone = <T>(owner: string, work: () => Promise<T>, waits: boolean) => inTurn(locks, owner, work, waits);
   const exchange = () => keeperOf(status()) ?? 'The exchange';
   /** Nobody reads this wallet on that network. Only a wallet that is on another one is asked to switch: any other just didn't answer. */
   const silent = (owner: string, chainId: number, network: string): Refusal =>
@@ -1235,7 +1213,10 @@ export function createSending(deps: SendingDeps) {
     const { door } = one;
     const told = await inNow(one.owner);
     if (isRefusal(told)) return waits(kept, one.id, told);
+    // the chain names the wallet and not the account behind it, so the exchange says right before it leaves which one that is
+    const stood = one.account === null ? null : await account().deposits(one.owner);
     if (!ofAccount(one, accountStanding(one.owner))) return ends(kept, one.id, no('next.changed', ELSE));
+    if (stood && !stood.ok) return waits(kept, one.id, UNREAD);
     const { facts, funds, read } = told;
     const { route } = facts;
     const elsewhere =

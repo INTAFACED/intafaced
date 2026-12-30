@@ -38,6 +38,7 @@ import {
   sameBehind,
   settingMoved,
   unchanged,
+  leverageWords,
   sharesSaid,
   type Planned,
   type RungOf,
@@ -538,8 +539,8 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
     ownAt: { stop, target },
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
-    ...(stops?.rest ? { restIfStop: str(stops.rest) } : {}),
-    ...(targets?.rest ? { restIfTarget: str(targets.rest) } : {}),
+    ...(stops?.rest != null ? { restIfStop: str(stops.rest), carriedByRest: stops.carriedByRest } : {}),
+    ...(targets?.rest != null ? { restIfTarget: str(targets.rest), carriedByRest: targets.carriedByRest } : {}),
     ...(stops ? { stops: { covers: str(stops.closes), of: str(stops.of) } } : {}),
     ...reaches(side, reach, decOrNull(atReach), end),
     // All of them wait: nothing on the position changes yet, and without one there is nothing to guard yet.
@@ -672,7 +673,14 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
     plan: {
       market: market.symbol,
       preview,
-      words: [...before, ...keeps, wordsOf(draft, order, preview, coin), ...sharesSaid(preview, side, market.quoteAsset)].join(' '),
+      words: [
+        ...before,
+        ...keeps,
+        wordsOf(draft, order, preview, coin),
+        ...sharesSaid(preview, side, market.quoteAsset),
+        // Where it is set first, its step has said it.
+        ...(wanted.changes ? [] : [leverageWords(f, wanted)]),
+      ].join(' '),
       steps,
       spends: true,
       closes: false,

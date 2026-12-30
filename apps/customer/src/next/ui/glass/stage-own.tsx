@@ -7,13 +7,13 @@ import { several, shareCovered } from '../../base/cover.ts';
 import { leadsAtOnce } from '../../base/press.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
-import { dayGainOf, gainOf } from '../../base/made.ts';
+import { boughtGain, boughtInADay, dayGainOf, gainOf } from '../../base/made.ts';
 import { atExit } from '../../base/exits.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Holding, MarketId, Owned } from '../../plug.ts';
+import type { Dec, MarketId, Owned } from '../../plug.ts';
 import type { Asset, Facts } from '../../plug/markets.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 import { longOf } from '../columns/coin.tsx';
@@ -209,8 +209,6 @@ function Risk({ a, primary }: { a: Asset; primary: string | undefined }): JSX.El
   );
 }
 
-/** All of it was bought within the last day, so its day is shorter than the price's. */
-const bought = (all: readonly Holding[]): boolean => all.every((h) => h.bought && h.bought.at > Date.now() - 86_400_000);
 /** All of it that lies anywhere, as one figure. */
 function Has({ a }: { a: Asset }): JSX.Element | null {
   const plug = usePlug(),
@@ -227,8 +225,15 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
   const sum = (of: (h: (typeof mine)[number]) => Dec | null | undefined): Dec | null =>
       mine.length > 0 && mine.every((h) => of(h)) ? mine.map((h) => of(h)!).reduce((x, y) => add(x, y)) : null,
     worth = sum((h) => h.value),
-    made = sum((h) => h.day),
-    share = gainOf(worth, sum(dayGainOf));
+    // All of it was bought within the last day, so its day is shorter than the price's, and the line below tells the same gain.
+    since = mine.every(boughtInADay),
+    made = sum((h) => (since && h.day ? boughtGain(h) : h.day)),
+    share = made
+      ? gainOf(
+          worth,
+          sum((h) => (since ? h.bought?.gain : dayGainOf(h))),
+        )
+      : null;
   return (
     <Group
       name={unread ? SOME : 'You own'}
@@ -244,7 +249,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
         <span>
           {made ? <b className={tone(made)}>{cash(made, true)}</b> : null}
           {share ? <b className={tone(share, 4)}>{pct(share)}</b> : null}
-          {made ? <>{bought(mine) ? 'since you bought' : 'in 24h'}</> : null}
+          {made ? <>{since ? 'since you bought' : 'in 24h'}</> : null}
         </span>
       </div>
       <div className="has-where">
@@ -254,7 +259,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
             {h.bought ? (
               <span>
                 {' '}
-                bought at {priced(m, h.bought.price)}, <b className={tone(h.bought.gain)}>{cash(h.bought.gain, true)}</b>
+                bought at {priced(m, h.bought.price)}, <b className={tone(boughtGain(h))}>{cash(boughtGain(h), true)}</b>
               </span>
             ) : null}
           </button>

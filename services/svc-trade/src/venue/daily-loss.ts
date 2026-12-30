@@ -4,6 +4,7 @@ import {
   VenueRefusalError,
   type AccountCopyMade,
   type AsOf,
+  type FillResultInput,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueAccountCopy,
@@ -13,10 +14,7 @@ import {
   type VenueCandleInterval,
 } from '@intafaced/venue-contracts';
 
-export function dailyLossOf(
-  fills: readonly Pick<UserVenueFill, 'symbol' | 'price' | 'venueFee' | 'builderFee' | 'feeAsset' | 'realisedPnl'>[],
-  asset: string,
-): Amount | null {
+export function dailyLossOf(fills: readonly FillResultInput[], asset: string): Amount | null {
   let result = ZERO;
   for (const f of fills) {
     const one = fillResultOf(f, asset);
@@ -47,10 +45,7 @@ export class DayUnreadError extends Error {
   }
 }
 
-type DayFill = Pick<
-  UserVenueFill,
-  'symbol' | 'side' | 'price' | 'amount' | 'venueFee' | 'builderFee' | 'feeAsset' | 'realisedPnl' | 'filledAt' | 'positionBefore'
->;
+type DayFill = FillResultInput & Pick<UserVenueFill, 'side' | 'amount' | 'filledAt' | 'positionBefore'>;
 type DayPosition = Pick<UserVenuePosition, 'symbol' | 'side' | 'size' | 'markPrice' | 'unrealisedPnl'>;
 
 /** External: Hyperliquid names the money on its perpetuals side after that side (`USDC-PERP`, also what funding is paid in). It is the same coin. */
@@ -75,6 +70,18 @@ export function heldAtStart(positions: readonly DayPosition[], fills: readonly D
   return new Map([...held].filter(([, size]) => size !== ZERO));
 }
 
+function openResult(positions: readonly DayPosition[], carried: ReadonlyMap<string, Amount>): Amount {
+  let result = ZERO;
+  for (const p of positions)
+    result = add(result, carried.has(p.symbol) ? signed(mul(p.size, p.markPrice, 'half-up'), p.side === 'long') : p.unrealisedPnl);
+  return result;
+}
+
+/** For the same committed practice account on the same day, only the open part can move. Keep no fill history. */
+function lossAtMarks(fixed: Amount, carried: ReadonlyMap<string, Amount>) {
+  return (positions: readonly DayPosition[]) => lossOf(add(fixed, openResult(positions, carried)));
+}
+
 /**
  * What trading made since the day began: closed trades, fees, funding, and what open positions moved since then. What a position had
  * already lost the day before isn't today's loss, so one held over the turn of the day counts from its price at that moment. A deposit
@@ -91,6 +98,7 @@ export function dayResultOf(day: {
   const { asset, positions, fills, funding, atStart, priceAtStart } = day;
   let result = ZERO;
   for (const f of fills) {
+    // A carried position counts from midnight. Only the price result is replaced: collateral settled today still counts.
     const one = fillResultOf(atStart.has(f.symbol) ? { ...f, realisedPnl: null } : f, asset);
     if (one === null) throw new DayUnreadError('uncountable', `a fill today paid its fee in an asset with no ${asset} price here`);
     result = add(result, one);
@@ -101,8 +109,7 @@ export function dayResultOf(day: {
       throw new DayUnreadError('uncountable', `funding today was paid in ${paid.asset}, not ${asset}`);
     result = add(result, paid.amount);
   }
-  for (const p of positions)
-    result = add(result, atStart.has(p.symbol) ? signed(mul(p.size, p.markPrice, 'half-up'), p.side === 'long') : p.unrealisedPnl);
+  result = add(result, openResult(positions, atStart));
   for (const [symbol, size] of atStart) {
     const price = priceAtStart.get(symbol);
     if (price === undefined) throw new DayUnreadError('unread', `${symbol} has no price from when the day began`);
@@ -142,11 +149,19 @@ export class DayCounter {
 
   constructor(private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))) {}
 
-  async count(venue: UserVenue, account: UserVenueAccount, { asset, since }: { readonly asset: string; readonly since: Date }) {
+  async count(
+    venue: UserVenue,
+    account: UserVenueAccount,
+    {
+      asset,
+      since,
+      practicePositions,
+    }: { readonly asset: string; readonly since: Date; readonly practicePositions?: AsOf<readonly UserVenuePosition[]> },
+  ) {
     for (let read = 1; ; read += 1) {
       const [positions, fills, funding, copied] = await Promise.all([
-        venue.positions(account),
-        venue.fills(account, since),
+        practicePositions ?? venue.positions(account),
+        practicePositions ? venue.fills(account, since, false, { fresh: true }) : venue.fills(account, since),
         venue.fundingPayments ? venue.fundingPayments(account, since) : null,
         copyThere(venue, account),
       ]);
@@ -154,10 +169,12 @@ export class DayCounter {
       const isOne = ofOneAccount([positions.account, fills.account, funding.account, copied?.value.stands]);
       const atStart = isOne ? heldAtStart(positions.value, fills.value) : null;
       if (atStart === null) {
-        if (read === READS) throw new DayUnreadError('unread', 'the account changed while it was read');
+        if (practicePositions || read === READS) throw new DayUnreadError('unread', 'the account changed while it was read');
         await this.sleep(AGAIN_MS);
         continue;
       }
+      if (practicePositions && (fills.asOf < positions.asOf || funding.asOf < positions.asOf || (copied && copied.asOf < positions.asOf)))
+        throw new DayUnreadError('unread', 'the account history predates the practice positions');
       const { from, made } = beginsAt(since, copied?.value.copy ?? null);
       const day = { asset, positions: positions.value, fills: fills.value, funding: funding.value };
       const result =
@@ -165,7 +182,12 @@ export class DayCounter {
           ? dayResultOf({ ...day, atStart, priceAtStart: await this.pricesAt(venue, atStart.keys(), { from, step: made ? '1m' : '1h' }) })
           : minus(dayResultOf({ ...day, atStart: new Map(), priceAtStart: new Map() }), made.openResult);
       const asOf = new Date(Math.min(positions.asOf.getTime(), fills.asOf.getTime()));
-      return { result, loss: lossOf(result), asOf, from };
+      const dayRead = { result, loss: lossOf(result), asOf, from };
+      const carried = made?.openResult === undefined ? atStart : new Map<string, Amount>();
+      return {
+        ...dayRead,
+        ...(practicePositions && { lossAt: lossAtMarks(minus(result, openResult(positions.value, carried)), carried) }),
+      };
     }
   }
 

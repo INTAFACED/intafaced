@@ -6,6 +6,7 @@ import type {
   Dec,
   Draft,
   Exit,
+  Holding,
   Known,
   Live,
   Market,
@@ -121,6 +122,42 @@ it('distinguishes no position from an unlisted market and keeps the amount of a 
   expect(answer(fall, { positions: live([ethPos, { ...ethPos, market: 'UNLISTED-PERP' }]) })?.title).toMatch(/not all your markets/i);
   expect(answer('eth profit', { positions: live([]) })?.title).toMatch(/no ETH position/i);
   expect(answer('eth profit', {})?.acts?.find((a) => a.id === 'copy')?.do).toEqual({ to: 'copy', text: '10' });
+});
+// Catches: a forced-close price of before, with an age that stands still for as long as nothing arrives.
+it('says no liquidation price from a list of before', () => {
+  const near = { ...ethPos, liquidation: '1234.5', room: '0.177' };
+  expect(answer('eth liquidation', { positions: live([near]) })?.title).toContain('1,234.5');
+  const row = answer('eth liquidation', { positions: { ...live([]), read: () => ({ is: 'old', value: [near], at: 1 }) } });
+  expect(row?.title).toBe('Your ETH liquidation price can’t be confirmed');
+  expect(JSON.stringify(row)).not.toMatch(/1,?234\.5/);
+});
+// Catches: "No. ETH has no auto-sell; … would cost $300" while the trades are of before: Home's line has no word for that and always looks like new, so
+// the loss of then stood as today's answer, with its button.
+it.each(['positions', 'orders', 'dangers'] as const)('takes no loss from Home’s line while the %s are of before', (part) => {
+  const bare = { ...ethPos, stop: null },
+    fix = { do: 'protect', market: ETH.id, stop: '1455', target: 'keep' } as const,
+    words = 'Your ETH trade has no auto-sell; this year’s worst drop would cost $300. Want one?',
+    line = { id: 'leave:ETH-PERP', moment: 'leave', words, button: 'Set auto-sell', press: fix, stake: '300', until: null, market: ETH.id },
+    feeds = { positions: [bare], orders: [], dangers: [{ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix }] };
+  let is: 'known' | 'old' = 'known';
+  const plug = basePlug({
+    ...Object.fromEntries(Object.entries(feeds).map(([k, value]) => [k, live(value)])),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(line as never) }),
+    [part]: { ...live([]), read: () => ({ is, value: feeds[part], at: 0 }) },
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+  for (const question of ['Am I safe?', 'Can I sleep?', 'Which trade needs attention?']) {
+    is = 'known';
+    box.open(question);
+    const shown = box.read().rows[0]!;
+    expect(shown.title, question).toContain('$300');
+    is = 'old';
+    expect(box.turned(shown), question).toBe(true);
+    const now = box.read().rows[0]!;
+    expect([now.title, now.acts], question).toEqual(['Your current risk can’t be confirmed.', []]);
+    expect(JSON.stringify(now.picture ?? null), question).not.toContain('300');
+    box.close();
+  }
 });
 // Catches: the profit from a second forecast pasted over the account total of the first.
 it('reads one forecast for the amount and the total, and none on an old account', () => {
@@ -747,7 +784,6 @@ it('says that it reads the account until all of it is here, and only then that i
     ['line', loading],
     ['walk', loading],
     ['walk', summary],
-    ['positions', { is: 'old', at: 0, value: [] }],
   ] as const) {
     reads[name] = read;
     expect(says('Am I safe?'), `${name} ${read.is}`).toBe('Reading your account…');
@@ -755,6 +791,10 @@ it('says that it reads the account until all of it is here, and only then that i
     delete reads[name];
   }
   expect(says('Am I safe?')).toMatch(/^You have no open trades or orders/);
+  // Offline it can stay like this, so it says that there is no answer and doesn't promise one.
+  reads.positions = { is: 'old', at: 0, value: [] };
+  expect(says('Am I safe?')).toBe('Your current risk can’t be confirmed.');
+  expect(says('Bin ich sicher?')).toBe('Dein aktuelles Risiko lässt sich nicht bestätigen.');
   // Whoever can’t be read isn’t being read.
   reads.positions = { is: 'unknown', why: 'offline' };
   expect(says('Am I safe?')).toBe('I can’t tell from the current account data.');
@@ -923,7 +963,19 @@ it('answers for the account on screen while somebody only looks at it, says whos
     stop: null,
     ...more,
   });
-  const looked = (all: readonly Position[]) => partial<Plug>({ mode: 'watching', positions: live(all) });
+  let [trades, prices]: ('known' | 'old')[] = ['known', 'known'];
+  const as = <T>(is: () => 'known' | 'old' | undefined, value: T): Live<T> => ({
+    ...live(value),
+    read: () => ({ is: is() ?? 'known', value, at: 0 }),
+  });
+  const looked = (all: readonly Position[]) =>
+    partial<Plug>({
+      mode: 'watching',
+      positions: as(() => trades, all),
+      holdings: live([]),
+      orders: live([]),
+      quotes: as(() => prices, {}),
+    });
   const found = partial<Found>({ address: null, at: 0, here: '1', dollars: '1', trades: [] });
   const says = (question: string, all: readonly Position[], who: 'visitor' | 'person' = 'visitor') => {
     // On Home the page's own data stands beside it: a visitor has none, and a person's own trade must not answer for this account.
@@ -969,6 +1021,109 @@ it('answers for the account on screen while somebody only looks at it, says whos
   );
   expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its auto-sells couldn’t be read.'));
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
+  // Catches: "every trade has an auto-sell for all of it" still told after the connection was gone. One missing price isn't that.
+  trades = 'old';
+  expect(says('Am I safe?', [{ ...ant, ...covered }])[0]).toContain('every trade has an auto-sell');
+  prices = 'old';
+  expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account’s current risk can’t be confirmed.'));
+  expect(says('How far am I from liquidation?', [])).toEqual(both('This account’s current risk can’t be confirmed.'));
+});
+
+// Catches: the worst day of a short taken off the account without what the same rise makes for the coin that is owned beside it (#20096, seen on the beta).
+describe('"Am I safe?" for somebody who owns the coin that they trade', () => {
+  const btc = (side: Position['side'], more: Partial<Position> = {}): Position => ({
+    ...ethPos,
+    market: 'BTC-PERP',
+    side,
+    size: '0.08',
+    mark: '50000',
+    value: '4000',
+    profit: '0',
+    marginMode: 'cross',
+    stop: null,
+    target: null,
+    ...more,
+  });
+  const own = (where: Holding['where'], value: Dec | null = '4000'): Holding =>
+    partial<Holding>({ asset: 'BTC', amount: '0.08', price: value && '50000', value, where });
+  const asks = (question: string, trade: Position, holdings: Plug['holdings'], more: Partial<Plug> = {}) => {
+    const box = new Command(
+      basePlug({
+        lines: partial<NonNullable<Plug['lines']>>({
+          on: true,
+          now: live(null),
+          worstDay: live({ 'BTC-PERP': { down: '0.2', up: '0.1' } }),
+        }),
+        positions: live([trade]),
+        account: live(partial<Account>({ equity: '6000', inTrading: '10000' })),
+        dangers: live([partial<Danger>({ kind: 'no stop', market: 'BTC-PERP', cost: null, words: 'BTC has no stop.', fix: null })]),
+        holdings,
+        ...more,
+      }),
+      { here: () => ETH.id, open: () => undefined },
+    );
+    box.open(question);
+    const row = box.read().rows[0]!;
+    box.close();
+    return row;
+  };
+  const stopped = (trigger: string) => ({ stop: partial<Exit>({ orderId: 's', trigger, result: null, open: null }) });
+  const safe = (cost: string): Partial<Plug> => ({
+    dangers: live([partial<Danger>({ kind: 'stop', market: 'BTC-PERP', cost })]),
+    walkAway: live(partial<Leaving>({ walk: partial<Walk>({ is: 'go', covered: true, line: 'TEST' }) })),
+  });
+  it('takes the coin along on the worst day, both ways', () => {
+    const [short, long] = (['short', 'long'] as const).map((side) => asks('Am I safe?', btc(side), live([own('trading')])).picture);
+    expect(short).toMatchObject({ now: '10000', change: '0', after: '10000', says: 'After BTC’s worst day' });
+    expect(short!.parts.map((p) => [p.name, p.makes])).toEqual([
+      ['BTC', '-400'],
+      ['Your BTC', '400'],
+    ]);
+    expect(long).toMatchObject({ now: '10000', change: '-1600', after: '8400' });
+  });
+  it('takes it along to the stop, and the sentence is then about the trade alone', () => {
+    const row = asks('Am I safe?', btc('long', stopped('45000')), live([own('trading')]), safe('401.5'));
+    expect(row.title).toBe(
+      'If your auto-sell is hit, your trade loses about $402 from here, not counting the BTC you own. A sudden jump can cost more.',
+    );
+    expect(row.picture).toMatchObject({ change: '-801.5', after: '9198.5', says: 'If your auto-sell is hit' });
+    expect(asks('Bin ich sicher?', btc('short', stopped('55000')), live([own('trading')]), safe('401.5')).title).toMatch(
+      /^Wenn dein Auto-Ausstieg greift, verliert dein Trade von jetzt an etwa 402 USD, deine eigenen BTC nicht mitgezählt\./,
+    );
+  });
+  it('says what of it isn’t in the figure, and has no figure while nobody knows', () => {
+    const wallet = asks('Am I safe?', btc('short'), live([own('wallet')])).picture;
+    expect(wallet).toMatchObject({ after: '9600', left: ['BTC outside your trading account isn’t in this.'] });
+    const read = (is: Known<readonly Holding[]>) => asks('Am I safe?', btc('short'), { ...live([]), read: () => is }).picture;
+    expect(read({ is: 'loading' })).toMatchObject({ change: null, after: null, unsaid: 'Reading…' });
+    expect(read({ is: 'unknown', why: 'offline' })).toMatchObject({ change: null, after: null, unsaid: 'Not known' });
+    // Nothing of that coin: as it was.
+    expect(asks('Am I safe?', btc('short'), live([])).picture).toMatchObject({ change: '-400', after: '9600' });
+  });
+  it('does the same for an account that somebody only looks at', () => {
+    const looked = partial<Plug>({
+      mode: 'watching',
+      positions: live([btc('short', stopped('55000'))].map((p) => ({ ...p, stop: { ...p.stop!, open: '-400' } }))),
+      orders: live([]),
+      holdings: live([own('trading')]),
+      account: live(partial<Account>({ equity: '6000', inTrading: '10000' })),
+    });
+    const { picture } = asks('Am I safe?', btc('long'), live([]), {
+      copy: partial<NonNullable<Plug['copy']>>({
+        now: live<CopyNow>({
+          at: 'read',
+          found: partial<Found>({ address: null, at: 0, here: '1', dollars: '1', trades: [] }),
+          asks: null,
+          refused: null,
+          made: null,
+          visiting: true,
+        }),
+        desk: (plug: Plug) => ({ ...plug, ...looked }),
+      }),
+    });
+    expect(picture).toMatchObject({ change: '0', after: '10000', beforeFees: true });
+    expect(picture!.parts.map((p) => p.name)).toEqual(['BTC', 'Its BTC']);
+  });
 });
 
 // Catches: "I don’t understand that question" for "How much did I earn today?", while "How much did I make today?" is answered (#19948).
@@ -2164,7 +2319,7 @@ const takesAway = (trades: Live<readonly Trade[]>): Plug => {
     trades,
     person,
     promise: partial<NonNullable<Plug['promise']>>({ now: live(partial<PromiseNow>({ trade: '10', times: 3, asked: null })) }),
-    again: async () => undefined,
+    runs: partial<NonNullable<Plug['runs']>>({}),
     // The reader of trades refuses a sentence with "stop" in it that is no order.
     say: () => ({ draft: null, parts: [], problems: [{ field: 'market', words: 'Which market?', weight: 'stops' }], next: [] }),
   });

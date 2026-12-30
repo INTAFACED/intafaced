@@ -4,6 +4,7 @@ import { add, div, mul, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   decodeVenueWire,
   encodeVenueWire,
+  fillResultOf,
   readFillPages,
   withdrawalAssetOf,
   type AsOf,
@@ -67,6 +68,25 @@ const leverage = (w: World, who: Person, x: number, marginMode: 'cross' | 'isola
   send(w, who, { kind: 'update_leverage', symbol, leverageBps: x * 10_000, marginMode });
 
 describe('an account', () => {
+  // Catches: two empty position lists hiding a trade from the daily limit between reads.
+  it('reports a changed practice revision after an entire round trip, including across a restart', async () => {
+    const w = btc();
+    const read = () => w.venue.positions(ann.account, { fresh: true });
+    const before = await read();
+    expect(before.value).toEqual([]);
+    expect(before.practiceRevision).toBeDefined();
+    expect((await read()).practiceRevision).toBe(before.practiceRevision);
+    expect(taken(await send(w, ann, market('buy', { amount: '0.05', price: '101000' })))).toBe(true);
+    expect(taken(await send(w, ann, market('sell', { amount: '0.05', price: '99000', reduceOnly: true })))).toBe(true);
+    const after = await read();
+    expect(after.value).toEqual([]);
+    expect(after.practiceRevision).toBeGreaterThan(before.practiceRevision!);
+    w.restart();
+    expect((await read()).practiceRevision).toBe(after.practiceRevision);
+    expect(await w.venue.positions(ann.account)).not.toHaveProperty('practiceRevision');
+    w.close();
+  });
+
   // Catches: a second start of 10,000 after a restart, or a second account for the same wallet written in capitals.
   it('gets its practice money once, and is the same account after a restart', async () => {
     const w = btc();
@@ -1308,6 +1328,71 @@ describe('a position', () => {
     // Its margin was a twentieth of its value at the mark price, and the dollar it was bought above that: 501.
     expect(await money(w, ann)).toBe('9499');
     expect(await money(w, ben)).toBe('0');
+  });
+
+  // Catches: losing more or less on the fill list than the account actually paid, or losing the forced exit on restart.
+  it.each([
+    ['94000', '-600', '104.5', '0', '9500'],
+    ['95759', '-424.1', '-71.4', '0', '9500'],
+    ['95883', '-411.7', null, '4.314735', '9579.485265'],
+  ] as const)(
+    'reports the booked isolated settlement at %s before and after reopening the file',
+    async (price, gross, adjustment, fee, left) => {
+      const w = world();
+      w.live('BTC', { bid: '100000', ask: '100000' });
+      await leverage(w, ann, 20, 'isolated');
+      await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+      const [entry] = await fillsOf(w, ann); // warm the list before the close
+      expect(entry?.origin).toBeUndefined();
+      expect(entry?.settlementAdjustment).toBeUndefined();
+      w.live('BTC', { bid: price, ask: price });
+      const since = new Date(0);
+      const read = async () => {
+        const raw = await w.venue.fills(ann.account, since);
+        const page = await readFillPages(raw.venueId, async () => decodeVenueWire<typeof raw>(encodeVenueWire(raw)), since);
+        const [event] = (await w.venue.liquidations(ann.account, since)).value;
+        const exit = page.value.at(-1)!;
+        expect(exit).toMatchObject({ fillId: event!.parts[0]!.partId, origin: 'liquidation', realisedPnl: a(gross), venueFee: a(fee) });
+        expect(exit.settlementAdjustment).toBe(adjustment === null ? undefined : a(adjustment));
+        expect(exit.settledPnl).toBeUndefined();
+        expect(page.value.reduce((balance, fill) => add(balance, fillResultOf(fill, 'USDC')!), a('10000'))).toBe(a(left));
+        expect(await money(w, ann)).toBe(left);
+        return page.value;
+      };
+      const before = await read();
+      w.restart();
+      expect(await read()).toEqual(before);
+    },
+  );
+
+  it('keeps the exact entry cost separate from the takeover and assigns the remainder to the last part only', async () => {
+    const w = world();
+    w.live('BTC', { bid: '50000', ask: '50000' });
+    await leverage(w, ann, 20, 'isolated');
+    await send(w, ann, market('buy', { amount: '0.2', price: '50100' }));
+    w.live('BTC', { bid: '50000', ask: '50001' });
+    await send(w, ann, market('buy', { amount: '0.1', price: '50100' }));
+    w.book('BTC', { bid: '47942', ask: '47943', size: '0.05' });
+    w.prices('BTC', '47942');
+    const first = (await fillsOf(w, ann)).at(-1)!;
+    expect(first).toMatchObject({ origin: 'liquidation', amount: a('0.05') });
+    expect(first.settlementAdjustment).toBeUndefined();
+    w.live('BTC', { bid: '47880', ask: '47881' });
+    const since = new Date(0);
+    const raw = await w.venue.fills(ann.account, since);
+    const last = raw.value.at(-1)!;
+    expect(last).toMatchObject({ origin: 'liquidation', amount: a('0.25') });
+    expect(last.settledPnl).toBeDefined();
+    expect(last.settledPnl).not.toBe(last.realisedPnl);
+    expect(last.settlementAdjustment!).toBeLessThan(ZERO);
+    const [event] = (await w.venue.liquidations(ann.account, since)).value;
+    expect(event!.parts.map((part) => part.partId)).toEqual([first.fillId, last.fillId]);
+    const page = await readFillPages(raw.venueId, async () => decodeVenueWire<typeof raw>(encodeVenueWire(raw)), since);
+    expect(page.value.at(-1)?.realisedPnl).toBe(last.settledPnl);
+    expect(fillResultOf(last, 'USDC')).toBe(fillResultOf(page.value.at(-1)!, 'USDC'));
+    expect(page.value.reduce((balance, fill) => add(balance, fillResultOf(fill, 'USDC')!), a('10000'))).toBe(a(await money(w, ann)));
+    w.restart();
+    expect(await fillsOf(w, ann)).toEqual(raw.value);
   });
 
   // Catches: a trade taken over with all its margin while two thirds of what keeps it open are still there, or sold with a fee when they are not.

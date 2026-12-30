@@ -113,6 +113,7 @@ import { RecurringBuys } from './recurring/recurring-buys.js';
 import { loadRecurringTopUpCap } from './recurring/policy.js';
 import { busRecurringNotices } from './recurring/notices.js';
 import { SqlRecurringStore, ageRecurringBuy } from './recurring/store.js';
+import { stillWorking } from './venue/still-working.js';
 import { createJobHost } from './futures/job-host.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore, assertNoLocalTestLifecycleRows } from './market-lifecycle.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
@@ -279,10 +280,14 @@ const {
 const serverAgentKeys = new SqlServerAgentKeyStore(sql);
 const protectionTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const protectionFreeze = createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
+const protectionEngineMs = /^\d+$/.test(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
+  ? Number(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
+  : 0;
 const venueEntryExits = userVenue
   ? new VenueEntryExits({
       door: userVenue,
       store: new SqlEntryExitStore(sql),
+      watchPractice: protectionEngineMs > 0,
       keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
       notices: busEntryExitNotices(bus),
       closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
@@ -433,9 +438,6 @@ const venueProfitLocks = userVenue
       readEveryMs: env.TRADE_PROFIT_LOCK_READ_EVERY_MS,
     })
   : null;
-const protectionEngineMs = /^\d+$/.test(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
-  ? Number(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
-  : 0;
 if (venueProtections && protectionEngineMs > 0) {
   let busy = false;
   setInterval(() => {
@@ -712,6 +714,19 @@ export const appRouter = createTradeRouter(
     await bus.publish('venueCopyClosed', copy, { idempotencyKey: `${copy.copyKey}:${copy.userId}` });
   },
   new SqlKeptMonthsStore(sql),
+  userVenue
+    ? {
+        working: stillWorking({
+          uses: [venueSpotConditionals, venueProtections],
+          waitingFor: (userId, owner) => venueEntryExits?.waitingFor(userId, owner) ?? Promise.resolve(0),
+          recurring: new SqlRecurringStore(sql),
+          liveRuns: new SqlLiveRunStore(sql),
+          plans: ownAgentPlanStore,
+        }),
+        // The loss of a day belongs to the account it was made on. The one that comes back counts its own again.
+        turned: (whose) => dailyLossStore.forgetReached(whose, new Date(0)),
+      }
+    : null,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

@@ -399,6 +399,65 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     expect(replayedBuy).toMatchObject({ reused: true, signed: true });
   });
 
+  // Catches: a covered loss blocking an entry too early, a forfeiture letting it through, or either case locking exits.
+  it.each([
+    ['-600', '104.5', '501', false],
+    ['-424.1', '-71.4', '500', true],
+  ] as const)('uses the booked loss for a blocking limit after a %s price result', async (gross, adjustment, limit, blocked) => {
+    const own = new InMemoryDailyLossLimitStore();
+    const v = await d.venue();
+    const told = <T>(value: T) => ({ venueId: v.venue.id, value, asOf: now() });
+    const common = { symbol: 'BTC-PERP', amount: a('0.1'), feeAsset: 'USDC', builderFee: a('0') };
+    const fills = [
+      partial<UserVenueFill>({
+        ...common,
+        side: 'buy',
+        price: a('100000'),
+        positionBefore: a('0'),
+        realisedPnl: null,
+        venueFee: a('4.5'),
+        filledAt: new Date(now().getTime() - 1),
+      }),
+      partial<UserVenueFill>({
+        ...common,
+        side: 'sell',
+        price: a(gross === '-600' ? '94000' : '95759'),
+        positionBefore: a('0.1'),
+        realisedPnl: a(gross),
+        settlementAdjustment: a(adjustment),
+        origin: 'liquidation',
+        venueFee: a('0'),
+        filledAt: now(),
+      }),
+    ];
+    const settled = Object.assign(Object.create(v) as typeof v, {
+      positions: async () => told([]),
+      fills: async () => told(fills),
+      fundingPayments: async () => told([]),
+    });
+    const guard = new DailyLossGuard({ store: own, now });
+    const mine = new VenueDailyLossLimits({
+      door: partial<UserVenueDoor>({ account: async () => account(), venue: async () => settled }),
+      store: own,
+      now,
+    });
+    const ask = (intent: PlaceUserOrderIntent) =>
+      refusalOf(guard.admit({ principal, venue: settled, account: account(), intent, kindOf: async () => 'perpetual' }));
+    await own.update({ userId: USER, venueId: v.venue.id, owner }, () => ({
+      userId: USER,
+      venueId: v.venue.id,
+      owner,
+      asset: 'USDC',
+      active: { mode: 'blocking', limit: a(limit) },
+      pending: null,
+      createdAt: now(),
+      updatedAt: now(),
+    }));
+    expect((await ask(order()))?.code ?? null).toBe(blocked ? 'trade.daily_loss_limit_reached' : null);
+    expect(todayOf(await mine.get(principal, owner))).toMatchObject({ loss: '500', reached: blocked });
+    expect(await ask(order({ side: 'sell', reduceOnly: true }))).toBeNull();
+  });
+
   it('an open loss that reaches the limit closes the day for new trades, also when it gets smaller again; exits stay open and the next day starts anew', async () => {
     const start = DAY1 + 5 * 86_400_000;
     at(start);

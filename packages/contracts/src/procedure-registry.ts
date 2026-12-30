@@ -149,6 +149,7 @@ import * as m_trade_market_days_procedures from './trade-market-days-procedures.
 import * as m_trade_otc_procedures from './trade-otc-procedures.js';
 import * as m_trade_own_agents_procedures from './trade-own-agents-procedures.js';
 import * as m_trade_past_prices_procedures from './trade-past-prices-procedures.js';
+import * as m_trade_practice_runs_procedures from './trade-practice-runs-procedures.js';
 import * as m_trade_profit_lock_procedures from './trade-profit-lock-procedures.js';
 import * as m_trade_recurring_procedures from './trade-recurring-procedures.js';
 import * as m_trade_replay_procedures from './trade-replay-procedures.js';
@@ -1197,6 +1198,13 @@ const part_trade_own_agents_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_past_prices_procedures: readonly ProcedureRecord[] = [m_trade_past_prices_procedures.TRADE_PAST_PRICES];
 
+const part_trade_practice_runs_procedures: readonly ProcedureRecord[] = [
+  m_trade_practice_runs_procedures.PRACTICE_RUNS_GET,
+  m_trade_practice_runs_procedures.PRACTICE_RUNS_START,
+  m_trade_practice_runs_procedures.PRACTICE_RUNS_ADD,
+  m_trade_practice_runs_procedures.PRACTICE_RUNS_BACK,
+];
+
 const part_trade_profit_lock_procedures: readonly ProcedureRecord[] = [
   m_trade_profit_lock_procedures.PROFIT_LOCK_GET,
   m_trade_profit_lock_procedures.PROFIT_LOCK_SET,
@@ -1409,6 +1417,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_otc_procedures,
   ...part_trade_own_agents_procedures,
   ...part_trade_past_prices_procedures,
+  ...part_trade_practice_runs_procedures,
   ...part_trade_profit_lock_procedures,
   ...part_trade_recurring_procedures,
   ...part_trade_replay_procedures,

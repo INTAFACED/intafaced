@@ -44,6 +44,8 @@ export interface QuestionFacts {
   dangers?: readonly Danger[] | null;
   positions?: readonly Position[] | null;
   orders?: readonly Order[] | null;
+  /** The coins they own of what they trade. Null: that can't be read. Not there: this reader knows the trades alone. */
+  owns?: readonly string[] | null;
   moves?: readonly Move[] | null;
   equity?: Dec | null;
   /** Null: nobody can say it now. Not there: this reader knows the trading account alone, and says so. */
@@ -402,7 +404,7 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
     // Only where the night's judge counts a stop for all of every trade: one that goes with a smaller target is none.
     const covered = night ? night.covered === night.rows.length : walk?.covered === true;
     const sides = f.positions?.map((p) => p.side) ?? night?.rows.map((r) => r.side) ?? null;
-    const stake = covered ? atStake(f.dangers, f.positions?.length ?? night?.rows.length ?? null, de, sides) : null;
+    const stake = covered ? atStake(f.dangers, f.positions?.length ?? night?.rows.length ?? null, de, sides, f.owns) : null;
     return stake === null
       ? reply(
           de ? 'Prüfung bestanden' : 'Check passed',

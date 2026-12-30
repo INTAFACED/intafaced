@@ -3,6 +3,7 @@ import { coinName } from '@intafaced/contracts/coin-name';
 import { ratio, sumOf } from '../../../data/decimal';
 import type { VenueFill } from '../../../features/trade/plain';
 import type { Dec, Order, OrderRecord, Past } from '../../plug';
+import { settledOf } from '../fill-result';
 import { isDollar } from '../money/past';
 import { feeForNext, groupRows } from '../trades-of';
 import { add, dec, str, sub, times, ZERO, type Scaled } from './amounts';
@@ -90,7 +91,7 @@ function recordOf(parts: readonly VenueFill[], id: string, wholeOf: WholeOf, res
   const said = turns ? 'turned' : MOST.find((one) => does.includes(one));
   if (!said || does.includes(null)) return null;
   const closing = parts.filter((_, i) => does[i] !== 'opened' && does[i] !== 'added');
-  const made = closing.map((one) => dec(one.realisedPnl));
+  const made = closing.map(settledOf);
   // The receipt lists the full order fee. Its closing result pays only for the size taken off the old position.
   const closeFees = closing.map((one) => {
     const cost = feeOf(one),

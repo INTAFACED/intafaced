@@ -7,6 +7,8 @@ import { coverOf } from '../cover.ts';
 import { cmp } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
+import { besideOf } from './beside.ts';
+import type { Shelf } from './markets.ts';
 import { answerQuestion, sentence, type Question } from './questions.ts';
 import type { Row } from './rows.ts';
 
@@ -51,7 +53,7 @@ function missing(open: readonly Position[]): string | null {
 export const besideTheirs = (p: Plug): boolean => p.mode !== 'watching' && current(p.who)?.as === 'person' && borrowedNow(p) !== null;
 
 /** Null: nobody looks at another account, or the question isn't about what stands open there. */
-export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
+export function lookedAtAnswer(p: Plug, names: Shelf, q: Question, now: number): Row | null {
   const desk = borrowedNow(p);
   if (!desk || !['safety', 'sleep', 'trouble', 'stops', 'liquidation'].includes(q.intent)) return null;
   const { de } = q;
@@ -70,6 +72,9 @@ export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
   const read = desk.positions.read();
   if (read.is === 'loading') return said(de ? 'Dieses Konto wird gerade gelesen …' : 'Reading this account…');
   if (!('value' in read)) return said(de ? 'Dieses Konto kann gerade nicht gelesen werden.' : 'This account can’t be read right now.');
+  // Its trades keep standing while its prices can't be read, and what it said about them then is no answer about now. One price that is missing is less.
+  if (read.is === 'old' && desk.quotes?.read().is !== 'known')
+    return said(de ? 'Das aktuelle Risiko dieses Kontos lässt sich nicht bestätigen.' : 'This account’s current risk can’t be confirmed.');
   const open = [...read.value].sort((a, b) => cmp(b.value, a.value));
   if (!open.length) return said(de ? 'Dieses Konto hat keine offenen Trades.' : 'This account has no open trades.');
   const whose = de ? 'Dieses Konto: ' : 'This account: ';
@@ -80,6 +85,7 @@ export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
       { market: null, stake: null, leads: false },
       'said',
       true,
+      besideOf(desk, names, open),
     ),
     // No stop can be set there, so what follows every answer is the next thing one asks, with the same picture.
     drawn = (title: string): Row => ({

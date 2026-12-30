@@ -1,8 +1,8 @@
 import {
   createPublicClient,
+  createTestClient,
   createWalletClient,
   encodeFunctionData,
-  getAddress,
   http,
   parseAbiItem,
   toHex,
@@ -45,6 +45,16 @@ export interface ChainAccounts {
     readonly submittedAt: Date;
   }[];
   settleWithdrawal(account: UserVenueAccount, nonce: string, end: WithdrawalEnd): boolean;
+  /** Given once, when the watcher starts, to an exchange where another account can take the place of the one behind a wallet. */
+  follows?(chain: ChainNow): void;
+}
+
+export interface ChainNow {
+  /**
+   * Reads the chain up to this moment. When it ends, every deposit that is in a block is credited or tracked. True: one of this owner's is sent and in
+   * no block yet. It fails when the chain can't be read, because then nobody knows.
+   */
+  comingFrom(owner: string): Promise<boolean>;
 }
 
 const NOBODY = `0x${'0'.repeat(40)}`;
@@ -241,8 +251,20 @@ export interface ChainDepositsOptions {
   readonly paid?: PaymentBook;
   /** Whether the exchange makes the TEST dollars it pays out and doesn't hold: play money begins with an amount nobody paid in. */
   readonly makesDollars?: boolean;
+  /** Only the practice server can identify its own TEST wallets and remember which receipts have been covered. */
+  readonly feeCoins?: {
+    eligible(address: string): Promise<boolean>;
+    get(ref: string): number | 'done' | undefined;
+    set(ref: string, state: number | 'done'): void;
+  };
   readonly clock?: () => Date;
   readonly log?: (line: Record<string, unknown>) => void;
+}
+
+/** Whether a transaction that is in no block yet pays this owner's dollars to the exchange: their own, or one that somebody sends for them. */
+function paysIn({ from, input }: { readonly from: string; readonly input: string }, owner: string, exchange: string): boolean {
+  const names = (address: string) => input.toLowerCase().includes(address.slice(2).toLowerCase());
+  return names(exchange) && (from.toLowerCase() === owner.toLowerCase() || names(owner));
 }
 
 /** 0.001 of the network's coin: enough for several transfers. */
@@ -255,6 +277,7 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
   }
   const transport = http(opts.rpcUrl);
   const client = createPublicClient({ transport }) as PublicClient;
+  const pool = createTestClient({ mode: 'anvil', transport });
   const depositAddress = opts.route.address as Address;
   const token = opts.route.token as Address;
   const prepareChain = async () => {
@@ -286,14 +309,6 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
       return logs.filter((l) => l.args.value === units && !l.removed && l.transactionHash).map((l) => l.transactionHash as string);
     },
     async send(to, units) {
-      // Nobody outside can send coins to a TEST chain, so dollars paid out here would be stuck in a wallet that has none for the network's fee.
-      // It is a payment like any other: a balance that only changed would stand in no list, and the person's books would miss it.
-      const address = getAddress(to);
-      if (opts.makesDollars && (await client.getBalance({ address })) < FEE_COINS / 2n)
-        await wallet
-          .sendTransaction({ chain: null, to: address, value: FEE_COINS })
-          // The dollars go out all the same, to a contract that takes no coins for example.
-          .catch((err: unknown) => opts.log?.({ msg: 'could not pay coins for the network fee', err: String(err) }));
       return wallet.sendTransaction({
         chain: null,
         to: token,
@@ -321,6 +336,50 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
       }
     },
   };
+  // One path for dollars received from a wallet and from Trading. Never make an account by looking up a destination.
+  const fees = opts.makesDollars && opts.route.asset === 'USDC' ? opts.feeCoins : undefined;
+  let feeFrom = 0n;
+  const coverFees = async (head: bigint) => {
+    if (!fees || head < feeFrom) return;
+    const logs = await client.getLogs({ address: token, event: TRANSFER, strict: true, fromBlock: feeFrom, toBlock: head });
+    const { complete, nextFromBlock } = completeLogs(logs, feeFrom, head);
+    for (const event of complete) {
+      const { from, to, value } = event.args;
+      if (event.blockNumber == null) return;
+      if (
+        event.removed ||
+        value <= 0n ||
+        from === to ||
+        from === NOBODY ||
+        to === NOBODY ||
+        to.toLowerCase() === depositAddress.toLowerCase()
+      )
+        continue;
+      const ref = venueDepositRef(opts.route.chainId, event.transactionHash, event.logIndex);
+      const kept = fees.get(ref);
+      if (kept === 'done') continue;
+      if (!(await fees.eligible(to))) continue;
+      // Wait out any pending payment. Fix the sender nonce before reading the balance, so even a payment
+      // mined between the two reads cannot give us a second nonce to spend against an old balance.
+      const nonce = await client.getTransactionCount({ address: depositAddress });
+      if ((await client.getTransactionCount({ address: depositAddress, blockTag: 'pending' })) !== nonce) return;
+      // A TEST provider wallet can only spend its coins by sending a transaction. If the reply was lost,
+      // either it still holds the coins or its own nonce has moved. A withdrawal can also advance the venue's nonce.
+      const outgoing = await client.getTransactionCount({ address: to });
+      if (
+        (kept === undefined || kept === outgoing) &&
+        (await client.getBalance({ address: to })) < FEE_COINS / 2n &&
+        (await client.readContract({ address: token, abi: [BALANCE_OF_FN], functionName: 'balanceOf', args: [to] })) > 0n
+      ) {
+        fees.set(ref, outgoing);
+        const hash = await wallet.sendTransaction({ chain: null, to, value: FEE_COINS, nonce });
+        opts.log?.({ msg: 'test-venue.network_fee_sent', label: 'TEST', ref, hash });
+        return; // Reconcile this receipt on the next tick, including after a restart.
+      }
+      fees.set(ref, 'done');
+    }
+    feeFrom = nextFromBlock;
+  };
   const clock = opts.clock ?? (() => new Date());
   const log = opts.log ?? (() => undefined);
   const baseMs = opts.intervalMs ?? 1000;
@@ -340,49 +399,72 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
     }, delayMs);
     timer.unref?.();
   };
+  /** Credits or tracks what is in a block by now. `whole`: nothing up to `head` is left unread. */
+  const scan = async () => {
+    let active = false;
+    if (!chainReady) {
+      await prepareChain();
+      chainReady = true;
+    }
+    // Left to itself the client gives the same number for four seconds.
+    const head = await client.getBlockNumber({ cacheTime: 0 });
+    if (head >= fromBlock) {
+      const logs = await client.getLogs({
+        address: token,
+        event: TRANSFER,
+        args: { to: depositAddress },
+        fromBlock,
+        toBlock: head,
+      });
+      if (logs.length > 0 || waiting.size > 0) active = true;
+      const { complete, nextFromBlock } = completeLogs(logs, fromBlock, head);
+      const fresh: DepositLog[] = complete.map((l) => ({
+        transactionHash: l.transactionHash as string,
+        logIndex: l.logIndex as number,
+        from: l.args.from ?? '',
+        to: l.args.to ?? '',
+        value: l.args.value ?? 0n,
+        removed: l.removed,
+        ...(l.blockNumber != null ? { blockNumber: l.blockNumber } : {}),
+      }));
+      const refOf = (l: DepositLog) => venueDepositRef(opts.route.chainId, l.transactionHash, l.logIndex);
+      for (const l of fresh) waiting.delete(refOf(l));
+      const result = creditDepositLogs(opts.sim, opts.route, [...waiting.values(), ...fresh], head);
+      const still = new Set(result.confirming);
+      for (const l of [...waiting.values(), ...fresh]) {
+        const ref = refOf(l);
+        if (still.has(ref)) waiting.set(ref, l);
+        else waiting.delete(ref);
+      }
+      if (waiting.size > 0) active = true;
+      if (result.credited.length) log({ msg: 'test-venue.deposit_credited', label: 'TEST', refs: result.credited });
+      if (result.notCredited.length) log({ msg: 'test-venue.deposit_below_minimum', label: 'TEST', refs: result.notCredited });
+      fromBlock = nextFromBlock;
+    }
+    return { head, active, whole: fromBlock === head + 1n };
+  };
+  /** One after the other: two at once would each go on from the same block. */
+  let last: Promise<unknown> = Promise.resolve();
+  const scanned = (): ReturnType<typeof scan> => {
+    const mine = last.then(scan);
+    last = mine.catch(() => undefined);
+    return mine;
+  };
+  const comingFrom = async (owner: string): Promise<boolean> => {
+    // The pool comes first: what leaves it after this look is in a block that the scan reads. One that waits for another number of its wallet
+    // (`queued`) isn't on its way and may never be, so nobody is held up by it.
+    const { pending } = await pool.getTxpoolContent();
+    const { whole } = await scanned();
+    if (!whole) throw new Error('the TEST chain could not be read to its end');
+    return Object.values(pending).some((sent) => Object.values(sent).some((one) => paysIn(one, owner, depositAddress)));
+  };
   const tick = async () => {
     if (running) return;
     running = true;
     let active = false;
     try {
-      if (!chainReady) {
-        await prepareChain();
-        chainReady = true;
-      }
-      const head = await client.getBlockNumber();
-      if (head >= fromBlock) {
-        const logs = await client.getLogs({
-          address: token,
-          event: TRANSFER,
-          args: { to: depositAddress },
-          fromBlock,
-          toBlock: head,
-        });
-        if (logs.length > 0 || waiting.size > 0) active = true;
-        const { complete, nextFromBlock } = completeLogs(logs, fromBlock, head);
-        const fresh: DepositLog[] = complete.map((l) => ({
-          transactionHash: l.transactionHash as string,
-          logIndex: l.logIndex as number,
-          from: l.args.from ?? '',
-          to: l.args.to ?? '',
-          value: l.args.value ?? 0n,
-          removed: l.removed,
-          ...(l.blockNumber != null ? { blockNumber: l.blockNumber } : {}),
-        }));
-        const refOf = (l: DepositLog) => venueDepositRef(opts.route.chainId, l.transactionHash, l.logIndex);
-        for (const l of fresh) waiting.delete(refOf(l));
-        const result = creditDepositLogs(opts.sim, opts.route, [...waiting.values(), ...fresh], head);
-        const still = new Set(result.confirming);
-        for (const l of [...waiting.values(), ...fresh]) {
-          const ref = refOf(l);
-          if (still.has(ref)) waiting.set(ref, l);
-          else waiting.delete(ref);
-        }
-        if (waiting.size > 0) active = true;
-        if (result.credited.length) log({ msg: 'test-venue.deposit_credited', label: 'TEST', refs: result.credited });
-        if (result.notCredited.length) log({ msg: 'test-venue.deposit_below_minimum', label: 'TEST', refs: result.notCredited });
-        fromBlock = nextFromBlock;
-      }
+      const { head, ...seen } = await scanned();
+      active = seen.active;
       if (opts.sim.pendingWithdrawals().length > 0) {
         active = true;
         const settled = await payPendingWithdrawals(opts.sim, opts.route, payer, paid, clock(), opts.settleAfterMs ?? 4000, (nonce, err) =>
@@ -390,6 +472,7 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
         );
         if (settled.done.length || settled.failed.length) log({ msg: 'test-venue.withdrawals_settled', label: 'TEST', ...settled });
       }
+      await coverFees(head);
     } catch (err) {
       log({ msg: 'test-venue.chain_unreachable', label: 'TEST', detail: (err as Error).message });
     } finally {
@@ -397,6 +480,7 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
       delayMs = active ? baseMs : Math.min(delayMs * 2, maxIdleMs);
     }
   };
+  opts.sim.follows?.({ comingFrom });
   await tick();
   schedule();
   return () => {

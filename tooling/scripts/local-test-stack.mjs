@@ -95,6 +95,7 @@ import {
   writeStackRecords,
   LOCAL_TEST_DEVICE_KEY,
 } from './local-test-facts.mjs';
+import { edgePrincipalPublicKeyFromPrivate, edgeTrust } from './edge-public-key.mjs';
 import { agentStart, cloudSession, memoryShort, onGithub, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
@@ -277,10 +278,13 @@ const portTaken = (port, what, seen) =>
   );
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const readText = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : null);
+/** Written beside the last one and then put in its place: a server that reads it meanwhile gets one of the two whole, and never an empty file. */
 function writePrivate(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(file, text, { mode: 0o600 });
-  fs.chmodSync(file, 0o600);
+  const next = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(next, text, { mode: 0o600 });
+  fs.chmodSync(next, 0o600);
+  fs.renameSync(next, file);
 }
 const sha256File = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 /** The same, on a thread of its own: a start does other things meanwhile. */
@@ -358,12 +362,6 @@ const SECRET_NAMES = [
 ];
 
 export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession', 'edgePrincipalPrivateKey'];
-
-function edgePrincipalPublicKeyFromPrivate(privateKey) {
-  const priv = crypto.createPrivateKey({ key: Buffer.from(privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
-  if (priv.asymmetricKeyType !== 'ed25519') throw new Error('EDGE_PRINCIPAL_PRIVATE_KEY must be an Ed25519 key');
-  return crypto.createPublicKey(priv).export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
-}
 
 function isValidEd25519PrivateKey(value) {
   if (typeof value !== 'string' || value.length < 40) return false;
@@ -1974,9 +1972,7 @@ function commonEnv(secrets, name, port) {
     DATABASE_POOL_MAX: pgDurable() || TWO_CONN_SERVICES.has(name) ? '2' : '1',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
-    EDGE_PRINCIPAL_PUBLIC_KEY: edgePrincipalPublicKeyFromPrivate(secrets.edgePrincipalPrivateKey),
-    EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
-    EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
+    ...edgeTrust(secrets.edgePrincipalPrivateKey),
     INTERNAL_SERVICE_SECRET: secrets.internal,
     ...s2sEnv(secrets, name),
     INTERNAL_SERVICE_BODY_BIND: 'accept-both',

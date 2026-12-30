@@ -283,6 +283,8 @@ export interface Position {
   unread?: readonly ('liquidation' | 'paid')[];
 }
 export interface Order {
+  /** A forced close identified by the venue alone, or also by a client order id. */
+  liquidation?: 'venue' | 'client';
   id: string;
   market: MarketId;
   side: 'buy' | 'sell';
@@ -321,7 +323,10 @@ export interface Fill {
   price: Dec;
   /** In dollars, also where the exchange took it in the coin. Null: it has no price here. */
   fee: Dec | null;
-  /** What this fill realised, when it closed something. */
+  liquidation?: true;
+  /** Signed change to collateral on top of what the price made. */
+  settlementAdjustment?: Dec;
+  /** What this fill realised by price alone, when it closed something. */
   profit: Dec | null;
   /** The same after this fill's own fee: what a review of a part promised as `earns`. */
   brings?: Dec | null;
@@ -910,6 +915,8 @@ export interface Preview {
    * `earns` and this don't add up to `ifStop`: the whole trade also holds what was paid before, and what closed before. */
   restIfStop?: Dec | null;
   restIfTarget?: Dec | null;
+  /** Entry fees and funding attributable to the remaining size. Only deducted from a rest figure labelled from entry. */
+  carriedByRest?: Dec | null;
   /** For `protect`, and for what a close leaves open: from the price of now to there, the fee of leaving paid, the same as `Exit.ahead` afterwards. Known also
    * where nobody can read how the trade began, and then `ifStop` is null. Never say it as what the whole trade makes. */
   aheadIfStop?: Dec | null;
@@ -1384,10 +1391,12 @@ export interface Plug {
   money?: Money;
   /** A public account of the real exchange as their play money: `plug/copy.ts`. Absent where nothing can be copied. */
   copy?: CopyPart;
+  /** Fresh dollars where the money isn't real, and the accounts from before: `plug/runs.ts`. Absent everywhere else. */
+  runs?: import('./plug/runs.ts').RunsPart;
+  /** Our rooms beside the app that run right now: `plug/next-door.ts`. */
+  nextDoor?: Live<readonly import('./plug/next-door.ts').NextDoor[]>;
   /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
   rest?: Pick<Rest, 'find' | 'told' | 'asks'> & Partial<Rest>;
-  /** Practice only: forget everything this person did and begin again. */
-  again?(): Promise<void>;
 
   /** "A trade may cost me 100. Three of those, and my day is over." Kept by the engine, whatever a screen does: `plug/promise.ts`. */
   promise?: import('./plug/promise.ts').PromiseHalf;

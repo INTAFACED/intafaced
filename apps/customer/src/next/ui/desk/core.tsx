@@ -234,6 +234,21 @@ export function useAccountScope(active = true): string | null {
   return `${p.mode}:${who.name ?? ''}:${wallet}:${copyPart}`;
 }
 
+type Stored<T> = Live<T> & { set(next: T): void; again?(): void };
+/** One store for each name, so that a change in Settings reaches every open ticket: `kept` gives each caller a reader of its own. */
+const keptBy = new WeakMap<Plug, Map<string, Stored<never>>>();
+function keptOnce<T>(p: Plug, name: string, first: T): Stored<T> | null {
+  if (!p.kept) return null;
+  const all = keptBy.get(p) ?? new Map<string, Stored<never>>();
+  keptBy.set(p, all);
+  const known = all.get(name) as Stored<T> | undefined,
+    one = known ?? p.kept(name, first);
+  if (!known) all.set(name, one as never);
+  // Whoever asks later finds what another tab has written since, as after a reload. Never while something is being drawn.
+  else if (known.again) queueMicrotask(() => known.again?.());
+  return one;
+}
+
 /** The last one reads it as it stands now, also when another tab of this browser has changed it. */
 export function useStored<T>(key: string, fallback: T): [T, (value: T) => void, () => T] {
   const p = usePlug(),
@@ -247,12 +262,13 @@ export function useStored<T>(key: string, fallback: T): [T, (value: T) => void, 
       : 'desk:' + scope + ':' + key
     : 'desk:' + p.mode + ':' + (who?.name ?? who?.as ?? 'guest') + ':' + key;
   const keptKey = scoped ? (scope === null ? null : 'desk:' + key + ':' + scope) : 'desk:' + key;
-  const store = useMemo<Live<T> & { set(next: T): void; again?(): void }>(() => {
+  const store = useMemo<Stored<T>>(() => {
     if (keptKey === null || k === null) {
       const empty: Known<T> = { is: 'known', value: initial.current, at: 0 };
       return { read: () => empty, watch: () => () => {}, set: () => {} };
     }
-    if (p.kept) return p.kept(keptKey, initial.current);
+    const shared = keptOnce(p, keptKey, initial.current);
+    if (shared) return shared;
     let value = initial.current;
     try {
       value = JSON.parse(localStorage.getItem(k) ?? 'null') ?? value;

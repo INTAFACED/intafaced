@@ -23,7 +23,9 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
+import { createRuns } from './copy/runs';
 import { later } from './later';
+import { nextDoor } from './next-door';
 import { replayLater } from './replay-later';
 import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
@@ -51,6 +53,8 @@ import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
+import { alone } from './moves/sending/alone';
+import { depositUnanswered } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
@@ -535,19 +539,32 @@ const around = later(() =>
 );
 const saying = reader.say(typed);
 
+/** Another account stands behind this person's address now, so all that was read before is read again. */
+function accountIsAnother(): void {
+  const { address } = owner.read();
+  standsAnew();
+  if (address) reloadAccountReads(address);
+  orders.lookAgain();
+  void around.get().then(
+    (one) => one.anew(),
+    () => undefined,
+  );
+}
+const runs = createRuns({
+  api: () => api.read(),
+  owner,
+  changed: accountIsAnother,
+  came() {
+    const { address } = owner.read();
+    if (address) reloadAccountReads(address);
+  },
+  alone: (address, work) => alone(navigator.locks, address, work, true),
+  unanswered: depositUnanswered,
+});
 const { which, ...ownCopy } = createCopy({
   api: () => api.read(),
   owner,
-  changed() {
-    const { address } = owner.read();
-    standsAnew();
-    if (address) reloadAccountReads(address);
-    orders.lookAgain();
-    void around.get().then(
-      (one) => one.anew(),
-      () => undefined,
-    );
-  },
+  changed: accountIsAnother,
   coming: pastComes,
   grew() {
     const { address } = owner.read();
@@ -838,6 +855,11 @@ const plug: Plug = {
     const last = access.status() ? null : copied.seen.read();
     return practice() || (last && 'value' in last && last.value.at === 'copied') ? copied : undefined;
   },
+  /** Only where the money isn't real does anybody get more of it, or begin again. */
+  get runs() {
+    return practice() ? runs : undefined;
+  },
+  nextDoor,
   positions: openTrades,
   orders: account.orders,
   fills: account.fills,

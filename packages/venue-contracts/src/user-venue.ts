@@ -13,6 +13,7 @@ import type {
   BorrowedBook,
   UserVenueAccountCopy,
 } from './account-copy.js';
+import type { PracticeRunAdd, PracticeRunBack, PracticeRunStart, UserVenuePracticeRuns } from './practice-runs.js';
 import type {
   ReplayAddressResult,
   ReplayFrom,
@@ -613,6 +614,8 @@ export interface UserVenueFill {
   readonly realisedPnl: Amount | null;
   /** Gross result the venue actually booked, before fees, when it differs from the result at its displayed entry price. */
   readonly settledPnl?: Amount;
+  /** Separate collateral settlement on this fill. Add to the booked gross result before fees. Positive covers a loss, negative forfeits margin. */
+  readonly settlementAdjustment?: Amount;
   readonly filledAt: Date;
   readonly positionBefore?: Amount;
   /** The venue itself closed this account's position with it, and says so on the fill. It lists only its newest orders, so theirs may be gone. */
@@ -1824,7 +1827,11 @@ export interface UserVenue {
     past?: boolean,
     opts?: { readonly fresh?: boolean },
   ): Promise<AsOf<readonly UserVenueFill[]>>;
-  positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>>;
+  /** On fresh practice reads, the revision changes with any booking, even a round trip between two flat reads. */
+  positions(
+    account: UserVenueAccount,
+    opts?: { readonly fresh?: boolean },
+  ): Promise<AsOf<readonly UserVenuePosition[]> & { readonly practiceRevision?: number }>;
   withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>>;
   /** `account` also reads the routes open to that account now (`fast`). */
   withdrawalTerms?(asset: string, account?: UserVenueAccount): Promise<AsOf<UserVenueWithdrawalTerms>>;
@@ -1901,6 +1908,14 @@ export interface UserVenue {
   undoCopy?(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>>;
   /** Nobody knows any more whose account the copy was made of. The copy stays. */
   forgetCopied?(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>>;
+
+  /** The person's play-money accounts: the one that stands here, and those that are kept. */
+  practiceRuns?(account: UserVenueAccount): Promise<AsOf<UserVenuePracticeRuns>>;
+  /** Opens a fresh one with dollars of its own and keeps the one before. The same call twice opens one. */
+  startRun?(account: UserVenueAccount, wanted: PracticeRunStart): Promise<AsOf<UserVenuePracticeRuns>>;
+  /** Puts a kept one in its place again, as it was, and keeps the one that stood there. */
+  addToRun?(account: UserVenueAccount, wanted: PracticeRunAdd): Promise<AsOf<UserVenuePracticeRuns>>;
+  bringRunBack?(account: UserVenueAccount, wanted: PracticeRunBack): Promise<AsOf<UserVenuePracticeRuns>>;
 
   /** Built-in recorded ten-minute replay scenarios. */
   replayScenarios?(): Promise<AsOf<readonly ReplayScenarioSummary[]>>;

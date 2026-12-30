@@ -104,6 +104,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     list: true,
     settle: true,
     deposits: true,
+    /** Somebody asks the exchange what came in. */
+    onDeposits: null as null | (() => void),
     allowed: null as null | string,
     connected: true,
     proof: 'passkey' as 'passkey' | 'code' | 'none',
@@ -511,7 +513,10 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         status: async () => (state.node ? ok({ enabled: true, available: true, test: true, chainId: 84_532, deposit: route() }) : lost),
         withdrawalTerms: async () => as(termsNow()),
         withdrawals: async () => (state.list ? as(listNow()) : lost),
-        deposits: async () => (state.deposits ? as([...seen]) : lost),
+        deposits: async () => {
+          state.onDeposits?.();
+          return state.deposits ? as([...seen]) : lost;
+        },
       }),
       allowed: async () => {
         if (state.allowed) return says(state.allowed, `${state.allowed}: this wallet can’t be used here`);

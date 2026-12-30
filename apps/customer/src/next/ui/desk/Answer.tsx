@@ -167,7 +167,7 @@ function Mine({ told }: { told: Told }) {
           {line.amount === undefined ? dollars(line.text ?? '') : <span className={tone(line.amount)}>{cash(line.amount, true)}</span>}
         </Pair>
       ))}
-      <small>{told.ended?.counts ?? 'From your own account, as it is now.'}</small>
+      <small>{told.ended?.counts ?? told.before ?? 'From your own account, as it is now.'}</small>
     </div>
   );
 }
@@ -255,6 +255,9 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
   // what was paid is read from these, and only while somebody watches them
   useFeed<unknown>(p.rest?.paid ?? NEVER);
   useFeed(p.events);
+  // an answer about a stop or a liquidation that stays open hears at once that these can't be read any more
+  useFeed<unknown>(p.positions);
+  useFeed<unknown>(p.orders);
   // and what it is answered with comes after the page
   useFeed<unknown>(p.rest?.answers ?? NEVER);
   const short = paidThen(p, asked),

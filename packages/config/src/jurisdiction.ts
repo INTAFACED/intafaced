@@ -85,6 +85,11 @@ export const DEFAULT_MODULE_RULES: Readonly<Record<ModuleId, JurisdictionRule>> 
   indexer: { status: 'open', minTier: 'none' },
   bridge: OPEN_FULL,
   protocol: { status: 'open', minTier: 'none' },
+  lab: { status: 'open', minTier: 'none' },
+  follow: { status: 'open', minTier: 'none' },
+  // Both only prepare what a person's own wallet signs, as `protocol` and `dex` do.
+  'personal-pay': { status: 'open', minTier: 'none' },
+  'onchain-desk': { status: 'open', minTier: 'none' },
 };
 
 export const JURISDICTION_MATRIX: readonly JurisdictionEntry[] = [

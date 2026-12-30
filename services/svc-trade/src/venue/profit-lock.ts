@@ -18,7 +18,14 @@ import {
 } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import type { profitLockViewSchema } from '@intafaced/contracts/trade-profit-lock-procedures';
-import { isTestVenue, VenueRefusalError, type MaybeKnown, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
+import {
+  isTestVenue,
+  VenueRefusalError,
+  type MaybeKnown,
+  type UserVenue,
+  type UserVenueAccount,
+  type UserVenueFill,
+} from '@intafaced/venue-contracts';
 import type { ProfitLock, ProfitLockOffer, ProfitLockStore } from './profit-lock-store.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 import type { UserVenueDoor } from './user-venue-door.js';
@@ -73,9 +80,11 @@ export const profitLockOfferKey = (lock: Pick<ProfitLock, 'userId' | 'venueId' |
 
 const profitLockWithdrawalKey = (owner: string, weekFrom: Date) => `profit-lock:${owner}:${weekFrom.getTime()}`;
 
-function realisedSince(fills: readonly { readonly realisedPnl: Amount | null; readonly filledAt: Date }[], from: Date): Amount {
+function realisedSince(fills: readonly Pick<UserVenueFill, 'realisedPnl' | 'settlementAdjustment' | 'filledAt'>[], from: Date): Amount {
   let total = ZERO;
-  for (const f of fills) if (f.realisedPnl !== null && f.filledAt.getTime() >= from.getTime()) total = add(total, f.realisedPnl);
+  for (const f of fills)
+    if (f.realisedPnl !== null && f.filledAt.getTime() >= from.getTime())
+      total = add(total, add(f.realisedPnl, f.settlementAdjustment ?? ZERO));
   return total;
 }
 

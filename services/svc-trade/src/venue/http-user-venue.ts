@@ -292,7 +292,15 @@ const SINGLEFLIGHT_READS: ReadonlySet<string> = new Set([
 ]);
 
 /** Account-mutating endpoints dispatched through `userVenueReads`: bump the account's singleflight epoch on start and settle. */
-const ACCOUNT_MUTATING_PATHS: ReadonlySet<string> = new Set(['/copy-account', '/undo-copy', '/forget-copied', '/read-for-copy']);
+const ACCOUNT_MUTATING_PATHS: ReadonlySet<string> = new Set([
+  '/copy-account',
+  '/undo-copy',
+  '/forget-copied',
+  '/read-for-copy',
+  '/start-run',
+  '/add-to-run',
+  '/bring-run-back',
+]);
 
 const MAX_ACCOUNT_EPOCHS = 16_384;
 const MAX_ETAG_READS = 2_048;

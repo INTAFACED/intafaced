@@ -110,6 +110,8 @@ const madeIn = (plug: Plug, t: string): keyof typeof SPANS | null =>
     : spanIn(t);
 /** What is told from the trades that ended, also when nobody says "my". */
 const PAST = /\b(trades?|traded|win ?rate|won|lost|(?:best|worst|biggest|greatest) (?:\w+ )?(?:day|week|month)|what happened)\b/i;
+/** A forced close, what stands between them and it, or what a move would cost. */
+const EXPOSED = /\b(if|leverage|liquidat\w*|liq|margin call|wiped|stops?|stopped|protect\w*|auto[- ]?(?:sells?|closes?))\b/i;
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
 /**
  * Listens to that time for as long as the question stands there, and says how far its reading is. What nobody listens to is never read: asked for the
@@ -136,7 +138,8 @@ export function useAskedTime(plug: Plug, text: string): object {
   // A stop, a missing wallet or a fresh position can arrive without changing the search results.
   const time = useLive<unknown>(source ?? NEVER),
     comes = asksNext(t),
-    risk = asksRisk(t) || comes,
+    // An answer about what can hurt them that stays open hears at once that its sources can't be read any more.
+    risk = asksRisk(t) || asksSafe(t) || asksToWalk(t) || EXPOSED.test(t) || comes,
     last = lastNamed(plug, t) !== null,
     deal = dealNamed(plug, t),
     deals = useAll(deal?.lists ?? [], deal?.key ?? ''),
@@ -153,7 +156,7 @@ export function useAskedTime(plug: Plug, text: string): object {
       /\b(i|my|mine)\b/i.test(t),
     unread = usePart<readonly Gap[], string>(mine ? (plug.money?.gaps ?? NEVER) : NEVER, (all) => all.map((g) => g.id).join());
   // What comes next can also be an order, an alert or a transfer, and how near each is follows its price.
-  const orders = useLive<unknown>(comes ? plug.orders : NEVER),
+  const orders = useLive<unknown>(comes || risk ? plug.orders : NEVER),
     quotes = useLive<unknown>(comes ? plug.quotes : NEVER),
     alerts = useLive<unknown>((comes && plug.daily?.alerts) || NEVER),
     moves = useLive<unknown>((comes && plug.money?.moves) || NEVER);
@@ -394,7 +397,9 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   if (missing) return unpaid(missing);
   const late = !says && /\s/.test(t) ? comes(plug) : null;
   if (late) return late;
-  return says ? { ...x, foot: x.ended?.counts ?? OWN } : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
+  return says
+    ? { ...x, foot: x.ended?.counts ?? x.before ?? OWN }
+    : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
 }
 /** The line says a whole trade, or all that it misses is being read. Then its own row stands, and no form that would ask for it again. */
 export const understood = (rows: readonly Row[]): boolean =>

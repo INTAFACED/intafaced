@@ -9,16 +9,18 @@ import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { wholeOf } from '../aside.ts';
 import { atThat, ifClosed } from '../at-price.ts';
 import { borrowedNow } from '../borrowed.ts';
-import { coinIn, entry, guarding, ifMoved, resting, withWaits, type Coin } from '../if-moved.ts';
+import { entry, ifMoved, type Coin } from '../if-moved.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sign, sub, toStep } from '../dec.ts';
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy, madeUntil } from '../made.ts';
-import { accountAmount, countedIn, madeInCents, placeOf, unreadOf } from '../total.ts';
+import { accountAmount, madeInCents, placeOf, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
+import { ownedNow } from './beside.ts';
 import { sendMoney } from './deeds.ts';
+import { clockTime } from '../shared.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
 import { DOING } from './lines.ts';
 import { besideTheirs } from './looked-at.ts';
@@ -286,22 +288,6 @@ function funding(s: Seen, names: Shelf, t: string): Said | null {
   };
 }
 
-/** What they own, each coin with the stops and the orders that wait on it, as Home counts it. Null: that isn't read. */
-function ownedNow({ plug }: Seen, names: Shelf): readonly Coin[] | null {
-  const read = plug.holdings.read(),
-    holdings = read.is === 'known' ? read.value : null,
-    quotes = val(plug.quotes.read());
-  return (
-    holdings &&
-    withWaits(
-      countedIn(holdings),
-      resting(val(plug.orders.read()) ?? []),
-      guarding(val(plug.owned?.read())),
-      (id) => coinIn(names.by.get(id)),
-      (id) => quotes?.[id]?.mark ?? null,
-    ).filter((c) => c.asset !== 'USDC')
-  );
-}
 /** What the coins themselves make, and the words for what of them is in no sum. */
 interface Coins {
   readonly change: Dec;
@@ -325,7 +311,7 @@ function moveOf(s: Seen, names: Shelf, t: string): Said | null {
     prices: Record<MarketId, Dec> = {},
     said: string[] = [],
     held = read.positions?.value ?? [],
-    lying = ownedNow(s, names),
+    lying = ownedNow(s.plug, names),
     gaps = val(s.plug.money?.gaps.read()) ?? [],
     /** How far each coin goes, and the price that was named for it. Said twice, the last one counts, as for the trades. */ moves = new Map<
       Coin,
@@ -608,6 +594,14 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
       return mine(p?.margin, (v) => usd(v), 'Margin');
     case 'liquidation':
     case 'liq':
+      // It moves with the money behind the trade, so one of before is no answer about now.
+      if (readAt !== undefined && p)
+        return {
+          title: `Your ${m.base} liquidation price can’t be confirmed`,
+          note: `position last read at ${clockTime(readAt)}`,
+          of,
+          more,
+        };
       return mine(p?.liquidation, px, 'Liquidation');
     default:
       return mine((p as { breakEven?: Dec | null } | undefined)?.breakEven, px, 'Break-even');

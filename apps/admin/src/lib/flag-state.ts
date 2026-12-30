@@ -152,6 +152,10 @@ export const EDGE_PERIMETER_MODULES: ReadonlySet<ModuleId> = new Set([
   'support',
   'tax',
   'core-ops',
+  'lab',
+  'follow',
+  'personal-pay',
+  'onchain-desk',
 ]);
 
 export function isEdgePerimeterModule(id: ModuleId): boolean {

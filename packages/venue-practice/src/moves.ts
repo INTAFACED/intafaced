@@ -51,6 +51,41 @@ export function payIn(
   tx.arrivals.push({ arrivalId: ref, kind: 'deposit', asset, amount, arrivedAt: tx.now });
 }
 
+/** More dollars from us, while everything goes on. They are money that came in and no profit, and each has a number of its own, so none comes twice. */
+export function give(
+  tx: AccountChange,
+  { asset, amount, nth }: { readonly asset: string; readonly amount: Amount; readonly nth: number },
+): void {
+  tx.put('grant', `grant:${nth}`, amount);
+  tx.arrivals.push({ arrivalId: `granted:${tx.state.no}-${nth}`, kind: 'transfer_in', asset, amount, arrivedAt: tx.now });
+}
+
+/** From one account of a person to another of theirs. It is money that went or came on both and a profit on neither. */
+export function moveOwn(
+  from: AccountChange,
+  to: AccountChange,
+  {
+    nonce,
+    asked,
+    asset,
+    amount,
+    places,
+  }: { readonly nonce: string; readonly asked: string; readonly asset: string; readonly amount: Amount; readonly places: OwnPlaces },
+): void {
+  const moved = { moveId: `own-move:${nonce}`, with: 'sub_account', asset, amount, movedAt: from.now } as const;
+  // Booked under the wish itself, so that the books refuse a second one too.
+  from.put('own_move', `own-move:${asked}`, -amount);
+  to.put('own_move', `own-move:${asked}`, amount);
+  from.ownMoves.push({ asked, move: { ...moved, direction: 'out', place: places.to } });
+  to.ownMoves.push({ asked, move: { ...moved, direction: 'in', place: places.from } });
+}
+
+/** The addresses the two accounts are known by. */
+interface OwnPlaces {
+  readonly from: string;
+  readonly to: string;
+}
+
 /** What reaches the wallet. */
 export const arrivesOf = (w: Withdrawn): Amount => {
   const kept = w.networkFee.known ? w.networkFee.value : ZERO;

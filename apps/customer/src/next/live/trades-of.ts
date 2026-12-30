@@ -3,6 +3,7 @@ import { dailyHourlyMarks, fillChainFrom, type FundingTradeWindow } from '@intaf
 import { add, dec, ratio, str, sub, times, ZERO, type Scaled } from '../../data/decimal';
 import type { VenueFill, VenueFundingPayment } from '../../features/trade/venue-api';
 import type { Trade } from '../plug';
+import { settledOf } from './fill-result';
 import { isDollar } from './money/past';
 
 const size = (value: Scaled) => (value < ZERO ? -value : value);
@@ -120,7 +121,7 @@ function dealOf(fill: VenueFill): Deal | null {
     builderFee: dec(fill.builderFee) ?? ZERO,
     positionBefore: before,
     after,
-    made: dec(fill.realisedPnl),
+    made: settledOf(fill),
   };
 }
 const ends = (one: Deal) => one.positionBefore !== ZERO && (one.after === ZERO || one.positionBefore > ZERO !== one.after > ZERO);

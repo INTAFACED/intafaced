@@ -80,6 +80,25 @@ async function count(told: Told) {
 }
 
 describe('what trading lost since the day began', () => {
+  // Catches: repricing a carried position from entry or losing booked fees and funding on an unchanged account.
+  it('reprices the open part of a practice day exactly as a fresh count does', async () => {
+    const day = { asset: 'USDC', since: SINCE };
+    for (const copy of [undefined, { copiedAt: new Date('2026-12-24T01:00:00Z'), openResult: a('-67.000001') }]) {
+      let mark = '49900';
+      const { venue } = venueWith({
+        ...(copy && { copy }),
+        before: '50000',
+        funding: ['-1.000003'],
+        positions: () => [position({ mark, open: mark === '49900' ? '-10100' : '-10199.000001' })],
+        fills: [fill({ side: 'sell', amount: '0.1', price: '50000', before: '1.1', realised: '-1000', fee: '0.04' })],
+      });
+      const days = new DayCounter();
+      const snapshot = await days.count(venue, ACCOUNT, { ...day, practicePositions: await venue.positions(ACCOUNT) });
+      mark = '49800.999999';
+      expect(snapshot.lossAt!((await venue.positions(ACCOUNT)).value)).toBe((await days.count(venue, ACCOUNT, day)).loss);
+    }
+  });
+
   it('counts what an open position lost, with its fee and its funding', async () => {
     expect(
       await count({
@@ -101,6 +120,21 @@ describe('what trading lost since the day began', () => {
     const sold = fill({ side: 'sell', amount: '1', price: '49700', before: '1', realised: '-10300', fee: '20' });
     expect(await count({ fills: [sold], before: '50000' })).toEqual({ result: '-320', loss: '320' });
   });
+
+  it.each([
+    ['94000', '-600', '104.5', '0', '500', '395.5'],
+    ['95759', '-424.1', '-71.4', '0', '500', '395.5'],
+    ['95883', '-411.7', '0', '4.314735', '420.514735', '316.014735'],
+  ])(
+    'counts the settlement at %s once, including when the position crossed midnight UTC',
+    async (price, realised, adjustment, fee, today, carried) => {
+      const entry = fill({ side: 'buy', amount: '0.1', price: '100000', before: '0', fee: '4.5' });
+      const closed = { ...fill({ side: 'sell', amount: '0.1', price, before: '0.1', realised, fee }), settlementAdjustment: a(adjustment) };
+      expect(await count({ fills: [entry, closed] })).toEqual({ result: '-' + today, loss: today });
+      // Already down 100 at midnight. Yesterday's entry fee is also outside today's window.
+      expect(await count({ fills: [{ ...closed, filledAt: SINCE }], before: '99000' })).toEqual({ result: '-' + carried, loss: carried });
+    },
+  );
 
   it('a position turned around today counts both halves', async () => {
     const turned = [

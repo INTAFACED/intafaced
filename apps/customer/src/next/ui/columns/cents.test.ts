@@ -1,7 +1,7 @@
 /** The headline of Activity, its parts and its days are one sum, to the cent. TEST figures. */
 import { expect, test } from 'vitest';
 import { add } from '../../base/dec.ts';
-import { centsTo, madeIn, partsIn, withRest } from './cents.ts';
+import { centsTo, groupedCents, madeIn, partsIn, withRest } from './cents.ts';
 
 const day = (closed: string, funding: string, fees: string, cents: string) => ({ closed, funding, fees, cents });
 const written = (all: readonly string[]) => add('0', ...all.map((one) => one.replace('−', '-').replace(/[$,+]/g, '')));
@@ -32,4 +32,13 @@ test('a list of what made it comes to the figure above it, with one line for wha
   expect(withRest(['10'], '9.95', '9.95')).toEqual({ lines: ['10'], rest: '-0.05' });
   // more than the lines can take in single cents stands by itself
   expect(withRest(['10', '0'], '10.03', '10')).toEqual({ lines: ['10', '0'], rest: '0.03' });
+});
+
+// A lone trade on a market keeps the amount on its receipt, while the groups still add up to the headline.
+test('Made by preserves a single trade beside a group with a rounding remainder', () => {
+  const btc = { sum: '-10.304998', all: [1] };
+  const eth = { sum: '-169.623247', all: [1, 2, 3, 4] };
+  expect(groupedCents([btc, eth], '-179.93', '-179.928245')).toEqual({ lines: ['-10.3', '-169.63'], rest: null });
+  expect(groupedCents([eth, btc], '-179.93', '-179.928245')).toEqual({ lines: ['-169.63', '-10.3'], rest: null });
+  expect(groupedCents([btc, eth], '-180', '-180').rest).toBe('-0.08');
 });

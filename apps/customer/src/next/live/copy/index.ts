@@ -78,7 +78,7 @@ const AGAIN_MS = 5_000;
 const UNAVAILABLE_MS = 5 * 60_000;
 
 /** Sleeps `ms`, pausing while the tab is hidden and waking immediately once visible again. */
-async function waitVisible(ms: number): Promise<void> {
+export async function waitVisible(ms: number): Promise<void> {
   await new Promise((go) => setTimeout(go, ms));
   if (typeof document === 'undefined' || document.visibilityState !== 'hidden' || typeof document.addEventListener !== 'function') return;
   await new Promise<void>((go) => {
@@ -152,7 +152,7 @@ const lacksLine = (view: View | null): boolean => {
 type Press = 'read' | 'copy' | 'clear' | 'forget';
 
 /** Nobody knows whether it arrived, or it never reached our service. A refusal is an answer. */
-const lost = (answer: ApiResult<View>): boolean =>
+export const lost = (answer: ApiResult<unknown>): boolean =>
   noAnswer(answer) || (!answer.ok && answer.reason === 'error' && (answer.status ?? 0) >= 500);
 
 function madeOf({ reading, copy, chart }: View): Copied | null {

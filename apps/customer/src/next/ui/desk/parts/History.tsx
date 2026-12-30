@@ -299,11 +299,26 @@ function Fills({ why }: { why?: string }) {
           <td>
             <MarketLink id={r.market} />
           </td>
-          <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
+          <td className={r.side === 'buy' ? 'pos' : 'neg'}>
+            {r.side === 'buy' ? '▲ Buy' : '▼ Sell'}
+            {r.liquidation ? ' · Liquidation' : null}
+          </td>
           <td data-own>{units(r.size)}</td>
           <td>{price(r.price)}</td>
           <td>{r.fee === null ? cash(null) : booked(r.fee)}</td>
-          <td className={tone(r.profit)}>{made(r)}</td>
+          <td className={tone(r.profit)}>
+            {r.liquidation || r.settlementAdjustment !== undefined ? (
+              <>
+                By price {made(r)}
+                {r.settlementAdjustment !== undefined ? (
+                  <span className={tone(r.settlementAdjustment)}> · Collateral adjustment {booked(r.settlementAdjustment, true)}</span>
+                ) : null}
+                <span className={tone(r.brings)}> · Net fill {booked(r.brings, true)}</span>
+              </>
+            ) : (
+              made(r)
+            )}
+          </td>
           <td>
             {day(r.at)} · {clock(r.at)}
           </td>
@@ -389,7 +404,7 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
                 <MarketLink id={r.market} />
               </td>
               <td>{r.side}</td>
-              <td>{r.kind}</td>
+              <td>{r.liquidation ? 'liquidation' : r.kind}</td>
               <td>{price(r.trigger ?? r.price)}</td>
               <td data-own>{typeof r.filled === 'string' ? units(r.filled) : 'Unknown'}</td>
               <td data-own>{units(r.size)}</td>

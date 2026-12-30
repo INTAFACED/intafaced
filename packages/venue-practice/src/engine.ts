@@ -449,6 +449,10 @@ export class PracticeEngine {
     return [...this.traded.values()].map((m) => m.coin);
   }
 
+  sizeDecimalsOf(coin: string): number {
+    return this.market(symbolOf(coin)).szDecimals;
+  }
+
   protected refuse(code: VenueRefusalCode, detail: string): never {
     throw new VenueRefusalError({ venueId: this.options.id, code, detail });
   }
@@ -545,13 +549,18 @@ export class PracticeEngine {
       state = this.store.open(who, this.clock());
       this.keep(state);
     }
-    if (state.granted === ZERO && this.options.start > ZERO && !this.noStart.has(who))
-      this.change(state.no, (tx) => {
-        tx.book('start', 'start:practice', this.options.start);
-        tx.state.cash = add(tx.state.cash, this.options.start);
-        tx.state.granted = this.options.start;
-      });
+    const start = this.startOf(who);
+    if (state.granted === ZERO && start !== null) this.change(state.no, (tx) => this.grant(tx, start));
     return this.loaded(state.no);
+  }
+
+  /** What this person begins with here. Null: nothing. */
+  protected startOf(owner: string): Amount | null {
+    return this.options.start > ZERO && !this.noStart.has(owner.toLowerCase()) ? this.options.start : null;
+  }
+
+  protected isLoaded(no: number): boolean {
+    return this.accounts.has(no);
   }
 
   protected ownerOf(no: number): string {
@@ -573,6 +582,20 @@ export class PracticeEngine {
     if (!tx.changed) return out;
     this.store.commit(this.writtenNow(tx));
     this.took(tx);
+    return out;
+  }
+
+  /** Two accounts of one person in one write: what leaves the one is in the other, or nothing of it happened. */
+  protected changeBoth<T>(nos: readonly [number, number], work: (first: AccountChange, second: AccountChange) => T): T {
+    this.turnDay();
+    const now = this.clock();
+    const [first, second] = [new AccountChange(this.loaded(nos[0]), now), new AccountChange(this.loaded(nos[1]), now)];
+    this.countFunding(first);
+    this.countFunding(second);
+    const out = work(first, second);
+    const ready = [first, second].filter((tx) => tx.changed);
+    this.store.commitAll(ready.map((tx) => this.writtenNow(tx)));
+    for (const tx of ready) this.took(tx);
     return out;
   }
 
@@ -620,6 +643,7 @@ export class PracticeEngine {
   private took(tx: AccountChange): void {
     const { no } = tx.state;
     this.keep(tx.state);
+    if (tx.opens) this.keep(tx.opens.state);
     for (const { symbol, key, size } of tx.taken) {
       const had = this.takenBy(symbol, no);
       had.set(key, add(had.get(key) ?? ZERO, size));
@@ -651,14 +675,32 @@ export class PracticeEngine {
   }
 
   /** The one that was set aside stands there again as it was, with the trading keys the person has now. Then it meets the prices of now. */
-  protected goBack(no: number, before: number): void {
+  protected goBack(no: number, before: number, run: Parameters<PracticeStore['turnRun']>[2] | null = null): void {
     const { builderApprovals, agents, retiredAgents } = structuredClone(this.loaded(no));
     const tx = new AccountChange(
       { ...this.store.aside(before), owner: this.ownerOf(no), builderApprovals, agents, retiredAgents },
       this.clock(),
     );
-    this.store.bringBack(no, this.writtenWhole(tx));
+    if (run) this.store.turnRun(no, this.writtenWhole(tx), run);
+    else this.store.bringBack(no, this.writtenWhole(tx));
     this.takesPlace(no, tx.state);
+  }
+
+  /** A fresh account of the same person with dollars of its own. The one before is kept as it is, with everything that happened on it. */
+  protected startFresh(no: number, start: Amount, kept: Parameters<PracticeStore['turnRun']>[2]): void {
+    const { owner, builderApprovals, agents, retiredAgents } = structuredClone(this.loaded(no));
+    const now = this.clock();
+    const tx = new AccountChange({ ...newAccount(this.store.nextNo(), owner, now), builderApprovals, agents, retiredAgents }, now);
+    this.grant(tx, start);
+    this.store.turnRun(no, this.writtenWhole(tx), kept);
+    this.takesPlace(no, tx.state);
+  }
+
+  /** The dollars an account of play money begins with. It gets them once, whatever happens. */
+  private grant(tx: AccountChange, start: Amount): void {
+    tx.book('start', 'start:practice', start);
+    tx.state.cash = add(tx.state.cash, start);
+    tx.state.granted = start;
   }
 
   private writtenWhole(tx: AccountChange): ReturnType<AccountChange['written']> {

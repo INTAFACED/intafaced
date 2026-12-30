@@ -5,14 +5,17 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, test } from 'vitest';
 import { still } from '../base/known.ts';
-import type { Market, Owned, Plug, Position, Preview, Quote } from '../plug.ts';
+import type { Account, Danger, Known, Live, Market, Owned, Plug, Position, Preview, Quote } from '../plug.ts';
 import type { Asset, MarketsPart } from '../plug/markets.ts';
 import type { Activity as Told, Drawn, Gap, Money } from '../plug/money.ts';
 import type { Wait } from '../plug/waits.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { Activity } from './columns/lists.tsx';
+import { Answer } from './desk/Answer.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { WaitRow } from './desk/waits/index.tsx';
+import { asked, useAskedTime } from './glass/asked.tsx';
+import { useKept } from './columns/kept.ts';
 import { List } from './glass/activity-list.tsx';
 import { NOTHING, RoomIs, type Room } from './glass/activity-look.ts';
 import { ExitForm as GlassExit } from './glass/stage-forms.tsx';
@@ -65,6 +68,94 @@ it.each([
   expect(says([])).toContain('You have no SOL in trading any more.');
   // a wallet that is silent takes nothing from what trading said
   expect(says([WALLET])).toContain('You have no SOL in trading any more.');
+});
+
+/** A feed that can fall silent while something stands there. */
+function feed<T>(value: T) {
+  let now: Known<T> = { is: 'known', value, at: 0 };
+  const heard = new Set<() => void>();
+  const put = (is: 'known' | 'old'): void => {
+    now = { is, value, at: 0 };
+    for (const tell of heard) tell();
+  };
+  return { put, live: { read: () => now, watch: (f) => (heard.add(f), () => void heard.delete(f)) } satisfies Live<T> };
+}
+// Catches: an answer that is right when it is asked and stays there with its loss, or its "every position has an auto-sell", after the connection is gone,
+// because nothing it stands on was listened to.
+test('an answer about risk that stays open is taken back at once, on Home and on the desk', () => {
+  const fix = { do: 'protect', market: 'BTC-PERP', stop: '45000', target: 'keep' } as const,
+    positions = feed<readonly Position[]>([
+      partial<Position>({
+        market: 'BTC-PERP',
+        side: 'long',
+        leverage: '5',
+        size: '1',
+        value: '50000',
+        profit: '0',
+        room: '0.12',
+        liquidation: '44000',
+        guardsRead: 'known',
+      }),
+    ]),
+    dangers = feed<readonly Danger[]>([
+      {
+        kind: 'no stop',
+        market: 'BTC-PERP',
+        words: 'BTC has no stop.',
+        title: 'BTC has no stop',
+        cost: '2090.92',
+        when: 'if it falls 50%',
+        fix,
+      },
+    ]),
+    orders = feed<readonly never[]>([]),
+    plug = partial<Plug>({
+      positions: positions.live,
+      dangers: dangers.live,
+      orders: orders.live,
+      holds: live([]),
+      holdings: live([]),
+      markets: live([]),
+      account: live(partial<Account>({ equity: '10000' })),
+      events: live([]),
+      rest: partial<NonNullable<Plug['rest']>>({
+        // told.ts itself has its own tests: here it only has to be asked again
+        told: () => ({
+          title: positions.live.read().is === 'known' ? 'Every position has an auto-sell' : 'Your current risk can’t be confirmed',
+          lines: [{ words: 'BTC long', text: '' }],
+          go: null,
+          topic: null,
+          about: { kind: 'something else', id: null },
+        }),
+      }),
+    });
+  function Home({ text }: { text: string }) {
+    const heard = useAskedTime(plug, text);
+    return <p>{useKept([text, heard], () => JSON.stringify(asked(plug, text, false)))}</p>;
+  }
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  const cases: readonly [ReactNode, RegExp][] = [
+    [<Home key="a" text="what can hurt me" />, /2,090\.92/],
+    [<Home key="b" text="how far am i from liquidation" />, /12(\.0)?%/],
+    [<Home key="d" text="what is my leverage" />, /5×/],
+    [
+      <Engine.Provider key="c" value={plug}>
+        <Answer text="are my positions protected" clear={() => {}} />
+      </Engine.Provider>,
+      /Every position has/,
+    ],
+  ];
+  for (const [what, fresh] of cases) {
+    act(() => root.render(what));
+    expect(box.textContent).toMatch(fresh);
+    act(() => [positions, dangers, orders].forEach((one) => one.put('old')));
+    expect(box.textContent).toContain('risk can’t be confirmed');
+    expect(box.textContent).not.toMatch(fresh);
+    act(() => [positions, dangers, orders].forEach((one) => one.put('known')));
+    expect(box.textContent).toMatch(fresh);
+  }
+  act(() => root.unmount());
 });
 
 // Catches: "Nothing has happened yet." right above "Still reading one more list."

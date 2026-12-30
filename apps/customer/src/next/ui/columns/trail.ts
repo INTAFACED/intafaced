@@ -18,7 +18,7 @@ import type { PersonOrder } from '../../plug/person.ts';
 
 /** One thing somebody does to their account, or a part of it that has a page of its own. It stands in the browser's history, so it never holds what was typed. */
 export interface Act {
-  do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling' | 'letters' | 'letter';
+  do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling' | 'letters' | 'letter' | 'dollars';
   id?: string;
 }
 export type Page =
@@ -217,6 +217,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   close: { do: 'close account' },
   compromised: { do: 'someone got in' },
   codes: { do: 'new recovery codes' },
+  dollars: { do: 'dollars' },
 };
 /** The sentence for an address that leads nowhere. */
 export const nowherePage = (x: Nowhere): Page => ({ k: 'told', good: true, ...x });
