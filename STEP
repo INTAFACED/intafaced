@@ -1,5 +1,7 @@
-const p = two.page;
-await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(3000);
-await p.getByRole('button', { name: /^Hold to (withdraw|move)/ }).last().click({ delay: 1300 }); await p.waitForTimeout(12000);
-await two.snap('two-brought');
-print((await p.locator('body').innerText()).slice(-600).replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n+/g,' | '));
+const p = two.page; await p.waitForTimeout(40000);
+await kit.go(p, '/'); await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await p.waitForTimeout(2000);
+await p.getByRole('textbox', { name: /^They get/ }).fill('0.40');
+await p.getByRole('textbox', { name: /^To/ }).first().fill('@trader_1e0346dcc67d'); await p.waitForTimeout(3000);
+const s = p.getByRole('button', { name: /@trader_1e0346dcc67d/ }).first(); if (await s.isVisible().catch(()=>false)) await s.click(); await p.waitForTimeout(3000);
+await two.snap('two-pay4');
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-5).join(' || ').replace(/\n/g,' '));
