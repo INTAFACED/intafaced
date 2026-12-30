@@ -3485,6 +3485,31 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     is.set({ missing: 'unread', why: '' });
     expect(value(money.gaps)).toEqual([]);
   });
+  // Catches: "Ethereum +$210.95 +2.2%" in the last 24 hours about coins that came minutes before, and the same dollars in the sum of the day (beta, 31 Dec 2026).
+  it.each([
+    ['in the wallet for orders, whose past nobody keeps', 'orders'],
+    ['in the wallet, before anybody listed what moves there', 'wallet'],
+    ['in the wallet, from a person who sent it today', 'sent'],
+  ])('counts no move of a whole day for a coin %s', async (_what, where) => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    w.tickers = { 'ETH-USDC': { mark: '2200', last: '2200', changePct: '10', change24h: '0.1' } };
+    alwaysAt('ETH-USDC', '2000');
+    if (where === 'orders') await orders(desk({ fuel: '1' }));
+    else w.answers.set('wallet', ok({ rows: [{ symbol: 'ETH', token: null, amount: '1' }], unread: [] }));
+    const row = { hash: '0xin', id: 'wallet:0xin:0', asset: 'ETH', amount: '1', at: Date.now() - 60_000, network: 'Test', failed: false };
+    const sent = [{ ...row, link: null, way: 'in', with: '0xBEN', sure: true }];
+    const passage = { network: 'Test', chainId: 1, from: where === 'wallet' ? Date.now() - day / 2 : 0, coins: null, costs: [] };
+    w.answers.set('passage', ok({ ...passage, rows: where === 'sent' ? sent : [] }));
+    const { holdings, change } = await load('./then');
+    const own = value<{ asset: string; value: string; day: string | null }[]>(holdings).find((one) => one.asset === 'ETH');
+    expect(own).toMatchObject({ value: '2200', day: null });
+    const now = change('1W', 'everything').read() as { value?: { coins: string; by?: { asset: string }[]; note?: string } };
+    if (where !== 'orders') return;
+    expect(now.value).toMatchObject({ coins: '0', to: '3520.5', from: '2500' });
+    expect(now.value!.by!.some((one) => one.asset === 'ETH')).toBe(false);
+    expect(now.value!.note).toContain('Your wallet for orders counts here as it is now');
+  });
   it('names it when it can’t be read, also while its whole service is away', async () => {
     account('0xann', 'ann', '1000');
     const { on } = await orders({ missing: 'unread', why: '' });

@@ -89,6 +89,36 @@ function today(steps: readonly Step[], now: Time): readonly Step[] {
   return start === 0 ? steps : steps.slice(start);
 }
 
+/**
+ * Of each coin in a place, what no move explains: it was there before the first of them, or somebody sent it who stands in no list. Since when it lies
+ * there nobody knows, so what its price did can't be told as something they made. Below zero: less lies there than came.
+ */
+export function unexplained(
+  place: Holding['where'],
+  holdings: readonly Pick<Holding, 'where' | 'asset' | 'amount' | 'value' | 'onItsWay'>[],
+  moved: readonly Moved[],
+): ReadonlyMap<string, Scaled> {
+  const left = new Map<string, Scaled>();
+  const put = (asset: string, amount: Scaled) => void left.set(asset, add(left.get(asset) ?? ZERO, amount));
+  for (const one of holdings) if (one.where === place && !one.onItsWay && one.value !== null) put(one.asset, dec(one.amount) ?? ZERO);
+  if (left.size === 0) return left;
+  for (const { legs } of moved) for (const leg of legs) if (leg.where === place) put(leg.asset, -leg.amount);
+  return left;
+}
+/** The places whose own lists don't reach back to their beginning. What they don't explain counts as it is now, and never with a day's move. */
+export const AS_NOW: ReadonlySet<Holding['where']> = new Set(['orders', 'protected']);
+
+type Counts = Pick<Holding, 'where'> & { readonly asset: string; readonly amount: Scaled; readonly value: Scaled };
+/** What a coin counts as in the past of the total. What no move explains stands as the dollars it is worth now, for nobody knows that its price made them anything. */
+export function countsAs(one: Of, worth: Scaled, unlisted: () => ReturnType<typeof unexplained>): Counts[] {
+  const [{ where, asset }, amount] = [one, dec(one.amount) ?? ZERO];
+  const old = isDollar(asset) || one.onItsWay || !AS_NOW.has(where) ? ZERO : (unlisted().get(asset) ?? ZERO);
+  if (old <= ZERO) return [{ where, asset, amount, value: worth }];
+  const still = old >= amount ? worth : (worth * old) / amount;
+  const known: Counts[] = old >= amount ? [] : [{ where, asset, amount: sub(amount, old), value: sub(worth, still) }];
+  return [...known, { where, asset: 'USDC', amount: still, value: still }];
+}
+
 /** Some of it was sold in the last 24 hours. */
 export const soldInADay = (one: Of, moved: readonly Moved[], now: Time): boolean =>
   !isDollar(one.asset) && today(stepsOf(one, moved), now).some((step) => step.traded && step.many < ZERO);
