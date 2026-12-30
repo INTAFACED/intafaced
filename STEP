@@ -1,1 +1,7 @@
-await page.waitForTimeout(3000); print((await page.evaluate(() => (document.querySelector('main') || document.body).innerText)).slice(0, 2500)); print(new URL(page.url()).pathname);
+const room = () => page.evaluate(() => (document.querySelector('main.fo') || document.body).innerText.replace(/\n+/g, ' | ').slice(0, 1800));
+await page.getByRole('button', { name: 'One nobody can say anything about' }).click(); await page.waitForTimeout(3000);
+print('EXAMPLE', await room()); await t.snap('machine');
+for (const addr of ['0x000000000000000000000000000000000000dead']) {
+  await page.getByPlaceholder(/public address/).fill(addr); await page.getByRole('button', { name: 'Look', exact: true }).click();
+  await page.waitForTimeout(25000); print('MADE-UP', await room()); await t.snap('unused');
+}
