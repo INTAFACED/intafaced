@@ -107,12 +107,17 @@ export class RunsJudge {
   readonly began = new Map<string, { readonly made: Amount; readonly at: number }>();
   /** What each idea may put into one trade and how far away its stop is, as its person chose it. */
   readonly chosen = new Map<string, { readonly orderValue: string; readonly stopPercent: string }>();
+  /** Which ideas of the same test somebody had seen when they started one more. */
+  readonly saw = new Map<string, ReadonlySet<string>>();
   /** The person's own limit for the day. */
   limit: Amount | null = null;
 
   private readonly bans: Ban[] = [];
   private readonly sent = new Map<string, Sent>();
   private readonly given = new Map<string, Amount>();
+  private readonly landed = new Set<string>();
+  /** What was said of an idea once its account had gone to a later one. From then on that is what it made. */
+  private readonly past = new Map<string, string>();
   /** Accounts on which the person closed what was open, and nothing was opened since. */
   private readonly closed = new Set<string>();
   private readonly closes: { readonly place: string; readonly prepared: PreparedVenueAction }[] = [];
@@ -286,6 +291,7 @@ export class RunsJudge {
   /** Bytes that never left before go to the exchange. */
   async leaves(prepared: PreparedVenueAction): Promise<void> {
     if (isTheirClose(prepared)) this.closesOnce(prepared);
+    await this.isPermitted(prepared);
     const opening = openingOf(prepared);
     const { intent, account } = prepared;
     if (!opening || account.subAccount === null) return;
@@ -378,6 +384,27 @@ export class RunsJudge {
     return /^algo:deploy:signals:([0-9a-f-]+)/.exec(stored?.business_key ?? '')?.[1] ?? null;
   }
 
+  /** One that was stopped is let trade no more. Only to close what its person said may it be given another permission. */
+  private async isPermitted(prepared: PreparedVenueAction): Promise<void> {
+    const run = await this.permittedBy(prepared);
+    if (run === null) return;
+    const [late] = await this.of.sql`
+      SELECT 1 FROM trade.quant_live_runs r JOIN trade.quant_signal_runs s USING (user_id, run_id) JOIN trade.user_venue_actions u USING (user_id)
+      WHERE r.user_id = ${this.of.world.userId} AND run_id = ${run} AND u.prepared ->> 'digest' = ${prepared.digest}
+        AND r.stopped_at IS NOT NULL AND u.signed_at > r.stopped_at AND NOT s.wants_flat`;
+    this.must(!late, `${short(run)} was stopped, and then it was given a permission to trade`);
+  }
+  /** Nobody uses the account of this idea, nothing that was signed for it is without an answer, and nothing is open there. */
+  async isFree(run: string): Promise<boolean> {
+    const place = (await this.stored()).find((one) => one.run_id === run)?.place;
+    if (!place || (await this.holders(place)).length > 0 || (await this.open(place)).length > 0) return false;
+    const waits = await this.of.sql`
+      SELECT 1 FROM trade.user_venue_actions WHERE user_id = ${this.of.world.userId} AND signature IS NOT NULL
+        AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'
+        AND ${place} IN (lower(prepared #>> '{intent,subAccount}'), lower(prepared #>> '{account,subAccount}')) LIMIT 1`;
+    return waits.length === 0;
+  }
+
   /** Before something arrives. The answer says what to look at once it did. */
   async arrives(prepared: PreparedVenueAction): Promise<() => Promise<void>> {
     const place = prepared.account.subAccount?.toLowerCase() ?? null;
@@ -395,6 +422,8 @@ export class RunsJudge {
       if (place && isTheirClose(prepared) && (await this.open(place)).length === 0) this.closed.add(place);
       const opening = openingOf(prepared);
       if (!place || !opening) return;
+      this.must(!this.landed.has(opening.key), `an order of ${short(opening.run)} was taken twice`);
+      this.landed.add(opening.key);
       this.closed.delete(place);
       await this.isAsChosen(opening, place);
     };
@@ -447,11 +476,14 @@ export class RunsJudge {
   /** What has to be so whenever nothing happens. */
   async stands(): Promise<void> {
     await this.looks();
-    const twice = await this.of.sql<{ test_id: string }[]>`
-      SELECT s.test_id FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
-      WHERE user_id = ${this.of.world.userId} AND s.test_id IS NOT NULL AND r.state IN ('signing', 'running', 'unknown')
-      GROUP BY s.test_id HAVING count(*) > 1`;
-    this.must(twice.length === 0, `${twice.map((one) => one.test_id.slice(0, 9)).join()} was started twice`);
+    const same = await this.of.sql<{ one: string; other: string }[]>`
+      WITH stand AS (
+        SELECT run_id::text AS run, s.test_id FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+        WHERE user_id = ${this.of.world.userId} AND s.test_id IS NOT NULL AND r.state IN ('signing', 'running', 'unknown'))
+      SELECT a.run AS one, b.run AS other FROM stand a JOIN stand b USING (test_id) WHERE a.run < b.run`;
+    const knows = (one: string, other: string) => this.saw.get(one)?.has(other) ?? false;
+    for (const { one, other } of same)
+      this.must(knows(one, other) || knows(other, one), `one press started ${short(one)} and ${short(other)} of the same test`);
     for (const one of await this.stored()) {
       if (one.end_reason === 'strategy_failed' && one.stopped_at)
         this.must(
@@ -468,6 +500,23 @@ export class RunsJudge {
         `${short(one.run_id)} is said to have no permission, and the exchange has it`,
       );
     }
+  }
+
+  /** All that an account made was made by the ideas that had it, each its own part, whoever asks and in whatever order. */
+  async parts(place: string, said: readonly { readonly run: string; readonly made: Amount }[]): Promise<void> {
+    const [sum, made] = [said.reduce((all, one) => add(all, one.made), ZERO), await this.made(place)];
+    const apart = compare(sum, made) > 0 ? sub(sum, made) : sub(made, sum);
+    const each = said.map((one) => `${short(one.run)} ${formatAmount(one.made)}`).join(', ');
+    this.must(
+      compare(apart, mul(CENT, a(String(said.length)))) <= 0,
+      `${place.slice(0, 6)} made ${formatAmount(made)}, and said is ${each}`,
+    );
+  }
+  /** Of one whose account went on to a later one: what is said of it stays. */
+  staysSo(run: string, what: string, said: string): void {
+    const before = this.past.get(`${run} ${what}`);
+    this.past.set(`${run} ${what}`, before ?? said);
+    this.must(before === undefined || before === said, `${short(run)}: ${what} was ${before}, and is ${said} now, though it is over`);
   }
 
   /** How many words the one with the most of them still has to answer. */
