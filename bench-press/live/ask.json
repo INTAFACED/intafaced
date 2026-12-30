@@ -1,1 +1,1 @@
-{"runs": [{"name": "all", "args": []}, {"name": "f51b7f678", "args": [], "faults": [{"file": "desk/parts/Book.tsx", "top": "desk", "line": 379, "op": "a change does nothing", "a": 15159, "b": 15243, "from": "(e) => {\n            freeze(null);\n            setGroup(e.target.value);\n          }", "to": "() => {}", "id": "51b7f678", "away": false}]}]}
+{"runs":[{"name":"all","laws":"laws.tsx","args":[]}]}
