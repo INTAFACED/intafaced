@@ -1,9 +1,8 @@
-await kit.clock('2026-12-30T18:59:00Z');
-await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/falls 5% in a day/}).first().click(); await page.waitForTimeout(8000);
 const eth=page.getByRole('button',{name:'ETH',exact:true}).first();
 await eth.scrollIntoViewIfNeeded(); await eth.click();
-await page.waitForTimeout(20000);
-print(pnet.slice(-2).join('\n'));
+await page.waitForTimeout(30000);
+print(pnet.slice(-3).join('\n'));
 print(await page.evaluate(()=>document.querySelector('.lab-no')?.innerText||'no .lab-no'));
 print((await page.evaluate(()=>document.body.innerText)).slice(0,500));
 await t.snap('after-the-hour');
