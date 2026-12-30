@@ -826,9 +826,13 @@ class Talk extends Phrases {
       `${I}(?:cover|covering|covered|buy (?:it |them |<coin> )?(?:back|to cover)|buying (?:it )?back|bought (?:it )?back|buy again|buy <a>?short back|close (?:the |my |that )?(?:short|shorts)(?: position)?|exit (?:the )?short|get out of the short|take the short off)${OUT}`,
     );
     if (cover !== null) return this.made({ enter: false, long: false });
-    const holds = this.take(
-      `${I}(?:stay|stays|be|remain|sit|hold|holding|keep|own|am|is|only hold|holding|in)(?: (?:only|just|the))*(?: (?:long|in|<coin>|it|in the market|invested|a long|a position|in <coin>|long <coin>|in it|on|only|the coin))* (?:as long as|while|only when|only while|only if|whenever|when|if|so long as)`,
-    );
+    // "Get in long whenever RSI holds beneath 30" is an entry.
+    const isEntry = this.sees(`${I}(?:get|go|jump|hop|step|come|put me) in`);
+    const holds = isEntry
+      ? null
+      : this.take(
+          `${I}(?:stay|stays|be|remain|sit|hold|holding|keep|own|am|is|only hold|holding|in)(?: (?:only|just|the))*(?: (?:long|in|<coin>|it|in the market|invested|a long|a position|in <coin>|long <coin>|in it|on|only|the coin))* (?:as long as|while|only when|only while|only if|whenever|when|if|so long as)`,
+        );
     if (holds !== null) {
       const isShort = /\bshort\b/.test(need(holds[0]));
       return this.made({ enter: true, long: !isShort, holds: true });
@@ -1970,7 +1974,7 @@ function withCoins(s: string, names: CoinNames, notes: string[]): string {
 /** As it stands, and where that cannot be read, with the slips of the finger put right. */
 export function readTalk(text: string, given: Settings, names: CoinNames): Said {
   let first: Unclear | null = null;
-  const tried = (said: string, withStories: boolean, isGist = false): Said | null => {
+  const tried = (said: string, withStories: boolean, isGist: boolean | 'in their words' = false): Said | null => {
     try {
       return readOnce(said, given, { names, withStories, isGist });
     } catch (error) {
@@ -1982,17 +1986,27 @@ export function readTalk(text: string, given: Settings, names: CoinNames): Said 
   };
   const asItStands = tried(text, false) ?? tried(text, true);
   if (asItStands !== null) return asItStands;
-  const gist = tried(text, false, true);
+  const gist = tried(text, false, true) ?? tried(text, false, 'in their words');
   if (gist !== null) return gist;
   const right = spelled(text, names.all);
-  const said = right.notes.length === 0 ? null : (tried(right.text, false) ?? tried(right.text, true) ?? tried(right.text, false, true));
+  const said =
+    right.notes.length === 0
+      ? null
+      : (tried(right.text, false) ??
+        tried(right.text, true) ??
+        tried(right.text, false, true) ??
+        tried(right.text, false, 'in their words'));
   if (said === null) throw need(first);
   return { ...said, notes: [...right.notes.map((n) => `${n.why}.`), ...said.notes] };
 }
 function readOnce(
   text: string,
   given: Settings,
-  { names, withStories, isGist = false }: { readonly names: CoinNames; readonly withStories: boolean; readonly isGist?: boolean },
+  {
+    names,
+    withStories,
+    isGist = false,
+  }: { readonly names: CoinNames; readonly withStories: boolean; readonly isGist?: boolean | 'in their words' },
 ): Said {
   const notes: string[] = [];
   const plain = plainText(text, names).replace(/(?<= )(\d+(?:\.\d+)?)(?: %)? or (\d+(?:\.\d+)?) %/g, (_, a: string, b: string) => {
@@ -2000,11 +2014,11 @@ function readOnce(
     return `${a} %`;
   });
   const heard = `${withCoins(plain, names, notes)} | `;
-  const s = isGist ? gistOf(heard) : heard;
+  const s = isGist === false ? heard : gistOf(heard, isGist !== true);
   if (s === null) throw new Unclear('', 'the lab does not know these words here');
   // "Buy people when ...": a coin that is also an ordinary word, and nothing else that could be the coin.
   if (given.coin === undefined && !s.includes('coin_'))
-    for (const [, word = ''] of s.matchAll(/(?<=^| )(?:buy|buying|long|short|shorting|sell|trade) (\S+)/g)) {
+    for (const [, word = ''] of `${heard}${text.toLowerCase()}`.matchAll(/(?<=^| )(?:buy|buying|long|short|shorting|sell|trade) (\S+)/g)) {
       const found = names.find(word);
       if (found !== null && 'ask' in found) throw new Unclear(word, found.ask);
     }
@@ -2105,7 +2119,7 @@ export function heldAgainst(s: string, { rules, notes }: Said): void {
   )
     throw new Unclear('', 'you speak of going short, and it is not clear when');
   for (const [name, line] of NAMED)
-    if (name.test(s) && !line.test(all) && !notes.some((n) => name.test(n.toLowerCase())))
+    if (name.test(s) && !line.test(all) && !notes.some((n) => !n.startsWith('Taken as a remark') && name.test(n.toLowerCase())))
       throw new Unclear(name.exec(s)?.[0] ?? '', 'it is not clear what to do with this line');
   // "Below 20 and cross up" can be the level, and can be its fast line over the slow one.
   if (

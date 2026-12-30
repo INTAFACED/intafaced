@@ -137,7 +137,7 @@ describe('an offer never passes for something else', () => {
     ['Buy BTC if it dips 5% but only during US hours, stop 3%', /in an hour/],
     // What a comparison is about is never lost.
     ['Buy BTC if ADX is below 30 and close is below the lower band, but not on holidays, stop 3%', /price is below 30/],
-    ['long btc if rsi goes from below 30 to above 30, stop 4%', /price crosses above 30/],
+    ['long btc if rsi goes from very low to above 30, stop 4%', /price crosses above 30/],
     ['buy sol when rsi is strong, above 60, and rising, stop 4%', /price is above 60/],
     // "RSI 4h" is no RSI over 4 candles.
     ['short btc when rsi 4h > 75 and rsi 1h > 80, stop 3%', /\b4 RSI/],

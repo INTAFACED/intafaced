@@ -25,6 +25,8 @@ const SHORT =
 const COINS = 'bitcoin ethereum solana dogecoin litecoin cardano avalanche chainlink polkadot arbitrum uniswap hyperliquid bittensor'.split(
   ' ',
 );
+/** Coins somebody types in three or four letters. Only two neighbours swapped are put right here: "BCT" is BTC, and "BTH" could be two. */
+const TICKERS = 'btc eth sol xrp bnb ltc bch doge avax sui trx'.split(' ');
 /** Words as good as those above, with a meaning of their own. They are never "put right" into another. */
 const REAL =
   `other there three these those their where which power prize every never ever clone lover trading traded first right thirty thirst mouth honey smart
@@ -67,6 +69,7 @@ function meantBy(typed: string): readonly string[] {
     if (slip !== null && (slip < 2 || typed.length >= 5)) found[slip].push(word);
   }
   for (const word of SHORT) if (slipOf(typed, word) === 0) found[0].push(word);
+  for (const word of TICKERS) if (typed !== 'teh' && typed.length === word.length && slipOf(typed, word) === 0) found[0].push(word);
   return [...new Set(found.find((words) => words.length > 0) ?? [])];
 }
 
@@ -87,8 +90,11 @@ export function spelled(text: string, listed: readonly string[]): { readonly tex
         const meant = meantBy(small);
         const [only] = meant;
         if (only === undefined || meant.length > 1) return typed;
-        notes.push({ line: i + 1, text: typed, why: `"${typed}" was read as "${only}"` });
-        return only;
+        // A coin the exchange does not have is nobody's slip.
+        if (TICKERS.includes(only) && !coins.has(only)) return typed;
+        const right = TICKERS.includes(only) ? only.toUpperCase() : only;
+        notes.push({ line: i + 1, text: typed, why: `"${typed}" was read as "${right}"` });
+        return right;
       }),
   );
   return { text: lines.join('\n'), notes };
