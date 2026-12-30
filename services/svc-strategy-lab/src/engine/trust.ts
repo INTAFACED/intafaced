@@ -30,10 +30,8 @@ const MOST_LEVELS = 5;
 const MOST_NUMBERS = 40;
 
 const NO_LUCK: Record<Exclude<NoLuck, 'trades'>, string> = {
-  alike:
-    'It was in the market the same way nearly all the time, so the same trades at other moments would be nearly the same strategy. Whether its moments were skill or luck cannot be told.',
-  money:
-    'The same trades at other moments lost so much that their orders became too small to send, and that too often to compare them with it. Whether its moments were skill or luck cannot be told.',
+  alike: 'It was in the market nearly all the time, so nobody can tell whether it chose its moments well or was only lucky.',
+  money: 'At random moments the same trades lost too much to go on, so there is nothing to compare its moments with.',
 };
 
 /** What one test found. Stored with it; the judgement is made when it is read, because later tries change it. */
@@ -70,15 +68,20 @@ export interface Facts {
   readonly noLuck: NoLuck | null;
 }
 
+/** A share of an order's worth, for a person: 4.5 basis points are "0.045%". */
+const inPercent = (bps: Amount): string => `${formatAmount(bps / 100n)}%`;
+
 /** What was given lower than anybody really pays, each in words. With any of it a test may be made, but its result is not one "after costs". */
 export function belowReal(costs: Facts['costs']): string[] {
   const [fee, spread, slippage] = [parseAmount(costs.venueFeeBps), parseAmount(costs.spreadBps), parseAmount(costs.slippageBps)];
   return [
-    ...(fee < LOWEST_FEE_BPS ? [`a venue fee of ${formatAmount(fee)} bps, and nobody pays less than ${formatAmount(LOWEST_FEE_BPS)}`] : []),
+    ...(fee < LOWEST_FEE_BPS ? [`a trading fee of ${inPercent(fee)}, and nobody pays less than ${inPercent(LOWEST_FEE_BPS)}`] : []),
     ...(spread / 2n + slippage < LEAST_CROSSING_BPS
-      ? [`a spread of ${formatAmount(spread)} and slippage of ${formatAmount(slippage)} bps, which is as good as nothing`]
+      ? [
+          `${inPercent(spread)} between the buying and the selling price and ${inPercent(slippage)} for a worse price, which is next to nothing`,
+        ]
       : []),
-    ...(costs.delayMs < FASTEST_MS ? [`a delay of ${costs.delayMs} ms, and a real order takes longer`] : []),
+    ...(costs.delayMs < FASTEST_MS ? [`orders that arrive after ${costs.delayMs / 1_000} seconds, and real ones take longer`] : []),
   ];
 }
 
@@ -166,7 +169,12 @@ export function shown(value: Amount): string {
   while (value !== 0n && places < 18 && short(value, places) === '0') places += 1;
   return short(value, places);
 }
-export const dollars = (x: Amount): string => (x < 0n ? `-$${shown(-x)}` : `$${shown(x)}`);
+/** "$28.80", never "$28.8", and "$1,537.91". What is far under a cent keeps its first digits. */
+export const dollars = (x: Amount): string => {
+  const said = shown(x < 0n ? -x : x);
+  return `${x < 0n ? '-' : ''}$${said.replace(/\B(?<!\.\d*)(?=(\d{3})+(\.|$))/g, ',')}`;
+};
+const made = (x: Amount): string => (x < 0n ? `lost ${dollars(-x)}` : x === 0n ? 'made nothing' : `made ${dollars(x)}`);
 const percent = (share: number): string => `${shown(parseAmount((100 * share).toFixed(6)))}%`;
 
 /** Everything an account has done that a result has to be judged against. */
@@ -199,16 +207,25 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
     'no_looking_ahead',
     f.caughtAt !== null ? 'bad' : f.cuts === 0 ? 'not_known' : 'good',
     f.caughtAt !== null
-      ? `Changing prices after ${f.caughtAt} changed what it did before then. It looked ahead, so the result is worth nothing.`
+      ? `Changing the prices after ${f.caughtAt} changed what it did before. It knew the future, so this result is worth nothing.`
       : f.cuts === 0
-        ? 'There was no point at which to check this.'
-        : `At ${f.cuts} points the later prices were swapped for false ones. Nothing before those points changed.`,
+        ? 'There was no moment at which to check whether it looks ahead.'
+        : `At ${f.cuts} moments we swapped all later prices for false ones. It did the same up to then, so it did not look ahead.`,
   );
-  add('repeatable', f.same ? 'good' : 'bad', f.same ? 'Played twice, it did exactly the same.' : 'Played twice, it did different things.');
+  add(
+    'repeatable',
+    f.same ? 'good' : 'bad',
+    f.same ? 'Played twice, it did exactly the same.' : 'Played twice, it did different things, so no result of it means anything.',
+  );
+  const trades = `${f.trades} trade${f.trades === 1 ? '' : 's'}.`;
   add(
     'enough_trades',
     f.trades >= 100 ? 'good' : f.trades >= ENOUGH_TRADES ? 'watch' : 'bad',
-    `${f.trades} trade${f.trades === 1 ? '' : 's'}. Under ${ENOUGH_TRADES} say almost nothing; 100 or more is better.`,
+    f.trades >= 100
+      ? `${trades} That is enough to tell something from.`
+      : f.trades >= ENOUGH_TRADES
+        ? `${trades} That is enough to say a little. 100 or more say a lot more.`
+        : `${trades} That is too few to tell skill from luck. It takes ${ENOUGH_TRADES} at least, and 100 are better.`,
   );
 
   // No try has seen the held-back days, so there only the opened held-back periods count. Those are chances to be lucky too.
@@ -216,104 +233,123 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
   const sure = sureOf(f, chances, f.kind === 'final' ? [] : sharpes);
   const tried =
     f.kind === 'final'
-      ? `You have opened ${chances} held-back period${chances === 1 ? '' : 's'}, on all markets together. None of your ${tries} tries here saw these days.`
-      : `You have tried ${tries} time${tries === 1 ? '' : 's'} on this market.`;
+      ? `You have opened ${chances} final check${chances === 1 ? '' : 's'} on all coins together.`
+      : `You have tried ${tries === 1 ? 'once' : `${tries} times`} on this coin.`;
   if (sure === null) add('tries', 'not_known', `${tried} There is too little here to compare with luck.`);
   else {
-    const who = chances === 1 ? 'A worthless strategy' : `The best of ${chances} worthless strategies`;
+    const worse = Math.floor(sure * 100);
     add(
       'tries',
       sure >= SURE ? 'good' : 'bad',
-      `${tried} ${who} would look worse than this ${Math.floor(sure * 100)} times in 100. The lab wants ${SURE * 100}.`,
+      `${tried} ${chances === 1 ? `${worse} of 100 worthless ideas would have looked worse.` : `Of 100 people who try ${chances} worthless ideas each, ${worse} would have a best one that looks worse.`} ${sure >= SURE ? 'Luck alone hardly does that.' : `That could easily be luck; we ask for ${SURE * 100}.`}`,
     );
   }
 
   if (f.luckIn100 !== null) {
+    const lucky = f.luckIn100 > MOST_LUCKY;
     add(
       'random_moments',
-      f.luckIn100 > MOST_LUCKY ? 'bad' : 'good',
-      `Of 100 versions that traded as often, the same way and for as long, but began at random moments, ${f.luckIn100} did at least as well. The lab wants ${MOST_LUCKY} at most.`,
+      lucky ? 'bad' : 'good',
+      `We made the same trades 100 times at random moments, and ${f.luckIn100} of them did at least as well. ${lucky ? `So its moments could easily be luck; we ask for ${MOST_LUCKY} at most.` : 'So it did choose its moments well.'}`,
     );
   } else if (f.noLuck === 'alike' || f.noLuck === 'money') add('random_moments', 'not_known', NO_LUCK[f.noLuck]);
 
-  const [given, standard] = [formatAmount(parseAmount(f.costs.venueFeeBps)), formatAmount(PUBLISHED_FEE_BPS)];
+  const fee = parseAmount(f.costs.venueFeeBps);
   const tooLow = belowReal(f.costs);
   if (tooLow.length > 0)
-    add('costs', 'bad', `You gave ${tooLow.join('; and ')}. Every real order pays more, so this result is better than the truth.`);
-  else if (parseAmount(f.costs.venueFeeBps) < PUBLISHED_FEE_BPS)
-    add('costs', 'watch', `You gave a venue fee of ${given} bps, and the venue publishes ${standard} for most accounts.`);
+    add(
+      'costs',
+      'bad',
+      `You counted with ${tooLow.join('; and with ')}. Every real order costs more, so this result is better than the truth.`,
+    );
+  else if (fee < PUBLISHED_FEE_BPS)
+    add(
+      'costs',
+      'watch',
+      `You counted with a trading fee of ${inPercent(fee)}. Most people pay ${inPercent(PUBLISHED_FEE_BPS)}, and then less is left.`,
+    );
 
+  // Said only of what made money: a loss has nothing left to lose by it.
+  const so = (isBad: boolean, why: string): string => (net > 0n && isBad ? ` ${why}` : '');
   const doubled = parseAmount(f.netAtDoubleCosts);
   add(
     'double_costs',
     doubled <= 0n ? 'bad' : 'good',
-    `With all costs doubled, counting from at least ${standard} bps of fee, ${formatAmount(LEAST_SPREAD_BPS)} of spread, ${formatAmount(LEAST_SLIPPAGE_BPS)} of slippage and ${LEAST_DELAY_MS} ms of delay, it ends at ${dollars(doubled)} instead of ${dollars(net)}.`,
+    `If all of it cost twice as much, it would have ${made(doubled)}. As it is, it ${made(net)}.${so(doubled <= 0n, 'So a little more cost takes all of it.')}`,
   );
   add(
     'one_trade',
     net > 0n && net - best <= 0n ? 'bad' : 'good',
-    `Without its best trade (${dollars(best)}) the result is ${dollars(net - best)}.`,
+    best > 0n
+      ? `Without its best trade, which made ${dollars(best)}, it would have ${made(net - best)}.${so(net - best <= 0n, 'So one trade made the whole result.')}`
+      : 'None of its trades made money.',
   );
   if (f.netOfNeighbours === null) {
     add(
       'small_changes',
       f.code ? 'not_known' : 'good',
-      f.code ? 'The lab cannot tell which numbers in code are lengths, so it did not try others.' : 'There are no lengths to change.',
+      f.code
+        ? 'We cannot tell which numbers in your code are lengths, so we did not try it with slightly different ones.'
+        : 'It holds no lengths that could be a little different.',
     );
   } else {
     const ends = f.netOfNeighbours.map(parseAmount);
+    const isBad = ends.some((x) => x <= 0n);
     add(
       'small_changes',
-      ends.some((x) => x <= 0n) ? 'bad' : 'good',
-      `With every length 20% shorter and 20% longer: ${ends.map(dollars).join(' and ')}.`,
+      isBad ? 'bad' : 'good',
+      `With all its lengths a fifth shorter it would have ${ends.map(made).join(', and a fifth longer ')}.${so(isBad, 'So it works only with these very numbers, and that is mostly luck.')}`,
     );
   }
   const nudged = f.netOfNudged.map(parseAmount);
-  if (nudged.length === 0) add('other_prices', 'not_known', 'It was not tried with prices moved a little.');
-  else
+  if (nudged.length === 0) add('other_prices', 'not_known', 'We did not try it with prices that are a little different.');
+  else {
+    const isBad = nudged.some((x) => x <= 0n);
     add(
       'other_prices',
-      nudged.some((x) => x <= 0n) ? 'bad' : 'good',
-      `With every candle's price moved a little, by a tenth of an ordinary candle at most: ${nudged.map(dollars).join(' and ')}.`,
+      isBad ? 'bad' : 'good',
+      `We moved every price a tiny bit, twice. It would have ${nudged.map(made).join(', and ')}.${so(isBad, 'So a small difference in prices takes all of it.')}`,
     );
+  }
   add(
     'length',
     f.days >= 365 ? 'good' : 'watch',
-    `${f.days < 10 ? f.days.toFixed(1) : Math.floor(f.days)} days. ${f.days >= 365 ? 'Long enough to have seen more than one kind of market.' : 'A market can do one thing for that long and then another.'}`,
+    `${f.days < 10 ? f.days.toFixed(1) : Math.floor(f.days)} days. ${f.days >= 365 ? 'That is long enough to have seen good and bad times.' : 'A market can do one thing for that long and then another.'}`,
   );
   const own = approx(net) / approx(start);
+  const went = (share: number): string => (share < 0 ? `lost ${percent(-share)}` : `gained ${percent(share)}`);
   add(
     'against_the_coin',
     own > f.coinMoved ? 'good' : 'watch',
-    `The coin itself moved ${percent(f.coinMoved)} in that time, the money here ${percent(own)}.`,
+    `The coin itself ${went(f.coinMoved)} in that time, and the money here ${went(own)}.`,
   );
   const held = parseAmount(f.held);
   add(
     'against_holding',
     held > 0n && net <= held ? 'bad' : 'good',
     held > 0n
-      ? `Its average position, simply held the whole time, would have made ${dollars(held)} before costs. ${net <= held ? 'Its buying and selling added nothing.' : `It made ${dollars(net)}.`}`
-      : 'Simply holding its average position the whole time would have made nothing.',
+      ? `Just holding as much all the time would have made ${dollars(held)} before costs. ${net <= held ? 'So all its buying and selling added nothing.' : `It made ${dollars(net)}.`}`
+      : `Just holding as much all the time would have ${made(held)}.`,
   );
   add(
     'size_against_the_market',
     2 * f.crowdedEntries > f.trades ? 'bad' : f.crowdedEntries > 0 ? 'watch' : 'good',
     f.crowdedEntries > 0
-      ? `${f.crowdedEntries} entries were more than 1% of what traded in that candle. A real order that large moves the price more than the slippage given here.`
-      : 'No entry was more than 1% of what traded in its candle.',
+      ? `${f.crowdedEntries} of its orders were more than a hundredth of all that was traded in that time. A real order that large gets a worse price than we counted with.`
+      : 'Its orders were small beside all that was traded, so they would hardly have moved the price.',
   );
   if (f.hoursWithoutFunding > 0) {
     add(
       'funding',
       'not_known',
-      `For ${f.hoursWithoutFunding} hours with an open position the venue gave no funding rate. What they would have cost is not in the result.`,
+      `For ${f.hoursWithoutFunding} hours the exchange does not say what holding cost. That is missing in the result.`,
     );
   }
   if (f.datesInCode.length > 0) {
     add(
       'dates_in_the_code',
       'watch',
-      `The code names dates or times (${f.datesInCode.slice(0, 3).join(', ')}). Knowing what happened on a day is also looking ahead, and the lab cannot see it.`,
+      `Your code names dates or times (${f.datesInCode.slice(0, 3).join(', ')}). Whoever knows what happened on a day looks ahead too, and we cannot see that.`,
     );
   }
 
@@ -321,13 +357,13 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
     add(
       'learned_by_heart',
       'bad',
-      `It holds ${f.numbers} different numbers${f.priceLevels > 0 ? ` and compares prices with ${f.priceLevels} fixed levels` : ''}. That many can simply be past prices written down, and past prices do not come back.`,
+      `It holds ${f.numbers} different numbers${f.priceLevels > 0 ? ` and compares the price with ${f.priceLevels} fixed ones` : ''}. That many can simply be old prices written down, and those do not come back.`,
     );
   } else if (f.priceLevels > 0) {
     add(
       'learned_by_heart',
       'watch',
-      `It compares prices with ${f.priceLevels} fixed level${f.priceLevels === 1 ? '' : 's'}. A level read off a chart of these days is also looking ahead, and the lab cannot see it.`,
+      `It compares the price with ${f.priceLevels} fixed number${f.priceLevels === 1 ? '' : 's'}. A number read off the chart of these days looks ahead too, and we cannot see that.`,
     );
   }
 
@@ -335,12 +371,12 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
   const fragile = (
     [
       ['costs', 'its costs were lower than anybody really pays'],
-      ['double_costs', 'it loses when costs double'],
+      ['double_costs', 'it loses money when costs double'],
       ['against_holding', 'just holding would have done as well'],
       ['size_against_the_market', 'its orders are too large for this market'],
       ['learned_by_heart', 'it may hold past prices written down'],
-      ['small_changes', 'it loses when its lengths change a little'],
-      ['other_prices', 'it loses when prices are a little different'],
+      ['small_changes', 'it loses money when its numbers change a little'],
+      ['other_prices', 'it loses money when prices are a little different'],
       ['one_trade', 'one trade made the whole result'],
     ] as const
   ).flatMap(([name, why]) => (bad(name) ? [why] : []));
@@ -364,17 +400,17 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
   const realCosts = tooLow.length === 0;
   const paid = realCosts ? 'after costs' : 'without real costs';
   const says: Record<Verdict, string> = {
-    broken: 'Do not use this result. The strategy used something it could not have known, or does something different every time.',
-    too_little: `Too few trades to say anything. It ended at ${dollars(net)} ${paid}, over ${f.trades} trades; that could be chance either way.`,
-    lost_money: `It lost money: ${dollars(net)} ${paid}.${few}`,
-    failed_held_back: `It lost money in the held-back period: ${dollars(net)} ${paid}. What looked good before did not hold on days it had not seen.${few}`,
-    fragile: `It ended at ${dollars(net)} ${paid}, but that does not stand firm: ${fragile.join(', and ')}.`,
-    maybe_luck: `It ended at ${dollars(net)} ${paid}${f.kind === 'final' ? ' on days it had not seen' : ''}, but ${sure !== null && sure >= SURE ? `${f.luckIn100 ?? 0} of 100 versions that traded at random moments did at least as well` : chances === 1 ? 'luck alone could have done that' : `after ${chances} ${f.kind === 'final' ? 'held-back periods' : 'tries'} luck alone could have given a result like this`}.`,
-    not_known: `It ended at ${dollars(net)} ${paid}, but something that decides about it could not be checked.${open}`,
+    broken: 'Do not use this result. The idea knew something it could not have known, or did something different every time.',
+    too_little: `Too few trades to say anything. It ${made(net)} ${paid}, over ${f.trades} trades; that could be chance either way.`,
+    lost_money: `It ${made(net)} ${paid}.${few}`,
+    failed_held_back: `On the days it had not seen it ${made(net)} ${paid}. What looked good before did not hold.${few}`,
+    fragile: `It ${made(net)} ${paid}, but that does not stand firm: ${fragile.join(', and ')}.`,
+    maybe_luck: `It ${made(net)} ${paid}${f.kind === 'final' ? ' on days it had not seen' : ''}, but ${sure !== null && sure >= SURE ? `${f.luckIn100 ?? 0} of 100 times the same trades at random moments did at least as well` : chances === 1 ? 'luck alone could have done that' : `after ${chances} ${f.kind === 'final' ? 'final checks' : 'tries'} luck alone could have given a result like this`}.`,
+    not_known: `It ${made(net)} ${paid}, but something that decides about it could not be checked.${open}`,
     nothing_against_it:
       f.kind === 'final'
-        ? `It ended at ${dollars(net)} ${paid} on days it had not seen. Nothing here speaks against it. That is not proof that it works.${open}`
-        : `It ended at ${dollars(net)} ${paid} and nothing here speaks against it. That is not proof that it works. The held-back period is the harder test.${open}`,
+        ? `It ${made(net)} ${paid} on days it had not seen. Nothing here speaks against it. That is not proof that it works.${open}`
+        : `It ${made(net)} ${paid}, and nothing here speaks against it. That is not proof that it works. The final check on days it has not seen is harder.${open}`,
   };
   return { verdict, says: says[verdict], checks, luckIn100: f.luckIn100, realCosts };
 }

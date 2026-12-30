@@ -131,9 +131,9 @@ export async function http(
   });
   const said: unknown = await response.json();
   if (response.status < 400) return { status: response.status, body: promised(method, path).parse(said) };
-  const { code, error, problems } = refusalSchema.parse(said);
+  const { code, error, ...more } = refusalSchema.parse(said);
   if (code !== error.code) throw new Error(`a "no" with two names: ${code} and ${error.code}`);
-  return { status: response.status, body: { error: code, detail: error.message, problems } };
+  return { status: response.status, body: { error: code, detail: error.message, ...more } };
 }
 
 /** The same for every lab of this run, so that a person keeps their number. */

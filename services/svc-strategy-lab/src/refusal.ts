@@ -5,10 +5,13 @@ export class Refusal extends Error {
   constructor(
     readonly code: RefusalCode,
     readonly detail: string,
-    readonly problems?: readonly Problem[],
+    readonly more: { readonly problems?: readonly Problem[]; readonly waitSeconds?: number } = {},
   ) {
     super(`${code}: ${detail}`);
     this.name = 'Refusal';
+  }
+  get problems(): readonly Problem[] | undefined {
+    return this.more.problems;
   }
 }
 

@@ -20,13 +20,15 @@ It trades nothing. It holds no key, sends no order, and reaches no address outsi
 | A hole in the prices is named, never filled                                           | `src/market/history.ts` (`refuseHoles`)                                                                                                        |
 | How much can be lost                                                                  | `src/engine/loss.ts`                                                                                                                           |
 | No market is left out                                                                 | `src/lab/markets.ts` (`together`)                                                                                                              |
+| A deleted idea is gone, and its tries go on counting                                  | `src/lab/forget.ts`, `drizzle/` (`gone_tests`: no words, rules, trades or money), `test/e2e/forget.test.ts`                                    |
 
 ## Words
 
-One market, candle length, size and stop in every idea, in the text or in the form. Conditions:
+One market and one stop in every idea, in the text or in the form. A candle length or size somebody left out becomes one hour and all the money, which a note says before the yes. `notNamed` tells it to whatever starts a run with money: that has to ask and never takes the filled-in value. Conditions:
 
 - **Values:** price, open, high, low, volume, `20 EMA`, `50 SMA` or `50 day average`, `14 RSI`, `RSI(14)`, `20 bar high`, `highest close of the last 20 bars` (or high, low, open, volume), `average volume over 20 bars`, numbers. `20 bar high` and `highest price` mean the highest high. A high or low over some bars is that of the candles before this one. Lengths in days, hours or minutes become candles of the chart, and a note says how many.
 - **Comparisons:** crosses above or below, breaks, rises, falls, is above or below, is at least or at most (`>`, `>=`, `<`, `<=`), `makes a new 20 bar high`, `it crosses back below`, `the opposite happens`. Join with `and`, `or` and brackets; without brackets `and` binds tighter.
+- **Moves:** `falls 5% in a day`, `is up 3% in 12 hours`: the price against where it was so long before.
 - **Actions:** buy or go long, sell, close, sell short, cover.
 
 Every word means something or is refused by name. Fillers ("the", "I want to") are skipped only at the start of a sentence and between an action and its "when", never after a condition, a size or a stop. So these are refused: `not`, `only`, `unless`, `until`, `twice`, `again`, `for 3 bars`, `above 9 or below 3`, `3% above`, `or` with `and` and a comma, `it` when several values were named, and an exit that could end the long or the short.

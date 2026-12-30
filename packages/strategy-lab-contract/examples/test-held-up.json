@@ -1,7 +1,7 @@
 {
-  "testId": "426f1677-eaca-48b0-9ac9-c21502308505",
-  "ideaId": "283b28e6-4f62-4790-b456-ba18afad4fff",
-  "strategyId": "01e69d9c-fd3f-4785-8d3e-426433476b3d",
+  "testId": "b4131f21-500c-4b7e-82e3-f41fca88455e",
+  "ideaId": "473f4d34-f113-4da1-9eaa-84a53989c106",
+  "strategyId": "a5a77820-3623-4867-a246-e77dc4547566",
   "kind": "try",
   "repeated": false,
   "state": "done",
@@ -43,12 +43,12 @@
   },
   "trust": {
     "verdict": "nothing_against_it",
-    "says": "It ended at $1537.91 after costs and nothing here speaks against it. That is not proof that it works. The held-back period is the harder test.",
+    "says": "It made $1,537.91 after costs, and nothing here speaks against it. That is not proof that it works. The final check on days it has not seen is harder.",
     "checks": [
       {
         "name": "no_looking_ahead",
         "state": "good",
-        "says": "At 12 points the later prices were swapped for false ones. Nothing before those points changed."
+        "says": "At 12 moments we swapped all later prices for false ones. It did the same up to then, so it did not look ahead."
       },
       {
         "name": "repeatable",
@@ -58,37 +58,37 @@
       {
         "name": "enough_trades",
         "state": "watch",
-        "says": "56 trades. Under 30 say almost nothing; 100 or more is better."
+        "says": "56 trades. That is enough to say a little. 100 or more say a lot more."
       },
       {
         "name": "tries",
         "state": "good",
-        "says": "You have tried 1 time on this market. A worthless strategy would look worse than this 99 times in 100. The lab wants 95."
+        "says": "You have tried once on this coin. 99 of 100 worthless ideas would have looked worse. Luck alone hardly does that."
       },
       {
         "name": "random_moments",
         "state": "good",
-        "says": "Of 100 versions that traded as often, the same way and for as long, but began at random moments, 0 did at least as well. The lab wants 5 at most."
+        "says": "We made the same trades 100 times at random moments, and 0 of them did at least as well. So it did choose its moments well."
       },
       {
         "name": "double_costs",
         "state": "good",
-        "says": "With all costs doubled, counting from at least 4.5 bps of fee, 1 of spread, 1 of slippage and 1000 ms of delay, it ends at $1437.15 instead of $1537.91."
+        "says": "If all of it cost twice as much, it would have made $1,437.15. As it is, it made $1,537.91."
       },
       {
         "name": "one_trade",
         "state": "good",
-        "says": "Without its best trade ($113.41) the result is $1424.50."
+        "says": "Without its best trade, which made $113.41, it would have made $1,424.50."
       },
       {
         "name": "small_changes",
         "state": "good",
-        "says": "With every length 20% shorter and 20% longer: $1919.85 and $1243.60."
+        "says": "With all its lengths a fifth shorter it would have made $1,919.85, and a fifth longer made $1,243.60."
       },
       {
         "name": "other_prices",
         "state": "good",
-        "says": "With every candle's price moved a little, by a tenth of an ordinary candle at most: $1533.97 and $1504.32."
+        "says": "We moved every price a tiny bit, twice. It would have made $1,533.97, and made $1,504.32."
       },
       {
         "name": "length",
@@ -98,17 +98,17 @@
       {
         "name": "against_the_coin",
         "state": "good",
-        "says": "The coin itself moved 95.86% in that time, the money here 153.79%."
+        "says": "The coin itself gained 95.86% in that time, and the money here gained 153.79%."
       },
       {
         "name": "against_holding",
         "state": "good",
-        "says": "Its average position, simply held the whole time, would have made $331.03 before costs. It made $1537.91."
+        "says": "Just holding as much all the time would have made $331.03 before costs. It made $1,537.91."
       },
       {
         "name": "size_against_the_market",
         "state": "good",
-        "says": "No entry was more than 1% of what traded in its candle."
+        "says": "Its orders were small beside all that was traded, so they would hardly have moved the price."
       }
     ],
     "luckIn100": 0,
@@ -116,11 +116,11 @@
   },
   "loss": {
     "says": [
-      "At candle closes the money was at most $102.33 and at most 6.04% under an earlier high, for up to 13 days; the worst trade lost $23.99 (2.40%) and the longest row of losing trades, 3, cost $45.38.",
-      "A first trade of $900 that ends right at its stop loses about $46.54 (4.65%), with fees and costs but without funding.",
-      "A stop can be filled far past its price: no candle here opened past such a stop, but one can, and a jump of 2 times the stop distance costs $91.51 (9.15%), of 5 times $226.40 (22.64%).",
-      "With the days of this test shuffled in pieces, half of the histories fell at least 6.89% from a high, 1 in 20 at least 11.10%, 1 in 100 at least 13.34%, and 0.8% ended below the start; over 30 days that is 6.25%, 10.71%, 13.71% and 0.8%.",
-      "Nobody can know the worst: the shuffle only knows days like the tested ones, with any luck in them, and the lab never borrows, so a long loses at most everything put in, and the funding it paid on top; a short, which this test did not make, can lose more than there is."
+      "Measured whenever a candle closed, the money was up to $102.33, or up to 6.04%, below an earlier high. The longest it stayed below one was 13 days. The worst trade lost $23.99 (2.40%). At worst it lost 3 times in a row, $45.38 together.",
+      "A first trade of $900 that ends right at its stop loses about $46.54 (4.65%), with the costs of buying and selling.",
+      "But a price can jump past the stop, and then you lose more. That did not happen in these days. A jump twice as far as the stop costs $91.51 (9.15%), five times as far $226.40 (22.64%).",
+      "We shuffled the days of this test 1000 times. In half of them the money fell 6.89% or more from a high, in 1 of 20 it fell 11.10% or more, and in 1 of 100 13.34% or more. 0.8% ended with less than the start. For 30 days alone that is 6.25%, 10.71% and 13.71%, and 0.8% ended with less.",
+      "Nobody can know the worst. We only know days like these, with whatever luck was in them. The lab never borrows, so buying loses at most what you put in, and what it cost to hold. Selling short, which this test did not do, can lose more than you have."
     ],
     "seen": {
       "deepestFall": {

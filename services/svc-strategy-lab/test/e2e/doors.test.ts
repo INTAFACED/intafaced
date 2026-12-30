@@ -146,12 +146,59 @@ describe('the past is read once, for everybody', () => {
       const began = Date.now();
       const first = await mine.post('/v1/ideas', PERIOD);
       expect(first.body.error).toBe('lab.collecting');
+      // 60 days of rates at the pace it starts with, or already at the one it has measured.
+      expect(first.body.waitSeconds).toBeGreaterThanOrEqual(5);
+      expect(first.body.waitSeconds).toBeLessThanOrEqual(75);
+      expect(first.body.detail).toMatch(/It takes about \d+ seconds more/);
       // The front door gives up after 15 seconds.
       expect(Date.now() - began).toBeLessThan(14_000);
       await until('it is all there', async () => (await mine.post('/v1/ideas', PERIOD)).status === 200, 60_000);
     } finally {
       market.slowMs = 0;
       await mine.stop();
+    }
+  });
+
+  it('a coin nobody asked for yet says before the yes how long it takes, and what is here says nothing', async () => {
+    const mine = new Lab(await labDatabase(inject('postgres')), env());
+    await mine.start();
+    const draft = async () => (await mine.post('/v1/drafts', { from: 'words', text: WORDS })).body;
+    const rare = await draft();
+    expect(rare.waitSeconds).toBe(250);
+    expect(rare.notes.at(-1).why).toBe(
+      'Not all past prices of BTC are here yet. The first test waits up to about 4 minutes for them, and only once.',
+    );
+    const [from, to] = [START, START + 5_000 * HOUR];
+    await mine.sql(async (sql) => {
+      await sql`INSERT INTO candles_known (network, coin, span_ms, from_ms, to_ms) VALUES ('pretend', 'BTC', ${HOUR}, ${from}, ${to})`;
+      await sql`INSERT INTO funding_known (network, coin, from_ms, to_ms) VALUES ('pretend', 'BTC', ${from}, ${to})`;
+    });
+    const known = await draft();
+    expect([known.waitSeconds, known.notes.length, known.hash]).toEqual([0, rare.notes.length - 1, rare.hash]);
+    await mine.stop();
+  });
+
+  it('the coins most people ask for are there before anybody asks, and one that cannot be read holds up none of the others', async () => {
+    const start = Date.UTC(2026, 0, 1);
+    const long = randomCandles(9, 5_100, HOUR, start).map(rowOf);
+    const busy = await new Market('BTC', '1h', long, new Map(), start + 5_050 * HOUR).start();
+    const mine = new Lab(await labDatabase(inject('postgres')), { ...env(), LAB_HISTORY_URL: busy.url, LAB_READY_COINS: 'GONE,BTC' });
+    await mine.start();
+    try {
+      const kept = () => mine.sql((sql) => sql`SELECT (to_ms - from_ms) / ${HOUR} AS hours FROM candles_known WHERE coin = 'BTC'`);
+      await until('BTC is there', async () => Number((await kept())[0]?.hours) > 4_900);
+      await until(
+        'its funding too',
+        async () => (await mine.sql((sql) => sql`SELECT 1 FROM funding_known WHERE coin = 'BTC'`)).length === 1,
+      );
+      const before = busy.asked.filter((q) => q === 'candles BTC').length;
+      const idea = await mine.post('/v1/ideas', { ...PERIOD, from: '2026-03-01', to: '2026-06-01' });
+      expect(idea.status, JSON.stringify(idea.body)).toBe(200);
+      // The one more is for the 4 hour candles, which this market does not have.
+      expect(busy.asked.filter((q) => q === 'candles BTC').length - before).toBeLessThanOrEqual(1);
+    } finally {
+      await mine.stop();
+      busy.stop();
     }
   });
 
@@ -207,6 +254,7 @@ describe('only who is signed in, and only what is theirs', () => {
       ['tests', lab.post(`/v1/ideas/${ideaId}/tests`, body, 'ben')],
       ['opens what is held back', lab.post(`/v1/ideas/${ideaId}/final`, body, 'ben')],
       ['takes it to another market', lab.post(`/v1/tests/${testId}/markets`, { coin: 'ETH', costs: COSTS }, 'ben')],
+      ['deletes', lab.post(`/v1/ideas/${ideaId}/delete`, {}, 'ben')],
       ['reads the test', lab.get(`/v1/tests/${testId}`, 'ben')],
       ['reads the list', lab.get(`/v1/ideas/${ideaId}/tests`, 'ben')],
       ['reads the markets', lab.get(`/v1/tests/${testId}/markets`, 'ben')],

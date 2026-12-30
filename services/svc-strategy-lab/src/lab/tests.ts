@@ -305,13 +305,15 @@ export class Tests {
       const refusal = refusalFrom(error);
       // Our own trouble is tried again; what is wrong with the strategy is said.
       if (refusal?.code === 'lab.database_down') return this.log('a test was interrupted by the database', { id });
-      if (refusal === null) this.log('a test broke', { id, error: error instanceof Error ? error.stack : String(error) });
       const code = refusal !== null && isRefusalCode(refusal.code) ? refusal.code : 'lab.code_failed';
       const detail = refusal?.detail ?? 'something broke on our side';
-      await this
+      const kept = await this
         .sql`UPDATE tests SET state = 'failed', failure_code = ${code}, failure_detail = ${detail}, finished_at = now() WHERE id = ${id} AND state = 'running'`.catch(
         (e: unknown) => this.log('a failed test could not be stored; it is taken up again', messageOf(e)),
       );
+      // One whose idea was deleted meanwhile is no fault.
+      if (refusal === null && kept?.count !== 0)
+        this.log('a test broke', { id, error: error instanceof Error ? error.stack : String(error) });
     } finally {
       clearInterval(beat);
     }

@@ -38,6 +38,14 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
      */
     LAB_HISTORY_URL: blankable(z.string().url().optional()),
 
+    /** Coins whose past is read before anybody asks (src/market/ahead.ts), as "BTC,ETH". Blank: none. */
+    LAB_READY_COINS: blankable(
+      z
+        .string()
+        .regex(/^[A-Za-z0-9]{1,20}(,[A-Za-z0-9]{1,20}){0,19}$/)
+        .optional(),
+    ),
+
     /** Protection of this process, not a plan: what one account can make it do. */
     LAB_TESTS_PER_HOUR: whole(120, 1, 100_000),
     LAB_IDEAS_PER_HOUR: whole(20, 1, 100_000),

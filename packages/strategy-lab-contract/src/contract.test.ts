@@ -11,7 +11,7 @@ interface Exported {
 }
 
 it("every record's samples get the same verdict from its zod schema and from its JSON export", () => {
-  expect(STRATEGY_LAB_PROCEDURES).toHaveLength(12);
+  expect(STRATEGY_LAB_PROCEDURES).toHaveLength(13);
   const exported = Object.assign(
     {},
     ...Object.values(procedureSchemaFiles(STRATEGY_LAB_PROCEDURES)).map((text) => JSON.parse(text).procedures),
@@ -28,7 +28,7 @@ it("every record's samples get the same verdict from its zod schema and from its
       expect(z.fromJSONSchema(json!).safeParse(sample.input).success, `${says}, by the JSON export`).toBe(isAccepted);
       compared++;
     }
-  expect(compared).toBeGreaterThanOrEqual(13);
+  expect(compared).toBeGreaterThanOrEqual(15);
 });
 
 const example = (name: string): unknown => JSON.parse(readFileSync(new URL(`../examples/${name}.json`, import.meta.url), 'utf8'));
