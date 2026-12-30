@@ -1,3 +1,4 @@
+-- intafaced:destructive no data goes: a day somebody has seen stays seen when its idea is deleted, so seen_days.idea_id may be empty.
 SET LOCAL search_path TO strategy_lab;
 
 -- What stays of an idea somebody deleted: how often they tried, when, and one bare number for each try. The luck check needs exactly that,

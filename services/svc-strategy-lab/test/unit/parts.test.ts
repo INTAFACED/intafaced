@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount as a } from '@intafaced/money-math';
-import { judge, type Facts } from '../../src/engine/trust.js';
+import { dollars, judge, type Facts } from '../../src/engine/trust.js';
 import { jointOf, type OneMarket } from '../../src/engine/joint.js';
 import { doubled, withLengths, workOut, writtenIn } from '../../src/engine/work-out.js';
 import { luckyBest, notLuck, shapeOf } from '../../src/engine/luck.js';
@@ -408,4 +408,17 @@ describe('small pieces', () => {
     });
     expect([withLengths(back(5), 0.8), withLengths(back(24), 1.2), withLengths(back(4), 1.2)]).toEqual([back(4), back(29), null]);
   });
+});
+
+it.each([
+  ['0', '$0'],
+  ['28.8', '$28.80'],
+  ['-13.3047', '-$13.30'],
+  ['999.999', '$1,000'],
+  ['1537.914', '$1,537.91'],
+  ['1234567', '$1,234,567'],
+  ['0.0004123', '$0.0004'],
+  ['0.000000012', '$0.00000001'],
+])('%s dollars are said as %s', (amount, said) => {
+  expect(dollars(a(amount))).toBe(said);
 });

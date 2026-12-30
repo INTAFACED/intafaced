@@ -169,10 +169,10 @@ export function shown(value: Amount): string {
   while (value !== 0n && places < 18 && short(value, places) === '0') places += 1;
   return short(value, places);
 }
-/** "$28.80", never "$28.8". What is far under a cent keeps its first digits. */
+/** "$28.80", never "$28.8", and "$1,537.91". What is far under a cent keeps its first digits. */
 export const dollars = (x: Amount): string => {
   const said = shown(x < 0n ? -x : x);
-  return `${x < 0n ? '-' : ''}$${/\.\d$/.test(said) ? `${said}0` : said}`;
+  return `${x < 0n ? '-' : ''}$${said.replace(/\B(?<!\.\d*)(?=(\d{3})+(\.|$))/g, ',')}`;
 };
 const made = (x: Amount): string => (x < 0n ? `lost ${dollars(-x)}` : x === 0n ? 'made nothing' : `made ${dollars(x)}`);
 const percent = (share: number): string => `${shown(parseAmount((100 * share).toFixed(6)))}%`;
@@ -234,7 +234,7 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
   const tried =
     f.kind === 'final'
       ? `You have opened ${chances} final check${chances === 1 ? '' : 's'} on all coins together.`
-      : `You have tried ${tries} time${tries === 1 ? '' : 's'} on this coin.`;
+      : `You have tried ${tries === 1 ? 'once' : `${tries} times`} on this coin.`;
   if (sure === null) add('tries', 'not_known', `${tried} There is too little here to compare with luck.`);
   else {
     const worse = Math.floor(sure * 100);
@@ -329,7 +329,7 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
     held > 0n && net <= held ? 'bad' : 'good',
     held > 0n
       ? `Just holding as much all the time would have made ${dollars(held)} before costs. ${net <= held ? 'So all its buying and selling added nothing.' : `It made ${dollars(net)}.`}`
-      : 'Just holding as much all the time would have made nothing.',
+      : `Just holding as much all the time would have ${made(held)}.`,
   );
   add(
     'size_against_the_market',

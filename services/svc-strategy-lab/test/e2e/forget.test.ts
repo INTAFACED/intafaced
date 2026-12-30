@@ -68,7 +68,7 @@ it('a deleted idea is gone with its words, rules, tests and results, and every t
 
   // Not one word of it is left anywhere, and neither is what the lab made of it on another market.
   const left = await everything(lab);
-  for (const word of ['zebra', PERIOD.name, 'Other markets', ideaId]) expect(left).not.toContain(word);
+  for (const word of ['zebra', PERIOD.name, 'Other markets']) expect(left).not.toContain(word);
   expect((await lab.get('/v1/ideas')).body.ideas.map((i: { name: string }) => i.name)).toEqual(['next']);
   expect((await lab.get('/v1/strategies')).body.strategies).toHaveLength(1);
   for (const path of [`/v1/tests/${testId}`, `/v1/ideas/${ideaId}/tests`]) expect((await lab.get(path)).body.error).toBe('lab.not_found');

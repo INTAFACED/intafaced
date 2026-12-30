@@ -86,7 +86,7 @@ describe('what the test saw', () => {
     const { seen, says } = await lossOf(inputOf(resultOf('1000', ['990', '1000', '950', '960', '940'])));
     // Back at 1000 at the second close; three candles under it since.
     expect(seen).toMatchObject({ deepestFall: { usd: '60', percent: '6' }, longestUnderMs: 3 * HOUR, stillUnder: true });
-    expect(says[0]).toContain('still at the end');
+    expect(says[0]).toContain('at the end it still was');
   });
 
   it('a series that only rises has no fall, in the test or in any shuffle', async () => {
@@ -103,7 +103,7 @@ describe('what the test saw', () => {
       oneIn100: { usd: '0.00', percent: '0.00' },
       endedBelowStartPercent: '0.0',
     });
-    expect(says[0]).toContain('no single trade lost money');
+    expect(says[0]).toContain('No single trade lost money');
   });
 });
 
@@ -143,10 +143,10 @@ describe('what one trade can lose', () => {
     const jump = { stopPercent: a('30'), size: { percentOfMoney: '100' } };
     const long = await lossOf(inputOf(resultOf('1000', ['1000']), jump));
     expect(long.oneTrade).toMatchObject({ atStop: { usd: '300' }, atTwice: { usd: '600' }, atFiveTimes: { usd: '1000', percent: '100' } });
-    expect(long.says.at(-1)).toContain('a long loses at most everything put in');
+    expect(long.says.at(-1)).toContain('buying loses at most what you put in');
     const short = await lossOf(inputOf(resultOf('1000', ['1000'], false), jump));
     expect(short.oneTrade).toMatchObject({ side: 'short', atFiveTimes: { usd: '1500', percent: '150' } });
-    expect(short.says.at(-1)).toContain('risen about 100%, and more than there is beyond that');
+    expect(short.says.at(-1)).toContain('up about 100%, and beyond that more than you have');
   });
 
   it('with every cost and all the money in it, a long loses all of it and no more', async () => {
@@ -163,7 +163,7 @@ describe('what one trade can lose', () => {
   it('a fall under a cent is printed as it is, not as 0', async () => {
     const steps = Array.from({ length: 400 }, (_, i) => (i % 2 ? 0.0004 : -0.0004));
     const { says, wholeTest } = await lossOf(inputOf(resultOf('1000', walk(steps, false))));
-    expect(says[0]).toContain('at most $0.0004 and at most 0.00004% under an earlier high');
+    expect(says[0]).toContain('up to $0.0004, or up to 0.00004%, below an earlier high');
     expect(Number(wholeTest?.oneIn2.percent)).toBeGreaterThan(0);
   });
 
@@ -278,7 +278,7 @@ describe('the same days in another order', () => {
     const good = resultOf('1000', walk(coin(400, 1, 2), false));
     const few = await lossOf(inputOf({ ...good, trades: good.trades.slice(0, 29) }));
     expect([few.wholeTest, few.days30]).toEqual([null, null]);
-    expect(few.says.join(' ')).toContain('Too little to tell');
+    expect(few.says.join(' ')).toContain('another order is not known');
     expect((await lossOf(inputOf({ ...good, trades: good.trades.slice(0, 30) }))).wholeTest).not.toBeNull();
     expect((await lossOf(inputOf(resultOf('1000', walk(coin(99, 1, 2), false))))).wholeTest).toBeNull();
     const short = await lossOf(inputOf(good));

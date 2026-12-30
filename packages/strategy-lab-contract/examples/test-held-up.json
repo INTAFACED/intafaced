@@ -1,7 +1,7 @@
 {
-  "testId": "576e5c9a-3078-4981-9e48-412d6c6c374d",
-  "ideaId": "a72bdc5f-b1d3-4182-9956-fda4d02d77b4",
-  "strategyId": "b8797f37-5f62-4095-9d27-60018fd3861d",
+  "testId": "b4131f21-500c-4b7e-82e3-f41fca88455e",
+  "ideaId": "473f4d34-f113-4da1-9eaa-84a53989c106",
+  "strategyId": "a5a77820-3623-4867-a246-e77dc4547566",
   "kind": "try",
   "repeated": false,
   "state": "done",
@@ -43,7 +43,7 @@
   },
   "trust": {
     "verdict": "nothing_against_it",
-    "says": "It made $1537.91 after costs, and nothing here speaks against it. That is not proof that it works. The final check on days it has not seen is harder.",
+    "says": "It made $1,537.91 after costs, and nothing here speaks against it. That is not proof that it works. The final check on days it has not seen is harder.",
     "checks": [
       {
         "name": "no_looking_ahead",
@@ -63,7 +63,7 @@
       {
         "name": "tries",
         "state": "good",
-        "says": "You have tried 1 time on this coin. 99 of 100 worthless ideas would have looked worse. Luck alone hardly does that."
+        "says": "You have tried once on this coin. 99 of 100 worthless ideas would have looked worse. Luck alone hardly does that."
       },
       {
         "name": "random_moments",
@@ -73,22 +73,22 @@
       {
         "name": "double_costs",
         "state": "good",
-        "says": "If all of it cost twice as much, it would have made $1437.15. As it is, it made $1537.91."
+        "says": "If all of it cost twice as much, it would have made $1,437.15. As it is, it made $1,537.91."
       },
       {
         "name": "one_trade",
         "state": "good",
-        "says": "Without its best trade, which made $113.41, it would have made $1424.50."
+        "says": "Without its best trade, which made $113.41, it would have made $1,424.50."
       },
       {
         "name": "small_changes",
         "state": "good",
-        "says": "With all its lengths a fifth shorter it would have made $1919.85, and a fifth longer made $1243.60."
+        "says": "With all its lengths a fifth shorter it would have made $1,919.85, and a fifth longer made $1,243.60."
       },
       {
         "name": "other_prices",
         "state": "good",
-        "says": "We moved every price a tiny bit, twice. It would have made $1533.97, and made $1504.32."
+        "says": "We moved every price a tiny bit, twice. It would have made $1,533.97, and made $1,504.32."
       },
       {
         "name": "length",
@@ -103,7 +103,7 @@
       {
         "name": "against_holding",
         "state": "good",
-        "says": "Just holding as much all the time would have made $331.03 before costs. It made $1537.91."
+        "says": "Just holding as much all the time would have made $331.03 before costs. It made $1,537.91."
       },
       {
         "name": "size_against_the_market",
@@ -116,11 +116,11 @@
   },
   "loss": {
     "says": [
-      "At candle closes the money was at most $102.33 and at most 6.04% under an earlier high, for up to 13 days; the worst trade lost $23.99 (2.40%) and the longest row of losing trades, 3, cost $45.38.",
-      "A first trade of $900 that ends right at its stop loses about $46.54 (4.65%), with fees and costs but without funding.",
-      "A stop can be filled far past its price: no candle here opened past such a stop, but one can, and a jump of 2 times the stop distance costs $91.51 (9.15%), of 5 times $226.40 (22.64%).",
-      "With the days of this test shuffled in pieces, half of the histories fell at least 6.89% from a high, 1 in 20 at least 11.10%, 1 in 100 at least 13.34%, and 0.8% ended below the start; over 30 days that is 6.25%, 10.71%, 13.71% and 0.8%.",
-      "Nobody can know the worst: the shuffle only knows days like the tested ones, with any luck in them, and the lab never borrows, so a long loses at most everything put in, and the funding it paid on top; a short, which this test did not make, can lose more than there is."
+      "Measured whenever a candle closed, the money was up to $102.33, or up to 6.04%, below an earlier high. The longest it stayed below one was 13 days. The worst trade lost $23.99 (2.40%). At worst it lost 3 times in a row, $45.38 together.",
+      "A first trade of $900 that ends right at its stop loses about $46.54 (4.65%), with the costs of buying and selling.",
+      "But a price can jump past the stop, and then you lose more. That did not happen in these days. A jump twice as far as the stop costs $91.51 (9.15%), five times as far $226.40 (22.64%).",
+      "We shuffled the days of this test 1000 times. In half of them the money fell 6.89% or more from a high, in 1 of 20 it fell 11.10% or more, and in 1 of 100 13.34% or more. 0.8% ended with less than the start. For 30 days alone that is 6.25%, 10.71% and 13.71%, and 0.8% ended with less.",
+      "Nobody can know the worst. We only know days like these, with whatever luck was in them. The lab never borrows, so buying loses at most what you put in, and what it cost to hold. Selling short, which this test did not do, can lose more than you have."
     ],
     "seen": {
       "deepestFall": {

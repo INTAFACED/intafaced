@@ -1,5 +1,5 @@
 {
-  "draftId": "94a078c4-87ff-4cb9-a9e3-c1465f9505c0",
+  "draftId": "c784579d-2f34-4e29-9124-96e0859b715f",
   "strategy": {
     "format": "strategy-lab/1",
     "name": "BTC 1h from words",
@@ -77,6 +77,14 @@
     "Stop: 3% from the entry. It is always there.",
     "One position at a time. It never adds to one."
   ],
-  "notes": [],
+  "notes": [
+    {
+      "line": null,
+      "text": "",
+      "why": "Not all past prices of BTC are here yet. The first test waits up to about 4 minutes for them, and only once."
+    }
+  ],
+  "notNamed": [],
+  "waitSeconds": 250,
   "hash": "f48bd5aa178faed03af99d6c7e71d732d7fec640169a64a58a3beea3bc8f92d2"
 }

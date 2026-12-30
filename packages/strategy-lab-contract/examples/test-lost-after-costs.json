@@ -1,7 +1,7 @@
 {
-  "testId": "b0e220be-8b29-405e-9567-05314ff0c5c5",
-  "ideaId": "d421bb63-47ed-46aa-9bb1-006f9901299f",
-  "strategyId": "1e8994e1-6ce2-40de-b441-e817e0ba56d1",
+  "testId": "8f4ccbd5-0afe-4c4d-b440-a3bb99fc1ea7",
+  "ideaId": "360ae89d-0ac8-4367-a05d-4dd8428e8458",
+  "strategyId": "96a0e400-7a23-4a18-8e04-bc59684fdc21",
   "kind": "try",
   "repeated": false,
   "state": "done",
@@ -63,7 +63,7 @@
       {
         "name": "tries",
         "state": "bad",
-        "says": "You have tried 1 time on this coin. 42 of 100 worthless ideas would have looked worse. That could easily be luck; we ask for 95."
+        "says": "You have tried once on this coin. 42 of 100 worthless ideas would have looked worse. That could easily be luck; we ask for 95."
       },
       {
         "name": "double_costs",
@@ -98,7 +98,7 @@
       {
         "name": "against_holding",
         "state": "good",
-        "says": "Just holding as much all the time would have made nothing."
+        "says": "Just holding as much all the time would have lost $53.46."
       },
       {
         "name": "size_against_the_market",
@@ -111,11 +111,11 @@
   },
   "loss": {
     "says": [
-      "At candle closes the money was at most $40.66 and at most 4.04% under an earlier high, for up to 32 days; the worst trade lost $10.74 (1.07%) and the longest row of losing trades, 4, cost $22.05.",
-      "A first trade of $400 that ends right at its stop loses about $12.68 (1.27%), with fees and costs but without funding.",
-      "A stop can be filled far past its price: no candle here opened past such a stop, but one can, and a jump of 2 times the stop distance costs $24.67 (2.47%), of 5 times $60.64 (6.06%).",
-      "Too little to tell what another order of these days could have done: it takes 30 trades and 100 candles, and here are 20 and 984.",
-      "Nobody can know the worst: this test only knows days like the tested ones, with any luck in them, and the lab never borrows, so a long loses at most everything put in, and the funding it paid on top; a short, which this test did not make, can lose more than there is."
+      "Measured whenever a candle closed, the money was up to $40.66, or up to 4.04%, below an earlier high. The longest it stayed below one was 32 days. The worst trade lost $10.74 (1.07%). At worst it lost 4 times in a row, $22.05 together.",
+      "A first trade of $400 that ends right at its stop loses about $12.68 (1.27%), with the costs of buying and selling.",
+      "But a price can jump past the stop, and then you lose more. That did not happen in these days. A jump twice as far as the stop costs $24.67 (2.47%), five times as far $60.64 (6.06%).",
+      "What the same days could have done in another order is not known. That takes 30 trades and 100 candles, and here are 20 and 984.",
+      "Nobody can know the worst. We only know days like these, with whatever luck was in them. The lab never borrows, so buying loses at most what you put in, and what it cost to hold. Selling short, which this test did not do, can lose more than you have."
     ],
     "seen": {
       "deepestFall": {
