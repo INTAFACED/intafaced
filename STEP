@@ -1,31 +1,7 @@
-// Names nobody: two made-up people with test dollars.
-globalThis.P = {};
-const { execFileSync } = await import('node:child_process');
-const b = await kit.another('laptop', 'bee');
-const all = { ana: t, bee: b }, addr = { ana: user, bee: b.user }, tag = Date.now().toString(36).slice(-4);
-P.names = { ana: 'ana_' + tag, bee: 'bee_' + tag }; P.all = all; P.bee = b;
-const { ROOMS } = await import(process.cwd() + '/tooling/beta/beta-rooms-list.mjs').catch(() => import(process.cwd() + '/app/tooling/beta/beta-rooms-list.mjs'));
-const s = ROOMS.find((r) => r.name === 'people-pay').settings; await kit.room('people-pay');
-P.units = async (a) => { const j = await (await fetch(s.PERSONAL_PAY_RPC_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: s.PERSONAL_PAY_TOKEN, data: '0x70a08231' + a.slice(2).padStart(64, '0') }, 'latest'] }) })).json(); return BigInt(j.result); };
-P.bal = async () => Object.fromEntries(await Promise.all(Object.entries(addr).map(async ([k, a]) => [k, await P.units(a)])));
-P.show = (x) => Object.entries(x).map(([k, v]) => `${k} ${Number(v) / 1e6}`).join(', ');
-P.says = async (x) => (await kit.squash(x.page.locator('.pay-mac'))).slice(0, 600);
-P.till = async (x, re, ms = 40000) => { let y = ''; for (const end = Date.now() + ms; Date.now() < end; await kit.wait(300)) { y = await P.says(x).catch(() => ''); if (re.test(y)) return y; } throw new Error(`never ${re}: ${y}`); };
-P.hold = async (x) => { const h = x.page.getByRole('button', { name: /^Hold to/ }).last(); for (let i = 0; i < 40 && (await h.getAttribute('aria-disabled')) === 'true'; i++) await kit.wait(250); await h.click({ delay: 1300, timeout: 8000 }); };
-P.form = async (x, { amount, note, every, link }) => {
-  const p = x.page; await x.go('/home'); await x.go('/money'); await p.getByRole('button', { name: /^Pay somebody/ }).first().click();
-  await p.locator('.pay-mac input[data-main]').fill(amount);
-  const box = p.getByPlaceholder(/Their @handle|Add somebody/);
-  if (link) await p.getByRole('button', { name: /link/i }).first().click();
-  else if (await box.count()) { await box.fill('@' + P.names.bee); const hit = p.locator('.pay-found button', { hasText: '@' + P.names.bee }).first(); await hit.waitFor({ timeout: 10000 }); await hit.click(); }
-  if (note) await p.locator('.pay-mac label.m-line', { hasText: 'For' }).locator('input').fill(note);
-  if (every) await p.getByRole('button', { name: every, exact: true }).click();
-  await p.locator('.pay-mac .m-go').click();
-};
-const port = new URL(s.PERSONAL_PAY_RPC_URL).port;
-P.chain = (sig) => { const pid = execFileSync('bash', ['-c', `ss -ltnpH 'sport = :${port}' | grep -o 'pid=[0-9]*' | cut -d= -f2 | head -1`]).toString().trim(); if (!pid) throw new Error('no chain'); execFileSync('kill', ['-' + sig, pid]); };
-await Promise.all(Object.values(all).map((x) => x.go('/home')));
-await Promise.all(Object.entries(all).map(async ([k, x]) => { const p = x.page, row = p.getByRole('button', { name: /the name others see/ }).first(); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1000); await row.click(); await kit.wait(800); const box = p.getByRole('textbox').last(); await box.fill(P.names[k]); await box.press('Enter'); await p.getByText(`Others see you as ${P.names[k]} now`).waitFor({ timeout: 10000 }); }));
-await Promise.all(Object.entries(all).map(async ([k, x]) => { await x.go('/money'); await x.out(k === 'ana' ? 301 : 101); }));
-for (let i = 0; i < 120; i++) { const now = await P.bal(); if (Object.values(now).every((v) => v >= 99_000_000n)) break; await kit.wait(500); }
-print('start', P.show(await P.bal()));
+// Looked at and gone back; the same person on the phone finds nothing of it. The picture says what a way costs.
+await P.form(t, { amount: '5.37', note: 'Lunch' }); await P.till(t, /gets/); await t.snap('review');
+print('picture:', await t.page.locator('button.r-figs').allTextContents());
+await t.page.getByRole('button', { name: /^Back/ }).first().click(); await kit.wait(2500);
+const f = await home('phone'); await f.go('/money'); await kit.wait(3000);
+const people = await kit.squash(f.page.locator('.pane', { hasText: 'People' }).first()); print('phone:', people.slice(0, 260)); print('nothing of it on the phone:', !/5\.37/.test(people)); await f.snap('phone-nothing');
+t = await home('laptop'); P.all.ana = t;
