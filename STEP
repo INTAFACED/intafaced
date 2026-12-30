@@ -1,4 +1,1 @@
-await page.getByRole('button',{name:'Open charts'}).first().click();
-await t.draws(30);
-await t.snap('desks-menu');
-print((await page.locator('[role=menuitem],[role=menuitemradio],[role=option],[role=dialog] button').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).join(' | '));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>{const r=b.getBoundingClientRect();return r.top<40&&r.width?`${Math.round(r.left)} [${b.getAttribute('aria-label')||b.title||b.innerText.trim()}]`:null}).filter(Boolean).join(' ; ')));
