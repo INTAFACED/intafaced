@@ -1,4 +1,9 @@
 page.setDefaultTimeout(4000);
-await t.snap('after-escape');
-let b = await page.locator('body').innerText(); print(b.slice(0,120)); const i=b.indexOf('It lands'); print(i<0?'no form':b.slice(i-200,i+500));
-print((await page.locator('button:visible').allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(-500));
+await page.getByText('Esc',{exact:true}).first().click().catch(e=>print('no esc chip'));
+await page.waitForTimeout(600);
+await page.getByRole('button',{name:/^Review/}).first().click();
+await page.waitForTimeout(2000);
+const r = await page.getByRole('button',{name:/Hold to buy/}).boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
+await page.waitForTimeout(8000);
+await t.snap('swap-after');
+let b = await page.locator('body').innerText(); print(b.slice(-1400));
