@@ -1,71 +1,14 @@
-// What a program does with a person's own sign-in: the calls of the app, sent from their page. Nothing secret is printed.
 globalThis.P = print;
-globalThis.said = (x) => { try { return JSON.stringify(x).replace(/ifc_\w+/g, '(key)').slice(0, 700); } catch { return String(x); } };
-globalThis.X = async (route, body = {}) => {
-  const base = kit.here.exchange;
-  globalThis.VEN ??= (await (await fetch(base + '/venue')).json()).venue.id;
-  const r = await fetch(base + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => null);
-  return r.ok ? (j.value ?? j) : { failed: r.status, j };
-};
-globalThis.acc = (owner, subAccount = null) => ({ account: { venueId: VEN, owner: owner.toLowerCase(), subAccount } });
-await X('/x');
-globalThis.BUILDER = '0x116d8f7751e72306d499dd61ae826e46a726c632';
-globalThis.agreed = async (owner) => said(await X('/builder-fee-approval', { ...acc(owner), builder: BUILDER }));
-globalThis.fillsOf = async (owner, sub = null) => {
-  const all = await X('/fills', { ...acc(owner, sub), since: new Date(Date.now() - 72e5).toISOString() });
-  if (!Array.isArray(all)) return said(all);
-  return all.slice(-6).map((f) => `${f.filledAt?.slice(11, 19)} ${f.symbol} ${f.side} ${f.amount} at ${f.price}: ours ${f.builderFee} = ${((f.builderFee / (f.amount * f.price)) * 1e4).toFixed(3)} bps`).join('\n      ') || 'none';
-};
-/** One person: their page, their address, what they are signed in with. */
-globalThis.personOf = async (t, owner) => {
-  const me = { t, page: t.page, owner: owner.toLowerCase(), bearer: null, ticket: null, walletId: null };
-  t.page.on('request', (r) => { const h = r.headers().authorization; if (h && r.url().includes('/api/')) me.bearer = h; });
-  t.page.on('response', async (r) => {
-    if (!/embeddedWallet\.(status|create)/.test(r.url()) || !r.ok()) return;
-    const j = await r.json().catch(() => null);
-    for (const one of Array.isArray(j) ? j : [j]) {
-      const w = one?.result?.data?.wallet;
-      if (w?.signerTicket) me.ticket = w.signerTicket;
-      if (w?.providerWalletId) me.walletId = w.providerWalletId;
-    }
-  });
-  me.call = async (path, body, { method = body === undefined ? 'GET' : 'POST', bearer = me.bearer, key } = {}) =>
-    t.page.evaluate(async ([path, body, method, bearer, key]) => {
-      const r = await fetch(path, { method, headers: { ...(bearer ? { authorization: bearer } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(key ? { 'Idempotency-Key': key } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
-      return { status: r.status, body: await r.json().catch(() => null) };
-    }, [path, body, method, bearer, key]);
-  me.trpc = async (name, body) => { const r = await me.call('/api/identity/trpc/' + name, body); return r.body?.result?.data ?? { no: r.status, why: r.body?.error?.message ?? r.body }; };
-  me.sign = async (prepared) => {
-    const r = await me.call('/__test-wallet-provider/signtyped', { walletId: me.walletId, payload: { typedData: prepared.typedData }, ticket: me.ticket });
-    if (!r.body?.signature) return { no: r.status, body: r.body };
-    return { digest: prepared.digest, signature: r.body.signature, signedBy: me.owner };
-  };
-  me.yes = async (scope, purpose, fields, more = {}) => {
-    const c = await me.trpc('stepUp.begin', { scope, purpose, fields, ...more });
-    if (!c.webauthn) return c;
-    const webauthn = await t.page.evaluate(async (o) => {
-      const raw = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (x) => x.charCodeAt(0));
-      const text = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      const got = await navigator.credentials.get({ publicKey: { challenge: raw(o.challenge), rpId: o.rpId, userVerification: 'required', allowCredentials: o.allowCredentials.map((a) => ({ type: 'public-key', id: raw(a.id) })) } });
-      return { id: got.id, rawId: text(got.rawId), type: 'public-key', response: { clientDataJSON: text(got.response.clientDataJSON), authenticatorData: text(got.response.authenticatorData), signature: text(got.response.signature), userHandle: null }, clientExtensionResults: {} };
-    }, c.webauthn);
-    return me.trpc('stepUp.complete', { challengeId: c.challengeId, webauthn });
-  };
-  await t.page.reload();
-  for (let i = 0; i < 40 && !(me.bearer && me.ticket); i++) await t.page.waitForTimeout(500);
-  P(`person: signed in ${Boolean(me.bearer)}, wallet ${Boolean(me.walletId)}, may sign ${Boolean(me.ticket)}`);
-  return me;
-};
-globalThis.askFee = async (bps) => {
-  const { execFileSync } = process.getBuiltinModule('node:child_process');
-  const fs = process.getBuiltinModule('node:fs');
-  const file = 'tooling/profiles/test-owner-values/trade.json';
-  const all = JSON.parse(fs.readFileSync(file, 'utf8'));
-  P('asked before ' + all.values.TRADE_USER_VENUE_BUILDER_FEE_BPS.value);
-  all.values.TRADE_USER_VENUE_BUILDER_FEE_BPS.value = bps;
-  fs.writeFileSync(file, JSON.stringify(all, null, 2));
-  try { P(String(execFileSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'restart', 'trade'], { encoding: 'utf8', timeout: 240000 })).slice(-300)); }
-  catch (e) { P('x ' + String(e.stdout).slice(-500) + String(e.stderr).slice(-500)); }
-};
-P('ready');
+await page.waitForFunction(() => /still open/.test(document.querySelector('main.lab')?.innerText ?? ''), null, { timeout: 240000, polling: 1000 }).catch(() => P('not open yet'));
+globalThis.SUB = (await X('/sub-accounts', acc(user))).at(-1).subAccount;
+P('AGENTS ' + JSON.stringify(await X('/agents', { ...acc(user, SUB), now: new Date().toISOString() })).slice(0, 400));
+globalThis.ME = await personOf(t, user);
+ME.sign = async (prepared) => { const r = await ME.call('/__test-wallet-provider/client/signtyped', { walletId: ME.walletId, payload: { typedData: prepared.typedData }, ticket: ME.ticket }); return r.body?.signature ? { digest: prepared.digest, signature: r.body.signature, signedBy: ME.owner } : { no: r.status, body: r.body }; };
+const agent = (await X('/agents', { ...acc(user, SUB), now: new Date().toISOString() }))[0]?.address ?? null;
+P('AGENT ' + agent);
+const prepared = await X('/prepare', { ...acc(user, SUB), signer: { role: 'owner', address: user.toLowerCase() }, intent: { kind: 'revoke_agent', agentAddress: agent } });
+P('PREPARED ' + JSON.stringify(prepared).slice(0, 200));
+const signature = await ME.sign(prepared);
+P('SIGNED ' + Boolean(signature.signature));
+P('SUBMIT ' + JSON.stringify(await X('/submit', { prepared, action: prepared, signature, signed: signature })).slice(0, 400));
+P('AGENTS ' + JSON.stringify(await X('/agents', { ...acc(user, SUB), now: new Date().toISOString() })).slice(0, 400));
