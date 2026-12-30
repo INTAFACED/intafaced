@@ -207,3 +207,19 @@ it.each([
     vi.unstubAllGlobals();
   }
 });
+
+// Catches: a room that is offered while its service doesn't answer, and then opens onto nothing.
+it.each([false, true])('follow a trader is offered only while its service answers, phone: %s', (phone) => {
+  const follow = partial<NonNullable<Plug['follow']>>({}),
+    found = (box: ReturnType<typeof boxOf>, words: string) => {
+      box.c.open();
+      box.c.type(words);
+      return box.c.read().rows.find((r) => r.id === 'place:follow');
+    };
+  const runs = boxOf('person', phone, { follow, nextDoor: live([{ name: 'follow' }]) });
+  for (const words of ['follow', 'copy trading', 'follow a trader']) expect(found(runs, words)?.title, words).toBe('Follow a trader');
+  runs.c.run(found(runs, 'follow')!);
+  expect(runs.visit.mock.calls.at(-1)?.[0]).toEqual({ room: 'follow' });
+  expect(found(boxOf('person', phone, { follow, nextDoor: live([{ name: 'lab' }]) }), 'follow a trader')).toBeUndefined();
+  expect(found(boxOf('person', phone, { follow }), 'follow a trader')).toBeUndefined();
+});
