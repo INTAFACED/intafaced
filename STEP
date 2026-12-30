@@ -1,2 +1,2 @@
-const x = await open('laptop'); await x.page.goto('https://app.local-test.invalid/home'); await x.settle();
-await t.long('BTC', 1000, { stop: 47000, target: 53000 });
+const x = await open('laptop'); const pg = x.page; await x.draws(30);
+let s=(await pg.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(0,1500)); await x.snap('long');
