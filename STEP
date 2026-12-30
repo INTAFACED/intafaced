@@ -1,4 +1,9 @@
-await t.go('/lab'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,2500));
-print((await page.getByRole('button').allInnerTexts()).filter(n=>n.trim()).slice(-20));
-await t.snap('lab-list');
+await page.getByRole('button',{name:'Stop everything'}).first().click();
+await page.waitForTimeout(3000);
+print((await page.locator('.alone-all').innerText()).slice(0,1500));
+print((await page.locator('.alone-all').getByRole('button').allInnerTexts()));
+await t.snap('stop-all-before');
+await page.locator('.alone-all').getByRole('button',{name:/^Stop everything( and close)?$/}).dblclick();
+await page.waitForTimeout(20000);
+print((await page.locator('body').innerText()).slice(200,1800));
+await t.snap('stop-all-after');
