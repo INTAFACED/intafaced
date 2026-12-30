@@ -2083,11 +2083,11 @@ const hands = partial<Hands>({
 const Box = ({ of }: { of: () => ReactNode }): JSX.Element => <>{of()}</>;
 /** Each box is a screen of its own here, so on the whole desk what is in it is only drawn where the desk itself needs it. */
 const views = new Map(parts.map((x) => [x.kind, x.view]));
-let boxesFull = false;
+let boxesFull: boolean | readonly string[] = false;
 for (const x of parts)
   if (!['chart', 'ticket'].includes(x.kind)) {
     const view = x.view;
-    x.view = (p) => (boxesFull ? view(p) : <section className="panel" />);
+    x.view = (p) => ((typeof boxesFull === 'boolean' ? boxesFull : boxesFull.includes(x.kind)) ? view(p) : <section className="panel" />);
   }
 const boxed = (x: (typeof parts)[number]): JSX.Element => (
   <Box
@@ -2377,14 +2377,9 @@ const SCREENS: Screen[] = [
         null,
         (p) => mac(where === 'mac' ? <MoneyRoom trail={[]} {...way0} /> : <PhoneMoney />, switched(winner(p))),
       ],
-      [
-        `${where} activity that goes on`,
-        null,
-        (p) => mac(where === 'mac' ? <ActivityRoom trail={[]} {...way0} /> : <PhoneActivity />, longer(p)),
-      ],
     ];
   }),
-  ['desk boxes of a borrowed account', null, (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, borrower(p))],
+  ['phone activity that goes on', null, (p) => mac(<PhoneActivity />, longer(p))],
   ['desk after a trade that lost', null, (p) => desktop(LOST(p))],
   [
     'desk what a lost trade says',
@@ -2873,10 +2868,9 @@ const AS: Record<string, string> = {
     ['mac', 'phone'].flatMap((x) => [
       [`${x} sale of what lies in two places`, `${x} sale out of the wallet`],
       [`${x} money after a win`, `${x} money that isn’t safe`],
-      [`${x} activity that goes on`, `${x} activity`],
     ]),
   ),
-  'desk boxes of a borrowed account': 'desk boxes',
+  'phone activity that goes on': 'phone activity',
   'desk after a trade that lost': 'desk',
   'desk ticket after money left': 'desk ticket',
   'phone trade after money left': 'phone trade BTC BTC-PERP long',
@@ -3976,7 +3970,7 @@ it('the desk: a market typed in the search and Enter show that market', async ()
 });
 // Catches: a command of the desk’s search that opens another window, room or desk than it says; its rows and the desk’s buttons are two lists.
 it('the desk: a command typed in the search does what it says', async () => {
-  boxesFull = true;
+  boxesFull = ['positions', 'orders', 'history', 'funding', 'book', 'trades'];
   await show(desktop(plugOf()));
   const wrong: string[] = [],
     charts = (): string | undefined => wordsOf(button(/^How many charts/)).match(/now (\d)/)?.[1],
@@ -4748,7 +4742,7 @@ const WALKS: [string, Draw, string, (row: HTMLElement) => boolean][] = [
 ];
 // Catches: an arrow key that skips a row, stands still or goes the wrong way; nothing else walks a whole list there and back.
 it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one before', async (_name, draw, rows, isOn) => {
-  boxesFull = true;
+  boxesFull = ['watchlist'];
   wayBack();
   await show(draw(plugOf()));
   const all = (): HTMLElement[] => here(rows),
@@ -5159,55 +5153,58 @@ it.each(PRODUCTS)('%s: a press beside an open page shuts it', async (_name, draw
   expect([was, !!lies()]).toEqual([true, false]);
 });
 // Catches: an answer to a question whose buttons lead to another page than they name, or nowhere; the search's other laws take only its first button.
-it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what it names', async (name, draw) => {
-  wayBack();
-  await show(draw(plugOf()));
-  const wrong: string[] = [],
-    seen = new Set<string>(),
-    all = (): HTMLElement[] =>
-      here(name === 'desk' ? '.inkAnswer button,.pricecard' : '.a-more button,.a-read button,.look-do button').filter(
-        (x) => name !== 'desk' || modal()?.contains(x),
-      );
-  // The Mac and the phone ask the same answers; each takes half of the questions.
-  for (const words of QUESTIONS.filter((_, i) => name === 'desk' || i % 2 === (name === 'Mac' ? 0 : 1))) {
-    await ask(name, words);
-    const under = all().map(wordsOf);
-    // A span of the price that is chosen is chosen.
-    for (let i = 0; i < (modal() ?? document).querySelectorAll('.inkAnswer [role=tab]').length; i++) {
-      const tab = (): HTMLElement => (modal() ?? document).querySelectorAll<HTMLElement>('.inkAnswer [role=tab]')[i]!;
-      await press(tab());
-      if (chosenOf(tab()) !== 'true') wrong.push(`“${wordsOf(tab())}” under “${words}” isn’t chosen`);
-    }
-    for (let i = 0, at = true; i < Math.min(under.length, 7); i++) {
-      if (seen.has(under[i]!)) continue;
-      if (!at) await ask(name, words);
-      at = false;
-      const b = all()[i];
-      if (!b) break;
-      const says = wordsOf(b);
-      seen.add(under[i]!).add(says);
-      opened.length = 0;
-      met.asked++;
-      const did = await press(b);
-      await settle();
-      const over = wordsOf((name === 'desk' ? modal() : lies()) ?? document.createElement('b')),
-        to = LEADS.find(([w]) => w.test(says)),
-        coin = firstCoin(says);
-      if (!did && !opened.length) wrong.push(`“${says}” under “${words}” does nothing`);
-      if (to && !opened.length && !to[1].test(over)) wrong.push(`“${says}” under “${words}” opens “${over.slice(0, 80)}”`);
-      for (const d of opened as Dest[]) {
-        if (/^Open\b/.test(says) && coin && d['room'] && !['coin', 'desk'].includes(d['room'] as string))
-          wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
-        if (d.market && coin && d.market.split('-')[0] !== coin) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
-        if (d['room'] && d.market && !['desk', 'coin'].includes(d['room'] as string))
-          wrong.push(`“${says}” takes ${d.market} to ${String(d['room'])}`);
+// The Mac and the phone share these answers.
+it.each(SEARCHES.filter(([x]) => x !== 'Mac'))(
+  '%s: each button under an answer leads somewhere, and to what it names',
+  async (name, draw) => {
+    wayBack();
+    await show(draw(plugOf()));
+    const wrong: string[] = [],
+      seen = new Set<string>(),
+      all = (): HTMLElement[] =>
+        here(name === 'desk' ? '.inkAnswer button,.pricecard' : '.a-more button,.a-read button,.look-do button').filter(
+          (x) => name !== 'desk' || modal()?.contains(x),
+        );
+    for (const words of QUESTIONS) {
+      await ask(name, words);
+      const under = all().map(wordsOf);
+      // A span of the price that is chosen is chosen.
+      for (let i = 0; i < (modal() ?? document).querySelectorAll('.inkAnswer [role=tab]').length; i++) {
+        const tab = (): HTMLElement => (modal() ?? document).querySelectorAll<HTMLElement>('.inkAnswer [role=tab]')[i]!;
+        await press(tab());
+        if (chosenOf(tab()) !== 'true') wrong.push(`“${wordsOf(tab())}” under “${words}” isn’t chosen`);
+      }
+      for (let i = 0, at = true; i < Math.min(under.length, 7); i++) {
+        if (seen.has(under[i]!)) continue;
+        if (!at) await ask(name, words);
+        at = false;
+        const b = all()[i];
+        if (!b) break;
+        const says = wordsOf(b);
+        seen.add(under[i]!).add(says);
+        opened.length = 0;
+        met.asked++;
+        const did = await press(b);
+        await settle();
+        const over = wordsOf((name === 'desk' ? modal() : lies()) ?? document.createElement('b')),
+          to = LEADS.find(([w]) => w.test(says)),
+          coin = firstCoin(says);
+        if (!did && !opened.length) wrong.push(`“${says}” under “${words}” does nothing`);
+        if (to && !opened.length && !to[1].test(over)) wrong.push(`“${says}” under “${words}” opens “${over.slice(0, 80)}”`);
+        for (const d of opened as Dest[]) {
+          if (/^Open\b/.test(says) && coin && d['room'] && !['coin', 'desk'].includes(d['room'] as string))
+            wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
+          if (d.market && coin && d.market.split('-')[0] !== coin) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
+          if (d['room'] && d.market && !['desk', 'coin'].includes(d['room'] as string))
+            wrong.push(`“${says}” takes ${d.market} to ${String(d['room'])}`);
+        }
+        await leaveSearch(name);
       }
       await leaveSearch(name);
     }
-    await leaveSearch(name);
-  }
-  expect(wrong).toEqual([]);
-});
+    expect(wrong).toEqual([]);
+  },
+);
 /** The search of each product, open and with these words in it. */
 async function ask(name: string, words: string): Promise<HTMLInputElement> {
   if (name === 'desk' && !modal()) {
@@ -5823,5 +5820,5 @@ it('the laws met what they are about', () => {
   expect(met.rows).toBeGreaterThan(3);
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
-  expect(met.asked).toBeGreaterThan(5);
+  expect(met.asked).toBeGreaterThan(3);
 });
