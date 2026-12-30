@@ -1,7 +1,5 @@
-await page.getByRole('button', { name: 'Send in', exact: true }).first().click();
-await page.waitForTimeout(4000);
-await t.snap('send-in-form');
-print((await page.locator('body').innerText()).slice(-900));
-const inputs = page.locator('input:visible');
-for (let i = 0; i < await inputs.count(); i++) print(i, await inputs.nth(i).getAttribute('placeholder'), await inputs.nth(i).getAttribute('aria-label'));
-print((await page.locator('button:visible').allInnerTexts()).slice(-12));
+await page.locator('input[aria-label="How much to send in"]').fill('3000');
+await page.getByRole('button', { name: 'Look at it once more' }).first().click();
+await page.waitForTimeout(5000);
+await t.snap('send-in-review');
+print((await page.locator('body').innerText()).split('Nothing is in it yet. Only what you send in is protected.')[1]?.slice(0, 700));
