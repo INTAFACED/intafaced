@@ -333,8 +333,8 @@ it('shows their copies and none of their ideas, and nothing once they are gone',
     left: '987.59',
     asOf: Date.parse(FOLLOW.asOf),
   });
-  // The newest five of what the trader did, as they were told.
-  expect(list[0]!.theirs.map(({ size }) => size)).toEqual(['7', '6', '5', '4', '3']);
+  // The newest three of what the trader did, as they were told.
+  expect(list[0]!.theirs.map(({ size }) => size)).toEqual(['7', '6', '5']);
   expect(list[0]!.theirs.slice(0, 2)).toMatchObject([
     { coin: 'ETH', side: 'buy', price: '3000', at: Date.parse('2026-12-31T00:09:00.000Z'), hold: null, why: null },
     { hold: '0.5', why: 'limited' },

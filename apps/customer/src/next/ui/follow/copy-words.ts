@@ -108,7 +108,7 @@ export function copyNow(c: FollowCopy, now: Time): string {
 }
 export const heldRow = (h: AloneHeld): { readonly name: string; readonly more: string } => ({
   name: `${h.side === 'long' ? 'Long' : 'Short'} ${h.size} ${h.coin}`,
-  more: h.stop ? `stop at ${h.stop.at}` : 'no stop stands',
+  more: h.stop ? `stop at ${price(h.stop.at, h.stop.at)}` : 'no stop stands',
 });
 /** A trade of theirs that was left alone looks like a fault, unless the reason stands beside it. */
 const NOT_COPIED: Record<NotCopied, string> = {
@@ -122,7 +122,7 @@ const NOT_COPIED: Record<NotCopied, string> = {
   no_market: 'left alone, it can’t be traded here',
 };
 export const theirRow = (one: TheirTrade): { readonly name: string; readonly more: string } => ({
-  name: `${one.side === 'buy' ? 'Bought' : 'Sold'} ${one.size} ${one.coin} at ${price(one.price, one.price)}, ${when(one.at)}`,
+  name: `${when(one.at)} ${one.side === 'buy' ? 'bought' : 'sold'} ${one.size} ${one.coin} at ${price(one.price, one.price)}`,
   more:
     one.why !== null
       ? NOT_COPIED[one.why]

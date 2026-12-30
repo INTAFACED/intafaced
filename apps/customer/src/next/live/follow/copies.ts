@@ -84,7 +84,7 @@ function leftOf(r: RunView, all: readonly RunView[]): Dec | 'unread' | null {
   return isUnread(r, all) ? 'unread' : null;
 }
 /** So many of their last trades stand beside a copy. */
-const THEIRS_TOLD = 5;
+const THEIRS_TOLD = 3;
 export function copyOf(r: RunView, all: readonly RunView[], follow: Follow): FollowCopy {
   const total = r.made?.total ?? (r.state === 'over' ? (r.madeInAll ?? null) : null),
     when = (iso: string | null): number | null => (iso === null ? null : Date.parse(iso));

@@ -210,23 +210,23 @@ export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy 
         ) : (
           <p>{holdsNothing(copy)}</p>
         )}
+        {copy.theirs.length ? (
+          <>
+            <h3>What they did last</h3>
+            <dl className="fo-did">
+              {copy.theirs.map((one) => {
+                const { name, more } = theirRow(one);
+                return (
+                  <div key={one.id}>
+                    <dt>{name}</dt>
+                    <dd>{more}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </>
+        ) : null}
       </section>
-      {copy.theirs.length ? (
-        <section>
-          <h3>What they did last</h3>
-          <dl className="fo-list fo-why">
-            {copy.theirs.map((one) => {
-              const { name, more } = theirRow(one);
-              return (
-                <div key={one.id}>
-                  <dt>{name}</dt>
-                  <dd>{more}</dd>
-                </div>
-              );
-            })}
-          </dl>
-        </section>
-      ) : null}
       <section>
         <h3>Beside what the page would have said</h3>
         <Beside key={copy.id} copying={c} copy={copy} />

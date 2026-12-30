@@ -305,8 +305,8 @@ it('one that was just begun says that it begins', () => {
 // Catches: a trade of theirs that the copy rightly left alone, and a person who sees nothing happen and takes it for broken.
 it('says what became of each of their last trades, also of one it left alone', () => {
   const one = { id: 'follow:1', coin: 'BTC', side: 'buy', size: '0.8', price: '60000.5', at: NOW, hold: '0.0077', why: null } as const;
-  expect(theirRow(one)).toEqual({ name: expect.stringMatching(/^Bought 0\.8 BTC at 60,000\.5, /), more: 'yours: long 0.0077' });
-  expect(theirRow({ ...one, side: 'sell', hold: '-0.2' })).toEqual({ name: expect.stringMatching(/^Sold /), more: 'yours: short 0.2' });
+  expect(theirRow(one)).toEqual({ name: expect.stringMatching(/ bought 0\.8 BTC at 60,000\.5$/), more: 'yours: long 0.0077' });
+  expect(theirRow({ ...one, side: 'sell', hold: '-0.2' })).toEqual({ name: expect.stringMatching(/ sold /), more: 'yours: short 0.2' });
   expect(theirRow({ ...one, hold: '0' }).more).toBe('yours closed with it');
   expect(theirRow({ ...one, hold: null }).more).toBe('their next one came right after it');
   expect(theirRow({ ...one, hold: '0', why: 'before_you' }).more).toBe('left alone, they were in it before you came');
