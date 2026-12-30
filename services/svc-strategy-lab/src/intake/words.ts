@@ -384,16 +384,25 @@ class Parser {
       if (/^\d\S* (usd|usdc|dollars?)$/.test(run.join(' '))) return /^(per|each|every)$/.test(at(to));
       return run.some((w) => /\d/.test(w)) || (!isNot && (isEnd(to) || isJoint(to)));
     };
-    const isRule = (i: number): boolean => {
+    /** What begins well and then goes wrong is still something new. */
+    const begins = (i: number, work: () => boolean): boolean => {
       this.r.at = i;
       try {
-        return this.peeks(() => this.action()) || this.startsCondition([]);
+        return work();
       } catch (error) {
         if (error instanceof NotUnderstood) return true;
         throw error;
       }
     };
-    const isNext = (i: number): boolean => !isNot && (isJoint(i) ? isRule(i + 1) : NEW_PART.includes(at(i)) && isRule(i));
+    const isRule = (i: number): boolean => begins(i, () => this.peeks(() => this.action()) || this.startsCondition([]));
+    /** "The moon is full buy SOL when ..." begins an order without a comma, and "whales buy 5% of supply" doesn't. */
+    const isOrder = (i: number): boolean =>
+      begins(i, () => {
+        if (this.trying(() => this.action()) === null) return false;
+        const next = this.r.at;
+        return isEnd(next) || [...STARTS, 'it', 'with'].includes(at(next)) || understood.has(need(words[next]));
+      });
+    const isNext = (i: number): boolean => !isNot && (isJoint(i) ? isRule(i + 1) : NEW_PART.includes(at(i)) && isOrder(i));
     let to = isEnd(from) ? from : Math.max(from + 1, afterRun(from));
     while (!isEnd(to) && to - from < MOST_QUOTED && !isSetting(to) && !isNext(to)) to += 1;
     while (to > from + 1 && /^(and|or|but|then|with|on|at|in|for|of|a|an|the|my|use|using|when|if|while)$/.test(at(to - 1))) to -= 1;

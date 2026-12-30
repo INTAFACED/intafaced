@@ -17,12 +17,17 @@ export function asTheyWrote(words: string, text: string): string {
   if (words === '') return '';
   const parts = words.replace(/\b(\d+(?:\.\d+)?) usd\b/g, '$$$1').split(' ');
   const found = new RegExp(`(?<![\\w$])${parts.map(loose).join(`[${MARKS}\\s]*`)}(?!\\w)`, 'i').exec(text);
-  return (
-    found?.[0] ??
-    words
-      .replace(/ (?:percent\b|%)/g, '%')
-      .replace(/ ([.,;:!?)])/g, '$1')
-      .replace(/\( /g, '(')
-      .replace(/\b(\d+(?:\.\d+)?) usd\b/g, '$$$1')
-  );
+  if (found !== null) {
+    const [is] = found;
+    // Of a word in quotation marks at either end, both of them.
+    const isHalf = (is.match(/["“”]/g)?.length ?? 0) % 2 === 1;
+    const [before, after] = [text[found.index - 1] ?? '', text[found.index + is.length] ?? ''];
+    if (!isHalf) return is;
+    return /["”]/.test(after) ? `${is}${after}` : /["“]/.test(before) ? `${before}${is}` : is;
+  }
+  return words
+    .replace(/ (?:percent\b|%)/g, '%')
+    .replace(/ ([.,;:!?)])/g, '$1')
+    .replace(/\( /g, '(')
+    .replace(/\b(\d+(?:\.\d+)?) usd\b/g, '$$$1');
 }
