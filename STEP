@@ -1,3 +1,5 @@
-await page.getByRole('textbox',{name:/In the link/}).fill('5.01'); await page.waitForTimeout(2000);
-const s = (await page.locator('body').innerText()).replace(/\n/g,' | '); print(s.slice(s.indexOf('They get')>0?s.indexOf('They get')-40:s.indexOf('In the link')-40, s.indexOf('Between you')));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/link|5\.01|make|sign/i.test(x)).join(' ; ')); print(await t.snap('link-form'));
+const sent=[]; page.on('request', r => { if (r.method()==='POST' && /\/v1\//.test(r.url())) sent.push(new URL(r.url()).pathname.replace(/[0-9a-f-]{20,}/g,'<id>')); });
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(2500);
+const d = () => page.locator('dialog[open]').last().innerText().then(x=>x.replace(/\n/g,' | ').slice(0,600));
+print(await d().catch(async()=> (await page.locator('body').innerText()).slice(0,500))); print(await t.snap('link-review'));
+print((await page.locator('dialog[open] button, button:visible').allInnerTexts()).filter(x=>/confirm|send|make|link|sign/i.test(x)).join(' ; '));
