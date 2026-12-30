@@ -1,5 +1,6 @@
 page.setDefaultTimeout(4000);
 const n = () => page.getByRole('option').filter({visible:true}).count();
-await page.mouse.click(1420,890); await page.waitForTimeout(800); print('after outside click', await n());
-await t.go('/home'); await page.waitForTimeout(1000); print('after go home', await n());
-await t.go('/money'); await page.waitForTimeout(1000); print('after go money', await n());
+await page.getByRole('combobox').first().click(); await page.waitForTimeout(400); print('focused', await n());
+await page.keyboard.press('Escape'); await page.waitForTimeout(800); print('esc with focus', await n());
+await page.keyboard.press('Escape'); await page.waitForTimeout(800); print('esc2', await n());
+print(await page.evaluate(()=>document.querySelector('.palette')?.className));
