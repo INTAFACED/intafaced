@@ -1,0 +1,6 @@
+await page.setViewportSize({width:1440,height:900});
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP');
+await page.waitForTimeout(4000);
+const form = page.getByRole('form',{name:'Order for ETH-PERP',exact:true});
+print(await form.innerText().catch(e=>'noform '+e.message));
+await t.snap('desk');
