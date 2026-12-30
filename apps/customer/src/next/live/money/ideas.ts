@@ -98,7 +98,7 @@ export function madeBy(run: Run, result: Result | null): IdeaMade[] {
   if (startedAt === null) return [];
   const row = (id: string, at: number, net: Scaled, fee: Dec, open?: true): IdeaMade[] =>
     net === ZERO ? [] : [{ id: `idea:${runId}:${id}`, at, name, market, net: str(net), fee, ...(open ? { open } : {}) }];
-  const total = dec(run.made?.total) ?? dec(result?.net);
+  const total = dec(run.made?.total) ?? dec(run.madeInAll) ?? dec(result?.net);
   if (total === null) return [];
   if (!result) {
     const today = dec(run.made?.today) ?? ZERO;

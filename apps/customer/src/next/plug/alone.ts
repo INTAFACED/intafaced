@@ -80,6 +80,17 @@ export interface AloneRun {
   readonly limits: AloneLimits;
   /** What it made, with what is open at the price of now, its fees and its funding. Null: not known right now. */
   readonly made: { readonly today: Dec; readonly total: Dec; readonly worth: Dec; readonly at: Time } | null;
+  /** What it made in all. Known also while today isn't, and after its account went to a newer one. Null: not known, or it never began. */
+  readonly inAll: Dec | null;
+  /** What lies in its account, open trades included. Known also while `made` isn't. Null: not known right now, or a newer one has it. */
+  readonly worth: Dec | null;
+  /**
+   * Until when it may trade: the exchange lets every permission end. `over`: it opens and closes nothing, and what is open keeps its stop. `renews`: they
+   * can give it the next one, from two weeks before the end. Null: it is over, or waits for its first one.
+   */
+  readonly permission: { readonly until: Time; readonly over: boolean; readonly renews: boolean } | null;
+  /** It is over and can't close what it holds any more, because its permission is gone. Only their own wallet can (`bringBack`). */
+  readonly needsThem: boolean;
   /** Money can lie in its account, and nobody can say how much right now. False for one whose account went to a newer one. */
   readonly unread: boolean;
   readonly began: Time | null;
@@ -174,6 +185,11 @@ export interface AlonePart {
   stopAll(closes: boolean): Promise<AloneAnswer>;
   /** Has the open wallet end what only it can end: one transaction. `elsewhere`: also what other apps ordered there, of which one may be a stop. */
   endWallet(elsewhere: boolean): Promise<AloneAnswer>;
-  /** Brings the money of one that is over back to their own account. Null: nothing is there any more. */
+  /** Lets one go on after its permission ends, with one signature. It changes nothing else about it. */
+  renew(id: string): Promise<AloneAnswer>;
+  /**
+   * Brings the money of one that is over back to their own account. Null: nothing is there any more. One that can't close its trade itself
+   * (`needsThem`) has the wallet close it first, which is a signature of its own.
+   */
   bringBack(id: string): Promise<{ readonly ok: true; readonly amount: Dec | null } | { readonly ok: false; readonly words: string }>;
 }

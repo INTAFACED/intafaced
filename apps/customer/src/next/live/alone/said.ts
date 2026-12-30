@@ -21,7 +21,7 @@ const SAID: Readonly<Record<string, string>> = {
   'quant.test_unfinished': 'That test has no answer yet. Nothing was started.',
   'quant.test_unread': 'The test can’t be looked at right now, so nothing was started. Try again in a moment.',
   'quant.strategy_unavailable': 'The exchange couldn’t be asked right now. Try again in a moment.',
-  'quant.run_not_signing': 'The exchange didn’t take that signature, so this one is over and traded nothing. Start it again.',
+  'quant.run_not_signing': 'This start is over for good, and it traded nothing. Start it again from its test.',
   'trade.venue_unavailable': 'The exchange couldn’t be asked right now. Try again in a moment.',
 };
 /** With one of these the service says that no idea trades by itself here at all. */
