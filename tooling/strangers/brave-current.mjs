@@ -172,6 +172,11 @@ async function nativeShortcut(page) {
     );
   });
   // Send through Windows only when Brave owns the foreground window on this isolated runner.
+  const cdp = await page.context().browser().newBrowserCDPSession();
+  const { processInfo } = await cdp.send('SystemInfo.getProcessInfo');
+  await cdp.detach();
+  const browserId = processInfo.find((p) => p.type === 'browser')?.id;
+  assert.ok(Number.isSafeInteger(browserId) && browserId > 0);
   const attempt = spawnSync(
     'powershell.exe',
     [
@@ -181,16 +186,23 @@ async function nativeShortcut(page) {
       `
     $ErrorActionPreference = 'Stop'
     Add-Type -AssemblyName System.Windows.Forms
-    Add-Type -Name Foreground -Namespace Test -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();'
-    $active=[Test.Foreground]::GetForegroundWindow()
-    $browser = Get-Process brave | Where-Object {$_.MainWindowHandle -ne [IntPtr]::Zero} | Select-Object -First 1
-    if ($browser) {
-      $app=New-Object -ComObject WScript.Shell
-      [void]$app.AppActivate($browser.Id)
-      Start-Sleep -Milliseconds 350
-      $active=[Test.Foreground]::GetForegroundWindow()
+    Add-Type -Name Foreground -Namespace Test -MemberDefinition '
+      [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+      [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint owner);
+      [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr window);'
+    $browser=Get-Process -Id ${browserId}
+    if($browser.ProcessName -ne 'brave') {exit 4}
+    function Test-BraveForeground {
+      [uint32]$owner=0
+      [void][Test.Foreground]::GetWindowThreadProcessId([Test.Foreground]::GetForegroundWindow(),[ref]$owner)
+      return $owner -eq $browser.Id
     }
-    if ($active -eq [IntPtr]::Zero -or !(Get-Process brave | Where-Object {$_.MainWindowHandle -eq $active})) {exit 3}
+    if (!(Test-BraveForeground)) {
+      if($browser.MainWindowHandle -eq [IntPtr]::Zero) {exit 5}
+      [void][Test.Foreground]::SetForegroundWindow($browser.MainWindowHandle)
+      Start-Sleep -Milliseconds 350
+    }
+    if (!(Test-BraveForeground)) {exit 3}
     [System.Windows.Forms.SendKeys]::SendWait('^k')
   `,
     ],
@@ -227,6 +239,7 @@ async function foregroundMatrix(page) {
     await load(page);
     const dims = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
     assert.deepEqual(dims, [width, height, deviceScaleFactor]);
+    await page.locator('.topbar button[aria-label="Pro desk"]').first().click();
     const opened = await nativeShortcut(page);
     if (!opened) failures.push('Windows did not verify Ctrl+K ' + width);
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -520,8 +533,8 @@ if (process.argv[2] === 'soak') await run('soak', screens[3]);
 else if (process.argv[2] === 'keyboard') {
   for (const screen of screens) await run('held', screen);
 } else {
-  await run('Home', screens[1]);
   await run('native', screens[0]);
+  await run('Home', screens[1]);
   for (const screen of screens) await run('navigation', screen);
   for (const screen of screens) await run('desk', screen);
 }
