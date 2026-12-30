@@ -1,8 +1,7 @@
 const pg = page;
-await pg.getByRole('button',{name:/^Follow the trend/}).click(); await pg.waitForTimeout(4000);
-const go = pg.getByRole('button',{name:/Read it back|^Test|Yes/}).first();
-print((await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,30).join(' | '));
-if (await go.count()) await go.click(); await pg.waitForTimeout(8000);
-print((await pg.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1200));
-print('BTN', (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,30).join(' | '));
-await t.snap('lab-read');
+await pg.getByRole('button',{name:'Yes, test this'}).click(); await pg.waitForTimeout(30000);
+const b = (await pg.locator('body').innerText()).replace(/\s+/g,' ');
+print(b.slice(0,2500));
+print('BTN', (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
+print('MENTIONS', (b.match(/.{0,80}(by itself|run it|start|practice|strategy).{0,80}/gi)||[]).join(' || '));
+await t.snap('lab-result');
