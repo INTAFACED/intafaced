@@ -1,3 +1,0 @@
-await page.getByRole('button',{name:'Take back',exact:true}).click(); await kit.wait(3000); print('ASKS: ' + await globalThis.__room(page));
-const more = page.getByRole('button',{name:/^(Take it back|Hold to take)/}); if (await more.count()) { await more.first().hover(); await page.mouse.down(); await kit.wait(2300); await page.mouse.up(); }
-await kit.wait(30000); print('LATER: ' + await globalThis.__room(page)); await t.snap('took-back');
