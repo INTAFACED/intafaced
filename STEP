@@ -1,6 +1,3 @@
-const open1 = async (p) => { await p.getByRole('button',{name:/^Buy BTC on the 1 hour chart/}).filter({visible:true}).last().click(); await p.waitForTimeout(3000); const l = p.getByRole('button',{name:'Let it trade anyway'}); if (await l.count()) { await l.click(); await p.waitForTimeout(2000); } };
-const two = await page.context().newPage(); global.two = two;
-await two.goto(page.url()); await two.waitForTimeout(5000);
-for (const [n,p] of [['phone',global.ph.page],['two',two]]) { await open1(p);
+for (const [n,p] of [['phone',global.ph.page],['two',global.two]]) { await p.getByRole('button',{name:'Go on where you stopped'}).click(); await p.waitForTimeout(2500);
   print(n, await p.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)).filter(Boolean).join(' | '))); }
-await global.ph.snap('phone-before');
+await global.ph.snap('phone-goon'); await global.two.screenshot({path:'/tmp/claude-1000/walk-ideas/g/two-goon.png'});
