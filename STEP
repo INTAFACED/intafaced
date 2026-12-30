@@ -1,9 +1,8 @@
-await t.go('/money');
-await page.getByRole('button', { name: /Move it to your wallet/ }).first().click();
-await t.draws(20);
 const hand = page.locator('.money .hand');
-await hand.locator('input').first().fill('300');
-await t.draws(20);
-await t.snap('g-move');
-print((await hand.innerText()).slice(0, 1200));
-print(await hand.locator('button').allInnerTexts());
+await hand.getByRole('button', { name: '$500', exact: true }).click();
+await t.draws(30);
+const btns = await hand.locator('button').allInnerTexts();
+print(btns);
+const go = hand.getByRole('button', { name: /^(Move|Review|Send)/ }).first();
+if (await go.count()) { await go.click(); await t.draws(30); print((await hand.innerText()).slice(0,800)); print(await hand.locator('button').allInnerTexts()); }
+await t.snap('g-move2');
