@@ -532,7 +532,7 @@ export function Commands({
   const { store, hand } = useBench(),
     now = useDesk(),
     countCharts = useCharts(),
-    { newest } = useScans();
+    { newest, refresh } = useScans();
   const says = useDeskWords(),
     beside = useBeside();
   const places: Place[] = useMemo(() => {
@@ -667,6 +667,8 @@ export function Commands({
       ...scanPlaces(
         newest,
         (scan) => {
+          // It may come from another tab, and the scanner has to know it by its name.
+          refresh();
           const id = showScan(store, scan);
           hand.go(id, true);
           // On the scan's own name, so that a screen reader says which one stands there now.

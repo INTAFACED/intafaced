@@ -10,7 +10,7 @@ import type { Account, Known, Live, Market, Plug, Preview, Quote, Who } from '..
 import { Bench, Desk, useBench } from './boxes/Boxes';
 import { Commands, useDeskReader } from './Commands';
 import { Engine, Shell } from './core';
-import { settled, STARTS, type Scan, type ScannerChosen } from './parts/scans';
+import { settled, STARTS, useScans, type Scan, type ScannerChosen } from './parts/scans';
 
 vi.mock('./parts/index', async () => {
   const { KINDS } = await import('./boxes/kinds.ts');
@@ -110,7 +110,9 @@ let root: Root | undefined,
   told: string[] = [],
   went: string[] = [],
   look: (text: string | null) => void = () => {};
-const Hold = (): null => ((bench = useBench()), null);
+/** The scans as the panels of this page know them. */
+let known: readonly Scan[] = [];
+const Hold = (): null => ((bench = useBench()), (known = useScans().scans), null);
 const Search = ({ text }: { text: string }) => <Commands initial={text} {...useDeskReader()} />;
 function Page({ plug }: { plug: Plug }): JSX.Element {
   const [market, turn] = useState('BTC-PERP'),
@@ -240,6 +242,8 @@ it('two scans of one name say first what tells them apart', async () => {
   expect(notes.map((one) => one.split(' · ')[0])).toEqual(['24h range ≥90%', '24h range ≥75%']);
   await act(async () => rows()[1]!.click());
   expect(panels('scanner')[0]!.dataset['asks']).toContain('"than":75');
+  // Another tab saved them after this page had read its scans, and the scanner's own list has to know the one that is open now.
+  expect(known.map((one) => one.id)).toContain('2');
 });
 
 // Catches: the scans of whoever was signed in before, shown or opened for the next person on this page.
