@@ -1,7 +1,22 @@
-const urls = [];
-const on = r => { const u = r.url(); if (/trade/i.test(u) && !/assets/.test(u)) urls.push(u.replace('https://app.local-test.invalid','')); };
-page.context().on('request', on);
-page.context().on('requestfailed', on);
-await page.reload(); await page.waitForTimeout(9000);
-page.context().off('request', on); page.context().off('requestfailed', on);
-print(urls.slice(0,10));
+page.__seq = 0;
+await page.unrouteAll({behavior:"ignoreErrors"});
+await page.routeWebSocket(/\/ws\/stream/, ws => {
+  const server = ws.connectToServer(); page.__ws = ws;
+  ws.onMessage(m => server.send(m));
+  server.onMessage(m => { const s = String(m); if (s.includes('"ch":"trades"') && s.includes('"type":"trade"') && s.includes('BTC-PERP')) return; ws.send(m); });
+});
+page.__send = (size, side) => { const n = ++page.__seq; page.__ws.send(JSON.stringify({ch:'trades',market:'BTC-PERP',data:{type:'trade',marketId:'BTC-PERP',sequence:1000+n,price:'56000',quantity:size,ts:new Date().toISOString(),kind:'unknown',tradeId:'9000000000'+n,side}})); };
+await page.reload(); await page.waitForTimeout(8000);
+const read = async (label) => {
+  await page.waitForTimeout(1500);
+  const p = await page.locator('section.panel.pulseBox').allInnerTexts();
+  const of = n => (p.find(x => x.includes(n)) || 'missing').replace(/\s+/g,' ').slice(0,330);
+  print(label + '\n  LARGE: ' + of('Large trades') + '\n  FLOW: ' + of('Trade flow') + '\n  VOLUME: ' + of('Volume by price'));
+};
+page.__send('200.000000000000000001','buy'); await page.waitForTimeout(200); page.__send('200','sell'); await page.waitForTimeout(200); page.__send('0.01234', null);
+await read('1 older buy larger by one atom (expect BUY)');
+print(await t.snap('flow-1'));
+page.__send('200.000000000000000001','sell'); await read('2 newer sell exactly equal (expect SELL)');
+page.__send('1','buy'); await read('3 small later buy (expect SELL)');
+page.__send('200.000000000000000002','buy'); await read('4 buy larger by one atom (expect BUY)');
+print(await t.snap('flow-4'));
