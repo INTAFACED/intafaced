@@ -1,3 +1,7 @@
-const show = async () => { const b = await kit.venueBook(user); return `pos ${b.positions.map(p=>p.symbol+' '+p.size).join(',')||'none'} | orders ${b.orders.map(o=>`${o.side} rem ${o.remaining} filled ${o.filled} @${o.trigger?.price ?? o.price}${o.trigger?' trig '+o.trigger.state:''}`).join(' ; ')||'none'}`; };
-for (let i=0;i<3;i++){ await page.waitForTimeout(7000); print(await show()); }
-await t.snap('partial-btc2');
+const exits = [];
+page.on('response', async r => { if (/entryExits|protections/.test(r.url())) { const u = r.url().split('/trpc/')[1]?.split('?')[0] ?? r.url(); const t = await r.text().catch(()=>''); exits.push(u + ' ' + t.replace(/0x[0-9a-fA-F]{40,}/g,'0x…').slice(0,700)); } });
+await page.getByRole('tab', { name: /Open orders/ }).or(page.getByRole('button', { name: /Open orders/ })).first().click().catch(e=>print(String(e).slice(0,100)));
+await page.waitForTimeout(8000);
+print([...new Set(exits.map(x=>x.slice(0,700)))].slice(0,6).join('\n'));
+await t.snap('open-orders');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Positions').slice(1).join('Positions').slice(0,900));
