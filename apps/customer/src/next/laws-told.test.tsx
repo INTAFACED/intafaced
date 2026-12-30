@@ -4586,6 +4586,7 @@ Available @ desk account → $7,432.10
 Available @ desk holding → $7,011.11
 Available @ desk market → $7,209.04
 Available @ desk sure → $7,432.10 | $7,382.10
+Available @ desk whole → $5,520.10
 Available after @ desk ticket → $7,334.93
 Available now # → $7,432.10
 Avalanche @ asked how → $89.67
@@ -6428,7 +6429,6 @@ Auto-close price: # → 51,200 | 51,758
 Auto-sell @ glass markets → 47,100 | −$539.90
 Available @ desk a → $7,432.10
 Available @ desk ticket → $7,432.10
-Available @ desk whole → $5,520.10
 BTC moved down at least # from the daily open on # of the last # compl @ desk whole → 2.00% 0 89 2.00% 0 89
 Back to now → $13,557 | 93 | −$610.80
 Best and worst @ phone coin → −$51.48 | +$137.80 | −$116 | −$42.42 | +$17.62
@@ -6708,7 +6708,7 @@ glass read → 1 1 1 1 4 4 4 1 1 1 1 1 1 0 1 0 1 1 1
 phone close BTC → 1 1 1 1 0 0 0 0 1 1 1 1 1 1 0 0 1 1 1
 phone close SOL → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 0 1 1
 desk last → 0 0 0 0 0 0 0 0 0 3 0 0 0 5 0 5 0 0 0
-desk whole → 1 6 9 5 12 12 6 1 3 2 3 2 3 3 7 3 6 2 2
+desk whole → 1 6 9 5 12 12 6 1 3 2 3 2 3 2 7 3 6 2 2
 glass home → 25 25 17 17 20 17 19 15 6 4 5 6 5 60 9 4 7 4 6
 phone home → 5 6 8 5 8 2 2 1 3 4 2 5 4 7 7 3 4 4 4
 glass own home → 14 14 5 3 2 5 6 3 5 4 4 6 5 9 8 4 6 4 6
