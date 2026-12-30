@@ -507,7 +507,10 @@ export function plainText(text: string, names: CoinNames): string {
   );
   s = s
     // Whoever sells everything has it, and buying back is how the next trade begins.
-    .replace(/(?<=\bsell (?:everything|it all|all of it|my (?:position|coins|bag|\uE000\w+))\b.*)\bbuy (?:it )?back(?: in)?\b/gs, 'buy')
+    .replace(
+      /(?<=\bsell (?:everything|it all|all of it|(?:all )?(?:of )?my (?:position|coins|bag|\uE000\w+))\b.*)\bbuy (?:it )?back(?: in)?\b/gs,
+      'buy',
+    )
     // "As long as" is no "long", "holds below 30" holds no position, and "out of oversold" leaves no trade.
     .replace(/(?<!\btwice |\btimes |\d )\b(?:as|so) long as\b/g, 'while')
     .replace(
@@ -614,6 +617,29 @@ export function plainText(text: string, names: CoinNames): string {
       const [coin = ''] = /\uE000\w+/.exec(before) ?? [];
       return coin === '' ? '' : `${coin} . `;
     },
+  );
+  // "Buy when the 9 EMA crosses the 21, sell when 9 < 21": the same two averages.
+  s = s.replace(
+    /(?<=\b(?:when|if|once|or|and|exit|sell|cover|the) )(?:the )?(\d{1,3}) (<|>|(?:is |goes |falls |drops |gets )?(?:back )?(?:above|below|under|over)|cross(?:es|ed|ing)?(?: back)?(?: (?:above|below|under|over|down|up|through))?) (?:the )?(\d{1,3})(?= ?$| [.,;|]| (?:and|or|then|stop|buy|sell|exit)\b)/g,
+    (all, ...[a = '', how = '', b = '']: string[]) => {
+      const kindOf = (n: string): string =>
+        /^(ema|sma|ma|wma)$/.exec(
+          new RegExp(`\\b(?:(ema|sma|ma|wma) (?:\\( )?${n}|${n} (?:candle |day )?(ema|sma|ma|wma))\\b`).exec(s)?.slice(1).find(Boolean) ??
+            '',
+        )?.[1] ?? '';
+      const [one, two] = [kindOf(a), kindOf(b)];
+      return one === '' || one !== two ? all : `${a} ${one} ${how} ${b} ${two}`;
+    },
+  );
+  // "Dropped 3% since yesterday's close" is no fall over 24 hours.
+  s = s.replace(
+    /\b(?:has |have |is |had )?(?:(dropped|drops|drop|fallen|falls|fall|down|lost|loses)|(risen|rises|rise|gained|gains|gain|up|climbed|climbs)) (?:by )?((?:more than |over |at least )?\d+(?:\.\d+)? %) (?:since|from) (?:the )?previous day close\b(?!.* back (?:there|to it))/g,
+    (_, ...[down, , far]: (string | undefined)[]) => `is ${far} ${down === undefined ? 'above' : 'below'} previous day close`,
+  );
+  // "Goes above 3 and stays there for 3 candles".
+  s = s.replace(
+    /\b(above|below|over|under) ((?:[\w.\uE000%]+ ){1,5}?)and (?:then )?(?:it )?(stays?|holds?|remains?|keeps?) (?:there|\1(?: it| that)?) (?=for (?:at least )?\d+ (?:candle|day|hour|minute))/g,
+    '$1 $2and stays $1 $2',
   );
   // "By BTC when ..."
   s = s.replace(/(^|[.,;|:] )by (?=\uE000|bitcoin|solana|ether|the (?:dip|breakout)|xrp|doge|btc|eth|sol)/g, '$1buy ');

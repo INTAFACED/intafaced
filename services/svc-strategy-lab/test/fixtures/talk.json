@@ -208,8 +208,8 @@
     "means": "Market: BTC, on 1 hour candles. Buy (go long) when the closing price is more than 2% below where it was 1 candle earlier. Leave the long position when it has held the long position for 4 candles. Stop: 0% from the entry."
   },
   {
-    "say": "15m ETH range scalp: buy when Stochastic RSI hits 0 and turns up, short when it hits 100 and turns down. Stop 0.8%, TP 1.2%.",
-    "means": "Market: ETH, on 15 minute candles. Buy (go long) when (the stochastic of the RSI over 14 candles, smoothed over 3 is at or below 0) 1 candle earlier and (the stochastic of the RSI over 14 candles, smoothed over 3 is above the stochastic of the RSI over 14 candles, smoothed over 3 1 candle earlier). Sell short when (the stochastic of the RSI over 14 candles, smoothed over 3 is at or above 100) 1 candle earlier and (the stochastic of the RSI over 14 candles, smoothed over 3 is below the stochastic of the RSI over 14 candles, smoothed over 3 1 candle earlier). A signal the other way closes the position and opens the opposite one. Stop: 0.8% from the entry. Target: it leaves at the first close that is 1.2% or more in profit."
+    "say": "15m ETH range scalp: buy when Stochastic RSI hits 0 and turns up, short when it hits 100 and turns down. Only when ADX(14) < 20. Stop 0.8%, TP 1.2%.",
+    "means": "Market: ETH, on 15 minute candles. Buy (go long) when (the stochastic of the RSI over 14 candles, smoothed over 3 crosses above 0) and (the ADX over 14 candles is below 20). Sell short when (the stochastic of the RSI over 14 candles, smoothed over 3 crosses below 100) and (the ADX over 14 candles is below 20). A signal the other way closes the position and opens the opposite one. Stop: 0.8% from the entry. Target: it leaves at the first close that is 1.2% or more in profit."
   },
   {
     "say": "BTC 1h Keltner Channels (20, 2 ATR): go long when a candle closes above the upper Keltner channel, exit when a candle closes below the middle EMA(20). No fixed stop or target.",

@@ -91,7 +91,11 @@ class Talk extends Phrases {
     const buys =
       /\b(?:buys?|buying|bought|long|longs|purchase|get in|accumulate|enter)\b(?! (?:back|it back|them back|again|to cover))/.test(s);
     this.puts = !buys && !/\b(?:short|shorting|shorted|long)\b/.test(s);
-    this.sells = !buys && !/\b(?:put|puts|invest|throw|spend) (?:in )?\d+ usd/.test(s) && !/\b(?:short|shorting|shorted)\b/.test(s);
+    this.sells =
+      !buys &&
+      !/\bsell (?:all )?(?:of )?my\b/.test(s) &&
+      !/\b(?:put|puts|invest|throw|spend) (?:in )?\d+ usd/.test(s) &&
+      !/\b(?:short|shorting|shorted)\b/.test(s);
   }
 
   run(): void {
@@ -1620,7 +1624,7 @@ class Builder {
     switch (c.is) {
       case 'all':
       case 'any':
-        return c.of.map((x) => this.expr(x, as)).reduce(c.is === 'all' ? line.and : line.or);
+        return (c.is === 'all' ? sinceCrossing(c.of) : c.of).map((x) => this.expr(x, as)).reduce(c.is === 'all' ? line.and : line.or);
       case 'so':
         return c.e;
       case 'not':
@@ -2012,6 +2016,17 @@ const ownPrice = (e: unknown): string | null =>
   typeof e === 'object' && e !== null && 'price' in e && typeof e.price === 'string' && e.price !== 'volume' ? e.price : null;
 const floorTo = (amount: bigint): string => formatAmount((amount / 10n ** 16n) * 10n ** 16n);
 const joined = (a: Cond, b: Cond): Cond => ({ is: 'all', of: [...(a.is === 'all' ? a.of : [a]), ...(b.is === 'all' ? b.of : [b])] });
+/** "Falls below the line and stays below it for 3 candles": it crossed two closes before the third. */
+const sinceCrossing = (of: readonly Cond[]): readonly Cond[] =>
+  of.map((x) => {
+    if (x.is !== 'compared' || !x.c.crosses || x.c.up === null) return x;
+    const { left, right, up } = x.c;
+    const same = JSON.stringify([left.e, right.e, up]);
+    const row = of.flatMap((y) =>
+      y.is === 'so' && y.row !== undefined && JSON.stringify([y.row.a, y.row.b, y.row.up]) === same ? [y.row.many] : [],
+    )[0];
+    return row === undefined ? x : { is: 'so', e: line.ago({ fn: up ? 'crossover' : 'crossunder', args: [left.e, right.e] }, row - 1) };
+  });
 const joinedTo = (a: Cond | null, b: Cond): Cond => (a === null ? b : joined(a, b));
 const either = (a: Cond, b: Cond): Cond => ({ is: 'any', of: [...(a.is === 'any' ? a.of : [a]), ...(b.is === 'any' ? b.of : [b])] });
 
@@ -2276,6 +2291,13 @@ function numbersHeld(s: string, understood: string): void {
 /** Once more, from the outside: a short that was said is a short, a line that was named stands in the rules, one time of the day is one. */
 export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said): void {
   const all = JSON.stringify(rules);
+  // "8 < 21" is always so, and was meant for two averages.
+  if (
+    /"op":"[<>]=?","a":\{"num":"\d{1,3}"\},"b":\{"num":"\d{1,3}"|"args":\[\{"num":"\d{1,3}"\},\{"num":"\d{1,3}"\}\]/.test(
+      all.replace(/"fn":"supertrend","args":\[[^\]]*\]/g, ''),
+    )
+  )
+    throw new Unclear('', 'two numbers cannot be compared. Say which lines are meant, as "the 9 EMA crosses above the 21 EMA"');
   const isShort = rules.enterShort !== undefined;
   if (
     /\b(?:short|shorts|shorting)\b(?! (?:ema|sma|ma|term|of|squeeze|average|exit|trade is|period))/.test(s) &&
@@ -2283,6 +2305,13 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
     !/\b(?:no|never|not|dont|without) (?:\w+ )?short/.test(s)
   )
     throw new Unclear('', 'you speak of going short, and it is not clear when');
+  if (isShort && /\bsell (?:all )?(?:of )?my\b/.test(s) && !/\bshort/.test(s))
+    throw new Unclear(
+      '',
+      'you sell what you have, and it does not say when to buy it. Say also when to buy, as "buy when it falls 5% in a day"',
+    );
+  if (isShort && /\bsell\b[^|]*\bbuy (?:it |them )?back\b/.test(s) && !/\bshort/.test(s))
+    throw new Unclear('', 'say "short" if you mean to earn from a fall. If you mean to own it, say when to buy and when to sell');
   for (const [name, line] of NAMED)
     if (name.test(s) && !line.test(all) && !notes.some((n) => !n.startsWith('Taken as a remark') && name.test(n.toLowerCase())))
       throw new Unclear(name.exec(s)?.[0] ?? '', 'it is not clear what to do with this line');
@@ -2336,6 +2365,18 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
   for (const [, n = ''] of s.matchAll(/\bthe (\d{1,3})(?= (?:[.,;|)]|and|or|then|stop|buy|sell|exit|close|on|with|for|line)(?: |$))/g))
     if (new RegExp(`"b":\\{"num":"${n}"\\}`).test(all) && !/\b(?:rsi|stochastic|adx|mfi|cci|williams|level)\b/.test(s))
       throw new Unclear(`the ${n}`, `say whether ${n} is a price, as "${n} dollars", or an average, as "${n} EMA"`);
+  // "Stays below the line for 3 candles" says how long the line held, and not how long the trade does.
+  if (
+    /"held/.test(all) &&
+    /\b(?:stays?|remains?|keeps?|holds?|is|be|was|been|closes?) (?:above|below|over|under|beneath) (?:[^\s.,;|]+ ){1,5}for (?:(?:at least|about|the) )?\d+ (?:candle|day|hour|minute|week)\b/.test(
+      s,
+    ) &&
+    !/\b(?:sell|exit|close|cover|hold|out|leave) (?:it )?(?:after|for) \d+/.test(s)
+  )
+    throw new Unclear(
+      '',
+      'it is not clear whether you hold it that long, or whether the rule has to be so that long. Say "hold it for ..." or "... in a row"',
+    );
   // "Drops less than 5%" is not a drop of 5%.
   if (
     /\b(?:drop|drops|dropped|fall|falls|fell|dip|dips|rise|rises|gain|gains|jump|jumps|move|moves|lose|loses|lost|down|up|climbs?|pumps?|dumps?)(?: (?:by|is|of|it|only))* (?:less than|at most|no more than|not more than|up to|under|<) \d[\d.]* ?%/.test(

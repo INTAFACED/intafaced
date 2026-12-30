@@ -45,7 +45,13 @@ export interface Compared {
 export type Cond =
   | { readonly is: 'all' | 'any'; readonly of: readonly Cond[] }
   | { readonly is: 'compared'; readonly c: Compared }
-  | { readonly is: 'so'; readonly e: Expr; readonly mirror?: Expr }
+  | {
+      readonly is: 'so';
+      readonly e: Expr;
+      readonly mirror?: Expr;
+      /** So many closes in a row on one side of a line. */
+      readonly row?: { readonly a: Expr; readonly b: Expr; readonly up: boolean; readonly many: number };
+    }
   /** Up or down by so many percent, without a word on since when. */
   | { readonly is: 'move'; readonly up: boolean; readonly n: string }
   /** So many percent under the top, or above the bottom, of an unnamed time. */
@@ -767,6 +773,15 @@ export class Phrases {
         const n = atr[1] || atr[2] || '14';
         return { e: line.times(line.by({ fn: 'atr', args: [line.num(n)] }, line.CLOSE), 100), is: 'percent' };
       }
+      const range = this.take(
+        '(?:(?:the|its|a) )*(?:<n> (?:day |candle )?)?atr(?: (?:\\( )?<n>(?: \\))?)?(?= (?:is|rises|rising|falls|falling|above|below|over|under|>|<|crosses|goes) )(?! (?:above|below|over|under) (?:the )?(?:entry|high|low))',
+      );
+      if (range !== null) {
+        const n = range[1] || range[2] || '14';
+        if (n === '14' && !range[1] && !range[2])
+          this.note('You named no length for the average range (ATR), so it is that of 14 candles.');
+        return { e: { fn: 'atr', args: [line.num(n)] }, is: 'other' };
+      }
       this.lead(
         '(?:(?:the|its|a|todays|daily|session|anchored|day|this) )+(?=(?:vwap|tenkan|kijun|supertrend|psar|average|ma|ema|line|moving))',
       );
@@ -952,12 +967,13 @@ export class Phrases {
         )
       )
         return null;
+      if (this.has('(?:exceeds?|exceeding|surpass(?:es)?|outpaces?)(?: (?:the|its|of))*')) return { up: true, crosses: false };
       if (
         this.has(
           '(?:crosses|cross|crossing|crossed|breaks|break|goes|moves|passes|pass|turns)(?: back)? (?:up|upwards|upward|to the upside|bullish|higher)(?: (?:the|its|over|above|through|out of))*',
         ) ||
         this.has(
-          '(?:reclaims?|regains?|retakes?|takes out|take out|clears?|surpass(?:es)?|exceeds?|crossover|gets back over|breakout above|breakout over|tops|beats?(?! (?:just |simply )?(?:buy and|buying|hodl|hold))|overtakes?)(?: (?:the|its|of))*',
+          '(?:reclaims?|regains?|retakes?|takes out|take out|clears?|crossover|gets back over|breakout above|breakout over|tops|beats?(?! (?:just |simply )?(?:buy and|buying|hodl|hold))|overtakes?)(?: (?:the|its|of))*',
         )
       )
         return { up: true, crosses: true };
@@ -1108,12 +1124,17 @@ export class Phrases {
           ...(op.orEqual ? { orEqual: true } : {}),
         });
       const isBoth = /both (?:the )?$/.test(this.s.slice(0, this.at)) || this.has('both(?: the)?');
+      const ofItself = /\bits (?:own )?$/.test(this.s.slice(0, this.at)) || this.sees('its (?:own )?(?:<n> |average|ema|sma|ma|moving)');
       const said0 = this.value();
-      // "Volume above its 20 candle average" is the average of the volume.
+      // "Volume above its 20 candle average" is the average of the volume, and "RSI above its average" that of the RSI.
       const [, over] = said0 !== null && 'fn' in said0.e ? said0.e.args : [];
       const found: Value | null =
-        left.is === 'volume' && said0?.is === 'price' && 'fn' in said0.e && /^(?:sma|ema)$/.test(said0.e.fn) && over !== undefined
-          ? { e: { fn: said0.e.fn, args: [line.price('volume'), over] }, is: 'volume' }
+        said0?.is === 'price' && 'fn' in said0.e && /^(?:sma|ema)$/.test(said0.e.fn) && over !== undefined
+          ? left.is === 'volume'
+            ? { e: { fn: said0.e.fn, args: [line.price('volume'), over] }, is: 'volume' }
+            : ofItself && (left.is === 'percent' || left.is === 'other')
+              ? { e: { fn: said0.e.fn, args: [left.e, over] }, is: left.is }
+              : said0
           : said0;
       // "Yesterday's close was below its open", or below the average: both are those of that day.
       const then = 'of' in left.e && 'price' in left.e.of ? left.e.ago : 0;
@@ -1265,6 +1286,8 @@ export class Phrases {
     const of = ({ e, is }: Value): Measure => ('num' in e ? (is === 'price' ? 'price' : 'number') : is);
     const [a, b] = [of(c.left), of(c.right)];
     if (a !== b && a !== 'number' && b !== 'number') this.fail('these two cannot be compared with each other');
+    if ('num' in c.left.e && 'num' in c.right.e)
+      this.fail('these are two numbers. Say which lines are meant, as "the 9 EMA crosses above the 21 EMA"');
     if (/"fn":"rsi"/.test(JSON.stringify(c.left.e)) && 'neg' in c.right.e) this.fail('this line only goes from 0 to 100');
     if (a === 'volume' && b === 'number' && 'fn' in c.left.e)
       this.fail('say the volume against its average, as "volume above its 20 candle average"');
@@ -2338,7 +2361,12 @@ export class Phrases {
       const month =
         this.take(
           '(?:(1st|first(?: day)?|<n>(?:st|nd|rd|th)?)(?: day)?(?: of (?:(?:the|every|each|a|next) )*month)|(?:first|1st) of (?:the|every|each) month|month start)',
-        ) ?? (first === null ? this.take('(\\d{1,2})(?:st|nd|rd|th)(?: of (?:(?:the|every|each) )*month)?') : this.take('month()'));
+        ) ??
+        (first === null
+          ? this.take(
+              '(\\d{1,2})(?:st|nd|rd|th)(?: of (?:(?:the|every|each) )*month|(?= (?:[.,;:|)]|and|or|at|then|buy|sell|go|long|short|close|exit|with|stop|when|if)))',
+            )
+          : this.take('month()'));
       if (month !== null) {
         const isEnd = first !== null && isLate(need(first[0]));
         const n = Number(/\d+/.exec(need(month[0]))?.[0] ?? '1');
@@ -2452,7 +2480,12 @@ export class Phrases {
       const got = this.take(
         '(?:, )?(?:and|then|but)(?: (?:then|it|starts|begins|to|back))* (?:turns?|turning|hooks?|curls?|ticks?) (?:back )?(?:(up|upwards?|higher)|(down|downwards?|lower))(?= (?:[.,;:|)]|and|or|then|buy|sell|go|long|short|enter|with|stop|while|when))',
       );
-      return got === null ? null : { is: 'inTurn', first: made, second: this.goesUp(last.left.e, (got[1] ?? '') !== '') };
+      if (got === null) return null;
+      const up = (got[1] ?? '') !== '';
+      // A line from 0 to 100 that stood at its end and turns can only leave it: that is the same as crossing it.
+      if (last.left.is === 'percent' && 'num' in last.right.e && last.right.e.num === (up ? '0' : '100'))
+        return this.keep({ left: last.left, right: last.right, up, crosses: true });
+      return { is: 'inTurn', first: made, second: this.goesUp(last.left.e, up) };
     });
   }
   /** "The RSI turns up from below 30". */
@@ -2615,7 +2648,7 @@ export class Phrases {
       const got = this.take(
         '(?:for )?(?:(?:at least|the) )*<n> (?:(?:straight|consecutive) )*(candle|closes?|day|hour|times?)(?: (in a row|straight|running|consecutively|one after another|back to back))?',
       );
-      const lasts = /\b(?:stays|remains|stayed|staying|has been|been) (?:\S+ ){2,6}$/.test(before);
+      const lasts = /\b(?:stays?|remains?|keeps?|stayed|staying|has been|been) (?:\S+ ){2,6}$/.test(before);
       if (got === null || (!/straight|consecutive/.test(need(got[0])) && !got[3] && !lasts)) return null;
       if (c.crosses) return this.fail('a line is crossed once, and not several times in a row. Say "closes above it 2 days in a row"');
       const unit = /^(?:clos|time)/.test(need(got[2])) ? 'candle' : need(got[2]);
@@ -2627,7 +2660,8 @@ export class Phrases {
       const many = Number(this.candles(need(got[1]), unit));
       if (!Number.isInteger(many) || many < 2 || many > 60) return this.fail('say how many in a row, from 2 to 60');
       const one: Expr = { op: c.up === true ? (c.orEqual ? '>=' : '>') : c.orEqual ? '<=' : '<', a: c.left.e, b: c.right.e };
-      return { is: 'so', e: Array.from({ length: many - 1 }, (_, i) => line.ago(one, i + 1)).reduce(line.and, one) };
+      const row = { a: c.left.e, b: c.right.e, up: c.up === true, many };
+      return { is: 'so', e: Array.from({ length: many - 1 }, (_, i) => line.ago(one, i + 1)).reduce(line.and, one), row };
     });
   }
   /** "Reclaims the 21 EMA after at least a week below": the closes before it were all on the other side. */
