@@ -1,4 +1,8 @@
-const h = await home('laptop'); // same page
-const pg = h.page; const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
-const hh = await toPeople('Ask'); await fillAsk(hh.page, '7', bh, 'TEST lunch');
-await pg.getByText('@' + bh).filter({ visible: true }).first().click(); await pg.waitForTimeout(2500); await hh.snap('a-ask2');
+const h = await home('laptop'); const hh = await toPeople('Ask'); const pg = hh.page;
+const posts = []; pg.on('request', (r) => { if (r.method() === 'POST' && /people-pay/.test(r.url())) posts.push(new URL(r.url()).pathname); });
+await fillAsk(pg, '7', bh, 'TEST lunch'); await pg.getByText('@' + bh).filter({ visible: true }).first().click(); await pg.waitForTimeout(1500);
+await pg.getByRole('button', { name: /^Ask @.* for \$7/ }).click(); await pg.waitForTimeout(5000); await hh.snap('a-asked'); print('posts', posts);
+print((await said(pg)).match(/(Between you and others|You asked).{0,200}/)?.[0]);
+// split a bill with the same person
+const s = await toPeople('Split'); await s.snap('a-split');
+print((await said(s.page)).match(/Pay Ask Split.{0,300}/)?.[0], await s.page.getByRole('textbox').filter({ visible: true }).evaluateAll((a) => a.map((e) => e.getAttribute('aria-label') || e.placeholder)));
