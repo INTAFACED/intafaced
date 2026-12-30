@@ -115,7 +115,7 @@ const two = await a.ctx.newPage();
 await two.goto(kit.PUBLIC + '/uc/account'); await two.getByRole('button', { name: /The money here/ }).last().click();
 const begin = two.getByRole('button', { name: 'Begin again with $10,000', exact: true }); await begin.waitFor();
 const [w0, f0] = [await wallet(a), await free(a)];
-await review(a, '', '5'); 
+await review(a, '', '6'); 
 const line = []; const T = Date.now(); let on = true;
 const watch = (async () => { while (on) { const [v, w, f] = await Promise.all([book(a, '/practice-runs'), wallet(a), free(a)]); const s = `${v.stands} ${v.holds} wallet ${usd(w)} trading ${usd(f)} kept ${v.kept.map((k) => k.run + ':' + k.worth).join(' ')}`; if (line.at(-1)?.[1] !== s) line.push([Date.now() - T, s]); await kit.wait(60); } })();
 const race = (async () => { while ((await wallet(a)) === w0) await kit.wait(40); line.push([Date.now() - T, 'PRESS begin again']); await begin.click(); })();
