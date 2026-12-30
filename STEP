@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:'Regularly',exact:true}).or(page.getByRole('tab',{name:'Regularly'})).or(page.getByRole('radio',{name:'Regularly'})).first().click();
-const box = page.locator('.r-lead, form, .form').locator('input').first();
-const inputs = page.locator('input:visible'); print('inputs', await inputs.count());
-for (let i=0;i<await inputs.count();i++) print(i, await inputs.nth(i).getAttribute('aria-label'), await inputs.nth(i).getAttribute('placeholder'));
-await t.snap('regularly');
+await page.locator('input:visible').nth(2).fill('100'); await page.waitForTimeout(2000);
+await t.snap('weekly-typed');
