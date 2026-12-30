@@ -1,5 +1,6 @@
 page.setDefaultTimeout(8000);
-await t.snap('32-resumed');
-await page.getByRole('tab',{name:'Money',exact:true}).click(); await t.draws(10);
-await t.snap('33-money-three');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,500));
+await page.getByRole('tab',{name:'Home',exact:true}).click(); await t.draws(4);
+await page.getByRole('button',{name:/^Follow a trader/}).click(); await t.draws(12);
+await t.snap('34-follow');
+print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,800));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,60)).slice(4,10));
