@@ -1,1 +1,3 @@
-print(secs(), await txt(t.page, '.fo-looks'));
+const p = t.page; await p.setViewportSize({ width: 1710, height: 980 });
+await p.locator('.fo-looks button').nth(0).click(); await p.mouse.move(5,5); await kit.wait(1500); await t.snap('H-machine'); print(secs(), await txt(p, '.fo-looks'), await txt(p, '.fo-hero'));
+await ph.page.locator('.fo-looks button').nth(0).click(); await kit.wait(1500); await ph.snap('H-machine');
