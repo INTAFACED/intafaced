@@ -1,5 +1,2 @@
-await page.keyboard.press('Escape');
-for (const q of ['test an idea','stop everything']) { await page.keyboard.press('Control+k'); await page.waitForTimeout(800); const box=page.getByRole('combobox',{name:'Search or say what to do'}); await box.fill(q); await page.waitForTimeout(1200); print('money',q,'->',(await page.getByRole('option').allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(0,150)); await page.keyboard.press('Escape'); await page.waitForTimeout(600); }
-const ph=await home('phone'); const pg=ph.page; await pg.waitForTimeout(3000);
-await ph.snap('phone-home');
-print(await pg.getByRole('button').or(pg.getByRole('combobox')).or(pg.getByRole('searchbox')).evaluateAll(a=>a.map(b=>(b.getAttribute('aria-label')||b.textContent).slice(0,30)).filter(x=>/search|find|say|ask/i.test(x))));
+const ph=await home('phone'); const pg=ph.page;
+for (const q of ['test an idea','stop everything']) { await pg.getByRole('button',{name:'Search or say what to do'}).or(pg.getByRole('combobox',{name:'Search or say what to do'})).or(pg.getByPlaceholder(/./)).first().click(); await pg.waitForTimeout(1000); await pg.keyboard.type(q,{delay:40}); await pg.waitForTimeout(1500); await ph.snap('phone-search-'+q.split(' ')[0]); print(q,'->',(await pg.getByRole('option').allInnerTexts()).filter(x=>x.trim()).join(' | ').replace(/\n/g,' ').slice(0,200)); await pg.keyboard.press('Enter'); await pg.waitForTimeout(3500); print(pg.url(), (await pg.locator('body').innerText()).replace(/\n/g,' | ').slice(0,300)); await pg.goBack(); await pg.waitForTimeout(2000); }
