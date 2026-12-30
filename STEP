@@ -1,2 +1,3 @@
-print(page.url()); await page.goto(kit.PUBLIC + '/coin/ETH', { waitUntil: 'domcontentloaded' }); await S(3500); print(page.url(), (await pane()).slice(0, 160)); await t.snap('coin1');
-await page.mouse.click(1083, 95); await S(1500); print(page.url(), (await pane()).slice(0, 160)); await b('Buy').click(tm); await S(1500); print(page.url(), (await pane()).slice(0, 200)); await t.snap('coin2');
+await page.mouse.click(1083, 95); await S(1200); await page.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().click(tm); await S(1200); await page.getByText('From my wallet', { exact: true }).filter({ visible: true }).last().click({ timeout: 2500 }).catch(() => print('there already')); await S(1200);
+await way('Regularly'); await page.locator('input:visible').nth(1).fill('50', tm); await S(1500); await b(/^Review/).click(tm); await S(3000); print((await pane()).slice(0, 420)); await t.snap('week-review');
+await holdIt(); await done(30, /Next|first one|It repeats/); print(count()); await S(5000); print((await pane()).slice(0, 420)); await t.snap('week');
