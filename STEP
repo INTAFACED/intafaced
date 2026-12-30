@@ -1,9 +1,4 @@
-globalThis.PH = await home('phone'); await PH.go('/money'); await PH.page.waitForTimeout(3000);
-const t1 = await home('laptop'); const page = t1.page;
-await t1.go('/money'); await page.getByRole('button',{name:/Pay somebody/}).first().click(); await page.waitForTimeout(4000);
-await page.getByPlaceholder('Their @handle').fill(HB);
-await page.getByPlaceholder('0', { exact: true }).fill('12');
-await page.getByPlaceholder('Say what it is for').fill('lunch');
-await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).match(/Add money\nPay[\s\S]{0,900}/)?.[0]);
-print(await t1.snap('payform'));
+await page.getByText('you never paid them').first().click(); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).match(/Add money\nPay[\s\S]{0,500}/)?.[0]);
+print(await page.locator('input:visible').evaluateAll(a=>a.map(e=>[e.placeholder,e.value])));
+print(await t.snap('payform2'));
