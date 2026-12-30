@@ -22,7 +22,7 @@ import { isFromHere } from './past-door.js';
  * (`follow` in packages/market-reader/src/info.ts).
  *
  * It reads, and answers on this machine only. Whose past somebody wants to see is their private matter: no error and no log line here holds an
- * address, and nothing of an answer is kept.
+ * address, and nothing of an answer that arrived is kept.
  */
 export interface TraderPastOptions {
   readonly addresses: Pick<
@@ -45,12 +45,16 @@ export interface TraderPastOptions {
   readonly listed: () => readonly ListedCoin[];
   readonly book: (coin: string) => Promise<AsOf<VenueBook>>;
   readonly dexs: readonly string[];
+  /** Tests wait shorter. */
+  readonly staysMs?: number;
 }
 
 export const TRADER_PAST = '/trader-past/';
 const DAY_MS = 86_400_000;
 const LONGEST_MS = 200 * DAY_MS;
 const BODY_MOST = 4_096;
+/** A new version of svc-follow is there again within a minute. */
+const STAYS_MS = 120_000;
 const COINS_MOST = 100;
 /** The exchange keeps the newest 10,000 trades of an account and tells 2,000 at once. */
 const PAGES = 5;
@@ -339,10 +343,55 @@ async function rates({ prices }: TraderPastOptions, body: Body, signal: AbortSig
   return rows.map(({ timeMs, rate }) => ({ coin, atMs: timeMs, rate }));
 }
 
+/**
+ * A trader's months take minutes. When whoever asked is gone before the answer, mostly because svc-follow started again with a new version, the
+ * reading goes on for a while, and the same question finds it. Begun anew each time, it never ended on a day with a new version every few minutes.
+ */
+class Readings {
+  private readonly all = new Map<string, { readonly answer: Promise<unknown>; readonly stop: AbortController; asking: number }>();
+
+  constructor(private readonly staysMs: number) {}
+
+  async ask(question: string, signal: AbortSignal, read: (signal: AbortSignal) => Promise<unknown>): Promise<unknown> {
+    const one = this.all.get(question) ?? this.begin(question, read);
+    one.asking += 1;
+    const left = () => {
+      one.asking -= 1;
+      const timer = setTimeout(() => {
+        if (one.asking === 0) this.end(question, one);
+      }, this.staysMs);
+      timer.unref();
+    };
+    if (signal.aborted) left();
+    else signal.addEventListener('abort', left, { once: true });
+    const answer = await one.answer;
+    // It arrives, so nobody needs it any more.
+    if (!signal.aborted) this.end(question, one);
+    return answer;
+  }
+
+  private begin(question: string, read: (signal: AbortSignal) => Promise<unknown>) {
+    const stop = new AbortController();
+    const one = { answer: read(stop.signal), stop, asking: 0 };
+    this.all.set(question, one);
+    one.answer.catch(() => this.end(question, one));
+    return one;
+  }
+
+  private end(question: string, one: { readonly stop: AbortController }): void {
+    if (this.all.get(question) === one) this.all.delete(question);
+    one.stop.abort();
+  }
+}
+
 /** Answers what begins with `TRADER_PAST`. False: it is somebody else's. */
 export function traderPast(options: TraderPastOptions): (req: http.IncomingMessage, res: http.ServerResponse) => boolean {
+  const readings = new Readings(options.staysMs ?? STAYS_MS);
   const does: Readonly<Record<string, (body: Body, signal: AbortSignal) => Promise<unknown>>> = {
-    account: (body, signal) => account(options, body, signal),
+    account: (body, signal) =>
+      readings.ask(JSON.stringify([body.address, body.startMs, body.endMs, body.funding]), signal, (stays) =>
+        account(options, body, stays),
+      ),
     standing: (body, signal) => standing(options, body, signal),
     trades: (body, signal) => trades(options, body, signal),
     funding: (body, signal) => funding(options, body, signal),

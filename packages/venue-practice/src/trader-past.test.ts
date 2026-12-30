@@ -73,8 +73,13 @@ async function door(options: Partial<TraderPastOptions>) {
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const at = server.address();
   const url = `http://127.0.0.1:${typeof at === 'object' && at ? at.port : 0}`;
-  return async (name: string, body: unknown, headers: Record<string, string> = {}) => {
-    const res = await fetch(`${url}/trader-past/${name}`, { method: 'POST', body: JSON.stringify(body), headers });
+  return async (name: string, body: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) => {
+    const res = await fetch(`${url}/trader-past/${name}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      headers,
+      ...(signal ? { signal } : {}),
+    });
     const text = await res.text();
     return { status: res.status, text, body: JSON.parse(text) };
   };
@@ -110,6 +115,42 @@ it('two kinds of trades that end at different moments leave no trade out', async
   const got = body.fills.filter(({ atMs }: { atMs: number }) => atMs >= body.knownFromMs).map(({ id }: { id: string }) => id);
   expect(got).toEqual(all.filter(({ atMs }) => atMs >= body.knownFromMs).map(({ id }) => `${id}:buy`));
   expect(body.knownFromMs).toBe(END - 40 * DAY);
+});
+
+// Catches: minutes of reading thrown away with every new version of svc-follow, so that the answer never comes; and one that goes on for nobody.
+it('a reading whose asker is gone goes on for the next one, and stops when nobody comes', async () => {
+  const { reads } = history([fill(END - DAY, 'one')], { newest: 20, most: 20 });
+  const waiting: (() => void)[] = [];
+  const signals: AbortSignal[] = [];
+  const states: typeof reads.states = async (address, lists, opts) => {
+    if (opts?.signal) signals.push(opts.signal);
+    await new Promise<void>((done) => waiting.push(done));
+    return reads.states(address, lists, opts);
+  };
+  const ask = await door({ addresses: { ...reads, states }, staysMs: 300 });
+  const askAndLeave = async (asked: typeof question) => {
+    const count = signals.length;
+    const gone = new AbortController();
+    const answer = ask('account', asked, {}, gone.signal).catch(() => 'gone');
+    await expect.poll(() => signals.length).toBe(count + 1);
+    expect(signals[count]?.aborted).toBe(false);
+    gone.abort();
+    expect(await answer).toBe('gone');
+  };
+
+  await askAndLeave(question);
+  const second = ask('account', question);
+  // Left later and stopped already: by then the first one's time is over too, and it goes on because somebody asked again.
+  await askAndLeave({ ...question, endMs: END - DAY });
+  await expect.poll(() => signals[1]?.aborted).toBe(true);
+  expect(signals[0]?.aborted).toBe(false);
+  waiting[0]?.();
+  expect((await second).body.fills).toHaveLength(1);
+  expect(signals).toHaveLength(2);
+
+  // What arrived isn't kept: the next question reads again.
+  await askAndLeave(question);
+  expect(signals).toHaveLength(3);
 });
 
 // Catches: a trade made while the others were read, told as one that is missing, and one that is missing told as nothing.
