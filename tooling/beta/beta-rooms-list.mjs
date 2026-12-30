@@ -215,7 +215,6 @@ const EVERY_ROOM = [
     name: 'people-pay',
     is: 'Payments between people',
     edge: 'PERSONAL_PAY_URL',
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     port: 4038,
     service: 'svc-personal-pay',
     schema: 'personal_pay',
