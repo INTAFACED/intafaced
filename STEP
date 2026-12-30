@@ -1,10 +1,7 @@
-const b = page.getByRole('button', { name: /Make certain/ });
-await b.click(); await page.waitForTimeout(3000);
-let now = await globalThis.right(); print(now);
-const h = page.getByRole('button', { name: /^Hold to/ });
-if (await h.count()) await globalThis.hold(/^Hold to/);
+await page.getByRole('button', { name: 'Take away what nothing needs' }).click(); await page.waitForTimeout(4000);
+print(await globalThis.right());
+if (await page.getByRole('button', { name: /^Hold to/ }).count()) await globalThis.hold(/^Hold to/);
 await page.waitForTimeout(25000);
 print(await globalThis.right());
-const allow = page.getByRole('button', { name: /What your wallet allows/ });
-if (await allow.count()) { await allow.first().click(); await page.waitForTimeout(3000); print(await globalThis.right()); }
-await t.snap('limit-certain');
+const v = globalThis.seenViews.at(-1); const j = JSON.parse(v); print(j.balances.map(b=>[b.wallet,b.allowedForOrders,b.neededForOrders]), j.orders.map(o=>[o.kind,o.state,o.sellAmount,o.atLeast,o.fill?.sold,o.fill?.bought]));
+await t.snap('allow-zero');
