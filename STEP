@@ -1,6 +1,6 @@
-const rpc = async (port, method, params=[]) => (await (await fetch(`http://127.0.0.1:${port}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json());
-print(await rpc(17531,'evm_mine'));
-await page.reload(); await page.waitForTimeout(30000);
-await t.go('/money'); await page.waitForTimeout(15000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1000));
-print(await rpc(17531, 'eth_getBalance', [user, 'latest']));
+const rpc = async (method, params=[]) => (await (await fetch('http://127.0.0.1:17531', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
+const bal = async () => rpc('eth_getBalance', [user, 'latest']);
+print('before', await bal(), 'nonce', await rpc('eth_getTransactionCount',[user,'latest']), 'block', await rpc('eth_blockNumber'));
+await rpc('anvil_setBalance', [user, '0x0']);
+const out=[]; for (let i=0;i<8;i++){ out.push(`${i*4}s ${await bal()} b${await rpc('eth_blockNumber')}`); await new Promise(r=>setTimeout(r,4000)); }
+print(out.join(' ; '));
