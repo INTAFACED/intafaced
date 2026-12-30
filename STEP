@@ -1,5 +1,7 @@
-const clean = async () => (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{4,}/g,'0x[hidden]').replace(/\n+/g,' | ');
-await page.getByText('Sell 4 ETH if it falls to $1,259.40').filter({visible:true}).last().click(); await page.waitForTimeout(3000);
-await t.snap('stop-one');
-await page.getByRole('button',{name:'Stop it'}).filter({visible:true}).first().click(); await page.waitForTimeout(3000);
-await t.snap('stop-one-confirm');
+await page.waitForTimeout(25000);
+await t.snap('stopped-one');
+await page.mouse.click(1330,100); await page.waitForTimeout(3000);
+const s = (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{4,}/g,'0x[hidden]').replace(/\n+/g,' | ');
+const i = s.indexOf('From your wallet'); print(s.slice(i,i+400));
+await page.getByText('What it allows').filter({visible:true}).first().click(); await page.waitForTimeout(3000);
+await t.snap('allows-one');
