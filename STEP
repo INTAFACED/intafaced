@@ -1,7 +1,5 @@
-const log=[]; const tm={timeout:9000}; for (const [n,p] of [['one',page],['two',two]]) p.on('request', r=>{ if(r.url().includes('/api/onchain')&&r.method()==='POST') log.push(n+' '+(Date.now()-t1)+' '+r.url().split('/api/onchain')[1].slice(0,50)) });
-globalThis.t1=Date.now(); await Promise.all([toReview(page),toReview(two)]);
-globalThis.holdIt = async (p) => { const b=p.getByRole('button',{name:/^Hold to/}).last(); await b.scrollIntoViewIfNeeded(); await b.focus(); const x=await b.boundingBox(); await p.mouse.move(x.x+x.width/2,x.y+x.height/2); await p.mouse.down(); await new Promise(k=>setTimeout(k,2200)); await p.mouse.up() }
-print('both reviewed', Date.now()-t1); await Promise.all([holdIt(page),holdIt(two)]);
-for (let i=0;i<4;i++){ await new Promise(k=>setTimeout(k,i?8000:1000)); print(Date.now()-t1,'\nONE', (await say(page)).slice(-260),'\nTWO',(await say(two)).slice(-260)) }
-print(log.join('\n')); await t.snap('w5-one'); await two.screenshot({path:'/tmp/two.png'}).catch(e=>print(String(e)));
-const own=await page.evaluate(()=>1);
+const txt=async(p)=>{const s=(await p.locator('body').innerText()).replace(/\s+/g,' '); return s.slice(s.lastIndexOf('Traded in 24h'))}
+const w=await txt(two); print('TWO whole', w.slice(0,500)); print(await two.locator('[role=alert],[role=status]').allInnerTexts());
+await holdIt(two).catch(e=>print(String(e).slice(0,200))); await new Promise(k=>setTimeout(k,3500)); print('again', (await txt(two)).slice(0,700)); print(await two.locator('[role=alert],[role=status]').allInnerTexts());
+const auth=await (async()=>{ const [r]=await Promise.all([page.waitForRequest(q=>/\/wallets\/0x/.test(q.url())&&q.headers().authorization,{timeout:30000}),page.reload()]); return {u:r.url(),a:r.headers().authorization} })();
+const v=await page.evaluate(async({u,a})=>{const j=await (await fetch(u,{headers:{authorization:a}})).json(); return {plans:j.plans.map(p=>[p.kind,p.state,p.sellPerPart,p.partsInAll]),usdc:j.balances.map(b=>[b.allowedForPlans,b.neededForPlans,b.planApproval])}},auth); print(v);
