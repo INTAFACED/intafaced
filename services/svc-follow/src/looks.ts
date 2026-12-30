@@ -165,6 +165,7 @@ export class Looks {
 
   private async ahead(): Promise<void> {
     const { store, appFeeBps } = this.options;
+    let isBroken = false;
     for (
       let look = await store.untold(this.freshSince());
       look && !this.stopped.signal.aborted;
@@ -177,9 +178,13 @@ export class Looks {
       } catch (error) {
         if (this.stopped.signal.aborted) return;
         await this.broke(look, error);
+        isBroken = true;
       }
     }
-    // One that broke here waits for its next try in the slow line.
+    if (!isBroken) return;
+    // One that broke here is tried again in the slow line. While that is at work it looks once more when it is done, and else it is woken in time.
+    if (this.running.has('slow')) this.joined.add('slow');
+    else await this.comeBack(false);
   }
 
   /** Asked for once, whoever comes for it first, and kept until the look is answered. What is certain by it is told right away. */

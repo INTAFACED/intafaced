@@ -74,8 +74,15 @@ class Busy extends Store {
     return super.nextTryMs(quick);
   }
 }
-function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, againMs = 15_000, isBusy = false } = {}) {
-  const store = isBusy ? new Busy(sql) : new Store(sql);
+/** The slow line is through before somebody has looked ahead, and finds nothing to do. */
+class Early extends Store {
+  override async next(quick: boolean) {
+    if (!quick && (await sql`SELECT 1 FROM looks WHERE try_at IS NOT NULL`).length === 0) return null;
+    return super.next(quick);
+  }
+}
+function service({ perHour = 60, unset = null as 'follow.app_fee_unset' | null, againMs = 15_000, Kept = Store } = {}) {
+  const store = new Kept(sql);
   const looks = new Looks({
     store,
     source: new Source(exchange.url),
@@ -385,8 +392,8 @@ it('one that broke is tried again by itself, and after some tries it says that i
 });
 
 // Catches: a look that stands still for ever, because the time of its next try came while the line was being closed.
-it('one whose next try comes just when the line is found empty is tried all the same', async () => {
-  const { create, ready } = service({ againMs: 400, isBusy: true });
+it.each([Busy, Early])('one whose next try comes just when the line is found empty is tried all the same', async (Kept) => {
+  const { create, ready } = service({ againMs: 400, Kept });
   exchange.refuse(`account ${NOBODY}`);
   const { id } = await create('anna', NOBODY);
   await until('it to step aside', async () => (await sql`SELECT 1 FROM looks WHERE try_at IS NOT NULL`).length, {
