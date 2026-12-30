@@ -92,6 +92,8 @@ export interface Account {
   /** Its everyday wallet is the one that is open here. */
   readonly everydayHere: boolean;
   readonly everyday: string | null;
+  /** The main key on this device has it, and our service doesn't watch it for them: nobody would hear of a claim. */
+  readonly unwarned?: true;
   /** Whatever gives the account its orders: a main key, or the wallet of whoever inherited it. */
   readonly owner: string;
   /** It is open whose this account is. Until then nothing leaves and nothing is set, by any key. Null: it isn't. */
