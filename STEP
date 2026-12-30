@@ -1,6 +1,15 @@
-// Synthetic G5 test: two protected resting entries -> order-reference lookup -> cancel only one -> verify linked stop, reserved funds & cancelReason -> fill racing cancellation (review-time + in-flight) -> cleanup & reconciliation.
+// Round 2 deep checks for G3 (desk toast & chart fired-state latency, chart drag move, falling alert, reload inbox)
+// and G5 (exact venueClientOrderId Search check, Order details disclosure of linked stop, History cancelReason UI,
+// clean in-flight cancel-vs-fill race via route.continue() + post-confirm review-ready race).
 const path = await import('node:path');
 const front = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-front.mjs'));
+
+let authHeader = null;
+const captureAuth = (req) => {
+  const h = req.headers()['authorization'];
+  if (h && h.startsWith('Bearer ')) authHeader = h;
+};
+page.on('request', captureAuth);
 
 const venueId = (await (await fetch(`${kit.here.exchange}/venue`)).json()).venue.id;
 const acct = { venueId, owner: String(user).toLowerCase(), subAccount: null };
@@ -15,23 +24,6 @@ async function vPost(route, extra = {}) {
   return { status: r.status, value: body?.value ?? body };
 }
 
-async function venueSnap() {
-  const [balances, positions, openOrders, orderHistory, fills] = await Promise.all([
-    vPost('/balances'),
-    vPost('/positions'),
-    vPost('/open-orders'),
-    vPost('/order-history', { opts: { fresh: true } }),
-    vPost('/fills', { since: new Date(0).toISOString() }),
-  ]);
-  return {
-    balances: balances.value,
-    positions: positions.value,
-    openOrders: openOrders.value,
-    orderHistory: orderHistory.value,
-    fills: fills.value,
-  };
-}
-
 async function setMarkRaw(symbol, price) {
   const r = await fetch(`${kit.here.exchange}/test/set-mark`, {
     method: 'POST',
@@ -39,6 +31,23 @@ async function setMarkRaw(symbol, price) {
     body: JSON.stringify({ symbol, price: String(price) }),
   });
   return { ok: r.ok, status: r.status };
+}
+
+async function trpcGet(proc, input) {
+  return page.evaluate(
+    async ({ proc, input, auth }) => {
+      const qs = input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`;
+      const headers = auth ? { authorization: auth } : {};
+      const r = await fetch(`/api/notify/trpc/${proc}${qs}`, { credentials: 'include', headers });
+      const text = await r.text();
+      try {
+        return { status: r.status, body: JSON.parse(text) };
+      } catch {
+        return { status: r.status, body: text.slice(0, 400) };
+      }
+    },
+    { proc, input, auth: authHeader },
+  );
 }
 
 async function closeOverlays() {
@@ -58,347 +67,289 @@ async function closeOverlays() {
 async function openOrdersTab() {
   await closeOverlays();
   const tab = page.locator('[role="tab"]:visible').filter({ hasText: /^Open orders/ }).first();
-  if (await kit.vis(tab)) {
-    if ((await tab.getAttribute('aria-selected')) !== 'true') {
-      await tab.click();
-      await kit.wait(300);
-    }
-  }
-}
-
-async function readOpenOrdersUI() {
-  await openOrdersTab();
-  return page.evaluate(() => {
-    const tbl = document.querySelector('table.openOrders');
-    if (!tbl) return { headers: [], rows: [], text: document.querySelector('section.ledger')?.innerText?.slice(0, 400) ?? '' };
-    const headers = [...tbl.querySelectorAll('thead th')].map((th) => th.innerText.trim());
-    const rows = [...tbl.querySelectorAll('tbody tr')].map((tr) => [...tr.cells].map((td) => td.innerText.replace(/\s+/g, ' ').trim()));
-    return { headers, rows };
-  });
-}
-
-async function readPositionsUI() {
-  await closeOverlays();
-  const tab = page.locator('[role="tab"]:visible').filter({ hasText: /^Positions/ }).first();
   if (await kit.vis(tab) && (await tab.getAttribute('aria-selected')) !== 'true') {
     await tab.click();
     await kit.wait(300);
   }
-  return page.evaluate(() => {
-    const tbl = document.querySelector('table.openPositions');
-    if (!tbl) return { rows: [] };
-    const headers = [...tbl.querySelectorAll('thead th')].map((th) => th.innerText.trim());
-    const rows = [...tbl.querySelectorAll('tbody tr')].map((tr) => [...tr.cells].map((td) => td.innerText.replace(/\s+/g, ' ').trim()));
-    return { headers, rows };
-  });
 }
 
-async function readTradingPanelUI() {
-  return page.evaluate(() => {
-    const panel = document.querySelector('section.wallet');
-    return panel ? panel.innerText.replace(/\s+/g, ' ').trim() : null;
-  });
+// =========================================================================
+// PART A: G3 DEEP CHECK — Falling alert from chart + full 22s desk toast / chart label timing + reload inbox
+// =========================================================================
+await kit.price('ETH', 3000);
+await kit.price('SOL', 150);
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=ETH-PERP`);
+await kit.settlePage(page);
+await kit.wait(2000);
+
+// Verify previous fired inbox notification persisted across reload (using exact kind filter)
+const inboxStart = (await trpcGet('notify.list', { limit: 30 })).body?.result?.data?.items ?? [];
+print('R2_G3_PRIOR_INBOX_PERSISTED', JSON.stringify({
+  priorPriceAlertInboxCount: inboxStart.filter((n) => n.kind === 'alert.price.crossed').length,
+  kinds: inboxStart.map((n) => ({ kind: n.kind, body: n.body, readAt: n.readAt })),
+}));
+
+// Create a FALLING alert from the ETH chart BELOW 3000 (right-click lower half of canvas)
+const canvases = await page.evaluate(() =>
+  [...document.querySelectorAll('canvas')]
+    .filter((c) => c.checkVisibility())
+    .map((c, idx) => {
+      const r = c.getBoundingClientRect();
+      return { idx, x: r.x, y: r.y, w: r.width, h: r.height, area: r.width * r.height };
+    })
+    .sort((a, b) => b.area - a.area),
+);
+const mainCanvas = canvases[0];
+let fallP = null;
+for (const yFrac of [0.65, 0.72, 0.55]) {
+  await page.mouse.click(mainCanvas.x + mainCanvas.w * 0.45, mainCanvas.y + mainCanvas.h * yFrac, { button: 'right' });
+  await kit.wait(400);
+  const menu = page.locator('[role=menu]').filter({ visible: true }).last();
+  if (await kit.vis(menu)) {
+    const hdr = await menu.locator('h4').first().innerText().catch(() => '');
+    const m = /ETH at ([\d,]+(?:\.\d+)?)/.exec(hdr);
+    if (m) {
+      const val = Number(m[1].replace(/,/g, ''));
+      if (val < 2995 && val > 2900) {
+        fallP = val;
+        break;
+      }
+    }
+    await page.keyboard.press('Escape');
+    await kit.wait(200);
+  }
 }
+if (!fallP) throw new Error('Could not open ETH chart menu below 2995');
+await page.getByRole('menuitem', { name: /Alert me here/i }).last().click();
+await kit.wait(1500);
+
+const alertsAfterFallCreate = (await trpcGet('notify.alerts', { limit: 50 })).body?.result?.data?.items ?? [];
+const fallAlert = alertsAfterFallCreate.find((a) => a.status === 'active' && a.direction === 'below');
+if (!fallAlert) throw new Error(`Falling alert not found: ${JSON.stringify(alertsAfterFallCreate)}`);
+
+// Trigger the falling alert cleanly (NO kit.price 3s hidden wait — call setMarkRaw directly and measure exact ms!)
+const t0 = Date.now();
+await setMarkRaw('ETH-PERP', String(Math.floor(Number(fallAlert.targetPrice)) - 10));
+
+const timeline = [];
+let seenSvcFired = false;
+let seenBadge = null;
+let seenToast = null;
+let seenChartRang = false;
+const badgeBefore = await page.locator('#desk-new').getAttribute('aria-label').catch(() => null);
+
+for (let i = 0; i < 45; i++) {
+  await kit.wait(500);
+  const dt = Date.now() - t0;
+  const notices = await page.locator('.notice').allInnerTexts().catch(() => []);
+  const alertToast = notices.find((s) => /Alert\s*·|fell to|rose to/i.test(s));
+  if (alertToast && !seenToast) {
+    seenToast = { dtMs: dt, text: alertToast.replace(/\s+/g, ' ').trim() };
+    timeline.push({ event: 'desk_toast', ...seenToast });
+    await t.snap('r2-g3-desk-toast-visible');
+  }
+  const badge = await page.locator('#desk-new').getAttribute('aria-label').catch(() => null);
+  if (badge && badge !== badgeBefore && !seenBadge) {
+    seenBadge = { dtMs: dt, label: badge };
+    timeline.push({ event: 'desk_badge', ...seenBadge });
+  }
+  // Check accessible chart line button labels (chart marks expose button "Alert ..."):
+  const alertButtons = await page.evaluate(() =>
+    [...document.querySelectorAll('button')]
+      .map((b) => b.ariaLabel || b.innerText)
+      .filter((s) => s && /Alert/i.test(s))
+      .slice(0, 10),
+  );
+  if (!seenChartRang && alertButtons.some((b) => /rang/i.test(b))) {
+    seenChartRang = true;
+    timeline.push({ event: 'chart_label_rang', dtMs: dt, alertButtons });
+  }
+  if (!seenSvcFired && i % 2 === 0) {
+    const aList = (await trpcGet('notify.alerts', { limit: 50 })).body?.result?.data?.items ?? [];
+    const cur = aList.find((x) => x.id === fallAlert.id);
+    if (cur?.status === 'fired') {
+      seenSvcFired = true;
+      timeline.push({ event: 'svc_notify_fired', dtMs: dt, firedAt: cur.firedAt });
+    }
+  }
+  if (seenSvcFired && seenBadge && seenToast && seenChartRang) break;
+}
+await t.snap('r2-g3-desk-after-22s');
+const finalAlertButtons = await page.evaluate(() =>
+  [...document.querySelectorAll('button')]
+    .map((b) => b.ariaLabel || b.innerText)
+    .filter((s) => s && /Alert/i.test(s))
+    .slice(0, 10),
+);
+const fallTriggers = ((await trpcGet('notify.alertTriggers', { limit: 50 })).body?.result?.data?.items ?? []).filter(
+  (x) => x.alertId === fallAlert.id,
+);
+print('R2_G3_FALLING_ALERT_TIMING', JSON.stringify({
+  fallAlertId: fallAlert.id,
+  targetPrice: fallAlert.targetPrice,
+  condition: fallAlert.condition,
+  direction: fallAlert.direction,
+  badgeBefore,
+  timeline,
+  seenToast,
+  seenBadge,
+  seenChartRang,
+  finalAlertButtons,
+  fallTriggers,
+}));
+
+await kit.price('ETH', 3000);
+
+// =========================================================================
+// PART B: G5 DEEP CHECK — venueClientOrderId Search, Order details disclosure,
+// History cancelReason UI, and CLEAN in-flight cancel-vs-fill race (route.continue!)
+// =========================================================================
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=SOL-PERP`);
+await kit.settlePage(page);
+await kit.wait(1200);
 
 async function placeProtectedLimit({ market, side = 'long', size, price, stop }) {
   await closeOverlays();
   if (!page.url().includes(`symbol=${market}`)) {
     await page.goto(`${kit.PUBLIC}/trade/futures?symbol=${market}`);
     await kit.settlePage(page);
-    await kit.wait(1200);
+    await kit.wait(1000);
   }
   await front.fillTicket(page, { market, side, size: String(size), price: String(price), stop: String(stop) });
-  await kit.wait(400);
-
-  // Handle first-use permissions explicitly & check they send zero orders!
-  const permsGranted = [];
-  const form = page.getByRole('form', { name: `Order for ${market}`, exact: true });
-  for (let i = 0; i < 4; i++) {
-    const permBtn = form
-      .locator('.orderAction button.cta[type="button"]')
-      .filter({ hasText: /^(Allow trading|Agree to the fee|Allow stops)/ })
-      .first();
-    if (!(await kit.vis(permBtn))) break;
-    const label = (await permBtn.innerText()).replace(/\s+/g, ' ').trim();
-    await permBtn.click();
-    await kit.wait(1500);
-    for (let w = 0; w < 20; w++) {
-      const busy = await form.locator('.orderAction button').filter({ hasText: /^(Allowing|Agreeing|Waiting)/ }).count();
-      if (!busy && !(await kit.vis(form.locator('.orderAction button.cta[type="button"]').filter({ hasText: label })))) break;
-      await kit.wait(500);
-    }
-    const postPermBook = await kit.venueBook(user);
-    permsGranted.push({ label, ordersAfterPerm: postPermBook.orders.length, positionsAfterPerm: postPermBook.positions.length });
-  }
-
+  await kit.wait(300);
   const rev = await front.review(front.theTrade(page));
   if (!rev.sends) throw new Error(`Review refused for ${market} @ ${price}: ${rev.words}`);
   await page.locator('dialog.review .confirmFoot button').filter({ hasText: /^Confirm/ }).first().click();
   const ans = await front.answer(front.theTrade(page));
   await front.windowsAway(page);
-  await kit.wait(800);
-  return { permsGranted, reviewWords: rev.words, answer: ans };
+  await kit.wait(700);
+  return { reviewWords: rev.words, answer: ans };
 }
 
-// 1. Baseline on SOL-PERP (mark 150, ETH 3000)
-await kit.price('SOL', 150);
-await kit.price('ETH', 3000);
-await page.goto(`${kit.PUBLIC}/trade/futures?symbol=SOL-PERP`);
-await kit.settlePage(page);
-await kit.wait(1500);
+// Rest two protected entries on SOL-PERP: A @ 142 (stop 136), B @ 132 (stop 124)
+await placeProtectedLimit({ market: 'SOL-PERP', size: '2', price: '142', stop: '136' });
+await placeProtectedLimit({ market: 'SOL-PERP', size: '3', price: '132', stop: '124' });
+const openBoth = (await vPost('/open-orders')).value;
+const orderA = openBoth.find((o) => !o.reduceOnly && Number(o.price) === 142);
 
-const base = await venueSnap();
-print('G5_BASELINE', JSON.stringify({
-  sha: kit.here.sha,
-  tryAttr: await page.evaluate(() => document.documentElement.dataset.try ?? null),
-  viewport: await page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight })),
-  balances: base.balances,
-  openOrdersCount: base.openOrders.length,
-  positionsCount: base.positions.length,
-  tradingPanel: await readTradingPanelUI(),
-}));
-
-// 2. Rest Entry 1 (E1: Buy Limit 2 SOL @ 140, stop S1 @ 135)
-const e1Res = await placeProtectedLimit({ market: 'SOL-PERP', side: 'long', size: '2', price: '140', stop: '135' });
-const afterE1 = await venueSnap();
-print('G5_AFTER_E1', JSON.stringify({
-  permsGranted: e1Res.permsGranted,
-  e1Review: e1Res.reviewWords,
-  e1Answer: e1Res.answer,
-  balances: afterE1.balances,
-  openOrders: afterE1.openOrders,
-  tradingPanel: await readTradingPanelUI(),
-}));
-
-// 3. Rest Entry 2 (E2: Buy Limit 3 SOL @ 130, stop S2 @ 122)
-const e2Res = await placeProtectedLimit({ market: 'SOL-PERP', side: 'long', size: '3', price: '130', stop: '122' });
-const afterE2 = await venueSnap();
-const uiOrdersBoth = await readOpenOrdersUI();
-await t.snap('g5-01-two-protected-entries');
-print('G5_AFTER_E2', JSON.stringify({
-  e2Review: e2Res.reviewWords,
-  e2Answer: e2Res.answer,
-  balances: afterE2.balances,
-  openOrders: afterE2.openOrders,
-  uiOrdersBoth,
-  tradingPanel: await readTradingPanelUI(),
-}));
-
-// Identify exact E1, S1, E2, S2 from venue open-orders
-const e1Order = afterE2.openOrders.find((o) => o.symbol === 'SOL-PERP' && !o.reduceOnly && Number(o.price) === 140);
-const e2Order = afterE2.openOrders.find((o) => o.symbol === 'SOL-PERP' && !o.reduceOnly && Number(o.price) === 130);
-const s1Order = afterE2.openOrders.find((o) => o.symbol === 'SOL-PERP' && o.reduceOnly && Number(o.trigger?.price ?? o.trigger?.triggerPrice ?? o.price) === 135);
-const s2Order = afterE2.openOrders.find((o) => o.symbol === 'SOL-PERP' && o.reduceOnly && Number(o.trigger?.price ?? o.trigger?.triggerPrice ?? o.price) === 122);
-if (!e1Order || !e2Order || !s1Order || !s2Order) {
-  throw new Error(`Missing expected 4 orders (E1,S1,E2,S2): ${JSON.stringify(afterE2.openOrders)}`);
-}
-
-// 4. Test "Select one by its order reference" in UI (Open orders table + Search)
-const refInTable = JSON.stringify(uiOrdersBoth).includes(String(e1Order.venueOrderId ?? '')) ||
-  (e1Order.clientOrderKey && JSON.stringify(uiOrdersBoth).includes(String(e1Order.clientOrderKey)));
-
-async function searchFor(q) {
-  await closeOverlays();
-  await page.keyboard.press('Control+k');
-  const box = page.getByRole('combobox').filter({ visible: true }).last();
-  await box.waitFor({ timeout: 8000 });
-  await box.fill('');
-  await box.pressSequentially(q, { delay: 15 });
-  await kit.wait(600);
-  const rows = await page.evaluate(() => {
-    const dlg = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter((e) => e.checkVisibility()).at(-1);
-    return dlg ? [...dlg.querySelectorAll('[role=option]')].filter((e) => e.checkVisibility()).map((e) => e.innerText.replace(/\s+/g, ' ').trim()) : [];
-  });
-  return rows;
-}
-
-const searchByVenueId = await searchFor(String(e1Order.venueOrderId ?? e1Order.id ?? ''));
-await t.snap('g5-02-search-by-order-ref');
-const searchByClientKey = e1Order.clientOrderKey ? await searchFor(String(e1Order.clientOrderKey)) : null;
-const searchBySolOrder = await searchFor('SOL buy order');
-await t.snap('g5-03-search-orders-list');
+// Test Search by venueClientOrderId (0x...) as well as venueOrderId
+await closeOverlays();
+await page.keyboard.press('Control+k');
+const sBox = page.getByRole('combobox').filter({ visible: true }).last();
+await sBox.fill(orderA.venueClientOrderId);
+await kit.wait(600);
+const searchByClientOrderId = await page.evaluate(() => {
+  const dlg = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter((e) => e.checkVisibility()).at(-1);
+  return dlg ? [...dlg.querySelectorAll('[role=option]')].filter((e) => e.checkVisibility()).map((e) => e.innerText.replace(/\s+/g, ' ').trim()) : [];
+});
 await closeOverlays();
 
-print('G5_ORDER_REF_CAPABILITY', JSON.stringify({
-  e1VenueOrderId: e1Order.venueOrderId ?? e1Order.id ?? null,
-  e1ClientOrderKey: e1Order.clientOrderKey ?? null,
-  s1ParentRef: { parentOrderId: s1Order.parentOrderId ?? null, trigger: s1Order.trigger ?? null, venueOrderId: s1Order.venueOrderId ?? null },
-  s2ParentRef: { parentOrderId: s2Order.parentOrderId ?? null, trigger: s2Order.trigger ?? null, venueOrderId: s2Order.venueOrderId ?? null },
-  orderRefVisibleInOpenOrdersTable: refInTable,
-  searchByVenueId,
-  searchByClientKey,
-  searchBySolOrder,
-}));
-
-// 5. Cancel ONLY E1 via real UI (Open orders -> Select -> check ONLY E1 @ 140 -> Cancel selected (1) -> Review -> Confirm)
+// Open Cancel Review for Order A (@ 142), expand "Order details", read full disclosure!
 await openOrdersTab();
-const selectBtn = page.locator('section.ledger:visible').getByRole('button', { name: 'Select', exact: true }).first();
-await selectBtn.click();
-await kit.wait(300);
-
-const e1Checkbox = page.locator('table.openOrders tbody tr').filter({ hasText: '140' }).locator('input.pickOrder').first();
-await e1Checkbox.check();
-await kit.wait(300);
-await t.snap('g5-04-select-one-order');
-
-const cancelSelBtn = page.locator('section.ledger:visible').getByRole('button', { name: /^Cancel selected \(1\)$/ }).first();
-await cancelSelBtn.click();
-await kit.wait(500);
-const cancelOneDialog = page.locator('dialog.review').last();
-await cancelOneDialog.waitFor({ timeout: 10_000 });
-const cancelOneReviewWords = (await cancelOneDialog.innerText()).replace(/\s+/g, ' ').trim();
-await t.snap('g5-05-cancel-one-review');
-
-const confirmCancelBtn = cancelOneDialog.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first();
-await confirmCancelBtn.click();
-const cancelOneAns = await front.answer({ page });
-await t.snap('g5-06-cancel-one-receipt');
-await front.windowsAway(page);
-await kit.wait(1200);
-
-const afterCancelE1 = await venueSnap();
-const uiOrdersAfterCancelE1 = await readOpenOrdersUI();
-await t.snap('g5-07-after-cancel-one');
-
-// Reload & verify persistence
-await page.reload();
-await kit.settlePage(page);
-await kit.wait(1500);
-const uiOrdersAfterReload = await readOpenOrdersUI();
-const venueAfterReload = await venueSnap();
-
-print('G5_AFTER_CANCEL_E1', JSON.stringify({
-  cancelOneReviewWords,
-  cancelOneAns,
-  balancesAfterCancelE1: afterCancelE1.balances,
-  openOrdersAfterCancelE1: afterCancelE1.openOrders,
-  orderHistoryAfterCancelE1: afterCancelE1.orderHistory,
-  positionsAfterCancelE1: afterCancelE1.positions,
-  uiOrdersAfterCancelE1,
-  uiOrdersAfterReload,
-  openOrdersAfterReloadCount: venueAfterReload.openOrders.length,
-  tradingPanelAfterReload: await readTradingPanelUI(),
-}));
-
-// 6. Race Test 5B-1: Fill during cancellation (between Cancel review open and Confirm cancel click!)
-const e3Res = await placeProtectedLimit({ market: 'SOL-PERP', side: 'long', size: '2', price: '146', stop: '138' });
-const beforeRace1 = await venueSnap();
-const e3Order = beforeRace1.openOrders.find((o) => o.symbol === 'SOL-PERP' && !o.reduceOnly && Number(o.price) === 146);
-const s3Order = beforeRace1.openOrders.find((o) => o.symbol === 'SOL-PERP' && o.reduceOnly && Number(o.trigger?.price ?? o.trigger?.triggerPrice ?? o.price) === 138);
-
-await openOrdersTab();
-// Open cancel review for E3 (price 146) via row cancel button
-const e3Row = page.locator('table.openOrders tbody tr').filter({ hasText: '146' }).first();
-await e3Row.getByRole('button', { name: /^Cancel / }).click();
-const race1Dlg = page.locator('dialog.review').last();
-await race1Dlg.waitFor({ timeout: 10_000 });
-const race1ReviewBeforeMove = (await race1Dlg.innerText()).replace(/\s+/g, ' ').trim();
-
-// Move SOL mark to 145 WHILE cancel review is open so E3 FILLS!
-await kit.price('SOL', 145);
-const race1ReviewAfterMove = (await race1Dlg.innerText()).replace(/\s+/g, ' ').trim();
-await t.snap('g5-08-race1-review-after-fill');
-
-// Now click Confirm cancel if enabled, else record why disabled/refused!
-const race1ConfirmBtn = race1Dlg.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first();
-let race1Outcome = null;
-if (await kit.vis(race1ConfirmBtn) && (await race1ConfirmBtn.isEnabled())) {
-  await race1ConfirmBtn.click();
-  race1Outcome = await front.answer({ page }).catch(async (e) => ({ error: String(e), dialog: await race1Dlg.innerText().catch(() => '') }));
-} else {
-  race1Outcome = { confirmVisible: await kit.vis(race1ConfirmBtn), confirmEnabled: await race1ConfirmBtn.isEnabled().catch(() => false), dialog: await race1Dlg.innerText().catch(() => '') };
+await page.locator('table.openOrders tbody tr').filter({ hasText: '142' }).first().getByRole('button', { name: /^Cancel / }).click();
+const dlgA = page.locator('dialog.review').last();
+await dlgA.waitFor({ timeout: 10_000 });
+await dlgA.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first().waitFor({ timeout: 10_000 });
+const detailsSummary = dlgA.locator('summary, button').filter({ hasText: /Order details/i }).first();
+if (await kit.vis(detailsSummary)) {
+  await detailsSummary.click();
+  await kit.wait(300);
 }
-await t.snap('g5-09-race1-after-confirm');
+const cancelADetailsExpanded = (await dlgA.innerText()).replace(/\s+/g, ' ').trim();
+await t.snap('r2-g5-cancel-order-details');
+
+// Confirm cancel of Order A
+await dlgA.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first().click();
+await front.answer({ page });
 await front.windowsAway(page);
-await kit.wait(1200);
+await kit.wait(1000);
 
-const afterRace1 = await venueSnap();
-const uiOrdersRace1 = await readOpenOrdersUI();
-const uiPosRace1 = await readPositionsUI();
-await t.snap('g5-10-race1-positions');
+// Inspect desk History -> Orders tab in UI to see whether cancelReason / order ID is shown
+const histTab = page.locator('[role="tab"]:visible').filter({ hasText: /^History/ }).first();
+await histTab.click();
+await kit.wait(400);
+const ordersSubTab = page.locator('section.ledger:visible').getByRole('button', { name: /^Orders/i }).first();
+if (await kit.vis(ordersSubTab)) {
+  await ordersSubTab.click();
+  await kit.wait(500);
+}
+const historyOrdersUI = await page.evaluate(() => {
+  const sec = document.querySelector('section.ledger');
+  return sec ? sec.innerText.slice(0, 2000) : null;
+});
+await t.snap('r2-g5-history-orders-ui');
 
-print('G5_RACE1_REVIEW_THEN_FILL', JSON.stringify({
-  e3OrderId: e3Order?.venueOrderId ?? null,
-  s3OrderId: s3Order?.venueOrderId ?? null,
-  race1ReviewBeforeMove,
-  race1ReviewAfterMove,
-  race1Outcome,
-  positionsAfterRace1: afterRace1.positions,
-  openOrdersAfterRace1: afterRace1.openOrders,
-  fillsAfterRace1: afterRace1.fills,
-  orderHistoryAfterRace1: afterRace1.orderHistory,
-  balancesAfterRace1: afterRace1.balances,
-  uiOrdersRace1,
-  uiPosRace1,
+print('R2_G5_REF_AND_DETAILS', JSON.stringify({
+  orderAVenueId: orderA.venueOrderId,
+  orderAClientId: orderA.venueClientOrderId,
+  searchByClientOrderId,
+  cancelADetailsExpanded,
+  historyOrdersUI,
 }));
 
-// 7. Race Test 5B-2: TRUE in-flight cancel POST racing a fill on ETH-PERP!
-await kit.price('SOL', 150);
-const e4Res = await placeProtectedLimit({ market: 'ETH-PERP', side: 'long', size: '0.1', price: '2980', stop: '2900' });
-const beforeRace2 = await venueSnap();
-const e4Order = beforeRace2.openOrders.find((o) => o.symbol === 'ETH-PERP' && !o.reduceOnly && Number(o.price) === 2980);
+// CLEAN TRUE IN-FLIGHT CANCEL-VS-FILL RACE (using route.continue + response listener — NO route.fetch!)
+await placeProtectedLimit({ market: 'SOL-PERP', size: '2', price: '146', stop: '138' });
+const preRaceOrders = (await vPost('/open-orders')).value;
+const raceOrder = preRaceOrders.find((o) => !o.reduceOnly && Number(o.price) === 146);
 
 await openOrdersTab();
-const e4Row = page.locator('table.openOrders tbody tr').filter({ hasText: '2,980' }).first();
-await e4Row.getByRole('button', { name: /^Cancel / }).click();
-const race2Dlg = page.locator('dialog.review').last();
-await race2Dlg.waitFor({ timeout: 10_000 });
+await page.locator('table.openOrders tbody tr').filter({ hasText: '146' }).first().getByRole('button', { name: /^Cancel / }).click();
+const raceDlg = page.locator('dialog.review').last();
+await raceDlg.waitFor({ timeout: 10_000 });
+const raceConfirm = raceDlg.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first();
+await raceConfirm.waitFor({ timeout: 10_000 });
 
-// Intercept the cancel /submit POST so we move ETH mark to 2975 AFTER clicking Confirm (true in-flight race!)
-let interceptedCancel = null;
-const raceHandler = async (route) => {
-  const req = route.request();
-  if (req.method() === 'POST' && !interceptedCancel) {
-    const postData = req.postData() ?? '';
-    const markRes = await setMarkRaw('ETH-PERP', '2975');
-    await kit.wait(400); // give practice venue engine time to process fill before cancel hits
-    const resp = await route.fetch();
-    const respText = await resp.text();
-    interceptedCancel = {
-      url: req.url(),
-      postSnippet: postData.slice(0, 300),
-      markMoveBeforeContinue: markRes,
-      httpStatus: resp.status(),
-      respBody: respText.slice(0, 800),
-    };
-    await route.fulfill({ response: resp, body: respText });
-    return;
+const submitLogs = [];
+const onResp = async (resp) => {
+  if (/\/api\/v1\/venue\/(prepare|submit)/.test(resp.url())) {
+    const body = await resp.text().catch(() => '');
+    submitLogs.push({ url: resp.url(), status: resp.status(), body: body.slice(0, 1000) });
   }
-  await route.fallback();
 };
-await page.route('**/api/v1/venue/submit', raceHandler);
+page.on('response', onResp);
 
-const race2ConfirmBtn = race2Dlg.locator('.confirmFoot button').filter({ hasText: /^Confirm/ }).first();
-await race2ConfirmBtn.click();
-const race2Outcome = await front.answer({ page }).catch(async (e) => ({ error: String(e), dialog: await race2Dlg.innerText().catch(() => '') }));
-await page.unroute('**/api/v1/venue/submit', raceHandler);
-await t.snap('g5-11-race2-inflight-result');
+let firedRace = false;
+const cleanRaceHandler = async (route) => {
+  if (!firedRace && route.request().method() === 'POST') {
+    firedRace = true;
+    await setMarkRaw('SOL-PERP', '145');
+    await kit.wait(400);
+  }
+  await route.continue();
+};
+await page.route('**/api/v1/venue/submit', cleanRaceHandler);
+
+await raceConfirm.click();
+const cleanRaceAnswer = await front.answer({ page }).catch(async (e) => ({ error: String(e), dialog: await raceDlg.innerText().catch(() => '') }));
+await page.unroute('**/api/v1/venue/submit', cleanRaceHandler);
+await t.snap('r2-g5-clean-inflight-race-answer');
 await front.windowsAway(page);
-await kit.wait(1200);
 
-const afterRace2 = await venueSnap();
-const uiOrdersRace2 = await readOpenOrdersUI();
-const uiPosRace2 = await readPositionsUI();
-await t.snap('g5-12-race2-positions');
+// Wait 6s and check whether any "Unconfirmed" / market hold remains or cleared!
+await kit.wait(6000);
+const ticketHoldAfter6s = await page.locator('form[aria-label^="Order for"]').innerText().catch(() => '');
+const statusBarAfter6s = await page.locator('footer, .foot, .statusbar, .statusLine').allInnerTexts().catch(() => []);
+await t.snap('r2-g5-clean-inflight-after-6s');
+page.off('response', onResp);
 
-print('G5_RACE2_INFLIGHT_FILL', JSON.stringify({
-  e4OrderId: e4Order?.venueOrderId ?? null,
-  interceptedCancel,
-  race2Outcome,
-  positionsAfterRace2: afterRace2.positions,
-  openOrdersAfterRace2: afterRace2.openOrders,
-  fillsAfterRace2: afterRace2.fills,
-  orderHistoryAfterRace2: afterRace2.orderHistory,
-  balancesAfterRace2: afterRace2.balances,
-  uiOrdersRace2,
-  uiPosRace2,
+const postRacePos = (await vPost('/positions')).value;
+const postRaceOpen = (await vPost('/open-orders')).value;
+const postRaceHist = (await vPost('/order-history', { opts: { fresh: true } })).value;
+
+print('R2_G5_CLEAN_INFLIGHT_RACE', JSON.stringify({
+  raceOrderId: raceOrder?.venueOrderId,
+  raceClientOrderId: raceOrder?.venueClientOrderId,
+  submitLogs,
+  cleanRaceAnswer,
+  ticketHoldAfter6s: ticketHoldAfter6s.replace(/\s+/g, ' ').slice(0, 400),
+  statusBarAfter6s,
+  postRacePos,
+  postRaceOpen,
+  raceOrderInHistory: postRaceHist.find((h) => h.order.venueOrderId === raceOrder?.venueOrderId),
 }));
 
-// 8. Clean up: close open positions & cancel remaining E2 so tester ends flat, reconcile!
-await kit.price('ETH', 3000);
+// Clean up completely so tester is flat before stopping!
 await kit.price('SOL', 150);
-
-// Close SOL and ETH positions via real UI Close all button on Positions
 await closeOverlays();
 const posTab = page.locator('[role="tab"]:visible').filter({ hasText: /^Positions/ }).first();
 if (await kit.vis(posTab)) await posTab.click();
@@ -413,8 +364,6 @@ if (await kit.vis(closeAllBtn)) {
   await front.windowsAway(page);
   await kit.wait(1000);
 }
-
-// Cancel remaining E2 (and verify S2 cancels with it!) via real UI Cancel all
 await openOrdersTab();
 const cancelAllBtn = page.locator('section.ledger:visible').getByRole('button', { name: 'Cancel all', exact: true }).first();
 if (await kit.vis(cancelAllBtn)) {
@@ -426,13 +375,8 @@ if (await kit.vis(cancelAllBtn)) {
   await front.windowsAway(page);
   await kit.wait(1000);
 }
-
-const finalSnap = await venueSnap();
-print('G5_FINAL_FLAT_CHECK', JSON.stringify({
-  finalBalances: finalSnap.balances,
-  finalPositionsCount: finalSnap.positions.length,
-  finalOpenOrdersCount: finalSnap.openOrders.length,
-  finalFillsCount: finalSnap.fills.length,
-  finalFills: finalSnap.fills,
-  finalOrderHistory: finalSnap.orderHistory,
-}));
+const endPos = (await vPost('/positions')).value;
+const endOpen = (await vPost('/open-orders')).value;
+const endBal = (await vPost('/balances')).value;
+page.off('request', captureAuth);
+print('R2_CLEANUP_FLAT', JSON.stringify({ endPositions: endPos.length, endOpenOrders: endOpen.length, endBal }));
