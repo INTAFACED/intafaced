@@ -1,6 +1,4 @@
-await page.getByRole('button',{name:/^T? ?@?trader_2d5afdc6ae4f$/}).first().click().catch(()=>{}); 
-await page.getByRole('textbox',{name:/^You ask for/}).fill('6'); await page.getByRole('textbox',{name:'For'}).fill('lunch'); await kit.wait(800);
-await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(3000); print('ASK REVIEW: ' + await globalThis.__room(page));
-const h = page.getByRole('button',{name:/^(Hold to ask|Ask)/}).last(); print(await h.innerText()); await h.hover(); await page.mouse.down(); await kit.wait(2300); await page.mouse.up(); await kit.wait(3000); print('ASKED: ' + await globalThis.__room(page));
+await page.getByRole('textbox',{name:'For',exact:true}).fill('lunch'); await kit.wait(500);
+await page.getByRole('button',{name:/^Ask @trader_2d5afdc6ae4f for \$6/}).click(); await kit.wait(4000); print('ASKED: ' + await globalThis.__room(page)); await t.snap('asked');
 const b = globalThis.__b.page; await b.bringToFront(); await b.reload(); await kit.wait(9000); await b.getByRole('tab',{name:'Money'}).click(); await kit.wait(3000);
 const i = await b.locator('body').innerText(); print('B: ' + i.slice(i.indexOf('Between you and others'), i.indexOf('Between you and others')+300).replace(/\n+/g,' / '));
