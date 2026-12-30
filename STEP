@@ -1,22 +1,10 @@
-await page.addInitScript(() => {
-  const inner = window.fetch;
-  window.fetch = async (...a) => {
-    const u = decodeURIComponent(String(a[0]?.url ?? a[0])), mode = sessionStorage.getItem('__mode') || '';
-    const res = await inner(...a);
-    if (mode !== 'held' || !/strategyRuns\./.test(u)) return res;
-    try {
-      const j = await res.clone().json();
-      const walk = (o) => {
-        if (!o || typeof o !== 'object') return;
-        if (o.runId && 'isOnItsWay' in o && 'open' in o) { Object.assign(o, { state: 'over', trades: false, isOnItsWay: false, stoppedAt: o.startedAt, ended: { why: 'user_stop', words: 'You stopped it.' }, open: [{ symbol: 'BTC-PERP', side: 'long', size: '0.01', stop: { at: '45000', loss: '30' } }] }); return; }
-        Object.values(o).forEach(walk);
-      };
-      walk(j);
-      return new Response(JSON.stringify(j), { status: res.status, headers: res.headers });
-    } catch { return res; }
-  };
-});
-await page.evaluate(() => sessionStorage.setItem('__mode', 'held'));
-await page.reload(); await new Promise(r => setTimeout(r, 8000));
-print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/(Trading by itself|What traded by itself).{0,200}/)?.[0] ?? 'no list');
-await t.snap('s-held-list');
+await page.locator('.alone-list .lab-idea').first().click({ timeout: 5000 });
+await new Promise(r => setTimeout(r, 3000));
+print('held', await globalThis.__see());
+await t.snap('s-held');
+await page.getByRole('button', { name: 'Back' }).first().click({ timeout: 4000 });
+await new Promise(r => setTimeout(r, 800));
+await page.locator('.alone-list').getByRole('button', { name: 'Stop everything' }).click({ timeout: 4000 });
+await new Promise(r => setTimeout(r, 4000));
+print('all', (await page.locator('.alone-all').innerText()).replace(/\n+/g, ' | ').slice(0, 700));
+await t.snap('s-held-all');
