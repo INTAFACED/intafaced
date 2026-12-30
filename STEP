@@ -1,3 +1,5 @@
-await page.waitForTimeout(5000); await t.snap('lab-stopped');
-const b=(await page.locator('body').innerText()); print(b.slice(0,400)); print(b.slice(-700));
+const log=[]; page.on('request', r=>{ const u=r.url(); if (/strategyRuns|sign|turnkey|embeddedWallet/i.test(u)) log.push(r.method()+' '+u.replace(/\?.*/,'').slice(-90)); });
+await page.getByRole('button',{name:/Bring its/}).click(); await page.waitForTimeout(12000); await t.snap('lab-brought');
+const b=(await page.locator('body').innerText()); print(b.slice(0,900));
 print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
+print(log.filter(x=>!/strategyRuns\.(now|list|result)/.test(x)));
