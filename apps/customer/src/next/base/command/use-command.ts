@@ -92,6 +92,8 @@ export function useCommand(plug: Plug, host: Host) {
       if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
       return;
     }
+    // A native dialog takes focus when opened. Focusing inside it while closed forces an extra desk layout.
+    if (panel.current?.closest('dialog:not([open])')) return;
     if (state.step === 'review') panel.current?.focus({ preventScroll: true });
     else
       (panel.current?.querySelector<HTMLElement>('[data-command-focus]') ?? (state.step === 'list' ? input.current : panel.current))?.focus(
@@ -101,7 +103,11 @@ export function useCommand(plug: Plug, host: Host) {
   // `step` is made of these: the cursor moves only when the step does.
   useLayoutEffect(() => stand(), [step]);
   useLayoutEffect(() => {
-    if (state.open && state.select) input.current?.select();
+    const el = input.current;
+    if (!state.open || !state.select || !el) return;
+    // Remember the range without asking the closed dialog to focus the input. Window restores it on open.
+    if (el.closest('dialog:not([open])')) el.setSelectionRange(0, el.value.length);
+    else el.select();
   }, [state.select, state.open]);
   // While speaking, scroll the field to the end so the words just spoken (e.g. the stop) stay in view.
   const spokenText = state.open && state.step === 'list' && command.isSpoken() ? state.text : '';
@@ -121,7 +127,9 @@ export function useCommand(plug: Plug, host: Host) {
     });
     return () => cancelAnimationFrame(frame);
   }, [command, reviewed]);
-  const chosen = useCallback<RefCallback<HTMLElement>>((el) => el?.scrollIntoView({ block: 'nearest' }), []);
+  const chosen = useCallback<RefCallback<HTMLElement>>((el) => {
+    if (el && !el.closest('dialog:not([open])')) el.scrollIntoView({ block: 'nearest' });
+  }, []);
 
   const rowId = (i: number): string => `${id}row${i}`,
     actId = (i: number): string => `${id}act${i}`;
