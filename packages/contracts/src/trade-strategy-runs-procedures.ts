@@ -188,9 +188,12 @@ export const strategyRunsNowSchema = z.object({
   canFollow: z.boolean().optional(),
   /** The largest order that any strategy may send here. */
   largestOrder: amount.nullable(),
-  /** Nothing of theirs acts by itself, and every part of that was read. Only then may anybody say "everything is off". */
+  /**
+   * Nothing of theirs acts by itself, nothing that was told to close is left, and every part of that was read. Only then may anybody say "everything
+   * is off".
+   */
   isOff: z.boolean(),
-  /** Nothing of theirs trades by itself, and that was read too. With `isOff` false, what goes on is a payment, or payments could not be read. */
+  /** Nothing of theirs trades by itself, and that was read too. With `isOff` false, what goes on is a payment or a close, or one of them could not be read. */
   tradesNothing: z.boolean(),
   runs: z.array(z.object({ ...standing, isCertain: z.boolean() })),
   others: z.array(
@@ -387,6 +390,11 @@ const ideaStart = z.object({
     .nullable()
     .default(null),
   limits: strategyRunLimitsSchema,
+  /**
+   * They pressed for one more of the same test, beside the one that trades or waits for a signature. Without it a second start of a test, from another
+   * window or another device, begins nothing: the answer is the run that is there, under its own `runId`, with nothing to sign. A follow has one run.
+   */
+  another: z.boolean().default(false),
   signed: strategyRunSignedSchema.nullable().default(null),
 });
 /**

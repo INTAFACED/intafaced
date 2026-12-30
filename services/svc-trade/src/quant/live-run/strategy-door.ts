@@ -22,6 +22,7 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenuePosition,
   type VenueIntent,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
@@ -76,6 +77,8 @@ const AGREE_FEE = 'run-fee:';
 const [MILLION, ONE] = [parseAmount('1000000'), parseAmount('1')];
 /** A move that is offered for a signature can be sent for this long at least. */
 const OFFERED_FOR_MS = 60 * 60_000;
+/** An order lasts minutes, and by then its price is another one. This much is left for reading and signing it. */
+const CLOSE_OFFERED_FOR_MS = 60_000;
 const endOf = ({ expiresAtMs }: PreparedVenueAction): number => expiresAtMs ?? Infinity;
 const isOnItsWay = (error: unknown): boolean => error instanceof UserVenueDoorError && error.code === 'idempotency.in_progress';
 /** Another call sends this very signature right now: what became of it is asked afterwards. */
@@ -193,6 +196,11 @@ const refusalOf = (all: readonly AccountUse[]): readonly [LiveRunCode, string, n
   if (uses.length === 0) return null;
   return uses.some(({ is }) => is === 'run') ? STILL_USED : MOVE_NOT_ANSWERED;
 };
+const NOTHING_THERE = [
+  'quant.signal_account_in_use',
+  'what that would close is not open any more, so nothing was sent. Ask again for what is there now',
+  409,
+] as const;
 const STILL_OPEN = ['quant.signal_account_in_use', 'something is still open on that account. Close it first', 409] as const;
 
 const limitsOut = (limits: RunLimits): z.input<typeof strategyRunLimitsSchema> => ({
@@ -311,6 +319,12 @@ export class StrategyDoor {
       return refuse('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
     const runId = input.runId.toLowerCase();
     let run = await this.deps.runs.find(principal.userId, runId);
+    // One press on two devices is one start. What decides is the step that stores it; this only saves a signature.
+    const stands =
+      run || (input.source !== 'trader' && input.another)
+        ? null
+        : await signals.store.ofSame({ ...input, userId: principal.userId, runId });
+    if (stands !== null) return { run: await this.get(principal, stands), sign: null, test: null };
     const { told, asked } =
       input.source === 'trader'
         ? await this.toFollow(principal, input, { signals, run })
@@ -337,8 +351,10 @@ export class StrategyDoor {
     const begins = () => this.begin(principal, { ...asked, subAccount }, { region, venue });
     const view = await begins().catch(async (error: unknown) => {
       await signals.store.letGo({ venueId: main.venueId, subAccount }, held);
+      if (error instanceof LiveRunError && error.code === 'quant.test_already_runs') return String(error.detail.runId);
       throw error;
     });
+    if (typeof view === 'string') return { run: await this.get(principal, view), sign: null, test, ...follow };
     if (strategy !== null) await signals.store.keepStrategy({ userId: principal.userId, runId }, strategy);
     const waits = view.next && !view.next.signed ? view.next : null;
     if (waits) {
@@ -363,7 +379,7 @@ export class StrategyDoor {
     input: IdeaStart,
     { signals, run, forwarded }: { signals: SignalRuns; run: LiveRunRecord | null; forwarded: AskedAs['forwarded'] },
   ): Promise<{ readonly told: Told; readonly asked: Asked }> {
-    const { runId, owner, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, limits } = input;
+    const { runId, owner, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, another, limits } = input;
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
     const tested = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
@@ -375,7 +391,7 @@ export class StrategyDoor {
         owner: owner.toLowerCase(),
         money,
         symbol,
-        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, limits },
+        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, another, limits },
       },
     };
   }
@@ -804,7 +820,8 @@ export class StrategyDoor {
     const isMine = (at: Date) => at >= from && (until === null || at < until);
     if (!venue.fundingPayments || !venue.ownMoves)
       return refuse('quant.live_plan_unavailable', 'the exchange does not say what was paid', 503);
-    const [fills, funding, moves, skipped, positions] = await Promise.all([
+    const [baseline, fills, funding, moves, skipped, positions] = await Promise.all([
+      signals.baselineOf(r, later),
       venue.fills(account, from),
       venue.fundingPayments(account, from),
       venue.ownMoves(account),
@@ -819,7 +836,7 @@ export class StrategyDoor {
     // With what the account had made before it, so that the start is what stood there when the run began.
     const money = moves.value
       .filter((one) => one.movedAt <= from)
-      .reduce((sum, one) => (one.direction === 'in' ? add(sum, one.amount) : sub(sum, one.amount)), terms.baseline ?? ZERO);
+      .reduce((sum, one) => (one.direction === 'in' ? add(sum, one.amount) : sub(sum, one.amount)), baseline);
     return {
       runId: r.runId,
       testId: terms.source === 'trader' ? null : terms.testId,
@@ -970,7 +987,10 @@ export class StrategyDoor {
   ): Promise<z.input<(typeof STRATEGY_RUNS_BRING_BACK)['output']>> {
     const { signals, door, asset } = this.deps;
     const r = await this.deps.runs.find(principal.userId, runId.toLowerCase());
-    if (!signals || !asset || !r || !(await signals.store.terms(r))) return refuse('quant.run_not_found', 'you have no such run', 404);
+    const terms = r && signals ? await signals.store.terms(r) : null;
+    if (!signals || !asset || !r || !terms) return refuse('quant.run_not_found', 'you have no such run', 404);
+    // It was told to close and can't. That is noted on its next look, and until then the account would still be its own.
+    if (closes && terms.wantsFlat && !holdsPermission(r, this.deps.now())) await this.deps.live.finishOne(r);
     const venue = await door.venue();
     const account = { venueId: r.venueId, owner: r.owner, subAccount: r.subAccount };
     if (signed && !(await this.askedOf(principal, account)).some(({ businessKey }) => businessKey === signed.actionKey))
@@ -1024,15 +1044,21 @@ export class StrategyDoor {
     const position = open.find(({ symbol }) => held.some((one) => one.symbol === symbol));
     const shown = held.find((one) => one.symbol === position?.symbol);
     if (!position || !shown) return refuse('quant.live_plan_unavailable', 'what is open there changed just now. Ask again', 503);
+    const closing = oneHeld({ ...shown, size: position.size });
+    const closes = (await this.askedOf(principal, account)).filter(({ businessKey }) => businessKey.startsWith(CLOSE_PREFIX));
+    // The same question gets the same order, for as long as it fits and can still be sent.
+    for (const { signature, lastOutcome, prepared, businessKey } of closes.toReversed())
+      if (!signature && lastOutcome === null && endOf(prepared) > this.deps.now().getTime() + CLOSE_OFFERED_FOR_MS)
+        if (await signals.stillCloses(position, prepared)) return { amount: null, sign: this.unnamed(businessKey, prepared), closing };
     const prefix = `${CLOSE_PREFIX}${r.runId}:`;
-    const key = `${prefix}${(await door.storedByPrefix(principal, prefix)).length + 1}`;
+    const key = `${prefix}${closes.filter(({ businessKey }) => businessKey.startsWith(prefix)).length + 1}`;
     const { prepared } = await door.prepare(principal, {
       owner: r.owner,
       subAccount: r.subAccount,
       signer: { role: 'owner', address: r.owner },
       intent: await signals.closedByThem(r, position, key),
     });
-    return { amount: null, sign: this.unnamed(key, prepared), closing: oneHeld({ ...shown, size: position.size }) };
+    return { amount: null, sign: this.unnamed(key, prepared), closing };
   }
 
   /** What a signature for this account can be for: a move home, or an order that closes. */
@@ -1100,16 +1126,34 @@ export class StrategyDoor {
     const isUsed = refusalOf(uses);
     if (isUsed) return refuse(...isUsed);
     if (!signed) return;
-    if (!signed.actionKey.startsWith(CLOSE_PREFIX) && (await venue.positions(account)).value.length > 0) return refuse(...STILL_OPEN);
+    const isOpen = await this.isOpenFor(principal, signed.actionKey, (await venue.positions(account)).value);
+    if (isOpen !== null) return refuse(...isOpen);
     try {
       const { outcome } = await door.submit(principal, signed.actionKey, signed.signature);
       if (outcome.definite && !outcome.accepted) throw new VenueRefusalError(outcome.refusal);
     } catch (error) {
+      if (error instanceof AccountUsedError && error.by === null) return refuse('quant.signal_account_in_use', error.message, 409);
       if (error instanceof AccountUsedError) return refuse(...(refusalOf(error.by ? [error.by] : []) ?? MOVE_NOT_ANSWERED));
       if (isOnItsWay(error)) return refuse(...MOVE_NOT_ANSWERED);
       throw error;
     }
     if ((await door.answerOfMove(principal, signed.actionKey)) === 'open') return refuse(...MOVE_NOT_ANSWERED);
+  }
+
+  /** Money goes home once nothing is open, and an order that closes goes while there is something for it to close. Null: it may go. */
+  private async isOpenFor(
+    principal: Principal,
+    actionKey: string,
+    open: readonly UserVenuePosition[],
+  ): Promise<readonly [LiveRunCode, string, number] | null> {
+    if (!actionKey.startsWith(CLOSE_PREFIX)) return open.length > 0 ? STILL_OPEN : null;
+    const stored = await this.deps.door.stored(principal, actionKey);
+    // Sent before: then it only hears what became of it.
+    if (!stored || stored.signature) return null;
+    const { intent } = stored.prepared;
+    const isThere = ({ symbol, side }: UserVenuePosition) =>
+      intent.kind === 'place_order' && symbol === intent.symbol && (side === 'long') === (intent.side === 'sell');
+    return open.some(isThere) ? null : NOTHING_THERE;
   }
 
   private unnamed(actionKey: string, prepared: PreparedVenueAction) {

@@ -316,13 +316,45 @@ describe('the door to strategies that trade by themselves', () => {
     expect(await w.first.store.strategy({ userId: w.userId, runId: run.runId })).toEqual(STRATEGY.strategy);
     expect(new Set(seen)).toEqual(new Set(['/v1/strategies', `/v1/tests/${TEST_ID}`, FORWARDED.raw, FORWARDED.signature]));
     expect(seen).not.toContain(undefined);
-    await expect(callerOf(w).start(asked(w, { testId: TEST_ID, source: 'strategy' }))).rejects.toMatchObject({
+    await expect(callerOf(w).start(asked(w, { testId: TEST_ID, source: 'strategy', another: true }))).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
     });
     await expect(callerOf(w).start(asked(w, { source: 'strategy' }))).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 
   // Catches: a run that trades and has nobody to ask, because its start ended before the strategy was kept.
+  // Catches: two runs, and twice the money, from one wish that was pressed on two devices.
+  it('begins one run of a test, however many devices press at once, and one more only when that was asked for', async () => {
+    const w = world();
+    const { ask } = await lab(DONE);
+    const devices = [w.first, w.process(), w.process()].map((on) => ({
+      caller: callerOf(w, { lab: ask, on }),
+      start: asked(w, { testId: TEST_ID, source: 'strategy' }),
+    }));
+    // All of them see that nothing is there, and all open an account. Then all begin in the same moment.
+    const opened = await Promise.all(devices.map(async ({ caller, start }) => (await caller.start(start)).sign!));
+    expect(opened.map(({ step }) => step)).toEqual(['open_account', 'open_account', 'open_account']);
+    const signatures: Awaited<ReturnType<typeof signed>>[] = [];
+    for (const one of opened) signatures.push(await signed(w, one));
+    const answers = await Promise.all(devices.map(({ caller, start }, at) => caller.start({ ...start, signed: signatures[at]! })));
+    const its = answers.find(({ sign }) => sign !== null)?.run?.runId;
+    expect(answers.map(({ run }) => run?.runId)).toEqual([its, its, its]);
+    expect(answers.filter(({ sign }) => sign === null)).toHaveLength(2);
+    const [first] = devices.filter(({ start }) => start.runId === its);
+    const [other] = devices.filter(({ start }) => start.runId !== its);
+    expect((await begin(w, first!.caller, first!.start)).run).toMatchObject({ runId: its, state: 'running' });
+    // Pressed again, on whatever device and under whatever number, it is still that one, and there is nothing to sign.
+    for (const start of [other!.start, asked(w, { testId: TEST_ID, source: 'strategy', money: '500' })])
+      expect(await other!.caller.start(start)).toMatchObject({ run: { runId: its, state: 'running' }, sign: null });
+    expect((await other!.caller.list({})).runs).toHaveLength(1);
+
+    const more = asked(w, { testId: TEST_ID, source: 'strategy', another: true });
+    expect((await begin(w, other!.caller, more)).run).toMatchObject({ runId: more.runId, state: 'running' });
+    await other!.caller.stopEverything({ positions: 'close' });
+    const later = asked(w, { testId: TEST_ID, source: 'strategy' });
+    expect((await begin(w, other!.caller, later)).run).toMatchObject({ runId: later.runId, state: 'running' });
+  });
+
   it('brings the strategy with the next call when a start ended halfway, before anybody signs', async () => {
     const w = world();
     const start = asked(w, { testId: TEST_ID, source: 'strategy' });
@@ -821,6 +853,103 @@ describe('the door to strategies that trade by themselves', () => {
       expect(await caller.get({ runId })).toMatchObject({ needsThem: false, open: [], worth: '0' });
     },
   );
+
+  // Catches: a second order that closes the same position again, because the page asked twice or two of its windows did.
+  it('gives the same order for the same question, and sends one order for one position', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run } = await begin(w, caller, asked(w, { stopPercent: '9' }));
+    const { runId } = run;
+    await w.signal({ userId: w.userId, runId }, 'long');
+    await w.first.runs.tick();
+    await caller.stop({ runId, positions: 'keep' });
+    const once = async () => (await caller.bringBack({ runId, closes: true })).sign!;
+    const first = await once();
+    expect(await once()).toEqual(first);
+    w.wait(20_000);
+    w.price(60_100);
+    expect(await once()).toEqual(first);
+    // At this price the first one would close nothing any more, so there is another. Whichever is sent, the other one is worth nothing after it.
+    w.price(58_500);
+    const second = await once();
+    expect([first, second].map(({ actionKey }) => actionKey)).toEqual([`run-close:${runId}:1`, `run-close:${runId}:2`]);
+    w.price(60_000);
+    const sent: string[] = [];
+    w.wire.submit = async ({ intent }, forward) => {
+      sent.push(intent.kind);
+      return forward();
+    };
+    w.wait(1_000);
+    const answers = await Promise.allSettled(
+      [second, first].map(async (one) => caller.bringBack({ runId, closes: true, signed: await signed(w, one) })),
+    );
+    expect(answers.filter(({ status }) => status === 'fulfilled').length).toBeLessThanOrEqual(1);
+    w.wait(1_000);
+    for (const one of [first, second])
+      await caller.bringBack({ runId, closes: true, signed: await signed(w, one) }).catch((error: unknown) => {
+        expect(error).toMatchObject({ code: 'CONFLICT' });
+      });
+    expect(sent).toEqual(['place_order']);
+    const { positions, fills } = await w.look(run.account);
+    expect(positions).toEqual([]);
+    expect(fills).toHaveLength(2);
+  });
+
+  // Catches: "still in use" for the person who presses "close" and signs at once, because nobody has looked at the run since.
+  it('lets its person close right after a stop, when its permission was gone by then', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run } = await begin(w, caller, asked(w));
+    const { runId } = run;
+    await w.signal({ userId: w.userId, runId }, 'long');
+    await w.first.runs.tick();
+    await w.first.live.move(w.userId, runId, ['running'], { permissionUntil: w.now() });
+    expect(await caller.stop({ runId, positions: 'close' })).toMatchObject({ needsThem: true });
+    const { sign } = await caller.bringBack({ runId, closes: true });
+    await caller.bringBack({ runId, closes: true, signed: await signed(w, sign!) });
+    expect((await w.look(run.account)).positions).toEqual([]);
+  });
+
+  // Catches: an amount that holds what the run before it lost, for as long as nobody has looked at the new one.
+  it('says from its first moment what it began with, on an account that had another run before', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run: first } = await begin(w, caller, asked(w));
+    await trades(w, first.runId, 'long', 59_900);
+    await caller.stop({ runId: first.runId, positions: 'close' });
+    await w.first.runs.tick();
+    const { equity } = await w.look(first.account);
+    expect(formatAmount(equity)).not.toBe('1000');
+    const { run } = await begin(w, caller, asked(w, { money: formatAmount(equity) }));
+    expect(run.account).toBe(first.account);
+    const before = await caller.result({ runId: run.runId });
+    expect(before).toMatchObject({ money: formatAmount(equity), net: '0', trades: [] });
+    await w.first.runs.tick();
+    expect(await caller.result({ runId: run.runId })).toMatchObject({ money: before.money, net: '0' });
+    expect((await caller.get({ runId: run.runId })).made).toMatchObject({ total: '0', worth: before.money });
+  });
+
+  // Catches: an order for a position that is gone, because its stop was faster than the signature.
+  it('sends no order for a position that its stop has closed meanwhile, and brings the money home on the next question', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run } = await begin(w, caller, asked(w));
+    const { runId } = run;
+    await w.signal({ userId: w.userId, runId }, 'long');
+    await w.first.runs.tick();
+    await caller.stop({ runId, positions: 'keep' });
+    const { sign } = await caller.bringBack({ runId, closes: true });
+    w.wait(1_000);
+    w.price(56_500);
+    expect((await w.look(run.account)).positions).toEqual([]);
+    const before = w.sent.length;
+    await expect(caller.bringBack({ runId, closes: true, signed: await signed(w, sign!) })).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('not open any more'),
+    });
+    expect(w.sent).toHaveLength(before);
+    expect((await caller.bringBack({ runId, closes: true })).sign?.actionKey).toContain('own:move:back:');
+  });
 
   // Catches: money that stays behind on an account nobody can reach, or that comes back twice.
   it('brings the money of a run back once it is over, and only once', async () => {

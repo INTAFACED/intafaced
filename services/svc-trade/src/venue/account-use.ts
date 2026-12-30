@@ -38,12 +38,11 @@ export interface AccountUse {
 
 /** Whoever asked for the account doesn't get it. */
 export class AccountInUse extends Error {
-  constructor(readonly by: AccountUse | null) {
-    super(
-      by === null
-        ? 'the run that this is for is over, so nothing was sent'
-        : `the account belongs to a ${by.is} right now, so nothing was sent`,
-    );
+  constructor(
+    readonly by: AccountUse | null,
+    why = 'the run that this is for is over, so nothing was sent',
+  ) {
+    super(by === null ? why : `the account belongs to a ${by.is} right now, so nothing was sent`);
     this.name = 'AccountInUse';
   }
 }
@@ -104,6 +103,7 @@ export async function aloneWith(tx: TransactionSql, account: AccountBeside): Pro
 interface Signing {
   readonly businessKey: string;
   readonly prepared: PreparedVenueAction;
+  readonly createdAt: Date;
 }
 
 /**
@@ -189,6 +189,11 @@ export async function assertMayTouch(
   const isEveryone = ofRun?.only === 'nobodys' || ofRun?.only === 'gets';
   const other = others.find(({ is }) => isEveryone || is !== 'move');
   if (other) throw new AccountInUse(other);
+  if (ofRun?.only === 'nobodys' && (await isPassedBy(tx, signing, account)))
+    throw new AccountInUse(
+      null,
+      'something else was signed for that account since this was made ready, so nothing was sent. Ask for it again',
+    );
   if (run === null || (ofRun?.only !== 'gets' && ofRun?.only !== 'trades')) return;
   // A run of saved orders has its account by other means.
   const [its] = StandRow.array().parse(
@@ -199,6 +204,21 @@ export async function assertMayTouch(
   const isThere = ofRun.only === 'gets' ? uses.length > 0 : CAN_TRADE.has(its.state);
   if (!isThere || !sameAccount(its.sub_account, subAccount)) throw new AccountInUse(null);
 }
+/** It was made ready for what lay there then. Since that, another close or another move home was signed, so it could do the same a second time. */
+async function isPassedBy(
+  tx: TransactionSql,
+  { businessKey, createdAt }: Signing,
+  { venueId, subAccount }: AccountBeside,
+): Promise<boolean> {
+  const rows = await tx`
+    SELECT 1 FROM trade.user_venue_actions
+    WHERE venue_id = ${venueId} AND business_key <> ${businessKey} AND signed_at > ${createdAt}
+      AND (starts_with(business_key, ${CLOSE_PREFIX}) OR starts_with(business_key, ${HOME_PREFIX}))
+      AND lower(coalesce(prepared #>> '{intent,subAccount}', prepared #>> '{account,subAccount}')) = ${subAccount.toLowerCase()}
+    LIMIT 1`;
+  return rows.length > 0;
+}
+
 const StandRow = z.object({ state: z.string(), sub_account: z.string() });
 /** A run that was stopped can still have something to close. */
 const CAN_TRADE: ReadonlySet<string> = new Set(['signing', 'running', 'unknown', 'stopped']);
