@@ -1,0 +1,4 @@
+const cp = await import('node:child_process');
+print(cp.execSync("ss -ltnp | grep -E ':4038\\b' || true", {encoding:'utf8'}));
+await t.go('/money'); await t.snap('money');
+print((await page.locator('main, body').first().innerText()).slice(0,1500));
