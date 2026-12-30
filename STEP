@@ -5,16 +5,16 @@ const state = () => page.evaluate(() => ({
 const search = async (words) => { await page.keyboard.press('Control+k'); await page.locator('dialog[open] input').first().waitFor({ timeout: 8000 }); await page.waitForTimeout(500); await page.keyboard.press('Control+a'); await page.keyboard.type(words); await page.waitForTimeout(900); return page.evaluate(() => [...document.querySelectorAll('dialog[open] [role=option]')].slice(0, 4).map((x) => x.innerText.replace(/\s+/g, ' '))); };
 const shut = async () => { for (let i = 0; i < 4 && (await page.locator('dialog[open]').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); } };
 await shut();
-const eth = page.locator('[data-box=chart2] canvas[tabindex]');
-await page.locator('form.orderForm').first().getByRole('textbox').first().fill('777');
-await eth.focus();
-print('before', JSON.stringify(await state()));
-print('macd rows', await search('macd'));
-await page.keyboard.press('Enter'); await page.waitForTimeout(900);
-print('after macd', JSON.stringify(await state()));
-await shut(); await eth.focus();
-print('alert rows', await search('alert 1800'));
-await shut(); await eth.focus();
-print('alert eth-perp rows', await search('alert eth-perp 1800'));
+await page.locator('[data-box=chart2] canvas[tabindex]').click({ position: { x: 60, y: 60 } });
+await page.waitForTimeout(700);
+print('after a press in the ETH plot', await page.evaluate(() => [...document.querySelectorAll('dialog[open]')].map((d) => d.innerText.replace(/\s+/g, ' ').slice(0, 260))));
 await shut();
-print('end', JSON.stringify(await state()));
+await page.locator('[data-box=chart2]').getByRole('button', { name: '15m' }).first().click(); await page.waitForTimeout(300);
+print('after a press on its interval', JSON.stringify((await state()).focus), await page.evaluate(() => [...document.querySelectorAll('dialog[open], :popover-open')].length));
+await page.keyboard.press('Escape');
+// two tickets on BTC
+await page.locator('[data-box=ticket1] [data-menu], [data-menu][aria-label^="Order"]').first().focus();
+await page.keyboard.press('Alt+d'); await page.waitForTimeout(1500);
+print('tickets', JSON.stringify((await state()).tickets));
+await t.snap('two');
+print(await page.evaluate(() => [...document.querySelectorAll('form.orderForm')].map((f) => [f.closest('[data-box]')?.dataset.box, f.getClientRects().length, f.innerText.replace(/\s+/g, ' ').slice(0, 80)])));
