@@ -1,3 +1,2 @@
-await t.snap('link-typed2');
-await page.getByRole('button', {name:/^Review/}).first().click(); await t.draws(60); await kit.wait(5000);
-print(await tail(t,'',900)); await t.snap('link-review');
+await hold(t); await kit.wait(15000); await t.draws(60);
+print((await tail(t,'',900)).replace(/https?:\/\/\S+/g,'[link]')); await t.snap('link-made');
