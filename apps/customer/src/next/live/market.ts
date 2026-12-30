@@ -619,8 +619,9 @@ function chartRows(rows: readonly VenueCandle[], previous: readonly VenueCandle[
 
 /** Every read of candles comes back by itself after a few seconds. So while nobody answers, a chart says what is late and sends nobody to try again. */
 export const CANDLES_LATE = 'The candles are late. We keep asking.';
-function candlesIn(one: Reading<{ value: VenueCandle[] }>): Answer<VenueCandle[]> {
+function candlesIn(one: Reading<{ value: VenueCandle[]; catchingUp?: boolean | undefined }>): Answer<VenueCandle[]> {
   const now = answered(one);
+  if (has(now) && one.data?.catchingUp) return { ...now, late: true };
   return !has(now) && now.missing === 'unread' && one.failure !== null && readNoAnswer(one.failure) ? { ...now, why: CANDLES_LATE } : now;
 }
 const candlesOf = perKeyLately((key): Live<readonly Candle[]> & { older(): Promise<boolean> } => {
@@ -649,8 +650,8 @@ const candlesOf = perKeyLately((key): Live<readonly Candle[]> & { older(): Promi
         return kept ? { value: kept.rows, at: kept.at, late: true } : answer;
       }
       return map(answer, (rows) => {
-        // Only the exchange's own candle establishes the close of a chart. A quote can belong to a different bucket.
-        const front = !use && SLOW_MS[step] ? get(near) : null;
+        // A quote cannot establish a chart's close or update a saved bar from an older bucket.
+        const front = !use && !answer.late && SLOW_MS[step] ? get(near) : null;
         const price = front?.is === 'known' && front.value === symbol ? asKnown(get(quote(symbol))) : null;
         const bars = chartRows(rows, source, shown);
         const now = upToNow(bars, price && has(price) && !price.late ? (price.value.last ?? price.value.mark) : null);

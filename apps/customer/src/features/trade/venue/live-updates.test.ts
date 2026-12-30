@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AsOf, VenueMarket } from '../venue-api';
-import { LIVE_MARKS_REFRESH_MS, liveBook, liveMarks } from './live-updates';
+import { LIVE_MARKS_REFRESH_MS, liveBook, liveCandles, liveMarks } from './live-updates';
 
 function market(symbol: string, mark: string | null, kind: 'perpetual' | 'spot' = 'perpetual'): VenueMarket {
   return {
@@ -200,4 +200,20 @@ describe('liveBook.seed', () => {
     expect(live.seed?.({ ch: 'book', bids: [], asks: [], at: t })).toBeUndefined();
     expect(live.seed?.({ ch: 'trades', prints: [], at: t })).toBeUndefined();
   });
+});
+
+// Catches: the first live tick making a chart appear current while whole minutes of its history are still missing.
+it('keeps asking for the missing window without skipping straight to a live candle', () => {
+  const live = liveCandles('BTC-PERP', '5m', 240)!;
+  const at = Date.parse('2026-12-25T00:00:00.000Z');
+  const row = { openAt: new Date(at).toISOString(), openPrice: '1', highPrice: '1', lowPrice: '1', closePrice: '1', baseVolume: '1' };
+  const read = { venueId: 'practice', test: true, asOf: row.openAt, value: [row] };
+  const held = { ...read, catchingUp: true as const };
+  const now = at + 900_000;
+  const tick = { ch: 'candles' as const, at: now, candle: { t: now, o: '2', h: '2', l: '2', c: '2', v: '1' } };
+  expect(live.unsettled?.(held)).toBe(true);
+  expect(live.skips?.(held, tick)).toBe(false);
+  expect(live.apply(held, tick)).toBeUndefined();
+  expect(live.unsettled?.(read)).toBe(false);
+  expect(live.skips?.(read, tick)).toBe(true);
 });

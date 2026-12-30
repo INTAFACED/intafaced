@@ -60,7 +60,11 @@ export function buildApp({ store, looks, unset, signedIn, perHour, logLevel, log
     return look;
   });
   serve(LOOKS_LIST, async ({ req }) => ({
-    looks: (await store.list(who(req))).map(({ answer, ...look }) => ({ ...look, says: answer?.says[0] ?? null })),
+    looks: (await store.list(who(req))).map(({ answer, ...look }) => ({
+      ...look,
+      says: answer?.says[0] ?? null,
+      short: answer && { verdict: answer.verdict, money: answer.money, between: answer.between },
+    })),
   }));
   serve(LOOK_READ, async ({ params, req }) => {
     const look = await store.read(who(req), idOf(params));
