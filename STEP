@@ -1,6 +1,4 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('tab',{name:'Home',exact:true}).click(); await t.draws(4);
-await page.getByRole('button',{name:/^Order from your own wallet/}).click(); await t.draws(10);
-await t.snap('42-fromwallet');
-print(page.url()); const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(a.slice(-700));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30)).slice(4,30).join(' · '));
+await page.getByRole('button',{name:/^Show that it’s your wallet/}).click(); await page.waitForTimeout(12000);
+await t.snap('43-proven');
+const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=a.indexOf('From my wallet'); print(a.slice(i, i+700));
