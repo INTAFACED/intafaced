@@ -1,9 +1,0 @@
-await kit.price('SOL', 146.6);
-await page.goto(page.url()); await page.locator('.has .g-lead span b').first().waitFor({ timeout: 30000 });
-await page.waitForTimeout(1500);
-print(await page.evaluate(() => document.querySelector('.has').innerText.replace(/\s+/g, ' ')));
-await t.snap('own-cent');
-await t.go('/'); await page.waitForTimeout(2500);
-await t.snap('home');
-print(await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 1800)));
-print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.checkVisibility() && /24h|\$/.test(e.innerText)).map((e) => e.innerText.replace(/\s+/g, ' ').slice(0, 60)).join(' | ')));
