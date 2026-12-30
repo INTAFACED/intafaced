@@ -1,5 +1,8 @@
 /** Which market somebody stood at when they went to test an idea. It only fills in a word: nothing begins by it. */
 import type { MarketId, Plug } from '../plug.ts';
+import { ALONE_ALSO, ALONE_CALLED, ALONE_TITLE, aloneAsked } from './alone-of.ts';
+import type { Place } from './command/rows.ts';
+import type { Visit } from './house.ts';
 
 export const LAB_TITLE = 'Test an idea';
 export const LAB_CALLED = ['strategy', 'backtest', 'idea', 'test an idea'];
@@ -9,6 +12,49 @@ export const LAB_ALSO = 'backtesting pine script tradingview rules would it have
 export function labRuns({ lab, nextDoor }: Pick<Plug, 'lab' | 'nextDoor'>): boolean | null {
   const now = nextDoor?.read();
   return !lab ? false : now?.is === 'known' ? now.value.some((one) => one.name === 'lab') : null;
+}
+
+/** Lab and autonomous-stop room entries for Search, shared by Home, Phone and Desk. */
+export function labPlaces(
+  plug: Pick<Plug, 'lab' | 'alone' | 'nextDoor' | 'mode' | 'borrowed' | 'replayAt'>,
+  {
+    here,
+    visit,
+  }: {
+    here(): MarketId | null;
+    visit(to: Visit): void;
+  },
+): readonly Place[] {
+  if (plug.mode === 'watching' || plug.borrowed || plug.replayAt !== undefined || !plug.lab) return [];
+  const out: Place[] = [];
+  if (labRuns(plug))
+    out.push({
+      id: 'lab',
+      title: LAB_TITLE,
+      called: LAB_CALLED,
+      also: LAB_ALSO,
+      now: () => 'Say it in your own words, and see what it would have made after every cost.',
+      kind: 'room',
+      go: () => {
+        const market = here();
+        visit({ room: 'lab', ...(market ? { market } : {}) });
+      },
+    });
+  // Offered also while ideas can't be tested: whatever trades then has to be stopped all the same.
+  if (plug.alone)
+    out.push({
+      id: 'alone',
+      title: ALONE_TITLE,
+      called: ALONE_CALLED,
+      also: ALONE_ALSO,
+      now: () => 'See everything that trades without you, and stop it in one press.',
+      kind: 'room',
+      go: () => {
+        aloneAsked.ask();
+        visit({ room: 'lab' });
+      },
+    });
+  return out;
 }
 
 let market: MarketId | null = null;

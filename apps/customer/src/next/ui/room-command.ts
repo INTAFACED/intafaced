@@ -7,8 +7,7 @@ import { asTicket, marginStore, needsAccount, ticketOptions } from '../base/tick
 import { borrowedNow } from '../base/borrowed.ts';
 import { placesNextDoor } from '../base/next-door.ts';
 import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
-import { ALONE_ALSO, ALONE_CALLED, ALONE_TITLE, aloneAsked } from '../base/alone-of.ts';
-import { LAB_ALSO, LAB_CALLED, labRuns, LAB_TITLE } from '../base/lab-of.ts';
+import { labPlaces } from '../base/lab-of.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
 import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';
@@ -96,33 +95,6 @@ export function createRoomCommand({
     kind: 'room',
     go: () => visit({ room: 'replay' }, to, looking),
   });
-  if (plug.lab)
-    places.push({
-      id: 'lab',
-      title: LAB_TITLE,
-      called: LAB_CALLED,
-      also: LAB_ALSO,
-      now: () => 'Say it in your own words, and see what it would have made after every cost.',
-      kind: 'room',
-      go: () => {
-        const market = here();
-        visit({ room: 'lab', ...(market ? { market } : {}) }, to, looking);
-      },
-    });
-  // Offered also while ideas can't be tested: whatever trades then has to be stopped all the same.
-  if (plug.lab && plug.alone)
-    places.push({
-      id: 'alone',
-      title: ALONE_TITLE,
-      called: ALONE_CALLED,
-      also: ALONE_ALSO,
-      now: () => 'See everything that trades without you, and stop it in one press.',
-      kind: 'room',
-      go: () => {
-        if (!looking) aloneAsked.ask();
-        visit({ room: 'lab' }, to, looking);
-      },
-    });
   // The desk and the phone each have a screen of their own for it, at the same address.
   if (plug.replay && (phone ? recordedOnPhone() : recordedOn()))
     places.push({
@@ -161,7 +133,7 @@ export function createRoomCommand({
     here,
     open: (m: MarketId) => to(coinOf(plug, m)),
     // A room of another service is offered while that service answers, and not a moment longer.
-    places: () => [...places.filter((one) => one.id !== 'lab' || labRuns(plug)), ...placesNextDoor(plug.nextDoor)],
+    places: () => [...places, ...labPlaces(plug, { here, visit: (v) => visit(v, to, looking) }), ...placesNextDoor(plug.nextDoor)],
     prepareStop: (line) => {
       const page = pageForLine(plug, line);
       if (page) to(page);
