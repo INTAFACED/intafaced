@@ -1,5 +1,4 @@
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Stop everything',exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,900));
-print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | ')));
-await t.snap('stop-before');
+await page.getByRole('button',{name:'Stop everything',exact:true}).filter({visible:true}).first().click();
+const t0=Date.now(); let last='';
+while (Date.now()-t0<14000) { const h=(await page.locator('body').innerText()).replace(/\s+/g,' '); const s=h.slice(h.indexOf('What trades without you'), h.indexOf('What trades without you')+420); if (s!==last) { last=s; print(((Date.now()-t0)/1000).toFixed(1)+'s', s); } await page.waitForTimeout(1000); }
+await t.snap('stop-after');
