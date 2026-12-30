@@ -1,6 +1,4 @@
-const p = two.page; await kit.go(p, '/'); await p.waitForTimeout(3000);
-await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await p.waitForTimeout(2000);
-await p.getByRole('button', { name: 'To an address' }).click(); await p.waitForTimeout(2000);
-await two.snap('two-addr');
-print((await p.getByRole('textbox').filter({visible:true}).evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')||e.placeholder||e.name))).join(' | '));
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-14).join(' || ').replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n/g,' '));
+const p = two.page; await kit.go(p, '/money'); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: /^Ethereum/ }).first().click(); await p.waitForTimeout(3000);
+await two.snap('two-eth');
+print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Send|Buy|Sell/.test(x)).join(' || ').replace(/\n/g,' '));
