@@ -2176,6 +2176,8 @@ const any =
 const edited = (d: Dest): unknown => d['edit'] ?? (d['popup'] as { edit?: unknown } | null | undefined)?.edit;
 /** Words that mean one thing everywhere. Only a press that opens something is held against them. */
 const MEANS: [RegExp, (d: Dest) => boolean][] = [
+  [/^U Dollars\b/, any(is('shift'), is('place'))],
+  [/^Kept for\b/, is('place')],
   [/\bcancel it\b/i, any((d) => d.draft?.do === 'cancel')],
   [/\bclose it\b/i, any((d) => d.draft?.do === 'close')],
   [/\b(Add|Add money.*|Bringing money in.*)$/, is('add')],
@@ -2510,6 +2512,8 @@ const REOPEN: Record<string, RegExp> = {
   'desk of a frozen account': /^Trading account\b/,
   'desk scans of one’s own': /\b[Ss]cans?\b/,
   'mac money of a large account': /^What it costs/,
+  'mac money in trading, none': /^Add money/,
+  'desk boxes of a visitor': /^(BTC|ETH|SOL|DOGE)\b/,
 };
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
 async function pressAll(page: string | null, screen: string): Promise<string[]> {
@@ -3203,6 +3207,12 @@ async function arrows(): Promise<string[]> {
     await go('ArrowLeft');
     if (says() !== left) out.push(`arrow left on “${name}” doesn’t undo arrow right`);
     await go('ArrowRight');
+    // Up is never less than before, nor down more.
+    const mid0 = at();
+    await go('ArrowUp');
+    const high = at();
+    await go('ArrowDown');
+    if (high < mid0 || at() > high) out.push(`the arrows up and down on “${name}” go from ${mid0} to ${high} and ${at()}`);
     // What says that Enter shows something shows it, and the space bar does the same.
     if (/\bEnter\b/.test(name ?? '')) {
       const saw: string[] = [];
@@ -3319,7 +3329,8 @@ const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, no
 /** What the laws beside `pressAll` are about, each by its words without what they name. */
 const controls = (): string[] =>
   here('button[aria-expanded],button[aria-selected],button[aria-checked],button[aria-pressed],input,select,textarea,[role=slider]').map(
-    (x) => `${x.localName} ${x.getAttribute('role') ?? ''} ${x.className} ${plainly(wordsOf(x))}`,
+    (x) =>
+      `${x.localName} ${x.getAttribute('role') ?? ''} ${x.className} ${/input|select|textarea/.test(x.localName) ? `${wordsOf(x)} ${x.closest('label')?.textContent} ${x.getAttribute('aria-label')} ${x.textContent} ${x.parentElement!.className}` : plainly(wordsOf(x))}`,
   );
 const held = new Map<string, Set<string>>();
 it.each(SCREENS)(
@@ -3349,7 +3360,9 @@ it.each(SCREENS)(
     held.set(_name.split(' ')[0]!, new Set([...had, ...holds]));
     const all = [clears, keys, ends, saysDone, toNow, calendar, points];
     if (holds.some((x) => !had.has(x))) {
-      all.push(folds, choices, again, fields, pairs, arrows, sets);
+      // What is set comes first: a tab that another law presses would take it away.
+      all.unshift(sets);
+      all.push(folds, choices, again, fields, pairs, arrows);
       // On a page that only shows, nothing had to be chosen, so what is chosen first can go again.
       if (/activity|markets$/.test(_name)) all.unshift(again);
     }
@@ -4161,6 +4174,12 @@ it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what 
   for (const words of QUESTIONS) {
     await ask(name, words);
     const many = all().length;
+    // A span of the price that is chosen is chosen.
+    for (let i = 0; i < (modal() ?? document).querySelectorAll('.inkAnswer [role=tab]').length; i++) {
+      const tab = (): HTMLElement => (modal() ?? document).querySelectorAll<HTMLElement>('.inkAnswer [role=tab]')[i]!;
+      await press(tab());
+      if (chosenOf(tab()) !== 'true') wrong.push(`“${wordsOf(tab())}” under “${words}” isn’t chosen`);
+    }
     for (let i = 0; i < Math.min(many, 4); i++) {
       if (i) await ask(name, words);
       const b = all()[i];
@@ -4178,6 +4197,7 @@ it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what 
       if (!did && !opened.length) wrong.push(`“${says}” under “${words}” does nothing`);
       if (to && !opened.length && !to[1].test(over)) wrong.push(`“${says}” under “${words}” opens “${over.slice(0, 80)}”`);
       for (const d of opened as Dest[]) {
+        if (/^Open\b/.test(says) && coin && d['room'] && !['coin', 'desk'].includes(d['room'] as string)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
         if (d.market && coin && d.market.split('-')[0] !== coin) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
         if (d['room'] && d.market && !['desk', 'coin'].includes(d['room'] as string)) wrong.push(`“${says}” takes ${d.market} to ${String(d['room'])}`);
       }
@@ -4364,6 +4384,59 @@ it('the desk: a box that is dragged goes back with Escape', async () => {
   await key(document.body, 'Escape');
   expect([held, drag()]).toEqual([true, false]);
   await hand('pointerup', 300);
+});
+// Catches: a press beside the words of a row that leads elsewhere than its first button, or nowhere; the other laws press only buttons.
+it.each([
+  ['of one’s own', (p: Plug) => p],
+  ['of a visitor', (p: Plug) => visitor(p)],
+] as [string, (p: Plug) => Plug][])('the desk: a press anywhere on a row %s does what the first button of the row does', async (_name, whose) => {
+  const wrong: string[] = [];
+  let rows = 0;
+  for (const kind of ['history', 'risk', 'orders', 'positions', 'markets', 'watchlist', 'scanner']) {
+    await show(<b />);
+    await show(desk(<>{parts.filter((x) => x.kind === kind).map(boxed)}</>, whose(plugOf())));
+    const tabs = here('[role=tab]').length;
+    for (let i = 0; i < Math.max(1, tabs); i++) {
+      const tab = here('[role=tab]')[i];
+      if (tab) await press(tab);
+      await settle();
+      for (const box of here('table')) {
+        const row = box.querySelector('tbody tr'),
+          first = row?.querySelector<HTMLElement>('td:first-child button'),
+          cell = [...(row?.querySelectorAll('td') ?? [])].filter((x) => !x.querySelector('button,input,a,select')).at(-1);
+        if (!first || !cell) continue;
+        opened.length = 0;
+        await act(async () => first.click());
+        const by = JSON.stringify(opened);
+        opened.length = 0;
+        if (!cell.isConnected || by === '[]') continue;
+        await act(async () => void cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+        rows++;
+        if (JSON.stringify(opened) !== by) wrong.push(`${kind}: “${wordsOf(row!).slice(0, 60)}” opens ${JSON.stringify(opened)} and its button ${by}`);
+      }
+    }
+  }
+  expect([wrong, rows > 0]).toEqual([[], true]);
+});
+// Catches: an offer that says “Tab” and that Tab doesn’t take; everything else presses it.
+it('the desk: Tab takes the usual stop that a trade offers, as a press does', async () => {
+  const did: string[] = [];
+  for (const how of ['press', 'Tab']) {
+    const plug = but((p) => ({ usualStop: live('0.02'), preview: (d: Draft) => ({ ...p.preview(d), ifStop: '-7', ownIfStop: '-7' }) as never }))(plugOf());
+    await show(<b />);
+    await show(desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, plug));
+    const row = here('tr[data-market="BTC-PERP"]')[0]!,
+      offer = here('.offer').find((x) => row.contains(x) || row.nextElementSibling?.contains(x))!;
+    expect(wordsOf(offer)).toMatch(/Tab/);
+    opened.length = 0;
+    if (how === 'press') await press(offer);
+    else {
+      await act(async () => row.focus());
+      await key(row, 'Tab');
+    }
+    did.push(JSON.stringify(opened));
+  }
+  expect([did[0] !== '[]', did[1]]).toEqual([true, did[0]]);
 });
 const OFFERS = ['quick', 'idea', 'fline', 'commandFoot', 'inksearch', 'inkbody', 'a-none', 'fr', 'clear', 'look-do'];
 /** What a word of the search leads to, as the page that opens calls itself. */
