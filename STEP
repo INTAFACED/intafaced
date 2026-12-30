@@ -1,4 +1,2 @@
-t = await home('laptop'); page = t.page;
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(6000);
-const txt=(await page.locator('body').innerText()).replace(/\s+/g,' ');
-print(txt.slice(txt.indexOf('Order book'), txt.indexOf('Order book')+1200));
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(5000);
+for (let k=0;k<3;k++){ const txt=(await page.locator('body').innerText()).replace(/\s+/g,' '); const s=txt.slice(txt.indexOf('Order book'), txt.indexOf('Order book')+900); print(s.slice(0,s.indexOf('Positions'))); await page.waitForTimeout(3000); }
