@@ -104,12 +104,18 @@ for (const [size, open] of Object.entries(ROOMS)) {
       const { aloneAsked } = await import('../../../base/alone-of.ts'),
         test = await find();
       await show(await open());
+      const field = box.querySelector<HTMLTextAreaElement>(FIELD)!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Buy BTC when it falls 5%');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
       for (let ask = 0; ask < 2; ask++) {
         await act(async () => aloneAsked.ask());
         expect(box.textContent).toContain(LIST);
         await act(async () => test());
         expect(box.textContent).not.toContain(LIST);
-        expect(box.querySelector(FIELD)).not.toBeNull();
+        // With the words they had begun to type.
+        expect(box.querySelector<HTMLTextAreaElement>(FIELD)?.value).toBe('Buy BTC when it falls 5%');
       }
     });
   }
