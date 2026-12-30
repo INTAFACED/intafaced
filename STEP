@@ -1,5 +1,6 @@
-t = await home('phone'); page = t.page;
-await t.go('/home').catch(()=>{});
-const c = page.getByRole('button',{name:'Close this page'}); if (await c.count()) await c.first().click().catch(()=>{});
-await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(5000);
-print(page.url().replace(/^https:\/\/[^/]+/,''), (await page.locator('main.lab').innerText()).slice(-700));
+await page.getByRole('button',{name:/Buy DOGE.*−79\.1%/}).first().click(); await page.waitForTimeout(3000);
+const x=await page.locator('main.lab').innerText(); print(x.slice(0,900)); await t.snap('doge-phone');
+const m=x.match(/Money left behind each trade[\s\S]{0,200}/); print(m?.[0]);
+await page.getByRole('button',{name:/New idea|Back/}).first().click().catch(()=>{}); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/Buy DOGE.*\+123\.4%/}).first().click(); await page.waitForTimeout(3000);
+const y=await page.locator('main.lab').innerText(); print(y.slice(0,500)); print(y.match(/Counting your tries[\s\S]{0,150}/)?.[0]); print(y.match(/Too few trades to say anything\.[\s\S]{0,150}/)?.[0]); await t.snap('btc-phone');
