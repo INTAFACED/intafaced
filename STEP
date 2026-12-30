@@ -1,3 +1,4 @@
-print(await t.snap('after-wait'));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/order|position|wait|review|send|ask/i.test(x)).slice(0,20));
-print((await page.locator('body').innerText()).split('\n').filter(l=>/BTC rises|When BTC|waits|Positions|Open orders/i.test(l)).slice(0,20));
+await page.getByRole('tab',{name:/Open orders/}).click().catch(()=>page.getByText('Open orders').first().click());
+for (let i=0;i<30;i++){ await page.waitForTimeout(5000); const txt=await page.locator('body').innerText(); if (/Review|Ready|Send|Ask/i.test(txt.split('Open orders').slice(1).join(' ').slice(0,600))) break; }
+print(await t.snap('open-orders'));
+print((await page.locator('body').innerText()).split('Open orders').slice(1).join(' ').slice(0,700));
