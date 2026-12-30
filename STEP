@@ -1,6 +1,12 @@
-await page.getByText('Desk',{exact:true}).first().click();
-await page.waitForTimeout(6000);
-print(page.url(), page.viewportSize());
-await t.snap('02-desk');
-const b = await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText||e.title||'').trim().replace(/\s+/g,' ').slice(0,30)).filter(Boolean));
-print(b.join(' | '));
+await page.keyboard.press('Control+k');
+await page.waitForTimeout(1500);
+await page.keyboard.type('btc 1m 15m 4h with depth',{delay:20});
+await page.waitForTimeout(1500);
+const d = page.getByRole('dialog').first();
+print((await d.innerText()).slice(0,900));
+await t.snap('03-search-depth');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(4000);
+await t.snap('04-desk-depth');
+const st = await page.evaluate(()=>({tabs:[...document.querySelectorAll('[role=tab]')].filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\s+/g,' ')+(e.getAttribute('aria-selected')==='true'?'*':'')), boxes:[...document.querySelectorAll('[aria-label$=" box"]')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label'))}));
+print(st);
