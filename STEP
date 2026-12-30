@@ -1,11 +1,13 @@
 await page.getByRole('button', { name: /^Done/ }).last().click();
+await page.unroute('**/api/v1/venue/submit');
 log.length = 0;
+await page.evaluate(() => { const real = window.fetch; window.__lost = []; window.fetch = async (...a) => { const u = String(a[0]?.url ?? a[0]); const body = String(a[1]?.body ?? ''); const r = await real(...a); if (/venue\/submit/.test(u) && /"actionKey":"cancel/.test(body)) { window.__lost.push(r.status); throw new TypeError('Failed to fetch'); } return r; }; });
 await page.getByRole('tab', { name: /^Open orders/ }).click();
 await page.getByRole('button', { name: 'Cancel BTC limit', exact: true }).click();
 await page.getByRole('button', { name: /^Confirm cancel order/ }).click();
 print('pressed at', new Date().toISOString().slice(11,19));
 for (let i = 0; i < 40; i++) { await page.waitForTimeout(1000); const s = await page.locator('body').innerText(); if (/Exchange answered|go through|Receipt/.test(s)) break; }
 const l = (await page.locator('body').innerText()).split('\n').filter(Boolean); const k = l.findIndex((x) => /Unconfirmed|go through|Exchange answered|Receipt/.test(x)); print(l.slice(k, k + 10).join(' / '));
-await t.snap('cancel-reply-lost-2');
+await t.snap('cancel-reply-lost-3');
 await page.waitForTimeout(6000);
-print(got, log.filter((x) => /venue\/submit/.test(x.u)).length, kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
+print('lost', await page.evaluate(() => window.__lost), 'submits', log.filter((x) => /venue\/submit/.test(x.u)).length, kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
