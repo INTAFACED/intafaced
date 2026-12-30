@@ -167,6 +167,7 @@ describe('7: money that waits', () => {
 
 describe('2: one of our nodes stands still for a quarter of an hour', () => {
   it('a stop whose price has fallen is offered in the first round, whichever node answers', async () => {
+    chain.inTurns();
     for (let round = 0; round < 15; round++) {
       const stop = await placed();
       await desk.settle();
@@ -182,9 +183,9 @@ describe('2: one of our nodes stands still for a quarter of an hour', () => {
       chain.nodes = ['still', 'still', 'still', 'fine'];
       desk.book.held.clear();
       let rounds = 0;
-      for (; rounds < 70 && !desk.book.held.has(uid); rounds++) await desk.pass(2, 2);
-      // It is offered again every minute, and only a round without any newer block may be lost.
-      expect(rounds).toBeLessThan(70);
+      for (; rounds < 100 && !desk.book.held.has(uid); rounds++) await desk.pass(2, 2);
+      // It is offered again every minute, so after 30 rounds. Only a round without any newer block may be lost, three in four of them.
+      expect(rounds).toBeLessThan(100);
       chain.nodes = [];
       for (const s of (await desk.end(WALLET, stop.id)).steps) chain.send(WALLET, s.to, s.data);
       desk.setPrice(2_000);

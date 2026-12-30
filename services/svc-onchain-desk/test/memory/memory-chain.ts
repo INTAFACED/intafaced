@@ -123,6 +123,15 @@ export class MemoryChain {
   readonly leftOut = new Map<Hex, number>();
   /** Which node answers next. */
   pick: () => number = Math.random;
+  /** Every node answers once, in an order made by chance, before any answers again. So none can be missed for ever. */
+  inTurns(): void {
+    let left: number[] = [];
+    this.pick = () => {
+      const all = this.nodes.length;
+      if (left.length === 0 || left.some((n) => n >= all)) left = Array.from({ length: all }, (_, n) => n);
+      return (left.splice(Math.floor(Math.random() * left.length), 1)[0]! + 0.5) / all;
+    };
+  }
   private stands: Mined[] | null = null;
   private branch: Mined[] | null = null;
   /** From now on the node that stands still has nothing new. */
