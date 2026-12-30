@@ -1,9 +1,7 @@
-const G = globalThis; 
-const prf = async (x) => { const cdp = await x.ctx.newCDPSession(x.page); await cdp.send('WebAuthn.enable');
-  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } });
-  return { cdp, authenticatorId }; };
-G.prf = prf;
-G.friends = [];
-for (let i=0;i<3;i++) { const who = kit.freshTester(); const f = await kit.openTester({ size:'phone', shotName:(x)=>`friend${i+1}-${x}.webp` }); await kit.signUp(f, who); await kit.wait(1500); G.friends.push({ who, t: f }); print(i, f.page.url(), JSON.stringify(f.madeWallet())); }
-G.phone = await home('phone');
-print(G.phone.page.url());
+const G = globalThis; const p = await G.phone.ctx.newPage(); p.setDefaultTimeout(20000); G.pp = p;
+const cdp = await p.context().newCDPSession(p); await cdp.send('WebAuthn.enable'); G.pcdp = cdp;
+G.auth = (await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } })).authenticatorId;
+G.shot = async (pg, name) => { await kit.wait(700); await pg.screenshot({ type:'webp', quality:80, path: `${kit.here.out}/${name}.webp` }); };
+G.sheet = (pg) => pg.evaluate(() => (([...document.querySelectorAll('[role=dialog]')].at(-1)) ?? document.body).innerText);
+await p.goto(kit.PUBLIC+'/uc/account?kept=protect'); await kit.settlePage(p); await kit.wait(2500);
+print(await G.sheet(p)); await G.shot(p,'phone-protect'); print(await kit.pressable(p));
