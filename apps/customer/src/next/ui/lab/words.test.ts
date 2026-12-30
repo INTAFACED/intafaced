@@ -68,8 +68,8 @@ it('writes amounts in one answer that come to each other', () => {
   expect(seen).toBeGreaterThan(1_000);
 });
 
-// Catches: a green "made $90" over 14 trades, or one without what holding cost, which somebody takes for money the idea earns.
-it('has no colour and no praise where the lab isn’t sure, and gives the reason first', () => {
+// Catches: "After costs this would have made $132" in green over 13 trades, with the doubt only in the line below it.
+it('begins with the doubt wherever the lab isn’t sure of a gain, and only a sure gain is green', () => {
   const known = { name: 'enough_trades', state: 'good', says: '' } as const,
     funding = { name: 'funding', state: 'not_known', says: 'For 12 hours the exchange does not say what holding cost.' } as const,
     of = (verdict: LabVerdict, checks: readonly LabCheck[], trades = 30, net = '90') => ({
@@ -79,19 +79,36 @@ it('has no colour and no praise where the lab isn’t sure, and gives the reason
       trades,
       trust: { verdict, says: '', checks, luckIn100: null, realCosts: true },
     });
-  // Thirty trades with every cost known keep their colour, and so does a loss.
-  const sure = of('nothing_against_it', [known]);
-  expect([resultTone(sure), openWords(sure), answerOf(sure)[0]]).toEqual(['up', null, 'After costs this would have']);
-  expect(resultTone(of('lost_money', [known], 14, '-90'))).toBe('down');
+  const headline = (r: ReturnType<typeof of>): string => answerOf(r).join(' ');
+  // Thirty trades with every cost known keep their colour, and so does a loss, however few its trades are.
+  const sure = of('nothing_against_it', [known]),
+    loss = of('lost_money', [known], 14, '-90');
+  expect([resultTone(sure), openWords(sure), headline(sure)]).toEqual(['up', null, 'After costs this would have made $90 on $1,000.']);
+  expect([resultTone(loss), headline(loss)]).toEqual(['down', 'After costs this would have lost $90 of $1,000.']);
 
   const few = of('too_little', [known], 14);
-  expect([resultTone(few), openWords(few)]).toEqual(['', 'Too few trades to say anything: only 14.']);
-  expect([lineTone('9', 'too_little'), lineTone('9', 'not_known'), lineTone('9', 'nothing_against_it')]).toEqual(['', '', 'up']);
-  for (const one of [of('not_known', [known, funding]), of('maybe_luck', [funding]), of('lost_money', [funding], 14, '-90')]) {
+  expect(headline(few)).toBe('Too few trades to tell: it would have made $90 on $1,000 after costs.');
+  expect([resultTone(few), openWords(few)]).toEqual(['', 'Only 14 trades: too few to tell skill from luck.']);
+  for (const [verdict, begins] of [
+    ['maybe_luck', 'It may be plain luck: it would have made'],
+    ['fragile', 'It falls apart easily: it would have made'],
+    ['failed_held_back', 'It failed its final check: it would have made'],
+    ['not_known', 'Nobody can say yet: it would have made'],
+    ['broken', 'This can’t be trusted: it would have made'],
+  ] as const) {
+    const one = of(verdict, [known]);
+    expect([resultTone(one), headline(one).startsWith(begins)], verdict).toEqual(['', true]);
+    expect([lineTone('9', verdict), lineTone('-9', verdict)], verdict).toEqual(['', 'down']);
+  }
+  expect([lineTone('9', 'too_little'), lineTone('9', null), lineTone('9', 'nothing_against_it')]).toEqual(['', '', 'up']);
+
+  // A cost that nobody knows: the amount isn't the last word, neither for a gain nor for a loss.
+  for (const one of [of('not_known', [known, funding]), of('nothing_against_it', [funding]), of('lost_money', [funding], 14, '-90')]) {
     expect(resultTone(one)).toBe('');
     expect(openWords(one)).toContain('does not say what holding cost');
-    expect(answerOf(one)[0]).toBe('After the costs we know this would have');
+    expect(headline(one).toLowerCase()).toContain('after the costs we know');
   }
+  expect(headline(of('nothing_against_it', [funding]))).toMatch(/^A cost is missing: /);
 });
 
 // Catches: a wait that says "nearly done" for minutes, or that promises less than the lab does.

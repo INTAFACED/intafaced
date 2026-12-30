@@ -10,7 +10,7 @@ import type { LabPoint, LabResult, LabTrade } from '../../plug/lab.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { useSize } from '../columns/kit.tsx';
 import { tint, useLook } from '../glass/tone.ts';
-import { dollars, ENDED, exact, figure, heldFor, isOpen, shortDay, day, toneOf } from './words.ts';
+import { dollars, ENDED, exact, figure, heldFor, shortDay, day, toneIn, toneOf } from './words.ts';
 
 export interface Side {
   readonly name: string;
@@ -169,8 +169,8 @@ export function LabChart({ result: r, coin, from, until, beside = null, kept = n
       area.lineTo(x(r.line[0]!.t), base);
       area.closePath();
       for (const [name, a, b] of [
-        [isOpen(r) ? 't3' : 'u', top, base],
-        [isOpen(r) ? 't3' : 'd', base, top + high],
+        [toneIn(r, '1') ? 'u' : 't3', top, base],
+        [toneIn(r, '-1') ? 'd' : 't3', base, top + high],
       ] as const) {
         g.save();
         g.beginPath();

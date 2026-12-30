@@ -51,13 +51,30 @@ function amountsIn(r: Pick<LabResult, 'net' | 'gross'>): (of: Dec) => string {
     places = !small && cmp(sub(whole(made), whole(left)), whole(took)) === 0 ? 0 : 2;
   return (of) => withDollar(money(abs(inCents(of)), { places }));
 }
-/** The answer in three pieces, so that the figure in it can be lit: "After costs this would have", "lost $214", "of $1,000." */
+/** What the lab holds against a gain, in the words its headline begins with: whoever reads only the first words has read the doubt. */
+const DOUBT: Readonly<Record<Exclude<LabVerdict, 'nothing_against_it'>, string>> = {
+  broken: 'This can’t be trusted',
+  lost_money: 'The lab says it lost money',
+  too_little: 'Too few trades to tell',
+  maybe_luck: 'It may be plain luck',
+  fragile: 'It falls apart easily',
+  failed_held_back: 'It failed its final check',
+  not_known: 'Nobody can say yet',
+};
+/**
+ * The answer in three pieces, so that the figure in it can be lit: "After costs this would have", "lost $214", "of $1,000." A gain the lab isn't sure of
+ * begins with the doubt: "Too few trades to tell: it would have", "made $132", "on $1,000 after costs."
+ */
 export function answerOf(r: Pick<LabResult, 'net' | 'gross' | 'start' | 'trades' | 'trust'>): readonly [string, string, string] {
   if (r.trades === 0) return ['This idea', 'never traded', 'on any of these days.'];
   const s = sign(round(r.net, 2, 'half-up')),
-    begins = `${!isReal(r) ? 'Without real costs' : checkOf(r, 'funding') ? 'After the costs we know' : 'After costs'} this would have`;
-  if (s === 0) return [begins, 'made nothing', `on ${dollars(r.start)}.`];
-  return [begins, `${s < 0 ? 'lost' : 'made'} ${amountsIn(r)(r.net)}`, `${s < 0 ? 'of' : 'on'} ${dollars(r.start)}.`];
+    costs = !isReal(r) ? 'without real costs' : checkOf(r, 'funding') ? 'after the costs we know' : 'after costs',
+    made = `${s < 0 ? 'lost' : 'made'} ${s === 0 ? 'nothing' : amountsIn(r)(r.net)}`,
+    of = `${s < 0 ? 'of' : 'on'} ${dollars(r.start)}`,
+    verdict = r.trust?.verdict ?? 'not_known';
+  if (s <= 0 || isSure(r)) return [`${costs[0]!.toUpperCase()}${costs.slice(1)} this would have`, made, `${of}.`];
+  const doubt = verdict !== 'nothing_against_it' ? DOUBT[verdict] : isReal(r) ? 'A cost is missing' : 'Its costs were too low';
+  return [`${doubt}: it would have`, made, `${of} ${costs}.`];
 }
 /** False: a cost was given lower than anybody pays. Such a result has no colour and no praise, only the reason why it is worth nothing. */
 export const isReal = (r: Pick<LabResult, 'trust'>): boolean => r.trust?.realCosts !== false;
@@ -65,22 +82,32 @@ export const UNREAL = 'It was given lower costs than anybody really pays. A real
 const checkOf = (r: Pick<LabResult, 'trust'>, name: string): LabCheck | null => r.trust?.checks.find((one) => one.name === name) ?? null;
 const OPEN: ReadonlySet<LabVerdict | null | undefined> = new Set<LabVerdict>(['too_little', 'not_known']);
 /** The lab can't say what such a result is worth: too few trades, something that couldn't be checked, or a cost that nobody knows. */
-export const isOpen = (r: Pick<LabResult, 'trust'>): boolean => OPEN.has(r.trust?.verdict) || checkOf(r, 'funding') !== null;
-/** Green and red say what a result is worth, so an amount the lab isn't sure of has neither. The amount itself stays. */
-export const resultTone = (r: Pick<LabResult, 'trust' | 'net' | 'trades'>): '' | 'up' | 'down' =>
-  r.trades && isReal(r) && !isOpen(r) ? toneOf(r.net) : '';
+const isOpen = (r: Pick<LabResult, 'trust'>): boolean => OPEN.has(r.trust?.verdict) || checkOf(r, 'funding') !== null;
+/** Every cost is in it as a real account pays it, so the amount itself is right. */
+const isCounted = (r: Pick<LabResult, 'trust'>): boolean => isReal(r) && checkOf(r, 'funding') === null;
+const isSure = (r: Pick<LabResult, 'trust'>): boolean => isCounted(r) && r.trust?.verdict === 'nothing_against_it';
+/** Green is for a gain the lab holds nothing against, and for no other. A loss is red as soon as its costs are right. The amount itself always stays. */
+export const toneIn = (r: Pick<LabResult, 'trust'>, of: Dec): '' | 'up' | 'down' => {
+  const tone = toneOf(of);
+  return (tone === 'up' ? isSure(r) : isCounted(r)) ? tone : '';
+};
+export const resultTone = (r: Pick<LabResult, 'trust' | 'net' | 'trades'>): '' | 'up' | 'down' => (r.trades ? toneIn(r, r.net) : '');
 /** The same for one line of a list, which carries nothing but its verdict. */
-export const lineTone = (of: Dec, verdict: LabVerdict | null): '' | 'up' | 'down' => (OPEN.has(verdict) ? '' : toneOf(of));
+export const lineTone = (of: Dec, verdict: LabVerdict | null): '' | 'up' | 'down' => {
+  const tone = toneOf(of);
+  return tone === 'up' && verdict !== 'nothing_against_it' ? '' : tone;
+};
 /** Why nobody can say what it is worth. It stands right under the answer, before anything else is said about it. */
-export function openWords(r: Pick<LabResult, 'trust' | 'trades'>): string | null {
+export function openWords(r: Pick<LabResult, 'trust' | 'trades' | 'net'>): string | null {
   if (!r.trust || r.trades === 0 || !isOpen(r)) return null;
   const { verdict, checks } = r.trust,
     // Lengths in pasted code are never known, and decide nothing.
     left = checks.filter((one) => one.state === 'not_known' && one.name !== 'small_changes').map((one) => one.says);
-  if (verdict === 'too_little')
-    return [`Too few trades to say anything: only ${r.trades}.`, checkOf(r, 'funding')?.says].filter(Boolean).join(' ');
-  return verdict === 'not_known' ? ['Nobody can say yet what this is worth.', ...left].join(' ') : `${checkOf(r, 'funding')!.says}`;
+  if (verdict === 'too_little') return [fewWords(r), checkOf(r, 'funding')?.says].filter(Boolean).join(' ');
+  return verdict === 'not_known' ? left.join(' ') || 'Nobody can say yet what this is worth.' : checkOf(r, 'funding')!.says;
 }
+const fewWords = (r: Pick<LabResult, 'trades' | 'net'>): string =>
+  `Only ${countOf(r.trades, 'trade')}: too few to tell ${sign(r.net) > 0 ? 'skill from' : 'a bad idea from bad'} luck.`;
 /** A trade that was closed because its money was used up. In the lab's list it is a stop, and here it is never called theirs. */
 export function brokeWords(r: Pick<LabResult, 'trust' | 'list'>): string | null {
   const check = checkOf(r, 'money_ran_out'),
@@ -210,10 +237,7 @@ const ENOUGH = 30;
 export function luckWords(r: Pick<LabResult, 'trust' | 'trades' | 'net'>): string | null {
   if (!r.trust || r.trades === 0 || !isReal(r)) return null;
   const n = r.trust.luckIn100;
-  if (n === null)
-    return r.trades < ENOUGH
-      ? `Only ${countOf(r.trades, 'trade')}: too few to tell ${sign(r.net) > 0 ? 'skill' : 'a bad idea'} from ${sign(r.net) > 0 ? '' : 'bad '}luck.`
-      : null;
+  if (n === null) return r.trades < ENOUGH ? fewWords(r) : null;
   const did =
     n === 0
       ? 'The same trades at random moments never did as well, in 100 plays.'
