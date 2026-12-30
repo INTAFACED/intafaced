@@ -1,0 +1,7 @@
+await t.go('/money');
+await page.getByRole('tab',{name:'Add money'}).or(page.getByRole('button',{name:'Add money',exact:true})).first().click();
+await page.getByRole('button',{name:/to this account|from us/i}).click();
+await page.getByRole('button',{name:'$1,000,000',exact:true}).click();
+await page.getByRole('button',{name:/^Begin again with/}).click(); await page.waitForTimeout(4000);
+print(await t.snap('begun'));
+print(Number((await kit.venueMoney(user))/10n**14n)/1e4, kit.bookLine(await kit.venueBook(user)));
