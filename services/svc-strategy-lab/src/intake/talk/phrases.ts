@@ -1266,7 +1266,8 @@ export class Phrases {
     const [a, b] = [of(c.left), of(c.right)];
     if (a !== b && a !== 'number' && b !== 'number') this.fail('these two cannot be compared with each other');
     if (/"fn":"rsi"/.test(JSON.stringify(c.left.e)) && 'neg' in c.right.e) this.fail('this line only goes from 0 to 100');
-    if (a === 'volume' && b === 'number') this.fail('say the volume against its average, as "volume above its 20 candle average"');
+    if (a === 'volume' && b === 'number' && 'fn' in c.left.e)
+      this.fail('say the volume against its average, as "volume above its 20 candle average"');
     if (a === 'percent' && 'num' in c.right.e && Number(c.right.e.num) > 100) this.fail('this line only goes from 0 to 100');
     if (a === 'other' && b === 'number' && 'num' in c.right.e && c.right.e.num !== '0')
       this.fail('the lab compares the MACD with its signal line or with zero');
