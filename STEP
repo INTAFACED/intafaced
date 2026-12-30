@@ -35,12 +35,19 @@ const allow = async (t, who) => BigInt(await rpc('eth_call', [{ to: t, data: '0x
 const units = (x, d) => { const [a, b = ''] = String(x).split('.'); return BigInt(a) * 10n ** BigInt(d) + BigInt(b.padEnd(d, '0') || '0'); };
 const view = async () => need(await api('GET', `/v1/wallets/${W}`), 'view');
 const short = (v) => ({ late: v.late, countedTo: v.countedTo, balances: v.balances.map((b) => ({ t: b.token === USDC ? 'USDC' : 'WETH', w: b.wallet, a: b.account, o: b.allowedForOrders + '/' + b.neededForOrders, p: b.allowedForPlans + '/' + b.neededForPlans, home: b.home })), orders: v.orders.map((o) => [o.kind, o.state, o.sellAmount, o.atLeast, o.fill && { sold: o.fill.sold, bought: o.fill.bought, tx: o.fill.transaction?.slice(0, 12) }, o.note]), plans: v.plans.map((p) => [p.kind, p.state, p.trigger, p.atLeast, p.partsFilled + '/' + p.partsInAll, p.parts.map((x) => [x.number, x.state, x.fill && { sold: x.fill.sold, bought: x.fill.bought }])]) });
-const proof = need(await api('POST', `/v1/wallets/${W}/proof`), 'proof');
-need(await api('POST', `/v1/wallets/${W}/prove`, { at: proof.at, signature: await sign(proof.typedData) }), 'prove');
-print({ money: need(await api('POST', `/v1/wallets/${W}/practice-money`), 'money'), again: need(await api('POST', `/v1/wallets/${W}/practice-money`), 'money') });
-for (let i = 0; i < 20 && (await has(WETH)) === 0n; i++) await page.waitForTimeout(1000);
-print({ usdc: String(await has(USDC)), weth: String(await has(WETH)), eth: BigInt(await rpc('eth_getBalance', [W, 'latest'])).toString() });
-// 1. a swap now
+const place = async (sellToken, buyToken, sellAmount, atLeast, validForSeconds) => {
+  const d = await retry('draft', () => api('POST', '/v1/orders/draft', { wallet: W, sellToken, buyToken, sellAmount, atLeast, validForSeconds }));
+  print({ uid: d.uid.slice(0, 14), terms: d.terms, steps: d.steps.map((s) => s.label) });
+  await send(d.steps);
+  const signature = await sign(d.typedData), body = { wallet: W, order: d.order, signature };
+  const one = need(await api('POST', '/v1/orders', body), 'submit'), two = need(await api('POST', '/v1/orders', body), 'submit again');
+  print({ state: one.state, sameOrderTwice: one.uid === two.uid && two.uid === d.uid });
+  return d;
+};
 const q = need(await api('POST', '/v1/quotes', { wallet: W, sellToken: USDC, buyToken: WETH, sellAmount: '1000', slippageBps: 50 }), 'quote');
-print(q);
+await place(USDC, WETH, '1000', q.atLeast, 600);
+for (let i = 0; i < 40; i++) { if ((await view()).orders.some((o) => o.state === 'filled')) break; await page.waitForTimeout(1500); }
+print(short(await view()));
+await place(USDC, WETH, '900', '0.31', 86400);
+await place(WETH, USDC, '1', '3050', 86400);
 print(short(await view()));
