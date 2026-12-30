@@ -1,9 +1,11 @@
 page.setDefaultTimeout(20000);
 const ph = await home('phone'); const P=ph.page;
-const body = async()=> (await P.locator('body').innerText()).replace(/\n+/g,' | ');
-const sheet = P.locator('dialog[open]').last();
-print(await sheet.locator('button').allInnerTexts());
-const allow = sheet.locator('button').filter({hasText:/Allow|hold/i}).first();
-const hold = async(b)=>{ await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox(); const c=await P.context().newCDPSession(P); const pt={x:r.x+r.width/2,y:r.y+r.height/2}; await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pt]}); await P.waitForTimeout(1600); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); };
-await hold(allow); await P.waitForTimeout(5000);
-print((await sheet.innerText().catch(()=>'closed')).replace(/\s+/g,' ').slice(0,300), await sheet.locator('button').allInnerTexts().catch(()=>[]));
+let n=0;
+await ph.page.goto('https://app.local-test.invalid/coin/SOL'); await P.waitForTimeout(6000);
+print(await ph.long('SOL', 100, {stop:false, send:false}).catch(e=>e.message.slice(0,300)));
+await P.waitForTimeout(1500);
+const allow = P.getByRole('button',{name:'Allow trading'});
+print('allow', await allow.count());
+if (await allow.count()) { await allow.first().tap(); await P.waitForTimeout(8000); }
+await ph.snap('phone-allowed');
+print((await P.getByRole('button').allInnerTexts()).filter(x=>/hold|buy|long|send/i.test(x)));
