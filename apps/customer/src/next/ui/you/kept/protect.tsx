@@ -135,10 +135,8 @@ export interface Begins {
   readonly friends: number;
   readonly people: readonly Someone[];
 }
-/** The limit is said in dollars, so it stands on the coin that is one. Null: this network has none, and then nothing is guessed. */
-export const dollarOf = (assets: readonly string[]): string | null => assets.find((one) => one === 'USDC' || one === 'USDT') ?? null;
-export const startFrom = (account: Account): Begins => ({
-  dollarsADay: account.coins.find((one) => dollarOf([one.asset]))?.aDay ?? '500',
+export const startFrom = (account: Account, { dollar }: Offer): Begins => ({
+  dollarsADay: account.coins.find((one) => one.asset === dollar)?.aDay ?? '500',
   friends: account.guardians.length || 5,
   people: account.guardians,
 });
@@ -151,7 +149,8 @@ export function Setting({ offer, start, as, phone }: { offer: Offer; start: Begi
     [heir, setHeir] = useState<readonly Someone[]>([]),
     many = people.length || start.friends,
     choice: Choice = { dollarsADay, friends: many, ...proposed(many) },
-    dollar = dollarOf(offer.assets);
+    /** The limit is said in dollars, so it stands on the coin that is one. Without one nothing is guessed. */
+    dollar = offer.dollar;
   if (!part) return <p className="y-say">It isn’t offered here.</p>;
   if (!key) return <KeyFirst />;
   const order: ProtectedOrder = {
