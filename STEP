@@ -10,5 +10,10 @@ g.rpc = async (port, method, params=[]) => (await (await fetch('http://127.0.0.1
 g.tail=(p,n=500)=>g.see(p).then(s=>g.oneLine(s.slice(-n),n));
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).last(); await h.scrollIntoViewIfNeeded(); const b=await h.boundingBox(); await p.mouse.move(b.x+b.width/2,b.y+b.height/2); await p.mouse.down(); await p.waitForTimeout(1700); await p.mouse.up(); };
 g.until = async (f, s=60) => { for(let i=0;i<s*2;i++){ if(await f()) return true; await g.kitt.wait(500);} return false; };
-print(await kit.pressable(page));
-const d=page.locator('[role=dialog], dialog[open]').last(); print('pane only', g.oneLine(await d.innerText().catch(e=>kit.why(e)),900));
+g.dlg = async (p, n=1200) => g.oneLine(await p.locator('[role=dialog], dialog[open]').last().innerText().catch(e=>'(no dialog)'), n);
+g.payForm = async (tt, amount, name, note) => { const p=tt.page; if(!await p.getByRole('textbox',{name:'They get $'}).count()){ await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await g.kitt.wait(1200);} await p.getByRole('textbox',{name:'They get $'}).fill(String(amount)); await p.getByRole('textbox',{name:'To',exact:true}).fill('@'+name); await g.kitt.wait(2500); await p.getByRole('button',{name:new RegExp('@'+name)}).last().click(); if(note) await p.getByRole('textbox',{name:'For'}).fill(note); await g.kitt.wait(900); };
+await page.getByRole('button',{name:'Close',exact:true}).last().click(); await kit.wait(800);
+await t.go('/money'); await kit.wait(1500); const m=await g.see(page); const i=m.search(/Pay somebody|Between you|coffee/); print('money room', g.oneLine(m.slice(Math.max(0,i-300)),900)); await t.snap('L22-money');
+await page.getByRole('button',{name:/^Pay somebody/}).first().click().catch(async()=>{}); await kit.wait(1200); print('opened', await g.dlg(page,400));
+await g.payForm(t,20,g.name,'coffee'); print('form', await g.dlg(page,500));
+await page.getByRole('button',{name:/^Review/}).last().click(); await kit.wait(2500); print('review', await g.dlg(page,900)); await t.snap('L22-second'); print(await kit.pressable(page));
