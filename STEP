@@ -1,4 +1,5 @@
-globalThis.see = async (n=1800) => (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,n)
-globalThis.btns = async (p=page) => (await p.locator('button:visible, a:visible, input:visible').evaluateAll(e=>e.map(x=>(x.tagName[0]+':'+(x.getAttribute('aria-label')||x.innerText||x.placeholder||x.name||'')).replace(/\s+/g,' ').slice(0,60))))
-await page.getByText('Ethereum',{exact:true}).first().click(); await kit.settlePage(page); await kit.wait(1500)
-print(page.url()); print(await see(1200)); print((await btns()).slice(0,90)); await t.snap('w1')
+globalThis.form = async () => { const s=await see(20000); const i=s.lastIndexOf('From trading'); return i<0? s.slice(-1500): s.slice(Math.max(0,i-200), i+1500) }
+await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await kit.wait(2000)
+print(page.url()); print(await form());
+const w=page.getByText('From my wallet',{exact:true}).last(); if(await w.count()) { await w.click(); await kit.wait(3000) }
+print(page.url()); print(await form()); print((await btns()).slice(-40)); await t.snap('w2')
