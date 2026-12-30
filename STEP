@@ -1,3 +1,2 @@
 await page.getByRole('button',{name:'Desks'}).click(); await page.waitForTimeout(1500);
-print(await page.evaluate(()=>[...document.querySelectorAll('b')].filter(b=>/Pro desk|Scan/.test(b.textContent)).map(b=>{let e=b,c=[];for(let i=0;i<4&&e;i++){c.push(e.tagName+'.'+e.className+'['+(e.getAttribute('role')||'')+']');e=e.parentElement}const r=b.getBoundingClientRect();return {c,x:r.x,y:r.y,w:r.width}})));
-await t.snap('04-menu');
+print(await page.evaluate(()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);const out=[];let n;while(n=w.nextNode()){if(n.textContent.trim()==='Pro desk'){let e=n.parentElement,c=[];for(let i=0;i<4&&e;i++){c.push(e.tagName+'.'+e.className+'['+(e.getAttribute('role')||'')+']');e=e.parentElement}const r=n.parentElement.getBoundingClientRect();out.push({c,x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width)})}}return out}));
