@@ -12,9 +12,9 @@ export interface Payee {
   handle: string;
   /** What they were called when money last went between the two, when that is something else. Said before the press. */
   was: string | null;
-  /** Another person has this handle now than the one who had it when it was last paid from here. */
+  /** Another person has this handle now than the one they had to do with under it. */
   other?: true;
-  /** Goes back with the payment: it says that the change above was read. */
+  /** Goes back with the payment or the request: it says that the change above was read. */
   saw?: string;
   /** Nothing can arrive at theirs yet. A link reaches them all the same. */
   noWallet?: true;
@@ -51,8 +51,9 @@ export interface PayReviewed {
   readonly [sealedPay]: true;
   readonly id: string;
   readonly draft: PayDraft;
-  /** Who gets it. Null: whoever opens the link. */
+  /** Who gets it. Null: whoever opens the link, or somebody who has no name of their own right now: then `once` says what they were called. */
   readonly to: Payee | null;
+  readonly once?: string;
   /** Of one payment, exactly what leaves and what arrives. */
   readonly amount: Dec;
   readonly note: string | null;
@@ -122,6 +123,8 @@ export interface PayItem {
   way: 'in' | 'out';
   /** Null: a bill, a link nobody collected, or somebody whose name can't be read. */
   who: Payee | null;
+  /** What they were called, where `who` is null because somebody else has that name now. It stays between the two, and the other one sees nothing of it. */
+  once?: string;
   /** For a bill: all of it. For a repeat: each time. */
   amount: Dec;
   note: string | null;
