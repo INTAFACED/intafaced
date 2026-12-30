@@ -1,7 +1,8 @@
-const L = await browserOr(); async function browserOr(){ return await open('laptop'); } const p = L.page, d = p.getByRole('dialog').last();
-await d.getByRole('button', { name: /^Trading/ }).or(d.getByRole('radio', { name: /Trading/ })).or(d.getByRole('tab', { name: /Trading/ })).first().click(); await p.waitForTimeout(3000);
-for (const c of await d.getByRole('checkbox').all()) await c.check();
-const last = d.getByRole('textbox', { name: /last four/ }); if (await last.count()) await last.fill(two.user.slice(-4));
+const L = await open('laptop'), p = L.page, d = p.getByRole('dialog').last();
+await d.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(3000);
+for (const c of await p.getByRole('dialog').last().getByRole('checkbox').all()) await c.check();
+const last = p.getByRole('dialog').last().getByRole('textbox', { name: /last four/ }); if (await last.count()) await last.fill(two.user.slice(-4));
 await p.waitForTimeout(1000);
-await L.snap('g-pay-out2');
-print((await d.innerText()).replace(/0x[0-9a-fA-F]{2,}(…[0-9a-fA-F]+)?/g,'0x…').replace(/\n+/g,' | ').slice(0,700));
+await p.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1300 }); await p.waitForTimeout(15000);
+await L.snap('g-paid-out');
+print((await p.getByRole('dialog').last().innerText().catch(()=>'-')).replace(/0x[0-9a-fA-F]{2,}(…[0-9a-fA-F]+)?/g,'0x…').replace(/\n+/g,' | ').slice(0,500));
