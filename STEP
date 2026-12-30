@@ -1,6 +1,10 @@
-t = await home(); page = t.page; await t.go('/'); await page.waitForTimeout(1500);
-await t.ask('set a daily loss limit of $500');
-await page.waitForTimeout(3000); await t.snap('s7-limit-ask');
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.snap('s8-limit-sheet');
-print((await page.locator('body').innerText()).split('\n').filter((l) => /limit|loss|lost|day|hold|review/i.test(l)).slice(0, 25).join(' | '));
-print((await page.getByRole('button').allInnerTexts()).filter((s) => /limit|hold|review|confirm|set/i.test(s)));
+await page.getByRole('button', { name: /^Set it/ }).first().click();
+await page.waitForTimeout(8000); await t.snap('s9-limit-set');
+print((await page.locator('body').innerText()).split('\n').filter((l) => /limit|loss|lost/i.test(l)).slice(0, 12).join(' | '));
+await t.go('/');
+await t.long('BTC', 500, { stop: false });
+await page.waitForTimeout(4000);
+await t.go('/'); await t.ask('set a daily loss limit of $500'); await page.waitForTimeout(3000); await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+await t.snap('s10-limit-with-position');
+print((await page.locator('body').innerText()).split('\n').filter((l) => /limit|loss|lost|left|can’t/i.test(l)).slice(0, 14).join(' | '));
+await page.keyboard.press('Escape');
