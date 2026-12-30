@@ -1,10 +1,1 @@
-await globalThis.__q.close(); await page.bringToFront();
-const room = globalThis.__room;
-await page.reload(); await kit.wait(10000); await globalThis.__form();
-if (!(await page.getByRole('button',{name:/Choose somebody else/}).count())) { await page.getByPlaceholder('Their @handle').or(page.getByLabel('Their @handle')).first().fill(globalThis.__bh); await kit.wait(1200); await page.getByRole('button',{name:/^T? ?@trader_2d5afdc6ae4f/}).first().click(); await kit.wait(800); }
-const fig = async () => ((await page.locator('body').innerText()).match(/\$[\d,.]+ in your wallet/g)||[]).join(';');
-print('before: ' + await fig());
-await page.getByRole('textbox',{name:/^They get/}).fill('3'); await page.getByRole('button',{name:'Once',exact:true}).click(); await kit.wait(500);
-await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(4000); await globalThis.__hold();
-const seen = []; for (let i=0;i<8;i++){ await kit.wait(1500); await page.getByRole('button',{name:'Back',exact:true}).first().click({timeout:1000}).catch(()=>{}); const f = await fig(); const w = (await page.locator('body').innerText()).match(/Your wallet\nOnly you have the key\n(\$[\d,.]+)\nDollars\n(\$[\d,.]+)/); seen.push(`${(i+1)*1.5}s form=${f} wallet-dollars=${w?w[2]:'?'}`); }
-print(seen.join('\n'));
+print(await globalThis.__room(page)); await t.snap('three');
