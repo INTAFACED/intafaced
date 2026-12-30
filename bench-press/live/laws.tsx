@@ -4312,13 +4312,14 @@ it.each(SEARCHES.filter(([x]) => x !== 'desk'))('%s: what a sentence asks for is
     const field = await ask(name, 'day limit 100');
     await key(field, 'Enter');
     await settle();
-    const go = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('.main-do,.a-top button')][0];
+    if (how === 'Back') seen.push([...document.querySelectorAll('.a-top,.a-more')].map((x) => x.outerHTML).join().slice(0, 700));
+    const go = (): HTMLElement | undefined => document.querySelector<HTMLElement>('.main-do') ?? undefined;
     if (!go()) {
       seen.push(`${how}: nothing is asked: ${calls.join()} ${JSON.stringify(opened).slice(0, 200)} ${document.querySelectorAll('.palette,.finds').length}`);
       continue;
     }
     calls.length = 0;
-    if (how === 'Back') await press([...document.querySelectorAll<HTMLElement>('.a-more button')].at(-1)!);
+    if (how === 'Back') await press([...document.querySelectorAll<HTMLElement>('.a-more button')].at(-1) ?? go()!);
     else if (how === 'button') await press(go()!);
     else await key(document.activeElement ?? field, how);
     await settle();
