@@ -1,3 +1,8 @@
-const body = async(x)=>kit.squash(x.page.locator('body'));
-await t.page.goto('/money'); await t.settle(); await kit.wait(2000); await page.getByRole('tab',{name:'People'}).first().click(); await kit.wait(8000); await t.snap('a-laptop-end'); const s=await body(t); print('LAPTOP', s.match(/Between you and others.{0,1100}/)?.[0]); print(s.match(/Dollars \$[\d,.]+/g)?.join(' ; '));
-await page.getByRole('button',{name:/every week/}).first().click(); await kit.wait(3000); await t.snap('a-laptop-repeat'); print('REPEAT', (await body(t)).match(/Back @trader.{0,300}/)?.[0]);
+const b = globalThis.B; await b.page.goto('/money'); await b.settle(); await kit.wait(6000); print('B', (await kit.squash(b.page.locator('body'))).match(/Dollars \$[\d,.]+/g)?.join(' ; '));
+// Search on the laptop for the three pages beside the app
+await t.page.goto('/home'); await t.settle(); await kit.wait(3000);
+for (const q of ['track record','payroll','partner','pay','desk']) {
+  const box = page.getByRole('combobox',{name:'Search or say what to do'}); await box.click(); await box.fill(q); await kit.wait(2500); await t.snap('s-'+q.replace(' ','-'));
+  print(q, '=>', (await page.getByRole('option').allInnerTexts()).slice(0,4).map(s=>s.replace(/\s+/g,' ')).join(' | '));
+  await page.keyboard.press('Escape'); await box.fill(''); await page.keyboard.press('Escape'); await kit.wait(500);
+}
