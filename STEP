@@ -1,7 +1,8 @@
 var t=await home(); page=t.page; page.setDefaultTimeout(9000);
 var T=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
-if(!user?.password) print('no user.password; keys '+Object.keys(user||{}).join());
-await page.getByRole('combobox',{name:/Search/}).first().click(); await kit.wait(700); await page.keyboard.type('freeze my account'); await kit.wait(1500); await page.keyboard.press('Enter'); await kit.wait(2500);
-await page.locator('input[type="password"]').filter({visible:true}).first().fill(user.password);
-var h=page.getByRole('button',{name:/Hold to freeze/}).filter({visible:true}).first(); await h.click({delay:1500}); await kit.wait(6000);
-print('NOW '+(await T()).slice(0,900)); await t.snap('b5'); print(page.url());
+await page.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3000);
+await page.getByRole('button',{name:/Trades by itself since/}).filter({visible:true}).first().click(); await kit.wait(2000);
+var r=await T(); print('RUN '+r.slice(160,520)+' … '+r.slice(r.indexOf('Every trade'),r.indexOf('Every trade')+900)); await t.snap('c1run');
+await page.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3000);
+await page.getByRole('button',{name:'Stop everything',exact:true}).filter({visible:true}).first().click(); await kit.wait(2500); r=await T(); print('ALL '+r.slice(60,1800)); await t.snap('c1all');
+for (const b of await page.getByRole('button').filter({visible:true}).all()) print('B '+(await b.innerText()).replace(/\s+/g,' ').slice(0,70));
