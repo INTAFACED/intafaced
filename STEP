@@ -1,5 +1,6 @@
-await t.go('/desk').catch(async()=>{});
-await t.ask('four markets');
-await page.waitForTimeout(800);
-await t.snap('a-ask');
-print(await page.locator('[role=option]').allInnerTexts().then(a=>a.slice(0,8).join(' | ')));
+await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Close'}).first().click({timeout:3000}).catch(()=>{});
+await page.getByRole('button',{name:'Desk'}).first().click({timeout:8000}).catch(e=>print(String(e).slice(0,100)));
+await page.waitForTimeout(2500);
+print(page.url());
+await t.snap('b-desk');
