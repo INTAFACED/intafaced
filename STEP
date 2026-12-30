@@ -34,24 +34,12 @@ const view=st=>[st.positions.map(p=>[p.size,p.markPrice]),st.orders.map(o=>[o.si
 const receipt=async()=> (await d.count()?await kit.squash(d):'').slice(0,480);
 const ledger=async()=>{const st=await state();let q=0n,g=0n,fees=0n;for(const f of st.fills){const a=u(f.amount)*(f.side==='buy'?1n:-1n);q+=a;g-=a*u(f.price);fees+=u(f.venueFee)+u(f.builderFee)}
 print('totals',st.fills.length,s(q),s(g/D),s(fees),s(u('10000')+g/D-fees),st.free,st.summary.equity,st.funding.length,view(st),sent())};
-const last=await state();if(last.positions.length||last.orders.length)throw Error('not flat');
-print('previous receipt',await receipt());await F.windowsAway(page);await kit.price('SOL',150);await ledger();
-const target=false,moves=[151];
-const base=await state();if(base.positions.length||base.orders.length)throw Error('not flat');
-await F.windowsAway(page);
-await F.fillTicket(page,{market:'SOL-PERP',side:'long',size:'360',price:'150.01',stop:'146.5',...(target?{target:'153'}:{})});
-await F.ticketLeverage(page,10);await kit.wait(950);
-const act=F.theTrade(page);const r=await F.review(act);print(r);if(!r.sends||!r.words.includes('360 SOL')||!r.words.includes('146.5')||(target&&!r.words.includes('153')))return;
-await yes.click();let prior='',hit=false,seen='';const start=Date.now();
-for(let i=0;i<90;i++){
- const st=await kit.venueBook(user),ms=Date.now()-start;const line=JSON.stringify(view(st));
- if(!hit&&st.positions.length){hit=true;for(const price of moves)await set(price);print('moves',moves,ms,Date.now()-start)}
- if(prior!==line){print(ms,line);prior=line;}
- if(i%4===0){const note=await receipt();if(note!==seen){print('UI',Date.now()-start,note);seen=note}}
- await kit.wait(i<30?15:80)
+const checkout=(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();print('app checkout',checkout);if(checkout!==kit.readStatus().sha)throw Error('checkout mismatch');
+const x=await state();await F.windowsAway(page);globalThis.__sent.length=0;await page.reload();await form().waitFor();await kit.wait(3300);const y=await state();print('after reload UI',await F.positionsShown(page),await F.ordersShown(page),await F.accountShown(page));print('unchanged',same(x.fills,y.fills),same(x.orders,y.orders),same(x.positions,y.positions),x.free===y.free,sent());
+{
+const st=await state();const output=st.fills.map(({filledAt,side,price,amount,venueFee,builderFee})=>[filledAt,side,price,amount,venueFee,builderFee]);print('ledger',output);print('account',drop(st.summary));print('balance',(await ask('/balances')).map(drop));await ledger();
 }
-const end=await state();print('fills',end.fills.slice(base.fills.length).map(drop));await ledger();
-const beginAt=await state();print('receipt pre-offline',view(beginAt),await receipt());
-if(!beginAt.orders.some(o=>o.side==='buy')||!beginAt.positions.length||!(await d.count()))return;
-try{await page.context().setOffline(true);await set(150);await kit.wait(2600);print('rest filled',view(await state()),await receipt());await set(146);await kit.wait(17600);print('offline',await page.evaluate(()=>navigator.onLine),view(await state()),await receipt());}finally{await page.context().setOffline(false)}
-await kit.wait(5900);print('back',await receipt());await ledger();
+const st=await state();const h=(await ask('/order-history',EPOCH)).map(x=>x.order);
+for(const o of h){const fills=st.fills.filter(f=>o.venueOrderId&&f.venueOrderId===o.venueOrderId||o.venueClientOrderId&&f.venueClientOrderId===o.venueClientOrderId);
+print(o.symbol,o.side,o.status,o.origin,o.amount,o.filled,o.reduceOnly,o.trigger?.price??'-',o.trigger?.state??'-',o.trigger?.triggeredAt??'-','parent index',o.parentClientOrderId?h.findIndex(x=>x.venueClientOrderId===o.parentClientOrderId):-1,'fills',fills.length,s(fills.reduce((a,f)=>a+u(f.amount),0n)))}
+print('final',kit.readStatus().sha,st.free,st.positions.length,st.orders.length,st.fills.length,st.funding.length);
