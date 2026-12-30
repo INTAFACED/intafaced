@@ -1,1 +1,0 @@
-t = await home('laptop'); page=t.page; print('end: '+await kit.venueBook(user).then(x=>kit.bookLine(x)));
