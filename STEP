@@ -1,5 +1,4 @@
-const ph = P, pg = ph.page;
-await pg.getByRole('button', { name: 'Review', exact: true }).click(); await ph.draws(40); await kit.wait(2000); await ph.draws(20);
-print(await sheet()); await ph.snap('phone-review');
-await hold('Hold to pay', pg, ph); await kit.wait(20000); await ph.draws(30);
-print(await sheet()); await ph.snap('phone-paid-7');
+print(await side()); await t.snap('laptop-before-hold');
+const btn = page.getByRole('button', { name: 'Hold to pay' });
+if (await btn.count()) { await hold('Hold to pay'); await kit.wait(8000); await t.draws(30); print('--- after hold'); print(await side()); await t.snap('laptop-after-hold'); }
+const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('What moved'), x.indexOf('Month by month')));
