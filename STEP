@@ -1,0 +1,6 @@
+await kit.room('onchain')
+await page.goto(kit.PUBLIC + '/', { waitUntil: 'domcontentloaded' }); await kit.settlePage(page)
+const got = []
+page.on('response', (r) => { if (r.url().includes('/api/onchain')) got.push([r.status(), r.url().split('/api')[1].slice(0,60)]) })
+await page.goto(kit.PUBLIC + '/trade/ETH', { waitUntil: 'domcontentloaded' }).catch(()=>{}); await kit.settlePage(page)
+print(page.url()); print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500)); print(got)
