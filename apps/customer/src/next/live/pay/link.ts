@@ -6,6 +6,7 @@ import type { Link } from '@intafaced/personal-pay-contract';
 import type { Store } from '../store';
 
 const MARK = '#pay=',
+  TURN = 'if.pay.turn',
   KEPT = 'if.pay.link',
   SHAPE = /^([A-Za-z0-9_-]{16,40})\.(0x[0-9a-f]{64})$/;
 export interface CameLink {
@@ -23,6 +24,8 @@ export type Whose = Store<string | null | undefined>;
 /** `by`: who had it open while signed in. From then on it is theirs, and it leaves this browser with them. */
 interface Held extends CameLink {
   readonly by: string | null;
+  /** Which turn at this browser it was opened in, see `turnOf`. Null: nobody has said yet who is signed in. */
+  readonly turn: number | null;
   /** It was shown and nothing is left to do with it: it stays for this page, and the next one doesn't open it again. */
   readonly shown?: true;
 }
@@ -34,16 +37,16 @@ function keep(next: Held | null): void {
   held = next;
   try {
     if (next === null || next.shown) sessionStorage.removeItem(KEPT);
-    else sessionStorage.setItem(KEPT, `${next.code}.${next.secret}${next.by === null ? '' : ` ${next.by}`}`);
+    else sessionStorage.setItem(KEPT, `${next.code}.${next.secret} ${next.by ?? '-'} ${next.turn ?? '-'}`);
   } catch {
     // A browser that keeps nothing still shows the link in this page.
   }
 }
 function wasKept(): Held | null {
   try {
-    const [link = null, by] = sessionStorage.getItem(KEPT)?.split(' ') ?? [],
+    const [link = null, by = '-', turn = '-'] = sessionStorage.getItem(KEPT)?.split(' ') ?? [],
       one = readLink(link);
-    return one && { ...one, by: by ?? null };
+    return one && { ...one, by: by === '-' ? null : by, turn: turn === '-' ? null : Number(turn) };
   } catch {
     return null;
   }
@@ -66,19 +69,40 @@ function sweep(who: string | null): void {
     // Nothing is kept here at all.
   }
 }
+/**
+ * How often somebody else, or nobody, has been at this browser. All its tabs count together: one that lay open signed out doesn't hear who came and
+ * went in another one, and its link would be offered to the next person.
+ */
+function turnOf(who: string | null): number {
+  try {
+    const [n = '0', was = '-'] = localStorage.getItem(TURN)?.split(' ') ?? [],
+      now = Number(n) || 0;
+    if (was === (who ?? '-')) return now;
+    localStorage.setItem(TURN, `${now + 1} ${who ?? '-'}`);
+    return now + 1;
+  } catch {
+    // Nothing is kept here, so no other tab has it either.
+    return 0;
+  }
+}
 function settle(): void {
   const who = whose.read();
   if (who === undefined) return;
   sweep(who);
-  if (held && held.by === null && who !== null) keep({ ...held, by: who });
-  else if (held && held.by !== who) keep(null);
+  const turn = turnOf(who);
+  if (!held) return;
+  if (held.by !== null) return held.by === who ? undefined : keep(null);
+  const since = turn - (held.turn ?? turn);
+  // It is for the first one to come after it was opened. Somebody who came and went in between may have had it open.
+  if (since > (who === null ? 0 : 1)) keep(null);
+  else if (who !== null || held.turn === null) keep({ ...held, by: who, turn });
 }
 /** Takes a link out of the address, before anything is made from the address: the way back after a sign-in would carry it to a server. */
 export function catchPayLink(): boolean {
   if (!location.hash.startsWith(MARK)) return false;
   const link = readLink(location.hash.slice(MARK.length));
   history.replaceState(history.state, '', location.pathname + location.search);
-  keep(link && { ...link, by: null });
+  keep(link && { ...link, by: null, turn: null });
   return true;
 }
 /** Runs before the first screen is drawn. Whoever holds a link may collect it, so one that is opened signed out waits for whoever signs in. */

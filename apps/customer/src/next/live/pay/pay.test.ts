@@ -1482,6 +1482,47 @@ describe('a link', () => {
     forgetLink();
   });
 
+  // Catches: a tab with a link that lay open signed out while somebody signed in and out in another one, and then offered it to the next person (#20517).
+  it('in a tab that nobody touched is never handed to whoever comes after the first person', () => {
+    const first = open(null),
+      tab = sessionStorage.getItem('if.pay.link')!;
+    first.stop();
+    /** The other tab, which has no link of its own. */
+    const other = (...people: (string | null)[]): void => {
+      forgetLink();
+      const who = box<string | null | undefined>(undefined),
+        stop = watchPayLinks(who);
+      for (const one of people) who.set(one);
+      stop();
+    };
+    /** The tab with the link is loaded again, and this is who is signed in by then. */
+    const back = (now: string | null): string | undefined => {
+      forgetLink();
+      sessionStorage.setItem('if.pay.link', tab);
+      const who = box<string | null | undefined>(undefined),
+        stop = watchPayLinks(who);
+      who.set(now);
+      const is = cameLink.read()?.secret;
+      stop();
+      return is;
+    };
+    expect(back(null)).toBe(secret);
+    other('sam');
+    expect(back('sam')).toBe(secret);
+    other(null);
+    expect(back(null)).toBeUndefined();
+    other('kim');
+    expect(back('kim')).toBeUndefined();
+    expect(left()).not.toContain('ab'.repeat(8));
+    // Somebody who was here before the link came doesn't count.
+    other(null);
+    const next = open(null);
+    next.who.set('kim');
+    expect(cameLink.read()?.secret).toBe(secret);
+    next.stop();
+    forgetLink();
+  });
+
   // Catches: the key of a link that somebody made and nobody has collected yet, left behind in the browser after they signed out.
   // Catches: a signed payment and what it was for, readable in a browser that its owner has left.
   it('leaves nothing of what they paid to whoever uses this browser next', () => {
