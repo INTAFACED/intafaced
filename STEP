@@ -1,16 +1,15 @@
-await page.route('**/api/rooms', r => r.fulfill({ json: { rooms: [{ name: 'record', page: 'https://record.local-test.invalid' }, { name: 'desks', page: 'https://desks.local-test.invalid' }] } }));
-await page.reload(); await page.waitForTimeout(6000);
-const b = await t.ask('payouts').catch(e => e.message); print('list without payouts, "payouts": ' + String(b).slice(0, 160)); await page.keyboard.press('Escape');
-const c = await t.ask('partner').catch(e => e.message); print('partner then: ' + String(c).slice(0, 150)); await page.keyboard.press('Escape');
-await page.unroute('**/api/rooms');
-t = await home('phone'); page = t.page; await page.waitForTimeout(3000);
-const said = [];
+t = await home('phone'); page = t.page;
+await page.route('**/api/rooms', r => r.fulfill({ status: 503, body: '{}' }));
+await page.reload(); await page.waitForTimeout(8000);
 for (const q of ['payouts', 'track record', 'partner']) {
-  const a = await t.ask(q).catch(e => e.message); said.push('phone healthy ' + q + ' => ' + String(a).slice(0, 160));
-  if (q === 'payouts') await t.snap('healthy-search');
-  const popup = page.context().waitForEvent('page', { timeout: 10000 }).catch(() => null);
-  await page.getByRole('option').first().click().catch(e => said.push('  click: ' + e.message.split('\n')[0]));
-  const p = await popup; said.push('  tap opened ' + (p ? p.url() : 'nothing')); if (p) await p.close();
-  await page.reload(); await page.waitForTimeout(3000);
+  const a = await t.ask(q).catch(e => e.message); print(q + ' => ' + String(a).slice(0, 200));
+  await t.snap('down-search-' + q.replace(' ', '-'));
+  const n = page.context().pages().length, url = page.url();
+  await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+  await page.getByRole('option').first().click({ force: true, timeout: 3000 }).catch(e => print(e.message.split('\n')[0]));
+  await page.waitForTimeout(2000);
+  print('  pages ' + n + '->' + page.context().pages().length + ' same url ' + (page.url() === url) + ' disabled Open: ' + await page.getByRole('button', { name: 'Open', exact: true }).isDisabled({ timeout: 1000 }).catch(() => 'no button'));
+  await page.reload(); await page.waitForTimeout(7000);
 }
-print(said.join('\n'));
+await t.ask(''); await page.waitForTimeout(1500); await t.snap('down-search-empty');
+print('empty: ' + (await page.locator('[role=listbox]').first().innerText().catch(() => 'no list')).replace(/\s+/g, ' ').slice(0, 300));
