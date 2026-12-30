@@ -142,6 +142,20 @@ it('an end that more than doubles the money by one guess alone is no answer', as
   expect([known.cannot, known.guessed]).toEqual([null, null]);
 });
 
+// Catches: "$474 to $371,444" on the page of a real trader. Neither size alone made that figure: stops that were perhaps not met made it larger still.
+it('nobody can say either where a guess about their money and a stop that was perhaps met make the range together', async () => {
+  const fills = [fill(START + 60_000, 'buy', '60', '100'), fill(START + 600_000, 'sell', '60', '200')];
+  const later = [point(START, '2000'), point(START + 5 * DAY, '10500', '6000'), point(END, '10500', '6000')];
+  const wide = { ...NOW, mostPerMarket: $('10'), mostLeverage: $('10'), stop: $('0.1') };
+  const told = await answer(tape({ fills, worth: later, low: '70' }), wide, { delaysMs: [] });
+  expect([told.verdict, told.cannot]).toEqual(['cannot', 'no_worth']);
+  // The control: with the same range and their money known it is told, both ends of it.
+  const moves = [{ atMs: START + 4 * DAY, worth: $('2500') }];
+  const known = await answer(tape({ fills, worth: later, low: '70', moves }), wide, { delaysMs: [] });
+  expect([known.verdict, known.cannot, known.guessed]).toEqual(['unclear', null, null]);
+  expect([known.between.least < $('1000'), known.between.most]).toEqual([true, told.between.most]);
+});
+
 // Catches: "ten seconds later: $820" between "five seconds later: $1,040" and "thirty seconds later: $1,030", because only one of them knew of the guess.
 it('the least of every delay and of every beginning counts both sizes, as the answer itself does', async () => {
   const fills = [fill(START + 60_000, 'buy', '4', '100'), fill(START + 600_000, 'sell', '4', '70')];

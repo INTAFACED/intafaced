@@ -353,15 +353,18 @@ function Change({
   if (what === 'Everyday wallet')
     return (
       <>
-        <p className="y-lead">Is it stolen? Switch it off. Nothing pays every day then, until your main key names another.</p>
-        <Order
-          order={{ do: 'everyday', ...of, wallet: null }}
-          look="Switch it off"
-          hold="Hold to switch it off"
-          phone={phone}
-          red
-          off={!account.everyday}
-        />
+        {account.everyday ? (
+          <>
+            <p className="y-lead">Is it stolen? Switch it off. Nothing pays every day then, until your main key names another.</p>
+            <Order order={{ do: 'everyday', ...of, wallet: null }} look="Switch it off" hold="Hold to switch it off" phone={phone} red />
+          </>
+        ) : (
+          <p className="y-lead">
+            No wallet pays every day.{' '}
+            {account.key === 'wallet' || offer.everyday ? 'Name one here' : 'Open the one you want here to name it'}, and never one that was
+            stolen.
+          </p>
+        )}
         {account.key === 'wallet' ? (
           <>
             <input
@@ -425,7 +428,10 @@ function Change({
   const signs = account.key === 'main' || account.key === 'wallet',
     pays = what === 'Send back',
     /** Whoever inherited it owns it with the wallet that is open here, and may have named no other yet. */
-    to = account.everyday ?? (account.key === 'wallet' && offer.everydayHere ? offer.everyday : null),
+    known = account.everyday ?? (account.key === 'wallet' && offer.everydayHere ? offer.everyday : null),
+    // Without one they say where it goes. The wallet that is open here is never filled in: it can be the one that was stolen.
+    asks = pays && known === null,
+    to = known ?? (/^0x[0-9a-f]{40}$/i.test(other) ? other : null),
     tooMuch = pays && typed && coin !== undefined && to !== null && cmp(amount, coin.left) > 0,
     order: ProtectedOrder = pays
       ? { do: 'pay', ...of, asset, amount, to: to ?? '', ...(tooMuch && signs ? { slowly: true as const } : {}) }
@@ -447,6 +453,16 @@ function Change({
         placeholder={pays ? `How much, ${coin?.left ?? 'unknown'} left today` : `A day, now ${coin?.aDay ?? 'unknown'}`}
         aria-label={pays ? 'How much' : 'How much a day'}
       />
+      {asks ? (
+        <input
+          className="k-field"
+          value={other}
+          onChange={(e) => setOther(e.target.value.trim())}
+          placeholder="To which wallet of yours, 0x…"
+          aria-label="The address of the wallet it goes to"
+          spellCheck={false}
+        />
+      ) : null}
       <Order
         order={order}
         hold={pays ? 'Hold to send it back' : 'Hold to set it'}
@@ -458,7 +474,7 @@ function Change({
         {pays
           ? tooMuch && signs
             ? `That is more than today’s limit. Your main key asks for it, and after ${long(offer.waits.slow)} you confirm it here once more.`
-            : `It goes to your ${account.everyday ? 'everyday wallet' : 'wallet that is open here'}. More than today’s limit needs your main key and ${long(offer.waits.slow)}.`
+            : `${asks ? 'No everyday wallet is named, so say where it goes, and never to one that was stolen.' : `It goes to your ${account.everyday ? 'everyday wallet' : 'wallet that is open here'}.`} More than today’s limit needs your main key and ${long(offer.waits.slow)}.`
           : `Less counts at once. More counts after ${long(offer.waits.slow)}, so that a thief can’t raise it unseen.`}
       </p>
     </>

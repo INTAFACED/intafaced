@@ -50,7 +50,7 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
         ...(it.heir ? [`${whole(it.heir)} is your heir`] : []),
       ].join('. ');
     case 'pay':
-      return `${many(it.amount, 18)} ${it.asset} go to ${same(it.to, account?.everyday) ? `your everyday wallet ${short(it.to)}` : short(it.to)}`;
+      return `${many(it.amount, 18)} ${it.asset} go to ${same(it.to, account?.everyday) ? `your everyday wallet ${short(it.to)}` : it.to}`;
     case 'limit':
       return `${many(it.aDay, 18)} ${it.asset} a day can leave, ${many(it.perPayee, 18)} of it to one address`;
     case 'cap':
