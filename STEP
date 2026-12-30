@@ -1,6 +1,8 @@
 const p = await home('phone'); const pg = p.page;
-await pg.getByRole('button',{name:/when the 14 RSI/}).first().click();
-await pg.waitForTimeout(5000);
+await pg.getByRole('button',{name:/Test an idea/}).first().click();
+await pg.waitForTimeout(3000);
+await pg.getByText(/when the 14 RSI falls/).first().click();
+await pg.waitForTimeout(6000);
 print((await pg.locator('body').innerText()).slice(0,900));
 const c = () => pg.evaluate(()=>[...document.querySelectorAll('main *')].filter(e=>e.children.length===0&&/^(made|lost) |^[+−]\$[\d,.]+$|^[+−]\d[\d.]*%$/.test(e.textContent)).slice(0,14).map(e=>e.textContent+' '+getComputedStyle(e).color));
 print(await c());
