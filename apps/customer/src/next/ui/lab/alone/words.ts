@@ -188,9 +188,9 @@ export const formOf = (ask: AloneAsk): Form => ({
 export const SIGNS: readonly AloneStep[] = ['open_account', 'app_fee', 'move_money', 'let_it_trade'];
 export const signWords = (step: AloneStep, money: string | null): string =>
   step === 'open_account'
-    ? 'An account of its own, apart from the rest of your money'
+    ? 'An account of its own, apart from your money'
     : step === 'app_fee'
-      ? 'Our fee on its trades, the same as on yours'
+      ? 'Our fee on its trades, as on yours'
       : step === 'move_money'
         ? `${money ?? 'Its money'} goes into that account`
         : 'It may trade there, and can never take money out';
