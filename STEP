@@ -1,6 +1,0 @@
-await t.go('/');
-print('online', await t.ask('BTC price'));
-await page.context().setOffline(true);
-await page.waitForTimeout(40000);
-print('offline 40s', (await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).replace(/\s+/g, ' '));
-await t.snap('laptop-offline');
