@@ -1,2 +1,7 @@
-await page.getByRole('button', {name:/^Review/}).first().click(); await t.draws(60); await kit.wait(4000);
-print(await panel()); print((await page.locator('body').innerText()).slice(-700)); await t.snap('pay-review');
+globalThis.hold = async (x=t) => { const b = x.page.getByRole('button', {name:/^Hold to/}).first(); await b.scrollIntoViewIfNeeded(); const bb = await b.boundingBox(); await x.page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await x.page.mouse.down(); await x.draws(150); await kit.wait(2500); await x.page.mouse.up(); await x.draws(30); };
+globalThis.tail = async (x=t, from='Back', n=700) => { const a = await x.page.locator('body').innerText(); return a.slice(a.lastIndexOf('Save it as a file')+17, a.lastIndexOf('Save it as a file')+17+n); };
+await hold(t); await kit.wait(5000); await t.draws(60);
+print(await tail()); await t.snap('pay-sent');
+await kit.wait(3000); await p2.draws(60);
+const b = await p2.page.locator('body').innerText();
+print('SECOND:', b.split('All your money')[1]?.slice(0,200), await tail(p2)); await p2.snap('got');
