@@ -3,8 +3,9 @@ import '../no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Book as Depth, Live, Market, Plug, Quote } from '../../../plug';
-import { Engine, Shell } from '../core';
+import { cell } from '../../../live/cell';
+import type { Book as Depth, Live, Market, Plug, Print, Quote } from '../../../plug';
+import { day, Engine, Shell, time } from '../core';
 import { Book, BookBox, Tape } from './Book';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -162,6 +163,70 @@ test('beside a long price sizes and sums are said as short as the narrow box nee
   // Both sides together, beside "1 bids · 2 asks": in full they ran into it, and the coin's name was cut.
   await shown(236, 'book');
   expect(document.querySelector('.balance [data-open]')?.textContent).toBe('4.94M / 12.7M kPEPE');
+});
+
+// Catches both tapes formatting the entire trade history on every new print, or ignoring a correction under the same ID.
+test('a tick redraws only the new and corrected trades even when the feed rebuilds every row', async () => {
+  width = 320;
+  const priceStep = vi.fn(() => '1'),
+    btc = { ...eth, id: 'BTC-PERP', base: 'BTC', priceStep },
+    at = vi.fn(),
+    now = Date.now(),
+    trade = (i: number): Print => ({ id: String(i), at: now - i * 1000, price: String(60100 - i), side: 'buy', size: '1' }),
+    history = Array.from({ length: 40 }, (_, i) => trade(i + 1)),
+    prints = cell<readonly Print[]>({ is: 'known', at: now, value: history }),
+    plug = partial<Plug>({ mode: 'test', prints: () => prints });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market: btc.id, at } as never}>
+          <Tape m={btc} large={false} />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const tape = () => [...document.querySelectorAll<HTMLButtonElement>('.printsList button')];
+  expect(tape()).toHaveLength(40);
+  priceStep.mockClear();
+  const next = [trade(0), ...history.map((t) => ({ ...t }))];
+  next[1] = { ...next[1]!, price: '60001', side: 'sell', size: '2' };
+  await act(async () => prints.set({ is: 'known', at: now + 1, value: next }));
+  expect(tape()[0]?.textContent).toContain('▲ 60,100');
+  expect(tape()[1]?.textContent).toContain('▼ 60,001');
+  expect(tape()[1]?.textContent).toContain('2.0000');
+  tape()[1]!.click();
+  expect(at).toHaveBeenCalledWith('60001', btc.id);
+  expect(priceStep).toHaveBeenCalledTimes(2);
+});
+
+// Catches a retained trade still showing yesterday's time as if it were from today.
+test('an unchanged trade beyond the gap switches to its date on the first tick of a new day', async () => {
+  width = 320;
+  const noon = new Date(2026, 5, 10, 12).getTime(),
+    earlier: Print = { id: 'old', price: '1575', size: '1', side: 'buy', at: noon - 600_000 },
+    prints = cell<readonly Print[]>(),
+    plug = partial<Plug>({ mode: 'test', prints: () => prints }),
+    now = vi.spyOn(Date, 'now').mockReturnValue(noon),
+    tick = (at: number) => prints.set({ is: 'known', value: [{ ...earlier, id: String(at), at }, { ...earlier }], at }),
+    stamp = () => document.querySelector('.tape.past small')?.textContent;
+  try {
+    tick(noon);
+    await act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={{ market: eth.id, at: () => {} } as never}>
+            <Tape m={eth} large={false} />
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+    expect(stamp()).toBe(time(earlier.at));
+    now.mockReturnValue(noon + 86_400_000);
+    await act(async () => tick(Date.now()));
+    expect(stamp()).toBe(day(earlier.at));
+  } finally {
+    now.mockRestore();
+  }
 });
 
 // Catches: a last price and a list of trades that stand still after a cut and look like those of now; and rows that jump when that is said.

@@ -4,6 +4,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } 
 import type { Dec, Market, MarketId, Level, Order, Print } from '../../../plug';
 import { add, cmp, sub, mul, toPixel } from '../../../base/dec';
 import { short } from '../../../base/format';
+import { clockTime, shownZone } from '../../../base/shared';
 import {
   Age,
   useNow,
@@ -15,7 +16,6 @@ import {
   price,
   State,
   Tabs,
-  time,
   tone,
   units,
   useFeed,
@@ -392,23 +392,27 @@ export function Book({ m }: { m: Market }) {
     </>
   );
 }
+// The feed builds new objects for the whole tape on a tick. Compare their fields so corrections still redraw.
 const Trade = memo(function Trade({
-  t,
   m,
   heavy,
-  past,
+  today,
+  zone,
   width,
   tight,
-}: {
-  t: Print;
+  ...t
+}: Print & {
   m: Market;
   heavy: boolean;
-  past: boolean;
+  /** Only earlier trades beyond the time gap show their date. */
+  today: string | null;
+  zone: ReturnType<typeof shownZone>;
   width: number;
   tight: boolean;
 }) {
   const { at } = useShell(),
     watching = usePlug().mode === 'watching',
+    date = today === null ? null : day(t.at),
     whole = number(t.size, places(m.sizeStep)),
     shown = !width
       ? whole
@@ -417,7 +421,7 @@ const Trade = memo(function Trade({
     <button
       disabled={watching}
       data-price={t.price}
-      className={'level tape' + (heavy ? ' heavy' : '') + (past ? ' past' : '')}
+      className={'level tape' + (heavy ? ' heavy' : '') + (today !== null ? ' past' : '')}
       onClick={() => at(t.price, m.id)}
       title={(watching ? 'View only' : 'Set limit') + (shown === whole ? '' : ` · ${whole} ${m.base}`)}
     >
@@ -425,7 +429,7 @@ const Trade = memo(function Trade({
         {t.unsided ? '' : t.side === 'buy' ? '▲' : '▼'} {price(t.price, m)}
       </span>
       <span>{shown}</span>
-      <small>{past && day(t.at) !== day(Date.now()) ? day(t.at) : time(t.at)}</small>
+      <small>{date && date !== today ? date : clockTime(t.at, zone, { seconds: true })}</small>
     </button>
   );
 });
@@ -452,6 +456,8 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
     const at = s.value.findIndex((row, i) => i > 0 && s.value[i - 1]!.at - row.at > 5 * 60_000 && (!saved || saved.has(row.id)));
     return at < 0 ? -Infinity : s.value[at]!.at;
   }, [s, saved]);
+  const zone = shownZone(),
+    today = before === -Infinity ? null : day(Date.now());
   const sizes = useMemo(() => prints?.map((t) => toPixel(t.size)).sort((a, b) => b - a), [prints]);
   const cut = sizes?.[Math.floor(sizes.length / 4)] ?? 0;
   const ref = useRef<HTMLDivElement>(null),
@@ -500,11 +506,12 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
         <Buffered of={stopped === null || s.is !== 'old' ? s : { ...s, is: 'known' }}>
           {shown?.slice(0, cap).map((t) => (
             <Trade
-              t={t}
               key={t.id}
+              {...t}
               m={m}
               heavy={!!sizes && sizes.length >= 10 && toPixel(t.size) >= sizes[Math.floor(sizes.length * 0.07)]!}
-              past={t.at <= before}
+              today={t.at <= before ? today : null}
+              zone={zone}
               width={width}
               tight={tight}
             />
