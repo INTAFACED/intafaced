@@ -1,7 +1,18 @@
-const { b } = P;
-await b.page.getByRole('button', { name: 'Your account' }).first().click();
-await kit.wait(1500);
-await b.snap('account');
-print(b.who.handle);
-print((await kit.squash(b.page.locator('body'))).slice(0, 1500));
-print(await kit.pressable(b.page));
+const { b, c } = P;
+const rename = async (t, name) => {
+  const p = t.page;
+  if (!(await p.getByRole('button', { name: /^trader_/ }).count())) await p.getByRole('button', { name: 'Your account' }).first().click();
+  await p.getByRole('button', { name: /^trader_/ }).first().click();
+  await kit.wait(900);
+  const box = p.getByRole('textbox').last();
+  await box.fill(name);
+  await kit.wait(400);
+  const before = (await kit.squash(p.locator('body'))).slice(-700);
+  await box.press('Enter');
+  await kit.wait(2500);
+  return before + ' >>> ' + (await kit.squash(p.locator('body'))).slice(-500);
+};
+P.names = { a: 'ana_' + Date.now().toString(36).slice(-4), b: 'bee_' + Date.now().toString(36).slice(-4), c: 'cee_' + Date.now().toString(36).slice(-4) };
+for (const [x, k] of [[t, 'a'], [b, 'b'], [c, 'c']]) print(k, await rename(x, P.names[k]).catch(async (e) => 'ERR ' + e.message.slice(0, 200) + (await kit.pressable(x.page)).slice(0, 900)));
+print(JSON.stringify(P.names));
+await b.snap('named');
