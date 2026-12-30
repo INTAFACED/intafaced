@@ -1,8 +1,7 @@
 t = await home('phone'); page=t.page;
 const cdp = await page.context().newCDPSession(page);
-await cdp.send('WebAuthn.enable');
-let made;
-for (const transport of ['internal','usb']) { try { made = await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport,hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}); print('added', transport); break; } catch(e) { print(transport, kit.why(e)); } }
+await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}); print('added');
 await page.getByRole('button',{name:/Protect your money/}).first().click(); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(12000); await t.snap('protect-key2');
-const b=await page.locator('body').innerText(); const i=b.lastIndexOf('Protect your money'); print(b.slice(i, i+1200));
+await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(12000); await t.snap('protect-key3');
+const b=await page.locator('body').innerText(); const i=b.lastIndexOf('Protect your money'); print(b.slice(i, i+2500));
