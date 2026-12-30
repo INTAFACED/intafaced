@@ -1,6 +1,11 @@
-const p = await open('phone'); const pg=p.page;
-await globalThis.ph('Pay');
-await pg.getByPlaceholder('0',{exact:true}).fill('1.11'); await pg.getByRole('button',{name:/trader_eb/}).last().click(); await pg.getByPlaceholder('Say what it is for').fill('phone pay'); await kit.wait(800); await p.snap('a-ph-pay-filled');
-await pg.getByRole('button',{name:/^Review/}).click(); await kit.wait(3500); await p.snap('a-ph-pay-review');
-await globalThis.hold(p); await kit.wait(22000); await p.snap('a-ph-pay-done');
-print('DONE', ((await kit.squash(pg.locator('body'))).match(/.{0,80}(Arrived|On its way|Not certain).{0,160}/)||['?'])[0]);
+const p = await open('phone'); const pg=p.page; const b = globalThis.B;
+globalThis.BP = await kit.sameAt('phone', b, b.who, { shotName: (x) => `second-phone-${x}.webp` });
+const bp = globalThis.BP;
+const who = async()=>{ await pg.getByRole('button',{name:/trader_eb/}).last().click(); await kit.wait(500); };
+await globalThis.ph('Ask'); await pg.getByPlaceholder('0',{exact:true}).fill('2.22'); await who(); await pg.getByPlaceholder('Say what it is for').fill('phone ask'); await kit.wait(600); await p.snap('a-ph-ask-filled');
+await pg.getByRole('button',{name:/^Ask @/}).click(); await kit.wait(4000); await p.snap('a-ph-asked');
+await globalThis.fresh(bp); await bp.go('/home'); await kit.wait(5000); await bp.snap('b-ph-home-ask');
+print('B home', ((await kit.squash(bp.page.locator('body'))).match(/Somebody asks you.{0,100}/)||['?'])[0]);
+await bp.page.getByRole('button',{name:/asks you/}).filter({visible:true}).first().click(); await kit.wait(2000); await bp.snap('b-ph-ask-page');
+await bp.page.getByRole('button',{name:/^Pay \$2\.22/}).click(); await kit.wait(3500); await bp.snap('b-ph-ask-review'); await globalThis.hold(bp); await kit.wait(22000); await bp.snap('b-ph-ask-paid');
+print('B', ((await kit.squash(bp.page.locator('body'))).match(/asked you \$2\.22.{0,80}/)||['?'])[0]);
