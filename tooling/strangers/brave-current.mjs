@@ -122,7 +122,7 @@ async function chart(page) {
 }
 const digest = (body) => createHash('sha256').update(body).digest('hex');
 async function load(page, expected) {
-  if (production) expected = digest(fs.readFileSync('apps/customer/dist/index.html'));
+  if (production && expected === undefined) expected = digest(fs.readFileSync('apps/customer/dist/index.html'));
   const start = Date.now();
   const navigation = await page.goto(pro, { waitUntil: 'domcontentloaded' });
   if (expected) {
@@ -538,6 +538,8 @@ async function measureSearch(page, turn, native, label) {
                 area: document.querySelector('.workArea')?.getElementsByTagName('*').length,
                 plots: document.querySelectorAll('.plot').length,
                 canvases: document.getElementsByTagName('canvas').length,
+                hover: !!document.querySelector('.workArea:hover'),
+                proHover: !!document.querySelector('.topbar .active:hover'),
                 inert: !!document.querySelector('.workArea')?.inert,
                 dialogs: document.querySelectorAll('dialog[open]').length,
               };
@@ -982,166 +984,105 @@ async function lifecycle(page, feed) {
   }
 }
 
-// Only clocks, counts, public bundle positions and fixed Chromium event kinds leave memory.
-async function startLayoutTrace(page, sample) {
-  const client = await page.context().newCDPSession(page);
-  const events = [];
-  const allowed =
-    /^(RunTask|FunctionCall|FireAnimationFrame|TimerFire|RunMicrotasks|HandlePostMessage|WebSocketReceive|WebSocketReceivedHandshakeResponse|UpdateLayoutTree|Layout|PrePaint|Paint|Commit|EventDispatch|V8.GCScavenger|MajorGC|MinorGC|desk-probe-[a-z]+)$/;
-  const position = (frame) => {
-    const name = frame.url?.match(/\/assets\/([\w.-]+\.js)$/)?.[1];
-    return name ? [name, frame.lineNumber, frame.columnNumber] : null;
-  };
-  client.on('Tracing.dataCollected', ({ value }) => {
-    for (const e of value) {
-      if (!allowed.test(e.name)) continue;
-      const d = e.args?.data ?? e.args?.beginData ?? {};
-      const type = ['keydown', 'keyup', 'beforeinput', 'input', 'message', 'focus', 'focusin', 'change', 'resize'].includes(d.type)
-        ? d.type
-        : null;
-      if (e.name === 'EventDispatch' && !type && !(e.dur >= 3000)) continue;
-      if (e.name === 'FunctionCall' && !(e.dur >= 1000)) continue;
-      if (!type && !e.name.startsWith('desk-') && e.name !== 'WebSocketReceive' && !(e.dur >= 1000)) continue;
-      events.push({
-        name: type ?? e.name,
-        id: e.pid + '/' + e.tid,
-        ts: e.ts,
-        dur: e.dur ?? 0,
-        source: position(d),
-        count: e.args?.elementCount ?? d.dirtyObjects,
-      });
-    }
-  });
-  await client.send('Tracing.start', {
-    categories: '-*,devtools.timeline,disabled-by-default-devtools.timeline,blink.user_timing',
-    transferMode: 'ReportEvents',
-  });
-  if (sample) {
-    await client.send('Profiler.enable');
-    await client.send('Profiler.setSamplingInterval', { interval: 1000 });
-    await client.send('Profiler.start');
-  }
-  return async (turn) => {
-    const profile = sample ? (await client.send('Profiler.stop')).profile : null;
-    const done = new Promise((resolve) => client.once('Tracing.tracingComplete', resolve));
-    await client.send('Tracing.end');
-    const info = await Promise.race([done, wait(10000).then(() => null)]);
-    await client.detach();
-    const anchor = events.find((e) => e.name === 'desk-probe-open');
-    if (!info || !anchor) {
-      report('trace missing', turn, events.length);
-      failures.push('trace ' + turn);
-      return;
-    }
-    const rel = (ts) => Math.round((ts - anchor.ts) / 100) / 10;
-    const end = events.find((e) => e.name === 'desk-probe-answer')?.ts ?? anchor.ts + 1200000;
-    const main = events
-      .filter((e) => e.id === anchor.id && e.ts + e.dur >= anchor.ts - 1000 && e.ts <= end + 10000)
-      .sort((a, b) => a.ts - b.ts);
-    const key = main.find((e) => e.name === 'desk-probe-letter')?.ts ?? end;
-    const timeline = main.map((e) => [e.name, rel(e.ts), rel(e.dur + anchor.ts), ...(e.source ?? (e.count ? [e.count] : []))]);
-    for (let i = 0; i < timeline.length; i += 40)
-      report('timeline', JSON.stringify({ turn, i, lost: info.dataLossOccurred ?? false, rows: timeline.slice(i, i + 40) }));
-    if (profile) {
-      const nodes = new Map(profile.nodes.map((n) => [n.id, n]));
-      const parent = new Map(profile.nodes.flatMap((n) => (n.children ?? []).map((child) => [child, n.id])));
-      let at = profile.startTime;
-      const tally = new Map();
-      for (const [i, id] of profile.samples.entries()) {
-        at += profile.timeDeltas[i];
-        if (at < key - 60000 || at > end) continue;
-        const phase = at < key ? 'prior' : 'typing';
-        const seen = new Set();
-        for (let p = id; p != null; p = parent.get(p)) {
-          const src = position(nodes.get(p).callFrame);
-          if (!src || src[0].startsWith('vendor-')) continue;
-          const loc = src.join('/');
-          if (seen.has(loc)) continue;
-          seen.add(loc);
-          const row = tally.get(loc) ?? { src, prior: 0, typing: 0 };
-          row[phase]++;
-          tally.set(loc, row);
-        }
-      }
-      const sorted = [...tally.values()].sort((a, b) => b.typing - a.typing || b.prior - a.prior).slice(0, 30);
-      report('samples', JSON.stringify({ turn, sorted }));
-    }
-    if (info.dataLossOccurred) failures.push('trace incomplete ' + turn);
-  };
-}
-
 async function isolateSearch(page, feed, attempt) {
-  await load(page);
-  await chart(page);
-  await wait(2500);
-  const origin = await page.evaluate(() => performance.timeOrigin);
-  let turn = 0,
-    tick = 0;
-  const price = () => (++tick % 2 ? '60300' : '59900');
-  const run = async (phase, cycleFirst, idle, move, capture = false, group = false) => {
-    const id = ++turn;
-    if (cycleFirst) {
-      await cycle(page);
-      await chart(page);
+  const root = fs.mkdtempSync(path.join(os.homedir(), 'search-builds-'));
+  const choice = path.join(process.env.LOCAL_STACK_STATE, 'customer-dist.json');
+  const builds = {};
+  for (const [arm, source] of Object.entries({ parent: 'search-parent', candidate: 'apps/customer/dist' })) {
+    const dir = path.join(root, arm);
+    fs.cpSync(source, dir, { recursive: true });
+    builds[arm] = { dir, hash: digest(fs.readFileSync(path.join(dir, 'index.html'))) };
+  }
+  assert.notEqual(builds.parent.hash, builds.candidate.hash);
+
+  const order = [0, 7, 3, 4, 5, 2, 6, 1];
+  const inverted = order.map((v) => v ^ 7);
+  const rows = [order, order.toReversed(), inverted, inverted.toReversed()];
+  const starts = { parent: 0, candidate: 0 };
+  for (const [index, arm] of ['parent', 'candidate', 'candidate', 'parent'].entries()) {
+    const block = index + 1;
+    const start = starts[arm];
+    await page.goto('about:blank');
+    report('block', block, arm);
+    fs.writeFileSync(choice, JSON.stringify({ path: builds[arm].dir }));
+    await load(page, builds[arm].hash);
+    assert.equal(await page.locator('[data-box]').count(), 30);
+    await page.waitForFunction(() => document.querySelector('.topbar [data-goes=account]'));
+    await chart(page);
+    await wait(2500);
+    const origin = await page.evaluate(() => performance.timeOrigin);
+    let turn = 0,
+      tick = 0;
+    const price = () => (++tick % 2 ? '60300' : '59900');
+    const run = async (phase, cycleFirst, idle, move) => {
+      const id = ++turn;
+      if (cycleFirst) {
+        await cycle(page);
+        await chart(page);
+      }
+
+      const before = await page.evaluate(() => ({ at: performance.now(), frames: window.plotTrial.frames }));
+
+      const prior = feed.marks;
+      await wait(idle);
+      const target = move ? price() : null;
+      const issued = Date.now();
+      const changing = target
+        ? mark(target).then(
+            () => Date.now() - issued,
+            () => -1,
+          )
+        : null;
+      try {
+        await measureSearch(page, id, false, { block, arm, phase, cycleFirst, idle, move });
+      } finally {
+        const sent = await changing;
+        const state = await page.evaluate(
+          ({ before, origin }) => ({
+            ...window.searchTrial.scene,
+            gap: window.searchTrial.open - before.at,
+            frames: window.searchTrial.scene?.frame - before.frames,
+            sameDoc: performance.timeOrigin === origin,
+          }),
+          { before, origin },
+        );
+        report(
+          'trial state',
+          JSON.stringify({
+            id,
+            phase,
+            cycleFirst,
+            idle,
+            move,
+            arm,
+            block,
+            target,
+            issued,
+            sent,
+            marks: feed.marks - prior,
+            last: feed.lastBTC,
+            arrived: feed.lastAt,
+            ...state,
+          }),
+        );
+        if (!state.sameDoc || !state.foreground || !state.pro || state.boxes !== 30 || (move && (sent < 0 || feed.lastBTC !== target)))
+          failures.push('desk or mark ' + id);
+      }
+    };
+    for (let i = 0; i < 2; i++) await attempt('prime', () => run('prime', false, 350, false));
+    await cycle(page);
+    await chart(page);
+    await groups(page, 1);
+    // Same matrix and per-turn checks as the individual test. Keep the pointer where each action left it.
+    turn = 7 + start;
+    for (const row of rows.slice(start / 8, start / 8 + 2)) {
+      for (const mask of row)
+        await attempt(arm + ' matrix ' + mask, () => run('matrix', !!(mask & 4), mask & 2 ? 5000 : 350, !!(mask & 1)));
     }
-    if (group) await groups(page, id);
-    const before = await page.evaluate(() => ({ at: performance.now(), frames: window.plotTrial.frames }));
-    const stop = capture ? await startLayoutTrace(page, id > 18) : null;
-    const prior = feed.marks;
-    await wait(idle);
-    const target = move ? price() : null;
-    const issued = Date.now();
-    const changing = target
-      ? mark(target).then(
-          () => Date.now() - issued,
-          () => -1,
-        )
-      : null;
-    try {
-      await measureSearch(page, id, false, { phase, cycleFirst, idle, move, group });
-    } finally {
-      if (stop) await stop(id);
-      const sent = await changing;
-      const state = await page.evaluate(
-        ({ before, origin }) => ({
-          ...window.searchTrial.scene,
-          gap: window.searchTrial.open - before.at,
-          frames: window.searchTrial.scene?.frame - before.frames,
-          sameDoc: performance.timeOrigin === origin,
-        }),
-        { before, origin },
-      );
-      report(
-        'trial state',
-        JSON.stringify({
-          id,
-          phase,
-          cycleFirst,
-          idle,
-          move,
-          group,
-          target,
-          issued,
-          sent,
-          marks: feed.marks - prior,
-          last: feed.lastBTC,
-          arrived: feed.lastAt,
-          ...state,
-        }),
-      );
-      if (!state.sameDoc || !state.foreground || !state.pro || state.boxes !== 30 || (move && (sent < 0 || feed.lastBTC !== target)))
-        failures.push('desk or mark ' + id);
-    }
-  };
-  for (let i = 0; i < 2; i++) await attempt('prime', () => run('prime', false, 350, false));
-  await cycle(page);
-  await chart(page);
-  await groups(page, 1);
-  // Paired ETH and SOL searches, with and without a concurrent TEST tick.
-  for (let round = 0; round < 6; round++) {
-    for (const move of round % 2 ? [true, false, false, true] : [false, true, true, false]) {
-      await attempt('trace', () => run('trace', round % 2 === 0, 350, move, true));
-    }
+    starts[arm] += 16;
+    const account = await page.locator('.topbar [data-goes=account]').count();
+    report('block-end', JSON.stringify({ block, arm, account, turn, tick, ...feed }));
+    if (!account || tick !== 8 || feed.errors) failures.push(arm + ' desk ' + block);
   }
   report('feed final', JSON.stringify(feed));
 }
