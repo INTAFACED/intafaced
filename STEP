@@ -1,7 +1,6 @@
-await page.getByRole('button',{name:'At a price'}).or(page.getByRole('tab',{name:'At a price'})).or(page.getByRole('radio',{name:'At a price'})).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'A quarter'}).click(); await page.waitForTimeout(1000);
-const inputs=page.locator('input:visible'); print(await inputs.evaluateAll(x=>x.map(i=>[i.value,Math.round(i.getBoundingClientRect().x),Math.round(i.getBoundingClientRect().y)])));
-const n=await inputs.count(); const last=inputs.nth(n-1); if((await last.inputValue())!=='0') await last.fill('3600');
-await page.waitForTimeout(3000); await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(6000);
-await t.snap('limit-review');
-print((await page.locator('body').innerText()).split('Sei').pop().split('Ethereum\n').pop().slice(-900));
+const b=page.getByRole('button',{name:/^Hold to sell/}); const bb=await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(15000);
+await t.go('/money'); await page.waitForTimeout(8000);
+const body=await page.locator('body').innerText();
+const i=body.search(/From your wallet|waits?\b|Sell 1\.25/i); print(body.slice(Math.max(0,i-600), i+1400));
+await t.snap('money-two');
