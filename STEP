@@ -1,5 +1,4 @@
-const f=page.getByRole('textbox',{name:'Filter activity'}).first();
-const head=async()=>{const x=await page.locator('body').innerText(); const i=x.indexOf('What fits'); return x.slice(i,i+200).replace(/\n+/g,' | ')};
-for (const q of ['0.19','4.49','BTC bought','1.99']) { await f.fill(q); await page.waitForTimeout(1500); print(q+' => '+await head()); }
-await f.fill('0.19'); await page.waitForTimeout(1500); await t.snap('filter-019');
-await f.fill('');
+t=await home('phone'); page=t.page; await page.waitForTimeout(3000);
+await page.getByText('Activity',{exact:true}).last().click(); await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).slice(0,1800));
+await t.snap('activity');
