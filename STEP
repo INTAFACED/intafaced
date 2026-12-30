@@ -1,14 +1,6 @@
 await page.getByRole('button', { name: /^Done/ }).last().click();
-await page.unroute('**/api/v1/venue/submit');
-const c2 = await page.context().newCDPSession(page); globalThis.lost2 = [];
-await c2.send('Fetch.enable', { patterns: [{ urlPattern: '*api/v1/venue/submit*', requestStage: 'Response' }] });
-c2.on('Fetch.requestPaused', (e) => { if (/"actionKey":"cancel/.test(e.request.postData || '')) { lost2.push(e.responseStatusCode); return c2.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionFailed' }); } return c2.send('Fetch.continueResponse', { requestId: e.requestId }); });
-await page.getByRole('tab', { name: /^Open orders/ }).click();
-await page.getByRole('button', { name: 'Cancel BTC limit', exact: true }).click();
-await page.getByRole('button', { name: /^Confirm cancel order/ }).click();
-let last = '';
-for (let i = 0; i < 30; i++) { await page.waitForTimeout(1000); const x = (await page.locator('body').innerText()).split('\n').filter(Boolean); const k = x.findIndex((s) => /Unconfirmed|go through|Declined|Exchange answered|Receipt/i.test(s)); const s = k < 0 ? '' : x.slice(k, k + 7).join(' / '); if (s !== last) { last = s; print(s); } if (/go through|Declined|Exchange answered|Cancellation accepted/.test(s)) break; }
-await t.snap('v2-cancel-reply-lost');
-await page.waitForTimeout(5000);
-print('reply dropped after status', lost2, 'cancel sends total', sent, kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
-await c2.send('Fetch.disable');
+const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+await form.getByRole('button', { name: 'Buy / Long', exact: true }).click();
+await form.getByRole('button', { name: 'limit', exact: true }).click();
+print((await form.getByRole('textbox').evaluateAll((e) => e.map((x) => x.getAttribute('aria-label') || x.labels?.[0]?.textContent))).join(' | '));
+print((await form.getByRole('checkbox').evaluateAll((e) => e.map((x) => x.getAttribute('aria-label') || x.labels?.[0]?.textContent))).join(' | '));
