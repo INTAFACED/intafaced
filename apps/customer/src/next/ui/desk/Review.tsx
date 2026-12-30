@@ -605,7 +605,7 @@ function Confirm({
                 )}
               </Pair>
             )}
-            {d.stop !== 'none' && since('stop')}
+            {d.stop !== 'none' && d.stop !== 'keep' && since('stop')}
             {other && (
               <Pair name={other.label(price(other.price))}>
                 <span className={tone(other.makes)}>{makes(other.makes)}</span>
