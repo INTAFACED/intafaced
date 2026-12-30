@@ -1,0 +1,8 @@
+await t.page.waitForTimeout(3000);
+let x = await t.page.evaluate(() => document.body.innerText); const i = x.indexOf('More you can do');
+print('HOME', x.slice(i, i + 300));
+await t.snap('only-home');
+await t.go('/coin/ETH').catch((e) => print('go', String(e).slice(0,200)));
+await t.page.waitForTimeout(3000);
+print(t.page.url());
+const w = t.page.getByRole('button', { name: 'From my wallet' }); print('from wallet', await w.count());
