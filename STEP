@@ -1,6 +1,7 @@
-const boxes = page.getByRole('textbox').filter({visible:true});
-await page.getByRole('button', { name: '−10%' }).click(); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(6000);
-await t.snap('g-laptop-walletorder-review');
-const b = await page.locator('body').innerText(); const i=b.indexOf('It lands in your own wallet'); print(b.slice(i, i+900).replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n+/g,' | '));
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Hold|Place|Allow|Sign|Confirm|Agree/i.test(x)).join(' || ').replace(/\n/g,' '));
+await page.getByRole('button', { name: /Hold to buy/ }).click({ delay: 1400 }); 
+const seen=[]; for (let i=0;i<8;i++){ await page.waitForTimeout(3000); }
+await t.snap('g-laptop-walletorder-sent');
+const b = await page.locator('body').innerText(); print(b.slice(-700).replace(/0x[0-9a-fA-F]{2,}…[0-9a-fA-F]+/g,'0x…').replace(/\n+/g,' | '));
+await t.go('/'); await page.waitForTimeout(8000);
+const h = await page.locator('body').innerText(); print('HOME', h.match(/Everything you have\s+(\$[\d,.]+)/)?.[1], h.slice(h.indexOf('What you own'), h.indexOf('More you can do')).replace(/\n+/g,' | '));
+await t.go('/money'); await page.waitForTimeout(3000); const m = await page.locator('body').innerText(); print('MONEY', m.slice(m.indexOf('Everything you have'), m.indexOf('Trading\nKept')).replace(/\n+/g,' | '));
