@@ -68,6 +68,15 @@ test('a layout saved in one tab stays when another tab saves its own', () => {
   expect(new Set(all).size).toBe(all.length);
 });
 
+// Catches: Alt and a number, which only opens another desk, writes the whole old list back and takes Alpha with it.
+test('to open another desk in one tab erases nothing that was saved in the other', () => {
+  const [a, b] = [tab(), tab()];
+  saveAs(a, 'Alpha');
+  b.open(b.read().desks.all[2]!.id);
+  expect(b.read().setUp.id).toBe('focus');
+  expect(own(reload())).toEqual(['Alpha']);
+});
+
 test('one name given in both tabs makes two layouts with two names', () => {
   const [a, b] = [tab(), tab()];
   saveAs(a, 'Alpha');
