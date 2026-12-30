@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:/Ethereum.*Buy|Buy.*Ethereum/}).first().click().catch(async e=>{print(e.message.slice(0,200));await page.getByText('Buy').nth(1).click()});
-await page.waitForTimeout(4000);
-print(page.url());
-print(await page.locator('body').innerText().then(x=>x.slice(0,2500)));
-print(await t.snap('eth'));
+await page.getByText('From my wallet',{exact:true}).click();
+await page.waitForTimeout(6000);
+const txt=await page.locator('body').innerText(); print(txt.slice(txt.indexOf('Buy ETH'), txt.indexOf('Buy ETH')+1500));
+print(await t.snap('wallet-ticket'));
