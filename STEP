@@ -1,4 +1,11 @@
-const d = page.getByRole('dialog').last();
-print((await d.innerText()).replace(/\n+/g,' | ').slice(0,900));
-print('api', JSON.stringify(t.seenOrders.slice(-8)));
-await t.snap('order25');
+const ph = await open('phone'); const p = ph.page;
+const read = async()=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
+const seen=[]; p.on('response', async r=>{ if(!/onchain/i.test(r.url())) return; const j=await r.json().catch(()=>null); const walk=(o)=>{ if(Array.isArray(o)) o.forEach(walk); else if(o&&typeof o==='object'){ if(typeof o.state==='string'&&'fill' in o) seen.push(`${o.state}/fill=${o.fill===null?null:'yes'}`); Object.values(o).forEach(walk);} }; walk(j); });
+await p.goto('https://app.local-test.invalid/coin/ETH'); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().tap(); await p.waitForTimeout(3000);
+const d = p.getByRole('dialog').last();
+print((await d.innerText()).replace(/\n+/g,' | ').slice(0,400));
+await p.getByText('From my wallet',{exact:true}).last().tap().catch(e=>print('no tab')); await p.waitForTimeout(4000);
+print((await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,400));
+print(await p.getByRole('dialog').last().getByRole('button').allInnerTexts());
+await ph.snap('ph-buy');
