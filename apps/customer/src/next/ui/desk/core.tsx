@@ -88,10 +88,12 @@ export const Shell = createContext<
 >(null!);
 export const useShell = () => useContext(Shell);
 /** Volatile ticket/review events kept out of Shell so clicking a book price or opening Review doesn't re-render every Desk panel. Falls back to Shell in standalone tests. */
-export const useDeskEvents = (): DeskEventState => {
+export const useDeskEvents = (seat?: string): DeskEventState => {
   const events = useContext(DeskEvents);
   const shell = useContext(Shell);
-  return events ?? shell;
+  const state = events ?? shell;
+  // The price and the focus it brings belong to the same ticket, even after changing tabs.
+  return seat !== undefined && state.limit?.seat !== undefined && state.limit.seat !== seat ? { ...state, limit: null } : state;
 };
 function network(wake: () => void) {
   window.addEventListener('online', wake);

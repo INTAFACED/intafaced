@@ -875,6 +875,7 @@ function WorkspaceApp({
     () => ({
       ...place,
       asking: null,
+      drafts,
       connected,
       tell,
       go,

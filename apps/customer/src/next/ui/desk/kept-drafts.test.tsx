@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** A price of another market asks before it takes the ticket, and each market keeps its one unsent order. TEST figures. */
 import './no-owner-stacks.testkit.ts';
-import { act, Activity, useSyncExternalStore, type ReactNode } from 'react';
+import { act, Activity, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
@@ -39,6 +39,10 @@ vi.mock('./boxes/Boxes', async () => {
       const shell = useShell(),
         hands = useHands(),
         now = useSyncExternalStore(desk.watch, desk.read);
+      useLayoutEffect(
+        () => (now.hidden ? shell.drafts?.stands(shell.market, 'ticket', true) : undefined),
+        [now.hidden, shell.drafts, shell.market],
+      );
       return (
         <div>
           <div data-main={shell.market} key={now.arranged}>
@@ -275,6 +279,20 @@ describe('a price of another market', () => {
     await click(button('Change order to ETH', ask()!));
     expect(main().dataset.main).toBe('BTC-PERP');
     expect(ask()).not.toBeNull();
+  });
+
+  it('keeps a book price for the only ticket when they share a tab group', async () => {
+    await act(async () => desk.set({ hidden: true }));
+    await press('BTC');
+    await act(async () => desk.set({ hidden: false }));
+    expect(field('Limit price')!.value).toBe('59000');
+    await act(async () => desk.set({ hidden: true }));
+    await press('ETH short');
+    await read();
+    await click(button('Change order to ETH', ask()!));
+    await act(async () => desk.set({ hidden: false }));
+    expect(field('Limit price')!.value).toBe('3060');
+    expect(side()).toBe('Sell / Short');
   });
 
   it('a price of the ticket’s own market is taken at once', async () => {

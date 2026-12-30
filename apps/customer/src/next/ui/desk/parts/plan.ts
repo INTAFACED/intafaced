@@ -120,7 +120,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   const p = usePlug(),
     online = useOnline(),
     shell = useShell(),
-    events = useDeskEvents(),
+    events = useDeskEvents(seat),
     q = useQuote(m.id),
     account = useFeed(p.account),
     who = useFeed(p.who),
@@ -210,31 +210,30 @@ export function usePlan(m: Market, seat: Seat = '') {
     }
   };
   /** A price is taken once: a ticket that comes back, from another market or a tab, never takes it a second time over what was typed since. */
-  const pressedPrice = events.limit?.seat === undefined || events.limit.seat === seat ? events.limit : null;
   const [heard] = useState(() => ({
-    limit: pressedPrice && answeredPrices.has(pressedPrice) ? pressedPrice : (kept?.heard.limit ?? null),
+    limit: events.limit && answeredPrices.has(events.limit) ? events.limit : (kept?.heard.limit ?? null),
     instruction: kept?.heard.instruction ?? null,
   }));
   const taken = useRef(heard.limit);
   const takeOver = useEffectEvent(() => {
-    if (pressedPrice?.market === m.id && pressedPrice !== taken.current) {
-      taken.current = pressedPrice;
-      answeredPrices.add(pressedPrice);
+    if (events.limit?.market === m.id && events.limit !== taken.current) {
+      taken.current = events.limit;
+      answeredPrices.add(events.limit);
       if (laddered) {
         shell.tell('Ladder unchanged. Choose − Ladder, then pick a price for one order.', false, 'ticket');
         return;
       }
       kindTo('limit');
-      limitTo(pressedPrice.price);
+      limitTo(events.limit.price);
       // A price for the close must not turn the opening order round or clear its exits.
       if (reduce) return;
-      if (pressedPrice.side) sideChange(pressedPrice.side);
+      if (events.limit.side) sideChange(events.limit.side);
       waitFor(null);
       if (lasts !== 'maker only') lastsFor('rests');
     }
   });
   // Apply the price before paint so the ticket can focus Size before the next digit.
-  useLayoutEffect(() => takeOver(), [pressedPrice, m.id]);
+  useLayoutEffect(() => takeOver(), [events.limit, m.id]);
   // Who goes to Home and comes back finds what they typed. Only the prices that were proposed to them, and never touched, are worked out again.
   useEffect(
     () => () => {
@@ -590,7 +589,7 @@ export function usePlan(m: Market, seat: Seat = '') {
       drafts?.keep(
         m.id,
         seat,
-        typedKey ? { typed: typedNow, beside, heard: { limit: pressedPrice, instruction: events.instruction } } : null,
+        typedKey ? { typed: typedNow, beside, heard: { limit: events.limit, instruction: events.instruction } } : null,
       );
   });
   useLayoutEffect(() => keep(), [typedKey]);
@@ -675,7 +674,6 @@ export function usePlan(m: Market, seat: Seat = '') {
     keptFrom: kept?.at ?? null,
     /** What the desk had asked of it by then, and was done. */
     heard,
-    pressedPrice,
     /** What was brought back holds more than a side, a size and a price. */
     keptMore:
       !!was &&
