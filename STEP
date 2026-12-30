@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'Test an idea'}).first().click();
-await page.waitForTimeout(3000);
-await t.snap('lab');
-print((await page.locator('main.lab, .lab').first().innerText()).slice(0,1500));
-print(await page.locator('.lab input:visible, .lab textarea:visible, .lab button:visible').evaluateAll(e=>e.map(x=>x.tagName+':'+(x.getAttribute('aria-label')||x.placeholder||x.innerText||'').trim().replace(/\n/g,' ')).join(' | ')));
+await page.locator('.lab textarea:visible').fill("Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%");
+await page.getByRole('button',{name:'Read it back to me'}).click();
+await page.waitForTimeout(8000);
+await t.snap('readback');
+print((await page.locator('.lab').first().innerText()).slice(0,2500));
