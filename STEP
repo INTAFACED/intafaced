@@ -1,8 +1,0 @@
-const A = await open('phone'); const pg = A.page;
-await pg.evaluate(() => { navigator.clipboard.writeText = async t => { window.__c = t; }; });
-await pg.locator('button:visible', { hasText: /^Copy$/ }).click(); await pg.waitForTimeout(1000);
-globalThis.link2 = await pg.evaluate(() => window.__c); print('phone link copied: ' + !!link2);
-const bp = B.page; await bp.goto(link2); await bp.waitForTimeout(6000);
-await bp.locator('button:visible', { hasText: /^Take \$2/ }).click(); await bp.waitForTimeout(40000); await B.snap('b-took2');
-print('B: ' + (await bp.locator('[role=dialog]').last().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 250));
-await pg.waitForTimeout(3000); print('A phone link page: ' + (await pg.locator('body').innerText()).replace(/\s+/g, ' ').match(/(Your link|collected your link).{0,200}/g)?.at(-1)); await A.snap('p-link-after');
