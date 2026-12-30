@@ -1,3 +1,0 @@
-await page.getByRole('button',{name:/^Buy BTC on the 1 minute/}).first().click(); await page.waitForTimeout(150000);
-const s=(await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ');
-print(s.match(/It trades by itself[\s\S]{0,200}/)?.[0]); print(s.match(/What it did[\s\S]{0,600}/)?.[0]); print(await t.snap('run-under-load'));
