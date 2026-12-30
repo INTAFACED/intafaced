@@ -7,20 +7,24 @@ It keeps no money and no key of anybody. It runs on test networks with TEST doll
 
 ## How a payment goes
 
-1. The app makes an id. The number the token takes once comes from that id, so an id can never pay twice, whoever sends it and however often.
+1. The app makes an id. The number the token takes once comes from that id and from whose it is, so it can never pay twice, whoever sends it and however
+   often. The same id of somebody else is another one: nobody learns from an answer whether an id is in use (`ownId`).
 2. The person signs exactly one payment: from this wallet, to that wallet, this much, in this time.
 3. The signature is written down first, and a watch sends it afterwards and pays the network's fee (`src/watch.ts`). A process that dies in between goes on
    where it was.
+   Only one service sends at a time. Every dollar is promised once: the balance is read first, and everything else is looked at and written down in one
+   turn per person (`src/purse.ts`).
 4. What happened is what the network says, at its newest block. `final` is said once the network can't change it any more.
 
 **A person, not a name.** A payment holds who is paid and their wallet. When a name means something else than the last time it was paid, the payer has to look
-at it first (`src/people.ts`).
+at it first, also when somebody asks them for money (`src/people.ts`). Whoever is paid sees a payment once it is there, and a request at once.
 
 **Stopped.** Everything that isn't final gets a signature that takes its number away. Until that is final itself the answer is `stopping`. Stopping works
 also while we can't see the network.
 
 **A link.** The money waits in `packages/personal-pay-vault`, where only the link's own key, the sender, or its time running out can move it. The key is
-in the link, behind the `#`, and never reaches us.
+in the link, behind the `#`, and never reaches us. Whoever takes a link back signs twice: one brings the money home, the other uses up the number it went in
+with, so that nobody can put it in again.
 
 ## What a "no" means
 

@@ -37,10 +37,15 @@ it('pays by name: a lost answer is asked about under the same id, and the money 
   const made = await Promise.all([1, 2, 3].map(() => w.ok(ada, call.SENDS_CREATE, { body })));
   expect(new Set(made.map((m) => JSON.stringify(m.toSign))).size).toBe(1);
   expect(await w.no(ada, call.SENDS_CREATE, { body: { ...body, amount: '99' } })).toBe('409 personal_pay.id_used');
-  expect(await w.no(ben, call.SENDS_CREATE, { body: { ...body, to: 'ada' } })).toBe('409 personal_pay.id_used');
+  // To somebody else her id is any other new one: what they hear is about themselves.
+  expect(await w.no(ben, call.SENDS_CREATE, { body: { ...body, to: 'ada' } })).toBe('409 personal_pay.not_enough');
   const signed = await w.sign(ada, made[0]?.toSign ?? []);
   await Promise.all([1, 2, 3].map(() => w.ok(ada, call.PAYMENT_SIGN, { at: { id }, body: signed })));
-  await until('it to arrive', () => w.payment(ben, id), { good: (p) => p.state === 'arrived' && !p.final });
+  // Until it is there it is her business alone.
+  await until('it to arrive', () => w.balance(ben), { good: (x) => x === usd(12.34) });
+  await until('him to see it', async () => (await w.ok(ben, call.OVERVIEW_READ)).received[0], {
+    good: (p) => p?.state === 'arrived' && !p.final,
+  });
   await w.chain.finish();
   expect(await paid(ada, id)).toMatchObject({ amount: '12.34', to: { handle: 'ben', me: false }, from: { me: true }, can: [] });
   await w.chain.mine(3);
@@ -142,7 +147,7 @@ it('asks for money, reminds a day later and not before, takes a no for an answer
   expect(await w.no(cleo, call.PAYMENT_REMIND, { at: { id } })).toBe('409 personal_pay.cannot_remind');
   const dayLater = () =>
     w.app
-      .sql`UPDATE payments SET created_at = created_at - interval '1 day', reminded_at = reminded_at - interval '1 day' WHERE id = ${id}`;
+      .sql`UPDATE payments SET created_at = created_at - interval '1 day', reminded_at = reminded_at - interval '1 day' WHERE given = ${id}`;
   for (const count of [1, 2, 3]) {
     await dayLater();
     expect((await w.ok(cleo, call.PAYMENT_REMIND, { at: { id } })).reminders?.count).toBe(count);

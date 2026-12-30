@@ -4,7 +4,7 @@ import type { Link, Signed, ToSign } from '@intafaced/personal-pay-contract';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import type { Db } from './db.js';
-import { hashOf, idFrom, newCode } from './ids.js';
+import { hashOf, idFrom, newCode, ownId } from './ids.js';
 import { madeBefore, positive, room, wrongSignature } from './payments.js';
 import { walletOf, type Who } from './people.js';
 import { signedBy } from './network.js';
@@ -40,8 +40,8 @@ export async function createLink(
   const claimKey = lowerHex(input.claimKey);
   const [units, hash] = [positive(input.amount), hashOf(['link', claimKey, input.amount, input.note, input.openForDays])];
   const known = async (db: Db) => {
-    const [row] = await db<LinkRow[]>`SELECT * FROM links WHERE id = ${input.id}`;
-    return madeBefore(row, { who: row?.owner === who.id, hash });
+    const [row] = await db<LinkRow[]>`SELECT * FROM links WHERE given = ${input.id} AND owner = ${who.id}`;
+    return madeBefore(row, hash);
   };
   if (!(await known(app.sql))) {
     const { time } = seenNow(app);
@@ -52,16 +52,16 @@ export async function createLink(
       const expires = time + BigInt(input.openForDays) * 86_400n;
       const linkId = app.network.linkIdOf({ sender: me.wallet, claimKey, amount: units, expiresAt: expires });
       const [made] = await tx`
-        INSERT INTO links (id, code, owner, owner_handle, from_wallet, claim_key, units, note, link_id, expires, put_in_before, request_hash)
-        VALUES (${input.id}, ${newCode()}, ${who.id}, ${me.handle}, ${me.wallet}, ${claimKey}, ${units.toString()}, ${input.note}, ${linkId}, ${expires},
+        INSERT INTO links (id, given, code, owner, owner_handle, from_wallet, claim_key, units, note, link_id, expires, put_in_before, request_hash)
+        VALUES (${ownId(who.id, input.id)}, ${input.id}, ${newCode()}, ${who.id}, ${me.handle}, ${me.wallet}, ${claimKey}, ${units.toString()}, ${input.note}, ${linkId}, ${expires},
           ${time + PUT_IN_SECONDS}, ${hash}) ON CONFLICT DO NOTHING RETURNING id`;
       if (!made) throw new Refusal('personal_pay.claim_key_used', 'Each link needs a key of its own.');
     });
   }
   const { sql } = app;
-  const [row] = await linksWhere(sql, sql`l.id = ${input.id}`);
+  const [row] = await linksWhere(sql, sql`l.given = ${input.id} AND l.owner = ${who.id}`);
   if (!row) throw new Error('a link that was made is gone');
-  const toSign = row.signature === null && row.outcome === null ? [{ id: row.id, typedData: putInWords(app, row) }] : [];
+  const toSign = row.signature === null && row.outcome === null ? [{ id: row.given, typedData: putInWords(app, row) }] : [];
   return { link: linkOf(app, row, who.id), toSign };
 }
 
@@ -79,7 +79,7 @@ export async function signLink(app: App, who: Who, { code, signatures }: { code:
   const row = await own(app, who, code);
   if (row.signature === null) {
     if (row.outcome !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
-    const signature = await theOne(row.from_wallet, { id: row.id, typedData: putInWords(app, row) }, signatures);
+    const signature = await theOne(row.from_wallet, { id: row.given, typedData: putInWords(app, row) }, signatures);
     await withMoney(app, { id: who.id, wallet: row.from_wallet }, async (tx, enough) => {
       const [now] = await tx<LinkRow[]>`SELECT * FROM links WHERE id = ${row.id}`;
       // The same words, a moment faster.
@@ -133,7 +133,7 @@ const canGoBack = (row: LinkRow): void => {
  * back, and then nobody can put the money in again, whoever has the first signature.
  */
 const wordsBack = (app: App, row: LinkRow): readonly [Words, Words] => [
-  { id: row.id, typedData: takeBackTypedData(place(app), row.link_id) },
+  { id: row.given, typedData: takeBackTypedData(place(app), row.link_id) },
   { id: idFrom(row.id, 'cancel'), typedData: app.network.stopData({ from: row.from_wallet, nonce: row.link_id }) },
 ];
 export async function backWords(app: App, who: Who, code: string): Promise<{ toSign: ToSign[] }> {
