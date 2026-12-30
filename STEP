@@ -1,14 +1,7 @@
 globalThis.P = print;
-globalThis.ex = async () => JSON.stringify(await Promise.all((await X('/sub-accounts', acc(user))).map(async (s) => [(await X('/account-summary', acc(user, s.subAccount))).equity, (await X('/positions', acc(user, s.subAccount))).map((p) => [p.symbol, p.size]), (await X('/open-orders', acc(user, s.subAccount))).length])));
-await page.goto(kit.PUBLIC + '/lab'); await page.waitForTimeout(4000);
-for (let i = 0; i < 70 && !/PERP/.test(await ex()); i++) await page.waitForTimeout(1000);
-P('BEFORE ' + (await ex()));
-await page.getByRole('button', { name: 'Stop everything', exact: true }).first().click();
-await page.waitForTimeout(3000);
-P('FOCUS ' + (await foc()));
 const t0 = Date.now();
-await page.getByRole('button', { name: /^Stop everything( and close)?$/ }).last().click();
-for (const ms of [1500, 1500, 2000, 3000, 4000, 4000]) { await page.waitForTimeout(ms); P((Date.now() - t0) + ' EX ' + (await ex()) + ' PAGE ' + flat(await page.locator('.alone-all').first().innerText()).slice(0, 200)); }
+await page.getByRole('button', { name: 'Stop everything and close', exact: true }).click();
+for (const ms of [1500, 1500, 2000, 3000, 4000]) { await page.waitForTimeout(ms); P((Date.now() - t0) + ' EX ' + (await ex()) + ' PAGE ' + flat(await page.locator('.alone-all').first().innerText()).slice(0, 200)); }
 P('FOCUS ' + (await foc()));
 await page.getByRole('button', { name: /Over since/ }).first().click();
 await page.waitForTimeout(3500);
