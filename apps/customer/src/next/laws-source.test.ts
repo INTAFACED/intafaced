@@ -11136,6 +11136,7 @@ ui/columns/nearest.ts → 1 | 0
 ui/columns/no-stop.ts → 0 | 2
 ui/columns/one-line.ts → 4 | 3
 ui/columns/outcome.ts → 1 | 8
+ui/columns/paper.tsx → 0 | 1
 ui/columns/record.tsx → 5 | 6
 ui/columns/rest.tsx → 1 | 3
 ui/columns/stands.ts → 3 | 1
@@ -11238,7 +11239,7 @@ ui/from-wallet/words.ts → 7 | 7
 ui/glass/activity-best.tsx → 0 | 5
 ui/glass/activity-clock.ts → 1 | 0
 ui/glass/activity-days.tsx → 9 | 3
-ui/glass/activity-list.tsx → 1 | 4
+ui/glass/activity-list.tsx → 1 | 3
 ui/glass/activity-look.ts → 0 | 1
 ui/glass/activity-story.tsx → 0 | 3
 ui/glass/activity.tsx → 1 | 1
@@ -11257,7 +11258,7 @@ ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 12
 ui/glass/money-form.tsx → 2 | 18
-ui/glass/money-lately.tsx → 0 | 5
+ui/glass/money-lately.tsx → 0 | 4
 ui/glass/money-picture.tsx → 0 | 9
 ui/glass/money-routes.tsx → 4 | 1
 ui/glass/money.tsx → 15 | 5

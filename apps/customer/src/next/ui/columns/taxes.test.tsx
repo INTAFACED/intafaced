@@ -1,0 +1,142 @@
+// @vitest-environment happy-dom
+/** The year for a tax form: reached on every screen, and one set of figures everywhere. TEST figures. */
+import { act, type JSX } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
+import { add } from '../../base/dec.ts';
+import { still } from '../../base/still.ts';
+import type { Known, Live, Plug } from '../../plug.ts';
+import type { Money, Statement, Year } from '../../plug/money.ts';
+import { asked } from '../glass/asked.tsx';
+import { Months } from '../glass/money-lately.tsx';
+import { createRoomCommand } from '../room-command.ts';
+import { HouseIs, type House } from './kit.tsx';
+import { PageOf } from './pages.tsx';
+import { yearLines } from './taxes.tsx';
+
+const partial = <T,>(some: Partial<T>): T => some as T,
+  live = <T,>(value: T): Live<T> => still<T>({ is: 'known', value, at: 0 });
+/** Each part rounded alone comes to −1.42, and the year to −1.41. */
+const YEAR: Year = {
+  id: '2026',
+  running: true,
+  closed: '-0.025',
+  sold: '-0.005',
+  funding: '0',
+  fees: '-1.386',
+  booked: '-1.411',
+  won: 0,
+  lost: 1,
+};
+const BEFORE: Year = {
+  id: '2025',
+  running: false,
+  closed: '40',
+  funding: '-1',
+  fees: '-2',
+  booked: '37',
+  won: 1,
+  lost: 0,
+  blind: ['HYPE'],
+};
+const plugOf = (years: Money['years'], file = vi.fn<Money['file']>(async () => ({ refused: 'TEST', words: 'No file here' }))) => {
+  const month = partial<Statement>({
+    id: '2026-12',
+    name: 'December 2026',
+    running: true,
+    from: 0,
+    to: 1,
+    ...{ start: '10', in: '0', out: '0', trading: '0', coins: '0', funding: '0', fees: '0', end: '10' },
+  });
+  const list = <T,>() => live<readonly T[]>([]);
+  return {
+    file,
+    plug: partial<Plug>({
+      mode: 'test',
+      markets: list(),
+      positions: list(),
+      holdings: list(),
+      orders: list(),
+      dangers: list(),
+      quotes: live({}),
+      trades: list(),
+      watchlist: { ...list(), set: () => undefined } as never,
+      account: live({}) as never,
+      who: live({ as: 'person', name: null, blocked: null }) as Plug['who'],
+      quote: () => live({}) as never,
+      say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+      money: partial<Money>({
+        ...{ people: list(), ways: list(), places: list(), moves: list(), gaps: list() },
+        statements: live([month]),
+        mayLeave: live('0'),
+        years,
+        file,
+      } as Partial<Money>),
+    }),
+  };
+};
+
+// Catches: a year whose lines don't come to its sum as it is written, on the page, on the card and in the answer (#20608). Types can't add up.
+it('the lines of a year come to its sum, to the cent', () => {
+  for (const y of [YEAR, BEFORE]) {
+    const lines = yearLines(y).map(([, v]) => v);
+    expect(lines.slice(0, -1).reduce((sum, v) => add(sum, v), '0')).toBe(lines.at(-1));
+  }
+  expect(yearLines(YEAR).at(-1)).toEqual(['So far', '-1.41']);
+});
+
+// Catches: the year's figures and its file that only the widest screen could reach (#20608).
+it('opens from Money on a laptop, and each year gives its own file', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    { plug, file } = plugOf(live([YEAR, BEFORE])),
+    open = vi.fn(),
+    show = (page: JSX.Element) =>
+      act(() => root.render(<HouseIs.Provider value={partial<House>({ plug, open })}>{page}</HouseIs.Provider>)),
+    buttons = (words: string) => [...box.querySelectorAll<HTMLElement>('button')].filter((b) => b.textContent === words);
+  try {
+    show(<Months taxes />);
+    act(() => buttons('For your taxes')[0]!.click());
+    expect(open.mock.calls[0]).toContainEqual({ k: 'taxes' });
+    show(<PageOf page={{ k: 'taxes' }} />);
+    expect(box.textContent).toContain('What you made on the HYPE you sold isn’t in it.');
+    for (const b of buttons('Every trade as a file')) await act(async () => b.click());
+    expect(file.mock.calls).toEqual([[{ year: '2026' }], [{ year: '2025' }]]);
+    // It says so where the file didn't come.
+    expect(buttons('No file here')).toHaveLength(2);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+// Catches: "taxes" that the search doesn't understand (#20608), that answers with another year than was asked for, or that shows an unread year as none.
+it.each([false, true])('the search leads to the year that was asked for (phone: %s)', (phone) => {
+  const answer = (text: string, years: Money['years'] = live([YEAR, BEFORE])) => {
+    const { plug } = plugOf(years),
+      go = vi.fn(),
+      { c, lead } = createRoomCommand({ plug, here: () => null, go, visit: vi.fn(), onColours: () => undefined, phone });
+    c.open();
+    c.type(text);
+    const { rows } = c.read(),
+      exact = rows.find((r) => lead(r)?.k === 'taxes'),
+      told = asked(plug, text, false, rows[0]);
+    return { first: rows[0] && lead(rows[0]), exact, title: told?.title, page: told?.page?.[1], text: JSON.stringify(told) };
+  };
+  expect(answer('taxes').first).toEqual({ k: 'taxes' });
+  for (const [text, title] of [
+    ['tax report for 2026', '2026 for your taxes'],
+    ['my taxes 2025', '2025 for your taxes'],
+    ['download my tax file', '2026 for your taxes'],
+    ['export my taxes', '2026 for your taxes'],
+    ['how much tax do i owe', '2026 for your taxes'],
+    ['taxes 2019', 'Nothing was booked in 2019'],
+  ] as const)
+    expect(answer(text), text).toMatchObject({ title, page: { k: 'taxes' } });
+  const unread: Known<readonly Year[]> = { is: 'unknown', why: 'The exchange didn’t answer.', since: 0 } as never;
+  expect(answer('tax report for 2026', still(unread)).text).toContain('The exchange didn’t answer.');
+  for (const text of ['send 50 to the tax office', 'set aside 500 for taxes'])
+    expect(answer(text).title ?? '', text).not.toMatch(/for your taxes/);
+});

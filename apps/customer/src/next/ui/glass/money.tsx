@@ -44,6 +44,7 @@ const BESIDE: ReadonlySet<string> = new Set([
     'line',
     'told',
     'activity',
+    'taxes',
     'done',
     'pay',
     'surepay',
@@ -133,7 +134,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
           </div>
         ) : (
           <>
-            <Months />
+            <Months taxes={!wide} />
             {wide ? <Years /> : null}
           </>
         )}
