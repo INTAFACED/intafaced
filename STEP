@@ -1,5 +1,2 @@
-const p = await open('phone'); const pg = p.page;
-await pg.getByRole('button',{name:/^Buy ETH when it falls 5%.*Trades by itself/s}).first().click({timeout:8000}); await p.draws(60);
-let s=(await pg.locator('main').last().innerText()).replace(/\n+/g,' / '); const i=s.search(/final check|days you hadn|set aside/i); print(s.slice(0,500)); print(i<0?'no mention':s.slice(Math.max(0,i-200), i+300));
-await p.snap('trading-after');
-const stop = pg.getByRole('button',{name:'Stop it'}).first(); print('stop buttons', await stop.count());
+const x = await open('laptop'); await x.page.goto('https://app.local-test.invalid/home'); await x.settle();
+await t.long('BTC', 1000, { stop: 47000, target: 53000 });
