@@ -1,3 +1,2 @@
-await page.mouse.move(820,200); await page.waitForTimeout(800);
-await t.snap('hover-hype');
-print(await page.getByRole('button',{name:/Indicators/}).count(), await page.getByRole('button',{name:/Indicators|studies|Stud/i}).evaluateAll(e=>e.map(x=>{const r=x.getBoundingClientRect();return [x.getAttribute('aria-label')||x.innerText, Math.round(r.x), Math.round(r.y)]})));
+await page.mouse.move(820,200); await page.getByRole('button',{name:/Indicators and comparisons/}).nth(1).click(); await page.waitForTimeout(1500);
+await t.snap('ind-menu');
