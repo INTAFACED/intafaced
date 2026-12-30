@@ -1,2 +1,2 @@
-await t.go('/money'); await t.draws(30);
-await page.getByRole('button',{name:'Move it to your wallet', exact:true}).first().click(); await t.draws(60); await page.waitForTimeout(2000); await t.snap('move'); print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,2500));
+await page.getByRole('button',{name:'$100',exact:true}).first().click(); await page.waitForTimeout(1500); await t.snap('move100');
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).join(' | ').slice(-600));
