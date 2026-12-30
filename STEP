@@ -1,6 +1,9 @@
-await page.getByRole('button',{name:/^Set it/}).click().catch(async e=>{print('no set it')}); await kit.wait(5000);
-await t.snap('limit-set');
-await page.goto('https://app.local-test.invalid/trade/futures'); await kit.wait(8000);
-await t.snap('limit-desk');
-const rv=page.getByRole('button',{name:/Review/}).first(); print('review:', await rv.count()? [await rv.innerText(), await rv.isDisabled()]:'none');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,120}(limit|wait until|tomorrow|00:00).{0,120}/i)?.[0]);
+await page.goto('https://app.local-test.invalid/money/activity'); await kit.wait(6000);
+await page.getByText('ETH sold · Liquidation').first().click(); await kit.wait(2000);
+await t.snap('liq-line');
+const w=page.getByText('The whole trade').first(); if(await w.count()){ await w.click(); await kit.wait(2500); }
+await t.snap('liq-whole');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').split('Everything that happened')[1]?.slice(0,900));
+const p=await home('phone'); await p.page.goto('https://app.local-test.invalid/money/activity'); await kit.wait(6000); await p.snap('activity');
+await p.page.getByText('ETH sold · Liquidation').first().click().catch(()=>{}); await kit.wait(2000); await p.snap('liq-line');
+print((await p.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
