@@ -1,4 +1,4 @@
-await page.keyboard.press('Escape');
-const p=(await home('phone')).page;
-await p.getByRole('button',{name:/Ethereum/}).first().click(); await p.waitForTimeout(4000);
-print((await p.locator('button:visible, [role=tab]:visible').allInnerTexts()).join('|').slice(0,800)); const s=await open('phone'); await s.snap('p-eth');
+const s=await open('phone'), p=s.page;
+await p.getByRole('button',{name:'Buy',exact:true}).last().click(); await p.waitForTimeout(2000);
+await p.getByText('From my wallet',{exact:true}).click(); await p.waitForTimeout(2000);
+print((await p.locator('[role=dialog]').last().innerText()).replace(/\n+/g,' / ').slice(-700)); await s.snap('p-buy');
