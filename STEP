@@ -1,7 +1,7 @@
 t = await home('phone'); page = t.page; await page.waitForTimeout(2000);
 print('size', await page.evaluate(()=>[innerWidth,innerHeight]));
 for (const w of ['partner','payout','track record']) {
-  await page.getByRole('button',{name:'Search or say what to do'}).first().click();
+  await page.getByRole('combobox',{name:'Search or say what to do'}).first().click();
   await page.waitForTimeout(1000);
   await page.keyboard.type(w); await page.waitForTimeout(4000);
   await t.snap('s-'+w.replace(' ','-'));
