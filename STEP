@@ -1,4 +1,4 @@
+await page.getByRole('button', { name: /close is above 1[\s\S]*Trades by itself/ }).first().evaluate(b=>b.click()); await page.waitForTimeout(6000);
 const x = await page.locator('body').innerText();
-const i = x.indexOf('Read it back to me'); print(x.slice(i, i+500));
-print((await page.getByRole('button').allInnerTexts()).filter(s=>/BTC/.test(s)).slice(0,8));
-await t.snap('lab-after-midnight');
+const i = x.indexOf('Back'); print(new Date().toISOString?.() , await page.evaluate(()=>new Date().toISOString()), x.slice(i, i+500)); print(x.match(/Lost today[\s\S]{0,120}/)?.[0]);
+await t.snap('run-after-midnight');
