@@ -1,10 +1,6 @@
-print('small trade', await t.long('BTC', 400, { stop: false }));
-const bad = [];
-for (const size of ['laptop', 'phone']) {
-  if (size === 'phone') t = await home('phone');
-  const a = await t.ask('what is my leverage?');
-  print(size, a);
-  await t.snap(`leverage-${size}`);
-  if (!/worth (0\.0[1-9]|less than 0\.01) times/.test(a)) bad.push(`${size}: ${a}`);
+const p = await open('phone');
+for (const words of ['withdraw 100 to', 'withdraw', 'deposit 100', 'send 100']) {
+  await p.go('/');
+  print(words, '=>', await p.ask(words));
+  print(await p.snap('phone-' + words.replace(/\W+/g, '-')));
 }
-if (bad.length) throw new Error(bad.join(' | '));
