@@ -1,3 +1,1 @@
-const G = globalThis.__proof; G.out = print;
-await G.does('SOL', 'sell', 100); await page.reload(); await page.waitForSelector('.fo-copy'); await G.wait(5000);
-print('laptop:', (await G.say(page, '.fo-copy')).slice(0, 420)); await G.wait(500); await t.snap('r-holds');
+const G = globalThis.__proof; G.out = print; await G.does('ETH', 'sell', 3);
