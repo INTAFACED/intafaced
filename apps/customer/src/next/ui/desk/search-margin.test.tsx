@@ -74,14 +74,14 @@ const Search = () => ((search = useDeskReader().reader), null);
 const Defaults = () => ((options = useTicketOptions()), null);
 const Ticket = ({ m }: { m: Market }) => ((margins[m.id] = useMargins(m.id)), (plans[m.id] = usePlan(m)), null);
 
-async function desk() {
+async function desk(standing?: Known<readonly Position[]>) {
   const plug = partial<Plug>({
     mode: 'test',
     who: live(partial<Who>({ as: 'person', name: 'TEST', blocked: null })),
     markets: live(markets),
     quote: () => live(partial<Quote>({ mark: '3000', last: '3000', bid: '2999.9', ask: '3000.1' })),
     account: live(partial<Account>({ equity: '10000', free: '10000', marginUsed: '0' })),
-    positions: live(positions),
+    positions: standing ? { read: () => standing, watch: () => () => {} } : live(positions),
     orders: live([]),
     holds: live([]),
     ...(setting ? { setting: () => live(setting!) } : {}),
@@ -195,4 +195,34 @@ test('the line names what it goes out with, and another margin is another order'
   expect(wordsOf(was, new Map(markets.map((m) => [m.id, m])), (m) => m.base).note).toBe('at market · stop 2,930.00 · 3× cross');
   await act(async () => margins['ETH-PERP']!.pick({ marginMode: 'isolated' }));
   expect(meaning(line().draft)).not.toBe(meaning(was));
+});
+
+// Catches: a clean browser showing the exchange's margin on the ticket but leaving it off the line.
+test('a fresh profile uses the exchange mode, never its leverage, until this market has its own pick', async () => {
+  setting = { leverage: '20', marginMode: 'isolated' };
+  await desk();
+  expect(ticket()).toEqual(['1', 'isolated']);
+  expect(terms(line().draft)).toEqual(ticket());
+  await act(async () => margins['ETH-PERP']!.pick({ leverage: '4', marginMode: 'cross' }));
+  expect(terms(line().draft)).toEqual(['4', 'cross']);
+  expect(terms(line(typed({ market: 'SOL-PERP' })).draft)).toEqual(['1', 'isolated']);
+});
+
+// Catches: applying a new leverage to an existing trade while the account is still loading.
+for (const snapshot of [{ is: 'loading' }, { is: 'old', value: [], at: 0 }, { is: 'unknown', why: 'offline' }] as const) {
+  test(`a ${snapshot.is} position list cannot make Search or the ticket treat the market as flat`, async () => {
+    await desk(snapshot);
+    expect(plans['ETH-PERP']!.issue).toBe('Waiting for open trades');
+    const answer = line();
+    expect(answer.draft).toEqual(typed());
+    expect(answer.problems).toMatchObject([{ weight: 'stops', reading: true }]);
+  });
+}
+
+// Catches: a market with no leverage limit being treated as a 1× market while its rules load.
+test('no default until the target has a known cap', async () => {
+  markets = [market('ETH', { maxLeverage: null })];
+  await desk();
+  expect(plans['ETH-PERP']!.issue).toBe('Waiting for market rules');
+  expect(line().problems).toMatchObject([{ weight: 'stops', reading: true }]);
 });
