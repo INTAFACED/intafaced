@@ -1,10 +1,8 @@
 page.setDefaultTimeout(20000);
 const ph = await open('phone'); const P=ph.page;
+const x = P.getByRole('button',{name:/^Close$|Dismiss/}); 
+await P.goto('https://app.local-test.invalid/coin/SOL'); await P.waitForTimeout(5000);
 let n=0; await P.route('**/api/v1/venue/submit', r=>{n++; return r.abort('connectionreset')});
-print((await ph.long('SOL', 100, {stop:false, send:false}).catch(e=>e.message)).slice(0,100));
-const b = P.getByRole('button',{name:'Hold to long SOL'});
-const r=await b.boundingBox();
-const c=await P.context().newCDPSession(P); const pt={x:r.x+r.width/2,y:r.y+r.height/2};
-await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pt]}); await P.waitForTimeout(1700); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-await P.waitForTimeout(2000); await ph.snap('phone-unanswered');
-print('submits', n, (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));
+print((await ph.long('SOL', 100, {stop:false}).catch(e=>e.message)).slice(0,500));
+await P.waitForTimeout(6000); await P.unrouteAll({behavior:'ignoreErrors'}); await ph.snap('phone-unanswered');
+print('submits', n, (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600));
