@@ -1,6 +1,6 @@
-const p = await home('phone');
-await p.go('/money'); await p.page.waitForTimeout(12000);
-await p.snap('money-phone');
-print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3500));
-const m = p.page.getByText('Month by month', {exact:true}).first();
-if (await m.count()) { await m.scrollIntoViewIfNeeded(); await m.tap(); await p.page.waitForTimeout(3000); await p.snap('month-phone'); print('AFTER', (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500)); }
+const b = globalThis.__b; print('have b', !!b);
+await b.go('/home'); await b.go('/money'); await b.page.waitForTimeout(3000);
+await b.page.getByText(/^You are @/).first().click().catch(e=>print('x',e.message));
+await b.page.waitForTimeout(3000); await b.snap('name-b');
+print((await b.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500), b.page.url());
+print(await kit.pressable(b.page));
