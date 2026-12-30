@@ -1,5 +1,5 @@
 const s=page.getByRole('dialog').last();
-await s.getByRole('button',{name:'$500',exact:true}).click(); await page.waitForTimeout(2500);
-print(await s.innerText());
-print((await s.getByRole('button').allInnerTexts()).join(' | '));
-await t.snap('buy-500');
+await s.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
+print((await page.getByRole('dialog').last().innerText()).slice(0,1500));
+print((await page.getByRole('dialog').last().getByRole('button').allInnerTexts()).join(' | '));
+await t.snap('review-a');
