@@ -497,6 +497,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       reads: options.addresses ?? null,
       history: this.options.history,
       bookOf: (id) => books?.addressOf(id) ?? null,
+      nobody: this.lending,
     });
   }
 

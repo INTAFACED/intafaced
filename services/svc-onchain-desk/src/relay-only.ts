@@ -99,7 +99,7 @@ async function read(): Promise<void> {
     kept.clear();
     for (let i = 0; i < way.blocks.length; i += STRETCH) {
       const blocks = way.blocks.slice(i, i + STRETCH);
-      for (const event of await reports.all(blocks)) {
+      for (const event of (await reports.all(blocks)).events) {
         if (event.kind !== 'created' || (account !== null && event.account !== account)) continue;
         const terms = readTerms(event.params, repeatOrders);
         // One that pays somebody else was made by a false page, or is none of ours.

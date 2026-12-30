@@ -1,6 +1,7 @@
 import { hexOf } from '@intafaced/feature-kit';
 import { afterAll, beforeAll, beforeEach, expect, inject, it } from 'vitest';
 import type { Address } from 'viem';
+import { readWallet } from '../../src/domain/plans.js';
 import { placeOnce } from '../../src/domain/place.js';
 import { scanOnce } from '../../src/chain/scanner.js';
 import type { Sql } from '../../src/store/db.js';
@@ -170,4 +171,75 @@ it('says that the earlier one has to be stopped, and takes the new one after tha
   await weekly('50');
   await desk.settle();
   expect((await desk.view(WALLET)).plans.map((p) => p.state).sort()).toEqual(['active', 'stopped']);
+});
+
+// Catches: the same weekly buy a second time, because a node left the first one out for longer than we asked, and its block was called empty.
+it('not past a block that nobody can show completely, and no new order is made meanwhile', async () => {
+  await desk.scan();
+  const id = await weekly();
+  const { hash, number } = await chain.latest();
+  chain.leftOut.set(hash, Infinity);
+  chain.mine(8);
+  for (let i = 0; i < 4; i++) await desk.scan();
+  const { view, all } = await upTo();
+  expect(all).toBe(false);
+  expect(view.countedTo).toBe(Number(number) - 1);
+  expect(view.countedHash).toBe(chain.block_(number - 1n)?.hash);
+  await expect(weekly()).rejects.toMatchObject({ code: 'onchain_desk.still_counting' });
+  // Stopping, lowering and bringing back wait for nobody.
+  await expect(desk.approvals(WALLET)).resolves.toBeDefined();
+  // As soon as a node has it, it is there, and everything goes on.
+  chain.leftOut.delete(hash);
+  await sql`UPDATE doubtful_blocks SET next_ask_at = now()`;
+  await desk.scan();
+  const then = await upTo();
+  expect(then.all).toBe(true);
+  expect(then.view.plans.map((p) => p.id)).toEqual([id]);
+  expect(await weekly('50')).toBeDefined();
+});
+
+// Catches: everybody waiting for a block that only looks as if it held something of ours.
+it('a block that is shown completely and holds nothing holds nobody up', async () => {
+  const { block_, latest, headers } = chain;
+  const maybe = <T extends { mayHold: boolean } | null>(b: T): T => (b ? { ...b, mayHold: true } : b);
+  Object.assign(chain, {
+    latest: async () => maybe(await latest()),
+    block_: (which: bigint) => maybe(block_(which)),
+    headers: async (n: readonly bigint[]) => (await headers(n)).map(maybe),
+  });
+  chain.mine(6);
+  await desk.scan();
+  expect((await upTo()).all).toBe(true);
+  expect(await sql`SELECT 1 FROM doubtful_blocks`).toHaveLength(0);
+});
+
+// Catches: a second one of the same order, because the network took blocks back while the answer was made: it named a block after the order, and left it out.
+it('names no block of a line that was given up while the answer was made', async () => {
+  const [{ at } = { at: 0n }] = await sql<{ at: bigint }[]>`SELECT block_number AS at FROM scan_cursor`;
+  await weekly();
+  chain.mine(3);
+  const { accountOf, headers } = chain;
+  Object.assign(chain, {
+    // How far we are has been looked up, and right after that the order is counted.
+    accountOf: async (wallet: Address) => {
+      Object.assign(chain, { accountOf });
+      await desk.scan();
+      Object.assign(chain, {
+        // The blocks up to the newest one are read, and then the network has others from there on.
+        headers: async (numbers: readonly bigint[]) => {
+          Object.assign(chain, { headers });
+          const read = await headers(numbers);
+          chain.rewind(at, true);
+          chain.mine(9);
+          await desk.scan();
+          return read;
+        },
+      });
+      return accountOf(wallet);
+    },
+  });
+  const said = await readWallet(desk.app, WALLET);
+  expect(said.plans).toEqual([]);
+  expect(said.countedTo).toBe(Number(at));
+  expect(chain.accountOf === accountOf && chain.headers === headers).toBe(true);
 });

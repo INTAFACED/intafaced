@@ -97,6 +97,8 @@ const WAITS_MS = [800, 2_500];
 /** The service counts blocks a moment after they are there. */
 const COUNTS_MS = 1_500;
 const COUNTS = 12;
+/** Up to where an answer of the service goes. */
+type Counted = Pick<WalletView, 'countedTo' | 'countedHash'>;
 /** A press on a page that has just been opened waits so long for what is still being read. */
 const READ_MS = 200;
 const READS = 50;
@@ -974,6 +976,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const newest = await through(s);
     if (changed(s)) return OTHER;
     if ('refused' in newest) return newest;
+    const upTo: Counted[] = [];
     for (let n = 0; n <= COUNTS; n += 1) {
       if (n > 0) await wait(COUNTS_MS);
       if (changed(s)) return OTHER;
@@ -982,7 +985,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (!v) return CANT_TELL;
       if (cameIn(v, s.seen)) return JUST_CAME;
       // A signed order stands in the list at once. One that a transaction places does so once its block is counted.
-      if (!bySending || (await reaches(s, v, newest))) return null;
+      if (!bySending) return null;
+      // The wallet's own node may be a block behind our service. What an answer reached counts as soon as that node has the block as well.
+      if (!upTo.some((c) => same(c.countedHash, v.countedHash))) upTo.push(v);
+      for (const c of upTo) if (await reaches(s, c, newest)) return null;
     }
     return STILL_COUNTS;
   }
@@ -990,7 +996,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
    * Whether this answer knows of everything up to that block. A number alone doesn't say so: the network may have put another block in its place, with an
    * order in it, and the service may still be at the first one. So both have to name the same block.
    */
-  async function reaches(s: Sealed, { countedTo, countedHash }: WalletView, newest: Newest): Promise<boolean> {
+  async function reaches(s: Sealed, { countedTo, countedHash }: Counted, newest: Newest): Promise<boolean> {
     if (countedTo < newest.number) return false;
     if (countedTo === newest.number) return same(countedHash, newest.hash);
     const node = deps.node(s.wallet, s.desk.chainId),

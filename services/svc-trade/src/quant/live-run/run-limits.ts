@@ -13,6 +13,12 @@ export interface RunLimits {
   readonly ordersPerMinute: number;
   readonly markets: readonly string[];
 }
+/** In place of a list of markets: every one the exchange has. */
+export const EVERY_MARKET = '*';
+/** The largest amount that can be written down. Where a limit says it, its person named none, and the others are what holds. */
+export const NONE_NAMED = parseAmount('999999999999999');
+export const allowsMarket = ({ markets }: Pick<RunLimits, 'markets'>, symbol: string): boolean =>
+  markets.includes(EVERY_MARKET) || markets.includes(symbol);
 
 const AMOUNTS = ['maxOrder', 'maxOpen', 'maxLeverage', 'dailyLoss', 'totalLoss'] as const;
 
@@ -25,7 +31,7 @@ export const sameLimits = (a: RunLimits, b: RunLimits): boolean => !raises(a, b)
 export const raises = (now: RunLimits, to: RunLimits): boolean =>
   AMOUNTS.some((name) => compare(to[name], now[name]) > 0) ||
   to.ordersPerMinute > now.ordersPerMinute ||
-  to.markets.some((market) => !now.markets.includes(market));
+  to.markets.some((market) => !allowsMarket(now, market));
 
 /** What holds from this moment on: of each limit the tighter one. */
 export const tighter = (now: RunLimits, to: RunLimits): RunLimits => ({
@@ -35,7 +41,7 @@ export const tighter = (now: RunLimits, to: RunLimits): RunLimits => ({
   dailyLoss: least(now.dailyLoss, to.dailyLoss),
   totalLoss: least(now.totalLoss, to.totalLoss),
   ordersPerMinute: Math.min(now.ordersPerMinute, to.ordersPerMinute),
-  markets: now.markets.filter((market) => to.markets.includes(market)),
+  markets: now.markets.includes(EVERY_MARKET) ? to.markets : now.markets.filter((market) => allowsMarket(to, market)),
 });
 
 /** Something that uses room: an open position, or an order nobody knows the end of yet. `lossAtStop`: what it can still lose down to its stop. */
@@ -74,6 +80,8 @@ export interface Reserved {
 export interface Opening extends Exposure {
   /** The largest leverage the exchange offers on this market. A stop beyond the exchange's own closing price protects nothing. */
   readonly marketLeverage: Amount;
+  /** How much the run may hold in one market, in dollars. Left out: only `maxOpen` holds. */
+  readonly mostInMarket?: Amount;
 }
 
 export type LimitCode =
@@ -96,7 +104,7 @@ export function openingRefusal(
   order: Opening,
 ): LimitRefusal | null {
   const refuse = (limit: LimitCode, message: string): LimitRefusal => ({ limit, message });
-  if (!limits.markets.includes(order.symbol)) return refuse('market', `${order.symbol} isn't one of the markets you allowed for this run`);
+  if (!allowsMarket(limits, order.symbol)) return refuse('market', `${order.symbol} isn't one of the markets you allowed for this run`);
   if (compare(order.notional, limits.maxOrder) > 0)
     return refuse('order', `an order of ${dollars(order.notional)} is more than the ${dollars(limits.maxOrder)} you allowed for one`);
   if (reserved.lastMinute >= limits.ordersPerMinute)
@@ -105,6 +113,18 @@ export function openingRefusal(
   const notional = add(totalOf(open, 'notional'), order.notional);
   if (compare(notional, limits.maxOpen) > 0)
     return refuse('open', `${dollars(notional)} would be open, and you allowed ${dollars(limits.maxOpen)}`);
+  const here = add(
+    totalOf(
+      open.filter(({ symbol }) => symbol === order.symbol),
+      'notional',
+    ),
+    order.notional,
+  );
+  if (order.mostInMarket !== undefined && compare(here, order.mostInMarket) > 0)
+    return refuse(
+      'open',
+      `${dollars(here)} would be open in ${order.symbol}, and you allowed ${dollars(order.mostInMarket)} in one market`,
+    );
   if (compare(run.equity, ZERO) <= 0) return refuse('leverage', 'the account of this run holds no money');
   const leverage = div(notional, run.equity, 'ceil');
   if (compare(leverage, limits.maxLeverage) > 0)
@@ -133,6 +153,32 @@ export function openingRefusal(
       `this trade can lose ${dollars(order.lossAtStop)}, and ${dollars(room(person.limit, used))} is left of the ${dollars(person.limit)} you may lose today with everything you trade`,
     );
   return null;
+}
+
+/**
+ * What new stops may still lose before the first of the limits is reached, once every stop that stands there has been met. Of a day limit that was
+ * reached nothing is left, also when a price came back.
+ */
+export function roomLeft(
+  limits: Pick<RunLimits, 'dailyLoss' | 'totalLoss'>,
+  { run, person }: { readonly run: Pick<RunFigures, 'day' | 'total' | 'open'>; readonly person: PersonFigures },
+): Amount {
+  const atStops = totalOf(run.open, 'lossAtStop');
+  const own = least(room(limits.dailyLoss, add(lost(run.day), atStops)), room(limits.totalLoss, add(lost(run.total), atStops)));
+  if (person.limit === null) return own;
+  if (person.reached) return ZERO;
+  return least(own, room(person.limit, add(most(lost(person.day), lost(run.day)), person.lossAtStops)));
+}
+
+/** The largest whole number up to `limit` for which `fits`. Whatever fits, everything smaller does as well. */
+export function largestThat(limit: bigint, fits: (count: bigint) => boolean): bigint {
+  let [low, high] = [0n, limit];
+  while (low < high) {
+    const middle = (low + high + 1n) / 2n;
+    if (fits(middle)) low = middle;
+    else high = middle - 1n;
+  }
+  return low;
 }
 
 const TEN_THOUSAND = parseAmount('10000');
