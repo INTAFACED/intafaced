@@ -1,6 +1,6 @@
-await kit.wait(60000); await t.go('/home'); await t.go('/money'); await kit.wait(6000); let s=await form(); print((s.match(/Your wallet\n(?:−?\$[\d.,]+\n)?\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0]); print(s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+200));
-await t.snap('takenback');
-// on-chain room
-await t.go('/money'); await page.getByRole('button',{name:/^EthereumETH.*Buy/}).first().click().catch(async e=>print(kit.why(e))); await kit.wait(5000); await t.snap('eth-buy');
-s=await form(); print(page.url().replace('https://app.local-test.invalid','')); print(s.slice(0,1500));
-print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')+(y.disabled?' (off)':'')).filter(Boolean).join(' | ')));
+await t.go('/home'); await t.go('/money'); await kit.wait(2000);
+await page.getByRole('button',{name:/Ethereum.*Buy|^Buy/}).filter({hasText:/Ethereum/}).first().click({timeout:4000}).catch(()=>{});
+if(!/ETH/i.test(page.url())){ await page.goto('https://app.local-test.invalid/trade/spot?symbol=ETH-USDC'); await kit.wait(5000); }
+print(page.url().replace('https://app.local-test.invalid','')); await t.snap('eth');
+print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>y&&y.length<60).join(' | ')));
+print(await page.getByRole('radio').evaluateAll(x=>x.map(y=>y.innerText||y.getAttribute('aria-label')||y.labels?.[0]?.innerText)));
