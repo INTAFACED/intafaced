@@ -1,3 +1,4 @@
+import { hexOf } from '@intafaced/feature-kit';
 import { afterAll, beforeAll, beforeEach, expect, inject, it } from 'vitest';
 import type { Address } from 'viem';
 import { placeOnce } from '../../src/domain/place.js';
@@ -124,12 +125,12 @@ it('nor to a block in which an order that they signed has traded or was ended', 
   };
   const [traded, ended] = [await swap(), await swap()];
   await desk.settle();
-  const { order, owner } = desk.book.signed.get(traded.uid)!;
+  const { order, owner } = desk.book.signed.get(hexOf(traded.uid))!;
   expect(chain.settleSigned(order, owner)).toBe(true);
   expect((await upTo()).all).toBe(false);
   await desk.settle();
   expect((await upTo()).all).toBe(true);
-  for (const s of (await desk.ruledOut(ended.uid)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+  for (const s of (await desk.ruledOut(hexOf(ended.uid))).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
   expect((await upTo()).all).toBe(false);
   await desk.settle();
   const { view, all } = await upTo();
@@ -141,7 +142,7 @@ it('nor to a block in which an order that they signed has traded or was ended', 
 it('says that an order ran out only when it didn’t trade', async () => {
   const swap = await desk.sign({ sell: USDC, buy: WETH, amount: '50', atLeast: '0.0245', seconds: 600 });
   await desk.settle();
-  const { order, owner } = desk.book.signed.get(swap.uid)!;
+  const { order, owner } = desk.book.signed.get(hexOf(swap.uid))!;
   expect(chain.settleSigned(order, owner)).toBe(true);
   chain.goTo(swap.validTo + 5);
   const state = async () => (await desk.view(WALLET)).orders[0]?.state;
