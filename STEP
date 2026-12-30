@@ -1,5 +1,5 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('tab',{name:'Home',exact:true}).click().catch(async()=>{ await t.go('/home'); }); await t.draws(3);
-await page.getByRole('button',{name:/^Test an idea/}).click(); await t.draws(8);
-await t.snap('07-lab');
-print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
+await page.getByRole('button',{name:/^Follow the trend/}).click(); await t.draws(5);
+await t.snap('08-idea');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' || ').slice(0,600));
