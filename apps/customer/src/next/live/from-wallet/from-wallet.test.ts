@@ -14,6 +14,7 @@ import {
   type WalletView,
 } from '@intafaced/onchain-desk-contract';
 import {
+  accountCall,
   allowanceCall,
   approve as approveCall,
   cancellationToSign,
@@ -110,7 +111,11 @@ const { poller, vaultRelayer } = desk.contracts,
 const besides = (view: WalletView | null, token: unknown) => {
   const b = view?.balances.find((x) => isAt(x.token, String(token))),
     of = (text = '0') => unitsOf(text, isAt(USDC, String(token)) ? 6 : 18)!;
-  return { orders: of(b?.neededForOrders), plans: of(b?.neededForPlans), account: of(b?.neededFromAccount) };
+  return {
+    orders: of(b?.neededForOrders),
+    plans: of(b?.neededForPlans),
+    account: of(b?.accountApproval === 'shared' ? b.allowedFromAccount : b?.neededFromAccount),
+  };
 };
 /** By the number of each order that was drafted: the rule that has to stand in the transaction for the network to know it. */
 const inIt = new Map<string, string>();
@@ -254,6 +259,8 @@ function stand(
     again = () => undefined,
     alone = async (_wallet, work) => ({ done: await work() }),
     told = { begun: new Map(), away: new Set() },
+    account = ACCOUNT,
+    ofAccount = 0n,
   }: {
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
@@ -280,6 +287,10 @@ function stand(
     alone?: FromWalletDeps['alone'];
     /** What the service was told of orders that were begun, by all browsers of this person. */
     told?: { begun: Map<string, BegunView>; away: Set<string> };
+    /** The order account that the network names for this wallet. */
+    account?: Address;
+    /** What CoW may take out of that account. */
+    ofAccount?: bigint;
   } = {},
   /** `waiting`: transactions that are in no block yet. `block`: the newest one. */
   chain: { nonce: number; there: Set<string>; gas: bigint | null; waiting?: number; block?: number; lost?: boolean } = {
@@ -327,6 +338,8 @@ function stand(
           ? IS_THERE
           : NOT_YET;
       }
+      if (data === accountCall(ME as Address).callData.toLowerCase()) return `0x${account.slice(2).padStart(64, '0')}`;
+      if (data.includes(`dd62ed3e${account.slice(2).padStart(64, '0')}`)) return `0x${hex(ofAccount)}`;
       const last = there
         .filter((x) => x.startsWith(to) && data === allowance(to, `0x${x.split(' ')[1]?.slice(34, 74)}`))
         .at(-1)
@@ -872,6 +885,46 @@ describe('before anybody signs', () => {
     ];
     for (const s of proofs) expect(await s.it.prove()).toHaveProperty('refused', 'next.order_differs');
     for (const s of [...others, ...proofs]) expect(s.sign).not.toHaveBeenCalled();
+  });
+  // Catches: money fetched into somebody else's order account, or "it is stopped" about an order that lives in another one, because the service named it.
+  it('goes by the order account that the network names, and by what that one really allows', async () => {
+    const elsewhere = `0x${'5'.repeat(40)}` as Address,
+      { empty, running } = EXAMPLES.wallet;
+    for (const ask of [weekly, guard]) {
+      const s = stand({ view: { ...empty, account: elsewhere } });
+      expect(await s.it.review(ask), ask.do).toMatchObject({ refused: 'next.order_differs' });
+      expect(s.pay).not.toHaveBeenCalled();
+    }
+    // Another app may use the account as well: a new permission goes on top of what is there, so that has to be there.
+    const shared = (allowedFromAccount: string): WalletView => ({
+      ...empty,
+      balances: empty.balances.map((b) => (b.token === WETH ? { ...b, allowedFromAccount, accountApproval: 'shared' as const } : b)),
+    });
+    const lies = stand({ view: shared('9') });
+    expect(await lies.it.review(guard)).toMatchObject({ refused: 'next.order_differs' });
+    const honest = stand({ view: shared('9'), ofAccount: 9n * 10n ** 18n });
+    expect(await honest.it.review(guard)).not.toHaveProperty('refused');
+    // Whoever stops one is told so only of an order in their own account.
+    const plan = running.plans.find((p) => p.kind === 'repeat')!,
+      end = {
+        label: 'TEST end it',
+        to: desk.contracts.accounts,
+        data: throughAccount([
+          removeCall(plan.id as Address),
+          revokeCall(ruleOf(plan), { epoch: 0n, wallet: ME as Address, account: ACCOUNT }),
+        ]),
+        value: '0' as const,
+        onlyIf: null,
+      };
+    for (const own of [true, false]) {
+      const s = stand({
+        view: running,
+        account: own ? ACCOUNT : elsewhere,
+        answer: (c) => (c.path.endsWith('/stop') ? { ok: true, data: { steps: [end] } } : null),
+      });
+      expect(await s.it.act(plan.id, 'stop')).toMatchObject(own ? { ok: true } : { refused: 'next.order_differs' });
+      expect(s.pay).toHaveBeenCalledTimes(own ? 1 : 0);
+    }
   });
   // Catches: contracts, coins or a network that only the answer of a server vouches for.
   it('works only with the contracts it knows itself', async () => {

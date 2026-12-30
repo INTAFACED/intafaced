@@ -17,6 +17,8 @@ import {
   type WalletView,
 } from './schemas';
 import {
+  accountCall,
+  allowanceCall,
   cancellationToSign,
   invalidateCall,
   isPlacedCall,
@@ -212,6 +214,14 @@ const NO_NETWORK = no('next.no_network', 'Your wallet can’t reach the network 
 const CANT_TELL = no(
   'next.unread',
   'The network doesn’t answer right now, so nobody can say whether an order of yours is still on its way there. A second one waits until that is certain. Try it again in a minute.',
+);
+const NO_ACCOUNT = no(
+  'next.unread',
+  'The network can’t be asked right now which order account is yours. Nothing was sent. Try again in a moment.',
+);
+const NOT_YOURS = no(
+  'next.order_differs',
+  'Our service named an order account that isn’t this wallet’s own, or a permission that it doesn’t have. Nothing was sent.',
 );
 const ON_ITS_WAY = no(
   'next.on_its_way',
@@ -865,8 +875,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       terms.endsAt * 1000 < from + Math.max(60, seconds - 900) * 1000
     )
       return DIFFERS;
-    const wrong = held(r, steps, act);
+    const wrong = held(r, steps, act) ?? (bySending ? await ownAccount(r, pair.sell) : null);
     if (wrong) return wrong;
+    if (changed(r)) return OTHER;
     const costs = await costOf(r, steps);
     if (changed(r)) return OTHER;
     const gives: Sum = { asset: ask.side === 'buy' ? DOLLARS : ask.coin, amount: ofUnits(total, pair.sell.decimals) },
@@ -1052,6 +1063,31 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!onlyIf) return true;
     const says = await node('eth_call', [{ to: onlyIf.to, data: onlyIf.data }, 'latest']).catch(() => null);
     return typeof says === 'string' ? says.toLowerCase() === onlyIf.result.toLowerCase() : null;
+  }
+  /** Asked of the network once for each wallet: which order account is its own never changes. */
+  const accounts = new Map<string, string>();
+  /**
+   * Null: the order account that the service names is this wallet's own. What an order fetches goes there. `sells`: what it says that CoW may take of this coin
+   * out of there is so too, where that is more than the orders on the page need. A new order puts its own on top of it.
+   */
+  async function ownAccount({ wallet, desk, view }: Ready, sells?: DeskView['tokens'][number]): Promise<Refused | null> {
+    const low = (address: string) => address.toLowerCase() as Hex,
+      node = deps.node(wallet, desk.chainId) ?? (await deps.reach(wallet, desk.chainId).catch(() => null)),
+      ask = async ({ target, callData }: ReturnType<typeof accountCall>): Promise<string | null> => {
+        const says = await node?.('eth_call', [{ to: target, data: callData }, 'latest']).catch(() => null);
+        return typeof says === 'string' && /^0x[0-9a-f]{64}$/i.test(says) ? says.toLowerCase() : null;
+      },
+      says = accounts.get(wallet) ?? (await ask(accountCall(low(wallet))));
+    if (says === null) return NO_ACCOUNT;
+    accounts.set(wallet, says);
+    if (!same(says, `0x${view.account.slice(2).padStart(64, '0')}`)) return NOT_YOURS;
+    const b = sells && view.balances.find((x) => same(x.token, sells.address));
+    if (!b || !sells || unitsOf(b.allowedFromAccount, sells.decimals) === unitsOf(b.neededFromAccount, sells.decimals)) return null;
+    const may = await ask(allowanceCall(low(sells.address), { owner: low(view.account), spender: low(desk.contracts.vaultRelayer) }));
+    if (may === null) return NO_ACCOUNT;
+    if (BigInt(may) === unitsOf(b.allowedFromAccount, sells.decimals)) return null;
+    again();
+    return NOT_YOURS;
   }
   const count = async (node: Node, wallet: string, at: 'latest' | 'pending'): Promise<number | null> =>
     at === 'pending'
@@ -1514,7 +1550,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   // ---- what can be done about it later
   /** Transactions that end, take back or lower something. None of them orders anything, so nothing has to be kept for them. */
   async function run(r: Ready, steps: readonly Step[], act: Act): Promise<{ ok: true; words?: string } | Refused> {
-    const wrong = held(r, steps, act);
+    const wrong = held(r, steps, act) ?? (steps.some((s) => same(s.to, r.desk.contracts.accounts)) ? await ownAccount(r) : null);
     if (wrong) return wrong;
     for (const [i, step] of steps.entries()) {
       const sent = await sendStep(
