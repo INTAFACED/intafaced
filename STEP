@@ -1,10 +1,6 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(800);
-const boxes=()=>page.locator('[aria-label$=" box"]').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')).join(', '));
-const a=await boxes();
-await page.getByRole('button',{name:'Add a box'}).click(); await page.waitForTimeout(800);
-await page.getByText('Bid and ask totals').click(); await page.waitForTimeout(2000);
-print('before: '+a); print('after: '+await boxes());
-await t.snap('11-depth-added');
-await page.reload(); await page.waitForTimeout(8000);
-print('after reload: '+await boxes());
+await page.setViewportSize({width:1440,height:900});
+print(await t.long('BTC',200));
+await t.go('/home'); await page.waitForTimeout(1500);
+print('doors: '+(await page.getByRole('navigation',{name:'More you can do'}).allInnerTexts()).join(' / ').replace(/\s+/g,' '));
+await page.getByRole('navigation',{name:'More you can do'}).first().scrollIntoViewIfNeeded(); await t.snap('12-home-doors');
