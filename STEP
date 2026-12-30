@@ -1,3 +1,5 @@
-await t.go('Desk').catch(async e=>{print(kit.why(e)); await page.getByRole('button',{name:'Desk',exact:true}).first().click().catch(async()=>page.getByRole('link',{name:'Desk',exact:true}).first().click())});
-await page.waitForTimeout(6000); print(page.url()); await t.snap('desk');
-print((await page.locator('body').innerText()).slice(0,1800));
+t = await home(); page = t.page;
+await page.getByRole('button',{name:'Desk',exact:true}).first().click();
+await page.waitForTimeout(8000); print(page.url()); await t.snap('desk');
+print((await page.locator('body').innerText()).slice(0,1500));
+print(await page.evaluate(()=>[...document.querySelectorAll('[class*=chart i] *')].filter(e=>/(^|\s)(O|H|L|C)\s*[\d,]/.test(e.innerText||'')&&e.children.length<9&&e.innerText.length<200).slice(0,6).map(e=>e.className+' :: '+e.innerText.replace(/\s+/g,' '))));
