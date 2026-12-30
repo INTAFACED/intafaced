@@ -1,5 +1,4 @@
 page = PB; const st = () => PB.evaluate(() => { const e = [...document.querySelectorAll('.stage.sheet')].pop(); return (e?.getAttribute('aria-label') || '') + ': ' + (e ? e.innerText.replace(/\s+/g, ' ').replace(/^.*From its top –?/, '') : document.body.innerText.slice(0, 200)) + ' ' + [...document.querySelectorAll('[class*=wl-]')].slice(0, 1).map((x) => 'CARD ' + x.closest('[role=dialog],section,aside')?.innerText.slice(0, 300)).join(''); });
 const see = async (secs, re) => { const t0 = Date.now(); let was = ''; while (Date.now() - t0 < secs * 1000) { const s = await st(); if (s !== was) print(Date.now() - t0, s.slice(0, 460)); was = s; if (re?.test(s)) return true; await S(300); } return false; };
-await shotB('b-card'); print(await PB.getByRole('button').filter({ visible: true }).allInnerTexts().then((a) => a.map((x) => x.replace(/\s+/g, ' ').slice(0, 60)).slice(-8)));
-await bB(/I have its passkey here/).click(tm); await S(2000); print(countB()); await PB.keyboard.press('Escape').catch(() => {}); await S(600);
-await bB('Look at it again').click(tm); await S(2500); await holdItB(); await see(18, /Stop it|Take it back|Call it off|Cancel/); print(countB(), (await st()).slice(-300)); await shotB('b-limit');
+const f = await PB.locator('.stage.sheet input:visible').first(); if ((await f.inputValue()) !== '0.02') await f.fill('0.02', tm); await S(1200); countB();
+await bB(/^Review/).click(tm); await S(2500); await holdItB(); await see(18, /Stop it|Take it back|Call it off|Cancel/); print(countB(), (await st()).slice(-300)); await shotB('b-limit');
