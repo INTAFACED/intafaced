@@ -21,6 +21,7 @@ import {
   Hurts,
   Ideas,
   Kept,
+  land,
   Longer,
   Missing,
   Numbers,
@@ -31,6 +32,7 @@ import {
   Tries,
   Trust,
   Understood,
+  useOpened,
   Versus,
   Waiting,
   whyOf,
@@ -108,6 +110,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: LabPart; back: () 
     page = view && `${view.is}${'id' in view ? view.id : ''}`,
     top = useRef<HTMLElement>(null),
     asked = lab.draft?.id ?? lab.no?.words ?? null;
+  useOpened(top, `${page}:${lab.at}`, view?.is === 'start');
   // Every answer begins at its first line, also when it was asked for from the foot of the last one.
   useEffect(() => {
     const room = top.current?.closest('.room');
@@ -122,6 +125,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: LabPart; back: () 
   useEffect(() => {
     if (!asked || lab.at) return;
     (document.activeElement as HTMLElement | null)?.blur();
+    land(top.current?.querySelector<HTMLElement>('.lab-asks h3, .lab-back h3') ?? null);
     // With an idea of the lab's in the field, their own words come first: the two are there to be compared.
     const own = top.current?.querySelector('.lab-wrote');
     if (own) own.scrollIntoView({ block: 'start' });
@@ -231,7 +235,9 @@ function Asking({ lab, alone, back }: { lab: Lab; alone: Alone; back: () => void
     all = known(lab.ideas);
   return (
     <>
-      <Way back={back}>Test an idea</Way>
+      <Way back={back}>
+        <h2 tabIndex={-1}>Test an idea</h2>
+      </Way>
       <Pane className="lab-hero">
         <Say lab={lab} placeholder="Say it in your own words" />
         <Wrote lab={lab} />
