@@ -1,4 +1,5 @@
 page.setDefaultTimeout(8000);
-await page.getByLabel('You pay').last().fill('200'); await t.draws(8);
-await t.snap('38-coin-200');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=a.indexOf('You can use'); print(a.slice(i, i+600));
+await page.getByRole('button',{name:/^Review/}).last().click(); await t.draws(10);
+await t.snap('39-coin-review');
+const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print((a.match(/.{0,200}(fee|Fee)[^#]{0,200}/)||[a.slice(-600)])[0]);
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30)).filter(x=>/Buy|Confirm|Agree|Back|Send/i.test(x)).slice(0,10));
