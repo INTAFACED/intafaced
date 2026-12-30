@@ -1,8 +1,7 @@
 const q=__p.page; q.setDefaultTimeout(4000);
-await q.getByRole('button',{name:/^Ethereum /}).filter({visible:true}).first().click(); await q.waitForTimeout(1500);
-await q.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(1200);
-await q.getByText('From my wallet',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(800);
-const sh=q.getByRole('button',{name:/Show that it/}).filter({visible:true}); if(await sh.count()){ await sh.first().click(); await q.waitForTimeout(3000); }
-const put=q.getByText('Put $10,000 and 5 ETH in it').filter({visible:true}); if(await put.count()){ await put.first().click(); await q.waitForTimeout(6000); }
-await __p.snap('phone2-form');
-let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(-500));
+await q.getByText('Regularly',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(600);
+await q.getByRole('textbox').filter({visible:true}).first().fill('10'); await q.waitForTimeout(1200);
+await q.getByRole('button',{name:/^Review/}).filter({visible:true}).first().click(); await q.waitForTimeout(1800);
+await __phold(); await q.waitForTimeout(22000);
+await __p.snap('phone2-weekly');
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.lastIndexOf('12 times')-60).slice(0,500));
