@@ -100,6 +100,13 @@ export const errorEnvelopeSchema = z
     problems: z.array(textProblemSchema).max(200).optional().catch(undefined),
     offers: z.array(textOfferSchema).max(20).optional().catch(undefined),
     waitSeconds: z.number().int().nonnegative().optional().catch(undefined),
+    understood: z.array(z.string()).max(50).optional().catch(undefined),
+    wouldLose: z
+      .array(z.object({ ideaId: z.string(), name: z.string() }))
+      .max(200)
+      .optional()
+      .catch(undefined),
+    costsNothing: z.object({ from: z.string(), to: z.string() }).optional().catch(undefined),
   })
   .passthrough();
 

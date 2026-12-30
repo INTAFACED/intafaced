@@ -13,8 +13,8 @@ import {
 } from '@intafaced/strategy-lab-contract';
 import { INTERVAL_WORDS } from '../format/read-back.js';
 import { candleOf, iso, need } from '../fx.js';
-import type { Tried } from '../engine/trust.js';
-import { draftOrOffers, type Draft } from '../intake/intake.js';
+import type { NoUnseen, Tried } from '../engine/trust.js';
+import { draftFrom, draftOrOffers, type Draft } from '../intake/intake.js';
 import type { Coins } from '../market/coins.js';
 import { AT_ONCE_MS, inWordsBefore, sourceById, storeCandleSet, within, type History, type Look, type Span } from '../market/history.js';
 import { Refusal } from '../refusal.js';
@@ -71,6 +71,30 @@ async function tryCode(draft: Draft): Promise<void> {
   }
 }
 
+/** A text as a draft. Where nothing but its stop is missing, the "no" says what was understood, so that nobody doubts the rest of their words. */
+function draftOf(request: DraftRequest, listed: readonly string[]): Draft {
+  try {
+    return draftOrOffers(request, listed);
+  } catch (error) {
+    if (!(error instanceof Refusal) || error.code !== 'lab.incomplete' || request.from !== 'words') throw error;
+    const understood = readWithoutStop(request, listed);
+    throw understood === null ? error : new Refusal(error.code, error.detail, { ...error.more, understood });
+  }
+}
+/** What stands there whatever the stop is. Null: something else is missing too, or their words speak against any stop beside them. */
+function readWithoutStop(request: DraftRequest, listed: readonly string[]): string[] | null {
+  if (request.settings?.stopPercent !== undefined) return null;
+  try {
+    const { readBack, notNamed } = draftFrom({ ...request, settings: { ...request.settings, stopPercent: '5' } }, listed);
+    // What the lab filled in is no part of what they said. It is asked for before the yes.
+    const ours = ['Stop:', 'One position', ...(notNamed.includes('size') ? ['Each trade'] : [])];
+    return readBack.filter((line) => !ours.some((begins) => line.startsWith(begins)));
+  } catch (error) {
+    if (error instanceof Refusal) return null;
+    throw error;
+  }
+}
+
 export async function createDraft(
   {
     sql,
@@ -81,7 +105,7 @@ export async function createDraft(
   request: DraftRequest,
 ): Promise<DraftReply> {
   await refuseTooMany(sql, 'drafts', asker);
-  const draft = draftOrOffers(request, request.from === 'words' ? await coins.listed() : []);
+  const draft = draftOf(request, request.from === 'words' ? await coins.listed() : []);
   if (draft.strategy.signal.kind === 'code') await roomForCode(() => tryCode(draft));
   // Reading an idea back needs no prices. What is not known of the coin by now is learned beside it, and said after the yes.
   const past = (await within(AT_ONCE_MS, pastOf(history, draft.strategy))) ?? { notes: [], known: {} };
@@ -257,8 +281,9 @@ export async function readPeriod(
   request: IdeaRequest & { readonly forMarkets?: boolean },
 ): Promise<(tx: Db) => Promise<string>> {
   const { accountId } = asker;
-  const { coin, interval, withoutHeldBack } = request;
-  const days = { accountId, coin };
+  const { coin, interval, withoutHeldBack, givesUp } = request;
+  // Results of several markets are only compared over the same days, so there no other days are offered.
+  const days = { accountId, coin, givesUp, interval: request.forMarkets === true ? null : interval };
   const asked = periodOf(request);
   await refuseTooMany(sql, 'ideas', asker);
   const look = await history.look(coin);
@@ -308,7 +333,27 @@ async function markSeen(tx: Db, { accountId, coin, ideaId }: Days & { readonly i
     ON CONFLICT DO NOTHING`;
 }
 
-async function refuseSeen(db: Db, { accountId, coin }: Days, { from, cut, to }: ReturnType<typeof periodOf>): Promise<void> {
+/**
+ * The days on which the same can be tested so that nobody loses anything: what is tested ends where the first idea still keeps its own days closed, and
+ * what is kept back for this one lies among those. Null: too few candles would be left.
+ */
+function daysUpTo(
+  end: number,
+  { from, cut, to }: ReturnType<typeof periodOf>,
+  interval: Interval,
+): { readonly from: string; readonly to: string } | null {
+  const withoutHeldBack = cut === to;
+  let last = end;
+  while (last < to && cutOf({ from, to: last }, withoutHeldBack) < end) last += DAY;
+  const days = { from, to: last };
+  return end > from && isEnough(days, interval, withoutHeldBack) ? { from: dayOf(from), to: dayOf(last) } : null;
+}
+
+async function refuseSeen(
+  db: Db,
+  { accountId, coin, givesUp = [], interval }: Days & Pick<IdeaRequest, 'givesUp'> & { readonly interval: Interval | null },
+  { from, cut, to }: ReturnType<typeof periodOf>,
+): Promise<void> {
   if (to > cut) {
     const [seen] = await db<{ day: string }[]>`
       SELECT max(day)::text AS day FROM seen_days WHERE account_id = ${accountId} AND coin = ${coin} AND day >= ${dayOf(cut)}::date AND day < ${dayOf(to)}::date HAVING count(*) > 0`;
@@ -319,16 +364,21 @@ async function refuseSeen(db: Db, { accountId, coin }: Days, { from, cut, to }: 
       );
     }
   }
-  const [guarded] = await db<{ name: string; test_to: string; held_to: string }[]>`
-    SELECT i.name, i.test_to::text, i.held_to::text FROM ideas i
+  const guarded = await db<{ id: string; name: string; test_to: string; held_to: string }[]>`
+    SELECT i.id, i.name, i.test_to::text, i.held_to::text FROM ideas i
      WHERE i.account_id = ${accountId} AND i.coin = ${coin} AND i.held_to > i.test_to
        AND i.test_to < ${dayOf(cut)}::date AND i.held_to > ${dayOf(from)}::date
        AND NOT EXISTS (SELECT 1 FROM seen_days s WHERE s.account_id = i.account_id AND s.coin = i.coin AND s.day >= i.test_to AND s.day < i.held_to)
-     LIMIT 1`;
-  if (guarded) {
+     ORDER BY i.test_to, i.created_at`;
+  const [first] = guarded;
+  // All of them or none: one that was made meanwhile is named first, and not lost with the others.
+  if (first && !guarded.every((one) => givesUp.includes(one.id))) {
+    const others = guarded.length === 1 ? '' : ` ${guarded.length - 1} more of your ideas would lose theirs too.`;
+    const costsNothing = interval && daysUpTo(Date.parse(`${first.test_to}T00:00:00Z`), { from, cut, to }, interval);
     throw new Refusal(
       'lab.held_back_protected',
-      `this period would show you days that "${guarded.name}" still holds back (${guarded.test_to} to ${guarded.held_to}). End the period on ${guarded.test_to}, or open that held-back period first`,
+      `this period would show you days that "${first.name}" still holds back (${first.test_to} to ${first.held_to}).${others} Test only the days before ${first.test_to}, open that held-back period first, or give it up`,
+      { wouldLose: guarded.map(({ id, name }) => ({ ideaId: id, name })), ...(costsNothing ? { costsNothing } : {}) },
     );
   }
 }
@@ -345,11 +395,12 @@ export interface IdeaRow {
   test_set: string;
   held_set: string | null;
   tries_elsewhere: number;
+  for_markets: boolean;
 }
 export async function ideaRow(db: Db, accountId: string, id: string): Promise<IdeaRow> {
   if (!isId(id)) throw notFound('idea');
   const [row] = await db<IdeaRow[]>`
-    SELECT id, account_id, name, coin, span_ms, test_from::text, test_to::text, held_to::text, test_set, held_set, tries_elsewhere
+    SELECT id, account_id, name, coin, span_ms, test_from::text, test_to::text, held_to::text, test_set, held_set, tries_elsewhere, for_markets
       FROM ideas WHERE id = ${id} AND account_id = ${accountId}`;
   if (!row) throw notFound('idea');
   return row;
@@ -380,16 +431,31 @@ export async function triesOn(db: Db, accountId: string, coin: string): Promise<
   return { here, elsewhere, tries: Math.max(1, here + elsewhere), sharpes: tests?.sharpes ?? [], finals: finals?.n ?? 0 };
 }
 
+/** What became of the days an idea keeps back. */
+async function heldBackOf(db: Db, idea: IdeaRow): Promise<Pick<IdeaReply['heldBack'], 'state' | 'openedAt'>> {
+  if (idea.held_set === null) return { state: 'none', openedAt: null };
+  const [final] = await db<
+    { started_at: Date }[]
+  >`SELECT t.started_at FROM tests t WHERE t.idea_id = ${idea.id} AND t.kind = 'final' AND ${counts(db)}`;
+  if (final) return { state: 'opened', openedAt: final.started_at.toISOString() };
+  const seen = await db`
+    SELECT 1 FROM seen_days WHERE account_id = ${idea.account_id} AND coin = ${idea.coin} AND day >= ${idea.test_to}::date AND day < ${idea.held_to}::date LIMIT 1`;
+  return { state: seen.length > 0 ? 'spoiled' : 'closed', openedAt: null };
+}
+/** Why the tries of an idea can never be checked on days nobody has seen. One made to look at another market has its final check at home. */
+export async function noUnseenOf(db: Db, accountId: string, ideaId: string): Promise<NoUnseen | null> {
+  const idea = await ideaRow(db, accountId, ideaId);
+  if (idea.for_markets) return null;
+  const { state } = await heldBackOf(db, idea);
+  return state === 'spoiled' ? 'lost' : state === 'none' ? 'none' : null;
+}
+
 export async function readIdea(db: Db, accountId: string, id: string): Promise<IdeaReply> {
   const idea = await ideaRow(db, accountId, id);
   const [own] = await db<
     { n: number }[]
   >`SELECT count(*)::int AS n FROM tests t WHERE t.idea_id = ${id} AND t.kind = 'try' AND ${counts(db)}`;
-  const [final] = await db<
-    { started_at: Date }[]
-  >`SELECT t.started_at FROM tests t WHERE t.idea_id = ${id} AND t.kind = 'final' AND ${counts(db)}`;
-  const [seen] = await db<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM seen_days WHERE account_id = ${accountId} AND coin = ${idea.coin} AND day >= ${idea.test_to}::date AND day < ${idea.held_to}::date`;
+  const { state, openedAt } = await heldBackOf(db, idea);
   const tries = await triesOn(db, accountId, idea.coin);
   const start = (day: string): string => `${day}T00:00:00.000Z`;
   return {
@@ -401,8 +467,8 @@ export async function readIdea(db: Db, accountId: string, id: string): Promise<I
     heldBack: {
       from: start(idea.test_to),
       to: start(idea.held_to),
-      state: idea.held_set === null ? 'none' : final ? 'opened' : (seen?.n ?? 0) > 0 ? 'spoiled' : 'closed',
-      openedAt: final?.started_at.toISOString() ?? null,
+      state,
+      openedAt,
     },
     tries: { thisIdea: own?.n ?? 0, thisMarket: tries.here, elsewhere: tries.elsewhere },
   };

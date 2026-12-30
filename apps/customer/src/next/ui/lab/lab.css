@@ -608,6 +608,9 @@
     }
   }
 }
+:is(.glass, .ph) :is(.lab-asks, .lab-keeper) .picks button {
+  padding-inline: 12px;
+}
 /* What they never said: bright enough that nobody says yes without seeing it. */
 :is(.glass, .ph) .lab-back .lab-assumed {
   grid-column: 1 / -1;

@@ -16,7 +16,7 @@ import { draftFrom } from '../intake/intake.js';
 import type { History } from '../market/history.js';
 import { Refusal } from '../refusal.js';
 import type { Db, Sql } from '../store/db.js';
-import { confirmDraft, intervalOf, isId, notFound, readPeriod, refuseTooMany, storeDraft, triesOn } from './ideas.js';
+import { confirmDraft, intervalOf, isId, noUnseenOf, notFound, readPeriod, refuseTooMany, storeDraft, triesOn } from './ideas.js';
 import type { Tests } from './tests.js';
 
 interface TestedRow {
@@ -51,7 +51,7 @@ export interface Limits {
 export async function tryElsewhere(
   parts: { sql: Sql; history: History; tests: Tests; limits: Limits },
   { accountId, testId }: { readonly accountId: string; readonly testId: string },
-  { coin, costs }: ElsewhereRequest,
+  { coin, costs, givesUp }: ElsewhereRequest,
 ): Promise<TestReply> {
   const { sql, history, tests, limits } = parts;
   const first = await tested(sql, accountId, testId);
@@ -84,6 +84,7 @@ export async function tryElsewhere(
         to: first.test_to,
         withoutHeldBack: true,
         forMarkets: true,
+        givesUp,
       },
     );
   }
@@ -105,6 +106,7 @@ export async function tryElsewhere(
 
 interface DoneRow {
   id: string;
+  idea_id: string;
   coin: string;
   report: MoneyReport;
   facts: Facts;
@@ -119,7 +121,7 @@ export async function together(sql: Sql, accountId: string, testId: string): Pro
   const first = await tested(sql, accountId, testId);
   const all = await sql<DoneRow[]>`
     SELECT * FROM (
-      SELECT DISTINCT ON (t.coin) t.id, t.coin, t.report, t.facts, t.equity,
+      SELECT DISTINCT ON (t.coin) t.id, t.idea_id, t.coin, t.report, t.facts, t.equity,
              min(t.started_at) OVER (PARTITION BY t.coin) AS began
         FROM tests t JOIN strategies s ON s.id = t.strategy_id JOIN ideas i ON i.id = t.idea_id
        WHERE t.account_id = ${accountId} AND t.kind = 'try' AND t.state = 'done' AND t.money = ${first.money}
@@ -138,6 +140,7 @@ export async function together(sql: Sql, accountId: string, testId: string): Pro
   const [made] = all;
   if (made === undefined) throw new Refusal('lab.try_first', 'this test has no result yet');
   const tried = await Promise.all(all.map((t) => triesOn(sql, accountId, t.coin)));
+  const noUnseen = await Promise.all(all.map((t) => noUnseenOf(sql, accountId, t.idea_id)));
 
   const start = parseAmount(first.money) * BigInt(all.length);
   const net = sum(all.map((t) => parseAmount(t.report.net)));
@@ -198,7 +201,7 @@ export async function together(sql: Sql, accountId: string, testId: string): Pro
       deepestFallPercent: t.report.deepestFallPercent,
       trades: t.report.trades,
       coinPercent: t.report.coinPercent,
-      verdict: judge(t.facts, need(tried[i])).verdict,
+      verdict: judge(t.facts, need(tried[i]), noUnseen[i]).verdict,
     })),
     withoutResult,
     together: {

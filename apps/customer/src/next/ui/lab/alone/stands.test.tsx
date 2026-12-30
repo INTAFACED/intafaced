@@ -158,7 +158,7 @@ const RESULT = partial<LabResult>({
   list: [],
   net: '1',
   trades: 20,
-  trust: partial<NonNullable<LabResult['trust']>>({ verdict: 'nothing_against_it' }),
+  trust: partial<NonNullable<LabResult['trust']>>({ verdict: 'nothing_against_it', checks: [] }),
 });
 // Catches: the same start open twice. It trades in one place, and the other still says "Go on", or shows an empty form for a second one with new money.
 it.each([

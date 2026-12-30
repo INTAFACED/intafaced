@@ -129,6 +129,9 @@ export function createOwned(holdings: Live<readonly Holding[]>): Live<readonly O
     if (!listed) return LOADING;
     const { up } = get(venueStatus);
     const [stops, open, level] = [stopsOf(get), account.openOrders(get), tier(get)];
+    // a coin can't be sold at no fee of ours, so who never agreed to one is asked for today's first and pays that
+    const most = up?.builder ? (account.orNull(account.feeMost(get)) ?? undefined) : undefined;
+    const feeAgreed = (dec(most ?? null) ?? ZERO) > ZERO ? most : undefined;
     return map(rows, (all) =>
       all.flatMap((one): Owned[] => {
         const row =
@@ -144,7 +147,8 @@ export function createOwned(holdings: Live<readonly Holding[]>): Live<readonly O
           stops: account.orNull(stops),
           orders: account.orNull(open),
           allowed: null,
-          agreed: null,
+          agreed: feeAgreed === undefined ? null : true,
+          feeAgreed,
           fee: coinFee(row, level),
         });
         return [
@@ -158,7 +162,7 @@ export function createOwned(holdings: Live<readonly Holding[]>): Live<readonly O
               size,
               now,
               salesIn(account.orNull(open) ?? [], row.symbol),
-              up && row.makerFeeBps.known ? makerBps(row, up) : null,
+              up && row.makerFeeBps.known ? makerBps(row, up, feeAgreed) : null,
               one.bought?.at ?? null,
             ),
             stopsRead: !has(stops) ? 'unknown' : stops.late ? 'old' : 'known',
@@ -168,9 +172,9 @@ export function createOwned(holdings: Live<readonly Holding[]>): Live<readonly O
     );
   });
 }
-/** A sale that waits pays the exchange its smaller fee, and ours. */
-const makerBps = (row: VenueMarket, up: VenueUp): Scaled | null =>
-  wayOutBps({ market: { ...row, takerFeeBps: row.makerFeeBps }, status: up });
+/** A sale that waits pays the exchange its smaller fee, and ours as they agreed to it. */
+const makerBps = (row: VenueMarket, up: VenueUp, feeAgreed: string | undefined): Scaled | null =>
+  wayOutBps({ market: { ...row, takerFeeBps: row.makerFeeBps }, status: up, feeAgreed });
 
 /** The stop and the target of a coin as every list shows them: of several the one the price meets first. */
 export function endsOf(

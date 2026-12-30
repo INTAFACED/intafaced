@@ -425,11 +425,6 @@ const share = (bps: string | null | undefined): Dec | null => {
 type Bps = { known: true; value: string } | { known: false };
 const said = (one: Bps | undefined) => (one?.known ? share(one.value) : null);
 
-const agreed = account.own(
-  (one) => `next-builder-fee:${one}`,
-  (from, one, signal) => from.builderFeeApproval(one, signal),
-  60_000,
-);
 /**
  * The markets by what they cost, the largest group first. One whose rate the exchange doesn't say is in none. A coin's rate is the person's own
  * (`coins`), which the list of markets doesn't hold, and of a coin we take our part only when it is sold.
@@ -469,7 +464,7 @@ const fees = part((get): Answer<Fees> => {
   // no agreement at all means that we take nothing. One that can't be read is not that
   const ours = up.builder ? share(up.builder.feeBps) : '0';
   if (ours === null) return { missing: 'unread', why: 'What we take of a trade can’t be read right now.' };
-  return all([costs, get(account.ownListing), agreed(get)], (tier, markets, most) => {
+  return all([costs, get(account.ownListing), account.feeMost(get)], (tier, markets, most) => {
     const volume = tier.account?.volume.known ? tier.account.volume.value : null;
     const next = (tier.schedule.tiers ?? []).find((one) => volume !== null && (dec(one.fromVolume) ?? ZERO) > (dec(volume) ?? ZERO));
     const [now, waits] = [said(next?.perpetual.takerFeeBps), said(next?.perpetual.makerFeeBps)];

@@ -744,6 +744,8 @@ class Run {
       const { withoutUs } = await desk.view(WALLET);
       for (const step of withoutUs.end) chain.send(WALLET, step.to, step.data);
       for (const uid of this.seen.keys()) expect(this.fill(uid, r.next() < 0.5), 'an ended order still trades').toBe(false);
+      for (const { order, owner } of desk.signed.values())
+        expect(chain.settleSigned(order, owner), 'a signed order still trades').toBe(false);
       for (const { token, to, before, after } of withoutUs.home) {
         const units = await chain.balance(token as Address, this.account);
         if (units > 0n) expect(chain.send(WALLET, to, `${before}${toHex(units, { size: 32 }).slice(2)}${after}`).ok).toBe(true);

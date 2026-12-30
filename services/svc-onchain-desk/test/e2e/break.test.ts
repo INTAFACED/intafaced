@@ -23,7 +23,9 @@ import {
   STOP_ORDER,
   type StopTerms,
 } from '../../src/cow/plan.js';
+import { hexOf } from '@intafaced/feature-kit';
 import type { Held } from '../support/fake-cow.js';
+import { must } from '../../src/must.js';
 import { USDC, WETH } from '../support/local-chain.js';
 import { COW_STOP, cowStop } from '../support/cow-stop.js';
 import { DAY, eth, HOUR, usdc, World, type Customer } from '../support/world.js';
@@ -673,12 +675,19 @@ describe('with our server dead', () => {
   it('the same with nothing but a node and our small program', async () => {
     const c = await w.customer({ usdc: 1_000, weth: 2 });
     const stop = await c.stop({ sellAmount: '1', trigger: '1800' });
-    await c.repeat({ parts: 2 });
-    const schedule = await scheduleOf(c, stop.planId);
+    const later = await c.stop({ sellAmount: '0.5', trigger: '1800' });
+    const weekly = await c.repeat({ parts: 2 });
+    const signed = await c.order({ sellAmount: '100', atLeast: '0.05', validForSeconds: 86_400 });
+    await c.untilOrder(signed.uid, 'open');
+    const [schedule, next] = [await scheduleOf(c, stop.planId), await scheduleOf(c, later.planId)];
     await w.chain.setPrice(1_790);
     const held = await heldOf(c, stop.planId);
     await w.kill();
     expect((await poll(schedule)).status).toBe('success');
+    // Of the second stop nothing was fetched yet, and it could be.
+    const before = await w.chain.client.snapshot();
+    expect((await poll(next)).status).toBe('success');
+    await w.chain.client.revert({ id: before });
 
     const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, RELAY_RPC_URL: w.chain.url, RELAY_WALLET: c.address };
     const said = spawnSync(process.execPath, ['dist/without-us.js'], { env, encoding: 'utf8' });
@@ -686,12 +695,23 @@ describe('with our server dead', () => {
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line) as { what: string; to: string; data: string });
-    expect(steps.map((s) => s.what.split(' ')[0])).toEqual(['End', 'CoW', 'CoW', 'Bring']);
-    for (const step of steps) expect((await c.send(step.to, step.data)).status).toBe('success');
+    expect(steps.map((s) => s.what.split(' ')[0])).toEqual(['End', 'Take', 'Take', 'Take', 'Take', 'Bring']);
+    for (const [i, step] of steps.entries()) {
+      expect((await c.send(step.to, step.data)).status).toBe('success');
+      // From the first one on CoW fetches nothing more for it.
+      if (i === 0) expect((await poll(next)).status).toBe('reverted');
+    }
     expect(await w.cow.settle(held, (await w.cow.offer(held)).toUser)).toBeNull();
+    const order = must(w.cow.orders.get(hexOf(signed.uid)), 'the signed order');
+    expect(await w.cow.settle(order, (await w.cow.offer(order)).toUser), 'one that was signed').toBeNull();
+    // A later permission wakes none of them.
+    const account = await c.orderAccount();
+    const chain = new Chain(w.chain.url, 1_000);
+    const agreed = await Promise.all([stop, later, weekly].map((p) => chain.planAgreed(getAddress(account), p.planId)));
+    expect(agreed).toEqual([false, false, false]);
     expect(await c.units(WETH)).toBe(eth(2));
     expect(await c.units(USDC)).toBe(usdc(1_000));
-    expect(await c.units(WETH, await c.orderAccount())).toBe(0n);
+    expect(await c.units(WETH, account)).toBe(0n);
   });
 });
 

@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { NETWORK, type CowOrderWire, type OrderView, type Step, type TypedData, type WalletView } from '@intafaced/onchain-desk-contract';
-import { lowerHex } from '@intafaced/feature-kit';
+import { hexOf, lowerHex } from '@intafaced/feature-kit';
 import { partial } from '@intafaced/service-kit/testing';
-import { permissionStep, placesRepeat, placesStop, takenBy, wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
+import { permissionStep, placesRepeat, placesStop, takenBy, wayHomeOf, wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
 import { decodeFunctionData, encodeFunctionData, getAddress, keccak256, parseUnits, toHex, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { App } from '../../src/app.js';
@@ -318,6 +318,14 @@ export class MemoryDesk {
       if (said.some((n, i) => n !== shown[i]))
         throw new Error(`${token.symbol}: ${said.join(', ')} is said to be needed, and the orders shown take ${shown.join(', ')}`);
     }
+    // The app makes the way home itself. It has to be the same one, and everything that still runs has to be in it.
+    const kept = JSON.stringify(view.withoutUs);
+    if (JSON.stringify(wayHomeOf(hexOf(view.wallet), { ...view, plans: [], elsewhere: [] })) !== kept)
+      throw new Error('the way home is another one than the app makes');
+    const left = [...view.plans.filter((p) => p.canStop), ...view.elsewhere.filter((o) => o.handler !== null)].find(
+      (o) => !kept.includes(o.id.slice(2)),
+    );
+    if (left) throw new Error(`${left.id} still runs, and the way home leaves it out`);
   }
   /**
    * The screen opens every step and refuses what it doesn't know, down to the last byte. So whatever this desk drafts has to pass there, or

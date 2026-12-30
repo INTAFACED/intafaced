@@ -71,6 +71,11 @@ export const strategiesReplySchema = z.strictObject({ strategies: z.array(strate
 
 // ---- the period ----
 
+/**
+ * Ideas of theirs that lose their final check by this, because it shows the days those keep closed. The person said yes to each of them by its name
+ * (`wouldLose` of the refusal before). Would another one lose it too, then it is refused again and nothing is lost.
+ */
+const givesUp = z.array(id).max(50).optional();
 export const ideaRequestSchema = z.strictObject({
   name: z.string().min(1).max(80),
   coin: coinSchema,
@@ -82,6 +87,7 @@ export const ideaRequestSchema = z.strictObject({
   triesElsewhere: z.number().int().min(0).max(1_000_000).optional(),
   /** Test the whole period and hold nothing back. For days this account has already seen. */
   withoutHeldBack: z.boolean().optional(),
+  givesUp,
 });
 export type IdeaRequest = z.infer<typeof ideaRequestSchema>;
 export const candleSourceSchema = z.strictObject({
@@ -101,7 +107,7 @@ export const ideaReplySchema = z.strictObject({
   heldBack: z.strictObject({
     from: time,
     to: time,
-    /** `spoiled`: this account has seen some of these days in another idea since, so they prove nothing any more. */
+    /** `spoiled`: this account has seen some of these days in another idea since, so they prove nothing any more. That never changes back. */
     state: z.enum(['closed', 'opened', 'spoiled', 'none']),
     openedAt: time.nullable(),
   }),
@@ -334,6 +340,7 @@ export const elsewhereRequestSchema = z.strictObject({
   coin: coinSchema,
   /** That market's own costs: a smaller market has a wider spread. */
   costs: costsSchema,
+  givesUp,
 });
 export type ElsewhereRequest = z.infer<typeof elsewhereRequestSchema>;
 export const marketsReplySchema = z.strictObject({
@@ -413,6 +420,12 @@ export const refusalSchema = z.strictObject({
   problems: z.array(problemSchema).optional(),
   /** Only for a text in words that could not become a draft: up to three ideas near it, the nearest first. */
   offers: z.array(offerSchema).max(3).optional(),
+  /** Everything was understood and nothing but the stop is missing: their idea as the lab reads it, in the words of `readBack`, without a stop. */
+  understood: z.array(z.string()).optional(),
+  /** With `lab.held_back_protected`: every idea of theirs that would lose its final check by this, the one with the oldest days first. */
+  wouldLose: z.array(z.strictObject({ ideaId: id, name: z.string() })).optional(),
+  /** Beside it: the days to ask for instead, so that none of them loses anything. Missing: too few candles would be left. */
+  costsNothing: z.strictObject({ from: day, to: day }).optional(),
   /** With `lab.collecting`: roughly how much longer it takes, measured on what came so far. Missing: not known. */
   waitSeconds: count.optional(),
 });
