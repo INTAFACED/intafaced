@@ -244,7 +244,7 @@ export function sizeOf(
     readonly others: readonly { readonly worth: Amount; readonly market: Market }[];
     /** What new stops may still take before the person's limit, once all that are there are met. Null: nobody has to look at that. */
     readonly left?: () => Amount | null;
-    readonly terms: Pick<Terms, 'mostLeverage' | 'mostPerMarket' | 'smallestOrder' | 'stop' | 'appFeeBps'>;
+    readonly terms: Pick<Terms, 'money' | 'mostLeverage' | 'mostPerMarket' | 'smallestOrder' | 'stop' | 'appFeeBps'>;
     readonly counts: Pick<Counts, 'limits' | 'small'>;
   },
 ): { readonly to: Amount; readonly isLimited: boolean; readonly isTooSmall: boolean; readonly isByStops: boolean } {
@@ -255,7 +255,9 @@ export function sizeOf(
     // The exchange has a limit of its own for each market: what the others need of the money can't stand behind this one as well.
     const bound = others.reduce((sum, other) => sum + div(other.worth, mostTimes(other.market, other.worth), 'ceil'), ZERO);
     const theExchange = mul(max(ZERO, have - bound), mostTimes(market, mul(abs(to), middle, 'ceil')), 'floor');
-    const own = min(mul(terms.mostLeverage, have, 'floor') - all, mul(terms.mostPerMarket, have, 'floor'));
+    // They said yes to so much of the money they named. What the copy earned on top doesn't raise that, and what it lost lowers it.
+    const named = min(terms.money, have);
+    const own = min(mul(terms.mostLeverage, named, 'floor') - all, mul(terms.mostPerMarket, named, 'floor'));
     const room = max(ZERO, min(own, theExchange));
     const had = held === ZERO || isTurn(held, to) ? ZERO : abs(held);
     // What the new stops may take is all that is left for them, so only so much may come on top.

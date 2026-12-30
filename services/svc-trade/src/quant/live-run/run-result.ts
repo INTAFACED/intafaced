@@ -92,6 +92,54 @@ type CopiedOut = NonNullable<z.input<typeof strategyRunResultSchema>['copied']>;
 type Why = CopiedOut['orders'][number]['why'];
 const BY_A_LIMIT: ReadonlySet<LiveRunEndReason> = new Set(['daily_loss', 'total_loss', 'person_daily_loss']);
 const BY_THEM: ReadonlySet<LiveRunEndReason> = new Set(['user_stop', 'liquidated', 'account_frozen']);
+/** What a copy did about one trade of the trader it follows. */
+export interface DidForTrade {
+  readonly id: string;
+  /** What the exchange has as traded for it, all orders together. `size` null: it can't be read right now. Zero: nothing was traded for it. */
+  readonly side: 'buy' | 'sell' | null;
+  readonly size: Amount | null;
+  /** An order for it left, and nobody knows yet what became of that. */
+  readonly isOnItsWay: boolean;
+  /** Why nothing was sent for it, or less than was wanted. */
+  readonly words: string | null;
+}
+/** By the exchange's own fills and by our own refusals, and never by what somebody wanted it to hold. `fills` null: they can't be read. */
+export function didForTrades(
+  followId: string,
+  {
+    orders,
+    notes,
+    fills,
+    nameOf,
+  }: {
+    readonly orders: readonly SignalOrder[];
+    readonly notes: readonly Copied[];
+    readonly fills: readonly Pick<UserVenueFill, 'venueClientOrderId' | 'side' | 'amount'>[] | null;
+    readonly nameOf: (key: string) => string;
+  },
+): readonly DidForTrade[] {
+  const why = new Map(notes.map((one) => [one.tradeId, one.why]));
+  const by = new Map<string, SignalOrder[]>(notes.map((one) => [one.tradeId, []]));
+  for (const order of orders) {
+    const id = tradeIdOf(followId, order.actionKey);
+    if (id !== null) by.set(id, [...(by.get(id) ?? []), order]);
+  }
+  return [...by].map(([id, its]) => {
+    const names = new Set(its.map(({ actionKey, reduceOnly }) => nameOf(reduceOnly ? actionKey : `${actionKey}:entry`)));
+    const traded = (fills ?? [])
+      .filter((one) => one.venueClientOrderId !== null && names.has(one.venueClientOrderId))
+      .reduce((sum, one) => (one.side === 'buy' ? add(sum, one.amount) : sub(sum, one.amount)), ZERO);
+    const isLost = its.some((one) => !one.reduceOnly) && its.every((one) => one.reduceOnly || one.state === 'refused');
+    return {
+      id,
+      side: traded === ZERO ? null : traded > ZERO ? 'buy' : 'sell',
+      size: fills === null && its.length > 0 ? null : traded < ZERO ? sub(ZERO, traded) : traded,
+      isOnItsWay: its.some((one) => one.state === 'admitted' || one.state === 'unknown'),
+      words: why.get(id) ?? (isLost ? NEVER_LEFT : null),
+    };
+  });
+}
+
 /** What closed a position when the run ended. */
 const whyEnded = (end: LiveRunEndReason | null): Why =>
   end === null ? 'you' : BY_A_LIMIT.has(end) ? 'limit' : BY_THEM.has(end) ? 'you' : 'ended';

@@ -215,7 +215,7 @@ export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy 
             <h3>What they did last</h3>
             <dl className="fo-did">
               {copy.theirs.map((one) => {
-                const { name, more } = theirRow(one);
+                const { name, more } = theirRow(one, Date.now());
                 return (
                   <div key={one.id}>
                     <dt>{name}</dt>

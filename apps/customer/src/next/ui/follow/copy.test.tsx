@@ -7,7 +7,7 @@ import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { lookOf } from '../../live/follow/shape.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { FollowLook, FollowPart, FollowRow } from '../../plug/follow.ts';
-import type { FollowCopies, FollowCopy } from '../../plug/follow-copy.ts';
+import type { FollowCopies, FollowCopy, TheirTrade } from '../../plug/follow-copy.ts';
 import { FollowPhone } from './phone.tsx';
 import { FollowRoom } from './index.tsx';
 import { copyNow, doesWords, holdsNothing, inCents, notYet, theirRow, upTo } from './copy-words.ts';
@@ -39,7 +39,7 @@ const COPY: FollowCopy = {
   began: NOW - 3_600_000,
   ended: null,
   why: null,
-  asOf: NOW,
+  sees: { upTo: NOW, opens: true },
   theirs: [],
 };
 let root: Root | null = null;
@@ -255,9 +255,17 @@ describe.each([
 
   // Catches: a copy that reads nothing any more and looks as if it followed.
   it('says since when it can’t read them', () => {
-    const { says } = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, asOf: NOW - 3_600_000 }] });
+    const { says } = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, sees: { upTo: NOW - 3_600_000, opens: false } }] });
     expect(says()).toContain('What they do can’t be read since');
     expect(says()).not.toContain('It follows them');
+  });
+
+  // Catches: "every trade it holds has its stop" right above "no stop stands".
+  it('promises no stop that isn’t there', () => {
+    const { says } = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, sees: { upTo: NOW - 3_600_000, opens: false } }] });
+    expect(says()).toContain('Its ETH trade has no stop right now.');
+    expect(says()).toContain('no stop stands');
+    expect(says()).not.toContain('has its stop at');
   });
 
   it('where nobody can begin one, nothing offers it', () => {
@@ -308,8 +316,25 @@ it('says when the comparison lacks how the copy ended', () => {
 
 // Catches: "can't be read right now" the moment somebody has begun, before anybody asked for them.
 it('one that was just begun says that it begins', () => {
-  expect(copyNow({ ...COPY, began: NOW, asOf: null }, NOW + 5_000)).toContain('It begins to follow them now.');
-  expect(copyNow({ ...COPY, began: NOW, asOf: null }, NOW + 60_000)).toContain('can’t be read right now');
+  expect(copyNow({ ...COPY, began: NOW, sees: null }, NOW + 5_000)).toContain('It begins to follow them now.');
+  expect(copyNow({ ...COPY, began: NOW, sees: null }, NOW + 60_000)).toContain('can’t be read right now');
+});
+
+// Catches: "it opens nothing" while it still does, and "every trade it holds has its stop" where one has none or nobody can read them.
+it('says that it opens nothing only when it opens nothing, and of stops only what stands', () => {
+  const [stopped, bare] = [
+      { side: 'long', size: '0.5', coin: 'ETH', stop: { at: '3000' } },
+      { side: 'long', size: '1', coin: 'BTC', stop: null },
+    ] as unknown as NonNullable<FollowCopy['holds']>,
+    says = (holds: FollowCopy['holds'], opens: boolean) => copyNow({ ...COPY, holds, sees: { upTo: NOW - 50_000, opens } }, NOW);
+  // Fifty seconds old and it would still open: it follows.
+  expect(says([stopped!], true)).toMatch(/^It follows them/);
+  expect(says([stopped!], true)).not.toContain('opens nothing');
+  expect(says([stopped!], false)).toContain('it opens nothing. Every trade it holds has its stop at the exchange.');
+  expect(says([stopped!, bare!], false)).toContain('Its BTC trade has no stop right now.');
+  expect(says([], false)).toContain('It holds nothing.');
+  expect(says(null, false)).toContain('What it holds can’t be read right now either.');
+  for (const holds of [[stopped!, bare!], [], null]) expect(says(holds, false)).not.toContain('has its stop at');
 });
 
 // Catches: a trade of theirs that the copy rightly left alone, and a person who sees nothing happen and takes it for broken.
@@ -321,26 +346,34 @@ it('says what became of each of their last trades, also of one it left alone', (
     size: '0.8',
     price: '60000.5',
     at: NOW,
-    hold: '0.0077',
+    isPassed: false,
     why: null,
-    unsent: null,
+    did: { side: 'buy', size: '0.0077', isOnItsWay: false, words: null },
   } as const;
-  expect(theirRow(one)).toEqual({ name: expect.stringMatching(/ bought 0\.8 BTC at 60,000\.5$/), more: 'yours: long 0.0077' });
-  expect(theirRow({ ...one, side: 'sell', hold: '-0.2' })).toEqual({ name: expect.stringMatching(/ sold /), more: 'yours: short 0.2' });
-  expect(theirRow({ ...one, hold: '0' }).more).toBe('yours closed with it');
-  expect(theirRow({ ...one, hold: null }).more).toBe('their next one came right after it');
-  expect(theirRow({ ...one, hold: '0', why: 'before_you' }).more).toBe('left alone, they were in it before you came');
-  // The copy was to hold it, and nothing was sent: "yours: long 0.0077" would be a position nobody has.
-  expect(theirRow({ ...one, unsent: { isSmaller: false, words: 'too long after their trade' } }).more).toBe(
-    'nothing opened for it, too long after their trade',
+  const more = (of: Partial<TheirTrade>, now = NOW) => theirRow({ ...one, ...of }, now).more,
+    did = (of: Partial<NonNullable<TheirTrade['did']>>) => ({ did: { side: null, size: '0', isOnItsWay: false, words: null, ...of } });
+  expect(theirRow(one, NOW)).toEqual({ name: expect.stringMatching(/ bought 0\.8 BTC at 60,000\.5$/), more: 'yours bought 0.0077' });
+  expect(theirRow({ ...one, side: 'sell', did: { ...one.did, side: 'sell' } }, NOW)).toEqual({
+    name: expect.stringMatching(/ sold /),
+    more: 'yours sold 0.0077',
+  });
+  expect(more({ did: null, isPassed: true })).toBe('their next one came right after it');
+  expect(more({ did: null, why: 'before_you' })).toBe('left alone, they were in it before you came');
+  // Refused: what the copy was meant to hold is a position nobody has.
+  expect(more(did({ words: 'too long after their trade' }))).toBe('nothing opened for it: too long after their trade');
+  expect(more(did({ side: 'buy', size: '0.0033', words: 'your limit for one market is reached' }))).toBe(
+    'yours bought 0.0033, less than their part: your limit for one market is reached',
   );
-  expect(theirRow({ ...one, unsent: { isSmaller: true, words: 'your limit for one market is reached' } }).more).toMatch(
-    /^less than their part, your limit/,
-  );
+  // Nobody has an answer from the exchange, or nobody can read what it did.
+  expect(more(did({ isOnItsWay: true }))).toBe('yours is on its way');
+  expect(more(did({ size: null }))).toBe('what yours did can’t be read right now');
+  // Nothing is known to have happened: that is what it says, and no position.
+  expect(more({ did: null })).toBe('yours hasn’t done anything yet');
+  expect(more({ did: null }, NOW + 120_000)).toBe('yours stayed as it was');
   expect(holdsNothing({ ...COPY, theirs: [] })).toMatch(/waits for their next trade/);
   for (const phone of [false, true]) {
     const { says } = open(phone, [seen('a', 'holder')], {
-      all: [{ ...COPY, holds: [], theirs: [{ ...one, hold: '0', why: 'before_you' }] }],
+      all: [{ ...COPY, holds: [], theirs: [{ ...one, did: null, why: 'before_you' }] }],
     });
     expect(says()).toContain('they were in it before you came');
     expect(says()).not.toContain('It waits for their next trade');

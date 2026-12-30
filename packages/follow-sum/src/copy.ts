@@ -107,7 +107,7 @@ export interface Mine {
 export function decided(
   one: Copied,
   mine: Mine,
-  terms: Pick<Terms, 'share' | 'mostLeverage' | 'mostPerMarket' | 'smallestOrder' | 'stop' | 'appFeeBps'>,
+  terms: Pick<Terms, 'money' | 'share' | 'mostLeverage' | 'mostPerMarket' | 'smallestOrder' | 'stop' | 'appFeeBps'>,
 ): Copied {
   const { held, have, market } = mine;
   // It was opened, and is gone without the trader: a stop took it, or its person. It isn't opened again behind their back.

@@ -1,4 +1,4 @@
-import { mul, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { div, mul, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { expect, it } from 'vitest';
 import { answer } from './answer.js';
 import { DAY_MS, HOUR_MS, ready, run } from './run.js';
@@ -67,6 +67,23 @@ it('closes at the stop, stays out until the trader is out, and comes back with t
   ]);
   expect(got).toMatchObject({ stopped: 1, stoppedPerhaps: 0 });
   expect(walk(tape, { ...STOPS, stop: null })).toMatchObject({ stopped: 0, left: $('1000') });
+});
+
+// Catches: "at most $1,000 in one market and $3,000 in all" before the yes, and half as much again once the copy has earned something.
+it('what was said stays the most in one market and in all, also after a gain', () => {
+  const at150 = { open: '150', close: '150' };
+  const hours = Object.fromEntries(Array.from({ length: 33 * 24 - 5 }, (_, n) => [n + 5, at150]));
+  const tape = made(hours, [
+    [30, 'buy', '100'],
+    [600, 'sell', '100'],
+    [700, 'buy', '300'],
+  ]);
+  const late = { ...tape, fills: tape.fills.map((one, n) => (n === 0 ? one : { ...one, price: $('150') })) };
+  const bought = (terms: Partial<Terms>, counts = {}) =>
+    walk(late, { ...STOPS, stop: null, ...terms }, { counts: { ...ALL, price: 'theirs', small: false, ...counts } }).all[2]!;
+  // $1,000 became $1,500, and the trader puts in 4.5 times what they have.
+  expect(bought({}).after).toBe(div($('1000'), $('150'), 'floor'));
+  expect(bought({ mostPerMarket: $('10') }).after).toBe($('20'));
 });
 
 // Catches: a fall that jumps past the stop and is still told as if somebody had bought there.

@@ -42,8 +42,11 @@ export interface FollowCopy {
   readonly ended: Time | null;
   /** Why it is over, in a sentence. */
   readonly why: string | null;
-  /** Up to when the trader's trades are known. When that is old, it opens nothing. Null: they weren't read yet. */
-  readonly asOf: Time | null;
+  /**
+   * Up to when the copy itself knows the trader's trades, and whether it would open something by that now. Null: it doesn't know them right now, and
+   * opens nothing.
+   */
+  readonly sees: { readonly upTo: Time; readonly opens: boolean } | null;
   /** The last trades the trader made since it began, the newest first: also the ones it left alone. */
   readonly theirs: readonly TheirTrade[];
 }
@@ -54,12 +57,20 @@ export interface TheirTrade {
   readonly size: Dec;
   readonly price: Dec;
   readonly at: Time;
-  /** What the copy was to hold after it, below zero for a short. Null: another trade came before the copy could act on it. */
-  readonly hold: Dec | null;
-  /** Why it isn't copied, or not all of it. Null: it is. */
+  /** The next one in the same market came before the copy could act on it. */
+  readonly isPassed: boolean;
+  /** Why the service that listens to them left it alone, or not all of it. Null: it didn't. */
   readonly why: NotCopied | null;
-  /** The copy was to hold that much and sent nothing for it, or less, and this is why, in words. Null: it did. */
-  readonly unsent: { readonly isSmaller: boolean; readonly words: string } | null;
+  /**
+   * What the copy itself did about it, by the exchange's record and its own refusals: never what it was meant to hold. `size`: "0" for nothing, null
+   * while that can't be read. Null: it sent nothing and refused nothing.
+   */
+  readonly did: {
+    readonly side: 'buy' | 'sell' | null;
+    readonly size: Dec | null;
+    readonly isOnItsWay: boolean;
+    readonly words: string | null;
+  } | null;
 }
 /** What the page would have said about the same days, and what the copy really did. The reasons add up to `byCopy - byPage`, the largest first. */
 export type CopyBeside =
