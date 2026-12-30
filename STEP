@@ -1,16 +1,11 @@
-const seen = [];
 const cut = (r) => r.abort('internetdisconnected');
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(3000);
-print('sw', await page.evaluate(async () => (await navigator.serviceWorker?.getRegistrations?.())?.map(r => r.active?.scriptURL.replace(/^https?:\/\/[^/]+/, '')) ));
+await page.evaluate(() => { const f = window.fetch; window.__got = []; window.__t0 = 0; window.fetch = async (...a) => { const r = await f(...a); if (window.__t0) window.__got.push(Math.round((Date.now() - window.__t0) / 1000) + 's ' + r.status + ' ' + String(a[0]?.url ?? a[0]).replace(/^https?:\/\/[^/]+/, '').slice(0, 60)); return r; }; });
+const socks = () => page.evaluate(() => window.__ws.map((r, i) => ({ i, state: r.ws.readyState, data: r.data })).filter((r) => r.state !== 3 || r.data).map((r) => r.i + ':' + r.state + ':' + r.data).join(' '));
+print('before', await socks());
 await page.route('**/*', cut); await page.context().setOffline(true);
-await page.evaluate(() => { window.__down = true; window.__ws.at(-1).ws.close(); });
-const t0 = Date.now();
-const on = (r) => seen.push(Math.round((Date.now() - t0) / 1000) + 's ' + r.status() + ' ' + (r.fromServiceWorker() ? 'SW ' : '') + new URL(r.url()).pathname);
-page.context().on('response', on);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('BTC price', { delay: 60 });
-const read = () => page.evaluate(() => { const txt = document.body.innerText; const i = txt.indexOf('BTC price') ; const m = txt.match(/[^\n]*BTC, [+\-−][\d.]+%[^\n]*(\n[^\n]*){0,2}/); const near = [...txt.matchAll(/(\d[\d,.]*)\s*\n*\s*BTC, [^\n]*/g)].map(x => x[0]); return { answer: near.slice(0, 2), ETH: (txt.match(/^ETH\s*\n+\s*[\d,.]+[^\n]*(\n[^\n]*)?/m) || [''])[0].replace(/\s+/g, ' '), old: (txt.match(/\d+ (s|min) old/g) || []).length }; });
-let at = 0; for (const s of [3, 10, 16, 24, 34, 50, 70]) { await page.waitForTimeout((s - at) * 1000); at = s; print('+' + s, await read()); if ([3, 24, 70].includes(s)) await t.snap('srch-' + s); }
-page.context().off('response', on);
+await page.evaluate(() => { window.__t0 = Date.now(); window.__down = true; window.__ws.at(-1).ws.close(); });
+const read = () => page.evaluate(() => { const txt = document.body.innerText; return { head: (txt.match(/BTC-PERP\s*\n+\s*[\d,.]+[^\n]*(\n[^\n]*){0,3}/) || [''])[0].replace(/\s+/g, ' '), old: (txt.match(/\d+ (s|min) old/g) || []).length, online: navigator.onLine, got: window.__got.slice(0, 12) }; });
+let at = 0; for (const s of [5, 25, 40, 60]) { await page.waitForTimeout((s - at) * 1000); at = s; print('+' + s, await read(), await socks()); }
 await page.unroute('**/*', cut); await page.context().setOffline(false); await page.evaluate(() => { window.__down = false; });
-await page.waitForTimeout(12000); print('back', await read()); await t.snap('srch-back');
-print('got while cut', seen.slice(0, 25));
+await page.waitForTimeout(10000); print('back', await read(), await socks());
