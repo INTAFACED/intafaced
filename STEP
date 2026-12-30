@@ -1,5 +1,0 @@
-const G = globalThis; const p = G.phone.p;
-await p.getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(5000); await G.shot(p,'30-newphone-take'); print((await G.sheet(p)).slice(-900));
-await G.hold(p,'Hold to take it back'); await kit.wait(1500); await G.over(p); await kit.wait(5000); await G.shot(p,'31-newphone-yours'); print('DONE '+await G.sheet(p)); print(await kit.pressable(p));
-await G.at(p,'?kept=protect'); await G.shot(p,'32-newphone-kept'); print('KEPT '+await G.sheet(p));
-await G.shot(page,'33-laptop-after');
