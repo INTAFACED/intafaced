@@ -1,13 +1,15 @@
-// new idea by words past the limit, laptop
-await page.getByRole('button',{name:'New idea'}).first().click();
-await page.locator('textarea, input[placeholder^="Buy BTC"]').first().fill("Buy BTC when it falls 31% in a day, sell when it's up 3%, stop at 4%");
-await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.getByRole('button',{name:'Yes, test this'}).click({timeout:60000});
-await page.waitForTimeout(5000);
-print(net.slice(-1)[0]);
-print(await page.evaluate(()=>{const e=document.querySelector('.lab-no'); if(!e) return 'no .lab-no'; const r=e.getBoundingClientRect(); return e.innerText+' | top='+Math.round(r.top)+' of '+innerHeight}));
-await t.snap('hour-full-new-idea');
 t = await home('phone'); page=t.page;
-await t.go('/lab').catch(async e=>{print('go: '+e.message)}); await page.waitForTimeout(6000);
-print(page.url()); print((await page.evaluate(()=>document.body.innerText)).slice(-900));
-await t.snap('lab-list');
+if(!page.url().endsWith('/lab')) { await t.go('/lab'); }
+await page.waitForTimeout(3000);
+globalThis.pnet=[]; page.on('response', async r=>{ if(r.request().method()==='POST' && /api\/lab/.test(r.url())){ let b=''; try{b=await r.text()}catch{}; pnet.push(r.status()+' '+new URL(r.url()).pathname+' '+(r.status()>=400?b.slice(0,200):''));}});
+await page.getByRole('button',{name:/falls 5% in a day.*1 try/s}).first().click().catch(async e=>{print('row: '+e.message.slice(0,100)); await page.getByText('falls 5% in a day').first().click();});
+await page.waitForTimeout(8000);
+const eth=page.getByRole('button',{name:'ETH',exact:true}).first();
+await eth.scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
+print('scrollY before', await page.evaluate(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText==='ETH'); return Math.round(b.getBoundingClientRect().top)+' of '+innerHeight}));
+await t.snap('before-press');
+await eth.click();
+await page.waitForTimeout(6000);
+print(pnet.join('\n'));
+print(await page.evaluate(()=>{const e=document.querySelector('.lab-no'); if(!e) return 'no .lab-no'; const r=e.getBoundingClientRect(); return e.innerText+' | top='+Math.round(r.top)+' bottom='+Math.round(r.bottom)+' of '+innerHeight}));
+await t.snap('hour-full-phone');
