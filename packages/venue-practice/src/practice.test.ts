@@ -1511,6 +1511,38 @@ describe('a position', () => {
     expect(await at('2027-02-01T00:00Z'), 'nothing ran at that midnight').toBeNull();
   });
 
+  // Catches: stale candles or timestamps after a history repair, a changed query or an edit to a returned Date.
+  it('reuses only identical candles and reports the current coverage on every read', async () => {
+    const w = btc();
+    const start = Date.parse('2026-12-22T07:00:00Z');
+    const hour = 3_600_000;
+    for (let i = 0; i < 4; i++) {
+      w.opens.push({ openMs: start + i * hour, open: '100', high: '103', low: '99', close: '101', volume: '3' });
+    }
+    const read = (limit = 4) => w.venue.candles(BTC, '1h', { limit, soFar: true });
+    w.heldToMs.set('BTC', start);
+    const first = await read();
+    expect(first.value).toHaveLength(4);
+    expect(first.reportedAt).toEqual(new Date(start));
+    first.value[0]!.openAt.setTime(0);
+    w.now += 1_000;
+    w.heldToMs.set('BTC', start + hour);
+    const again = await read();
+    expect(again.value).toBe(first.value);
+    expect(again.value[0]!.openAt.getTime()).toBe(start);
+    expect(again.asOf.getTime()).toBe(w.now);
+    expect(again.reportedAt).toEqual(new Date(start + hour));
+    w.opens[1]!.volume = '4.00000001';
+    w.opens[3] = { ...w.opens[3]!, close: '102' };
+    const fixed = await read();
+    expect(fixed.value[0]).toBe(first.value[0]);
+    expect(f(fixed.value[1]!.baseVolume)).toBe('4.00000001');
+    expect(f(first.value[1]!.baseVolume)).toBe('3');
+    expect(f(fixed.value[3]!.closePrice)).toBe('102');
+    expect((await read(2)).value).toEqual(fixed.value.slice(-2));
+    expect((await read()).value).toEqual(fixed.value);
+  });
+
   // Catches: a past price that differs from the market's own candle, and a market that can't be read, or whose answer never comes, taking all others with it.
   it('tells the past of several markets in one answer, each as its own candles say', async () => {
     const w = btc();

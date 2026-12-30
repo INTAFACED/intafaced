@@ -121,7 +121,7 @@ import {
   type VenueSubmitOutcome,
   type VenueTradesListener,
 } from '@intafaced/venue-contracts';
-import { MarketReaderError, type ReadTurn } from '@intafaced/market-reader';
+import { MarketReaderError, type ReadTurn, type RealCandle } from '@intafaced/market-reader';
 import { keccak256, toHex } from 'viem';
 import { homeTermsAt, requestCaller, requestLane } from '@intafaced/venue-hyperliquid';
 import {
@@ -1139,19 +1139,59 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.asOf([...here], new Date(wholeToMs));
   }
 
+  // Keep only the last short page per chart. A deep history read stays on the ordinary path.
+  private readonly candlePages = new Map<string, { source: readonly RealCandle[]; value: readonly VenueCandle[] }>();
+
+  private candle(c: RealCandle): VenueCandle {
+    const { openMs } = c;
+    return Object.freeze({
+      // A Date itself stays mutable even if frozen.
+      get openAt() {
+        return new Date(openMs);
+      },
+      openPrice: parseAmount(c.open),
+      highPrice: parseAmount(c.high),
+      lowPrice: parseAmount(c.low),
+      closePrice: parseAmount(c.close),
+      baseVolume: parseAmount(c.volume),
+    });
+  }
+
   async candles(symbol: string, interval: VenueCandleInterval, query: number | VenueCandleQuery): Promise<AsOf<readonly VenueCandle[]>> {
     const { rows, wholeToMs } = await this.bars(symbol, interval, typeof query === 'number' ? { limit: query } : query);
-    return this.asOf(
-      rows.map((c) => ({
-        openAt: new Date(c.openMs),
-        openPrice: parseAmount(c.open),
-        highPrice: parseAmount(c.high),
-        lowPrice: parseAmount(c.low),
-        closePrice: parseAmount(c.close),
-        baseVolume: parseAmount(c.volume),
-      })),
-      wholeToMs === null ? undefined : new Date(wholeToMs),
-    );
+    const reportedAt = wholeToMs === null ? undefined : new Date(wholeToMs);
+    if (rows.length > 1_000)
+      return this.asOf(
+        rows.map((c) => this.candle(c)),
+        reportedAt,
+      );
+    const key = `${symbol}:${interval}`;
+    const kept = this.candlePages.get(key);
+    // Recheck every field, including older corrections and shifted windows. Snapshot the inputs
+    // because a history provider can update its rows in place.
+    const source = rows.map((c, i) => {
+      const old = kept?.source[i];
+      if (
+        old &&
+        old.openMs === c.openMs &&
+        old.open === c.open &&
+        old.high === c.high &&
+        old.low === c.low &&
+        old.close === c.close &&
+        old.volume === c.volume
+      )
+        return old;
+      return { ...c };
+    });
+    if (kept && kept.source.length === source.length && source.every((c, i) => c === kept.source[i]))
+      return this.asOf(kept.value, reportedAt);
+    const value = Object.freeze(source.map((c, i) => (kept && c === kept.source[i] ? kept.value[i] : undefined) ?? this.candle(c)));
+    this.candlePages.set(key, { source, value });
+    if (this.candlePages.size > 32) {
+      const oldest = this.candlePages.keys().next().value;
+      if (oldest !== undefined) this.candlePages.delete(oldest);
+    }
+    return this.asOf(value, reportedAt);
   }
 
   private async bars(
