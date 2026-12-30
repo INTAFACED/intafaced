@@ -1964,6 +1964,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@intafaced/follow-contract':
+        specifier: workspace:*
+        version: link:../../packages/follow-contract
       '@intafaced/onchain-desk-contract':
         specifier: workspace:*
         version: link:../../packages/onchain-desk-contract
