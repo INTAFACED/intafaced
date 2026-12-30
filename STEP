@@ -1,2 +1,12 @@
-for (const n of ['BTC box','ZEC 15m box','Order book box']) { await page.getByRole('button',{name:n,exact:true}).first().click({timeout:5000}).catch(e=>print(e.message.slice(0,80))); await page.waitForTimeout(700); await t.snap('m-'+n.split(' ')[0]);
-print(n,'=>',(await page.locator('[role=dialog]:visible,[role=menu]:visible').allInnerTexts()).join(' // ').replace(/\n+/g,' | ').slice(0,300)); await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+await page.setViewportSize({width:5120,height:1440}); await page.waitForTimeout(3000);
+const close=async()=>{for(let i=0;i<4;i++){ if(!(await page.locator('[role=dialog]:visible').count())) break; await page.keyboard.press('Escape'); await page.waitForTimeout(400);} };
+for (const q of ['widget','add widget','panel','link panels','link widgets','BTC','LINK','add depth']) { await close(); await page.keyboard.press('Control+k'); await page.waitForTimeout(900); await page.keyboard.type(q,{delay:40}); await page.waitForTimeout(1500);
+ print(q,'=>', (await page.locator('[role=dialog]:visible').first().innerText()).slice(0,170).replace(/\n+/g,' | ')); }
+await close();
+await page.locator('[data-add]').first().click(); await page.waitForTimeout(1000); await t.snap('w-addmenu');
+print(await page.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&b.closest('[role=dialog],[role=menu],[popover]')); return b.length+' cut: '+b.filter(b=>[b,...b.querySelectorAll('*')].some(c=>c.scrollWidth>c.clientWidth+1&&c.clientWidth>0)).map(b=>b.innerText.replace(/\n/g,' ')).join(';')}));
+await close(); await page.keyboard.press('Escape');
+await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(1500);
+await page.locator('[data-add]').first().click(); await page.waitForTimeout(1000); await t.snap('n-addmenu');
+print('1710 cut:',await page.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&b.closest('[role=dialog],[role=menu],[popover]')); return b.length+' cut: '+b.filter(b=>[b,...b.querySelectorAll('*')].some(c=>c.scrollWidth>c.clientWidth+1&&c.clientWidth>0)).map(b=>b.innerText.replace(/\n/g,' ')).join(';')}));
+await page.keyboard.press('Escape');
