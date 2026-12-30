@@ -1,13 +1,4 @@
-for (const b of await page.locator('.alone-asks .picks button:first-child').all()) await b.click();
-await page.evaluate(() => { window.cut = 99; });
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
-await page.waitForTimeout(25000);
-print('AFTER CUT ' + (await page.locator('.alone-start footer').innerText()).replace(/\n+/g, ' | '));
-const p2 = await page.context().newPage();
-await p2.goto(kit.PUBLIC + '/account');
-await p2.waitForTimeout(5000);
-print('ACCOUNT ' + (await p2.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900));
-const fr = p2.getByRole('button', { name: /freeze/i });
-print('buttons ' + (await fr.allInnerTexts()).join(' / '));
-if (await fr.count()) { await fr.first().click(); await p2.waitForTimeout(2000); print('ASK ' + (await p2.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1500)); }
-globalThis.p2 = p2;
+const hold = p2.getByRole('button', { name: /hold to freeze/i });
+print('hold? ' + (await hold.count()));
+print('DIALOG ' + (await p2.locator('form, [role=dialog]').allInnerTexts()).join(' || ').replace(/\n+/g, ' | ').slice(0, 600));
+await p2.screenshot({ path: kit.OUT ? kit.OUT + '/x.png' : '/tmp/x.png' }).catch(() => undefined);
