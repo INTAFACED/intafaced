@@ -1,8 +1,21 @@
 const d = page.locator('[aria-label="Let it trade by itself"]').first();
-await d.getByRole('button', { name: 'I know it lost money' }).click();
-const f = d.locator('input');
-for (const [i,v] of [[0,'500'],[1,'1500'],[2,'100'],[3,'200']]) await f.nth(i).fill(v);
-await page.waitForTimeout(1500);
-const txt = await d.innerText();
-print(txt.slice(txt.indexOf('How much may it use?')));
-await t.snap('form-far');
+await d.getByRole('button', { name: 'I want them that large' }).click();
+// the next start goes out with smaller trades than the yes names, under twice the tested ones
+globalThis.seen = [];
+await page.route(/strateg/i, async (route) => {
+  const r = route.request(); let body = r.postData();
+  if (r.method() === 'POST' && body && /"yes"/.test(body) && /"maxOrder"/.test(body)) {
+    const before = body;
+    body = body.replace(/("maxOrder":")1500(")/, '$1800$2').replace(/("maxOpen":")1500(")/, '$1800$2');
+    globalThis.seen.push({ url: r.url().split('/').pop(), changed: before !== body, before: before.slice(0, 900) });
+    const resp = await route.fetch({ postData: body }); const t2 = await resp.text(); globalThis.seen.push({ status: resp.status(), answer: t2.slice(0, 900) });
+    return route.fulfill({ response: resp, body: t2 });
+  }
+  return route.continue();
+});
+await d.getByRole('button', { name: 'Let it trade', exact: true }).click();
+await page.waitForTimeout(12000);
+print(globalThis.seen);
+const txt = await d.innerText().catch(()=>'(closed)');
+print(txt.slice(0, 1800));
+await t.snap('after-changed-amounts');
