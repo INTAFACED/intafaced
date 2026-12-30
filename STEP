@@ -1,13 +1,10 @@
 const g = globalThis;
-await t.go('/home');
-print('links to lab on Home:', await page.locator('a[href*="lab"], button:has-text("idea")').count());
-for (const q of ['test an idea','strategy','backtest','bot']) { print('search', q, '->', g.oneLine(String(await t.ask(q)), 400)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
-await t.go('/trade'); print('markets idea entry:', await page.locator('button:has-text("idea"), a:has-text("idea")').allInnerTexts());
-await t.go('/trade/futures'); print('desk idea entry:', await page.locator('button:has-text("idea"), a:has-text("idea")').allInnerTexts());
-await page.goto('https://app.local-test.invalid/coin/BTC'.replace('/coin/BTC','/lab')); await t.settle();
-const box = page.getByRole('textbox').filter({visible:true}).first();
-await box.fill("Buy BTC on the 1 minute chart when the 3 EMA crosses above the 5 EMA, sell when it crosses back below, stop at 1%");
-await page.getByRole('button',{name:'Read it back to me'}).click();
-await kit.wait(3000); await t.settle();
-print(g.oneLine(await g.see(page,'main.lab'),2500)); await t.snap('L01-understood');
+await page.getByRole('button',{name:'A tenth',exact:true}).click(); await kit.wait(1500);
+print(g.oneLine(await g.see(page,'main.lab .lab-hero'),900));
+const t0=Date.now();
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.locator('main.lab.answered').waitFor({timeout:60000}).catch(e=>print('no answered',kit.why(e)));
+for (let i=0;i<60;i++){ const s=await g.see(page,'main.lab .lab-hero'); if(/would have|never traded|trusted|failed/i.test(s)) break; await kit.wait(1000);} 
+print('ms',Date.now()-t0); await t.settle();
+print(g.oneLine(await g.see(page,'main.lab'),5000)); await t.snap('L02-answer'); await t.snap('L02-answer-full',{fullPage:true});
 print(await kit.pressable(page));
