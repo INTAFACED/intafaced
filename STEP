@@ -1,6 +1,4 @@
-await page.setViewportSize({width:1710,height:980});
-print(page.url());
-await t.go('/trade').catch(e=>print(String(e.message).slice(0,200)));
-await t.draws?.(5);
-print(page.url(), await t.snap('new-desk-1710'));
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+await page.setViewportSize({width:5120,height:1440});
+await t.go('/trade'); await t.draws?.(10); await page.waitForTimeout(2000);
+print(await page.evaluate(()=>{const b=[...document.querySelectorAll('.summit button, header button')].slice(0,40).map(x=>(x.getAttribute('aria-label')||x.innerText||'').replace(/\s+/g,' ').slice(0,30)); return {boxes:document.querySelectorAll('[data-box],.box').length, panels:document.querySelectorAll('.panel').length, plots:document.querySelectorAll('.plot, canvas').length, b}}));
+print(await t.snap('new-wide'));
