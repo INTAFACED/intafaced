@@ -1,20 +1,5 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-await page.setViewportSize({width:1366,height:768});
-print(await t.close('SOL'));
-await page.waitForTimeout(3000);
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP'); await page.waitForTimeout(8000);
-const f = page.locator('form').filter({hasText:'Buy / Long'}).first();
-const unit = async (u) => { await f.getByRole('combobox',{name:'Size in'}).click(); await page.getByRole('option',{name:u,exact:true}).click(); await page.waitForTimeout(400); };
-const price = f.getByLabel('Limit price',{exact:true}), size = f.getByLabel('Size',{exact:true});
-const text = async () => (await f.innerText()).replace(/\n/g,' | ').split('Slippage')[0];
-const avail = async () => (await page.locator('body').innerText()).match(/Available\s+\$[\d,.]+/)?.[0];
-print(await avail());
-await f.getByRole('button',{name:/^limit$/i}).click(); await page.waitForTimeout(500);
-for (const side of ['Sell / Short','Buy / Long']) {
-  await f.getByRole('button',{name:side}).click(); await price.fill(side==='Buy / Long'?'59':'60.5'); await unit('SOL'); await size.fill(''); await f.getByRole('button',{name:'50%',exact:true}).click(); await page.waitForTimeout(900);
-  print(side, 'limit 50% from SOL:', await size.inputValue(), await f.getByRole('combobox',{name:'Size in'}).innerText(), '::', (await text()).slice(-460));
-}
-await unit('Loss'); await f.getByRole('button',{name:'Details'}).click(); await page.waitForTimeout(500); await f.getByRole('button',{name:'1%',exact:true}).click(); await page.waitForTimeout(900);
-print('risk 1% chip:', await (f.getByLabel('How much can you lose?',{exact:true}).or(size)).first().inputValue(), '::', (await text()).slice(-500));
-print(await t.snap('limit-risk'));
-await unit('USDC'); await size.fill(''); await f.getByRole('button',{name:/^market$/i}).click();
+await page.setViewportSize({width:5120,height:1440});
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP'); await page.waitForTimeout(9000);
+await page.getByRole('button',{name:/How many charts/}).click(); await page.waitForTimeout(800);
+print((await page.locator('dialog[open],[role=menu],[role=listbox],[role=dialog]').allInnerTexts()).join(' ').replace(/\n/g,' | ').slice(0,300));
+print(await t.snap('charts-menu'));
