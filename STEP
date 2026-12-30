@@ -1,3 +1,0 @@
-await page.getByRole('button', { name: 'Cancel the BTC order' }).first().click({ timeout: 5000 }); await new Promise(r => setTimeout(r, 2500));
-await page.keyboard.press('Enter'); await new Promise(r => setTimeout(r, 7000));
-print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/Positions \|[^P]{0,60}/)?.[0]);
