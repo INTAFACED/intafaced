@@ -1,5 +1,7 @@
-await page.getByRole('button', { name: /Show that it’s your wallet/ }).click();
-await page.waitForTimeout(8000);
-await t.snap('g-wallet-ticket');
+await page.getByRole('button', { name: /Put \$10,000 and 5 ETH in it/ }).click();
+await page.waitForTimeout(15000);
+await page.getByRole('button', { name: 'At a price' }).click();
+await t.draws(20);
+await t.snap('g-wallet-ticket2');
 print(await page.locator('input:visible').evaluateAll(es => es.map(e => `${e.getAttribute('aria-label')} | ${e.placeholder} | ${e.value}`)));
 print(await page.locator('button:visible').allInnerTexts().then(a=>a.slice(-16)));
