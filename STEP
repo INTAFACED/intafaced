@@ -1,3 +1,0 @@
-const G=globalThis, a=G.ana.p; await a.getByRole('button',{name:'Close this page'}).click(); await kit.wait(2000); print(a.url()); await G.at(a,''); await G.shot(a,'8-you'); print((await a.evaluate(()=>document.body.innerText)).match(/.*protected[\s\S]{0,300}/)?.[0]);
-await G.open(a,`${kit.PUBLIC}/uc/account?kept=key+taken&of=${G.safe}`); await G.shot(a,'9-taken-phone'); print('TAKEN '+(await G.sheet(a)).slice(0,1500));
-await a.setViewportSize({width:1710,height:980}); await G.open(a,`${kit.PUBLIC}/uc/account?kept=protect&of=${G.safe}`); await G.shot(a,'10-laptop-kept'); await G.open(a,`${kit.PUBLIC}/uc/account?kept=key+taken&of=${G.safe}`); await G.shot(a,'11-laptop-taken'); await G.at(a,''); await G.shot(a,'12-laptop-you');
