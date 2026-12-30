@@ -955,6 +955,33 @@ describe('a read with a live channel', () => {
       expect(read.data?.asOf).toBe(iso(65));
     });
 
+    // Catches: while the full listing is on its way after a pause, an ETH update makes the old BTC mark look current.
+    it('keeps the previous marks dated on return until a full answer, preserving newer deltas', async () => {
+      await open();
+      let finish: (value: ApiResult<Listing>) => void = () => undefined;
+      load.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+      const show = (value: 'visible' | 'hidden') => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      try {
+        act(() => show('hidden'));
+        vi.setSystemTime(T0 + 20_000);
+        await act(async () => show('visible'));
+        expect(read.unsure).toBe(true);
+        marks(21, { 'ETH-PERP': '3201' });
+        await quietly(200);
+        expect(read.unsure).toBe(true);
+        expect(read.data?.asOf).toBe(iso(0));
+        await act(async () => finish(listed(20, '95100', '3200')));
+        expect(shown()).toEqual(['95100', '3201']);
+        expect(read.unsure).toBeFalsy();
+        expect(load).toHaveBeenCalledTimes(2);
+      } finally {
+        Reflect.deleteProperty(document, 'visibilityState');
+      }
+    });
+
     it('publishes the refreshed rules with the newer live mark in a single answer', async () => {
       await open();
       marks(5, { 'BTC-PERP': '95005' });

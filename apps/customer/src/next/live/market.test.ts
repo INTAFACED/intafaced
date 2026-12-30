@@ -350,6 +350,38 @@ describe('the prices of all markets', () => {
   const priced = (mark: string) =>
     reply(200, { venueId: 'TEST', asOf: new Date().toISOString(), test: true, value: { 'AAA-PERP': { ...row, mark, index: '100' } } });
 
+  // Catches: a visitor returns from a frozen tab and sees the last mark called live while the next read is in flight.
+  it('dates the last public prices immediately on return from a long pause until the new prices arrive', async () => {
+    let finish: (one: Response) => void = () => undefined;
+    const page = await asked((nth) => (nth === 1 ? priced('100') : new Promise((done) => (finish = done))));
+    const visible = (value: 'visible' | 'hidden') => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    try {
+      await vi.advanceTimersByTimeAsync(1_000);
+      const first = page.quotes.read();
+      expect(first.is).toBe('known');
+      visible('hidden');
+      vi.setSystemTime(Date.now() + 65_000);
+      visible('visible');
+      expect(page.quotes.read()).toMatchObject({ ...first, is: 'old' });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(page.times()).toBe(2);
+      expect(page.quotes.read().is).toBe('old');
+      finish(priced('102'));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect([page.mark(), page.quotes.read().is]).toEqual(['102', 'known']);
+      visible('hidden');
+      vi.setSystemTime(Date.now() + 500);
+      visible('visible');
+      expect([page.mark(), page.quotes.read().is, page.times()]).toEqual(['102', 'known', 2]);
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState');
+      page.end();
+    }
+  });
+
   // Catches: 250 prices loaded and read through twice, 4 ms apart, at every first visit (intafaced#19981).
   it('are asked for once by a visitor, and once more by whoever signs in, with the prices standing all the while', async () => {
     let late: (one: Response) => void = () => undefined;

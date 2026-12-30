@@ -16,7 +16,7 @@ export type SharedRead<T> = {
   reload: () => void;
   live?: boolean;
   lastSaid?: T | null;
-  /** Only about somebody's account: `data` may have changed since (`speaksForNow`), and it is being asked for again. */
+  /** The account or the last marks may have changed while away. Keep their time until a fresh answer comes. */
   unsure?: boolean;
 };
 
@@ -773,6 +773,8 @@ function watch(entry: Entry, read: LiveRead<unknown>) {
       if (known && update.at < known.at) return;
       const merged = mergeSinceRead(known, update);
       live.sinceRead = merged;
+      // Keep deltas for the pending read. One changed market cannot renew the others after a pause.
+      if (entry.unsure && !update.whole) return;
       takeLive(entry, live, update.whole ? merged : update);
     },
     down,
@@ -956,7 +958,14 @@ function catchUp() {
   const now = Date.now();
   for (const entry of entries.values()) {
     const { failure } = entry.snapshot;
-    if (failure === null && (entry.goodAt === null || fresh(entry))) continue;
+    // A public price list can stay cached through three reads. After a quiet stream, date the
+    // last marks immediately on return, even when a refresh has already started.
+    const marksDue = entry.live?.read.channel.ch === 'marks' && entry.goodAt !== null && now - entry.goodAt >= QUIET_LIVE_MS;
+    if (marksDue && fresh(entry) && !entry.unsure && entry.snapshot.data !== null) {
+      entry.unsure = true;
+      publish(entry, newestOf(entry), failure);
+    }
+    if (!marksDue && failure === null && (entry.goodAt === null || fresh(entry))) continue;
     expireIfOld(entry);
     if (justStarted(entry, now)) continue;
     restart(entry);
