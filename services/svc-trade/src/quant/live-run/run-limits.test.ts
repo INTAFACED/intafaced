@@ -30,6 +30,7 @@ const order = (over: Partial<Opening> = {}): Opening => ({
   notional: a('500'),
   lossAtStop: a('20'),
   marketLeverage: a('40'),
+  alone: null,
   ...over,
 });
 const held = (notional: string, loss: string): Exposure => ({ symbol: 'BTC-PERP', notional: a(notional), lossAtStop: a(loss) });
@@ -64,6 +65,15 @@ describe('what a run may open', () => {
   ] as const)('%s: refuses just past it and allows it whole', (code, past, whole) => {
     expect(asked(past)).toBe(code);
     expect(asked(whole)).toBeNull();
+  });
+
+  // Catches: a trade that only the money set aside for it stands behind, judged as if all of the account did.
+  it('opens a trade that stands alone only where its stop comes clearly before the forced close', () => {
+    const alone = (stop: string, forcedAt: string | null) =>
+      asked({}, order({ alone: { reference: a('100'), stop: a(stop), forcedAt: forcedAt === null ? null : a(forcedAt) } }));
+    expect([alone('90', '94'), alone('96', '94.01'), alone('110', '106'), alone('104', '105.99')]).toEqual(Array(4).fill('margin'));
+    expect([alone('96', '94'), alone('104', '106'), alone('96', '0')]).toEqual([null, null, null]);
+    expect([alone('96', null), alone('96', '104')]).toEqual(['margin', 'margin']);
   });
 
   // Catches: a gain of the day that buys room for a loss larger than the person allowed.
