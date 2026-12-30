@@ -1,8 +1,9 @@
-page.__blocked = 0;
-await page.context().route(/client\/sendtx/, r => { page.__blocked++; return r.abort(); });
-await page.getByRole('button',{name:'Close'}).last().click({timeout:4000}).catch(()=>{}); await page.waitForTimeout(800);
-await page.getByRole('button',{name:'Buy',exact:true}).first().click({timeout:4000}); await page.waitForTimeout(1500);
-const eth = page.getByRole('button',{name:/^Ethereum/}).last(); if (await eth.count()) await eth.click({timeout:4000}).catch(()=>{}); await page.waitForTimeout(1500);
-const fm = page.getByText('From my wallet',{exact:true}).last(); if (await fm.count()) await fm.click({timeout:4000}).catch(()=>{});
-print('WITH SEND BLOCKED:', (await page.__buy('2500')).slice(-500), 'blocked', page.__blocked);
-print(await t.snap('half4'));
+await page.__two.evaluate(a => { navigator.locks.request(`if.next.money.${a}`, () => new Promise(r => { window.__free = r; })); }, user.toLowerCase());
+await page.waitForTimeout(500);
+print('held', await page.__two.evaluate(async () => (await navigator.locks.query()).held.filter(l => l.name.startsWith('if.next.money.')).length));
+const t0 = Date.now();
+await page.getByRole('button',{name:'Put it away'}).click({timeout:5000});
+for (let i=0;i<20;i++){ if (!(await page.getByText('Buy ETH for $2,500').count())) { print('card gone after '+((Date.now()-t0)/1000).toFixed(1)+'s'); break; } await page.waitForTimeout(250); }
+print((await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').split('From its top | – | ')[1]?.slice(0,500));
+print(await t.snap('put'));
+await page.__two.evaluate(()=>window.__free()); await page.__two.close(); await page.context().unrouteAll({behavior:'ignoreErrors'});
