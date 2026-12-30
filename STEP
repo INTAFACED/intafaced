@@ -1,0 +1,11 @@
+const b = await kit.another('laptop','second'); globalThis.B=b;
+await b.go('/money'); await kit.wait(3000); await b.page.reload(); await b.settle(); await kit.wait(3000);
+await b.page.getByRole('tab',{name:'People'}).first().click(); await kit.wait(3000);
+globalThis.BN = (await kit.squash(b.page.locator('body'))).match(/You are @(\w+)/)?.[1]; print('second', globalThis.BN);
+await t.out(50); await page.reload(); await t.settle(); await kit.wait(8000);
+globalThis.form = async()=>{ await t.go('/home'); await t.go('/money'); await kit.wait(1500); await page.getByRole('heading',{name:/Pay somebody/}).first().click(); await kit.wait(1200); return page.locator('.pay-mac'); };
+globalThis.hold = async()=>{ const h=page.getByRole('button',{name:/Hold to/}).first(); await h.hover(); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); };
+let f = await globalThis.form(); await f.locator('input[data-main]').fill('2'); const i=f.getByPlaceholder('Their @handle'); await i.fill(globalThis.BN); await kit.wait(2500); await i.press('Enter'); await f.getByRole('button',{name:'Every week'}).click(); await f.getByRole('button',{name:'Once less'}).click(); await f.getByRole('button',{name:'Once less'}).click(); await f.locator('button.m-go').click(); await kit.wait(3500); await globalThis.hold(); await kit.wait(25000);
+print('REPEAT', (await kit.squash(page.locator('body'))).match(/Back @\w+, every week.{0,200}/)?.[0]);
+f = await globalThis.form(); await f.locator('input[data-main]').fill('3'); await f.getByRole('button',{name:'By link'}).click(); await f.locator('button.m-go').click(); await kit.wait(3500); await globalThis.hold(); await kit.wait(20000);
+const s = await kit.squash(page.locator('body')); print('LINK', s.match(/Back Your link.{0,200}/)?.[0]); print(s.match(/Dollars \$[\d,.]+/g)?.join(' ; '));
