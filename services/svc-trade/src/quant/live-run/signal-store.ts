@@ -296,6 +296,12 @@ export class SignalStore {
     return rows[0] ? termsOf(rows[0]) : null;
   }
 
+  /** Their runs that stand. A start that was turned away leaves its number behind, and nothing of it is on any account. */
+  async standing(userId: string): Promise<ReadonlySet<string>> {
+    const rows = await this.sql<{ run_id: string }[]>`SELECT run_id::text FROM trade.quant_signal_runs WHERE user_id = ${userId}`;
+    return new Set(rows.map((one) => one.run_id));
+  }
+
   /** The strategy as it was tested. Written once, before anything trades: what a run follows never changes under it. */
   async keepStrategy({ userId, runId }: RunKey, strategy: unknown): Promise<void> {
     await this.sql`
