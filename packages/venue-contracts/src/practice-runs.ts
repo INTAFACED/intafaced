@@ -15,6 +15,25 @@ export type PracticeRunsRefusal =
   /** That account isn't kept here, or it is not this person's. */
   | 'not_kept';
 
+/** One figure for several accounts together. Null: a price for it is missing. */
+export interface AccountsTogether {
+  readonly worth: Amount | null;
+  /** What trading made on them, fees and funding included. */
+  readonly made: Amount | null;
+  /** How many positions are open. */
+  readonly open: number;
+}
+/**
+ * The accounts beside a main one, where strategies trade. The main one's own figures leave them out, so whoever shows a total says `whole`, or names
+ * this part beside it.
+ */
+export interface WithStrategies extends AccountsTogether {
+  /** How many of them hold money. */
+  readonly accounts: number;
+  /** The main account and every one beside it. */
+  readonly whole: AccountsTogether;
+}
+
 export interface PracticeRun {
   /** The exchange's own name of the account: what `AsOf.account` and `stands` say. */
   readonly run: string;
@@ -30,6 +49,8 @@ export interface PracticeRun {
   readonly coins: readonly { readonly coin: string; readonly size: Amount }[];
   /** How many positions are open on it. A kept one has some only when a copy took its place: they stand still until it is back. */
   readonly open: number;
+  /** Null: no money of it stands with strategies. */
+  readonly strategies: WithStrategies | null;
 }
 
 export interface UserVenuePracticeRuns {

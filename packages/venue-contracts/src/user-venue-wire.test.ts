@@ -38,12 +38,15 @@ describe('user-venue wire', () => {
       worth: parseAmount('0.41'),
       made: parseAmount('-9999.59'),
       open: 0,
+      strategies: null,
     };
+    const beside = { worth: parseAmount('4000.01'), made: parseAmount('-0.5'), open: 2 };
+    const strategies = { ...beside, accounts: 1, whole: { worth: null, made: parseAmount('-10000.09'), open: 2 } };
     const view: UserVenuePracticeRuns = {
       stands: '8',
       turn: '8-1767052800000',
       now: { ...run, run: '8', coins: [{ coin: 'BTC', size: parseAmount('0.001') }] },
-      kept: [{ ...run, start: null, worth: null, made: null, coins: [], keptAt: at }],
+      kept: [{ ...run, start: null, worth: null, made: null, coins: [], keptAt: at, strategies }],
       least: parseAmount('10000'),
       most: parseAmount('1000000'),
       add: { nth: 1, least: parseAmount('100'), most: parseAmount('1000000') },
