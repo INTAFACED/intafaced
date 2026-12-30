@@ -6,6 +6,7 @@ import type { Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import {
   encodeVenueWire,
+  exitProtectsNow,
   venueClientOrderId,
   type PlaceUserOrderIntent,
   type PlaceUserOrdersIntent,
@@ -889,9 +890,7 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
     { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 20, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 20 }] },
   ];
 
-  // Catches: takeBackParts ignoring a definite cancel_order refusal and marking the row 'set',
-  // abandoning a live partial stop beside the full native attached stop on the exchange.
-  it('keeps waiting and retries cancelling a partial stop when the first cancel is refused, leaving only the native stop on the practice exchange', async () => {
+  async function practiceEntry(mode: 'rapid' | 'lost' | 'offline' | 'refuse' | 'stale') {
     let clockMs = TEST_NOW_MS;
     const practiceStore = new PracticeStore(':memory:');
     const practice = new PracticeVenue({
@@ -933,11 +932,34 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
     setMarket('2999', '3000', '3000', '500');
 
     let cancelCalls = 0;
+    const sentStops: string[] = [];
+    let lose = mode === 'lost';
     const wrappedVenue = new Proxy(practice, {
       get(target, prop, receiver) {
+        if (mode === 'offline' && (prop === 'watchBook' || prop === 'watchTrades')) return undefined;
         if (prop === 'submit') {
           return async (prepared: PreparedVenueAction, sig: VenueSignature) => {
-            if (prepared.intent.kind === 'cancel_order') {
+            if (prepared.intent.kind === 'place_order' && prepared.intent.trigger) {
+              sentStops.push(prepared.intent.clientOrderKey);
+              if (mode === 'stale' && sentStops.length === 2) {
+                return {
+                  definite: true as const,
+                  accepted: false as const,
+                  asOf: new Date(clockMs),
+                  refusal: { venueId: 'practice', code: 'feed_stale' as const, detail: 'TEST prices went away during signing' },
+                };
+              }
+              if (mode === 'lost' && sentStops.length === 2) {
+                clockMs += 25;
+                practice.onTrades('ETH', [{ id: 'during-send', px: '2999', sz: '0.05', takerSide: 'sell', timeMs: clockMs }]);
+              }
+              if (lose) {
+                lose = false;
+                await target.submit(prepared, sig);
+                return { definite: false as const, reason: 'connection_lost' as const };
+              }
+            }
+            if (mode === 'refuse' && prepared.intent.kind === 'cancel_order') {
               cancelCalls += 1;
               if (cancelCalls === 1) {
                 return {
@@ -1014,6 +1036,7 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
     const exits = new VenueEntryExits({
       door,
       store: exitStore,
+      watchPractice: mode !== 'refuse',
       keys: new ServerAgentKeys({ store: keys, keySeed, now }),
       notices: { failed: async () => undefined },
       closeSlippageBps: CLOSE_BPS,
@@ -1088,39 +1111,211 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
       await cover.settle(ans);
       expect(ans.outcome).toMatchObject({ accepted: true });
 
+      const advance = (ms: number) => (clockMs += ms);
+      const trade = (sz: string) => {
+        advance(25);
+        practice.onTrades('ETH', [{ id: `fill-${clockMs}`, px: '2999', sz, takerSide: 'sell', timeMs: clockMs }]);
+      };
+      const check = async (size: string) => {
+        const orders = (await practice.openOrders(acct)).value;
+        const stops = orders.filter((o) => exitProtectsNow(o) && o.trigger?.role === 'stop_loss' && o.side === 'sell');
+        expect((await practice.positions(acct)).value[0]?.size).toBe(a(size));
+        expect(stops.reduce((sum, o) => sum + o.remaining, 0n)).toBe(a(size));
+      };
+      const submit = async (intent: VenueIntent, actionKey?: string) => {
+        const made = await door.prepare(person, {
+          owner,
+          signer: { role: 'owner', address: owner },
+          intent,
+          ...(actionKey ? { actionKey } : {}),
+        });
+        const sent = await door.submit(person, made.actionKey, await signOwner(made.prepared), { beforeFirstSend: cover.save });
+        await cover.settle(sent);
+        expect(sent.outcome).toMatchObject({ accepted: true });
+      };
+      return {
+        practice,
+        practiceStore,
+        acct,
+        baseKey,
+        exits,
+        exitStore,
+        store,
+        user,
+        advance,
+        trade,
+        check,
+        setMarket,
+        sentStops,
+        submit,
+        cancelCalls: () => cancelCalls,
+      };
+    } catch (err) {
+      practiceStore.close();
+      throw err;
+    }
+  }
+
+  // Catches: later fills waiting for the next five-second read. Counting the attached stop or checking only after a full fill hides it.
+  it('covers each new practice fill between ticks, then retires every part when the native stop takes over', async () => {
+    const t = await practiceEntry('rapid');
+    try {
+      await t.check('0.5');
+      t.trade('0.1');
+      t.trade('0.15');
+      await vi.waitFor(() => t.check('0.75'));
+      t.advance(25);
+      t.setMarket('2999', '3000', '3000', '0.1');
+      await vi.waitFor(() => t.check('0.85'));
+      t.trade('0.15');
+      await vi.waitFor(async () => expect(await t.exitStore.waiting()).toHaveLength(0));
+      await t.check('1');
+      expect((await t.practice.openOrders(t.acct)).value.map((o) => o.venueClientOrderId)).toEqual([
+        venueClientOrderId('practice', `${t.baseKey}:stop_loss`),
+      ]);
+      t.setMarket('2840', '2841', '2840');
+      expect((await t.practice.positions(t.acct)).value).toHaveLength(0);
+      expect((await t.practice.openOrders(t.acct)).value).toHaveLength(0);
+    } finally {
+      t.practiceStore.close();
+    }
+  });
+
+  // Catches: spending a whole pass resolving a lost stop reply, or sending the first stop twice instead of covering the next fill.
+  it('reads a lost stop back by key and covers the new amount on that same wake', async () => {
+    const t = await practiceEntry('lost');
+    try {
+      await t.check('0.5');
+      t.trade('0.2');
+      await vi.waitFor(() => t.check('0.75'));
+      await Promise.all([t.exits.tick(), t.exits.tick()]);
+      expect(t.sentStops).toHaveLength(3);
+      expect(new Set(t.sentStops).size).toBe(3);
+      await t.check('0.75');
+      // Cross the stop while a quarter of the entry still waits. The attached exit cannot sell any of this position.
+      t.advance(25);
+      t.setMarket('2840', '3001', '2840');
+      expect((await t.practice.positions(t.acct)).value).toHaveLength(0);
+      expect(
+        (await t.practice.fills(t.acct, new Date(0))).value.filter((f) => f.side === 'sell').reduce((sum, f) => sum + f.amount, 0n),
+      ).toBe(a('0.75'));
+    } finally {
+      t.practiceStore.close();
+    }
+  });
+
+  // Catches: a temporary refusal as the market disconnects ending coverage forever, even after the prices return.
+  it('keeps the stop due when prices disappear after a fill and covers it when they return', async () => {
+    const t = await practiceEntry('offline');
+    try {
+      t.trade('0.2');
+      t.practice.onAway(['ETH'], 'TEST prices disconnected');
+      t.advance(1000);
+      await t.exits.tick();
+      expect([...t.exitStore.rows.values()].map((row) => [row.status, row.failure, formatAmount(row.unprotected)])).toEqual([
+        ['waiting', null, '0.2'],
+      ]);
+      t.advance(1000);
+      t.setMarket('2999', '3001', '3000');
+      await t.exits.tick();
+      await t.check('0.7');
+      expect(t.sentStops).toHaveLength(2);
+    } finally {
+      t.practiceStore.close();
+    }
+  });
+
+  // Catches: a definitive stale-feed refusal saved under the old key barring the next attempt, or a retry selling the same part twice.
+  it('recovers a stop refused while signing after the feed had looked live', async () => {
+    const t = await practiceEntry('stale');
+    try {
+      t.trade('0.2');
+      await t.exits.tick();
+      expect(await t.exitStore.waiting()).toHaveLength(1);
+      expect(t.sentStops).toHaveLength(2);
+      t.advance(1000);
+      await t.exits.tick();
+      await t.check('0.7');
+      expect(new Set(t.sentStops).size).toBe(3);
+    } finally {
+      t.practiceStore.close();
+    }
+  });
+
+  // Catches: still waiting five seconds with both streams down, or dropping the last fill when the rest is cancelled and placed anew.
+  it('covers a disconnected entry on the next tick and the last fill on cancel, separately from the replacement', async () => {
+    const t = await practiceEntry('offline');
+    try {
+      await t.exits.tick();
+      t.trade('0.1');
+      t.advance(1000);
+      await t.exits.tick();
+      await t.check('0.6');
+      t.trade('0.1');
+      await t.submit(
+        { kind: 'cancel_orders', orders: [{ symbol: ETH, venueClientOrderId: venueClientOrderId('practice', `${t.baseKey}:entry`) }] },
+        `cancel:${t.baseKey}`,
+      );
+      await t.check('0.7');
+      expect((await t.practice.openOrders(t.acct)).value.some((o) => o.waitsForEntry)).toBe(false);
+      t.advance(25);
+      t.setMarket('2999', '3000', '3000', '0.1');
+      await t.submit(group(`${t.baseKey}-new`, { ...LIMIT, amount: a('0.3') }, { stop_loss: '2850' }));
+      await t.check('0.8');
+      t.trade('0.2');
+      t.advance(1000);
+      await t.exits.tick();
+      await t.check('1');
+      expect(await t.exitStore.waiting()).toHaveLength(0);
+      t.setMarket('2840', '2841', '2840');
+      expect((await t.practice.positions(t.acct)).value).toHaveLength(0);
+      expect((await t.practice.openOrders(t.acct)).value).toHaveLength(0);
+      expect(
+        (await t.practice.fills(t.acct, new Date(0))).value.filter((f) => f.side === 'sell').reduce((sum, f) => sum + f.amount, 0n),
+      ).toBe(a('1'));
+    } finally {
+      t.practiceStore.close();
+    }
+  });
+
+  // Catches: takeBackParts ignoring a definite cancel_order refusal and marking the row 'set',
+  // abandoning a live partial stop beside the full native attached stop on the exchange.
+  it('keeps waiting and retries cancelling a partial stop when the first cancel is refused, leaving only the native stop on the practice exchange', async () => {
+    const { practice, practiceStore, acct, baseKey, exits, exitStore, store, user, advance, cancelCalls } = await practiceEntry('refuse');
+    try {
       // Tick 1: entry is partially filled (0.5 ETH) -> engine places a 0.5 ETH partial stop on PracticeVenue.
-      clockMs += 60_000;
+      advance(60_000);
       await exits.tick();
       const stopsAfterPartial = (await practice.openOrders(acct)).value.filter((o) => o.trigger?.role === 'stop_loss');
       expect(stopsAfterPartial).toHaveLength(2); // native waiting stop (for full 1 ETH) + partial stop (for 0.5 ETH)
 
       // Remaining 0.5 ETH fills via trade at 2999 -> entry is now 'filled' and native stop activates.
-      clockMs += 1_000;
+      const clockMs = advance(1_000);
       practice.onTrades('ETH', [{ id: 'tr-fill-rest', px: '2999', sz: '1', takerSide: 'sell', timeMs: clockMs }]);
       expect((await practice.orderByClientId(acct, venueClientOrderId('practice', `${baseKey}:entry`))).value?.status).toBe('filled');
 
       // Tick 2: takeBackParts tries to cancel the 0.5 ETH partial stop -> cancel #1 is REFUSED!
       // Row MUST remain 'waiting' (NOT marked 'set' while 2 stops still rest on PracticeVenue!).
-      clockMs += 60_000;
+      advance(60_000);
       await exits.tick();
       expect(await exitStore.waiting()).toHaveLength(1);
       expect((await practice.openOrders(acct)).value.filter((o) => o.trigger?.role === 'stop_loss')).toHaveLength(2);
-      expect(cancelCalls).toBe(1);
+      expect(cancelCalls()).toBe(1);
 
       // Tick 2b (5s later, inside 15s refusal backoff): stays waiting and does NOT spam a new cancel attempt.
-      clockMs += 5_000;
+      advance(5_000);
       await exits.tick();
-      expect(cancelCalls).toBe(1);
+      expect(cancelCalls()).toBe(1);
       expect(await exitStore.waiting()).toHaveLength(1);
 
       // Tick 3 (past 15s backoff): retries cancel under :retry:2 -> reply lost! Row still 'waiting', partial stop still resting.
-      clockMs += 60_000;
+      advance(60_000);
       await exits.tick();
-      expect(cancelCalls).toBe(2);
+      expect(cancelCalls()).toBe(2);
       expect(await exitStore.waiting()).toHaveLength(1);
 
       // Tick 4: reuses :retry:2 (no :retry:3), cancels the partial stop cleanly, and marks row 'set' with ONLY 1 stop resting!
-      clockMs += 60_000;
+      advance(60_000);
       await exits.tick();
       expect(await exitStore.waiting()).toHaveLength(0);
       const finalStops = (await practice.openOrders(acct)).value.filter((o) => o.trigger?.role === 'stop_loss');
