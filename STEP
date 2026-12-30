@@ -1,6 +1,5 @@
 const m=await open('phone'); const q=m.page;
-await q.getByRole('button',{name:'Show that it’s your wallet'}).tap(); await q.waitForTimeout(8000);
-let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.indexOf('Buy Ethereum'),s.indexOf('Buy Ethereum')+900));
-await q.getByText('Regularly',{exact:true}).filter({visible:true}).first().tap(); await q.waitForTimeout(3000);
-s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print('REG', s.slice(s.indexOf('Buy Ethereum'),s.indexOf('Buy Ethereum')+1200)); await m.snap('regularly');
-print((await q.locator('input').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder))).join(' | '));
+const txt=async()=>{const s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); return s.slice(s.indexOf('Buy Ethereum'),s.indexOf('Buy Ethereum')+1100)};
+await q.getByRole('button',{name:'Put $10,000 and 5 ETH in it'}).tap(); await q.waitForTimeout(20000); print('funded', await txt());
+await q.getByRole('textbox',{name:'You pay each time'}).fill('25'); await q.waitForTimeout(4000); print('filled', await txt()); await m.snap('weekly-filled');
+await q.getByRole('button',{name:'Review',exact:true}).tap(); await q.waitForTimeout(8000); let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print('REVIEW', s.slice(-900)); await m.snap('weekly-review');
