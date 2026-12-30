@@ -1,10 +1,13 @@
-const D = globalThis.D = await kit.openTester({ size:'phone', shotName:(x)=>`friendD-${x}.webp` });
-const who = kit.freshTester(); await kit.signUp(D, who); await kit.getFunded(D); const p = D.page;
-print('fourth person ready', !!D.madeWallet());
-const cdp = await p.context().newCDPSession(p);
-await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}});
-await p.goto(kit.PUBLIC+'/home');
-await p.getByRole('button',{name:/Protect your money/}).first().click({timeout:20000});
-await p.getByRole('button',{name:'Make my main key'}).click({timeout:15000});
-await p.getByRole('textbox',{name:/A friend/}).first().waitFor({timeout:25000}); print('key made');
+const p = D.page, A = globalThis.A, Bw = B.madeWallet().address;
+const box = p.getByRole('textbox',{name:/A friend/}).first();
+for (const a of [A, Bw, '0x'+'7'.repeat(40)]) { await box.fill(a); await p.getByRole('button',{name:'Add'}).filter({visible:true}).filter({hasText:/^Add$/}).nth(1).click(); await p.waitForTimeout(800); }
+let no = 0;
+const noFollow = async (r) => { if (/protectedAccount\.follow(?!ed)/.test(r.request().url())) { no++; return r.abort(); } return r.fallback(); };
+await p.route(/follow/i, noFollow);
+await p.evaluate(()=>{ window.__warned=[]; new MutationObserver(()=>{ const t=document.body.innerText; const m=t.match(/[^\n]*warnings about it[^\n]*/i); if (m && !window.__warned.includes(m[0])) window.__warned.push(m[0]); }).observe(document.body,{subtree:true,childList:true,characterData:true}); });
+await p.getByRole('button',{name:'Look at it once more'}).click();
+await holdIt(p,'Hold to protect');
+await p.getByText('I lost my main key').first().waitFor({timeout:40000}); await p.waitForTimeout(12000); await D.snap('done-unwatched');
+const b=await p.locator('body').innerText(); print('refused', no, '| on screen:', (b.match(/[^\n]*warnings about[^\n]*/i)||['nothing'])[0], '| ever shown:', JSON.stringify(await p.evaluate(()=>window.__warned)));
+const full = await p.evaluate(()=>document.body.innerText); print('account', (full.match(/Everyday wallet/)||[''])[0] ? 'protected page open' : '?');
+await p.unroute(/follow/i, noFollow);
