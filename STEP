@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(6000);
-print(page.url()); 
-print((await page.getByRole('button').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')||b.innerText.trim()).filter(Boolean))).slice(0,100).join(' | '));
-print((await page.locator('h2,h3').allInnerTexts()).join(' | '));
-print(await t.snap('desk3'));
+await page.getByRole('button',{name:'Add a box'}).click({timeout:5000}); await page.waitForTimeout(1500);
+print((await page.locator('[role=dialog],[role=menu]').allInnerTexts()).join('\n').slice(0,2000));
