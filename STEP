@@ -1,4 +1,8 @@
-await kit.wait(12000); await page.bringToFront();
-let s=await form(); print(s.slice(s.indexOf('Your link'), s.indexOf('Your link')+600));
-await t.snap('link-waits');
-print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.getAttribute('aria-label')||y.innerText).trim().replace(/\n/g,' ')).filter(y=>/copy|share|link|take/i.test(y)).join(' | ')));
+await page.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__copied = x; }; });
+await page.getByRole('button',{name:/^Copy the link/}).first().click(); await kit.wait(1000);
+globalThis.link = await page.evaluate(()=>window.__copied);
+print('copied', !!link, link && link.replace(/#.*/,'#…').replace(/[A-Za-z0-9_-]{16,}/g,'…'));
+await b.page.bringToFront(); await b.page.goto(link); await kit.wait(6000);
+let s=await b.page.locator('body').innerText(); print(s.slice(0,200)); const i=s.search(/Collect|A link/); print(s.slice(Math.max(0,i-100), i+600));
+await b.snap('link-open');
+print(await b.page.getByRole('button').evaluateAll(x=>x.map(y=>(y.getAttribute('aria-label')||y.innerText).trim().replace(/\n/g,' ')+(y.disabled?' (off)':'')).filter(y=>/collect|back|take|hold/i.test(y)).join(' | ')));
