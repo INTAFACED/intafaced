@@ -1,6 +1,7 @@
 /** How each bad day ends for somebody whose money is protected, worked out of what they chose. The numbers are the contract's own. */
+import { round } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
-import type { Offer, Request } from '../../../plug/protected.ts';
+import type { Account, Offer, Request } from '../../../plug/protected.ts';
 import type { MarkOf } from '../bits.tsx';
 
 export interface Choice {
@@ -31,6 +32,11 @@ export function long(seconds: number): string {
     whole = Math.ceil(n);
   return `${whole} ${unit}${whole === 1 ? '' : 's'}`;
 }
+/** The network's fee, for somebody to read: two digits that count, and never less than it can be. */
+export const atMost = (fee: Dec): Dec => round(fee, (/^0\.(0*)/.exec(fee)?.[1]?.length ?? 0) + 2, 'ceil');
+/** The limit of the coin that is a dollar, whatever was used of it today. Without one, what can still be taken. */
+export const limitOf = (account: Account, { dollar }: Offer): Dec | null =>
+  account.coins.find((one) => one.asset === dollar)?.aDay ?? account.canTake;
 /** The fewest friends that can be more than whoever has the key, so that the others are too few to come first. */
 export const leastOver = (friends: number, need: number): number => Math.max(need + 1, friends - need + 1);
 /** What we propose: one friend can be away or on the wrong side. With three it takes all of them. */

@@ -141,7 +141,19 @@ export const startFrom = (account: Account, { dollar }: Offer): Begins => ({
   people: account.guardians,
 });
 /** The key, who brings you back, and the one press. `take`: the same after a claim, when all is set anew. */
-export function Setting({ offer, start, as, phone }: { offer: Offer; start: Begins; as: 'protect' | 'take'; phone: boolean }): JSX.Element {
+export function Setting({
+  offer,
+  start,
+  as,
+  phone,
+  done,
+}: {
+  offer: Offer;
+  start: Begins;
+  as: 'protect' | 'take';
+  phone: boolean;
+  /** It is there, or theirs again: now they see it. */ done(): void;
+}): JSX.Element {
   const part = usePlug().protected,
     key = useKnown(part?.key) ?? null,
     [people, setPeople] = useState(start.people),
@@ -202,6 +214,7 @@ export function Setting({ offer, start, as, phone }: { offer: Offer; start: Begi
         order={order}
         hold={as === 'take' ? 'Hold to take it back' : 'Hold to protect'}
         phone={phone}
+        done={done}
         off={people.length < 3 || !offer.everyday || !dollar}
       />
       <NotCovered />

@@ -8,6 +8,7 @@ import type { Dec, Refused } from '../../../plug.ts';
 import type { Account, Asked, MainKey, Offer, ProtectedOrder, ProtectedOutcome, Request } from '../../../plug/protected.ts';
 import { useKnown, usePlug, cash } from '../../columns/kit.tsx';
 import { dateWords, timeWords } from '../../columns/locale.ts';
+import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
 import { DAY, linkOf, linkTo, long } from './ends.ts';
 import { Heard, Order } from './order.tsx';
@@ -81,7 +82,7 @@ export function Road({
   hasKey: boolean;
 }): JSX.Element {
   const it = whereOf(old, account, offer, asked, hasKey),
-    days = Math.round(it.waits / DAY),
+    days = Math.max(1, Math.round(it.waits / DAY)),
     past = pastOf(it, account.now);
   return (
     <div className="k-road-room">
@@ -204,7 +205,7 @@ export function Circle({ account, asked }: { account: Account; asked: Asked | nu
 }
 
 /** What to do now. On the Mac beside the picture, on the phone the whole sheet. */
-export function Rescue({ old, phone }: { old: Old; phone?: boolean }): JSX.Element {
+export function Rescue({ old, phone, go }: { old: Old; phone?: boolean; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
     account = useKnown(part?.account) ?? null,
@@ -225,7 +226,7 @@ export function Rescue({ old, phone }: { old: Old; phone?: boolean }): JSX.Eleme
   };
   if (!part || !offer) return <p className="y-say">It isn’t offered here.</p>;
   if (!account) return <Which follow={(it) => work(() => part.follow(it))} said={said} busy={busy} />;
-  return <Steps {...{ old, phone: phone ?? false, offer, account, mine, said, busy, part }} held={key} work={work} press={press} />;
+  return <Steps {...{ old, phone: phone ?? false, offer, account, mine, said, busy, part, go }} held={key} work={work} press={press} />;
 }
 function Which({
   follow,
@@ -267,6 +268,7 @@ function Steps({
   part,
   work,
   press,
+  go,
 }: {
   old: Old;
   phone: boolean;
@@ -279,12 +281,21 @@ function Steps({
   part: NonNullable<ReturnType<typeof usePlug>['protected']>;
   work(go: () => Promise<unknown>): Promise<void>;
   press(order: ProtectedOrder): Promise<Refused | ProtectedOutcome>;
+  go(act: Act): void;
 }): JSX.Element {
   const asked = useKnown(mine ? part.asked(mine) : undefined) ?? null,
     fresh = !!held && (held.address === mine?.newKey || account.key === 'next'),
     it = whereOf(old, account, offer, asked, !!mine),
     [sent, copy] = useState(false),
     to = mine ? linkTo(mine) : '';
+  // The key they lost is found, or the new one has taken it already. Friends can't do more for them then.
+  if (old === 'lost' && account.key === 'main' && !account.next)
+    return (
+      <div className="k-set k-rescue">
+        <p className="y-lead">Your main key is on this device, and the account listens to it. Nothing is lost.</p>
+        <Press press={() => go({ do: 'kept money' })}>See your protected money</Press>
+      </div>
+    );
   return (
     <div className="k-set k-rescue">
       {phone ? <Tally it={it} old={old} account={account} /> : null}
@@ -359,7 +370,9 @@ function Steps({
             It opens for your new key now. Say once more who your friends are and what may leave in a day: nothing from before counts any
             more.
           </p>
-          {fresh ? <Setting offer={offer} start={startFrom(account, offer)} as="take" phone={phone} /> : null}
+          {fresh ? (
+            <Setting offer={offer} start={startFrom(account, offer)} as="take" phone={phone} done={() => go({ do: 'kept money' })} />
+          ) : null}
         </>
       )}
       {said ? <Heard of={said} /> : null}

@@ -47,7 +47,7 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
         <dt>Good until</dt>
         <dd>{at(request.until * 1000)}</dd>
       </dl>
-      {said ? <Heard of={said} /> : null}
+      {said && asked.me !== 'signed' ? <Heard of={said} /> : null}
       {asked.over ? (
         <p className="y-say">{asked.over === 'too late' ? 'This ran out. Your friend can ask again.' : 'This was answered already.'}</p>
       ) : asked.me === 'signed' ? (
