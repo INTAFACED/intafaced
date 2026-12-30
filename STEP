@@ -1,16 +1,12 @@
 const act=()=>page.evaluate(()=>{const a=document.activeElement; return a.tagName+' '+(a.getAttribute('aria-label')||'').slice(0,20)});
-const d=()=>page.evaluate(()=>{const v=localStorage.getItem(Object.keys(localStorage).find(k=>k.endsWith('drawings:BTC-PERP'))||''); const a=v?JSON.parse(v):[]; return a.length+' last '+JSON.stringify({...a.at(-1),at:undefined,id:undefined})});
+const d=()=>page.evaluate(()=>{const v=localStorage.getItem(Object.keys(localStorage).find(k=>k.endsWith('drawings:BTC-PERP'))||''); return v?JSON.parse(v).length:0});
 const w=()=>page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/ box$/.test(b.getAttribute('aria-label')||'')).slice(3,5).map(b=>Math.round(b.getBoundingClientRect().x)).join(','));
-const say=async(s)=>{await page.waitForTimeout(1200); print(s,'|',await d(),'| boxes',await w(),'| focus',await act())};
-const try1=async(dot,y)=>{
- await page.getByRole('button',{name:dot,exact:true}).first().click(); await say('picked '+dot);
- await page.keyboard.press('Control+z'); await say('Ctrl Z after colour');
- await page.keyboard.press('Control+Shift+Z'); await say('redo');
-};
-await say('toolbar open');
-await try1('sky');
-// make a layout step from the canvas, then colour again
-await page.mouse.click(800,400); await page.waitForTimeout(400);
-await page.locator('canvas[aria-label^="BTC chart"]').first().focus(); await page.keyboard.press('Alt+BracketLeft'); await say('canvas focused, Alt [');
-await page.mouse.click(350,640); await say('selected the line again');
-await try1('lilac');
+const say=async(s)=>{await page.waitForTimeout(1200); print(s,'| drawings',await d(),'| boxes',await w(),'| focus',await act())};
+for (const y of [660,680]) {
+ await page.getByRole('button',{name:'Draw',exact:true}).first().click(); await page.getByRole('menuitem',{name:'Level'}).or(page.getByRole('button',{name:'Level',exact:true})).first().click(); await page.waitForTimeout(400); await page.mouse.click(420,y); await say('drew');
+ await page.keyboard.press('Alt+BracketRight'); await say('Alt ] (layout)');
+ await t.snap('rm-a'+y);
+ await page.getByRole('button',{name:'Remove',exact:true}).first().click(); await say('pressed Remove');
+ await page.keyboard.press('Control+z'); await say('Ctrl Z'); await t.snap('rm-b'+y);
+ await page.keyboard.press('Control+Shift+Z'); await say('Ctrl Shift Z');
+}
