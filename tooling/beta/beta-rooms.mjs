@@ -404,6 +404,8 @@ export function keep(
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     clock = Date.now,
     killAfterMs = 15_000,
+    // A practice network writes down what stood at its last 400 blocks when it is stopped, and that alone can take ten seconds.
+    killNetworkAfterMs = 25_000,
   } = {},
 ) {
   let child = null;
@@ -444,7 +446,7 @@ export function keep(
     network = null;
     if (was === null) return;
     was.child.kill('SIGTERM');
-    const hard = setTimeout(() => was.child.kill('SIGKILL'), killAfterMs);
+    const hard = setTimeout(() => was.child.kill('SIGKILL'), killNetworkAfterMs);
     await was.gone;
     clearTimeout(hard);
   };
