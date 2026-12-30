@@ -5,7 +5,7 @@
  * The one rule: "nothing was sent" is only ever said when nothing of that press ever arrives, however the story goes on. It doesn't matter which tab or
  * device sent it, or whether the one that says so could have known: then it has to say that it doesn't know. Whoever hears "nothing was sent" pays again.
  * Two things don't count against it, because nothing that is said can take them into account: what is pressed after the person heard it, and what
- * another device begins with (it asks whoever hands in for the first time) after that one gave the very answer that was waited for here last.
+ * another device opens with whoever hands in after that one gave the very answer that was waited for here last.
  */
 import * as viem from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -22,6 +22,8 @@ const WAIT_MS = 5 * 60_000;
 const MOST_FEE = 10n ** 17n;
 /** So many blocks have to lie on one before anybody counts on it. */
 const SETTLED = 3;
+/** And so many on one that didn't go through us. */
+const FAR = 64;
 
 /** The words that somebody pays again after. */
 const DENIES = /nothing (?:was|left|of)|never sent|not sent/i;
@@ -56,8 +58,8 @@ interface GaveIn extends Handed {
   maybe: boolean;
   /** Some earlier try of it stayed without a clear answer. */
   tried: boolean;
-  /** The network said that it offers too little by now. */
-  dear: boolean;
+  /** Our service said no to it, so the next press gets a signature of its own. */
+  isOver: boolean;
 }
 export interface Device {
   readonly name: string;
@@ -98,7 +100,7 @@ export interface Run {
   yes: number | null;
   /** When whoever hands in said what is out, as long as nothing else was waited for since. Null: there is no such answer. */
   askedAt: number | null;
-  /** And when it did so first. Only from then on can whoever hands in know that there is such a press. */
+  /** When it was opened first. Only from then on can whoever hands in know that there is such a press. */
   metAt: number | null;
   /** Something else of this wallet was under way there when it began. */
   readonly beside: boolean;
@@ -344,7 +346,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         wrong('beside the row', `${name(run)} takes number ${nonce} from one that didn't go through us`);
       if (
         since.gave.some(
-          (one) => one.maybe && !one.dear && one.nonce === nonce && one.call === callOf(press.asked) && !since.sure.has(one.hash),
+          (one) => one.maybe && !one.isOver && one.nonce === nonce && one.call === callOf(press.asked) && !since.sure.has(one.hash),
         )
       )
         wrong('needless signature', `${name(run)} was to be signed anew, and the one before could go in again`);
@@ -457,7 +459,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         chainId,
         maybe: true,
         tried: false,
-        dear: false,
+        isOver: false,
       };
       since.gave.push(one);
       return one;
@@ -465,7 +467,10 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
     /** Whoever hands in said to this press what is out, or nothing. */
     hearsOut(run: Run, isAnswer: boolean): void {
       run.askedAt = isAnswer ? step() : null;
-      run.metAt ??= run.askedAt;
+    },
+    /** Whoever hands in has it on its list from now on. */
+    opens(run: Run): void {
+      run.metAt ??= step();
     },
     /** It waits for something else, or for that anew. What it heard before is from then on an answer from before. */
     waits(run: Run): void {
@@ -553,10 +558,10 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       // An answer is as open as what the person reads.
       const isOpen = !said.nothingSent && !isPast && !DENIES.test(providerWords(said));
       if (!isOpen) denials.push({ run, at: step(), words: isPast ? 'never comes' : `${failure}, nothing left` });
-      if (
-        isPast &&
-        (said.nothingSent || failure !== 'replaced' || !run.isSettled || !(wasOut || since.gave.some((one) => one.call === call)))
-      )
+      // Who took it shows in a block, or so many blocks lie on it that no node can be behind them.
+      const isKnown = ours.notes().some((one) => one.nonce === nonce && one.call !== call && chain.mined.has(one.hash));
+      const isDeep = run.isSettled && (isKnown || chain.usedBelow(FAR) > nonce);
+      if (isPast && (said.nothingSent || failure !== 'replaced' || !isDeep || !(wasOut || since.gave.some((one) => one.call === call))))
         wrong('false reason', `${name(run)} is said to be over for good: ${JSON.stringify(said)}`);
       press.said = isOpen ? 'lost' : 'nothing sent';
       press.offered = isOffer;

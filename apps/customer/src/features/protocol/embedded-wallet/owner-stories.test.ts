@@ -404,7 +404,11 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
         return null;
       },
       handedIn: (chainId, ...one) => lists(chainId, 'what is out was asked', (ours) => ours.handedIn(chainId, ...one)),
-      open: (chainId, ...one) => lists(chainId, 'a press was opened', (ours) => ours.open(chainId, ...one)),
+      open: (chainId, ...one) =>
+        lists(chainId, 'a press was opened', (ours) => {
+          if (run) rules.opens(run);
+          return ours.open(chainId, ...one);
+        }),
       close: (chainId, ...one) => asksOut(chainId, 'a press was closed', (ours) => ours.close(chainId, ...one)),
       async handIn(chainId, id, signed) {
         if (!run) throw new Error('nothing is handed in outside a press');
@@ -426,7 +430,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
         if (one) rules.hears(run, one.hash, answer.is);
         if (one && answer.is === 'no') {
           one.maybe = one.tried;
-          one.dear ||= answer.failure === 'fee_rose';
+          one.isOver = true;
         } else if (one) one.tried = true;
         return answer;
       },
@@ -1135,6 +1139,8 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       await over(press);
       clock += WAITS;
       happens('three blocks');
+      // One that somebody else sent has to lie deep before anybody can say that it took the number.
+      if (n === 1) for (let blocks = 0; blocks < 64; blocks += 1) chains().forEach((chain) => chain.mine());
     }
     if (press.said === 'lost') rules.wrong('never settled', `nobody ever says what became of press ${press.id}`);
   }

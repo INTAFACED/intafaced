@@ -3,8 +3,10 @@ import type {
   EmbeddedWalletPasskey,
   ProtocolEmbeddedWalletProvider,
 } from '@intafaced/contracts/protocol-embedded-wallet';
+import { madeWalletSendsOn } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import { base64url } from '../../session/plain';
 import { visitNow } from './leaving';
+import { LOST, NOT_THERE } from './nothing-sent';
 import type { OwnerSignerDeps } from './owner-signer';
 import type { WalletDoor } from './owner-transaction';
 
@@ -197,6 +199,9 @@ export async function assertWalletPasskey(challenge: string, allowCredentials: r
 /** What signs couldn't be loaded, so nobody was asked for a signature. */
 const UNLOADED = { ok: false, failure: 'down', nothingSent: true } as const;
 
+/** On a network where a made wallet never sends that is certain, also when nothing more could be loaded. */
+const notThere = ({ chainId }: WalletTransaction): SendResult | null => (madeWalletSendsOn(chainId) ? null : NOT_THERE);
+
 export interface OwnerProviderWallet {
   address: string;
   providerWalletId: string;
@@ -225,7 +230,7 @@ export function ownerProviderClient(
     addRecoveryPasskey: unsupported,
     // Without it nobody can say whether something of theirs went out before this page was loaded.
     sendTransaction: async (walletId, transaction, visit = visitNow()) =>
-      (await signer().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? { ok: false, failure: 'down' },
+      notThere(transaction) ?? (await signer().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? LOST,
     read: deps.read ?? (async () => undefined),
   };
 }
@@ -251,7 +256,7 @@ function testClient(deps: {
       (await client().catch(() => null))?.addRecoveryPasskey(walletId, visit) ?? UNLOADED,
     // The same one may be out from before.
     sendTransaction: async (walletId, transaction, visit = visitNow()) =>
-      (await client().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? { ok: false, failure: 'down' },
+      notThere(transaction) ?? (await client().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? LOST,
     read: async (...one) => (await client().catch(() => null))?.read(...one),
   };
 }
