@@ -42,12 +42,6 @@ export const STAYS: readonly string[] = [
   'wallet',
   'wallet-passkey',
   'made-wallet',
-  // The way to protected money: which passkey opens it, which account is theirs, what guardians are signing, and what was sent and has no answer yet, so
-  // that it can't be sent twice. Nobody else has any of it.
-  'main-key',
-  'protected-theirs',
-  'protected-requests',
-  'protected-flights',
   // Yes or no: something in their own wallet acts by itself. Without it "Everything is off" would stand there while nobody can ask that wallet.
   'alone-wallet-acts',
 ];
@@ -60,12 +54,16 @@ const NOBODYS: ReadonlySet<string> = new Set(['visitor', 'around', 'film', 'size
  * files are here) is nobody's either.
  */
 const KEY = /^intafaced\.next\.([^.:]+)(?::[^.]*)?\.(.+)$/;
+/** Written the other way round, before there was one way: where their protected money lies. */
+const OTHER = /^if\.next\.(protected-at)\.(.+)$/;
 
 /** Takes away what everybody but `who` left. Null: nobody is signed in. */
 export function sweep(who: string | null): void {
   try {
     for (const key of Object.keys(localStorage)) {
-      const [, whose, name] = KEY.exec(key) ?? [];
+      const [, first, second] = KEY.exec(key) ?? [],
+        [, other, person] = OTHER.exec(key) ?? [],
+        [whose, name] = [first ?? person, second ?? other];
       if (whose && name && whose !== who && !NOBODYS.has(whose) && !stays(name)) localStorage.removeItem(key);
     }
   } catch {

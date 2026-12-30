@@ -183,6 +183,7 @@ function tab(over: Partial<ProtectedDeps> = {}) {
     call: async () => undefined,
     byName: still(false),
     key: kept('main-key', null),
+    shown: kept('main-key-shown', null),
     draft: kept('protected-draft', null),
     theirs: kept('protected-theirs', []),
     requests: kept('protected-requests', []),

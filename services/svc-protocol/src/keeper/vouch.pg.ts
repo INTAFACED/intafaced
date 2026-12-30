@@ -29,5 +29,11 @@ export function postgresVouchStore(sql: Sql): VouchStore {
       WHERE chain_id = ${chainId} AND account = ${account} AND new_owner = ${newOwner} AND overrules = ${overrules} AND round = ${claim}::numeric AND deadline = ${deadline}`;
       return rows.flatMap(({ signer, signature }) => (isHex(signature) ? [{ signer: getAddress(signer), signature }] : []));
     },
+    async asking(chainId, newOwner, now) {
+      const rows = await sql<{ account: string; overrules: boolean; deadline: string }[]>`
+      SELECT DISTINCT account, overrules, deadline FROM protocol.recovery_signatures
+      WHERE chain_id = ${chainId} AND new_owner = ${newOwner} AND deadline > ${now} ORDER BY deadline DESC LIMIT 20`;
+      return rows.map((one) => ({ account: getAddress(one.account), overrules: one.overrules, deadline: Number(one.deadline) }));
+    },
   };
 }

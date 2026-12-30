@@ -512,6 +512,7 @@ const protectedEngine = later(() =>
         return (coin) => ('value' in now ? ((now.value[`${coin}-USDC`] ?? now.value[`${coin}-PERP`])?.mark ?? null) : null);
       }),
       key: kept('main-key', null),
+      shown: kept('main-key-shown', null),
       names: derive(called.names),
       call: called.call,
       byName: payRuns,

@@ -54,6 +54,8 @@ function wasKept(): Held | null {
  * that money, and what they confirmed and nobody has answered yet, with its signatures and its note. When they come back the service says what became of
  * it. What it hasn't got is shown as made elsewhere, so nothing is paid a second time without being asked about; `pay-made` has to go as well for that.
  * The same holds for what was ordered from their own wallet: the service has the order or nobody does, and only their signature made it one.
+ * And for protected money: whom they chose, which accounts they named, what they asked their friends and what they sent. The network has what went out.
+ * The main key is a passkey of the device, which finds it again, and by it our service finds what friends signed for: nobody loses a way back here.
  */
 function settle(): void {
   const who = whose.read();

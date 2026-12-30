@@ -1,3 +1,4 @@
+import type { Address } from 'viem';
 import type { Followed, FollowStore } from './warnings.js';
 
 /** The store in memory, for tests. `warnings.pg.test.ts` holds the real one to the same words. */
@@ -8,11 +9,15 @@ export class MemoryFollowStore implements FollowStore {
     a.userId === b.userId && a.chainId === b.chainId && a.account === b.account;
 
   async add(row: Parameters<FollowStore['add']>[0], most: number): Promise<boolean> {
-    if (this.rows.some(this.same(row))) return true;
+    const { sinceBlock, key, ...kept } = row;
+    const keysOf = (had: readonly Address[]) => (key === null ? had : [...had.filter((one) => one !== key), key].slice(-5));
+    if (this.rows.some(this.same(row))) {
+      this.rows = this.rows.map((one) => (this.same(row)(one) ? { ...one, keys: keysOf(one.keys) } : one));
+      return true;
+    }
     if ((await this.of(row.userId)).length >= most) return false;
-    const { sinceBlock, ...kept } = row;
     this.sinces.push({ chainId: row.chainId, account: row.account, since: sinceBlock });
-    this.rows.push({ ...kept, silenceSaid: null, createdAt: new Date('2026-12-30T00:00:00Z') });
+    this.rows.push({ ...kept, silenceSaid: null, createdAt: new Date('2026-12-30T00:00:00Z'), keys: keysOf([]) });
     return true;
   }
   async remove(row: Parameters<FollowStore['remove']>[0]): Promise<void> {
