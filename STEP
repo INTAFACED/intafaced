@@ -1,0 +1,3 @@
+await t.go('/trade/futures');
+await t.draws(3).catch(()=>{});
+print((await page.locator('main').innerText()).replace(/\s+/g,' ').slice(0,900));
