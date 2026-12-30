@@ -1,3 +1,7 @@
-await page.getByRole('option',{name:/Add Scanner/}).click();
-await page.waitForTimeout(4000);
-await t.snap('scanner-added');
+// change the two independent charts' intervals
+const small = page.locator('button', {hasText:/^15m$/});
+const n = await small.count(); print('15m buttons', n);
+const pick = async (i, step) => { await page.locator('button:visible', {hasText:/^15m$/}).nth(i).click(); await page.waitForTimeout(800);
+  print((await page.getByRole('menu').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,400)); };
+await pick(1);
+await t.snap('interval-menu');
