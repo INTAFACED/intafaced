@@ -1,2 +1,2 @@
-const p=bee.page; await p.getByRole('button',{name:/asks you/}).first().click(); await p.waitForTimeout(3000); await bee.snap('bill-open'); print((await p.locator('body').innerText()).slice(-500));
-print(await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/pay|review|hold/i.test(b.innerText)).map(b=>b.innerText)));
+const p=bee.page; await p.getByRole('button',{name:/^Pay \$6/}).click(); await p.waitForTimeout(5000); const h=p.getByRole('button',{name:/^Hold/}); if (await h.count()) await hold(p,/^Hold/); await p.waitForTimeout(12000); await bee.snap('bill-paid'); print('BEE', (await p.locator('body').innerText()).slice(-350));
+await page.waitForTimeout(8000); await t.snap('bill-after'); print('ME', (await page.locator('body').innerText()).slice(-350));
