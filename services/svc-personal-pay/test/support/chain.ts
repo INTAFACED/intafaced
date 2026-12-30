@@ -4,7 +4,18 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { hexOf } from '@intafaced/feature-kit';
 import { freePort, until } from '@intafaced/feature-test-kit';
-import { createPublicClient, createTestClient, createWalletClient, encodeDeployData, http, parseAbi, type Address, type Hex } from 'viem';
+import {
+  createPublicClient,
+  createTestClient,
+  createWalletClient,
+  encodeDeployData,
+  http,
+  parseAbi,
+  type Address,
+  type Hex,
+  type HttpTransport,
+  type PublicClient,
+} from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
 import { z } from 'zod';
@@ -32,10 +43,29 @@ function anvilOn(port: string): { program: string; words: string[]; end: () => v
   };
 }
 
+export interface Chain {
+  url: string;
+  read: PublicClient<HttpTransport, typeof baseSepolia>;
+  mine: (blocks: number) => Promise<void>;
+  /** The network's clock goes on by this much. Nothing becomes final by it. Tests ask `World.wait`, so that the service knows it too. */
+  wait: (seconds: bigint) => Promise<bigint>;
+  /** Until everything that is in a block now is final. */
+  finish: () => Promise<void>;
+  mint: (to: Address, units: bigint) => Promise<unknown>;
+  /** Every payment between these two, as the token has written them down. */
+  transfers: (from: Address, to: Address) => Promise<bigint[]>;
+  /** Somebody we don't know sends this. It fails when the network refuses it. */
+  stranger: (to: Address, data: Hex) => Promise<unknown>;
+  /** The network takes back its newest blocks, and everything that was in them is forgotten. */
+  replace: (depth: number) => Promise<void>;
+  automine: (on: boolean) => Promise<void>;
+  stop: () => void;
+}
+
 /** How many blocks lie on top of one that nothing can take back. */
 export const FINAL_AFTER = 8;
 
-export async function startChain() {
+export async function startChain(): Promise<Chain> {
   const url = `http://127.0.0.1:${await freePort()}`;
   const { program, words, end } = anvilOn(new URL(url).port);
   const child = spawn(program, words, { stdio: 'ignore' });
@@ -73,16 +103,14 @@ export async function startChain() {
     url,
     read,
     mine,
-    /** The network's clock goes on by this much. Nothing becomes final by it. */
     wait: async (seconds: bigint) => {
       await anvil.increaseTime({ seconds: Number(seconds) });
       await anvil.mine({ blocks: 1 });
+      return (await read.getBlock()).timestamp;
     },
-    /** Until everything that is in a block now is final. */
     finish: () => mine(FINAL_AFTER + 1),
     mint: async (to: Address, units: bigint) =>
       landed(await rich.writeContract({ address: USD, abi: MINT, functionName: 'mint', args: [to, units] })),
-    /** Every payment between these two, as the token has written them down. */
     transfers: async (from: Address, to: Address) => {
       const logs = await read.getContractEvents({
         address: USD,
@@ -94,9 +122,7 @@ export async function startChain() {
       });
       return logs.map((l) => l.args.value);
     },
-    /** Somebody we don't know sends this. It fails when the network refuses it. */
     stranger: async (to: Address, data: Hex) => landed(await rich.sendTransaction({ to, data })),
-    /** The network takes back its newest blocks, and everything that was in them is forgotten. */
     replace: async (depth: number) => {
       const answer = await fetch(url, {
         method: 'POST',
@@ -117,4 +143,3 @@ export async function startChain() {
     },
   };
 }
-export type Chain = Awaited<ReturnType<typeof startChain>>;

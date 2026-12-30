@@ -120,11 +120,11 @@ it('takes the signature of a payment for an hour, and never after it', async () 
     return { at: { id }, body: await w.sign(cora, toSign) };
   };
   const [inTime, tooLate] = [await make(), await make()];
-  await w.chain.wait(3_500n);
+  await w.wait(3_500n);
   await w.rounds();
   await w.ok(cora, call.PAYMENT_SIGN, inTime);
   await until('it to arrive', () => w.balance(dirk), { good: (x) => x === usd(5) });
-  await w.chain.wait(200n);
+  await w.wait(200n);
   await w.rounds();
   expect(await w.no(cora, call.PAYMENT_SIGN, tooLate)).toBe('409 personal_pay.over');
   expect(await w.balance(dirk)).toBe(usd(5));
@@ -212,14 +212,14 @@ it('repeats: each payment goes out in its time while nobody is there, and one wi
   expect((await arrivals(1)).payments.map((p) => p.payment.state)).toEqual(['arrived', 'planned', 'planned']);
   // What is still to come is nobody else's business yet.
   expect((await w.ok(ida, call.OVERVIEW_READ)).received).toHaveLength(1);
-  await w.chain.wait(7n * 86_400n);
+  await w.wait(7n * 86_400n);
   await arrivals(2);
-  await w.chain.wait(7n * 86_400n);
+  await w.wait(7n * 86_400n);
   expect(
     (await until('it to wait for money', () => w.repeat(hal, id), { good: (r) => r.payments[2]?.payment.waitsFor === 'money' })).payments[2]
       ?.payment.state,
   ).toBe('sending');
-  await w.chain.wait(4n * 86_400n);
+  await w.wait(4n * 86_400n);
   await w.chain.finish();
   expect((await w.until('the repeat to be over', () => w.repeat(hal, id), 'ended')).payments.map((p) => p.payment.state)).toEqual([
     'paid',
@@ -265,7 +265,7 @@ it('a link that nobody collected goes back when the sender wants it, and by itse
   await until('the money to be back', () => w.balance(mia), { good: (x) => x === usd(50) });
 
   const other = await newLink(mia, { amount: '7.77', openForDays: 1 });
-  await w.chain.wait(86_401n);
+  await w.wait(86_401n);
   await until('it to come back by itself', () => w.balance(mia), { good: (x) => x === usd(50) });
   await w.chain.finish();
   for (const { code } of [link, other]) await w.until('it to be returned for good', () => w.link(mia, code), 'returned');

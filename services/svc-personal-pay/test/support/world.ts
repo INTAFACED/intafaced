@@ -271,6 +271,11 @@ export class World {
   link = async (who: Human, code: string) => (await this.ok(who, call.LINK_READ, { at: { code } })).link;
   until = <T extends { state: string }>(what: string, read: () => Promise<T>, state: string) =>
     until(what, read, { good: (it) => it.state === state });
+  /** The network's clock goes on by this much, and the service has seen it. */
+  async wait(seconds: bigint): Promise<void> {
+    const time = await this.chain.wait(seconds);
+    await until('the service to see the new time', () => this.app.head?.time ?? 0n, { good: (now) => now >= time, everyMs: 5 });
+  }
   /** One round of the service that began after this. */
   async rounds(count = 2): Promise<void> {
     const { app } = this;

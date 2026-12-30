@@ -77,7 +77,7 @@ it('a stopped repeat stays stopped when the network takes back the block of a pa
   await expect(taken(0)).rejects.toThrow();
   await w.chain.finish();
   await w.until('the repeat to be stopped for good', () => w.repeat(ada, body.id), 'stopped');
-  await w.chain.wait(8n * DAY);
+  await w.wait(8n * DAY);
   await expect(taken(1)).rejects.toThrow();
   expect([await w.balance(ada), await w.balance(ben)]).toEqual([usd(30), 0n]);
 });
@@ -126,7 +126,8 @@ it('a name that belongs to somebody else now is shown before it is paid, and wha
   expect(await w.no(eve, call.REPEATS_CREATE, { body: weekly('FAY') })).toBe('409 personal_pay.name_changed');
 
   // The rest of the repeat and the open request are still between Eve and the one she knows.
-  await w.chain.wait(DAY + 5n);
+  await until('the first payment to arrive', () => w.repeat(eve, body.id), { good: (r) => r.payments[0]?.payment.state === 'arrived' });
+  await w.wait(DAY + 5n);
   await until('the second payment to arrive', () => w.repeat(eve, body.id), { good: (r) => r.payments[1]?.payment.state === 'arrived' });
   await w.ok(fay, call.OVERVIEW_READ);
   expect((await w.payment(eve, ask)).from).toMatchObject({ handle: 'fay_two', handleThen: 'fay' });
