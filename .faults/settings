@@ -1,0 +1,4 @@
+SEED=5150
+PER=12
+TESTS="src/next --bail=1"
+PAR=1
