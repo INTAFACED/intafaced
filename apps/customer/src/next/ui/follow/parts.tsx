@@ -458,7 +458,7 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
             <b>
               {won === 0 ? 'None' : won} of {a.starts.length}
             </b>{' '}
-            days would have left you with more than {dollars(a.money)}.
+            days ended above {dollars(a.money)}.
           </>
         )}
       </p>
