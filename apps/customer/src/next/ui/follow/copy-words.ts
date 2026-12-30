@@ -128,11 +128,13 @@ export const theirRow = (one: TheirTrade): { readonly name: string; readonly mor
   more:
     one.why !== null
       ? NOT_COPIED[one.why]
-      : one.hold === null
-        ? 'their next one came right after it'
-        : sign(one.hold) === 0
-          ? 'yours closed with it'
-          : `yours: ${sign(one.hold) < 0 ? 'short' : 'long'} ${abs(one.hold)}`,
+      : one.unsent
+        ? `${one.unsent.isSmaller ? 'less than their part' : 'nothing opened for it'}, ${one.unsent.words}`
+        : one.hold === null
+          ? 'their next one came right after it'
+          : sign(one.hold) === 0
+            ? 'yours closed with it'
+            : `yours: ${sign(one.hold) < 0 ? 'short' : 'long'} ${abs(one.hold)}`,
 });
 /** Why it holds nothing. Somebody whose trader just traded and who reads "it waits for their next trade" thinks it is broken. */
 export const holdsNothing = (c: Pick<FollowCopy, 'state' | 'theirs'>): string =>

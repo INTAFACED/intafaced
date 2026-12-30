@@ -58,6 +58,8 @@ export interface TheirTrade {
   readonly hold: Dec | null;
   /** Why it isn't copied, or not all of it. Null: it is. */
   readonly why: NotCopied | null;
+  /** The copy was to hold that much and sent nothing for it, or less, and this is why, in words. Null: it did. */
+  readonly unsent: { readonly isSmaller: boolean; readonly words: string } | null;
 }
 /** What the page would have said about the same days, and what the copy really did. The reasons add up to `byCopy - byPage`, the largest first. */
 export type CopyBeside =

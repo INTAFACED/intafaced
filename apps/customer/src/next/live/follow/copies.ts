@@ -113,6 +113,7 @@ export function copyOf(r: RunView, all: readonly RunView[], follow: Follow): Fol
       at: Date.parse(tradedAt),
       hold,
       why,
+      unsent: r.notCopied?.find((one) => one.id === id) ?? null,
     })),
   };
 }

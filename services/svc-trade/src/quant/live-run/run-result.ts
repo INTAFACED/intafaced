@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import type { strategyRunResultSchema } from '@intafaced/contracts/trade-strategy-runs-procedures';
 import { add, compare, div, formatAmount, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueFill } from '@intafaced/venue-contracts';
-import { tradeIdOf, type Copied, type SignalOrder } from './signal-store.js';
+import { NEVER_LEFT, tradeIdOf, type Copied, type SignalOrder } from './signal-store.js';
 import type { LiveRunEndReason } from './store.js';
 import { coinOf } from './trader-copy.js';
 
@@ -126,9 +126,7 @@ export function copiedOf({
   const noted = new Set(notes.map((one) => one.tradeId));
   const lost = orders.flatMap(({ actionKey, reduceOnly, state, symbol, settledAt, createdAt }) => {
     const id = reduceOnly || state !== 'refused' ? null : tradeIdOf(followId, actionKey);
-    return id === null || noted.has(id)
-      ? []
-      : [{ tradeId: id, symbol, at: settledAt ?? createdAt, isSent: false, why: 'its order was taken back or refused' }];
+    return id === null || noted.has(id) ? [] : [{ tradeId: id, symbol, at: settledAt ?? createdAt, isSent: false, why: NEVER_LEFT }];
   });
   const told = ({ tradeId, symbol, at, why }: Copied) => ({ id: tradeId, market: coinOf(symbol), at: at.toISOString(), why });
   return {

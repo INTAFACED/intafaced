@@ -314,12 +314,29 @@ it('one that was just begun says that it begins', () => {
 
 // Catches: a trade of theirs that the copy rightly left alone, and a person who sees nothing happen and takes it for broken.
 it('says what became of each of their last trades, also of one it left alone', () => {
-  const one = { id: 'follow:1', coin: 'BTC', side: 'buy', size: '0.8', price: '60000.5', at: NOW, hold: '0.0077', why: null } as const;
+  const one = {
+    id: 'follow:1',
+    coin: 'BTC',
+    side: 'buy',
+    size: '0.8',
+    price: '60000.5',
+    at: NOW,
+    hold: '0.0077',
+    why: null,
+    unsent: null,
+  } as const;
   expect(theirRow(one)).toEqual({ name: expect.stringMatching(/ bought 0\.8 BTC at 60,000\.5$/), more: 'yours: long 0.0077' });
   expect(theirRow({ ...one, side: 'sell', hold: '-0.2' })).toEqual({ name: expect.stringMatching(/ sold /), more: 'yours: short 0.2' });
   expect(theirRow({ ...one, hold: '0' }).more).toBe('yours closed with it');
   expect(theirRow({ ...one, hold: null }).more).toBe('their next one came right after it');
   expect(theirRow({ ...one, hold: '0', why: 'before_you' }).more).toBe('left alone, they were in it before you came');
+  // The copy was to hold it, and nothing was sent: "yours: long 0.0077" would be a position nobody has.
+  expect(theirRow({ ...one, unsent: { isSmaller: false, words: 'too long after their trade' } }).more).toBe(
+    'nothing opened for it, too long after their trade',
+  );
+  expect(theirRow({ ...one, unsent: { isSmaller: true, words: 'your limit for one market is reached' } }).more).toMatch(
+    /^less than their part, your limit/,
+  );
   expect(holdsNothing({ ...COPY, theirs: [] })).toMatch(/waits for their next trade/);
   for (const phone of [false, true]) {
     const { says } = open(phone, [seen('a', 'holder')], {
