@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:/Follow the trend/}).first().click(); await page.waitForTimeout(3000);
-const rb = page.getByRole('button',{name:'Read it back to me'}); if (await rb.count()) await rb.click().catch(()=>{});
-await page.waitForTimeout(8000); await t.snap('lab-read');
-print((await page.locator('main, body').first().innerText()).slice(0,1500));
+await page.getByRole('button',{name:'A tenth'}).click(); await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.waitForTimeout(20000); await t.snap('lab-result');
+print((await page.locator('body').innerText()).slice(-2500));
 print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
