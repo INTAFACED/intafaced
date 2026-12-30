@@ -1,8 +1,9 @@
-await t.go('/trade/futures').catch(()=>{}); await page.waitForTimeout(2000);
-print(String(await t.long('SOL', 500, { limit: 140, stop: 130, target: 170 })).slice(-250));
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-print(String(await t.long('SOL', 300, { limit: 135, stop: 125 })).slice(-250));
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await page.getByRole('button',{name:/^Open orders/}).first().click().catch(async()=>page.getByText('Open orders').first().click()); await page.waitForTimeout(1500);
-print(await page.locator('tr[data-order-ref]').evaluateAll(rs=>rs.map(r=>r.getAttribute('data-order-ref')+' :: '+r.innerText.replace(/\s+/g,' '))));
-await t.snap('orders');
+globalThis; const d = () => page.locator('[role=dialog]:visible').last().innerText().then(x=>x.replace(/\n+/g,' | ').slice(0,700)).catch(()=>'no dialog');
+const refs = await page.locator('tr[data-order-ref]').evaluateAll(rs=>rs.map(r=>r.getAttribute('data-order-ref')));
+const rv = () => page.locator('[role=dialog]:visible, .review:visible').allInnerTexts().then(a=>a.map(x=>x.replace(/\n+/g,' | ').slice(0,700)));
+for (const [w,open] of [[refs[0],true],['cancel '+refs[1],true],['#'+refs[2],false],[refs[3].slice(0,-1),false]]) {
+  await page.keyboard.press('Control+K'); await page.waitForTimeout(600); await page.keyboard.press('Control+A'); await page.keyboard.type(w); await page.waitForTimeout(1500);
+  print('\nTYPED',w,'=>', await d());
+  if (open) { await t.snap('s-'+refs.indexOf(w.replace('cancel ',''))); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); print('ENTER =>', await rv()); await t.snap('r-'+refs.indexOf(w.replace('cancel ',''))); }
+  for (let i=0;i<3;i++) await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+}
