@@ -1,5 +1,6 @@
 page.__seq = 0;
-await page.route(/venue\/(public-)?trades/, r => r.abort());
+await page.unroute(/venue\/(public-)?trades/).catch(()=>{});
+await page.route(/venue\/(public-)?trades/, async r => { const res = await r.fetch(); const j = await res.json(); if (Array.isArray(j.value)) j.value = []; else if (Array.isArray(j.data?.value)) j.data.value = []; page.__hist = Object.keys(j).join(); await r.fulfill({response:res, json:j}); });
 await page.routeWebSocket(/\/ws\/stream/, ws => {
   const server = ws.connectToServer(); page.__ws = ws;
   ws.onMessage(m => server.send(m));
@@ -19,4 +20,4 @@ print(await t.snap('flow-1'));
 page.__send('200.000000000000000001','sell'); await read('2 newer sell exactly equal (expect SELL)');
 page.__send('1','buy'); await read('3 small later buy (expect SELL)');
 page.__send('200.000000000000000002','buy'); await read('4 buy larger by one atom (expect BUY)');
-print(await t.snap('flow-4'));
+print(await t.snap('flow-4'), 'hist', page.__hist ?? 'none');
