@@ -1,13 +1,7 @@
 await page.unrouteAll({behavior:'ignoreErrors'}).catch(()=>{});
-let held=0; const at=[]; await page.route(re9, async r => { const n=++held; at.push('ask '+n+' '+(Date.now()-t1)); if(n===1) await new Promise(k=>setTimeout(k,9000)); await r.continue().catch(()=>{}); at.push('go '+n+' '+(Date.now()-t1)) })
-const posts=[]; page.on('request', r=>{ if(r.method()==='POST' && r.url().includes('/api/onchain')) posts.push((Date.now()-t1)+' '+r.url().split('/api')[1].slice(0,60)) });
-globalThis.t1=Date.now(); const tm={timeout:6000}; const st=(w)=>print(w, Date.now()-t1, at.join(' | '), posts.join(' | '));
-await page.goto(kit.PUBLIC + '/trade', { waitUntil:'domcontentloaded' });
-await page.getByText('Ethereum',{exact:true}).first().click(tm);
-await page.getByRole('button',{name:'Buy',exact:true}).last().click(tm);
-await page.getByText('From my wallet',{exact:true}).last().click(tm); st('wallet');
-await page.getByText('Regularly',{exact:true}).last().click(tm); st('regularly');
-await page.locator('input[aria-label="0"]:visible, input[placeholder="0"]:visible').last().fill('50',tm);
-const key=()=>page.locator('button:visible').last(); st('key: '+await key().innerText());
-await key().click(tm); await new Promise(k=>setTimeout(k,600)); st('pressed'); print(await say()); await t.snap('w4-waits');
-await new Promise(k=>setTimeout(k,9500)); st('later'); print(await say()); print((await btns()).slice(-8)); await t.snap('w4-goes-on');
+globalThis.two = await page.context().newPage(); await two.setViewportSize({width:1440,height:900}).catch(()=>{}); const tm={timeout:9000}; globalThis.t1=Date.now();
+globalThis.toReview = async (p, way='Regularly', amount='50') => { await p.goto(kit.PUBLIC + '/trade', { waitUntil:'domcontentloaded' });
+await p.getByText('Ethereum',{exact:true}).first().click(tm); await p.getByRole('button',{name:'Buy',exact:true}).last().click(tm); await p.getByText('From my wallet',{exact:true}).last().click(tm);
+await p.getByText(way,{exact:true}).last().click(tm); await p.locator('input[aria-label="0"]:visible, input[placeholder="0"]:visible').last().fill(amount,tm); await p.getByRole('button',{name:/^Review/}).last().click(tm); await p.getByRole('button',{name:/^Hold to/}).last().waitFor(tm) }
+await toReview(two); await new Promise(k=>setTimeout(k,4000)); print('second tab', Date.now()-t1, (await say(two)).slice(0,700));
+print('first tab', (await say(page)).slice(-300)); print(await two.evaluate(()=>typeof navigator.locks));
