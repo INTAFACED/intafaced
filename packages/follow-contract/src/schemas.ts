@@ -97,6 +97,7 @@ export const assumedNames = [
   'limits',
   'at_start',
   'closed_at_end',
+  'holding_cost',
   /** The exchange closes everything once too little money is left behind it. */
   'by_force',
   'loss_looked_at_hourly',

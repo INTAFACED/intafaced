@@ -17,6 +17,7 @@ const nobody: AccountReading = {
   openAtMs: 0,
   funding: [],
   worth: [],
+  rates: [],
   moves: [],
 };
 const market = { tape: {} as Tape, reading: nobody, terms, sum, gapsUnknown: 0, bitcoin: [] };
@@ -86,6 +87,7 @@ it('settles only what the trades and the money alone decide', () => {
     openAtMs: untilMs,
     fills: [trade(untilMs - 80 * day), trade(untilMs - day)],
     open: [],
+    rates: [],
     funding: [],
     worth: [{ atMs: untilMs - 100 * day, worth: '1000', made: '0' }],
     moves: [],
