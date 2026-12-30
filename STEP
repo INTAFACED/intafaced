@@ -1,4 +1,8 @@
 await page.setViewportSize({width:5120,height:1440});
-await t.go('/trade'); await t.draws?.(10); await page.waitForTimeout(2000);
-print(await page.evaluate(()=>{const b=[...document.querySelectorAll('.summit button, header button')].slice(0,40).map(x=>(x.getAttribute('aria-label')||x.innerText||'').replace(/\s+/g,' ').slice(0,30)); return {boxes:document.querySelectorAll('[data-box],.box').length, panels:document.querySelectorAll('.panel').length, plots:document.querySelectorAll('.plot, canvas').length, b}}));
-print(await t.snap('new-wide'));
+await page.getByRole('button',{name:'Desk',exact:true}).or(page.getByRole('link',{name:'Desk',exact:true})).first().click();
+await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Desks',exact:true}).click();
+await page.getByText('Pro desk',{exact:true}).first().click();
+await page.waitForTimeout(4000);
+print(page.url(), await page.evaluate(()=>({panels:document.querySelectorAll('.panel').length, canvas:document.querySelectorAll('canvas').length, sheets:[...document.styleSheets].map(s=>(s.href||'inline').split('/').pop())})));
+print(await t.snap('pro'));
