@@ -1,2 +1,0 @@
-const { h, b, c } = P; P.w = []; h.page.on('response', async (r) => { const t = (await r.text().catch(() => '')); if (/c85ba2204f/.test(t) && !/people-pay/.test(r.url())) P.w.push([r.url(), t.slice(Math.max(0, t.indexOf('c85ba2204f') - 700), t.indexOf('c85ba2204f') + 700)]); });
-await h.page.reload(); await kit.settlePage(h.page); await kit.wait(3000); print((await kit.squash(h.page.locator('body'))).match(/Money you moved.*/)?.[0].slice(0,300)); for (const r of P.w) print(r); 
