@@ -1,10 +1,2 @@
-await page.getByRole('button',{name:'Begin again with $10,000'}).click(); await new Promise(r=>setTimeout(r,8000));
-print((await page.locator('body').innerText()).replace(/\n+/g,' / ').match(/You have .{0,900}/)?.[0]);
-print('venue', String(await kit.venueMoney(user)));
-await t.snap('begun');
-// phone session, ready at the same panel
-const p = await home('phone');
-await p.page.getByRole('button',{name:'Your account'}).first().click(); await new Promise(r=>setTimeout(r,2000));
-await p.page.getByRole('button',{name:/The money here|Get more/}).first().click(); await new Promise(r=>setTimeout(r,3000));
-print('PHONE', (await p.page.locator('body').innerText()).replace(/\n+/g,' / ').match(/You have .{0,900}/)?.[0]);
-await p.snap('phone-begin');
+print(await t.back(40, { send: false }));
+await t.snap('dep-review');
