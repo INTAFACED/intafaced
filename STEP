@@ -1,5 +1,5 @@
-await page.locator('button.lab-example',{hasText:'Buy the dip'}).click();
-await page.waitForTimeout(8000);
-print(await page.locator('textarea, .lab-hero input').first().inputValue().catch(e=>e.message));
-print(await page.locator('main.lab').innerText().then(x=>x.slice(0,1500)));
-await t.snap('dip');
+await page.getByRole('button',{name:'Read it back to me'}).click();
+await page.getByRole('button',{name:'No, change the words'}).waitFor({timeout:60000});
+await page.waitForTimeout(500);
+print(await page.locator('.lab-hero').innerText());
+await t.snap('dip-readback');
