@@ -1,5 +1,12 @@
-await kit.clock('2026-12-30T03:02:00Z'); await page.waitForTimeout(20000);
-t = await home(); page = t.page;
-await page.goto(new URL('/trade/futures?layout=pro&place=positions', page.url()).href); await page.waitForTimeout(8000);
-await page.getByText('Funding', { exact: true }).locator('visible=true').first().click(); await page.waitForTimeout(3000);
-let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Positions'), x.indexOf('Positions') + 200));
+await page.getByText('Positions', { exact: false }).locator('visible=true').first().click().catch(()=>{}); await page.waitForTimeout(800);
+await t.close('BTC', { half: true }).then(r => print(r)).catch(e => print(e.message));
+await page.getByRole('button', { name: 'Done' }).click().catch(()=>{}); await page.waitForTimeout(1500);
+let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('At each level'), x.indexOf('At each level') + 200));
+print(x.slice(x.indexOf('Position at price'), x.indexOf('Position at price') + 60));
+await page.getByRole('button', { name: 'Edit exits' }).click(); await page.waitForTimeout(1500);
+let d = page.getByRole('dialog').last(); print('---EXITS', await d.innerText());
+await d.locator('input:visible').first().fill('49400'); await page.waitForTimeout(600);
+await d.getByRole('button', { name: 'Review exits' }).click(); await page.waitForTimeout(1500);
+print('---REVIEW', await page.getByRole('dialog').last().innerText());
+await t.snap('short-review');
+await page.getByText('History', { exact: true }).locator('visible=true').first().click().catch(()=>{});
