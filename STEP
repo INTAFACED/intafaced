@@ -1,6 +1,7 @@
-await page.getByRole('button',{name:'I know this may be luck'}).or(page.getByRole('checkbox',{name:/luck/})).first().click().catch(e=>print(kit.why(e)));
-await t.snap('lab-consent');
-await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(8000);
-await t.snap('lab-setup');
-const body = (await page.locator('body').innerText()); const i = body.search(/How much|may trade|For 90|limit/i); print(body.slice(i-300, i+2200));
+const f = (n,v)=>page.getByRole('textbox',{name:n}).fill(v);
+await f('It gets','200'); await f('One trade is worth','20'); await f('Stop after losing in a day','20'); await f('Stop after losing in all','50');
+await page.waitForTimeout(1500); await t.snap('lab-limits');
+await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(3000); await t.snap('lab-starting');
+await page.waitForTimeout(20000); await t.snap('lab-started');
+print((await page.locator('body').innerText()).slice(0,2500));
 print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
