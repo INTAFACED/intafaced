@@ -2210,8 +2210,8 @@ const TRUE_NOW = `
 # came in → $2,814.40
 # can come out → $16.59
 # can go @ glass add → $717.17 | $6,543.21
-# can go @ glass home → $717.17
-# can go @ glass money → $717.17
+# can go @ glass home → $817.55 | $717.17
+# can go @ glass money → $817.55 | $717.17
 # can go @ glass people → $717.17 | $6,543.21
 # can go @ glass send → $717.17 | $6,543.21
 # can go @ glass shift → $717.17 | $6,543.21
@@ -3737,8 +3737,8 @@ Your trading account, in ~ → +$71.52
 Your wallet @ asked how → $817.56
 Your wallet @ asked my → $817.56
 Your wallet @ glass add → $817.56
-Your wallet @ glass home → $817.55 | 5.8%
-Your wallet @ glass money → $817.55 | 5.8%
+Your wallet @ glass home → $817.56 | 5.8%
+Your wallet @ glass money → $817.56 | 5.8%
 Your wallet @ glass people → $817.56
 Your wallet @ glass send → $817.56
 Your wallet @ glass shift → $817.56
@@ -5295,8 +5295,8 @@ Your trades lost # this month, costs inside → $320.85
 Your trades lost # this week, costs inside → $318.56
 Your trades made # this year, costs inside → $66.25
 Your usual → $4,379
-Your wallet @ glass home → $817.55 | 5.9%
-Your wallet @ glass money → $817.55 | 5.9%
+Your wallet @ glass home → $817.56 | 5.9%
+Your wallet @ glass money → $817.56 | 5.9%
 Your worst trade last month: ETH long, # → −$53.20
 Your worst trade: BTC long, # → −$279.64
 a day @ glass home → +$0.50
@@ -6592,7 +6592,8 @@ Your trades @ asked what → −$1,774.07 | −$1,265.65 | −$10,780.24 | −$3
 Your trades @ glass if → −$506 | +$644 | −$1,162
 Your wallet @ asked how → $717.17
 Your wallet @ glass add → $717.17
-Your wallet @ glass money → $1.20 | $717.17
+Your wallet @ glass home → $817.55
+Your wallet @ glass money → $817.55 | $1.20 | $717.17
 Your wallet @ glass people → $717.17
 Your wallet @ glass send → $717.17
 Your wallet @ glass shift → $717.17
