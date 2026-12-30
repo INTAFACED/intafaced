@@ -1,7 +1,9 @@
-const aName = (await page.locator('body').innerText()).match(/You are (@trader_[0-9a-f]+)/)?.[1] ?? '@trader_26c0b9714542';
-globalThis.aName=aName;
-await bp.page.bringToFront();
-const box = bp.page.getByPlaceholder(/@handle|name/i).filter({visible:true}).first();
-await box.fill(aName); await kit.wait(3000);
-await bp.snap('search-name');
-print((await bp.page.getByRole('dialog').last().innerText()).slice(0,500));
+await b.page.bringToFront(); await b.go('/money'); await kit.wait(1500); await b.page.keyboard.press('Escape');
+const p=b.page; await p.getByPlaceholder(/@handle/).filter({visible:true}).first().fill(aName); await kit.wait(2000);
+print((await p.locator('body').innerText()).match(/Paid you[^\n]*/i)?.[0]);
+await b.snap('search-name-laptop');
+await p.getByText(aName,{exact:true}).filter({visible:true}).last().click().catch(()=>{}); await kit.wait(800);
+await p.getByPlaceholder('0',{exact:true}).filter({visible:true}).first().fill('1.03');
+await p.getByRole('button',{name:'Every week'}).or(p.getByRole('tab',{name:'Every week'})).or(p.getByRole('radio',{name:'Every week'})).first().click(); await kit.wait(800);
+await p.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(2000);
+print((await p.locator('body').innerText()).split('For your taxes').slice(-1)[0].slice(-600));
