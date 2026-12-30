@@ -207,14 +207,15 @@ beforeEach(() => {
       left.push(`paid ${textOf([request, from, nonce])}`);
       return { is: 'sent', hash: `0x${'cd'.repeat(32)}` };
     },
-    reach: async () => async (method) => (method === 'eth_getTransactionCount' ? '0x0' : null),
+    reach: async () => async (method) => (method === 'eth_getTransactionCount' ? '0x0' : '0xde0b6b3a7640000'),
     alone: async (_, work) => ({ done: await work() }),
     read,
     again,
     tokens: still([{ chainId: CHAIN, coin: 'ETH', token: null, decimals: 18 }]),
     price: still(() => '3000'),
     key: keeps(null),
-    names: keeps({}),
+    names: still(new Map()),
+    call: async (address, name) => void left.push(`called ${address} ${name}`),
     request: keeps(null),
     flights: keeps([]),
     wait: () => new Promise((done) => setImmediate(done)),

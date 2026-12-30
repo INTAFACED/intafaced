@@ -62,9 +62,11 @@ export function meaning({ guardians, need, overrule }: Pick<Settings, 'guardians
     return `Your friends help only when your main key is lost: ${need} of ${all} bring you back. If somebody steals it, they can take everything. If somebody copies it, neither of you gets the money out. ${apart}`;
   const [who, same_] =
     overrule === all ? [`all ${all} of your friends`, 'Together they'] : [`${overrule} of your ${all} friends`, `The same ${overrule}`];
-  const days = Math.max(1, Math.floor(slow / 86_400)),
+  const [much, unit] = slow >= 86_400 ? [slow / 86_400, 'day'] : slow >= 3600 ? [slow / 3600, 'hour'] : [slow / 60, 'minute'],
+    // Never longer than it is.
+    time = Math.max(1, Math.floor(much)),
     help = stand === 1 ? 'one of your friends' : `${stand} of your friends`;
-  return `If you lose your main key, ${need} of your ${all} friends bring you back. If somebody steals it, ${who} together do, and that key can’t stop them. They have ${days === 1 ? 'one day' : `${days} days`} for it: after that everything can be gone. ${same_} could also take your account. If they were fooled, you and ${help} stop it. ${apart}`;
+  return `If you lose your main key, ${need} of your ${all} friends bring you back. If somebody steals it, ${who} together do, and that key can’t stop them. They have ${time === 1 ? `one ${unit}` : `${time} ${unit}s`} for it: after that everything can be gone. ${same_} could also take your account. If they were fooled, you and ${help} stop it. ${apart}`;
 }
 
 export function whyNot(

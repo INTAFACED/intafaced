@@ -9,7 +9,7 @@
  */
 import type { Dec, Live, Refused, Time } from '../plug.ts';
 
-/** Somebody by their address. `name` is what the person calls them on this device, and nobody else hears it. */
+/** Somebody by their address. `name` is what the person calls them, kept with their account and shown to nobody else. */
 export interface Someone {
   readonly address: string;
   readonly name: string | null;

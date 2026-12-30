@@ -38,7 +38,7 @@ export function ofUnits(units: bigint, decimals: number): Dec {
 
 export interface Reads {
   readonly tokens: readonly Token[];
-  readonly names: Readonly<Record<string, string>>;
+  readonly names: ReadonlyMap<string, string>;
   /** Dollars for one. Null: nobody knows. */
   readonly price: (coin: string) => Dec | null;
 }
@@ -89,7 +89,7 @@ export function accountOf(
   if (!state) return null;
   const coins = coinsBy(view, reads),
     ms = (seconds: number): number => seconds * 1000,
-    who = (address: string): Someone => ({ address, name: reads.names[low(address)] ?? null }),
+    who = (address: string): Someone => ({ address, name: reads.names.get(low(address)) ?? null }),
     deed = (of: ProtectedAccountAsk | ProtectedAccountChange): Deed => deedOf(of, coins, who),
     rests = state.disputedUntil !== null;
   const listed = view.tokens.map((one) => coinOf(one, coins, reads, who));

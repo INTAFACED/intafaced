@@ -118,7 +118,12 @@ export interface ProtectedDeps {
   readonly tokens: Store<readonly Token[]>;
   readonly price: Store<(coin: string) => Dec | null>;
   readonly key: Keeps<MainKeyHere | null>;
-  readonly names: Keeps<Readonly<Record<string, string>>>;
+  /**
+   * What the person calls addresses, by address in small letters. It is kept with their account and not on this device: whoever loses the phone with the
+   * main key on it has to know whom to call.
+   */
+  readonly names: Store<ReadonlyMap<string, string>>;
+  readonly call: (address: string, name: string) => Promise<unknown>;
   readonly request: Keeps<Request | null>;
   readonly flights: Keeps<readonly Flight[]>;
   readonly chain?: () => Promise<Chain>;
@@ -191,7 +196,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
     answer(get(deps.read(`next-protected-held:${user}:${chainId}:${low(owner)}`, () => api().held(chainId, owner), FOLLOWED_MS)));
   const reads = (get: Get, chainId: number): Reads => ({
     tokens: known(get, chainId),
-    names: valueOf(get(names)) ?? {},
+    names: get(names),
     price: get(deps.price),
   });
   const mineNow = (get: Get): Mine => ({
@@ -339,6 +344,8 @@ export function createProtected(deps: ProtectedDeps): Protected {
     const nonce = now;
     const stop = await before(from, chainId, data, nonce);
     if (stop) return stop;
+    const holds = await balanceOf(node, from);
+    if (holds !== null && holds <= value) return refuse(noGas(chainId, from, holds, value));
     if (gone()) return refuse(OTHER);
     const flight = { from, chainId, nonce, hash: null, data };
     fly(flight);
@@ -353,6 +360,18 @@ export function createProtected(deps: ProtectedDeps): Protected {
     fly({ ...flight, hash: paid.hash });
     return settled(from, await landing(chainId, paid.hash, null, gone));
   }
+  /** Null: the network didn't say, and then nobody is told that it is too little. */
+  const balanceOf = async (node: Node, of: string): Promise<bigint | null> => {
+    const said = await node('eth_getBalance', [of, 'latest']).catch(() => null);
+    return typeof said === 'string' && /^0x[0-9a-f]+$/i.test(said) ? BigInt(said) : null;
+  };
+  const noGas = (chainId: number, from: string, holds: bigint, needs: bigint): Refused => {
+    const gas = nativeCurrency(chainId)?.symbol ?? 'coin';
+    return no(
+      'protected.no_fee',
+      `Your everyday wallet has ${ofUnits(holds, 18)} ${gas} on ${networkLabel(chainId).name}, and the network’s fee takes ${needs > 0n ? 'more than ' + ofUnits(needs, 18) : 'some'} of it. Send ${gas} to ${from} there first. Nothing was sent.`,
+    );
+  };
   type Good = Extract<ProtectedAccountCheck, { is: 'good' }>;
   const short = ({ has: now, costs }: Good): bigint => (BigInt(now) >= BigInt(costs) ? 0n : BigInt(costs) * SPARE - BigInt(now));
 
@@ -689,6 +708,14 @@ export function createProtected(deps: ProtectedDeps): Protected {
     if (out && out.result !== 'done') return out;
     await after(order, s);
     refresh();
+    // Whoever has just got the account must not read for a moment longer that somebody else is taking it.
+    if (order.do === 'take' || order.do === 'accept')
+      for (let n = 0; n < 8 && !gone(); n += 1) {
+        const own = mine.read();
+        if (has(own) && own.value?.account.next === null) break;
+        await wait(STEP_MS);
+        refresh();
+      }
     if (out) return out;
     const waits = reviewed.waits !== null;
     if (order.do === 'bring back')
@@ -699,7 +726,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
     if (order.do === 'inherit') return { result: 'done', words: DONE.inherit };
     return { result: 'done', words: waits ? ASKED : DONE[order.do] };
   }
-  /** What the person's own device remembers, and that they are warned from the first minute. */
+  /** What stays with the person, and that they are warned from the first minute. */
   async function after(order: ProtectedOrder, s: Sealed): Promise<void> {
     const people =
       order.do === 'protect' || order.do === 'take'
@@ -711,8 +738,9 @@ export function createProtected(deps: ProtectedDeps): Protected {
             : order.do === 'cap'
               ? [order.payee]
               : [];
-    const called = Object.fromEntries(people.flatMap((one) => (one?.name ? [[low(one.address), one.name] as const] : [])));
-    if (Object.keys(called).length > 0) names.set({ ...valueOf(names.read()), ...called });
+    // One that is refused, such as a name they gave somebody else, costs the name and never the order.
+    for (const one of people) if (one?.name && one.name !== names.read().get(low(one.address))) await deps.call(one.address, one.name);
+    if (order.do === 'take') deps.request.set(null);
     if (order.do !== 'protect') return;
     const { chainId } = s.at;
     for (let n = 0; n < 5; n += 1) {
@@ -751,7 +779,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
       const vouched = answer(
         get(deps.read(`next-protected-vouched:${user}:${text}`, (signal) => api().vouched(input(request), signal), LOOK_MS)),
       );
-      const called = valueOf(get(names)) ?? {},
+      const called = get(names),
         open = get(wallet);
       return all([vouched, answer(get(letters)), look(get, user, request.chainId, account)] as const, (now, word, view): Asked => {
         const signed = now.signatures.map((one) => one.signer);
@@ -760,7 +788,7 @@ export function createProtected(deps: ProtectedDeps): Protected {
           for: same(view.state?.owner ?? null, newKey) ? 'stand with' : 'bring back',
           letters: word,
           need: now.threshold,
-          signed: signed.map((address) => ({ address, name: called[low(address)] ?? null })),
+          signed: signed.map((address) => ({ address, name: called.get(low(address)) ?? null })),
           me:
             open === null
               ? 'no wallet'

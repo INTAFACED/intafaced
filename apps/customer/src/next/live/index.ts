@@ -54,6 +54,7 @@ import { everyFundingKey, leftRead } from './money/lists';
 import { depositCoin } from '../../features/protocol/plain';
 import { depositRoute, intoSpending } from './money/reads';
 import { pastComes, standsAnew } from './money/settled';
+import * as called from './money/named';
 import * as then from './money/then';
 import type { Going } from './from-wallet';
 import { fromWalletLater } from './from-wallet/later';
@@ -509,7 +510,8 @@ const protectedMoney = protectedLater(
           return (coin) => ('value' in now ? ((now.value[`${coin}-USDC`] ?? now.value[`${coin}-PERP`])?.mark ?? null) : null);
         }),
         key: kept('main-key', null),
-        names: kept<Readonly<Record<string, string>>>('protected-names', {}),
+        names: derive(called.names),
+        call: called.call,
         request: kept('protected-request', null),
         flights: kept('protected-flights', []),
       }),
