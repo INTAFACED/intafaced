@@ -1,8 +1,16 @@
-t = await home('phone'); page=t.page;
-const before = await page.evaluate(()=>Object.keys(localStorage).filter(k=>/request|asks|flight|draft/i.test(k)).map(k=>k.replace(/\.[0-9a-f-]{36}\./,'.')));
-print('stored:', before.join(' '));
-await page.evaluate(()=>Object.keys(localStorage).filter(k=>/request|asks|flight|draft/i.test(k)).forEach(k=>localStorage.removeItem(k)));
-await page.reload(); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:/Protected money|Protect your money/}).first().click(); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:'I lost my main key'}).first().click(); await page.waitForTimeout(8000); await t.snap('found-again');
-let b=await page.locator('body').innerText(); print(b.slice(-700));
+const B = globalThis.B = await kit.openTester({ size:'phone', shotName:(x)=>`friendB-${x}.webp` });
+const who = kit.freshTester(); await kit.signUp(B, who); await kit.getFunded(B); const p = B.page;
+print('second person ready', !!B.madeWallet());
+const cdp = await p.context().newCDPSession(p);
+await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}});
+await p.goto(kit.PUBLIC+'/home'); await p.waitForTimeout(7000);
+await p.getByRole('button',{name:/Protect your money/}).first().click(); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(9000);
+const box = p.getByPlaceholder(/A friend/).first();
+for (const a of [user, '0x'+'4'.repeat(40), '0x'+'5'.repeat(40)]) { await box.fill(a); await p.getByRole('button',{name:'Add'}).filter({visible:true}).filter({hasText:/^Add$/}).nth(1).click(); await p.waitForTimeout(2500); }
+await p.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(6000); await B.snap('review');
+const h = p.getByRole('button',{name:'Hold to protect'}); await h.scrollIntoViewIfNeeded(); const bx = await h.boundingBox();
+await p.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up();
+await p.waitForTimeout(22000); await B.snap('done');
+const b=await p.locator('body').innerText(); print(b.slice(b.lastIndexOf('Protected money')).slice(0,500).replace(/0x[0-9a-fA-F]{6,}/g,'0x…'));
