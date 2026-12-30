@@ -1,6 +1,1 @@
-const G=globalThis,p=G.phone.p; 
-await p.evaluate(()=>{ window.__log=[]; const t0=Date.now(); let last=''; window.__iv=setInterval(()=>{ const d=[...document.querySelectorAll('[role=dialog]')].at(-1); const s=(d?d.innerText:'(no sheet)').slice(0,120).replace(/\n+/g,' | ')+' rows '+document.querySelectorAll('.k-friends .y-row').length; if(s!==last){window.__log.push((Date.now()-t0)+' '+s); last=s;} },15); });
-const reqs=[]; const h=r=>{ const u=r.url(); if(/trpc|embeddedWallet|session|auth/.test(u)) reqs.push(Date.now()%1e6+' '+r.status()+' '+u.split('/').pop().slice(0,120)); }; p.on('response',h);
-const names=['Ana','Ben','Cleo'];
-for (let i=0;i<3;i++){ await p.getByRole('textbox',{name:'Their name'}).fill(names[i]); await p.getByRole('textbox',{name:'The address of their wallet'}).fill(G.friends[i].address); await p.getByRole('button',{name:'Add',exact:true}).first().click(); await kit.wait(400);}
-print('t',Date.now()%1e6); await kit.wait(45000); print((await p.evaluate(()=>window.__log)).join('\n')); p.off('response',h); print(reqs.filter(x=>!/ 200 /.test(x)).slice(0,20).join('\n')); print(reqs.length); await G.shot(p,'now');
+const G=globalThis,p=G.phone.p; print((await p.evaluate(()=>window.__log)).join('\n')); print(await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Add').map(b=>{let n=b,s=[];while(n){ if(n.inert)s.push('INERT'); s.push(n.tagName+'.'+(n.className?.baseVal??n.className)); n=n.parentElement;} return s.join('<')}).join('\n\n'))); await G.shot(p,'now');
