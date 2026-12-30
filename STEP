@@ -1,2 +1,10 @@
-const show = async () => { const b = await kit.venueBook(user); return `pos ${b.positions.map(p=>p.size).join(',')||'none'} | orders ${b.orders.map(o=>`${o.side} rem ${o.remaining} filled ${o.filled} @${o.trigger?.price ?? o.price}${o.trigger?' trig '+o.trigger.state:''}`).join(' ; ')||'none'}`; };
-for (let i=0;i<4;i++){ print(await show()); await page.waitForTimeout(8000); }
+const show = async () => { const b = await kit.venueBook(user); return `pos ${b.positions.map(p=>p.symbol+' '+p.size).join(',')||'none'} | orders ${b.orders.map(o=>`${o.side} ${o.symbol} rem ${o.remaining} filled ${o.filled} @${o.trigger?.price ?? o.price}${o.trigger?' trig '+o.trigger.state:''}`).join(' ; ')||'none'}`; };
+await t.ask('cancel all orders'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await page.getByRole('button',{name:/Confirm cancel/}).click(); await page.waitForTimeout(3000);
+await t.close('ETH').then(x=>print(x.slice(0,100))); await page.keyboard.press('Escape');
+await page.waitForTimeout(1500); print(await show());
+await t.long('BTC', 600, { stop: false }).then(x=>print(x.slice(0,150))).catch(e=>print('older: '+String(e).slice(0,300)));
+await page.keyboard.press('Escape');
+await t.long('BTC', 6000, { limit: 60000, stop: 58000, target: false }).then(x=>print(x.slice(0,250))).catch(e=>print('entry: '+String(e).slice(0,400)));
+await page.waitForTimeout(10000);
+print(await show());
+await t.snap('partial-btc');
