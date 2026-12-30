@@ -1,5 +1,13 @@
-await page.locator('.item.lab-idea',{hasText:'Over since'}).first().click();
-await page.waitForTimeout(8000);
-print((await page.locator('body').innerText()).slice(200,2200));
+await page.getByRole('button',{name:/^Bring its .* back$/}).dblclick();
+await page.waitForTimeout(20000);
+print((await page.locator('body').innerText()).slice(200,900));
 print((await page.getByRole('button').allInnerTexts()).filter(n=>n.trim()));
-await t.snap('over-run');
+await t.go('/money'); await page.waitForTimeout(6000);
+const m = await page.locator('body').innerText();
+print(m.slice(0,500)); const i=m.indexOf('What moved lately'); print(m.slice(i,i+700));
+await t.snap('money-back');
+t = await open('phone'); page = t.page;
+await t.go('/lab').catch(e=>print(String(e.message).slice(0,200)));
+await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).slice(-1500));
+await t.snap('phone-lab');
