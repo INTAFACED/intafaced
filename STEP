@@ -1,15 +1,3 @@
-t = await home('phone'); page=t.page;
-await page.getByRole('button',{name:/Protect your money/}).first().click(); await page.waitForTimeout(6000);
-let b=await page.locator('body').innerText(); print('state:', b.slice(b.lastIndexOf('Protect your money')).slice(0,500));
-const box = page.getByPlaceholder(/A friend/).or(page.getByRole('textbox',{name:/A friend/})).first();
-if (await box.count()) {
-  await page.getByRole('button',{name:'$500'}).click().catch(()=>{});
-  for (const d of ['1','2','3']) { if ((await page.locator('body').innerText()).includes('0x'+d.repeat(4)+'…')) continue; await box.fill('0x'+d.repeat(40)); await page.getByRole('button',{name:'Add'}).filter({visible:true}).filter({hasText:/^Add$/}).nth(1).click(); await page.waitForTimeout(2000); }
-  await page.getByRole('button',{name:'Look at it once more'}).click(); await page.waitForTimeout(6000); await t.snap('protect-review');
-  b=await page.locator('body').innerText(); print('review:', b.slice(b.lastIndexOf('Protect your money')).slice(0,2200));
-  print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-8).join(' | '));
-}
-const h = page.getByRole('button',{name:'Hold to protect'}); await h.scrollIntoViewIfNeeded(); const bx = await h.boundingBox();
-await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(25000); await t.snap('protect-done');
-b=await page.locator('body').innerText(); print('after:', b.slice(b.lastIndexOf('US Oil')).slice(0,2600));
+t = await home(); page=t.page; await page.getByRole('button',{name:/Protect your money|Protected money/}).first().click(); await page.waitForTimeout(8000); await t.snap('protected');
+let b=await page.locator('body').innerText(); print(b.slice(-1500));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
