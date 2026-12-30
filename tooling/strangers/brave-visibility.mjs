@@ -304,7 +304,7 @@ function observe() {
       document.visibilityState !== 'visible' ||
       !expected ||
       sequence ||
-      !events.some(([t, trusted]) => trusted && t === 'resume')
+      !events.some(([t, trusted, v]) => trusted && t === 'visibilitychange' && v === 'hidden')
     )
       return;
     sequence++;
@@ -389,6 +389,14 @@ try {
       return s?.confirmed && s.hit && s.price === price && s.visibility === 'visible' && s.focus ? s : null;
     });
   stage = 'open Pro';
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 5120,
+    height: 1440,
+    deviceScaleFactor: 1,
+    mobile: false,
+    screenWidth: 5120,
+    screenHeight: 1545,
+  });
   await send('Page.navigate', { url: pro });
   assert.ok(await until(() => read('location.pathname==="/trade/futures" && document.readyState!=="loading"').catch(() => false), 30000));
   await read('(' + observe.toString() + ')()');
@@ -399,7 +407,7 @@ try {
     return s?.price && s.hit && s.plots && s.focus ? s : null;
   }, 30000);
   report('loaded', ready ?? (await state()));
-  assert.ok(ready?.brave && !ready.headless);
+  assert.ok(ready?.brave && !ready.headless && ready.width === 5120 && ready.height === 1440 && ready.dpr === 1);
   stage = 'baseline';
   await expect('60100');
   await mark('60100');
@@ -411,7 +419,7 @@ try {
     ['ordinary', '60200', '60300', '60400'],
     ['freeze', '60500', '59800', '59900'],
   ]) {
-    if (process.argv[2] === 'freeze' && mode !== 'freeze') continue;
+    if (mode !== process.argv[2]) continue;
     stage = mode + ' switch';
     const start = await state();
     await expect(last);
@@ -501,7 +509,24 @@ try {
       }
       report('sample', { ...sample, at, delta: visible ? at - visible[3] : null, id: states.get(key) });
     }
-    report('sampling complete', { complete, tracing, currentFrames, frame, states: states.size });
+    const visibleSamples = trace.filter((x) => x.kind === 'raf');
+    const clean = (s) => s?.replace(/[$,\s]/g, '').replace(/\.0+$/, '');
+    const stale = visibleSamples.filter(({ view }) => clean(view.watch.price) !== last || clean(view.strip.mark?.text) !== last);
+    const unsafe = stale.filter(
+      ({ view }) => !view.strip.asOf?.shown && !/reconnect|waiting|offline|delayed|connecting/i.test(view.footer.status?.text ?? ''),
+    );
+    const fresh = visibleSamples.filter(({ view }) => clean(view.watch.price) === last && clean(view.strip.mark?.text) === last);
+    report('sampling complete', {
+      complete,
+      tracing,
+      currentFrames,
+      frame,
+      states: states.size,
+      stale: stale.length,
+      unsafe: unsafe.length,
+      fresh: fresh.length,
+    });
+    if (unsafe.length || !fresh.length) failures.push(mode + ' freshness or status');
     if (!complete || currentFrames < 2 || !trace.some((x) => x.kind === 'raf' && x.view.footer.status && x.view.watch.style?.shown))
       failures.push('incomplete frame evidence');
     catchingUp = false;

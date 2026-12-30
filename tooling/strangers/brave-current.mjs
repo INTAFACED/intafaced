@@ -21,6 +21,7 @@ for (const url of [customerUrl, venueUrl]) assert.ok(['localhost', '127.0.0.1'].
 const pro = customerUrl + '/trade/futures?from=film&layout=pro&place=positions';
 const report = (...args) => console.log('[current]', ...args);
 const failures = [];
+const production = process.argv[2] === 'soak' && process.argv[3] === 'production';
 const trace = (e) => [
   e.name,
   e.stack
@@ -116,6 +117,7 @@ async function chart(page) {
 }
 const digest = (body) => createHash('sha256').update(body).digest('hex');
 async function load(page, expected) {
+  if (production) expected = digest(fs.readFileSync('apps/customer/dist/index.html'));
   const start = Date.now();
   const navigation = await page.goto(pro, { waitUntil: 'domcontentloaded' });
   if (expected) {
@@ -370,6 +372,7 @@ async function measureSearch(page, turn, native, label) {
       const frame = () => {
         if (m !== window.searchTrial || m.after || performance.now() - m.open > 30000) return;
         const el = document.querySelector(input);
+        m.lastFrame = performance.now();
         let exact = false;
         if (shown(el)) {
           m.focus ??= performance.now() - m.open;
@@ -412,6 +415,11 @@ async function measureSearch(page, turn, native, label) {
         (e) => {
           if (e.ctrlKey && e.key.toLowerCase() === 'k') {
             m.open = e.timeStamp;
+            m.openDispatch = performance.now() - m.open;
+            m.timings = [];
+            m.prefixAt = [];
+            m.released = [];
+            m.trusted &&= e.isTrusted;
             requestAnimationFrame(frame);
             return;
           }
@@ -421,6 +429,7 @@ async function measureSearch(page, turn, native, label) {
           if (!e.target.matches?.(input)) m.misdirected++;
           m.key ??= e.timeStamp;
           m.last = e.timeStamp;
+          m.timings.push([e.timeStamp - m.key, performance.now() - m.key]);
         },
         opts,
       );
@@ -429,8 +438,17 @@ async function measureSearch(page, turn, native, label) {
         (e) => {
           if (e.target.matches?.(input)) {
             m.inputs++;
+            m.prefixAt.push(performance.now() - m.key);
+            m.trusted &&= e.isTrusted;
             m.correctPrefix &&= e.target.value === query.slice(0, m.inputs);
           }
+        },
+        opts,
+      );
+      window.addEventListener(
+        'keyup',
+        (e) => {
+          if (m.key && e.key.length === 1 && !e.ctrlKey) m.released.push(performance.now() - m.key);
         },
         opts,
       );
@@ -453,6 +471,13 @@ async function measureSearch(page, turn, native, label) {
       return { ...window.searchTrial, length: value?.length ?? 0, match: value === window.searchTrial.query };
     }, input);
     report('key-result', JSON.stringify({ ...label, turn, native, ...sample }));
+    if (production) {
+      for (const metric of ['focus', 'feedback', 'after']) {
+        if (!(sample[metric] >= 0 && sample[metric] <= 100))
+          failures.push((label?.phase ?? 'session') + ' ' + turn + ' ' + metric + ' limit');
+      }
+      if (sample.card !== sample.query.toUpperCase() || sample.domFocus == null) failures.push('identity or focus ' + turn);
+    }
     if (
       !sample.match ||
       !sample.correctPrefix ||
@@ -465,6 +490,12 @@ async function measureSearch(page, turn, native, label) {
       failures.push('key or answer ' + turn);
     for (let n = 0; n < 2 && (await page.locator('dialog[open] .cmdPanel').isVisible()); n++) await page.keyboard.press('Escape');
     await page.locator('dialog[open] .cmdPanel').waitFor({ state: 'hidden', timeout: 3000 });
+    if (production && (sample.focus > 100 || sample.after > 100 || label?.phase === 'diagnostic')) {
+      const frames = await page.evaluate(() =>
+        window.slowFrames.filter((f) => f.at + f.duration >= window.searchTrial.open && f.at <= window.searchTrial.lastFrame),
+      );
+      report('slow frames', JSON.stringify({ turn, ...label, frames }));
+    }
   }
 }
 async function groups(page, turn) {
@@ -490,7 +521,11 @@ async function groups(page, turn) {
       .waitForFunction(
         (symbol) => {
           const chart = document.querySelector('[data-box=chart2] .chart');
-          return chart?.dataset.market === symbol + '-PERP' && chart.querySelector('.ohlc b')?.getBoundingClientRect().width > 0;
+          return (
+            chart?.dataset.market === symbol + '-PERP' &&
+            chart.querySelector('.ohlc b')?.getBoundingClientRect().width > 0 &&
+            /\d/.test(chart.querySelector('.ohlc b').textContent)
+          );
         },
         symbol,
         { timeout: 7000 },
@@ -512,6 +547,31 @@ async function groups(page, turn) {
 }
 async function monitor(page) {
   await page.addInitScript(() => {
+    window.slowFrames = [];
+    if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')) {
+      new PerformanceObserver((entries) => {
+        for (const e of entries.getEntries()) {
+          const ms = (v) => Math.round(v * 10) / 10;
+          window.slowFrames.push({
+            at: ms(e.startTime),
+            duration: ms(e.duration),
+            render: e.renderStart ? ms(e.renderStart - e.startTime) : null,
+            layout: e.styleAndLayoutStart ? ms(e.styleAndLayoutStart - e.startTime) : null,
+            scripts: e.scripts
+              .map((s) => [
+                s.invokerType,
+                ms(s.duration),
+                ms(s.forcedStyleAndLayoutDuration),
+                s.sourceCharPosition,
+                s.sourceURL?.match(/assets\/([\w.-]+\.js)/)?.[1] ?? null,
+              ])
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 3),
+          });
+        }
+        window.slowFrames = window.slowFrames.slice(-15);
+      }).observe({ type: 'long-animation-frame' });
+    }
     const s = (window.plotTrial = { changes: {}, long: 0, frames: 0, maxGap: 0 });
     let prev = {},
       last;
@@ -789,7 +849,7 @@ async function session(page, minutes) {
   for (const phase of ['first', 'warm']) {
     report('startup', phase);
     await load(page);
-    await attempt(phase + ' search', () => measureSearch(page, phase === 'first' ? -1 : 0, phase === 'first'));
+    await attempt(phase + ' search', () => measureSearch(page, phase === 'first' ? -1 : 0, phase === 'first', { phase }));
     const price = phase === 'first' ? '60100' : '60200';
     await attempt(phase + ' quote', async () => {
       const before = Date.now();
@@ -799,6 +859,18 @@ async function session(page, minutes) {
       if (!seen) failures.push('startup mark ' + phase);
     });
   }
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  const verify = async (price, prior, at) => {
+    const view = quote(page, price, 30000).then((seen) => ({ seen, ms: Date.now() - at }));
+    while (Date.now() - at < 30000 && !(feed.lastSocket > prior && feed.lastBTC === price)) await wait(25);
+    const socket = feed.lastSocket;
+    const ok = socket > prior && feed.lastBTC === price;
+    const socketMs = Date.now() - at;
+    const shown = await view;
+    report('reconnect quote', JSON.stringify({ price, prior, socket, ok, socketMs, shown }));
+    if (!ok || !shown.seen) failures.push('recovery ' + price);
+    return socket;
+  };
   let ticks = 0,
     failedTicks = 0,
     hold = false;
@@ -815,47 +887,31 @@ async function session(page, minutes) {
     try {
       const turn = turns + 1;
       report('turn', turn, 'at', Date.now() - from);
-      if (turn === 7 || turn === 19)
-        await attempt('background ' + turn, async () => {
-          hold = true;
-          const blank = await page.context().newPage();
-          try {
-            await blank.bringToFront();
-            await wait(1500);
-            const hidden = await page.evaluate(() => document.visibilityState);
-            const before = feed.marks;
-            await mark('60400');
-            await wait(65000);
-            const received = feed.marks - before;
-            const start = Date.now();
-            await page.bringToFront();
-            const seen = await quote(page, '60400');
-            const visible = await page.evaluate(() => document.visibilityState);
-            report('background', JSON.stringify({ turn, hidden, received, visible, seen, ms: Date.now() - start }));
-            if (hidden !== 'hidden' || visible !== 'visible' || !seen) failures.push('background ' + turn);
-          } finally {
-            hold = false;
-            await blank.close();
-            await page.bringToFront();
-          }
-        });
       if (turn === 13)
         await attempt('stream reconnect', async () => {
           hold = true;
           try {
             const { interruptTestStream } = await import('./brave-marks.mjs');
-            const prior = feed.lastSocket;
+            const prior = feed.lastSocket,
+              closed = feed.closed;
+            const cut = Date.now();
             const connections = await interruptTestStream(() => mark('60500'));
             const resumed = Date.now();
-            const seen = await quote(page, '60500', 20000);
-            const caughtUp = feed.lastSocket > prior && feed.lastBTC === '60500';
-            report('reconnected', JSON.stringify({ connections, prior, after: feed.lastSocket, seen, caughtUp, ms: Date.now() - resumed }));
-            if (!connections || !seen || !caughtUp) failures.push('recovery');
+            const socket = await verify('60500', prior, resumed);
+            const at = Date.now();
+            await mark('59800');
+            const next = await verify('59800', prior, at);
+            const sameDoc = await page.evaluate((t) => t === performance.timeOrigin, origin);
+            report(
+              'reconnected',
+              JSON.stringify({ connections, prior, closed: feed.closed - closed, socket, next, sameDoc, cutMs: resumed - cut }),
+            );
+            if (!connections || feed.closed <= closed || socket !== next || !sameDoc) failures.push('replacement socket');
           } finally {
             hold = false;
           }
         });
-      await attempt('search ' + turn, () => measureSearch(page, turn, turn === 25));
+      await attempt('search ' + turn, () => measureSearch(page, turn, turn === 25, { phase: 'session' }));
       await attempt('workspace ' + turn, () => cycle(page));
       await chart(page);
       if (turn % 3 === 1) await attempt('group ' + turn, () => groups(page, turn));
@@ -871,6 +927,8 @@ async function session(page, minutes) {
     }
     const sample = await page.evaluate(() => ({
       doc: document.visibilityState,
+      origin: performance.timeOrigin,
+      focused: document.hasFocus(),
       heapMiB: Math.round(performance.memory.usedJSHeapSize / 1048576),
       panels: document.querySelectorAll('[data-box]').length,
       overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
@@ -880,7 +938,16 @@ async function session(page, minutes) {
     const updates = feed.book + feed.marks + feed.trades + feed.candles;
     report('stream', JSON.stringify(feed));
     report('session', ++turns, Math.floor((Date.now() - from) / 1000), 's', JSON.stringify({ ...sample, errors, frames }));
-    if (sample.doc !== 'visible' || !sample.account || sample.stuck || sample.overflow || errors) failures.push('session view ' + turns);
+    if (
+      sample.origin !== origin ||
+      !sample.focused ||
+      sample.doc !== 'visible' ||
+      !sample.account ||
+      sample.stuck ||
+      sample.overflow ||
+      errors
+    )
+      failures.push('session view ' + turns);
     if (turns > 1 && frames === priorFrames) failures.push('session socket ' + turns);
     if (turns > 1 && updates === priorUpdates) failures.push('no market updates ' + turns);
     priorUpdates = updates;
@@ -892,6 +959,17 @@ async function session(page, minutes) {
   report('mark ticks', ticks, 'failed', failedTicks);
   if (failedTicks || feed.marks < 10) failures.push('TEST stream');
   report('session complete', Math.floor((Date.now() - from) / 1000), 's', turns, 'cycles');
+  if (production) {
+    if (turns !== 25 || Date.now() - from < 7200000) failures.push('session length');
+    report('session verdict', JSON.stringify(failures));
+    if (failures.some((f) => f.endsWith(' limit'))) {
+      for (let turn = 1; turn <= 16; turn++) {
+        if (turn % 4 === 1) await attempt('diagnostic cycle ' + turn, () => cycle(page));
+        await attempt('diagnostic search ' + turn, () => measureSearch(page, turn, turn === 8 || turn === 15, { phase: 'diagnostic' }));
+        await wait(350);
+      }
+    }
+  }
 }
 
 // Several down events before a single release exercise the browser's native key-repeat flag.
@@ -1158,7 +1236,24 @@ const screens = [
 if (process.argv[2] === 'search') await run('search', [5120, 1440, 1]);
 else if (process.argv[2] === 'soak') {
   const { withLine } = await import('./brave-marks.mjs');
-  await withLine(() => run('soak', [5120, 1440, 1]));
+  await withLine(async () => {
+    await run('soak', [5120, 1440, 1]);
+    if (production) {
+      for (const [mode, delay] of [
+        ['ordinary', 0],
+        ['freeze', 0],
+        ['freeze', 650],
+      ]) {
+        report('separate signed-out case', mode, delay);
+        const child = spawn(process.execPath, ['tooling/strangers/brave-visibility.mjs', mode, String(delay)], {
+          stdio: 'inherit',
+          timeout: 180000,
+        });
+        const [code] = await once(child, 'exit');
+        if (code !== 0) failures.push(mode + ' ' + delay);
+      }
+    }
+  });
 } else if (process.argv[2] === 'marks') {
   const { withLine } = await import('./brave-marks.mjs');
   await withLine(() => run('marks', screens[3]));
