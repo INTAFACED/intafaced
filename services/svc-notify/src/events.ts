@@ -12,6 +12,7 @@ import {
   agentAlertFired,
   agentApprovalRequested,
   agentRunCompleted,
+  followLookCompleted,
   supportTicketResolved,
   fillSettled,
   kycApproved,
@@ -723,6 +724,27 @@ export async function subscribeNotificationEvents(
           sourceIdempotencyKey: payload.runId,
           outOfApp: asked !== null,
           ...(asked ? { askedChannels: [asked], onlyAsked: true } : {}),
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'followLookCompleted', followLookCompleted.subject, 'notify-follow-look-completed', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: `follow.look.${payload.outcome}`,
+          titleKey: `notify.follow.look.${payload.outcome}.title`,
+          bodyKey: `notify.follow.look.${payload.outcome}.body`,
+          params: { lookId: payload.lookId, askedAt: payload.askedAt },
+          href: `/follow?look=${payload.lookId}`,
+          severity: 'info',
+          sourceSubject: followLookCompleted.subject,
+          sourceIdempotencyKey: payload.lookId,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
         }),
       );
     }),

@@ -22,6 +22,8 @@ import type { Sql } from '../../src/store/db.js';
 import { answer, eth, FOREIGN, foreign, invalidate, LIMITS, MemoryDesk, migrated, PERSON, USDC, usdc, WETH } from './desk.js';
 import { lies, type Heard } from './liar.js';
 import { accountOf, MemoryChain, uidOnChain } from './memory-chain.js';
+import { storySeeds } from '../../../../tooling/vitest/seeds.mjs';
+import { ABOUT, FAILED } from '../support/failed.js';
 
 /**
  * The same story as `test/e2e/random.test.ts`, on a chain in memory, so that thousands of runs take minutes. Several orders of one wallet
@@ -29,7 +31,7 @@ import { accountOf, MemoryChain, uidOnChain } from './memory-chain.js';
  * judge. RUNS sets how many, SEED where to begin.
  */
 const RUNS = Number(process.env.RUNS ?? 60);
-const SEED = Number(process.env.SEED ?? Math.floor(Math.random() * 1e9));
+const SEEDS = storySeeds({ count: RUNS, from: process.env.SEED, failed: FAILED, about: ABOUT });
 const STEPS = 45;
 /** Each chain starts now: the desk holds a chain that stands behind the clock for one that gives old answers. */
 const freshChain = () => new MemoryChain(BigInt(Math.floor(Date.now() / 1000)));
@@ -756,16 +758,16 @@ class Run {
 }
 
 it(
-  `${RUNS} random runs from seed ${SEED}`,
+  `${SEEDS.length} random runs, the last from seed ${SEEDS.at(-RUNS)}`,
   async () => {
     let trades = 0;
     const heard: Heard = { told: 0, passed: 0 };
-    for (let i = 0; i < RUNS; i++) {
-      const run = new Run(numbers(SEED + i), heard, numbers(~(SEED + i)));
+    for (const seed of SEEDS) {
+      const run = new Run(numbers(seed), heard, numbers(~seed));
       try {
         await run.go();
       } catch (err) {
-        throw new Error(`seed ${SEED + i}: ${(err as Error).message}\n${run.log.join('\n')}`, { cause: err });
+        throw new Error(`seed ${seed}: ${(err as Error).message}\n${run.log.join('\n')}`, { cause: err });
       }
       trades += run.trades;
     }
@@ -773,14 +775,14 @@ it(
     if (process.env.RUNS_LOG)
       appendFileSync(
         process.env.RUNS_LOG,
-        `memory: ${RUNS} runs from seed ${SEED}, ${trades} trades, ${heard.told} false drafts, ${heard.passed} of them harmless and let through
+        `memory: ${SEEDS.length} runs, the last from seed ${SEEDS.at(-RUNS)}, ${trades} trades, ${heard.told} false drafts, ${heard.passed} of them harmless and let through
 `,
       );
     // Only that the runs do trade: how often is chance, and 60 runs once had 59.
-    expect(trades).toBeGreaterThan(RUNS / 2);
-    expect(heard.told).toBeGreaterThan(RUNS * 10);
+    expect(trades).toBeGreaterThan(SEEDS.length / 2);
+    expect(heard.told).toBeGreaterThan(SEEDS.length * 10);
   },
-  RUNS * 20_000,
+  SEEDS.length * 20_000,
 );
 
 /** A story that once failed, as it was: without anything between its steps. */
