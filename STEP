@@ -1,6 +1,4 @@
-print(await t.long('ETH', 95000, { stop: false, leverage: 10 }));
-await kit.price('ETH', 2000); await page.waitForTimeout(4000);
-print('left', await kit.venueMoney?.(user()).catch(String));
+
 await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(4000);
 await t.snap('10-desk-zero');
 await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(3000);
