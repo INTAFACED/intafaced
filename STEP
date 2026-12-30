@@ -1,6 +1,0 @@
-globalThis.PR = print; const { l, h } = W;
-await W.out(h); print('phone after sign-out', h.page.url(), await W.keys(h)); W.h = await home('phone'); const n = W.h; await kit.wait(2000); print('in again', (await W.pane(n)).slice(0, 260));
-await W.start(n, 'Sell'); await W.tap(n, 'If it falls'); await W.fill(n, 'You sell', '1'); await W.fill(n, /falls to/, '2700'); await kit.wait(800); await W.go(n, 'p-stopC', /^Hold to sell/, 14);
-const b = await W.rpc('eth_getBlockByNumber', ['latest', false]); const at = Number(b.timestamp) + 3 * 3600; print(await W.rpc('evm_setNextBlockTimestamp', ['0x' + at.toString(16)]), await W.rpc('evm_mine', []));
-await kit.wait(15000); const c = await W.rpc('eth_getBlockByNumber', ['latest', false]); print('chain is ahead by s', Number(c.timestamp) - Math.floor(Date.now() / 1000)); print('stop, old price', await W.said(n)); await n.snap('p-old-price'); print('place', await W.pane(n));
-await W.start(n, 'Sell'); await W.tap(n, 'If it falls'); await W.fill(n, 'You sell', '1'); await W.fill(n, /falls to/, '2600'); await kit.wait(800); print('form', await W.said(n)); const r = n.page.getByRole('button', { name: /^Review/ }).last(); if (await r.isEnabled()) { await r.tap(); await kit.wait(7000); print('review, old price', await W.said(n)); await n.snap('p-old-price-review'); }
