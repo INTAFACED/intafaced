@@ -60,6 +60,9 @@ async function show(over: Partial<RunsNow> = {}, says: Partial<Pick<RunsPart, 'a
 it('adds dollars or begins again with one amount, and says that it isn’t real money', async () => {
   const { part, press, type } = await show();
   expect(document.body.textContent).toContain('It isn’t real money');
+  // with amounts hidden, what they have is covered and what they press is not
+  expect(document.querySelector('.y-lead b')!.closest('[data-open]')).toBeNull();
+  expect([...document.querySelectorAll('.press')].every((one) => one.closest('[data-open]'))).toBe(true);
   await press('Add $10,000');
   expect(part.add).toHaveBeenCalledWith('10000');
   expect(document.querySelector('[role=status]')!.textContent).toBe('It worked.');

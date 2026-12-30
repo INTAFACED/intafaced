@@ -76,54 +76,57 @@ function Runs({ runs, now }: { runs: NonNullable<Plug['runs']>; now: RunsNow }):
           {said.words}
         </p>
       ) : null}
-      <div className="y-after" role="radiogroup" aria-label="How much">
-        {USUAL.map((x) => (
-          <button
-            key={x}
-            type="button"
-            className="press quiet small"
-            role="radio"
-            aria-checked={!text.trim() && x === chosen}
-            onClick={() => {
-              type('');
-              choose(x);
-            }}
-          >
-            {whole(x)}
-          </button>
-        ))}
-      </div>
-      <label className={`y-field${wrong ? ' wrong' : ''}`}>
-        <span>Another amount</span>
-        <input
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={`${whole(add.least)} to ${whole(add.most)}`}
-          value={text}
-          aria-invalid={wrong || undefined}
-          onChange={(e) => type(e.target.value)}
-        />
-      </label>
-      {wrong ? (
-        <p className="y-wrong" role="alert">
-          Whole dollars, from {whole(add.least)} to {whole(add.most)}.
+      {/* With their amounts hidden they still read what they choose here. */}
+      <div className="y-form" data-open="">
+        <div className="y-after" role="radiogroup" aria-label="How much">
+          {USUAL.map((x) => (
+            <button
+              key={x}
+              type="button"
+              className="press quiet small"
+              role="radio"
+              aria-checked={!text.trim() && x === chosen}
+              onClick={() => {
+                type('');
+                choose(x);
+              }}
+            >
+              {whole(x)}
+            </button>
+          ))}
+        </div>
+        <label className={`y-field${wrong ? ' wrong' : ''}`}>
+          <span>Another amount</span>
+          <input
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={`${whole(add.least)} to ${whole(add.most)}`}
+            value={text}
+            aria-invalid={wrong || undefined}
+            onChange={(e) => type(e.target.value)}
+          />
+        </label>
+        {wrong ? (
+          <p className="y-wrong" role="alert">
+            Whole dollars, from {whole(add.least)} to {whole(add.most)}.
+          </p>
+        ) : null}
+        <Press off={!adds || busy !== null} press={() => press('add', runs.add(dollars!))}>
+          {busy === 'add' ? 'Adding…' : adds ? `Add ${whole(dollars!)}` : 'Add'}
+        </Press>
+        <p className="y-say">Your trades and orders stay as they are. It counts as money added, not as profit.</p>
+        <Press quiet off={!begins || holds !== null || busy !== null} press={() => press('begin', runs.begin(dollars!))}>
+          {busy === 'begin' ? 'Beginning again…' : begins ? `Begin again with ${whole(dollars!)}` : 'Begin again'}
+        </Press>
+        <p className="y-say">
+          {holds ??
+            (adds && !begins
+              ? `A fresh start begins with ${whole(least)} at least.`
+              : 'This account is put aside with its trades and its history, and you can bring it back.')}
         </p>
-      ) : null}
-      <Press off={!adds || busy !== null} press={() => press('add', runs.add(dollars!))}>
-        {busy === 'add' ? 'Adding…' : adds ? `Add ${whole(dollars!)}` : 'Add'}
-      </Press>
-      <p className="y-say">Your trades and orders stay as they are. It counts as money added, not as profit.</p>
-      <Press quiet off={!begins || holds !== null || busy !== null} press={() => press('begin', runs.begin(dollars!))}>
-        {busy === 'begin' ? 'Beginning again…' : begins ? `Begin again with ${whole(dollars!)}` : 'Begin again'}
-      </Press>
-      <p className="y-say">
-        {holds ??
-          (adds && !begins
-            ? `A fresh start begins with ${whole(least)} at least.`
-            : 'This account is put aside with its trades and its history, and you can bring it back.')}
-      </p>
+      </div>
       {now.aside.length ? (
         <>
           <p className="y-lead">Your accounts from before. Bringing one back puts this one aside.</p>
