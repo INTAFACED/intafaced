@@ -1,18 +1,33 @@
 globalThis.P = print;
-print('URL ' + page.url());
-print('LAPTOP ' + flat(await page.locator('body').innerText()).slice(0, 1800));
-await t.snap('list');
-const A = Object.keys(SUBS)[0];
-const f = await X('/fills', { ...acc(user, A), since: new Date(Date.now() - 72e5).toISOString() });
-print('RAW ' + JSON.stringify(f));
-print('SUM ' + JSON.stringify(await X('/account-summary', acc(user, A))));
-print('LEDGER ' + JSON.stringify(await X('/funding-and-transfers', acc(user, A))).slice(0, 500));
-await page.getByRole('button', { name: /Buy BTC on the 1 minute/ }).first().click();
-await page.waitForTimeout(3000);
-print('BTC ' + flat(await page.locator('main').last().innerText()).slice(0, 3000));
-await t.snap('btc');
-await pp.goto(kit.PUBLIC + '/lab');
-await pp.waitForTimeout(4000);
-await pp.getByRole('button', { name: /Buy BTC on the 1 minute/ }).first().click();
-await pp.waitForTimeout(3000);
-print('PHONE BTC ' + flat(await pp.locator('body').innerText()).slice(0, 2500));
+const S = Object.keys(SUBS).find((s) => SUBS[s]);
+globalThis.look = async (g, name) => { await g.goto(kit.PUBLIC + '/lab'); await g.waitForTimeout(3500); await g.getByRole('button', { name }).first().click(); await g.waitForTimeout(3000); };
+const ETH = (await X('/sub-accounts', acc(user))).map((s) => s.subAccount).find((s) => s.startsWith('0xf6db'));
+globalThis.SUB = ETH;
+await look(page, /Buy ETH on the 1 minute/);
+await look(pp, /Buy ETH on the 1 minute/);
+globalThis.P = print;
+const acct = acc(user, SUB);
+const h2 = async (g) => (await g.locator('.lab-answer h2').first().innerText().catch(() => '?')).replace(/^.*?(lost|made) /, '$1 ');
+const val = (s) => { const m = /(lost|made) \$([\d,.]+)/.exec(s); return m ? (m[1] === 'lost' ? -1 : 1) * Number(m[2].replace(/,/g, '')) : /nothing/.test(s) ? 0 : null; };
+let n = -1, wrongSince = {}, worst = { laptop: 0, phone: 0 }, samples = 0;
+const t0 = Date.now();
+while (Date.now() - t0 < 460000) {
+  const [sum, pos, fills] = await Promise.all([X('/account-summary', acct), X('/positions', acct), X('/fills', { ...acct, since: new Date(Date.now() - 72e5).toISOString() })]);
+  const [a, b] = await Promise.all([h2(page), h2(pp)]);
+  const real = Number(sum.equity) - 500;
+  samples++;
+  if (fills.length !== n) {
+    n = fills.length;
+    print(`${new Date().toISOString().slice(11, 19)} FILL ${n}: ${JSON.stringify(fills.slice().sort((x, y) => x.filledAt < y.filledAt ? 1 : -1)[0])}`);
+  }
+  for (const [who, s] of [['laptop', a], ['phone', b]]) {
+    const d = val(s) === null ? 99 : Math.abs(val(s) - real);
+    if (d > 0.0051) wrongSince[who] ??= Date.now();
+    else if (wrongSince[who]) { const ms = Date.now() - wrongSince[who]; worst[who] = Math.max(worst[who], ms); delete wrongSince[who]; }
+    if (wrongSince[who] && Date.now() - wrongSince[who] > 12000) { print(`${new Date().toISOString().slice(11, 19)} ${who} differs over 12 s: page ${s}, exchange ${real.toFixed(4)}, holds ${pos.length}`); wrongSince[who] = Date.now(); }
+  }
+  if (!pos.length && samples % 8 === 0) print(`${new Date().toISOString().slice(11, 19)} flat: exchange ${real.toFixed(4)} laptop ${a} phone ${b}`);
+  await page.waitForTimeout(1000);
+}
+print('samples ' + samples + ' longest apart ms ' + JSON.stringify(worst));
+print('TRADES laptop ' + flat(await page.locator('body').innerText()).replace(/^.*Every trade \| /, ''));
