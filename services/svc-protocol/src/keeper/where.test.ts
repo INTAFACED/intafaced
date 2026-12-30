@@ -6,6 +6,8 @@ import { keeperPlaces, keepersFromSetting, type KeeperChain } from './where.js';
 
 const KEEPER: Address = '0x00000000000000000000000000000000000A11cE';
 const CHAIN = 84_532;
+const DOLLAR = '0x0000000000000000000000000000000000005dc0';
+const dollarsOn = () => new Set<string>();
 const safe = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Record<
   string,
   { address: Address; code: Hex }
@@ -28,17 +30,18 @@ function chain(change: Partial<KeeperChain> = {}): KeeperChain {
         ? loadArtifact('AccountKeeper').deployedBytecode
         : PARTS.map((part) => safe[part]!).find((part) => part.address.toLowerCase() === at.toLowerCase())?.code,
     read: async (_, name) => WAITS[name] ?? safe[name]!.address,
+    token: async () => ({ symbol: 'USDC', decimals: 6 }),
     ...change,
   };
 }
 const placesOn = (open: () => KeeperChain, url: string | undefined = 'http://node') =>
-  keeperPlaces({ keepers: new Map([[CHAIN, KEEPER]]), nodeOf: () => url, open });
+  keeperPlaces({ keepers: new Map([[CHAIN, KEEPER]]), nodeOf: () => url, dollarsOn: () => new Set([DOLLAR]), open });
 
 describe('where a protected account can be made', () => {
   it('is nowhere while the setting is blank', async () => {
     expect(keepersFromSetting(undefined).size).toBe(0);
     expect(keepersFromSetting('  ').size).toBe(0);
-    expect(await keeperPlaces({ keepers: keepersFromSetting(''), nodeOf: () => 'http://node' })()).toEqual([]);
+    expect(await keeperPlaces({ keepers: keepersFromSetting(''), nodeOf: () => 'http://node', dollarsOn })()).toEqual([]);
   });
 
   it('refuses to start on a network whose money is real, and on a setting it cannot read', () => {
@@ -55,6 +58,7 @@ describe('where a protected account can be made', () => {
         chainId: CHAIN,
         keeper: KEEPER,
         waits: { slow: 60, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 },
+        dollars: [{ token: '0x0000000000000000000000000000000000005DC0', symbol: 'USDC', decimals: 6 }],
       },
     ]);
   });
@@ -73,8 +77,9 @@ describe('where a protected account can be made', () => {
 
   it('says unread when the node is missing, silent or on another network, and asks again the next time', async () => {
     const unread = [{ state: 'unread', chainId: CHAIN }];
-    expect(await keeperPlaces({ keepers: new Map([[CHAIN, KEEPER]]), nodeOf: () => undefined })()).toEqual(unread);
+    expect(await keeperPlaces({ keepers: new Map([[CHAIN, KEEPER]]), nodeOf: () => undefined, dollarsOn })()).toEqual(unread);
     expect(await placesOn(() => chain({ chainId: async () => 1 }))()).toEqual(unread);
+    expect(await placesOn(() => chain({ token: () => Promise.reject(new Error('no such coin')) }))()).toEqual(unread);
     let down = true;
     const places = placesOn(() => chain(down ? { code: () => Promise.reject(new Error('down')) } : {}));
     expect(await places()).toEqual(unread);
