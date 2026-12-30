@@ -145,6 +145,19 @@ describe('the verdict', () => {
     expect(says('double_costs')).toBe('If all of it cost twice as much, it would have lost $28.80. As it is, it lost $13.30.');
     expect(says('one_trade')).toBe('Without its best trade, which made $4, it would have lost $17.30.');
   });
+  it('a loss is never called luck: there is no gain that luck could have made', () => {
+    const said = (change: Partial<Facts>, name: string): string => {
+      const { checks } = judge({ ...FACTS, net: '-390.12', ...change }, { tries: 3, sharpes: [0.01], finals: 1 });
+      return checks.find((c) => c.name === name)?.says ?? '';
+    };
+    for (const kind of ['try', 'final'] as const)
+      expect(said({ kind }, 'tries')).toMatch(/ It lost \$390\.12, so there is no gain here that luck could have made\.$/);
+    expect(said({ luckIn100: 40 }, 'random_moments')).toMatch(
+      /40 of them did at least as well\. So its moments were no better than chance\.$/,
+    );
+    expect(said({ luckIn100: 2 }, 'random_moments')).toMatch(/better than chance, but not good enough to make money\.$/);
+    expect(said({ net: '390.12' }, 'tries')).toContain('worthless ideas');
+  });
   it('doubles from costs that somebody really pays', () => {
     const none = { venueFeeBps: 0n, appFeeBps: 0n, spreadBps: 0n, slippageBps: 0n, delayMs: 0 };
     // The price runs with the root of the time: four times as long is twice as far.

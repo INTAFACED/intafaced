@@ -1,4 +1,14 @@
-import { decodeAbiParameters, encodeAbiParameters, encodeFunctionData, keccak256, zeroHash, type Address, type Hex } from 'viem';
+import {
+  decodeAbiParameters,
+  encodeAbiParameters,
+  encodeFunctionData,
+  keccak256,
+  pad,
+  zeroAddress,
+  zeroHash,
+  type Address,
+  type Hex,
+} from 'viem';
 import { NETWORK } from '../network.js';
 import { ACCOUNTS_ABI, COMPOSABLE_ABI, POLLER_ABI, REPEAT_ABI, SETTLEMENT_ABI, TOKEN_ABI } from './abi.js';
 
@@ -175,6 +185,15 @@ export const revokeCall = (
     args: [params.handler, wallet, account, params.salt, epoch],
   }),
 });
+
+/** Not an order: only the number that CoW's contract keeps under it counts, one for each wallet, and up with each time money came home. */
+const HOME = { handler: zeroAddress, salt: pad('0x01') } as const;
+export const homeId = (wallet: Address, account: Address): Hex => scheduleId({ funder: wallet, account, ...HOME });
+/**
+ * Makes one draft of bringing money home good for one time, and an earlier draft worthless once a later one went out: with another number than the
+ * contract keeps by then, the whole transaction fails. The amount alone can't tell, because it may be the same again.
+ */
+export const homeCall = (at: { epoch: bigint; wallet: Address; account: Address }): Call => revokeCall(HOME, at);
 
 /** Makes the whole transaction fail when the account holds another amount by the time it is sent. The check is in our own contract. */
 export const balanceCheck = (contract: Address, { token, account, units }: { token: Address; account: Address; units: bigint }): Call => ({

@@ -175,6 +175,8 @@ export const dollars = (x: Amount): string => {
   return `${x < 0n ? '-' : ''}$${said.replace(/\B(?<!\.\d*)(?=(\d{3})+(\.|$))/g, ',')}`;
 };
 const made = (x: Amount): string => (x < 0n ? `lost ${dollars(-x)}` : x === 0n ? 'made nothing' : `made ${dollars(x)}`);
+/** Beside a result that is no gain: there is nothing that luck could explain. */
+export const noGain = (x: Amount): string => `It ${made(x)}, so there is no gain here that luck could have made.`;
 const percent = (share: number): string => `${shown(parseAmount((100 * share).toFixed(6)))}%`;
 
 /** Everything an account has done that a result has to be judged against. */
@@ -236,6 +238,8 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
       ? `You have opened ${chances} final check${chances === 1 ? '' : 's'} on all coins together.`
       : `You have tried ${tries === 1 ? 'once' : `${tries} times`} on this coin.`;
   if (sure === null) add('tries', 'not_known', `${tried} There is too little here to compare with luck.`);
+  // "That could easily be luck" beside a loss is nonsense.
+  else if (net <= 0n) add('tries', 'bad', `${tried} ${noGain(net)}`);
   else {
     const worse = Math.floor(sure * 100);
     add(
@@ -250,7 +254,15 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried): Trust {
     add(
       'random_moments',
       lucky ? 'bad' : 'good',
-      `We made the same trades 100 times at random moments, and ${f.luckIn100} of them did at least as well. ${lucky ? `So its moments could easily be luck; we ask for ${MOST_LUCKY} at most.` : 'So it did choose its moments well.'}`,
+      `We made the same trades 100 times at random moments, and ${f.luckIn100} of them did at least as well. ${
+        net <= 0n
+          ? lucky
+            ? 'So its moments were no better than chance.'
+            : 'So its moments were better than chance, but not good enough to make money.'
+          : lucky
+            ? `So its moments could easily be luck; we ask for ${MOST_LUCKY} at most.`
+            : 'So it did choose its moments well.'
+      }`,
     );
   } else if (f.noLuck === 'alike' || f.noLuck === 'money') add('random_moments', 'not_known', NO_LUCK[f.noLuck]);
 

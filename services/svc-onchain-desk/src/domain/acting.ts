@@ -21,8 +21,8 @@ async function inWallet(app: App, wallet: Address): Promise<InOneWallet> {
     return null;
   });
   if (view === null) return { wallet, known: false, runs: [], stays: [], elsewhere: [], settled: false };
-  // Also one whose part was cancelled by itself: with the next price it gives another. One that sold its last part a moment ago is over but for
-  // the final block, and `settled` says that.
+  // Also one whose last part alone was cancelled, not the order: when the network replaces blocks from before that part, it can get another price, and
+  // with it a second order. One that sold its last part a moment ago is over but for the final block, and `settled` says that.
   const active = view.plans.filter(
     (p) => p.state === 'active' || (p.kind === 'repeat' && p.canStop && !p.settled && p.state !== 'settling'),
   );

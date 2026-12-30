@@ -3,7 +3,7 @@ import * as call from '@intafaced/personal-pay-contract';
 import { hexOf } from '@intafaced/feature-kit';
 import { claimCall } from '@intafaced/personal-pay-vault';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { signWith, until, usd, World } from './support/world.js';
 
 let w: World;
@@ -155,4 +155,69 @@ it('says of a link no more than whoever opens it needs', async () => {
     const its = await w.link(who, link.code);
     expect([its.note, its.transaction === null]).toEqual(['for the boat', false]);
   }
+});
+
+// Catches: "it is on its way to your wallet" about a link that went back, with its note and the way to its sender's wallet, for whoever was too late.
+it('a link that went back is its sender’s alone again, also for whoever had signed for it in time', async () => {
+  const [ned, oda] = [await w.person('ned', { dollars: 20 }), await w.person('oda', { dollars: 1 })];
+  const opened = async (note: string) => {
+    const key = privateKeyToAccount(generatePrivateKey());
+    const { link, toSign } = await w.ok(ned, call.LINKS_CREATE, {
+      body: { id: randomUUID(), claimKey: key.address, amount: '10', note, openForDays: 1 },
+    });
+    const at = { code: link.code };
+    await w.ok(ned, call.LINK_SIGN, { at, body: await w.sign(ned, toSign) });
+    expect(await w.until('the link to be open', () => w.link(ned, link.code), 'open')).toMatchObject({
+      claimKey: key.address.toLowerCase(),
+    });
+    const { claim, link: seen } = await w.ok(oda, call.LINK_READ, { at });
+    expect(seen).toMatchObject({ claimKey: null, note });
+    if (claim === null) throw new Error('it can’t be collected');
+    return { at, body: { signature: await signWith(key, claim) } };
+  };
+  const [late, inTime] = [await opened('for the boat'), await opened('for the car')];
+  await w.ok(oda, call.LINK_COLLECT, inTime);
+  await until('the other one to be hers', () => w.balance(oda), { good: (x) => x === usd(11) });
+  // She presses in the last minute, and nothing gets into a block any more before its time is over.
+  const { client } = w.app.network;
+  const real = client.sendRawTransaction;
+  Object.assign(client, { sendRawTransaction: () => Promise.reject(new Error('the node takes nothing right now')) });
+  expect(await w.ok(oda, call.LINK_COLLECT, late)).toMatchObject({ state: 'leaving', goes: 'to_collector', collectedBy: { me: true } });
+  await w.wait(DAY);
+  const gone = async (state: string) => {
+    const [hers, his] = [await w.link(oda, late.at.code), await w.link(ned, late.at.code)];
+    expect(hers).toMatchObject({ state, note: '', transaction: null, collectedBy: null, claimKey: null, can: [] });
+    expect(his).toMatchObject({ state, note: 'for the boat', collectedBy: null });
+    expect((await w.ok(oda, call.OVERVIEW_READ)).links).toMatchObject([{ code: inTime.at.code, collectedBy: { me: true } }]);
+    expect(await w.no(oda, call.LINK_COLLECT, late)).toBe('409 personal_pay.link_not_open');
+  };
+  // From the end on, and not only once it is back.
+  await gone('leaving');
+  Object.assign(client, { sendRawTransaction: real });
+  await until('it to be back', () => w.balance(ned), { good: (x) => x === usd(10) });
+  await w.chain.finish();
+  await w.until('it to be back for good', () => w.link(ned, late.at.code), 'returned');
+  await gone('returned');
+  expect((await w.link(ned, late.at.code)).transaction).not.toBeNull();
+  expect([await w.balance(ned), await w.balance(oda)]).toEqual([usd(10), usd(11)]);
+  expect(await w.link(oda, inTime.at.code)).toMatchObject({ state: 'collected', note: 'for the car', collectedBy: { me: true } });
+});
+
+// Catches: "not yet" to whoever may ask again, because the clock of this machine and the one of the database are some seconds apart.
+it('knows by one clock when somebody can be asked again', async () => {
+  const [pam, ray] = [await w.person('pam'), await w.person('ray')];
+  const id = randomUUID();
+  await w.ok(pam, call.ASKS_CREATE, { body: { id, of: 'ray', amount: '5', note: '', payWithinDays: 7 } });
+  const at = { id };
+  expect(await w.no(pam, call.PAYMENT_REMIND, { at })).toBe('409 personal_pay.cannot_remind');
+  await w.app.sql`UPDATE payments SET created_at = now() - interval '24 hours 10 seconds' WHERE given = ${id}`;
+  const now = Date.now;
+  const slow = vi.spyOn(Date, 'now').mockImplementation(() => now() - 15_000);
+  try {
+    expect((await w.ok(pam, call.PAYMENT_REMIND, { at })).reminders?.count).toBe(1);
+  } finally {
+    slow.mockRestore();
+  }
+  expect(await w.no(pam, call.PAYMENT_REMIND, { at })).toBe('409 personal_pay.cannot_remind');
+  expect((await w.ok(ray, call.OVERVIEW_READ)).toAnswer).toHaveLength(1);
 });

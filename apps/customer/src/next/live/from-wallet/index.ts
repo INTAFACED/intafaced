@@ -87,7 +87,7 @@ interface GoingStep {
   /** Only of the one that places a repeated order or a stop: the network says yes to this once the order is there. */
   readonly placed?: { readonly to: string; readonly data: string };
 }
-/** What was confirmed here and stands in no list of the service yet. */
+/** What was confirmed here and stands in no list of the service yet. It holds the signature of an order, so it goes with a sign-out (`pay/link.ts`). */
 export interface Going {
   readonly id: string;
   readonly wallet: string;
@@ -140,6 +140,10 @@ const NOT_THERE = no(
   'next.desk_differs',
   'This app doesn’t know the contracts that it was told to use here. Nothing was sent. Reload the page, and if it stays like this, don’t order from your wallet.',
 );
+const STAYS = {
+  ok: true,
+  words: 'It is stopped. A permission for it may still be there. Look at your permissions and set them right.',
+} as const;
 const DIFFERS = no('next.order_differs', 'What came back isn’t the order you typed. Nothing was signed.');
 const NO_NETWORK = no('next.no_network', 'Your wallet can’t reach the network this trades on. Nothing was sent.');
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
@@ -499,6 +503,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!pair) return no('next.not_traded', 'This coin can’t be traded from your wallet.');
     const units = unitsOf(ask.give, pair.sell.decimals);
     if (give === null || units === null || units <= 0n) return no('next.amount', 'Say how much.');
+    if ((ask.do === 'repeat' || ask.do === 'stop') && (await onItsWay(r)))
+      return no(
+        'next.on_its_way',
+        'Your wallet still has a transaction on its way to the network. It may be the same order. Look here again once it is through.',
+      );
+    if (changed(r)) return OTHER;
     const base = { wallet: r.wallet, sellToken: pair.sell.address, buyToken: pair.buy.address, ...after(r.wallet) },
       from = Date.now();
     let about: Dec | null = null,
@@ -743,6 +753,16 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           (x) => (typeof x === 'string' && /^0x[0-9a-f]{1,12}$/i.test(x) ? parseInt(x, 16) : null),
           () => null,
         );
+  /**
+   * Whether the network holds a transaction of this wallet that is in no block yet. One that places an order is in no list until it is, and what this
+   * browser knew of it goes with a sign-out.
+   */
+  async function onItsWay(r: Ready): Promise<boolean> {
+    const node = deps.node(r.wallet, r.desk.chainId);
+    if (!node) return false;
+    const [sent, used] = await Promise.all([count(node, r.wallet, 'pending'), count(node, r.wallet, 'latest')]);
+    return sent !== null && used !== null && sent > used;
+  }
   /** Sends one transaction and waits until it is in a block. `was`: what is known of it from before; `tell`: keeps what is learned, before it goes on. */
   async function sendStep(
     desk: DeskView,
@@ -892,6 +912,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           await wait(ms);
           if (gone()) return refuse(OTHER);
           const its = await orderAt(g.id);
+          // Kept under whoever is signed in by now, or under nobody, it would stay in this browser.
+          if (gone()) return refuse(OTHER);
           if (its.ok && its.data.order) {
             keep({ ...g, heard: true });
             again();
@@ -991,10 +1013,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
 
   // ---- what can be done about it later
   /** Transactions that end, take back or lower something. None of them orders anything, so nothing has to be kept for them. */
-  async function run(r: Ready, steps: readonly Step[], act: Act): Promise<{ ok: true } | Refused> {
+  async function run(r: Ready, steps: readonly Step[], act: Act): Promise<{ ok: true; words?: string } | Refused> {
     const wrong = held(r, steps, act);
     if (wrong) return wrong;
-    for (const step of steps) {
+    for (const [i, step] of steps.entries()) {
       const sent = await sendStep(
         r.desk,
         r.wallet,
@@ -1002,11 +1024,37 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         () => {},
         () => changed(r),
       );
+      // The order itself is over by now. What is left is its permission.
+      if (sent.is !== 'done' && i > 0 && act.does === 'end' && !changed(r))
+        return sent.is === 'no' && sent.why.refused === 'next.order_old' ? lowers(r, act.plans) : STAYS;
       if (sent.is === 'no') return sent.why;
       if (sent.is === 'lost') return no('next.no_answer', 'Nobody can say yet whether that went through. Look here again in a moment.');
     }
     again();
     return { ok: true };
+  }
+  /**
+   * The permission isn't what it was when the end of an order was drafted, because a part was fetched meanwhile. So it is drafted anew, for the coin
+   * of that order alone, and held against what the page would show now.
+   */
+  async function lowers(r: Ready, plans: readonly { readonly sellToken: string }[]): Promise<{ ok: true; words?: string } | Refused> {
+    for (let n = 0; n < 3; n += 1) {
+      const d = await draftSteps(`/v1/wallets/${r.wallet}/approval`, { to: 'needed', ...after(r.wallet) }),
+        v = await sure(() => call(deskSchemas.wallet, 'GET', `/v1/wallets/${r.wallet}`));
+      if (changed(r)) return OTHER;
+      if ('refused' in d || !v.ok) break;
+      const steps = d.steps.filter((s) => plans.some((p) => same(p.sellToken, s.to))),
+        now = { ...r, view: v.data },
+        act = { does: 'allow', to: 'needed' } as const;
+      if (!refusedSteps(steps, act, now)) {
+        const sent = await run(now, steps, act);
+        if (!('refused' in sent)) return sent;
+        if (sent.refused !== 'next.order_old') break;
+      }
+      await wait(COUNTS_MS);
+    }
+    again();
+    return STAYS;
   }
   const draftSteps = async (path: string, body: object): Promise<{ steps: readonly Step[] } | Refused> => {
     const d = await sure(() => post(deskSchemas.steps, path, body));

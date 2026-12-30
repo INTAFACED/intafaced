@@ -22,6 +22,8 @@ export {
   encodeRepeat,
   encodeStop,
   fundingCall,
+  homeCall,
+  homeId,
   invalidateCall,
   planId,
   removeCall,
