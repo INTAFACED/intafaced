@@ -1,9 +1,0 @@
-const main = async () => (await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ');
-for (const name of ['Buy the dip','Follow the trend','Buy the breakout','Against the crowd','Bet on a fall']) {
-  await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(1500);
-  await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
-  const newer = page.getByRole('button', { name: 'New idea' }); if (await newer.count()) await newer.click();
-  await page.getByText(name, {exact:true}).click(); await page.waitForTimeout(1000);
-  if (!(await main()).includes('This is what will be tested')) { await page.getByRole('button', { name: 'Read it back to me' }).click().catch(()=>{}); await page.waitForTimeout(7000); }
-  const m = await main(); const ok = m.includes('This is what will be tested'); const i = m.indexOf(ok?'This is what will be tested':'Something is still'); print(name+': '+(ok?'read back — ':'NOT — ')+m.slice(i, i+(ok?380:500)));
-}
