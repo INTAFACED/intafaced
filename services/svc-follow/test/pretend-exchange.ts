@@ -1,0 +1,71 @@
+import { createServer, type IncomingMessage } from 'node:http';
+import { BAR_MS, type BarName } from '../src/tape.js';
+import type { Past } from './traders.js';
+
+const read = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
+  let text = '';
+  for await (const chunk of req) text += String(chunk);
+  return JSON.parse(text);
+};
+
+/** What packages/venue-practice/src/trader-past.ts answers, from made-up pasts. */
+export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {
+  const asked: string[] = [];
+  let shut: string | null = null;
+  let gate: Promise<void> = Promise.resolve();
+  let open: () => void = () => undefined;
+  const server = createServer((req, res) => {
+    void (async () => {
+      const body = await read(req);
+      const name = (req.url ?? '').split('/').at(-1) ?? '';
+      const coins = new Map([...pasts.values()].flatMap((past) => past.markets.map((one) => [one.coin, { one, past }] as const)));
+      asked.push(
+        name === 'account'
+          ? `account ${String(body.address)}`
+          : name === 'bars'
+            ? `bars ${String(body.coin)} ${String(body.interval)}`
+            : name,
+      );
+      if (name === shut) return void res.writeHead(503).end('{}');
+      if (name === 'bars') await gate;
+      const answer =
+        name === 'account'
+          ? (pasts.get(String(body.address))?.reading ?? {
+              knownFromMs: null,
+              role: 'never used',
+              fills: [],
+              open: [],
+              funding: [],
+              worth: [],
+            })
+          : name === 'markets'
+            ? (Array.isArray(body.coins) ? body.coins : []).flatMap((coin) => coins.get(String(coin))?.one ?? [])
+            : (coins.get(String(body.coin))?.past.bars(String(body.coin), {
+                barMs: BAR_MS[String(body.interval) as BarName],
+                startMs: Number(body.startMs),
+                endMs: Number(body.endMs),
+              }) ?? []);
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
+    })();
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const at = server.address();
+  if (at === null || typeof at === 'string') throw new Error('no port');
+  return {
+    url: `http://127.0.0.1:${at.port}`,
+    asked,
+    /** Past prices are answered only after `letGo`. */
+    hold: () => {
+      gate = new Promise((done) => (open = done));
+    },
+    letGo: () => open(),
+    refuse: (name: string | null) => {
+      shut = name;
+    },
+    close: () =>
+      new Promise<void>((done) => {
+        server.close(() => done());
+        server.closeAllConnections();
+      }),
+  };
+}

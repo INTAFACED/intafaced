@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { slotPorts } from '../scripts/local-test-facts.mjs';
+import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 
 /**
  * The beta's own test fee account. It is written down in one place, where svc-trade reads it too. Should that be gone, it is blank and the room
@@ -218,7 +220,12 @@ const EVERY_ROOM = [
     connections: 3,
     heapMb: 384,
     reaches: [],
-    settings: {},
+    settings: {
+      // The practice exchange of the beta (`test-venue` of its stack), which holds the one line to the real one and reads for this room.
+      FOLLOW_SOURCE_URL: `http://127.0.0.1:${slotPorts(BETA_SLOT).stack['test-venue']}`,
+      // 0.025%, the beta's TEST fee.
+      FOLLOW_APP_FEE_BPS: '2.5',
+    },
   },
 ];
 

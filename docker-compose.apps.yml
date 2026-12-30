@@ -996,6 +996,26 @@ services:
       default:
       front: { ipv4_address: 172.30.0.15 }
 
+  # What following a trader would have left somebody, after every cost. It reads public past trades through the one reader of the real exchange,
+  # holds no money and no key, and sends no order. Where that reader stands and the app fee are in .env.d/svc-follow.env.
+  # OFF BY DEFAULT: it starts only under `--profile follow`, and until both are set it refuses every question and names what is missing.
+  # ONE instance: two would read the same trader twice.
+  svc-follow:
+    <<: *app
+    container_name: intafaced-svc-follow
+    profiles: ['follow']
+    command: ['node', 'services/svc-follow/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-follow.env', required: false }]
+    environment:
+      <<: [*service-env, *edge-verify]
+      SERVICE_NAME: svc-follow
+      HTTP_PORT: '4061'
+      DATABASE_URL: postgres://svc_follow:${SVC_FOLLOW_DB_PASSWORD:-svc_follow}@postgres:5432/intafaced
+    expose: ['4061']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
   # Leaders of trading groups get a part of the app fee on their members' trades, from the exchange itself, on its test network. No money and no
   # key here. Its share of the exchange's limit, the fee and the shares are in .env.d/svc-partner-desk.env.
   # OFF BY DEFAULT: it starts only under `--profile partner-desk`, and it refuses APP_ENV=prod.
