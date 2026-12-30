@@ -21,8 +21,10 @@ const fill = (coin: string, dollars: number, atMs = UNTIL - DAY_MS) => ({
 const reading = (fills: AccountReading['fills'], open: AccountReading['open'] = []): AccountReading => ({
   knownFromMs: null,
   role: 'account',
+  others: 0,
   fills,
   open,
+  openAtMs: UNTIL,
   funding: [],
   worth: [],
   moves: [],
@@ -98,15 +100,33 @@ it('waits for a slow answer up to its own limit', async () => {
   server.close();
 });
 
+// Catches: a piece with more lines than the reader reads, of which nothing is known then, for somebody who holds a hundred markets.
+it('whoever holds many markets has shorter pieces, and the reader reads all of each', () => {
+  const span = { fromMs: UNTIL - 90 * DAY_MS, untilMs: UNTIL };
+  for (const [markets, most] of [
+    [3, 10],
+    [20, 10],
+    [40, 5],
+    [100, 2],
+    [250, 1],
+  ] as const) {
+    const pieces = piecesOf(reading(Array.from({ length: markets }, (_, n) => fill(`C${n}`, 1))), span);
+    const longest = Math.max(...pieces.map(({ startMs, endMs }) => endMs - startMs));
+    expect(Math.round(longest / DAY_MS), `${markets} markets`).toBe(most);
+    if (most > 1) expect(most * 24 * markets).toBeLessThan(6_000);
+  }
+});
+
 // Catches: the hourly payment that falls on the end itself, or on the seam between two pieces, left out or counted twice.
 it.each([0, 1, 13, 23])('every whole hour of the time lies in exactly one piece, when it ends %i hours after midnight', (hours) => {
   const [fromMs, untilMs] = [UNTIL + hours * HOUR_MS - 90 * DAY_MS, UNTIL + hours * HOUR_MS];
-  const pieces = piecesOf(fromMs, untilMs);
-  for (let at = fromMs; at <= untilMs; at += HOUR_MS)
+  const pieces = piecesOf(reading([fill('BTC', 1)]), { fromMs, untilMs });
+  // They are told some milliseconds after the hour.
+  for (let at = fromMs + 40; at <= untilMs + 40; at += HOUR_MS)
     expect(pieces.filter(({ startMs, endMs }) => at >= startMs && at <= endMs)).toHaveLength(1);
   for (const { startMs, endMs } of pieces) {
     expect(startMs % DAY_MS).toBe(0);
     expect(endMs).toBeGreaterThan(startMs);
   }
-  expect(pieces.at(-1)?.endMs).toBe(untilMs);
+  expect(pieces.at(-1)?.endMs).toBeLessThan(untilMs + HOUR_MS);
 });

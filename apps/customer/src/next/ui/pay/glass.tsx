@@ -39,12 +39,16 @@ import {
   keyOf,
   lastOf,
   meansOf,
+  NAME_CHANGED,
+  namesNow,
   needsMe,
   owedOf,
   saysOf,
   short,
   STATE,
   sum,
+  whoSees,
+  withOf,
 } from './words.ts';
 import { Before } from './before.tsx';
 import './pay.css';
@@ -107,7 +111,11 @@ export function GlassPay({
       once.current = false;
       wait(false);
       if (o.result === 'accepted') open('done', { k: 'paid', id: o.item }, true);
-      else refuse(o.words);
+      else {
+        refuse(o.words);
+        // Who has the name now stands in the form before anybody is asked.
+        if (o.result === 'refused' && o.code === NAME_CHANGED) void f.lookAnew();
+      }
     });
   };
   const stops = f.bad?.weight === 'stops',
@@ -275,7 +283,13 @@ function Who({ f, enter }: { f: Form; enter(e: React.KeyboardEvent): void }): JS
             ))}
         </div>
       ) : null}
-      {one && changedOf(one) ? <p className="m-warn">{changedOf(one)}</p> : null}
+      {f.who
+        .flatMap((p) => changedOf(p) ?? [])
+        .map((words) => (
+          <p key={words} className="m-warn">
+            {words}
+          </p>
+        ))}
       {one?.noWallet && f.way === 'pay' ? (
         <p className="m-warn">
           {nameOf(one)} has no wallet yet, so nothing can arrive.{' '}
@@ -485,6 +499,11 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
       </p>
       {x.kind === 'bill' ? <Bar x={x} /> : null}
       {means ? <p className={tone === 'doubt' ? 'm-warn' : 'm-note'}>{means}</p> : null}
+      {namesNow(x).map((words) => (
+        <p key={words} className="m-note">
+          {words}
+        </p>
+      ))}
       {x.kind === 'bill' ? (
         <div className="pay-table">
           {[...(x.parts ?? [])]
@@ -495,7 +514,7 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
               return (
                 <div key={p.id}>
                   <Face of={p.who} />
-                  <span>{nameOf(p.who)}</span>
+                  <span>{withOf(p)}</span>
                   <small className={how}>{words}</small>
                   {again || p.may.includes('take back') ? (
                     <button
@@ -544,7 +563,7 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
           {a.bad}
         </p>
       ) : null}
-      {no ? <p className="m-note">{nameOf(x.who)} only sees that you said no. You don’t have to say why.</p> : null}
+      {no ? <p className="m-note">{whoSees(x)} only sees that you said no. You don’t have to say why.</p> : null}
       <div className="pay-does">
         {x.may.includes('no') ? (
           no ? (

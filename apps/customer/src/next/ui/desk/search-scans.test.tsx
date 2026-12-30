@@ -13,6 +13,7 @@ import { WHY } from './boxes/Glimpse';
 import { KINDS } from './boxes/kinds';
 import { Commands, useDeskReader } from './Commands';
 import { Engine, Shell } from './core';
+import { chartSettings, settingsHere } from './parts/scan-charts';
 import { settled, STARTS, useScans, type Scan, type ScannerChosen } from './parts/scans';
 
 vi.mock('./parts/index', async () => {
@@ -362,4 +363,116 @@ it('waits for the native window before focusing Search and scrolling its selecte
     focusing.mockRestore();
     scrolling.mockRestore();
   }
+});
+
+const templates = [
+  { step: '45m', studies: [{ id: 'ema', key: 'ema21', p: [21], ink: 'sky' as const }] },
+  { step: '4h', studies: [{ id: 'rsi', key: 'rsi14', p: [14] }] },
+];
+const research = { ...scan('r', 'Morning Breakouts', { floor: 0, sort: 'volume' }), charts: templates };
+const ranked = (eth: string, sol: string) => ({
+  'ETH-PERP': partial<Quote>({ mark: '100', volume24h: eth }),
+  'SOL-PERP': partial<Quote>({ mark: '150', volume24h: sol }),
+});
+async function prepareCharts() {
+  await act(async () => bench.store.open('scan'));
+  const ids = bench.store.beside();
+  expect(ids.length).toBeGreaterThanOrEqual(2);
+  await act(async () => bench.store.set1(ids[0]!, { chosen: { step: '1m' } }, 'Time'));
+  save('ann', research);
+  return ids;
+}
+
+// Catches: reusing yesterday's symbols, crossing the ticket's group, or writing research over the original layout.
+it('re-runs a named scan into independent charts with the saved times and studies, and undoes the whole look', async () => {
+  const ids = await prepareCharts();
+  const read = vi.spyOn(quotes, 'read').mockReturnValue({ is: 'known', value: ranked('80', '20'), at: Date.now() });
+  const { store } = bench,
+    before = store.read(),
+    key = 'intafaced.next.ann.desk:boxes',
+    saved = localStorage.getItem(key);
+  expect(saved).toBeTruthy();
+  const size = panels('ticket')[0]!.querySelector('input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size, '37');
+    size.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await asks('scan Morning Breakouts');
+  expect(said()[0]).toBe('Morning Breakouts [scan]');
+  expect(said()).toContain('Morning Breakouts charts [scan]');
+  await asks('scan Morning Breakouts charts');
+  expect(rows()[0]?.textContent).toContain('ETH 45m EMA 21');
+  await enter();
+  const check = (markets: string[]) => {
+    const now = store.read();
+    ids.slice(0, 2).forEach((id, i) => expect(now.desk.boxes[id]).toMatchObject({ link: 0, market: markets[i], chosen: templates[i] }));
+    expect(now.desk.boxes['chart1']).toEqual(before.desk.boxes['chart1']);
+    expect(now.desks.links).toEqual(before.desks.links);
+    expect([size.isConnected, size.value, panels('ticket')[0]!.dataset['shows'], went]).toEqual([true, '37', 'BTC-PERP', []]);
+    expect(localStorage.getItem(key)).toBe(saved);
+  };
+  check(['ETH-PERP', 'SOL-PERP']);
+  read.mockReturnValue({ is: 'known', value: ranked('20', '80'), at: Date.now() });
+  await asks('morning breakouts charts');
+  expect(said()[0]).toBe('Morning Breakouts charts [scan]');
+  await act(async () => rows()[0]!.click());
+  check(['SOL-PERP', 'ETH-PERP']);
+  await act(async () => store.undo());
+  check(['ETH-PERP', 'SOL-PERP']);
+  await act(async () => store.undo());
+  expect(store.read().desks).toEqual(before.desks);
+});
+
+// Catches: an old quote painted as a current result, or a different symbol sliding into the selection just before Enter.
+it('refuses a changed ranking, old prices, no matches and a desk with only linked charts', async () => {
+  const ids = await prepareCharts(),
+    { store } = bench;
+  const read = vi.spyOn(quotes, 'read').mockReturnValue({ is: 'known', value: ranked('80', '20'), at: Date.now() });
+  const before = store.read().desk;
+  await asks('scan Morning Breakouts charts');
+  read.mockReturnValue({ is: 'known', value: ranked('20', '80'), at: Date.now() });
+  await enter();
+  expect(document.querySelector('.commandFoot [role=status]')?.textContent).toContain('just changed');
+  expect(store.read().desk).toBe(before);
+  await act(async () => look(null));
+  read.mockReturnValue({ is: 'old', value: ranked('80', '20'), at: 0 });
+  await asks('scan Morning Breakouts charts');
+  await enter();
+  expect(document.body.textContent).toContain('Waiting for current');
+  await act(async () => look(null));
+  read.mockReturnValue({ is: 'known', value: {}, at: Date.now() });
+  await asks('scan Morning Breakouts charts');
+  await enter();
+  expect(document.body.textContent).toContain('No confirmed matches');
+  expect(store.read().desk).toBe(before);
+  await act(async () => look(null));
+  await act(async () => ids.forEach((id) => store.link(id, 2, 'SOL-PERP')));
+  const linked = store.read().desk;
+  await asks('scan Morning Breakouts charts');
+  await enter();
+  expect(document.body.textContent).toContain('Add an independent chart');
+  expect(store.read().desk).toBe(linked);
+  expect(went).toEqual([]);
+});
+
+// Catches: saving an old match or ticket settings with a scan, or losing a custom interval on the next read.
+it('keeps only the independent chart settings and discards broken setups', async () => {
+  const ids = await prepareCharts(),
+    { store } = bench;
+  await act(async () =>
+    ids.slice(0, 2).forEach((id, i) =>
+      store.set1(
+        id,
+        {
+          chosen: { ...templates[i], vs: ['SOL-PERP'], market: 'ETH-PERP', risk: 'unrelated' },
+        },
+        'Chart',
+      ),
+    ),
+  );
+  const saved = settingsHere(store);
+  expect(saved?.slice(0, 2)).toEqual(templates);
+  expect(chartSettings(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+  expect(chartSettings([{ step: '0h' }])).toBeUndefined();
+  expect(chartSettings([{ step: '1h', studies: [{ id: 'ema', key: 'ema', p: [-1] }] }])).toBeUndefined();
 });

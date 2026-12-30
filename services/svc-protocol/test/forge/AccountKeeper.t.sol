@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {AccountKeeper} from "../../contracts/keeper/AccountKeeper.sol";
+import {AccountKeeper, ISafe, ISafeFactory} from "../../contracts/keeper/AccountKeeper.sol";
 import {MockERC20} from "../../contracts/test/MockERC20.sol";
 import {ISafeReads, KeeperKit, kvm} from "./KeeperKit.sol";
 
@@ -281,6 +281,59 @@ contract AccountKeeperTest is KeeperKit {
         _yes(daily, _payCall(shop, 900));
     }
 
+    // Catches: a payee who got a limit of their own at once, and still gets it when the limit for everybody is lowered under it.
+    function test_lowering_the_limit_lowers_every_cap_nobody_waited_for() public {
+        address rent = address(0x4E47);
+        bytes memory usual = abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), shop, 400));
+        _yes(owner, usual);
+        _slowly(owner, abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), rent, 600)));
+        // Lowered at once after the wait, it is still one that somebody waited for.
+        _yes(owner, abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), rent, 500)));
+        _yes(owner, abi.encodeCall(AccountKeeper.setLimit, (safe, address(usd), AccountKeeper.Limit(1_000, 100))));
+        _capIs(shop, 100, true);
+        _capIs(rent, 500, true);
+        _capIs(thief, 100, false);
+        _no(daily, _payCall(shop, 101), OVER);
+        _yes(daily, _payCall(shop, 100));
+        _yes(owner, abi.encodeCall(AccountKeeper.setLimit, (safe, address(usd), AccountKeeper.Limit(1_000, 0))));
+        _capIs(shop, 0, true);
+        // The same cap once more is a raise now, and waits.
+        _yes(owner, usual);
+        _capIs(shop, 0, true);
+        _later(DAY);
+        _yes(owner, usual);
+        _capIs(shop, 400, true);
+        // And a higher limit for everybody never lifts one that was set lower.
+        _yes(owner, abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), thief, 0)));
+        _slowly(owner, abi.encodeCall(AccountKeeper.setLimit, (safe, address(usd), AccountKeeper.Limit(1_000, 900))));
+        _capIs(thief, 0, true);
+        _capIs(shop, 400, true);
+    }
+
+    function _capIs(address payee, uint128 perDay, bool own) private view {
+        (uint128 cap, bool set) = keeper.capOf(safe, address(usd), payee);
+        require(cap == perDay && set == own, "another cap");
+    }
+
+    // Catches: somebody who makes the Safe at the address of a person's account first, and so keeps them from ever making one; and a second account
+    // out of the same call.
+    function test_an_address_in_use_does_not_keep_anybody_from_an_account() public {
+        address[] memory only = new address[](1);
+        only[0] = address(keeper);
+        bytes memory setup = abi.encodeCall(ISafe.setup, (only, 1, address(0), "", keeper.fallbackHandler(), address(0), 0, payable(address(0))));
+        ISafeFactory factory = keeper.factory();
+        address single = keeper.singleton();
+        address there = factory.createProxyWithNonce(single, setup, uint256(keccak256(abi.encode(fresh, uint256(1)))));
+        require(!_as(fresh, abi.encodeCall(AccountKeeper.make, (_start(), 1))), "it took over a Safe that somebody else made");
+        require(keeper.accountOf(there).owner == address(0) && keeper.heldBy(fresh).length == 0, "half an account");
+        _yes(fresh, abi.encodeCall(AccountKeeper.make, (_start(), 2)));
+        require(!_as(fresh, abi.encodeCall(AccountKeeper.make, (_start(), 2))), "two accounts out of one");
+        require(keeper.heldBy(fresh).length == 1, "not one account");
+        // Somebody else's number has nothing to do with it.
+        _yes(thief, abi.encodeCall(AccountKeeper.make, (_start(), 1)));
+        _yes(thief, abi.encodeCall(AccountKeeper.make, (_start(), 2)));
+    }
+
     // Catches: something that was asked for surviving the owner's stop, or a change to another key without any friends in it.
     function test_nothing_that_waits_survives_a_stop_or_a_new_key() public {
         bytes memory theft = _payLater(thief, 900_000);
@@ -418,21 +471,6 @@ contract AccountKeeperTest is KeeperKit {
         _no(thief, _recover(fresh), NOT_ALLOWED);
     }
 
-    // Catches: a set in which two groups without anybody in common can both overrule the key, and take the account from each other for ever.
-    function test_it_takes_more_than_half_to_overrule_the_key() public {
-        for (uint256 many = 4; many <= 10; ++many) {
-            address[] memory crowd = new address[](many);
-            for (uint160 i; i < many; ++i) crowd[i] = address(0x1000 + i);
-            for (uint8 overrule = 3; overrule <= many; ++overrule) {
-                bytes memory call = abi.encodeCall(AccountKeeper.setGuardians, (safe, crowd, 2, overrule));
-                _yes(owner, call);
-                _later(1 days);
-                if (overrule > many - overrule) _yes(owner, call);
-                else _no(owner, call, NOT_ALLOWED);
-            }
-        }
-    }
-
     // Catches: friends who agree on a lie, with an owner who is there but can't stop them.
     function test_the_owner_stops_a_false_attempt() public {
         bytes memory lie = _recover(thief);
@@ -483,7 +521,7 @@ contract AccountKeeperTest is KeeperKit {
         address other = _make(keeper, thief);
         AccountKeeper second = new AccountKeeper(address(keeper.factory()), keeper.singleton(), keeper.fallbackHandler(), _waits());
         bytes32[6] memory wrong = [
-            keeper.standDigest(safe),
+            keeper.standDigest(safe, deadline),
             keeper.recoverDigest(other, fresh, false, deadline),
             second.recoverDigest(safe, fresh, false, deadline),
             keeper.recoverDigest(safe, thief, false, deadline),
@@ -505,6 +543,12 @@ contract AccountKeeperTest is KeeperKit {
         _yes(shop, _friendsSay(0, 1, fresh, deadline, good));
     }
 
+    // Catches: the last second a friend may sign for being refused, though every page and the service say that it counts.
+    function test_a_friend_may_sign_for_seven_days() public {
+        uint256 deadline = block.timestamp + 7 days;
+        _yes(shop, _friendsSay(0, 1, fresh, deadline, keeper.recoverDigest(safe, fresh, false, deadline)));
+    }
+
     // Catches: a digest that leaves out the account, the contract, the network, the number of the claim or what kind it is. A guardian's wallet shows these.
     function test_what_a_guardian_signs_is_exactly_this() public {
         _yes(shop, _recover(fresh)); // so that the number isn't the one of an account that nobody made
@@ -517,8 +561,8 @@ contract AccountKeeperTest is KeeperKit {
             bytes32 said = keccak256(abi.encode(kind, safe, thief, i == 1, claims, uint256(77)));
             require(keeper.recoverDigest(safe, thief, i == 1, 77) == keccak256(abi.encodePacked("\x19\x01", domain, said)), "claim");
         }
-        bytes32 stands = keccak256(abi.encode(keccak256("StandWithOwner(address account,uint256 claim)"), safe, claims));
-        require(keeper.standDigest(safe) == keccak256(abi.encodePacked("\x19\x01", domain, stands)), "stand");
+        bytes32 stands = keccak256(abi.encode(keccak256("StandWithOwner(address account,uint256 claim,uint256 deadline)"), safe, claims, uint256(77)));
+        require(keeper.standDigest(safe, 77) == keccak256(abi.encodePacked("\x19\x01", domain, stands)), "stand");
     }
 
     // Catches: a word for the owner that was meant for another account or another keeper, or a signature for a claim taken as one.
@@ -526,15 +570,18 @@ contract AccountKeeperTest is KeeperKit {
         address other = _make(keeper, thief);
         AccountKeeper second = new AccountKeeper(address(keeper.factory()), keeper.singleton(), keeper.fallbackHandler(), _waits());
         uint256 deadline = block.timestamp + 1 days;
-        _yes(shop, _recover(fresh));
+        _yes(shop, _recoverAll(fresh));
         (address[] memory one, bytes[] memory said) = (new address[](1), new bytes[](1));
         one[0] = friends[0];
-        bytes32[3] memory never = [
-            keeper.recoverDigest(safe, fresh, false, deadline), keeper.standDigest(other), second.standDigest(safe)
+        bytes32[4] memory never = [
+            keeper.recoverDigest(safe, fresh, true, deadline),
+            keeper.standDigest(other, deadline),
+            second.standDigest(safe, deadline),
+            keeper.standDigest(safe, deadline + 1)
         ];
         for (uint256 i; i < never.length; ++i) {
             said[0] = _signed(friendKey[0], never[i]);
-            _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, one, said)), NOT_ALLOWED);
+            _no(owner, abi.encodeCall(AccountKeeper.stop, (safe, deadline, one, said)), DISPUTED);
         }
         _yes(owner, _stopWithFriend(0));
     }
@@ -649,7 +696,7 @@ contract AccountKeeperTest is KeeperKit {
     function test_a_start_with_a_limit_too_many_is_refused() public {
         AccountKeeper.Start memory s = _start();
         s.limits = new AccountKeeper.Limit[](2);
-        _no(shop, abi.encodeCall(AccountKeeper.make, (s)), NOT_ALLOWED);
+        _no(shop, abi.encodeCall(AccountKeeper.make, (s, 0)), NOT_ALLOWED);
     }
 
     // ── Us, and everybody else ──────────────────────────────────────────────

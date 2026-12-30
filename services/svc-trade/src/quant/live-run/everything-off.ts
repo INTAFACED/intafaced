@@ -2,17 +2,23 @@ import type { Principal } from '@intafaced/auth';
 import type { LiveRuns, RunNow } from './live-runs.js';
 import type { AsksStill, StillActs, StillKind } from './still-acts.js';
 
-export const OTHER_KINDS = ['recurring_buy', 'order_in_parts', 'agent_plan', 'assistant'] as const;
+export const OTHER_KINDS = ['recurring_buy', 'order_in_parts', 'agent_plan', 'assistant', 'armed_entry'] as const;
 export type OtherKind = (typeof OTHER_KINDS)[number];
 
 /** The person's own request, as the front door signed it. */
 type Forwarded = Readonly<Record<string, string>>;
 
+/** `isOnItsWay`: it is turned off already, and something that had left before that may still open. */
+export interface Acting {
+  readonly id: string;
+  readonly isOnItsWay: boolean;
+}
+
 /** One kind of thing that sends orders of a person's without them. */
 export interface Other {
   readonly kind: OtherKind;
   /** What of it may still open something now. */
-  readonly on: (principal: Principal) => Promise<readonly string[]>;
+  readonly on: (principal: Principal) => Promise<readonly Acting[]>;
   readonly stop: (principal: Principal, id: string) => Promise<unknown>;
 }
 
@@ -22,7 +28,7 @@ export interface EverythingNow {
   /** The same without their payments, which go on after a stop. */
   readonly tradesNothing: boolean;
   readonly runs: readonly RunNow[];
-  readonly others: readonly { readonly kind: OtherKind; readonly id: string; readonly trades: boolean }[];
+  readonly others: readonly (Acting & { readonly kind: OtherKind; readonly trades: boolean })[];
   /** Kinds that could not be read. Something of them may still trade. */
   readonly unread: readonly (OtherKind | StillKind)[];
   /** What was not ended, because only the person can. */
@@ -92,10 +98,11 @@ export class EverythingOff {
   private async other(principal: Principal, { kind, on, stop }: Other, stops: boolean) {
     try {
       const before = await on(principal);
-      if (!stops || before.length === 0) return { kind, all: before.map((id) => ({ id, trades: true })) };
-      await Promise.all(before.map((id) => stop(principal, id).catch((error: unknown) => warn(kind, error))));
-      const after = await on(principal);
-      return { kind, all: [...new Set([...before, ...after])].map((id) => ({ id, trades: after.includes(id) })) };
+      if (!stops || before.length === 0) return { kind, all: before.map((one) => ({ ...one, trades: true })) };
+      await Promise.all(before.map(({ id }) => stop(principal, id).catch((error: unknown) => warn(kind, error))));
+      const after = (await on(principal)).map((one) => ({ ...one, trades: true }));
+      const isOff = before.filter(({ id }) => !after.some((one) => one.id === id));
+      return { kind, all: [...isOff.map(({ id }) => ({ id, isOnItsWay: false, trades: false })), ...after] };
     } catch (error) {
       warn(kind, error);
       return { kind, all: null };

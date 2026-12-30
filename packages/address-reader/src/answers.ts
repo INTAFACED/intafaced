@@ -273,11 +273,16 @@ export function moneyOf(data: Json): RealMoney {
   return money;
 }
 
+const ROLES = new Map<Json | undefined, 'sub-account' | 'vault' | 'never used'>([
+  ['subAccount', 'sub-account'],
+  ['vault', 'vault'],
+  ['missing', 'never used'],
+]);
 /** External: an address without an account, and a key that only trades for one. All other kinds hold money of their own. */
 export function roleOf(data: Json): RealRole {
   const { role, data: more } = obj(data, 'a role');
   if (role === 'agent') return { is: 'trading key', of: addressIn(obj(more, 'a role').user) };
-  return { is: role === 'missing' ? 'never used' : 'account' };
+  return { is: ROLES.get(role) ?? 'account' };
 }
 
 export const subAccountsOf = (data: Json): readonly RealSubAccount[] =>

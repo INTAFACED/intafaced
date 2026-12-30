@@ -90,6 +90,7 @@ import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './
 import { WalletArrivalWatch, walletWatchFromEnv } from './venue/wallet-arrival-watch.js';
 import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
+import { ReachedByAccount } from './venue/reached-by-account.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
 import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
 import { SqlMarginUseStore } from './venue/margin-use-store.js';
@@ -582,8 +583,9 @@ const quantHalts = new StrategyHaltDesk({
   approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
   now: () => new Date(),
 });
+const strategiesMayTrade = env.TRADE_STRATEGY_RUNS === 'on';
 const strategyRuns =
-  userVenue && env.TRADE_STRATEGY_RUNS === 'on' && agentAccountValues.asset !== null
+  userVenue && agentAccountValues.asset !== null
     ? new SignalRuns({
         door: userVenue,
         runs: new SqlLiveRunStore(sql),
@@ -592,8 +594,9 @@ const strategyRuns =
         asset: agentAccountValues.asset,
         worstPriceBps: agentAccountValues.bounds.worstPriceBps,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
-        largestOrder: strategyOrderBound(env.TRADE_STRATEGY_MAX_ORDER_NOTIONAL),
+        largestOrder: strategiesMayTrade ? strategyOrderBound(env.TRADE_STRATEGY_MAX_ORDER_NOTIONAL) : null,
         asks: labWants(env.TRADE_LAB_URL),
+        isOn: strategiesMayTrade,
         now: () => new Date(),
       })
     : null;
@@ -674,10 +677,11 @@ const strategyDoor =
         everything: new EverythingOff({
           runs: liveRuns,
           others: otherSenders({
-            buys: recurringBuys && { store: new SqlRecurringStore(sql), door: recurringBuys },
-            parts: venueAlgo && { store: new SqlVenueAlgoStore(sql), door: venueAlgo },
-            plans: ownAgentsDoor && { store: ownAgentPlanStore, door: ownAgentsDoor.plans },
+            buys: recurringBuys,
+            parts: venueAlgo,
+            plans: ownAgentsDoor?.plans ?? null,
             assistants: agentOrders,
+            entries: venueSpotConditionals,
           }),
           still: asksStill({ wallets: env.TRADE_ONCHAIN_DESK_URL, payments: env.TRADE_PERSONAL_PAY_URL }),
         }),
@@ -779,10 +783,7 @@ export const appRouter = createTradeRouter(
           plans: ownAgentPlanStore,
         }),
         strategies: strategyRuns ? (whose) => strategyRuns.store.working(whose) : undefined,
-        // The loss of a day belongs to the account it was made on. The one that comes back counts its own again.
-        turned: async (whose) => {
-          await Promise.all([dailyLossStore.forgetReached(whose, new Date(0)), strategyRuns?.store.forgetReached(whose)]);
-        },
+        told: new ReachedByAccount(sql),
       }
     : null,
   strategyDoor,
@@ -916,7 +917,10 @@ registerTestAgeDoor(app, {
   },
   installRawBody: false,
 });
-registerAlertDoor(app, strategyRuns && { runs: new SqlLiveRunStore(sql), store: strategyRuns.store, now: () => new Date() });
+registerAlertDoor(
+  app,
+  strategiesMayTrade && strategyRuns ? { runs: new SqlLiveRunStore(sql), store: strategyRuns.store, now: () => new Date() } : null,
+);
 registerPrivateRest(app, {
   userVenueSlippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
   userVenueSpreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,

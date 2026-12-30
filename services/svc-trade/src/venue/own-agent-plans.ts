@@ -149,7 +149,12 @@ interface Refused {
 
 const EMPTY_CELL = { held: null, armed: false };
 
+const passOf = ({ userId, agentId }: Pick<PlanRecord, 'userId' | 'agentId'>): string => `${userId}:${agentId}`;
+
 export class OwnAgentPlans {
+  /** The plans that are at something right now. Stopped in the middle of it, what they have sent already is on its way. */
+  private readonly passes = new Set<string>();
+
   constructor(private readonly deps: OwnAgentPlansDeps) {}
 
   async save(
@@ -217,6 +222,37 @@ export class OwnAgentPlans {
     throw new Error(`the plan of agent ${agentId} kept moving, so it was not stopped`);
   }
 
+  /** What of theirs may still open something. A plan that only guards a position is a way out and no part of it. */
+  async acting(userId: string): Promise<readonly { readonly id: string; readonly isOnItsWay: boolean }[]> {
+    const plans = (await this.deps.store.allFor(userId)).filter(({ rules }) => rules.kind !== 'stop');
+    const all = await Promise.all(
+      plans.map(async (plan) => {
+        if (plan.status === 'running') return { id: plan.agentId, isOnItsWay: false };
+        return (await this.isOnItsWay(plan)) ? { id: plan.agentId, isOnItsWay: true } : null;
+      }),
+    );
+    return all.filter((one) => one !== null);
+  }
+
+  private async isOnItsWay(plan: PlanRecord): Promise<boolean> {
+    if (plan.status !== 'stopped') return false;
+    if (this.passes.has(passOf(plan))) return true;
+    const orders =
+      plan.rules.kind === 'rebalance'
+        ? await this.deps.rebalance.approvedOrders(plan.userId, planOrderId(plan, `proposal:${plan.state.n}`))
+        : plan.state.pending
+          ? [planOrderId(plan, String(plan.state.n))]
+          : [];
+    const may = await Promise.all(orders.map((orderId) => this.deps.trading.mayStillLand(plan.userId, plan.agentId, orderId)));
+    return may.includes(true);
+  }
+
+  /** Whether this plan still runs, asked right before anything of it is sent. */
+  private async stillRuns({ userId, agentId, planId, createdAt }: PlanRecord): Promise<boolean> {
+    const now = await this.deps.store.find(userId, agentId);
+    return now?.status === 'running' && now.planId === planId && now.createdAt.getTime() === createdAt.getTime();
+  }
+
   private async note(plan: PlanRecord, kind: 'started' | 'stopped', part: string) {
     await this.deps.events.add({
       userId: plan.userId,
@@ -272,6 +308,7 @@ export class OwnAgentPlans {
 
   async tick(): Promise<void> {
     for (const plan of await this.deps.store.due(this.deps.now())) {
+      this.passes.add(passOf(plan));
       try {
         await this.step(plan);
       } catch (error) {
@@ -287,6 +324,8 @@ export class OwnAgentPlans {
             { lastCode: code ?? now.lastCode },
             cameBackEmpty(error) || code === null || code.startsWith('agents.agent.') ? AGAIN_MS : REFUSED_MS,
           );
+      } finally {
+        this.passes.delete(passOf(plan));
       }
     }
   }
@@ -330,6 +369,7 @@ export class OwnAgentPlans {
     const orderId = planOrderId(plan, String(plan.state.n));
     let filled = ZERO;
     let code: string | null = null;
+    if (!(await this.stillRuns(plan))) return;
     try {
       const { side, base, size } = pending;
       const sent = await this.deps.trading.place(actor, plan.agentId, { orderId, side, base, size, type: 'market' });
@@ -400,7 +440,8 @@ export class OwnAgentPlans {
     let code: string | null = null;
     try {
       await this.deps.rebalance.propose(actor, plan.agentId, { proposalId, targets: rules.targets });
-      const { orders } = await this.deps.rebalance.approve(actor, plan.agentId, proposalId);
+      if (!(await this.stillRuns(plan))) return;
+      const { orders } = await this.deps.rebalance.approve(actor, plan.agentId, { proposalId, mayGoOn: () => this.stillRuns(plan) });
       if (orders.some((o) => o.state === 'unknown')) {
         await this.wait(plan, {}, AGAIN_MS);
         return;

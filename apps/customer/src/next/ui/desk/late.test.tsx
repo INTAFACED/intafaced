@@ -8,6 +8,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Draft, Hold, Known, Live, Market, Order, OrderRecord, Outcome, Plug, Position, Refused, Reviewed, Told } from '../../plug';
 import { still } from '../../base/known';
 import { cell } from '../../live/cell';
+import { fill } from '../../live/money/month.testkit';
+import { recordsOf } from '../../live/orders/record';
 import { SEEN } from '../columns/meant';
 import { leftFor } from '../columns/left';
 import { Engine, Shell } from './core';
@@ -663,6 +665,61 @@ test('the receipt calls no stop active that the price has reached', async () => 
   expect(said()).toContain('Auto-sellChecking');
   expect(said()).not.toContain('Active');
 });
+// Catches: the entry and its exit both filling between position reads. A flat account, another stop or a reduction proves no such close.
+test('an entry receipt follows its own attached exit even when the position was never seen', async () => {
+  const records = cell<readonly OrderRecord[]>();
+  await show({ ...buy, kind: 'limit', price: '50000', stop: '49000' } as Draft, {
+    ...plug,
+    records,
+    send: async () => ({ result: 'accepted', filled: '0.0002', price: '50000', orders: ['a', 's'], protected: false }),
+  });
+  await pass(1000);
+  await press();
+  await pass(6000);
+  await act(async () => {
+    kept = { is: 'known', value: [], at: Date.now() };
+    for (const tell of readers) tell();
+  });
+  expect(said()).toContain('Partly filled');
+  const part = (id: string, side: 'buy' | 'sell', amount: string, positionBefore: string) => ({
+    ...fill('BTC-PERP', side, amount, side === 'buy' ? '49990' : '49000', 0, null, '0'),
+    fillId: id,
+    venueClientOrderId: side === 'buy' ? 'a' : 'S',
+    filledAt: new Date(Date.now() - (side === 'buy' ? 1 : 0)).toISOString(),
+    positionBefore,
+  });
+  const first = part('1', 'buy', '0.0002', '0'),
+    rest = part('2', 'buy', '0.0008', '0.0002'),
+    reduction = part('3', 'sell', '0.0004', '0.001'),
+    last = part('4', 'sell', '0.0006', '0.0006');
+  const stopOrder = partial<Order>({ id: 'S', kind: 'stop', trigger: '49000', closesOnly: true, size: '0.001' });
+  const report = (...fills: (typeof first)[]) =>
+    act(async () =>
+      records.set({
+        is: 'known',
+        at: Date.now(),
+        value: recordsOf(fills, [{ order: stopOrder, state: 'filled' }], () => null),
+      }),
+    );
+  await report(first, part('partial', 'sell', '0.0002', '0.0002'));
+  expect(said()).toContain('Unconfirmed');
+  await report(first, rest);
+  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('Unconfirmed');
+  await report(first, rest, reduction, { ...last, venueClientOrderId: 'other' });
+  expect(said()).toContain('Unconfirmed');
+  await report(first, rest, reduction, last);
+  expect(said()).toContain('PositionClosed since this order');
+  expect(said()).not.toContain('Unconfirmed');
+  await act(async () => {
+    records.set({ is: 'loading' });
+    read('known', { openedAt: Date.now(), guards: [armed], guardsRead: 'known' });
+  });
+  expect(said()).toContain('Trade filled');
+  expect(said()).toContain('PositionClosed since this order');
+  expect(said()).not.toMatch(/Open position|Active|Set auto-sell/);
+});
+
 // Catches: "Auto-sell · Unconfirmed" for good on the receipt of an order whose stop sold it a second later, while the desk says it was stopped.
 test('the receipt says that the position closed since, once it was open and is gone', async () => {
   reads = { after: 100, shows: { guards: [armed], guardsRead: 'known' } };
