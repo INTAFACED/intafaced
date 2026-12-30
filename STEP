@@ -1,10 +1,9 @@
-const L = await home('laptop'), p = L.page; await L.go('/activity'); await p.waitForTimeout(6000);
-await L.snap('g-l-activity');
-const btn = p.getByRole('button', { name: /Save (this list )?as a file|Save this list/ }).first();
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Save|file|All|Trades|Money/i.test(x)).join(' || ').replace(/\n/g,' '));
-const read = async () => { const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 10000 }), btn.click()]); const s = await dl.createReadStream(); let t=''; for await (const c of s) t+=c; return t; };
-const csv = await read();
+const L = await open('laptop'), p = L.page; await p.getByRole('button', { name: 'Close' }).first().click(); await p.waitForTimeout(1000);
+await p.getByRole('tab', { name: 'Activity' }).click(); await p.waitForTimeout(6000);
+const btn = p.getByRole('button', { name: /Save this list as a file|Save it as a file/ }).first();
+globalThis.readCsv = async () => { const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), btn.click()]); const s = await dl.createReadStream(); let x=''; for await (const c of s) x+=c; return x; };
+const csv = await readCsv();
 const rows = csv.replace(/^\uFEFF/,'').trim().split(/\r?\n/).map(l=>[...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(,|$)/g)].map(m=>m[1].replace(/^"|"$/g,'')));
-const head = rows[0]; print('head', head.join('|'));
-const f = head.findIndex(h=>/fee/i.test(h)), e = head.findIndex((h,i)=>i>f && h);
-for (const r of rows.slice(1)) print('row', r[1]?.replace(/0x\w+(…\w+)?/g,'0x…').replace(/@\w+/g,'@…'), '| fee', r[f] || '-', '| effect', r[e] || '-');
+print('head', rows[0].join('|'));
+for (const r of rows.slice(1)) print(r.join('|').replace(/0x[0-9a-fA-F]+(…[0-9a-fA-F]+)?/g,'0x…').replace(/@trader_\w+/g,'@…').slice(0,220));
+await L.snap('g-l-activity2');
