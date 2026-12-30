@@ -341,7 +341,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!has(d)) return d;
     if (!has(m)) return m;
     const v = m.value.is === 'ready' && has(m.value.view) ? m.value.view.value : null,
-      unread = m.value.is === 'ready' && !has(m.value.view) && m.value.view.missing === 'unread',
+      missing = m.value.is === 'ready' && !has(m.value.view) ? m.value.view.missing : null,
+      unread = missing === 'unread',
       late = v?.late ? 'It was away for a while and is reading what happened since. Until then nothing new can be ordered.' : null,
       have: Record<string, Dec> = {},
       needed: Record<string, Dec> = {};
@@ -358,6 +359,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         network: networkOf(d.value),
         wallet: m.value.is,
         have,
+        ...(missing === 'loading' ? { reading: true as const } : {}),
         calls: Object.fromEntries(d.value.tokens.flatMap((t) => (coinOf(t.symbol) === t.symbol ? [] : [[coinOf(t.symbol), t.symbol]]))),
         needed,
         notes: v ? notesOf(d.value, v) : [],
@@ -375,7 +377,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
             : null,
       },
       at: d.at,
-      ...(d.late ? { late: true } : {}),
+      ...(d.late || (m.value.is === 'ready' && has(m.value.view) && m.value.view.late) ? { late: true } : {}),
     };
   });
 
