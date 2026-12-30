@@ -842,7 +842,7 @@ export class Command {
     const acts = q
       ? all.filter((a) =>
           q.split(/\s+/).every((w) =>
-            a.title
+            (a.title + ' ' + (a.also ?? ''))
               .toLowerCase()
               .split(/[^\p{L}\p{N}]+/u)
               .some((x) => x.startsWith(w)),

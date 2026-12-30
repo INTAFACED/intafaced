@@ -354,6 +354,20 @@ it('lists each market once before a letter is typed', () => {
   expect(listed).toEqual(['market:BTC-PERP', 'market:SOL-PERP', 'market:XRP-PERP']);
 });
 
+// Catches: the same price alert being searchable by its name only on Home.
+it('finds the selected listing’s price action by alert or notify without setting it', () => {
+  const box = new Command(plug, { here: () => 'ETH-PERP', open: () => undefined });
+  box.open('ETH');
+  box.menu(box.read().rows.find((r) => r.id === 'market:' + ETH.id)!);
+  for (const words of ['alert', 'notify', 'price alert', 'tell me']) {
+    box.menuType(words);
+    expect(box.read().menu?.acts.map((a) => a.id)).toEqual(['alert']);
+  }
+  box.menuType('withdraw alert');
+  expect(box.read().menu?.acts).toEqual([]);
+  box.close();
+});
+
 // Catches: undoing a watchlist change while editing the actions filter over an empty Search.
 it('leaves Undo to the action filter and keeps the last action for the empty search field', () => {
   const mine = { ...plug };
