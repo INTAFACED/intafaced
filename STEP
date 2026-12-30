@@ -1,16 +1,8 @@
-const p=ph.page; await p.bringToFront(); const tx=async()=>p.locator('body').innerText();
-await p.getByRole('button',{name:'Close this page'}).last().click().catch(()=>{}); await kit.wait(1000);
-await ph.go('/home'); await ph.go('/money'); await kit.wait(2000);
-await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1500);
-const other=p.getByRole('button',{name:/Choose somebody else/}); if(await other.count()){ await other.last().click(); await kit.wait(700); }
-await p.getByRole('button',{name:'By link',exact:true}).last().click(); await kit.wait(700);
-await p.getByRole('textbox',{name:/In the link/}).fill('1.10'); await p.getByRole('textbox',{name:'For',exact:true}).fill('phone link'); await kit.wait(600);
-await p.getByRole('button',{name:/^Review/}).last().click(); await kit.wait(2500);
-await hold(p,/Hold to make the link/); await kit.wait(25000);
-let s=await tx(); print(s.slice(-500)); await ph.snap('phone-link');
-await p.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__copied = x; }; navigator.share = async (x)=>{ window.__copied = x.url||x.text; }; });
-await p.getByRole('button',{name:/Copy the link|Share the link|Send the link/}).last().click(); await kit.wait(1500);
+const p=ph.page; await p.bringToFront();
+await p.getByRole('button',{name:'Copy',exact:true}).last().click(); await kit.wait(1000);
 globalThis.link2 = await p.evaluate(()=>window.__copied); print('copied', !!link2);
-globalThis.bp = await kit.sameAt('phone', b, b.who);
-await bp.page.goto(link2); await kit.wait(7000);
+if(!globalThis.bp) globalThis.bp = await kit.sameAt('phone', b, b.who);
+await bp.page.bringToFront(); await bp.page.goto(link2); await kit.wait(7000);
 let q=await bp.page.locator('body').innerText(); print(q.slice(-300)); await bp.snap('second-phone-link');
+await bp.page.getByRole('button',{name:/^Take \$1\.10/}).first().click(); await kit.wait(15000);
+q=await bp.page.locator('body').innerText(); print(q.slice(-300)); await bp.snap('second-phone-collected');
