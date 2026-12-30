@@ -1,1 +1,2 @@
-await page.getByRole('button',{name:'Bring it back to my wallet',exact:true}).last().click(tm); for(let i=0;i<3;i++){ await S(3000); print((await pane()).slice(0,330)) } print('in the order account', String(await bal(USDC,acc)), 'in the wallet', String(await bal(USDC,me)));
+globalThis.openPane=async()=>{ await page.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(4500); await page.getByText('What it allows',{exact:true}).filter({visible:true}).last().click({timeout:20000}); await S(2000) };
+await openPane(); print(await pane()); await t.snap('n4-ends');
