@@ -152,6 +152,8 @@ export const amountOf = ({ of, than }: Pick<Condition, 'of' | 'than'>): string =
     v = String(than).replace('-', '−');
   return unit === '$M' ? `$${v}M` : v + unit;
 };
+/** The same, as short as a dense line needs it. */
+export const signOf = (one: Condition): string => (one.way === 'least' ? '≥' : '≤') + amountOf(one);
 export const wantOf = (one: Condition): string => `at ${one.way} ${amountOf(one)}`;
 export const conditionWords = (one: Condition, span: Span): string => `${HOW[one.of].name(span)} ${wantOf(one)}`;
 
@@ -163,6 +165,7 @@ export interface Reason {
   /** What it is now. */
   is: string;
   want: string;
+  sign: string;
 }
 export function reasonsOf(row: Row, when: readonly Condition[], span: Span): Reason[] {
   return when.map((one) => {
@@ -174,6 +177,7 @@ export function reasonsOf(row: Row, when: readonly Condition[], span: Span): Rea
       name: how.name(span),
       is: v === null ? 'unknown' : how.show(row),
       want: wantOf(one),
+      sign: signOf(one),
     };
   });
 }

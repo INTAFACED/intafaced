@@ -31,8 +31,8 @@ export interface Tally {
   of: number;
   match: number;
   unknown: number;
-  /** How many meet each condition by itself. */
-  each: Partial<Record<Metric, number>>;
+  /** How many meet each condition by itself. Null: of none of them is it known, which is not the same as none. */
+  each: Partial<Record<Metric, number | null>>;
 }
 interface Props {
   set: Settled;
@@ -91,7 +91,7 @@ function Ask({
   of: Metric;
   span: Span;
   one: Condition | undefined;
-  count: number | undefined;
+  count: number | null | undefined;
   put: (next: Condition | null) => void;
 }) {
   const how = HOW[of],
@@ -137,7 +137,7 @@ function Ask({
             />
             {how.unit === '$M' ? 'M' : how.unit}
           </label>
-          <small title={`${count ?? 0} meet this one by itself`}>{count}</small>
+          <small title={count == null ? 'Not known yet' : `${count} meet this one by itself`}>{count ?? '–'}</small>
         </>
       )}
     </div>

@@ -215,6 +215,9 @@
     white-space: nowrap;
     color: var(--soft);
   }
+  & > .whyLine p > * {
+    flex: none;
+  }
   & > .whyLine b {
     color: var(--fg);
     font-weight: 560;
@@ -230,7 +233,7 @@
     flex: none;
   }
   & .floating.scanPop {
-    width: 268px;
+    width: 296px;
   }
   & .scanList {
     max-height: 168px;
@@ -259,7 +262,7 @@
     flex-wrap: wrap;
     align-items: center;
     padding: 0 8px;
-    column-gap: 10px;
+    column-gap: 9px;
   }
   & .scanStart > button {
     padding: 0;

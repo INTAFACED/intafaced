@@ -286,7 +286,10 @@ function Why({
                 <i role="img" aria-label={one.meets === null ? 'Unknown:' : one.meets ? 'Met:' : 'Not met:'}>
                   {one.meets === null ? '?' : one.meets ? '✓' : '✕'}
                 </i>
-                {one.name} <b>{one.is}</b> <small>{one.want}</small>
+                {one.name} <b>{one.is}</b>{' '}
+                <small role="img" aria-label={one.want}>
+                  {one.sign}
+                </small>
               </span>
             ))}
           </>
@@ -367,8 +370,11 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
   );
   const tally = useMemo<Tally | null>(() => {
     if (!pool || !rows) return null;
-    const each: Partial<Record<Metric, number>> = {};
-    for (const one of when) each[one.of] = pool.filter((row) => matchOf(row, [one]) === 'yes').length;
+    const each: Partial<Record<Metric, number | null>> = {};
+    for (const one of when) {
+      const known = pool.map((row) => matchOf(row, [one])).filter((is) => is !== 'unknown');
+      each[one.of] = known.length ? known.filter((is) => is === 'yes').length : null;
+    }
     return { of: pool.length, match: rows.length, unknown: pool.filter((row) => matchOf(row, when) === 'unknown').length, each };
   }, [pool, rows, when]);
 
@@ -556,7 +562,7 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
                   {tally.unknown > 0
                     ? `Nothing matches so far. ${tally.unknown} can’t be checked yet`
                     : `None of ${tally.of} markets matches ${when.length === 1 ? 'this' : `all ${when.length}`} now`}
-                  <small>{when.map((one) => `${conditionWords(one, span)}: ${tally.each[one.of]}`).join(' · ')}</small>
+                  <small>{when.map((one) => `${conditionWords(one, span)}: ${tally.each[one.of] ?? 'not known yet'}`).join(' · ')}</small>
                 </div>
               ) : which === 'list' ? (
                 'No priced futures from your watchlist'
