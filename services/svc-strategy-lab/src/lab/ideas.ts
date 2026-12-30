@@ -161,7 +161,7 @@ const strategiesOf = (sql: Db, accountId: string) =>
 
 /**
  * The trader's yes to exactly the format they were shown. Confirming the same rules again gives the same strategy back, with the words they
- * said it in this time. Under the account's lock, so that a draft is not deleted halfway through.
+ * said it in this time. Rules that come as numbers, as when somebody changes one and changes it back, never take the place of words. Under the account's lock, so that a draft is not deleted halfway through.
  */
 export async function confirmDraft(
   sql: Db,
@@ -175,7 +175,8 @@ export async function confirmDraft(
   await sql`
     INSERT INTO strategies (id, account_id, hash, draft_id, way_in, strategy, read_back)
     SELECT ${randomUUID()}, account_id, hash, id, way_in, strategy, read_back FROM drafts WHERE id = ${draftId}
-    ON CONFLICT (account_id, hash) DO UPDATE SET draft_id = excluded.draft_id, way_in = excluded.way_in`;
+    ON CONFLICT (account_id, hash) DO UPDATE SET draft_id = excluded.draft_id, way_in = excluded.way_in
+     WHERE excluded.way_in <> 'format' OR strategies.way_in = 'format'`;
   const [row] = await sql<StrategyRow[]>`${strategiesOf(sql, accountId)} AND s.hash = ${hash}`;
   return strategyView(need(row));
 }
@@ -257,7 +258,9 @@ export async function readPeriod(
   await refuseTooMany(sql, 'ideas', asker);
   const look = await history.look(coin);
   const span = await history.span(look, interval);
-  const { to } = asked;
+  // Its last day was over only minutes ago, and its candles may still change. So the period ends a day earlier, and the answer says so.
+  const isTooFresh = asked.to - span.to === DAY && look.time >= asked.to && request.forMarkets !== true;
+  const to = isTooFresh ? span.to : asked.to;
   // Nobody could trade the coin before, so the period begins where it can. The answer says so.
   const from = span.began !== null && asked.from < span.began ? Math.max(asked.from, Math.ceil(span.began / DAY) * DAY) : asked.from;
   if (from !== asked.from && request.forMarkets === true)
@@ -265,7 +268,7 @@ export async function readPeriod(
       'lab.period_too_early',
       `${coin} has been traded here only since ${dayInWords(need(span.began))}, so its first whole day is ${dayOf(from)}. This test begins on ${request.from}, and results of other days cannot be compared with it`,
     );
-  if (from !== asked.from && !isEnough({ from, to }, interval, withoutHeldBack))
+  if ((from !== asked.from || to !== asked.to) && !isEnough({ from, to }, interval, withoutHeldBack))
     throw await tooYoung(history, look, { interval, span: { ...span, from, to } });
   const cut = cutOf({ from, to }, withoutHeldBack);
   await refuseSeen(sql, days, { from, cut, to });

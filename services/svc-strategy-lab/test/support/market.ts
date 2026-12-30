@@ -21,6 +21,8 @@ export class Market {
   slowMs = 0;
   /** And one about funding rates this much longer: it stands behind all live prices. */
   slowRatesMs = 0;
+  /** Between the price and the best buyer, and the best seller. */
+  gap = 0.5;
   /** Candles that are not given out, by open time. */
   readonly missing = new Set<number>();
   /** Every question, as it came. */
@@ -78,7 +80,9 @@ export class Market {
       case '/past/market': {
         const now = candles.find(([t]) => t <= this.now && this.now < t + span);
         const book =
-          now === undefined ? { bid: null, ask: null } : { bid: (Number(now[1]) - 0.5).toFixed(1), ask: (Number(now[1]) + 0.5).toFixed(1) };
+          now === undefined
+            ? { bid: null, ask: null }
+            : { bid: (Number(now[1]) - this.gap).toFixed(1), ask: (Number(now[1]) + this.gap).toFixed(1) };
         return { coin, network: this.network, nowMs: this.now, sizeDecimals: coin === 'BTC' ? 5 : 4, ...book };
       }
       case '/past/candles':
