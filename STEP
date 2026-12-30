@@ -1,5 +1,7 @@
-const urls = [];
-page.on('request', (r) => { if (/protocol/.test(r.url())) urls.push(r.method() + ' ' + r.url().slice(0, 160) + ' ' + Object.keys(r.headers()).join(',')); });
-await page.reload(); await page.waitForTimeout(6000);
-print(JSON.stringify(urls.slice(0, 6), null, 1));
-print(JSON.stringify(Object.keys(process.env).filter((k) => /STACK|PORT|ORIGIN|CHAIN/.test(k))));
+const auth = await new Promise((done) => { page.on('request', (r) => { const a = r.headers().authorization; if (a && /protocol/.test(r.url())) done(a); }); void page.reload(); });
+const ask = (path, body) => page.evaluate(async ([path, body, auth]) => { const r = await fetch('/api/protocol/trpc/' + path, { method: body ? 'POST' : 'GET', headers: { authorization: auth, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); return r.status + ' ' + (await r.text()).slice(0, 400); }, [path, body, auth]);
+print(await ask('protectedAccount.where'));
+print(await ask('protectedAccount.followed'));
+print(await ask('protectedAccount.follow', { chainId: 84532, account: '0x00000000000000000000000000000000000a11ce' }));
+const fs = await import('node:fs');
+const dir = process.env.LOCAL_STACK_STATE; print(fs.readdirSync(dir).join(' ').slice(0, 1500));
