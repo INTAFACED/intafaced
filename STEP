@@ -1,7 +1,0 @@
-const { c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
-const held = () => c.page.evaluate(() => [sessionStorage.getItem('if.pay.link') !== null, Object.keys(localStorage).filter((k) => k.endsWith('.pay-links')).length, location.hash]);
-const cookies = await c.page.context().cookies();
-await c.page.context().clearCookies(); await c.page.reload(); await kit.settlePage(c.page); await kit.wait(2000); await c.snap('c-out');
-print('signed out, it held', JSON.stringify(await held()), c.page.url(), await kit.pressable(c.page));
-await c.page.goto(P.link); await kit.settlePage(c.page); await kit.wait(1500); print('opened signed out', JSON.stringify(await held()), c.page.url()); await c.snap('c-outlink'); print(await kit.pressable(c.page));
-await kit.signIn(c, P.who3); await kit.settlePage(c.page); await kit.wait(2500); await c.snap('c-in'); print('signed in', JSON.stringify(await held()), await top(c));
