@@ -1,5 +1,5 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(20000);
-print((await page.locator('main, body').first().innerText()).replace(/\s+/g,' ').slice(0,900));
-print(await page.getByRole('button').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\s+/g,' ').trim()).filter(x=>/trade|itself|alone|let|go|start/i.test(x)).join(' | ').slice(0,600)));
-await t.snap('19-idea-result');
+await page.getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/(Let it trade.{0,900})/)?.[1]);
+print(await page.getByRole('button').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\s+/g,' ').trim()).filter(x=>x&&!/^(Home|Markets|Money|Activity|Desk)$/.test(x)).join(' | ').slice(0,700)));
+await t.snap('20-offer');
