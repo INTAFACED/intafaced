@@ -2,21 +2,14 @@ await page.addInitScript(() => {
   const inner = window.fetch;
   window.fetch = async (...a) => {
     const u = decodeURIComponent(String(a[0]?.url ?? a[0])), mode = sessionStorage.getItem('__mode') || '';
-    if (mode === 'looking' && /strategyRuns\./.test(u)) return new Promise(() => {});
     const res = await inner(...a);
-    if (!['money', 'unreadresult', 'unreadpart'].includes(mode) || !/strategyRuns\./.test(u)) return res;
+    if (mode !== 'gain' || !/strategyRuns\./.test(u)) return res;
     try {
       const j = await res.clone().json();
       const walk = (o) => {
         if (!o || typeof o !== 'object') return;
-        if (o.runId && 'isOnItsWay' in o && 'open' in o) {
-          const over = { state: 'over', trades: false, isOnItsWay: false, stoppedAt: o.startedAt, ended: { why: 'user_stop', words: 'You stopped it.' } };
-          if (mode === 'money') Object.assign(o, over, { open: [], made: null, worth: null, madeInAll: null });
-          if (mode === 'unreadresult') Object.assign(o, { made: null, madeInAll: null });
-          if (mode === 'unreadpart') Object.assign(o, over, { open: null, made: null, worth: null, madeInAll: null });
-          return;
-        }
-        if (mode === 'unreadresult' && Array.isArray(o.trades) && 'netPercent' in o) { o.__broken = 1; o.net = undefined; return; }
+        if (o.runId && 'isOnItsWay' in o && 'open' in o) { o.made = { today: '12', total: '12', worth: '1012', asOf: new Date().toISOString() }; o.worth = '1012'; o.madeInAll = '12'; return; }
+        if (Array.isArray(o.trades) && 'netPercent' in o) { delete o.net; return; }
         Object.values(o).forEach(walk);
       };
       walk(j);
@@ -24,11 +17,9 @@ await page.addInitScript(() => {
     } catch { return res; }
   };
 });
-const go = async (mode) => {
-  await page.evaluate((m) => sessionStorage.setItem('__mode', m), mode);
-  await page.reload(); await new Promise(r => setTimeout(r, 6000));
-  await page.locator('.alone-list .lab-idea').first().click({ timeout: 4000 }); await new Promise(r => setTimeout(r, 2500));
-  print(mode, await globalThis.__see()); await t.snap('s-' + mode);
-};
-globalThis.__go = go;
-await go('money'); await go('unreadpart'); await go('unreadresult');
+await globalThis.__go('gain');
+await page.evaluate(() => sessionStorage.setItem('__mode', 'money'));
+await page.reload(); await new Promise(r => setTimeout(r, 4000));
+await t.go('/home'); await new Promise(r => setTimeout(r, 4000));
+print('home', (await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/Everything you have.{0,260}/)?.[0]);
+await t.snap('s-home-money');
