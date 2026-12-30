@@ -201,6 +201,76 @@ const TOOK_BACK = '(?:[ ,.]*(?:no wait|no|wait|actually|sorry|or rather|i mean|s
 const inARowOf = (_: string, ...[, n = '', unit = '']: string[]): string =>
   `${n} ${unit === 'day' ? 'daily ' : unit === 'hour' ? 'hourly ' : ''}closes in a row `;
 /** The words as the reader of talk sees them. "|" is the end of a line. */
+/** Ways to say what the lab knows by another name. Each says the same thing in its words, and leaves nothing out. */
+const EVERYDAY: readonly (readonly [RegExp, string])[] = [
+  // "Price must be below the 50 EMA." is a rule for every way in.
+  [
+    /(?<=^|[.;|] )(?:the )?(price|close|volume|adx|macd|rsi(?: \(? ?\d+(?: \))?)?) (?:must|has to|should|needs to|got to) be /g,
+    'only when $1 is ',
+  ],
+  [
+    /\b(?:dont|do not|never) (?:hold|keep)(?: (?:it|them|the trade|a trade|on))? (?:for )?(?:longer|more) than (?=(?:\d+|an?|one) (?:candle|minute|hour|day|week))/g,
+    'hold for at most ',
+  ],
+  [/\b(?:do|make|place) an? (buy|sell|short|long)\b/g, '$1'],
+  [/\barrives? (?:to|at)\b/g, 'reaches'],
+  [/\b((?:1|4|5|15) (?:minute|hour)|daily|hourly) scalp(?:ing|er)?(?: (?:idea|setup|strategy|trade))?(?= ?[:.,;|]|$)/g, '$1'],
+  [
+    /\b(?:close|exit|cover|end|flatten) (?:both|either|all|the) (?:sides?|positions|trades|directions?)(?= (?:when|if|once|at|on|after))/g,
+    'exit both',
+  ],
+  [/(\uE000\w+) (?:coin|token|crypto)(?= )(?! (?:to|which|that))/g, '$1'],
+  [
+    /(?: ,)? (?:(?:and|or|just) )?no matter (?:what|if|whether)?(?: (?:it is |i am |in )?(?:a )?(?:profit|loss|win|green|red|up|down|happens)(?: or (?:a )?(?:profit|loss|lose|red|green|down|up))?)?(?= [.,;|]|$)/g,
+    '',
+  ],
+  [
+    /\b(?:if|when|once) it (?:drops|falls|gives back|comes down) (\d[\d.]*) % from (?:my|the|its) (?:highest|best|max|peak|top) (?:profit|gain|price since (?:entry|i bought))\b/g,
+    'with a trailing stop of $1 %',
+  ],
+  // The usual lengths add nothing.
+  [/\b((?:ichimoku )?(?:cloud|kumo)|ichimoku) \( ?9 ?, ?26 ?, ?52(?: ?, ?26)? ?\)/g, '$1'],
+  [/\bkeltner (channels?) \( ?(\d+)(?: (?:ema|candle))? ?[,.] ?(\d+(?:\.\d+)?)(?: (?:times )?atr)? ?\)/g, 'keltner $1 ( $2 , $3 )'],
+  [
+    /\b(?:(?:with|and|has|on) )(?:a )?(\d+(?:\.\d+)?) times (?:the )?volume of the (?:last|previous) (?:one|candle)\b/g,
+    'and volume is above $1 times the previous candle',
+  ],
+  [
+    /\bvolume (?:(?:is|was|of|at least|above|over|more than|bigger than) )*(\d+(?:\.\d+)?) times (?:the )?(?:volume (?:of|on|in) the (?:last|previous) (?:one|candle)|(?:last|previous) (?:one|candle)s?(?: volume)?)\b/g,
+    'volume is above $1 times the previous candle',
+  ],
+  [/\breverse on (?:the |a )?signal\b/g, 'reverse on the opposite signal'],
+  [/(?<=^|[.;|] )do (?:like |about |maybe )?(?=\d[\d.]* usd (?:worth )?of )/g, 'buy '],
+  [
+    /(?<=^|[.;|] )(?:i )?put (\d[\d.]* %) of my (?:account|money|balance) (?:into|in|on) (\uE000\w+)(?= )(?!.* buy )/g,
+    'buy $2 with $1 of my account',
+  ],
+  [/\b(no stop(?: loss)?)(?: ,)? just hold(?: it)?(?= )/g, '$1'],
+  [
+    /\b((?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?: (?:morning|night|evening|close|open))?) (?:every|each) week(?= )/g,
+    '$1',
+  ],
+  [
+    /^(?:(?:hey|hi|hello|ok|okay|yo|so|please)(?: ,)? )*(?:(?:can|could|would) (?:you|we) )?(?:please )?(?:run|do|make) (?:me )?an? (?:quick )?(?:test|backtest|back test) (?:on|for|of|with) (\uE000\w+) (?:where|in which|when) (?:i|we|you) (?=buy|short|sell|go)/g,
+    '$1 . ',
+  ],
+  [/\b(?:rest of the time|the rest(?: of the time)?|otherwise|else)(?: (?:in|stay in|i am in|go to|sit in))? cash\b/g, 'otherwise cash'],
+  // "Drops below 25 and then crosses up 30": the second is the moment.
+  [
+    /\b(rsi(?: \(? ?\d+(?: \))?)?) (?:is |goes |falls |drops |gets |down |dips )*(?:below|under) (\d+) (?:and )?then (?:it )?(?:crosses|cross|goes|comes|climbs|rises|gets)(?: (?:back|up|above|over|to))+ (\d+)(?= )/g,
+    '$1 crosses above $3 after dipping below $2',
+  ],
+  [
+    /\b(rsi(?: \(? ?\d+(?: \))?)?) (?:is |goes |rises |climbs |gets |up |spikes )*(?:above|over) (\d+) (?:and )?then (?:it )?(?:crosses|cross|goes|comes|falls|drops|gets)(?: (?:back|down|below|under|to))+ (\d+)(?= )/g,
+    '$1 crosses below $3 after rising above $2',
+  ],
+  // "Supertrend flips green = long / red = short".
+  [
+    /\b(supertrend(?: \( [\d., ]+ \))?) (?:flips?|turns?|goes)? ?green ?(?:=|:|then|;) ?(?:long|buy) ?(?:[/,;]|and) ?red ?(?:=|:|then|;) ?(?:short|sell)\b/g,
+    'long when $1 turns green , short when $1 turns red',
+  ],
+];
+const everyday = (s: string): string => EVERYDAY.reduce((text, [from, to]) => text.replace(from, to), s);
 /** The names a script gives its lines, and how a person says them. */
 const KEYS: readonly (readonly [string, string])[] = [
   ['(?:candle|bar|kline)s?(?: size| length)?|interval|tf', 'timeframe : '],
@@ -700,9 +770,9 @@ export function plainText(text: string, names: CoinNames): string {
   );
   // "On a green candle bigger than 3%": its close against its own open.
   s = s.replace(
-    /\b(?:on|when|if|whenever|after) (?:(?:it|there|the coin) (?:has|had|is|was|prints?|makes?) )?(?:a |an )?(?:(green|bullish)|(red|bearish)) candle (?:is |was )?(?:bigger|larger|greater|of more|over|more)(?: than)? (\d+(?:\.\d+)?) %(?= )/g,
-    (_, ...[green, , far]: (string | undefined)[]) =>
-      `when it closes more than ${far} % ${green === undefined ? 'below' : 'above'} its open`,
+    /\b(on|when|if|whenever|after|and) (?:(?:(?:it|there|the coin) )?(?:has|had|is|was|prints?|makes?|make|made) )?(?:a |an )?(?:(green|bullish)|(red|bearish)) candle (?:is |was )?(?:bigger|larger|greater|of more|over|more)(?: than)? (\d+(?:\.\d+)?) %(?= )/g,
+    (_, ...[how, green, , far]: (string | undefined)[]) =>
+      `${how === 'and' ? 'and' : 'when'} it closes more than ${far} % ${green === undefined ? 'below' : 'above'} its open`,
   );
   // "Volume is higher than yesterday" is that of the day before.
   s = s.replace(
@@ -714,6 +784,20 @@ export function plainText(text: string, names: CoinNames): string {
     (all, ...[turns, below]: (string | undefined)[]) =>
       `${/^roc(?: \( \d+ \))?/.exec(all)?.[0] ?? 'roc'} ${turns === undefined ? 'is' : 'crosses'} ${below === undefined ? 'above' : 'below'} 0`,
   );
+  // "From 8 to 16 UTC".
+  s = s.replace(/\b(from|between) (\d{1,2}) (?:to|and|till|until|;) (\d{1,2}) (?:utc|gmt)\b/g, (all, ...[how, a = '', b = '']: string[]) =>
+    Number(a) > 23 || Number(b) > 23
+      ? all
+      : `${how} ${a.padStart(2, '0')}:00 ${how === 'from' ? 'to' : 'and'} ${b.padStart(2, '0')}:00 utc`,
+  );
+  // "A red candle followed by a green one".
+  s = s.replace(
+    /\b(?:(?:after|when|if|there is|on) )*(?:a )?(red|green) candle (?:(?:is|was|gets) )?followed by (?:a )?(red|green)(?: (?:candle|one))?(?= )/g,
+    'when the previous candle is $1 and this candle is $2',
+  );
+  // "Buy in when ..." opens a position, and is no "in the market as long as".
+  s = s.replace(/\b(buy|buying|get) in (?=when|if|once|whenever|at |on )/g, (_, verb: string) => (verb === 'get' ? 'enter ' : 'buy '));
+  s = everyday(s);
   // "By BTC when ..."
   s = s.replace(/(^|[.,;|:] )by (?=\uE000|bitcoin|solana|ether|the (?:dip|breakout)|xrp|doge|btc|eth|sol)/g, '$1buy ');
   return s
