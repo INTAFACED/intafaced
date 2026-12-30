@@ -1,19 +1,39 @@
-const charts = page.locator('section.chart').filter({ visible: true });
-const saved = (p, m = 'BTC') => p.evaluate((m) => { const k = Object.keys(localStorage).find((x) => x.endsWith('desk:drawings:' + m + '-PERP')); return k ? JSON.parse(localStorage.getItem(k)).map((d) => Math.round(d.at[0].p)) : []; }, m);
-const plot = (i) => charts.nth(i).locator('canvas[role="application"]');
-const level = async (i, y) => { const b = await plot(i).boundingBox(); await plot(i).click({ button: 'right', position: { x: b.width * 0.35, y: b.height * y } }); await page.getByRole('menuitem', { name: 'Draw a level' }).click(); await page.waitForTimeout(300); };
-const key = async (i, k) => { await plot(i).focus(); await page.keyboard.press(k); await page.waitForTimeout(300); };
-const say = async (what) => print(what + ': BTC ' + JSON.stringify(await saved(page)) + ' ETH ' + JSON.stringify(await saved(page, 'ETH')));
-await say('start');
-await key(1, 'Escape'); await level(1, 0.35); await say('a third level, chart 2');
-const b = await plot(1).boundingBox();
-await page.mouse.move(b.x + b.width * 0.2, b.y + b.height * 0.35); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.2, b.y + b.height * 0.5, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(300);
-await say('moved it in chart 2');
-await key(0, 'Control+z'); await say('Ctrl+Z in chart 1 puts it back');
-await key(2, 'Control+z'); await say('Ctrl+Z in chart 3 removes it');
-await key(1, 'Delete'); await say('Delete in chart 2, where it was picked');
-await key(0, 'Control+z'); await say('Ctrl+Z in chart 1');
-await key(0, 'Control+Shift+z'); await say('redo');
-await page.reload(); await t.settle(); await page.waitForTimeout(1500); await say('after a reload');
-await key(0, 'Control+z'); await say('Ctrl+Z after a reload');
-await t.snap('more');
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+print(await t.long('ETH', 1000, { stop: 2900 }));
+const act = await front.anotherStop(page, 'ETH-PERP', '2950');
+print(JSON.stringify(await front.review(act)).replace(/\s+/g, ' ').slice(0, 200));
+let held = null;
+let sentNow;
+const failing = new Promise((ok) => (sentNow = ok));
+await page.route('**/submit', async (route) => {
+  if (!held) { held = await t.holdBack('orders/open', { fail: 503 }); sentNow(); }
+  await route.fallback();
+});
+await front.send(act);
+await failing;
+const got = await front.answer(act);
+print('answer: ' + got.words.replace(/\s+/g, ' '));
+const dialog = page.getByRole('dialog').last();
+const words = async () => (await dialog.innerText()).replace(/\s+/g, ' ');
+const over = async (ms, name) => {
+  let last = '';
+  for (const start = Date.now(); Date.now() - start < ms; await page.waitForTimeout(250)) {
+    const now = await words().catch(() => 'gone');
+    if (now !== last) print(`${name} +${Date.now() - start}ms: ${(last = now)}`);
+  }
+};
+await over(4000, 'failing');
+await t.snap('failing');
+print(await held.letGo());
+let heard = '';
+const from = Date.now();
+page.on('response', async (r) => {
+  if (!/together|positions|orders\/open/.test(r.url())) return;
+  const u = new URL(r.url());
+  heard += ` ${((Date.now() - from) / 1000).toFixed(1)}s:${r.status()}:${u.searchParams.getAll('ask').map((x) => x.split('?')[0].split('/').slice(-2).join('/')).join(',') || u.pathname.split('/').slice(-2).join('/')}`;
+});
+await over(28000, 'back');
+print('heard' + heard.slice(0, 1500));
+print('button: ' + (await dialog.getByRole('button', { name: 'Set auto-sell' }).count()));
+await t.snap('after');
+print(await t.book());
