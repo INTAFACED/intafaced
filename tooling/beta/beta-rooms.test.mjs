@@ -10,8 +10,11 @@ import { promisify } from 'node:util';
 import { betaPaths, syncRooms } from './beta-host.mjs';
 import { frontRoom, viewerToken } from './beta-front.mjs';
 import { revokeInvited } from './beta-invited.mjs';
+import { edgeTrust } from '../scripts/edge-public-key.mjs';
+import { mintLocalTestSecret } from '../scripts/local-test-stack.mjs';
 import { envOf, keep, nextWait, offIn, pageOf, practiceOf, practiceUrl, roleSql, roomPaths, settingsOf } from './beta-rooms.mjs';
-import { ROOMS } from './beta-rooms-list.mjs';
+import { ROOMS, edgeRooms, roomsIn } from './beta-rooms-list.mjs';
+import { pgTuningFlags } from '../scripts/local-test-db-state.mjs';
 import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
 process.env.TMPDIR = ownTemp();
@@ -24,6 +27,15 @@ const turn = () => new Promise((resolve) => setImmediate(resolve));
 const until = async (what, ms = 20_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await turn()) if (what()) return;
   assert.fail(`never happened: ${what}`);
+};
+/** A repository that has every service of the list, by name only. */
+const everyService = () => {
+  const repo = folder('every');
+  for (const name of ['trader-record', 'payout-desk', 'partner-desk', 'strategy-lab', 'personal-pay', 'onchain-desk', 'follow']) {
+    fs.mkdirSync(path.join(repo, 'services', `svc-${name}`), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'services', `svc-${name}`, 'package.json'), '{}');
+  }
+  return repo;
 };
 const child = () => Object.assign(new EventEmitter(), { exitCode: null, signalCode: null, kill() {} });
 /** For a room whose next try no test waits for: its real wait would keep this program open for seconds after the last test. */
@@ -244,7 +256,7 @@ test("a room gets nothing of the beta's own, and nobody can point it anywhere el
     assert.equal(own.HTTP_HOST, '127.0.0.1');
     // `dev` belongs to a chain of this machine alone, and to no room that stands on a real network.
     assert.equal(own.APP_ENV, one.practice?.settings.APP_ENV ?? 'staging');
-    assert.equal(own[one.door], '127.0.0.1');
+    if (one.door) assert.equal(own[one.door], '127.0.0.1');
     const url = new URL(own.DATABASE_URL);
     assert.equal(url.username, `svc_${one.schema}`);
     assert.deepEqual(envOf(one, { paths, dbPort: 18460, env }), own, 'the second start finds the same password and keys');
@@ -260,6 +272,30 @@ test("a room gets nothing of the beta's own, and nobody can point it anywhere el
   assert.throws(() => settingsOf(ROOMS[0], 'TRADER_RECORD_VENUE_URL=http://127.0.0.1:1'), /is not a setting of record/);
   fs.writeFileSync(path.join(paths.rooms, 'record.env'), 'TRADER_RECORD_PUBLIC_URL=https://elsewhere.net\n');
   assert.throws(() => envOf(ROOMS[0], { paths, dbPort: 18460, env }), /names elsewhere\.net/);
+});
+
+// Catches: a room that could sign in anybody because it was given the whole key, one that a name from outside leads to, and one the door asks
+// at another address than where it stands.
+test("a room behind the app's front door can check who is asking and never say it, and has no name outside", () => {
+  const paths = roomPaths(folder('behind'));
+  const privateKey = mintLocalTestSecret('edgePrincipalPrivateKey');
+  const all = roomsIn(everyService());
+  const behind = all.filter((one) => one.edge);
+  assert.deepEqual(behind.map((one) => one.name).sort(), ['follow', 'lab', 'onchain', 'people-pay']);
+  const told = (one) => envOf(one, { paths, dbPort: 18460, env: {} });
+  for (const one of behind)
+    assert.equal(told(one).EDGE_PRINCIPAL_PUBLIC_KEY, undefined, 'without a key the service itself refuses to start');
+  fs.mkdirSync(path.dirname(paths.stackSecrets), { recursive: true });
+  fs.writeFileSync(paths.stackSecrets, JSON.stringify({ edgePrincipalPrivateKey: privateKey }));
+  for (const one of all) {
+    const own = told(one);
+    assert.ok(!JSON.stringify(own).includes(privateKey), one.name);
+    assert.equal(own.EDGE_PRINCIPAL_PUBLIC_KEY, one.edge ? edgeTrust(privateKey).EDGE_PRINCIPAL_PUBLIC_KEY : undefined, one.name);
+    if (!one.edge) continue;
+    assert.equal(one.host, undefined);
+    assert.equal(edgeRooms()[one.edge], `http://${own.HTTP_HOST}:${own.HTTP_PORT}`);
+  }
+  assert.deepEqual(roomsIn(folder('none')), [], 'a service that is not here yet is no room');
 });
 
 // Catches: another room that can speak to the beta's services, and a room that doesn't start because that one word isn't there yet.
@@ -425,8 +461,13 @@ test("a room is built here with everything that its service's own build makes", 
 });
 
 test('the names, ports and roles of the rooms are their own', () => {
-  for (const of of [(r) => r.host, (r) => r.schema, (r) => r.service, (r) => r.name])
-    assert.equal(new Set(ROOMS.map(of)).size, ROOMS.length);
+  // Every one of them, also those whose service isn't here yet.
+  const all = roomsIn(everyService());
+  assert.ok(all.length >= 7);
+  for (const of of [(r) => r.schema, (r) => r.service, (r) => r.name]) assert.equal(new Set(all.map(of)).size, all.length);
+  // Either a page under a name of its own, or asked by the app's front door alone.
+  for (const r of all) assert.equal([r.host, r.listen, r.door].every(Boolean), !r.edge, r.name);
+  assert.equal(new Set(all.map((r) => r.host ?? r.edge)).size, all.length);
   const ports = [
     6210,
     6211,
@@ -435,11 +476,13 @@ test('the names, ports and roles of the rooms are their own', () => {
     6290,
     6291,
     6295,
-    ...ROOMS.flatMap((r) => [r.port, r.listen, ...(r.practice ? [r.practice.port] : [])]),
+    ...all.flatMap((r) => [r.port, ...(r.listen ? [r.listen] : []), ...(r.practice ? [r.practice.port] : [])]),
   ];
   assert.equal(new Set(ports).size, ports.length);
-  // The database has 60 connections, and the beta's own services and tools need most of them.
-  assert.ok(ROOMS.reduce((sum, r) => sum + r.connections + 2, 0) <= 18);
+  // The database has 100 connections where rooms run, and the beta's own services and tools need up to 40 of them.
+  assert.match(pgTuningFlags({ LOCAL_STACK_ROOMS: 'on', LOCAL_STACK_PG_DURABLE: '1' }), /max_connections=100/);
+  assert.match(pgTuningFlags({ LOCAL_STACK_ROOMS: 'on' }), /max_connections=100/);
+  assert.ok(all.reduce((sum, r) => sum + r.connections + 2, 0) <= 50);
 });
 
 test('beta-host tells systemd once, waits for nothing, and a refusal is only a line in the log', () => {
