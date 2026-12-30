@@ -1,5 +1,6 @@
-await t.go('/trade').catch(async()=>{});
-print(await t.long('BTC', 1000, { stop: 0.9 }));
-await t.draws?.(5);
-print((await page.locator('body').innerText()).slice(0,3500));
-await t.snap('opened');
+await page.getByRole('button',{name:'Go back'}).first().click().catch(()=>{});
+print(await t.long('BTC', 1000, { stop: 46000 }));
+print(await t.close('BTC', { half: true }));
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,4000));
+await t.snap('halved');
