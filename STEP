@@ -1,7 +1,7 @@
 await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await kit.wait(2000);
 await page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.__copied = x; }; });
 await page.getByRole('tab', { name: 'People', exact: true }).filter({ visible: true }).first().click(); await kit.wait(2000);
-const mine = page.getByRole('button', { name: /your link|by link|link waits|\$1\.00.*link|link.*\$1/i }).filter({ visible: true });
+const mine = page.getByRole('button', { name: /Not collected yet/ }).filter({ visible: true });
 print('rows', JSON.stringify(await mine.allInnerTexts()));
 await mine.first().click(); await kit.wait(2000);
 await page.getByRole('button', { name: /Copy the link/ }).filter({ visible: true }).first().click(); await kit.wait(500);
