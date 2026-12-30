@@ -1,6 +1,7 @@
 const form = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
-await form.getByRole('button',{name:'Details',exact:true}).click();
-await form.getByRole('button',{name:'market',exact:false}).first().click();
-print(await form.innerText());
-print((await form.getByRole('button').allInnerTexts()).join(' | '));
-print((await form.getByRole('textbox').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.labels?.[0]?.innerText))));
+await form.getByText('Details',{exact:true}).click();
+await page.getByRole('button',{name:/Cross · 1×/}).first().click();
+await t.draws?.(10);
+const d = page.getByRole('dialog').last();
+print(await d.innerText().catch(()=> 'nodialog'));
+await t.snap('lev');
