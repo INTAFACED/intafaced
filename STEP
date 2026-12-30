@@ -1,2 +1,1 @@
 const r = await call('GET', '/v1/looks'); print(new Date().toISOString(), Math.round((Date.now() - asked)/1000), r.ms, JSON.stringify(r.body.looks?.map((l) => [l.state, l.progress?.percent, l.progress?.before, l.says, l.why])));
-const s = await (await fetch(kit.here.exchange + '/status')).text().catch(String); print(s.slice(0, 900));
