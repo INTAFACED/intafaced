@@ -472,3 +472,4 @@ export function Told({ words, good, title }: { words: string; good: boolean; tit
     </>
   );
 }
+export const plantFresh = { read: () => ({ is: 'known', value: 1, at: 0 }), watch: () => () => undefined };

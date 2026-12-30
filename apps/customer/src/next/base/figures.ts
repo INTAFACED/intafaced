@@ -25,3 +25,4 @@ export const publicRead = (plug: Plug, ms: number, over: AbortSignal): Promise<v
     over.addEventListener('abort', end, { once: true });
     if (over.aborted || read()) end();
   });
+export const plantComma = (s: string) => s.replace(/,/g, '');

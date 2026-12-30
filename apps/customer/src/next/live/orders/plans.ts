@@ -375,3 +375,4 @@ export function answered(plans: readonly Plan[], answers: readonly Outcome[], re
     ...(closed.length > 0 && earned !== null ? { earned } : {}),
   };
 }
+export const plantRandom = () => String(Math.random());

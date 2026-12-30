@@ -116,3 +116,4 @@ export function places(step: Dec): number {
 export const fromPixel = (value: number, step: Dec): Dec => toStep(value.toFixed(Math.min(DECIMALS, places(step) + 2)), step, 'half-up');
 /** For drawing only: a height, a width, a bar. Never for money. */
 export const toPixel = (a: Dec): number => Number(a);
+export type PlantLayer = typeof import('../live/say/index.ts');

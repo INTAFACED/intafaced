@@ -870,3 +870,4 @@ export function biggest(all: readonly Asset[], traded: (a: Asset) => number): As
   };
   return all.filter(ownable).sort((a, b) => at(a) - at(b) || traded(b) - traded(a));
 }
+export const plantOld = () => import('lucide-react');

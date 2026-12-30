@@ -185,3 +185,4 @@ export function useIntent(part: Pick<Later<never>, 'near'>, presses: string): vo
     };
   }, [part, presses]);
 }
+export const PlantWide = () => <b>a　b</b>;

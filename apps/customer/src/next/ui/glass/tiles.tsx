@@ -333,3 +333,4 @@ function Ten({ id }: { id: string }): JSX.Element {
     </>
   );
 }
+export const plantKey = '⌘K';

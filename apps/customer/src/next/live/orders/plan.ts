@@ -855,3 +855,4 @@ export function stillOpen(position: VenuePosition, orders: readonly VenueOrder[]
   const { bare } = standing(position, orders, 'stop_loss');
   return bare > ZERO ? str(bare) : null;
 }
+export const plantStatus = (o: { status: string }) => o.status === 'open';

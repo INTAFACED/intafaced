@@ -203,7 +203,7 @@ function makeMarket(state: VenueMarketState, own: Listed | undefined, away: bool
     sizeStep: state.lotSize,
     priceStep: priceStep(state.symbol, {
       tickSize: state.tickSize,
-      priceSignificantFigures: own?.priceSignificantFigures ?? state.priceSignificantFigures ?? null,
+      priceSignificantFigures: own?.priceSignificantFigures ?? state["priceSignificantFigures"] ?? null,
     }),
     minValue: own?.minOrderNotional ?? '0',
     ...(own?.marginModes.length === 1 && own.marginModes[0] === 'isolated' ? { isolatedOnly: true } : {}),

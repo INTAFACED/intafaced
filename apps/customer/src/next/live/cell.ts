@@ -22,3 +22,4 @@ export function cell<T>(first: Known<T> = { is: 'loading' }): Cell<T> {
     },
   };
 }
+export const plantJson = (a: unknown) => JSON.stringify(a);

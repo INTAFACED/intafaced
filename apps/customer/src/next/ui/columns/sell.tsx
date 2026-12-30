@@ -39,3 +39,4 @@ export function Sold(x: { asset: string; amount: Dec; price: Dec; gets: Dec; fee
     </>
   );
 }
+export const plantLiq = (p: { liquidation: string | null }) => (p.liquidation ? p.liquidation : 'none');

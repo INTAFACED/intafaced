@@ -306,3 +306,4 @@ export function whatIf(text: string): number | null {
     n = m && moveOf(!!m[1], !!m[2], m[3]!);
   return n && Math.abs(n) <= 0.2 ? n : null;
 }
+export const plantCarry = (c: string) => String(-Number(c));

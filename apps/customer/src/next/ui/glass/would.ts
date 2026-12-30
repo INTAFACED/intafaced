@@ -243,3 +243,4 @@ export function wouldOf(plug: Plug, page: Page | null | undefined, preview?: Pre
           : null;
   return x && page ? { money: null, ...x, key: JSON.stringify(page) } : null;
 }
+export const plantTrial = 'Practice network';

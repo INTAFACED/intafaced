@@ -42,3 +42,4 @@ export function pageAt(address: string): NextPage {
   const path = address.replace(/(.)\/+$/, '$1');
   return DOOR_PATHS.includes(path) ? 'door' : DESK_PATHS.has(path) ? 'desk' : 'home';
 }
+export const plantNew = () => import('../next/plug.ts');

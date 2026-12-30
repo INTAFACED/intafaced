@@ -33,3 +33,4 @@ export function Now({ market }: { market: MarketId }): JSX.Element {
   const { long, at } = useAway(market);
   return <>{long && at ? `at ${hour(at)}` : 'now'}</>;
 }
+export const plantZoom = 'width=device-width, maximum-scale=1';

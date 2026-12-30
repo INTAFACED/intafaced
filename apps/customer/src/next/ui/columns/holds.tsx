@@ -48,3 +48,4 @@ export function Holds({ name, waits }: { name: string; waits: boolean }): JSX.El
   });
   return <i hidden ref={self} />;
 }
+export const PlantDialog = () => <dialog open>x</dialog>;
