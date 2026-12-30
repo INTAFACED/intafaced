@@ -1,0 +1,14 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await kit.room('lab');
+await page.goto(kit.PUBLIC + '/lab');
+globalThis.ask = async (words) => {
+  await page.locator('.lab-say textarea').fill(words);
+  await page.keyboard.press('Enter');
+  await page.locator('.lab-asks, .lab-back').first().waitFor({ timeout: 60000 });
+  await page.waitForTimeout(500);
+  print('## ' + words);
+  for (const b of await page.locator('.lab-near button').all()) print((await b.getAttribute('class')) + ': ' + (await b.innerText()).replace(/\n+/g, ' | '));
+  if (!(await page.locator('.lab-near button').count())) print((await page.locator('.lab-asks, .lab-back').first().innerText()).replace(/\n+/g, ' | ').slice(0, 300));
+};
+const all = ['Get into SUI at 3.20 and out at 3.80, stop at 3', 'buy when mercury is in retrograde', "Buy BTC when it falls 5% in a day and people are scared, sell when it's up 3%, stop at 4%", 'Buy ETH when it looks cheap and momentum turns, sell when it is overheated, stop at 5%', 'make me rich with doge', 'Buy SOL when it dips and whales are buying, take profit at 10%, stop 5%'];
+for (const [i, w] of all.entries()) { await ask(w); await t.snap('o' + i, { type: 'png' }); }
