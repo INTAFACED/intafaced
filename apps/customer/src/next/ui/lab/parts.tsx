@@ -136,7 +136,8 @@ export function Amount({
         value={value}
         aria-invalid={wrong}
         style={{ width: `${Math.max(2, value.length) + 0.6}ch` }}
-        onChange={(e) => set(e.target.value.replace(',', '.').replace(/[^\d.-]/g, ''))}
+        // In dollars and candles a comma parts the thousands, in a percent it is somebody's decimal point.
+        onChange={(e) => set(e.target.value.replace(/,/g, unit === '%' ? '.' : '').replace(/[^\d.-]/g, ''))}
         onKeyDown={(e) => {
           if (e.key === 'Enter') enter?.();
         }}

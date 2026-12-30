@@ -59,7 +59,13 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
       string | null
     >(null);
   useEffect(() => void (carried = ''), []);
-  const here = useRef(true);
+  /** The room stays when they go to another one: `here` is false while it is only hidden. */
+  const here = useRef(true),
+    /** Which question they stand at. Another one, or other words, and an answer to the last changes nothing any more. */ turn = useRef(0);
+  const leave = (): void => {
+    turn.current++;
+    setBusy(null);
+  };
   useEffect(() => {
     here.current = true;
     return () => void (here.current = false);
@@ -90,16 +96,18 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     };
   });
 
-  /** One press, one question. An answer that comes after they left, or after another question, changes nothing. */
+  /** One press, one question. An answer that comes while they are in another room waits for them here. */
   async function ask<T>(what: Exclude<Busy, null>, work: () => Promise<LabAnswer<T>>, then: (value: T) => void): Promise<void> {
     if (busy) return;
+    const mine = ++turn.current;
     setBusy(what);
     setNo(null);
     const answer = await work().catch((): LabNo => ({ ok: false, words: 'That didn’t work, and nothing was tested. Try again.' }));
-    if (!here.current) return;
+    if (turn.current !== mine) return;
     setBusy(null);
     if (answer.ok) then(answer.value);
-    else if (answer.door) signIn();
+    // The door never opens over another room.
+    else if (answer.door && here.current) signIn();
     else setNo(answer);
   }
   const show = (began: LabStarted): void => {
@@ -147,11 +155,13 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     beside,
     other: beside ? known(other) : null,
     say(next: string): void {
+      leave();
       setText(next);
       setDraft(null);
       setNo(null);
     },
     set(next: Partial<LabSettings>): void {
+      leave();
       setSettings((was) => ({ ...was, ...next }));
       setDraft(null);
     },
@@ -189,6 +199,7 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
       if (at) void ask('also', () => lab.also(at, to), then);
     },
     open(id: string): void {
+      leave();
       setNo(null);
       setDraft(null);
       setBeside(null);
@@ -197,6 +208,7 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     compare: (id: string | null): void => setBeside(id),
     /** Back to the field: empty, or with the words of the idea they stand at. */
     fresh(words = '', of: string | null = null): void {
+      leave();
       setText(words);
       setChanges(of);
       setSettings({});
