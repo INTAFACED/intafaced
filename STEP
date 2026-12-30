@@ -1,10 +1,24 @@
-let last = '';
-for (let i = 0; i < 270 && !(await page.locator('main.lab.answered .lab-answer:not(.waits)').count()) && !(await page.locator('.lab-asks').count()); i++) {
-  const says = (await page.locator('.lab-longer').innerText({ timeout: 300 }).catch(() => '')).replace(/\s+/g, ' ').replace(/\d+:\d\d/, '');
-  if (says !== last) print(((Date.now() - pressed) / 1000).toFixed(0) + 's: ' + says.slice(0, 120));
-  last = says;
-  await page.waitForTimeout(1000);
-}
-await page.waitForTimeout(800);
-print('answer ' + ((Date.now() - pressed) / 1000).toFixed(1) + 's after the yes\n' + (await page.locator('.lab-answer, .lab-asks').first().innerText().catch(() => 'none')).slice(0, 300));
-await t.snap('answer', { type: 'png' });
+// A test that broke on the lab's own side, written into the test stack's own table, and the press that tests it again.
+const { execSync } = await import('node:child_process');
+const { readFileSync } = await import('node:fs');
+const { createRequire } = await import('node:module');
+const { pathToFileURL } = await import('node:url');
+const pid = execSync("pgrep -f 'svc-strategy-la[b]/dist/index.js' | head -1").toString().trim();
+const url = readFileSync('/proc/' + pid + '/environ', 'utf8').split('\0').find((x) => x.startsWith('DATABASE_URL=')).slice(13);
+const { default: postgres } = await import(pathToFileURL(createRequire(process.cwd() + '/packages/db/package.json').resolve('postgres')).href);
+const sql = postgres(url, { max: 1, onnotice: () => undefined });
+const done = await sql`UPDATE tests SET state = 'failed', failure_code = 'lab.failed', failure_detail = 'something broke on our side', report = NULL WHERE id = (SELECT id FROM tests ORDER BY started_at DESC LIMIT 1) RETURNING kind`.catch((e) => [{ kind: e.message }]);
+await sql.end();
+print('broke: ' + done.map((x) => x.kind).join());
+await page.reload();
+await page.waitForTimeout(5000);
+await page.locator('.lab-ideas .lab-idea').first().click();
+await page.waitForTimeout(1500);
+print((await page.locator('.lab-hero').innerText()).slice(0, 400));
+await t.snap('broke', { type: 'png' });
+globalThis.t0 = Date.now();
+await page.getByRole('button', { name: 'Test it again' }).click();
+await page.locator('main.lab.answered .lab-answer h2 b').waitFor({ timeout: 60000 });
+print('again ' + at() + ': ' + (await page.locator('.lab-answer').first().innerText()).slice(0, 200));
+print((await page.locator('.lab-again').innerText()).replace(/\s+/g, ' ').slice(0, 300));
+print(globalThis.errors.join('|') || 'no errors');
