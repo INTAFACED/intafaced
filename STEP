@@ -1,1 +1,3 @@
-const p = t.page; print(secs(), await p.evaluate(() => (document.querySelector('.fo-page') ?? document.body).innerText.replace(/0x\w+/g,'0x').replace(/\n+/g,' / ').slice(0,1800)));
+const { execSync } = await import('node:child_process'); 
+print(secs(), (await txt(t.page, '.fo-looks')).slice(0,200));
+print(execSync("ps -eo pid,args | grep -i follow | grep -v grep | cut -c1-160 | head; ls -t ~/work/_temp 2>/dev/null | head -20; ls /tmp | grep -iE 'log|svc|stack' | head -20").toString());
