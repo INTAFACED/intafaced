@@ -12,21 +12,21 @@ const empty=s=>s.money===kit.units('10000')&&!s.copy.copy&&s.book.positions.leng
 const original=s=>empty(s)&&s.copy.stands===t.originRun
 const copied=s=>s.copy.stands!==t.originRun&&s.copy.copy?.address===null&&s.copy.stands===t.copyRun
 const freeMarket=(s,coin)=>![...s.book.positions,...s.book.orders].some(p=>p.symbol===coin+'-PERP')
-stage='new practice copy'
-const offer=page.locator('.ft-start .ft-alt button')
-if(!original(await own())||!await visible(offer)||!await has(/Your trades, copied here/)||await btn(/Leave this account/).count())return print('not at fresh start')
-await offer.click({timeout:4000})
-const displayed=await visible(page.locator('.ft-source').filter({hasText:/Your copy/}),35000)
-await wait(1600)
+const onlyNew=s=>s.fills.every(f=>Date.parse(f.filledAt)>=Date.parse(t.copyDate))
+const onlyHere=s=>copied(s)&&s.copy.copy.copiedAt===t.copyDate&&s.copy.copy.past===null
+const guarded=async()=>onlyHere(await own())&&!await btn(/Leave this account/).count()
+const fillsFor=s=>s.fills.filter(f=>f.symbol===t.coin+'-PERP')
+const positionFor=s=>s.book.positions.find(f=>f.symbol===t.coin+'-PERP')
+stage='copy check'
 const s=await own()
-print({displayed,separate:s.copy.stands!==t.originRun,confirm:await btn(/^Copy it here/).count(),copied:!!s.copy.copy,failedFeed:await has(/didn’t answer|isn’t offered any more/),original:original(s)})
-if(!s.copy.copy||s.copy.stands===t.originRun)return
-t.copyRun=s.copy.stands
-t.copyDate=s.copy.copy.copiedAt
-print({anonymous:copied(s),noPriorFills:s.fills.length===0,noImportedRecord:s.copy.copy.past===null,openResultCaptured:s.copy.copy.openResult!==undefined,exposure:s.book.positions.length>0,positionsMatch:s.book.positions.length===s.copy.copy.positions,ordersMatch:s.book.orders.length===s.copy.copy.orders,untraded:!s.copy.traded,freeMarket:['ETH','SOL','BTC'].some(c=>freeMarket(s,c)),clear:await btn(/^Clear$/).count()})
-stage='reload copy'
-await page.reload({waitUntil:'domcontentloaded'})
-await wait(3300)
-const reload=await own()
-print({sameCopy:copied(reload)&&reload.copy.copy.copiedAt===t.copyDate,homeCopy:await has(/Your copy/),clear:await btn(/^Clear$/).count(),localFills:reload.fills.length})
+if(!await guarded())return print('no current copy')
+const inherited=s.fills.map(f=>s.history.find(h=>h.order.venueOrderId===f.venueOrderId||f.venueClientOrderId&&h.order.venueClientOrderId===f.venueClientOrderId))
+print({allAfterCopy:onlyNew(s),fills:s.fills.length,allLinked:inherited.every(Boolean),placedBeforeCopy:inherited.every(h=>h&&Date.parse(h.placedAt)<=Date.parse(t.copyDate)),dated:s.fills.every(f=>!!f.filledAt),noPriorRecord:s.copy.copy.past===null,disclaimer:await has(/A copy to trade with here|isn’t real money/),ownLabel:await has(/Opened by you/),historyHeader:await has(/Earlier history unavailable|Since this copy/),ordersCut:!!s.copy.copy.ordersCut})
+stage='permissions on copy'
+await kit.allowTrading(t)
+const after=await own()
+if(!onlyHere(after))return print('copy changed')
+const candidates=['ETH','SOL','BTC','DOGE','XRP','HYPE','SUI','AVAX','LINK','LTC','BCH','ADA','AAVE','DOT','NEAR','UNI','TRX','ATOM','FIL']
+t.coin=candidates.find(c=>freeMarket(after,c)&&!after.fills.some(f=>f.symbol===c+'-PERP'))
+print({tradeForm:await visible(page.getByRole('form',{name:/Order for /})),permission:true,isolatedMarket:!!t.coin,room:after.money>kit.units('100')})
 }catch(e){print({stoppedAt:stage,timeout:e.name==='TimeoutError'})}
