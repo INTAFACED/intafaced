@@ -1,24 +1,16 @@
-await page.getByRole('button', { name: 'I know it lost money' }).click();
-await say('It gets', '400'); await say('One trade is worth', '200'); await say('Stop after losing in a day', '20'); await say('Stop after losing in all', '100');
-await page.waitForTimeout(300);
-print(await txt('.alone-start'));
-await t.snap('loss-ready', { type: 'png' });
-let n = 0; const calls = [];
-await page.route(/strategyRuns[./]start|strategy-runs\/start/i, async (r) => {
-  n++; const res = await r.fetch().catch(() => null); const body = (await res?.text().catch(() => '')) ?? '';
-  const cut = n >= 3 && n <= 6;
-  calls.push(n + (cut ? ' CUT ' : ' ') + (res?.status() ?? '-') + ' ' + (/"step":"(\w+)"/.exec(body)?.[1] ?? '') + ' ' + (/"state":"(\w+)"/.exec(body)?.[1] ?? ''));
-  if (cut) return r.abort('connectionreset');
-  return r.fulfill({ response: res, body });
-});
-globalThis.follow = async (ms) => { const s = Date.now(); let last = ''; while (Date.now() - s < ms) {
-  const says = (await page.locator('.alone-signs li.on, .alone-start footer, .lab.trading .lab-answer h2').allInnerTexts().catch(() => [])).join(' / ').replace(/\n+/g, ' | ');
-  if (says !== last) print(((Date.now() - s) / 1000).toFixed(1) + 's: ' + says); last = says;
-  if (await page.locator('main.lab.trading').count() || (Date.now() - s > 1500 && await page.locator('.alone-said').count())) break; await page.waitForTimeout(100); } };
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
+await page.unroute(/strategyRuns[./]start|strategy-runs\/start/i);
+await page.locator('.lab-mine .lab-idea', { hasText: 'SOL' }).first().click();
+await page.waitForTimeout(3500);
+print('offer: ' + await txt('.alone-offer'));
+await page.evaluate(() => { const f = window.fetch; window.cuts = []; let n = 0; window.fetch = async (u, o) => { const url = String(u.url ?? u); const a = await f(u, o); if (!/strategyRuns[./]start|strategy-runs\/start/i.test(url)) return a; n++; const b = await a.clone().text(); const cut = n >= 3 && n <= 6; window.cuts.push(n + (cut ? ' CUT ' : ' ') + a.status + ' ' + (/"step":"(\w+)"/.exec(b)?.[1] ?? '-') + ' ' + (/"state":"(\w+)"/.exec(b)?.[1] ?? '-')); if (cut) throw new TypeError('Failed to fetch'); return a; }; });
+await page.locator('.alone-offer button').first().click();
+await page.waitForTimeout(400);
+await page.getByRole('button', { name: 'Go on', exact: true }).click();
 await follow(60000);
 await t.snap('lost-answer', { type: 'png' });
-print(calls.join('\n'));
-await page.reload(); await page.waitForTimeout(4000);
-print('after reload: ' + page.url() + ' ' + await txt('main.lab'));
-await t.snap('lost-reload', { type: 'png' });
+print((await page.evaluate(() => window.cuts)).join('\n'));
+if (await page.getByRole('button', { name: 'Go on', exact: true }).count()) { await page.getByRole('button', { name: 'Go on', exact: true }).click(); await follow(60000); print((await page.evaluate(() => window.cuts)).join('\n')); }
+await page.waitForTimeout(3000);
+print(await txt('main.lab'));
+await t.snap('run-0', { type: 'png' });
+print(errors.join('; '));
