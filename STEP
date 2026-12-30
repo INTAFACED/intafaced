@@ -1,4 +1,5 @@
 await page.unrouteAll({behavior:'ignoreErrors'});
+if (await page.getByRole('button',{name:/^Done/}).count()) await page.getByRole('button',{name:/^Done/}).click();
 if (await page.getByRole('button',{name:'Go back'}).count()) await page.getByRole('button',{name:'Go back'}).click();
 if (await page.getByRole('button',{name:'Dismiss'}).count()) await page.getByRole('button',{name:'Dismiss'}).click();
 await kit.wait(2000);
@@ -6,17 +7,17 @@ print((await t.long('ETH', 100, { stop: 1400, send: false })).slice(0,100));
 await kit.wait(1000);
 let h=null; const posts=[];
 page.on('request', (r) => { if (r.method()==='POST') posts.push(new URL(r.url()).pathname); });
-await page.route((u)=>/\/exchange\b|order/i.test(u.pathname), async (route) => { if (route.request().method()==='POST' && !h) h = await t.holdBack('orders/open', { fail: 503 }); await route.fallback(); });
+await page.route((u)=>u.pathname.endsWith("/venue/submit"), async (route) => { if (route.request().method()==='POST' && !h) h = await t.holdBack('orders/open', { fail: 503 }); await route.fallback(); });
 await page.getByRole('button',{name:/^Confirm (buy|sell)/}).click();
 const seen=[]; const t0=Date.now();
 const read = async () => { const x=(await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').replace(/To liquidation \S+/,'').slice(0,330); if (x!==seen.at(-1)?.x) seen.push({s:Math.round((Date.now()-t0)/1000),x}); };
 while (Date.now()-t0<20000 && !/Receipt|Declined/.test(seen.at(-1)?.x??'')) { await read(); await kit.wait(300); }
 for (let i=0;i<8;i++){ await kit.wait(500); await read(); }
-await t.snap('add3-failing');
+await t.snap('add4-failing');
 print('armed', !!h, h ? await h.letGo().catch(e=>e.message) : '');
 print([...new Set(posts)].join(' '));
 const t1=Date.now();
 while (Date.now()-t1<20000) { await read(); await kit.wait(500); }
-await t.snap('add3-after');
+await t.snap('add4-after');
 for (const q of seen) print(q.s+'s', q.x||'(no dialog)');
 print(kit.bookLine(await kit.venueBook(user)));
