@@ -1,0 +1,10 @@
+if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(kit.here.exchange) || new URL(kit.PUBLIC).hostname !== 'app.local-test.invalid' || new URL(page.url()).hostname !== 'app.local-test.invalid') throw Error('isolated TEST required');
+const p = await kit.another('laptop', 'one');
+globalThis.P = p;
+print('trading', String(await kit.venueMoney(p.user)));
+const q = await kit.openTester({ shotName: (x) => `two-${x}.webp` });
+globalThis.Q = q; q.user = p.user;
+await kit.signIn(q, p.who);
+print('second browser signed in on its own', new URL(q.page.url()).pathname);
+print('both signed in',new URL(q.page.url()).pathname);
+await p.out(150);
