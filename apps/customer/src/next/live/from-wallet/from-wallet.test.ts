@@ -2653,7 +2653,7 @@ describe(`${SEEDS.length} random rounds, the last from seed ${SEEDS.at(-ROUNDS)}
     try {
       await rounds(plays({ quiet: false }));
       // Beside all of those some in which nobody ends anything, so that the order goes on after all. Else it might as well never go on.
-      await rounds(plays({ quiet: true }), SEEDS.slice(0, Math.ceil(SEEDS.length / 5)));
+      await rounds(plays({ quiet: true }), SEEDS.slice(-Math.ceil(ROUNDS / 5)));
     } finally {
       vi.useRealTimers();
     }
