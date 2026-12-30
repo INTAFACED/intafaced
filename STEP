@@ -29,7 +29,9 @@ g.erc = async (tok,who,dec,port=6262)=>{ const r=await g.rpc(port,'eth_call',[{t
 g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011',who,6,g.ports.chain.gate)).toFixed(6);
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
-const p=g.bph.page; await p.getByRole('button',{name:/^(Nothing is protected yet|Protected money)/}).first().tap(); await kit.wait(2500); print(await kit.pressable(p).then(x=>x.slice(0,500)));
-await p.getByRole('button',{name:'Send in',exact:true}).tap(); await kit.wait(1000); await p.getByRole('textbox',{name:'How much to send in'}).fill('12'); await kit.wait(700); await p.getByRole('button',{name:'Look at it once more'}).filter({visible:true}).first().tap();
-const h=p.getByRole('button',{name:/^Hold to send it in/}); await h.waitFor(); for(const c of await g.d1(p).getByRole('checkbox').all()) await c.check(); await kit.wait(500);
-print('enabled', await h.isEnabled(), JSON.stringify(await h.boundingBox())); await h.click({delay:1500}); await kit.wait(1500); print((await g.dlg(p,500))); await g.bph.snap('P57-held'); await kit.wait(9000); print((await g.dlg(p,400))); print('B', await g.usdc(g.b.user));
+g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
+// the first person: weekly buy due 13:43, and Stop everything with idea + weekly buy + price order + a repeated payment
+print('now', new Date().toISOString(), 'orders net', await g.wal(), 'pay net', await g.usdc(user));
+await t.go('/money'); await kit.wait(2500); const s=await g.see(page); print('money', g.oneLine(s.slice(s.indexOf('From your wallet')),420), g.sumsOf(s).slice(0,3)); await t.snap('L58-money');
+await page.getByRole('button',{name:/^Pay somebody/}).first().click(); await kit.wait(1200);
+await g.payForm(t,2,g.name,'milk'); await page.getByRole('button',{name:'Every week'}).click(); await kit.wait(1500); print(await kit.pressable(page).then(x=>x.slice(-420))); await t.snap('L58-repeat');
