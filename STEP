@@ -1,25 +1,7 @@
-globalThis.wire = []; globalThis.cut = { moneyKey: null, n: 0, max: 5 };
-const c = await page.context().newCDPSession(page); globalThis.fx = c;
-c.on('Fetch.requestPaused', async (e) => {
-  try {
-    const body = e.request.postData || '';
-    let text = '';
-    try { const r = await c.send('Fetch.getResponseBody', { requestId: e.requestId }); text = r.base64Encoded ? Buffer.from(r.body, 'base64').toString() : r.body; } catch {}
-    const digest = body.match(/digest[\\"]*:[\\"]*([^\\",}]+)/)?.[1];
-    const key = body.match(/actionKey[\\"]*:[\\"]*([^\\",}]+)/)?.[1];
-    const step = text.match(/"step":"([a-z_]+)"/)?.[1]; const next = text.match(/"actionKey":"([^"]+)"/)?.[1];
-    const money = key && key === globalThis.cut.moneyKey;
-    const lose = money && globalThis.cut.n < globalThis.cut.max;
-    globalThis.wire.push({ path: new URL(e.request.url).pathname.slice(-30), status: e.responseStatusCode, signed: digest?.slice(-8) ?? null, money: !!money, next: step ?? null, lost: !!lose });
-    if (step === 'move_money') globalThis.cut.moneyKey = next;
-    if (lose) { globalThis.cut.n++; return await c.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionAborted' }); }
-    await c.send('Fetch.continueRequest', { requestId: e.requestId });
-  } catch (err) { globalThis.wire.push({ err: String(err.message).slice(0, 150) }); }
-});
-await c.send('Fetch.enable', { patterns: [{ urlPattern: '*strategyRuns*', requestStage: 'Response' }] });
+globalThis.cut.max = globalThis.cut.n; globalThis.wire = [];
 await page.getByRole('button', { name: 'Go on', exact: true }).click();
-await page.waitForTimeout(45000);
-print(wire);
-const s = await page.locator('body').innerText(); const i = s.indexOf('What your wallet may be asked for');
-print(s.slice(i, i + 700).replace(/\n+/g, ' / '));
-await t.snap('lost');
+await page.waitForTimeout(40000);
+print(wire.filter((w) => /strategy/.test(w.path ?? 'x') || w.err));
+const s = await page.locator('body').innerText();
+print(s.replace(/\n+/g, ' / ').slice(0, 1600));
+await t.snap('after-goon');
