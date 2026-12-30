@@ -365,6 +365,30 @@ it('waits for the native window before focusing Search and scrolling its selecte
   }
 });
 
+// Catches: the words and the highlighted row come back, but the list shows its top, so Enter runs a row nobody can see.
+it('shows the row that Enter runs when Search opens again', async () => {
+  save('ann', scan('1', 'Morning Breakouts', breakout), scan('2', 'Morning Volume'));
+  const shown: (string | null)[] = [];
+  const chosen = () => document.querySelector<HTMLElement>('[role=option][aria-selected=true]');
+  await asks('morning');
+  await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })));
+  const { id, textContent } = chosen()!;
+  expect(id).not.toBe(rows()[0]!.id);
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Close search"]')!.click());
+  // As in a browser, a scroll inside a closed dialog does nothing.
+  const scrolling = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement) {
+    if (!this.closest('dialog:not([open])')) shown.push(this.textContent);
+  });
+  try {
+    await asks('');
+    expect(field().value).toBe('morning');
+    expect(chosen()?.textContent).toBe(textContent);
+    expect(shown.at(-1)).toBe(textContent);
+  } finally {
+    scrolling.mockRestore();
+  }
+});
+
 const templates = [
   { step: '45m', studies: [{ id: 'ema', key: 'ema21', p: [21], ink: 'sky' as const }] },
   { step: '4h', studies: [{ id: 'rsi', key: 'rsi14', p: [14] }] },
