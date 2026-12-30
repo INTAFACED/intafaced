@@ -1,8 +1,9 @@
 const b = globalThis.b, p = b.page;
-await p.getByRole('textbox',{name:/You ask for/}).or(p.getByRole('textbox').first()).first().fill('5.07');
-await p.getByRole('textbox',{name:/^From/}).fill(globalThis.ah);
-await p.getByRole('textbox',{name:/^For/}).fill('coffee');
-await p.waitForTimeout(2000);
-for (const l of await p.getByRole('button',{name:new RegExp(globalThis.ah)}).all()) { const bx = await l.boundingBox(); if (bx && bx.x>1040) { await l.click(); break; } }
-await p.waitForTimeout(1500);
-await b.snap('b-askfilled');
+await p.getByRole('button',{name:/^Ask @/}).dblclick();
+await p.waitForTimeout(8000);
+await b.snap('b-asked');
+await t.page.bringToFront().catch(()=>{});
+await form('Pay');
+await page.waitForTimeout(8000);
+print((await kit.squash(page.locator('body'))).match(/Between you and others.{0,300}/)?.[0]);
+await t.snap('a-asked');
