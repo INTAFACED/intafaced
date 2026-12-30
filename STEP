@@ -1,5 +1,5 @@
-await kit.clock(new Date(Math.max(Date.now(), Date.parse('2026-12-30T03:50:40Z'))).toISOString()).catch(e=>print(e.message));
+await kit.clock(new Date(Math.max(Date.now(), Date.parse('2026-12-30T11:50:20Z'))).toISOString()).catch(e=>print(e.message));
 await page.waitForTimeout(40000);
 await t.go('/money'); await page.waitForTimeout(3000);
-const y=(await page.locator('body').innerText()); for (const k of ['Your wallet\n','put aside','Bring','of 4 done','What your wallet allows','From your wallet','waits']) { const j=y.indexOf(k); if(j>=0) print('== '+k+': '+y.slice(Math.max(0,j-200),j+500)); }
+const y=(await page.locator('body').innerText()); const j=y.indexOf("From your wallet\n\nOn our"); print(y.slice(j,j+600));
 await t.snap('money-after');
