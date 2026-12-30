@@ -1,7 +1,12 @@
-const { all, addr } = P;
-const rename = async (k) => { const p = all[k].page; await all[k].go('/home'); if (await p.getByRole('button', { name: P.names[k], exact: true }).count()) return; if (!(await p.getByRole('button', { name: /^trader_/ }).count())) await p.getByRole('button', { name: 'Your account' }).first().click(); await p.getByRole('button', { name: /^trader_/ }).first().click(); await kit.wait(800); const box = p.getByRole('textbox').last(); await box.fill(P.names[k]); await box.press('Enter'); await p.getByText(`Others see you as ${P.names[k]} now`).waitFor({ timeout: 10000 }); };
-await Promise.all(Object.keys(all).map(rename));
-await Promise.all(Object.entries(all).map(async ([k, x]) => { await x.go('/money'); await x.out(k === 'ana' ? 301 : 101); }));
-for (let i = 0; i < 120; i++) { const now = await P.bal(); if (Object.values(now).every((v) => v >= 99_000_000n)) break; await kit.wait(500); }
-P.first = await P.bal();
-print('people', JSON.stringify(P.names)); print('start', P.show(P.first));
+const { bee: b, cee: c, dee: d } = P.all;
+await P.form(t, { amount: '20.25', to: ['bee'] }); await P.hold(t); print('1 by name:', await P.till(t, /Arrived/)); print(P.show(await P.bal()));
+await P.form(t, { tab: 'Ask', amount: '7.40', to: ['cee'], note: 'taxi' }); print('2 asked:', await P.till(t, /You asked/));
+await P.answer(c, 'taxi'); await P.hold(c); print('2 paid:', await P.till(c, /Arrived/));
+await P.form(t, { tab: 'Split', amount: '100', to: ['bee', 'cee', 'dee'], note: 'dinner' }); print('3 bill:', await P.till(t, /is in/));
+await Promise.all([b, c, d].map((x) => P.answer(x, 'dinner')));
+await Promise.all([b, c, d].map((x) => P.hold(x)));
+const old = P.kill(), t0 = Date.now();
+print('killed hard while three shares are on their way:', old);
+const said = await Promise.all([b, c, d].map((x) => P.till(x, /Arrived/, 70000)));
+print(`3 paid ${Date.now() - t0} ms after it, new process ${P.pid()}:`, said.join(' || ')); print(P.show(await P.bal()));
+await t.snap('bill-paid');
