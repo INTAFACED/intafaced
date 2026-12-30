@@ -1,9 +1,17 @@
 const w=page.context().pages().find(p=>p!==page);
-await w.locator('form.orderForm button',{hasText:/^market$/}).click(); await w.waitForTimeout(800);
-print((await w.locator('form.orderForm').innerText()).replace(/\n/g,' ').slice(0,500));
-const inp=w.locator('form.orderForm input:not([type=checkbox]):visible').last();
-print('value', await inp.inputValue());
-await inp.press('Enter');
-await page.waitForTimeout(1500);
-print('main dialogs', (await page.locator('dialog[open]').allInnerTexts()).map(x=>x.slice(0,900)), 'popup dialogs', await w.locator('dialog[open]').count());
-await t.snap('review-from-out');
+const posts=[]; const on=r=>{ if(r.method()!=='GET' && /order|trade|exchange/i.test(r.url())) posts.push(r.method()+' '+new URL(r.url()).pathname); };
+page.context().on('request',on);
+const d=page.locator('dialog[open]');
+if(!await d.count()){ await w.locator('form.orderForm input:not([type=checkbox]):visible').last().press('Enter'); await page.waitForTimeout(1500); }
+print((await d.innerText()).slice(0,120));
+const c=d.getByRole('button',{name:/Confirm/});
+await c.dblclick();
+await page.keyboard.press('Enter');
+await page.waitForTimeout(5000);
+page.context().off('request',on);
+print('posts',posts);
+print('dialogs', (await d.allInnerTexts()).map(x=>x.slice(0,600)));
+print(await page.locator('[data-box="positions1"]').innerText());
+const read=async pg=>pg.evaluate(()=>[...document.querySelectorAll('form.orderForm')].map(f=>f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')));
+print('main',await read(page),'out',await read(w));
+await t.snap('after-confirm');
