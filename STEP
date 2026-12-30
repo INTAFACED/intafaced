@@ -1,9 +1,4 @@
-await page.setViewportSize({width:390,height:844});
-await page.reload(); await new Promise(r=>setTimeout(r,7000));
-await t.go('/'); await t.draws(10);
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/Half|Close|Auto-sell|BTC/i.test(x)));
-await t.snap('phone-home');
-await page.getByRole('button',{name:'Half',exact:true}).first().click({timeout:5000});
+await page.locator('button:visible').filter({hasText:/^Half$/}).first().click({timeout:5000});
 await new Promise(r=>setTimeout(r,4000));
 print((await page.getByRole('button').allInnerTexts()).filter(x=>/Allow|Agree|agree|Hold|fee/i.test(x)));
 await t.snap('phone-half-review');
