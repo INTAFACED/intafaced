@@ -1,9 +1,27 @@
 /** The words and figures of "Test an idea". */
 import { expect, it } from 'vitest';
 import { add, round, sub } from '../../base/dec.ts';
-import type { LabCheck, LabRates, LabResult, LabVerdict } from '../../plug/lab.ts';
-import { answerOf, chartIn, coinIn, costRows, costsOf, lineTone, offerIn, openWords, resultTone, waitWords, whyWords } from './words.ts';
+import type { LabCheck, LabIdea, LabRates, LabResult, LabTest, LabVerdict } from '../../plug/lab.ts';
+import {
+  answerOf,
+  chartIn,
+  coinIn,
+  costRows,
+  costsOf,
+  ideasSaid,
+  KEPT,
+  lineTone,
+  offerIn,
+  openWords,
+  resultTone,
+  toldWords,
+  twinsOf,
+  uncheckedWords,
+  waitWords,
+  whyWords,
+} from './words.ts';
 
+const partial = <T>(some: Partial<T>): T => some as T;
 const RATES: LabRates = { fee: '4.5', app: '2.5', spread: '0.5', slips: '1', lateMs: 1000 };
 type Money = Pick<LabResult, 'gross' | 'net' | 'costs'>;
 const amountsOf = (gross: string, costs: LabResult['costs']): Money => ({
@@ -109,6 +127,52 @@ it('begins with the doubt wherever the lab isn’t sure of a gain, and only a su
     expect(headline(one).toLowerCase()).toContain('after the costs we know');
   }
   expect(headline(of('nothing_against_it', [funding]))).toMatch(/^A cost is missing: /);
+});
+
+// Catches: a gain whose final check is lost that reads like one that still has it, in its headline, its colour, its copied text or its list.
+it('says that no final check is left wherever the result stands', () => {
+  const says = 'You tested another idea on the days that were set aside for this one.',
+    of = (verdict: LabVerdict) =>
+      partial<LabResult>({
+        gross: '100',
+        net: '90',
+        start: '1000',
+        trades: 30,
+        held: '5',
+        skipped: { count: 0, why: null },
+        list: [],
+        trust: { verdict, says: '', checks: [{ name: 'unseen_days', state: 'not_known', says }], luckIn100: 1, realCosts: true },
+      }),
+    told = (r: LabResult) => toldWords(partial<LabTest>({ name: 'x', apart: [], from: 0, until: 1, madeUp: false }), r, 'BTC');
+  expect(answerOf(of('not_known')).join(' ')).toBe('It has no final check: it would have made $90 on $1,000 after costs.');
+  expect([resultTone(of('not_known')), openWords(of('not_known')), lineTone('9', 'not_known')]).toEqual(['', says, '']);
+  // Where something else is held against it, that comes first, and this is said beside it. Never twice.
+  for (const verdict of ['not_known', 'maybe_luck', 'fragile', 'too_little'] as const)
+    expect(told(of(verdict)).split(says), verdict).toHaveLength(2);
+  expect(uncheckedWords(of('maybe_luck'))).toBe(says);
+  expect(KEPT.spoiled).toBe('Final check lost');
+});
+
+// Catches: a final check opened on days that another idea waits for too, without its name.
+it('names who else waits for the same days', () => {
+  const idea = (id: string, from: number, until: number, state: LabIdea['kept']['state'] = 'closed', coin = 'BTC') =>
+      partial<LabIdea>({ id, name: id, coin, kept: { from, until, state, openedAt: null } }),
+    mine = idea('mine', 10, 20),
+    all = [
+      mine,
+      idea('same', 10, 20),
+      idea('part', 19, 30),
+      idea('after', 20, 30),
+      idea('used', 10, 20, 'opened'),
+      idea('eth', 10, 20, 'closed', 'ETH'),
+    ];
+  expect(twinsOf(mine, all).map(({ id }) => id)).toEqual(['same', 'part']);
+  expect([ideasSaid(['a']), ideasSaid(['a', 'b']), ideasSaid(['a', 'b', 'c']), ideasSaid(['a', 'b', 'c', 'd'])]).toEqual([
+    '“a”',
+    '“a” and “b”',
+    '“a”, “b” and “c”',
+    '“a”, “b” and 2 more',
+  ]);
 });
 
 // Catches: a wait that says "nearly done" for minutes, or that promises less than the lab does.

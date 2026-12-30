@@ -24,12 +24,14 @@ import type {
   LabDraft,
   LabElsewhere,
   LabIdea,
+  LabLoser,
   LabPoint,
   LabRates,
   LabRemark,
   LabResult,
   LabRow,
   LabSettings,
+  LabSpan,
   LabStep,
   LabTest,
   LabTrade,
@@ -85,8 +87,8 @@ export interface Days {
   readonly to: string;
 }
 /**
- * The days an idea is tested on: all there are. A second idea on the same coin takes the days of the first, because the lab keeps the last stretch of
- * those closed, and a day later "all there are" would reach into it and be refused.
+ * The days an idea is tested on: all there are. A second idea on the same coin takes the days of the first as long as the lab keeps the last stretch of
+ * those closed, because a day later "all there are" would reach into it and cost the first one its final check.
  */
 export function daysFor(
   ideas: readonly IdeaReply[],
@@ -95,21 +97,25 @@ export function daysFor(
   step: Interval,
   now: number,
 ): Days | null {
-  const same = ideas.find((one) => one.coin === coin && one.interval === step);
-  if (same)
-    return { from: same.test.from.slice(0, 10), to: (same.heldBack.state === 'none' ? same.test.to : same.heldBack.to).slice(0, 10) };
+  const same = ideas.find((one) => one.coin === coin && one.interval === step && one.heldBack.state === 'closed');
+  if (same) return { from: same.test.from.slice(0, 10), to: same.heldBack.to.slice(0, 10) };
   const from = market.earliest.find((one) => one.interval === step)?.day;
   return from ? { from, to: utcDay(now) } : null;
 }
 
-/** The idea whose closed days a test of these days would show. The lab refuses that and names nobody. The earliest is the one that surely stands in the way. */
-export const keeperOf = (ideas: readonly IdeaReply[], coin: string, days: Days): IdeaReply | null =>
-  ideas
-    .filter(
-      ({ coin: its, heldBack }) =>
-        its === coin && heldBack.state === 'closed' && heldBack.from.slice(0, 10) < days.to && heldBack.to.slice(0, 10) > days.from,
-    )
-    .sort((a, b) => at(a.heldBack.from) - at(b.heldBack.from))[0] ?? null;
+export const spanOf = ({ from, to }: Days): LabSpan => ({ from: at(from), until: at(to) });
+export const daysOf = ({ from, until }: LabSpan): Days => ({ from: utcDay(from), to: utcDay(until) });
+/** The other ideas whose closed days lie among those of this one: they are opened together. */
+export const twinsOf = (idea: IdeaReply, ideas: readonly IdeaReply[]): IdeaReply[] =>
+  ideas.filter(
+    ({ ideaId, coin, heldBack }) =>
+      ideaId !== idea.ideaId && coin === idea.coin && heldBack.from < idea.heldBack.to && heldBack.to > idea.heldBack.from,
+  );
+export const losersOf = (all: readonly { readonly ideaId: string; readonly name: string }[], ideas: readonly IdeaReply[]): LabLoser[] =>
+  all.map(({ ideaId, name }) => {
+    const idea = ideas.find((one) => one.ideaId === ideaId);
+    return { id: ideaId, name, idea: idea ? ideaOf(idea) : null };
+  });
 
 export const draftOf = (d: DraftReply, rates: LabRates | null, days: Days | null, cannot: string | null): LabDraft => ({
   id: d.draftId,

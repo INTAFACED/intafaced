@@ -86,6 +86,14 @@ function deepest(line: readonly LabPoint[]): { from: number; to: number } | null
   return found;
 }
 
+/** What the coloured stretches are. Somebody who sold short held nothing. */
+const whileWords = (list: LabResult['list'], coin: string): string =>
+  list.every((one) => one.side === 'long')
+    ? `While it held ${coin}`
+    : list.every((one) => one.side === 'short')
+      ? `While it was short of ${coin}`
+      : 'While it was in a trade';
+
 export function LabChart({ result: r, coin, from, until, beside = null, kept = null, phone = false }: Props): JSX.Element {
   const [box, { w, h }] = useSize<HTMLDivElement>('before paint'),
     paper = useRef<HTMLCanvasElement>(null),
@@ -309,7 +317,7 @@ export function LabChart({ result: r, coin, from, until, beside = null, kept = n
           <>
             <span className="k-idea">This idea</span>
             {r.hold ? <span className="k-hold">Just holding {coin}, no costs counted</span> : null}
-            {r.hold ? <span className="k-while">While it held {coin}</span> : null}
+            {r.hold ? <span className="k-while">{whileWords(r.list, coin)}</span> : null}
             {beside ? <span className="k-beside">{beside.name}</span> : null}
             <span className="k-days">
               {day(from)} to {day(until - 1)}
@@ -332,7 +340,8 @@ export function LabChart({ result: r, coin, from, until, beside = null, kept = n
         <canvas ref={paper} />
       </div>
       {kept ? (
-        <div className="lab-kept" style={{ left: x(until) }}>
+        // The key above can take several lines on a phone, and this stands beside the picture only.
+        <div className="lab-kept" style={{ left: x(until), top: 'auto', height: h }}>
           {kept.children}
         </div>
       ) : null}

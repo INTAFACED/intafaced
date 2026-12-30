@@ -22,7 +22,7 @@ import { judge, type Facts } from '../engine/trust.js';
 import { Refusal, messageOf, refusalFrom } from '../refusal.js';
 import { stopPoint } from '../stop-point.js';
 import { jsonb, lockAccount, type Db, type Sql } from '../store/db.js';
-import { OURS, ideaRow, type IdeaRow, isId, notFound, refuseTooMany, triesOn } from './ideas.js';
+import { OURS, ideaRow, type IdeaRow, isId, noUnseenOf, notFound, refuseTooMany, triesOn } from './ideas.js';
 
 type TestsReply = z.infer<typeof testsReplySchema>;
 
@@ -421,6 +421,7 @@ export class Tests {
              closed_at AS "closedAt", trim_scale(close_price)::text AS "closePrice", exit, trim_scale(fees)::text AS fees, trim_scale(funding)::text AS funding, trim_scale(net)::text AS net
         FROM test_trades WHERE test_id = ${id} ORDER BY n`;
     const tries = await triesOn(this.sql, accountId, row.coin);
+    const noUnseen = await noUnseenOf(this.sql, accountId, row.idea_id);
     return {
       testId: row.id,
       ideaId: row.idea_id,
@@ -443,7 +444,7 @@ export class Tests {
         funding: "the venue's own hourly rates",
       },
       money: row.report,
-      trust: row.facts === null ? null : judge(row.facts, tries),
+      trust: row.facts === null ? null : judge(row.facts, tries, noUnseen),
       loss: row.loss,
       skipped: row.skipped ?? [],
       skippedCount: row.skipped_count ?? row.skipped?.length ?? 0,
@@ -461,6 +462,7 @@ export class Tests {
   async list(accountId: string, ideaId: string): Promise<TestsReply['tests']> {
     const idea = await ideaRow(this.sql, accountId, ideaId);
     const tries = await triesOn(this.sql, accountId, idea.coin);
+    const noUnseen = await noUnseenOf(this.sql, accountId, ideaId);
     const rows = await this.sql.unsafe<(TestRow & { strategy: Strategy })[]>(
       `SELECT ${COLUMNS}, s.strategy FROM tests t JOIN strategies s ON s.id = t.strategy_id WHERE t.idea_id = $1 ORDER BY t.started_at DESC LIMIT 500`,
       [ideaId],
@@ -475,7 +477,7 @@ export class Tests {
       startedAt: r.started_at.toISOString(),
       netPercent: r.report?.netPercent ?? null,
       trades: r.report?.trades ?? null,
-      verdict: r.facts === null ? null : judge(r.facts, tries).verdict,
+      verdict: r.facts === null ? null : judge(r.facts, tries, noUnseen).verdict,
     }));
   }
 }
