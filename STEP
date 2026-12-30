@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'Hold to pay'}).count();
-const tp = await home('phone'); const p = tp.page; globalThis.__p = p; globalThis.__tp = tp; await kit.wait(3000);
-await p.getByRole('tab',{name:'Money'}).or(p.getByRole('link',{name:'Money'})).or(p.getByRole('button',{name:'Money',exact:true})).first().click(); await kit.wait(5000);
-print((await p.locator('body').innerText()).slice(0,900).replace(/\n+/g,' / '));
-print((await p.locator('button:visible').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,900)); await tp.snap('money');
+const p = globalThis.__p;
+await p.getByRole('button',{name:'Pay',exact:true}).click(); await kit.wait(2500);
+print((await p.locator('body').innerText()).slice(-900).replace(/\n+/g,' / '));
+print((await p.locator('button:visible').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(-500));
+print(await p.locator('input:visible').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.name))); await globalThis.__tp.snap('pay');
