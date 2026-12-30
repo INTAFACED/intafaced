@@ -245,12 +245,33 @@ export class SignalRuns {
     r: LiveRunRecord,
   ): Promise<{ readonly today: Amount; readonly total: Amount; readonly worth: Amount; readonly asOf: Date }> {
     const venue = await this.deps.door.venue();
-    const [own, made, terms] = [
-      await this.look(venue, accountOf(r)),
-      await madeSinceOpened(venue, accountOf(r)),
-      await this.store.terms(r),
-    ];
-    return { today: own.day, total: sub(made, terms?.baseline ?? made), worth: own.equity, asOf: own.asOf };
+    const isNew = this.beganToday(r);
+    const account = accountOf(r);
+    const own: AccountStands & { readonly day?: Amount } = isNew
+      ? await accountStands(venue, account, this.feeBps(venue, account))
+      : await this.look(venue, account);
+    const [made, terms] = [await madeSinceOpened(venue, account), await this.store.terms(r)];
+    const total = sub(made, terms?.baseline ?? made);
+    return { today: own.day ?? total, total, worth: own.equity, asOf: own.asOf };
+  }
+
+  /**
+   * What it made in all, also once its account went to a later run: whatever was made there until the first of those that traded is its own.
+   * Null: it never began.
+   */
+  async madeInAll(r: LiveRunRecord, later: readonly LiveRunRecord[]): Promise<Amount | null> {
+    const began = (await this.store.terms(r))?.baseline ?? null;
+    if (began === null) return null;
+    for (const one of later.toSorted((x, y) => +x.createdAt - +y.createdAt)) {
+      const next = (await this.store.terms(one))?.baseline ?? null;
+      if (next !== null) return sub(next, began);
+    }
+    return sub(await madeSinceOpened(await this.deps.door.venue(), accountOf(r)), began);
+  }
+
+  /** Its account can have had another run before it on the same day. What that one made or lost is nothing of its own, so its day is all it made. */
+  private beganToday(r: LiveRunRecord, now = this.deps.now()): boolean {
+    return (r.startedAt ?? r.createdAt) >= startOfUtcDay(now);
   }
 
   /** What its account is worth: that is known also while its day can't be counted. */
@@ -283,10 +304,12 @@ export class SignalRuns {
       }
     };
     const account = accountOf(r);
+    const now = this.deps.now();
+    const isNew = this.beganToday(r, now);
     const [limits, stands, day] = await Promise.all([
-      this.store.limits(r, this.deps.now()),
+      this.store.limits(r, now),
       read(() => accountStands(venue, account, this.feeBps(venue, account))),
-      read(() => this.days.count(venue, account, { asset: this.deps.asset, since: startOfUtcDay(this.deps.now()) }), true),
+      read(() => this.days.count(venue, account, { asset: this.deps.asset, since: startOfUtcDay(now) }), !isNew),
     ]);
     if (!limits) throw new Error(`run ${r.runId} has no limits`);
     const gone = errors.find(isGone);
@@ -295,12 +318,19 @@ export class SignalRuns {
     const own = stands && day && withDay(stands, day);
     const reasons: readonly (readonly [LiveRunEndReason, () => Promise<boolean>])[] = [
       ['total_loss', async () => compare(lost(await this.totalOf(venue, r, terms)), totalLoss) >= 0],
-      ['daily_loss', async () => day !== null && compare(lost(day.result), dailyLoss) >= 0],
+      [
+        'daily_loss',
+        async () => {
+          const made = isNew ? await this.totalOf(venue, r, terms) : (day?.result ?? null);
+          return made !== null && compare(lost(made), dailyLoss) >= 0;
+        },
+      ],
       ['unprotected', async () => stands !== null && isSettled && this.isUnprotected(r, stands)],
       ['strategy_failed', async () => this.isSilent(r, terms)],
       ['person_daily_loss', async () => this.isPersonsDayOver(venue, r, own)],
     ];
-    for (const [reason, holds] of reasons) if (await read(holds, reason === 'person_daily_loss')) return { ends: reason, error: null };
+    const ofTheDay: ReadonlySet<LiveRunEndReason> = new Set(['daily_loss', 'person_daily_loss']);
+    for (const [reason, holds] of reasons) if (await read(holds, ofTheDay.has(reason))) return { ends: reason, error: null };
     if (this.isBlind(r, stands, blind)) return { ends: 'day_unread', error: null };
     return { ends: null, error: errors[0] ?? null };
   }
@@ -538,6 +568,7 @@ export class SignalRuns {
       // The order of these matters: whatever is let through or ends after the first of them makes the rest old.
       const { revision } = await this.store.person(person);
       const at = this.deps.now();
+      const isNew = this.beganToday(r, at);
       const own = await this.look(venue, accountOf(r));
       const [held, personFigures, made, plan] = await Promise.all([
         this.store.limits(r, at),
@@ -573,7 +604,7 @@ export class SignalRuns {
         judge: (reserved) =>
           openingRefusal(
             held.limits,
-            { run: { equity: own.equity, day: own.day, total: made, open: own.open }, person: personFigures, reserved },
+            { run: { equity: own.equity, day: isNew ? made : own.day, total: made, open: own.open }, person: personFigures, reserved },
             { symbol: terms.symbol, notional: plan.notional, lossAtStop: plan.lossAtStop, marketLeverage: plan.marketLeverage },
           ),
       });
