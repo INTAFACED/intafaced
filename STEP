@@ -7,13 +7,10 @@ g.taps ??= new Map();
 if (!page.__tap) { page.__tap = true; page.on('response', async r => { const u=r.url(); if(!/\/api\/|trpc/.test(u)) return; try { g.taps.set(u.replace(/^https?:\/\/[^/]+/,'').split('?')[0], (await r.text())); } catch {} }); }
 g.venue = async (route, owner, body={}) => { const base=kit.here.exchange; const v=(await (await fetch(base+'/venue')).json()).venue.id; const r=await fetch(base+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId:v,owner,subAccount:null},...body})}); return r.json(); };
 g.rpc = async (port, method, params=[]) => (await (await fetch('http://127.0.0.1:'+port,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json());
-const bp=g.b.page;
-const tog=bp.getByRole('button',{name:'Others can find me by it'}); print('findable before', await tog.getAttribute('aria-pressed'), await tog.getAttribute('aria-checked'), g.oneLine(await tog.innerText()));
-await bp.getByRole('button',{name:/the name others see/}).click(); await kit.wait(1200); await g.b.settle();
-print(await kit.pressable(bp)); await g.b.snap('L13-name');
-// the payer types a name nobody has and then the given one
-await page.getByRole('textbox',{name:'They get $'}).fill('25');
-await page.getByRole('textbox',{name:'To',exact:true}).fill('nobody_'+Date.now().toString(36)); await kit.wait(2500);
-const sheet=page.getByRole('dialog').last(); print('unknown:', g.oneLine(await g.see(page).then(s=>s.slice(-700))));
-await page.getByRole('textbox',{name:'To',exact:true}).fill('trader_ec3dfcf2987c'); await kit.wait(2500);
-print('known:', g.oneLine((await g.see(page)).slice(-700))); await t.snap('L13-pay'); print(await kit.pressable(page));
+const bp=g.b.page; g.name='walkben'+Date.now().toString(36).slice(-4);
+await bp.getByRole('textbox',{name:'Others see'}).fill(g.name); await bp.getByRole('button',{name:'Take it'}).click(); await kit.wait(2500);
+print('name row', g.oneLine((await g.see(bp)).split('\n').filter(x=>/walkben|name|find/i.test(x)).join('\n')));
+await page.getByRole('textbox',{name:'To',exact:true}).fill('trader_ec3dfcf2987c'); await kit.wait(2500); print('old name after change:', g.oneLine((await g.see(page)).slice(-160)));
+await page.getByRole('textbox',{name:'To',exact:true}).fill('@'+g.name); await kit.wait(2500); print('new name:', g.oneLine((await g.see(page)).slice(-160)));
+await page.getByRole('button',{name:new RegExp('@'+g.name)}).last().click(); await kit.wait(1200);
+print('picked:', g.oneLine((await g.see(page)).slice(-330))); await t.snap('L14-picked'); print(await kit.pressable(page));
