@@ -75,6 +75,17 @@ const blocks = (count: number): void => {
   for (let i = 0; i < count; i++) chain.goTo(chain.time + 12);
 };
 
+// Catches: a transaction that does nothing, for which the wallet still pays the network.
+it('asks for nothing when an order is ended already', async () => {
+  const { id } = await placed();
+  await desk.settle();
+  const { steps } = await desk.end(WALLET, id);
+  expect(steps.length).toBeGreaterThan(0);
+  for (const s of steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+  await desk.settle();
+  expect((await desk.end(WALLET, id)).steps).toEqual([]);
+});
+
 describe('4: a node that forgets what the contracts knew, as an ordinary one does after about 25 minutes', () => {
   it('leaves the page usable while we catch up: what we had read, up to when, and how to end everything without us', async () => {
     chain.keepsState = 128;
