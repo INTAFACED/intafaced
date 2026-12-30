@@ -1,19 +1,6 @@
-const old=globalThis.fillPay;
-globalThis.fill2 = async (amt, note, every) => {
- await t.go('/money'); await kit.wait(800);
- for(let i=0;i<3;i++){ const b_=page.getByRole('button',{name:'Back',exact:true}); if(await b_.count()){ await b_.first().click().catch(()=>{}); await kit.wait(700);} }
- if(!(await page.getByRole('textbox',{name:/They get/}).count())){ await page.getByRole('button',{name:/^Pay somebody/}).first().click(); await kit.wait(1200); }
- if(!(await page.getByRole('textbox',{name:/They get/}).count())) await page.getByRole('button',{name:'Choose a person',exact:true}).first().click().catch(()=>{});
- await kit.wait(500);
- const to=page.getByRole('textbox',{name:'To',exact:true});
- if(await to.count()){ await to.fill(bh); await kit.wait(1500); await page.getByRole('button',{name:new RegExp(bh)}).last().click().catch(()=>{}); }
- await page.getByRole('textbox',{name:/They get/}).fill(amt); await page.getByRole('textbox',{name:'For',exact:true}).fill(note);
- if(every) await page.getByRole('button',{name:every,exact:true}).click(); await kit.wait(800);
- await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(2500);
- const s=await form(); return s.slice(s.lastIndexOf('Back\n'), s.lastIndexOf('Back\n')+600);
-};
-print(await fill2('3.00','three'));
-await hold(page); await kit.wait(1000);
-let s=await form(); print('just paid:', s.slice(s.lastIndexOf('Back\n'), s.lastIndexOf('Back\n')+200));
-for (let k=0;k<3;k++){ print('right after, '+k, await fill2('1.00','rent','Every week')); await t.snap('next-review'+k); await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(3500); }
-s=await form(); print('after leaving repeat:', s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+500));
+await t.snap('stuck');
+print(await page.getByRole('button',{name:'Back',exact:true}).count(), page.url().replace('https://app.local-test.invalid',''));
+await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(1500);
+await t.snap('stuck2');
+print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>/back|pay|choose|review|once/i.test(y)).join(' | ')));
+print(await page.getByRole('textbox').evaluateAll(x=>x.map(y=>y.getAttribute('aria-label')||y.name)));
