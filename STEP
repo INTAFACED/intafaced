@@ -1,9 +1,3 @@
-const rows = async (label) => {
-  const r = await page.evaluate(()=>[...document.querySelectorAll('.boxTabs')].filter(r=>r.offsetParent).map(r=>{const tabs=[...r.querySelectorAll('[data-tab]')];const a=tabs.find(t=>t.classList.contains('active'));const m=r.querySelector('[data-rest]');const rr=r.getBoundingClientRect();const ar=a?.getBoundingClientRect();return {w:r.clientWidth,over:r.scrollWidth>r.clientWidth+1,active:a?.innerText.replace(/\s+/g,' '),activeSeen:!!a&&!a.hidden&&ar.width>0&&ar.left>=rr.left-1&&ar.right<=rr.right+1,shown:tabs.filter(t=>!t.hidden).map(t=>t.innerText.replace(/\s+/g,' ')),hidden:tabs.filter(t=>t.hidden).length,more:m&&!m.hidden?m.innerText:null}}));
-  const bad = r.filter(x=>x.over||!x.activeSeen||(x.hidden>0 && x.more!==('+'+x.hidden)));
-  print(label, 'rows', r.length, 'bad', bad.length, bad.length?bad:'', 'withMenu', r.filter(x=>x.hidden).map(x=>x.active+' | shown '+x.shown.join(',')+' | '+x.more));
-};
-const desk = async (name) => { await page.getByRole('button',{name:'Desks'}).click(); await t.draws(10); await page.getByText(name,{exact:true}).last().click(); await t.draws(90); };
-const errs = []; page.on('pageerror',e=>errs.push(e.message.slice(0,200)));
-for (const n of ['Pro desk','Scan','Portfolio','Execution','Pro desk']) { await desk(n); await rows(n); await t.snap('d-'+n.replace(' ','-')); }
-print('errors', errs);
+await page.keyboard.press('Escape'); await t.draws(10);
+await page.getByRole('button',{name:'Desks'}).click(); await t.draws(30);
+print(await page.evaluate(()=>[...document.querySelectorAll('b')].filter(b=>b.textContent==='Pro desk').map(b=>{let e=b,c=[];for(let i=0;i<4&&e;i++){c.push(e.tagName+'.'+e.className+'['+(e.getAttribute('role')||'')+']');e=e.parentElement}const r=b.getBoundingClientRect();return {c,x:r.x,y:r.y,w:r.width}})));
