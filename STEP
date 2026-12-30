@@ -1,8 +1,8 @@
 const menu=async()=>{ if(!(await page.locator(':popover-open').count())) await page.locator('button.scanFace').first().click(); await page.waitForTimeout(600); return page.locator(':popover-open').last(); };
 const D='24h: any, at least or at most', F='Funding/yr: any, at least or at most';
-const save=async(name, sel, how, val)=>{ let p=await menu(); const c=p.getByRole('button',{name:'Clear'}); if(await c.count()){await c.click(); await page.waitForTimeout(500); p=await menu();} await p.getByLabel(sel).selectOption({label:how}); await page.waitForTimeout(300); await p.locator(sel===D?'input[aria-label="24h, percent"]':'input[aria-label^="Funding"]').first().fill(val); await p.getByLabel('Name of this scan').fill(name); const b=p.getByRole('button',{name:/^(Save|Update|Save as new)/}); print('button',await b.allInnerTexts()); await b.last().click(); await page.waitForTimeout(800); await page.keyboard.press('Escape'); await page.waitForTimeout(300); print('saved',name); };
-await save('Movers',D,'At most','-3');
+const save=async(name, sel, how, val)=>{ let p=await menu(); const c=p.getByRole('button',{name:'Clear'}); if(await c.count()){await c.click(); await page.waitForTimeout(500); p=await menu();} await p.getByLabel(sel).selectOption({label:how}); await page.waitForTimeout(300); await p.locator(sel===D?'input[aria-label="24h, percent"]':'input[aria-label^="Funding"]').first().fill(val); await p.getByLabel('Name of this scan').fill(name); await p.getByRole('button',{name:'Save',exact:true}).click(); await page.waitForTimeout(800); await page.keyboard.press('Escape'); await page.waitForTimeout(300); print('saved',name); };
 await save('SOL',D,'At least','1');
 await save('long eth',F,'At least','5');
 await save('Quiet rallies',D,'At least','4');
-let p=await menu(); print(await p.innerText()); print(await p.evaluate(e=>[...e.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')||b.innerText).join(' | '))); await t.snap('saved'); await page.keyboard.press('Escape');
+let p=await menu(); print(await p.innerText()); await t.snap('saved'); await page.keyboard.press('Escape');
+print(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/scan/.test(k)).join()));
