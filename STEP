@@ -1,6 +1,10 @@
 const p=t.page;
-await p.getByRole('button',{name:'Yes, test this'}).click();
-await p.getByRole('button',{name:/trade by itself/i}).first().waitFor({timeout:120000}).catch(e=>print('no trade button', e.message.slice(0,150)));
-await t.draws(30);
-const x=(await p.locator('main, body').first().innerText()); print(x.slice(0,2500));
-print('BUTTONS', (await p.locator('main button').allInnerTexts()).filter(Boolean));
+const ae=()=>p.evaluate(()=>{const e=document.activeElement;return e?`${e.tagName}.${e.className} label=${e.getAttribute('aria-label')||''} tab=${e.getAttribute('tabindex')} :: ${(e.innerText||'').slice(0,90).replace(/\n/g,' / ')}`:'none'});
+const b=p.getByRole('button',{name:'Let it trade by itself'}).first();
+await b.focus(); await p.keyboard.press('Enter'); await t.draws(30); await p.waitForTimeout(1000);
+print('AFTER OPEN', await ae());
+const desc=await p.evaluate(()=>[...document.querySelectorAll('form.alone-start input')].map(i=>`${i.closest('label')?.innerText?.replace(/\n/g,' ')||i.getAttribute('aria-label')}=${i.value} invalid=${i.getAttribute('aria-invalid')} described=[${(document.getElementById(i.getAttribute('aria-describedby'))||{}).textContent||''}]`));
+print(desc);
+print((await p.locator('form.alone-start').innerText()).slice(0,2000));
+print('BUTTONS', (await p.locator('form.alone-start button').allInnerTexts()));
+await t.snap('start-form');
