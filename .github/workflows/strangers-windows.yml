@@ -30,8 +30,8 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
   # Run the same pinned probes against both production TEST builds.
   PROBE: 101e39de757b0495d63cbe532fdca5d24d7b7165
-  PARENT_PRODUCT: 8d53cce1d53835d3f1286c2b7a11bb78dacee0e0
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && 'dec2dfc3c1fb705983072a9a538ad762cbac59e5' || github.sha }}
+  PARENT_PRODUCT: 82d6add436c4d46a6b5c66bf89a31ca43015c05e
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '77fb5bc2442fefed8dc015681b0d83329fe3fbc5' || github.sha }}
 
 jobs:
   build-practice-js:
@@ -92,23 +92,14 @@ jobs:
           git diff --exit-code HEAD^ HEAD -- packages services crates pnpm-lock.yaml
           echo "Building product $PRODUCT, FAST_FRONT=$LOCAL_STACK_FAST_FRONT"
           git diff --name-status HEAD^ HEAD
-          test "$(git diff --name-only HEAD^ HEAD | paste -sd ' ' -)" = "apps/customer/src/next/ui/desk/boxes/DeskBar.tsx apps/customer/src/next/ui/desk/look/index.tsx apps/customer/src/next/ui/desk/parts/scans.ts apps/customer/src/next/ui/desk/search-keys.test.tsx apps/customer/src/next/ui/desk/search-scans.test.tsx apps/customer/src/next/ui/door/index.tsx apps/customer/src/next/ui/glass/index.tsx apps/customer/src/next/ui/glass/primary.css apps/customer/src/next/ui/phone/index.tsx apps/customer/src/next/ui/press.css apps/customer/src/next/ui/wallet/index.tsx"
+          test "$(git diff --name-only HEAD^ HEAD | paste -sd ' ' -)" = "apps/customer/src/next/ui/desk/parts/Book.tsx apps/customer/src/next/ui/desk/parts/book.test.tsx"
           test "$(git hash-object apps/customer/src/next/ui/desk/ChartPreview.tsx)" = 8a61058a8efe21e619183ce28b705dfac327d96e
           test "$(git hash-object apps/customer/src/next/ui/desk/Commands.tsx)" = 143243db83ef159726716811fb363a465668a69c
-          test "$(git hash-object apps/customer/src/next/ui/desk/boxes/DeskBar.tsx)" = b5f75e420e2a7bc9e340969f1727eade702ef1f5
           test "$(git hash-object apps/customer/src/next/ui/desk/chart/Chart.tsx)" = d7317dc6ea317823c46b8095cd3b29a7d4b13668
           test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage.ts)" = 383dbd4730346302f73d143833acfb95ca815123
-          test "$(git hash-object apps/customer/src/next/ui/desk/look/index.tsx)" = d4e812cbc48f091d12a19692bf50d4e967d45f65
-          test "$(git hash-object apps/customer/src/next/ui/desk/parts/scans.ts)" = b880175097a42c1f5daf96afd7cf61762cf9c13f
-          test "$(git hash-object apps/customer/src/next/ui/desk/search-keys.test.tsx)" = 75df4b7b316e164bf02f7c0188f9a9dc3ed854d8
-          test "$(git hash-object apps/customer/src/next/ui/desk/search-scans.test.tsx)" = ee61e1de2fdb98ba0aaf9636250c5eb0dd9e4532
-          test "$(git hash-object apps/customer/src/next/ui/door/index.tsx)" = d4a9e018b2e7df5ed8b4ddefe77591d6642be5ab
-          test "$(git hash-object apps/customer/src/next/ui/glass/index.tsx)" = e361ed9c4458b20272e49127579389a8382d6ebb
-          test "$(git hash-object apps/customer/src/next/ui/glass/primary.css)" = 1c74c9c27fabefa752a2d367cde9dd8a8644ce11
-          test "$(git hash-object apps/customer/src/next/ui/phone/index.tsx)" = a4c8c6883af0c3421ec4b4ebfb33686acc3c57b3
-          test "$(git hash-object apps/customer/src/next/ui/press.css)" = 6db43ac1ee15c40fd3d54f5237e57092bb91e7b0
-          test "$(git hash-object apps/customer/src/next/ui/wallet/index.tsx)" = 370f57c1979a25c5ab8a29ba9e0e814832547b3e
-          git ls-tree HEAD apps/customer/src/next/ui/desk/ChartPreview.tsx apps/customer/src/next/ui/desk/Commands.tsx apps/customer/src/next/ui/desk/boxes/DeskBar.tsx apps/customer/src/next/ui/desk/chart/Chart.tsx apps/customer/src/next/ui/desk/chart/stage.ts apps/customer/src/next/ui/desk/look/index.tsx apps/customer/src/next/ui/desk/parts/scans.ts apps/customer/src/next/ui/desk/search-keys.test.tsx apps/customer/src/next/ui/desk/search-scans.test.tsx apps/customer/src/next/ui/door/index.tsx apps/customer/src/next/ui/glass/index.tsx apps/customer/src/next/ui/glass/primary.css apps/customer/src/next/ui/phone/index.tsx apps/customer/src/next/ui/press.css apps/customer/src/next/ui/wallet/index.tsx
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/Book.tsx)" = b88fbcf84a96de7483c5c339b0cf184fffcb275b
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/book.test.tsx)" = d5ef510ab018f623be0d32c8bb157ba12317dbcf
+          git ls-tree HEAD apps/customer/src/next/ui/desk/ChartPreview.tsx apps/customer/src/next/ui/desk/Commands.tsx apps/customer/src/next/ui/desk/chart/Chart.tsx apps/customer/src/next/ui/desk/chart/stage.ts apps/customer/src/next/ui/desk/parts/Book.tsx apps/customer/src/next/ui/desk/parts/book.test.tsx
           pnpm --filter @intafaced/customer... \
                --filter @intafaced/svc-identity... \
                --filter @intafaced/svc-protocol... \
@@ -134,20 +125,11 @@ jobs:
           echo "Building parent $(git rev-parse HEAD), FAST_FRONT=$LOCAL_STACK_FAST_FRONT"
           test "$(git hash-object apps/customer/src/next/ui/desk/ChartPreview.tsx)" = 8a61058a8efe21e619183ce28b705dfac327d96e
           test "$(git hash-object apps/customer/src/next/ui/desk/Commands.tsx)" = 143243db83ef159726716811fb363a465668a69c
-          test "$(git hash-object apps/customer/src/next/ui/desk/boxes/DeskBar.tsx)" = f7db7db1ec65f530f693ea8908cf7e430239a763
           test "$(git hash-object apps/customer/src/next/ui/desk/chart/Chart.tsx)" = d7317dc6ea317823c46b8095cd3b29a7d4b13668
           test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage.ts)" = 383dbd4730346302f73d143833acfb95ca815123
-          test "$(git hash-object apps/customer/src/next/ui/desk/look/index.tsx)" = 5cdffd953e4f0b64df15004ef03d97570b4cf6f4
-          test "$(git hash-object apps/customer/src/next/ui/desk/parts/scans.ts)" = b6c8e36dab92c04b03f14ac5de5146ecf805723d
-          test "$(git hash-object apps/customer/src/next/ui/desk/search-keys.test.tsx)" = d433c7bba2d8199600f1009aaf63bc0aa266755f
-          test "$(git hash-object apps/customer/src/next/ui/desk/search-scans.test.tsx)" = 9cf9882add542bc6ba2f817d77f9153c13f37358
-          test "$(git hash-object apps/customer/src/next/ui/door/index.tsx)" = 28db844c76e3ecc29f7c438e0c5532ad84fb3951
-          test "$(git hash-object apps/customer/src/next/ui/glass/index.tsx)" = b573f076f6e6b8ce3955421cbe6cbdf8647439bf
-          test "$(git hash-object apps/customer/src/next/ui/glass/primary.css)" = eaa797b686090573c0a701963d83bcd1c503d849
-          test "$(git hash-object apps/customer/src/next/ui/phone/index.tsx)" = 07578e0760d2dd5c59cfd7ee05d2b4c1e9544f20
-          test "$(git hash-object apps/customer/src/next/ui/press.css)" = 3f88b862346135cbf30f91eaeb153b50cd59845b
-          test "$(git hash-object apps/customer/src/next/ui/wallet/index.tsx)" = 4bd9edc2e7806e8732640cfb0922f237cddadef4
-          git ls-tree HEAD apps/customer/src/next/ui/desk/ChartPreview.tsx apps/customer/src/next/ui/desk/Commands.tsx apps/customer/src/next/ui/desk/boxes/DeskBar.tsx apps/customer/src/next/ui/desk/chart/Chart.tsx apps/customer/src/next/ui/desk/chart/stage.ts apps/customer/src/next/ui/desk/look/index.tsx apps/customer/src/next/ui/desk/parts/scans.ts apps/customer/src/next/ui/desk/search-keys.test.tsx apps/customer/src/next/ui/desk/search-scans.test.tsx apps/customer/src/next/ui/door/index.tsx apps/customer/src/next/ui/glass/index.tsx apps/customer/src/next/ui/glass/primary.css apps/customer/src/next/ui/phone/index.tsx apps/customer/src/next/ui/press.css apps/customer/src/next/ui/wallet/index.tsx
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/Book.tsx)" = 3ea46c5b7698d4568172691b6cc186f3844eb3f5
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/book.test.tsx)" = a8210a4f1d78c40ed3113ceab869812dcf3ea477
+          git ls-tree HEAD apps/customer/src/next/ui/desk/ChartPreview.tsx apps/customer/src/next/ui/desk/Commands.tsx apps/customer/src/next/ui/desk/chart/Chart.tsx apps/customer/src/next/ui/desk/chart/stage.ts apps/customer/src/next/ui/desk/parts/Book.tsx apps/customer/src/next/ui/desk/parts/book.test.tsx
           pnpm --filter @intafaced/customer build
           mv apps/customer/dist "$RUNNER_TEMP/search-parent"
           git switch --detach "$PRODUCT"
