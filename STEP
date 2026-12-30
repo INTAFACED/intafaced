@@ -1,3 +1,4 @@
-await page.setViewportSize({width:2200,height:1500}); await page.reload(); await kit.wait(6000);
-await page.getByRole('button',{name:'Add a box'}).first().click(); await kit.wait(1500);
-await t.snap('addbox');
+await page.getByText('Buy, sell',{exact:true}).click(); await kit.wait(2500);
+const forms = () => page.evaluate(() => [...document.querySelectorAll('.workArea .ticket')].map(t=>{const f=t.querySelector('form.orderForm'); return t.dataset.market+':vis='+!!f?.getClientRects().length+':'+f?.querySelector('[data-label]')?.getAttribute('data-label')+':'+f?.querySelector('input')?.value}));
+print(await forms());
+await t.snap('two');
