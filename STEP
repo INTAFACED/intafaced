@@ -1,6 +1,2 @@
-const { h, b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
-await c.page.getByRole('button', { name: 'Take $15' }).last().click(); await kit.wait(1500); print('take', await top(c)); await kit.wait(14000); await c.snap('took'); print('later', await top(c));
-print('link gone', await c.page.evaluate(() => sessionStorage.getItem('if.pay.link') === null));
-const o = await h.page.evaluate(async () => { const r = await fetch('/api/people-pay/v1/overview', { headers: { authorization: 'x' } }); return [r.status, (await r.text()).slice(0, 200)]; }); print(o);
-P.resp = []; h.page.on('response', async (r) => { if (/people-pay/.test(r.url())) P.resp.push([r.url().replace(/.*people-pay/, ''), r.status(), (await r.text().catch(() => '')).slice(0, 6000)]); });
-await h.page.reload(); await kit.settlePage(h.page); await kit.wait(3000); for (const r of P.resp) if (/overview/.test(r[0])) print(r);
+const { h, b, c } = P; P.w = []; h.page.on('response', async (r) => { const t = (await r.text().catch(() => '')); if (/c85ba2204f/.test(t) && !/people-pay/.test(r.url())) P.w.push([r.url(), t.slice(Math.max(0, t.indexOf('c85ba2204f') - 700), t.indexOf('c85ba2204f') + 700)]); });
+await h.page.reload(); await kit.settlePage(h.page); await kit.wait(3000); print((await kit.squash(h.page.locator('body'))).match(/Money you moved.*/)?.[0].slice(0,300)); for (const r of P.w) print(r); 
