@@ -1,4 +1,5 @@
 import { orderEditProblem } from '../../base/order-edit.ts';
+import { moveTitle } from '../../base/command/words.ts';
 import { aboutSize } from '../../base/about-size.ts';
 import { answersTo, answerTo } from '../../base/answer-to.ts';
 import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
@@ -133,7 +134,11 @@ const sortOf = (d: Draft, markets: readonly Market[] | undefined): string => {
   const kind = d.do === 'open' ? markets?.find((m) => m.id === d.market)?.kind : undefined;
   return kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '';
 };
-function headline(d: Draft) {
+function headline(d: Draft, markets?: readonly Market[]) {
+  if (d.do === 'move orders' && markets) {
+    const m = markets.find((one) => one.id === d.market);
+    return moveTitle(d, m?.kind === 'spot' ? `${m.base} coin` : (m?.base ?? d.market));
+  }
   if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d);
   if (d.do === 'close' && d.share === '0.5') return 'Close half';
   // A part is never called the whole position: a waiting close keeps its amount when the position grows.
@@ -2030,7 +2035,7 @@ export function Review({
               ? 'Not sent'
               : 'Declined'
             : 'Unconfirmed'
-        : 'Review · ' + headline(goes) + sortOf(goes, listed);
+        : 'Review · ' + headline(goes, listed) + sortOf(goes, listed);
   if (dismiss) return null;
   /** There is nothing left to decide or to find out. */
   const final = late
