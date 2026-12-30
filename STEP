@@ -1,2 +1,2 @@
-await page.goto('https://app.local-test.invalid/follow'); await page.waitForTimeout(5000);
-const x = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(x.slice(x.indexOf('Whom you looked at'), x.indexOf('Whom you looked at')+420));
+await page.getByText('0x6d67…fa3d').first().click({timeout:5000}); await page.waitForTimeout(3000);
+const x = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = x.indexOf('Delete'); print(x.slice(i, i+900)); print(await t.snap('g4'));
