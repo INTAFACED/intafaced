@@ -267,3 +267,49 @@ it.each([false, true])('typed and spoken trades carry the ticket terms from the 
   }
   c.close();
 });
+
+// Catches: a visitor or a closed wallet waited forever on an account that only review could help them open.
+it.each([false, true])('a trade can reach sign-in and wallet setup without guessing terms (phone: %s)', (phone) => {
+  const market = 'ETH-PERP',
+    draft = {
+      do: 'open',
+      market,
+      side: 'long',
+      kind: 'market',
+      size: { in: 'quote', amount: '300' },
+      stop: '2930',
+      target: 'none',
+    } as const;
+  for (const as of ['visitor', 'person'] as const) {
+    const send = vi.fn();
+    const { c, lead } = boxOf(as, phone, {
+      markets: live([
+        partial<Market>({
+          id: market,
+          base: 'ETH',
+          name: 'Ethereum',
+          quote: 'USDC',
+          kind: 'perp',
+          open: true,
+          maxLeverage: 10,
+          priceStep: () => '0.1',
+        }),
+      ]),
+      positions: { read: () => ({ is: 'unknown', why: 'Sign in or open your wallet.' }), watch: () => () => {} },
+      who: live({
+        as,
+        name: null,
+        blocked: as === 'visitor' ? 'Sign in to trade.' : 'Open your wallet.',
+        ...(as === 'person' ? { next: { words: 'Open your wallet', wallet: true as const, start: async () => {} } } : {}),
+      }),
+      quote: () => live({ mark: '3000', change24h: '0' }) as never,
+      preview: () => ({ problems: [] }) as never,
+      say: () => ({ draft, problems: [], parts: [{ text: 'eth', means: 'ETH' }], next: [] }),
+      send,
+    });
+    c.type('long eth $300 stop 2930');
+    expect(lead(c.read().rows[0])).toEqual({ k: 'sure', draft, said: 'long eth $300 stop 2930' });
+    expect(send).not.toHaveBeenCalled();
+    c.close();
+  }
+});

@@ -11,7 +11,8 @@ import { Ledger } from './parts/Ledger';
 import { MovingStop } from './parts/StopKeys';
 import { Review } from './Review';
 import { keysOf, defaults } from './shortcuts';
-import { DeskKeys, KeyGuide } from './Workspace';
+import { keeper } from '../../live/kept';
+import { DeskKeys, KeyGuide, Keys } from './Workspace';
 
 vi.mock('./after', () => ({
   AfterLine: () => null,
@@ -311,4 +312,62 @@ test('the list of keys names them, and a key somebody chose before stays theirs'
   expect(keysOf(older)).toEqual(defaults);
   expect(keysOf({ ...older, 'Buy at market': 'M' })).toEqual({ ...defaults, 'Buy at market': 'M', 'Move stop': '' });
   expect(new Set(Object.values(defaults)).size).toBe(Object.keys(defaults).length);
+});
+
+// Catches: the editor knew the new key but the open desk still listened to the old one (#20109).
+test.each(['kept', 'local'])('changed, disabled and restored keys reach the mounted desk with %s settings', async (storage) => {
+  const plug = partial<Plug>({
+    mode: 'test',
+    who: live<Who>({ as: 'person', name: 'TEST', blocked: null }),
+    positions: live([long]),
+    ...(storage === 'kept' ? { kept: keeper({ read: () => 'TEST', watch: () => () => {} }) } : {}),
+  });
+  const edit = (open: boolean) =>
+    act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={{ popup, prepare, market: long.market } as never}>
+            <MovingStop>
+              <DeskKeys />
+            </MovingStop>
+            {open && <Keys />}
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+  const change = async (was: string, to: string) => {
+    const button = [...document.querySelectorAll<HTMLButtonElement>('button.shortcut')].find((b) => b.textContent === was)!;
+    await act(async () => {
+      button.focus();
+      button.click();
+    });
+    await press(to);
+    expect(button.textContent).toBe(to.toUpperCase());
+  };
+  await edit(true);
+  await change('M', 'g');
+  await change('S', 'h');
+  await edit(false);
+  await press('m');
+  await press('s');
+  expect(popup).not.toHaveBeenCalled();
+  expect(prepare).not.toHaveBeenCalled();
+  await press('g');
+  await press('h');
+  expect(popup).toHaveBeenLastCalledWith({ edit: long });
+  expect(prepare).toHaveBeenLastCalledWith({ action: 'Sell at market', market: long.market });
+  await edit(true);
+  const toggle = () => act(async () => document.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
+  await toggle();
+  await edit(false);
+  await press('h');
+  expect(prepare).toHaveBeenCalledTimes(1);
+  await edit(true);
+  await toggle();
+  await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Restore defaults')!.click());
+  await edit(false);
+  await press('h');
+  expect(prepare).toHaveBeenCalledTimes(1);
+  await press('s');
+  expect(prepare).toHaveBeenCalledTimes(2);
 });

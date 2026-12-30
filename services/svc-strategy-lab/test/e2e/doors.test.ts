@@ -146,15 +146,42 @@ describe('the past is read once, for everybody', () => {
       const began = Date.now();
       const first = await mine.post('/v1/ideas', PERIOD);
       expect(first.body.error).toBe('lab.collecting');
-      // 60 days of rates at the pace it starts with, or already at the one it has measured.
-      expect(first.body.waitSeconds).toBeGreaterThanOrEqual(5);
-      expect(first.body.waitSeconds).toBeLessThanOrEqual(75);
-      expect(first.body.detail).toMatch(/It takes about \d+ seconds more/);
       // The front door gives up after 15 seconds.
       expect(Date.now() - began).toBeLessThan(14_000);
+      // First it looks when the coin began. From then on it knows how much is left.
+      const next = await until('it says how long', async () => {
+        const { body } = await mine.post('/v1/ideas', PERIOD);
+        return body.waitSeconds !== undefined && body;
+      });
+      // 60 days of rates at the pace it starts with, or already at the one it has measured.
+      expect(next.waitSeconds).toBeGreaterThanOrEqual(5);
+      expect(next.waitSeconds).toBeLessThanOrEqual(75);
+      expect(next.detail).toMatch(/It takes about \d+ seconds more/);
       await until('it is all there', async () => (await mine.post('/v1/ideas', PERIOD)).status === 200, 60_000);
     } finally {
       market.slowMs = 0;
+      await mine.stop();
+    }
+  });
+
+  it('never promises a shorter wait than the one that is behind you', async () => {
+    const mine = new Lab(await labDatabase(inject('postgres')), env());
+    await mine.start();
+    const short = { ...PERIOD, to: '2026-01-10', withoutHeldBack: true };
+    // The day the coin began is known, so what follows is about the rates alone: 217 hours, which should take 11 seconds.
+    await mine.get('/v1/markets/BTC');
+    market.slowRatesMs = 17_000;
+    try {
+      const said: number[] = [];
+      const done = await until('it is there', async () => {
+        const { status, body } = await mine.post('/v1/ideas', short);
+        if (body.waitSeconds !== undefined) said.push(body.waitSeconds);
+        return status === 200;
+      });
+      expect([done, said[0], said.length]).toEqual([true, 11, 2]);
+      expect(said[1]).toBeGreaterThanOrEqual(12);
+    } finally {
+      market.slowRatesMs = 0;
       await mine.stop();
     }
   });
@@ -164,9 +191,10 @@ describe('the past is read once, for everybody', () => {
     await mine.start();
     const draft = async () => (await mine.post('/v1/drafts', { from: 'words', text: WORDS })).body;
     const rare = await draft();
-    expect(rare.waitSeconds).toBe(250);
+    // 60 days of hourly rates.
+    expect(rare.waitSeconds).toBe(72);
     expect(rare.notes.at(-1).why).toBe(
-      'Not all past prices of BTC are here yet. The first test waits up to about 4 minutes for them, and only once.',
+      'Not all past prices of BTC are here yet. The first test waits up to about 80 seconds for them, and only once.',
     );
     const [from, to] = [START, START + 5_000 * HOUR];
     await mine.sql(async (sql) => {
@@ -194,8 +222,47 @@ describe('the past is read once, for everybody', () => {
       const before = busy.asked.filter((q) => q === 'candles BTC').length;
       const idea = await mine.post('/v1/ideas', { ...PERIOD, from: '2026-03-01', to: '2026-06-01' });
       expect(idea.status, JSON.stringify(idea.body)).toBe(200);
-      // The one more is for the 4 hour candles, which this market does not have.
-      expect(busy.asked.filter((q) => q === 'candles BTC').length - before).toBeLessThanOrEqual(1);
+      // The two more are for the candles of 4 hours and of days, which this market does not have.
+      expect(busy.asked.filter((q) => q === 'candles BTC').length - before).toBeLessThanOrEqual(2);
+    } finally {
+      await mine.stop();
+      busy.stop();
+    }
+  });
+
+  it('whoever waits for a coin goes before what is read ahead', async () => {
+    const start = Date.UTC(2026, 0, 1);
+    const [span, now] = [3_000, start + 3_000 * HOUR + 1_000_000];
+    const long = randomCandles(9, span + 1, HOUR, start).map(rowOf);
+    const busy = await new Market(
+      'BTC',
+      '1h',
+      long,
+      hourly(start, start + span * HOUR, () => '0.00001'),
+      now,
+    ).start();
+    busy.others.set('ETH', long);
+    busy.slowRatesMs = 1_000;
+    const mine = new Lab(await labDatabase(inject('postgres')), { ...env(), LAB_HISTORY_URL: busy.url, LAB_READY_COINS: 'BTC' });
+    await mine.start();
+    try {
+      // When it began, and the first page of all its rates.
+      await until('BTC is being read ahead', async () => busy.asked.filter((q) => q === 'funding BTC').length >= 2);
+      const idea = { ...PERIOD, coin: 'ETH', to: '2026-05-01', withoutHeldBack: true };
+      const there = await until('ETH is there', async () => {
+        const reply = await mine.post('/v1/ideas', idea);
+        return reply.status === 200 && reply;
+      });
+      expect(there.body.test.data.candles).toBe(120 * 24);
+      const rates = busy.asked.filter((q) => q.startsWith('funding '));
+      const [first, last] = [rates.indexOf('funding ETH'), rates.lastIndexOf('funding ETH')];
+      expect(last - first).toBeGreaterThanOrEqual(6);
+      expect(rates.slice(first, last).filter((q) => q === 'funding BTC').length).toBeLessThanOrEqual(1);
+      // And when nobody waits any more, it goes on by itself.
+      await until('BTC is there too', async () => {
+        const [known] = await mine.sql((sql) => sql`SELECT (to_ms - from_ms) / ${HOUR} AS hours FROM funding_known WHERE coin = 'BTC'`);
+        return Number(known?.hours) >= span;
+      });
     } finally {
       await mine.stop();
       busy.stop();

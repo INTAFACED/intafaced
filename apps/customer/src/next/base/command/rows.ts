@@ -475,7 +475,7 @@ function steps(s: Seen): { row: Row; also: string }[] {
   if (undo && (undo.still?.() ?? true)) add('take back revert mistake', 'undo', `Undo ${undo.words}`, '', undo.do);
   if (last) out.push({ row: last, also: 'again repeat last same' });
   // While they look at somebody else's account there is nothing of their own to get ready.
-  if (who?.next && !(plug.borrowed && who.as === 'person')) {
+  if (who?.next && !(plug.borrowed && who.as === 'person') && !(who.next.allows && val(plug.person?.standing.read())?.is === 'frozen')) {
     const next = who.next;
     add('sign in start session connect wallet', 'next', next.words, who.blocked ?? '', { to: 'go', run: () => void next.start() });
   }

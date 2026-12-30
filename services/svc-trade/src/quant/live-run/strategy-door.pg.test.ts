@@ -24,9 +24,7 @@ describe('the door to strategies that trade by themselves', () => {
     return made;
   };
   beforeAll(async () => {
-    const url = process.env.TEST_DATABASE_URL?.trim();
-    if (!url) throw new Error('TEST_DATABASE_URL is unset');
-    db = await createTradeDatabase(url);
+    db = await createTradeDatabase();
   }, 120_000);
   afterEach(() => {
     for (const one of worlds.splice(0)) one.close();
@@ -396,6 +394,36 @@ describe('the door to strategies that trade by themselves', () => {
     expect((await caller.result({ runId })).net).toBe(formatAmount(sub(stood, a('1000'))));
   });
 
+  // Catches: a key somebody never saw and that still works, and one for a run that no alert decides for.
+  it('gives a key for alerts to a signed-in person alone, tells it once, and ends it at any time', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const { runId } = start;
+    expect((await begin(w, caller, start)).run.alertKeySince).toBeNull();
+    const lost = await caller.newAlertKey({ runId });
+    const { key, path, message } = await caller.newAlertKey({ runId });
+    expect(key).not.toBe(lost.key);
+    expect({ path, message: JSON.parse(message) }).toEqual({
+      path: '/api/trade/hooks/strategy-alert',
+      message: { key, want: '{{strategy.market_position}}', at: '{{timenow}}' },
+    });
+    const { alertKeySince, ...rest } = await caller.get({ runId });
+    expect(alertKeySince).toBe(w.now().toISOString());
+    expect(JSON.stringify(rest)).not.toContain(key);
+    const program = callerOf(w, { who: { ...w.person, kid: randomUUID() } });
+    await expect(program.newAlertKey({ runId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect((await program.endAlertKey({ runId })).alertKeySince).toBeNull();
+    expect((await caller.endAlertKey({ runId })).state).toBe('running');
+    await caller.stop({ runId, positions: 'close' });
+    await expect(caller.newAlertKey({ runId })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+
+    const { ask } = await lab(DONE);
+    w.wait(1000);
+    const ours = await begin(w, callerOf(w, { lab: ask }), asked(w, { testId: TEST_ID, source: 'strategy' }));
+    await expect(caller.newAlertKey({ runId: ours.run.runId })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
   // Catches: a run of somebody else that can be seen, changed or stopped.
   it('knows nothing about the run of somebody else', async () => {
     const [mine, theirs] = [world(), world()];
@@ -409,6 +437,8 @@ describe('the door to strategies that trade by themselves', () => {
       () => caller.stop({ runId, positions: 'close' }),
       () => caller.limits({ runId, limits: start.limits }),
       () => caller.bringBack({ runId }),
+      () => caller.newAlertKey({ runId }),
+      () => caller.endAlertKey({ runId }),
     ])
       await expect(call()).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(await callerOf(theirs).get({ runId })).toMatchObject({ state: 'running' });

@@ -725,5 +725,5 @@ export function askFirstChart(plug: Plug): void {
     const markets = plug.markets.read();
     if (!('value' in markets) || !markets.value.some((m) => m.id === market)) return;
   }
-  askNow(plug.candles(market, chart.step), true);
+  askNow(plug.candles(market, chart.step, 'chart'), true);
 }

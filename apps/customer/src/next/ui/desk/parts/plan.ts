@@ -7,7 +7,7 @@ import { useTicketOptions } from './Preferences';
 import { ticketTerms, ticketStop } from '../../../base/ticket-terms';
 import { useMargins } from '../margins';
 import { coverage } from '../protection';
-import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
+import { useRef, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
 import { useFrozen } from '../../../base/frozen';
 import { freeAt, freeIn } from '../../../base/free-in';
@@ -17,6 +17,7 @@ import { startsAt, stopFor } from '../../../base/their-stop';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
 import { useOverdue } from '../overdue';
+import { useDrafts, type Typed } from '../drafts';
 
 /** Every order that opens asks about the part it adds to a trade that has a stop: that part gets it too, unless somebody says no. */
 export const asMeant = (d: Draft): Draft =>
@@ -121,27 +122,36 @@ export function usePlan(m: Market) {
     a = val(account),
     pos = usePosition(m.id);
   const [options] = useTicketOptions();
-  const [side, sideTo] = useState<Side>(pos?.side ?? 'long'),
-    [kind, kinds] = useState<'market' | 'limit'>(options.kind);
+  const drafts = useDrafts();
+  /** What a hand had left here before the desk went to another market. A share of a trade that has gone or was opened anew since means nothing. */
+  const [kept, keptTo] = useState(() => {
+    const one = drafts?.read(m.id) ?? null;
+    return one?.typed.reduce && !(pos && one.beside.side === pos.side && one.beside.openedAt === pos.openedAt) ? null : one;
+  });
+  const [was] = useState<Typed | null>(kept?.typed ?? null);
+  const [side, sideTo] = useState<Side>(was?.side ?? pos?.side ?? 'long'),
+    /** A hand chose that side. */
+    [sided, sides] = useState(was?.sided ?? false),
+    [kind, kinds] = useState<'market' | 'limit'>(was?.kind ?? options.kind);
   const preference = useLossUnit(p, 'desk', m.kind === 'perp');
-  const [size, sizeTo] = useState<string | null>(null),
-    [pickedUnit, unitTo] = useState<TicketUnit | 'free' | null>(null);
+  const [size, sizeTo] = useState<string | null>(was?.size ?? null),
+    [pickedUnit, unitTo] = useState<TicketUnit | 'free' | null>(was?.unit ?? null);
   const picked = useMargins(m.id);
-  const [limit, limitTo] = useState<Dec | null>(null);
-  const [stop, stopTo] = useState<Dec | null>(null),
-    [target, targetTo] = useState<Dec | null>(null);
-  const [targetEnabled, enableTarget] = useState(!!pos && coverage(pos, 'target').full);
-  const [when, triggers] = useState<string | null>(null);
-  const [lasts, lastsFor] = useState<'rests' | 'maker only' | 'now or never' | 'time'>('rests');
-  const [expiry, expires] = useState('');
+  const [limit, limitTo] = useState<Dec | null>(was?.limit ?? null);
+  const [stop, stopTo] = useState<Dec | null>(was?.stop ?? null),
+    [target, targetTo] = useState<Dec | null>(was?.target ?? null);
+  const [targetEnabled, enableTarget] = useState(was?.targetEnabled ?? (!!pos && coverage(pos, 'target').full));
+  const [when, triggers] = useState<string | null>(was?.when ?? null);
+  const [lasts, lastsFor] = useState<Typed['lasts']>(was?.lasts ?? 'rests');
+  const [expiry, expires] = useState(was?.expiry ?? '');
   const until = Date.parse(expiry);
-  const [protected0, protectTo] = useState<boolean | null>(null),
-    [reduce, reduces] = useState(false);
+  const [protected0, protectTo] = useState<boolean | null>(was?.protect ?? null),
+    [reduce, reduces] = useState(was?.reduce ?? false);
   // Several orders across a price band, in the place of the one limit price. What was typed for it goes when it does.
-  const [laddered, ladders] = useState(false),
-    [from0, fromTo] = useState<Dec | null>(null),
-    [to0, toTo] = useState<Dec | null>(null),
-    [count, counts] = useState<number>(RUNGS.first),
+  const [laddered, ladders] = useState(was?.laddered ?? false),
+    [from0, fromTo] = useState<Dec | null>(was?.from ?? null),
+    [to0, toTo] = useState<Dec | null>(was?.to ?? null),
+    [count, counts] = useState<number>(was?.count ?? RUNGS.first),
     /** Where its untouched ends stand: worked out when it is asked for, and forgotten with it. */
     [band, bandTo] = useState<{ side: Side; from: Dec; to: Dec } | null>(null);
   const unit = pickedUnit ?? (preference.preferred === 'loss' && (laddered || when != null) ? 'quote' : preference.preferred);
@@ -176,8 +186,11 @@ export function usePlan(m: Market) {
       leaveLoss();
     }
   };
+  /** A price is taken once: a ticket that comes back, from another market or a tab, never takes it a second time over what was typed since. */
+  const taken = useRef(kept?.heard.limit ?? null);
   const takeOver = useEffectEvent(() => {
-    if (events.limit?.market === m.id) {
+    if (events.limit?.market === m.id && events.limit !== taken.current) {
+      taken.current = events.limit;
       ladderTo(false);
       kindTo('limit');
       limitTo(events.limit.price);
@@ -293,9 +306,11 @@ export function usePlan(m: Market) {
   });
   // Only when the position's own target goes, never while one is typed.
   useEffect(() => letGo(), [theirs]);
-  const touched = useRef(false);
   const sideChange = (v: Side) => {
-    touched.current = true;
+    sides(true);
+    turnTo(v);
+  };
+  const turnTo = (v: Side) => {
     if (v !== side) {
       sideTo(v);
       stopTo(null);
@@ -313,20 +328,20 @@ export function usePlan(m: Market) {
   // An account may answer after the ticket stands: the first time it says what is open here, the ticket starts on that side, unless a hand was first.
   const standing = useFeed(p.positions),
     answered = !!val(standing),
-    begun = useRef(answered);
+    begun = useRef(answered || !!was);
   const begin = useEffectEvent(() => {
     if (!answered || begun.current) return;
     begun.current = true;
-    if (pos && !touched.current) {
+    if (pos && !sided) {
       sideTo(pos.side);
       enableTarget(coverage(pos, 'target').full);
     }
   });
   useEffect(() => begin(), [answered]);
   // Turned round: the ticket goes with the position.
-  const held = useRef(pos?.side);
+  const held = useRef(kept ? (kept.beside.side ?? undefined) : pos?.side);
   const turn = useEffectEvent(() => {
-    if (pos && held.current && held.current !== pos.side) sideChange(pos.side);
+    if (pos && held.current && held.current !== pos.side) turnTo(pos.side);
     held.current = pos?.side;
   });
   useEffect(() => turn(), [pos?.side]);
@@ -352,12 +367,17 @@ export function usePlan(m: Market) {
     }
   };
   const selected = reduce && pos;
-  useEffect(() => {
-    if (reduce && !pos) {
+  const beside = useMemo(() => ({ side: pos?.side ?? null, openedAt: pos?.openedAt ?? null }), [pos?.side, pos?.openedAt]);
+  const reducing = useRef(was?.reduce ? kept?.beside : undefined);
+  useLayoutEffect(() => {
+    const prior = reducing.current;
+    if (reduce && (!beside.side || (prior && (prior.side !== beside.side || prior.openedAt !== beside.openedAt)))) {
       reduces(false);
       sizeTo('');
-    }
-  }, [reduce, pos]);
+      keptTo(null);
+      reducing.current = undefined;
+    } else reducing.current = reduce ? beside : undefined;
+  }, [reduce, beside]);
   const sentWith = useEffectEvent((d: Draft) => {
     // A share of what is free, or a loss, can't be compared with it.
     if (smaller && d.do === 'open') sentBeside(p, smaller.next, d, d.size.in === 'base' && mark ? mul(d.size.amount, mark, 'floor') : null);
@@ -367,6 +387,8 @@ export function usePlan(m: Market) {
     const d = events.accepted;
     if (d && d !== processed.current && (d.do === 'open' || d.do === 'ladder' || d.do === 'close') && d.market === m.id) {
       sentWith(d);
+      keptTo(null);
+      sides(false);
       sizeTo('');
       limitTo(null);
       restTo(null);
@@ -472,6 +494,70 @@ export function usePlan(m: Market) {
       ? { ...order, do: 'close', share: div(sizeValue, '100', 'half-up') }
       : asks(requested);
   const hold = val(holds)?.find((h) => h.market === m.id);
+  // What a hand put here is there again when the desk comes back to this market. What the ticket only proposes isn't: that is worked out anew.
+  const theirTarget = !!pos && coverage(pos, 'target').full,
+    byHand =
+      sided ||
+      kind !== options.kind ||
+      !!(size || limit || stop || target || from0 || to0) ||
+      (target !== null && targetEnabled !== theirTarget) ||
+      when != null ||
+      lasts !== 'rests' ||
+      protected0 !== null ||
+      reduce ||
+      laddered;
+  const typedNow: Typed = {
+    side,
+    sided,
+    kind,
+    size,
+    unit: pickedUnit,
+    limit,
+    stop,
+    target,
+    targetEnabled,
+    when,
+    lasts,
+    expiry,
+    protect: protected0,
+    reduce,
+    laddered,
+    from: from0,
+    to: to0,
+    count,
+  };
+  const typedKey = byHand && p.mode !== 'watching' ? JSON.stringify(typedNow) : '',
+    wrote = useRef(was ? JSON.stringify(was) : '');
+  const keep = useEffectEvent(() => {
+    if (typedKey === wrote.current) return;
+    wrote.current = typedKey;
+    // It may be this very order that is on its way. Only what is changed after its answer is a new one.
+    if (!hold?.orderId)
+      drafts?.keep(m.id, typedKey ? { typed: typedNow, beside, heard: { limit: events.limit, instruction: events.instruction } } : null);
+  });
+  useLayoutEffect(() => keep(), [typedKey]);
+  useLayoutEffect(() => drafts?.beside(m.id, beside), [drafts, m.id, beside]);
+  useLayoutEffect(() => (p.mode === 'watching' ? undefined : drafts?.stands(m.id)), [drafts, m.id, p.mode]);
+  /** Everything as the ticket starts here by itself. */
+  const startAgain = () => {
+    keptTo(null);
+    sideTo(pos?.side ?? 'long');
+    sides(false);
+    kinds(options.kind);
+    sizeTo(null);
+    unitTo(null);
+    limitTo(null);
+    restTo(null);
+    stopTo(null);
+    targetTo(null);
+    enableTarget(theirTarget);
+    triggers(null);
+    lastsFor('rests');
+    expires('');
+    protectTo(null);
+    reduces(false);
+    ladderTo(false);
+  };
   const overdue = useOverdue(val(holds));
   const waits =
     q.is !== 'known'
@@ -527,6 +613,15 @@ export function usePlan(m: Market) {
     pos,
     /** What is missing before anything goes, or before this order does: a stop on an order that waits needs a permission of its own. */
     next: stopped ? undefined : (step ?? (blocked || invalid || wrong?.weight !== 'stops' ? undefined : wrong.next)),
+    /** When what stands here was typed, if it was brought back. Null: it wasn't. */
+    keptFrom: kept?.at ?? null,
+    /** What the desk had asked of it by then, and was done. */
+    heard: kept?.heard ?? null,
+    /** What was brought back holds more than a side, a size and a price. */
+    keptMore:
+      !!was &&
+      (was.stop !== null || was.target !== null || was.protect !== null || was.lasts !== 'rests' || was.laddered || was.when !== null),
+    startAgain,
     side,
     sideChange,
     kind,

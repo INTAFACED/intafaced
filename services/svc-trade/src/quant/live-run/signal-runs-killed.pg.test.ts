@@ -7,9 +7,7 @@ import { Death, signalWorld } from './signal-runs.testkit.js';
 describe('a process that ends while a strategy trades', () => {
   let db: TestDatabase;
   beforeAll(async () => {
-    const url = process.env.TEST_DATABASE_URL?.trim();
-    if (!url) throw new Error('TEST_DATABASE_URL is unset');
-    db = await createTradeDatabase(url);
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     vi.restoreAllMocks();

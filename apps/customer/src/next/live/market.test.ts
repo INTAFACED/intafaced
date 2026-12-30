@@ -7,12 +7,13 @@ import { CANDLES_LATE, candles } from './market';
 const reply = (status: number, body: object) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const HOUR = 3_600_000;
-const drawn = (now: number) =>
+const drawn = (now: number, catchingUp = false) =>
   reply(200, {
     venueId: 'TEST',
     asOf: new Date(now).toISOString(),
     test: true,
     depth: 2,
+    ...(catchingUp ? { catchingUp: true } : {}),
     value: [2, 1].map((ago) => ({
       openAt: new Date((Math.floor(now / HOUR) - ago) * HOUR).toISOString(),
       openPrice: '100',
@@ -51,6 +52,26 @@ describe('a chart whose candles did not come', () => {
     feed.end();
   });
 
+  // Catches: a successful reply with saved bars looking live after a restart, even when this browser has never seen the market.
+  it('draws a saved window at its old time until the complete page arrives', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    const saved = Date.now() - 2 * HOUR;
+    let held = true;
+    vi.stubGlobal('fetch', () => Promise.resolve(held ? drawn(saved, true) : drawn(Date.now())));
+    // A fresh browser gets its own API client, independent of the previous test's fetch.
+    vi.resetModules();
+    const market = await import('./market');
+    const feed = new Feed({ candles: market.candles } as never, 'HELD-PERP', '1h', () => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect([feed.state, feed.at]).toEqual(['old', saved]);
+    expect(feed.list.length).toBeGreaterThanOrEqual(2);
+    held = false;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(feed.state).toBe('known');
+    expect(feed.at).toBeGreaterThan(saved);
+    feed.end();
+  });
+
   // Catches: the large chart of the desk on "Loading" for minutes after a reload, while the prices and the small charts beside it were long back
   // (a walk on the beta, 25 Dec 2026).
   it('draws the last candles after a reload, says that they are old, and takes the new ones as soon as they come', async () => {
@@ -81,6 +102,82 @@ describe('a chart whose candles did not come', () => {
     after.end();
     minutes.end();
   });
+
+  // Catches: a secondary 4h chart still showing the old close nearly a minute after the 15m chart of the same market moved.
+  it.each(['4h', '1d', '1w'] as const)(
+    'shares one live %s candle between charts without following the ticket or streaming a whole list',
+    async (step) => {
+      vi.useFakeTimers({ now: Date.parse('2026-12-21T01:00:00Z') });
+      vi.resetModules();
+      const { setLiveMarketForTests } = await import('../../features/trade/venue/shared-read');
+      const { candles, inFront, book } = await import('./market');
+      const open = Date.parse('2026-12-21T00:00:00Z');
+      const span = { '4h': 4, '1d': 24, '1w': 168 }[step] * HOUR;
+      const channels: string[] = [];
+      const stopped: string[] = [];
+      let tick: ((t: number, c: string) => void) | undefined;
+      const was = setLiveMarketForTests({
+        watch(channel, watcher) {
+          if (channel.ch !== 'candles') return () => {};
+          const key = channel.market + ' ' + channel.interval;
+          channels.push(key);
+          if (key === 'ETH-PERP ' + step)
+            tick = (t, c) => watcher.update({ ch: 'candles', at: Date.now(), candle: { t, o: '100', h: c, l: '99', c, v: '2' } });
+          return () => {
+            stopped.push(key);
+          };
+        },
+      });
+      vi.stubGlobal('fetch', () =>
+        Promise.resolve(
+          reply(200, {
+            venueId: 'TEST',
+            asOf: new Date().toISOString(),
+            test: true,
+            depth: 2,
+            value: [open - span, open].map((t) => ({
+              openAt: new Date(t).toISOString(),
+              openPrice: '100',
+              highPrice: '101',
+              lowPrice: '99',
+              closePrice: '100',
+              baseVolume: '1',
+            })),
+          }),
+        ),
+      );
+      const front = book('BTC-PERP').watch(() => {});
+      const list = candles('OTHER-PERP', step).watch(() => {});
+      const show = () => new Feed({ candles } as never, 'ETH-PERP', step, () => undefined);
+      const a = show(),
+        b = show();
+      try {
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(inFront()).toBe('BTC-PERP');
+        expect(channels).toEqual(['ETH-PERP ' + step]);
+        expect(a.list.at(-1)?.c).toBe(100);
+        tick!(open, '105');
+        await vi.advanceTimersByTimeAsync(250);
+        expect(a.list.at(-1)).toMatchObject({ t: open, c: 105, h: 105, v: 2 });
+        expect(b.list.at(-1)?.c).toBe(105);
+        tick!(open - span, '112');
+        await vi.advanceTimersByTimeAsync(250);
+        expect(a.list.slice(-2).map((x) => x.c)).toEqual([100, 105]);
+        a.end();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(stopped).toEqual([]);
+        expect(inFront()).toBe('BTC-PERP');
+      } finally {
+        a.end();
+        b.end();
+        list();
+        front();
+        await vi.advanceTimersByTimeAsync(1000);
+        setLiveMarketForTests(was);
+      }
+      expect(stopped).toEqual(channels);
+    },
+  );
 
   it('asks for the market in front at once, whoever else still waits for an answer', async () => {
     vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });

@@ -3,7 +3,7 @@ import { keptOnce } from './kept';
 import { still } from './known';
 import { modeIn } from './free-in';
 import { LOSS_LEVERAGE } from './loss';
-import type { Dec, Live, Market, MarketId, Plug, Said, Setting } from '../plug';
+import type { Dec, Live, Market, MarketId, Plug, Said, Setting, Who } from '../plug';
 
 export const defaults = {
   kind: 'market' as 'market' | 'limit',
@@ -13,7 +13,15 @@ export const defaults = {
 };
 
 const initial = still({ is: 'known', value: defaults, at: 0 });
-export const ticketOptions = (p: Plug) => keptOnce(p, 'desk:order-preferences', defaults) ?? initial;
+const OPTIONS = 'desk:order-preferences';
+export const ticketOptions = (p: Plug) => (p.kept ? keptOnce(p, OPTIONS, () => p.kept!(OPTIONS, defaults)) : initial);
+
+/** Before sign-in or connection, review explains how to get access. No account defaults are inferred. */
+export function needsAccount(who: Who | null | undefined): string | null {
+  if (who?.as === 'visitor') return who.blocked ?? 'Sign in to trade.';
+  if (who?.next?.wallet) return who.blocked ?? 'Open your wallet to trade.';
+  return null;
+}
 
 /** The untouched ticket starts two percent away. A tighter protection can shorten that distance. */
 export const STOP_DISTANCE = '0.02';
@@ -95,6 +103,8 @@ export function asTicket(p: Plug, said: Said, usual: Dec | Live<typeof defaults>
   if (!m) return awaitTerms(said, 'Waiting for market rules.');
   if (m.kind !== 'perp') return said;
   const positions = p.positions.read();
+  if (positions.is === 'unknown') return awaitTerms(said, 'Your open trades can’t be read right now.');
+  if (positions.is === 'old') return awaitTerms(said, 'Your open trades aren’t up to date.');
   if (positions.is !== 'known') return awaitTerms(said, 'Waiting for open trades.');
   // Leave additions and reductions alone. Supplying terms here would request a change to the trade.
   if (positions.value.some((one) => one.market === m.id)) return said;

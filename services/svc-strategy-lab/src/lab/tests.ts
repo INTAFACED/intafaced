@@ -19,10 +19,10 @@ import { candlesOf, fundingOf, loadCandleSet, sourceById } from '../market/histo
 import { workOut, type WorkedOut } from '../engine/work-out.js';
 import type { Costs } from '../engine/run.js';
 import { judge, type Facts } from '../engine/trust.js';
-import { Refusal, isRefusalCode, messageOf, refusalFrom } from '../refusal.js';
+import { Refusal, messageOf, refusalFrom } from '../refusal.js';
 import { stopPoint } from '../stop-point.js';
 import { jsonb, lockAccount, type Db, type Sql } from '../store/db.js';
-import { ideaRow, type IdeaRow, isId, notFound, refuseTooMany, triesOn } from './ideas.js';
+import { OURS, ideaRow, type IdeaRow, isId, notFound, refuseTooMany, triesOn } from './ideas.js';
 
 type TestsReply = z.infer<typeof testsReplySchema>;
 
@@ -188,7 +188,6 @@ export class Tests {
     request: Pick<TestRequest, 'money' | 'costs'>,
     prepare: (tx: Db) => Promise<{ ideaId: string; strategyId: string }>,
   ): Promise<TestReply> {
-    const id = randomUUID();
     const stored = await this.sql.begin(async (tx) => {
       await lockAccount(tx, accountId);
       const { ideaId, strategyId } = await prepare(tx);
@@ -206,14 +205,18 @@ export class Tests {
         );
       }
       const { costs, appFee, specHash } = this.specOf(strategy.hash, request, spanMs);
-      const [known] = await tx<{ id: string; spec_hash: string }[]>`
-        SELECT id, spec_hash FROM tests WHERE idea_id = ${ideaId} AND kind = ${kind} AND ${kind === 'final' ? tx`true` : tx`spec_hash = ${specHash}`}`;
-      if (known !== undefined) {
+      const [known] = await tx<{ id: string; spec_hash: string; failure_code: string | null }[]>`
+        SELECT id, spec_hash, failure_code FROM tests WHERE idea_id = ${ideaId} AND kind = ${kind} AND ${kind === 'final' ? tx`true` : tx`spec_hash = ${specHash}`}`;
+      const hasBroken = known?.failure_code === OURS;
+      if (known !== undefined && !hasBroken) {
         if (known.spec_hash !== specHash)
           throw new Refusal('lab.held_back_used', 'the held-back period of this idea was opened for another test. It opens once');
         return { id: known.id, repeated: true };
       }
       await this.refuseBusy(tx, accountId);
+      // It broke on our side and nobody has seen anything of it, so this is the first time, under the same number.
+      const id = known?.id ?? randomUUID();
+      if (hasBroken) await tx`DELETE FROM tests WHERE id = ${id}`;
       if (kind === 'final') await this.openHeldBack(tx, idea, specHash);
       const { here } = await triesOn(tx, accountId, idea.coin);
       await tx`
@@ -297,7 +300,7 @@ export class Tests {
       5_000,
     );
     try {
-      if (attempts > MOST_ATTEMPTS) throw new Refusal('lab.code_failed', `it was started ${MOST_ATTEMPTS} times and never came to an end`);
+      if (attempts > MOST_ATTEMPTS) throw new Error(`it was started ${MOST_ATTEMPTS} times and never came to an end`);
       const worked = await this.workOut(id);
       stopPoint('test-worked-out');
       await this.store(id, worked);
@@ -305,18 +308,27 @@ export class Tests {
       const refusal = refusalFrom(error);
       // Our own trouble is tried again; what is wrong with the strategy is said.
       if (refusal?.code === 'lab.database_down') return this.log('a test was interrupted by the database', { id });
-      const code = refusal !== null && isRefusalCode(refusal.code) ? refusal.code : 'lab.code_failed';
-      const detail = refusal?.detail ?? 'something broke on our side';
-      const kept = await this
-        .sql`UPDATE tests SET state = 'failed', failure_code = ${code}, failure_detail = ${detail}, finished_at = now() WHERE id = ${id} AND state = 'running'`.catch(
-        (e: unknown) => this.log('a failed test could not be stored; it is taken up again', messageOf(e)),
+      const kept = await this.failed(id, refusal).catch((e: unknown) =>
+        this.log('a failed test could not be stored; it is taken up again', messageOf(e)),
       );
       // One whose idea was deleted meanwhile is no fault.
-      if (refusal === null && kept?.count !== 0)
-        this.log('a test broke', { id, error: error instanceof Error ? error.stack : String(error) });
+      if (refusal === null && kept !== false) this.log('a test broke', { id, error: error instanceof Error ? error.stack : String(error) });
     } finally {
       clearInterval(beat);
     }
+  }
+
+  /** Whether it was still there. When it broke on our side, a final check has shown nothing, so its days are closed again. */
+  private failed(id: string, refusal: Refusal | null): Promise<boolean> {
+    const code = refusal?.code ?? OURS;
+    const detail = refusal?.detail ?? 'something broke on our side. This does not count as a try. Test it again';
+    return this.sql.begin(async (tx) => {
+      const [was] = await tx<{ kind: string; idea_id: string }[]>`
+        UPDATE tests SET state = 'failed', failure_code = ${code}, failure_detail = ${detail}, finished_at = now()
+         WHERE id = ${id} AND state = 'running' RETURNING kind, idea_id`;
+      if (was?.kind === 'final' && code === OURS) await tx`DELETE FROM seen_days WHERE idea_id = ${was.idea_id} AND how = 'final'`;
+      return was !== undefined;
+    });
   }
 
   private async workOut(id: string): Promise<WorkedOut> {

@@ -418,6 +418,32 @@ export class SignalStore {
       WHERE user_id = ${userId} AND run_id = ${runId} AND candle = ${candle} AND acted_at IS NULL`;
   }
 
+  // The key for alerts
+
+  async setAlertKey({ userId, runId }: RunKey, sha256: string, at: Date): Promise<void> {
+    await this.sql`
+      INSERT INTO trade.quant_run_alert_keys (user_id, run_id, key_sha256, made_at) VALUES (${userId}, ${runId}, ${sha256}, ${at})
+      ON CONFLICT (user_id, run_id) DO UPDATE SET key_sha256 = excluded.key_sha256, made_at = excluded.made_at`;
+  }
+
+  /** False: there was none. */
+  async endAlertKey({ userId, runId }: RunKey): Promise<boolean> {
+    const gone = await this.sql`DELETE FROM trade.quant_run_alert_keys WHERE user_id = ${userId} AND run_id = ${runId} RETURNING run_id`;
+    return gone.length > 0;
+  }
+
+  async alertKeySince({ userId, runId }: RunKey): Promise<Date | null> {
+    const rows = await this.sql<{ made_at: Date }[]>`
+      SELECT made_at FROM trade.quant_run_alert_keys WHERE user_id = ${userId} AND run_id = ${runId}`;
+    return rows[0]?.made_at ?? null;
+  }
+
+  async runOfAlertKey(sha256: string): Promise<RunKey | null> {
+    const rows = await this.sql<{ user_id: string; run_id: string }[]>`
+      SELECT user_id, run_id FROM trade.quant_run_alert_keys WHERE key_sha256 = ${sha256}`;
+    return rows[0] ? { userId: rows[0].user_id, runId: rows[0].run_id } : null;
+  }
+
   // The person
 
   async person({ userId, venueId, owner }: PersonKey): Promise<{ readonly revision: string; readonly reachedAt: Date | null }> {

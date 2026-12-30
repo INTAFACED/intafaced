@@ -1,6 +1,6 @@
 import type { DeletedIdeaReply } from '@intafaced/strategy-lab-contract';
 import { lockAccount, type Sql } from '../store/db.js';
-import { DAY, ideaRow, triesOn } from './ideas.js';
+import { DAY, OURS, counts, ideaRow, triesOn } from './ideas.js';
 
 /**
  * Deletes an idea for good: its name, the words and rules that were tried in it, its tests, trades, results and candles. What the lab made of
@@ -14,8 +14,8 @@ export async function deleteIdea(sql: Sql, accountId: string, id: string): Promi
     const [last] = await tx<{ at: string }[]>`
       SELECT greatest(i.created_at, max(t.started_at))::text AS at FROM ideas i LEFT JOIN tests t ON t.idea_id = i.id WHERE i.id = ${id} GROUP BY i.id`;
     // Locked, so that a test that is just being worked out finds nothing to store its result in.
-    const tests = await tx<{ id: string; idea_id: string; strategy_id: string; kind: string }[]>`
-      SELECT t.id, t.idea_id, t.strategy_id, t.kind
+    const tests = await tx<{ id: string; idea_id: string; strategy_id: string; kind: string; failure_code: string | null }[]>`
+      SELECT t.id, t.idea_id, t.strategy_id, t.kind, t.failure_code
         FROM tests t JOIN ideas i ON i.id = t.idea_id JOIN strategies s ON s.id = t.strategy_id
        WHERE t.account_id = ${accountId} AND (t.idea_id = ${id} OR (i.for_markets
          AND (s.strategy - 'coin' - 'name') IN (SELECT s1.strategy - 'coin' - 'name' FROM tests t1 JOIN strategies s1 ON s1.id = t1.strategy_id WHERE t1.idea_id = ${id})
@@ -28,7 +28,7 @@ export async function deleteIdea(sql: Sql, accountId: string, id: string): Promi
     await tx`
       INSERT INTO gone_tests (id, account_id, coin, kind, daily_sharpe, started_at, finished_at)
       SELECT t.id, t.account_id, t.coin, t.kind, t.sharpe * sqrt(${DAY} / i.span_ms::double precision), t.started_at, t.finished_at
-        FROM tests t JOIN ideas i ON i.id = t.idea_id WHERE t.id = ANY(${testIds}::uuid[])`;
+        FROM tests t JOIN ideas i ON i.id = t.idea_id WHERE t.id = ANY(${testIds}::uuid[]) AND ${counts(tx)}`;
     await tx`DELETE FROM test_trades WHERE test_id = ANY(${testIds}::uuid[])`;
     await tx`DELETE FROM tests WHERE id = ANY(${testIds}::uuid[])`;
 
@@ -59,7 +59,7 @@ export async function deleteIdea(sql: Sql, accountId: string, id: string): Promi
       INSERT INTO gone_drafts (id, account_id, created_at) SELECT id, account_id, created_at FROM gone WHERE created_at > now() - interval '1 hour'`;
 
     const { here } = await triesOn(tx, accountId, idea.coin);
-    const finalUsed = tests.some((t) => t.idea_id === id && t.kind === 'final');
+    const finalUsed = tests.some((t) => t.idea_id === id && t.kind === 'final' && t.failure_code !== OURS);
     return { ideaId: id, coin: idea.coin, triesKept: here, finalUsed, says: saysGone(idea.coin, here, finalUsed) };
   });
 }

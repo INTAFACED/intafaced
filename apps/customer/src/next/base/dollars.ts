@@ -2,7 +2,7 @@
  * How dollars are written and rounded where something is only expected: on the desk, on the Mac and on the phone alike, so that a row under a sentence
  * says the same amount as the sentence. What has already happened is rounded the ordinary way.
  */
-import { abs, add, cmp, div, mul, round, sub } from './dec.ts';
+import { abs, add, cmp, div, isZero, mul, round, sub } from './dec.ts';
 import type { Dec, Preview, Short } from '../plug.ts';
 
 /** What a trade would make, in cents: never shown better than it is. */
@@ -32,12 +32,13 @@ export interface ShownOpenSums {
 
 /**
  * An account in whole cents as every screen writes it. What is free is rounded down: a cent that isn't there is never offered. Where free and set
- * aside are all of it, they still come to it as they are written: the part of a cent that nobody can use stands with what is set aside.
+ * aside are all of it, they still come to it as they are written: when nothing is reserved, the total is the same spendable amount.
  */
 export function shownShort({ equity, free, marginUsed }: Short): Short {
   const all = equity && round(equity, 2, 'half-up'),
     left = free && noBetter(free),
     whole = equity != null && free != null && marginUsed != null && sameDec(add(free, marginUsed), equity);
+  if (whole && isZero(marginUsed)) return { equity: left, free: left, marginUsed: '0' };
   return { equity: all, free: left, marginUsed: whole ? sub(all!, left!) : marginUsed && round(marginUsed, 2, 'half-up') };
 }
 
@@ -94,7 +95,9 @@ export function shownOpenSums(
       nowUsed != null && v.after.marginUsed != null && sameDec(v.after.marginUsed, add(add(v.before.marginUsed!, v.margin), more))
         ? add(add(nowUsed, rawMargin), moreShown)
         : then.marginUsed;
-    return { margin: rawMargin, fee: rawFee, ...told, freeAfter, equityAfter: then.equity, marginUsedAfter, feeOnFill: v.fee != null };
+    // An order that only locks money cannot change the displayed total.
+    const equityAfter = nowEquity !== null && then.equity !== null && sameDec(v.after.equity!, v.before.equity!) ? nowEquity : then.equity;
+    return { margin: rawMargin, fee: rawFee, ...told, freeAfter, equityAfter, marginUsedAfter, feeOnFill: v.fee != null };
   }
 
   // Immediate open order: align Margin + fee with the exact cash taken by `afterOpen`

@@ -571,6 +571,67 @@ test.each(['0', '0.0002'])('an open limit receipt follows its own later fill fro
   expect(said()).not.toContain('Active');
 });
 
+// Catches: confusing an exit on a resting entry with a live stop or treating an unread stop as absent (#20110).
+test.each(['long', 'short'] as const)('a resting %s follows only its fill and shows the exact uncovered size', async (side) => {
+  const orders = cell<readonly Order[]>();
+  const records = cell<readonly OrderRecord[]>();
+  const trigger = side === 'long' ? '49000' : '51000';
+  const direction = side === 'long' ? 'buy' : 'sell';
+  const account: Plug = {
+    ...plug,
+    orders,
+    records,
+    send: async () => ({ result: 'accepted', filled: '0', price: null, orders: ['a', 's'], protected: false }),
+  };
+  await show({ ...buy, side, kind: 'limit', price: '50000', lasts: 'maker only', stop: trigger } as Draft, account);
+  await pass(1000);
+  await press();
+  await pass(6000);
+  expect(said()).toContain('No fill confirmed');
+  const entry = partial<Order>({
+    id: 'a',
+    market: 'BTC-PERP',
+    side: direction,
+    kind: 'limit',
+    role: 'entry',
+    size: '0.001',
+    filled: '0',
+    price: '50000',
+  });
+  await act(async () => orders.set({ is: 'known', at: Date.now(), value: [entry] }));
+  expect(said()).toContain('Limit order placed');
+  expect(said()).toContain('Unconfirmed');
+  await act(async () =>
+    orders.set({ is: 'known', at: Date.now(), value: [entry, { ...entry, id: 's', waitsFor: 'a', role: 'stop', kind: 'stop', trigger }] }),
+  );
+  expect(said()).toContain('Awaiting fill');
+  expect(said()).not.toContain('Active');
+  await act(async () => {
+    orders.set({ is: 'known', at: Date.now(), value: [] });
+    records.set({
+      is: 'known',
+      at: Date.now(),
+      value: [
+        partial<OrderRecord>({
+          id: 'a',
+          side: direction,
+          market: 'BTC-PERP',
+          did: 'opened',
+          size: '0.001',
+          price: '50000',
+          at: Date.now(),
+        }),
+      ],
+    });
+    read('known', { side, guardsRead: 'unknown' });
+  });
+  expect(said()).toContain('Trade filled');
+  expect(said()).not.toMatch(/Active|Set auto-|has no auto-/);
+  await act(async () => read('known', { side, guardsRead: 'known', guards: [{ ...armed, trigger, covers: '0.0006' }] }));
+  expect(said()).toContain('0.0004 BTC uncovered');
+  expect(said()).not.toContain('Active');
+});
+
 // Catches: an amber "Stop · Unconfirmed" or "Check exits" for a moment on every order that went well, because the answer is there before the account was read again.
 test.each([
   ['an order', { ...buy, stop: '49000' } as Draft, 'Trade filled'],

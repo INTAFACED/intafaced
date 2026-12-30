@@ -964,3 +964,24 @@ it.each([
     },
   );
 });
+
+// Catches: a phone that kept saying "checking" after sign-out or a failed account read.
+it.each([
+  ['visitor', 'Sign in to trade.'],
+  ['person', 'Your open trades can’t be read right now.'],
+] as const)('explains why the phone has no open trades to read for a %s', (as, words) => {
+  orderSheet(
+    (plug) => {
+      Object.assign(plug, {
+        who: live<Who>({ as, name: null, blocked: as === 'visitor' ? words : null }),
+        positions: still({ is: 'unknown', why: 'Unavailable' }),
+      });
+      return { k: 'trade', market: 'SOL-PERP', id: 'SOL', side: 'long', amount: '600' };
+    },
+    (box, opened) => {
+      expect(box.textContent).toContain(words);
+      expect(box.textContent).not.toContain('Checking your open trades.');
+      expect(opened).toEqual([]);
+    },
+  );
+});

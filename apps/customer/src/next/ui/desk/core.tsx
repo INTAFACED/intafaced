@@ -1,8 +1,8 @@
+import { keptOnce, type Stored } from '../../base/kept';
 import { clockTime, dayDate, numberFormatter, shownZone } from '../../base/shared.ts';
 import { useRef, useLayoutEffect, useState, createContext, useContext, useSyncExternalStore, useMemo, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
 import { useLive, useNow } from '../../base/use-live';
-import { keptOnce } from '../../base/kept';
 import { aged } from './protection';
 import { isWaking, onAwake } from './waking';
 import { price as stepped, age, money, percent, short } from '../../base/format';
@@ -29,7 +29,9 @@ export type Popup =
   | 'account'
   | { edit: Position | Order; stop?: Dec }
   | { margin: Position }
-  | { receipt: import('./after/receipt').Kept };
+  | { receipt: import('./after/receipt').Kept }
+  /** A price of another market than the ticket's. `from`: the ticket's market when it was pressed. */
+  | { pressed: { price: Dec; market: MarketId; side?: 'long' | 'short' | undefined }; from: MarketId };
 export type Intent = {
   action: string;
   market: string;
@@ -46,6 +48,8 @@ export type DeskEventState = {
   /** What the open review asks about. */
   asking?: Draft | null;
   instruction: Intent | null;
+  /** The unsent orders of this desk. Absent where a ticket stands alone. */
+  drafts?: import('./drafts').Drafts;
 };
 export const DeskEvents = createContext<DeskEventState | null>(null);
 /** What was asked, what was compared in it, the market that was chosen and the one before. */
@@ -259,34 +263,35 @@ export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] 
       const empty: Known<T> = { is: 'known', value: initial.current, at: 0 };
       return { read: () => empty, watch: () => () => {}, set: () => {} };
     }
-    const shared = keptOnce(p, keptKey, initial.current);
-    if (shared) return shared;
-    let value = initial.current;
-    try {
-      value = JSON.parse(localStorage.getItem(k) ?? 'null') ?? value;
-    } catch {
-      /* storage can be disabled */
-    }
-    let snapshot: Known<T> = { is: 'known', value, at: Date.now() };
-    const watchers = new Set<() => void>();
-    return {
-      read: () => snapshot,
-      watch: (run: () => void) => {
-        watchers.add(run);
-        return () => {
-          watchers.delete(run);
-        };
-      },
-      set: (next: T) => {
-        snapshot = { is: 'known', value: next, at: Date.now() };
-        try {
-          localStorage.setItem(k, JSON.stringify(next));
-        } catch {}
-        watchers.forEach((run) => run());
-      },
-    };
+    return p.kept ? keptOnce(p, keptKey, () => p.kept!(keptKey, initial.current)) : keptOnce(p, k, () => localSetting(k, initial.current));
   }, [p, k, keptKey]);
   return [val(useFeed(store)) ?? initial.current, (next) => store.set(next)];
+}
+function localSetting<T>(k: string, initial: T): Stored<T> {
+  let value = initial;
+  try {
+    value = JSON.parse(localStorage.getItem(k) ?? 'null') ?? value;
+  } catch {
+    /* storage can be disabled */
+  }
+  let snapshot: Known<T> = { is: 'known', value, at: Date.now() };
+  const watchers = new Set<() => void>();
+  return {
+    read: () => snapshot,
+    watch: (run: () => void) => {
+      watchers.add(run);
+      return () => {
+        watchers.delete(run);
+      };
+    },
+    set: (next: T) => {
+      snapshot = { is: 'known', value: next, at: Date.now() };
+      try {
+        localStorage.setItem(k, JSON.stringify(next));
+      } catch {}
+      watchers.forEach((run) => run());
+    },
+  };
 }
 export const useWaking = () => useSyncExternalStore(onAwake, isWaking, isWaking);
 /** `say` is the foot's: where the whole desk is old, it alone says so, and not every figure on it. */

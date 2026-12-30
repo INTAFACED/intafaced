@@ -372,7 +372,7 @@ describe('cancelling the rest of an order that filled in part', () => {
     x.state.stopsAllowed = false;
     const all = await reviewed(tab, { do: 'cancel', orders: 'all' });
     expect(all.words).toBe(
-      `Cancel 3 orders in BTC and SOL. Your auto-sells and targets stay. ${says} The waiting BTC auto-sell at 46,000 on a cancelled entry also ends.`,
+      `Cancel 3 orders in BTC and SOL. Your auto-sells and targets on open positions stay. ${says} The waiting BTC auto-sell at 46,000 on a cancelled entry also ends.`,
     );
     expect(await sent(tab, all)).toMatchObject({ result: 'accepted' });
     expect([entries(x), stands(x)]).toEqual([[], ['stop_loss 0.4 at 48000', 'take_profit 0.4 at 52000']]);

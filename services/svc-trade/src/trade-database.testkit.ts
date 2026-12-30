@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import { tradeAdminUrl } from './trade-admin.testkit.js';
 
 const drizzle = join(import.meta.dirname, '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -35,7 +36,8 @@ async function makeTemplate(url: string): Promise<void> {
 }
 
 /** A database of its own with every migration of the service in it. They run once, in the first file that asks; every other one gets a copy. */
-export async function createTradeDatabase(url: string): Promise<TestDatabase> {
+export async function createTradeDatabase(): Promise<TestDatabase> {
+  const url = await tradeAdminUrl();
   for (let attempt = 1; ; attempt++) {
     try {
       return await createTestDatabase({ service: 'trade', url, template: TEMPLATE });

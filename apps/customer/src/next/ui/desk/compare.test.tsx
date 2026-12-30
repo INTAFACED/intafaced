@@ -215,6 +215,49 @@ test('the time that was asked about decides who did better', async () => {
   expect(document.querySelector('.inkBoth button')!.textContent).toContain('Open BTC');
 });
 
+// Catches: a detached ticket before the selected market receiving the desk's Enter.
+test('after comparison only the unique visible ticket for that exact market can take Enter', async () => {
+  const ticket = (id: string, visible = true) => {
+    const panel = document.createElement('section');
+    panel.className = 'ticket';
+    panel.dataset.market = id;
+    const form = document.createElement('form');
+    form.className = 'orderForm';
+    panel.append(form);
+    document.querySelector('.workArea')!.append(panel);
+    Object.defineProperty(form, 'getClientRects', { value: () => (visible ? [{}] : []) });
+    return { panel, submit: vi.spyOn(form, 'requestSubmit').mockImplementation(() => {}) };
+  };
+  const btc = ticket('BTC-PERP');
+  const spot = ticket('ETH-SPOT');
+  const hidden = ticket('ETH-PERP', false);
+  const eth = ticket('ETH-PERP');
+  await compares();
+  await press('Enter');
+  expect(market()).toBe('ETH-PERP');
+  expect(eth.submit).not.toHaveBeenCalled();
+  await press('Enter', { repeat: true });
+  expect(eth.submit).not.toHaveBeenCalled();
+  await press('Enter');
+  expect(eth.submit).toHaveBeenCalledTimes(1);
+  const other = ticket('ETH-PERP');
+  await press('Enter');
+  expect(other.submit).not.toHaveBeenCalled();
+  expect(eth.submit).toHaveBeenCalledTimes(1);
+  other.panel.remove();
+  eth.panel.remove();
+  await press('Enter');
+  expect(hidden.submit).not.toHaveBeenCalled();
+  expect(spot.submit).not.toHaveBeenCalled();
+  expect(btc.submit).not.toHaveBeenCalled();
+  await press('Escape');
+  await stands(() => expect(title()).toBe(BETTER));
+  await press('Enter', { ctrlKey: true });
+  expect(market()).toBe('BTC-PERP');
+  await press('Enter');
+  expect(btc.submit).toHaveBeenCalledTimes(1);
+}, 20_000);
+
 // Catches: Enter doing nothing on the answer, no way back to it, and the market of before gone.
 test('Enter opens the first, Escape leads out of the review and then back to the comparison, its market and its field', async () => {
   await compares();

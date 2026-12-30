@@ -15,7 +15,7 @@ import { loadArtifact } from '../chain/artifacts.js';
 import type { Keeper, KeeperClient } from './look.js';
 
 const { abi } = loadArtifact('AccountKeeper');
-/** The dearest call, `make` with ten guardians, takes about a tenth of this. */
+/** The dearest calls, `make` and `take` with ten guardians, take about a tenth of this. */
 export const MOST_GAS = 5_000_000n;
 /** So many transactions one person may hand in within an hour. A set-up takes two or three, and a recovery as many. */
 export const SENDS_AN_HOUR = 60;
@@ -38,6 +38,7 @@ export function refusedBecause(data: Hex): ProtectedAccountCheck {
   try {
     const { errorName, args } = decodeErrorResult({ abi, data });
     if (errorName === 'TooSoon') return { is: 'refused', why: 'too soon', from: Number(one.parse(args)[0]) };
+    if (errorName === 'Disputed') return { is: 'refused', why: 'disputed', until: Number(one.parse(args)[0]) };
     if (errorName === 'OverLimit') return { is: 'refused', why: 'over limit', left: String(one.parse(args)[0]) };
     if (isWhy(errorName)) return { is: 'refused', why: WHY[errorName] };
   } catch {

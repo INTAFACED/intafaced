@@ -19,7 +19,7 @@ import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
-import { marginStore, readMargin, STOP_DISTANCE, ticketOptions, ticketStop, ticketTerms } from '../../base/ticket-terms.ts';
+import { marginStore, needsAccount, readMargin, STOP_DISTANCE, ticketOptions, ticketStop, ticketTerms } from '../../base/ticket-terms.ts';
 import {
   useEffect,
   useId,
@@ -508,6 +508,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     m = known(markets)?.find((one) => one.id === market) ?? null,
     open = useOpens(),
     account = useKnown(plug.account),
+    access = needsAccount(useKnown(plug.who)),
     standing = useLive(plug.positions),
     positions = known(standing),
     saved = useLive(marginStore(plug)),
@@ -579,17 +580,21 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     lever = terms?.leverage ?? LOSS_LEVERAGE,
     mode = terms?.marginMode,
     waiting =
-      standing.is !== 'known'
-        ? 'Checking your open trades.'
-        : less || same
-          ? null
-          : markets.is !== 'known' || !m || m.maxLeverage === null || m.unread?.includes('maxLeverage')
-            ? 'Checking the market rules.'
-            : saved.is !== 'known' || options.is !== 'known'
-              ? 'Checking your trade settings.'
-              : plug.setting && !mode
-                ? 'Checking the margin mode.'
-                : null,
+      standing.is === 'unknown'
+        ? 'Your open trades can’t be read right now.'
+        : standing.is === 'old'
+          ? 'Your open trades aren’t up to date. Check again in a moment.'
+          : standing.is === 'loading'
+            ? 'Checking your open trades.'
+            : less || same
+              ? null
+              : markets.is !== 'known' || !m || m.maxLeverage === null || m.unread?.includes('maxLeverage')
+                ? 'Checking the market rules.'
+                : saved.is !== 'known' || options.is !== 'known'
+                  ? 'Checking your trade settings.'
+                  : plug.setting && !mode
+                    ? 'Checking the margin mode.'
+                    : null,
     byRisk = (by === 'risk' || byLoss) && !against,
     free = useFreeIn(account, m, same, lever, side, mode);
   // Its book, for what an order now would pay. It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
@@ -670,14 +675,14 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
               target: targetAt ?? 'none',
             }
           : null;
-  // A visitor can open the wallet that will read the positions. Until then no figures, warm-up or review.
+  // Let a visitor see the estimate and open the wallet. Only current terms can warm up or open an order review.
   const preview = proposed ? plug.preview(proposed) : null,
-    draft = waiting ? null : proposed,
-    v: Preview | null = waiting ? null : preview,
+    draft = waiting || access ? null : proposed,
+    v: Preview | null = waiting && !access ? null : preview,
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
-    asks = useStepOf(waiting ? preview?.problems.find((p) => p.field === 'account' && p.weight === 'stops') : trouble),
+    asks = useStepOf(waiting || access ? preview?.problems.find((p) => p.field === 'account' && p.weight === 'stops') : trouble),
     ready = !!draft && trouble?.weight !== 'stops',
     hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
@@ -694,6 +699,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           })
         : null,
     /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck =
+      access ??
       blocked ??
       waiting ??
       (byLoss && text !== '' && !risk ? 'Enter a loss above zero.' : null) ??

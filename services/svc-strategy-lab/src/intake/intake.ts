@@ -68,10 +68,10 @@ function refuseFirst(problems: readonly Problem[]): void {
   throw new Refusal('lab.not_understood', `${where}${first.why}${first.text === '' ? '' : ` ("${first.text}")`}`, { problems });
 }
 
-/** From any way in to the strict format. Only checks and translates: nothing here runs a strategy. */
-export function draftFrom(request: DraftRequest): Draft {
+/** From any way in to the strict format. Only checks and translates: nothing here runs a strategy. `listed`: the names of all markets there are. */
+export function draftFrom(request: DraftRequest, listed: readonly string[] = []): Draft {
   try {
-    return translated(request);
+    return translated(request, listed);
   } catch (error) {
     // Thousands of brackets inside each other. Nobody writes that, so it is not worth a parser that can.
     if (error instanceof RangeError) throw new Refusal('lab.not_understood', 'this is nested too deeply');
@@ -79,7 +79,7 @@ export function draftFrom(request: DraftRequest): Draft {
   }
 }
 
-function translated(request: DraftRequest): Draft {
+function translated(request: DraftRequest, listed: readonly string[]): Draft {
   const form = request.settings ?? {};
   let signal: unknown;
   let settings: Settings;
@@ -99,7 +99,7 @@ function translated(request: DraftRequest): Draft {
     signal = { kind: 'code', language: 'javascript', source: request.text.replaceAll('\r\n', '\n'), inputs: [] };
     settings = settled({}, form);
   } else {
-    const read = request.from === 'pine' ? readPine(request.text) : readWords(request.text, { ...need(USUAL[0]).is, ...form });
+    const read = request.from === 'pine' ? readPine(request.text) : readWords(request.text, { ...need(USUAL[0]).is, ...form }, listed);
     refuseFirst(read.problems);
     if (read.rules === null)
       throw new Refusal(

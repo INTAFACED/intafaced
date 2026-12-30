@@ -1752,7 +1752,7 @@ async function screens(plug: Plug) {
     ]),
   ];
   const brief = ([name]: View): boolean => BRIEF.test(name);
-  return { views: views.filter((one) => !brief(one)), more: [...more, ...views.filter(brief)], times };
+  return { views: views.filter((one) => !brief(one)), more: [...more, ...views.filter(brief)], times, asked, toldOf };
 }
 const quiet = async (ms = 400): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const QUESTIONS = [
@@ -1959,7 +1959,7 @@ const parse = (line: string) => {
   }
   return it;
 };
-function readFrom(box: Element) {
+function readFrom(box: Element | string[]) {
   const said: Said[] = [],
     lines: string[] = [];
   let words = '',
@@ -1973,10 +1973,29 @@ function readFrom(box: Element) {
       if (figures) said.push({ words: (under ?? (own ? rest : words)).slice(0, 70), figures });
     }
   };
+  // An answer consists only of text. Feed the same text nodes to the same reader without constructing a temporary DOM per question.
+  if (Array.isArray(box)) {
+    take(box, null);
+    return { said, lines };
+  }
+  // Read each table's headings and each row's symbol once per snapshot. Either may change on the next draw.
+  const headers = new Map<Element, NodeListOf<Element>>();
+  const rowNames = new Map<Element, string>();
   const flush = (): void => {
-    const row = cell?.closest('tr'),
-      head = row && cell?.closest('table')?.querySelectorAll('thead th')[[...row.children].indexOf(cell!)]?.textContent;
-    take(texts, head ? `${/[A-Z]{3,}/.exec(row.textContent!)?.[0] ?? ''} · ${plain(head)}` : null);
+    const row = cell?.closest('tr');
+    const table = row && cell?.closest('table');
+    let under: string | null = null;
+    if (row && table) {
+      let heads = headers.get(table);
+      if (!heads) headers.set(table, (heads = table.querySelectorAll('thead th')));
+      const head = heads[[...row.children].indexOf(cell!)]?.textContent;
+      if (head) {
+        let name = rowNames.get(row);
+        if (name === undefined) rowNames.set(row, (name = /[A-Z]{3,}/.exec(row.textContent!)?.[0] ?? ''));
+        under = name + ' · ' + plain(head);
+      }
+    }
+    take(texts, under);
     texts = [];
   };
   // One walk by hand: a search through the page for each kind of thing took longer than drawing it.
@@ -4403,13 +4422,14 @@ const TRUE_LATER = `
  @ phone own → $13,894.30
  @ phone pin → $13,894
  @ phone there → −$45.00 | $13,849.30 | +$316.00 | $14,210.30 | −$470.14 | $13,424.16 | −$605.47 | $13,288.83
+ · High @ desk whole → 50,250 | 50,602 | 48,592 | 46,079
+ · Low @ desk whole → 50,250 | 49,044 | 48,190 | 47,687 | 46,682 | 44,170 | 41,657 | 42,160
  · Stop / target → 18 | 144.20
 # # won @ asked how → 1, 0 | 4, 1 | 26, 15
 # # won @ asked my → 26, 15 | 1, 1 | 4, 1 | 21, 14
 # # won @ asked what → 4, 1 | 1, 1 | 26, 15
 # AAVE → 0.31 | $46.10 | +$1.39 | +3.12%
 # AVAX → 4.2 | $89.67 | +$1.89 | +2.15%
-# BTC @ desk whole → 0.0099
 # BTC at # @ phone activity → 0.17 47,100 | −$279.64 | 0.17 48,700 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # BTC at # @ phone home → 0.17 47,100 | −$279.64 | 0.17 48,700
 # BTC at # · fee # @ glass deal → 0.17 48,700 $3.73 | 0.17 47,100 $3.60 | −$275.60 | 0.11 46,450 $2.29 | 0.11 47,010 $2.33 | −$63.93
@@ -4488,7 +4508,6 @@ const TRUE_LATER = `
 # fee @ glass home → $1.89 | $2.82 | $1.54 | $3.73 | $1.97 | $2.29 | $1.10
 # fee @ phone activity → $1.89 | $2.82 | $1.54 | $3.73 | $1.97 | $2.29 | $1.10
 # fee @ phone home → $1.89 | $2.82 | $1.54 | $3.73 | $1.97
-# if it only fills at # @ desk whole → −$17.86 48,753
 # in fees in the last ~ → −$26.35
 # is on its way to somebody → $146.25 | 1.2
 # losing trade, # together → 1 −$330.79
@@ -4505,7 +4524,6 @@ const TRUE_LATER = `
 # of it can leave now → $7,818.10
 # open → +$0.71
 # open trades, # together → 2 +$0.71
-# opened at # @ desk whole → −$10.51 50,251
 # smaller size → $4,302,
 # to trading → $73.40
 # to ~ → $146.25
@@ -4514,7 +4532,7 @@ const TRUE_LATER = `
 # winning trade, # together → 1 +$331.50
 #h high @ desk a → 3,161.2 | −$272.70
 #h high @ desk ticket → 158.40 | +$539.99
-#h high @ desk whole → 50,990 | +1% | 50,753 | +$4.41
+#h high @ desk whole → 50,990
 #h low @ desk a → 3,021.9 | −$537.22
 #h low @ desk ticket → 149.90 | +$285.13
 #h low @ desk whole → 48,620
@@ -4561,7 +4579,6 @@ Arrives @ glass send → $6,542.21
 Arrives @ glass shift → $6,542.21
 Arrives @ phone shift → $1.20
 Ask @ desk whole → 50,251
-At auto-sell → −$12.99
 At market, at least # → 49,998
 At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
 At or above, a price: # → 152.71
@@ -4574,7 +4591,6 @@ Auto-close @ desk a → +1% | +2% | +3% | +5%
 Auto-close @ phone trade → −0.1%
 Auto-close price: # → 51,758
 Auto-sell # · from now → 150.00 | −$31.11
-Auto-sell @ desk whole → 49,245 | −$12.99
 Auto-sell @ glass coin → 133.70 | −$40.43 | 144.20
 Auto-sell @ glass home → 133.70 | −$40.43 | 144.20
 Auto-sell @ glass markets → 133.70 | −$40.43 | 144.20
@@ -4588,6 +4604,7 @@ Available @ desk account → $7,432.10
 Available @ desk holding → $7,011.11
 Available @ desk market → $7,209.04
 Available @ desk sure → $7,432.10 | $7,382.10
+Available @ desk whole → $5,520.10
 Available after @ desk ticket → $7,334.93
 Available now # → $7,432.10
 Avalanche @ asked how → $89.67
@@ -4623,7 +4640,7 @@ Behind trades → $1,982.06
 Behind your open positions → $1,982.06
 Best and worst @ phone coin → −$51.48 | +$137.80 | −$116
 Best and worst @ phone home → +$137.80 | −$116
-Bid @ desk whole → 50,249 | −1% | 49,748 | −$8.02
+Bid @ desk whole → 50,249
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin @ phone own → 50,250 | +2.53%
@@ -4696,7 +4713,7 @@ Chainlink @ phone worth → 0.4%
 Changed what you have by → $0.00 | −$147.25
 Close # of ETH → 25% | −$83.57
 Close # of your # SOL long at market, at no less than #. At the price  → 7.5 30 149.78 $82.17 150, 144.2
-Close # positions at market: ETH long # and SOL long #. At the prices  → 2 1.9 30 $10.26 1 47,800
+Close # positions at market: ETH long # and SOL long #. At the prices  → 2 1.9 30 $10.26 1 1.5 3,310 47,800
 Closed → −$51.48
 Closed, whole or in part @ asked how → −$51.00 | −$293.98 | −$61.60 | +$141.52
 Closed, whole or in part @ asked my → +$141.52 | +$140.00 | −$293.98 | +$486.50
@@ -4959,11 +4976,10 @@ Made by your trades since ~ → −$320.85 | 1
 Margin → $513.72
 Margin + fee @ desk a → $6,693.08 | $32.71
 Margin + fee @ desk ticket → $96.90 | $0.27
-Margin + fee @ desk whole → $499.97 | $0.28
 Margin used @ desk account → 14.0%
 Mark @ desk a → +5% | 3,127.4 | −$336.88
 Mark @ desk ticket → +5% | 151.30 | +$327.11
-Mark @ desk whole → 50,250 | +5%
+Mark @ desk whole → 50,250
 Median move → +3.8%
 Monday ~ @ glass activity → −$64.53 | $0.00
 Monday ~ @ phone activity → −$64.53 | −$71.20 | +$116.80
@@ -4984,7 +5000,6 @@ Nov @ glass home → 17 | 18 | 19 | 20 | 21 | 22 | $0.00
 Now # of # SOL has no auto-sell. This one is for all of it. → 18 30
 Now @ desk a → $7,432.10
 Now @ desk ticket → $7,432.10
-Now @ desk whole → $7,432.10
 Now @ glass stories → 151.30 | 3,127.4
 Now it brings → −$83.57
 Oct → +$59.30
@@ -5014,7 +5029,6 @@ Out at @ glass deal → 47,100 | 3,190.5 | 47,010
 Out at @ glass line → 3,190.5 | 151.30
 Out at @ glass stories → 151.30
 Out at @ phone line → 3,190.5
-Price change · # at # estimated # → −5% 47,738, −$12.99
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$633.88
 Price change · # at #, estimated # @ desk ticket → −5% 143.74 +$105.95
 Price now @ glass if → 151.29 | 3,127.5 | 50,251 | 151.21 | 2,973.8
@@ -5163,7 +5177,6 @@ Trading, can leave now → $7,000.55
 Trading: # → $13,003.34
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 1.2 | 154.33
-Try exit · net → +5% | 52,763 | +$24.30 | +2.5% | 51,506 | +$11.87
 Tuesday ~ @ asked what → +$83.94 | −$3.89
 Tuesday ~ @ glass home → +$36.80
 Tuesday ~ @ phone activity → +$36.80 | −$88.10
@@ -5206,7 +5219,6 @@ What happened, newest first @ column room → −$0.52 | +$66.25 | +$68.77 | −
 What is left, at its stop # → 144.20
 What it changed in all you have → −$147.25
 When ETH falls to # close # of ETH → 3,150, 25%
-With this order @ desk whole → −$12.99 | −5%
 Withdrawals → −$2.00
 Without an auto-sell → 18
 Worst price @ desk a → 3,111.7
@@ -6091,9 +6103,8 @@ const TRUE_EMPTY = `
  @ phone pin → $0
  @ phone there → +3.5% | −6.7% | +5.8% | −7.3% | −14.1%
  · High @ desk orders → 50,602 | 48,592 | 50,250
- · High @ desk whole → 50,250 | 50,602 | 48,592 | 46,079
  · Low @ desk orders → 46,682 | 44,170 | 42,160 | 50,250 | 49,044 | 47,687 | 41,657
- · Low @ desk whole → 50,250 | 49,044 | 48,190 | 47,687 | 46,682 | 44,170 | 41,657 | 42,160
+# BTC @ desk whole → 0.00023
 # ETH · # @ phone trade → 0.0167 $51.18
 # USDC available in your wallet → $0.00
 # away @ glass trade → 3.0% | 100.0% | 99.2%
@@ -6105,18 +6116,19 @@ const TRUE_EMPTY = `
 # can leave now → $0.00
 # for # of Bitcoin → $0.05 $100
 # free → $0.00
+# if it only fills at # @ desk whole → −$0.42 48,753
 # in funding in the last ~ → $0.00
 # in funding this week → $0.00
-# of equity → 0.5% | 1% | 2%
 # of it can leave now → $0.00
 # open → $0.00
+# opened at # @ desk whole → −$0.25 50,251
 # to # → 141.07 155.99 | 46,852 51,807 | 2,915.9 3,224.3
 # usual @ phone coin → 1.1× | 0.7×
 #d @ desk funding → $0.00
 #d @ desk history → $0.00
 #h high @ desk a → 3,161.2
 #h high @ desk ticket → 158.40
-#h high @ desk whole → 50,990
+#h high @ desk whole → 50,990 | +1% | 50,753 | +$0.10
 #h low @ desk a → 3,021.9
 #h low @ desk ticket → 149.90
 #h low @ desk whole → 48,620
@@ -6137,6 +6149,7 @@ Arrives @ glass send → $6,542.21
 Arrives @ glass shift → $6,542.21
 Ask @ desk ticket → 151.31
 Ask @ desk whole → 50,251
+At auto-sell → −$0.31
 At market, at least # → 49,998
 At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
 At or above, a price: # → 152.71
@@ -6148,12 +6161,14 @@ Auto-close @ desk ticket → 154.33
 Auto-close @ phone trade → −0.1% | +2.6%
 Auto-close price: # → 3,221.2 | 51,758 | 155.84
 Auto-sell # away → 1% | 2% | 5% | 10%
+Auto-sell @ desk whole → 49,245 | −$0.31
 Auto-sell @ phone trade → −2.2%
 Auto-sell, a price: # → 2996.7
 Available @ desk a → $0.00
 Available @ desk account → $0.00
 Available @ desk ticket → $0.00
-Available @ desk whole → $0.00
+Available after @ desk whole → −$11.57
+Available now # → $0.00
 Avalanche @ glass home → +2.15% | 0.8×
 Avalanche @ glass markets → +2.15%
 BTC @ glass door → 50,250 | +2.53%
@@ -6162,7 +6177,7 @@ BTC · Interval → 1
 BTC · Rate → +0.0017%
 Bid @ desk a → 3,127.3
 Bid @ desk ticket → 151.29
-Bid @ desk whole → 50,249
+Bid @ desk whole → 50,249 | −1% | 49,748 | −$0.19
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin @ phone own → 50,250 | +2.53%
@@ -6179,7 +6194,6 @@ Day @ glass coin → −3.1% | +2.0%
 Day @ glass home → +2.5%
 Dec @ glass activity → 15
 Dec @ glass home → 15 | 16 | 17 | 18 | 19 | 20 | $0.00
-Details → 0.5% | 1% | 2%
 Dollars in your wallet @ glass add → $0.00 | $6,542.21
 Dollars in your wallet @ glass money → $0.00
 Dollars in your wallet @ glass people → $0.00 | $6,542.21
@@ -6188,6 +6202,7 @@ Dollars in your wallet @ glass shift → $0.00 | $6,542.21
 ETH · Change → +2.00%
 ETH · Interval → 1
 ETH · Rate → +0.0017%
+Equity # @ desk whole → −$0.01
 Estimated loss on # of Bitcoin → $100
 Ethereum @ glass home → +2.00% | 0.7×
 Ethereum @ glass if → +2.00% | 0.7×
@@ -6258,13 +6273,15 @@ Leverage → 4 | 8
 Litecoin @ glass home → +1.62% | 0.6×
 Litecoin @ glass markets → +1.62%
 Made by your trades since ~ → $0.00
+Margin + fee @ desk whole → $11.56 | $0.01
 Margin used @ desk account → $0.00
 Mark @ desk a → 3,127.4
 Mark @ desk ticket → 151.30
-Mark @ desk whole → 50,250
+Mark @ desk whole → 50,250 | +5%
 Median move → +3.8%
 Month @ phone home → 6
 Month @ phone markets → 8
+Now @ desk whole → $0.00
 Only you → $0.00 | 0%
 Only you have the key @ glass home → $0.00
 Only you have the key @ glass money → $0.00
@@ -6277,6 +6294,7 @@ Open on the desk @ glass home → 48,620 50,990
 Open on the desk @ glass order → 3,021.9 3,161.2 | 48,620 50,990
 Open orders → 0
 Positions → 0
+Price change · # at # estimated # → −5% 47,738, −$0.31
 Price now @ glass if → 3,127.5 | 50,251 | 151.21 | 2,973.8
 Price of one → 152.71
 SOL @ glass home → 151.20 | −3.07%
@@ -6290,6 +6308,7 @@ SOL · Interval → 1
 SOL · Rate → −0.0021%
 Send USDC on Base Sepolia to → 1717 | 17
 Size @ glass if → 0.2227 | 0.4 | 0.0297 | 1.974 | 0.3026
+Size step @ desk whole → $11.56
 Solana @ glass activity → 151.20 | −2.95%
 Solana @ glass home → −3.07% | 1.1× | 151.20 | −2.95%
 Solana @ glass if → −3.07% | 1.1×
@@ -6320,10 +6339,12 @@ Trading, can leave now → $0.00
 Trading: # → $0.00
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 1.2 | 154.33
+Try exit · net → +5% | 52,763 | +$0.56 | +2.5% | 51,506 | +$0.27
 Uniswap @ glass home → −2.93% | 1.0×
 Waiting for history → 50,250 | 3,127.4 | 151.30 | $10.64 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 What happened, newest first @ column room → $0.00
 What you do shows up here. → $0
+With this order @ desk whole → −$0.31 | −5%
 Withdrawable → $0.00
 Worth @ glass if → $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86
 XRP @ glass home → +2.67%
@@ -6344,6 +6365,7 @@ You have # in dollars → $0.00
 You have now → $0.00
 You made # since ~ → $0.00
 You need # more in your trading account for this size. @ desk sure → $175.38 | $160.32 | $300.81 | $225.19
+You need # more in your trading account for this size. @ desk whole → $11.63
 You need # more in your trading account for this size. @ glass if → $175.38 | $160.32 | $300.81 | $225.19
 You need # more in your trading account for this size. @ phone trade → $51.20
 You paid in ~ → $0.00
@@ -6430,10 +6452,10 @@ At the target, # → −4.5% | −6.4%
 At worst @ asked what → −$11,533.23 | −$3,325.49
 Auto-close @ phone trade → +1.9% | −0.1%
 Auto-close price: # → 51,200 | 51,758
+Auto-sell @ desk whole → 49,245
 Auto-sell @ glass markets → 47,100 | −$539.90
 Available @ desk a → $7,432.10
 Available @ desk ticket → $7,432.10
-Available @ desk whole → $5,520.10
 BTC moved down at least # from the daily open on # of the last # compl @ desk whole → 2.00% 0 89 2.00% 0 89
 Back to now → $13,557 | 93 | −$610.80
 Best and worst @ phone coin → −$51.48 | +$137.80 | −$116 | −$42.42 | +$17.62
@@ -6712,7 +6734,7 @@ glass read → 1 1 1 1 4 4 4 1 1 1 1 1 1 0 1 0 1 1 1
 phone close BTC → 1 1 1 1 0 0 0 0 1 1 1 1 1 1 0 0 1 1 1
 phone close SOL → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 0 1 1
 desk last → 0 0 0 0 0 0 0 0 0 3 0 0 0 5 0 5 0 0 0
-desk whole → 1 6 9 5 12 12 6 1 3 2 3 2 3 3 7 3 6 2 2
+desk whole → 1 6 9 5 12 12 6 1 3 2 3 2 3 2 7 3 6 2 2
 glass home → 25 25 17 17 20 17 19 15 6 4 5 6 5 60 9 4 7 4 6
 phone home → 5 6 8 5 8 2 2 1 3 4 2 5 4 7 7 3 4 4 4
 glass own home → 14 14 5 3 2 5 6 3 5 4 4 6 5 9 8 4 6 4 6
@@ -7597,7 +7619,7 @@ beforeAll(async () => {
   const { openPlug } = await import('./live');
   window.history.replaceState(null, '', `#take=${THEIRS[0]![0]}`);
   const { plug } = openPlug();
-  const { views, more, times } = await screens(plug);
+  const { views, more, times, asked, toldOf } = await screens(plug);
   // A window of the desk looks for the order box through the whole page: here it finds one at once.
   document.body.innerHTML = '<div class="boxes"><i class="ticket"></i></div>';
   const roots: Root[] = [];
@@ -7641,8 +7663,6 @@ beforeAll(async () => {
     );
     for (const value of [up, tickers.value]) await act(async () => w.tell('The prices could not be read.', { ...tickers, value }));
   };
-  const { asked } = await import('./ui/glass/asked');
-  const { toldOf } = await import('./ui/glass/stage-told');
   /** `half`: every third question, in turn, for a state that much stands in already. */
   let turn = 0;
   const look = (half = false): Seen => {
@@ -7650,10 +7670,10 @@ beforeAll(async () => {
     turn += 1;
     for (const question of QUESTIONS.filter((_, i) => !half || i % 3 === turn % 3)) {
       const told = asked(plug, question, false) ?? toldOf(plug, question),
-        box = document.createElement('div');
+        texts: string[] = [];
       for (const text of told ? [told.title, ...told.lines.flatMap((it) => [it.words, it.text]), told.topic?.text, told.foot] : [])
-        if (text) box.appendChild(document.createElement('p')).textContent = String(text);
-      seen.set(`asked ${question}`, readFrom(box));
+        if (text) texts.push(String(text));
+      seen.set(`asked ${question}`, readFrom(texts));
     }
     return seen;
   };
@@ -7705,9 +7725,10 @@ beforeAll(async () => {
         if (!on.test(name) || (round > 9 && !/ ticket /.test(name) && !LISTS.test(name))) continue;
         const product = name.split(' ')[0]!;
         for (const one of box.querySelectorAll<HTMLButtonElement>('button,[role=tab],summary')) {
+          if (one.disabled) continue;
           const said = calledAs(one),
             id = `${LISTS.test(name) ? name : product} ${DAYS.test(said) ? 'day' : said}`;
-          if (one.disabled || pressed.has(name + said) || idle.has(id) || NEVER.test(said)) continue;
+          if (pressed.has(name + said) || idle.has(id) || NEVER.test(said)) continue;
           pressed.add(name + said);
           // The spans of a chart are the same on every page.
           if (SPAN.test(said) || DAYS.test(said)) idle.add(id);

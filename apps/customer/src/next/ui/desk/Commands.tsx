@@ -555,6 +555,41 @@ export function Commands({
       { id: 'settings', title: 'Desk settings', kind: 'setting', go: () => popup('settings') },
       { id: 'book', title: 'Order book and trades', kind: 'room', go: () => popup('flow') },
       {
+        id: 'add-panel',
+        title: 'Add a panel',
+        kind: 'setting',
+        called: [
+          'widget',
+          'widgets',
+          'panel',
+          'panels',
+          'add widget',
+          'add a widget',
+          'add panel',
+          'add panels',
+          'add widgets',
+          'add box',
+          'add a box',
+        ],
+        now: () => 'Choose from the Add menu',
+        go: () => {
+          popup(null);
+          setTimeout(() => document.querySelector<HTMLElement>('[data-add]')?.click());
+        },
+      },
+      {
+        id: 'link-panels',
+        title: 'Link panels',
+        kind: 'help',
+        called: ['link widgets', 'link boxes', 'link panel', 'link widget'],
+        also: 'group groups together',
+        now: () => 'Pick the same group number in each header menu',
+        go: () =>
+          shell.tell(
+            'Open the … menu in each panel header. Choose the same group number to switch markets together. Group 1 follows the order.',
+          ),
+      },
+      {
         id: 'desks',
         title: 'Desks',
         kind: 'setting',

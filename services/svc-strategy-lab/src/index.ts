@@ -1,6 +1,7 @@
 import { readSettings } from './env.js';
 import { Tests } from './lab/tests.js';
 import { Ahead } from './market/ahead.js';
+import { Coins } from './market/coins.js';
 import { History } from './market/history.js';
 import { Venue } from './market/venue.js';
 import { messageOf } from './refusal.js';
@@ -16,8 +17,9 @@ const sql = openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX);
 const log = (message: string, detail?: unknown): void => app.log.warn({ detail }, message);
 const venue = new Venue(settings.historyUrl);
 const history = new History(sql, venue);
+const coins = new Coins(venue, log);
 const tests = new Tests({ sql, appFee: settings.appFee, perHour: env.LAB_TESTS_PER_HOUR, log });
-const app = buildApp({ sql, settings, history, venue, tests });
+const app = buildApp({ sql, settings, history, coins, tests });
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 

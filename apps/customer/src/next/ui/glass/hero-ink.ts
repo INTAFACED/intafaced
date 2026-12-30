@@ -30,7 +30,13 @@ export interface Left {
   nowX: number;
   marks: readonly Mark[];
 }
+export function exposureOf(positions: readonly { side: 'long' | 'short' }[], coins: boolean): Right['exposure'] {
+  const short = positions.some((p) => p.side === 'short');
+  if (short && (coins || positions.some((p) => p.side === 'long'))) return 'offset';
+  return coins || positions.length ? 'small' : 'cash';
+}
 export interface Right {
+  exposure: 'small' | 'offset' | 'cash';
   flat: readonly Bend[];
   bent: readonly Bend[] | null;
   stops: readonly { move: number; good: boolean }[];
@@ -382,8 +388,14 @@ export function drawRight(p: Pen, r: Right, s: Scale): void {
   if (s.far < 1.5) {
     // No dollar labels on a flat line. Both sentences can use that space, and the last line must clear the ticks.
     const width = r.edge - x0 - 2,
-      above = wrapped(g, 'Dollars stand still, whatever prices do.', width),
-      below = wrapped(g, 'Buy a coin to see how price moves affect you.', width),
+      [top, bottomText] =
+        r.exposure === 'offset'
+          ? (['Your gains and losses offset each other.', 'Your total barely moves.'] as const)
+          : r.exposure === 'small' || r.bent
+            ? (['Even a 20% move makes little change.', 'Point here to see how much.'] as const)
+            : (['Dollars stand still, whatever prices do.', 'Buy a coin to see how price moves affect you.'] as const),
+      above = wrapped(g, top, width),
+      below = wrapped(g, bottomText, width),
       leading = bottom - mid < 30 ? 12 : 15,
       first = Math.max(TOP, mid - 12 - (above.length - 1) * leading),
       next = Math.min(mid + 22, bottom - 4 - (below.length - 1) * leading);

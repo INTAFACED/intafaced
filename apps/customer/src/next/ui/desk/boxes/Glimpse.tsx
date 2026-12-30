@@ -1,4 +1,5 @@
 // What a box would show, small and live, before you put it on the desk.
+import type { Kind } from './kinds';
 import { dayOf } from '../../../base/day';
 import { toPixel } from '../../../base/dec.ts';
 import { useMemo } from 'react';
@@ -18,8 +19,15 @@ export const WHY: Record<string, string> = {
   funding: 'Holding cost',
   exposure: 'Liquidation and stops',
   scanner: 'Strength and flows',
+  depth: 'Bid and ask totals',
+  flow: 'Buys vs sells · up to 5m',
+  blocks: 'By value · up to 5m',
+  profile: 'By level · up to 5m',
+  pulse: '1m, 15m, 4h indicators',
+  turnover: '24 closed hours',
+  relative: 'Returns · up to 24h',
   strip: 'Price, 24h, volume',
-};
+} satisfies Record<Kind, string>;
 
 /** Small bars from the middle: right and green for up, left and red for down. */
 const Bars = ({ of }: { of: readonly number[] }) => {

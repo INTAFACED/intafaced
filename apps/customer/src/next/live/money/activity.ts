@@ -1,11 +1,14 @@
 /** What happened to a person's money, line by line, and the sums of exactly those lines: by day, by market, by year and on paper. */
 import { add, compare, dec, ratio, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { coinFill, cut, dayResult, lastOf, madeBy, onlyFee, partOf } from '../../base/activity-amounts';
+import { rowsOf as gathered } from '../../base/happened';
+import { isDec } from '../../base/dec';
 import { plainly } from '../../base/command/numbers';
 import type { Dec, MarketId, Time, Trade } from '../../plug';
 import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, Sums, Year } from '../../plug/money';
 import type { Paid } from '../../plug/rest';
 import { dayDate } from '../../../shared/time';
-import { perObject } from '../store';
+import { kept, perObject } from '../store';
 import { soldOf } from './coins';
 import type { Moved } from './moved';
 import { cameIn, changeOf, isDollar, NOTHING, partsOf, touches, type Moment, type PastIn } from './past';
@@ -295,7 +298,7 @@ export function understood(typed: string, now: Time): Asked {
   for (let k = 0; k < list.length; k++) {
     const [word, next] = [list[k]!, list[k + 1] ?? ''];
     const iso = /^(\d{4})-(\d\d)-(\d\d)$/.exec(word);
-    const amount = /^([<>])?\$?(\d[\d.,]*|[.,]\d+)$/.exec(word);
+    const amount = /^([<>])?[+−-]?\$?(\d[\d.,]*|[.,]\d+)$/.exec(word);
     const plain = amount ? plainly(amount[2]!) : null;
     const than = plain !== null ? dec(plain) : null;
     if (word === 'today') span(today.getFullYear(), today.getMonth(), today.getDate());
@@ -316,7 +319,10 @@ export function understood(typed: string, now: Time): Asked {
 }
 const ONE = dec('1')!;
 /** "250" finds 250, 250.37 and −250: what stands before the point, or all of it when somebody types the cents. */
-function matchesAmount({ way, than, cents }: Asked['amounts'][number]): (one: Row) => boolean {
+function matchesAmount(
+  { way, than, cents }: Asked['amounts'][number],
+  shown: ReadonlyMap<string, readonly Dec[]> | undefined,
+): (one: Row) => boolean {
   const whole = str(than).split('.')[0]!;
   const fits = (value: Dec | null | undefined) => {
     if (value == null) return false;
@@ -333,8 +339,65 @@ function matchesAmount({ way, than, cents }: Asked['amounts'][number]): (one: Ro
     if (way === '<') return size < than && size > ZERO;
     return cents ? size === than : size - (size % ONE) === than;
   };
-  return (one) => fits(one.amount) || fits(one.coin) || fits(one.effect);
+  return (one) => fits(one.amount) || fits(one.coin) || fits(one.effect) || (way === '=' && !!shown?.get(one.id)?.some(fits));
 }
+
+// Like the calendar, carry fractions of a cent across midnight. Only days that have rows are needed here.
+const dayTotals = perObject((rows: readonly Row[]) => {
+  const by = new Map<Time, Scaled>();
+  const day = beginning('day');
+  for (const row of rows) {
+    const at = day(row.at);
+    by.set(at, (by.get(at) ?? ZERO) + row.closed + row.paid + row.cost);
+  }
+  const totals = new Map<Time, Pick<Day, 'booked' | 'cents'>>();
+  let ever = ZERO;
+  for (const [at, booked] of [...by].sort(([a], [b]) => a - b)) {
+    totals.set(at, { booked: str(booked), cents: str(dayCents(ever, ever + booked)) });
+    ever += booked;
+  }
+  return totals;
+});
+/** Match the displayed group as a whole, keeping every constituent payment in the sums and file. */
+const amountsOnScreen = perObject((rows: readonly Row[]) =>
+  kept(({ history, days }: { history: readonly Trade[]; days: ReturnType<typeof dayTotals> | undefined }) => {
+    const index = new Map<string, readonly Dec[]>();
+    const trades = new Map(history.map((t) => [t.id, t]));
+    const last = lastOf(rows, trades);
+    const day = beginning('day');
+    for (const { of, at } of gathered(rows, days ? 'day' : 'hour')) {
+      const l = of[0]!;
+      const values: Dec[] = [];
+      const total = days?.get(day(at));
+      if (l.what === 'funding') {
+        const parts = of.map((one) => dec(of.length === 1 ? one.amount : one.effect));
+        if (parts.some((part) => part === null)) continue;
+        const sum = sumOf(parts as Scaled[]);
+        values.push(str(roundScaled(sum, 2)));
+        if (total && dec(total.booked) === sum) values.push(total.cents);
+      } else if (l.what === 'trade') {
+        const trade = l.trade ? trades.get(l.trade) : undefined;
+        const part = partOf(l, trade, last.has(l.id));
+        const coin = coinFill(l);
+        if (!coin && onlyFee(l, trade, part)) {
+          if (l.fee !== null && isDec(l.fee) && dec(l.fee) !== ZERO) values.push(cut(l.fee, 2));
+        } else {
+          const amount = coin?.usd ?? madeBy(l, trade, part);
+          if (amount !== null && isDec(amount)) {
+            values.push(str(roundScaled(dec(amount)!, 2)));
+            const allocated = dayResult(amount, total);
+            if (!coin && allocated !== amount && allocated !== null) values.push(allocated);
+          }
+        }
+        const match = PART.exec(l.more ?? '');
+        if (match && isDec(match[1]!) && isDec(match[2]!)) values.push(match[1]!, str(roundScaled(dec(match[2])!, 6)));
+      }
+      if (values.length) for (const one of of) index.set(one.id, values);
+    }
+    return index;
+  }),
+);
+const NO_TRADES: readonly Trade[] = [];
 
 /**
  * So many lines, newest first, with all the funding between them. It comes every hour for every trade: counted along, a page of a hundred lines
@@ -388,9 +451,9 @@ export function activityOf(
   many: number,
   gaps: readonly string[],
   now: Time,
+  history: readonly Trade[] = NO_TRADES,
 ): Activity & { readonly sums: Sums } {
   const { from, to, amounts, words } = understood(ask.text ?? '', now);
-  const matches = [...words.map(matchesWord), ...amounts.map(matchesAmount)];
   const minFrom = Math.max(from, ask.from ?? -Infinity);
   const maxTo = Math.min(to, ask.to ?? Infinity);
   const what = ask.what && ask.what !== 'all' ? ask.what : undefined;
@@ -423,6 +486,11 @@ export function activityOf(
     });
     grouped = byOrder(inside);
   }
+  // Comparisons still use exact amounts. An equality can also name the rounded figure on the screen.
+  const shown = amounts.some((a) => a.way === '=')
+    ? amountsOnScreen(grouped)({ history, days: what === 'funding' ? undefined : dayTotals(rows) })
+    : undefined;
+  const matches = [...words.map(matchesWord), ...amounts.map((a) => matchesAmount(a, shown))];
   const hits =
     !ask.id && matches.length === 0
       ? grouped
@@ -498,6 +566,7 @@ function after(at: Time, by: By): Time {
 }
 
 const CENTS = 2;
+const dayCents = (before: Scaled, after: Scaled): Scaled => sub(roundScaled(after, CENTS), roundScaled(before, CENTS));
 /** Whole ones, also the one in which `since` lies. */
 export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Time, now: Time, by: By = 'day'): Day[] {
   const all = new Map<Time, { rows: Row[]; won: number; lost: number }>();
@@ -518,7 +587,7 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
   let soFar = ZERO;
   return [...all].map(([at, day]): Day => {
     const { closed, sold, blind, funding, fees, earned } = sumsOf(day.rows);
-    const before = roundScaled(ever, CENTS);
+    const before = ever;
     [ever, soFar] = [add(ever, dec(earned)!), add(soFar, dec(earned)!)];
     const markets = new Map<MarketId, Scaled>();
     const sales = new Set<MarketId>();
@@ -535,7 +604,7 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
       funding,
       fees,
       booked: earned,
-      cents: str(sub(roundScaled(ever, CENTS), before)),
+      cents: str(dayCents(before, ever)),
       soFar: str(soFar),
       won: day.won,
       lost: day.lost,
