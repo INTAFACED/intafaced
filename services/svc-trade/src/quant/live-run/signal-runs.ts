@@ -295,6 +295,22 @@ export class SignalRuns {
     return sub(await madeSinceOpened(await this.deps.door.venue(), accountOf(r)), began);
   }
 
+  /**
+   * What its account had made before it began. Before its first look it has traded nothing, so that is all the account has made until now. One that never
+   * began left the account as the next one found it.
+   */
+  async baselineOf(r: LiveRunRecord, later: readonly LiveRunRecord[]): Promise<Amount> {
+    const venue = await this.deps.door.venue();
+    const terms = await this.store.terms(r);
+    if (terms && terms.baseline !== null) return terms.baseline;
+    if (r.startedAt !== null) return this.noted(r, await madeSinceOpened(venue, accountOf(r)));
+    for (const one of later) {
+      const next = (await this.store.terms(one))?.baseline ?? null;
+      if (next !== null) return next;
+    }
+    return madeSinceOpened(venue, accountOf(r));
+  }
+
   /** Its account can have had another run before it on the same day. What that one made or lost is nothing of its own, so its day is all it made. */
   private beganToday(r: LiveRunRecord, now = this.deps.now()): boolean {
     return (r.startedAt ?? r.createdAt) >= startOfUtcDay(now);
@@ -403,9 +419,13 @@ export class SignalRuns {
   private async totalOf(venue: UserVenue, r: LiveRunRecord, terms: SignalTerms): Promise<Amount> {
     const made = await madeSinceOpened(venue, accountOf(r));
     if (terms.baseline !== null) return sub(made, terms.baseline);
+    return sub(made, await this.noted(r, made));
+  }
+
+  /** Whoever reads it first notes it, and that one counts. */
+  private async noted(r: LiveRunRecord, made: Amount): Promise<Amount> {
     await this.store.noteBaseline(r, made);
-    const noted = (await this.store.terms(r))?.baseline ?? made;
-    return sub(made, noted);
+    return (await this.store.terms(r))?.baseline ?? made;
   }
 
   /**
