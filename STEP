@@ -1,45 +1,41 @@
-// It trades by itself. While a position is open trading is killed at once and stays away for 25 seconds; then it starts again.
+// The books, once more from every single trade, in whole units of the smallest digit.
 const G = globalThis.__proof;
-const { spawnSync } = process.getBuiltinModule('node:child_process');
-const of = { venueId: G.venue ?? (G.venue = (await (await fetch(`${kit.here.exchange}/venue`)).json()).venue.id), owner: user, subAccount: G.account };
-G.of = of;
-const at = () => new Date().toISOString().slice(11, 23);
-const books = async () => {
-  const [positions, orders, summary] = await Promise.all([
-    G.exchange('/positions', { account: of }),
-    G.exchange('/open-orders', { account: of }),
-    G.exchange('/account-summary', { account: of }),
-  ]);
-  return { held: positions.map((p) => `${p.side} ${p.size}`).join(), stops: orders.length, equity: summary.equity };
+const units = (x) => {
+  const [, minus, whole, rest = ''] = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(x));
+  const n = BigInt(whole) * 10n ** 18n + BigInt(rest.padEnd(18, '0').slice(0, 18));
+  return minus ? -n : n;
 };
-const until = Date.now() + 8 * 60_000;
-let was = '';
-while (Date.now() < until) {
-  const now = await books();
-  const line = `${now.held} stops ${now.stops}`;
-  if (line !== was) print(at(), line, 'worth', now.equity);
-  was = line;
-  if (!G.killed && now.held && G.turns >= 2) {
-    const records = JSON.parse(G.fs.readFileSync(`${kit.here.state}/run/processes.json`, 'utf8'));
-    const pid = records.trade?.pid;
-    process.kill(pid, 'SIGKILL');
-    G.killed = at();
-    print(at(), 'KILLED trading, process', pid, 'holding', now.held);
-    await G.wait(25_000);
-    const back = spawnSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'revive', 'trade'], { encoding: 'utf8', env: process.env });
-    print(at(), 'started again', back.status, `${back.stdout}${back.stderr}`.trim().slice(-400));
-  }
-  if (now.held && now.held !== G.last) G.turns = (G.turns ?? 0) + 1;
-  if (now.held) G.last = now.held;
-  const run = await G.trade('get', { runId: G.start.runId }, true).catch((e) => e.message.slice(0, 160));
-  if (typeof run === 'string') print(at(), run);
-  else if (run.state === 'over') {
-    print(at(), 'OVER', run.ended, run.made);
-    G.over = true;
-    break;
-  }
-  await G.wait(2500);
+const text = (n) => {
+  const m = n < 0n ? -n : n;
+  return `${n < 0n ? '-' : ''}${m / 10n ** 18n}.${String(m % 10n ** 18n).padStart(18, '0')}`;
+};
+const ONE = 10n ** 18n;
+const [fills, positions, orders, summary, funding] = await Promise.all([
+  G.exchange('/fills', { account: G.of, since: '1970-01-01T00:00:00.000Z' }),
+  G.exchange('/positions', { account: G.of }),
+  G.exchange('/open-orders', { account: G.of }),
+  G.exchange('/account-summary', { account: G.of }),
+  G.exchange('/funding-payments', { account: G.of, since: '1970-01-01T00:00:00.000Z' }).catch((e) => e.message),
+]);
+print('positions', positions.length, 'orders', orders.length, 'fills', fills.length, 'funding', JSON.stringify(funding).slice(0, 300));
+let money = units('3000');
+let fees = 0n;
+let size = 0n;
+for (const f of fills) {
+  const flow = (units(f.price) * units(f.amount)) / ONE;
+  const signed = f.side === 'buy' ? 1n : -1n;
+  money -= signed * flow + units(f.venueFee) + units(f.builderFee ?? '0');
+  fees += units(f.venueFee) + units(f.builderFee ?? '0');
+  size += signed * units(f.amount);
 }
+const paid = Array.isArray(funding) ? funding.reduce((sum, one) => sum + units(one.amount ?? one.payment ?? '0'), 0n) : 0n;
+print('from the trades', text(money), 'with funding', text(money + paid), 'fees', text(fees), 'left open', text(size));
+print('the exchange says', summary.equity);
+print('difference', text(units(summary.equity) - money - paid));
 const run = await G.trade('get', { runId: G.start.runId }, true);
-print(run.state, run.ended, run.made, 'signals', run.signals);
-print(run.log);
+print('the run says', run.made, run.ended);
+const names = fills.map((f) => f.venueClientOrderId ?? 'stop');
+print('orders that filled', new Set(names).size, 'fills', fills.map((f) => `${new Date(f.filledAt).toISOString().slice(11, 19)} ${f.side} ${f.amount} at ${f.price}`));
+const result = await G.trade('result', { runId: G.start.runId }, true);
+print('beside the test', { net: result.net, trades: result.trades.length, won: result.won, lost: result.lost, skipped: result.skipped });
+print('everything off', await G.trade('now', {}, true));
