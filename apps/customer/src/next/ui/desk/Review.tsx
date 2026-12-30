@@ -931,7 +931,8 @@ function Receipt({
   const told = val(useFeed(toldOf(p)));
   /** What became of a part that had no answer, by the name of its own press. */
   const endOf = (r: Part) => (r.state === 'unanswered' && !accountUnread ? answerTo(r.press, told) : undefined);
-  useHeard(p, d.do === 'cancel' && answer.result === 'accepted' ? (answer.parts?.flatMap((r) => endOf(r) ?? []) ?? []) : []);
+  // Closing everything has a receipt of its own, which hears them itself.
+  useHeard(p, d.do !== 'close all' && answer.result === 'accepted' ? (answer.parts?.flatMap((r) => endOf(r) ?? []) ?? []) : []);
   const listed = useFeed(p.markets);
   const coinStop = d.do === 'protect' && val(listed)?.some((m) => m.id === market && m.kind === 'spot');
   // An execution is history. Its position and exits still need a current read.
@@ -1164,7 +1165,8 @@ function Receipt({
     );
   if (d.do === 'ladder') return <Laddered out={out} sealed={sealed} close={close} />;
   if (d.do === 'move orders') return <Moved out={out} close={close} />;
-  if (d.do === 'protect all') return <Guarded out={out} list={sealed.preview.guards ?? []} close={close} />;
+  if (d.do === 'protect all')
+    return <Guarded out={out} list={sealed.preview.guards ?? []} endOf={endOf} positions={positions} close={close} />;
   // What filled is open, and the stop that came with it isn't there: the next step is that stop, not a list of answers.
   const lost =
     d.do === 'cancel' && fresh

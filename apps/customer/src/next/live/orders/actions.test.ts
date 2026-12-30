@@ -1308,7 +1308,9 @@ describe('an answer that is lost beside the order', () => {
     x.faults.set(BTC, 'cut after');
     const answer = await press(tab, { do: 'change order', orderId: id, price: '46000' });
     expect(words(answer)).toMatch(/^The cancel in BTC was sent at .+ and has no answer yet: .+\. The new order wasn't placed\.$/);
-    expect(await later(tab)).toEqual(["The cancel in BTC did reach the exchange. The new order wasn't placed."]);
+    expect(await later(tab)).toEqual([
+      "What was to be cancelled in BTC no longer waits at the exchange. It was cancelled, or it filled first. The new order wasn't placed.",
+    ]);
     expect(x.resting(BTC)).toEqual([]);
   });
 
