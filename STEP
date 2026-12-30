@@ -1,4 +1,5 @@
-await page.keyboard.press('Escape'); await t.go('/home'); await page.waitForTimeout(2000);
-await page.getByText('Order from your own wallet').first().click(); await page.waitForTimeout(8000);
-let body = await page.locator('body').innerText(); print(body.slice(0,2200)); print('wallet btn', await page.getByText('From my wallet').count());
-await t.snap('order-own');
+await page.getByRole('button', { name: /Show that it’s your wallet/ }).first().click(); await page.waitForTimeout(8000);
+const sec = async () => { const body = await page.locator('body').innerText(); return body.slice(body.indexOf('It lands in your own wallet')-100, body.indexOf('It lands in your own wallet')+900); };
+print(await sec());
+const pay = page.locator('input:visible').last(); await pay.fill('50'); await page.waitForTimeout(3000);
+print(await sec()); await t.snap('wallet-form');
