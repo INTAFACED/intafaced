@@ -1106,7 +1106,7 @@ function search(s: Seen, words: string): readonly Group[] {
   // If `typedRow` refused the sentence (e.g. conditional-rule parser misreading a spoken stop clause
   // like "get me out if it drops three percent"), let `lineRow` (`plug.say`) try: when `plug.say`
   // produces a valid trade draft or spoken disambiguation choices, prefer it over the failed rule.
-  const fallbackLine = !typedConflict && typedDirect?.off ? lineRow(s, text, names) : null;
+  const fallbackLine = !typedConflict && typedDirect?.off && typedDirect.id !== 'money' ? lineRow(s, text, names) : null;
   const lineWins = Boolean(
     fallbackLine &&
     fallbackLine.thing.is === 'line' &&

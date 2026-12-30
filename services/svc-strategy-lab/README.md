@@ -30,11 +30,16 @@ Every market the exchange lists can be named (`src/market/coins.ts`, `src/intake
 One market and one stop in every idea, in the text or in the form. A candle length or size somebody left out becomes one hour and all the money, which a note says before the yes. `notNamed` tells it to whatever starts a run with money: that has to ask and never takes the filled-in value. Conditions:
 
 - **Values:** price, open, high, low, volume, `20 EMA`, `50 SMA` or `50 day average`, `14 RSI`, `RSI(14)`, `20 bar high`, `highest close of the last 20 bars` (or high, low, open, volume), `average volume over 20 bars`, numbers. `20 bar high` and `highest price` mean the highest high. A high or low over some bars is that of the candles before this one. Lengths in days, hours or minutes become candles of the chart, and a note says how many.
-- **Comparisons:** crosses above or below, breaks, rises, falls, is above or below, is at least or at most (`>`, `>=`, `<`, `<=`), `makes a new 20 bar high`, `it crosses back below`, `the opposite happens`. Join with `and`, `or` and brackets; without brackets `and` binds tighter.
-- **Moves:** `falls 5% in a day`, `is up 3% in 12 hours`: the price against where it was so long before.
-- **Actions:** buy or go long, sell, close, sell short, cover.
+- **Comparisons:** crosses above or below (also `crosses 30 from below`, `crosses its average going up`), breaks, rises, falls, `drops to 60000`, touches, is above or below, is at least or at most (`>`, `>=`, `<`, `<=`), `makes a new 20 bar high`, `it crosses back below`, `the opposite happens`, `3% below the 50 SMA`. Join with `and`, `or`, `but only if`, `while`, `unless` and brackets; without brackets `and` binds tighter. `but only if` and `unless` speak of everything before them, so with an `or` there they need brackets.
+- **Moves:** `falls 5% in a day`, `is up 3% in 12 hours`, `on a 5% drop in a day`, `5% off its 7 day high`: the price against where it was so long before, or against a level. `down 3 days in a row`, `three red candles`.
+- **Lines with usual numbers:** RSI without a length (14), oversold and overbought (30 and 70), MACD (12, 26, 9), Bollinger bands (20 and 2), a golden cross (50 and 200), the usual volume (20). A note says each of them before the yes.
+- **Actions:** buy, grab, go long, sell, get out, close, sell short, cover. An exit may also say `at a 5% profit`, `when it's up 3% or down 4%` (target and stop), `after 3 days`, `at the upper band`.
 
-Every word means something or is refused by name. Fillers ("the", "I want to") are skipped only at the start of a sentence and between an action and its "when", never after a condition, a size or a stop. So these are refused: `not`, `only`, `unless`, `until`, `twice`, `again`, `for 3 bars`, `above 9 or below 3`, `3% above`, `or` with `and` and a comma, `it` when several values were named, and an exit that could end the long or the short.
+Where a level can be reached from two sides, as in `buy at 60000`, the lab asks. An exit is taken from the side its entry left open: bought at an RSI below 30 and sold at 50 is on the way up. A price is never compared with an RSI or a volume.
+
+Every word means something or is refused by name. Fillers ("the", "I want to") are skipped only at the start of a sentence and between an action and its "when", never after a condition, a size or a stop. A few words before a colon at the very start are a title, if none of them could change a rule, and a note says so. What cannot be read is read once more with its spelling put right (`src/intake/spelling.ts`): only slips that can have been one word, each with a note. So these are refused: `only` before a rule, `until`, `twice`, `again`, `for 3 bars`, `or` with `and` and a comma, `it` when several values were named, times of day, parts of a position, trailing stops, leverage, and an exit that could end the long or the short.
+
+How well it understands people is counted on sentences nobody builds for, each with its meaning written down first. Understood wrongly counts apart from not understood, and has to stay at 0.
 
 ## Pine
 

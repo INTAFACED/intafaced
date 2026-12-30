@@ -109,6 +109,8 @@ export interface FromFilm {
   readonly signedIn: string | null;
   /** They asked for the search, which takes every letter from then on. */
   readonly searches: boolean;
+  /** A bookmark uses the same address format, but nobody has just pressed or scrolled through the film. */
+  readonly bookmark: boolean;
   readonly seat: Seat;
 }
 
@@ -117,6 +119,7 @@ export function takeFromFilm(
   { pathname, search }: Pick<Location, 'pathname' | 'search'>,
   leave: (to: string) => void,
   phone: boolean,
+  source?: { referrer: string; ahead: boolean },
 ): FromFilm | null {
   const path = pathname.replace(/(.)\/+$/, '$1');
   if (path !== '/' && !DESK_PATHS.has(path)) return null;
@@ -138,6 +141,16 @@ export function takeFromFilm(
   return {
     signedIn: press.to === 'me' ? hrefOf({ room: 'account' }) : null,
     searches: press.searches === true,
+    // Only named desktop workspaces have direct links. Keep every numbered film layout, even with a missing referrer.
+    bookmark:
+      !phone &&
+      source?.referrer === '' &&
+      !source.ahead &&
+      desk !== null &&
+      DESKS.get(desk) === desk &&
+      !press.to &&
+      !press.pops &&
+      !press.searches,
     seat: seatAt(desk, press.box ?? null, take, desk !== null),
   };
 }
