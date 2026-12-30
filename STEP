@@ -1,6 +1,9 @@
-await page.getByRole('button', { name: /Pay somebody/ }).first().click();
+await t.go('/money');
+await page.getByRole('button', { name: /Move it to your wallet/ }).first().click();
 await t.draws(20);
-await t.snap('g-pay');
 const hand = page.locator('.money .hand');
-print((await hand.innerText()).slice(0, 2500));
-print(await hand.locator('button, input, textarea, select').evaluateAll(es => es.map(e => `${e.tagName} ${e.getAttribute('aria-label') ?? e.name ?? ''} ${e.placeholder ?? ''} ${e.innerText.slice(0,40)}`)));
+await hand.locator('input').first().fill('300');
+await t.draws(20);
+await t.snap('g-move');
+print((await hand.innerText()).slice(0, 1200));
+print(await hand.locator('button').allInnerTexts());
