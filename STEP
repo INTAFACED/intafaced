@@ -1,8 +1,0 @@
-t = await home('phone'); page=t.page; page.setDefaultTimeout(8000);
-await page.goto(new URL('/lab',page.url()).href); await page.waitForTimeout(4000);
-const box=page.getByLabel('Search or say what to do').first();
-await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(3000);
-await box.click(); await box.pressSequentially('stop everything',{delay:25}); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-print('Stop everything buttons: '+await page.getByRole('button',{name:'Stop everything',exact:true}).count()); await t.snap('27-phone-stop-page-running');
-await page.getByRole('button',{name:'Stop everything',exact:true}).click(); await page.waitForTimeout(7000);
-print('phone Stop everything focus: '+await page.evaluate(()=>{const e=document.activeElement;return e.tagName+' "'+(e.innerText||'').replace(/\s+/g,' ').slice(0,140)+'"'}));
