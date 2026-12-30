@@ -1,5 +1,2 @@
-const p = await home('phone'); await p.page.goto(new URL('/lab', p.page.url()).href); await p.draws(60); await p.page.waitForTimeout(3000);
-await p.page.locator('textarea').fill("Buy ETH after three red candles, take 3%, cut it at 2%");
-await p.page.getByRole('button',{name:'Read it back to me'}).click(); await p.page.waitForTimeout(3500); await p.snap('lab-phone');
-print((await p.page.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(0,800));
-print(await p.page.evaluate(()=>document.documentElement.scrollWidth+' of '+innerWidth));
+await t.go('/money'); await t.draws(30);
+await page.getByRole('button',{name:'Move it to your wallet', exact:true}).first().click(); await t.draws(60); await page.waitForTimeout(2000); await t.snap('move'); print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,2500));
