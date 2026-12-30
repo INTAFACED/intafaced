@@ -2,7 +2,7 @@
  * The one rule of this product: what you pick opens beside the thing you picked it in. A trail is the row of pages from Home to where you
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
-import { failsWords, nameOf as walletOrder } from '../from-wallet/words.ts';
+import { failsWords, nameOf as walletOrder } from '../from-wallet/name.ts';
 import { carried } from '../../base/carried.ts';
 import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
 import { stopAction } from '../../base/stop-words.ts';

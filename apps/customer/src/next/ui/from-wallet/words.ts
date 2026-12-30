@@ -6,20 +6,18 @@
 import { cmp, mul, plain, round } from '../../base/dec.ts';
 import { dateWords, timeWords } from '../../base/locale.ts';
 import type { Dec } from '../../plug.ts';
-import type { Every, Permit, Sum, WalletAct, WalletAsk, WalletOrder, WalletReviewed, WalletState } from '../../plug/from-wallet.ts';
+import type { Permit, Sum, WalletAct, WalletAsk, WalletOrder, WalletReviewed, WalletState } from '../../plug/from-wallet.ts';
 import type { WalletHas } from '../columns/can.ts';
 import { exact } from '../columns/cents.ts';
 import { many } from '../columns/kit.tsx';
+import { EVERY, nameOf, priceWords, short, sum, what } from './name.ts';
 
-export const EVERY: Record<Every, string> = { day: 'every day', week: 'every week', month: 'every 30 days' };
-export const sum = (x: Sum): string => (x.asset === 'USDC' ? exact(x.amount) : `${many(x.amount, 8)} ${x.asset}`);
+export { EVERY, failsWords, nameOf, priceWords, short, sum } from './name.ts';
 /** A promise, or a guess: never more than it is, and with no more digits than somebody reads. The rest of them would only be cut off. */
 export function about(x: Sum): string {
   const zeros = /^0\.(0*)/.exec(x.amount)?.[1]?.length ?? -1;
   return sum({ ...x, amount: round(x.amount, x.asset === 'USDC' ? 2 : Math.min(18, zeros + 5), 'floor') });
 }
-/** 50 stands as $50 where it is said in a sentence or on a button, $50.50 stays. */
-export const short = (x: Sum): string => sum(x).replace(/\.00$/, '');
 /** What a network takes, rounded up: in dollars, because a tiny part of a coin says nothing to most people. `one`: dollars for one ETH. */
 function feeIn(x: Sum, one: Dec | null): string {
   const price = x.asset === 'USDC' ? '1' : x.asset === 'ETH' ? one : null;
@@ -32,9 +30,6 @@ function feeIn(x: Sum, one: Dec | null): string {
 }
 /** The same with the coin it is paid in. */
 export const feeSum = (x: Sum, one: Dec | null): string => `${feeIn(x, one)}${one && x.asset === 'ETH' ? `, in ${x.asset}` : ''}`;
-/** Dollars for one: with cents, and with all of its digits where one is worth less than a dollar. */
-export const priceWords = (x: Dec): string =>
-  cmp(x, '1') < 0 ? `$${plain(round(x, 8, 'half-up'))}` : exact(round(x, 2, 'half-up')).replace(/\.00$/, '');
 export const share = (x: Dec): string => `${plain(mul(x, '100', 'half-up'))} %`;
 export const fullDay = (when: number): string => dateWords(when, { weekday: 'short', day: 'numeric', month: 'short' });
 /** The last moment of an order: with its hour, and with its day unless that is today. */
@@ -43,22 +38,12 @@ export const moment = (when: number): string => {
   return new Date(when).toDateString() === new Date().toDateString() ? `today, ${hour}` : `${fullDay(when)}, ${hour}`;
 };
 
-const what = (side: 'buy' | 'sell', coin: string, gives: string): string => (side === 'buy' ? `Buy ${coin} for ${gives}` : `Sell ${gives}`);
 export function titleOf(a: WalletAsk): string {
   const does = what(a.side, a.coin, short({ asset: a.side === 'buy' ? 'USDC' : a.coin, amount: a.give }));
   if (a.do === 'now') return does;
   if (a.do === 'repeat') return `${does} ${EVERY[a.every]}`;
   return a.do === 'stop' ? `${does} if it falls to ${priceWords(a.price)}` : `${does} at ${priceWords(a.price)}`;
 }
-/** `bare`: its price stands beside it already. */
-export function nameOf(x: WalletOrder, bare = false): string {
-  const does = what(x.side, x.coin, short(x.times ? { ...x.gives, amount: x.times.gives } : x.gives));
-  if (x.times) return `${does}, ${x.times.all} times`;
-  if (!x.price) return does;
-  if (bare) return x.do === 'stop' ? `${does} if it falls` : does;
-  return x.do === 'stop' ? `${does} if it falls to ${priceWords(x.price)}` : `${does} at ${priceWords(x.price)}`;
-}
-
 /** On the page of a coin, where nothing of it lies in trading. */
 export const onlyThere = (amount: Dec, coin: string): string =>
   `You have ${many(amount, 6)} ${coin} in your own wallet, and none in trading.`;
@@ -251,13 +236,6 @@ function stuckSays(x: WalletOrder): string | null {
   if (x.times) return `${left}, and each time takes ${needs}. The next one is left out unless enough is there by then.`;
   return `${left}, and this needs ${needs}. It can trade again as soon as that is there.`;
 }
-/** On Home, over its name: what they would otherwise count on. */
-export const failsWords = (x: WalletOrder): string =>
-  x.do === 'stop'
-    ? `Your ${x.coin} stop sells nothing now`
-    : x.times
-      ? `Your next ${x.coin} buy would be left out`
-      : `Your ${x.coin} order can’t trade now`;
 export function meansOf(x: WalletOrder): string | null {
   const stuck = stuckSays(x);
   if (stuck) return x.words ? `${x.words} ${stuck}` : stuck;
