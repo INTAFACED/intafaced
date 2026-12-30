@@ -1,2 +1,0 @@
-await page.keyboard.press('Escape'); await t.go('/trade/futures').catch(()=>{}); await page.waitForTimeout(2000);
-print(await page.locator('body').innerText().then(x=>(x.match(/Positions\s*\n?\s*\d+[\s\S]{0,40}Open orders\s*\n?\s*\d+/)||['?'])[0].replace(/\s+/g,' ')));
