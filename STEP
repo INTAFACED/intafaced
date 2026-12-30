@@ -1,7 +1,11 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'Test these days without a final check'}).click(); await t.draws(5);
-let names = (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30));
-if (names.includes('Test it anyway')) { await page.getByRole('button',{name:'Test it anyway'}).click(); await t.draws(5); }
-const y = page.getByRole('button',{name:'Yes, test this'}); if (await y.count() && await y.isEnabled()) await y.click();
-await page.waitForTimeout(14000);
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30)).slice(4,14));
+await page.getByRole('button',{name:'Let it trade anyway'}).click(); await t.draws(6);
+await page.getByLabel('It gets').fill('500');
+await page.getByLabel('One trade is worth').fill('500');
+await page.getByLabel('Stop after losing in a day').fill('40');
+await page.getByLabel('Stop after losing in all').fill('80');
+await page.getByRole('button',{name:'I know it lost money'}).click({timeout:3000}).catch(()=>{});
+await t.draws(3);
+await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(20000);
+await t.snap('29-third-started');
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(a.slice(60,700));
