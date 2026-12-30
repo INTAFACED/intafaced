@@ -1,2 +1,3 @@
-t = PHT; page = PH; globalThis.NETS = []; page.on('response', async (r) => { if (/api\/protocol/.test(r.url())) NETS.push(r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 260) + ' ' + (await r.text().catch(() => '')).slice(0, 900)); });
-await page.getByRole('button', { name: 'Money', exact: true }).last().click(tm); await S(4000); print((await btns()).slice(0, 30)); print(NETS.filter((x) => /ollar|rotected/.test(x)).slice(0, 5));
+const cp = process.getBuiltinModule('node:child_process'); t = PHT; page = PH; const ACC0 = '0xE30723746121DA5748c358F1e36D8c3b2C7287e6';
+for (const a of [ACC0]) print(cp.execFileSync('node', ['tooling/scripts/local-test-chain.mjs', 'fund', a, 'stable'], { encoding: 'utf8', timeout: 40000 }).slice(-200));
+await page.getByRole('button', { name: /^Protected money/ }).last().click(tm); await S(9000); await hook(); print((await dlg(1500)), (await say(900)).slice(0, 900)); await shot('protect-6');
