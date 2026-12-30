@@ -1,3 +1,9 @@
-await t.snap('k');
-print(await page.evaluate(()=>[...document.querySelectorAll('button[aria-label*="Limit at"]')].filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-label').replace('Limit at ','')).join(';').slice(0,900)));
-print(await page.evaluate(()=>[...document.querySelectorAll('button[aria-label$="change market or group"]')].map(e=>e.getAttribute('aria-label').split(',')[0]+' ['+e.innerText.replace(/\n/g,' ')+']').join(' | ')));
+const F = () => page.locator('form.orderForm').first();
+const state = async () => page.evaluate(()=>[...document.querySelectorAll('form.orderForm')].filter(f=>f.getClientRects().length).map(f=>{const tk=f.closest('.ticket');return {m:tk?.dataset.market, side:[...f.querySelectorAll('button')].filter(b=>/^(Buy|Sell)/.test(b.innerText)&&(b.getAttribute('aria-pressed')==='true'||b.className.match(/on|active|sel/))).map(b=>b.innerText)[0], inputs:[...f.querySelectorAll('input')].filter(x=>x.getClientRects().length).map(x=>x.type==='checkbox'?(x.checked?'☑':'☐'):x.value), review:[...f.querySelectorAll('button')].map(b=>b.innerText).find(x=>/^Review/.test(x))}}));
+const dialog = async () => page.evaluate(()=>[...document.querySelectorAll('dialog[open], [role=dialog], .later.over, .summit aside')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,500)));
+const pressAsk = async () => { await page.locator('button[aria-label^="Ask · Limit at"]:visible').filter({hasNot:page.locator('x')}).evaluateAll(()=>0); const btns = await page.locator('button[aria-label^="Ask · Limit at"]').all(); for (const b of btns) { const l = await b.getAttribute('aria-label'); const v = +l.split('at ')[1].replace(/,/g,''); if (v < 10000 && await b.isVisible()) { const i = btns.indexOf(b); await btns[i].click(); return l; } } return 'no eth ask'; };
+print(await page.evaluate(()=>{const e=document.elementFromPoint(1035,142); const b=e.closest('button,[role=button]'); return b? b.tagName+' '+b.getAttribute('aria-label')+' | '+b.title+' | '+b.innerText.replace(/\n/g,' ') : e.outerHTML.slice(0,300)}));
+await page.mouse.click(1035,142); await page.waitForTimeout(1500);
+await t.snap('price-from');
+print('dialog', await dialog());
+print('state', await state());
