@@ -1,8 +1,5 @@
 const P = ph.page;
-globalThis.shut = async (x=ph) => { const c = x.page.getByRole('button', {name:/^(Close|×)$/}).last(); if (await c.isVisible().catch(()=>false)) await c.click(); else await x.page.keyboard.press('Escape'); await x.draws(40); };
-globalThis.hh = async (x=ph) => { const b = x.page.getByRole('button', {name:/^Hold to/}).last(); const bb = await b.boundingBox(); await x.page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await x.page.mouse.down(); await x.draws(150); await kit.wait(2000); await x.page.mouse.up(); await x.draws(30); };
-await shut(); await P.getByRole('tab', {name:'Pay'}).first().click().catch(()=>{}); await ph.draws(30);
-await P.getByRole('button', {name:/By link/}).last().click(); await ph.draws(30);
-await P.getByText(/In the link|They get/).last().click(); await P.keyboard.type('6.07'); await ph.draws(30);
-await P.getByRole('button', {name:/^Review/}).last().click(); await ph.draws(60); await kit.wait(5000);
-print(await end(ph,400));
+await P.getByRole('button', {name:/To @trader_74cf5a3dde37 Arrived \$5\.05/}).first().click(); await ph.draws(60); await kit.wait(2000);
+print(await end(ph,350)); await ph.snap('stopped-but-arrived'); await shut();
+await P.getByRole('button', {name:'Pay', exact:true}).first().click(); await ph.draws(60); await kit.wait(2000);
+print(await end(ph,250)); await ph.snap('pay-reopen');
