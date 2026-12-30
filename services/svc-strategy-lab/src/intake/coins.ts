@@ -52,14 +52,13 @@ export class CoinNames {
   mark(text: string): string {
     const isShouted = !/[a-z]/.test(text);
     return text.replace(
-      /(?<![\w.$])(\$?)([A-Za-z0-9]{1,24})([-/](?:usdt|usdc|usd|perp))?(?!\w)/gi,
-      (all: string, dollar: string, word: string, pair?: string) => {
-        const alone = word.replace(/(usdt|usdc|usd|perp)$/i, '');
-        const base = this.bySmall.has(word.toLowerCase()) ? word : alone;
+      /(?<![\w.$])(\$?)([A-Za-z0-9]{1,24}(?:[-/](?:usdt|usdc|usd|perp))?)(?!\w)/gi,
+      (all: string, dollar: string, word: string) => {
+        const base = this.bySmall.has(word.toLowerCase()) ? word : word.replace(/[-/]?(usdt|usdc|usd|perp)$/i, '');
         const name = this.bySmall.get(base.toLowerCase());
         if (name === undefined || /^\d+$/.test(base)) return all;
         const inCapitals = base === name && !isShouted && !OURS.has(base.toLowerCase());
-        return dollar !== '' || pair !== undefined || base !== word || inCapitals ? `${MARK}${base}` : all;
+        return dollar !== '' || base !== word || inCapitals ? `${MARK}${base}` : all;
       },
     );
   }
