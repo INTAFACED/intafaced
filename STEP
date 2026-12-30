@@ -1,5 +1,9 @@
-await page.getByRole('button', { name: /Let it trade/ }).first().click();
-await page.waitForTimeout(3000);
-const s = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-print(s.match(/What its test found.{0,1200}|It gets.{0,900}/)?.[0] ?? s.slice(0,1800));
-print(await page.locator('form.alone-start input:visible, form.alone-start button:visible').evaluateAll(a=>a.map(x=>x.tagName+':'+(x.getAttribute('aria-label')||x.closest('label')?.innerText||x.innerText||'').replace(/\n/g,' ').slice(0,40)).join(' / ')));
+const f = page.locator('form.alone-start');
+await f.getByRole('button', { name: /I know that is too little/ }).click();
+const inp = f.locator('input');
+for (const [i, v] of [[0,'1000'],[1,'1000'],[2,'0.5'],[3,'5']]) await inp.nth(i).fill(v);
+await page.waitForTimeout(2000);
+const s = (await f.innerText()).replace(/\n+/g,' | ');
+print(s.match(/What that means.{0,900}/)?.[0]);
+print('Let it trade enabled', await f.getByRole('button', { name: /^Let it trade/ }).isEnabled());
+await t.snap('start-form');
