@@ -1,4 +1,6 @@
-page.setDefaultTimeout(5000);
-await t.go('/money'); await page.waitForTimeout(15000);
-let s=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.indexOf('From your wallet'), s.indexOf('From your wallet')+700));
-await t.snap('money-orders');
+page.setDefaultTimeout(6000);
+const p = await home('phone'); globalThis.__p = p; const q=p.page; q.setDefaultTimeout(5000);
+await q.waitForTimeout(2500);
+await p.snap('phone-home');
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(0,900));
+print((await q.locator('button:visible').allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(0,900));
