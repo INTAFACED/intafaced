@@ -10,7 +10,7 @@ import { OWN_EMAIL_HEADER, PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
 import { AGENTS_INVITE_PREFIX, TOKEN_RE, invitedPaths, readInvited, readRevoked, recordInvited } from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
-import { ROOMS } from './beta-rooms-list.mjs';
+import { ROOMS, partSettings } from './beta-rooms-list.mjs';
 import { roomsOnly } from './beta-rooms-parts.mjs';
 import { DEFAULT_PUSH_GATEWAY_PORT, ensurePushSecrets } from './beta-push-gateway.mjs';
 import { liveDeps } from './beta-testnet.mjs';
@@ -167,6 +167,7 @@ function walkerEmail(raw) {
 export function stackSettings(paths, ceiling = BETA_PAID_SIGNATURES_PER_MONTH) {
   const settings = {
     ...betaStackSettings(ceiling),
+    ...partSettings('on'),
     LOCAL_STACK_USER_VENUE: betaUserVenue(paths),
     ...(PARTNER_DESK && leadersPartOn(paths) ? { LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${PARTNER_DESK.port}` } : {}),
   };
