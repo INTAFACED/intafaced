@@ -1,5 +1,2 @@
-const main = () => page.locator('main').last().innerText().then(s=>s.replace(/\s+/g,' '));
-for (const n of ['3 more','11 more']) { const b = page.getByRole('button', { name: new RegExp(n) }); while (await b.count()) { await b.first().click(); await page.waitForTimeout(800); break; } }
-let s = await main();
-for (const k of ['At most all','At most 1 times','holding cost','What holding cost','trades of theirs','orders only','no longer tells']) { const i = s.indexOf(k); print(k, '->', i<0?'absent':s.slice(Math.max(0,i-60), i+260)); }
-await t.snap('v-follow-more');
+const s = await page.locator('main').last().innerText().then(s=>s.replace(/\s+/g,' '));
+const i = s.indexOf('At most all'); print(s.slice(i-900, i+1700));
