@@ -1,5 +1,5 @@
-const f=page.getByPlaceholder('Filter activity').first();
-const run=async q=>{await f.fill(q); await page.waitForTimeout(1500); const x=await page.locator('body').innerText(); const i=x.indexOf('Everything that happened'); const j=x.search(/Nothing fits|\d+ lines?\b/); print(q,'=>',x.slice(j>0?j:i).replace(/Save this list as a file[\s\S]*/,'').replace(/\n+/g,' | ').slice(0,330));};
-for (const q of ['3,977.52','$3,977.52','3977','3,979.88','4.49','-4.49','−$4.49','$0.0081','0.0081','1.99','$1.99','0.19','-$0.19','0.15','$0.15','0.00611','48,799','999']) await run(q);
+const f=page.getByRole('textbox',{name:'Filter activity'}).first();
+const run=async q=>{await f.fill(q); await page.waitForTimeout(1500); const rows=await page.getByRole('button').evaluateAll(a=>a.map(e=>e.innerText.replace(/\n+/g,' ')).filter(s=>/\d\d:\d\d$/.test(s)||/\d\d:\d$/.test(s))); const none=await page.getByText('Nothing fits').count(); print(q+' => '+(none?'NOTHING FITS ':'')+rows.length+': '+rows.join(' || '));};
+for (const q of ['3,977.52','$3,977.52','3977','3,979.88','4.49','-4.49','−$4.49','$0.0081','0.0081','1.99','$1.99','0.19','-$0.19','+$0.19','0.15','$0.15','48,799','999']) await run(q);
 await run('4.49'); await t.snap('filter-449');
 await f.fill('');
