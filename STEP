@@ -1,7 +1,5 @@
-await t.go('/money');
-const a = await t.long('ETH', 500); print('older:', a);
-await t.snap('older');
-const price = +(await (await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'content-type':'application/json'},body:'{"type":"allMids"}'})).json()).ETH;
-print('price', price);
-const b = await t.long('ETH', 300, { stop: +(price*0.9996).toFixed(1), target: +(price*1.0004).toFixed(1) }); print('entry with stop and target:', b);
-await t.snap('entry');
+t = await home('phone'); page = t.page;
+await t.snap('phone-home');
+await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(5000);
+await t.snap('phone-follow');
+print((await page.locator('body').innerText()).slice(0,1800));
