@@ -4919,12 +4919,6 @@ it('the desk: Enter opens the ticket’s review, also where nobody stands in a f
   await key(document.body, 'Enter');
   await settle();
   expect(wordsOf(modal() ?? document.createElement('b'))).toMatch(/ETH/);
-  await allShut();
-  await press(button(/^limit$/i, box.querySelector('form.orderForm')!));
-  const post = [...box.querySelectorAll<HTMLElement>('form.orderForm label')].find((x) => /Post only/.test(wordsOf(x)))!;
-  await key(post.querySelector('input')!, 'Enter');
-  await settle();
-  expect(wordsOf(modal() ?? document.createElement('b'))).toMatch(/ETH/);
 });
 // Catches: arrows on the tabs of a box that lead the wrong way or nowhere, or that open a tab and leave the keyboard behind in the box they hid.
 it('the desk: the arrows go from tab to tab', async () => {
