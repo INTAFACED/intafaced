@@ -1,5 +1,3 @@
-print(page.url(), (await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,700));
-await t.snap('phone-after');
-await page.goto('https://app.local-test.invalid/coin/BANANA'); await page.waitForTimeout(8000);
-print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await t.snap('phone-coin2');
+await page.goto('https://app.local-test.invalid/coin/LIT'); await page.waitForTimeout(7000);
+const body = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(page.url(), body.slice(0,700));
+await t.snap('phone-lit');
