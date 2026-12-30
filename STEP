@@ -1,10 +1,27 @@
-const h = await t.holdBack('entryExits.list',{fail:503});
-const j = await t.holdBack('journal.closedTrades',{fail:503});
-const p = await home('phone');
-print(await p.long('SOL', 500, {stop:145}));
-await page.waitForTimeout(10000);
-print('old receipt with a new trade open', (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
-for (const [w,hh] of [[1366,768],[5120,1440],[1440,900]]) { await page.setViewportSize({width:w,height:hh}); await page.waitForTimeout(1500); print(w, (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ')); await t.snap(`receipt-newtrade-${w}`); }
-await h.letGo(); await j.letGo();
-print(await p.close('SOL'));
+await page.keyboard.press('Escape');
+const p = await home('phone'); print(await p.close('SOL'));
 print('exchange', kit.bookLine(await kit.venueBook(user)));
+await kit.price('SOL',150); await page.waitForTimeout(3000);
+// resting limit on the desk, with auto-sell and target
+const front = await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs');
+await page.goto(new URL('/trade/futures?symbol=SOL-PERP',page.url()).href);
+const form = page.getByRole('form',{name:'Order for SOL-PERP',exact:true}); await form.waitFor(); await page.waitForTimeout(5000); await front.windowsAway(page);
+const b=n=>form.getByRole('button',{name:n,exact:true}).filter({visible:true}).last();
+await b('Buy / Long').click(); await b('limit').click();
+await front.sizeIn(form,'quote'); await form.getByRole('textbox',{name:'Size'}).fill('1000');
+await form.getByRole('textbox',{name:'Limit price'}).fill('148');
+await form.getByRole('checkbox',{name:/^Auto-(sell|close)$/}).setChecked(true);
+await form.getByRole('textbox',{name:/^Auto-(sell|close) price$/}).fill('144');
+if (!(await form.getByRole('textbox',{name:'Target price'}).isVisible())) await b('+ Target').click();
+await form.getByRole('textbox',{name:'Target price'}).fill('151');
+const act=front.theTrade(page); const r=await front.review(act); print(r.sends, r.words.slice(0,200));
+await front.send(act); const a=await front.answer(act); print(a.result, a.words.replace(/\s+/g,' '));
+const h = await t.holdBack('positions');
+await kit.price('SOL',147.5); await page.waitForTimeout(8000);
+print('filled', kit.bookLine(await kit.venueBook(user)), '|', (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
+await t.snap('limit-filled-held');
+await kit.price('SOL',152); await page.waitForTimeout(8000);
+print('after target', kit.bookLine(await kit.venueBook(user)));
+await h.letGo(); await page.waitForTimeout(10000);
+print('after release', (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
+await t.snap('limit-closed');
