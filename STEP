@@ -1,8 +1,9 @@
 const p = await home('laptop'), pg = p.page;
-await pg.getByRole('button',{name:/Test an idea/}).first().click(); await pg.waitForTimeout(1500);
-const area = pg.locator('textarea').first();
-const read = async (s, shot) => { await area.fill(s); await pg.getByRole('button',{name:'Read it back to me'}).click(); await pg.waitForTimeout(3500); if (shot) await p.snap(shot); const x = (await pg.locator('body').innerText()).replace(/\n+/g,' / '); const i = x.indexOf('Test an idea'), j = x.indexOf('Your ideas'); print('## '+s+' => '+x.slice(x.indexOf('Read it back', i)>0?i:i, j>i?j:i+1500).replace(/Or begin with one of these.*/,'').slice(12,900)); };
-await read('yo i wanna buy sol whenever it dumps 5% in a day and sell once im up 6%, stop 3%','lab-1');
-await read('buy SOL every monday and sell friday','lab-2');
-await read('risk 2% per trade, target 2R','lab-3');
-await read('ADA 1d RSI<30 buy, RSI>65 sell, SL 8%','lab-4');
+await pg.getByRole('button',{name:/Test an idea/}).first().click(); await pg.waitForTimeout(1200);
+const read = async (s, shot) => { const area = pg.locator('textarea').first(); await area.fill(s); await pg.getByRole('button',{name:'Read it back to me'}).click(); await pg.waitForTimeout(2800); if (shot) await p.snap(shot); const x = (await pg.locator('body').innerText()).replace(/\n+/g,' / '); const i = x.indexOf('Pine code'); print('## '+s+' => '+x.slice(i+12).split(/ \/ With what| \/ Your ideas|Or begin with/)[0].slice(0,520)); };
+await read('buy BTC when RSI is below 30, stop 2%, target 2R, risk 2% per trade','lab-risk');
+await read('buy BTC when it closes above the 4 hour EMA, stop 3%');
+await read('buy BTC when RSI is below 30 and above 70, stop 3%');
+await read('buy BTC when RSI is below 30, sell when RSI is below 40, stop 3%');
+await read('buy BTC when RSI is below 30 and the price is above the 200 EMA or volume is above average, stop 3%');
+await read('buy BTC when the price closes above the');
