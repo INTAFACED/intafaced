@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: /Show that it.s your wallet/ }).first().click({ timeout: 8000 }).catch(async()=>{ await page.getByText(/Show that it.s your wallet/).first().evaluate(b=>b.click()); });
-await page.waitForTimeout(9000);
+await page.getByText(/Put \$10,000 and 5 ETH in it/).first().evaluate(b=>b.click());
+await page.waitForTimeout(12000);
 const x = await page.locator('body').innerText();
-print(x.slice(x.indexOf('It lands in your own wallet'), x.indexOf('It lands in your own wallet')+1200));
+print(x.slice(x.indexOf('It lands in your own wallet'), x.indexOf('It lands in your own wallet')+600));
