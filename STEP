@@ -1,5 +1,2 @@
-await page.unroute(/strategyRuns\.start/);
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:/Protect your money/}).first().click({timeout:8000}); await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-10));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(900,2600));
+print(await page.locator('main input').evaluateAll(e=>e.map(x=>[x.getAttribute('aria-label'),x.placeholder,x.closest('label')?.innerText.slice(0,40)])));
