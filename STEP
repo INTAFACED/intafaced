@@ -1,8 +1,9 @@
 const read = () => page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.offsetParent&&/Limit price|lose/.test(i.getAttribute('aria-label')||i.labels?.[0]?.textContent||'')).map(i=>i.value).join(' / '));
-const toast = () => page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.textContent.trim()).filter(Boolean).join(' || '));
-const row = page.locator('button[aria-label*="price" i]:visible, [data-price]:visible');
-print(await row.count());
+const toast = () => page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.textContent.trim()).filter(x=>/ticket/i.test(x)).join(' || '));
+await page.waitForTimeout(6000);
+await page.getByLabel('Limit price').filter({visible:true}).nth(1).click();
 const spread = await page.getByText(/^Spread/).first().boundingBox();
-await t.snap('pre');
-await page.mouse.click(1000, spread.y + 34); await page.waitForTimeout(800);
-print('drafts '+await read()); print('says '+await toast()); await t.snap('picked');
+await page.mouse.click(1000, spread.y + 47); await page.waitForTimeout(800);
+print('after choosing second, drafts '+await read()); print('says '+await toast());
+print(await page.evaluate(()=>document.activeElement?.tagName+' '+(document.activeElement?.labels?.[0]?.textContent||document.activeElement?.textContent?.slice(0,40))));
+await t.snap('picked2');
