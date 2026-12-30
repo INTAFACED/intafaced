@@ -4192,7 +4192,7 @@ it('the phone: what stands small at the top brings the page back to its first li
 it('the desk: a press on a trade turns the desk to it, and “Back” leads to the market from before', async () => {
   boxesFull = true;
   await show(desktop(plugOf()));
-  expect(here('section,.boxTab,[role=tab]').map((t) => `${t.tagName} ${t.className} ${wordsOf(t).slice(0,50)}`).join(' ; ')).toBe('x');
+  expect(here('.ledger button').map((t) => `${t.className} ${t.parentElement!.localName} ${wordsOf(t).slice(0,30)}`).join(' ; ')).toBe('x');
   const front = (): string | undefined => (opened as Dest[]).findLast((d) => d?.market)?.market;
   await press(here('table[aria-label] tbody tr td:first-child button').find((x) => firstCoin(wordsOf(x)) === 'BTC' && !x.closest('.watch'))!);
   await settle();
