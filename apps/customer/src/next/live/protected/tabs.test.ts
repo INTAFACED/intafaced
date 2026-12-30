@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { keccak256, parseTransaction } from 'viem';
 import type { ProtectedAccountCheck, ProtectedAccountView } from '@intafaced/contracts/protocol-protected-account-use-procedures';
 import { passkeyDevice } from '../../../features/protocol/protected-account/passkeys.testkit';
-import type { ApiResult } from '../../../shared/api';
+import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { ProtectedOrder, ProtectedOutcome } from '../../plug/protected';
 import { cell } from '../cell';
 import { keeper } from '../kept';
@@ -43,7 +43,7 @@ function locksOf(): Locks {
 }
 
 /** The network and our service before it. A transaction that is taken is in at once, and its number is used up. */
-let net: { nonce: number; wallet: number; owner: string; in: string[]; says: string | null; asked: (() => void) | null };
+let net: { nonce: number; wallet: number; owner: string; in: string[]; says: string | null };
 let locks: Locks;
 
 const service = (path: string, input: Record<string, unknown>): unknown => {
@@ -118,17 +118,26 @@ const service = (path: string, input: Record<string, unknown>): unknown => {
 };
 /** The network takes each number once, in order. */
 const take = (hash: string, nonce: number, now: number): boolean => nonce === now && net.in.push(hash) > 0;
-const client = {
-  async call({ path }: { path: string }, input: Record<string, unknown> = {}): Promise<ApiResult<unknown>> {
-    if (path !== 'protectedAccount.send') return { ok: true, data: service(path, input) };
-    const signed = input.signed as `0x02${string}`,
-      hash = keccak256(signed);
-    net.asked?.();
-    if (net.says) return { ok: false, reason: 'error', code: net.says, message: 'as the service says it' } as ApiResult<never>;
-    if (take(hash, parseTransaction(signed).nonce ?? 0, net.nonce)) net.nonce += 1;
-    return { ok: true, data: { hash } };
-  },
+const said = (path: string, input: Record<string, unknown>): object => {
+  if (path !== 'protectedAccount.send') return { result: { data: service(path, input) } };
+  if (net.says)
+    return { error: { message: net.says, code: -32_000, data: { code: 'CONFLICT', httpStatus: 409, intafacedCode: net.says } } };
+  const signed = input.signed as `0x02${string}`,
+    hash = keccak256(signed);
+  if (take(hash, parseTransaction(signed).nonce ?? 0, net.nonce)) net.nonce += 1;
+  return { result: { data: { hash } } };
 };
+const client = createApiClient({
+  async fetch(to, how) {
+    const url = new URL(String(to), 'https://app.intafaced.test'),
+      all: unknown = JSON.parse(how?.body ? String(how.body) : (url.searchParams.get('input') ?? '{}')),
+      batch = url.searchParams.has('batch');
+    const answers = decodeURIComponent(url.pathname.split('/trpc/')[1] ?? '')
+      .split(',')
+      .map((path, at) => said(path, ((batch ? (all as Record<number, unknown>)[at] : all) ?? {}) as Record<string, unknown>));
+    return Response.json(batch ? answers : answers[0], { status: 'error' in answers[0]! ? 409 : 200 });
+  },
+});
 
 /** One tab. What it keeps is in the browser both share. */
 function tab(over: Partial<ProtectedDeps> = {}) {
@@ -154,7 +163,7 @@ function tab(over: Partial<ProtectedDeps> = {}) {
     };
   };
   return createProtected({
-    api: () => client as unknown as ReturnType<ProtectedDeps['api']>,
+    api: () => client,
     userId: still('ann'),
     everyday: still(WALLET),
     wallet: still(WALLET),
@@ -178,7 +187,7 @@ function tab(over: Partial<ProtectedDeps> = {}) {
     theirs: kept('protected-theirs', []),
     requests: kept('protected-requests', []),
     flights: kept('protected-flights', []),
-    wait: () => new Promise((done) => setTimeout(done, 1)),
+    wait: () => new Promise((done) => setImmediate(done)),
     ...over,
   });
 }
@@ -198,7 +207,7 @@ beforeEach(async () => {
   device = passkeyDevice();
   device.use();
   locks = locksOf();
-  net = { nonce: 0, wallet: 0, owner: '', in: [], says: null, asked: null };
+  net = { nonce: 0, wallet: 0, owner: '', in: [], says: null };
   const first = tab();
   first.offer.watch(() => undefined);
   await vi.waitFor(() => expect(first.offer.read()).toHaveProperty('value'));
@@ -248,16 +257,16 @@ it('stops from one tab while another still asks for a face', async () => {
   const [a, b] = [tab(), tab()],
     [one, stop] = [await looked(a, slowly), await looked(b, { do: 'stop', account: SAFE })],
     ask = navigator.credentials.get.bind(navigator.credentials);
-  let show: () => void = () => undefined;
+  let show: (() => void) | null = null;
   navigator.credentials.get = async (how) => {
     navigator.credentials.get = ask;
     await new Promise<void>((done) => (show = done));
     return ask(how);
   };
   const waiting = a.send(one);
-  await new Promise((done) => setTimeout(done, 20));
+  await vi.waitFor(() => expect(show).not.toBeNull());
   expect(codeOf(await b.send(stop))).toBe('done');
-  show();
+  show!();
   expect(codeOf(await waiting)).toBe('next.moved_on');
   expect(net.in).toHaveLength(1);
 });
