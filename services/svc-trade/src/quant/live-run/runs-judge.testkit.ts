@@ -371,7 +371,8 @@ export class RunsJudge {
   }
   /**
    * An order that closes and that they signed themselves has no answer yet. Until it can't arrive any more, 6 minutes after its signature, no second one
-   * goes out beside it. And one that they were only shown has its market to itself for 15 seconds.
+   * goes out beside it. And one that they were only shown has its market to itself for 15 seconds. The same goes for one that an idea was about to send
+   * when it was stopped: until it is taken back, it can still go out.
    */
   async isCloseOnItsWay(place: string): Promise<boolean> {
     const now = this.now;
@@ -380,7 +381,11 @@ export class RunsJudge {
       WHERE user_id = ${this.of.world.userId} AND starts_with(business_key, 'run-close:')
         AND lower(prepared #>> '{account,subAccount}') = ${place.toLowerCase()}
         AND ((signature IS NULL AND created_at > ${new Date(now - 16 * SECOND)})
-          OR (signed_at > ${new Date(now - 7 * MINUTE)} AND (last_outcome ->> 'accepted') IS DISTINCT FROM 'true'))`;
+          OR (signed_at > ${new Date(now - 7 * MINUTE)} AND (last_outcome ->> 'accepted') IS DISTINCT FROM 'true'))
+      UNION ALL
+      SELECT 1 FROM trade.quant_live_run_orders o JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE o.user_id = ${this.of.world.userId} AND lower(r.sub_account) = ${place.toLowerCase()} AND o.reduce_only
+        AND o.settled_at IS NULL AND o.created_at > ${new Date(now - 2 * MINUTE)}`;
     return rows.length > 0;
   }
   /** What is still to be lost on an account down to its stops. */

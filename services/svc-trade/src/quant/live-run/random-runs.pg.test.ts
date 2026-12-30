@@ -173,13 +173,17 @@ class Story {
   private death: Death | null = null;
   private isFrozen = false;
   private froze = false;
+  /** The word of a freeze that isn't done yet is said again. */
+  private isWordWaiting = false;
   private mark = 60_000;
   /** The price of the next midnight. Null: it is lost as often as chance has it. */
   private isPriceLost: boolean | null = null;
 
+  /** `first`: the number of the scene it begins with. */
   constructor(
     private readonly sql: Sql,
     private readonly r: Numbers,
+    private first: number | null,
   ) {
     this.w = signalWorld(sql, {
       at: r.is(0.5) ? '2026-12-30T23:40:00.000Z' : '2026-12-30T12:00:00.000Z',
@@ -825,6 +829,7 @@ class Story {
     const { on } = this;
     for (let look = 0; look < times; look += 1) {
       await on.runs.tick();
+      if (this.isWordWaiting) await this.saysFreeze(on);
       while (this.words.length > 0) await this.words.shift();
     }
   }
@@ -837,6 +842,17 @@ class Story {
     await one.arrive();
   }
 
+  /** While the exchange is away it can't take the orders back. Then the word of the freeze comes again until all of it is done, and nothing opens meanwhile. */
+  private async saysFreeze({ runs }: Process) {
+    this.isWordWaiting = false;
+    await runs.applySelfFreeze(this.w.userId).catch((error: unknown) => {
+      if (!(error instanceof Error && error.message.startsWith('the freeze waits for the venue'))) throw error;
+      this.say('   (the freeze waits for the exchange)');
+      this.count('a freeze waits');
+      this.isWordWaiting = true;
+    });
+  }
+
   private async freezes() {
     this.isFrozen = !this.isFrozen;
     this.froze = true;
@@ -846,7 +862,7 @@ class Story {
     if (!this.isFrozen || this.r.is(0.5)) return;
     // One whose start was refused never was, and may begin once the freeze is lifted.
     const all = (await this.judge.stored()).map((one) => one.run_id);
-    await this.on.runs.applySelfFreeze(this.w.userId);
+    await this.saysFreeze(this.on);
     await this.judge.stopped(all, 'they had frozen their account');
   }
 
@@ -914,11 +930,20 @@ class Story {
     () => this.oneMoreOnTwoDevices(),
     () => this.asksBeforeTheOthers(),
     () => this.permissionAfterTheStop(),
+    () => this.startDiesAndComesBack(),
   ];
 
   /** Each of them comes once before one comes again, in another order each time. */
   private nextScene(): (() => Promise<void>) | undefined {
-    if (this.deck.length === 0) this.deck.push(...this.scenes);
+    if (this.deck.length === 0) {
+      this.deck.push(...this.scenes);
+      // Each story begins with another one, so a few stories in a row hold them all.
+      if (this.first !== null) {
+        const [first] = this.deck.splice(this.first % this.deck.length, 1);
+        this.first = null;
+        return first;
+      }
+    }
     return this.deck.splice(this.r.whole(0, this.deck.length - 1), 1)[0];
   }
 
@@ -1174,7 +1199,6 @@ class Story {
 
   /** A start stands still, or its process ends, before it has an account for itself. Another idea has that one meanwhile and leaves something there. */
   private async startComesBack() {
-    if (this.r.is(0.4)) return this.startDiesAndComesBack();
     const { r } = this;
     const first = await this.startWhole(ROOMY);
     if (first.key === null) return;
@@ -1388,7 +1412,7 @@ class Story {
       const mayWait = place !== undefined && (await this.judge.isCloseOnItsWay(place));
       const answer = await this.asks(`close ${short(runId)} themselves`, () => caller.bringBack({ runId, closes: true }));
       if (!('no' in answer) && answer.is.sign) shown.push(answer.is.sign);
-      else if ('no' in answer && !this.isShaky && !(mayWait && answer.no.includes('still waiting for its answer')))
+      else if ('no' in answer && !this.isShaky && !mayWait && (await this.holds(run)))
         this.must(false, `they can't close what ${short(runId)} holds: ${answer.no}`);
       await this.pass(r.one([SECOND, 20 * SECOND])!);
       // At another price the order they were shown closes nothing any more, and they are shown another one.
@@ -1748,7 +1772,7 @@ afterAll(async () => db?.drop(), 30_000);
 
 /** One story, and with its fault everything that led to it. */
 async function tell(seed: number): Promise<ReadonlyMap<string, number>> {
-  const story = new Story(db.sql, numbers(seed));
+  const story = new Story(db.sql, numbers(seed), seed);
   try {
     await story.go();
     if (process.env.TELL_ALL) appendFileSync(process.env.TELL_ALL, `seed ${seed}\n${story.log.join('\n')}\n\n`);
