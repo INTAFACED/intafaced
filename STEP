@@ -1,0 +1,10 @@
+print(await t.long('BTC', 1000));
+print(await t.close('BTC'));
+print(await t.both('/money', 'before-money'));
+await t.go('/money');
+print('laptop:', await t.ask('taxes'));
+await t.snap('before-search');
+print('laptop:', await t.ask('tax report for 2026'));
+const p = await home('phone');
+print('phone:', await p.ask('taxes'));
+print('phone:', await p.ask('tax report for 2026'));
