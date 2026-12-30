@@ -1,9 +1,4 @@
-const old = P.names.bee, next = old + '_new';
-P.named = async (x, was, name) => { const p = x.page; await x.go('/home'); await kit.wait(500); const row = p.getByRole('button', { name: /the name others see/ }).first(); if (!(await row.count())) { await p.getByRole('button', { name: was, exact: true }).first().click(); await kit.wait(900); } await row.click(); await kit.wait(800); const box = p.getByRole('textbox').last(); await box.fill(name); await box.press('Enter'); await kit.wait(2500); return (await kit.squash(p.locator('body'))).match(/.{0,60}(Others see you as|taken|somebody else).{0,60}/i)?.[0]; };
-print('bee takes a new name:', await P.named(P.all.bee, old, next));
-print('cee wants the old one:', await P.named(P.all.cee, P.names.cee, old)); await P.all.cee.snap('names-taken');
-await P.all.bee.page.goto(new URL(t.page.url()).origin + '/money'); await kit.wait(2500);
-await t.go('/home'); await t.go('/money'); await kit.wait(1500);
-print('ana reads:', (await kit.squash(t.page.locator('body'))).match(/Pay somebody.{0,260}/)?.[0]); await t.snap('names-after');
-P.names.bee = next;
-await P.form(t, { tab: 'Ask', amount: '3', to: ['bee'], note: 'Tea' }); print('asked under the new name:', await P.till(t, /You asked/)); await t.snap('names-new');
+print('cee reads:', (await kit.squash(P.all.cee.page.locator('body'))).match(/.{0,200}(name others see|That name|has that|is taken|isn.t free|already).{0,160}/i)?.[0]);
+await t.go('/home'); await t.go('/money'); await kit.wait(2000);
+print('ana reads:', (await kit.squash(t.page.locator('body'))).match(/Pay somebody.{0,160}/)?.[0]); await t.snap('names-list');
+const n = await P.bal(); print(P.show(n));
