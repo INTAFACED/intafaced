@@ -119,7 +119,7 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, signa
     tradesOf(addresses, address, { startMs, endMs, signal }),
     addresses.record(address, 'follow', { signal }),
     // The record may have its last point before the beginning two weeks earlier.
-    addresses.moves(address, Math.max(0, startMs - 21 * DAY_MS), 'follow'),
+    addresses.moves(address, Math.max(0, startMs - 21 * DAY_MS), { turn: 'follow', signal }),
     addresses.states(address, ['', ...dexs], { turn: 'follow', signal }),
   ]);
   const open = lists.flatMap(({ positions }) => positions.map(({ coin, size }) => ({ coin, size: formatAmount(size) })));

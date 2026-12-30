@@ -515,7 +515,7 @@ export class MarketReader {
   }
 
   /** The reader of public accounts asks at the same internet address, so what it asks waits in this line and is counted here. */
-  room(weight: number, turn: ReadTurn, signal?: AbortSignal): Promise<void> {
+  room(weight: number, turn: ReadTurn, signal?: AbortSignal): Promise<((unused: number) => void) | undefined> {
     return this.info.room(weight, turn, signal);
   }
 
