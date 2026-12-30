@@ -1,3 +1,4 @@
+globalThis.P = print;
 globalThis.X = async (route, body = {}) => {
   const base = kit.here.exchange;
   globalThis.VEN ??= (await (await fetch(base + '/venue')).json()).venue.id;
@@ -19,10 +20,10 @@ globalThis.idea = async (pg, words) => {
   await pg.keyboard.press('Enter');
   await pg.locator('.lab-asks, .lab-back').first().waitFor({ timeout: 60000 });
   await pg.waitForTimeout(500);
-  print('READ ' + flat(await pg.locator('.lab-asks, .lab-back').first().innerText()).slice(0, 700));
+  P('READ ' + flat(await pg.locator('.lab-asks, .lab-back').first().innerText()).slice(0, 700));
   await pg.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
   await pg.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 400000 });
-  print('TEST ' + flat(await pg.locator('.lab-answer').first().innerText()));
+  P('TEST ' + flat(await pg.locator('.lab-answer').first().innerText()));
 };
 globalThis.fill = async (pg, amounts = AMOUNTS) => {
   await pg.locator('.alone-offer button').first().click();
