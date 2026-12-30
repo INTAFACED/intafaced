@@ -308,11 +308,12 @@ export async function scanOnce(app: App, startBlock: bigint | null): Promise<voi
 }
 
 /**
- * A block in doubt showed nothing of ours, and whoever answered couldn't prove that this is all. It is asked again until somebody can. Each time it waits
- * four times as long as before, up to a few hours.
+ * A block in doubt showed nothing of ours, and whoever answered couldn't prove that this is all. It is asked again until somebody can: each time after twice
+ * as long as before, up to a minute. A new order waits for it, so it isn't longer.
  */
-const LONGEST = 5;
-const askAfter = (app: App, asked: number): number => (app.settings.logsAgainMs / 1_000) * 4 ** (Math.min(asked, LONGEST) + 1);
+const LONGEST_SECONDS = 60;
+const askAfter = (app: App, asked: number): number =>
+  Math.min(LONGEST_SECONDS, (app.settings.logsAgainMs / 1_000) * 2 ** Math.min(asked, 9));
 /** The last block before the first one in doubt. Up to there everything is known. Undefined when no block is in doubt. */
 export async function beforeDoubt(sql: Db): Promise<Pick<Block, 'number' | 'hash'> | undefined> {
   const [row] = await sql<{ number: bigint | null; hash: Hex | null }[]>`
