@@ -1,8 +1,7 @@
-global.block=false; await page.unroute(/strategyRuns\.start/);
-const pages = [['one',page],['two',global.two],['phone',global.ph.page]];
-const state = async p => [await p.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim()).filter(x=>/^(Go on|Take it back|Stop it|Let it trade)$|I want another|Start another/.test(x)).join(',')), ((await p.locator('body').innerText()).match(/It trades by itself since \d\d:\d\d|It has made nothing[^.]*\.|This idea already trades[^.]*\./g)||[]).join(' / ')].join(' || ');
-const t0=Date.now(), seen={};
-const go = page.getByRole('button',{name:'Go on',exact:true}); if (await go.count()) await go.click(); else print('no Go on on laptop', await state(page));
-while (Date.now()-t0<30000) { for (const [n,p] of pages) { const s = await state(p); if (seen[n]!==s) { seen[n]=s; print(((Date.now()-t0)/1000).toFixed(1)+'s', n, s); } } await page.waitForTimeout(1000); }
-print(JSON.stringify(calls));
-await global.ph.snap('phone-after');
+await global.two.close();
+const btns = () => page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | '));
+await page.getByRole('button',{name:'Stop it',exact:true}).click(); await page.waitForTimeout(1500);
+print(await btns());
+const s = page.getByRole('button',{name:/^Stop it( and close)?$|^Yes, stop|^Stop and close/}).filter({visible:true}).last(); await s.click(); await page.waitForTimeout(8000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(100,1500)); print(await btns());
+await t.snap('over-notrade');
