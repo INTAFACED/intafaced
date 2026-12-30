@@ -119,6 +119,7 @@ class Story {
   private readonly runs: MyRun[] = [];
   private readonly homes: { readonly runId: string; readonly sign: Sign }[] = [];
   private readonly late: Late[] = [];
+  private readonly deck: (() => Promise<void>)[] = [];
   /** What they do next while money is on its way: the moments in between are where things go wrong, and chance alone meets them too rarely. */
   private readonly next: (() => Promise<unknown>)[] = [];
   /** The exchange took or refused these, so the same bytes do nothing any more. */
@@ -474,7 +475,14 @@ class Story {
     };
     const run: MyRun = {
       asked: { ...asked, testId: asked.source === 'strategy' ? `test-${asked.runId}` : null },
-      ...{ sign: null, key: null, over: null, opened: 0, began: null, closes: false, renewal: null, wants: null },
+      sign: null,
+      key: null,
+      over: null,
+      opened: 0,
+      began: null,
+      closes: false,
+      renewal: null,
+      wants: null,
     };
     this.runs.push(run);
     this.count(`started: ${run.asked.source}`);
@@ -835,6 +843,12 @@ class Story {
     () => this.heldUp(),
   ];
 
+  /** Each of them comes once before one comes again, in another order each time. */
+  private nextScene(): (() => Promise<void>) | undefined {
+    if (this.deck.length === 0) this.deck.push(...this.scenes);
+    return this.deck.splice(this.r.whole(0, this.deck.length - 1), 1)[0];
+  }
+
   /** One that trades: one of theirs, or a new one. Null: it didn't begin. */
   private async trader(source?: Source): Promise<MyRun | null> {
     const isIt = (one: MyRun) => one.key !== null && one.over === null && (!source || one.asked.source === source);
@@ -924,7 +938,7 @@ class Story {
         await this.tick(2);
         await this.pass(r.whole(0, 9) * SECOND);
       },
-      { most: 8 },
+      { most: 8, admits: 0.75 },
     );
   }
 
@@ -1111,9 +1125,11 @@ class Story {
     }
     const together = this.isBusy ? r.whole(2, 3) : 1;
     if (this.isBusy) this.say('   (at the same moment)');
-    const scene = !this.isBusy && !dies && r.is(0.2) ? r.one(this.scenes) : null;
+    const scene = !this.isBusy && r.is(0.3) ? this.nextScene() : null;
     if (scene) {
-      this.trouble = r.one([0, 0, this.trouble])!;
+      // Mostly without a fault, or it wouldn't come to what it is about.
+      this.trouble = r.one([0, 0, 0, this.trouble])!;
+      this.isUp ||= r.is(0.8);
       await scene().catch((error: unknown) => this.broke(error));
     } else await Promise.all(Array.from({ length: together }, () => this.does().catch((error: unknown) => this.broke(error))));
     if (r.is(0.7)) await this.pass(r.whole(0, 4) * SECOND);
