@@ -1474,7 +1474,16 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
     },
     state: 'ready',
     progress: null,
-    soFar: null,
+    soFar: {
+      from: '2026-12-25T08:00:00.000Z',
+      trades: 120,
+      markets: 1,
+      lastTradeAt: '2026-12-30T07:15:36.989Z',
+      trader: {
+        made: '0.00119901769649137',
+        onYourMoney: '1.19901769649137',
+      },
+    },
     why: null,
     answer: {
       from: '2026-12-25T08:00:00.000Z',
@@ -1530,7 +1539,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         {
           what: 'history_cut',
           count: null,
-          words: 'The exchange no longer tells of trades before 2026-12-25, so it begins there.',
+          words: 'The exchange no longer tells of trades before 25 Dec 2026, so it begins there.',
         },
       ],
     },

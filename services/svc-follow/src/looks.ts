@@ -114,8 +114,8 @@ export class Looks {
       const cannot = reading.role === 'trading key' ? 'trading_key' : 'never_used';
       return this.done(look, { answer: cannotAnswer(cannot, look.terms, terms), readAt });
     }
-    // Minutes go by from here on, and this much is certain already.
-    if (!look.quick) await store.soFar(look.id, soFarOf(reading, terms));
+    // Minutes go by from here on, and this much is certain already. Where nobody can say more, it is all there is.
+    await store.soFar(look.id, soFarOf(reading, terms));
     const coins = coinsOf(reading, terms);
     const markets = coins.length === 0 ? [] : await this.markets(coins);
     const followed = coins.filter((coin) => markets.some((one) => one.coin === coin && one.exchangeFeeBps !== null));
