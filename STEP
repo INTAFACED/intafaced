@@ -1,3 +1,6 @@
-globalThis.review = async () => { await page.getByRole('textbox', { name: 'For' }).press('Enter'); await t.draws(60); await kit.wait(2000); await t.draws(20); };
-await fillPay(HB, '20', 'Taxi'); await review();
+const amt = page.getByRole('textbox', { name: /They get/ }), note = page.getByRole('textbox', { name: 'For' });
+print('amount', await amt.inputValue(), 'note', await note.inputValue());
+await amt.click(); await amt.pressSequentially('20'); await note.fill('Taxi'); await t.draws(30);
+print('amount', await amt.inputValue(), 'note', await note.inputValue());
+await note.press('Enter'); await t.draws(60); await kit.wait(2500); await t.draws(20);
 print(await side()); await t.snap('second-same');
