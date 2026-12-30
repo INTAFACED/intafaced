@@ -2,12 +2,17 @@ const F = () => page.locator('form.orderForm').first();
 const state = async () => page.evaluate(()=>[...document.querySelectorAll('form.orderForm')].filter(f=>f.getClientRects().length).map(f=>{const tk=f.closest('.ticket');return {m:tk?.dataset.market, side:[...f.querySelectorAll('button')].filter(b=>/^(Buy|Sell)/.test(b.innerText)&&(b.getAttribute('aria-pressed')==='true'||b.className.match(/on|active|sel/))).map(b=>b.innerText)[0], inputs:[...f.querySelectorAll('input')].filter(x=>x.getClientRects().length).map(x=>x.type==='checkbox'?(x.checked?'☑':'☐'):x.value), review:[...f.querySelectorAll('button')].map(b=>b.innerText).find(x=>/^Review/.test(x))}}));
 const dialog = async () => page.evaluate(()=>[...document.querySelectorAll('dialog[open], [role=dialog], .later.over, .summit aside')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,500)));
 const pressAsk = async () => { await page.locator('button[aria-label^="Ask · Limit at"]:visible').filter({hasNot:page.locator('x')}).evaluateAll(()=>0); const btns = await page.locator('button[aria-label^="Ask · Limit at"]').all(); for (const b of btns) { const l = await b.getAttribute('aria-label'); const v = +l.split('at ')[1].replace(/,/g,''); if (v < 10000 && await b.isVisible()) { const i = btns.indexOf(b); await btns[i].click(); return l; } } return 'no eth ask'; };
-const forms = page.locator('form.orderForm');
-for (let n=0;n<2;n++){ const c=forms.nth(n).locator('input[type=checkbox]').first(); if (await c.isEnabled() && await c.isChecked()) await c.click(); await page.waitForTimeout(600); }
-await forms.nth(1).locator('input:not([type=checkbox])').nth(1).click(); await page.waitForTimeout(600);
+const box = page.locator('[data-box]:has(form.orderForm)');
+print('boxes', await box.count());
+const pick = async (name)=>{ await box.nth(1).getByRole('button',{name:/change market or group/}).first().click(); await page.waitForTimeout(900); const pop=page.locator(':popover-open'); const alone=pop.getByText('Alone',{exact:true}); if (await alone.count()) { await alone.first().click(); await page.waitForTimeout(700); if (!(await pop.getByText(name,{exact:true}).count())) { await box.nth(1).getByRole('button',{name:/change market or group/}).first().click(); await page.waitForTimeout(800);} } await pop.getByText(name,{exact:true}).first().click(); await page.waitForTimeout(1800); };
+await pick('ETH');
 print(await state());
-await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('second-enter2');
-const rv = async()=>page.evaluate(()=>[...document.querySelectorAll('dialog[open], [role=dialog], .later.over')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,600)));
-print('review', await rv());
-await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
-print('after esc', await rv(), await page.evaluate(()=>(document.body.innerText.match(/Choose the[^\n]*/g)||['no prompt']).join()), await state());
+const before = await state();
+await page.mouse.click(1035,142); await page.waitForTimeout(1500);
+await t.snap('own-ticket');
+print('dialog', await dialog()); print(await state());
+// distinct markets: a size key goes to the BTC ticket only
+await page.evaluate(()=>document.activeElement.blur()); await page.keyboard.press('Shift+Q'); await page.waitForTimeout(900);
+print('ShiftQ focus', await page.evaluate(()=>document.activeElement.closest('.ticket')?.dataset.market+' '+document.activeElement.value));
+await page.evaluate(()=>document.activeElement.blur()); await page.keyboard.press('1'); await page.waitForTimeout(900);
+print('key 1', await state(), await page.evaluate(()=>(document.body.innerText.match(/Choose the[^\n]*|Size \d+%/g)||[]).join()));
