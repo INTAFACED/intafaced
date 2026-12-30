@@ -1,7 +1,4 @@
-await t.go('/money'); await t.snap('a-money');
-const b = await kit.another('laptop','second');
-print('second handle', b.who.handle);
-globalThis.B = b;
-await b.go('/money'); await b.snap('b-money');
-print((await kit.squash(page.locator('main'))).slice(0,900));
-print('B:', (await kit.squash(b.page.locator('main'))).slice(0,900));
+print(await page.evaluate(async()=>{const r=await fetch('/api/rooms');return r.status+' '+(await r.text()).slice(0,600)}));
+await page.reload(); await t.settle(); await t.go('/money'); await kit.wait(4000); await t.snap('a-money2');
+print((await page.getByRole('heading').allInnerTexts()).join(' | '));
+print(await page.locator('section,[aria-label]').evaluateAll(els=>[...new Set(els.map(e=>e.getAttribute('aria-label')).filter(Boolean))].join(' | ')));
