@@ -125,11 +125,17 @@ export function Begin({ copying: c }: { copying: Copying }): JSX.Element | null 
         </ol>
         <footer>
           <button type="submit" className="press" disabled={!c.knows || c.waits} aria-busy={busy !== null}>
-            {busy ? (busy.step ? 'Waiting for your wallet' : 'Starting it') : c.begun ? 'Go on' : 'Yes, follow them'}
+            {busy?.is === 'start' ? (busy.step ? 'Waiting for your wallet' : 'Starting it') : c.begun ? 'Go on' : 'Yes, follow them'}
           </button>
-          <button type="button" className="press quiet" disabled={busy !== null} onClick={() => c.open(null)}>
-            Not now
-          </button>
+          {c.begun ? (
+            <button type="button" className="press quiet" disabled={c.waits} onClick={() => void c.takeBack()}>
+              {busy?.is === 'stop' ? 'Taking it back' : 'Take it back'}
+            </button>
+          ) : (
+            <button type="button" className="press quiet" disabled={busy !== null} onClick={() => c.open(null)}>
+              Not now
+            </button>
+          )}
           <p role={c.said ? 'alert' : undefined} className={c.said ? 'said' : ''}>
             {c.said ??
               (c.knows ? 'Nothing trades before the last signature.' : 'Say first that you know what the answer holds against them.')}
@@ -171,13 +177,11 @@ export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy 
                 Stop following
               </button>
             )}
-            {c.said ? (
-              <p role="alert" className="said">
-                {c.said}
-              </p>
-            ) : null}
+            <Said of={c.said} />
           </footer>
-        ) : null}
+        ) : (
+          <Over copying={c} copy={copy} />
+        )}
       </section>
       <section>
         <h3>What it holds</h3>
@@ -204,6 +208,33 @@ export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy 
         <Beside key={copy.id} copying={c} id={copy.id} />
       </section>
     </div>
+  );
+}
+const Said = ({ of }: { of: string | null }): JSX.Element | null =>
+  of ? (
+    <p role="alert" className="said">
+      {of}
+    </p>
+  ) : null;
+/** What is left to do with one that is over: close what it still holds, and bring its money home. */
+function Over({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): JSX.Element | null {
+  const { left } = copy,
+    holds = copy.holds === null ? left !== null : copy.holds.length > 0;
+  if (copy.closing || (!holds && left === null)) return c.said ? <Said of={c.said} /> : null;
+  return (
+    <footer>
+      {holds ? (
+        <button type="button" className="press" disabled={c.waits} onClick={() => void c.stop()}>
+          {c.busy?.is === 'stop' ? 'Closing it' : copy.holds === null ? 'Close whatever it holds' : 'Close what it holds'}
+        </button>
+      ) : null}
+      {left !== null && !copy.holds?.length ? (
+        <button type="button" className={holds ? 'press quiet' : 'press'} disabled={c.waits} onClick={() => void c.bringBack()}>
+          {c.busy?.is === 'back' ? 'Waiting for your wallet' : `Bring its ${left === 'unread' ? 'money' : dollars(left)} back`}
+        </button>
+      ) : null}
+      <Said of={c.said} />
+    </footer>
   );
 }
 function Beside({ copying: c, id }: { copying: Copying; id: string }): JSX.Element {

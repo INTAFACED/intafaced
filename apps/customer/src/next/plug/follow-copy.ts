@@ -3,7 +3,7 @@
  * it, on an account of the person's own and inside the limits of the answer they said yes to. Absent: nobody can be followed here.
  */
 import type { Dec, Live, Time } from '../plug.ts';
-import type { AloneAnswer, AloneHeld, AloneStarted, AloneStep } from './alone.ts';
+import type { AloneAnswer, AloneHeld, AlonePart, AloneStarted, AloneStep } from './alone.ts';
 import type { FollowAnswer, FollowLook, FollowTerms } from './follow.ts';
 
 /** What they were shown and said yes to. It counts for this one answer, with its money, its limits and its delay. */
@@ -15,6 +15,8 @@ export interface CopyAsk {
 }
 export interface FollowCopy {
   readonly id: string;
+  /** The answer it rests on. */
+  readonly look: string;
   /** Whom it follows. */
   readonly address: string;
   /** What they said yes to. */
@@ -26,7 +28,9 @@ export interface FollowCopy {
   /** Null: it can't be read right now, which doesn't mean that nothing is open. */
   readonly holds: readonly AloneHeld[] | null;
   /** With what is open at the price of now, its fees and its funding. Null: not known right now. */
-  readonly made: { readonly total: Dec; readonly worth: Dec } | null;
+  readonly made: { readonly total: Dec } | null;
+  /** What lies on its account now. Null: nothing. `unread`: there can be something, and nobody can say how much right now. */
+  readonly left: Dec | 'unread' | null;
   readonly began: Time | null;
   readonly ended: Time | null;
   /** Why it is over, in a sentence. */
@@ -59,4 +63,6 @@ export interface FollowCopies {
   start(ask: CopyAsk, step: (now: AloneStep) => void): Promise<AloneStarted>;
   /** Ends it for good and closes what it holds. */
   stop(id: string): Promise<AloneAnswer>;
+  /** Brings the money of one that is over back to their own account. Null: nothing is there any more. */
+  bringBack: AlonePart['bringBack'];
 }

@@ -1,8 +1,7 @@
 /**
  * Lets a tested idea trade by itself, watches it, and stops everything that trades for somebody without them. Only a press starts or stops anything.
  *
- * A start is several signatures. Its number is made with its form and kept in this browser before the first call, and our service answers the same call
- * again with what stands. So a lost answer, a wallet that said no or a reload never leave a second one behind: the same press goes on.
+ * What a start signs, one after the other, stands in signing.ts.
  */
 import {
   STRATEGY_RUNS_BRING_BACK,
@@ -12,23 +11,19 @@ import {
   STRATEGY_RUNS_START,
   STRATEGY_RUNS_STOP,
   STRATEGY_RUNS_STOP_ALL,
-  type strategyRunSignedSchema,
 } from '@intafaced/contracts/trade-strategy-runs-procedures';
-import type { z } from 'zod';
 import { sleep } from '@intafaced/contracts/sleep';
 import { ACTING_READ, type ActingView } from '@intafaced/onchain-desk-contract';
 import type { SignRequest, SignResult } from '../../../features/protocol/plain';
-import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Dec, Known, Refused } from '../../plug';
 import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneStep } from '../../plug/alone';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { wrongWith, type Allowed } from './may-sign';
-import { AWAY, isLost, isSaid, OFF_HERE, OTHER, OVER, SILENT, wordsAtStart, wordsOf } from './said';
-import { moneyOf, nowOf, resultOf, runOf } from './shape';
+import { AWAY, isLost, isSaid, OFF_HERE, OTHER, SILENT, wordsAtStart, wordsOf } from './said';
+import { ideaOf, moneyOf, nowOf, resultOf } from './shape';
+import { AGAIN_MS, createSigning, MOST_ROUNDS, type Signature } from './signing';
 
-type Signature = z.input<typeof strategyRunSignedSchema>;
 /** The exchange behind the app, as it says itself. */
 export interface Venue {
   readonly id: string;
@@ -64,7 +59,6 @@ export interface AloneDeps {
   readonly endWallet: (elsewhere: boolean) => Promise<{ readonly ok: true } | Refused>;
   readonly wait?: (ms: number) => Promise<void>;
 }
-type Typed = NonNullable<z.output<(typeof STRATEGY_RUNS_START)['output']>['sign']>['typedData'];
 
 const LOOK_MS = 10_000;
 const RETRY_MS = 3_000;
@@ -74,10 +68,6 @@ const RUNS_MS = 4_000;
 const RESULT_MS = RUNS_MS;
 /** A line beside a total, on pages that are open all day. A press here asks at once. */
 const MONEY_MS = 60_000;
-/** Between a signature and the next one the exchange has to answer. */
-const AGAIN_MS = [600, 1_500, 3_000] as const;
-/** Four signatures, and a lost answer after each of them. */
-const MOST_ROUNDS = 16;
 const PACE = 6;
 const SIGNED_OUT = { missing: 'unread', why: 'Sign in first.', over: true } as const;
 
@@ -165,144 +155,50 @@ export function createAlone(deps: AloneDeps): AlonePart {
       refresh();
     });
 
-  const no = (words: string, begun = false): AloneStarted => ({ is: 'no', words, begun });
-  /** One signature, after everything in it was held against what the person read. */
-  async function signed(
-    typed: Typed,
-    allowed: Allowed,
-    by: { owner: string; venue: Venue },
-  ): Promise<{ signature: string } | { words: string }> {
-    const wrong = wrongWith(typed as Parameters<typeof wrongWith>[0], allowed, { owner: by.owner, venue: by.venue.id });
-    if (wrong) return { words: wrong };
-    const a = await deps.sign(
-      { kind: 'typedData', typedData: walletTypedData(typed as Parameters<typeof walletTypedData>[0]) },
-      by.venue.chainId,
-    );
-    if (a.status === 'signed') return { signature: a.signature };
-    if (a.status === 'rejected') return { words: 'You turned it down in your wallet, so it doesn’t trade.' };
-    return { words: a.status === 'failed' ? a.message : 'Your wallet didn’t sign it, so it doesn’t trade.' };
-  }
-
-  /**
-   * What a wallet signed here, by wallet and exact message. Whatever the answer to it was, the same message is never put before the wallet a second time:
-   * the service asks for it again as long as it hasn't done its work, and then gets this one. Another person starts with none.
-   */
-  let signatures: { readonly user: string; readonly by: Map<string, Signature> } | null = null;
-  const signedBy = (user: string): Map<string, Signature> => {
-    if (signatures?.user !== user) signatures = { user, by: new Map() };
-    return signatures.by;
-  };
-  const messageOf = (owner: string, sign: { readonly actionKey: string; readonly digest: string }): string =>
-    [owner, sign.actionKey, sign.digest].join(' ');
+  const signing = createSigning({ userId, address, venue: deps.venue, sign: deps.sign, wait });
   async function begin(ask: AloneAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> {
-    const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
-    // Something of it can stand from an earlier press, its money too. It goes on under the same number until our service says that it is over.
-    let begun = asks().some((one) => one.id === ask.id);
-    if (user === null) return no('Sign in first.', begun);
-    if (owner === null) return no('Open your wallet first.', begun);
-    if (venue === null) return no('The exchange couldn’t be asked right now. Try again in a moment.', begun);
-    const changed = (): boolean => userId.read() !== user || address.read() !== owner;
-    keep(ask);
-    const call = (with_: Signature | null) =>
-      api().call(STRATEGY_RUNS_START, {
-        runId: ask.id,
-        owner,
-        name: ask.name,
-        symbol: `${ask.coin}-PERP`,
-        intervalMs: ask.candleMs,
+    return signing.start(
+      {
+        // Something of it can stand from an earlier press, its money too. It goes on under the same number until our service says that it is over.
+        begun: asks().some((one) => one.id === ask.id),
+        id: ask.id,
         money: ask.money,
-        orderValue: ask.each,
-        stopPercent: ask.stop,
-        source: 'strategy',
-        testId: ask.test,
-        named: ask.named.map((one) => (one === 'candle' ? 'interval' : 'size')),
-        yes:
-          (ask.accepts ?? null) === null && !ask.bigger
-            ? null
-            : { testId: ask.test, verdict: ask.accepts, size: ask.bigger ? { money: ask.money, orderValue: ask.each } : null },
-        limits: {
-          maxOrder: ask.each,
-          maxOpen: ask.limits.open,
-          maxLeverage: ask.limits.times,
-          dailyLoss: ask.limits.day,
-          totalLoss: ask.limits.total,
-          ordersPerMinute: PACE,
-          markets: [`${ask.coin}-PERP`],
-        },
-        signed: with_,
-      });
-    const done = signedBy(user);
-    let signature: Signature | null = null,
-      misses = 0;
-    for (let round = 0; round < MOST_ROUNDS; round += 1) {
-      const answer: Awaited<ReturnType<typeof call>> = await call(signature);
-      if (changed()) return no(OTHER, begun);
-      if (!answer.ok) {
-        // The same call with the same signature is the question "did that work?".
-        if (isLost(answer)) {
-          const ms = AGAIN_MS[misses++];
-          if (ms === undefined)
-            return signature === null && isSaid(answer) ? no(wordsOf(answer), begun) : { is: 'unanswered', words: SILENT };
-          await wait(ms);
-          if (changed()) return no(OTHER, begun);
-          continue;
-        }
-        if (OVER.has(answer.code ?? '')) {
-          drop(ask.id);
-          return no(wordsOf(answer));
-        }
-        return no(wordsAtStart(answer, begun), begun);
-      }
-      const { run, sign, test } = answer.data;
-      begun ||= run !== null || (sign !== null && sign.step !== 'open_account');
-      if (test?.needsYes) return { is: 'asks', verdict: test.verdict, says: test.says, big: test.isSizeFar, begun };
-      if (run?.state === 'over') {
-        drop(ask.id);
-        return no(run.ended ? `It is over already. ${run.ended.words}` : 'It is over already. Begin it again from its test.');
-      }
-      if (!sign) {
-        if (run?.state === 'running') {
-          drop(ask.id);
-          return { is: 'trades', id: ask.id };
-        }
-        // Everything is signed, and the exchange hasn't said yes yet.
-        await wait(AGAIN_MS[1]);
-        if (changed()) return no(OTHER, begun);
-        signature = null;
-        continue;
-      }
-      const before = done.get(messageOf(owner, sign));
-      if (before) {
-        // It hasn't done its work yet. Right after it was brought, that takes a moment.
-        if (signature === before) {
-          const ms = AGAIN_MS[misses++];
-          if (ms === undefined) return { is: 'unanswered', words: SILENT };
-          await wait(ms);
-          if (changed()) return no(OTHER, begun);
-        }
-        signature = before;
-        continue;
-      }
-      misses = 0;
-      const account = run?.account ?? '';
-      const allowed: Allowed | null =
-        sign.step === 'open_account'
-          ? { step: 'open_account' }
-          : sign.step === 'app_fee'
-            ? venue.fee && { step: 'app_fee', account, builder: venue.fee.to, mostBps: venue.fee.mostBps }
-            : sign.step === 'move_money'
-              ? { step: 'move_money', account, most: ask.money }
-              : { step: 'let_it_trade', account };
-      if (!allowed) return no('What your wallet would sign isn’t what you were shown. Nothing was signed.', begun);
-      tell(sign.step);
-      const by = await signed(sign.typedData, allowed, { owner, venue });
-      if ('words' in by) return no(by.words, begun);
-      if (changed()) return no(OTHER, begun);
-      begun = true;
-      signature = { actionKey: sign.actionKey, signature: { digest: sign.digest, signature: by.signature, signedBy: owner } };
-      done.set(messageOf(owner, sign), signature);
-    }
-    return { is: 'unanswered', words: SILENT };
+        again: 'Begin it again from its test.',
+        keep: () => keep(ask),
+        drop: () => drop(ask.id),
+        call: (owner, signed) =>
+          api().call(STRATEGY_RUNS_START, {
+            runId: ask.id,
+            owner,
+            name: ask.name,
+            symbol: `${ask.coin}-PERP`,
+            intervalMs: ask.candleMs,
+            money: ask.money,
+            orderValue: ask.each,
+            stopPercent: ask.stop,
+            source: 'strategy',
+            testId: ask.test,
+            named: ask.named.map((one) => (one === 'candle' ? 'interval' : 'size')),
+            yes:
+              (ask.accepts ?? null) === null && !ask.bigger
+                ? null
+                : { testId: ask.test, verdict: ask.accepts, size: ask.bigger ? { money: ask.money, orderValue: ask.each } : null },
+            limits: {
+              maxOrder: ask.each,
+              maxOpen: ask.limits.open,
+              maxLeverage: ask.limits.times,
+              dailyLoss: ask.limits.day,
+              totalLoss: ask.limits.total,
+              ordersPerMinute: PACE,
+              markets: [`${ask.coin}-PERP`],
+            },
+            signed,
+          }),
+        asks: ({ test }) => (test?.needsYes ? { verdict: test.verdict, says: test.says, big: test.isSizeFar } : null),
+        saysNo: (failure, begun) => (begun === null ? wordsOf(failure) : wordsAtStart(failure, begun)),
+      },
+      tell,
+    );
   }
   /** One press at a time: a second one on the same form is the first one. */
   const going = new Map<string, Promise<AloneStarted>>();
@@ -352,7 +248,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
     if (!list) return { ok: false, words: 'It isn’t there any more.' };
     const call = (with_: Signature | null) => api().call(STRATEGY_RUNS_BRING_BACK, { runId: id, signed: with_ });
     const changed = (): boolean => userId.read() !== user || address.read() !== owner,
-      done = signedBy(user);
+      done = signing.signedBy(user);
     let signature: Signature | null = null,
       moved: Dec | null = null,
       misses = 0;
@@ -370,7 +266,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         }
         const { amount, sign } = answer.data;
         if (!sign || amount === null) return { ok: true, amount: moved };
-        const before = done.get(messageOf(owner, sign));
+        const before = done.get(signing.messageOf(owner, sign));
         // The same move again means that it hasn't arrived: it isn't signed twice.
         if (before) {
           const ms = signature === before ? AGAIN_MS[misses++] : 0;
@@ -380,11 +276,11 @@ export function createAlone(deps: AloneDeps): AlonePart {
           continue;
         }
         misses = 0;
-        const by = await signed(sign.typedData, { step: 'bring_back', account: list.account, amount }, { owner, venue });
+        const by = await signing.signed(sign.typedData, { step: 'bring_back', account: list.account, amount }, { owner, venue });
         if ('words' in by) return { ok: false, words: by.words };
         moved = amount;
         signature = { actionKey: sign.actionKey, signature: { digest: sign.digest, signature: by.signature, signedBy: owner } };
-        done.set(messageOf(owner, sign), signature);
+        done.set(signing.messageOf(owner, sign), signature);
       }
       return { ok: false, words: SILENT };
     } finally {
@@ -410,7 +306,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
     }),
     runs: mine((get, user) =>
       map(kept(get(listRead(user))), ({ runs }) =>
-        runs.map((one) => runOf(one, runs)).sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity)),
+        runs.flatMap((one) => ideaOf(one, runs) ?? []).sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity)),
       ),
     ),
     money: live(

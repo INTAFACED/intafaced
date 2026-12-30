@@ -26,12 +26,14 @@ const seen = (id: string, of: keyof typeof EXAMPLES, more: Partial<FollowLook> =
 };
 const COPY: FollowCopy = {
   id: 'run',
+  look: 'a',
   address: WHOM.toUpperCase().replace('0X', '0x'),
   terms: seen('a', 'holder').terms,
   state: 'running',
   closing: false,
   holds: [{ side: 'long', size: '0.5', coin: 'ETH', stop: null }],
-  made: { total: '-12.41', worth: '987.59' },
+  made: { total: '-12.41' },
+  left: '987.59',
   began: NOW - 3_600_000,
   ended: null,
   why: null,
@@ -47,6 +49,7 @@ function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[], m
   const ask = vi.fn<FollowPart['ask']>(async () => ({ ok: true, value: 'new' })),
     start = vi.fn<FollowCopies['start']>(async () => ({ is: 'unanswered', words: 'No answer came.' })),
     stop = vi.fn<FollowCopies['stop']>(async () => ({ ok: true })),
+    bringBack = vi.fn<FollowCopies['bringBack']>(async () => ({ ok: true, amount: '987.59' })),
     fresh = live(seen('new', 'holder')),
     each = new Map(looks.map((one) => [one.id, live(one)])),
     rows = looks.map(({ id, address, terms, askedAt }): FollowRow => ({
@@ -73,6 +76,7 @@ function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[], m
       begun: () => null,
       start,
       stop,
+      bringBack,
     },
     plug = partial<Plug>({
       who: live({ as: 'person', name: null, blocked: null }),
@@ -101,6 +105,7 @@ function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[], m
     ask,
     start,
     stop,
+    bringBack,
     button,
     press: (name: string): Promise<void> =>
       act(async () => {
@@ -182,6 +187,27 @@ describe.each([
     expect(stop).not.toHaveBeenCalled();
     await press('Yes, stop it');
     expect(stop.mock.calls).toEqual([['run']]);
+  });
+
+  // Catches: money that stays on the account of a copy that is over, with nothing here that brings it home, or a press for it while something is open.
+  it('brings the money of one that is over home, once nothing is open', async () => {
+    const over: FollowCopy = { ...COPY, state: 'over', holds: [], ended: NOW - 60_000, why: 'You stopped it.' },
+      { press, bringBack } = open(phone, [seen('a', 'holder')], { all: [over] });
+    await press('Your last copy');
+    await press('Bring its $987.59 back');
+    expect(bringBack.mock.calls).toEqual([['run']]);
+    act(() => root?.unmount());
+    for (const [more, says] of [
+      [{ holds: COPY.holds }, ['Close what it holds']],
+      [{ holds: null, made: null, left: 'unread' }, ['Close whatever it holds', 'Bring its money back']],
+      [{ holds: COPY.holds, closing: true }, []],
+      [{ left: null }, []],
+    ] as const) {
+      const now = open(phone, [seen('a', 'holder')], { all: [{ ...over, ...more }] });
+      if (!('closing' in more)) await now.press('Your last copy');
+      expect([...now.at.querySelectorAll('.fo-copy footer button')].map((b) => b.textContent)).toEqual(says);
+      act(() => root?.unmount());
+    }
   });
 
   // Catches: a copy that reads nothing any more and looks as if it followed.

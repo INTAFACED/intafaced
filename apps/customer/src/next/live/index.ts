@@ -33,6 +33,7 @@ import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { createRuns } from './copy/runs';
 import { later } from './later';
+import type { CopyBegun } from './follow/copies';
 import { followLater } from './follow-later';
 import type { AloneAsk } from '../plug/alone';
 import { aloneLater } from './alone/later';
@@ -82,7 +83,7 @@ import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
-import { asksIdeas, countsIdeas } from './money/ideas';
+import { asksIdeas, countsIdeas, movesToIdea } from './money/ideas';
 import { ideaReads } from './money/ideas-reads';
 import { asksOrdersWallet } from './money/orders-wallet';
 import { asksProtected } from './money/protected';
@@ -559,6 +560,16 @@ asksProtected({
 });
 
 asksIdeas(ideaReads);
+/** What a start by itself needs of the wallet that is open: an idea and a copy of a trader begin in the same way. */
+const signsHere = {
+  address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+  venue: () => {
+    const up = access.status();
+    if (!up || up.chainId === null) return null;
+    return { id: up.venue.id, chainId: up.chainId, fee: up.builder && { to: up.builder.address, mostBps: up.builder.feeBps } };
+  },
+  sign,
+};
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {
@@ -566,13 +577,7 @@ const byItself = countsIdeas(
       return createAlone({
         api: () => api.read(),
         userId,
-        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
-        venue: () => {
-          const up = access.status();
-          if (!up || up.chainId === null) return null;
-          return { id: up.venue.id, chainId: up.chainId, fee: up.builder && { to: up.builder.address, mostBps: up.builder.feeBps } };
-        },
-        sign,
+        ...signsHere,
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
         wallets: derive((get) => {
@@ -1154,6 +1159,13 @@ const plug: Plug = {
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         answered,
         again: reloadVenueReads,
+        copying: {
+          ...signsHere,
+          runs: (user) => ideaReads.list(user, true),
+          alone: byItself,
+          asks: kept<readonly CopyBegun[]>('follow-asks', []),
+          moves: movesToIdea,
+        },
       });
     }),
   ),

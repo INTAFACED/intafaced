@@ -81,7 +81,10 @@ export interface IdeaMade {
   readonly id: string;
   readonly at: number;
   readonly name: string;
-  readonly market: string;
+  /** Null: it is of several markets. */
+  readonly market: string | null;
+  /** It follows a trader, so it is no idea of theirs. */
+  readonly copies?: true;
   /** After its fee. */
   readonly net: Dec;
   readonly fee: Dec;
@@ -94,10 +97,23 @@ const DAY_MS = 86_400_000;
  * its trades. Without that list there are two rows: what it made today, and before.
  */
 export function madeBy(run: Run, result: Result | null): IdeaMade[] {
-  const { runId, name, symbol: market, startedAt } = run;
+  const { runId, name, symbol, startedAt } = run;
   if (startedAt === null) return [];
-  const row = (id: string, at: number, net: Scaled, fee: Dec, open?: true): IdeaMade[] =>
-    net === ZERO ? [] : [{ id: `idea:${runId}:${id}`, at, name, market, net: str(net), fee, ...(open ? { open } : {}) }];
+  const row = (id: string, at: number, net: Scaled, fee: Dec, open?: true, market = symbol): IdeaMade[] =>
+    net === ZERO
+      ? []
+      : [
+          {
+            id: `idea:${runId}:${id}`,
+            at,
+            name,
+            market,
+            ...(run.source === 'trader' ? { copies: true as const } : {}),
+            net: str(net),
+            fee,
+            ...(open ? { open } : {}),
+          },
+        ];
   const total = dec(run.made?.total) ?? dec(result?.net);
   if (total === null) return [];
   if (!result) {
@@ -112,7 +128,7 @@ export function madeBy(run: Run, result: Result | null): IdeaMade[] {
   const left = sub(total, sumOf(over.map((one) => dec(one.net) ?? ZERO)));
   const open = result.trades.findLast((one) => one.closedAt === null)?.openedAt ?? over.at(-1)?.closedAt ?? startedAt;
   return [
-    ...over.flatMap((one) => row(String(one.n), Date.parse(one.closedAt), dec(one.net) ?? ZERO, one.fees)),
+    ...over.flatMap((one) => row(String(one.n), Date.parse(one.closedAt), dec(one.net) ?? ZERO, one.fees, undefined, one.symbol ?? symbol)),
     ...row('open', Date.parse(open), left, '0', true),
   ];
 }
@@ -171,25 +187,27 @@ export const waysOfIdeas = (get: Get): readonly Way[] => {
   const user = get(userId);
   return get(ways).flatMap(({ user: whose, ...way }) => (whose === user ? [way] : []));
 };
+/** What one press moves, told to whoever counts all their money. */
+function movesOf(id: string, of: Pick<Way, 'from' | 'to' | 'amount'>): { leaves(): void; ends(arrived: boolean): void } {
+  const user = userId.read();
+  const way = { id, ...of, asset: 'USDC', takes: of.amount, user: user ?? '' };
+  return {
+    leaves: () => put(id, { ...way, unsaid: true }),
+    // it stands there until both places were read after it
+    ends(arrived: boolean) {
+      if (!going.some((one) => one.id === id)) return;
+      if (arrived) put(id, { ...way, there: true });
+      setTimeout(() => put(id, null), LATELY_MS);
+    },
+  };
+}
+export const movesToIdea = (id: string, amount: Dec) => movesOf(id, { from: 'trading', to: 'ideas', amount });
 /** The same part, with what each press moves told to whoever counts all their money. */
 export function countsIdeas(part: AlonePart): AlonePart {
-  const moves = (id: string, of: Pick<Way, 'from' | 'to' | 'amount'>) => {
-    const user = userId.read();
-    const way = { id, ...of, asset: 'USDC', takes: of.amount, user: user ?? '' };
-    return {
-      leaves: () => put(id, { ...way, unsaid: true }),
-      // it stands there until both places were read after it
-      ends(arrived: boolean) {
-        if (!going.some((one) => one.id === id)) return;
-        if (arrived) put(id, { ...way, there: true });
-        setTimeout(() => put(id, null), LATELY_MS);
-      },
-    };
-  };
   return {
     ...part,
     async start(ask, step) {
-      const money = moves(`idea-in:${ask.id}`, { from: 'trading', to: 'ideas', amount: ask.money });
+      const money = movesToIdea(`idea-in:${ask.id}`, ask.money);
       const end = await part.start(ask, (now) => {
         if (now === 'move_money') money.leaves();
         step(now);
@@ -208,7 +226,7 @@ export function countsIdeas(part: AlonePart): AlonePart {
               .data?.runs.find((one) => one.runId === id);
       const worth = dec(run?.made?.worth ?? run?.worth);
       if (worth === null || worth <= ZERO) return part.bringBack(id);
-      const money = moves(`idea-out:${id}:${Date.now()}`, { from: 'ideas', to: 'trading', amount: str(worth) });
+      const money = movesOf(`idea-out:${id}:${Date.now()}`, { from: 'ideas', to: 'trading', amount: str(worth) });
       money.leaves();
       const end = await part.bringBack(id);
       money.ends(end.ok);

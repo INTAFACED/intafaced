@@ -151,7 +151,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
           <Lines of={a.assumed} />
         </Part>
       ) : null}
-      <Quiet follows={part.copies !== undefined} />
+      <Quiet copies={part.copies} />
     </main>
   );
 }

@@ -176,7 +176,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
             <Fit of={a.assumed} />
           </Pane>
         ) : null}
-        <Quiet follows={part.copies !== undefined} />
+        <Quiet copies={part.copies} />
       </div>
     </main>
   );
