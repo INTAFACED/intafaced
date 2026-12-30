@@ -127,8 +127,8 @@ function sweepMoves(): void {
   const now = Date.now();
   let next = Infinity;
   for (const moves of wallets.values()) {
-    // While one has no answer, the others say which payments of this wallet are not that one.
-    const isOpen = moves.some(({ one, since }) => since === null && !(one?.is === 'over'));
+    // While one has no answer, or can't be read, the others say which payments of this wallet are not that one.
+    const isOpen = moves.some(({ one }) => !one?.is || !['confirm', 'sign', 'left', 'over'].includes(one.is));
     for (const { key, one, since } of moves) {
       if (since === null || (isOpen && (one?.tx !== null || one.count !== null))) continue;
       if (since <= now) localStorage.removeItem(key);

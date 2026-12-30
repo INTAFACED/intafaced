@@ -2,6 +2,7 @@
 /** What a sign-out leaves in the browser, and that nobody adds something to it without saying so. */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { partial } from '';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Mine, shelfOf } from '../base/command/mine';
 import type { Plug } from '../plug';
@@ -121,7 +122,7 @@ it('leaves of the box how often things are opened and their own short words, and
   let user: string | null = 'sam';
   const heard = new Set<() => void>(),
     kept = keeper({ read: () => user, watch: (tell) => (heard.add(tell), () => void heard.delete(tell)) }),
-    mine = new Mine(shelfOf({ kept } as unknown as Plug), () => 5),
+    mine = new Mine(shelfOf(partial<Plug>({ kept })), () => 5),
     key = 'intafaced.next.sam.command';
   sweep('sam');
   mine.recent('long sol $41.25 stop 3%');
@@ -158,31 +159,40 @@ const NEEDED_MS = 15 * 60_000,
   LONG_AGO = NOW - 2 * NEEDED_MS;
 /** One as `moves/sending/send.ts` writes it down. */
 const move = (id: string, more: Partial<Entry>): Entry => ({
-  ...{ id, kind: 'deposit', to: null, into: null, onward: false, passed: null, signature: null, owner: '0xann', account: null },
-  ...{
-    asset: 'USDC',
-    coin: 'USDC',
-    amount: '41.25',
-    fee: '0',
-    signed: '41.25',
-    takes: null,
-    network: null,
-    way: null,
-    door: null,
-    gas: null,
-  },
-  ...{
-    key: id,
-    at: LONG_AGO,
-    is: 'left',
-    code: false,
-    approval: null,
-    confirmedAt: null,
-    sentAt: LONG_AGO,
-    endedAt: LONG_AGO,
-    nonce: null,
-  },
-  ...{ count: null, tx: null, why: null, back: false, doubt: false, ...more },
+  id,
+  kind: 'deposit',
+  to: null,
+  into: null,
+  onward: false,
+  passed: null,
+  signature: null,
+  owner: '0xann',
+  account: null,
+  asset: 'USDC',
+  coin: 'USDC',
+  amount: '41.25',
+  fee: '0',
+  signed: '41.25',
+  takes: null,
+  network: null,
+  way: null,
+  door: null,
+  gas: null,
+  key: id,
+  at: LONG_AGO,
+  is: 'left',
+  code: false,
+  approval: null,
+  confirmedAt: null,
+  sentAt: LONG_AGO,
+  endedAt: LONG_AGO,
+  nonce: null,
+  count: null,
+  tx: null,
+  why: null,
+  back: false,
+  doubt: false,
+  ...more,
 });
 const book = (...moves: readonly Entry[]): (() => string[]) => {
   localStorage.clear();
@@ -237,6 +247,10 @@ it('keeps every move that isn’t over, however old, and what tells its payment 
   const both = book(open[4]!, move('its neighbour', { tx: '0x1', count: 5 }), move('paid out', { kind: 'withdraw', nonce: '1' }));
   sweep(null);
   expect(both()).toEqual(['its neighbour', 'no answer']);
+  // The exchange has this one, and it is looked for under its own number.
+  const taken = book(open[5]!, move('its neighbour', { tx: '0x1', count: 5 }));
+  sweep(null);
+  expect(taken()).toEqual(['left and not there']);
   // One that can't be read: until somebody can, nothing leaves this wallet.
   localStorage.setItem('if.next.money.0xann.broken', '{');
   sweep(null);
