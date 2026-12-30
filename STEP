@@ -1,7 +1,7 @@
-const b = await kit.openTester({size:'laptop', shotName:x=>`b-${x}.webp`}); const who = kit.freshTester(); await kit.signUp(b, who); await kit.getFunded(b); globalThis.b=b; globalThis.who=who;
-await b.go('/money'); await kit.wait(1500);
-print((await b.page.locator('body').innerText()).match(/You are @\S+/)?.[0]);
-await page.bringToFront(); await kit.wait(20000);
-print((await page.locator('body').innerText()).slice(-260));
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-6).join(' | '));
-await t.snap('A-link-live');
+await page.evaluate(()=>{ window.__c=''; navigator.clipboard.writeText = async (s)=>{window.__c=s}; });
+await page.getByRole('button',{name:/^Copy the link/}).first().click(); await kit.wait(800);
+const link = await page.evaluate(()=>window.__c); print('link copied: '+(link.length>30)); globalThis.link=link;
+await b.page.bringToFront(); await b.page.goto(link); await kit.wait(6000);
+print((await b.page.locator('body').innerText()).slice(-500).replace(/https?:\/\/\S+/g,'<url>'));
+print((await b.page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-6).join(' | '));
+await b.snap('collect-before');
