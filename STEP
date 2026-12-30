@@ -1,8 +1,7 @@
-await t.go('/money');
-await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /What it allows/ }).first().evaluate(b=>b.click());
+await page.waitForTimeout(2000);
 const x = await page.locator('body').innerText();
 const i = x.indexOf('From your wallet');
-print(x.slice(0,1) , x.slice(x.indexOf('Desk'), x.indexOf('Desk')+400));
-print('---', x.slice(i, i+1500));
+print(x.slice(i, i+900));
 print((await page.getByRole('button').allInnerTexts()).filter(s=>/allow|take|away|stop/i.test(s)));
-await t.snap('money-shared');
+await t.snap('money-shared-open');
