@@ -1,15 +1,1 @@
-page=t.page; await t.snap('answer-old');
-await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(1500);
-const box=page.locator('textarea').first();
-await box.fill("Buy BTC when it falls 4% in a day, sell when it's up 2%"); await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.getByText('Something is still missing').waitFor({timeout:30000}); await page.waitForTimeout(800); await t.snap('missing');
-await page.getByPlaceholder('Add it here').fill('a 3% stop'); await page.getByRole('button',{name:'Add',exact:true}).click();
-await page.getByRole('button',{name:'Yes, test this'}).waitFor({timeout:30000}); await page.waitForTimeout(800); await t.snap('readback');
-print('overflow', await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth));
-await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(3000);
-const w=page.getByRole('button',{name:'Test these days without a final check'}); if(await w.count()){ print('seen-days offer'); await w.click(); }
-await page.getByText('What is left').first().waitFor({timeout:150000}).catch(e=>print('no table'));
-await page.waitForTimeout(2000);
-print((await page.locator('main').innerText()).replace(/\n+/g,' | ').slice(0,2600));
-print('overflow', await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth));
-await t.snap('answer');
+page=t.page; print((await page.locator('main.lab').innerText()).replace(/\n+/g,' | ').slice(0,1500)); await t.snap('after-yes');
