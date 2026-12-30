@@ -1,8 +1,6 @@
 const b = n => page.getByRole('button',{name:n}).filter({visible:true}).first();
-await b('Back').click(); await page.waitForTimeout(1000);
-if (await b('New idea').count()) { await b('New idea').click(); await page.waitForTimeout(1000); }
-await b(/^Follow the trend/).click(); await page.waitForTimeout(2000);
-for (const name of [/^Read it back/, /^Yes, test|^Yes|^Test it/]) { if (await b(name).count()) { await b(name).click(); await page.waitForTimeout(8000); } }
-await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,600));
+await b('Yes, test this').click();
+await page.waitForFunction(()=>/Let it trade/.test(document.body.innerText),null,{timeout:40000}).catch(()=>{});
+await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,500));
 print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)).filter(Boolean).join(' | ')));
