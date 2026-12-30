@@ -1,5 +1,26 @@
-print(await t.long('SOL', 1000, { stop: false }));
-print(await t.close('SOL'));
-await page.waitForTimeout(3000);
-const s = (await page.locator('body').innerText()).replace(/\n/g,' | ');
-print(s.slice(0,420));
+const sent = []; const on = (r) => { if (r.method()==='POST' && /exchange|order/i.test(r.url())) sent.push(new URL(r.url()).pathname); }; page.on('request', on);
+await page.setViewportSize({width:2200,height:1500});
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP'); await page.waitForTimeout(8000);
+const d = page.locator('dialog.window.ink');
+const out = [];
+const ask = async (q, shot) => {
+  await page.keyboard.press('Control+k'); await d.waitFor({state:'visible'}); await page.waitForTimeout(400);
+  const i = d.locator('input').first(); await i.fill(q); await page.waitForTimeout(1500);
+  out.push(`>>> ${q}\n${(await d.innerText()).replace(/\n/g,' | ').slice(0,700)}`);
+  if (shot) out.push(await t.snap(shot));
+  await i.fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  if (await d.isVisible()) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+};
+await ask('long sol 50%', 'say-half');
+await ask('long sol 25% stop 58 5x', 'say-stop');
+await ask('long sol risk 1% stop 58');
+await ask('long sol 50% margin');
+await ask('long sol with half my available margin');
+await ask('long sol risk 1% of available margin');
+await ask('long sol 150%');
+await ask('short sol half');
+await ask('buy sol 10% at 59');
+page.off('request', on);
+out.push('order requests: ' + JSON.stringify(sent));
+out.push((await page.locator('body').innerText()).match(/Positions\s*\d+|Open orders\s*\d+/g)?.join(' / '));
+print(out.join('\n'));
