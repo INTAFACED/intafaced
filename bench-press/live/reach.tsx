@@ -1764,9 +1764,21 @@ const priceless = but((p) => ({
         ...place('trading', 'Trading', '4150'),
         mayLeave: '400',
         stuck: [
-          { id: 'k1', words: 'BTC long 5×', market: 'BTC-PERP', amount: '60', free: { words: 'Close it', draft: CLOSE } },
-          { id: 'k2', words: 'Buy 1 SOL at 111', market: 'SOL-PERP', amount: '20', free: { words: 'Cancel it', draft: { do: 'cancel', orders: ['o3'] } } },
-          { id: 'k3', words: 'Kept for fees', market: null, amount: '5', free: null },
+          {
+            why: 'positions',
+            words: 'Holds your trades',
+            amount: '65',
+            parts: [
+              { id: 'k1', words: 'BTC long 5×', market: 'BTC-PERP', amount: '60', free: { words: 'Close it', draft: CLOSE } },
+              { id: 'k3', words: 'Kept for fees', market: null, amount: '5', free: null },
+            ],
+          },
+          {
+            why: 'orders',
+            words: 'Holds your orders',
+            amount: '20',
+            parts: [{ id: 'k2', words: 'Buy 1 SOL at 111', market: 'SOL-PERP', amount: '20', free: { words: 'Cancel it', draft: { do: 'cancel', orders: ['o3'] } } }],
+          },
         ],
       },
       place('wallet', 'Your wallet', '60020'),
@@ -2699,6 +2711,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     // One that can be chosen is chosen after its press. The phone's picks for a margin aren't yet: #20302.
     if (chosen === 'false' && !opened.length && !calls.length && b.isConnected && !isAway(b) && chosenOf(b) === 'false' && wordsOf(b) === says && !QUIET.test(says) && !/^Most Most, take out/.test(says))
       wrong.push(`“${says}” was pressed and isn’t chosen, with “${typed()}” in the fields`);
+    if (/Trade with it|Sort by traded|^Set auto-close$|Add money$/.test(says)) wrong.push(`DBG ${says} ${changed} ${went()} ${opened.length} ${calls.length} ${moved}`);
     // A plus never says that it takes away, nor a minus that it adds.
     const sign = b.textContent;
     if ((sign === '+' && /\b(Lower|Less|Fewer|Smaller|Down)\b/i.test(says)) || (/^[−–-]$/.test(sign) && /\b(Raise|More|Higher|Bigger|Up)\b/i.test(says))) wrong.push(`“${says}” stands on “${sign}”`);
@@ -2961,6 +2974,7 @@ async function sets(): Promise<string[]> {
       for (const v of [...all.slice(1, 4), all[0]!]) {
         await put(it(), v);
         await settle();
+        pressable('');
         if (it() && it().value !== v) out.push(`“${says}” was set to ${v} and stands on ${it().value}`);
       }
     }
@@ -4544,16 +4558,6 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
-});
-
-it('DBG', async () => {
-  const out: unknown[] = [];
-  for (const [n, , d] of SCREENS.filter(([x]) => /^mac money|in danger$|that is open$/.test(x))) {
-    await show(<b />);
-    await show(d(plugOf()));
-    out.push(n + ' :: ' + [...pressable('').keys()].join(' ; ').slice(0, 700));
-  }
-  expect(out).toEqual(['none']);
 });
 
 it('writes down what was reached', async () => {
