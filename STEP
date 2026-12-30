@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,600));
-await t.snap('buy');
+await page.getByText('From my wallet').first().click(); await page.waitForTimeout(6000);
+print((await page.locator('aside, [class*=side], body').first().innerText()).replace(/\n+/g,' · ').slice(0,200));
+print(page.url());
+await t.snap('wallet');
