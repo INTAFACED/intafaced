@@ -1,11 +1,7 @@
 const ph = await open('phone');
-await ph.page.getByRole('button',{name:'None',exact:true}).click({timeout:4000});
-await ph.page.getByRole('textbox',{name:'Worth'}).fill('200',{timeout:4000});
-await ph.draws(60);
-await new Promise(r=>setTimeout(r,3000));
-await ph.page.getByRole('button',{name:'Review',exact:true}).last().click({timeout:5000});
-await ph.draws(60);
-await new Promise(r=>setTimeout(r,4000));
-await ph.snap('phone-review1');
-print((await ph.page.locator('body').innerText()).split('You earn when').pop().slice(0,1500));
-print((await ph.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-8));
+await ph.page.getByRole('button',{name:'Allow trading'}).click({timeout:5000});
+await new Promise(r=>setTimeout(r,8000));
+await ph.draws(30);
+await ph.snap('phone-fee-step');
+print((await ph.page.locator('body').innerText()).split('Look once').pop().slice(0,900));
+print((await ph.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-4));
