@@ -1,2 +1,5 @@
-const x = (await page.locator('body').innerText()).replace(/\s+/g,' ').replace(/https?:\/\/\S+/g,'[link]'); print('URL', page.url().replace(/#.*/,'#…')); print(x.slice(-700));
-await t.snap('a-after-collect');
+const lately = async () => { const x = (await B.page.locator('body').innerText()).replace(/\s+/g,' '); return x.slice(x.indexOf('What moved lately'), x.indexOf('Month by month')); };
+await B.page.goto('https://app.local-test.invalid/money'); await B.page.waitForTimeout(9000);
+print('B LAPTOP AFTER LOAD', await lately());
+await B.page.reload(); await B.page.waitForTimeout(9000);
+print('B LAPTOP AFTER RELOAD', await lately()); await B.snap('b-money-reload');
