@@ -30,8 +30,11 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-print(await page.evaluate(async () => {
-  const urls = [...new Set(performance.getEntriesByType('resource').map(r=>r.name).filter(n=>/\.js/.test(n)))]; const out=[urls.length];
-  for (const u of urls) { const x = await (await fetch(u)).text(); for (const w of ['trading bot','kill switch','Protect your money','stop it all','right now|immediately']) { const i=x.indexOf(w); if (i>=0) out.push(u.split('/').pop()+' '+w+' :: '+x.slice(Math.max(0,i-120),i+200)); } }
-  return out;
-}));
+await t.go('/'); await page.waitForTimeout(6000);
+const f = page.getByRole('combobox',{name:/Search or say/});
+await f.click(); await page.waitForTimeout(1500);
+for (const q of ['stop everything','kill switch','stop everything!','trading bot','bots','stop it all','protection']) {
+  await f.fill(q); 
+  for (const w of [50,1500]) { await page.waitForTimeout(w);
+  print(q, w, '=>', await page.evaluate(()=>{const id=document.querySelector('[role=combobox]').getAttribute('aria-controls'); return id? [...document.getElementById(id).querySelectorAll('[role=option]')].map(x=>x.innerText.replace(/\n+/g,' | ')).slice(0,4):null})); }
+}
