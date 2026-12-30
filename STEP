@@ -1,18 +1,19 @@
 const G = globalThis.__proof;
-const t0 = () => performance.now();
 const ex = kit.here.exchange;
-const time = async (name, url, init) => {
-  const s = performance.now();
-  const r = await fetch(url, init).catch((e) => ({ status: String(e), text: async () => '' }));
-  const text = await r.text();
-  print(new Date().toISOString().slice(17, 23), name, r.status, Math.round(performance.now() - s), 'ms', text.length, text.slice(0, 160));
-};
 const span = 60_000;
-await G.wait(span - (Date.now() % span) + 1500);
-const until = Math.floor(Date.now() / span) * span;
-const q = (from, to) => `coin=BTC&interval=1m&from=${from}&to=${to}`;
-await time('market', `${ex}/past/market?coin=BTC`);
-await time('candles 15', `${ex}/past/candles?${q(until - 15 * span, until)}`);
-await time('candles 1', `${ex}/past/candles?${q(until - span, until)}`);
-await time('candles 15 again', `${ex}/past/candles?${q(until - 15 * span, until)}`);
-await time('desk candles', `${ex}/candles`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'BTC-PERP', interval: '1m', query: { limit: 20 } }) });
+for (let round = 0; round < 3; round += 1) {
+  await G.wait(span - (Date.now() % span) + 1000);
+  const until = Math.floor(Date.now() / span) * span;
+  const s = performance.now();
+  const one = async (name, url, init) => {
+    const r = await fetch(url, init);
+    const text = await r.text();
+    print(new Date(until).toISOString().slice(11, 16), name, r.status, Math.round(performance.now() - s), 'ms', text.slice(-190));
+  };
+  await Promise.all([
+    one('past', `${ex}/past/candles?coin=BTC&interval=1m&from=${until - 15 * span}&to=${until}`),
+    one('desk', `${ex}/candles`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'BTC-PERP', interval: '1m', query: 20 }) }),
+  ]);
+}
+const lines = G.fs.readdirSync(`${kit.here.state}/logs`).filter((f) => /venue/.test(f));
+print(lines);
