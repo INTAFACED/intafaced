@@ -1,4 +1,5 @@
 t = PHT; page = PH; const acc = process.getBuiltinModule('node:module').createRequire(process.cwd() + '/services/svc-protocol/package.json')('viem/accounts');
 globalThis.FR ??= [1, 2, 3].map(() => acc.privateKeyToAccount(acc.generatePrivateKey()));
-for (const f of FR) { const box = page.getByRole('textbox', { name: /^A friend/ }).last(); await box.fill(f.address); await S(300); await page.getByRole('button', { name: 'Add', exact: true }).filter({ visible: true }).first().click(tm); await S(1200); }
+globalThis.addF = async (f, n) => { await page.getByRole('textbox', { name: /^A friend/ }).last().fill(f.address, tm); await page.getByRole('textbox', { name: 'What you call them' }).last().fill('Friend ' + n, tm); await page.getByRole('button', { name: 'Add', exact: true }).filter({ visible: true }).first().click(tm); await S(900); };
+let n = 0; for (const f of FR) await addF(f, ['One', 'Two', 'Three'][n++]).catch((e) => print(String(e).slice(0, 200)));
 await shot('protect-3'); print(await dlg(4000), await asks());
