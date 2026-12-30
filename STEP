@@ -1,5 +1,3 @@
 if(kit.readStatus().sha!=='056dfe297c4094dd707b5327886ed1eeeea5d736'||new URL(page.url()).hostname!=='app.local-test.invalid')throw Error('isolated TEST only');
-const nav=async path=>{await page.goto(kit.PUBLIC+path);await t.settle()};
-const range=page.getByLabel('How far back',{exact:true}).first();
-const choice=async()=>print('span',await range.evaluate(el=>[el.tagName,[...el.querySelectorAll('button,[role=tab],[role=radio]')].map(e=>[e.innerText,e.getAttribute('aria-pressed'),e.getAttribute('aria-selected'),e.getAttribute('aria-checked')])]).catch(()=>null));
+await page.getByRole('button',{name:/^Allow trading, agree to the fee of 0\.005%/}).click();await kit.wait(4600);
 print(await page.locator('button:visible').evaluateAll(xs=>xs.map(x=>x.innerText).filter(x=>/Allow|Agree|Review|Confirm|Continue|Activate|Approve|Enable|Next|trade for/i.test(x)).slice(-20)))
