@@ -1,0 +1,11 @@
+await page.goto('/lab');
+const out = {};
+for (const [n, text] of [['long', 'Buy SOL when the RSI is below 30 and everyone is long, stop 4%'], ['feels', 'Buy SOL when the RSI is below 30 and it feels right to me, stop 4%'], ['plain', 'Buy SOL when the RSI is below 30, my friend swears by it, stop 4%']]) {
+  await page.goto('/lab');
+  const box = page.locator('textarea').first();
+  await box.fill(text);
+  await page.getByRole('button', { name: 'Read it back to me' }).click();
+  await page.waitForTimeout(5000);
+  print(n + ': ' + (await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+  await t.snap(n);
+}
