@@ -1,1 +1,0 @@
-for (let i=0;i<60;i++){ if ((await P.bal()).bee >= 112_000_000n) break; await kit.wait(500);} print(P.show(await P.bal())); await P.all.bee.go('/home'); await P.all.bee.go('/money'); await kit.wait(1500); print('bee list:', (await kit.squash(P.all.bee.page.locator('main'))).slice(0,500)); await P.all.bee.snap('list');
