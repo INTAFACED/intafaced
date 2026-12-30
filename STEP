@@ -1,5 +1,7 @@
-await page.evaluate(() => { navigator.clipboard.writeText = async (s) => { window.__copied = s; }; });
-await page.getByRole('button', { name: /Copy the link/ }).click(); await t.draws(20);
-const link = await page.evaluate(() => window.__copied); globalThis.LINK = link; print('got link', !!link, link?.startsWith(kit.PUBLIC));
-await B.page.goto(link); await kit.wait(4000); await B.draws(60); await kit.wait(2000); await B.draws(30);
-print('--- B opens'); const txt = await B.page.locator('body').innerText(); const i = txt.indexOf('sends you'); print(txt.slice(Math.max(0, i - 100), i + 500)); await B.snap('b-link');
+await B.page.getByRole('button', { name: /^Take \$4/ }).click(); await B.draws(40); await kit.wait(1500); await B.draws(10);
+print('--- right after'); print((await bside(600))); await B.snap('b-collecting');
+await kit.wait(25000); await B.draws(30); print('--- later'); print(await bside(500));
+await B.page.goto(globalThis.LINK); await kit.wait(4000); await B.draws(60); await kit.wait(2000); await B.draws(30);
+const txt = await B.page.locator('body').innerText(); const i = txt.search(/sends you|Money for you/); print('--- link again'); print(txt.slice(Math.max(0, i - 80), i + 300)); await B.snap('b-link-again');
+await t.go('/activity'); await t.draws(10); await t.go('/money'); await t.draws(30); await kit.wait(2000); await t.draws(20);
+await page.getByRole('button', { name: /(your link|Your link)/ }).first().click(); await t.draws(30); print('--- A link page'); print(await side(page, 500)); print((await kit.pressable(page)).split('button "Save it as a file"')[1]);
