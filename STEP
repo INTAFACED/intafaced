@@ -1,8 +1,7 @@
-await page.waitForTimeout(15000);
-await t.go('/money'); await page.waitForTimeout(5000);
-await t.snap('money-before-send-in');
-print((await page.locator('body').innerText()).slice(60, 700));
-await page.getByRole('button', { name: /Protected money Your two keys/ }).first().click();
-await page.waitForTimeout(5000);
-await t.snap('protected-page');
-print('PAGE', (await page.locator('body').innerText()).slice(0, 1200));
+await page.getByRole('button', { name: 'Send in', exact: true }).first().click();
+await page.waitForTimeout(4000);
+await t.snap('send-in-form');
+print((await page.locator('body').innerText()).slice(-900));
+const inputs = page.locator('input:visible');
+for (let i = 0; i < await inputs.count(); i++) print(i, await inputs.nth(i).getAttribute('placeholder'), await inputs.nth(i).getAttribute('aria-label'));
+print((await page.locator('button:visible').allInnerTexts()).slice(-12));
