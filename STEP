@@ -1,9 +1,0 @@
-const p = await home('phone');
-await p.page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP');
-await kit.wait(11000);
-await p.page.context().setOffline(true);
-await kit.wait(20000);
-const sheet = p.page.getByRole('dialog').filter({ visible: true }).last();
-const words = (await sheet.innerText()).replace(/\s+/g, ' ');
-print('offline 20 s, sheet says: ' + words.slice(0, 160) + ' | names offline or an age: ' + /offline|\bold\b|prices of/i.test(words));
-await p.snap('phone-eth-20');
