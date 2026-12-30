@@ -1,14 +1,5 @@
-globalThis.tm = { timeout: 9000 };
-globalThis.say = async (n = 700, from = null) => { const s = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = from ? s.lastIndexOf(from) : -1; return i < 0 ? s.slice(-n) : s.slice(i, i + n); };
-globalThis.b = (name) => page.getByRole('button', { name }).filter({ visible: true }).last();
-globalThis.holdIt = async () => { const h = b(/^Hold to/); await h.waitFor({ timeout: 12000 }); await S(1500); await h.scrollIntoViewIfNeeded(); const x = await h.boundingBox(); await page.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await page.mouse.down(); await S(2300); await page.mouse.up(); };
-globalThis.count = () => { const c = P.signatures() - (globalThis.last ?? 0); globalThis.last = P.signatures(); const l = LOG.splice(0); return `signatures ${c}: ${l.join(' || ')}`; };
-await page.goto(kit.PUBLIC + '/trade', { waitUntil: 'domcontentloaded' });
-await page.getByText('Ethereum', { exact: true }).first().click(tm);
-await b('Buy').click(tm);
-await page.getByText('From my wallet', { exact: true }).last().click(tm);
-await S(1500);
-await b(/Show that it’s your wallet/).click(tm).catch(() => print('nothing to show'));
-await S(5000); print(count());
-await b(/Put \$10,000/).click(tm).catch(() => print('no Put'));
-await S(8000); print(count()); print(await say(700, 'From my wallet')); await t.snap('wallet');
+await page.locator('input:visible').last().fill('100', tm); await S(2500);
+await b(/^Review/).click(tm); await S(3500); print(await say(900, 'From my wallet')); await t.snap('review'); print(count());
+const t0 = Date.now(); await holdIt();
+for (let i = 0; i < 12; i++) { await S(2500); const s = await say(420); if (s !== globalThis.was) print(Date.now() - t0, s); globalThis.was = s; if (/Bought|Traded|Done/.test(s)) break; }
+print(count()); await t.snap('bought');
