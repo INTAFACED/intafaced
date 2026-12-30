@@ -1,7 +1,6 @@
-const p = await open('phone'); const q = p.page;
-await q.goto(new URL('/activity', q.url()).href); await q.waitForTimeout(15000);
+const p = await open('phone'); const q = p.page; q.setDefaultTimeout(8000);
+await q.goto(new URL('/', q.url()).href); await q.waitForTimeout(10000);
+await q.getByRole('tab', { name: 'Activity' }).click().catch(async()=>{ await q.getByRole('button', { name: 'Activity', exact: true }).click(); });
+await q.waitForTimeout(8000);
 let s = await q.locator('body').innerText();
-print(s.slice(0, 1200));
-await t.go('/activity'); await page.waitForTimeout(8000);
-print('LAPTOP', (await page.locator('body').innerText()).slice(0, 1000));
-await t.snap('activity-laptop');
+print(q.url().replace(/.*invalid/,''), s.slice(-900));
