@@ -1,23 +1,11 @@
-await page.addInitScript(() => {
-  const inner = window.fetch; window.__hits = 0; window.__bump = null; window.__rows = [];
-  const walk = (o) => {
-    if (Array.isArray(o) && o.length > 60 && o[0]?.highPrice !== undefined) {
-      if (Date.parse(o[1].openAt) - Date.parse(o[0].openAt) === 60000 && Number(o.at(-1).closePrice) > 10000) {
-        window.__hits++;
-        if (window.__bump) { const i = o.findIndex((c) => c.openAt === window.__bump.at); if (i >= 0) o[i] = { ...o[i], highPrice: window.__bump.high }; }
-        window.__rows = o.slice(-60).map((c) => [c.openAt, c.openPrice, c.highPrice, c.lowPrice, c.closePrice]);
-      }
-      return;
-    }
-    if (o && typeof o === 'object') for (const v of Object.values(o)) walk(v);
-  };
-  window.fetch = async (...a) => {
-    const res = await inner(...a);
-    if (!/candles/.test(decodeURIComponent(String(a[0]?.url ?? a[0])))) return res;
-    try { const j = await res.clone().json(); walk(j); return new Response(JSON.stringify(j), { status: res.status, headers: res.headers }); } catch { return res; }
-  };
-});
-await page.reload();
-await new Promise(r => setTimeout(r, 9000));
-print(await page.evaluate(() => ({ hits: window.__hits, n: window.__rows.length, last: window.__rows.at(-1) })));
-await t.snap('c1');
+const x = 251 + 33 * 6.92, head = async () => { await page.mouse.move(x, 420); await t.draws(5); await page.mouse.move(x + 1, 420); await new Promise(r => setTimeout(r, 400)); return page.evaluate(() => (document.body.innerText.match(/O\s*\n?[\d,.]+\s*\n?H\s*\n?[\d,.]+\s*\n?L\s*\n?[\d,.]+\s*\n?C\s*\n?[\d,.]+/) || ['none'])[0].replace(/\n/g, ' ')); };
+print('before', await head());
+const row = await page.evaluate(() => window.__rows.find(r => r[0].endsWith('T19:33:00.000Z'))); print(row);
+await page.evaluate((at) => { window.__bump = { at, high: '48950' }; }, row[0]);
+const h0 = await page.evaluate(() => window.__hits);
+await page.context().setOffline(true); await new Promise(r => setTimeout(r, 4000)); await page.context().setOffline(false);
+for (let i = 0; i < 20 && (await page.evaluate(() => window.__hits)) === h0; i++) await new Promise(r => setTimeout(r, 1000));
+await new Promise(r => setTimeout(r, 1500));
+print('hits', h0, await page.evaluate(() => window.__hits));
+print('after', await head());
+await t.snap('c2');
