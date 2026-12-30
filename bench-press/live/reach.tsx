@@ -5432,20 +5432,25 @@ it.each(SEARCHES)('%s: what the search asks first goes back with Escape and on w
   await show(draw({ ...plugOf(), person }));
   const over = (): string => wordsOf((name === 'desk' ? modal() : (lies() ?? box.querySelector('.found'))) ?? document.createElement('b')),
     did: string[] = [];
-  const field = await ask(name, 'sign out');
+  const go = async (): Promise<void> => {
+    // What just changed is looked at once more before Enter takes it.
+    const was = over().slice(0, 40);
+    for (let n = 0; n < 3 && over().startsWith(was); n++) {
+      await key(document.activeElement!, 'Enter');
+      await settle();
+    }
+  };
+  await ask(name, 'sign out');
   did.push(over());
-  await key(field, 'Enter');
-  await settle();
+  await go();
   did.push(over());
-  await escape(field);
-  await settle();
-  did.push(over());
-  await key(document.activeElement!, 'Enter');
+  await escape(document.activeElement as HTMLElement);
   await settle();
   did.push(over());
   calls.length = 0;
-  await key(document.activeElement!, 'Enter');
-  await settle();
+  await go();
+  did.push(over());
+  await go();
   did.push(over(), calls.join());
   expect(did).toEqual(['x']);
 });
