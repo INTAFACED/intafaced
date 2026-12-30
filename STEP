@@ -1,4 +1,4 @@
-await t.go('/money'); await page.waitForTimeout(8000);
-await t.snap('money-both');
-let s = await page.locator('body').innerText(); const i = s.indexOf('From your wallet'); print(i, s.slice(i).slice(0,1200));
-print((await page.locator('button:visible').allInnerTexts()).filter(x=>/ETH|wallet|Buy ETH|certain|Put|Stop/i.test(x)).slice(0,20));
+await page.getByText('From your wallet', { exact: true }).filter({visible:true}).first().click();
+await page.waitForTimeout(6000);
+await t.snap('from-wallet-page');
+let s = await page.locator('body').innerText(); print(page.url().replace(/.*invalid/,''), s.slice(s.indexOf('From your wallet')).slice(0,1500));
