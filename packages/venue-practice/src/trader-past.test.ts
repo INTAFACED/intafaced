@@ -256,18 +256,20 @@ it('what a long paid a short each hour is told as the exchange wrote it down, an
 
 // Catches: a short told as a long, dollars of another coin counted, and a list with a hole told as a whole one.
 it('tells what they hold now with the money behind it, and their trades since a moment', async () => {
-  const at = (coin: string, size: string, value: string) => ({ coin, size: parseAmount(size), value: parseAmount(value) });
+  const rest = { profit: 0n, margin: 0n, isolated: false, leverage: 5 };
+  const at = (coin: string, size: string, value: string) => ({ ...rest, coin, size: parseAmount(size), value: parseAmount(value) });
   const lists = [
-    { worth: parseAmount('900'), positions: [at('BTC', '-0.5', '-30000'), at('ETH', '0', '0')] },
-    { worth: parseAmount('100.5'), positions: [at('xyz:GOLD', '2', '8000')] },
+    { list: '', token: 0, worth: parseAmount('900'), positions: [at('BTC', '-0.5', '-30000'), at('ETH', '0', '0')] },
+    { list: 'xyz', token: 0, worth: parseAmount('100.5'), positions: [at('xyz:GOLD', '2', '8000')] },
   ];
   const coins = [
-    { token: 0, total: parseAmount('250.25') },
-    { token: 7, total: parseAmount('9') },
+    { token: 0, name: 'USDC', total: parseAmount('250.25') },
+    { token: 7, name: 'OTHER', total: parseAmount('9') },
   ];
   const all = [fill(END - DAY, 'old'), fill(END - 5, 'a'), fill(END - 3, 'b')];
   const { reads } = history(all, { newest: 9, most: 2 });
-  const account = async () => ({ atMs: END, money: 'together', lists, coins }) as unknown as Awaited<ReturnType<typeof reads.account>>;
+  const none = { orders: [], ordersCut: false, sliced: [], leverage: new Map(), steady: true };
+  const account: typeof reads.account = async () => ({ ...none, atMs: END, money: 'together', lists, coins });
   const ask = await door({ addresses: { ...reads, account } });
   expect((await ask('standing', { address: ADDRESS })).body).toEqual({
     atMs: END,
