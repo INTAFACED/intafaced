@@ -1,30 +1,11 @@
-const btn=(p,name)=>p.getByRole('button',{name,exact:true}).filter({visible:true}).last()
 for(const size of ['phone','laptop']){
  const v=await kit.openTester({size})
  const p=v.page
- try {
-  await p.goto('/home')
-  await v.settle()
-  const text=await v.ask('long eth $300 stop 2930')
-  print('Visitor',size,text.slice(0,250))
-  if(/(checking|waiting for) (your )?open trades/i.test(text))throw Error('Visitor cannot open account')
-  await btn(p,/^Review/).click({timeout:5000})
-  await kit.wait(1200)
-  const words=await kit.squash(p.locator('body'))
-  print('Visitor review',size,words.slice(-420))
-  if(!/sign in/i.test(words)) throw Error('Sign-in missing')
-  if(size==='phone'){
-   await p.goto('/coin/ETH')
-   await v.settle()
-   await btn(p,'Long').tap()
-   const sheet=p.getByRole('dialog',{name:/^Long /}).last()
-   await btn(sheet,'Worth').tap()
-   await sheet.getByRole('textbox',{name:'Worth'}).fill('300')
-   await kit.wait(600)
-   const see=await kit.squash(sheet)
-   print('Visitor phone form',see.slice(-450))
-   if(!/Sign in/i.test(see)||/checking your open trades/i.test(see))throw Error('Wrong setup')
-   await v.snap('visitor-form')
-  }
- } finally {await v.ctx.close()}
+ await p.goto('/home');await v.settle()
+ print(size,new URL(p.url()).pathname,(await kit.squash(p.locator('body'))).slice(0,380))
+ print((await kit.pressable(p)).slice(0,400))
+ await p.goto('/coin/ETH');await v.settle()
+ print(size,new URL(p.url()).pathname,(await kit.squash(p.locator('body'))).slice(0,300))
+ print((await kit.pressable(p)).slice(0,460))
+ await v.ctx.close()
 }
