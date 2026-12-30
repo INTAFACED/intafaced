@@ -328,13 +328,16 @@ if (registration?.wallet)
         })),
       ),
     );
-    async function open(label, query, restore = false) {
+    async function open(label, query, restore = null) {
       await key('Control+k');
       await page.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor();
       if (restore) {
         const r = await field.evaluate((x) => [x.value === 'sol', x.selectionStart, x.selectionEnd]);
         report('restored', JSON.stringify(r));
         assert.deepEqual(r, [true, 0, 3]);
+        const kept = await selected();
+        report('restored option', kept.title, 'live option id', kept.id);
+        assert.equal(kept.title, restore.title);
       } else if (await field.inputValue()) await key('Control+a');
       await page.keyboard.type(query[0]);
       await page.waitForFunction(() => window.t.typed);
@@ -350,7 +353,8 @@ if (registration?.wallet)
         await page.waitForFunction(() => {
           const f = document.querySelector('dialog[open] .cmdPanel input[role=combobox]:focus');
           const o = document.getElementById(f?.getAttribute('aria-activedescendant'));
-          if (o?.ariaSelected === 'true' && o.offsetHeight && /SOL/i.test(o.innerText)) return o.id;
+          if (o?.ariaSelected === 'true' && o.offsetHeight && /SOL/i.test(o.innerText))
+            return { id: o.id, title: o.querySelector('.k-title')?.innerText.trim() };
           return false;
         })
       ).jsonValue();
@@ -363,14 +367,21 @@ if (registration?.wallet)
       assert.ok(await ticket.isVisible());
       await key('ArrowDown');
       const second = await selected();
-      assert.notEqual(first, second);
+      report('arrows', first.title, first.id, second.title, second.id);
+      assert.equal(first.title, 'SOL');
+      assert.equal(second.title, 'SOL coin');
+      assert.notEqual(first.id, second.id);
       await key('ArrowUp');
-      assert.equal(await selected(), first);
+      assert.deepEqual(await selected(), first);
       await key('Shift+Escape');
       await cmd.waitFor({ state: 'hidden' });
       await preview.waitFor({ state: 'hidden' });
-      await open('repeat', 'sol', true);
-      assert.equal(await selected(), first);
+      // A new React dialog gets a new useId. Compare what is selected across dialogs,
+      // while independently checking each live aria-activedescendant and selected option.
+      await open('repeat', 'sol', first);
+      const typed = await selected();
+      report('after replacement', typed.title, typed.id);
+      assert.equal(typed.title, first.title);
       await key('Escape');
       await page.waitForFunction(() => document.querySelector('.cmdPanel input[role=combobox]')?.value === '');
       await key('Escape');
@@ -378,6 +389,23 @@ if (registration?.wallet)
       await preview.waitFor({ state: 'hidden' });
       assert.ok(await ticket.isVisible());
     });
+    await check('immediate first key', async () => {
+      await key('Control+k');
+      await page.keyboard.type('sol');
+      await page.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor();
+      const t = await page.evaluate(() => window.t);
+      report('immediate', 'Ctrl-K to focus', t.focus - t.open, 'to typed', t.typed - t.open, 'key to input', t.typed - t.key);
+      assert.ok(t.trusted && t.focus && t.typed);
+      assert.equal(await field.inputValue(), 'sol');
+      await key('Shift+Escape');
+      await cmd.waitFor({ state: 'hidden' });
+      assert.ok(await ticket.isVisible());
+    });
+    if (process.argv[3] === 'keyboard') {
+      assert.deepEqual(await state(), before);
+      report('unchanged balance, orders and positions');
+      return;
+    }
     const choose = async (kind) => {
       await unit.click();
       await ticket.locator('[role=option][data-unit="' + kind + '"]').click();
