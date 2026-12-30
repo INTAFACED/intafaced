@@ -1,11 +1,5 @@
-const heads = async (ms, until) => { const s = Date.now(); let last = ''; while (Date.now() - s < ms) { const h = (await page.locator('.alone-all h2, .alone-all .lab-answer p, .alone-all .alone-said').allInnerTexts().catch(() => [])).join(' / '); if (h !== last) print(((Date.now() - s) / 1000).toFixed(1) + 's: ' + h); last = h; if (until.test(h)) break; await page.waitForTimeout(150); } };
-globalThis.heads_ = heads;
-await page.getByRole('button', { name: 'Stop everything', exact: true }).first().click();
-await heads(12000, /never/);
-await t.snap('all-wallet', { type: 'png' });
-print('--- now the wallet');
+globalThis.net = [];
+page.on('response', async (r) => { if (/acting|onchain/.test(r.url())) net.push(r.request().method() + ' ' + r.url().split('/api')[1] + ' ' + r.status() + ' ' + (r.request().postData() ?? '') + ' -> ' + (await r.text().catch(() => '')).slice(0, 700)); });
 await page.getByRole('button', { name: /^End it/ }).click();
-await heads(60000, /Everything is off/);
-await t.snap('all-off', { type: 'png' });
-print(await page.locator('main.lab').innerText());
-print(errors.join('; '));
+await page.waitForTimeout(6000);
+print(net.join('\n'));
