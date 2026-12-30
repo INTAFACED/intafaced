@@ -1,5 +1,11 @@
-await t.go('/lab').catch(async e=>{print(e.message); await page.goto('https://app.local-test.invalid/lab')});
-await page.waitForTimeout(4000);
-print(page.url());
-print((await page.locator('main.lab').innerText()).slice(0,2500));
-await t.snap('lab-empty');
+const hero=page.locator('.lab-hero');
+const names=['Buy the dip','Follow the trend','Buy the breakout','Against the crowd','Bet on a fall'];
+for (const n of names){
+  await page.locator('button.lab-example',{hasText:n}).click();
+  await page.getByRole('button',{name:'No, change the words'}).waitFor({timeout:30000}).catch(()=>print('no readback'));
+  await page.waitForTimeout(600);
+  print('=== '+n, (await hero.innerText()).replace(/\n+/g,' | '));
+  await page.getByRole('button',{name:'No, change the words'}).click().catch(()=>{});
+  await page.locator('textarea').first().fill('').catch(()=>{});
+  await page.waitForTimeout(600);
+}
