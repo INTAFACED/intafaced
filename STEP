@@ -1,2 +1,2 @@
-await page.getByPlaceholder('Their @handle').press('Enter'); await t.draws(60); await kit.wait(1500);
-print(await panel()); await t.snap('pay-who');
+await page.getByRole('button', {name:/^Review/}).first().click(); await t.draws(60); await kit.wait(4000);
+print(await panel()); print((await page.locator('body').innerText()).slice(-700)); await t.snap('pay-review');
