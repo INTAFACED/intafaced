@@ -234,6 +234,7 @@ test('the footer names the market its key and a press on it would close', async 
     await fresh([long, btc]);
     await focus(canvas);
     await focus(foot()!);
+    await act(async () => void chart.append(document.createElement('i')));
     expect(says()).toBe(closing('BTC'));
     await act(async () => foot()!.click());
     expect(reviewed).toEqual([named('BTC-PERP')]);

@@ -96,7 +96,7 @@ function useChartInFocus(market: string, button: RefObject<HTMLButtonElement | n
   const [id, set] = useState<string | null>(null);
   useLayoutEffect(() => {
     // A chart also takes another market, or leaves the desk, without a word from the focus.
-    const changes = new MutationObserver(look);
+    const changes = new MutationObserver(changed);
     function look() {
       const chart = chartInFocus();
       changes.disconnect();
@@ -105,10 +105,12 @@ function useChartInFocus(market: string, button: RefObject<HTMLButtonElement | n
           changes.observe(at, { childList: true, attributeFilter: ['data-market'] });
       set(chart?.dataset.market ?? null);
     }
+    function changed() {
+      if (!button.current || document.activeElement !== button.current) look();
+    }
     const moved = (e: FocusEvent) => {
       // On its way to another place, which says so itself.
-      if (e.type === 'focusout' && e.relatedTarget) return;
-      if (!button.current || document.activeElement !== button.current) look();
+      if (e.type === 'focusin' || !e.relatedTarget) changed();
     };
     look();
     document.addEventListener('focusin', moved);
