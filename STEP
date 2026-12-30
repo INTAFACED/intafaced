@@ -1,0 +1,12 @@
+print(page.url().replace(/\?.*/,''));
+await t.snap('start-laptop');
+const b = page.context().browser();
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+const g = await ctx.newPage();
+const seen = [];
+g.on('response', async (r) => { if (r.url().includes('chart-candles')) { try { const j = await r.json(); seen.push([new URL(r.url()).search, r.status(), j.value?.length, j.catchingUp ?? null, j.asOf]); } catch {} } });
+await g.goto(new URL('/trade/futures', page.url()).href);
+await g.waitForTimeout(8000);
+print(await g.url(), (await g.locator('body').innerText()).slice(0, 700));
+print(seen.slice(0,6));
+await g.screenshot({ path: '/tmp/bl-pics/gh/guest.png' }).catch((e) => print(String(e).slice(0,100)));
