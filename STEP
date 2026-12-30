@@ -1,4 +1,6 @@
-const read = async () => { const x = await page.locator('body').innerText(); const i = x.search(/For orders you signed/); return i<0 ? null : x.slice(i-10, i+200); };
-for (let k=0;k<2 && !(await read());k++){ await page.getByRole('button', { name: /What it allows/ }).first().evaluate(b=>b.click()); await page.waitForTimeout(2000); }
-print(await read(), 'allowed', await allowed());
-print((await page.getByRole('button').allInnerTexts()).filter(s=>/allow only|take/i.test(s)));
+print('another app now', await approve(500), await allowed());
+const p = (await home('phone')).page;
+await p.getByText('Order from your own wallet', { exact: true }).first().click({ timeout: 8000 });
+await p.waitForTimeout(4000);
+const x = await p.locator('body').innerText();
+print(x.slice(x.indexOf('From trading'), x.indexOf('From trading')+400));
