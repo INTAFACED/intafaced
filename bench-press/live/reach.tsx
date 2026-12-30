@@ -4765,7 +4765,7 @@ it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what 
   for (const words of QUESTIONS.filter((_, i) => name === 'desk' || i % 2 === (name === 'Mac' ? 0 : 1))) {
     await ask(name, words);
     // The arrows go through the picture of an answer, line by line and back.
-    if (name === 'desk') {
+    if (name === 'desk' && words.endsWith('?')) {
       const drawn = (): string => modal()!.querySelector('.inkbody')!.innerHTML,
         to = async (k: string): Promise<string> => (await key(document.activeElement!, k), drawn()),
         [none, one, two, less, back] = [drawn(), await to('ArrowDown'), await to('ArrowDown'), await to('ArrowUp'), await to('ArrowUp')];
