@@ -1,6 +1,2 @@
-print(await t.long('SOL', 60000, { limit: 150.01, stop: 146.5, target: 153, leverage: 10 }));
-const show = async () => { const b = await kit.venueBook(user()); print(JSON.stringify({p:b.positions.map(p=>[p.symbol||p.market,p.size,p.quantity]), o:b.orders.map(o=>({s:o.side,q:o.quantity??o.size,f:o.filledQuantity??o.filled,px:o.price,tr:o.triggerPrice??o.trigger,ro:o.reduceOnly,w:o.waitsForEntry}))})); };
-await show();
-await page.waitForTimeout(3000); await show();
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2500));
-print(await t.snap('partial-laptop'));
+const b = await kit.venueBook(user); print(JSON.stringify(b).slice(0,2500));
+print(await t.snap('partial-laptop2'));
