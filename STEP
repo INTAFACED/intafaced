@@ -1,10 +1,6 @@
-t = await home('phone'); page = t.page;
-const form = () => page.evaluate(() => [...document.querySelectorAll('input')].filter(e=>e.getClientRects().length).map(e=>`[${e.getAttribute('aria-label')||e.labels?.[0]?.innerText||''}=${e.value}]`).join(' '));
-const box = page.locator('[aria-label="Search or say what to do"]:visible').first();
-for (const line of ['withdraw 100 to', 'withdraw', 'deposit 100', 'send 100']) {
-  await t.go('/home').catch(()=>{});
-  await box.click(); await page.locator('input[aria-label="Search or say what to do"]:visible').first().fill(line); await page.waitForTimeout(2500);
-  await t.snap('q-'+line.replace(/ /g,'-'));
-  print(line, '=>', await page.evaluate(()=>[...document.querySelectorAll('[role=listbox],[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,250)).join(' || ')));
-  await page.locator('input[aria-label="Search or say what to do"]:visible').first().fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(600); await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-}
+await page.keyboard.press('Escape'); await t.go('/home').catch(()=>{});
+await page.getByRole('button', { name: /Test an idea/ }).first().click(); await page.waitForTimeout(12000);
+print(page.url().replace(/https?:\/\/[^/]+/,''));
+await t.snap('l-lab');
+print((await page.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,1500));
+print(await page.evaluate(()=>[...document.querySelectorAll('input,textarea')].filter(e=>e.getClientRects().length).map(e=>`${e.getAttribute('aria-label')}/${e.placeholder}=${e.value}`).join(' | ')));
