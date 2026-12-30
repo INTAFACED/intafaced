@@ -1,3 +1,5 @@
+globalThis.change = false;
 const d = page.locator('[aria-label="Let it trade by itself"]').first();
-print(await d.locator('button').evaluateAll(a=>a.map(b=>[b.innerText,b.getAttribute('aria-pressed'),b.disabled])));
-print(await d.locator('input').evaluateAll(a=>a.map(b=>[b.value,b.disabled])));
+const state = async () => ({ each: await d.locator('input').nth(1).inputValue(), yes: await d.getByRole('button', { name: 'I want them that large' }).evaluateAll(a=>a.map(b=>b.getAttribute('aria-pressed'))), go: await d.getByRole('button', { name: 'Let it trade', exact: true }).getAttribute('aria-disabled') ?? await d.getByRole('button', { name: 'Let it trade', exact: true }).isDisabled() });
+for (const v of ['1800','900','1500']) { await d.locator('input').nth(1).fill(v); await page.waitForTimeout(700); print(await state()); }
+print((await d.innerText()).split('\n').slice(-3));
