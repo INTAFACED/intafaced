@@ -12,6 +12,7 @@ const CATALOG_ALIAS: Readonly<Record<string, string>> = {
   'edge.upstream_unavailable': 'error.network',
   'edge.upstream_unwired': 'error.network',
   'edge.room_unavailable': 'error.unavailable',
+  'edge.unanswered': 'error.unanswered',
   'edge.sign_in_required': 'error.unauthorized',
   'edge.authority_unavailable': 'error.generic',
   'edge.geo_blocked': 'error.region.blocked',

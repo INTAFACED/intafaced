@@ -278,6 +278,7 @@ beforeAll(async () => {
 
   lab = await standIn((seen, res) => {
     if (seen.url === '/refuses') return json(res, 422, LAB_REFUSAL);
+    if (seen.url === '/breaks') return void res.socket?.destroy();
     if (seen.url === '/fails') return json(res, 500, { error: 'connect ECONNREFUSED 127.0.0.1:5432', stack: 'at /app/services/lab' });
     return json(res, 200, { ok: true });
   });
@@ -438,6 +439,25 @@ describe('index.ts: the services beside the app', () => {
     expect(down.status, down.text).toBe(502);
     expect(down.body).toMatchObject({ code: 'edge.upstream_unavailable', error: 'This is not available right now.' });
     expect(down.text).not.toMatch(/127\.0\.0\.1|ECONN|localhost/);
+  });
+
+  // Catches: "not available" for a payment that did go through, so that somebody sends it again.
+  it('says that it may have gone through when a room was asked to do something and its answer was lost', async () => {
+    const headers = { authorization: await bearer(SESSION) };
+    for (const path of ['/api/lab/breaks', '/api/lab/fails']) {
+      const before = lab.seen.length;
+      const lost = await call(edge, path, { method: 'POST', headers });
+      expect(lost.status, lost.text).toBe(502);
+      expect(lost.body).toMatchObject({ code: 'edge.unanswered', error: expect.stringMatching(/may have gone through/) });
+      expect(lost.body.sent).toBeUndefined();
+      expect(lab.seen.slice(before), 'it is asked once').toHaveLength(1);
+      const looked = await call(edge, path, { headers });
+      expect(looked.body).toMatchObject({ code: 'edge.upstream_unavailable', error: 'This is not available right now.' });
+    }
+    for (const path of ['/api/people-pay/v1/x', '/api/follow/v1/x']) {
+      const never = await call(edge, path, { method: 'POST', headers });
+      expect(never.body, path).toMatchObject({ sent: false, error: 'This is not available right now.' });
+    }
   });
 
   // Catches: a page in Search that opens nothing, and an address of inside told to anybody.
