@@ -1,6 +1,8 @@
-const names = await page.getByRole('button').allInnerTexts();
-print(names.filter(n=>/exit|stop|target|edit|level/i.test(n)));
-const lv = page.locator('.levels').first();
+await page.getByRole('button',{name:'Edit exits'}).first().click();
+await page.waitForTimeout(1500);
+const inputs = await page.locator('input:visible').evaluateAll(es=>es.map((e,i)=>({i,label:e.getAttribute('aria-label'),ph:e.placeholder,v:e.value,n:e.name})));
+print(inputs);
+print((await page.getByRole('button').allInnerTexts()).filter(n=>/review|exit|stop|target|take/i.test(n)));
+const lv = page.locator('.levels:visible').first();
 print(await lv.count() ? await lv.innerText() : 'no levels box visible');
-await page.locator('.levels').first().scrollIntoViewIfNeeded().catch(()=>{});
-await t.snap('levels');
+await t.snap('editexits');
