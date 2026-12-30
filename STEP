@@ -1,3 +1,2 @@
-await page.getByRole('button',{name:'Move it to your wallet'}).first().click(); await kit.wait(1500);
-print((await page.locator('[role=dialog]').allInnerTexts()).join('\n').slice(0,900) || (await page.locator('body').innerText()).slice(0,700));
-await t.snap('move');
+print((await page.locator('body').innerText()).slice(0,1200));
+await t.snap('move2'); print(page.url());
