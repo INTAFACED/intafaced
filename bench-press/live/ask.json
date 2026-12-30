@@ -1,1 +1,1 @@
-{"runs":[{"name":"all","args":["-t","picked up with S|picture of an answer"]}]}
+{"runs":[{"name":"all","laws":"laws.tsx","args":[]}]}

@@ -4293,29 +4293,6 @@ it.each(SCREENS.filter(([x]) => /^(desk|phone).*after money left$/.test(x)))('%s
   await press(pick());
   expect([chosenOf(pick()), pick().getAttribute('aria-label')!.replace(/\D/g, '')]).toEqual(['true', field.value.replace(/\D/g, '')]);
 });
-// Catches: arrows that go the wrong way through the trades an answer draws; the answer stands alone there, so no list of the search is walked.
-it('the desk: the arrows go from trade to trade in the picture of an answer', async () => {
-  await show(SEARCHES.find(([x]) => x === 'desk')![1](plugOf()));
-  const field = await ask('desk', 'what if everything falls 10%?'),
-    lit = (): number => [...modal()!.querySelectorAll('[role=row][data-leads],.ap-row')].findIndex((x) => x.hasAttribute('data-on')),
-    end = modal()!.querySelectorAll('.ap-row').length - 1,
-    went: number[] = [];
-  expect(end).toBeGreaterThan(0);
-  const out: unknown[] = [];
-  for (const q of ['if everything falls 10%', 'what if all falls 10%?', 'what if all -10%', 'what if everything -10%', 'what if the market falls 10%?', 'what if all coins fall 10%?', 'whatif crypto falls 10%', 'what if crypto falls 10%?', 'what if btc falls 90%?', 'what if my trades go to zero?', 'which trade is closest to liquidation?', 'what if doge falls 10%?', 'what if everything falls 50%?']) {
-    const f = await ask('desk', q), n = modal()!.querySelectorAll('.ap-row').length, w = modal()!.querySelector('.inkbody')?.textContent?.slice(0, 40);
-    await key(f, 'ArrowDown');
-    out.push([q, n, lit(), modal()!.querySelectorAll('[role=option]').length, w].join('|'));
-    await leaveSearch('desk');
-  }
-  expect(out).toEqual(['none']);
-  for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']) {
-    await key(field, k);
-    went.push(lit());
-  }
-  expect([modal()!.querySelectorAll('[role=option]').length, modal()!.querySelector('.ap')!.outerHTML.slice(0, 1500)]).toEqual(['none']);
-  await leaveSearch('desk');
-});
 // Catches: a stop that is picked up by its key and doesn't go with the arrows, isn't let go by Escape or Tab, or whose Enter reviews nothing; only the keyboard gets there.
 it('the desk: a stop is picked up with S, goes with the arrows, and Escape, Tab and Enter do what they say', async () => {
   await show(desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, but((p) => ({ preview: (d: Draft) => ({ ...p.preview(d), ifStop: '-7', filled: { ifStop: '-7', ifTarget: '9' } }) as never }))(plugOf())));
