@@ -48,12 +48,9 @@ globalThis.weekly=async(pg,amount)=>{
   await pg.getByRole('button',{name:/^Review/}).first().click(); await pg.waitForTimeout(8000);
   const s=await dlg(pg); return s.slice(s.lastIndexOf('Buy ETH for'));
 };
-const p=ph.page;
-await p.goto(new URL('/markets',p.url()).href); await p.waitForTimeout(3000);
-await p.goto(new URL('/coin/ETH',p.url()).href); await p.waitForTimeout(8000);
-if(await p.locator('[role=dialog]:visible').count()) { print('dialog open', (await dlg(p)).slice(0,300)); }
-await p.getByRole('button',{name:/^Sell$/}).last().click(); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'From my wallet'}).first().click(); await p.waitForTimeout(2500);
-await p.getByRole('button',{name:'At a price'}).first().click(); await p.waitForTimeout(1500);
-print((await p.getByRole('button').allInnerTexts()).filter(Boolean).slice(-10));
-print((await dlg(p)).slice(-500));
+const p=ph.page, sh2=p.locator('[role=dialog][aria-label="Sell Ethereum"]');
+await sh2.getByRole('button',{name:'At a price',exact:true}).click(); await p.waitForTimeout(1500);
+await sh2.getByRole('textbox').first().fill('0.2'); await p.waitForTimeout(500);
+await sh2.getByRole('button',{name:'+3%'}).first().click().catch(e=>print('pct',e.message.slice(0,80))); await p.waitForTimeout(2000);
+await sh2.getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(8000);
+print((await dlg(p)).slice(-700));
