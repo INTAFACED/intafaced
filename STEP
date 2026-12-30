@@ -30,7 +30,6 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-// what is left of the evening on the phone: bring the idea's money back and compare all totals with the chain and the exchange
-const p=g.ph.page; await p.goto('https://app.local-test.invalid/lab'); await g.ph.settle(); await kit.wait(2000); await p.locator('main.lab .alone-list .lab-idea').first().tap(); await kit.wait(2000); await p.getByRole('button',{name:/^Bring its/}).filter({visible:true}).first().tap(); await kit.wait(5000);
-await g.money('A27', g.ph, ['/home','/money','/uc/account']); await g.money('A27', t, ['/home','/money','/trade/futures','/uc/account']);
-print('chain', JSON.stringify(await g.wal()), 'wallet', await g.usdc(user), 'eth', await g.eth(user), 'venue', String(await kit.venueMoney(user)));
+const p=g.ph.page; print('phone lab', g.oneLine(await g.see(p,'main.lab'),500)); await g.ph.snap('A28-lab'); const f=p.getByRole('button',{name:/^Buy ETH on the 1 minute/}); print(await f.count()); 
+await p.reload(); await g.ph.settle(); await kit.wait(6000); print('after a reload', g.oneLine(await g.see(p,'main.lab'),500)); await g.ph.snap('A28-lab2'); await g.ph.go('/home'); await kit.wait(2000); print(g.oneLine((await g.see(p)).split('\n').filter(x=>/Not counted|Everything|^\$9/.test(x)).join('\n'),300));
+await page.goto('https://app.local-test.invalid/lab'); await t.settle(); await kit.wait(4000); print('laptop', g.oneLine(await g.see(page,'main.lab .lab-mine'),400));
