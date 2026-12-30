@@ -1,4 +1,4 @@
-await t.snap('protect-phone-key');
-await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(8000);
-print((await page.locator('body').innerText()).slice(-1500));
-await t.snap('protect-phone-friends');
+const p = await open('phone'); 
+print((await p.page.locator('body').innerText()).slice(-900));
+await p.snap('protect-phone-now');
+print(await p.page.locator('button:visible').allInnerTexts());
