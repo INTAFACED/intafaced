@@ -1,9 +1,19 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /Protected money Your two keys/ }).first().click();
-await page.waitForTimeout(4000);
-await page.getByRole('button', { name: /Send back/ }).first().click();
-await page.waitForTimeout(3000);
-const inputs = page.locator('input:visible');
-for (let i = 0; i < await inputs.count(); i++) print(i, await inputs.nth(i).getAttribute('placeholder'), await inputs.nth(i).getAttribute('aria-label'));
-await t.snap('send-back-form');
-print((await page.locator('body').innerText()).split('Protected money').slice(1).join('§').slice(0, 900));
+await page.locator('input[aria-label="How much"]').fill('200');
+await page.getByRole('button', { name: 'Look at it once more' }).first().click();
+await page.waitForTimeout(5000);
+const boxes = page.getByRole('checkbox'); if (await boxes.count()) await boxes.first().check().catch(()=>{});
+const h = page.getByRole('button', { name: /Hold to/ }).first();
+print(await h.innerText());
+await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox();
+await page.mouse.move(b.x+b.width/2, b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(500);
+await t.go('/money');
+const seen = [];
+for (let i = 0; i < 35; i++) {
+  const s = await page.locator('body').innerText();
+  const line = s.slice(s.indexOf('All your money'), s.indexOf('Trading\nKept')).replace(/\n+/g,' | ');
+  if (seen.at(-1) !== line) { seen.push(line); print(i, line); await t.snap('send-back-moving-' + i); }
+  await page.waitForTimeout(1000);
+}
+print((await page.locator('body').innerText()).split('What moved lately')[1]?.slice(0, 500));
+await t.snap('money-after-back');
