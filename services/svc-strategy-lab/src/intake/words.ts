@@ -113,7 +113,7 @@ function split(text: string): Word[] {
       .replace(/\b(sma|ema|rsi|ma)(\d+)\b/g, '$1 $2')
       .replace(/≥/g, '>=')
       .replace(/≤/g, '<=')
-      .replace(/[?!]+(?=\s|$)/g, ' . ')
+      .replace(/[?!]+(?=[\s.]|$)/g, ' . ')
       .replace(/([<>]=?|[()[\]{},;:!?])/g, ' $1 ')
       .replace(/\.(?=\s|$)/g, ' . ');
     for (const part of line.split(/\s+/)) if (part !== '') words.push({ text: part, line: i + 1 });
@@ -853,14 +853,19 @@ class Parser {
         .some((w) => CLOCK.test(w))
     )
       this.failUnknown();
+    let isPriced = false;
     const level = this.trying(() => {
       r.at += 1;
+      isPriced = r.take('a|the? price of');
       const value = this.value();
       return value === null || 'price' in value || /^(percent|per|each)$/.test(r.peek()) ? null : value;
     });
     if (level === null && !isEntry && isNumber(r.peek(1)) && r.peek(2) === 'percent')
       this.fail('say whether that is won or lost, as "sell at a 5% profit"');
     if (level === null) return false;
+    // Bought by its RSI and "sell at 50": an RSI of 50 or a price of 50, and a coin can cost that.
+    if (!isEntry && !isPriced && 'num' in level && Number(level.num) <= 100 && this.last.some((c) => isRsi(c.left)))
+      this.fail(`say whether ${level.num} is the RSI or the price, as "at an RSI of ${level.num}" or "at a price of ${level.num}"`);
     const up = sideOf(level) ?? this.usualSide(UNNAMED, level);
     if (up === null) return this.failSide();
     const found: Compared[] = [];
@@ -1032,7 +1037,7 @@ class Parser {
     if (r.take('as long as') || r.take('but') || r.take('while|provided that?')) return true;
     if (r.peek() === 'only') return r.take('only if|when|while');
     // "with the RSI below 30", and not "with a 3% stop".
-    return /^(rsi|volume|price)$/.test(r.peek(1) === 'the' ? r.peek(2) : r.peek(1)) && r.take('with');
+    return /^with (the |an? )?(\d+ )?(rsi|volume|price)\b/.test(r.rest(4)) && r.take('with');
   }
   private startsCondition(found: readonly Compared[]): boolean {
     const { r } = this;
@@ -1084,7 +1089,8 @@ class Parser {
     const isOne = (of: 'left' | 'right'): boolean => new Set(spoken.map((c) => JSON.stringify(c[of]))).size === 1;
     // "its 14 RSI" is a value, "its above 3" is "it is".
     const owned = r.peek() === 'its' ? this.trying(() => this.value()) : null;
-    const isIt = owned === null && (r.take('it|its|they') || NO_SUBJECT.test(r.peek()));
+    const isNamed = owned === null && r.take('it|its|they');
+    const isIt = isNamed || (owned === null && NO_SUBJECT.test(r.peek()));
     const it = isIt ? spoken[0] : undefined;
     // Several things were spoken of. What "it" is compared with can still say which one: "goes below the 200 EMA".
     const isOpen = isIt && spoken.length > 0 && !isOne('left');
@@ -1165,6 +1171,8 @@ class Parser {
     if (falls && up) this.fail('it cannot fall above something');
     const right = this.trying(() => this.value());
     if (right === null && it === undefined) return this.fail('the lab expected a value to compare with');
+    // "crosses above 9 or below" leaves out what is compared and with what: nobody can know what was meant.
+    if (right === null && !isNamed && isIt && found.length > 0) return this.fail('the lab expected a value to compare with');
     const second = right ?? it?.right;
     if (second === undefined || (right === null && !isOne('right')))
       return this.fail('the lab does not know the value it is compared with');
@@ -1663,11 +1671,13 @@ function intervalOf(ms: number): Interval | null {
 /** `listed`: the names of all markets there are. What cannot be read is read once more with its spelling put right, and a note says so. */
 export function readWords(text: string, given: Settings = {}, listed: readonly string[] = []): FromWords {
   const first = readOnce(text, given, listed);
-  if (first.problems.length === 0) return first;
+  // "By BTC when it falls ..." has no mistake in its grammar, and yet nothing in it buys.
+  const opens = ({ rules }: FromWords): boolean => rules !== null && ('enterLong' in rules || 'enterShort' in rules);
+  if (first.problems.length === 0 && opens(first)) return first;
   const { text: better, notes } = spelled(text, listed);
   if (notes.length === 0) return first;
   const second = readOnce(better, given, listed);
-  if (second.problems.length > 0 && !second.needsDays) return first;
+  if (second.problems.length > 0 ? !second.needsDays : !opens(second)) return first;
   return { ...second, notes: [...notes, ...second.notes] };
 }
 

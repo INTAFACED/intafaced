@@ -9,7 +9,9 @@ const LONG = new Set(
    average averages moving simple exponential relative strength index volume price prices close closing opening bollinger middle upper bottom
    signal oversold overbought golden death candle candles chart timeframe daily hourly weekly minute minutes hours month months percent
    dollars money account equity capital balance invest position trade trades short profit target maximum entry previous yesterday
-   whenever while happens opposite reverse straight consecutive green bullish bearish everything after`.split(/\s+/),
+   whenever while happens crossed closed return break climb opposite reverse straight consecutive green bullish bearish everything after`.split(
+    /\s+/,
+  ),
 );
 /** Short ones, only for a doubled letter too many or two neighbours swapped: "stopp", "wehn". */
 const SHORT = 'when sell stop with long loss from then hold high open cover more than'.split(' ');
@@ -19,7 +21,7 @@ const COINS = 'bitcoin ethereum solana dogecoin litecoin cardano avalanche chain
 );
 /** Words as good as those above, with a meaning of their own. They are never "put right" into another. */
 const REAL =
-  'other there three these those their where which power prize every never ever clone lover trading traded first right thirty thirst mouth honey smart start shore shirt trial raise raises fails calls again about along among lose losing hour days week weeks bars line lines band bands order orders market markets charts profits dollar bitcoins'.split(
+  'other there three these those their where which power prize every never ever clone lover trading traded first right thirty thirst mouth honey smart start shore shirt trial raise raises fails calls again about along among lose losing hour days week weeks bars line lines band bands order orders market markets charts profits dollar bitcoins yesterdays rices'.split(
     ' ',
   );
 const KNOWN = new Set([...LONG, ...SHORT, ...COINS, ...REAL]);

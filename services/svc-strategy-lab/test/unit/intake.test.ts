@@ -85,7 +85,7 @@ describe('plain words', () => {
   const REST = '3% stop. $200 per trade.';
   it.each([
     [`Buy BTC on the 1 hour chart when Mercury is in retrograde. ${REST}`, 'lab.not_understood', 'mercury'],
-    [`Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA unless it rains. ${REST}`, 'lab.not_understood', 'unless'],
+    [`Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA unless it rains. ${REST}`, 'lab.not_understood', 'rains'],
     [`Buy BTC on the 1 hour chart when the 20 EMA does not cross above the 50 EMA. ${REST}`, 'lab.not_understood', 'does not'],
     [`Buy BTC on the 1 hour chart when the EMA is below 30. ${REST}`, 'lab.not_understood', 'length'],
     [`Buy BTC on the 1 hour chart when the price is above the 50 day average. ${REST}`, 'lab.not_understood', '1200 candles'],
@@ -317,7 +317,6 @@ describe('plain words', () => {
 
   it.each([
     ['BTC drops 5% in a day -> buy, up 3% -> sell, stop 4%', { stopPercent: '4', takeProfitPercent: '3' }],
-    ['btc -5% in a day buy, +3% sell, stop 4%', { stopPercent: '4', takeProfitPercent: '3' }],
     [
       "ok so when bitcoin falls like 5% in a day I buy it, and I sell once I've made 3 percent, stop 4%",
       { stopPercent: '4', takeProfitPercent: '3' },
@@ -338,6 +337,26 @@ describe('plain words', () => {
       inputs: [],
       lines: [],
       enterLong: { fn: 'crossunder', args: [close, times(ago(close, 24), '0.95')] },
+    });
+  });
+
+  it('"-5% in a day" is a state, as "is down 5% in a day"', () => {
+    const { strategy } = words('btc -5% in a day buy, +3% sell, stop 4%');
+    expect(strategy).toEqual({
+      ...words('buy btc when it is down 5% in a day, sell at a 3% profit, stop 4%').strategy,
+      name: strategy.name,
+    });
+    expect(strategy.signal).toMatchObject({ enterLong: is('<', close, times(ago(close, 24), '0.95')) });
+  });
+
+  it('a bare number after an entry by the RSI is asked about: it can be the RSI or the price', () => {
+    for (const text of ['Short SOL when RSI goes over 80, cover at 50, stop 4%', 'Buy SOL at RSI 30 and sell at 70, stop 4%'])
+      expect([text, refusal(() => words(text)).detail]).toEqual([text, expect.stringContaining('is the RSI or the price')]);
+    expect(words('Buy SOL at RSI 30 and sell at a price of 70, stop 4%').strategy.signal).toMatchObject({
+      exitLong: is('>=', close, num('70')),
+    });
+    expect(words('Buy BTC when RSI is below 30, sell at 70000, stop 4%').strategy.signal).toMatchObject({
+      exitLong: is('>=', close, num('70000')),
     });
   });
 
