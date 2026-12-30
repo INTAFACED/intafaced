@@ -1,4 +1,4 @@
-const q = await browser('laptop'); const pg = q.page;
+const q = await home('laptop'); const pg = q.page;
 print(String(await kit.clock(new Date(Date.now() + 62*60000).toISOString())));
 await pg.waitForTimeout(90000);
 globalThis.seenViews = [];
@@ -6,3 +6,4 @@ await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(1
 const j = globalThis.seenViews.length ? JSON.parse(globalThis.seenViews.at(-1)) : null;
 if (j) print(new Date(j.asOf*1000).toISOString(), j.balances.map(b=>[b.wallet,b.allowedForOrders,b.allowedForPlans,b.neededForPlans]), j.plans.map(p=>[p.kind,p.state,p.partsFilled,p.stillTakes,p.note,p.parts.filter(x=>x.state!=='upcoming').map(x=>[x.number,x.state,x.fill?.sold,x.fill?.bought])]));
 let s = await pg.locator('body').innerText(); print(s.slice(0,200), s.slice(s.indexOf('From your wallet'), s.indexOf('What trading costs')));
+await q.snap('money-clock');
