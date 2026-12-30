@@ -882,7 +882,12 @@ export function createPay(deps: PayDeps): Pay {
       for (const ms of WAITS_MS) {
         await wait(ms);
         const now = await call(linkOpenedSchema, 'GET', `/v1/links/${link.code}`);
-        if (now.ok && now.data.link.state !== 'open') return { result: 'accepted', item: now.data.link.id };
+        if (!now.ok) continue;
+        const l = now.data.link;
+        if (l.collectedBy?.me) return { result: 'accepted', item: l.id };
+        // Somebody else has it, or it went back. While it is open or nobody can say, theirs may still be on its way.
+        if (l.state === 'collected' || l.state === 'returned' || l.state === 'leaving')
+          return refuse(no('personal_pay.link_not_open', cameWords(l)!));
       }
       return { result: 'unanswered', item: link.code, words: 'Not certain yet whether it got through. This page asks again by itself.' };
     }
