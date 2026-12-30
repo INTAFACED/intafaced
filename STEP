@@ -1,15 +1,7 @@
-await page.locator('.lab-idea').last().click(); await page.waitForTimeout(3000);
-await page.locator('.lab-again').getByRole('button',{name:'Delete this idea'}).click(); await page.waitForTimeout(500);
-await page.getByRole('button',{name:'Delete for good'}).dblclick(); await page.waitForTimeout(4000);
-print((await page.locator('main.lab').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await t.snap('deleted');
-const box=page.locator('textarea').first();
-await box.fill("Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%"); await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.getByRole('button',{name:'Yes, test this'}).waitFor({timeout:30000});
-print('READBACK', (await page.locator('.lab-hero').innerText()).split('Funding\nAs it was paid')[1]);
-await page.getByRole('button',{name:'Yes, test this'}).click();
+print((await page.locator('.lab-hero').innerText()).split('Yes, test this')[0].slice(-200)); print((await page.locator('.lab-hero').innerText()).split('change the words')[1]);
+await t.snap('seen-refusal');
+await page.getByRole('button',{name:'Test these days without a final check'}).click();
 await page.getByText('What is left').waitFor({timeout:120000});
 print((await page.locator('.lab-hero').innerText()));
 print((await page.locator('.lab-luck').innerText()).slice(0,900));
 print((await page.locator('.lab-again').innerText()));
-await t.snap('after-delete-retest');
