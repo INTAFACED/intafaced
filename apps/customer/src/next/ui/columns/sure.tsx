@@ -19,6 +19,7 @@ import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, who
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
+import { moveTitle } from '../../base/command/words.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { COMES_ALONG } from '../../base/command/rows.ts';
 import { cmp } from '../../base/dec.ts';
@@ -302,6 +303,8 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
       return d.orders === 'all' || d.orders.length > 1 ? 'Cancel the orders' : 'Cancel the order';
     case 'change order':
       return 'Change the order';
+    case 'move orders':
+      return moveTitle(d, spot ? `${b} coin` : b);
     case 'flip':
       return `Turn ${b} around`;
     case 'close all':
@@ -316,7 +319,7 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
       return 'Send it';
   }
 }
-const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string =>
+const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => string): string =>
   d.do === 'open' || d.do === 'ladder'
     ? `${d.side === 'long' ? 'Buy' : 'Short'} ${b}${d.do === 'ladder' ? ` with ${d.count} orders` : ''}`
     : d.do === 'close'
@@ -325,7 +328,7 @@ const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string 
         : d.share === '0.5'
           ? `Close half of ${b}`
           : `Sell ${b}`
-      : draftTitle(d, b, false, name);
+      : draftTitle(d, b, spot, name);
 
 /** Between the press and the answer: it is checked once more, then it leaves. Until it leaves nothing is said to be sent. */
 export type Going = 'read' | 'checking' | 'sending' | 'sent';
@@ -479,7 +482,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
     openPos = useKnown(plug.positions)?.find((p) => p.market === market),
     stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot'),
     ends = endsAt(v, (x) => priced(m, x)),
-    title = TITLE(whatGoes(draft, v), b, (one) => baseOf(plug, one)),
+    title = TITLE(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
   return (
     <>

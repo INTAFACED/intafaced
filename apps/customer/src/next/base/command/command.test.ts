@@ -8,6 +8,7 @@ import type { Before, Security, Telling } from '../../plug/person.ts';
 import { Command, UNSEEN } from './command.ts';
 import { did } from './did.ts';
 import { blanksOf, idea } from './lines.ts';
+import { label, shelf } from './markets.ts';
 import { Mine, shelfOf } from './mine.ts';
 import { askOwn } from './own.ts';
 import { amountOf, describe as describeDraft } from './words.ts';
@@ -73,6 +74,112 @@ it('only reviews orders on the named side and refuses conflicting moves', () => 
     ).toBe(false);
     expect(preview).not.toHaveBeenCalled();
   }
+});
+
+describe('moving waiting orders when ETH trades as both a coin and a future', () => {
+  const future = { ...ETH, priceStep: () => '1', sizeStep: '0.01' };
+  const coin: Market = { ...future, id: 'ETH-USDC', kind: 'spot', priceStep: () => '0.01' };
+  const bid: Order = {
+    id: 'bid',
+    market: coin.id,
+    side: 'buy',
+    kind: 'limit',
+    price: '2000',
+    size: '1',
+    filled: '0',
+    trigger: null,
+    closesOnly: false,
+    at: 0,
+  };
+  const ask: Order = { ...bid, id: 'ask', market: future.id, side: 'sell', price: '3000' };
+  const none = 'No ETH order waits at a price.';
+  function search(orders: readonly Order[], here = future.id, read: Known<readonly Order[]> = { is: 'known', value: orders, at: 0 }) {
+    const preview = (draft: Draft) => {
+      const off =
+        read.is !== 'known'
+          ? 'Checking what is open in ETH.'
+          : draft.do === 'move orders' && orders.some((o) => o.market === draft.market)
+            ? null
+            : none;
+      return partial<ReturnType<Plug['preview']>>({ problems: off ? [{ field: 'market', weight: 'stops', words: off }] : [] });
+    };
+    const box = new Command(
+      { ...plug, markets: live([future, coin]), orders: { ...live(orders), read: () => read }, preview },
+      { here: () => here, open: () => undefined },
+    );
+    box.open();
+    return (line: string) => {
+      box.type(line);
+      return box.read().rows[0]!;
+    };
+  }
+  const moves = (market: string) => ({ off: null, acts: [{ do: { to: 'review', draft: { do: 'move orders', market } } }] });
+
+  it('finds the only waiting coin order from the futures desk', () => {
+    const row = search([bid])('eth orders down 10');
+    expect(row).toMatchObject(moves(coin.id));
+    expect(row.title).toContain('ETH coin');
+    const action = row.acts?.[0]?.do;
+    const { by } = shelf([future, coin]);
+    expect(action?.to === 'review' && describeDraft(action.draft, by, (m) => label(m, by)).title).toBe('Move the ETH coin orders down');
+  });
+
+  it('keeps a named market and a market left unsaid, even when only the other one has orders', () => {
+    const fromCoin = search([ask], coin.id);
+    expect(fromCoin('eth orders down 10')).toMatchObject(moves(future.id));
+    for (const line of ['eth coin orders down 10', 'ETH-USDC orders down 10', 'orders down 10'])
+      expect(fromCoin(line), line).toMatchObject({ off: none, acts: [], of: [coin.id] });
+    expect(search([bid])('ETH-PERP orders down 10')).toMatchObject({ off: none, acts: [], of: [future.id] });
+  });
+
+  it('keeps the preferred market and offers a separate line for the other orders at the same step', () => {
+    for (const [here, other] of [
+      [future, coin],
+      [coin, future],
+    ] as const) {
+      const type = search([bid, ask], here.id);
+      const row = type('eth orders down 0.5%');
+      expect(row).toMatchObject(moves(here.id));
+      expect(row.note).toContain(here === future ? 'ETH coin orders stay' : 'ETH futures orders stay');
+      expect(row.next).toEqual([here === future ? 'eth coin orders down 0.5%' : 'eth-perp orders down 0.5%']);
+      const otherRow = type(row.next![0]!);
+      expect(otherRow).toMatchObject(moves(other.id));
+      expect(otherRow.acts?.[0]?.do).toMatchObject({ draft: { by: { in: 'share', amount: '-0.005' } } });
+      expect(otherRow.next).toBeUndefined();
+    }
+  });
+
+  it('only counts the requested side and ignores stops, targets, triggers and orders waiting for entry', () => {
+    const type = search([bid, ask]);
+    expect(type('eth bids up 5')).toMatchObject(moves(coin.id));
+    const asks = type('eth asks up 5');
+    expect(asks.next).toBeUndefined();
+    expect(asks).toMatchObject(moves(future.id));
+    for (const other of [{ kind: 'stop' }, { kind: 'target' }, { trigger: '3100' }, { waitsFor: 'entry' }, { price: null }] as const)
+      expect(search([bid, { ...ask, ...other }])('eth orders down 10')).toMatchObject(moves(coin.id));
+  });
+
+  it('keeps the side and exact step when following the suggestion for the coin', () => {
+    const type = search([
+      { ...bid, stop: '1900' },
+      { ...ask, side: 'buy' },
+    ]);
+    const row = type('eth bids +12.345678901');
+    expect(row.note).toContain('ETH coin bids stay');
+    expect(type(row.next![0]!).acts?.[0]?.do).toMatchObject({
+      draft: { market: coin.id, side: 'buy', by: { in: 'price', amount: '12.345678901' } },
+    });
+  });
+
+  it('leaves an empty or uncertain answer to the preview and never picks a market from old orders', () => {
+    expect(search([])('eth orders down 10')).toMatchObject({ off: none, acts: [] });
+    for (const read of [{ is: 'loading' }, { is: 'old', value: [bid], at: 0 }] as const)
+      expect(search([], future.id, read)('eth orders down 10')).toMatchObject({
+        off: 'Checking what is open in ETH.',
+        acts: [],
+        of: [future.id],
+      });
+  });
 });
 
 // Catches: ⌘K keeping the trade of the line before under new words, so that Enter reviews a close for somebody who typed a stop (#17270);
