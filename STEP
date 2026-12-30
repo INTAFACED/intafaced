@@ -1,18 +1,11 @@
-const b=globalThis.__b;
 await page.getByRole('button',{name:/^Review it again/}).click(); await page.waitForTimeout(3000);
 let d=page.getByRole('dialog').last();
-if(!(await page.getByRole('button',{name:/^Hold to buy/}).count())){ print('no hold yet:', (await d.innerText()).slice(-600)); const r=d.getByRole('button',{name:/^Review/}); if(await r.count()){await r.click(); await page.waitForTimeout(3000);} }
-print('review ready:', await page.getByRole('button',{name:/^Hold to buy/}).count(), (await d.innerText()).match(/Free to use\n[^\n]*\n[^\n]*/)?.[0]);
-const held=[]; let release; const gate=new Promise(r=>release=r);
-const only=async (route)=>{ if(route.request().method()==='GET'){ held.push(new URL(route.request().url()).pathname); await gate; } await route.fallback().catch(()=>{}); };
-await page.route('**/api/**', only);
-await b.bringToFront();
-await b.getByRole('button',{name:'Begin again with $10,000'}).click(); await b.waitForTimeout(2000);
-print('tab B:', (await b.locator('body').innerText()).match(/You begin again[^\n]*/)?.[0]);
-await page.bringToFront();
+if(!(await page.getByRole('button',{name:/^Hold to buy/}).count())){ const r=d.getByRole('button',{name:/^Review/}); if(await r.count()){await r.click(); await page.waitForTimeout(3000);} }
+print('review:', (await d.innerText()).match(/Free to use\n[^\n]*\n[^\n]*/)?.[0]);
 await page.getByRole('button',{name:/^Hold to buy/}).click({delay:1200}); await page.waitForTimeout(6000);
-print('tab A after hold:', (await page.getByRole('dialog').last().innerText()).slice(-400));
-await t.snap('stale-hold-venue');
-release(); await page.unroute('**/api/**', only);
-print('held reads:', held.length, [...new Set(held)].slice(0,12));
+print('after hold:', (await page.getByRole('dialog').last().innerText()).slice(-700));
+await t.snap('bought');
+await page.goto(kit.PUBLIC+'/activity'); await page.waitForTimeout(3500);
+await t.snap('activity');
+print((await page.locator('main').last().innerText()).slice(0,900));
 print('book:', await t.book());
