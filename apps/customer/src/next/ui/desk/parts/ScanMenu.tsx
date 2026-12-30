@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pop } from '../boxes/Pop';
 import { Icon } from '../core';
 import {
@@ -149,8 +149,7 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
     from = scans.find((one) => one.id === scan),
     [name, call] = useState(from?.name ?? ''),
     [gone, went] = useState<{ one: Scan; at: number } | null>(null),
-    [loose, warn] = useState(false),
-    told = useId();
+    [loose, warn] = useState(false);
   // While this is open it also shows what another tab saves.
   useEffect(refresh);
   const wish = nameOf(name),
@@ -213,7 +212,7 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
         </button>
       )}
       <div className="scanStart" role="group" aria-label="Start from">
-        <small>Start from</small>
+        <small>Start</small>
         {STARTS.map((one) => (
           <button
             key={one.name}
@@ -256,7 +255,11 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
         ))}
       </div>
       <div className="scanSum">
-        <small id={told}>{tally && set.when.length ? `${tally.match} of ${tally.of} match` : 'Every market shown'}</small>
+        <small>
+          {tally && set.when.length
+            ? `${tally.match} of ${tally.of} match${tally.unknown ? ` · ${tally.unknown} unknown` : ''}`
+            : 'No conditions'}
+        </small>
         {(set.when.length > 0 || scan) && (
           <button
             type="button"

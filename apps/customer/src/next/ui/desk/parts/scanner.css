@@ -259,9 +259,9 @@
   }
   & .scanStart {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     padding: 0 8px;
+    white-space: nowrap;
     column-gap: 9px;
   }
   & .scanStart > button {
