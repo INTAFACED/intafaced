@@ -1,4 +1,6 @@
 const f=globalThis.f1;
-const find=f.page.getByRole('button',{name:/Others can find me by it/}).or(f.page.getByRole('switch',{name:/Others can find me/}));
-print(await find.first().evaluate(e=>e.outerHTML.slice(0,600).replace(/trader_\w+/g,'t')));
-await f.snap('f-find');
+const find=f.page.getByRole('button',{name:/Others can find me by it/});
+await find.click(); await f.page.waitForTimeout(4000);
+await f.snap('f-find2');
+print(await find.first().evaluate(e=>e.querySelector('.y-switch')?.getAttribute('aria-label')));
+const tx=await f.page.locator('body').innerText(); const i=tx.indexOf('Others can find'); print(tx.slice(i-300,i+500).replace(/trader_\w+/g,'t').replace(/0x[0-9a-fA-F…]{4,}/g,'0x…'));
