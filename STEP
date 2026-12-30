@@ -1,4 +1,16 @@
-await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(800);
-await page.keyboard.press('Control+K'); await page.waitForTimeout(400);
-await page.keyboard.type('hide amounts'); await page.waitForTimeout(800);
-print((await page.locator('dialog[open]').last().innerText()).slice(0,500));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(1000);
+await page.keyboard.press('Control+K'); await page.waitForTimeout(400); await page.keyboard.type('ETH'); await page.waitForTimeout(1200);
+const read=()=>page.evaluate(()=>{const i=document.activeElement; const d=i.closest('dialog'); const r=i.getBoundingClientRect(), p=d?.getBoundingClientRect(), q=document.querySelector('.chartPreview')?.getBoundingClientRect(), c=document.querySelector('.pricecard');
+ return {input:[r.x|0,r.y|0], panel:p&&[p.x|0,p.y|0,p.width|0,p.height|0], look:q&&[q.x|0,q.y|0,q.width|0,q.height|0], card:!!c, value:i.value, vw:innerWidth, hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===i}});
+for (const [w,h] of [[1710,980],[5120,1440],[1366,590],[1710,980],[1100,700]]) { await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(1500); print(`${w}x${h}`, await read()); }
+await t.snap('search-resized');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+print('left', await page.evaluate(()=>[document.querySelectorAll('dialog[open]').length, document.querySelectorAll('.chartPreview').length]));
+await page.setViewportSize({width:1440,height:900});
+const p=await home('phone'); await p.page.waitForTimeout(2000);
+await p.page.getByRole('button',{name:/search/i}).first().click().catch(async e=>{print('nosearchbtn', String(e).slice(0,100)); await p.page.keyboard.press('Control+K')});
+await p.page.waitForTimeout(800); await p.page.keyboard.type('solana'); await p.page.waitForTimeout(2000);
+print('phone', await p.page.evaluate(()=>({card:document.querySelector('.pricecard')?.innerText.replace(/\s+/g,' '), look:!!document.querySelector('.chartPreview'), v:document.activeElement?.value})));
+await p.snap('search-phone');
+await p.page.keyboard.press('Escape');
