@@ -79,6 +79,18 @@ describe('what each event says', () => {
     expect(warningOf({ name: 'Paid', args: {} })).toBeNull();
   });
 
+  // Catches: friends who never hear that somebody stopped them, while the account waits for them; or an owner told to stop what the key alone can't.
+  it('tells a claim the main key can stop from one it can’t, and calls the friends when it was stopped', () => {
+    const from = 1_800_086_400;
+    const time = '2027-01-16T08:00:00.000Z';
+    const named = (overrules: boolean) => warningOf({ name: 'OwnerNamed', args: { from: BigInt(from), byGuardians: true, overrules } });
+    expect(named(false)).toEqual({ warning: 'owner_named', from: time });
+    expect(named(true)).toEqual({ warning: 'owner_overruled', from: time });
+    expect(warningOf({ name: 'Stopped', args: { until: BigInt(from) } })).toEqual({ warning: 'claim_stopped', from: time });
+    expect(warningOf({ name: 'Stopped', args: { until: 0n } })).toBeNull();
+    expect(warningOf({ name: 'Stood', args: {} })).toEqual({ warning: 'guardian_stood', from: null });
+  });
+
   it('speaks up three times on the way through a silence, and starts over after a sign of life', () => {
     const state = { owner: at(9), heir: HEIR, lastSeen: T0, silence: 100 * DAY, heirFrom: 0 };
     const word = (days: number, over: Partial<AccountState> = {}) => silenceWord({ ...state, ...over }, T0 + days * DAY)?.said ?? null;
