@@ -29,27 +29,71 @@ const COMPARE: Record<string, string> = {
   '!=': 'is not equal to',
 };
 
+/** Said as "5% below" and not as "0.95 times". */
+const isNear = (share: bigint): boolean => share < SCALE / 2n && share > -SCALE / 2n;
+
 /** "the closing price falls to more than 5% below where it was 24 candles earlier", which is a product in the format. */
 function movedInWords(e: Expr): string | null {
   const [cross, a, b] = 'op' in e ? [null, e.a, e.b] : 'fn' in e ? [e.fn, e.args[0], e.args[1]] : [null, undefined, undefined];
   const up = cross === 'crossover' || ('op' in e && e.op === '>');
   if (!up && cross !== 'crossunder' && !('op' in e && e.op === '<')) return null;
-  if (a === undefined || b === undefined || !('price' in a) || !('op' in b) || b.op !== '*' || !('of' in b.a) || !('num' in b.b))
-    return null;
-  const { of, ago } = b.a;
+  if (a === undefined || b === undefined || !('op' in b) || b.op !== '*' || 'num' in b.a || !('num' in b.b)) return null;
   const share = parseAmount(b.b.num) - SCALE;
-  if (!('price' in of) || of.price !== a.price || ago === 0 || share === 0n || share > 0n !== up) return null;
+  if (share === 0n || share > 0n !== up || !isNear(share)) return null;
   const percent = formatAmount(mul(up ? share : -share, HUNDRED));
   const verb = cross === null ? 'is' : up ? 'rises to' : 'falls to';
-  return `${PRICE_WORDS[a.price]} ${verb} more than ${percent}% ${up ? 'above' : 'below'} where it was ${ago} candle${ago === 1 ? '' : 's'} earlier`;
+  const isItself = 'of' in b.a && b.a.ago > 0 && 'price' in b.a.of && 'price' in a && b.a.of.price === a.price;
+  const from = isItself && 'of' in b.a ? `where it was ${b.a.ago} candle${b.a.ago === 1 ? '' : 's'} earlier` : wordsOf(b.a);
+  return `${wordsOf(a)} ${verb} more than ${percent}% ${up ? 'above' : 'below'} ${from}`;
+}
+
+/** Lines everybody knows by name, instead of the sums they are made of. */
+function namedInWords(e: Expr): string | null {
+  if (!('op' in e)) return null;
+  if (e.op === 'and') {
+    // "Three green candles in a row": the same of each candle before.
+    const parts = (x: Expr): Expr[] => ('op' in x && x.op === 'and' ? [...parts(x.a), ...parts(x.b)] : [x]);
+    const [now, ...before] = parts(e);
+    const isRow = now !== undefined && before.every((x, i) => 'of' in x && x.ago === i + 1 && JSON.stringify(x.of) === JSON.stringify(now));
+    return isRow && now !== undefined ? `${wordsOf(now)}, ${before.length + 1} candles in a row` : null;
+  }
+  if ('price' in e.a && 'price' in e.b && e.a.price === 'close' && e.b.price === 'open' && (e.op === '>' || e.op === '<'))
+    return `the candle closes ${e.op === '>' ? 'higher' : 'lower'} than it opened`;
+  const lengths = JSON.stringify(e).match(/"num":"[^"]+"/g) ?? [];
+  const numbers = lengths.map((n) => n.slice(7, -1));
+  const [first = '', second = '', third = ''] = numbers;
+  const close: Expr = { price: 'close' };
+  const line = (fn: 'ema' | 'sma' | 'stdev', n: string): Expr => ({ fn, args: [close, { num: n }] });
+  const is = (other: Expr): boolean => JSON.stringify(e) === JSON.stringify(other);
+  if (is({ op: '-', a: line('ema', first), b: line('ema', second) })) return `the MACD (averages of ${first} and ${second} candles)`;
+  for (const [op, word] of [
+    ['+', 'upper'],
+    ['-', 'lower'],
+  ] as const)
+    if (first === second && is({ op, a: line('sma', first), b: { op: '*', a: line('stdev', second), b: { num: third } } }))
+      return `the ${word} Bollinger band (${first} candles, ${third} deviations)`;
+  if (e.op === '>=' && 'fn' in e.a && e.a.fn === 'lowest' && 'num' in e.b && e.b.num === '1') {
+    const [held, over] = e.a.args;
+    if (held !== undefined && over !== undefined && 'when' in held && 'position' in held.when && 'num' in over)
+      return `it has held the ${held.when.position} position for ${over.num} candle${over.num === '1' ? '' : 's'}`;
+  }
+  // "3% below the average", "2 times the average volume".
+  if (e.op !== '*' || !('num' in e.b) || 'num' in e.a) return null;
+  const share = parseAmount(e.b.num) - SCALE;
+  if (share === 0n || share <= -SCALE) return null;
+  return isNear(share)
+    ? `${formatAmount(mul(share < 0n ? -share : share, HUNDRED))}% ${share > 0n ? 'above' : 'below'} ${wordsOf(e.a)}`
+    : `${e.b.num} times ${wordsOf(e.a)}`;
 }
 
 /** An expression in words. Everything that could be read in two ways gets brackets. */
 export function wordsOf(e: Expr): string {
   const inner = (x: Expr): string =>
-    'op' in x || 'when' in x || ('fn' in x && ['max', 'min', 'crossover', 'crossunder'].includes(x.fn)) ? `(${wordsOf(x)})` : wordsOf(x);
-  const moved = movedInWords(e);
-  if (moved !== null) return moved;
+    ('op' in x && namedInWords(x) === null) || 'when' in x || ('fn' in x && ['max', 'min', 'crossover', 'crossunder'].includes(x.fn))
+      ? `(${wordsOf(x)})`
+      : wordsOf(x);
+  const named = movedInWords(e) ?? namedInWords(e);
+  if (named !== null) return named;
   if ('num' in e) return e.num;
   if ('yes' in e) return e.yes ? 'always' : 'never';
   if ('position' in e) return e.position === 'flat' ? 'it holds no position' : `it holds a ${e.position} position`;
@@ -66,6 +110,8 @@ export function wordsOf(e: Expr): string {
     if (of !== undefined && over !== undefined && 'price' in of && 'num' in over)
       return `the ${e.of.fn} ${of.price === 'close' ? 'closing price' : of.price} of the ${over.num} candles before`;
   }
+  if ('of' in e && e.ago === 1 && 'price' in e.of && /^(high|low|open|close)$/.test(e.of.price))
+    return `${PRICE_WORDS[e.of.price]} of the candle before`;
   if ('of' in e) return e.ago === 0 ? wordsOf(e.of) : `${inner(e.of)} ${e.ago} candle${e.ago === 1 ? '' : 's'} earlier`;
   if ('op' in e)
     return COMPARE[e.op] === undefined ? `${inner(e.a)} ${e.op} ${inner(e.b)}` : `${inner(e.a)} ${COMPARE[e.op]} ${inner(e.b)}`;
