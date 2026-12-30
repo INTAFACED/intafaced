@@ -1,12 +1,11 @@
 globalThis.P = print;
-globalThis.ph = await home('phone');
-globalThis.pp = ph.page;
-globalThis.say = async (name) => {
-  await pp.waitForTimeout(1200);
-  P(name + ' @' + new URL(pp.url()).pathname + ' ' + flat(await pp.locator('body').innerText()).slice(0, 1400));
-  await ph.snap(name);
-};
-await say('home');
-P('NAMES ' + JSON.stringify(await pp.getByRole('button').evaluateAll((all) => all.filter((x) => x.checkVisibility()).map((x) => (x.getAttribute('aria-label') || x.innerText).replace(/\n/g, ' ')))).slice(0, 1200));
-P('LINKS ' + JSON.stringify(await pp.getByRole('link').evaluateAll((all) => all.filter((x) => x.checkVisibility()).map((x) => (x.getAttribute('aria-label') || x.innerText).replace(/\n/g, ' ')))).slice(0, 800));
-P('HEIGHT ' + (await pp.evaluate(() => [document.documentElement.scrollHeight, innerHeight, innerWidth].join())));
+const go = pp.getByRole('button', { name: 'Test an idea', exact: true });
+const box = await go.boundingBox();
+P('WHERE ' + JSON.stringify(box));
+const t0 = Date.now();
+await go.scrollIntoViewIfNeeded(); await ph.snap('home-down');
+await go.tap();
+await pp.locator('.lab-say textarea').waitFor();
+P('OPEN after ' + (Date.now() - t0));
+await say('lab-first');
+P('NAMES ' + JSON.stringify(await pp.getByRole('button').evaluateAll((all) => all.filter((x) => x.checkVisibility()).map((x) => [(x.getAttribute('aria-label') || x.innerText).replace(/\n/g, ' ').slice(0, 60), Math.round(x.getBoundingClientRect().width) + 'x' + Math.round(x.getBoundingClientRect().height)]))).slice(0, 1800));
