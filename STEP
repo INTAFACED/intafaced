@@ -1,0 +1,8 @@
+await t.go('/trade/futures').catch(()=>{}); await page.waitForTimeout(2000);
+print(String(await t.long('SOL', 500, { limit: 140, stop: 130, target: 170 })).slice(-250));
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+print(String(await t.long('SOL', 300, { limit: 135, stop: 125 })).slice(-250));
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+await page.getByRole('button',{name:/^Open orders/}).first().click().catch(async()=>page.getByText('Open orders').first().click()); await page.waitForTimeout(1500);
+print(await page.locator('tr[data-order-ref]').evaluateAll(rs=>rs.map(r=>r.getAttribute('data-order-ref')+' :: '+r.innerText.replace(/\s+/g,' '))));
+await t.snap('orders');
