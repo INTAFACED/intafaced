@@ -131,6 +131,8 @@ export interface PayItem {
   amount: Dec;
   note: string | null;
   at: Time;
+  /** For a collected link: when it was. Not known: it isn't there. */
+  collectedAt?: Time;
   state: PayState;
   /** Nothing can change it any more. */
   final: boolean;
