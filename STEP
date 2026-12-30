@@ -1,6 +1,0 @@
-const p = await open('phone');
-for (const words of ['withdraw 100 to', 'send 100 to', 'withdraw 100']) {
-  await p.go('/');
-  print(words, '=>', await p.ask(words));
-  print(await p.snap('p-' + words.replace(/\W+/g, '-')));
-}
