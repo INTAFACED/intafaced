@@ -38,6 +38,7 @@ import {
   meansOf,
   nameOf,
   orderFacts,
+  raises,
   short,
   stateOf,
   sum,
@@ -364,7 +365,8 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
     a = useWalletAct();
   if (!x) return <Say>{x === null ? 'This isn’t here any more.' : 'Reading it.'}</Say>;
   const [state, tone] = stateOf(x),
-    means = meansOf(x);
+    means = meansOf(x),
+    more = raises(x);
   return (
     <div className="form fw-item">
       <header className="r-lead">
@@ -395,12 +397,15 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
         </Group>
       ) : null}
       {a.bad ? <Say warn>{a.bad}</Say> : null}
-      {x.stuck?.is === 'permission' ? (
-        <div className="fw-acts">
-          <button type="button" disabled={!!a.busy} onClick={() => a.allow('needed')}>
-            {a.busy === 'needed' ? 'Look at your wallet' : 'Allow it again'}
-          </button>
-        </div>
+      {more ? (
+        <>
+          <Say>{more.says}</Say>
+          <div className="fw-acts">
+            <button type="button" disabled={!!a.busy} onClick={() => a.raise(x)}>
+              {a.busy === 'raise' ? 'Look at your wallet' : more.press}
+            </button>
+          </div>
+        </>
       ) : null}
       {x.may.includes('go on') ? (
         <Hold off={!!a.busy} go={() => a.act(x, 'go on')}>

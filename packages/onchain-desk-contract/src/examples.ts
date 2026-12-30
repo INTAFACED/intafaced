@@ -31,7 +31,7 @@ const uid = (two: string, validTo: number): string =>
 const desk: DeskView = {
   chainId: 11_155_111,
   testnet: true,
-  fee: { bps: 2, recipient: '0x14dC79964da2C08b23698B3D3cc7Ca32193d9955', label: 'Our fee' },
+  fee: { bps: 2, recipient: NETWORK.fee.recipient, label: 'Our fee' },
   tokens: [...NETWORK.tokens],
   contracts: { ...NETWORK.cow, ...NETWORK.ours },
   limits: { maxOffMarketBps: 500, maxToleranceBps: 500, maxOpenForSeconds: HOUR, maxParts: 1_000 },

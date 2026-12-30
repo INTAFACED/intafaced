@@ -4,12 +4,14 @@ import {
   encodeFunctionData,
   keccak256,
   pad,
+  toHex,
   zeroAddress,
   zeroHash,
   type Address,
   type Hex,
 } from 'viem';
 import { NETWORK } from '../network.js';
+import type { Step } from '../schemas.js';
 import { ACCOUNTS_ABI, COMPOSABLE_ABI, POLLER_ABI, REPEAT_ABI, SETTLEMENT_ABI, TOKEN_ABI } from './abi.js';
 
 /** A repeated or a stop order: what CoW calls a conditional order, plus the schedule that lets each part be fetched from the wallet. */
@@ -222,6 +224,20 @@ export const isPlacedCall = (account: Address, id: Hex): Call => ({
   target: NETWORK.cow.composable,
   callData: encodeFunctionData({ abi: COMPOSABLE_ABI, functionName: 'singleOrders', args: [account, id] }),
 });
+/** One permission of the wallet itself. It goes out only while the earlier one is there. */
+export function permissionStep(
+  token: Address,
+  { wallet, spender, now, units, label }: { wallet: Address; spender: Address; now: bigint; units: bigint; label: string },
+): Step {
+  const [set, ask] = [approve(token, spender, units), allowanceCall(token, { owner: wallet, spender })];
+  return {
+    label,
+    to: set.target,
+    data: set.callData,
+    value: '0',
+    onlyIf: { to: ask.target, data: ask.callData, result: toHex(now, { size: 32 }) },
+  };
+}
 export const allowanceCall = (token: Address, { owner, spender }: { owner: Address; spender: Address }): Call => ({
   target: token,
   callData: encodeFunctionData({ abi: TOKEN_ABI, functionName: 'allowance', args: [owner, spender] }),

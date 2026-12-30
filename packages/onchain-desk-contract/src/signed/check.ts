@@ -49,8 +49,10 @@ export type Act =
   | { readonly does: 'lower'; readonly plans: readonly Ended[] }
   /** Makes one signed order impossible. */
   | { readonly does: 'rule out'; readonly uid: Hex }
-  /** Sets what may be taken to what the running orders need, or to nothing. */
+  /** Takes away what no running order needs, or all of it. Neither ever lets more be taken than before. */
   | { readonly does: 'allow'; readonly to: 'needed' | 'nothing' }
+  /** Lets just so much be taken again, because the running orders need more than is allowed. The person has read the figure. */
+  | { readonly does: 'raise'; readonly token: Address; readonly of: 'orders' | 'plans'; readonly units: bigint }
   /** Brings home what waits in the order account. */
   | { readonly does: 'bring home' };
 
@@ -100,7 +102,13 @@ const NO_LIMIT = 1n << 255n;
 const { vaultRelayer, poller, accounts, composable } = NETWORK.cow;
 const tokenAt = (address: string) => NETWORK.tokens.find((t) => same(t.address, address));
 
-/** Every contract, coin and price feed is the one that is written down here. The service names them too, and may be wrong or somebody else. */
+/** Our own fee: no more than is written down here, and for nobody else. */
+export const knownFee = ({ bps, recipient }: Pick<DeskView['fee'], 'bps' | 'recipient'>): boolean =>
+  bps === 0
+    ? recipient === null
+    : Number.isInteger(bps) && bps > 0 && bps <= NETWORK.fee.mostBps && recipient !== null && same(recipient, NETWORK.fee.recipient);
+
+/** Every contract, coin and price feed is the one that is written down here, and so is our fee. The service names them too, and may be wrong or somebody else. */
 export function knownDesk(desk: DeskView): boolean {
   const { cow, ours } = NETWORK;
   // One of ours may be missing on a network. CoW's never are.
@@ -116,6 +124,7 @@ export function knownDesk(desk: DeskView): boolean {
       return is !== undefined && (address === null ? is.ours : same(address, is.address));
     }) &&
     desk.chainId === NETWORK.chainId &&
+    knownFee(desk.fee) &&
     desk.tokens.every((t) => {
       const is = tokenAt(t.address);
       return is !== undefined && is.symbol === t.symbol && is.decimals === t.decimals && same(is.feed, t.feed);
@@ -196,7 +205,7 @@ export function wrongIn(steps: readonly Step[], act: Act, { wallet, view }: Who)
       case 'plan':
         return ofPlan(steps, act, who);
       case 'end':
-        return holds(steps, ending(act.plans, who), who);
+        return holds(steps, ending(act.plans, who), who) ?? (endsFirst(steps, act.plans, who) ? null : 'other');
       case 'lower':
         return holds(steps, lowering(act.plans, who), who);
       case 'rule out':
@@ -204,6 +213,8 @@ export function wrongIn(steps: readonly Step[], act: Act, { wallet, view }: Who)
         return only?.onlyIf === null && exact(asCall(only), invalidateCall(act.uid)) ? null : 'other';
       case 'allow':
         return holds(steps, allowing(act.to, who), who);
+      case 'raise':
+        return holds(steps, raising(act, who), who);
       case 'bring home':
         return ofHome(steps, who);
     }
@@ -219,6 +230,8 @@ interface Change {
   readonly by: 'wallet' | 'account';
   readonly units: bigint;
   readonly before: bigint | null;
+  /** Which of the transactions it is in. */
+  readonly step: number;
 }
 type Purse = 'orders' | 'plans' | 'account';
 const permission = (purse: Purse, token: string): string => `${purse} ${lowerHex(hexOf(token))}`;
@@ -228,10 +241,16 @@ const revocation = (schedule: string): string => `fetches nothing for ${lowerHex
 /** All that these transactions change. Null: there is something in them that is none of this. */
 function changesIn(steps: readonly Step[], { wallet, view: { account } }: Asked): readonly Change[] | null {
   const all: Change[] = [];
-  for (const step of steps) {
+  for (const [n, step] of steps.entries()) {
     const a = approvalOf(step, wallet);
     if (a !== null) {
-      all.push({ of: permission(same(a.spender, poller) ? 'plans' : 'orders', a.token), by: 'wallet', units: a.units, before: a.before });
+      all.push({
+        of: permission(same(a.spender, poller) ? 'plans' : 'orders', a.token),
+        by: 'wallet',
+        units: a.units,
+        before: a.before,
+        step: n,
+      });
       continue;
     }
     const calls = step.onlyIf === null ? callsIn(step) : null;
@@ -239,7 +258,7 @@ function changesIn(steps: readonly Step[], { wallet, view: { account } }: Asked)
     for (const call of calls) {
       const of = changeIn(call, { wallet, account });
       if (of === null) return null;
-      all.push({ units: 0n, before: null, ...of, by: 'account' });
+      all.push({ units: 0n, before: null, ...of, by: 'account', step: n });
     }
   }
   return all;
@@ -268,7 +287,7 @@ interface Said {
 type Statement = ReadonlyMap<string, Said>;
 const always = (): boolean => true;
 
-/** Everything that was said has to be there, once, and nothing else. What the order account does comes before what the wallet lowers after it. */
+/** Everything that was said has to be there, once, and nothing else. */
 function holds(steps: readonly Step[], says: Statement | null, who: Asked): Wrong | null {
   if (says === null) return 'changed';
   const changes = changesIn(steps, who);
@@ -329,6 +348,19 @@ function ending(plans: readonly Ended[], { view }: Asked): Statement | null {
   }
   return says;
 }
+/**
+ * What the order account does comes first, and both halves of an order's end are in one transaction. So whoever stops halfway has either ended an order or
+ * not touched it, and a permission is lowered only for one that is over.
+ */
+function endsFirst(steps: readonly Step[], plans: readonly Ended[], who: Asked): boolean {
+  const changes = changesIn(steps, who) ?? [],
+    at = (of: string) => changes.find((c) => c.of === of)?.step,
+    over = Math.max(...plans.map((p) => at(removal(p.id)) ?? steps.length));
+  return (
+    plans.every((p) => p.schedule === null || at(removal(p.id)) === at(revocation(p.schedule))) &&
+    changes.every((c) => (c.by === 'wallet' ? c.step > over : c.step <= over))
+  );
+}
 function lowering(plans: readonly Ended[], { view }: Asked): Statement {
   return new Map(
     coinsOf(plans, view).map(({ token, floors }) => [
@@ -337,7 +369,10 @@ function lowering(plans: readonly Ended[], { view }: Asked): Statement {
     ]),
   );
 }
-/** Every permission that isn't what it should be, set to the figure on the page or to nothing. One that another app may need is left alone in the first. */
+/**
+ * Every permission that is more than the running orders need, set to just that or to nothing. One that another app may need is left alone in the first. None
+ * goes up here: whoever takes something away has read nothing of that.
+ */
 function allowing(to: 'needed' | 'nothing', { view }: Asked): Statement {
   const says = new Map<string, Said>();
   for (const b of view.balances) {
@@ -349,16 +384,39 @@ function allowing(to: 'needed' | 'nothing', { view }: Asked): Statement {
       ['account', b.accountApproval],
     ] as const) {
       const { allowed, needed } = is[purse];
-      if (to === 'needed' && how === 'shared') continue;
+      if (to === 'needed' && (how === 'shared' || allowed <= needed)) continue;
       says.set(
         permission(purse, b.token),
         to === 'nothing'
           ? { must: allowed > 0n, right: (c) => c.units === 0n }
-          : { must: how === 'low' || how === 'high', right: (c) => c.units === needed },
+          : { must: how === 'high', right: (c) => c.units === needed && c.units < (c.before ?? allowed) },
       );
     }
   }
   return says;
+}
+
+/**
+ * What the orders on the page can still take out of the wallet, of one coin and by one of its two permissions. Added up here: a sum that the service names
+ * by itself may be any. Null: a coin that nobody here knows.
+ */
+export function takenBy({ orders, plans }: Pick<WalletView, 'orders' | 'plans'>, token: string, of: 'orders' | 'plans'): bigint | null {
+  const is = tokenAt(token);
+  if (is === undefined) return null;
+  const all =
+    of === 'plans'
+      ? plans.filter((p) => same(p.sellToken, token)).map((p) => p.stillTakes)
+      : orders
+          .filter(
+            (o) => same(o.sellToken, token) && (o.mayStillTrade || o.state === 'stored' || o.state === 'open' || o.state === 'cancelling'),
+          )
+          .map((o) => o.sellAmount);
+  return all.reduce((sum, x) => sum + parseUnits(x, is.decimals), 0n);
+}
+/** Up to just what the orders on the page take, and never on top of what another app may need: that was given without us, and nobody has read it. */
+function raising({ token, of, units }: Extract<Act, { does: 'raise' }>, { view }: Asked): Statement | null {
+  if (units !== takenBy(view, token, of)) return null;
+  return new Map([[permission(of, token), { must: true, right: (c) => c.units === units && c.before !== null && c.before < units }]]);
 }
 
 /**

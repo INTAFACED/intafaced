@@ -281,7 +281,7 @@ test('a weekly buy says what protects each time, and never its emergency floor a
 
 // Catches: a stop that sells nothing, because the coin has left the wallet, shown as if it simply waited.
 test('what can’t trade says so where it stands and on its page, and a missing permission can be given again', async () => {
-  const needed = vi.fn(async () => ({ ok: true }) as const),
+  const raised = vi.fn(async () => ({ ok: true }) as const),
     stop = order({
       id: 'stop',
       do: 'stop',
@@ -290,8 +290,9 @@ test('what can’t trade says so where it stands and on its page, and a missing 
       price: '1800',
       stuck: { is: 'money', has: '0', needs: '1' },
     }),
-    bare = order({ id: 'bare', stuck: { is: 'permission', has: '0', needs: '50' } }),
-    plug = plugOf(wallet({ items: live([stop, bare]), allow: needed }));
+    // Another one that waits needs 30 of the same dollars, and the person reads what both together come to.
+    bare = order({ id: 'bare', stuck: { is: 'permission', has: '0', needs: '50' }, raise: { now: '0', to: '80' } }),
+    plug = plugOf(wallet({ items: live([stop, bare]), raise: raised }));
   await show(plug, <PhoneFromWallet />);
   expect(box.textContent).toContain('Not enough ETH for it');
   // Home says it first, and doesn't count it among what comes by itself.
@@ -306,8 +307,9 @@ test('what can’t trade says so where it stands and on its page, and a missing 
     expect(box.textContent).toContain('There is no ETH left in your wallet, so this stop sells nothing.');
     await show(plug, page('bare'));
     expect(box.textContent).toContain('Your wallet doesn’t allow its money to be taken any more, and it needs $50.');
-    await press('Allow it again');
-    expect(needed).toHaveBeenLastCalledWith('needed');
+    expect(box.textContent).toContain('Your wallet then allows $80 to be taken instead of $0.');
+    await press('Allow $80');
+    expect(raised).toHaveBeenLastCalledWith('bare', '80');
   }
 });
 

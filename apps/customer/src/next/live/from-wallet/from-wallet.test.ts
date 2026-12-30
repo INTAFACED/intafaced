@@ -607,6 +607,50 @@ describe('before anybody signs', () => {
       expect(await press()).toHaveProperty('refused', 'next.order_differs');
     expect(s.pay).not.toHaveBeenCalled();
   });
+  // Catches: a button that takes away and lets more be taken instead, and a permission nobody read the size of.
+  it('allows more again only by the figure that was read, made here from the orders on the page', async () => {
+    const { running } = EXAMPLES.wallet,
+      low = {
+        ...running,
+        balances: running.balances.map((b) => (b.token === USDC ? { ...b, allowedForPlans: '5', planApproval: 'low' as const } : b)),
+      },
+      weekly = running.plans.find((p) => p.kind === 'repeat')!,
+      raised = approve(USDC, poller, unitsOf(weekly.stillTakes, 6)!);
+    const page = (view: WalletView, there = '5') => {
+      const s = stand({ view });
+      s.chain.there.add(`${USDC} ${approve(USDC, poller, unitsOf(there, 6)!).data}`);
+      return { ...s, item: known(s.it.items.read()).find((x) => x.id === weekly.id)! };
+    };
+    const s = page(low);
+    expect(s.item.raise).toEqual({ now: '5', to: weekly.stillTakes });
+    expect(await s.it.raise(weekly.id, '900')).toMatchObject({ refused: 'next.order_old' });
+    expect(s.pay).not.toHaveBeenCalled();
+    expect(await s.it.raise(weekly.id, weekly.stillTakes)).toEqual({ ok: true });
+    expect(s.pay.mock.calls.map(([sent]) => sent.data)).toEqual([raised.data]);
+    expect(s.calls.filter((c) => c.method === 'POST')).toEqual([]);
+    // The wallet allows something else by now. Then the figure they read as "instead of" isn't true any more.
+    const moved = page(low, '50');
+    expect(await moved.it.raise(weekly.id, weekly.stillTakes)).toMatchObject({ refused: 'next.order_old' });
+    expect(moved.pay).not.toHaveBeenCalled();
+    // A figure that the orders on the page don't come to isn't offered, and neither is one where enough is allowed.
+    const named = { ...low, balances: low.balances.map((b) => ({ ...b, neededForPlans: '9000' })) };
+    for (const view of [named, running, { ...low, late: true }]) {
+      const other = page(view);
+      expect(other.item.raise).toBeUndefined();
+      expect(await other.it.raise(weekly.id, '9000')).toMatchObject({ refused: expect.any(String) });
+      expect(other.pay).not.toHaveBeenCalled();
+    }
+    // "Take away what nothing needs" never does it, whatever comes back for it.
+    const away = stand({
+      view: low,
+      answer: ({ path }) =>
+        path.endsWith('/approval')
+          ? { ok: true, data: { steps: [{ ...raised, onlyIf: { ...raised.onlyIf, result: `0x${hex(5_000_000n)}` } }] } }
+          : null,
+    });
+    expect(await away.it.allow('needed')).toMatchObject({ refused: 'next.order_differs' });
+    expect(away.pay).not.toHaveBeenCalled();
+  });
   // Catches: "stop everything" that takes away a stop which protects a coin, or moves one.
   it('ends with one transaction what buys by itself, and never a stop that protects', async () => {
     const running = EXAMPLES.wallet.running,
@@ -1299,7 +1343,17 @@ describe('what is said of it', () => {
         ),
       },
     });
-    expect(known(two.it.now.read()).notes).toEqual([expect.stringMatching(/^1 of your 2 stops can’t sell right now/)]);
+    // Both go by the same two prices. One whose own sentence names something else can't sell either.
+    expect(known(two.it.now.read()).notes).toEqual([expect.stringMatching(/^Your stops can’t sell right now/)]);
+    // Whatever else is in its way comes behind it, and neither hides the other.
+    const short = of(
+      `${old.said} CoW Protocol may take 1 WETH, and your running orders need 2. The last parts cannot trade. Set the approval right below your balances, or stop an order.`,
+    );
+    expect(short.stop).toMatchObject({
+      stuck: { is: 'other' },
+      words: expect.stringMatching(/^The price it goes by is too old right now.*Your permission isn’t enough/),
+    });
+    expect(short.notes).toEqual([expect.stringMatching(/^Your stop can’t sell right now/)]);
     const again = of(
       'This stop works again. From 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.',
     );

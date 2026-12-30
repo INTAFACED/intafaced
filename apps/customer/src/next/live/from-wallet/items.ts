@@ -1,6 +1,7 @@
 /** What the service says of orders from a wallet, as the screens know it. */
 import type { DeskView, OrderView, PlanView, WalletView } from '@intafaced/onchain-desk-contract';
-import { endsWithHome } from '@intafaced/onchain-desk-contract/signed';
+import { endsWithHome, takenBy } from '@intafaced/onchain-desk-contract/signed';
+import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { parseUnits } from 'viem';
 import { add, compare, dec, ratio, roundScaled, str, ZERO } from '../../../data/decimal';
 import type { Dec } from '../../plug';
@@ -12,6 +13,7 @@ export const coinOf = (symbol: string): string => (symbol === 'WETH' ? 'ETH' : s
 export const DOLLARS = 'USDC';
 export const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 export const tokenAt = (desk: DeskView, address: string) => desk.tokens.find((t) => same(t.address, address)) ?? null;
+const tokenKnown = (address: string) => NETWORK.tokens.find((t) => same(t.address, address));
 export const tokenOf = (desk: DeskView, coin: string) => desk.tokens.find((t) => coinOf(t.symbol) === coin) ?? null;
 /** The coins that trade against dollars there. */
 export const coinsOf = (desk: DeskView): string[] =>
@@ -173,7 +175,22 @@ const RANK = (x: WalletOrder): number =>
           ? 3
           : 2;
 export const itemsOf = (desk: DeskView, w: WalletView, now: number): WalletOrder[] =>
-  sorted([...w.orders.map((o) => ofOrder(desk, o, now, w)), ...w.plans.map((p) => ofPlan(desk, p, now, w))]);
+  sorted([
+    ...w.orders.map((o) => ({
+      ...ofOrder(desk, o, now, w),
+      ...(o.state === 'stored' || o.state === 'open' ? raiseOf(w, o.sellToken, 'orders') : {}),
+    })),
+    ...w.plans.map((p) => ({ ...ofPlan(desk, p, now, w), ...(p.state === 'active' ? raiseOf(w, p.sellToken, 'plans') : {}) })),
+  ]);
+/** Only where the service says that it's too little, and its figure is what the orders on this page come to. */
+function raiseOf(w: WalletView, token: string, of: 'orders' | 'plans'): Pick<WalletOrder, 'raise'> {
+  const b = w.late ? undefined : w.balances.find((x) => same(x.token, token)),
+    coin = tokenKnown(token),
+    all = takenBy(w, token, of);
+  if (!b || !coin || all === null || (of === 'orders' ? b.orderApproval : b.planApproval) !== 'low') return {};
+  const [now, needs] = of === 'orders' ? [b.allowedForOrders, b.neededForOrders] : [b.allowedForPlans, b.neededForPlans];
+  return parseUnits(needs, coin.decimals) === all && parseUnits(now, coin.decimals) < all ? { raise: { now, to: needs } } : {};
+}
 export const sorted = (all: readonly WalletOrder[]): WalletOrder[] =>
   [...all].sort((a, b) => RANK(a) - RANK(b) || (b.at ?? b.ends) - (a.at ?? a.ends));
 

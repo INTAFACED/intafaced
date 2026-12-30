@@ -1,10 +1,10 @@
 import type { CowOrderWire, OrderTerms, OrderView, Step } from '@intafaced/onchain-desk-contract';
+import { permissionStep } from '@intafaced/onchain-desk-contract/signed';
 import { hexOf } from '@intafaced/feature-kit';
-import { encodeFunctionData, recoverAddress, size, toHex, type Address, type Hex } from 'viem';
+import { recoverAddress, size, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
 import { lower, type Block } from '../chain/chain.js';
 import { COW, type Token } from '../chain/network.js';
-import { TOKEN_ABI } from '../cow/abi.js';
 import { cancellationDigest, cancellationToSign, orderAppData, orderDigest, orderOf, orderToSign, orderUid } from '../cow/order.js';
 import { invalidateCall } from '../cow/plan.js';
 import { Refusal, stillCounting, Unsure } from '../errors.js';
@@ -72,22 +72,6 @@ export const termsOf = (
   guaranteed: false,
 });
 
-/** An approval replaces the one before it, so it is worked out for the one we saw. The page looks once more just before it is sent. */
-export const approvalStep = (
-  token: Token,
-  { wallet, spender, now, units, label }: { wallet: Address; spender: Address; now: bigint; units: bigint; label: string },
-): Step => ({
-  label,
-  to: token.address,
-  data: encodeFunctionData({ abi: TOKEN_ABI, functionName: 'approve', args: [spender, units] }),
-  value: '0',
-  onlyIf: {
-    to: token.address,
-    data: encodeFunctionData({ abi: TOKEN_ABI, functionName: 'allowance', args: [wallet, spender] }),
-    result: toHex(now, { size: 32 }),
-  },
-});
-
 /** The orders that can still trade, as the contract says at this block. What we have counted may be a few blocks behind. */
 export async function mayTradeAt(app: App, wallet: Address, head: Block) {
   const all = (await mayTrade(app.sql, wallet)).filter((o) => o.valid_to >= head.time);
@@ -145,7 +129,7 @@ export async function draftOrder(
   const allowed = await app.chain.allowance(sell.address, { owner: wallet, spender: COW.vaultRelayer.address }, head.hash);
   if (allowed !== needed && allowed < NO_LIMIT) {
     const label = `Allow CoW Protocol to take ${wire(sell, needed)} ${sell.symbol} for your orders that can trade, and no more`;
-    steps.push(approvalStep(sell, { wallet, spender: COW.vaultRelayer.address, now: allowed, units: needed, label }));
+    steps.push(permissionStep(sell.address, { wallet, spender: COW.vaultRelayer.address, now: allowed, units: needed, label }));
   }
   return {
     uid: orderUid(order, wallet),

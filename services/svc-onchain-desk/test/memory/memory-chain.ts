@@ -13,6 +13,7 @@ import {
   type Hex,
 } from 'viem';
 import {
+  counts,
   gapIn,
   readFilled,
   type Asked,
@@ -559,7 +560,7 @@ export class MemoryChain {
   isFunded = (schedule: Hex, digest: Hex): boolean => this.head.state.funded.has(`${schedule}:${digest}`);
   priced = async (token: Token, now: bigint, at?: Hex): Promise<Price | null> => {
     const round = this.knownAt(at).state.rounds.get(lower(token.feed))!.at(-1);
-    return round && round.answer > 0n && now - round.at <= BigInt(token.maxPriceAge) ? round : null;
+    return round && counts(round, now, token.maxPriceAge) ? round : null;
   };
   gap = async (token: Token, now: bigint, at?: Hex): Promise<Gap | null> =>
     gapIn(

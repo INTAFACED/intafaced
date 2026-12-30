@@ -23,6 +23,7 @@ import {
   orderOf,
   orderToSign,
   orderUid,
+  permissionStep,
   placesRepeat,
   placesStop,
   proofToSign,
@@ -177,6 +178,10 @@ const STILL_COUNTS = no(
 const JUST_CAME = no(
   'next.on_its_way',
   'An order that you placed a moment ago has just arrived. It stands in your list now. Look at it first, and order again if you still want another one.',
+);
+const FIGURE_MOVED = no(
+  'next.order_old',
+  'What your orders need has changed since you looked. Nothing was sent. Read it again, and then allow it.',
 );
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
 const refuse = (x: Refused, item?: string): WalletOutcome => ({
@@ -1286,6 +1291,24 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (changed(r)) return OTHER;
       return 'refused' in d ? d : run(r, d.steps, { does: 'allow', to });
     }, BUSY);
+  /**
+   * Lets just so much be taken again as the orders on the page need. Both figures were read there, and the step is written here from them: nobody else
+   * says how much. It goes out only while the wallet still allows what it did.
+   */
+  const raise = (id: string, to: Dec) =>
+    alone(async (): Promise<{ ok: true } | Refused> => {
+      const r = ready();
+      if ('refused' in r) return r;
+      const x = itemsOf(r.desk, r.view, Date.now()).find((one) => one.id === id),
+        token = x && tokenOf(r.desk, x.gives.asset);
+      if (!x || !token) return GONE;
+      const [before, units] = [x.raise?.now, x.raise?.to].map((amount) => (amount === undefined ? null : unitsOf(amount, token.decimals)));
+      if (x.raise?.to !== to || before == null || units == null) return (again(), FIGURE_MOVED);
+      const of = x.do === 'repeat' || x.do === 'stop' ? 'plans' : 'orders',
+        spender = of === 'plans' ? r.desk.contracts.poller : r.desk.contracts.vaultRelayer,
+        step = permissionStep(token.address as Hex, { wallet: r.wallet as Hex, spender: spender as Hex, now: before, units, label: '' });
+      return run(r, [step], { does: 'raise', token: token.address as Hex, of, units });
+    }, BUSY);
   const bringBack = () =>
     alone(async (): Promise<{ ok: true } | Refused> => {
       const r = ready();
@@ -1345,5 +1368,5 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return !g.ok ? refusalOf(g) : g.data.given ? { ok: true } : no('next.given', 'You got it today already.');
   }
 
-  return { here, now, items, permits, aside, prove, gift, look, quote, review, send, act, allow, bringBack, endAll };
+  return { here, now, items, permits, aside, prove, gift, look, quote, review, send, act, allow, raise, bringBack, endAll };
 }
