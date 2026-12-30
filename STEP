@@ -1,8 +1,10 @@
-globalThis.P = print;
-page.on('response', (r) => { if (/tests/.test(r.url())) P(r.request().method() + ' ' + r.url().replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'ID')); });
+P(flat(await page.locator('main.lab').innerText()).slice(0, 700));
+const x = await page.evaluate(async () => 0);
+globalThis.answered = [];
+page.on('requestfailed', (r) => { if (/lab/.test(r.url())) P('failed ' + r.url().slice(-60).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'ID') + ' ' + r.failure()?.errorText); });
+page.on('request', (r) => { if (/lab\/v1/.test(r.url())) P('asked ' + r.url().slice(30).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'ID')); });
+page.on('console', (m) => { if (m.type() === 'error') P('console ' + m.text().slice(0, 300)); });
 await page.goto(kit.PUBLIC + '/lab');
 await page.locator('.lab-idea').first().click();
-await page.locator('.lab-asked').waitFor();
-await page.waitForTimeout(1000);
-await pp.waitForTimeout(100);
-P(flat(await pp.locator('main.lab').innerText()).slice(0, 300));
+await page.waitForTimeout(6000);
+P(flat(await page.locator('main.lab').innerText()).slice(0, 700));
