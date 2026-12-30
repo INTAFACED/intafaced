@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/^Bitcoin/}).first().click();
+t = await open('phone'); page = t.page;
+await page.getByRole('button',{name:/^(B\s*)?Bitcoin/}).first().click();
 await page.waitForTimeout(3000);
 print((await page.getByRole('button').allInnerTexts()).filter(n=>n.trim()));
 print((await page.locator('body').innerText()).slice(0,1800));
