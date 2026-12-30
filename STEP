@@ -1,4 +1,6 @@
-const got=[]; const on = async r => { if (/\/v1\/tests\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname)) { try { got.push(await r.json()); } catch {} } };
-page.on('response', on); await page.reload(); await page.waitForTimeout(8000);
-if (!got.length) { await page.getByText('Buy ETH when the price falls 5% in a day. Stop at 3%. Take profit at 3%.').last().click().catch(()=>{}); await page.waitForTimeout(8000); } page.off('response', on);
-const r=got[0]; print(JSON.stringify(r.money)); print(r.netPercent ?? '', JSON.stringify(r.trust).slice(0,300));
+const main = async () => (await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ');
+await page.getByRole('button', { name: /Final check/ }).first().click(); await page.waitForTimeout(5000);
+let m = await main(); print(m.slice(m.indexOf('Kept back')-200, m.indexOf('Kept back')+700));
+await t.snap('lab-final-before');
+const press = page.getByRole('button', { name: /Open|Yes|Check|Look/ }).filter({ hasNotText: /Search/ });
+print(await press.allInnerTexts());
