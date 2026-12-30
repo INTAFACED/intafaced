@@ -1,7 +1,6 @@
 const c = t; const say = async () => kit.squash(c.page.locator('.side:visible').last()).catch(() => '(none)'); 
-print('now', await say());
-await c.page.unroute(/onchain\/v1\/orders$/);
-globalThis.R = []; c.page.on('response', async (r) => { const q = r.request(); if (q.method() === 'POST' && /estimateGas|gasPrice|getBalance/.test(q.postData() ?? '')) R.push([r.url().replace(/.*invalid/, ''), r.status(), (q.postData() ?? '').slice(0, 300), (await r.text().catch(() => '')).slice(0, 300)]); });
-await c.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(c.page); await kit.wait(2500);
+print('absent', await say()); await c.snap('macabsent');
+await c.page.getByRole('button', { name: 'Hold to try it again' }).click({ delay: 1300 }); await kit.wait(30000); await c.snap('macagain'); print('again', await say());
+await c.page.getByRole('button', { name: 'Ethereum' }).click(); await kit.wait(1500);
 await c.page.getByRole('button', { name: 'Sell', exact: true }).first().click(); await kit.wait(1500); await c.page.getByRole('tab', { name: 'From my wallet' }).click(); await kit.wait(800);
 await c.page.getByRole('textbox', { name: 'You sell' }).fill('0.4'); await kit.wait(2000); await c.page.getByRole('button', { name: /^Review/ }).last().click(); await kit.wait(6000); print('sure', await say()); for (const r of R) print(r);
