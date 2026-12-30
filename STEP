@@ -1,1 +1,1 @@
-print((await pane()).slice(0, 120)); await page.mouse.click(1015, 101); const t0 = Date.now(); let was = ''; while (Date.now() - t0 < 30000) { await S(400); const s = (await pane()).slice(-150); if (s !== was) print(Date.now() - t0, s); was = s; if (Date.now() - t0 > 3000 && !globalThis.pressed) { globalThis.pressed = 1; await page.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().click(tm); } }
+print((await pane()).slice(-200)); await shot('l-8')
