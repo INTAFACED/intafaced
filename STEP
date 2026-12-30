@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:/Somebody new/}).first().click().catch(async e=>{print(e.message); await page.getByText('Somebody new').first().click()});
-await page.waitForTimeout(2000);
-await t.snap('02-somebody-new');
-print((await page.locator('main, body').first().innerText()).slice(0,900));
+page.setDefaultTimeout(8000);
+await page.getByRole('button',{name:/^Pay somebody/}).first().click();
+await page.waitForTimeout(1500);
+print((await page.locator('main, body').first().innerText()).slice(0,700));
 print((await page.locator('input').evaluateAll(a=>a.map(i=>[i.getAttribute('aria-label')||i.placeholder||i.name, i.type]))));
