@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** A price of another market asks before it takes the ticket, and each market keeps its one unsent order. TEST figures. */
 import './no-owner-stacks.testkit.ts';
-import { act, useSyncExternalStore, type ReactNode } from 'react';
+import { act, Activity, useSyncExternalStore, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
@@ -14,7 +14,7 @@ import { useHands } from './parts.ts';
 /** Which markets have a ticket of their own beside the one of the desk, and how often the desk was arranged anew. */
 const desk = vi.hoisted(() => {
   const watchers = new Set<() => void>();
-  let now = { beside: [] as string[], arranged: 0 };
+  let now = { beside: [] as string[], arranged: 0, hidden: false };
   return {
     read: () => now,
     watch: (f: () => void) => (watchers.add(f), () => void watchers.delete(f)),
@@ -42,7 +42,9 @@ vi.mock('./boxes/Boxes', async () => {
       return (
         <div>
           <div data-main={shell.market} key={now.arranged}>
-            <Ticket id="ticket" market={shell.market} {...box} />
+            <Activity mode={now.hidden ? 'hidden' : 'visible'}>
+              <Ticket id="ticket" market={shell.market} {...box} />
+            </Activity>
           </div>
           {now.beside.map((id) => (
             <div key={id} data-beside={id}>
@@ -203,7 +205,7 @@ function expectHalfWritten() {
 }
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  desk.set({ beside: [] });
+  desk.set({ beside: [], hidden: false });
   holds = cell<readonly Hold[]>(known([]));
   positions = cell<readonly Position[]>(known([]));
   runs = cell<RunsNow | null>(known(partial<RunsNow>({ now: partial<RunsNow['now']>({ id: 'run 1' }) })));
@@ -300,6 +302,93 @@ describe('a price of another market', () => {
     expect(field('Limit price')!.value).toBe('3050');
     expect(field('Size')!.value).toBe('250');
     expect(tick('Post only').checked).toBe(true);
+  });
+});
+
+describe('the opening order beside a close', () => {
+  const position = (openedAt: number) =>
+    partial<Position>({ market: 'BTC-PERP', side: 'long', size: '1', openedAt, guards: [], leverage: '2' });
+  const toggle = () => click(tick('Reduce only'));
+  const unit = () => main().querySelector('[aria-label="Size in"][role="combobox"]')!;
+  beforeEach(async () => {
+    await act(async () => positions.set(known([position(1)])));
+    await click(button('limit', main()));
+    await type('Limit price', '58600');
+    await click(unit());
+    await click(at('[data-unit="base"]'));
+    await type('Size', '0.0123');
+    await type('Auto-sell price', '56100');
+    await click(tick('Post only'));
+  });
+
+  // Catches: a close share or a fresh dollar proposal replacing the exact coin amount, even after a panel remount.
+  it('keeps the opening terms separate from edits to a close', async () => {
+    await toggle();
+    expect(field('Close')!.value).toBe('50');
+    await type('Close', '81');
+    await press('BTC');
+    expect(field('Limit price')!.value).toBe('59000');
+    await click(button('market', main()));
+    await list('ETH');
+    expect(field('Size')!.value).not.toBe('0.0123');
+    await list('BTC');
+    expect(field('Close')!.value).toBe('81');
+    await toggle();
+    expect(field('Size')!.value).toBe('0.0123');
+    expect(unit().textContent).toBe('BTC');
+    expect(field('Limit price')!.value).toBe('58600');
+    expect(field('Auto-sell price')!.value).toBe('56100');
+    expect(tick('Post only').checked).toBe(true);
+    expect(at('[data-review]')).toBeNull();
+  });
+
+  // Catches: a price click taking four resting orders down to one, or an old click waiting to run after the ladder is removed.
+  it('refuses a single price until the ladder is explicitly removed', async () => {
+    await click(button('+ Ladder', main()));
+    await type('From', '59100');
+    await type('To', '58050');
+    await click(at('[aria-label="One order more"]'));
+    await press('BTC');
+    expect(field('From')?.value).toBe('59100');
+    expect(at('.notice')?.textContent).toContain('− Ladder');
+    await toggle();
+    await act(async () => desk.set({ hidden: true }));
+    await act(async () => desk.set({ hidden: false }));
+    await toggle();
+    expect(field('From')?.value).toBe('59100');
+    expect(field('To')?.value).toBe('58050');
+    expect(main().textContent).toContain('4-step');
+    expect(field('Size')!.value).toBe('0.0123');
+    expect(tick('Post only').checked).toBe(true);
+    expect(at('[data-review]')).toBeNull();
+    await click(button('− Ladder', main()));
+    expect(field('Limit price')!.value).toBe('58600');
+    await press('BTC');
+    expect(field('Limit price')!.value).toBe('59000');
+    expect(tick('Post only').checked).toBe(true);
+  });
+
+  // Catches: opening terms stashed behind a close escaping their position or account after a hidden tab returns.
+  it.each([
+    ['closed position', () => positions.set(known([]))],
+    ['new position', () => positions.set(known([position(2)]))],
+    ['new account', () => who.set(known(partial<Who>({ as: 'person', name: 'OTHER TEST', blocked: null })))],
+  ] as const)('forgets the pending close and opening size on a %s', async (_, change) => {
+    await toggle();
+    await type('Close', '79');
+    await press('BTC');
+    await act(async () => desk.set({ hidden: true }));
+    await act(async () => change());
+    await act(async () => desk.set({ hidden: false }));
+    expect(field('Close')).toBeNull();
+    await act(async () => positions.set(known([position(3)])));
+    await toggle();
+    await toggle();
+    expect(field('Size')!.value).not.toBe('0.0123');
+    expect(field('Size')!.value).not.toBe('79');
+    expect(field('Limit price')?.value).not.toBe('59000');
+    expect(field('Auto-sell price')?.value).not.toBe('56100');
+    expect(at('[data-review]')).toBeNull();
   });
 });
 

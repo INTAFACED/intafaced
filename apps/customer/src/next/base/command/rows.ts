@@ -749,11 +749,16 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
   // "sign out", "get me my file": the first word means nothing in a trade, and no market and no number is named.
   if (stop && from === 'typed' && !m && !word && said.parts[0]?.means === null && !/\d/.test(line)) return null;
   const w = d ? describe(d, names.by, (x) => label(x, names.by)) : { title: text.trim(), note: '' };
+  // Only the reader knows which percentage sized the trade. A second one can be the stop or the target.
+  const basis =
+    d?.do === 'open' && m?.kind === 'perp' && !stop
+      ? said.parts.find(({ means }) => means?.startsWith('Order value · ') || means?.startsWith('Risk · '))?.means
+      : null;
   const built = row(
     s,
     'line',
     w.title,
-    w.note,
+    basis ? basis + ' · ' + w.note : w.note,
     { is: 'line', line, said, from, fixed, word, missing: null },
     `line|${meaning(d)}`,
     d && !stop ? null : (stop ?? 'Go on typing.'),

@@ -6,11 +6,11 @@ import type { JSX } from 'react';
 import type { MarketId } from '../../plug.ts';
 import { useOverdue } from '../desk/overdue.ts';
 import { Sign, plain, useKnown, usePlug } from './kit.tsx';
-import { hear, unheard, useLeft } from './left.ts';
+import { useLeft } from './left.ts';
 
 export function LateHere({ markets }: { markets: readonly MarketId[] }): JSX.Element | null {
-  useLeft();
   const plug = usePlug(),
+    { hear, unheard } = useLeft(plug),
     // One that left a moment ago is only on its way.
     waits = useOverdue(useKnown(plug.holds)),
     told = unheard(useKnown(plug.became) ?? [], false);

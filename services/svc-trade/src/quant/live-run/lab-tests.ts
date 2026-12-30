@@ -17,7 +17,7 @@ const strategiesSchema = z.object({
     z.object({
       strategyId: z.string(),
       notNamed: z.array(z.enum(NAMES)).default([...NAMES]),
-      strategy: z.object({ coin: z.string(), interval: z.enum(['1m', '5m', '15m', '1h', '4h', '1d']), stopPercent: z.string() }),
+      strategy: z.looseObject({ coin: z.string(), interval: z.enum(['1m', '5m', '15m', '1h', '4h', '1d']), stopPercent: z.string() }),
     }),
   ),
 });
@@ -29,6 +29,8 @@ export interface Tested {
   readonly intervalMs: number;
   readonly stopPercent: string;
   readonly notNamed: readonly NotNamed[];
+  /** All of it, as the lab tested it. A run keeps this copy and asks the lab with it. */
+  readonly strategy: unknown;
 }
 export type TestStands =
   { readonly is: 'may_run'; readonly tested: Tested } | { readonly is: 'not_theirs' | 'unfinished' | 'without_real_costs' | 'unread' };
@@ -54,7 +56,10 @@ export function labTests(baseUrl: string, fetchFn: typeof globalThis.fetch = glo
       const found = strategies.find((one) => one.strategyId === strategyId);
       if (!found) return { is: 'unread' };
       const { coin, interval, stopPercent } = found.strategy;
-      return { is: 'may_run', tested: { coin, intervalMs: INTERVAL_MS[interval], stopPercent, notNamed: found.notNamed } };
+      return {
+        is: 'may_run',
+        tested: { coin, intervalMs: INTERVAL_MS[interval], stopPercent, notNamed: found.notNamed, strategy: found.strategy },
+      };
     } catch {
       return { is: 'unread' };
     }

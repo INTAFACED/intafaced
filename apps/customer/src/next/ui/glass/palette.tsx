@@ -28,6 +28,7 @@ import { useOnLayout } from '../columns/kept.ts';
 import { later, type Way } from '../columns/later.tsx';
 import { coinOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
 import { useExample, useFirstLine } from '../first/entry.ts';
+import { labMarket } from '../../base/lab-of.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
 import type { FoundProps, Hands, Shown } from './found.tsx';
 import { HeldLine } from './held-line.ts';
@@ -42,7 +43,7 @@ import '../../base/again.ts';
 import '../../base/aside.ts';
 import '../../base/warm-review.ts';
 
-export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay' | 'follow';
+export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay' | 'lab' | 'follow';
 interface Props {
   plug: Plug;
   go(p: Page): void;
@@ -66,7 +67,11 @@ export function useCommand({ plug, go, room, here }: Props): { c: HeldLine } {
         own: () => toOwnTrades(plug, () => now.current.room('home'), false),
         visit: (v, to, looking) => {
           if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
-          else if (v.market) to(coinOf(plug, v.market));
+          else if (v.room === 'lab') {
+            if (looking) return;
+            labMarket.set(v.market);
+            now.current.room('lab');
+          } else if (v.market) to(coinOf(plug, v.market));
           else if (looking) return;
           else if (v.room === 'desk') now.current.room('desk', v.part === RECORDED ? v.part : undefined);
           else if (v.room === 'replay' || v.room === 'follow') now.current.room(v.room);

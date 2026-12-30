@@ -4,7 +4,7 @@ import { sees } from './app.js';
 import type { Db } from './db.js';
 import { sumOf, toAmount } from './money.js';
 import { otherPerson } from './people.js';
-import { linksWhere, paymentsWhere, type LinkView, type PaymentView } from './rows.js';
+import { linkRowId, linksWhere, paymentId, paymentsWhere, type LinkView, type PaymentView } from './rows.js';
 
 const iso = (seconds: bigint): string => new Date(Number(seconds) * 1000).toISOString();
 export const DAY_MS = 86_400_000;
@@ -47,7 +47,7 @@ export function paymentOf(app: App, p: PaymentView, me: string): Payment {
   if (state === 'asked' && !pays && nextAt !== null && nextAt.getTime() <= Date.now()) can.unshift('remind');
   if (['sending', 'planned'].includes(state) && pays && p.repeat_id === null) can.push('stop');
   return {
-    id: p.id,
+    id: paymentId(p, me),
     kind: p.kind,
     state,
     final: p.outcome !== null,
@@ -59,9 +59,9 @@ export function paymentOf(app: App, p: PaymentView, me: string): Payment {
     // That somebody hasn't enough is theirs alone.
     waitsFor: pays && (state === 'sending' || state === 'stopping') ? waiting(p.problem, app) : null,
     reminders: asked ? { count: p.reminders, nextAt: pays ? null : (nextAt?.toISOString() ?? null) } : null,
-    bill: p.bill_id !== null && p.bill_title !== null ? { id: p.bill_id, title: p.bill_title } : null,
+    bill: p.bill_given !== null && p.bill_title !== null ? { id: p.bill_given, title: p.bill_title } : null,
     // Whoever is paid sees the payment, and not how often more of them were promised.
-    repeatId: pays ? p.repeat_id : null,
+    repeatId: pays ? p.repeat_given : null,
     payBefore: iso(p.valid_before),
     transaction: transactionOf(app, p.seen_tx),
     can,
@@ -71,6 +71,7 @@ export function paymentOf(app: App, p: PaymentView, me: string): Payment {
 
 export interface BillRow {
   readonly id: string;
+  readonly given: string;
   readonly owner: string;
   readonly title: string;
   readonly total: string;
@@ -81,7 +82,7 @@ export interface BillRow {
 export function billOf(app: App, bill: BillRow, shares: readonly PaymentView[]): Bill {
   const got = (these: readonly PaymentView[]) => toAmount(sumOf(these.map((p) => BigInt(p.units))));
   return {
-    id: bill.id,
+    id: bill.given,
     title: bill.title,
     total: toAmount(BigInt(bill.total)),
     own: toAmount(BigInt(bill.own)),
@@ -94,6 +95,7 @@ export function billOf(app: App, bill: BillRow, shares: readonly PaymentView[]):
 
 export interface RepeatRow {
   readonly id: string;
+  readonly given: string;
   readonly owner: string;
   readonly every: Repeat['every'];
   readonly times: number;
@@ -120,7 +122,7 @@ export function repeatOf(app: App, repeat: RepeatRow, rows: readonly PaymentView
           ? 'stopping'
           : 'active';
   return {
-    id: repeat.id,
+    id: repeat.given,
     state,
     final: over,
     from: personOf(first.from_now, first.from_handle, true),
@@ -157,14 +159,15 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
   const back = l.seen === 'returned' || (l.seen !== 'collected' && (l.back_signature !== null || (over && l.collect_signature === null)));
   const knows = mine || l.collector === me;
   return {
-    id: l.id,
+    id: linkRowId(l, me),
     code: l.code,
     state,
     final: l.outcome !== null,
     goes: state === 'leaving' ? (back ? 'back' : 'to_collector') : null,
     arrived: state !== 'unclear' && (l.seen === 'collected' || l.seen === 'returned'),
     amount: toAmount(BigInt(l.units)),
-    note: l.note,
+    // Whoever could still take it reads what it is for. Afterwards that is between the two.
+    note: knows || state === 'open' || state === 'sending' || state === 'unclear' ? l.note : '',
     from: personOf(l.owner_now, l.owner_handle, mine),
     collectedBy:
       knows && (l.seen === 'collected' || l.collect_to !== null)
@@ -172,7 +175,8 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
         : null,
     waitsFor: mine && (state === 'sending' || state === 'leaving') ? waiting(l.problem, app) : null,
     openUntil: iso(l.expires),
-    transaction: transactionOf(app, l.seen_tx),
+    // It leads to the wallets of both.
+    transaction: knows ? transactionOf(app, l.seen_tx) : null,
     can: mine
       ? state === 'to_sign'
         ? ['sign']
@@ -212,7 +216,8 @@ export async function overviewOf(app: App, me: string, wallet: string | null): P
     paymentsWhere(sql, sql`p.to_user = ${me}`),
     sql<BillRow[]>`SELECT * FROM bills WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
     sql<RepeatRow[]>`SELECT * FROM repeats WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
-    linksWhere(sql, wallet === null ? sql`l.owner = ${me}` : sql`l.owner = ${me} OR l.seen_to = ${wallet} OR l.collect_to = ${wallet}`),
+    // Where the money went, and only until that is known where it was to go: two can sign for one link, and one gets it.
+    linksWhere(sql, wallet === null ? sql`l.owner = ${me}` : sql`l.owner = ${me} OR coalesce(l.seen_to, l.collect_to) = ${wallet}`),
     heldBy(sql, me, { before: head?.time ?? null }),
   ]);
   const [shares, times] = await Promise.all([

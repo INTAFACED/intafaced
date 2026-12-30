@@ -3,16 +3,20 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { sleep } from '@intafaced/contracts/sleep';
+import { NETWORK } from '@intafaced/onchain-desk-contract';
 import {
+  concatHex,
   createTestClient,
   encodeAbiParameters,
   encodeFunctionData,
+  getCreate2Address,
   http,
   pad,
   parseAbi,
   parseEther,
   publicActions,
   walletActions,
+  zeroHash,
   type Abi,
   type Address,
   type Hex,
@@ -26,7 +30,7 @@ import { realCode, REAL } from './real-code.js';
 
 /**
  * A local chain with Sepolia's chain id, and at Sepolia's addresses the real code of CoW Protocol, WETH and Circle's USDC. Ours are
- * the price feeds (their prices are set by the test), the market a solver trades with, and the contract for repeated orders. So the
+ * the price feeds (their prices are set by the test), the market a solver trades with, and our two contracts. So the
  * server under test runs with exactly the settings it has on the real test network.
  */
 const tokenNamed = (symbol: string) =>
@@ -179,8 +183,35 @@ export async function startAnvil(
   return { url, client, gone, stop };
 }
 
-/** CoW's real code, both tokens, their price feeds, a market and our own contract, on an empty chain that makes a block for every transaction. */
-export async function furnish(client: LocalClient): Promise<{ market: Address; repeatOrder: Address }> {
+/** What our two contracts are made with, in the order they are made in. */
+const OURS = [
+  {
+    name: 'repeatOrder',
+    setup: encodeAbiParameters(REPEAT_SETUP, [
+      COW.accounts.address,
+      MAX_OPEN_FOR,
+      MAX_TOLERANCE_BPS,
+      TOKENS.map((t) => ({ token: t.address, feed: t.feed, maxAge: t.maxPriceAge })),
+    ]),
+  },
+  { name: 'stopOrder', setup: encodeAbiParameters([{ type: 'address' }], [NETWORK.ours.repeatOrder]) },
+] as const;
+/** The contract that makes others at an address that follows from their code. Its address is the same on every network, and Anvil begins with it. */
+const MAKER = '0x4e59b44847b379578588920cA78FbF26c0B4956C';
+
+/** Makes one of ours, and refuses when it doesn't stand where the service and the screen expect it. */
+async function standsAt(client: LocalClient, name: 'repeatOrder' | 'stopOrder', setup: Hex): Promise<void> {
+  const { bytecode } = artifact(name === 'repeatOrder' ? 'RepeatOrder' : 'StopOrder');
+  const code = concatHex([bytecode, setup]);
+  const address = getCreate2Address({ from: MAKER, salt: zeroHash, bytecode: code });
+  if (address !== NETWORK.ours[name])
+    throw new Error(`our contract has changed: write ${address} for ${name} into packages/onchain-desk-contract/src/network.ts`);
+  const hash = await client.sendTransaction({ to: MAKER, data: concatHex([zeroHash, code]) });
+  if ((await client.waitForTransactionReceipt({ hash })).status !== 'success') throw new Error(`${name} could not be made`);
+}
+
+/** CoW's real code, both tokens, their price feeds, a market and our own contracts, on an empty chain that makes a block for every transaction. */
+export async function furnish(client: LocalClient): Promise<Address> {
   const code = await realCode();
   for (const [name, { address }] of Object.entries(REAL) as [keyof typeof REAL, { address: Address }][])
     await client.setCode({ address: name === 'usdc' ? USDC.address : address, bytecode: code[name] });
@@ -197,21 +228,14 @@ export async function furnish(client: LocalClient): Promise<{ market: Address; r
   await client.setStorageAt({ address: WETH.address, index: 2, value: pad('0x12') });
   for (const token of TOKENS) await client.setCode({ address: token.feed, bytecode: artifact('TestFeed').code! });
 
-  const deploy = async (name: string, setup: Hex = '0x'): Promise<Address> => {
-    const hash = await client.sendTransaction({ data: `${artifact(name).bytecode}${setup.slice(2)}` as Hex });
-    return (await client.waitForTransactionReceipt({ hash })).contractAddress!;
-  };
-  const market = await deploy('TestMarket');
-  const tokens = TOKENS.map((t) => ({ token: t.address, feed: t.feed, maxAge: t.maxPriceAge }));
-  const repeatOrder = await deploy(
-    'RepeatOrder',
-    encodeAbiParameters(REPEAT_SETUP, [COW.accounts.address, MAX_OPEN_FOR, MAX_TOLERANCE_BPS, tokens]),
-  );
+  const made = await client.sendTransaction({ data: artifact('TestMarket').bytecode });
+  const market = (await client.waitForTransactionReceipt({ hash: made })).contractAddress!;
+  for (const { name, setup } of OURS) await standsAt(client, name, setup);
   await client.setBalance({ address: admin, value: parseEther('10000000') });
-  const chain = new LocalChain('', client, market, repeatOrder, async () => undefined);
+  const chain = new LocalChain('', client, market, async () => undefined);
   await chain.give(market, USDC.address, 100_000_000n * 10n ** 6n);
   await chain.give(market, WETH.address, parseEther('100000'));
-  return { market, repeatOrder };
+  return market;
 }
 
 export class LocalChain {
@@ -219,15 +243,15 @@ export class LocalChain {
     readonly url: string,
     readonly client: LocalClient,
     readonly market: Address,
-    readonly repeatOrder: Address,
     readonly stop: () => Promise<void>,
   ) {}
+
+  readonly repeatOrder = NETWORK.ours.repeatOrder;
 
   /** `blockSeconds` mines on a clock; without it every transaction gets its own block and tests mine the rest. */
   static async start(options: { blockSeconds?: number; port?: number } = {}): Promise<LocalChain> {
     const { url, client, stop } = await startAnvil(CHAIN.id, options.port === undefined ? {} : { port: options.port });
-    const { market, repeatOrder } = await furnish(client);
-    const chain = new LocalChain(url, client, market, repeatOrder, stop);
+    const chain = new LocalChain(url, client, await furnish(client), stop);
     await chain.setPrice(2_000);
     await client.mine({ blocks: 3 });
     if (options.blockSeconds !== undefined) await client.setIntervalMining({ interval: options.blockSeconds });

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Known, Live } from '../plug';
-import { accountScope, keeper } from './kept';
+import { accountScope, keeper, noticeScope } from './kept';
 import type { Store } from './store';
 
 const here = <T>(first: T): Store<T> & { set(next: T): void } => {
@@ -122,4 +122,30 @@ describe('account-scoped last-risk storage', () => {
     expect(changed).toHaveBeenCalled();
     stop();
   });
+});
+
+// Catches: notice preferences restored for a different trading account or while the standing is still being read.
+it('gives each confirmed account a stable opaque notice scope', () => {
+  const { scope, userId, wallet, venue, standing } = setup();
+  const notices = noticeScope(scope);
+  const key = () => readValue(notices);
+  const original = key();
+  expect(original).toMatch(/^[a-f0-9]{64}$/);
+  expect(readValue(noticeScope(scope))).toBe(original);
+  userId.set(null);
+  expect(key()).toBeNull();
+  userId.set('ben');
+  const other = key();
+  userId.set('ann');
+  wallet.set('another');
+  const switched = key();
+  wallet.set('0xabcd');
+  standing.set(null);
+  expect(key()).toBeNull();
+  standing.set('2');
+  const copy = key();
+  standing.set('1');
+  expect(key()).toBe(original);
+  venue.set({ id: 'other', practice: true });
+  expect(new Set([original, other, switched, copy, key(), null]).size).toBe(6);
 });

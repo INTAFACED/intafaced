@@ -277,7 +277,7 @@ export function Amount({
   );
 }
 /** `near`: the chips are distances from a price that moves, so the chosen one stays marked while it does. */
-const Chips = ({
+export const Chips = ({
   of,
   on,
   set,

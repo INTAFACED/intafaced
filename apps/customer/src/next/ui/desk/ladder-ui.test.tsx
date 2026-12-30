@@ -254,7 +254,19 @@ describe('the ticket', () => {
     const leaves: [string, () => unknown][] = [
       ['− Ladder', () => press('− Ladder')],
       ['market', async () => (await press('market'), expect(labels()).toEqual(['Size', 'Auto-sell price']), press('limit'))],
-      ['a book price', () => act(async () => shown({ limit: { market: BTC, price: '49000' } }))],
+      [
+        'a book price after leaving the ladder',
+        async () => {
+          await type('To', '48000');
+          const before = last();
+          await act(async () => shown({ limit: { market: BTC, price: '49100', side: 'short' } }));
+          expect(last()).toEqual(before);
+          expect(document.activeElement).not.toBe(input('Size'));
+          await press('− Ladder');
+          await act(async () => shown({ limit: { market: BTC, price: '49000' } }));
+          expect(last()).toMatchObject({ do: 'open', kind: 'limit', price: '49000' });
+        },
+      ],
       ['a limit asked for in ⌘K', () => act(async () => shown({ instruction: { market: BTC, action: 'Buy limit' } }))],
     ];
     for (const [name, leave] of leaves) {

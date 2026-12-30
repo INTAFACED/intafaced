@@ -31,7 +31,7 @@ const SAID: Readonly<Record<RefusalCode, string>> = {
   'lab.try_first': 'Test the idea first. The final check comes after that.',
   'lab.cost_unset': 'One of the costs isn’t known, and without it the answer would be too good. Nothing was tested.',
   'lab.app_fee_unset': 'INTAFACED’s own fee isn’t set yet, and without it the answer would be too good. Nothing was tested.',
-  'lab.code_failed': 'The code stopped with a fault while it ran. Nothing was tested.',
+  'lab.code_failed': 'The code stopped with a fault while it ran, so there is no result.',
   'lab.code_too_slow': 'The code takes too long to run. Make it simpler.',
   'lab.code_too_big': 'The code is too long. Paste less of it.',
   'lab.number_too_big': 'A number in it is too big to count with.',
@@ -41,6 +41,8 @@ const SAID: Readonly<Record<RefusalCode, string>> = {
 export const AWAY = 'Testing isn’t answering right now. Everything else works. Try again in a minute.';
 /** Asked and not answered: it may have been tested. The lab knows the same question again, so asking it once more is no second try. */
 export const LOST = 'The answer got lost on the way. Press again to get it. That doesn’t count as another try.';
+/** A delete nobody answered. Their list is read again, and it knows. */
+export const PERHAPS_GONE = 'The answer got lost on the way. If the idea isn’t in your list any more, it is deleted.';
 /** Its own first words are the best name an idea has: they find it again in the list. The lab keeps 80 letters of them. */
 export function nameOf(words: string): string {
   const all = words.trim().replace(/\s+/g, ' ');
@@ -53,6 +55,14 @@ export const OTHER: LabNo = { ok: false, words: 'Another account is open now. Sa
 const isCode = (code: string | undefined): code is RefusalCode => code !== undefined && code in SAID;
 
 export const wordsOf = (code: string | undefined): string | null => (isCode(code) ? SAID[code] : null);
+
+/** Why a test that began has no result. A code that isn't about the idea is a fault of ours: the lab tests the same again when it is asked, and counts one try. */
+export function failedAs(code: string | undefined): { readonly words: string; readonly ours: boolean } {
+  const words = wordsOf(code);
+  return words
+    ? { words, ours: false }
+    : { words: 'Something broke on our side while it was tested. It isn’t your idea, and it doesn’t count as a try.', ours: true };
+}
 
 export function noOf(failure: Failure): LabNo {
   const { code, problems } = failure;

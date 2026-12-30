@@ -186,6 +186,25 @@ describe('the past is read once, for everybody', () => {
     }
   });
 
+  it('counts all that somebody asked for, also while a shorter stretch is on its way for somebody else', async () => {
+    const mine = new Lab(await labDatabase(inject('postgres')), env());
+    await mine.start();
+    await mine.get('/v1/markets/BTC');
+    market.slowRatesMs = 17_000;
+    market.asked = [];
+    try {
+      const short = mine.post('/v1/ideas', { ...PERIOD, to: '2026-01-10', withoutHeldBack: true }, 'anna');
+      await until('hers is on its way', async () => count('funding BTC') > 0);
+      const { body } = await mine.post('/v1/ideas', PERIOD, 'ben');
+      expect((await short).body.waitSeconds).toBeLessThanOrEqual(15);
+      // 60 days of hourly rates, and not the 9 that are being fetched for Anna.
+      expect(body.waitSeconds).toBeGreaterThanOrEqual(60);
+    } finally {
+      market.slowRatesMs = 0;
+      await mine.stop();
+    }
+  });
+
   it('a coin nobody asked for yet says before the yes how long it takes, and what is here says nothing', async () => {
     const mine = new Lab(await labDatabase(inject('postgres')), env());
     await mine.start();

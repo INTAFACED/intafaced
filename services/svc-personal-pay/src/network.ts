@@ -1,4 +1,5 @@
 import {
+  LONGEST_LINK,
   DEPLOYER,
   LINK_VAULT_ABI,
   linkId,
@@ -46,8 +47,6 @@ const DOMAIN_TYPES = [
   { name: 'chainId', type: 'uint256' },
   { name: 'verifyingContract', type: 'address' },
 ];
-/** The longest a link may stay open. With the token it fixes the one address our contract can have. */
-export const LONGEST_LINK = 31n * 86_400n;
 
 export interface Terms {
   readonly from: Address;

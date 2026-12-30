@@ -17,6 +17,8 @@ import {
   makeStop,
   readTerms,
   removeManyCall,
+  leastOf,
+  STOP_ORDER,
   worthAt,
   fundingCall,
   MOST_PARTS,
@@ -55,7 +57,6 @@ import {
 import { marketValue, pairOf } from './market.js';
 import { approvalStep, mayTradeAt, neededForOrders, needs, NO_LIMIT, termsOf } from './orders.js';
 
-const BPS = 10_000n;
 /** Time for a person to look, and to send two transactions, before the first part opens. */
 const HEAD_START = 600;
 const LONGEST = 31_536_000;
@@ -303,20 +304,21 @@ export async function draftStop(
     after?: number | undefined;
   },
 ) {
+  if (!app.settings.stops) throw new Refusal('onchain_desk.stop_unavailable', 'Stops are not available on this network.');
   const { wallet, account } = await walletOf(app, input.wallet);
   const pair = pairOf(input.sellToken, input.buyToken);
   const { sell, buy } = pair;
   const sellAmount = toUnits(sell, input.sellAmount);
-  const strike = parseUnboundedAmount(input.trigger);
+  const trigger = parseUnboundedAmount(input.trigger);
   const head = await upToDate(app, { wallet, account, after: input.after });
   const market = await marketValue(app, { pair, sellUnits: sellAmount, block: head });
-  const atTrigger = worthAt({ sell, buy, sellAmount, strike });
+  const atTrigger = worthAt({ sell, buy, sellAmount, trigger });
   if (atTrigger === 0n) throw invalid('The trigger price is too low.');
   coversFees(app, input.slippageBps, 'How far below the trigger it may sell');
   if (atTrigger * 10n < market) throw invalid('The trigger is more than 90% below the price now. Check the number.');
   if (atTrigger >= market) throw invalid('The price is at or below your trigger already, so this would sell at once. Use a swap for that.');
-  const buyAmount = (atTrigger * (BPS - BigInt(input.slippageBps))) / BPS;
-  if (buyAmount === 0n) throw invalid('This amount is too small to trade.');
+  const leastAmount = leastOf(atTrigger, input.slippageBps);
+  if (leastAmount === 0n) throw invalid('This amount is too small to trade.');
   const validTo = Number(head.time) + input.validForSeconds;
   const { planId: id, steps } = await start(app, {
     wallet,
@@ -324,13 +326,12 @@ export async function draftStop(
     sell,
     total: sellAmount,
     now: head,
-    label: `Place the stop: sell ${wire(sell, sellAmount)} ${sell.symbol} if one costs ${input.trigger} ${buy.symbol} or less, for at least ${wire(buy, buyAmount)} ${buy.symbol} in all, until ${day(validTo)}`,
+    label: `Place the stop: sell ${wire(sell, sellAmount)} ${sell.symbol} if one costs ${input.trigger} ${buy.symbol} or less, for at least ${wire(buy, leastAmount)} ${buy.symbol} in all, until ${day(validTo)}`,
     what: 'in all for your repeated and stop orders, each when it trades',
-    handler: lower(COW.stopOrder.address),
-    terms: (appData) =>
-      encodeStop(makeStop({ sell, buy, receiver: wallet, sellAmount, strike, slippageBps: input.slippageBps, validTo, appData })),
+    handler: STOP_ORDER,
+    terms: (appData) => encodeStop(makeStop({ sell, buy, receiver: wallet, sellAmount, leastAmount, trigger, validTo, appData })),
   });
-  return { planId: id, terms: termsOf(app, pair, { sells: sellAmount, atLeast: buyAmount, endsAt: validTo, steps }), steps };
+  return { planId: id, terms: termsOf(app, pair, { sells: sellAmount, atLeast: leastAmount, endsAt: validTo, steps }), steps };
 }
 
 /**

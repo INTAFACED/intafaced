@@ -175,6 +175,9 @@ importers:
       '@intafaced/personal-pay-contract':
         specifier: workspace:*
         version: link:../../packages/personal-pay-contract
+      '@intafaced/personal-pay-vault':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-vault
       '@intafaced/strategy-lab-contract':
         specifier: workspace:*
         version: link:../../packages/strategy-lab-contract

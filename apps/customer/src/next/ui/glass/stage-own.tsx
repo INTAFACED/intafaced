@@ -44,11 +44,14 @@ import {
 } from '../columns/kit.tsx';
 import { inWallet, isUnread, sells } from '../columns/can.ts';
 import { LateHere } from '../columns/late-here.tsx';
-import { leave, mayLeave, useLeft } from '../columns/left.ts';
+import { mayLeave, useLeft } from '../columns/left.ts';
 import { useNearest } from '../columns/nearest.ts';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
+import { useWalletHas } from '../from-wallet/form.ts';
+import { onlyThere } from '../from-wallet/words.ts';
+import { CoinWalletOrders } from '../from-wallet/glass.tsx';
 import { SOME, Why, notKnownOf, useCoinUnread, useOnce, useSellUnread } from '../columns/state.tsx';
 
 const WHERE = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' } as const;
@@ -66,6 +69,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
     unread = useCoinUnread(a?.symbol),
     // Then nothing of theirs is on its way: it waits for them, and the button that opens the wallet is behind these.
     shut = !!useStep('wallet');
+  const inOwn = useWalletHas(a?.symbol);
   const lies = usePart(plug.holdings, (all) =>
     a
       ? all
@@ -130,7 +134,9 @@ export function Own({ id }: { id: string }): JSX.Element | null {
             none={
               unread
                 ? notKnownOf(unread)
-                : `You have nothing of ${name} yet.${can ? ` Buy some to own it${both ? `, or ${both}` : ''}.` : both ? ` You can ${both}.` : ''}`
+                : inOwn
+                  ? onlyThere(inOwn, a.symbol)
+                  : `You have nothing of ${name} yet.${can ? ` Buy some to own it${both ? `, or ${both}` : ''}.` : both ? ` You can ${both}.` : ''}`
             }
           />
         ) : null}
@@ -141,6 +147,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
         ) : null}
         {p ? <TradeCard market={p.market} a={a} /> : null}
         <Waits a={a} />
+        <CoinWalletOrders coin={a.symbol} />
         <Usual a={a} />
         <Did a={a} />
         {a.about ? (
@@ -158,10 +165,10 @@ export function Own({ id }: { id: string }): JSX.Element | null {
 
 /** What may go wrong with a trade of his here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
 function Risk({ a, primary }: { a: Asset; primary: string | undefined }): JSX.Element | null {
-  useLeft();
   const plug = usePlug(),
+    { leave } = useLeft(plug),
     go = useGo(),
-    all = coinRisks(a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
+    all = coinRisks(plug, a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
   if (!all.length) return null;
   return (
     <>
