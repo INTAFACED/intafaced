@@ -1,5 +1,6 @@
 /** The plainest words of somebody who has never been here, typed into the search of Home and of the phone. */
 import { expect, it, vi } from 'vitest';
+import { did } from '../base/command/did.ts';
 import { marginStore, pickIn } from '../base/ticket-terms.ts';
 import { around } from '../base/around.ts';
 import { FIRST } from '../base/recorded.ts';
@@ -35,6 +36,14 @@ const boxOf = (as: 'visitor' | 'person', phone: boolean, more: Partial<Plug> = {
   c.open();
   return { c, visit, go, lead, plug };
 };
+
+// Catches: a second plug for the room reader hid the last action made on the real account.
+it.each([false, true])('undo knows the last change made outside search (phone: %s)', (phone) => {
+  const { c, plug } = boxOf('person', phone);
+  did(plug, { words: 'Changed the stop', undo: { words: 'the stop change', do: { to: 'stay', run: () => undefined } } });
+  c.type('undo');
+  expect(c.read().rows[0]).toMatchObject({ id: 'step:undo', title: 'Undo the stop change' });
+});
 
 // Catches: typing "what needs me" on Home opened the tour when it appeared among the suggestions.
 it('only opens the tour when the person chooses it', () => {

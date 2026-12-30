@@ -580,15 +580,15 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     mode = terms?.marginMode,
     waiting =
       standing.is !== 'known'
-        ? 'Waiting for open trades.'
+        ? 'Checking your open trades.'
         : less || same
           ? null
           : markets.is !== 'known' || !m || m.maxLeverage === null || m.unread?.includes('maxLeverage')
-            ? 'Waiting for market rules.'
+            ? 'Checking the market rules.'
             : saved.is !== 'known' || options.is !== 'known'
-              ? 'Waiting for trade settings.'
+              ? 'Checking your trade settings.'
               : plug.setting && !mode
-                ? 'Waiting for margin mode.'
+                ? 'Checking the margin mode.'
                 : null,
     byRisk = (by === 'risk' || byLoss) && !against,
     free = useFreeIn(account, m, same, lever, side, mode);
@@ -650,8 +650,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         ? { in: 'free', amount: share }
         : null;
   const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const };
-  const draft: Draft | null =
-    blocked || waiting || (kind === 'at' && !limit) || (byLoss && (!preference.enabled || stopAt === 'none'))
+  const proposed: Draft | null =
+    blocked || (kind === 'at' && !limit) || (byLoss && (!preference.enabled || stopAt === 'none'))
       ? null
       : less
         ? part
@@ -664,17 +664,20 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
               side,
               size,
               ...how,
-              leverage: lever,
-              ...(mode && !same ? { marginMode: mode } : {}),
+              ...(waiting ? {} : { leverage: lever }),
+              ...(!waiting && mode && !same ? { marginMode: mode } : {}),
               stop: stopAt,
               target: targetAt ?? 'none',
             }
           : null;
-  const v: Preview | null = draft ? plug.preview(draft) : null,
+  // A visitor can open the wallet that will read the positions. Until then no figures, warm-up or review.
+  const preview = proposed ? plug.preview(proposed) : null,
+    draft = waiting ? null : proposed,
+    v: Preview | null = waiting ? null : preview,
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
-    asks = useStepOf(trouble),
+    asks = useStepOf(waiting ? preview?.problems.find((p) => p.field === 'account' && p.weight === 'stops') : trouble),
     ready = !!draft && trouble?.weight !== 'stops',
     hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),

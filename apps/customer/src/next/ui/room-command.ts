@@ -115,14 +115,11 @@ export function createRoomCommand({
   });
   places.push(feesPlace((it) => to(nowherePage(it))));
   const options = ticketOptions(plug);
-  const reader: Plug = Object.create(plug);
-  reader.say = (line, market, how) => {
-    const said = plug.say(line, market, how);
-    const d = said.draft;
-    if (d?.do !== 'open' || d.when || d.closesOnly) return said;
-    return asTicket(plug, said, options);
-  };
-  const c = new Command(reader, {
+  const c = new Command(plug, {
+    terms: (said) => {
+      const d = said.draft;
+      return d?.do === 'open' && !d.when && !d.closesOnly ? asTicket(plug, said, options) : said;
+    },
     tradeSettings: (market) => {
       const current = plug.setting?.(market);
       return [options, marginStore(plug), ...(current ? [current] : [])];
