@@ -1,6 +1,5 @@
-print(await t.long('NEAR', 100, { stop: false }));
-print(await t.long('HYPE', 100, { limit: 40, stop: false }));
-await t.settle(); print(page.url().replace(kit.PUBLIC,''));
-await page.getByRole('button',{name:'Add a box'}).filter({visible:true}).first().click(); await kit.wait(1500);
-await t.snap('22-add-box');
-return (await page.locator('[role=menu], [role=dialog], .pop, [popover]').filter({visible:true}).allInnerTexts()).join(' / ');
+const pop = () => page.locator('[role=menu], [role=dialog], .pop, [popover]').filter({visible:true});
+await pop().getByRole('button',{name:/^Scanner/}).first().click(); await t.settle(); await kit.wait(3000);
+await t.snap('23-scanner-added');
+const marks = await page.locator('.boxMark').filter({visible:true}).evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||'')+' ['+e.innerText.replace(/\s+/g,' ')+']'));
+return marks;
