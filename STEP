@@ -1,7 +1,4 @@
-await page.goto(new URL('/follow',page.url()).href); await page.waitForTimeout(8000);
-for (const a of ['0x905326a0d71a7b6a3c50e776b2e097ff017fd6ef','0x17fbe1c848d510d6b4d1c0759227e87e427820ce','0x3286cd2bd1b67afbcbb6988bebd50229120092e1']) {
-  await page.getByLabel(/public address/i).first().fill(a);
-  await page.getByRole('button',{name:'Look'}).first().click(); await page.waitForTimeout(4000);
-}
+await page.waitForTimeout(60000);
 const s = await page.locator('body').innerText();
-print(s.slice(s.lastIndexOf('Follow a trader'), s.lastIndexOf('Follow a trader')+900));
+print(s.slice(s.lastIndexOf('Follow a trader\nA trader')+1, s.indexOf('What comes off before')).split('As large as theirs')[1]?.slice(0,2500));
+print('--- list: '+s.slice(s.indexOf('Whom you looked at'), s.indexOf('What you get, on made')));
