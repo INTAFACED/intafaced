@@ -601,6 +601,7 @@ class Story {
   /** Whether it was said to be off. */
   private async stopAll(positions: 'close' | 'keep'): Promise<boolean> {
     const before = [...this.runs];
+    const traded = new Set(before.filter(({ key }) => key !== null).map(({ asked }) => asked.runId));
     const { caller } = this;
     const answer = await this.asks(`stop everything, ${positions}`, () => caller.stopEverything({ positions }));
     if ('no' in answer) {
@@ -608,7 +609,8 @@ class Story {
       return false;
     }
     const stored = new Set(answer.is.runs.map((one) => one.runId));
-    const certain = answer.is.runs.filter((one) => one.isCertain).map((one) => one.runId);
+    // One that began only after the press can be named as still on. Then nobody was told that it is stopped.
+    const certain = answer.is.runs.filter((one) => one.isCertain && (traded.has(one.runId) || !one.trades)).map((one) => one.runId);
     await this.judge.stopped(certain, 'they had stopped everything');
     await this.seenAll(answer.is, before);
     // Whatever could not be read at that moment, an answer means that each of them is stopped.
