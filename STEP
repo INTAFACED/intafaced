@@ -1,28 +1,4 @@
-const h = 'trader_055ea19db4fe';
-const amount = () => page.getByRole('textbox', { name: /You ask for|Amount|split|You pay|total|bill/i }).or(page.locator('input[inputmode="decimal"]:visible')).first();
-const btn = () => page.locator('button:visible').filter({ hasText: /^(Ask @|Ask \d|Say how much)/ }).last();
-const run = async (label) => {
-  for (const v of ['12.345', '12.3456', '0.001', '1.250', '12.34', '0', '']) {
-    await page.locator('input[inputmode="decimal"]:visible').first().fill(v);
-    await page.waitForTimeout(700);
-    const b = btn();
-    const words = (await b.count()) ? (await b.innerText()).replace(/\n/g, ' ') : '(no button)';
-    const off = (await b.count()) ? await b.isDisabled() : null;
-    const note = (await page.locator('body').innerText()).match(/[^\n]*(part of a cent|This can be)[^\n]*/)?.[0] ?? '';
-    print(label, JSON.stringify(v), '->', words, off ? '(off)' : '(on)', note);
-    if (v === '12.345') await t.snap(`${label}-12345`);
-    if (v === '12.34') await t.snap(`${label}-1234`);
-  }
-};
-const open = async (tab) => {
-  await t.go('/money');
-  await page.getByRole('button', { name: tab === 'Split' ? /Split a bill/ : /Pay somebody/ }).first().click();
-  await page.getByRole('button', { name: new RegExp(`^${tab}$`) }).or(page.getByRole('tab', { name: new RegExp(`^${tab}$`) })).first().click();
-  await page.getByPlaceholder(/@handle/).first().fill(h);
-  await page.waitForTimeout(3500);
-  await page.getByText('@' + h).first().click();
-  await page.waitForTimeout(1500);
-  print('inputs', await page.locator('input:visible').evaluateAll(a=>a.map(x=>x.inputMode+':'+(x.getAttribute('aria-label')||x.placeholder)).join(', ')));
-};
-await open('Ask'); await run('laptop-ask');
-await open('Split'); await run('laptop-split');
+t = await home('phone'); page = t.page;
+await t.go('/money').catch(e=>print(e.message.slice(0,200)));
+await page.waitForTimeout(3000);
+print((await page.locator('button:visible').evaluateAll(a=>a.map(x=>x.innerText.replace(/\n/g,' ').slice(0,40)).filter(Boolean).join(' / '))).slice(0,900));
