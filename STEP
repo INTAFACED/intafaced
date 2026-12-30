@@ -1,4 +1,7 @@
+t = await open('phone'); page = t.page;
+await t.go('/home');
+await page.waitForTimeout(2000);
 await page.getByText('Bitcoin', { exact: true }).first().click();
 await page.waitForTimeout(4000);
-await t.snap('p-coin-live');
-print(await page.evaluate(() => [...document.querySelectorAll('header.top .feed, .c-aged, .sh-body, [data-open]')].map(e => e.className + ' | ' + e.innerText.slice(0, 120).replace(/\n/g,' ')).join('\n')));
+await t.snap('coin-live');
+print(await page.evaluate(() => [...document.querySelectorAll('header.top .feed, .c-aged, [data-open]')].map(e => e.className + ' | ' + e.innerText.slice(0, 80).replace(/\n/g,' '))).then?.(x=>x.join('\n')) );
