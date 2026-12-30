@@ -1,4 +1,8 @@
 globalThis.PR = print; const { l, h } = W;
+W.start = async (x, side) => { const p = x.page; await p.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(p); await kit.wait(2500);
+  if (x === W.h) { await p.getByRole('button', { name: side, exact: true }).first().tap(); await kit.wait(1500); await p.getByRole('button', { name: 'From my wallet' }).tap(); }
+  else { const go = p.locator('.s-do button:visible', { hasText: side }).first(), tab = p.getByRole('tab', { name: side, exact: true }); if (!(await go.count()) && !(await tab.count())) { await p.getByRole('button', { name: 'Ethereum', exact: true }).last().click(); await kit.wait(1200); } if (await go.count()) await go.click(); else await tab.click(); await kit.wait(1500); await p.locator('.side .lens button:visible', { hasText: 'From my wallet' }).click(); }
+  await kit.wait(1200); };
 await W.start(l, 'Buy'); await W.tap(l, 'Regularly'); await W.fill(l, /You pay/, '25'); await W.tap(l, /^4 times/); await kit.wait(1200); await l.snap('mac-weekly-form'); print('form', await W.said(l));
 await W.go(l, 'mac-weekly', /^Hold to buy/, 30); await W.now('weekly');
 await W.start(h, 'Buy'); await W.tap(h, 'At a price'); await W.fill(h, 'You pay', '300'); await W.fill(h, /At or below/, '2500'); await kit.wait(800); await W.go(h, 'phone-callback', /^Hold to buy/, 6);
