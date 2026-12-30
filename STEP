@@ -8,15 +8,7 @@ globalThis.on = (page, snap, tapIt) => ({
   answer: () => page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 420000 }),
 });
 await kit.room('lab');
-await F.hit('Test these days without a final check');
-await pp.locator('.lab-keeper').waitFor({ timeout: 120000 });
-await F.say('p-only-days', 1300);
-await pp.getByRole('button', { name: /^Test only/ }).tap();
-await F.answer();
-await F.say('p-only-days-answer', 1500);
-await F.hit('← New idea');
-await F.say('p-list-after', 900);
-await pp.locator('.lab-ideas .lab-idea', { hasText: 'short ETH' }).first().tap();
+await pp.getByRole('button', { name: /short ETH/ }).first().tap();
 await F.answer();
 await F.say('p-lost', 2600);
 await pp.locator('.alone-offer button').first().tap();
