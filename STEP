@@ -1,8 +1,9 @@
 globalThis.P = print;
-P(await pp.locator('.alone-start label').evaluateAll((a) => a.map((x) => x.outerHTML.slice(0, 260)).join('\n')));
-for (const [n, v] of AMOUNTS) await pp.getByRole('textbox', { name: n }).first().fill(v);
-for (const b of await pp.locator('.alone-asks .picks button:first-child').all()) if ((await b.getAttribute('aria-pressed')) !== 'true') await b.tap();
-await pp.waitForTimeout(600);
-await pp.locator('.alone-start button[type=submit]').tap();
-await pp.locator('main.lab.trading').waitFor({ timeout: 90000 });
-await say('phone-started', 400);
+await pp.waitForFunction(() => /still open/.test(document.querySelector('main.lab')?.innerText ?? ''), null, { timeout: 200000, polling: 1000 }).catch(() => P('not open yet'));
+await ends(user, Date.now() - 6e4);
+await pp.getByRole('button', { name: 'Let it go on', exact: true }).waitFor({ timeout: 90000 });
+await say('phone-over', 700);
+await tap('Let it go on');
+await pp.getByText('It trades again').waitFor({ timeout: 30000 }).catch(() => P('no word'));
+await say('phone-again', 700);
+await runsOf(user);
