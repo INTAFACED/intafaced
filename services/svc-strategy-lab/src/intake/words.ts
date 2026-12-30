@@ -1066,6 +1066,11 @@ class Parser {
     }
   }
 
+  /** "above 3", "crosses above 3", "close above 3", and not "close is above 3". */
+  private hasNoSubject(): boolean {
+    const { r } = this;
+    return NO_SUBJECT.test(r.peek()) && (r.peek() !== 'close' || /^(above|below|under|over|back|at)$/.test(r.peek(1)));
+  }
   private condition(found: Compared[]): Expr {
     const { r } = this;
     if (r.take('(')) {
@@ -1090,7 +1095,7 @@ class Parser {
     // "its 14 RSI" is a value, "its above 3" is "it is".
     const owned = r.peek() === 'its' ? this.trying(() => this.value()) : null;
     const isNamed = owned === null && r.take('it|its|they');
-    const isIt = isNamed || (owned === null && NO_SUBJECT.test(r.peek()));
+    const isIt = isNamed || (owned === null && this.hasNoSubject());
     const it = isIt ? spoken[0] : undefined;
     // Several things were spoken of. What "it" is compared with can still say which one: "goes below the 200 EMA".
     const isOpen = isIt && spoken.length > 0 && !isOne('left');
