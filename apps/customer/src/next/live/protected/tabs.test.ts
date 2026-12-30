@@ -2,7 +2,11 @@
 /** One person with the app open twice in one browser, over one network: what goes out of a protected account goes out once, and a stop always can. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { keccak256, parseTransaction } from 'viem';
-import type { ProtectedAccountCheck, ProtectedAccountView } from '@intafaced/contracts/protocol-protected-account-use-procedures';
+import type {
+  ProtectedAccountChange,
+  ProtectedAccountCheck,
+  ProtectedAccountView,
+} from '@intafaced/contracts/protocol-protected-account-use-procedures';
 import { passkeyDevice } from '../../../features/protocol/protected-account/passkeys.testkit';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { ProtectedOrder, ProtectedOutcome } from '../../plug/protected';
@@ -43,7 +47,10 @@ function locksOf(): Locks {
 }
 
 /** The network and our service before it. A transaction that is taken is in at once, and its number is used up. */
-let net: { nonce: number; wallet: number; owner: string; in: string[]; says: string | null };
+let net: { nonce: number; wallet: number; owner: string; in: string[]; says: string | null; did: Did };
+type Did =
+  | Pick<Extract<ProtectedAccountChange, { what: 'asked' }>, 'what' | 'from' | 'asked'>
+  | Pick<Extract<ProtectedAccountChange, { what: 'limit' }>, 'what' | 'token' | 'perDay' | 'perPayee'>;
 let locks: Locks;
 
 const service = (path: string, input: Record<string, unknown>): unknown => {
@@ -97,7 +104,7 @@ const service = (path: string, input: Record<string, unknown>): unknown => {
           },
         ],
         waiting: [],
-        changes: [],
+        changes: net.in.map((tx) => ({ ...net.did, at: 1_800_000_000, tx })),
         whole: true,
       } satisfies ProtectedAccountView;
     case 'protectedAccount.check':
@@ -209,7 +216,7 @@ beforeEach(async () => {
   device = passkeyDevice();
   device.use();
   locks = locksOf();
-  net = { nonce: 0, wallet: 0, owner: '', in: [], says: null };
+  net = { nonce: 0, wallet: 0, owner: '', in: [], says: null, did: { what: 'asked', from: 1_800_000_060, asked: { what: 'unknown' } } };
   const first = tab();
   first.offer.watch(() => undefined);
   await vi.waitFor(() => expect(first.offer.read()).toHaveProperty('value'));
@@ -238,12 +245,25 @@ it.each([
 });
 
 // Catches: a payment that was confirmed in one tab and closed there, while the other tab still shows its own review of it.
-it('looks again after another tab paid, however long ago that was', async () => {
+it.each([
+  ['a payment', slowly],
+  ['another everyday wallet', { do: 'everyday', account: SAFE, wallet: null } satisfies ProtectedOrder],
+])('looks again after another tab sent %s, however long ago that was', async (_, order) => {
   const [a, b] = [tab(), tab()],
-    [one, two] = [await looked(a, slowly), await looked(b, slowly)];
+    [one, two] = [await looked(a, order), await looked(b, order)];
   expect(codeOf(await a.send(one))).toBe('done');
   expect(codeOf(await b.send(two))).toBe('next.moved_on');
   expect(net.in).toHaveLength(1);
+});
+
+// Catches: "The limit is set." for one that only waits, or the other way round, because something changed between the review and the network.
+it('says what the network did with it, whatever the review expected', async () => {
+  const limit = { do: 'limit', account: SAFE, asset: 'ETH', aDay: '2', perPayee: '2' } satisfies ProtectedOrder,
+    set = { what: 'limit', token: `0x${'0'.repeat(40)}`, perDay: '2', perPayee: '2' } as const,
+    a = tab();
+  expect(await a.send(await looked(a, limit))).toMatchObject({ words: expect.stringMatching(/^Asked for\./) as string });
+  net.did = set;
+  expect(await a.send(await looked(a, limit))).toMatchObject({ words: expect.stringMatching(/^The limit is set\./) as string });
 });
 
 // Catches: a stop that has to be looked at a second time because something else went out, while somebody is taking the money.
