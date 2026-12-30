@@ -1,10 +1,7 @@
 const f = page.locator('form.alone-start');
-const big = f.getByRole('button', { name: 'I want them that large' });
-const set = async (label, v) => { await f.getByRole('textbox', { name: label }).or(f.getByLabel(label)).first().fill(v); await new Promise(r => setTimeout(r, 500)); };
-const state = async (tag) => print(tag, (await big.count()) ? await big.getAttribute('aria-pressed') : 'no-ask', 'go-disabled', await f.locator('button[type=submit]').isDisabled());
-if ((await big.getAttribute('aria-pressed')) !== 'true') await big.click(); await state('yes for 5000/6000');
-await set('One trade is worth', '4900'); await state('each 4900');
-await set('One trade is worth', '5000'); await state('each back');
-await big.click(); await set('It gets', '6000.00'); await state('money written 6000.00');
-await set('It gets', '6100'); await state('money 6100');
-await set('It gets', '6000'); await state('money back');
+const set = async (label, v) => { await f.getByRole('textbox', { name: label }).or(f.getByLabel(label)).first().fill(v); await new Promise(r => setTimeout(r, 400)); };
+await set('It gets', '1000'); await set('One trade is worth', '500'); await set('Stop after losing in a day', '100'); await set('Stop after losing in all', '200');
+await f.locator('button[type=submit]').click({ timeout: 5000 });
+await new Promise(r => setTimeout(r, 30000));
+print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900));
+await t.snap('i6');
