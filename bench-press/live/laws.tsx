@@ -803,6 +803,7 @@ function plugOf(): Plug {
 }
 
 let box: HTMLElement, root: Root;
+const broke: string[] = [];
 /** One for the whole test: it sees whatever becomes something else on the page. */
 let watcher: MutationObserver,
   moved = false,
@@ -967,9 +968,12 @@ beforeEach(() => {
   });
   watcher.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   box = document.body.appendChild(document.createElement('div'));
-  root = createRoot(box);
+  // A part that breaks leaves an empty place, and nothing in an empty place can be wrong.
+  const breaks = (e: unknown): void => void broke.push(String((e as Error)?.stack ?? e).slice(0, 400));
+  root = createRoot(box, { onCaughtError: breaks, onUncaughtError: breaks });
 });
 afterEach(() => {
+  const broken = broke.splice(0);
   watcher.disconnect();
   act(() => root.unmount());
   for (const t of timesOf.values()) t.close();
@@ -982,6 +986,7 @@ afterEach(() => {
   first = null;
   late = [];
   boxesFull = false;
+  expect(broken).toEqual([]);
 });
 
 const col = { lane: 'stage', at: 0, pick: null, span: 1 as const, rows: 40, next: null, from: null };
@@ -1530,8 +1535,16 @@ const told = (press: LinePress, words: string, button: string, moment: Moment = 
 });
 /** The sentence that stands there now. */
 const spoken = cell<Known<OneLine | null>>(known(null));
+const NO_RULES = {
+  dayLoss: null,
+  pause: null,
+  count: null,
+  done: null,
+  today: { lost: '0', trades: null, until: NOW + 12 * HOUR },
+  met: null,
+} as never;
 const teller = (step?: string) => but((p) => ({
-  rest: partial({ do: async (x: unknown) => (calls.push(`rest ${JSON.stringify(x)}`), { result: 'done' }) as never }),
+  rest: partial({ rules: live(NO_RULES), do: async (x: unknown) => (calls.push(`rest ${JSON.stringify(x)}`), { result: 'done' }) as never }),
   lines: {
     on: true,
     now: spoken,
@@ -1715,7 +1728,7 @@ const parts2 = (state: 'done' | 'refused' | 'unanswered') => ['BTC', 'ETH'].map(
 const accepted = (more: object = {}) => ({ result: 'accepted', filled: '1', price: '3000', orders: ['x1'], protected: false, left: null, ...more }) as Out;
 const RECEIPTS: [string, Draft, Out][] = [
   ['a close', { ...CLOSE, market: 'ETH-PERP' }, accepted()],
-  ['a trade without its stop', TAKEN, accepted({ left: { side: 'short', size: '2' } })],
+  ['a trade without its stop', { ...TAKEN, market: 'ETH-PERP', side: 'short', stop: '3100' } as Draft, accepted({ left: { side: 'short', size: '2' } })],
   ['a close of all', { do: 'close all' } as Draft, accepted({ parts: parts2('refused') })],
   ['a cancel of all', { do: 'cancel', orders: 'all' } as Draft, accepted({ parts: parts2('unanswered') })],
   ['a trade turned round', { do: 'flip', market: 'BTC-PERP' } as Draft, accepted({ left: { side: 'short', size: '2' } })],
@@ -3772,8 +3785,7 @@ const SPEAKERS: [string, Draw, () => string][] = [
 ];
 // Catches: the button of a one-sentence card that leads to another room, trade or price than the sentence is about, or a “Later” that doesn’t send it away; each product has its own code for the same fourteen presses.
 it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Later” sends it away', async (name, draw, where) => {
-  // The desk reads the rules as well, which nobody has here.
-  const plug = switched({ ...teller()(plugOf()), ...(name === 'phone' ? {} : { rest: undefined }) } as Plug),
+  const plug = switched(teller()(plugOf())),
     wrong: string[] = [],
     onDesk = name.startsWith('desk'),
     moment = name === 'desk ticket' ? 'before' : 'leave';
