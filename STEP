@@ -1,5 +1,0 @@
-const main = () => page.getByRole('main').last();
-await page.getByRole('button',{name:/^(Yes|Test it|Yes, test it)/}).first().click().catch(async()=>print('buttons', await main().getByRole('button').allInnerTexts()));
-await page.waitForTimeout(30000);
-print((await main().innerText()).replace(/\n+/g,' | ').slice(0,2500));
-print('BUTTONS', await main().getByRole('button').allInnerTexts());
