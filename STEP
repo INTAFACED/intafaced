@@ -1,6 +1,5 @@
-const now = await page.evaluate(() => Date.now());
-await kit.clock(new Date(now + 3*3600_000).toISOString()); await page.waitForTimeout(60000);
-t = await home('phone'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(12000);
-await t.snap('phone-money-gaps');
-let s = await page.locator('body').innerText(); const i = s.indexOf('From your wallet'); print('PHONE', i, s.slice(i, i+900));
+t = await open('phone'); page = t.page;
+await page.getByRole('button', { name: /Sell .*if it falls/ }).filter({visible:true}).first().click();
+await page.waitForTimeout(8000);
+let s = await page.locator('body').innerText(); print('STOP', s.slice(s.lastIndexOf('Sell 1.40')).slice(0,900));
+await t.snap('phone-stop-gaps');
