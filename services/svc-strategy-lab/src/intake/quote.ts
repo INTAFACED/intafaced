@@ -1,8 +1,13 @@
 /** How the readers write what somebody may have written in another way. */
+const PERCENT = '(?:%|percent|per cent|pct)';
 const ALSO: Readonly<Record<string, string>> = {
-  percent: '(?:%|percent|per cent|pct)',
-  '%': '(?:%|percent|per cent|pct)',
+  percent: PERCENT,
+  '%': PERCENT,
   and: '(?:and|&)',
+  is: '(?:is|was)',
+  buy: '(?:buy|buying|bought)',
+  sell: '(?:sell|selling|sold)',
+  short: '(?:short|shorting)',
 };
 const MARKS = `"'’\`“”`;
 /** "Its hot" also finds "it's hot": the readers drop every quotation mark. */
