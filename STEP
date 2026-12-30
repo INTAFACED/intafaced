@@ -1,4 +1,6 @@
-print(page.viewportSize()); print(await page.evaluate(()=>[innerWidth,innerHeight,devicePixelRatio]));
-const o = page.getByText('Order', {exact:true}).filter({visible:true}); 
-for (let i=0;i<await o.count();i++) print(await o.nth(i).boundingBox());
-print(await page.getByText('Trades', {exact:true}).filter({visible:true}).first().boundingBox());
+const src = await page.getByText('Order', {exact:true}).filter({visible:true}).last().boundingBox();
+const to = await page.getByText('Trades', {exact:true}).filter({visible:true}).first().boundingBox();
+await page.mouse.move(src.x+10, src.y+6); await page.mouse.down();
+for (const [x,y] of [[src.x+60,src.y-30],[600,300],[900,120],[to.x+to.width+30,to.y+6],[to.x+to.width+32,to.y+7]]) { await page.mouse.move(x,y,{steps:3}); await page.waitForTimeout(250); }
+await t.snap('drag'); await page.mouse.up(); await page.waitForTimeout(2000);
+await t.snap('tabbed');
