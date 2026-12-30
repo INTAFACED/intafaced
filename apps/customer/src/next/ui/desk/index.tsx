@@ -747,7 +747,7 @@ function WorkspaceApp({
     (intent: Intent) => {
       // Do not publish a shortcut that could focus or edit two orders, even after one tab is hidden.
       const { visible, matching } = visibleTickets(intent.market);
-      if (!intent.example && matching.length > 1) {
+      if (matching.length > 1) {
         tell(`Choose the ${called(intent.market)} ticket you want to edit.`, false, 'ticket');
         return;
       }
@@ -760,7 +760,7 @@ function WorkspaceApp({
       if (!drafts.has(intent.market) && (intent.example || /^(Buy|Sell)/.test(intent.action))) drafts.drop(intent.market);
       setPlace({ page: 'desk', market: intent.market });
       limitTo(null);
-      instruct(ticket && !intent.example ? { ...intent, ticket } : intent);
+      instruct(ticket ? { ...intent, ticket } : intent);
     },
     [drafts, tell, place.market],
   );

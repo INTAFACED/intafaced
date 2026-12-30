@@ -27,7 +27,8 @@ import type { Standing } from '../../../plug/person';
 import type { Rules } from '../../../plug/rest';
 import { SEEN } from '../../columns/meant';
 import { DeskEvents, type DeskEventState, Engine, Shell, useDeskEvents } from '../core';
-import { TicketLink } from '../Link';
+import { TicketLink, useLink } from '../Link';
+import { FirstSteps } from '../FirstTrade';
 import { openVeil } from '../../../base/veil';
 import { useAcceptedMargins } from '../margins';
 import { DeskKeys } from '../Workspace';
@@ -233,6 +234,69 @@ const typeIntoFocus = (value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
+
+// The chart needs a valid proposal. What fits only needs the side of the ticket beside it.
+test.each([false, true])('What fits keeps the chosen side through edits, permission pending = %s', async (blocked) => {
+  left = {
+    watchlist: Object.assign(live([market.id]), { set: vi.fn() }),
+    quotes: live({}),
+    ...(blocked ? { who: live(partial<Who>({ as: 'person', blocked: 'Permission needed' })) } : {}),
+  };
+  const render = await showTicket();
+  let read!: ReturnType<typeof useLink>['read'];
+  function Observe() {
+    read = useLink().read;
+    return null;
+  }
+  const panels = (first = true, second = false) =>
+    render(
+      {},
+      <>
+        <Activity mode={first ? 'visible' : 'hidden'}>
+          <Ticket m={market} />
+        </Activity>
+        {second && <Ticket m={market} />}
+        <Observe />
+        <FirstSteps orders={false} />
+      </>,
+    );
+  await panels();
+  const how = () => document.querySelector('.fits .fitHow')?.textContent;
+  const button = () => document.querySelector<HTMLButtonElement>('.fits button[aria-label]')!;
+  expect(how()).toContain('1× long');
+  await act(async () => box().focus());
+  await typeIntoFocus('300');
+  await press('Sell / Short');
+  expect(how()).toContain('$500.00 · 1× short');
+  expect(button().getAttribute('aria-label')).toBe('Try X short at 1×');
+  if (blocked) expect(read()).toBeNull();
+  else expect(read()?.draft).toMatchObject({ side: 'short', size: { amount: '300' } });
+  await act(async () => button().click());
+  expect(prepare).toHaveBeenCalledWith({
+    market: market.id,
+    action: 'Try trade',
+    example: { side: 'short', amount: '500', unit: 'quote', leverage: '1', stop: '102' },
+  });
+  expect(box().value).toBe('300');
+  asked.length = 0;
+  await act(async () => box().focus());
+  await typeIntoFocus('301');
+  await typeIntoFocus('');
+  expect(how()).toContain('1× short');
+  expect(read()).toBeNull();
+  expect(asked.some((d) => d.do === 'open' && d.size.amount === '500')).toBe(false);
+  await panels(true, true);
+  expect(button()).toBeNull();
+  expect(document.body.textContent).toContain('Show a single X ticket');
+  await panels(false, true);
+  expect(how()).toContain('1× long');
+  await panels();
+  expect(how()).toContain('1× short');
+  await press('Buy / Long');
+  expect(how()).toContain('1× long');
+  expect(review).not.toHaveBeenCalled();
+  expect(sendToExchange).not.toHaveBeenCalled();
+});
 
 // Catches: the last permission arrives on a quiet market and the ticket waits for another tick to enable Review.
 test('a preview update rechecks the ticket without a price change and never grants permission by itself', async () => {
