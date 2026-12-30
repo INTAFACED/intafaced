@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Known, Live, Plug } from '../../plug.ts';
 import type { FromWallet, WalletAsk, WalletNow, WalletOrder, WalletOutcome, WalletReviewed } from '../../plug/from-wallet.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
-import type { Page } from '../columns/trail.ts';
+import { soon } from '../columns/home.tsx';
+import { needs, type Page } from '../columns/trail.ts';
 import { Opens } from '../phone/opens.ts';
 import { useSureWallet } from './acts.ts';
 import { GlassFromWallet, GlassSwap, GlassWalletOrder } from './glass.tsx';
@@ -111,10 +112,18 @@ const plugOf = (fromWallet: FromWallet | undefined): Plug =>
     positions: live([]),
     orders: live([]),
     fills: live([]),
+    dangers: live([]),
+    holds: live([]),
+    events: live([]),
+    quotes: live({}),
     who: live({ as: 'person', name: 'TEST', next: null } as never),
     account: nothing,
     quote: () => nothing,
-    daily: partial<NonNullable<Plug['daily']>>({ asset: (id) => live(asset(id) as never) }),
+    daily: partial<NonNullable<Plug['daily']>>({
+      asset: (id) => live(asset(id) as never),
+      assets: live([]),
+      alerts: live({ list: [] } as never),
+    }),
     ...(fromWallet ? { fromWallet } : {}),
   });
 async function show(plug: Plug, what: JSX.Element): Promise<void> {
@@ -194,7 +203,7 @@ test('a weekly buy says what protects each time, and never its emergency floor a
       each: { gives: '100', within: '0.02', least: '0.008333', times: [Date.now(), SOON] },
     });
   await show(plugOf(wallet({ review: async () => r })), <PhoneSureWallet ask={ask} at={0} />);
-  await vi.waitFor(() => expect(box.textContent).toContain('Each timeAt the market price then, at most 2 % worse'));
+  await vi.waitFor(() => expect(box.textContent).toContain('Each timeMarket price then, at most 2 % worse'));
   expect(box.textContent).toContain('If that price itself were wrong, never less than0.008333 ETH each');
   expect(box.textContent).not.toMatch(/You get at least|At worst|\$12,000/);
 });
@@ -214,6 +223,12 @@ test('what can’t trade says so where it stands and on its page, and a missing 
     plug = plugOf(wallet({ items: live([stop, bare]), allow: needed }));
   await show(plug, <PhoneFromWallet />);
   expect(box.textContent).toContain('Not enough ETH for it');
+  // Home says it first, and doesn't count it among what comes by itself.
+  expect(needs(plug).map((n) => [n.words, n.says, n.page])).toEqual([
+    ['Your ETH stop sells nothing now', 'Sell 1 ETH if it falls to $1,800', { k: 'fromwallet', id: 'stop' }],
+    ['Your ETH order can’t trade now', 'Buy ETH for $50 at $2,000', { k: 'fromwallet', id: 'bare' }],
+  ]);
+  expect(soon(plug).filter((x) => x.page.k === 'fromwallet')).toEqual([]);
   expect(box.textContent).not.toContain('Waits until');
   for (const page of [(id: string) => <PhoneWalletOrder id={id} at={0} />, (id: string) => <GlassWalletOrder id={id} />]) {
     await show(plug, page('stop'));

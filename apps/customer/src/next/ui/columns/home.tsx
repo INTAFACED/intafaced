@@ -1,6 +1,6 @@
 /** Shared helpers for what comes next, what everything is made of, and what happened. */
 import type { WalletOrder } from '../../plug/from-wallet.ts';
-import { nameOf as walletName, stateOf as walletState, waitsWell } from '../from-wallet/words.ts';
+import { nameOf as walletName, waitsWell } from '../from-wallet/words.ts';
 import { coinAtStops } from '../../base/if-moved.ts';
 import { stopRisk } from '../../base/held.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
@@ -274,18 +274,18 @@ export function soon(plug: Plug): Soon[] {
   // What the person's own wallet waits with stands among the others: by its price, or by the time of its next one.
   const assets = known(plug.daily?.assets.read());
   for (const x of known(plug.fromWallet?.items.read()) ?? []) {
-    if (!x.stuck && !waitsWell(x)) continue;
+    // One that can't trade won't come by itself: it stands among what needs them.
+    if (!waitsWell(x)) continue;
     const next = x.times?.next ?? null,
       market = assets?.find((a) => a.symbol === x.coin)?.main ?? null,
       waits = x.price && market;
     out.push({
       id: `wallet:${x.id}`,
-      // One that can't trade comes first: somebody may count on it.
-      near: x.stuck ? -1e13 : waits ? far(market, x.price!) : -1e12 + (next ?? x.ends) / 1e3,
+      near: waits ? far(market, x.price!) : -1e12 + (next ?? x.ends) / 1e3,
       market: waits ? market : null,
       face: <Face of={x.coin} />,
       name: walletName(x, !!waits),
-      more: x.stuck ? walletState(x)[0] : 'From your wallet',
+      more: 'From your wallet',
       page: { k: 'fromwallet', id: x.id },
       ...(waits ? { at: x.price! } : next ? { until: next } : {}),
       brings: null,

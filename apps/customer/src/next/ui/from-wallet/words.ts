@@ -101,7 +101,7 @@ export function factsOf(r: WalletReviewed, fuelPrice: Dec | null): readonly (rea
     ...(r.about ? ([['You get about', about(r.about)]] as const) : []),
     ...(each
       ? ([
-          ['Each time', `At the market price then, at most ${share(each.within)} worse`],
+          ['Each time', `Market price then, at most ${share(each.within)} worse`],
           ['First', each.times[0]! <= Date.now() + 60_000 ? 'Now' : moment(each.times[0]!)],
           ...(last ? ([['Last', fullDay(last)]] as const) : []),
           ['All of them together', short(r.gives)],
@@ -213,6 +213,13 @@ function stuckSays(x: WalletOrder): string | null {
   if (x.times) return `${left}, and each time takes ${needs}. The next one is left out unless enough is there by then.`;
   return `${left}, and this needs ${needs}. It can trade again as soon as that is there.`;
 }
+/** On Home, over its name: what they would otherwise count on. */
+export const failsWords = (x: WalletOrder): string =>
+  x.do === 'stop'
+    ? `Your ${x.coin} stop sells nothing now`
+    : x.times
+      ? `Your next ${x.coin} buy would be left out`
+      : `Your ${x.coin} order can’t trade now`;
 export function meansOf(x: WalletOrder): string | null {
   const stuck = stuckSays(x);
   if (stuck) return stuck;
