@@ -1,6 +1,7 @@
-const seen = []; const on = async r => { if (/protectedAccount\.held/.test(r.url())) seen.push(await r.text().catch(()=>'')); };
-B.page.on('response', on); await B.page.reload(); await B.page.waitForTimeout(7000); B.page.off('response', on);
-const bacc = (seen.join(' ').match(/0x[0-9a-fA-F]{40}/g)||[]).find(a=>a.toLowerCase()!==B.madeWallet().address.toLowerCase()); print('account known', !!bacc);
+t = await home('phone'); page = t.page;
+const seen = []; const on = async r => { if (/protectedAccount\.followed/.test(r.url())) seen.push(await r.text().catch(()=>'')); };
+page.on('response', on); await page.reload(); await page.waitForTimeout(3000); await page.getByRole('button',{name:'Your account'}).first().click({timeout:12000}); await page.waitForTimeout(6000); page.off('response', on);
+const bacc = (seen.join(' ').match(/0x[0-9a-fA-F]{40}/g)||[]).find(x=>x.toLowerCase().endsWith('217b')); print('account known', !!bacc);
 const p = C.page, last = bacc.slice(-4).toLowerCase();
 await p.goto(kit.PUBLIC+'/home'); await p.waitForTimeout(6000);
 const openIt = async () => { if (!(await p.getByRole('button',{name:'I lost my main key'}).first().isVisible())) await p.getByRole('button',{name:/Protected money|Something waits/}).first().click({timeout:12000}); };
