@@ -5283,3 +5283,5 @@ it('the laws met what they are about', () => {
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
 });
+
+it('DBG', () => { expect([...EARLY].map(([k, v]) => `${k} :: ${v.join(' > ').slice(0, 80)}`)).toEqual(['none']); });

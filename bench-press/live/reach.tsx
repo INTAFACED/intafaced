@@ -5294,6 +5294,8 @@ it('the laws met what they are about', () => {
   expect(met.asked).toBeGreaterThan(5);
 });
 
+it('DBG', () => { expect([...EARLY].map(([k, v]) => `${k} :: ${v.join(' > ').slice(0, 80)}`)).toEqual(['none']); });
+
 beforeEach(({ task }) => void ((globalThis as any).__test = task.name));
 it('writes down what was reached', async () => {
   const { writeFileSync } = await vi.importActual<typeof import('node:fs')>('node:fs');
