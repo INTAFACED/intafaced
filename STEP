@@ -1,7 +1,0 @@
-await page.getByText(/Your idea, in your own/).first().waitFor();
-for (let i = 0; i < 40; i++) { if (!(await page.getByRole('button', { name: 'Stop', exact: true }).isVisible().catch(()=>false))) break; await page.waitForTimeout(10000); }
-print((await page.locator('main').first().innerText()).slice(0, 2600));
-print(await page.locator('main button:visible, main a:visible').evaluateAll(els => els.map(e => (e.innerText || e.getAttribute('aria-label') || '').replace(/\s+/g,' ').slice(0,60)).filter(Boolean)));
-await t.snap('lab-result-done');
-await page.keyboard.press('Control+k'); await page.waitForTimeout(1000); await page.keyboard.type('trade by itself'); await page.waitForTimeout(1500);
-print('COMMANDS: ' + (await page.locator('[role=dialog]').first().innerText().catch(()=>'no dialog')).slice(0,400)); await page.keyboard.press('Escape');

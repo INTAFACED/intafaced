@@ -37,8 +37,30 @@ export const room = async (name) => {
   return stands.port ?? fail(stands.why);
 };
 
+const LEFT_OUT = '(left out)';
+/** Up to the end of the line, also where the whole text was put into JSON and its line ends are written out. */
+const HEADER =
+  /\b((?:proxy-)?authorization|(?:set-)?cookie|x-[\w-]*(?:key|token|secret|auth|session)[\w-]*)(\\*"?\s*[:=]\s*)(?:(?!\\+[nr"])[^\n\r"])+/gi;
+const NAMED = /((?:access|refresh|session|id|csrf|api|auth)[_-]?(?:token|key)|password|secret)(\\*"\s*:\s*\\*")[^"\\]+/gi;
+const BEARER = /\bbearer\s+(?=[\w.~+/=-]*[\d._=-])[\w.~+/=-]{4,}/gi;
+const SIGNED = /\beyJ[\w-]*(?:\.[\w-]*){0,2}/g;
+/** What a walk says is public, and the message of a request that failed holds its headers. A token is left out, also one that was cut off. */
+export const unspoken = (text) =>
+  String(text)
+    .replace(HEADER, `$1$2${LEFT_OUT}`)
+    .replace(NAMED, `$1$2${LEFT_OUT}`)
+    .replace(BEARER, `Bearer ${LEFT_OUT}`)
+    .replace(SIGNED, LEFT_OUT);
+/** What one step prints, and all of it so far. */
+export const teller = () => {
+  let all = '';
+  return {
+    print: (...said) => void (all += unspoken(`${said.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`)),
+    said: () => all,
+  };
+};
 export const why = (e) =>
-  String(e?.message ?? e)
+  unspoken(e?.message ?? e)
     .split('\n')[0]
     .replace(/\s+/g, ' ')
     .slice(0, 220);
