@@ -1184,12 +1184,14 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           return refuse(sent.why, out ? g.id : undefined);
         }
       }
-      const stopped = gone();
-      if (stopped) return refuse(stopped, g.id);
       if (!g.order) {
+        // Its last transaction is in a block, so it is there, whatever another tab ended meanwhile.
+        if (left()) return refuse(OTHER, g.id);
         again();
         return { result: 'accepted', item: g.id };
       }
+      const stopped = gone();
+      if (stopped) return refuse(stopped, g.id);
       say?.('Your order goes out.');
       const { never: _, ...clean } = g,
         isSecond = g.sentAt !== null && !g.never;
