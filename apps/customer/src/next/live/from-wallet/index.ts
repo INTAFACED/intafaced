@@ -44,7 +44,7 @@ import type { Node, Paid } from '../moves/sending/send';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { notesOf } from './notes';
-import { asideOf, coinsOf, DOLLARS, itemsOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
+import { asideOf, coinsOf, DOLLARS, itemsOf, networkOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
 import { agrees, ofUnits, permitsIn, refusedSteps, unitsOf } from './steps';
 import { AWAY, refusalOf } from './words';
 
@@ -59,6 +59,8 @@ const WAITS_MS = [800, 2_500];
 /** The service counts blocks a moment after they are there. */
 const COUNTS_MS = 1_500;
 const COUNTS = 12;
+/** After something was ended the list is asked for so often, one time after the other. */
+const COUNTED_SOON = 4;
 const LOOK_MS = 1_500;
 const LOOKS = 120;
 /** For so long nothing is offered after a lost answer. That it can't trade twice rests on the order's number and never on this. */
@@ -256,13 +258,14 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     busy = next;
     for (const tell of told) tell();
   };
-  /** The order as the service has it, asked for by its own number. Null: it isn't there. */
-  const orderAt = async (uid: string, signal?: AbortSignal): Promise<ApiResult<{ order: OrderView | null }>> => {
-    const o = await call(deskSchemas.order, 'GET', `/v1/orders/${uid}`, undefined, signal);
+  /** The order as the service has it, asked for by its own number. Null: it isn't there. `asOf`: the same answer again is a newer one, and that counts. */
+  const orderAt = async (uid: string, signal?: AbortSignal): Promise<ApiResult<{ order: OrderView | null; asOf: string }>> => {
+    const o = await call(deskSchemas.order, 'GET', `/v1/orders/${uid}`, undefined, signal),
+      asOf = new Date().toISOString();
     return o.ok
-      ? { ok: true, data: { order: o.data } }
+      ? { ok: true, data: { order: o.data, asOf } }
       : o.code === 'onchain_desk.order_not_found'
-        ? { ok: true, data: { order: null } }
+        ? { ok: true, data: { order: null, asOf } }
         : o;
   };
   const became = perKey((key) => deps.read(`next-from-wallet-one:${key}`, (signal) => orderAt(key.split(' ')[1]!, signal), ASKED_MS));
@@ -352,6 +355,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return {
       value: {
         coins: coinsOf(d.value),
+        network: networkOf(d.value),
         wallet: m.value.is,
         have,
         calls: Object.fromEntries(d.value.tokens.flatMap((t) => (coinOf(t.symbol) === t.symbol ? [] : [[coinOf(t.symbol), t.symbol]]))),
@@ -1030,7 +1034,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (sent.is === 'no') return sent.why;
       if (sent.is === 'lost') return no('next.no_answer', 'Nobody can say yet whether that went through. Look here again in a moment.');
     }
-    again();
+    // It stands in a block now, and the service counts that a moment later. So the page doesn't wait for its next turn to say it.
+    void (async () => {
+      for (let n = 0; n < COUNTED_SOON && !changed(r); n += 1) {
+        again();
+        await wait(COUNTS_MS);
+      }
+    })();
     return { ok: true };
   }
   /**

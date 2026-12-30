@@ -60,10 +60,20 @@ export const onlyThere = (amount: Dec, coin: string): string =>
   `You have ${many(amount, 6)} ${coin} in your own wallet, and none in trading.`;
 /** What there is of it. Dollars in cents, rounded down: never more than there are. */
 export const thereIs = (x: Sum): string => sum(x.asset === 'USDC' ? { ...x, amount: round(x.amount, 2, 'floor') } : x);
-/** What lies in the wallet that trades it. Null: nothing does, or nobody could read it. */
-export function holds(now: { wallet: string; have: Readonly<Record<string, Dec>> } | null | undefined): string | null {
+/**
+ * What lies in the wallet that trades it, and on which network. `counted`: the networks that their money is counted on. Where this one isn't among them,
+ * it says that too: nobody may look for these amounts in the total. Null: nothing lies there, or nobody could read it.
+ */
+export function holds(
+  now: { wallet: string; network?: string | null; have: Readonly<Record<string, Dec>> } | null | undefined,
+  counted?: readonly string[],
+): string | null {
   const all = now?.wallet === 'ready' ? Object.entries(now.have).filter(([, amount]) => cmp(amount, '0') > 0) : [];
-  return all.length ? `${all.map(([asset, amount]) => thereIs({ asset, amount })).join(' and ')} in it` : null;
+  if (!all.length) return null;
+  const has = all.map(([asset, amount]) => thereIs({ asset, amount })).join(' and ');
+  return now?.network
+    ? `On ${now.network}: ${has}${counted && !counted.includes(now.network) ? '. It isn’t in the total of your money' : ''}`
+    : `${has} in it`;
 }
 /** Somebody who looks into their wallet finds another name there, and the same coin beside it that pays the network. */
 export const calledThere = (coin: string, now: { calls?: Readonly<Record<string, string>> } | null | undefined): string | null => {
@@ -138,7 +148,7 @@ export function asksOf(r: WalletReviewed): readonly (readonly [string, string])[
       ? ([
           [
             `Permission for ${short({ asset: p.asset, amount: p.most })}`,
-            `Up to that much of your ${p.asset === 'USDC' ? 'dollars' : p.asset} may be taken, and only for orders you confirmed. Takes a network fee.`,
+            `${cmp(p.most, r.gives.amount) > 0 ? 'For this one and your others that still wait. ' : ''}Up to that much of your ${p.asset === 'USDC' ? 'dollars' : p.asset} may be taken, and only for orders you confirmed. Takes a network fee.`,
           ],
         ] as const)
       : []),
@@ -205,11 +215,13 @@ function stuckSays(x: WalletOrder): string | null {
     none = cmp(x.stuck.has, '0') === 0;
   if (x.stuck.is === 'permission')
     return `${none ? 'Your wallet doesn’t allow its money to be taken any more' : `Your wallet allows only ${has} to be taken`}, and it needs ${needs}. Until you allow it again it can’t trade.`;
-  const left = none
-    ? `There ${coins(x) === 'dollars' ? 'are no dollars' : `is no ${coins(x)}`} left in your wallet`
-    : `Your wallet holds only ${has}`;
+  // What is left over from selling all of it is no amount that anybody reads.
+  const left =
+    none || cmp(mul(x.stuck.has, '10000', 'ceil'), x.stuck.needs) < 0
+      ? `There ${coins(x) === 'dollars' ? 'are no dollars' : `is no ${coins(x)}`} left in your wallet`
+      : `Your wallet holds only ${has}`;
   if (x.do === 'stop')
-    return none
+    return left.startsWith('There')
       ? `${left}, so this stop sells nothing. Put ${needs} back, or stop it.`
       : `${left}, and this stop sells ${needs} or nothing. So now it sells nothing. Put the rest back, or stop it and set one for what is there.`;
   if (x.times) return `${left}, and each time takes ${needs}. The next one is left out unless enough is there by then.`;
@@ -288,15 +300,25 @@ export const allows = (p: Permit): readonly [string, string] => [
         : `. Orders need ${short({ asset: p.asset, amount: p.needed })} of it`
   }`,
 ];
+/** After a press that ends something, until the list has it. */
+export const WENT = 'It went out. The network is counting it, and this page says so in a moment. No second press needed.';
+/** Under the ways to take permissions away. */
+export const TAKES_AWAY =
+  'Each costs a network fee. With everything taken away nothing that waits can trade. A signed order can again once you allow it, but what repeats and every stop has to be set anew.';
 /** The rows of the page of one order. */
 export function orderFacts(x: WalletOrder): readonly (readonly [string, string])[] {
   const traded = x.state === 'traded',
     // Called off for good, but for the few minutes in which the network could take that back.
     over = isOver(x) || traded || (x.state === 'stopping' && !x.may.includes('rule out')),
-    nothing = over && !x.got;
+    nothing = over && !x.got && !traded,
+    // Of one that repeats and is over, only what went: the rest never left.
+    went = x.times && over ? { ...x.gives, amount: mul(x.times.gives, String(x.times.done), 'floor') } : null;
   return [
     ...(x.got ? ([['You got', sum(x.got)]] as const) : []),
-    [x.times ? 'All of them together' : nothing ? 'It was for' : traded ? 'It took' : 'It may take', short(x.gives)],
+    went
+      ? ['It took', `${short(went)}, ${x.times!.done} of ${x.times!.all} times`]
+      : [x.times ? 'All of them together' : nothing ? 'It was for' : traded ? 'It took' : 'It may take', short(x.gives)],
+    ...(x.times?.next && !over ? ([['Next', moment(x.times.next)]] as const) : []),
     ...(x.least && !over && !x.got ? ([['You get at least', about(x.least)]] as const) : []),
     ...(x.at ? ([['Ordered', moment(x.at)]] as const) : []),
     ...(over ? [] : ([['It ends by itself', moment(x.ends)]] as const)),

@@ -66,7 +66,9 @@ export function useWalletForm(it: FromWallet, { coin, side, amount, price: first
     offered = useKept([way, side, m?.id, !!mark], () => away(mark, m, way === 'stop' ? -10 : buys ? -3 : 3)),
     priceText = typedPrice[way] ?? offered,
     price = good(priceText),
-    give = part && have ? round(mul(have, part, 'floor'), buys ? 2 : 8, 'floor') : good(text);
+    typed = part && have ? round(mul(have, part, 'floor'), buys ? 2 : 8, 'floor') : good(text),
+    /** All of a coin is all of it: what stands in the form ends after eight digits, and the rest of them would stay behind in the wallet. */
+    give = !buys && have && typed && cmp(typed, round(have, 8, 'floor')) === 0 ? have : typed;
   const ask: WalletAsk | null =
     !give || cmp(give, '0') <= 0
       ? null
@@ -190,6 +192,16 @@ export function useWalletForm(it: FromWallet, { coin, side, amount, price: first
   };
 }
 export type WalletForm = ReturnType<typeof useWalletForm>;
+/** "Base": said beside the amount in their wallet once that wallet also trades on a network which this amount doesn't count. Otherwise null. */
+export function useCountedOn(): string | null {
+  const plug = usePlug(),
+    it = plug.fromWallet,
+    here = useKnown(it?.here),
+    now = useKnown(it?.now),
+    on = useKnown(plug.money?.places)?.find((x) => x.where === 'wallet')?.on;
+  if (!here || !on?.length || !now?.network || on.includes(now.network) || !Object.values(now.have).some((x) => !isZero(x))) return null;
+  return on.length > 2 ? `${on.length} other networks` : on.join(' and ');
+}
 /** What the wallet has of it, for the line over the button. */
 export const haveWords = (now: WalletNow | null, asset: string, words: (x: Sum) => string): string | null => {
   const amount = now?.wallet === 'ready' ? now.have[asset] : undefined;

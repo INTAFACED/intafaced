@@ -151,6 +151,8 @@ export interface WalletOrder {
 export interface WalletNow {
   /** The coins it can trade, against dollars. */
   coins: readonly string[];
+  /** Where it trades and `have` was counted, by the network's name: a wallet holds other amounts on another one. Null: nobody here can name it. */
+  network?: string | null;
   /** `unproven`: the wallet has to say once that it is theirs. That signature is free and moves nothing. */
   wallet: 'none' | 'unproven' | 'ready';
   /** What the wallet holds of dollars and of each coin. A coin that is missing here wasn't read. */
