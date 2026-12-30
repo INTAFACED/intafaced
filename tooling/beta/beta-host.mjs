@@ -145,6 +145,7 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS: BETA_REFRESH_RECOVERY_SECONDS,
     LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS: 'test',
     BETA_PUSH_GATEWAY: 'on',
+    LOCAL_STACK_ROOMS: 'on',
   });
 export function ownerWalkEmail(paths) {
   let raw;
