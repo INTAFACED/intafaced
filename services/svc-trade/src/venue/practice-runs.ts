@@ -34,6 +34,8 @@ export interface PracticeRunsDeps {
    * not the account behind it, so it would go on with the dollars of the next one.
    */
   readonly working: (whose: RunOwner) => Promise<number>;
+  /** How many strategies of theirs still trade or close something. That is said before an open position is: they hold it, not the desk. */
+  readonly strategies?: ((whose: RunOwner) => Promise<number>) | undefined;
   /** Another account stands there now. */
   readonly turned: (whose: RunOwner) => Promise<void>;
 }
@@ -117,13 +119,18 @@ export function practiceRunsRouter(
     if (!venue.venue.practice || !venue.practiceRuns) return unavailable();
     const account = await door.account(owner);
     const whose: RunOwner = { userId, venueId: account.venueId, owner: account.owner.toLowerCase() };
-    const [{ value }, working] = await Promise.all([venue.practiceRuns(account), deps.working(whose)]);
+    const [{ value }, working, strategies] = await Promise.all([
+      venue.practiceRuns(account),
+      deps.working(whose),
+      deps.strategies?.(whose) ?? 0,
+    ]);
+    const view = viewOf(value);
     return {
       venue,
       account,
       whose,
       deps,
-      value: withHolds(viewOf(value), working > 0),
+      value: strategies > 0 ? { ...view, holds: 'still_working' as const } : withHolds(view, working > 0),
     };
   };
   const turn = async (userId: string, { owner, turn: over }: { owner: string; turn: string }, change: Change): Promise<View> => {
