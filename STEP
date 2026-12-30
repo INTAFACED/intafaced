@@ -1,9 +1,5 @@
 const ph = P, pg = ph.page;
-globalThis.sheet = async () => (await pg.locator('body').innerText()).slice(-700);
-await pg.getByRole('textbox', { name: 'To', exact: true }).fill(HB); await ph.draws(20);
-await pg.locator('.pay-found button, .pay-who button').filter({ hasText: HB }).first().click(); await ph.draws(20);
-print(await pg.getByRole('textbox', { name: 'They get' }).inputValue());
-await pg.getByRole('textbox', { name: 'For' }).fill('Coffee'); await pg.getByRole('textbox', { name: 'For' }).press('Enter'); await ph.draws(40); await kit.wait(2000); await ph.draws(20);
-print(await sheet());
-print((await kit.pressable(pg)).slice(0,500));
-await ph.snap('phone-review');
+await pg.getByRole('button', { name: 'Review', exact: true }).click(); await ph.draws(40); await kit.wait(2000); await ph.draws(20);
+print(await sheet()); await ph.snap('phone-review');
+await hold('Hold to pay', pg, ph); await kit.wait(20000); await ph.draws(30);
+print(await sheet()); await ph.snap('phone-paid-7');
