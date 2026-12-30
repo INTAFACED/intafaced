@@ -1,2 +1,2 @@
-await t.go('/money'); await t.draws(10);
-const b = await page.getByRole('button').allInnerTexts(); print(b.map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500));
+await t.go('/lab').catch(()=>{});
+print((await page.locator('main.lab').innerText()).slice(0,900));
