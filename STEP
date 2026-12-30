@@ -1,13 +1,22 @@
-const flat = async (l) => (await l.innerText({ timeout: 3000 }).catch(() => 'not there')).replace(/\s+/g, ' ');
-const p = await home('phone');
-await p.page.goto(new URL(page.url()).origin + '/lab'); await p.page.locator('.lab-idea').first().click({ timeout: 20000 });
-const done = (pg) => pg.locator('.lab-answer h2 b').waitFor({ timeout: 45000 });
-await done(p.page); print('PHONE ' + (await flat(p.page.locator('.lab-answer')))); await p.snap('phone-answer');
-for (const words of ["Buy ETH on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%", "Short ETH on the 1 hour chart when the 20 SMA crosses below the 50 SMA, take profit at 6%, stop at 3%"]) {
-  await page.goto(new URL(page.url()).origin + '/lab');
-  await page.locator('.lab-say textarea').fill(words);
-  const press = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click({ timeout: 30000 });
-  await press('Read it back to me'); await press('Yes, test this');
-  if (await done(page).then(() => true, () => false)) { print(await flat(page.locator('.lab-answer'))); print('TABLE ' + (await flat(page.locator('.lab-costs').first()))); }
-  else print('no answer in 45 s');
-}
+const phone = await open('phone');
+print(await t.out(500));
+await phone.page.waitForTimeout(12000);
+const look = async (name) => {
+  await phone.go('/money');
+  await phone.page.getByRole('region', { name: 'Where it lies' }).waitFor({ timeout: 30000 });
+  await phone.page.waitForTimeout(2500);
+  print(JSON.stringify(await phone.page.evaluate(() => ({
+    figure: document.querySelector('.lead-in strong')?.textContent,
+    parts: [...document.querySelectorAll('.lead-in > p > span')].map((x) => x.textContent),
+    below: [...document.querySelectorAll('.place')].map((x) => x.innerText.replace(/\s+/g, ' ')),
+    wide: document.documentElement.scrollWidth <= innerWidth,
+    inside: [...document.querySelectorAll('.lead-in > p > span')].every((x) => x.getBoundingClientRect().right <= innerWidth),
+  }))));
+  print(await phone.snap(name));
+};
+for (const worth of [1277, 1531, 1799]) { await t.long('BTC', worth, { stop: false }); await t.close('BTC'); }
+await look('two-places');
+await phone.page.setViewportSize({ width: 320, height: 700 });
+await look('narrow');
+await t.long('BTC', 1013, { stop: false });
+await look('narrow-open-trade');
