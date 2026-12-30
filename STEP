@@ -83,8 +83,8 @@ await b('Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('c
 await fill('Size',btc?'731':'237');await fill('Limit price',btc?'49100':'1490');if(!await f.locator('[data-label="Auto-sell price"] input').isVisible()){await f.locator("label").filter({hasText:/^Auto-sell$/}).locator("input").check()}
 await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n,(await txt(f)).slice(0,760));
 };
-await setMarket(1,'ETH',true);await setDraft(1,'ETH');await setMarket(2,'BTC',false);await setDraft(2,'BTC');await setMarket(2,'SOL',false);await choice('BTC','06-eth-first');await enter('07-select-btc',2,'BTC','local');await focusSize(2,'BTC');await closeComparison();
-await choice('ETH','08-two-eth');await enter('09-ambiguous',0,'ETH','choose',true);await closeComparison();
-await fillDesk(1);await choice('BTC','10-hidden-btc');await enter('11-hidden-btc-enter',0,'BTC','open');await closeComparison();await choice('ETH','12-hidden-same');await enter('13-only-visible',1,'ETH','local');
+await report('11a-first-Esc');if(await back.isVisible())await closeComparison();
+if((await forms()).filter(x=>x.shown).length===2)await fillDesk(1);
+await choice('ETH','12-hidden-same');await enter('13-only-visible',1,'ETH','local');await K('Escape',400);await report('13a-first-Esc');if(await back.isVisible()){await K('Escape',650);await repeat();await report('13b-second-Esc')}
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
