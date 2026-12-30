@@ -1,3 +1,7 @@
-await page.getByRole('button',{name:'Pay somebody'}).first().click(); await kit.wait(2500);
-let i = (await page.locator('body').innerText()); print(i.slice(0,1400)); await t.snap('pay');
-print(await page.locator('input:visible').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.name)));
+const b = globalThis.__b; await b.page.getByRole('button',{name:'Money',exact:true}).or(b.page.getByRole('link',{name:'Money',exact:true})).first().click(); await kit.wait(4000);
+let i = (await b.page.locator('body').innerText()); const k = i.indexOf('Between you and others'); print(i.slice(k, k+200));
+globalThis.__bh = /You are @(\S+)/.exec(i)?.[1];
+await page.getByLabel('Their @handle').or(page.getByPlaceholder('Their @handle')).first().fill(globalThis.__bh);
+await page.getByLabel('They get').or(page.locator('input[aria-label="0"], input[placeholder="0"]')).first().fill('20'); await kit.wait(2500);
+i = (await page.locator('body').innerText()); const s = i.indexOf('\nPay\nAsk'); print(i.slice(s, s+700));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.join(' | ').replace(/\s+/g,' ').slice(400,1100))); await t.snap('pay-filled');
