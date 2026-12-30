@@ -3,7 +3,20 @@ const cdp = await pg.context().newCDPSession(pg);
 await cdp.send('Network.enable'); await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
 let hold = 0, hits = 0; const h = async r => { hits++; if (hold) await new Promise(s => setTimeout(s, hold)); await r.continue().catch(()=>{}); };
 await pg.route('**/coins/btc.svg', h);
-await pg.keyboard.press('Control+k'); await pg.waitForTimeout(600); await pg.keyboard.type('compare btc eth', { delay: 30 }); await pg.waitForTimeout(3000);
-await l.snap('lap-cmp');
-const rows = () => pg.evaluate(() => [...document.querySelectorAll('button,a,[role=option]')].filter(e => /Bitcoin/.test(e.textContent)).map(e => e.tagName + ' "' + e.innerText.replace(/\s+/g, ' ').slice(0, 40) + '" ' + [...e.querySelectorAll('.coin')].map(c => c.classList.contains('letters') ? 'LETTER' : c.querySelector('canvas') ? 'held' : c.tagName).join('|')));
-print(await rows());
+const rows = () => pg.evaluate(() => [...document.querySelectorAll('button')].filter(e => /^Bitcoin/.test(e.textContent.replace(/^B(?=Bitcoin)/,'').trim())).map(e => [...e.querySelectorAll('.coin')].map(c => c.classList.contains('letters') ? 'LETTER' : c.querySelector('canvas') ? 'held' : 'img').join('+')).join(' '));
+const out = [];
+for (let i = 0; i < 3; i++) {
+  await pg.keyboard.press('Control+k'); await pg.waitForTimeout(500); await pg.keyboard.press('Control+a'); await pg.keyboard.type('compare btc eth', { delay: 20 }); await pg.waitForTimeout(1500);
+  await pg.getByRole('button', { name: /^Open Bitcoin/ }).click(); await pg.waitForTimeout(1500);
+  if (i === 0) await l.snap('lap-btc');
+  const before = hits; hold = 4000;
+  await pg.evaluate(() => { window.__seen = 0; window.__mo = new MutationObserver(() => { for (const b of document.querySelectorAll('button')) if (/Bitcoin/.test(b.textContent)) window.__seen += b.querySelectorAll('.coin.letters').length; }); window.__mo.observe(document.body, { subtree: true, childList: true, attributes: true }); });
+  await pg.goBack(); await pg.waitForTimeout(900);
+  const during = await rows();
+  const seen = await pg.evaluate(() => { window.__mo.disconnect(); return window.__seen; });
+  hold = 0; await pg.waitForTimeout(4200);
+  out.push(`#${i} path=${new URL(pg.url()).pathname} refetched=${hits - before} during=[${during}] letters=${seen} after=[${await rows()}]`);
+}
+await l.snap('lap-back');
+await pg.unroute('**/coins/btc.svg', h); await cdp.send('Network.setCacheDisabled', { cacheDisabled: false });
+print(out.join('\n'));
