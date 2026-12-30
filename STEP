@@ -1,4 +1,4 @@
-let s=await form(); print(s.slice(s.indexOf('Spending'), s.indexOf('Spending')+200)); print(s.slice(s.lastIndexOf('Back\n')>0?s.lastIndexOf('Back\n'):s.indexOf('Your link'), undefined).slice(0,500));
-await t.snap('link-made2');
-print(await page.locator('input').evaluateAll(x=>x.map(y=>y.value).filter(v=>/http|\/l\/|#/.test(v))));
-print(await page.locator('a[href*="link"],a[href*="pay"]').evaluateAll(x=>x.map(y=>y.getAttribute('href'))));
+await kit.wait(12000); await page.bringToFront();
+let s=await form(); print(s.slice(s.indexOf('Your link'), s.indexOf('Your link')+600));
+await t.snap('link-waits');
+print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.getAttribute('aria-label')||y.innerText).trim().replace(/\n/g,' ')).filter(y=>/copy|share|link|take/i.test(y)).join(' | ')));
