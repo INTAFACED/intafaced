@@ -1,5 +1,6 @@
-await t.snap('home');
-await t.ask('buy BTC when it drops 0.1% in an hour, sell at 0.2% profit, stop 2%');
-await page.waitForTimeout(3000);
-await t.snap('asked');
-print((await page.locator('body').innerText()).slice(0, 2500));
+await page.keyboard.press('Escape');
+await page.getByText('Test an idea', { exact: true }).first().click();
+await page.waitForTimeout(2500);
+await t.snap('lab');
+print((await page.locator('body').innerText()).slice(0, 2000));
+print(await page.evaluate(() => [...document.querySelectorAll('input,textarea,button')].filter(e => e.offsetParent).map(e => e.tagName + ':' + (e.getAttribute('aria-label') || e.placeholder || e.innerText || '').replace(/\n/g,' ').slice(0,60)).join(' | ').slice(0, 2000)));
