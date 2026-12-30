@@ -1784,6 +1784,11 @@ class Story {
       await this.pass(4 * SECOND);
       await this.tick(2);
     }
+    // What an order cost is seen by the look after it, and only that one can end an idea for it.
+    for (let more = 0; more < 3 && (await this.judge.hasJustSent()); more += 1) {
+      await this.pass(4 * SECOND);
+      await this.tick();
+    }
     await this.judge.settled(since, { isLong });
     [this.trouble, this.isUp] = [trouble, isUp];
   }
