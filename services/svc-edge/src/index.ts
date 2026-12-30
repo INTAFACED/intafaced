@@ -27,6 +27,7 @@ import { markAuthOutcome, registerMetrics } from './metrics.js';
 import { decideGateway, parseSandboxHosts, sandboxOf } from './gateway-plane.js';
 import { KeyBuckets, parseRouteCosts } from './rate-bucket.js';
 import { registerRateLimitsDoor } from './rate-limits-door.js';
+import { pageRooms, registerRoomsDoor } from './rooms-door.js';
 import { API_KEY_DENIED, apiKeyRefusalBody } from './api-key-refusal.js';
 import { agentHeldAction, holdAgentKeyAttempt } from './agent-key-hold.js';
 import { EXPLORER_LIVE_WRITE_REFUSED, explorerLiveWrite } from './explorer-guard.js';
@@ -178,6 +179,13 @@ registerRateLimitsDoor(app, {
   buckets: keyBuckets,
   costs: routeCosts,
   edgeLimit: rateLimit.enabled ? { max: rateLimit.max, windowMs: rateLimit.windowMs } : null,
+});
+
+registerRoomsDoor(app, {
+  pages: pageRooms(env.EDGE_PAGE_ROOMS) ?? [],
+  envLookup,
+  appEnv: env.APP_ENV,
+  isKilled: (module) => killSwitches.isKilled(module),
 });
 
 await app.register(async (api) => {

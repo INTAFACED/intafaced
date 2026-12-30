@@ -291,6 +291,7 @@ beforeAll(async () => {
     FOLLOW_URL: '',
     PERSONAL_PAY_URL: `http://127.0.0.1:${await freePort()}`,
     ONCHAIN_DESK_URL: undefined,
+    EDGE_PAGE_ROOMS: `record=https://record.test|${lab.url},payouts=https://payouts.test|http://127.0.0.1:${await freePort()}`,
   });
   children.push(edge.child);
 }, 120_000);
@@ -437,5 +438,13 @@ describe('index.ts: the services beside the app', () => {
     expect(down.status, down.text).toBe(502);
     expect(down.body).toMatchObject({ code: 'edge.upstream_unavailable', error: 'This is not available right now.' });
     expect(down.text).not.toMatch(/127\.0\.0\.1|ECONN|localhost/);
+  });
+
+  // Catches: a page in Search that opens nothing, and an address of inside told to anybody.
+  it('the list of what runs names nothing else, and no address of inside', async () => {
+    const all = await call(edge, '/api/rooms');
+    expect(all.status, all.text).toBe(200);
+    expect(all.body.rooms).toEqual([{ name: 'record', page: 'https://record.test' }, { name: 'lab' }]);
+    expect(all.text).not.toContain('127.0.0.1');
   });
 });

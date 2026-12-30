@@ -218,12 +218,27 @@ const EVERY_ROOM = [
   },
 ];
 
-/** Where svc-edge finds each of them. All of them, also before one is there: the door says that it isn't available. */
-export const edgeRooms = () =>
-  Object.fromEntries(EVERY_ROOM.flatMap(({ edge, port }) => (edge ? [[edge, `http://127.0.0.1:${port}`]] : [])));
-
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 /** Those whose service is in the repository. */
 export const roomsIn = (repo = REPO) => EVERY_ROOM.filter(({ service }) => fs.existsSync(`${repo}/services/${service}/package.json`));
 
 export const ROOMS = Object.freeze(roomsIn());
+
+/** Where svc-edge finds each of them. All of them, also before one is there: the door says that it isn't available. */
+export const edgeRooms = () =>
+  Object.fromEntries(EVERY_ROOM.flatMap(({ edge, port }) => (edge ? [[edge, `http://127.0.0.1:${port}`]] : [])));
+
+/**
+ * What svc-edge reads to say which pages people can open now (`services/svc-edge/src/rooms-door.ts`). Beside the beta each stands under its own
+ * name, and beside an app at another address, as on a walk's machine, under the same word there. An app without a public address offers none.
+ */
+export const pagesBeside = (publicOrigin, rooms = ROOMS) =>
+  publicOrigin
+    ? rooms
+        .filter(({ host }) => host)
+        .map(({ name, host, port }) => {
+          const zone = new URL(publicOrigin).hostname.replace(/^[^.]+/, '');
+          return `${name}=https://${host.replace(/\..*$/, zone)}|http://127.0.0.1:${port}`;
+        })
+        .join(',')
+    : '';
