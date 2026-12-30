@@ -1,7 +1,7 @@
 import { abs, div, max, min, mul, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Bar, Bars, PriceAs } from './types.js';
 
-const HOUR_MS = 3_600_000;
+const MINUTE_MS = 60_000;
 /** Where the last row stands that opened at or before a moment. Below zero: none did. */
 function indexAt(rows: readonly Bar[], atMs: number): number {
   let [low, high] = [0, rows.length];
@@ -56,15 +56,16 @@ export class Prices {
 
   /** The last price before a moment, from the shortest bars that end there. Null: nothing is known from before it. */
   last(atMs: number): Last | null {
-    const known = this.kept.get(atMs);
+    // No bar ends inside a minute, and every run over the same tape looks at the same moments.
+    const minute = Math.floor(atMs / MINUTE_MS);
+    const known = this.kept.get(minute);
     if (known !== undefined) return known;
     let newest: Last | null = null;
     for (const { barMs, rows } of this.lengths) {
       const bar = at(rows, atMs - barMs);
       if (bar && (newest === null || bar.openMs + barMs > newest.endMs)) newest = { endMs: bar.openMs + barMs, close: bar.close };
     }
-    // Every run over the same tape looks at the same full hours.
-    if (atMs % HOUR_MS === 0) this.kept.set(atMs, newest);
+    this.kept.set(minute, newest);
     return newest;
   }
 
