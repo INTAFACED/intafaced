@@ -699,7 +699,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           what: 'holding_cost',
           value: 'yes',
           words:
-            'What holding cost is what they paid or got for the same hour, by your size. Where that isn’t told, the exchange’s public rate of that hour counts.',
+            'Holding costs you what it cost them in the same hour, by your size. Where that isn’t told, the exchange’s public rate of that hour counts.',
         },
         {
           what: 'closed_at_end',
@@ -1451,7 +1451,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           what: 'holding_cost',
           value: 'yes',
           words:
-            'What holding cost is what they paid or got for the same hour, by your size. Where that isn’t told, the exchange’s public rate of that hour counts.',
+            'Holding costs you what it cost them in the same hour, by your size. Where that isn’t told, the exchange’s public rate of that hour counts.',
         },
         {
           what: 'closed_at_end',
