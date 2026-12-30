@@ -1,7 +1,5 @@
 const { b, c } = P;
-await b.page.evaluate(() => { history.pushState({}, '', '/account'); dispatchEvent(new PopStateEvent('popstate')); }); await kit.wait(2500); await b.snap('acct'); print('b', b.page.url());
-for (const k of ['c', 'b']) { const x = P[k], p = x.page; const so = p.getByRole('button', { name: 'Sign out', exact: true }); print(k, 'n', await so.count());
-  await p.evaluate(() => { globalThis.SAME = 1; });
-  await so.last().click(); await kit.wait(2000); await x.snap('out1'); print(k, p.url(), (await kit.squash(p.locator('body'))).slice(-500)); 
-  const again = p.getByRole('button', { name: 'Sign out', exact: true }); if (await again.count()) { await again.last().click(); await kit.wait(3500); }
-  await x.snap('out2'); print(k, p.url(), await P.kept(x), 'same page', await p.evaluate(() => globalThis.SAME), (await kit.pressable(p)).slice(0, 700)); }
+{ const p = b.page; await b.go('/account'); await kit.wait(2000); await p.evaluate(() => { globalThis.SAME = 1; }); const so = p.getByRole('button', { name: /^Sign out$/ }); print('b', p.url(), await so.count()); 
+  if (await so.count()) { await so.last().click(); await kit.wait(1500); const again = p.getByRole('button', { name: 'Sign out', exact: true }); if (await again.count()) await again.last().click(); await kit.wait(3500); }
+  await b.snap('out2'); print('b out', p.url(), await P.kept(b), 'same', await p.evaluate(() => globalThis.SAME), (await kit.pressable(p)).slice(0, 500)); }
+{ const p = c.page; await p.getByRole('button', { name: 'Sign in' }).first().click(); await kit.wait(2500); await c.snap('signin'); print('c', p.url(), 'same', await p.evaluate(() => globalThis.SAME), (await kit.pressable(p)).slice(0, 600)); }
