@@ -34,6 +34,7 @@ export function useAlone(plug: Plug) {
     [forms, setForms] = useState<Readonly<Record<string, Form>>>({}),
     [step, setStep] = useState<AloneStep | null>(null),
     [busy, setBusy] = useState<string | null>(null),
+    /** The last one that began to trade here. */ [trades, setTrades] = useState<string | null>(null),
     /** What came of the last press, where it was pressed. */ [said, setSaid] = useState<{
       at: string;
       words: string;
@@ -46,7 +47,9 @@ export function useAlone(plug: Plug) {
     setView({ is: 'all' });
   }, [asked, part]);
 
-  const list = known(runs),
+  // The service said that it trades. A list from a moment before still calls it one that waits for a signature.
+  const list =
+      known(runs)?.map((one): AloneRun => (one.state === 'waiting' && one.id === trades ? { ...one, state: 'running' } : one)) ?? null,
     run: AloneRun | null = view?.is === 'run' ? (list?.find((one) => one.id === view.id) ?? null) : null,
     result = useLive(
       useKept([part, run?.id], () => (part && run ? part.result(run.id) : (LOADING as ReturnType<NonNullable<typeof part>['result']>))),
@@ -141,6 +144,7 @@ export function useAlone(plug: Plug) {
             () => part.start(ask, setStep),
             (a) => {
               if (a.is === 'trades') {
+                setTrades(a.id);
                 setForms((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== test.id)));
                 setView((v) => (v?.is === 'start' && v.test === test.id ? { is: 'run', id: a.id } : v));
                 return null;

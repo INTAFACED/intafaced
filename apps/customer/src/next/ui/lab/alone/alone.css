@@ -88,6 +88,16 @@
     }
   }
 }
+/* On a low window the words roll under the press, which stays where it is. */
+@media (min-width: 1201px) and (max-height: 860px) {
+  .glass .alone-start > footer {
+    position: sticky;
+    bottom: -2px;
+    margin: 0 -2px -2px;
+    padding: 10px 2px 2px;
+    background: rgb(var(--g1));
+  }
+}
 @media (max-width: 1200px) {
   .glass main.lab.answered.starting {
     grid-template-rows: max-content 262px max-content max-content;

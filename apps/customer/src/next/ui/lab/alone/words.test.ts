@@ -1,13 +1,14 @@
 /** What stands between a tested idea and money that moves by itself: who may start, with which limits, and how it is said to do. */
 import { describe, expect, it } from 'vitest';
 import type { LabResult, LabRow, LabTest, LabTrade } from '../../../plug/lab.ts';
-import type { AloneNow } from '../../../plug/alone.ts';
+import type { AloneNow, AloneRun } from '../../../plug/alone.ts';
 import {
   againWith,
   againWords,
   askOf,
   besideWords,
   headOf,
+  keptOf,
   knowOf,
   laneOf,
   lossOf,
@@ -146,6 +147,14 @@ it('says off only when nothing acts and everything was read', () => {
   expect(headOf(now)).toBe('Not everything can be checked right now.');
   expect(headOf({ ...now, unread: [], acts: [{ ...act, kind: 'wallet', state: 'on', wallet: '0x1' }] })).toMatch(/still trades/);
   expect(headOf({ ...now, unread: [], acts: [{ ...act, state: 'closing' }] })).toBe('Stopped, and still closing.');
+  const kept = partial<AloneRun>({
+    name: 'Buy the dip',
+    state: 'over',
+    closing: false,
+    holds: [{ coin: 'ETH', side: 'long', size: '0.1', stop: null }],
+  });
+  expect(keptOf([kept])).toEqual(['0.1 ETH bought, kept from “Buy the dip”. You close it on the page of that idea.']);
+  expect(keptOf([{ ...kept, closing: true }])).toEqual([]);
   expect(headOf({ ...now, unread: [], tradesNothing: true })).toBe('Nothing trades for you any more.');
   expect(headOf({ ...now, off: true, tradesNothing: true, unread: [] })).toBe('Everything is off.');
 });

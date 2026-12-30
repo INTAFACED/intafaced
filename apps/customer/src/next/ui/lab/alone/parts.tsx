@@ -22,6 +22,7 @@ import {
   everyOf,
   FIELDS,
   headOf,
+  keptOf,
   kindsOf,
   knowOf,
   lossOf,
@@ -295,7 +296,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
       {isOver ? (
         <p>
           <b>It is over</b>
-          {run.ended ? ` since ${when(run.ended)}` : ''}. {run.why}
+          {run.ended ? ` since ${when(run.ended)}` : ''}. {run.why}{' '}
           {run.closing ? 'What it held is still being closed.' : <Holds run={run} />}
         </p>
       ) : run.state === 'waiting' ? (
@@ -511,6 +512,13 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
     holds = run.holds === null || run.holds.length > 0,
     back = `back:${run.id}`;
   if (run.state === 'over') {
+    // Its trade was kept. It stands in an account of its own, so this is the place where it can be closed.
+    if (run.holds?.length && !run.closing)
+      return (
+        <button type="button" className="press" disabled={alone.busy !== null} aria-busy={busy} onClick={() => alone.stop(run.id, true)}>
+          {busy ? 'Closing it' : 'Close its trade'}
+        </button>
+      );
     const stands = run.made && sign(round(run.made.worth, 2, 'floor')) > 0 ? round(run.made.worth, 2, 'floor') : null;
     return run.closing || !stands || holds ? null : (
       <button
@@ -659,6 +667,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
         (one) =>
           `${exact(one.amount, false)} every ${one.every} to ${one.to ?? 'somebody'}. ${one.stopping ? 'You stopped it, and one last payment may still go out.' : 'It ends where you pay people.'}`,
       ),
+      ...keptOf(alone.list ?? []),
       ...now.stays.map((one) => `${one}.`),
     ],
     stopAll = (closes: boolean): void => {
@@ -668,7 +677,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
   return (
     <div className="alone-all">
       <div className="lab-answer">
-        <h2 role="status">{busy ? 'Stopping everything…' : headOf(now)}</h2>
+        <h2 role="status">{busy ? 'Stopping everything…' : headOf(now, alone.list ?? [])}</h2>
         <p>
           {now.off
             ? 'Nothing of yours trades or pays by itself.'

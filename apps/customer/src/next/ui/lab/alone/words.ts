@@ -218,6 +218,9 @@ export interface Lane {
 const PLAYS = 1_000;
 /** One in twenty ends under the lane and one in twenty over it. */
 const EDGE = PLAYS / 20;
+/** A test of eight trades ends in few places, and its edges would jump between them. So an edge is the middle of the plays around it. */
+const SOFT = 20;
+const about = (some: readonly bigint[]): bigint => some.reduce((a, b) => a + b, 0n) / BigInt(some.length);
 /** The same draws every time, so that the lane never moves under a trade that didn't change. */
 function draws(): () => number {
   let at = 0x1f2e3d4c;
@@ -243,7 +246,12 @@ export function laneOf(test: readonly Dec[], most: number): readonly Lane[] {
   for (let n = 1; n <= most; n++) {
     for (let i = 0; i < PLAYS; i++) stands[i]! += each[Math.floor(next() * each.length)]!;
     const inOrder = stands.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    lanes.push({ n, low: back(inOrder[EDGE]!), high: back(inOrder[PLAYS - 1 - EDGE]!), usual: mul(mean, String(n), 'half-up') });
+    lanes.push({
+      n,
+      low: back(about(inOrder.slice(EDGE - SOFT, EDGE + SOFT + 1))),
+      high: back(about(inOrder.slice(PLAYS - 1 - EDGE - SOFT, PLAYS - EDGE + SOFT))),
+      usual: mul(mean, String(n), 'half-up'),
+    });
   }
   return lanes;
 }
@@ -378,6 +386,16 @@ export const kindsOf = (now: AloneNow): readonly Kind[] =>
 /** What an idea holds, in half a sentence. Null: it isn't known, which doesn't mean that it holds nothing. */
 export const holdingOf = (holds: AloneRun['holds']): string | null =>
   holds && (holds.length ? holds.map((one) => `${one.size} ${one.coin} ${one.side === 'long' ? 'bought' : 'sold short'}`).join(', ') : '');
+/** An idea without its last signature: it can't trade before that. */
+const waits = (runs: readonly AloneRun[], one: AloneActs): boolean =>
+  one.kind === 'strategy' && one.state === 'on' && runs.find((r) => r.id === one.id)?.state === 'waiting';
+/** Trades that outlived their idea because somebody kept them. They open nothing, so everything is off, and still they can win or lose. */
+export const keptOf = (runs: readonly AloneRun[]): readonly string[] =>
+  runs.flatMap((run) =>
+    run.state === 'over' && !run.closing && run.holds?.length
+      ? [`${holdingOf(run.holds)}, kept from “${run.name}”. You close it on the page of that idea.`]
+      : [],
+  );
 /** Ideas by their names, with what each still does. What is on its way out is said as that. */
 export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id: string; name: string; state: string }[] =>
   now.acts.flatMap((one) => {
@@ -393,16 +411,21 @@ export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id
             ? `opens nothing any more${has ? `, and is closing ${has}` : ', and closes what it holds'}`
             : one.state === 'unsure'
               ? 'nobody can say yet whether it stopped'
-              : `trades by itself${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
+              : waits(runs, one)
+                ? 'waits for your wallet, and trades nothing before that'
+                : `trades by itself${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
       },
     ];
   });
 /** The first line of the page. "Off" stands here only when everybody who knows a part of it said so, and nothing is still on its way out. */
-export function headOf(now: AloneNow): string {
+export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
   if (now.off) return 'Everything is off.';
   if (now.tradesNothing) return 'Nothing trades for you any more.';
-  const on = now.acts.filter((one) => one.state !== 'closing').length;
+  const left = now.acts.filter((one) => one.state !== 'closing'),
+    on = left.filter((one) => !waits(runs, one)).length;
   if (on) return on === 1 ? 'One thing still trades by itself.' : `${on} things still trade by themselves.`;
+  if (left.length && !now.unread.length)
+    return left.length === 1 ? 'One idea waits for your wallet.' : `${left.length} ideas wait for your wallet.`;
   return now.unread.length || !now.acts.length ? 'Not everything can be checked right now.' : 'Stopped, and still closing.';
 }
 /** Whether there is anything left for the one press: something of ours acts, or a part of ours couldn't be read. */
