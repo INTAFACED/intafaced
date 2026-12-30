@@ -34,6 +34,11 @@ const marketsSchema = z.array(
 );
 const barsSchema = z.array(z.tuple([z.number(), amount, amount, amount, amount]));
 
+interface Asked {
+  readonly address: string;
+  readonly startMs: number;
+  readonly endMs: number;
+}
 export type AccountReading = z.infer<typeof readingSchema>;
 export type MarketReading = z.infer<typeof marketsSchema>[number];
 /** When it opened, and then the open, the highest, the lowest and the close. */
@@ -60,8 +65,13 @@ export class Source {
     private readonly longestMs = LONGEST_MS,
   ) {}
 
-  account(q: { readonly address: string; readonly startMs: number; readonly endMs: number }, signal: AbortSignal): Promise<AccountReading> {
-    return this.ask({ name: 'account', body: q, how: readingSchema }, signal);
+  /** Everything but what holding cost them, which takes minutes and is asked for piece by piece. */
+  account(q: Asked, signal: AbortSignal): Promise<AccountReading> {
+    return this.ask({ name: 'account', body: { ...q, funding: 'later' }, how: readingSchema }, signal);
+  }
+  /** Both moments are in it. Null: more than anybody reads here. */
+  funding(q: Asked, signal: AbortSignal): Promise<AccountReading['funding']> {
+    return this.ask({ name: 'funding', body: q, how: readingSchema.shape.funding }, signal);
   }
   markets(coins: readonly string[], signal: AbortSignal): Promise<readonly MarketReading[]> {
     return this.ask({ name: 'markets', body: { coins }, how: marketsSchema }, signal);
