@@ -1,4 +1,13 @@
-const tail = async (n=900) => (await page.locator('body').innerText()).slice(-n);
+page.setDefaultTimeout(8000);
+const tail = async (n=700) => (await page.locator('body').innerText()).slice(-n);
 const hold = async (name) => { const b = page.getByRole('button', { name }).filter({visible:true}).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
-await hold(/Hold to buy/); await page.waitForTimeout(20000);
-print(await tail()); await t.snap('weekly-done');
+const tab = (n) => page.getByRole('button', { name: n, exact: true }).or(page.getByRole('tab', { name: n, exact: true })).or(page.getByRole('radio', { name: n, exact: true })).filter({visible:true}).first();
+await t.go('/money').catch(e=>print(e.message.slice(0,100))); await page.waitForTimeout(3000);
+await page.getByRole('button', {name:/^Buy$/}).filter({visible:true}).last().click(); await page.waitForTimeout(1500);
+await page.goto(new URL('/coin/ETH', page.url()).href); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /^Buy$/ }).filter({visible:true}).last().click(); await page.waitForTimeout(1500);
+await page.getByText('From my wallet').filter({visible:true}).first().click(); await page.waitForTimeout(2000);
+await tab('At a price').click(); await page.locator('input[placeholder="0"]:visible').first().fill('200');
+await page.waitForTimeout(1000);
+print(await page.locator('input:visible').evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label'),x.placeholder,x.value].join('/'))));
+print(await tail(900)); await t.snap('atprice-ticket');
