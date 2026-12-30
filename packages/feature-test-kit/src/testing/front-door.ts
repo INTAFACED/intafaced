@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, request, type IncomingHttpHeaders, type OutgoingHttpHeaders } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import {
   EDGE_PRINCIPAL_HEADER,
   EDGE_SIGNATURE_HEADER,
@@ -46,7 +45,7 @@ export function pretendFrontDoor(): PretendFrontDoor {
         userId: id,
         sid: randomUUID(),
         scopes: ['identity:read'],
-        tier: 'basic',
+        tier: 'none',
         mfa: true,
         expiresAt: new Date(Date.now() + 900_000),
       },
@@ -80,7 +79,7 @@ export function pretendFrontDoor(): PretendFrontDoor {
         try {
           if (signIn !== null) account(signIn);
         } catch (err) {
-          return void res.writeHead(400, { 'content-type': 'text/plain' }).end((err as Error).message);
+          return void res.writeHead(400, { 'content-type': 'text/plain' }).end(err instanceof Error ? err.message : 'no');
         }
         const cookie = `${COOKIE}=${signIn ?? ''}; Path=/; HttpOnly; SameSite=Strict${signIn === null ? '; Max-Age=0' : ''}`;
         return void res.writeHead(303, { 'set-cookie': cookie, location: '/' }).end();
@@ -100,8 +99,10 @@ export function pretendFrontDoor(): PretendFrontDoor {
       req.pipe(on);
     });
     await new Promise<void>((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', done));
+    const at = server.address();
+    if (at === null || typeof at === 'string') throw new Error('the pretend front door has no port');
     return {
-      url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      url: `http://127.0.0.1:${at.port}`,
       close: () =>
         new Promise<void>((done) => {
           server.close(() => done());

@@ -1,4 +1,4 @@
-export { pretendFrontDoor, type PretendFrontDoor } from './front-door.js';
+export { pretendFrontDoor, type PretendFrontDoor } from './testing/front-door.js';
 export { freePort, startPostgres, type LocalPostgres, type StartOptions } from './postgres.js';
 export { aheadAndBehindUtc } from './time-zones.js';
 export { throughout, until, type Patience } from './wait.js';

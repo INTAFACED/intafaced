@@ -2,7 +2,7 @@ import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { person, signedInReader, type SignedInOf } from '@intafaced/feature-kit';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { pretendFrontDoor } from './index.js';
+import { pretendFrontDoor } from '../index.js';
 
 const door = pretendFrontDoor();
 const trustOf = (d: typeof door) => ({
