@@ -1,3 +1,10 @@
-t = await home('phone'); page = t.page; await page.waitForTimeout(4000);
-print(await page.evaluate(() => [location.pathname, innerWidth, [...document.querySelectorAll('input,[role=combobox]')].map(i=>i.getAttribute('aria-label')+'|'+i.placeholder), [...document.querySelectorAll('button')].map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\n/g,' ')).slice(0,25)]));
-await t.snap('phone-home');
+const A='0x1111111111111111111111111111111111111111', A2='0x1111111111111111111199111111111111111111';
+const box = () => page.getByRole('combobox', { name: 'Search or say what to do' }).first();
+await box().click(); await page.waitForTimeout(800);
+const shown = async () => (await page.evaluate(() => { let e=document.querySelector('[aria-label="Search or say what to do"]'); while(e && !(e.innerText.length>5)) e=e.parentElement; let p=e; while(p.parentElement && p.parentElement.innerText.length < e.innerText.length+400 && p.parentElement!==document.body) p=p.parentElement; return p.innerText })).replace(/\n+/g,' | ').slice(0,450);
+for (const [w,line] of [[390,'send 50000 from trading to '+A],[390,'send 5 from wallet to '+A],[390,'send from trading to '+A],[390,'move 50000 from trading to wallet'],[390,'send 100 from trading to '+A],[320,'send 100 from trading to '+A2],[360,'send 50000 from trading to '+A],[414,'send 100 from trading to '+A]]) {
+  await page.setViewportSize({width:w,height:844});
+  await box().fill(line); await page.waitForTimeout(3500);
+  print(w+' >> '+line.replace(A2,'A2').replace(A,'A')+'\n   '+(await shown()));
+  await t.snap('phone-'+w+'-'+line.split(' ').slice(0,3).join('-')+(line.endsWith(A2)?'-changed':''));
+}
