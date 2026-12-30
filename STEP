@@ -1,4 +1,2 @@
-const pg = B.page; await kit.home(B, whoB);
-await pg.getByRole('button', { name: 'Your account' }).click(); await pg.waitForTimeout(3000);
-const t = (await pg.locator('body').innerText()).replace(/\s+/g, ' '); print(t.match(/@[\w_]+/g)); print(t.match(/.{0,150}@.{0,150}/)?.[0] || t.slice(-900));
-await B.snap('b-account');
+const pg = B.page;
+const d = await pg.locator('[role=dialog]').first().innerText().catch(()=>'' ); print(d.replace(/\s+/g,' ').slice(0,900));
