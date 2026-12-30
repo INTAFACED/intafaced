@@ -1,6 +1,2 @@
-const ctx = (await open('phone')).page.context(); const a = ctx.pages().at(-1);
-const b = a.getByRole('button',{name:'Hold to protect'});
-await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox();
-await a.mouse.move(r.x+r.width/2, r.y+r.height/2); await a.mouse.down(); await a.waitForTimeout(2500); await a.mouse.up();
-await a.waitForTimeout(25000);
-print((await a.locator('body').innerText()).replace(/\n+/g,'\n').split('Activity').pop().slice(0,1500));
+const ph = await home('phone');
+print(await ph.out(500));
