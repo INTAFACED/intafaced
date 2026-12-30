@@ -1,7 +1,7 @@
 // A weekly payment, the wallet's orders ended with one signature, and the payments' service gone for a moment.
 const G = globalThis.__proof;
 const crypto = process.getBuiltinModule('node:crypto');
-const friend = await another('laptop', 'friend');
+const friend = await kit.another('laptop', 'friend');
 const id = crypto.randomUUID();
 const { toSign } = await G.room('/api/people-pay/v1/repeats', { id, to: friend.who.handle, amount: '10', note: 'TEST rent', every: 'week', times: 3 });
 const signatures = [];
