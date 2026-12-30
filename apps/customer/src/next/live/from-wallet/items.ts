@@ -1,8 +1,10 @@
 /** What the service says of orders from a wallet, as the screens know it. */
 import type { DeskView, OrderView, PlanView, WalletView } from '@intafaced/onchain-desk-contract';
+import { endsWithHome } from '@intafaced/onchain-desk-contract/signed';
+import { parseUnits } from 'viem';
 import { add, compare, dec, ratio, roundScaled, str, ZERO } from '../../../data/decimal';
 import type { Dec } from '../../plug';
-import type { Permit, Sum, WalletOrder, WalletState } from '../../plug/from-wallet';
+import type { Permit, Put, Sum, WalletOrder, WalletState } from '../../plug/from-wallet';
 import { COUNTING, ofOrderNote, ofPlanNote } from './notes';
 
 /** The app calls a coin by its own name: wrapped ETH is the ETH that a wallet can trade with. */
@@ -82,6 +84,7 @@ export function ofOrder(desk: DeskView, o: OrderView, now: number, v: WalletView
           ? 'Its time is over. In a few minutes it is certain that it didn’t trade.'
           : says.words,
     ...(state === 'waits' && says.stuck ? { stuck: says.stuck } : {}),
+    ...(may && o.state === 'refused' ? { turnedDown: true as const } : {}),
     got: o.fill ? named(desk, o.buyToken, o.fill.bought) : null,
     may: may ? ['rule out'] : state === 'waits' ? ['stop'] : [],
     stopping: may ? 'transaction' : 'signature',
@@ -190,5 +193,15 @@ export function permitsOf(desk: DeskView, w: WalletView): Permit[] {
     );
   });
 }
-export const asideOf = (desk: DeskView, w: WalletView): Sum[] =>
-  w.balances.flatMap((b) => (b.home === 'free' && compare(dec(b.free) ?? ZERO, ZERO) > 0 ? [named(desk, b.token, b.free)] : []));
+/** What can come home, and by the service's own rule what ends with it. The check before it is signed goes by the same one. */
+export const asideOf = (desk: DeskView, w: WalletView): Put[] =>
+  w.balances.flatMap((b) => {
+    if (b.home !== 'free' || compare(dec(b.free) ?? ZERO, ZERO) <= 0) return [];
+    const coin = tokenAt(desk, b.token),
+      ends = coin
+        ? w.plans
+            .filter((p) => same(p.sellToken, b.token) && endsWithHome(p, parseUnits(b.allowedFromAccount, coin.decimals)))
+            .map((p) => p.id)
+        : [];
+    return [{ ...named(desk, b.token, b.free), ...(ends.length ? { ends } : {}) }];
+  });

@@ -355,6 +355,43 @@ test('what was stopped can’t be stopped again, also when its permission may st
   }
 });
 
+// Catches: “Stopped” over an order that nobody stopped: it was turned down after it was signed, and somebody who has it could still trade it.
+test('one that was turned down says so, also while it could still trade', async () => {
+  for (const face of [<PhoneWalletOrder key="p" id="w" at={0} />, <GlassWalletOrder key="g" id="w" />]) {
+    const at = (some: Partial<WalletOrder>) =>
+      plugOf(wallet({ items: live([order({ id: 'w', state: 'stopping', may: ['rule out'], stopping: 'transaction', ...some })]) }));
+    await show(at({ turnedDown: true }), face);
+    expect(box.querySelector('.fw-state')!.textContent).toBe('Turned down, but could still trade');
+    expect(button('Make certain')).toBeDefined();
+    await show(at({}), face);
+    expect(box.querySelector('.fw-state')!.textContent).toBe('Stopped, but not for certain');
+  }
+});
+
+// Catches: a weekly buy that is gone after money was brought home, and nobody had said so before the press.
+test('bringing money back names every order that ends with it, and no other', async () => {
+  const weekly = order({ id: 'w', do: 'repeat', state: 'runs', price: null, times: { done: 1, all: 4, next: SOON, gives: '50' } }),
+    stop = order({ id: 's', do: 'stop', side: 'sell', gives: { asset: 'ETH', amount: '1' }, price: '1800' });
+  for (const face of [<PhoneWalletPlace key="p" />, <GlassWalletPlace key="g" />]) {
+    const at = (ends?: readonly string[]) =>
+        plugOf(wallet({ items: live([weekly, stop]), aside: live([{ asset: 'USDC', amount: '50', ...(ends ? { ends } : {}) }]) })),
+      named = () => box.querySelector('.fw-ends')?.textContent ?? '';
+    await show(at(['w']), face);
+    expect(named()).toContain('ends this order for good');
+    expect(named()).toContain('Buy ETH for $50, 4 times');
+    expect(named()).not.toContain('if it falls');
+    await show(at(['w', 's']), face);
+    expect(named()).toContain('ends these 2 orders for good');
+    expect(named()).toContain('if it falls to $1,800');
+    // One that this page can't show is still counted: it ends all the same.
+    await show(at(['w', 'elsewhere']), face);
+    expect(named()).toContain('ends these 2 orders for good');
+    expect(named()).toContain('One of them can’t be shown here');
+    await show(at(), face);
+    expect(named()).toBe('');
+  }
+});
+
 // Catches: “it allows nothing” where nobody could read what it allows.
 test('a wallet that can’t be read is never said to allow nothing', async () => {
   for (const face of [<PhoneWalletPlace key="p" />, <GlassWalletPlace key="g" />]) {

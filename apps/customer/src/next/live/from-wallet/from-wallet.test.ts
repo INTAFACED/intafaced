@@ -1138,6 +1138,8 @@ describe('what is said of it', () => {
       one = (more: Partial<OrderView>) => all({ ...w.running, plans: [], orders: [{ ...o.refusedNow, ...more }] })[0]!;
     const may = one({});
     expect(may).toMatchObject({ state: 'stopping', final: false, may: ['rule out'], stopping: 'transaction' });
+    expect(may.turnedDown).toBe(true);
+    expect(all({ ...w.running, plans: [], orders: [o.cancelled] })[0]!.turnedDown).toBeUndefined();
     expect(may.words).toContain('turned it down (“UnsupportedToken”), but they have your signature');
     expect(may.words).toContain('its money counts as needed. Make certain that it can’t trade');
     const soon = one({ mayStillTrade: false });
@@ -1288,6 +1290,28 @@ describe('what is said of it', () => {
     const partly = of({ home: 'free', account: '150', free: '50' });
     expect(partly.aside).toEqual([{ asset: 'USDC', amount: '50' }]);
     expect(partly.notes).toEqual([expect.stringContaining('$100 is put aside for an order that still runs')]);
+  });
+  // Catches: an order that ends together with money that comes home, by the rule of the service, and the page doesn't know it.
+  it('knows every order that ends when money is brought back', () => {
+    const { running } = EXAMPLES.wallet,
+      { plans } = EXAMPLES,
+      ends = (allowedFromAccount: string, all: WalletView['plans']) =>
+        known(
+          stand({
+            view: {
+              ...running,
+              plans: all,
+              balances: running.balances.map((b) =>
+                b.token === USDC ? { ...b, home: 'free' as const, account: '50', free: '50', allowedFromAccount } : b,
+              ),
+            },
+          }).it.aside.read(),
+        )[0]!.ends;
+    // The weekly buy goes on by itself. Only where its money can't be taken any more does it end with this. The stop sells another coin.
+    expect(ends('1000000', [plans.weekly, plans.stop])).toBeUndefined();
+    expect(ends('0', [plans.weekly, plans.stop])).toEqual([plans.weekly.id]);
+    // One that was stopped, but not in a final block, is ended once more.
+    expect(ends('1000000', [plans.weekly, plans.weeklyEndedNow])).toEqual([plans.weeklyEndedNow.id]);
   });
   // Catches: the coin sold that a stop is there to protect, and nobody told that the stop sells nothing from then on.
   it('says before the press that something else waits for the same money', () => {

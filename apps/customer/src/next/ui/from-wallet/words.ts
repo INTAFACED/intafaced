@@ -209,17 +209,19 @@ export const stateOf = (x: WalletOrder): readonly [string, Tone] =>
             : 'Can’t trade now',
         'doubt',
       ]
-    : x.state === 'stopping' && !x.may.includes('rule out')
-      ? ['Stopped, not final yet', 'wait']
-      : x.state === 'traded' && !x.final
-        ? ['Traded, not final yet', 'wait']
-        : x.state === 'runs' && x.times
-          ? [`${x.times.done} of ${x.times.all} done`, 'wait']
-          : x.state === 'waits' && x.do === 'now'
-            ? ['Looks for the best price', 'wait']
-            : x.state === 'ended' && x.times
-              ? [`${x.times.done} of ${x.times.all} traded`, x.times.done ? 'good' : 'over']
-              : STATE[x.state];
+    : x.turnedDown
+      ? ['Turned down, but could still trade', 'doubt']
+      : x.state === 'stopping' && !x.may.includes('rule out')
+        ? ['Stopped, not final yet', 'wait']
+        : x.state === 'traded' && !x.final
+          ? ['Traded, not final yet', 'wait']
+          : x.state === 'runs' && x.times
+            ? [`${x.times.done} of ${x.times.all} done`, 'wait']
+            : x.state === 'waits' && x.do === 'now'
+              ? ['Looks for the best price', 'wait']
+              : x.state === 'ended' && x.times
+                ? [`${x.times.done} of ${x.times.all} traded`, x.times.done ? 'good' : 'over']
+                : STATE[x.state];
 const coins = (x: WalletOrder): string => (x.gives.asset === 'USDC' ? 'dollars' : x.gives.asset);
 /** What keeps one that waits from trading, and what helps. Nobody may count on it without having read this. */
 function stuckSays(x: WalletOrder): string | null {
@@ -318,6 +320,23 @@ export const WENT = 'It went out. The network is counting it, and this page says
 /** Under the ways to take permissions away. */
 export const TAKES_AWAY =
   'Each costs a network fee. With everything taken away nothing that waits can trade. A signed order can again once you allow it, but what repeats and every stop has to be set anew.';
+/** Money that lies apart. It need not be from an order: anybody can send some there. */
+export const liesApart = (all: readonly Sum[]): string =>
+  `${all.map(sum).join(' and ')} ${all.length === 1 ? 'lies' : 'lie'} in your order account, and nothing that still trades needs it. Only you can take it back.`;
+/** What goes with it. Nobody may find out afterwards that their weekly buy is over. */
+export const endsToo = (all: readonly { ends?: readonly string[] }[], items: readonly WalletOrder[]) => {
+  const ids = [...new Set(all.flatMap((x) => x.ends ?? []))],
+    shown = items.filter((x) => ids.includes(x.id)),
+    lost = ids.length - shown.length;
+  return ids.length
+    ? {
+        words: `Bringing it back also ends ${ids.length === 1 ? 'this order' : `these ${ids.length} orders`} for good.${
+          lost ? ` ${lost === 1 ? 'One' : lost} of them can’t be shown here.` : ''
+        }`,
+        shown,
+      }
+    : null;
+};
 /** The rows of the page of one order. */
 export function orderFacts(x: WalletOrder): readonly (readonly [string, string])[] {
   const traded = x.state === 'traded',
