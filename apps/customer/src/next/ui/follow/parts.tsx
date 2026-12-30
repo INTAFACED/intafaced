@@ -1,8 +1,11 @@
 /** The pieces of the room that the desktop and the phone share: the field, the wait, the answer, and what stands beside it. */
 import { useEffect, useId, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { sub, toPixel } from '../../base/dec.ts';
-import { useNow } from '../../base/use-live.ts';
+import { NOT_YET } from '../../base/known.ts';
+import { useLive, useNow } from '../../base/use-live.ts';
+import type { FollowCopies } from '../../plug/follow-copy.ts';
 import { useOnLayout } from '../columns/kept.ts';
+import { known } from '../columns/trail.ts';
 import { useSize } from '../columns/kit.tsx';
 import type { FollowAnswer, FollowCannot, FollowExample, FollowLook, FollowSoFar, FollowState } from '../../plug/follow.ts';
 import { moneyWrong, type Follow } from './state.ts';
@@ -23,7 +26,9 @@ import {
   many,
   OVER,
   partWords,
+  percent,
   QUIET,
+  QUIET_FOLLOWS,
   reasonsOf,
   rowTerms,
   rowWords,
@@ -49,6 +54,7 @@ import { Way } from './way.tsx';
 
 const DAYS = [30, 90, 180] as const;
 const DELAYS = [0, 10, 60, 300] as const;
+const STOPS = ['0.1', '0.25'] as const;
 
 /** One line: whom, with how much, for how long and how late. Every part of it is a part of the question. */
 export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: boolean }): JSX.Element {
@@ -133,6 +139,13 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
           >
             As large as theirs
           </button>
+        </span>
+        <span className="picks" role="group" aria-label="A stop on every order">
+          {STOPS.map((one) => (
+            <button key={one} type="button" aria-pressed={t.stop === one} onClick={() => f.set({ stop: t.stop === one ? null : one })}>
+              Stop {percent(one)} away
+            </button>
+          ))}
         </span>
       </div>
       {f.no || f.away ? (
@@ -416,7 +429,7 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
       </ol>
       {s.soFar ? (
         <p className="fo-certain">
-          <b>Certain already:</b> {certainWords(s.soFar, now)} All of that is theirs. How much would have been yours comes next.
+          <b>Certain already:</b> {certainWords(s.soFar, now)} How much would have been yours comes next.
         </p>
       ) : null}
     </div>
@@ -524,6 +537,7 @@ export function Paid({ answer: a }: { answer: FollowAnswer }): JSX.Element | nul
     ['Your orders', count(a.orders.sent)],
     ['Bought and sold in all', dollars(a.orders.dollars)],
     ['Their trades too small for you', count(a.orders.tooSmall)],
+    ...(a.orders.stopped === undefined ? [] : [['Closed by your stops', count(a.orders.stopped)] as const]),
     ...(a.enough === null ? [] : [['To copy nine of ten', `from ${dollars(a.enough)}`] as const]),
   ];
   return (
@@ -578,7 +592,10 @@ export function Fit({ of }: { of: readonly string[] }): JSX.Element {
 }
 
 /** Whom they looked at, the newest first. What is still being read says how far it is, so whoever comes back finds it. */
-export function Looks({ follow: f }: { follow: Follow }): JSX.Element {
+export function Looks({ follow: f, copies }: { follow: Follow; copies: FollowCopies | undefined }): JSX.Element {
+  const on = new Set(
+    (known(useLive(copies?.all ?? NOT_YET)) ?? []).flatMap((one) => (one.state === 'running' ? [one.address.toLowerCase()] : [])),
+  );
   if (f.isVisitor) return <p className="words">Whom you look at stands here, for you alone.</p>;
   if (f.looks.is === 'loading') return <p className="words">Reading your list.</p>;
   if (f.looks.is === 'unknown') return <p className="words">{f.looks.why}</p>;
@@ -592,7 +609,10 @@ export function Looks({ follow: f }: { follow: Follow }): JSX.Element {
             <button type="button" className="item" aria-current={r.id === f.at ? 'true' : undefined} onClick={() => f.open(r.id)}>
               <span className="name">
                 <b className="n">{shortOf(r.address)}</b>
-                <small>{rowTerms(r.terms)}</small>
+                <small>
+                  {on.has(r.address.toLowerCase()) ? <b>You follow. </b> : null}
+                  {rowTerms(r.terms)}
+                </small>
               </span>
               <span className={`n ${tone}`}>
                 {says}
@@ -605,7 +625,7 @@ export function Looks({ follow: f }: { follow: Follow }): JSX.Element {
     </ul>
   );
 }
-export const Quiet = (): JSX.Element => <p className="fo-quiet">{QUIET}</p>;
+export const Quiet = ({ follows }: { follows: boolean }): JSX.Element => <p className="fo-quiet">{follows ? QUIET_FOLLOWS : QUIET}</p>;
 /** A list that scrolls begins at its first line when another trader opens. */
 export function useTop(of: string | null): React.RefObject<HTMLElement | null> {
   const top = useRef<HTMLElement>(null);

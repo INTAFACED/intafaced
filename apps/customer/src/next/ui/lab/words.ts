@@ -6,6 +6,7 @@ import { centsTo } from '../../base/total.ts';
 import type { Dec, Time } from '../../plug.ts';
 import type {
   LabCheck,
+  LabIdea,
   LabKept,
   LabNumber,
   LabOffer,
@@ -76,13 +77,31 @@ export function answerOf(r: Pick<LabResult, 'net' | 'gross' | 'start' | 'trades'
     of = `${s < 0 ? 'of' : 'on'} ${dollars(r.start)}`,
     verdict = r.trust?.verdict ?? 'not_known';
   if (s <= 0 || isSure(r)) return [`${costs[0]!.toUpperCase()}${costs.slice(1)} this would have`, made, `${of}.`];
-  const doubt = verdict !== 'nothing_against_it' ? DOUBT[verdict] : isReal(r) ? 'A cost is missing' : 'Its costs were too low';
+  const doubt = isOnlyUnseen(r)
+    ? 'It has no final check'
+    : verdict !== 'nothing_against_it'
+      ? DOUBT[verdict]
+      : isReal(r)
+        ? 'A cost is missing'
+        : 'Its costs were too low';
   return [`${doubt}: it would have`, made, `${of} ${costs}.`];
 }
 /** False: a cost was given lower than anybody pays. Such a result has no colour and no praise, only the reason why it is worth nothing. */
 export const isReal = (r: Pick<LabResult, 'trust'>): boolean => r.trust?.realCosts !== false;
 export const UNREAL = 'It was given lower costs than anybody really pays. A real account would have done worse than this.';
 const checkOf = (r: Pick<LabResult, 'trust'>, name: string): LabCheck | null => r.trust?.checks.find((one) => one.name === name) ?? null;
+/** What is open about a result. Lengths in pasted code are never known, and decide nothing. */
+const openIn = (r: Pick<LabResult, 'trust'>): readonly LabCheck[] =>
+  r.trust?.checks.filter((one) => one.state === 'not_known' && one.name !== 'small_changes') ?? [];
+/** Nothing is open about it but that no days are left on which it could be checked once more. */
+const isOnlyUnseen = (r: Pick<LabResult, 'trust'>): boolean =>
+  r.trust?.verdict === 'not_known' && openIn(r).length > 0 && openIn(r).every((one) => one.name === 'unseen_days');
+/**
+ * That no final check is left for this idea, or never was one, in the lab's own words. Null: it has one, or used it. Where the verdict is about exactly
+ * that, `openWords` says it already.
+ */
+export const uncheckedWords = (r: Pick<LabResult, 'trust'>): string | null => (r.trust?.verdict === 'not_known' ? null : unseenWords(r));
+export const unseenWords = (r: Pick<LabResult, 'trust'>): string | null => checkOf(r, 'unseen_days')?.says ?? null;
 const OPEN: ReadonlySet<LabVerdict | null | undefined> = new Set<LabVerdict>(['too_little', 'not_known']);
 /** The lab can't say what such a result is worth: too few trades, something that couldn't be checked, or a cost that nobody knows. */
 const isOpen = (r: Pick<LabResult, 'trust'>): boolean => OPEN.has(r.trust?.verdict) || checkOf(r, 'funding') !== null;
@@ -103,9 +122,8 @@ export const lineTone = (of: Dec, verdict: LabVerdict | null): '' | 'up' | 'down
 /** Why nobody can say what it is worth. It stands right under the answer, before anything else is said about it. */
 export function openWords(r: Pick<LabResult, 'trust' | 'trades' | 'net'>): string | null {
   if (!r.trust || r.trades === 0 || !isOpen(r)) return null;
-  const { verdict, checks } = r.trust,
-    // Lengths in pasted code are never known, and decide nothing.
-    left = checks.filter((one) => one.state === 'not_known' && one.name !== 'small_changes').map((one) => one.says);
+  const { verdict } = r.trust,
+    left = openIn(r).map((one) => one.says);
   if (verdict === 'too_little') return [fewWords(r), checkOf(r, 'funding')?.says].filter(Boolean).join(' ');
   return verdict === 'not_known' ? left.join(' ') || 'Nobody can say yet what this is worth.' : checkOf(r, 'funding')!.says;
 }
@@ -164,7 +182,7 @@ export function toldWords(t: LabTest, r: LabResult, name: string): string {
     isReal(r) ? null : UNREAL,
     [openWords(r), brokeWords(r)].filter(Boolean).join(' '),
     missedWords(r),
-    [r.trust?.verdict === 'too_little' ? null : luckWords(r), restWords(r)].filter(Boolean).join(' '),
+    [r.trust?.verdict === 'too_little' ? null : luckWords(r), restWords(r), uncheckedWords(r)].filter(Boolean).join(' '),
     `${name}, ${day(t.from)} to ${lastDay(t.until)}, ${countOf(r.trades, 'trade')}.${t.madeUp ? ' The prices are made up.' : ''}`,
   ]
     .filter(Boolean)
@@ -277,6 +295,7 @@ const ASKS: Readonly<Record<string, string>> = {
   money_ran_out: 'Money left behind each trade',
   learned_by_heart: 'No old prices written down',
   dates_in_the_code: 'No dates in the code',
+  unseen_days: 'A check on days you haven’t seen',
 };
 export const checkName = (name: string): string => ASKS[name] ?? `${name.slice(0, 1).toUpperCase()}${name.slice(1).replace(/_/g, ' ')}`;
 /** A number of an idea with what it counts: "3%", "$400", "8 candles". */
@@ -339,9 +358,22 @@ export const STEP: Readonly<Record<LabStep, string>> = {
 export const KEPT: Readonly<Record<LabKept['state'], string>> = {
   closed: 'Final check not used',
   opened: 'Final check used',
-  spoiled: 'Final check spoiled',
+  spoiled: 'Final check lost',
   none: 'No final check',
 };
+/** The others of theirs that keep some of the same days closed. Whoever opens these opens theirs. */
+export const twinsOf = (idea: LabIdea, all: readonly LabIdea[]): readonly LabIdea[] =>
+  all.filter(
+    ({ id, coin, kept }) =>
+      id !== idea.id && coin === idea.coin && kept.state === 'closed' && kept.from < idea.kept.until && kept.until > idea.kept.from,
+  );
+/** Several ideas by name, as a sentence says them: “a”, “b” and 3 more. */
+export function ideasSaid(names: readonly string[]): string {
+  const shown = names.slice(0, names.length > 3 ? 2 : 3).map((one) => `“${one}”`),
+    more = names.length - shown.length,
+    all = more ? [...shown, `${more} more`] : shown;
+  return all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
+}
 /** How long somebody held it: "3 hours", "2 days". */
 export function heldFor(ms: number): string {
   const h = Math.max(1, Math.round(ms / 3_600_000));

@@ -10,7 +10,7 @@ import { Face, long, many, when } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { Amount, Lit, whyOf } from '../parts.tsx';
 import type { Lab } from '../state.ts';
-import { countOf, dollars, exact, pct, toneOf } from '../words.ts';
+import { countOf, dollars, exact, pct, toneOf, uncheckedWords, unseenWords } from '../words.ts';
 import type { Alone } from './state.ts';
 import { Replay, Track } from './track.tsx';
 import {
@@ -118,7 +118,9 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
               : 'It failed its final check. You would have to say yes to that first.'
             : lab.idea?.kept.state === 'closed' && test.kind === 'try'
               ? 'You say how much it gets and when it must stop. The final check isn’t used yet: it would tell you more first.'
-              : 'You say how much it gets and when it must stop.'}
+              : lab.idea?.kept.state === 'spoiled' && test.kind === 'try'
+                ? 'You say how much it gets and when it must stop. Its final check is lost, so nobody knows how it does on days you hadn’t seen.'
+                : 'You say how much it gets and when it must stop.'}
       </span>
     </div>
   );
@@ -154,6 +156,7 @@ export function Start({
     left = test.asRun?.open ?? [],
     tested = test.asRun?.each ? `Its test used ${dollars(test.asRun.each)} of ${dollars(result.start)}.` : '',
     one = means ? lossOf(means.each, test) : null,
+    unchecked = uncheckedWords(result),
     // The page draws again with every price, and this only changes with what they type.
     [each, inDay, inAll] = [means?.each, means?.limits.day, means?.limits.total],
     again = useMemo(
@@ -187,6 +190,7 @@ export function Start({
           <div className={know.heavy ? 'alone-asks heavy' : 'alone-asks'}>
             <h3>What its test found</h3>
             <span>{know.says ? <Lit of={know.says} /> : 'Whether this was more than luck isn’t known.'}</span>
+            {unchecked ? <span>{unchecked}</span> : null}
             <span className="picks">
               <button type="button" aria-pressed={form.knows} disabled={busy} onClick={knows}>
                 {know.yes}
@@ -467,7 +471,16 @@ export function Against({
     </div>
   );
 }
-export function Compared({ run, result, test, of }: { run: AloneRun; result: AloneResult; test: LabTest; of: LabResult }): JSX.Element {
+export function Compared(all: { run: AloneRun; result: AloneResult; test: LabTest; of: LabResult }): JSX.Element {
+  const unseen = unseenWords(all.of);
+  return (
+    <>
+      <Both {...all} />
+      {unseen ? <p className="words">{unseen}</p> : null}
+    </>
+  );
+}
+function Both({ run, result, test, of }: { run: AloneRun; result: AloneResult; test: LabTest; of: LabResult }): JSX.Element {
   const [mine, its] = [closedOf(result), testedOf(of)],
     each = (all: readonly Dec[]): ReactNode => {
       const mean = meanOf(all);

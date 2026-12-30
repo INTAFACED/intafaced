@@ -216,6 +216,15 @@ export const wholeLots = (size: Amount, { lotDecimals }: Pick<Market, 'lotDecima
   return (size / lot) * lot;
 };
 
+/** svc-trade takes no price that is more than this away from the middle (`ENTRY_BPS` there). */
+const ENTRY_OFF = (3n * SCALE) / 1_000n;
+const BPS = 10_000n;
+/**
+ * What an order can lose down to its stop, for each dollar of it: the way from the worst price it may take, and the fees of both ways. svc-trade
+ * refuses what can lose more than the person's limit leaves, and reckons the same (`lossAtStop` in run-limits.ts).
+ */
+export const atStake = ({ stop, appFeeBps }: { readonly stop: Amount; readonly appFeeBps: Amount }, { exchangeFeeBps }: Market): Amount =>
+  stop + ENTRY_OFF + divCeil(mul(exchangeFeeBps + appFeeBps, 2n * SCALE + ENTRY_OFF + stop, 'ceil'), BPS);
 const grows = (held: Amount, to: Amount): boolean => abs(to) > abs(held) || isTurn(held, to);
 /**
  * What of a copied size may be held: the person's limits and the exchange's stop what is new, and never close what is there. An order below the
@@ -226,17 +235,20 @@ export function sizeOf(
   {
     have: worth,
     others,
+    left = () => null,
     terms,
     counts,
   }: {
     readonly have: () => Amount;
     /** Everything else they hold, each at the price of now. */
     readonly others: readonly { readonly worth: Amount; readonly market: Market }[];
-    readonly terms: Pick<Terms, 'mostLeverage' | 'mostPerMarket' | 'smallestOrder'>;
+    /** What new stops may still take before the person's limit, once all that are there are met. Null: nobody has to look at that. */
+    readonly left?: () => Amount | null;
+    readonly terms: Pick<Terms, 'mostLeverage' | 'mostPerMarket' | 'smallestOrder' | 'stop' | 'appFeeBps'>;
     readonly counts: Pick<Counts, 'limits' | 'small'>;
   },
-): { readonly to: Amount; readonly isLimited: boolean; readonly isTooSmall: boolean } {
-  let [to, isLimited] = [copied, false];
+): { readonly to: Amount; readonly isLimited: boolean; readonly isTooSmall: boolean; readonly isByStops: boolean } {
+  let [to, isLimited, isByStops] = [copied, false, false];
   if (counts.limits && grows(held, to)) {
     const have = worth();
     const all = others.reduce((sum, other) => sum + other.worth, ZERO);
@@ -245,19 +257,28 @@ export function sizeOf(
     const theExchange = mul(max(ZERO, have - bound), mostTimes(market, mul(abs(to), middle, 'ceil')), 'floor');
     const own = min(mul(terms.mostLeverage, have, 'floor') - all, mul(terms.mostPerMarket, have, 'floor'));
     const room = max(ZERO, min(own, theExchange));
-    const at = middle > ZERO ? div(room, middle, 'floor') : ZERO;
+    const had = held === ZERO || isTurn(held, to) ? ZERO : abs(held);
+    // What the new stops may take is all that is left for them, so only so much may come on top.
+    const more = terms.stop ? left() : null;
+    const byStops =
+      more === null || !terms.stop
+        ? null
+        : div(max(ZERO, more), atStake({ stop: terms.stop, appFeeBps: terms.appFeeBps }, market), 'floor');
+    const byLimits = middle > ZERO ? div(room, middle, 'floor') : ZERO;
+    const at = middle > ZERO && byStops !== null ? min(byLimits, had + div(byStops, middle, 'floor')) : byLimits;
     const most = counts.small ? wholeLots(at, market) : at;
     if (abs(to) > most) {
       isLimited = true;
+      isByStops = at < byLimits;
       const size = held !== ZERO && !isTurn(held, to) ? max(most, abs(held)) : most;
       to = to > ZERO ? size : -size;
-      if (to === held) return { to, isLimited, isTooSmall: false };
+      if (to === held) return { to, isLimited, isTooSmall: false, isByStops };
     }
   }
   if (counts.small && to !== ZERO && mul(abs(to - held), middle) < terms.smallestOrder)
     // The trader is on the other side now: what is left of the old one goes, however small the new one would be.
-    return { to: isTurn(held, to) ? ZERO : held, isLimited, isTooSmall: true };
-  return { to, isLimited, isTooSmall: false };
+    return { to: isTurn(held, to) ? ZERO : held, isLimited, isTooSmall: true, isByStops };
+  return { to, isLimited, isTooSmall: false, isByStops };
 }
 
 /** A market may be quiet for some hours: then it has no bar, and its last price still stands. After this long nobody knows it any more. */
@@ -284,6 +305,11 @@ export function joined(old: Part, more: Part, { before, after }: { readonly befo
   return { money: money >> over, worth: worth >> over };
 }
 
+interface Stop {
+  readonly size: Amount;
+  readonly at: Amount;
+  readonly sinceMs: number;
+}
 interface Mine {
   readonly about: Coin;
   held: Amount;
@@ -296,6 +322,12 @@ interface Mine {
   /** The newest price that is known, and since when. */
   price: Amount;
   pricedMs: number;
+  /** The stops of its orders, the size of each above zero. They stay when it gets smaller, and go with the last of it. */
+  stops: readonly Stop[];
+  /** Up to here the prices have been held against them. */
+  stopsMs: number;
+  /** What was to be held after the last trade of theirs. Whoever holds less has lost it to a stop. */
+  meant: Amount;
   /** The price when it was last looked at. */
   seen: Amount;
   /** What the position brought up to now. */
@@ -322,6 +354,10 @@ export interface Way {
   readonly theirs?: MoneyAs;
   /** Markets where each position has money of its own: true sets aside the least the exchange takes, and false lets all of it stand behind them. */
   readonly isAlone?: boolean;
+  /** Whether a stop that perhaps was met counts as met. Left out: only where every price is at its worst. */
+  readonly isMet?: boolean;
+  /** What all that is open was worth when the stops left no room for all of an order: the least or the most of that moment. */
+  readonly room?: 'least' | 'most';
 }
 interface Trade {
   readonly market: Market;
@@ -342,7 +378,7 @@ interface Step extends Omit<Trade, 'market' | 'middle'> {
 export function run(
   { coins, fills, theirMoney }: Ready,
   terms: Terms,
-  { counts = ALL, tell, theirs: moneyAs = 'least', isAlone = false }: Way = {},
+  { counts = ALL, tell, theirs: moneyAs = 'least', isAlone = false, isMet = counts.price === 'bad', room: roomAs }: Way = {},
 ): Run {
   const { money, fromMs, untilMs, delayMs } = terms;
   const joins = !counts.start || terms.atStart === 'join';
@@ -362,6 +398,7 @@ export function run(
   let fundingAtMost = ZERO;
   const untold = new Map<string, { coin: string; dayMs: number; hours: number }>();
   const isOver = (): boolean => stoppedAtMs !== null || forcedAtMs !== null;
+  let [stopped, stoppedPerhaps, cutByStops] = [0, 0, 0];
   let [peak, peakInside, worstFall, worstFallInside, guessed] = [money, money, ZERO, ZERO, 0];
   const grew = { theirs: 0, copied: 0 };
   /** Up to here the prices of what is open have been looked through. */
@@ -378,6 +415,9 @@ export function run(
       follows: joins || heldAt(about, fromMs) === ZERO,
       price: ZERO,
       pricedMs: Number.NEGATIVE_INFINITY,
+      stops: [],
+      stopsMs: fromMs,
+      meant: ZERO,
       seen: ZERO,
       brought: ZERO,
       own: null,
@@ -468,6 +508,63 @@ export function run(
   };
 
   /**
+   * Holds every bar that has ended against the stops, the nearest stop first. A stop was surely met in a bar that began after it was there, or ended
+   * beyond it. In the bar in which it was placed the price can have been there before, and in the one in which the trader trades again (`isLast`) also
+   * after that: then nobody knows. It fills at its own price, or at the first or the worst one beyond it.
+   */
+  const meetStops = (one: Mine, atMs: number, isLast = false): void => {
+    if (one.stops.length === 0) return;
+    const { market, prices } = one.about;
+    const isLong = one.held > ZERO;
+    const isBeyond = (price: Amount, stop: Stop): boolean => (isLong ? price <= stop.at : price >= stop.at);
+    for (const bar of prices.through(one.stopsMs, atMs)) {
+      const isEnded = bar.endMs <= atMs;
+      if (!isEnded && !isLast) return;
+      if (isEnded) one.stopsMs = bar.endMs;
+      const deepest = isLong ? bar.low : bar.high;
+      for (const stop of [...one.stops].sort((a, b) => (a.at === b.at ? 0 : a.at > b.at === isLong ? -1 : 1))) {
+        if (one.held === ZERO || !isBeyond(deepest, stop)) break;
+        const isAfter = bar.openMs >= stop.sinceMs;
+        const isSure = isEnded && (isAfter || isBeyond(bar.close, stop));
+        if (!isSure) stoppedPerhaps += 1;
+        if (!isSure && !isMet) continue;
+        const size = min(stop.size, abs(one.held));
+        const middle = counts.price === 'bad' ? deepest : isAfter && isBeyond(bar.open, stop) ? bar.open : stop.at;
+        const [before, last] = [one.stops, mark(one, atMs)];
+        const { pricedMs } = one;
+        stopped += 1;
+        trade(one, one.held - (isLong ? size : -size), { market, middle, like: null, atMs });
+        if (one.held === ZERO) {
+          // It is left alone until the trader is out of it.
+          [one.part, one.adds, one.follows] = [null, null, false];
+          return;
+        }
+        [one.stops, one.price, one.pricedMs, one.seen] = [before.filter((other) => other !== stop), last, pricedMs, last];
+      }
+    }
+  };
+  /** By how much the worth of all that is open can have been another one at a moment: only a bar tells of it. */
+  const offAt = (atMs: number): Amount =>
+    [...open].reduce((all, { held, about }) => {
+      const bar = about.prices.across(atMs, atMs + 1)?.[0];
+      return bar ? all + mul(abs(held), bar.high - bar.low, 'ceil') : all;
+    }, ZERO);
+  /** What all stops together can take from here, with the fee of the way out. */
+  const atStops = (): Amount => {
+    let all = ZERO;
+    for (const { held, price, stops, about } of open) {
+      let rest = abs(held);
+      for (const { size, at } of stops) {
+        const taken = min(size, rest);
+        all += max(ZERO, mul(taken, held > ZERO ? price - at : at - price, 'ceil'));
+        all += feeOn(mul(taken, at, 'ceil'), about.market.exchangeFeeBps + terms.appFeeBps);
+        rest -= taken;
+      }
+    }
+    return all;
+  };
+
+  /**
    * Before anything changes: how deep it can have been since the last look. Every open position at the worst price of its bars at once, from the
    * highest point there can have been, with every one at its best. In which order the prices came inside a bar nobody knows.
    *
@@ -478,6 +575,7 @@ export function run(
     if (atMs <= seenMs || isOver()) return;
     const sinceMs = seenMs;
     seenMs = atMs;
+    for (const one of open) meetStops(one, atMs);
     for (const one of open) {
       if (one.own === null) continue;
       const bars = one.about.prices.between(sinceMs, atMs);
@@ -573,6 +671,14 @@ export function run(
       if (one.brought + mul(one.held, price, 'floor') - own > ZERO) closedWithGain += 1;
       one.brought = to === ZERO ? ZERO : -mul(to, price, 'ceil') - (fees - own);
     } else one.brought -= mul(change, price, 'ceil') + exchangeFee + appFee;
+    if (terms.stop && counts.limits) {
+      const before = to === ZERO || ends ? [] : one.stops;
+      const more = abs(to) - (ends ? ZERO : abs(one.held));
+      const away = mul(middle, terms.stop, 'floor');
+      // Bars from before a position began say nothing about it.
+      if (before.length === 0) one.stopsMs = atMs;
+      one.stops = more > ZERO ? [...before, { size: more, at: to > ZERO ? middle - away : middle + away, sinceMs: atMs }] : before;
+    }
     one.own = isAlone && market.margin !== 'shared' ? setAside(one, to, { market, price }) : null;
     one.held = to;
     if (to === ZERO) open.delete(one);
@@ -631,24 +737,33 @@ export function run(
         one.part = joined(one.part, one.adds, { before: like.before, after: theirs });
     }
     const { market } = about;
+    // A part of it is gone by a stop. That they make theirs smaller is no reason to buy it back.
+    const isLost = like !== null && abs(one.held) < abs(one.meant) && abs(theirs) <= abs(like.before) && !isTurn(like.before, theirs);
     const copied = one.part ? lotsOf((theirs * one.part.money) / one.part.worth, market) : ZERO;
     const isKnown = one.part !== NOTHING;
     if (theirs === ZERO) one.part = null;
-    if (copied === one.held) {
+    if (copied === one.held || (isLost && grows(one.held, copied))) {
+      one.meant = one.held;
       if (copied === ZERO && theirs !== ZERO && isKnown) tooSmall += 1;
       return;
     }
     const middle = middleFor(copied > one.held ? 'buy' : 'sell');
     const others = counts.limits && grows(one.held, copied) ? [...open].filter((other) => other !== one) : [];
-    const { to, isLimited, isTooSmall } = sizeOf(
+    const { to, isLimited, isTooSmall, isByStops } = sizeOf(
       { held: one.held, to: copied, middle, market },
       {
         have: () => worthNow(atMs),
         others: others.map((other) => ({ worth: mul(abs(other.held), mark(other, atMs), 'ceil'), market: other.about.market })),
+        left: () => {
+          const off = roomAs === undefined ? ZERO : roomAs === 'least' ? -offAt(atMs) : offAt(atMs);
+          return min(worthNow(atMs) + off, money) - (money - mul(money, terms.mostLoss, 'floor')) - atStops();
+        },
         terms,
         counts,
       },
     );
+    one.meant = to;
+    if (isByStops) cutByStops += 1;
     if (isLimited) limited += 1;
     if (isTooSmall) tooSmall += 1;
     if (to === one.held) return;
@@ -767,16 +882,20 @@ export function run(
       const theirs = afterOf(fill);
       const turns = isTurn(fill.before, theirs);
       if (turns) one.part = null;
-      if (!one.follows) {
-        if (theirs !== ZERO && !turns) continue;
-        one.follows = true;
-        if (theirs === ZERO) continue;
-      }
+      /** Whoever came in the middle of a position of theirs, or was closed out of it by a stop, comes in with the next one. */
+      const isIn = (): boolean => {
+        if (one.follows) return true;
+        one.follows = theirs === ZERO || turns;
+        return turns;
+      };
+      if (!isIn()) continue;
       const { atMs, price } = fill;
       const grows = turns || abs(theirs) > abs(fill.before);
       const before = orders;
       lookInside(atMs + delayMs);
       if (isOver()) continue;
+      meetStops(one, atMs + delayMs, true);
+      if (!isIn()) continue;
       follow(fill.coin, {
         about,
         theirs,
@@ -836,6 +955,9 @@ export function run(
     guessed,
     grew,
     pricedBy,
+    stopped,
+    stoppedPerhaps,
+    cutByStops,
     hoursHeld,
     fundingUnknown,
     fundingAtMost,

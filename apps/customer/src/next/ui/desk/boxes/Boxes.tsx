@@ -279,12 +279,18 @@ function fitRows(rows: Set<TabMeasure>) {
     if (!more.hidden) more.hidden = true;
   }
   const crowded = [...rows].filter(({ row }) => row.scrollWidth > row.clientWidth + 1);
+  // Beside the number the open tab may shrink, so every tab is measured before the number stands there.
+  const widths = new Map(
+    crowded.map(({ row, tabs }) => {
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      return [row, new Map(tabs.map((t) => [t, t.offsetWidth + gap]))];
+    }),
+  );
   for (const { more } of crowded) more.hidden = false;
   const hidden = new Map<TabMeasure, Id[]>();
   for (const item of crowded) {
     const { row, tabs, more } = item;
-    const gap = parseFloat(getComputedStyle(row).columnGap) || 0,
-      wide = new Map(tabs.map((t) => [t, t.offsetWidth + gap])),
+    const wide = widths.get(row)!,
       front = tabs.find((t) => t.classList.contains('active'));
     let room = row.clientWidth - more.offsetWidth - (front ? wide.get(front)! : 0),
       full = false;

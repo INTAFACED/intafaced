@@ -3,6 +3,7 @@
  * the past and sends no order. Every amount is the service's own exact text; `between` always stands where `left` does.
  */
 import type { Dec, Live, Time } from '../plug.ts';
+import type { FollowCopies } from './follow-copy.ts';
 
 /** How they would have followed. What they never chose is as the service has it. */
 export interface FollowTerms {
@@ -13,6 +14,8 @@ export interface FollowTerms {
   readonly atStart: 'leave' | 'join';
   /** At most their money once in each market and three times in all, or trades as large beside their money as the trader's. */
   readonly size: 'careful' | 'theirs';
+  /** How far from its price every order has a stop: "0.1" is a tenth. Null: there is none. */
+  readonly stop: Dec | null;
 }
 /** What stands between the trader's result and theirs, in the order in which it is taken off. */
 export type FollowStep = 'not_followed' | 'start' | 'small' | 'limits' | 'later' | 'gap' | 'exchange_fee' | 'app_fee';
@@ -33,6 +36,7 @@ export type FollowCannot =
 /** Why nobody is told for sure that it would have been a gain. */
 export type FollowUnsure =
   | 'forced'
+  | 'stop'
   | 'funding'
   | 'market_gone'
   | 'markets_left_out'
@@ -82,6 +86,8 @@ export interface FollowAnswer {
     readonly closedWithGain: number;
     readonly tooSmall: number;
     readonly limited: number;
+    /** Closed by a stop before the trader did. Absent: there were none to be met. */
+    readonly stopped?: number | undefined;
   } | null;
   /** A part: "0.117". `atMost`: how deep it can have been for a moment. */
   readonly fall: { readonly deepest: Dec; readonly atMost: Dec } | null;
@@ -135,6 +141,8 @@ export interface FollowLook {
   readonly terms: FollowTerms;
   readonly askedAt: Time;
   readonly readAt: Time | null;
+  /** Why nobody can follow them, whatever the terms, in the service's words. Null: somebody can, or nobody knows yet. */
+  readonly never: string | null;
   readonly state: FollowState;
 }
 /** One line of their list. Its result is two ends, and never one likely figure. */
@@ -170,4 +178,6 @@ export interface FollowPart {
   readonly ask: (address: string, terms: FollowTerms, again?: boolean) => Promise<FollowDone<string>>;
   /** Deletes every look at this trader and all that was read about them. */
   readonly forget: (id: string) => Promise<FollowDone<number>>;
+  /** Following one with practice money. Absent: that can't be done here, and nothing in the room speaks of it. */
+  readonly copies?: FollowCopies;
 }

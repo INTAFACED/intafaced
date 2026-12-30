@@ -16,8 +16,9 @@ export interface LabRemark {
 }
 /**
  * A refusal in words for a person. `away`: nobody answered. `door`: signing in comes first. `asks`: what wasn't understood, or is missing; it is asked,
- * and never guessed. `seen`: these days were looked at before, so they can only be tested without a final check. `keeps`: the idea of theirs whose final
- * check still holds these days closed.
+ * and never guessed. `understood`: nothing but the stop is missing, and this is the rest as the lab reads it. `seen`: the last days were looked at before,
+ * so it can only be tested without a final check. `loses`: each idea of theirs that would lose its final check by this test, because it shows the days
+ * that idea keeps closed. `costsNothing`: the days on which the same can be tested and none of them loses anything.
  */
 export interface LabNo {
   readonly ok: false;
@@ -25,9 +26,22 @@ export interface LabNo {
   readonly away?: true;
   readonly door?: true;
   readonly seen?: true;
-  readonly keeps?: LabIdea;
+  readonly loses?: readonly LabLoser[];
+  readonly costsNothing?: LabSpan;
+  readonly understood?: readonly string[];
   readonly asks?: readonly LabRemark[];
   readonly offers?: readonly LabOffer[];
+}
+/** Whole days: from the first until the one after the last begins. */
+export interface LabSpan {
+  readonly from: Time;
+  readonly until: Time;
+}
+/** `idea`: null while only its name is known. */
+export interface LabLoser {
+  readonly id: string;
+  readonly name: string;
+  readonly idea: LabIdea | null;
 }
 /** A whole idea near theirs that can be tested. It is never exactly what they said, so `changed` always stands beside it. */
 export interface LabOffer {
@@ -207,7 +221,7 @@ export interface LabTest {
     | { readonly is: 'failed'; readonly words: string; readonly ours: boolean }
     | { readonly is: 'done'; readonly result: LabResult };
 }
-/** The days that nobody has looked at. They can be opened once. `spoiled`: another idea has shown some of them since. */
+/** The days that nobody has looked at. They can be opened once. `spoiled`: another idea has shown some of them since, so this check is lost for good. */
 export interface LabKept {
   readonly from: Time;
   readonly until: Time;
@@ -299,19 +313,26 @@ export interface LabPart {
   }): Promise<LabAnswer<LabDraft>>;
   /**
    * Tests what somebody said yes to, on $1,000. `idea`: it is a changed version of that one, so it counts as one more try of it. `nothingKept`:
-   * they were told that these days hold no final check any more, and want to see them all the same. `stop`: they took it back while it waited for
-   * the past of a coin, so nothing is tested.
+   * they were told that these days hold no final check any more, and want to see them all the same. `givesUp`: the ideas that lose their final check by
+   * it, after they read what that means (`LabNo.loses`). `days`: only these, so that none does (`LabNo.costsNothing`). `stop`: they took it back while
+   * it waited for the past of a coin, so nothing is tested.
    */
   confirm(
     draft: string,
-    how?: { readonly idea?: string; readonly nothingKept?: true; readonly stop?: AbortSignal },
+    how?: {
+      readonly idea?: string;
+      readonly nothingKept?: true;
+      readonly givesUp?: readonly string[];
+      readonly days?: LabSpan;
+      readonly stop?: AbortSignal;
+    },
   ): Promise<LabAnswer<LabStarted>>;
   /** The idea of this test with other numbers, by their `key`: one more try. */
   again(test: string, numbers: Readonly<Record<string, Dec>>): Promise<LabAnswer<LabStarted>>;
   /** The one look at the days kept back, with exactly what this test tested. It can't be taken back. */
   final(test: string): Promise<LabAnswer<LabStarted>>;
-  /** What this test tested, on another market. */
-  also(test: string, coin: LabCoin): Promise<LabAnswer<LabStarted>>;
+  /** What this test tested, on another market. `givesUp` as in `confirm`. */
+  also(test: string, coin: LabCoin, givesUp?: readonly string[]): Promise<LabAnswer<LabStarted>>;
   /** Deletes an idea for good, with its words, tests and results. How often somebody tried stays, and the answer says so. */
   forget(idea: string): Promise<LabAnswer<{ readonly says: string }>>;
 }

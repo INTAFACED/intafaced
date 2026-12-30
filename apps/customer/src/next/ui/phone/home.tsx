@@ -35,7 +35,7 @@ import type { Line as OneLine } from '../../plug/lines.ts';
 import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, useRoomCard, type PushOfferState } from '../columns/one-line.ts';
 import { countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
-import { usePrices, useUnsure } from '../../base/prices.ts';
+import { usePricesOf, useUnsure } from '../../base/prices.ts';
 import { still as stillLive } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts';
@@ -646,10 +646,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   );
 }
 
-const QUOTE_STATUS = (): number => 0;
 function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
   // Top only displays quote connection/staleness state — avoid re-rendering the header on every 200-market price tick.
-  const p = usePrices(usePart(plug.quotes, QUOTE_STATUS), useUnsure(plug)),
+  const p = usePricesOf(plug.quotes, useUnsure(plug)),
     who = useKnown(plug.who),
     open = useOpens(),
     house = useContext(HouseIs);

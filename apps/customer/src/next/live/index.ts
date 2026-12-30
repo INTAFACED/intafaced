@@ -243,6 +243,9 @@ async function allow(what: Offered): Promise<Refused | null> {
     return no;
   }
   const now = access.now.read();
+  // what leaving costs them is worked out with the fee they agreed to, and that is another one from here on
+  const { owner: mine } = access.acting();
+  if (mine && partsOf(what).includes('fee')) reloadVenueReads(account.feeMostKey(mine));
   for (const part of partsOf(what))
     if (!no && 'value' in now && now.value.wallet && !now.value.unsure && !now.value.missing.some((one) => one.what === part))
       shown.set(`${now.value.wallet} ${part}`, Date.now());

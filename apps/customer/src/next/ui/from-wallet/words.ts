@@ -340,6 +340,9 @@ export const WENT = 'It went out. The network is counting it, and this page says
 /** Under the ways to take permissions away. */
 export const TAKES_AWAY =
   'Each costs a network fee. With everything taken away nothing that waits can trade. A signed order can again once you allow it, but what repeats and every stop has to be set anew.';
+/** The file for the day we are gone. */
+export const GONE =
+  'Your orders wait on the network, not with us. This file has every step that ends them and brings your money home without us. Save it again after a new order.';
 /** Money that lies apart. It need not be from an order: anybody can send some there. */
 export const liesApart = (all: readonly Sum[]): string =>
   `${all.map(sum).join(' and ')} ${all.length === 1 ? 'lies' : 'lie'} in your order account, and nothing that still trades needs it. Only you can take it back, with one transaction for a network fee.`;

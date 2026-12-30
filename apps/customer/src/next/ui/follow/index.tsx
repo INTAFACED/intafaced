@@ -27,6 +27,9 @@ import {
   Starts,
   Whose,
 } from './parts.tsx';
+import { Begin, Offer, Runs } from './copy.tsx';
+import { useCopy } from './copy-state.ts';
+import { COPY_TITLE } from './copy-words.ts';
 import { useFollow, type Follow } from './state.ts';
 import { AHEAD, factsOf, slowerWords } from './words.ts';
 import './follow.css';
@@ -74,9 +77,11 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
     s = now?.state,
     a = s?.is === 'ready' ? s.answer : null,
     whole = a?.between ? a : null,
-    anyway = s?.is === 'ready' ? s.anyway : null;
+    anyway = s?.is === 'ready' ? s.anyway : null,
+    c = useCopy(part, f),
+    /** The copy, or the yes to one, stands where the pictures of the past do. */ view = c?.view ?? null;
   return (
-    <main className={`fo${whole ? ' whole' : ''}`} data-open data-rolls>
+    <main className={`fo${whole ? ' whole' : ''}${view ? ' copying' : ''}`} data-open data-rolls>
       <Pane className="fo-top" label={FOLLOW_TITLE}>
         <h1>{FOLLOW_TITLE}</h1>
         <Ask follow={f} />
@@ -104,11 +109,13 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
             {whole ? (
               <>
                 <Facts of={factsOf(whole)} />
-                <Bridge look={now} answer={whole} />
+                {c ? <Offer copying={c} /> : null}
+                {view ? null : <Bridge look={now} answer={whole} />}
               </>
             ) : (
               <>
                 {anyway ? <Anyway of={anyway} why={a.cannot} /> : null}
+                {c ? <Offer copying={c} /> : null}
                 <Title>{AHEAD}</Title>
                 <Ahead look={now} />
               </>
@@ -116,13 +123,20 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
           </>
         ) : null}
       </Pane>
-      {now && s?.is === 'reading' && !f.begins ? <Sample follow={f} part={part} /> : null}
+      {now && s?.is === 'reading' && !f.begins && !view ? <Sample follow={f} part={part} /> : null}
+      {c && view ? (
+        <Pane className="fo-follows" label={COPY_TITLE}>
+          {view === 'copy' && c.copy ? <Runs key={c.copy.id} copying={c} copy={c.copy} /> : <Begin key={c.look.id} copying={c} />}
+        </Pane>
+      ) : null}
       {whole && now ? (
+        <Pane className="fo-days">
+          <Title>{view === 'copy' ? 'Before you followed them, by the page' : 'Your money, day by day'}</Title>
+          <Worth key={now.id} answer={whole} />
+        </Pane>
+      ) : null}
+      {whole && now && !view ? (
         <>
-          <Pane className="fo-days">
-            <Title>Your money, day by day</Title>
-            <Worth key={now.id} answer={whole} />
-          </Pane>
           <Pane className="fo-begun">
             <Title>Begun on another day</Title>
             <Starts key={now.id} answer={whole} />
@@ -141,7 +155,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
         <Pane className="fo-mine">
           <Title>Whom you looked at</Title>
           <div className="list">
-            <Looks follow={f} />
+            <Looks follow={f} copies={part.copies} />
             {f.rows.length < 3 ? (
               <>
                 <h3>What you get, on made-up traders</h3>
@@ -162,7 +176,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
             <Fit of={a.assumed} />
           </Pane>
         ) : null}
-        <Quiet />
+        <Quiet follows={part.copies !== undefined} />
       </div>
     </main>
   );

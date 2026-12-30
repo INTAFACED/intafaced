@@ -1,9 +1,9 @@
 /** What the house says about its prices: one thing, true and the same in every room. */
 import { clockTime, dayDate, dayIn } from './shared.ts';
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { Known, Live, Plug, Time } from '../plug.ts';
 import { still } from './known.ts';
-import { usePart } from './use-live.ts';
+import { usePart, whileSeen } from './use-live.ts';
 
 /** What they are called while they come in: `word` in the line at the foot, `short` within a sentence. A page that plays a recording
  * again changes both before anything is drawn. No screen writes this itself. */
@@ -44,9 +44,10 @@ export function pricesSay(q: Known<unknown>, online: boolean, quiet: boolean, un
   if (q.is === 'known' && unsure) return 'Checking your account…';
   if (q.is === 'known') return tradesLate ? TRADES_LATE : prices.word;
   // what stands there from the last visit says so from the first moment
-  if (quiet && (q.is !== 'old' || Date.now() - q.at < AGO_MS)) return 'Connecting…';
+  if (quiet && (q.is !== 'old' || Date.now() - q.at < AGO_MS)) return CONNECTING;
   return q.is === 'old' ? `Prices of ${clock(q.at)}` : 'Reading prices…';
 }
+const CONNECTING = 'Connecting…';
 const ANY = (): boolean => true;
 export const READY: Live<readonly unknown[]> = still<readonly unknown[]>({ is: 'known', value: [], at: 0 });
 /**
@@ -83,4 +84,27 @@ export function usePrices(q: Known<unknown>, unsure = false, tradesLate = false)
     live: online && q.is === 'known' && !unsure && !tradesLate,
     quiet: (quiet && online) || checks,
   };
+}
+/**
+ * The same from the prices themselves. It draws again only when the words change, not at every price: when the prices stop or come back, and once they
+ * aren't of now with each minute that a last one still brings.
+ */
+export function usePricesOf(live: Live<unknown>, unsure = false): ReturnType<typeof usePrices> {
+  const read = useCallback((): string => {
+    const now = live.read();
+    return 'at' in now && (now.is === 'old' || !navigator.onLine) ? `${now.is} ${Math.floor(now.at / 60_000)}` : now.is;
+  }, [live]);
+  useSyncExternalStore(whileSeen(live.watch), read, read);
+  return usePrices(live.read(), unsure);
+}
+/** Beside one price: the same words, and only once it isn't of now. Null while it moves or comes in, and online also where there is none: the page says that itself. */
+export function useAge(live: Live<unknown>): { say: string; quiet: boolean } | null {
+  const { say, live: moves, quiet } = usePricesOf(live),
+    online = useSyncExternalStore(
+      network,
+      () => navigator.onLine,
+      () => true,
+    );
+  if (online && (moves || live.read().is !== 'old' || say === CONNECTING)) return null;
+  return { say, quiet };
 }

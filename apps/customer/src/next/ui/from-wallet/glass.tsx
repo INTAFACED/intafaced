@@ -18,7 +18,7 @@ import { others, useShown } from '../glass/stage-lines.ts';
 import { Big, Group, Line, Picks, Press, Say, Small, Tell, useAfter, useGoing } from '../glass/stage-parts.tsx';
 import { useFuelPrice, useNothingThere, useSureWallet, useWalletAct, useWalletOrder, useWalletPlace } from './acts.ts';
 import { haveWords, useTradesFromWallet, useWalletForm, useWalletOrders } from './form.ts';
-import { Asks, Before } from './parts.tsx';
+import { Asks, Before, SaveWayHome } from './parts.tsx';
 import { COSTS, EACH, LASTS, WHY } from './ways.ts';
 import {
   about,
@@ -35,6 +35,7 @@ import {
   endsHow,
   endsToo,
   factsOf,
+  GONE,
   fullDay,
   isOver,
   liesApart,
@@ -591,12 +592,18 @@ export function GlassWalletPlace(): JSX.Element {
             </div>
           ) : null}
           <div className="fw-acts">
-            <button type="button" disabled={!!a.busy} onClick={a.bringBack}>
+            <button type="button" disabled={!!a.busy} onClick={() => a.bringBack(p.aside)}>
               {a.busy === 'back' ? 'Look at your wallet' : 'Bring it back to my wallet'}
             </button>
           </div>
         </Group>
       ) : null}
+      <Group name="If we’re ever gone">
+        <Say>{GONE}</Say>
+        <div className="fw-acts">
+          <SaveWayHome />
+        </div>
+      </Group>
     </div>
   );
 }

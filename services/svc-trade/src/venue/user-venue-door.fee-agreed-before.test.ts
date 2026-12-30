@@ -148,7 +148,9 @@ describe('UserVenueDoor: our fee rose after they agreed to it', () => {
 
   // Catches: a running strategy or an assistant whose every order the exchange refuses since our fee rose, with nobody there to be asked.
   it('lets what trades without them go on at what they agreed to', async () => {
-    const program = { ...away.awayFrom, kid: 'ak_test_fee_agreed_before' } as Principal;
+    // A key's token names a sign-in too, so only `kid` says that a program sent it.
+    const program: Principal = { ...away.principal, kid: 'ak_test_fee_agreed_before' };
+    expect((await door('2.5').preview(program, away.owner, order(away))).value.builderFeeBps).toBe(a('0.5'));
     for (const [by, caller] of [
       [away.awayFrom, { liveRun: true }],
       [away.principal, { agentAccount: true }],

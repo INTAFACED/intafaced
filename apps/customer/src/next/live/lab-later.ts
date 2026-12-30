@@ -24,7 +24,7 @@ export function labLater(lab: Later<LabPart>): LabPart {
     confirm: (draft, how) => ask((now) => now.confirm(draft, how)),
     again: (test, numbers) => ask((now) => now.again(test, numbers)),
     final: (test) => ask((now) => now.final(test)),
-    also: (test, coin) => ask((now) => now.also(test, coin)),
+    also: (...given) => ask((now) => now.also(...given)),
     forget: (idea) => ask((now) => now.forget(idea)),
   };
 }

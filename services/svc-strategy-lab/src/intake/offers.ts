@@ -155,6 +155,11 @@ function speaksOfSize(text: string, size: NonNullable<Settings['size']>): boolea
 }
 const PARTLY =
   /\b(?:mov|trail|rais|bring|pull|shift|slid)\w* (?:(?:the|my|your|a) )*(?:stop|sl)\b|\bbreak ?-?even\b|\bscale\b|\b(?:thirds?|half|halves|quarters?|partials?|partially|the rest)\b/i;
+/** "Start with $10,000" is the money in the account, and "$30 per coin" is a move of the price. Neither is the size of a trade. */
+const NO_SIZE = /\b(?:start(?:s|ing|ed)?|begin(?:s|ning)?|initial) (?:\w+ ){0,3}?\d+(?:\.\d+)? usd\b|\b(?:per|a|each) coin\b/;
+/** "1.5% above the high", "at the session low, at most 2.5%": such a stop hangs on a line of the chart, and its number alone is another stop. */
+const LINE_STOP =
+  /\b(?:stop|sl)\b(?:[^.;]|\.(?=\d)){0,40}? percent (?:above|below|under|over|past|beyond) (?!(?:(?:the|my|our|where|what) )*(?:entry|entered|price|buy|bought|fill|it|i|we)\b)|\b(?:stop|sl)\b(?: loss)?(?: (?:is|at|goes|just|right|set|put|placed|under|below|above|over|beyond|behind|near|on|the|a|an|my))+ (?:\w+ ){0,4}?(?:low|high|lows|highs|wick|ema|sma|ma|band|vwap|swing|line|support|resistance)\b/;
 /** A time of the day or a year that became a price of one or two digits, or of four. */
 const TIMES = /\b(\d{1,2})(?: ?: ?\d\d\b| ?(?:am|pm|utc|gmt|o'?clock)\b)|\b(?:in|over|during|since|of|from|for|on) (20[12]\d)\b/gi;
 
@@ -184,8 +189,12 @@ class Search {
       const { size: _, ...others } = this.wrote;
       this.wrote = others;
     }
-    if (this.wrote.size !== undefined && !speaksOfSize(textOf(this.words), this.wrote.size)) {
+    if (this.wrote.size !== undefined && (NO_SIZE.test(textOf(this.words)) || !speaksOfSize(textOf(this.words), this.wrote.size))) {
       const { size: _, ...others } = this.wrote;
+      this.wrote = others;
+    }
+    if (LINE_STOP.test(textOf(this.words))) {
+      const { stopPercent: _, ...others } = this.wrote;
       this.wrote = others;
     }
     // "At 3% profit move the stop" and "a third at 80" are no target for the whole trade.
@@ -492,6 +501,7 @@ class Search {
     if (CLAIMS.some(([claim, against]) => state.changed.some((c) => claim.test(c)) && against.test(theirs))) return;
     const text = inPlainWords(draft.strategy, draft.notNamed);
     if (text === null) return;
+    if (NO_SIZE.test(textOf(this.words)) && draft.strategy.size !== undefined && 'usd' in draft.strategy.size) return;
     // "At 06:00 UTC" is a time and never a price of 6.
     if ([...this.asked.text.matchAll(TIMES)].some(([, hour, year]) => new RegExp(`price [a-z ]*\\b${hour ?? year}(?!\\.?\\d)`).test(text)))
       return;
@@ -518,7 +528,7 @@ class Search {
     return [
       ...(/\btrail/.test(text) && !isSaid(/trailing/)
         ? [`Your stop follows the price. Here it stays where it is, ${stopPercent}% from the entry.`]
-        : /\bstop\b[^.;]{0,40}? percent (?:above|below|under|over|past|beyond) (?!(?:(?:the|my|our|where|what) )*(?:entry|entered|price|buy|bought|fill|it|i|we)\b)/.test(
+        : /\bstop\b(?:[^.;]|\.(?=\d)){0,40}? percent (?:above|below|under|over|past|beyond) (?!(?:(?:the|my|our|where|what) )*(?:entry|entered|price|buy|bought|fill|it|i|we)\b)/.test(
               text,
             )
           ? [`Your stop is measured from a line. Here it is ${stopPercent}% from the entry.`]

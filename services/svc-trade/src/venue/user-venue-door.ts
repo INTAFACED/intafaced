@@ -2785,7 +2785,7 @@ export class UserVenueDoor {
       return carried.kind === 'place_order' ? carried : order;
     };
     const mine = account ?? (await this.account(owner));
-    const within = await this.withinAgreed(venue, mine, { intent: discounted, byItself: false });
+    const within = await this.withinAgreed(venue, mine, { intent: discounted, byItself: isApiKeyPrincipal(principal) });
     const agreed = within.kind === 'place_order' ? within : discounted;
     // They agreed to less than even the discounted fee, so that is what it costs and no discount had a part in it.
     const isLess = agreed !== discounted;
@@ -3601,7 +3601,7 @@ export class UserVenueDoor {
         true,
       );
       // A program with a key of theirs can't be asked anything either.
-      const byItself = tradesByItself(principal, caller) || !principal.sid;
+      const byItself = tradesByItself(principal, caller) || isApiKeyPrincipal(principal);
       finalIntent = await this.withinAgreed(venue, account, { intent: finalIntent, byItself });
       const forLeader = await this.forTheLeader(venue, finalIntent, desk);
       finalIntent = forLeader.intent;

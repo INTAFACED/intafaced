@@ -25,6 +25,9 @@ import {
   useTop,
   Whose,
 } from './parts.tsx';
+import { Begin, Offer, Runs } from './copy.tsx';
+import { useCopy } from './copy-state.ts';
+import { COPY_TITLE } from './copy-words.ts';
 import { useFollow } from './state.ts';
 import { AHEAD, factsOf, slowerWords } from './words.ts';
 import './follow.css';
@@ -71,6 +74,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
     a = s?.is === 'ready' ? s.answer : null,
     whole = a?.between ? a : null,
     anyway = s?.is === 'ready' ? s.anyway : null,
+    c = useCopy(part, f),
     top = useTop(f.at ?? f.example);
   return (
     <main className="fo" data-open ref={top}>
@@ -90,10 +94,16 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
           <>
             <Answer follow={f} look={now} answer={a} />
             {whole ? <Facts of={factsOf(whole)} /> : anyway ? <Anyway of={anyway} why={a.cannot} /> : null}
+            {c ? <Offer copying={c} phone /> : null}
           </>
         ) : null}
         {now && !f.begins ? <Acts key={now.id} follow={f} look={now} /> : null}
       </Pane>
+      {c?.view ? (
+        <Part name={c.view === 'copy' ? 'You follow them' : COPY_TITLE}>
+          {c.view === 'copy' && c.copy ? <Runs key={c.copy.id} copying={c} copy={c.copy} /> : <Begin key={c.look.id} copying={c} />}
+        </Part>
+      ) : null}
       {now && s?.is === 'reading' && !f.begins ? (
         <Part name={AHEAD}>
           <Ahead look={now} />
@@ -124,7 +134,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
         </>
       ) : null}
       <Part name="Whom you looked at">
-        <Looks follow={f} />
+        <Looks follow={f} copies={part.copies} />
       </Part>
       {f.rows.length < 3 ? (
         <Part name="What you get, on made-up traders">
@@ -141,7 +151,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
           <Lines of={a.assumed} />
         </Part>
       ) : null}
-      <Quiet />
+      <Quiet follows={part.copies !== undefined} />
     </main>
   );
 }

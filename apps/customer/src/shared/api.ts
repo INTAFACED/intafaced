@@ -46,6 +46,12 @@ export type ApiResult<T> =
       offers?: TextOffer[];
       /** Roughly how much longer what was asked for takes, when it is on its way. */
       waitSeconds?: number;
+      /** What was read of a text that only lacks one thing. */
+      understood?: string[];
+      /** What of theirs would lose something by it. They have to say yes to each. */
+      wouldLose?: { ideaId: string; name: string }[];
+      /** The days, as "2026-10-29", on which the same can be had and nothing is lost. */
+      costsNothing?: { from: string; to: string };
       /** The door in front of the services turned this try of a write away. That says nothing about an earlier one: `uncertain` beside it means that one is still without an answer. */
       sent?: false;
     };
@@ -307,6 +313,9 @@ export function createApiClient(
           ...(data?.problems?.length ? { problems: data.problems } : {}),
           ...(data?.offers?.length ? { offers: data.offers } : {}),
           ...(data?.waitSeconds === undefined ? {} : { waitSeconds: data.waitSeconds }),
+          ...(data?.understood?.length ? { understood: data.understood } : {}),
+          ...(data?.wouldLose?.length ? { wouldLose: data.wouldLose } : {}),
+          ...(data?.costsNothing ? { costsNothing: data.costsNothing } : {}),
           ...(error?.data?.p2pLimit ? { p2pLimit: error.data.p2pLimit } : {}),
           ...(code === 'auth.device_authorisation_required' && error?.data?.deviceAuthorisation
             ? { deviceAuthorisation: error.data.deviceAuthorisation }

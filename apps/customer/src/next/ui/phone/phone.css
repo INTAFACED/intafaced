@@ -2463,6 +2463,24 @@ body {
   & .coin.letters {
     line-height: 22px;
   }
+  /* What says that the price is old stands under it, so that both stay whole beside a long name. */
+  &:has(.c-aged) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 0 9px;
+    & > :first-child {
+      grid-row: 1 / 3;
+    }
+    & > b {
+      grid-row: 1 / 3;
+    }
+    & > span:not(:first-child),
+    & > .c-aged {
+      grid-column: 3;
+      text-align: end;
+    }
+  }
 }
 .ph .sh-x {
   position: absolute;
@@ -3003,6 +3021,16 @@ body {
     line-height: 15px;
     color: var(--w3);
   }
+  & .c-price small.warn {
+    color: var(--warn);
+  }
+}
+/* Under the price: when it was. */
+.ph .sh-body > .c-aged {
+  display: block;
+  padding: 1px var(--pad) 0;
+  font-size: 12px;
+  line-height: 16px;
 }
 .ph .c-now {
   display: flex;

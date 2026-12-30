@@ -102,6 +102,7 @@ const SAME: readonly (readonly [string, string])[] = [
   ['smas|sma line', 'sma'],
   ['ma line|mas|dma|m\\.a\\.|media movil', 'ma'],
   ['hull ma|hull moving average|hull', 'hma'],
+  ['hma hma', 'hma'],
   ['abv|abve|abvoe|abov', 'above'],
   ['blw|belw|belwo|bellow', 'below'],
   ['clodu|cluod', 'cloud'],
@@ -181,6 +182,17 @@ const SAME: readonly (readonly [string, string])[] = [
 ];
 const SAME_WORDS = SAME.map(([from, to]) => [new RegExp(`(?<![\\w$\\uE000/.-])(?:${from})(?![\\w/]|-(?=\\w))`, 'g'), to] as const);
 
+const LINE =
+  '(?:the )?(?:(?:ema|sma) ?\\(? ?\\d+ ?\\)?|\\d+(?:[ -](?:period|candle|bar|day))? ?(?:ema|sma)|macd(?: line)?|(?:its )?signal(?: line)?|vwap|price)';
+/** "The 200 SMA gets crossed from below by the 50 SMA": the 50 crosses above the 200. */
+const PASSIVE = new RegExp(
+  `(${LINE}) (?:(?:gets?|is|getting|being|was|has been) )*crossed (?:over )?(to the upside|upwards?|up|from (?:below|under|underneath|beneath)|to the downside|downwards?|down|from (?:above|over)) by (${LINE})`,
+  'g',
+);
+const CROSS_OF = new RegExp(
+  `\\b(?:a |the )?(crossunder|crossover|bullish cross|bearish cross) (?:of|between) (${LINE}) (?:and|with|over|under) (${LINE})`,
+  'g',
+);
 /** "Sell at five percent, no wait, four percent": the last word counts. */
 const TOOK_BACK = '(?:[ ,.]*(?:no wait|no|wait|actually|sorry|or rather|i mean|scratch that|make (?:it|that)|lets say|uh|um|yeah))+[ ,]+';
 
@@ -218,6 +230,77 @@ export function plainText(text: string, names: CoinNames): string {
     )
     .replace(/\bstrategy\. ?close(?: ?\([^()]*\)|_all ?\( ?\))/g, 'sell')
     .replace(/\b(?:wait|waiting) to (buy|short|go long|go short|get in|enter) until\b/g, '$1 when')
+    // Names of fields: "pair: BTC", "condition_long: ...", "max_hold_bars: 40", "capital_per_trade: $500".
+    .replace(/(?<=^|[|\n/;,] *)(?:pair|symbol|ticker|instrument|asset|market) ?[:=] ?(?=[\uE000a-z])/g, '')
+    .replace(/(?<=^|[|\n/;,] *)(?:interval|frame|resolution) ?[:=] ?(?=\d|[hmd]\d)/g, 'timeframe: ')
+    .replace(/\b(?:condition[_ ]?(long|short)|(long|short)[_ ]?condition)(?= ?[:=])/g, (_, a?: string, b?: string) => `${a ?? b} entry`)
+    .replace(/\b(?:condition[_ ]?exit|exit[_ ]?condition)(?= ?[:=])/g, 'exit')
+    .replace(/\bmax[_ ]?hold[_ ]?(?:bars|candles)? ?[:=] ?(\d+)(?: ?(?:bars|candles))?/g, 'sell after $1 candles')
+    .replace(/\b(?:capital|cash|money|usd)[_ ]?per[_ ]?trade ?[:=] ?(\$ ?[\d.,]+k?)/g, '$1 per trade')
+    // "Friday night at 20:00" is said by its time.
+    .replace(
+      /\b((?:mon|tues|wednes|thurs|fri|satur|sun)days?) (?:morning|afternoon|evening|night|noon)s?(?= (?:(?:at|around|about) )*\d\d?(?::\d\d| ?(?:am|pm|utc)))/g,
+      '$1',
+    )
+    .replace(/\b(?:around|about)(?= \d\d?:\d\d)/g, 'at')
+    // "10 EMA > 30 EMA > 60 EMA" are two rules.
+    .replace(
+      /((?:ema|sma) ?\(? ?\d+ ?\)?|\d+ ?(?:ema|sma)) ?([<>]) ?((?:ema|sma) ?\(? ?\d+ ?\)?|\d+ ?(?:ema|sma)) ?\2 ?((?:ema|sma) ?\(? ?\d+ ?\)?|\d+ ?(?:ema|sma))/g,
+      '$1 $2 $3 and $3 $2 $4',
+    )
+    // "Hold BTC while ..., and sit in cash the rest of the time": the way out is in the "while".
+    .replace(
+      /(?<=\b(?:hold|holding|own|owning|stay in|be in|be long)\b.*),? (?:and |then )?(?:sit|stay|be|go|park|move|switch)(?:ing)? (?:in|into|to) (?:stables?|stablecoins?|cash|usd[tc]?)(?: (?:the rest of the time|otherwise|when its not|if not|for the rest))?(?= ?(?:[.?!,;]|$))/gs,
+      '',
+    )
+    .replace(/\b(\d+) (candles?|bars|days|hours|weeks|closes)(?: \w+)? running\b/g, '$1 $2 in a row')
+    .replace(/ > ?(?=(?:go )?(?:long|short|buy|sell)\b)/g, ' then ')
+    .replace(
+      /\bso (?:that )?(?:a|the|each|every|one) (?:stop|loss|losing trade)(?: (?:out|hit))? (?:costs?|loses?|is|equals?) (?:me )?(\d[\d.]* ?%)/g,
+      'risk $1',
+    )
+    .replace(/\bsize it (?=risk \d)/g, '')
+    .replace(/\baccount for (?=[^.|;]{0,20}\b(?:commissions?|fees?|slippage)\b)/g, 'include ')
+    .replace(/\b(ema|sma|hma|rsi|atr|adx|vwap|macd|cci|mfi)(?: ?\(?)\1\b/g, '$1')
+    .replace(/\b(?:pour ?cents?|por ?ciento|por ?cento|prozent)\b/g, '%')
+    .replace(/\brisk nothing fancy\b/g, '')
+    .replace(
+      PASSIVE,
+      (_, ...[of, way = '', by]: string[]) => `${by} crosses ${/up|below|under|beneath/.test(way) ? 'above' : 'below'} ${of}`,
+    )
+    .replace(CROSS_OF, (_, ...[way = '', a, b]: string[]) => `${a} crosses ${/over|bullish/.test(way) ? 'above' : 'below'} ${b}`)
+    .replace(
+      /\b(cross(?:es|ing|ed)?|goes|going|moves|moving|falls|drops|slips|heads) down (?:past|through|thru|over|under|below|beneath)\b/g,
+      '$1 below',
+    )
+    .replace(/\b(cross(?:es|ing|ed)?|goes|going|moves|moving|climbs|pushes|heads) up (?:past|through|thru|over|above)\b/g, '$1 above')
+    .replace(/\bcross(?:es|ing)? from ?(?:<|below|under) ?(?=\d)/g, 'crosses above ')
+    .replace(/\bcross(?:es|ing)? from ?(?:>|above|over) ?(?=\d)/g, 'crosses below ')
+    .replace(/\b((?:red|green)(?:,? (?:red|green))+)\b/g, (all: string) => {
+      const said = all.split(/,? /);
+      return said.every((one) => one === said[0]) ? `${said.length} ${said[0]} candles in a row` : all;
+    })
+    .replace(
+      /(?<!\b(?:\d+|two|three|four|five|six|seven) (?:\w+ )?)\bback[- ]to[- ]back (red|green) (?:candles?|bars|closes)\b/g,
+      '2 $1 candles in a row',
+    )
+    .replace(
+      /\b(\d+|two|three|four|five|six|seven) (?:consecutive |straight )?(higher|lower)[- ]closing (?:candles|bars|days)\b/g,
+      '$1 $2 closes in a row',
+    )
+    .replace(/\b(buy|short|sell) if (?:so|thats so|thats the case|true)\b/g, '$1')
+    .replace(/(^|[.|;\n] ?)(?:test|try|testing) (?=(?:the )?(?:sma|ema|rsi|macd|\d+ ?(?:sma|ema)))/g, '$1')
+    .replace(/\b(?:down|up) (\S+) ?(?:percent|%), well (?=\S+ ?(?:percent|%)(?: or more)? (?:below|under|above))/g, '')
+    // "A golden cross trade: long the golden cross" names it twice.
+    .replace(/\b(?:golden|death) cross (?:trade|strategy|system|setup|idea|play)(?=.*\b(?:golden|death) cross\b)/gs, 'idea')
+    .replace(
+      /\bcross(es|ing|ed)?(?: back)?(?: to)? ?([<>])=?/g,
+      (_, form: string | undefined, sign: string) => `cross${form ?? ''} ${sign === '>' ? 'above' : 'below'} `,
+    )
+    .replace(
+      new RegExp(`\\b(a |the |any |every )?(?:dip|drop|fall|pullback|pull back|retrace)s?(?: (?:back|down))* to (?=${LINE})`, 'g'),
+      (_, before: string | undefined) => (before === undefined ? 'touches ' : `${before}touch of `),
+    )
     .replace(/\bb2b\b/g, 'back to back')
     .replace(/(?<=\d)pct\b/g, '%')
     .replace(/\buniversal(?: time)?\b/g, 'utc')

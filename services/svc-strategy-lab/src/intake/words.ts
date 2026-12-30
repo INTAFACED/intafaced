@@ -670,6 +670,14 @@ class Parser {
       this.size = size;
       return true;
     };
+    // "Start with $10,000" is the money in the account, and no trade of that size.
+    const before = r.words.slice(Math.max(0, r.at - 5), r.at).map((w) => w.text);
+    if (
+      /\b(?:start(?:s|ing|ed)?|begin(?:s|ning)?|initial)(?: (?:with|from|at|of|is|out|:|=|the|an?|my|capital|balance|account|equity|money|cash))*$/.test(
+        before.join(' '),
+      )
+    )
+      return null;
     return (
       this.trying(() => {
         r.take('use|with|for|invest|spend|size');

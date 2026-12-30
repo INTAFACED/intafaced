@@ -18,7 +18,7 @@ import { STOP } from './fixes.js';
 import { offersFor, type Lacks, type Tried } from './offers.js';
 import { Doubt, Unclear } from './talk/phrases.js';
 import { plainText } from './talk/plain-text.js';
-import { NO_ENTRY, heldAgainst, readTalk } from './talk/talk.js';
+import { NO_ENTRY, heldAgainst, readTalk, withCoins } from './talk/talk.js';
 import type { Said } from './talk/said.js';
 import { readOnce, readWords, type FromWords, type Word } from './words.js';
 
@@ -131,9 +131,10 @@ function heard(
 /** Whether what the first reader made of the words holds against them, seen from the outside. */
 function isSound(text: string, { rules, settings, notes }: FromWords, names: CoinNames): boolean {
   if (rules === null || text.length > MOST_TALK) return true;
-  const s = `${plainText(text, names)} `;
+  const s = `${withCoins(plainText(text, names), names, [])} `;
   if (rules.enterShort !== undefined && rules.enterLong !== undefined && !/\bshort/.test(s)) return false;
-  if (/\bdaily (?:candle|chart|coin|btc|eth|bitcoin|\uE000)|\uE000\w+ daily\b/.test(s) && settings.interval !== '1d') return false;
+  if (/\bdaily (?:candle|chart|coin|btc|eth|bitcoin|\uE000)|(?:\uE000|coin_)\w+ daily\b/.test(s) && settings.interval !== '1d')
+    return false;
   try {
     heldAgainst(s, { rules, settings, notes: notes.map((n) => `${n.text} ${n.why}`), lacksFurthest: false });
   } catch (error) {

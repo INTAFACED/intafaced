@@ -1471,7 +1471,8 @@ export class LiveRuns {
   private async stepSignals(r: LiveRunRecord, tier: Principal['tier'], mayOpen: boolean): Promise<void> {
     const { renewals } = this;
     const person = ownerPrincipal(r.userId, tier);
-    const run = (isPermissionEnding(r, this.deps.now()) ? await renewals?.taken(person, r) : await renewals?.still(person, r)) ?? r;
+    const newest = (isPermissionEnding(r, this.deps.now()) && (await renewals?.taken(person, r))) || r;
+    const run = (await renewals?.still(person, newest)) ?? newest;
     await this.deps.signals?.step(run, await this.hands(run, tier, mayOpen));
   }
 
