@@ -8,6 +8,7 @@ import type { TestDatabase } from '@intafaced/db';
 import { formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/money';
 import { subAccountTransferAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
+import { AccountInUse, assertMayTouch } from '../../venue/account-use.js';
 import { UserVenueDoorError } from '../../venue/user-venue-door.js';
 import { EverythingOff } from './everything-off.js';
 import type { AsksStill, StillActs } from './still-acts.js';
@@ -909,6 +910,61 @@ describe('the door to strategies that trade by themselves', () => {
     await caller.bringBack({ runId, closes: true, signed: await signed(w, sign!) });
     expect((await w.look(run.account)).positions).toEqual([]);
   });
+
+  // Catches: a way out that is shut for as long as nobody knows whether money left the account, which can be days, while the price falls.
+  it.each([{ closes: 'arrives' }, { closes: 'has no answer either' }])(
+    'lets its person close while a move of money there has no answer, where the closing order $closes',
+    async ({ closes }) => {
+      const w = world();
+      const caller = callerOf(w);
+      const { run } = await begin(w, caller, asked(w));
+      const { runId, account } = run;
+      await w.signal({ userId: w.userId, runId }, 'long');
+      await w.first.runs.tick();
+      await caller.stop({ runId, positions: 'keep' });
+      const silent = new Set(['sub_account_transfer', ...(closes === 'arrives' ? [] : ['place_order'])]);
+      const late: (() => Promise<unknown>)[] = [];
+      w.wire.submit = async ({ intent }, forward) => {
+        if (!silent.has(intent.kind)) return forward();
+        late.push(forward);
+        return { definite: false, reason: 'timeout' };
+      };
+      const byHand = {
+        kind: 'sub_account_transfer',
+        subAccount: account,
+        direction: 'out_of_sub_account',
+        asset: subAccountTransferAssetOf({}, 'USDC'),
+        amount: a('100'),
+        moveKey: `own:move:${randomUUID()}`,
+      } as const;
+      await expect(w.press(byHand)).rejects.toThrow('timeout');
+      const waits = { code: 'SERVICE_UNAVAILABLE', message: expect.stringContaining('last move') };
+      const { sign, closing } = await caller.bringBack({ runId, closes: true });
+      expect(closing).toMatchObject({ symbol: 'BTC-PERP', side: 'long' });
+      expect((await caller.bringBack({ runId, closes: true })).sign).toEqual(sign);
+      // It closes. Its money waits for that first move, so nothing of it moves twice.
+      await expect(caller.bringBack({ runId, closes: true, signed: await signed(w, sign!) })).rejects.toMatchObject(waits);
+      expect((await w.look(account)).positions).toHaveLength(closes === 'arrives' ? 0 : 1);
+      await expect(caller.bringBack({ runId, closes: true })).rejects.toMatchObject(waits);
+      await expect(caller.bringBack({ runId })).rejects.toMatchObject(waits);
+      if (closes !== 'arrives') {
+        // Also in the step that stores a signature, a second order that closes waits for the answer to this one.
+        w.wait(1_000);
+        const { prepared } = (await w.first.door.stored(w.person, sign!.actionKey))!;
+        const second = { businessKey: `run-close:${runId}:9`, prepared, createdAt: w.now() };
+        const touch = db.sql.begin(async (tx) => assertMayTouch(tx, second, { at: w.now(), sentBy: null }));
+        await expect(touch).rejects.toBeInstanceOf(AccountInUse);
+      }
+      w.wire.submit = async (_prepared, forward) => forward();
+      // What went out twice went out as it was, so it counts once.
+      for (const arrive of late) await arrive().catch(() => undefined);
+      const home = await caller.bringBack({ runId, closes: true });
+      expect(home.sign?.actionKey).toContain('own:move:back:');
+      expect(Number(home.amount)).toBeLessThan(901);
+      expect(await caller.bringBack({ runId, signed: await signed(w, home.sign!) })).toEqual({ amount: null, sign: null });
+      expect((await w.look(account)).fills).toHaveLength(2);
+    },
+  );
 
   // Catches: an amount that holds what the run before it lost, for as long as nobody has looked at the new one.
   it('says from its first moment what it began with, on an account that had another run before', async () => {
