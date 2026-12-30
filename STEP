@@ -1,8 +1,15 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await kit.price('BTC', 61100); await page.waitForTimeout(8000);
-await t.snap('rang');
-await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.type('BTC alert',{delay:30}); await page.waitForTimeout(3000);
-print((await page.getByRole('option').allInnerTexts()).join(' || ').replace(/\n/g,' ').slice(0,700));
-await page.keyboard.press('ArrowDown'); await page.waitForTimeout(400); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(900);
-print('acts:', (await page.getByRole('option').allInnerTexts()).join(' || ').replace(/\n/g,' ').slice(0,900));
-await t.snap('rang-menu');
+const esc=async()=>{for(let i=0;i<3;i++){await page.keyboard.press('Escape'); await page.waitForTimeout(250);}};
+await esc();
+await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.type('alert sol 152',{delay:30}); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await esc();
+await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.type('SOL alert at',{delay:30}); await page.waitForTimeout(2500); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(400); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(900);
+print('menu:', (await page.getByRole('option').allInnerTexts()).join(' || ').replace(/\n/g,' ').slice(0,700));
+let release; const gate=new Promise(r=>release=r);
+const only=async (route)=>{ if(route.request().method()==='GET') await gate; await route.fallback().catch(()=>{}); };
+await page.route('**/api/**', only);
+await kit.price('SOL', 152.5); await page.waitForTimeout(9000);
+const pause=page.getByRole('option',{name:/^Pause it/});
+print('pause still offered:', await pause.count());
+if(await pause.count()){ await pause.click(); await page.waitForTimeout(3500); }
+await t.snap('pause-after-ring');
+release(); await page.unroute('**/api/**', only); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).match(/Paused[^\n]*|It can’t be paused[^\n]*|Its time is over[^\n]*|[^\n]*rang[^\n]*|No answer[^\n]*/g));
