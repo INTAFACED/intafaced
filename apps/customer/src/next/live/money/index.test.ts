@@ -3044,3 +3044,77 @@ describe('whose money it is', () => {
     }
   });
 });
+
+// --- measuring only, never for main
+import { Session } from 'node:inspector';
+import { afterAll as afterAllM, beforeAll as beforeAllM } from 'vitest';
+const sessionM = new Session();
+interface ModuleM { id: string; evaluated: boolean; meta?: { externalize?: string } }
+const spansM: { name: string; from: number; to: number; mods: number }[] = [];
+const modsM = () => [...(globalThis as unknown as { __vitest_worker__: { evaluatedModules: { idToModuleMap: Map<string, ModuleM> } } }).__vitest_worker__.evaluatedModules.idToModuleMap.values()].filter((m) => m.evaluated && !m.meta?.externalize);
+import { afterEach as afterEachM, beforeEach as beforeEachM } from 'vitest';
+let fromM = 0;
+let startM = 0;
+beforeEachM(() => void (fromM = performance.now()));
+afterEachM(({ task }) => void spansM.push({ name: task.name, from: fromM - startM, to: performance.now() - startM, mods: modsM().length }));
+interface FrameM { functionName: string; url: string; lineNumber: number }
+interface NodeM { id: number; callFrame: FrameM; children?: number[] }
+interface ProfileM { nodes: NodeM[]; samples: number[]; timeDeltas: number[] }
+const postM = (m: string, p?: object) =>
+  new Promise<unknown>((ok, no) => sessionM.post(m as never, p as never, ((e: Error | null, r: unknown) => (e ? no(e) : ok(r))) as never));
+beforeAllM(async () => {
+  sessionM.connect();
+  await postM('Profiler.enable');
+  await postM('Profiler.setSamplingInterval', { interval: 500 });
+  await postM('Profiler.start');
+  startM = performance.now();
+});
+afterAllM(async () => {
+  const { profile: p } = (await postM('Profiler.stop')) as { profile: ProfileM };
+  const by = new Map(p.nodes.map((n) => [n.id, n]));
+  const parent = new Map<number, number>();
+  for (const n of p.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  let total = 0;
+  for (const t of p.timeDeltas) total += t / 1000;
+  const [self, incl] = [new Map<string, number>(), new Map<string, number>()];
+  const plus = (m: Map<string, number>, k: string, t: number) => m.set(k, (m.get(k) ?? 0) + t);
+  const name = (c: FrameM) => `${c.functionName || '(anon)'} ${c.url.split('/').slice(-2).join('/')}:${c.lineNumber + 1}`;
+  p.samples.forEach((s, i) => {
+    const t = p.timeDeltas[i]! / 1000;
+    plus(self, name(by.get(s)!.callFrame), t);
+    const seen = new Set<string>();
+    for (let x: number | undefined = s; x; x = parent.get(x)) {
+      const q = name(by.get(x)!.callFrame);
+      if (!seen.has(q)) {
+        seen.add(q);
+        plus(incl, q, t);
+      }
+    }
+  });
+  // idle in each test
+  let clock = 0;
+  const idle = spansM.map(() => 0);
+  let between = 0;
+  p.samples.forEach((s: number, i: number) => {
+    clock += p.timeDeltas[i] / 1000;
+    if (by.get(s)!.callFrame.functionName !== '(idle)') return;
+    const at = spansM.findIndex((one) => clock >= one.from && clock <= one.to);
+    if (at < 0) between += p.timeDeltas[i] / 1000;
+    else idle[at]! += p.timeDeltas[i] / 1000;
+  });
+  // what loading each file costs: everything below its own outermost function, without what it calls in other files' outermost ones
+  const load = new Map<string, number>();
+  p.samples.forEach((s: number, i: number) => {
+    for (let x: number | undefined = s; x; x = parent.get(x)) {
+      const c = by.get(x)!.callFrame;
+      const up = by.get(parent.get(x) ?? -1)?.callFrame.functionName;
+      if (up === '_runInlinedModule' && c.url.includes('/src/')) return plus(load, c.url.split('/').slice(-4).join('/'), p.timeDeltas[i] / 1000);
+    }
+  });
+  const rows = spansM.map((one, i) => [one.to - one.from, idle[i], one.name] as const);
+  const out = [`total ${total.toFixed(0)}`, ...[...rows].sort((a, b) => b[0] - a[0]).slice(0, 9).map((r) => `${r[0].toFixed(0).padStart(6)} idle ${r[1]!.toFixed(0)} ${r[2].slice(0, 90)}`)];
+  const top = (what: string, m: Map<string, number>, n: number) => out.push(what, ...[...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${v.toFixed(0).padStart(6)} ${k}`));
+  top('self', self, 30);
+  top('inclusive', incl, 45);
+  console.log(out.map((one) => 'PROF ' + one).join('\n'));
+});
