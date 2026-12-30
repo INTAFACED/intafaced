@@ -1,10 +1,7 @@
 const t0=Date.now();
-const again=page.getByRole('button',{name:'No, change the words'});
-if(await again.count()) await again.click().catch(()=>{});
-await page.waitForTimeout(1000);
-const coin='VVV';
-await page.locator('textarea').first().fill(`Buy ${coin} when it falls 5% in a day, sell when it is up 3%, stop at 4%`);
-await page.getByRole('button',{name:'Read it back to me'}).click();
-const yes=page.getByRole('button',{name:'Yes, test this'});
-for(let i=0;i<30;i++){ await page.waitForTimeout(1000); if(await yes.count() && await yes.isEnabled()) break; const s=await page.locator('body').innerText(); if(s.includes('can’t be tested honestly') && s.includes(coin)) break; }
-print('read back', Math.round((Date.now()-t0)/1000),'s', 'enabled', await yes.count()? await yes.isEnabled():'none', (await page.locator('body').innerText()).includes('can’t be tested honestly'));
+await page.getByRole('button',{name:'Yes, test this'}).click();
+let last='';
+for (let i=0;i<100;i++){ await page.waitForTimeout(4000); const s=(await page.locator('main').innerText().catch(()=>page.locator('body').innerText())).replace(/\n/g,' | '); const m=s.match(/[^|]*(Reading|reading|Collecting|collect|later|did not answer|didn.t answer|left|seconds|minute|would have|would be|final check)[^|]*/g); const cur=(m||[]).slice(0,4).join(' // '); if(cur!==last){print(Math.round((Date.now()-t0)/1000)+'s', cur.slice(0,300)); last=cur;} if(/would have|did not answer|try (it )?again later|Tried|Trades \|/i.test(s) && !/Yes, test this/.test(s) && !/Reading|Collecting/.test(s)) break; if(Date.now()-t0>440000) break; }
+print('done', Math.round((Date.now()-t0)/1000)+'s');
+await t.snap('result');
+print((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,900));
