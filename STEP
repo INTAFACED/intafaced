@@ -1,7 +1,6 @@
 page.setDefaultTimeout(5000);
-t = await home('phone'); page = t.page;
-await t.go('/trade');
+await t.ask('cancel all');
 await page.waitForTimeout(1500);
-await t.snap('p-trade');
+await t.snap('p-ask');
 print((await page.getByRole('button').allInnerTexts()).filter(x=>/cancel|order/i.test(x)).join(' | '));
-print((await page.getByRole('tab').allInnerTexts()).join(' | '));
+print((await page.getByRole('option').allInnerTexts()).slice(0,6).join(' | '));
