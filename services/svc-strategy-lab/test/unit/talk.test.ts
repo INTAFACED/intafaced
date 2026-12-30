@@ -399,11 +399,35 @@ describe('what was not said is filled in openly, or asked for', () => {
       'Buy SOL if the previous candle closed below the 20 EMA and this one closes above it, stop 5%',
       '1 candle earlier) and (the closing price is above',
     ],
+    ['Buy SOL when RSI goes back above 35 after dipping below 30, stop 4%', 'over 14 candles over 10 candles is below 30'],
+    ['Buy SOL when its 14 day RSI crosses above 30, stop 4%', 'on 1 day candles'],
+    ['if btc drops 3% on the 1h chart then buy it, stop 4%', 'more than 3% below where it was 1 candle earlier'],
+    [
+      'LINK 1h Williams %R(14) crosses above -80 -> buy. Exit when Williams %R crosses below -20 or 3% stop loss.',
+      'crosses below minus 20',
+    ],
+    ['SOL 4h: short when close < 20-bar low. Stop at 10-bar high or 5% max, whichever is tighter. Target 2.5R.', '2.5 times'],
+    ['Buy BTC if RSI crosses above 60, stop 6%. Exit longs on close < 10-bar low.', 'the lowest low of the 10 candles before'],
+    ['Buy SOL when Bollinger band width is at a 50 bar low, stop 3%', 'is at or below the lowest of 100 times'],
+    [
+      'ETH 1h. Buy when RSI crosses above 60 and volume bigger than 20 bar average, stop 4%',
+      'the simple average of the volume over 20 candles',
+    ],
+    [
+      'Buy SOL when RSI crosses above 60, sell when a red candle closes below the 20 EMA, stop 4%',
+      'closes lower than it opened and (the closing',
+    ],
+    ['ADA 4h hull 55 turns green then long, turns red then short. Stop 4%', 'Sell short when the Hull average of 55 candles is below'],
+    ['Buy BTC when the 20 bar mean volume is lower than current volume, stop 5%', 'over 20 candles is below the volume'],
+    ['Opening range breakout: buy SOL when price crosses above 150, stop 5%, fees: 0.05% per side', 'crosses above 150'],
+    ['Buy SOL when RSI crosses above 60, TrailingStop: 8%, stop 5%', 'more than 8% below the highest price since the entry'],
   ])('%s', (say, said) => expect(meaning(say)).toContain(said));
   it.each([
     'Buy SOL if price drops 3% and then rises 1%, stop 5%',
     'Buy SOL when RSI drops below 30 then up 5%, stop 3%',
     'Buy SOL if price crosses above the 50 SMA 2 days in a row, stop 5%',
+    'Buy SOL when RSI crosses above -20 or 3% stop loss',
+    'Not on weekends: buy SOL when price crosses above 150, stop 5%',
   ])('one step after another is asked about: %s', (say) => expect(why(say)).not.toContain('it was read as'));
   it('where only the stop is missing, their own words with one are a tap away', () => {
     const more = (text: string): unknown => {
