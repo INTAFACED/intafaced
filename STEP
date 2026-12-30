@@ -1,20 +1,8 @@
-t = await open('phone'); page = t.page;
-await page.addInitScript(() => {
-  window.__rec = []; window.__lies = 0;
-  const W = window.WebSocket;
-  window.WebSocket = class extends W { constructor(...a){ super(...a); this.addEventListener('message', e => { try { const m = JSON.parse(e.data); if (m.ch==='marks') { const v=(m.data.marks||{})['BTC-PERP']; if (v) window.__rec.push([Date.now(),'ws',Number(v)]); } } catch {} }); } };
-  const F = window.fetch;
-  window.fetch = async (...a) => { const res = await F(...a); const u = String(a[0]?.url ?? a[0]);
-    if (!window.__lie || !/venue\/(markets|tickers)/.test(decodeURIComponent(u)) || res.status !== 200) return res;
-    const body = await res.clone().text(); const changed = body.replace(/("mark(?:Price|Px)?":\s*")4\d{4}(?:\.\d+)?(")/g, '$111111$2');
-    if (changed === body) return res; window.__lies++; await new Promise(r => setTimeout(r, 4000)); return new Response(changed, { status: res.status, headers: res.headers }); };
-  const last = new WeakMap(); let n = 0; const ids = new WeakMap();
-  new MutationObserver(() => { for (const el of document.querySelectorAll('button, .ln-row')) { const s = el.textContent; if (!/Bitcoin/.test(s) || s.length > 80 || !el.checkVisibility()) continue; const m = s.match(/(\d\d,\d{3})(?!\d)/); if (!m) continue; if (!ids.has(el)) ids.set(el, n++); const v = Number(m[1].replace(/,/g,'')); if (last.get(el) !== v) { last.set(el, v); window.__rec.push([Date.now(), 'screen'+ids.get(el), v]); } } }).observe(document, { subtree: true, childList: true, characterData: true });
-});
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(8000);
-await page.evaluate(() => { window.__lie = true; });
-await page.waitForTimeout(100000);
-const d = await page.evaluate(() => ({ rec: window.__rec, lies: window.__lies })); await page.evaluate(() => { window.__lie = false; });
-let cur = null, bad = [], sc = 0, ws = 0;
-for (const [at,k,v] of d.rec) { if (k==='ws') { cur = v; ws++; } else { sc++; if (cur !== null && Math.abs(v-cur) > 1) bad.push([k, v, cur]); } }
-print('doctored', d.lies, 'stream msgs', ws, 'screen changes', sc, 'off by >$1', bad.length, bad.slice(0,6), '111111 shown', d.rec.some(x=>x[2]===111111 || x[2]===11111));
+t = await open('laptop'); page = t.page;
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(5000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+await page.keyboard.type('buy ETH from my wallet'); await page.waitForTimeout(1500);
+await t.snap('l-wal-search');
+await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
+await t.snap('l-wal');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/every|once|wallet|trading|bring|review|hold|week|day|\$|quarter|half/i.test(x)).slice(0,30));
