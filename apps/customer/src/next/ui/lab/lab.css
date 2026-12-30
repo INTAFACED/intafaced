@@ -435,6 +435,10 @@
 .ph .lab-near em {
   margin-top: 5px;
 }
+.ph .lab-wrote {
+  padding-inline: 6px 0;
+  scroll-margin-top: 14px;
+}
 :is(.glass, .ph) .lab-wrote {
   display: flex;
   align-items: center;
