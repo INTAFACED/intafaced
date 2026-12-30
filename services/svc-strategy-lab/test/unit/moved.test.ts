@@ -211,6 +211,31 @@ describe('an offer says what it does', () => {
   });
 });
 
+describe('days', () => {
+  const FRIDAY = { op: '==', a: { clock: 'weekday' }, b: { num: '5' } };
+  it.each(['Buy SOL when RSI is below 30, only on Fridays, stop 5%', 'Buy SOL on Fridays when RSI is below 30, stop 5%'])(
+    'a day beside another rule is the whole day: %s',
+    (text) => {
+      const { strategy, notes } = read(text);
+      const all = JSON.stringify(strategy.signal);
+      expect(all).toContain(JSON.stringify(FRIDAY));
+      expect(all).not.toContain('"clock":"minute"');
+      expect(notes.map((n) => n.why).join(' ')).toContain('the whole day counts');
+      expect(notes.map((n) => n.why).join(' ')).not.toContain('start of that day');
+    },
+  );
+  it('a day alone is the moment it begins, and a time that was named stays', () => {
+    expect(said('Buy SOL every Friday, sell every Monday, stop 5%')).toContain('when it is Friday and it is 00:00 UTC');
+    expect(said('Buy SOL on Friday at 10:00 when RSI is below 30, stop 5%')).toContain('it is Friday and it is 10:00 UTC');
+  });
+  // Once read as 00:00 on Thursday, where that day only begins.
+  it.each(['at the close on thursday', 'thursday at the close', "at thursday's close"])('the close of a day is its end: %s', (when) =>
+    expect(said(`Buy SOL ${when}, stop 5%`)).toContain('when it is Friday and it is 00:00 UTC'),
+  );
+  it('one move after another is asked about, and never wanted at the same close', () =>
+    expect(() => read('if sol pumps 10% in a day wait for a 3% pullback and buy, stop 4%')).toThrow(Refusal));
+});
+
 describe('what "it" is', () => {
   const FIRST = 'Leave the long position when the closing price is below the exponential average of the closing price over 20 candles.';
   // Once read as the ADX, which closes nowhere.

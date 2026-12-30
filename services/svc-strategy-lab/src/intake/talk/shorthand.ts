@@ -211,9 +211,13 @@ export const sameThing = (text: string): string =>
     // "It's been falling for 4 hours straight".
     .replace(
       /\b(?:it's|its|it is|it has|it|price|price is|price has)? ?(?:been |keeps |kept )(fall|dropp|go|ris|climb)ing( up| down)? (?:for )?(\d+ (?:candle|hour|day)s?) (?:straight|in a row|running|now)\b/gi,
-      (_, verb: string, way: string | undefined, long: string) =>
-        `it ${/^(?:ris|climb)/i.test(verb) || /up/i.test(way ?? '') ? 'rises' : 'falls'} ${long} in a row`,
+      (...[, verb = '', way = '', long = '']: string[]) =>
+        `it ${/^(?:ris|climb)/i.test(verb) || /up/i.test(way) ? 'rises' : 'falls'} ${long} in a row`,
     )
+    // "At the close on Thursday" is where Thursday ends, and never where it begins.
+    .replace(/\b(?:at|on) (?:the )?close (?:on|of) (?:the )?((?:mon|tues|wednes|thurs|fri|satur|sun)day)s?\b/gi, 'at the end of $1')
+    .replace(/\b(?:(?:on|every|each) )?((?:mon|tues|wednes|thurs|fri|satur|sun)day)s? (?:at|on) the close\b/gi, 'at the end of $1')
+    .replace(/\b(?:at|on) (?:the )?open (?:on|of) (?:the )?((?:mon|tues|wednes|thurs|fri|satur|sun)day)s?\b/gi, 'on $1 at 00:00 UTC')
     // "Cheaper than 50 cents".
     .replace(/(?<![\w.$])(\d{1,2}) ?cents?\b/gi, (_, n: string) => `$0.${n.padStart(2, '0')}`)
     // "10bp stop, 20 bps take": a hundredth of a percent each.

@@ -1,3 +1,4 @@
+import { allDay } from './days.js';
 import { atTheBell, inPercent, inTheMiddle, withVolume } from './shorthand.js';
 import { gistOf } from './gist.js';
 import { HUNDRED_PERCENT, type Said } from './said.js';
@@ -2254,7 +2255,13 @@ function readOnce(
           '',
           'this market trades a thousand coins at a time, so its price is 1,000 times higher. Name the coin as the exchange does, with a "k" before it, and its price',
         );
-      return { said: { ...said, notes: [...notes, ...said.notes] }, named: [...t.named], days: t.speaksOfDays, finer: null };
+      const day = allDay(said.rules, { s, interval, notes: said.notes });
+      return {
+        said: { ...said, rules: day.rules, notes: [...notes, ...day.notes] },
+        named: [...t.named],
+        days: t.speaksOfDays,
+        finer: null,
+      };
     } catch (error) {
       if (!(error instanceof Unclear)) throw error;
       return { error, named: [...(t?.named ?? [])], days: (t?.speaksOfDays ?? false) || (t?.daysAnyway ?? false), finer: t?.finer ?? null };
@@ -2411,6 +2418,14 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
   )
     throw new Unclear('', 'two numbers cannot be compared. Say which lines are meant, as "the 9 EMA crosses above the 21 EMA"');
   const isShort = rules.enterShort !== undefined;
+  // "Pumps 10%, wait for a 3% pullback": one after the other, and never both at one close.
+  const [pullback] =
+    /\bwait(?:ing)? for (?:a |an |the )?(?:\d[\d.]* % )?(?:pull ?back|dip|drop|retrace(?:ment)?|correction|bounce|rebound)\b/.exec(s) ?? [];
+  if (pullback !== undefined && /\b(?:if|when|whenever|once|after)\b.*\d %.*\bwait/.test(s))
+    throw new Doubt(
+      pullback,
+      'say from which high it falls back, as "when it is up 10% in a day and 3% below its 24 hour high". The lab looks at one candle at a time',
+    );
   // Whoever goes in and then says "sell" gets out. A short nobody asked for is the worst that can be made of it.
   if (
     isShort &&
