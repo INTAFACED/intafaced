@@ -21,7 +21,11 @@ async function inWallet(app: App, wallet: Address): Promise<InOneWallet> {
     return null;
   });
   if (view === null) return { wallet, known: false, runs: [], stays: [], elsewhere: [], settled: false };
-  const active = view.plans.filter((p) => p.state === 'active');
+  // Also one whose part was cancelled by itself: with the next price it gives another. One that sold its last part a moment ago is over but for
+  // the final block, and `settled` says that.
+  const active = view.plans.filter(
+    (p) => p.state === 'active' || (p.kind === 'repeat' && p.canStop && !p.settled && p.state !== 'settling'),
+  );
   const waits = view.orders.filter((o) => o.mayStillTrade || o.state === 'stored' || o.state === 'open' || o.state === 'cancelling');
   return {
     wallet,
@@ -36,7 +40,7 @@ async function inWallet(app: App, wallet: Address): Promise<InOneWallet> {
       ...waits.map(({ uid }) => ({ id: uid, why: 'waits' as const })),
     ],
     elsewhere: view.elsewhere.map((o) => o.id),
-    settled: view.plans.every((p) => p.state === 'active' || p.settled || !opens(p)),
+    settled: view.plans.every((p) => active.includes(p) || p.settled || !opens(p)),
   };
 }
 
