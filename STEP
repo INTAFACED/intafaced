@@ -1,13 +1,9 @@
-await page.getByRole('button', { name: /See its test/ }).click(); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /^Stop it/ }).click(); await page.waitForTimeout(3000);
 const s = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-print((await s()).match(/.{0,200}(Let it trade|can trade by itself).{0,200}/)?.[0] ?? (await s()).slice(0,900));
-const b = page.getByRole('button', { name: /Let it trade|Go on where|Test it again|Again/ }).first();
-if (await b.count()) { await b.click(); await page.waitForTimeout(3000);
- const f = page.locator('form.alone-start');
- const yes = f.getByRole('button', { name: /I know that is too little/ }); if (await yes.count()) await yes.click();
- const inp = f.locator('input'); for (const [i, v] of [[0,'500'],[1,'50'],[2,'50'],[3,'100']]) await inp.nth(i).fill(v);
- await page.waitForTimeout(2000);
- const go = f.getByRole('button', { name: /^Let it trade/ }); print('enabled', await go.isEnabled());
- if (await go.isEnabled()) { await go.click(); await page.waitForTimeout(45000); }
-}
-print((await s()).slice(0,900));
+const yes = page.locator('button:visible').filter({ hasText: /^(Stop it|Stop and|Yes, stop|Close and stop|Stop now)/ }).last();
+print((await s()).slice(0,500));
+if (await yes.count()) { await yes.click(); await page.waitForTimeout(45000); }
+print((await s()).slice(0,500));
+await t.go('/'); await page.getByRole('button', { name: /Your account/ }).first().click(); await page.waitForTimeout(8000);
+const a = await s(); print('notices "has stopped trading":', (a.match(/has stopped trading/g) ?? []).length);
+print(a.match(/What happened.{0,900}/)?.[0]);
