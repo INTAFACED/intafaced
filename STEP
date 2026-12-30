@@ -1,8 +1,16 @@
 t = await open('phone'); page = t.page; page.setDefaultTimeout(10000);
-await page.locator('input[aria-label="You pay"]').fill('100');
-await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /^Review/ }).filter({visible:true}).last().click();
-await page.waitForTimeout(7000);
-await t.snap('p-review');
+let n = 0;
+await page.route(/\/v1\/orders$/, r => {
+  if (r.request().method() !== 'POST') return r.continue();
+  const body = r.request().postDataJSON(); n++; body.order.feeAmount = '1';
+  return r.continue({ postData: JSON.stringify(body) });
+});
+const h = page.getByRole('button', { name: 'Hold to buy' }).filter({visible:true}).last();
+await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox();
+await page.mouse.move(b.x+b.width/2, b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(50000);
+await page.unrouteAll();
+print('posts', n);
+await t.snap('p-refused');
 let s = await page.locator('body').innerText(); print(s.slice(s.lastIndexOf('Buy ETH for $100 at')).slice(0,800));
-print((await page.locator('button:visible').allInnerTexts()).slice(-4));
+print((await page.locator('button:visible').allInnerTexts()).slice(-5));
