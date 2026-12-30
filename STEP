@@ -1,9 +1,5 @@
-await page.setViewportSize({width:1440,height:900});
-await t.go('/trade/futures'); await page.waitForTimeout(2500);
-print(await t.close('ETH'));
 await page.setViewportSize({width:390,height:844});
-await page.goto('https://app.local-test.invalid/coin/ETH'); await page.waitForTimeout(3500);
-await page.getByRole('button',{name:'Long',exact:true}).last().click(); 
-const s = page.getByRole('dialog').last();
-await s.getByRole('button',{name:'Worth',exact:true}).click();
-for (const worth of ['600','30000']) { await s.getByRole('textbox',{name:'Worth'}).fill(worth); await page.waitForTimeout(1500); print(worth, (await s.innerText()).replace(/\n+/g,' | ').match(/Auto-sell.*?Target|If the auto-sell.*?You can use[^|]*/g)); print(await t.snap('worth-'+worth)); }
+let s = page.getByRole('dialog').last();
+if (!await s.isVisible().catch(()=>false)) { await page.getByRole('button',{name:'Long',exact:true}).last().click(); s = page.getByRole('dialog').last(); await s.getByRole('button',{name:'Worth',exact:true}).click(); }
+await s.getByRole('textbox',{name:'Worth'}).fill('39500'); await page.waitForTimeout(1500);
+print((await s.innerText()).replace(/\n+/g,' | ').match(/Auto-sell \|[^|]*\|[^|]*|If the auto-sell.*?You can use[^|]*/g)); print(await t.snap('worth-39500'));
