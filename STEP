@@ -1,4 +1,4 @@
-await t.snap('follow-d6ef-laptop');
+await page.getByRole('button',{name:/d6ef/}).first().click(); await page.waitForTimeout(3000); await t.snap('follow-d6ef-laptop');
 const all = await page.locator('body').innerText();
 print('holding-cost lines: '+JSON.stringify(all.split('\n').filter(l=>/holding|isn’t known/i.test(l))));
 const k = all.indexOf('What nobody can know'); print('--- nobody can know: '+all.slice(k, k+900));
