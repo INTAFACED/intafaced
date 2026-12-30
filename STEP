@@ -1,6 +1,2 @@
-const {act,raw,dl,note,fill}=globalThis; const n=async()=>(await raw()).slice(0,24);
-const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true}), cta=page.locator('.orderAction .cta'), st=form.getByRole('checkbox',{name:/^Auto-(sell|close)$/});
-await fill('500','43100'); await st.setChecked(true); await kit.wait(1300); print('6 with a stop', await act()); await cta.click(); await kit.wait(2000); print('6 press', (await dl()).slice(0,200), await n()); await page.keyboard.press('Escape'); await kit.wait(500);
-await st.setChecked(false); await kit.wait(500);
-await page.keyboard.press('Control+k'); await page.keyboard.type('buy $500 btc at 43000 no stop',{delay:15}); await kit.wait(1500); await page.keyboard.press('Enter'); await kit.wait(2200); print('7 Search', (await dl()).slice(0,330), await n()); await page.keyboard.press('Escape'); await kit.wait(400); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await kit.wait(500); print('8 leverage', JSON.stringify((await form.getByRole('button').allInnerTexts()).slice(0,14)), await dl());
+const {raw,dl}=globalThis;
+print('9 long', (await t.long('ETH',1000,{leverage:20})).slice(0,260)); await page.keyboard.press('Escape'); await kit.wait(1000); print('9', page.url(), await raw());
