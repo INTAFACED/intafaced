@@ -1,3 +1,7 @@
-await page.getByRole('button',{name:'Bring it back to my wallet'}).click(); await page.waitForTimeout(20000);
-await t.snap('l-back');
-const tx=await page.locator('[role=dialog]').last().innerText().catch(async()=>await page.locator('body').innerText()); const i=tx.indexOf('On our own network'); print(tx.slice(i<0?0:i,(i<0?0:i)+900));
+const p=await open('phone'); const pg=p.page;
+await pg.getByRole('button',{name:'Hold to sell'}).click({delay:1300});
+await pg.waitForTimeout(22000);
+await p.snap('p-stop-placed');
+const s=pg.getByRole('dialog').last();
+print(await s.innerText());
+print(JSON.stringify(await s.locator('.fct').evaluateAll(els=>els.map(e=>{const b=e.querySelector('b'); const r=b.getBoundingClientRect(); return [e.querySelector('span')?.innerText, Math.round(r.right), b.scrollWidth>b.clientWidth+1]}))), pg.viewportSize().width);
