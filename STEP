@@ -1,6 +1,2 @@
-for (const p of page.context().pages()) if (p !== page) await p.close();
-await page.getByRole('button',{name:'Cancel all'}).filter({visible:true}).first().click(); await kit.wait(1500);
-await t.snap('30-cancel-all');
-const c = page.getByRole('button',{name:/^(Cancel|Confirm|Send)/}).filter({visible:true});
-print(await c.evaluateAll(es=>es.map(e=>e.innerText)));
-return (await page.locator('[role=dialog]').filter({visible:true}).allInnerTexts()).join(' / ').slice(0,500);
+await page.getByRole('button',{name:/^Confirm cancel all orders/}).click(); await kit.wait(4000);
+print(await t.close('NEAR'));
