@@ -1,7 +1,4 @@
-await t.go('/'); await t.draws(10);
-await page.getByRole('combobox').fill('long $100 of BTC',{timeout:4000});
-await new Promise(r=>setTimeout(r,2000));
-await page.keyboard.press('Enter');
-await new Promise(r=>setTimeout(r,4500));
+await page.getByText('long $100 of BTC no stop').click({timeout:4000});
+await new Promise(r=>setTimeout(r,4000));
 print((await page.getByRole('button').allInnerTexts()).filter(x=>/^(Allow|Agree|Hold|Review)/i.test(x)));
-await t.snap('phone-next-open');
+await t.snap('phone-next-open-ask');
