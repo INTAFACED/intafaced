@@ -1,20 +1,13 @@
-await page.goto(`${kit.PUBLIC}/money`); await kit.settlePage(page);
-await page.getByRole('tab',{name:'People',exact:true}).click({timeout:8000});
-await page.getByRole('region',{name:'Between you and others'}).waitFor({timeout:8000});
-for (const [width,height] of [[1366,768],[1440,900],[1920,1080],[1710,980],[1280,720],[1100,900],[1000,800]]) {
-  await page.setViewportSize({width,height}); await page.waitForTimeout(500);
-  print(`${width}x${height}`, await page.evaluate(() => {
-    const hand=document.querySelector('.money .hand'), out={column:[hand.clientHeight,hand.scrollHeight], boxes:{}, rows:[]};
-    hand.scrollTop=0;
-    for (const x of hand.children) { const b=x.getBoundingClientRect(); out.boxes[x.ariaLabel||x.className]=[Math.round(b.x),Math.round(b.y),Math.round(b.height)]; }
-    for (const r of hand.querySelectorAll('.pay-list button, .fw-list button')) {
-      r.scrollIntoView({block:'nearest'});
-      const b=r.getBoundingClientRect(), box=hand.getBoundingClientRect();
-      const hit=[4,b.height/2,b.height-4].every((y)=>r.contains(document.elementFromPoint(b.x+b.width/2,b.y+y)));
-      out.rows.push([r.innerText.replace(/\s+/g,' ').slice(0,30), Math.round(b.height), hit?'press ok':'COVERED']);
-    }
-    hand.scrollTop=0;
-    return JSON.stringify(out);
-  }));
-  await t.snap(`m-${width}x${height}`);
+await page.setViewportSize({width:1440,height:900});
+for (const n of ['60','70']) {
+  await page.goto(`${kit.PUBLIC}/coin/ETH`); await kit.settlePage(page);
+  await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().click({timeout:6000});
+  await page.getByText('From my wallet',{exact:true}).first().click({timeout:6000});
+  await page.getByRole('tab',{name:'At a price',exact:true}).click({timeout:8000});
+  await page.getByRole('textbox',{name:/^You pay/}).fill(n);
+  await page.getByRole('button',{name:'−10%',exact:true}).click({timeout:5000});
+  await page.getByRole('button',{name:/^Review/}).click({timeout:8000});
+  await page.getByRole('button',{name:/^Hold to buy/}).click({delay:1300,timeout:15000});
+  await page.getByText(/^Waits/).first().waitFor({timeout:20000});
 }
+print('orders in');
