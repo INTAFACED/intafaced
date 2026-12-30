@@ -1,4 +1,5 @@
 await page.goto(new URL('/coin/ETH', page.url()).href); await page.waitForTimeout(10000);
+await page.getByRole("button", { name: "Ethereum", exact: true }).filter({visible:true}).first().click(); await page.waitForTimeout(3000);
 await page.getByRole('button', { name: 'Sell', exact: true }).filter({ visible: true }).last().click();
 await page.waitForTimeout(5000);
 await page.getByText('From my wallet', { exact: true }).filter({ visible: true }).last().click();
