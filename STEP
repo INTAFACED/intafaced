@@ -1,11 +1,9 @@
-globalThis.loads = 0; page.on('domcontentloaded', () => globalThis.loads++);
+await page.unroute(/auth\/refresh|\/api\/lab\//); globalThis.loads = 0; globalThis.cut = [];
 await page.goto(kit.PUBLIC + '/lab'); await f.waitFor(); await page.waitForTimeout(2500);
 await f.fill('make me rich with doge'); await page.keyboard.press('Enter'); await page.locator('.lab-near button').first().waitFor({ timeout: 60000 });
-globalThis.room = async (what) => print(what + ': ' + page.url().replace(kit.PUBLIC, '') + ' loads ' + loads + ' | field "' + (await f.inputValue({ timeout: 4000 }).catch(() => 'no field')) + '" | offers ' + (await page.locator('.lab-near button').count()) + ' | button ' + (await page.locator('.lab-go button').innerText({ timeout: 1000 }).catch(() => 'none')) + ' | ideas ' + (await page.locator('.lab-ideas').innerText({ timeout: 1000 }).catch(() => 'none')).replace(/\n+/g, ' '));
 await room('signed in');
-let cut = 0;
-globalThis.no = (r) => { cut++; return r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'auth.session_expired', error: { code: 'auth.session_expired', message: 'over' }, message: 'over' }) }); };
-await page.route(/auth\/refresh|\/api\/lab\//, no);
+globalThis.no = (r) => { globalThis.cut.push(new URL(r.request().url()).pathname); return r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'auth.session_expired', message: 'over', data: { code: 'UNAUTHORIZED', httpStatus: 401 } } }) }); };
+await page.route(/auth\.refresh|\/api\/lab\//, no);
 await page.locator('.lab-near button').first().click();
-for (let i = 0; i < 20; i++) { await page.waitForTimeout(500); if (await page.locator('.lab-go button', { hasText: 'Sign in' }).count()) break; }
-await room('ran out (cut ' + cut + ')'); await t.snap('ran-out', { type: 'png' });
+for (let i = 0; i < 30; i++) { await page.waitForTimeout(500); if (await page.locator('.lab-go button', { hasText: 'Sign in' }).count()) break; }
+await room('ran out'); print([...new Set(cut)].join(' ')); await t.snap('ran-out', { type: 'png' });
