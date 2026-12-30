@@ -1,13 +1,20 @@
 try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
-await wait(1300)
-const before=await t.fingerprint(),b=await t.state()
-if(b.fills.length===2&&b.orders.length===1&&b.positions[0].size==='0.2'&&await t.confirm(f.theTrade(page),[/0\.1 ETH/,/3,050/,/3,090/,/22\.85/],print)){
-print('resting',await t.state())
-print('ticket',await s(t.form))
-const edit=await f.anotherStop(page,'ETH-PERP','3090')
-print('position', (await s(page.locator('dialog[open]'))).slice(0,430))
-await f.windowsAway(page)
-await t.confirm(f.cancel(page,'3050'),[/cancel/i,/ETH/],print)
-print('restored',before===await t.fingerprint(),await t.state())
+await wait(1200)
+const b=await t.state()
+if(b.positions.length===1&&b.positions[0].size==='0.2'&&b.orders.length===1&&b.orders[0].trigger==='3090'&&b.orders[0].reduceOnly&&b.fills.length===2){
+print('before exit',await s(t.form))
+await kit.price('ETH',3090)
+await wait(1750)
+print('venue',await t.state())
+print('desk',await f.positionsShown(page),await f.ordersShown(page))
+t.hist=async(log)=>{
+const tab=page.getByRole('tab',{name:/^History/}).first();if(await tab.isVisible())await tab.click()
+await wait(1200);log('fills',await s(page.locator('.historyTable:visible')))
+const closed=page.getByText('Closed trades',{exact:true}).filter({visible:true}).first()
+await closed.click();await wait(850);log('closed',await s(page.locator('.historyTable:visible')))
+}
+await t.hist(print)
+print('chart menus',await page.getByRole('button',{name:'Play back a trade'}).count())
+print('settled',await f.accountShown(page).catch(()=>null))
 }
 }catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
