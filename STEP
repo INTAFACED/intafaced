@@ -1,2 +1,3 @@
-await page.getByRole('button',{name:'1 day'}).click(); await page.waitForTimeout(3000);
-print((await page.locator('main.lab').innerText()).match(/Days\n[^\n]+/)?.[0], (await page.locator('main.lab').innerText()).slice(0,500));
+await page.getByRole('button',{name:'Yes, test this'}).click();
+for (let i=0;i<100;i++){ await page.waitForTimeout(5000); const x=await page.locator('main.lab').innerText(); if (/this would have|it would have|never traded/.test(x)) break; }
+print((await page.locator('main.lab').innerText()).slice(0,3500)); await t.snap('doge');
