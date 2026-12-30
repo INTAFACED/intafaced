@@ -30,6 +30,7 @@ import {
   useMarket,
   usePlug,
   useShell,
+  useShelf,
   useStored,
   val,
   units,
@@ -38,7 +39,7 @@ import { entryOf, madeAt, FrameContext, useFrame, useHands, type BoxProps, type 
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
-import { SHAPES, type Drawing, type Shape } from './drawings';
+import { heard, NONE, saved, SHAPES, type Drawing, type Drawings, type Shape } from './drawings';
 import { Slot } from './loop';
 import { timesRisk, type Mark } from './marks';
 import { several } from '../protection';
@@ -201,7 +202,30 @@ export const chartPart: Part<ChartChoice> = {
   view: Boxed,
 };
 
-const NONE: readonly Drawing[] = [];
+/** What is drawn on a market, by everybody's charts of it and in every tab of this browser. */
+function useDrawings(market: MarketId) {
+  const shelf: Live<Drawings> & { set(next: Drawings): unknown; look?(): void } = useShelf('drawings:' + market, NONE),
+    drawings = val(useFeed(shelf)) ?? NONE;
+  const { latest, keep } = useMemo(() => {
+    const read = () => val(shelf.read()) ?? NONE,
+      keep = (next: Drawings) => saved(next, shelf.set(next) !== false);
+    const latest = () => {
+      const was = read();
+      shelf.look?.();
+      const is = read(),
+        now = was === is ? is : heard(was, is);
+      if (now !== is) keep(now);
+      return now;
+    };
+    return { latest, keep };
+  }, [shelf]);
+  useEffect(() => {
+    latest();
+    window.addEventListener('storage', latest);
+    return () => window.removeEventListener('storage', latest);
+  }, [latest]);
+  return { drawings, latest, keep };
+}
 function View({
   m,
   chosen: raw,
@@ -226,7 +250,7 @@ function View({
   const [tool, hold] = useState<Shape | null>(null);
   const [writing, write] = useState<Drawing | null>(null);
   const [menu, open] = useState<{ x: number; y: number; price: Dec; mark: Mark | null; drawing: Drawing | null } | null>(null);
-  const [drawings, keep] = useStored<readonly Drawing[]>('drawings:' + m.id, NONE);
+  const { drawings, latest, keep } = useDrawings(m.id);
   const [played, play] = useState<Trade | null>(null);
   const iv = played ? fitting(played) : chosen.step;
   const setup = useMemo<Setup>(
@@ -242,8 +266,8 @@ function View({
     [iv, chosen.style, chosen.scale, chosen.studies, chosen.vs, settings.volume, settings.levels],
   );
   useAskAhead(plug.candles(m.id, madeOf(iv), 'chart'));
-  const now = useRef({ hands, shell, keep });
-  now.current = { hands, shell, keep };
+  const now = useRef({ hands, shell, keep, latest });
+  now.current = { hands, shell, keep, latest };
   // Keep the Stage instance alive across `<Activity mode="hidden">` -> `visible` flips (pausing all feeds/listeners/RAF while hidden)
   // so tab/focus switches (and Home <-> Desk when paired with `<Activity>`) never rebuild canvases or reset pan/zoom.
   const kept = useRef<{ plug: typeof plug; marketId: MarketId; hands: typeof hands; host: HTMLDivElement; stage: Stage } | null>(null);
@@ -282,6 +306,7 @@ function View({
           },
           say: (words) => now.current.shell.tell(words),
           drawn: (next) => now.current.keep(next),
+          latest: () => now.current.latest(),
           tool: hold,
           write,
           menu: (x, y, price, mark, drawing) => open({ x, y, price, mark, drawing }),

@@ -253,7 +253,8 @@ export function useAccountScope(active = true): string | null {
   return `${p.mode}:${who.name ?? ''}:${wallet}:${copyPart}`;
 }
 
-export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] {
+/** Where a setting of the desk is kept: one for the whole page, whoever asks. */
+export function useShelf<T>(key: string, fallback: T): Stored<T> {
   const p = usePlug(),
     initial = useRef(fallback);
   const scoped = ACCOUNT_SCOPED.has(key);
@@ -265,14 +266,18 @@ export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] 
       : 'desk:' + scope + ':' + key
     : 'desk:' + p.mode + ':' + (who?.name ?? who?.as ?? 'guest') + ':' + key;
   const keptKey = scoped ? (scope === null ? null : 'desk:' + key + ':' + scope) : 'desk:' + key;
-  const store = useMemo<Live<T> & { set(next: T): void }>(() => {
+  return useMemo<Stored<T>>(() => {
     if (keptKey === null || k === null) {
       const empty: Known<T> = { is: 'known', value: initial.current, at: 0 };
       return { read: () => empty, watch: () => () => {}, set: () => {} };
     }
     return p.kept ? keptOnce(p, keptKey, () => p.kept!(keptKey, initial.current)) : keptOnce(p, k, () => localSetting(k, initial.current));
   }, [p, k, keptKey]);
-  return [val(useFeed(store)) ?? initial.current, (next) => store.set(next)];
+}
+export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] {
+  const first = useRef(fallback).current,
+    store = useShelf(key, first);
+  return [val(useFeed(store)) ?? first, (next) => store.set(next)];
 }
 function localSetting<T>(k: string, initial: T): Stored<T> {
   let value = initial;
