@@ -295,7 +295,7 @@ if (registration?.wallet)
             window.t = { review: Math.round(e.timeStamp), trusted: e.isTrusted };
             const watch = () => {
               const foot = [...document.querySelectorAll('dialog[open] .confirmFoot button')].find(
-                (el) => /^Confirm /.test(el.innerText.trim()) && el.offsetWidth,
+                (el) => el.innerText.trim().startsWith('Confirm ') && el.offsetWidth,
               );
               if (foot) {
                 window.t.ready = now();
