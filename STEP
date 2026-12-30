@@ -1,6 +1,13 @@
-await page.locator('body').click({position:{x:5,y:300}}).catch(()=>{});
-await page.keyboard.press('Shift+?');
+const d=page.getByRole('dialog').first();
+await d.getByText('Change keys',{exact:true}).click();
 await page.waitForTimeout(1500);
-let d=page.getByRole('dialog');
-print(await d.first().innerText().catch(e=>e.message));
-await t.snap('keys');
+print((await d.innerText()).slice(0,900));
+const b=d.getByRole('button',{name:/Move stop/});
+print(await b.count(), await b.first().getAttribute('aria-label'), await b.first().innerText());
+await b.first().click(); await page.waitForTimeout(500);
+await page.keyboard.press('g'); await page.waitForTimeout(1200);
+print((await d.innerText()).split('Trading').pop().slice(0,600));
+await t.snap('keys-changed');
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+if(await page.getByRole('dialog').count()) await page.keyboard.press('Escape');
+print('dialogs', await page.getByRole('dialog').count());
