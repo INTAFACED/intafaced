@@ -1,3 +1,2 @@
 const r = await call('GET', '/v1/looks'); print(new Date().toISOString(), r.ms, JSON.stringify(r.body.looks?.map((l) => [l.state, l.progress?.percent, l.progress?.before, l.says])));
-const fs = await import('node:fs'); const { execSync } = await import('node:child_process');
-print(execSync("tail -c 1500 $RUNNER_TEMP/rooms/rooms/follow/service.log").toString());
+const s = await (await fetch(kit.here.exchange + '/status')).text().catch(String); print(s.slice(0, 1500));
