@@ -932,6 +932,44 @@ describe('the door to strategies that trade by themselves', () => {
     },
   );
 
+  // Catches: the late permission of a strategy that is over, which takes the place of the one that trades there now: that one could close nothing.
+  it('gives an account to no strategy while a permission of another one is still on its way there', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const first = asked(w);
+    let late: (() => Promise<unknown>) | null = null;
+    w.wire.submit = async (prepared, forward) => {
+      if (prepared.intent.kind !== 'approve_agent') return forward();
+      late = forward;
+      return { definite: false, reason: 'timeout' };
+    };
+    let answer = await caller.start(first);
+    while (answer.sign!.step !== 'let_it_trade') answer = await caller.start({ ...first, signed: await signed(w, answer.sign!) });
+    const { account } = answer.run!;
+    await expect(caller.start({ ...first, signed: await signed(w, answer.sign!) })).rejects.toThrow('has not said yet');
+    w.wire.submit = null;
+    await caller.stop({ runId: first.runId, positions: 'close' });
+    // Its money comes home all the same.
+    const { sign } = await caller.bringBack({ runId: first.runId });
+    expect((await caller.bringBack({ runId: first.runId, signed: await signed(w, sign!) })).amount).toBeNull();
+
+    const second = asked(w);
+    const { run } = await begin(w, caller, second);
+    expect(run.account).not.toBe(account);
+    await late!();
+    await w.signal({ userId: w.userId, runId: second.runId }, 'long');
+    await w.first.runs.tick();
+    await caller.stop({ runId: second.runId, positions: 'close' });
+    for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
+    expect((await w.look(run.account)).positions).toEqual([]);
+    // It arrived, so nothing of it is on its way any more, and the account is as good as any other.
+    w.wait(1_000);
+    const next = await begin(w, caller, asked(w));
+    expect([account, run.account]).toContain(next.run.account);
+    w.wait(1_000);
+    expect([account, run.account]).toContain((await begin(w, caller, asked(w))).run.account);
+  });
+
   // Catches: money of a start they took back that nobody shows any more, because another start was turned away on the same account.
   it('still shows the money of a start that was taken back after another one was turned away there', async () => {
     const w = world();
