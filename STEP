@@ -1,4 +1,4 @@
-await t.long('ETH', 500, { leverage: 5 });
-await t.go('/money'); await page.waitForTimeout(1500);
-await t.snap('p-money');
+await page.getByText('ETH long').first().click(); await page.waitForTimeout(1500);
+await t.snap('p-pos');
+print(await page.getByRole('button').allInnerTexts());
 print((await page.locator('body').innerText()).slice(0,1500));
