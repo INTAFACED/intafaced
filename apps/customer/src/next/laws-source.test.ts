@@ -7341,7 +7341,7 @@ ui/from-wallet/words.ts
   =all → have
   =coins → gives
   =does → gives ×2
-  =dollars → round·2·ceil | round#0:mul·ceil | mul#0:amount | mul#1:one
+  =dollars → round·2·ceil | round#0:mul·ceil | mul#0:amount | mul#1:price
   =each → each
   =gives → gives ×2
   =nothing → got
@@ -7361,8 +7361,7 @@ ui/from-wallet/words.ts
   You get at least → least ×2
   You got → got
   You have # → many·6 | amount
-  about # → many·6 | amount | plain#0:round·ceil | round#0:amount | round#1:min·18
-  about #, in → dollars
+  about # → dollars | many·6 | amount | plain#0:round·ceil | round#0:amount | round#1:min·18
   agreesTo() → ask
   at # → price ×2
   costs # or less, all of it is so → price

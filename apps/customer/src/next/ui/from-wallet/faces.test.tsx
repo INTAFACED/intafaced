@@ -13,6 +13,7 @@ import { useSureWallet } from './acts.ts';
 import { useCountedOn } from './form.ts';
 import { GlassFromWallet, GlassSwap, GlassWalletOrder, GlassWalletPlace, SureWallet } from './glass.tsx';
 import { CoinWalletLines, PhoneFromWallet, PhoneSureWallet, PhoneSwap, PhoneWalletOrder, PhoneWalletPlace } from './phone.tsx';
+import { factsOf } from './words.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -221,7 +222,7 @@ test('before a stop is signed it says what leaves, what comes back at least, wha
     'Our service has to be running at that moment. It sells everything or nothing, and it is no guarantee',
     'or while the network has no fresh price',
     'You get at least$1,746.00',
-    'The network takesabout 0.0004 ETH',
+    'The network takesabout 0.0004 ETH, and a part of the trade',
     'It ends by itself',
     'Permission for 1 ETH',
     'You can stop it at any time, for a network fee.',
@@ -230,6 +231,32 @@ test('before a stop is signed it says what leaves, what comes back at least, wha
   ])
     expect(says).toContain(words);
   expect(says).not.toMatch(/solver|slippage|approv|allowance/i);
+});
+
+// Catches: "The network takes about $0.15" for a small buy that loses another part to the network inside the trade, and nobody says so.
+test('what the network takes out of the trade stands beside what its transactions cost', () => {
+  const swap = (side: 'buy' | 'sell', some: Partial<WalletReviewed>): string =>
+    Object.fromEntries(
+      factsOf(
+        reviewed(
+          { do: 'now', side, coin: 'ETH', give: '5', opened: 1 },
+          {
+            least: { asset: side === 'buy' ? 'ETH' : 'USDC', amount: '4' },
+            transactions: 1,
+            takes: { asset: 'ETH', amount: '0.00005' },
+            ...some,
+          },
+        ),
+        '3000',
+      ),
+    )['The network takes']!;
+  expect(swap('buy', { network: '0.0000166' })).toBe('about $0.15, in ETH, and about $0.05 out of the trade');
+  expect(swap('sell', { network: '0.0501' })).toBe('about $0.15, in ETH, and about $0.06 out of the trade');
+  expect(swap('buy', { network: '0.0000166', transactions: 0, takes: null })).toBe('about $0.05, already taken off');
+  // Nobody can say yet what the trade of one that waits will cost, but that it will is known.
+  expect(swap('buy', { network: null })).toBe('about $0.15, in ETH, and a part of the trade');
+  expect(swap('buy', { network: null, transactions: 0, takes: null })).toBe('Taken off when it trades');
+  expect(swap('buy', { network: '0.0000166', takes: null })).toBe('Not known right now');
 });
 
 // Catches: "at least 0.0083 ETH" for a weekly $100 that brings four times that, and a price nobody pays (the floor only guards against a broken price).
