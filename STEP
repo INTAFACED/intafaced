@@ -1,0 +1,4 @@
+await page.setViewportSize({width:2200,height:1500});
+print(await t.snap('home'));
+print((await page.locator('header,nav').allInnerTexts()).join(' | ').slice(0,600));
+print(page.url());
