@@ -72,7 +72,9 @@ describe('what we tell somebody', () => {
     expect(pushReady).toContain('turn on alerts on this device below');
     expect(reachOf(notYet)).not.toContain('alerts on this device');
     const deviceOnly = reachOf([way('app', 'on'), way('email', 'off'), way('push', 'on', true), way('sms', 'off'), way('telegram', 'off')]);
-    expect(deviceOnly).toContain('On this device you hear only of a bare trade or a near forced close, and of nothing else.');
+    expect(deviceOnly).toContain(
+      'On this device you hear only of a bare trade, a near forced close and a danger to your protected money, and of nothing else.',
+    );
     expect(deviceOnly).not.toMatch(/reaches you|nothing reaches/);
     const chat = reachOf([...none, way('telegram', 'on')]);
     expect(chat).toContain(
@@ -89,7 +91,7 @@ describe('what we tell somebody', () => {
       way('telegram', 'on'),
     ]);
     expect(mailAndDevice).toMatch(
-      /reaches you by mail too\. Nothing comes by text message\. On this device you hear only of a bare trade or a near forced close, and of nothing else\. On Telegram you hear of/,
+      /reaches you by mail too\. Nothing comes by text message\. On this device you hear only of a bare trade, a near forced close and a danger to your protected money, and of nothing else\. On Telegram you hear of/,
     );
   });
 });

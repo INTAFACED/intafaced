@@ -131,7 +131,8 @@ it('says at the account that nobody watches it yet, and only while that is so', 
   expect(warn).toHaveBeenCalledWith('0xacc');
   expect(document.body.textContent).toContain('Our service is away.');
 });
-const CLOSED = 'While it is closed nothing reaches you yet';
+const CLOSED = 'or a warning reaches you only while the app is open',
+  FRIENDS_CLOSED = 'While it is closed nothing reaches you yet';
 // Catches: somebody who protects their money, or whose friend does, and counts on a warning that reaches a closed app (31 Dec 2026).
 it('says how far a warning reaches, wherever somebody would count on one', async () => {
   const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, byName: false })),
@@ -144,9 +145,9 @@ it('says how far a warning reaches, wherever somebody would count on one', async
   expect(said.indexOf(CLOSED)).toBeLessThan(said.indexOf('Look at it once more'));
   expect(await show({ accounts: some(account({ key: 'main' })), offer }, 'kept money')).toContain(CLOSED);
   // For whoever helps, before they say yes and after, and for the heir.
-  expect(await show({ helps: is([]) }, 'helped', vi.fn(), address)).toContain(CLOSED);
+  expect(await show({ helps: is([]) }, 'helped', vi.fn(), address)).toContain(FRIENDS_CLOSED);
   const helped = await show({ helps }, 'helped');
-  expect(helped).toContain(CLOSED);
+  expect(helped).toContain(FRIENDS_CLOSED);
   expect(helped).toContain('we can tell them only while their app is open');
 });
 // Catches: a door that leads in for a wallet that can't get anything out again: an address to pay into, a new key, the last step of a way back (31 Dec 2026).

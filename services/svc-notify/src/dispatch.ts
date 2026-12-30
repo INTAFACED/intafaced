@@ -2,7 +2,7 @@ import type { ChannelRegistry } from './channels/registry.js';
 import {
   ChannelDeliveryError,
   ChannelRefusal,
-  isPushAllowedKind,
+  isPushAllowed,
   OUT_OF_APP_CHANNELS,
   type ChannelId,
   type OutOfAppChannel,
@@ -127,14 +127,14 @@ export class NotificationDispatcher {
             continue;
           }
 
-          if (channel === 'push' && !isPushAllowedKind(notification.kind)) {
+          if (channel === 'push' && !isPushAllowed(notification)) {
             if (target || asked.has(channel)) {
               outcomes.push(
                 await this.refuse(
                   notification,
                   channel,
                   'channel.disabled',
-                  `push only carries urgent trade warnings, not ${notification.kind}`,
+                  `push only carries urgent warnings about their own trades and protected money, not ${notification.kind}`,
                 ),
               );
             }

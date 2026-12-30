@@ -983,6 +983,7 @@ export async function subscribeNotificationEvents(
               account: `${payload.account.slice(0, 6)}…${payload.account.slice(-4)}`,
               address: payload.account,
               from: payload.from === null ? '' : utcMinute(payload.from),
+              ...(payload.whose ? { whose: payload.whose } : {}),
             },
             href: null,
             severity: 'critical',

@@ -18,7 +18,7 @@ export const protectedWords = (
 export const UNWARNED = 'Our warnings about it aren’t on yet, not even while the app is open.';
 /** How far a warning reaches, said wherever somebody would count on one. */
 export const ONLY_OPEN =
-  'We can warn you only while the app is open. While it is closed nothing reaches you yet, and nothing reaches your friends or your heir.';
+  'Switch alerts on for this device under “What we tell you”, or a warning reaches you only while the app is open. Your friends and your heir hear of it only while theirs is open.';
 /** The same for whoever helps, or inherits. */
 export const ONLY_OPEN_FRIEND =
   'We can tell you of it only while the app is open. While it is closed nothing reaches you yet, so your friend has to call you.';

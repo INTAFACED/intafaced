@@ -36,8 +36,8 @@ export function reachOf(ways: Told['ways'], canPush = false): string {
     off = out.filter((w) => w.state !== 'on').map((w) => BY[w.way]),
     device =
       pushWay?.here === false
-        ? ' On your chosen device you hear only of a bare trade or a near forced close, and of nothing else.'
-        : ' On this device you hear only of a bare trade or a near forced close, and of nothing else.',
+        ? ' On your chosen device you hear only of a bare trade, a near forced close and a danger to your protected money, and of nothing else.'
+        : ' On this device you hear only of a bare trade, a near forced close and a danger to your protected money, and of nothing else.',
     chat =
       ' On Telegram you hear of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.';
   if (on.length)
@@ -152,7 +152,7 @@ export function Telling(): JSX.Element {
                         ? pushStep
                         : pushElsewhere
                           ? 'Alerts currently go to another device. Turn on here to receive them on this browser instead.'
-                          : 'Get urgent warnings about a bare trade or a near forced close when the app is closed.'))
+                          : 'Get urgent warnings about a bare trade, a near forced close or your protected money when the app is closed.'))
               }
               {...(pushStep
                 ? {}

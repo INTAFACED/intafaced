@@ -36,7 +36,9 @@ export function normaliseLocale(locale: string | null | undefined): string {
 export function renderNotification(notification: Notification, locale: string, channel: ChannelId): RenderedCopy {
   const t = createTranslator(normaliseLocale(locale), undefined, { mode: 'prod' });
   const params = toParamValues(notification.params);
-  const bodyCore = t.tUnsafe(notification.bodyKey, params);
+  // Anybody can read a locked screen: where a message has words of its own for that, they name no address and no amount.
+  const locked = notification.bodyKey.replace(/\.body$/, '.locked');
+  const bodyCore = t.tUnsafe(channel === 'push' && isMessageKey(locked) ? locked : notification.bodyKey, params);
   const footer = channel === 'push' ? null : t.t('notify.channel.footer');
   return {
     title: t.tUnsafe(notification.titleKey, params),

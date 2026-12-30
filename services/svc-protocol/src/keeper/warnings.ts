@@ -93,6 +93,11 @@ export function isIn({ owner, daily, next, heir, guardians }: AccountState, who:
   return who.some((one) => named.has(one.toLowerCase()));
 }
 
+/** Whether it is theirs, and not one that only names them as a friend or as the heir. */
+export function isOwn({ owner, daily, next }: Pick<AccountState, 'owner' | 'daily' | 'next'>, who: readonly string[]): boolean {
+  return [owner, daily, next].some((one) => one !== zeroAddress && who.some((x) => x.toLowerCase() === one.toLowerCase()));
+}
+
 /** What a key signs so that whoever is signed in as this person hears about its accounts. It can do nothing else, and for nobody else. */
 export const keyIsTyped = ({ chainId, keeper, person }: { chainId: number; keeper: Address; person: string }) =>
   ({
@@ -251,7 +256,7 @@ export class ProtectedAccountWarnings {
     }
   }
 
-  private say(row: Pick<Followed, 'userId' | 'chainId' | 'account'>, key: string, word: Pick<Warning, 'warning' | 'from'>) {
+  private say(row: Pick<Followed, 'userId' | 'chainId' | 'account'>, key: string, word: Pick<Warning, 'warning' | 'from' | 'whose'>) {
     const { userId, chainId, account } = row;
     const warningKey = `protected-account:${chainId}:${account.toLowerCase()}:${key}:${userId}`;
     return this.deps.publish({ userId, chainId, account, ...word, warningKey });
@@ -331,9 +336,10 @@ export class ProtectedAccountWarnings {
       if (out.has(row) || !(due || again?.has(one))) continue;
       try {
         const now = await chain.account(keeper, row.account);
-        const word = isIn(now, await this.held(row)) ? silenceWord(now, head.at) : null;
+        const held = await this.held(row);
+        const word = isIn(now, held) ? silenceWord(now, head.at) : null;
         if (!word || word.said === row.silenceSaid) continue;
-        await this.say(row, word.said, { warning: 'silence', from: word.from });
+        await this.say(row, word.said, { warning: 'silence', from: word.from, whose: isOwn(now, held) ? 'own' : 'named' });
         await this.deps.store.saidSilence(row, word.said);
       } catch (why) {
         left.add(one);
@@ -377,9 +383,10 @@ export class ProtectedAccountWarnings {
       about.set(`${account}:${block}`, known);
       return known;
     };
-    const wasIn = async (row: Followed, block: bigint): Promise<boolean> => {
+    const wasIn = async (row: Followed, block: bigint): Promise<Warning['whose'] | null> => {
       const [states, held] = await Promise.all([around(row.account, block), this.held(row)]);
-      return states.some((state) => state === null || isIn(state, held));
+      if (!states.some((state) => state === null || isIn(state, held))) return null;
+      return states.some((state) => state !== null && isOwn(state, held)) ? 'own' : 'named';
     };
     let failed: { readonly why: unknown; readonly block: bigint } | null = null;
     let from = rows.reduce((least, row) => (row.seenBlock < least ? row.seenBlock : least), rows[0]?.seenBlock ?? last) + 1n;
@@ -397,9 +404,9 @@ export class ProtectedAccountWarnings {
             nobodys = `${key}:${row.keys.join()}`;
           if (row.account.toLowerCase() !== safe || row.seenBlock >= log.block || handed.has(key) || handed.has(nobodys)) continue;
           try {
-            const theirs = await wasIn(row, log.block);
-            if (theirs) await this.say(row, log.key, word);
-            handed.set(theirs ? key : nobodys, log.block);
+            const whose = await wasIn(row, log.block);
+            if (whose) await this.say(row, log.key, { ...word, whose });
+            handed.set(whose ? key : nobodys, log.block);
           } catch (why) {
             // One word that isn't taken keeps nobody else's back.
             failed ??= { why, block: log.block };

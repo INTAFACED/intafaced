@@ -65,17 +65,37 @@ export interface DeliveryReceipt {
   readonly reference: string | null;
 }
 
-/** Push only delivers verification codes and urgent closed-app trade warnings. */
+/**
+ * What of a protected account asks somebody to act while there is time. Left out are the four that ask
+ * nobody to hurry: `claim_stopped` (the owner did it), `owner_changed` (it has happened), `unfollowed` and `left_out` (they say that the
+ * warnings end).
+ */
+const PROTECTED_IN_TIME = [
+  'payment_asked',
+  'change_asked',
+  'leave_asked',
+  'daily_changed',
+  'owner_named',
+  'owner_overruled',
+  'heir_waits',
+  'silence',
+].map((one) => `protocol.protected_account.${one}`);
+/** Push only delivers verification codes, urgent closed-app trade warnings, and what threatens somebody's protected money. */
 export const PUSH_ALLOWED_KINDS: ReadonlySet<string> = new Set([
   'notify.channel.verify',
   'trade.urgent.forced_close',
   'trade.urgent.no_stop',
   'trade.urgent.part_stop',
   'trade.urgent.late_stop',
+  ...PROTECTED_IN_TIME,
 ]);
 
 export function isPushAllowedKind(kind: string): boolean {
   return PUSH_ALLOWED_KINDS.has(kind);
+}
+/** Of protected accounts only somebody's own: what goes on at a friend's stands in the app. */
+export function isPushAllowed({ kind, params }: { readonly kind: string; readonly params: Readonly<Record<string, unknown>> }): boolean {
+  return isPushAllowedKind(kind) && (!PROTECTED_IN_TIME.includes(kind) || params.whose === 'own');
 }
 
 export interface NotificationChannel {

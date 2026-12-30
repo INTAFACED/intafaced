@@ -214,21 +214,32 @@ export const en = {
   'notify.wallet.received.title_test': 'Money received',
   'notify.wallet.received.body': '{amount} {asset} to your wallet.',
   'notify.protocol.protected_account.payment_asked.title': 'A payment above an account’s limits is waiting',
+  'notify.protocol.protected_account.payment_asked.locked':
+    'It can go out from {from}. If it wasn’t you, open INTAFACED and stop it before then.',
   'notify.protocol.protected_account.payment_asked.body':
     'Somebody holding the main key of protected account {account} asked for a payment above its limits. It can go out from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, its friends have to claim the account before then: from that moment nothing leaves.',
   'notify.protocol.protected_account.leave_asked.title': 'Somebody asked to end the protection of an account',
+  'notify.protocol.protected_account.leave_asked.locked':
+    'Somebody asked to hand all of it to another address. It can happen from {from}. If it wasn’t you, open INTAFACED and stop it before then.',
   'notify.protocol.protected_account.leave_asked.body':
     'Somebody holding the main key of protected account {account} asked to hand everything in it to another address, without limits, friends or an heir. It can happen from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, its friends have to claim the account before then: from that moment nothing leaves.',
   'notify.protocol.protected_account.change_asked.title': 'A change to a protected account is waiting',
+  'notify.protocol.protected_account.change_asked.locked':
+    'It can happen from {from}. If it wasn’t you, open INTAFACED and stop it before then.',
   'notify.protocol.protected_account.change_asked.body':
     'Somebody holding the main key of protected account {account} asked to change its limits, friends, heir or main key. It can happen from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, its friends have to claim the account before then: from that moment nothing changes.',
   'notify.protocol.protected_account.daily_changed.title': 'The everyday wallet of an account was changed',
+  'notify.protocol.protected_account.daily_changed.locked': 'If it wasn’t you, open INTAFACED and take the new one away.',
   'notify.protocol.protected_account.daily_changed.body':
     'Protected account {account} has another everyday wallet now, or none. An everyday wallet can pay within the account’s limits. If it wasn’t the owner, the main key can take it away and lower the limits, and both count at once.',
   'notify.protocol.protected_account.owner_named.title': 'Somebody asked to take over an account',
+  'notify.protocol.protected_account.owner_named.locked':
+    'A new main key can take it from {from}. If you didn’t ask for that, open INTAFACED and stop it before then.',
   'notify.protocol.protected_account.owner_named.body':
     'A new main key was named for protected account {account}. It can take the account from {from}. If it is a mistake or a theft, the main key it has now can stop it before then.',
   'notify.protocol.protected_account.owner_overruled.title': 'Friends are taking an account over',
+  'notify.protocol.protected_account.owner_overruled.locked':
+    'A new key can take it from {from}. If this is wrong, open INTAFACED: together with a friend you can still stop it before then.',
   'notify.protocol.protected_account.owner_overruled.body':
     'So many friends of protected account {account} named a new main key that the one it has now can’t stop them alone. The new key can take the account from {from}. Until then nothing leaves it. If this is wrong, the main key can stop it before then, but only together with so many friends that the others are too few: open the account to see how many.',
   'notify.protocol.protected_account.claim_stopped.title': 'The friends were stopped',
@@ -238,9 +249,13 @@ export const en = {
   'notify.protocol.protected_account.owner_changed.body':
     'Protected account {account} has a new main key. The old keys can’t do anything there any more, and all that was asked for before is void. If friends or an heir took it over, its limits, friends, heir and everyday wallet from before are gone, and only what the new owner sets counts.',
   'notify.protocol.protected_account.heir_waits.title': 'The heir has come forward',
+  'notify.protocol.protected_account.heir_waits.locked':
+    'They can take the account from {from}. Open INTAFACED and use your main key once, and it stops.',
   'notify.protocol.protected_account.heir_waits.body':
     'The heir of protected account {account} asked for it after a long silence. They can take it from {from}. Any use of the main key before then stops this.',
   'notify.protocol.protected_account.silence.title': 'An account hasn’t heard from its owner for a long time',
+  'notify.protocol.protected_account.silence.locked':
+    'From {from} your heir may come forward. Open INTAFACED and use your main key once to show that you are there.',
   'notify.protocol.protected_account.silence.body':
     'The main key of protected account {account} has been silent for a long time. From {from} its heir may come forward. If the owner uses the main key once, the silence starts anew.',
   'notify.protocol.protected_account.unfollowed.title': 'Warnings about an account are off',

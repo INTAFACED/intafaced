@@ -174,6 +174,26 @@ describe('who is told', () => {
     expect(new Set(world.said.map((one) => one.warningKey)).size).toBe(2);
   });
 
+  // Catches: a phone that rings at night for a friend's account, or stays silent for one's own.
+  it('says with each word whether it is their own account or one that only names them', async () => {
+    const { world, warnings, happens } = setup();
+    world.wallets[BOB] = [at(9)];
+    world.state = { ...world.state, heir: at(21), silence: 100 * DAY };
+    [world.block, world.now] = [101n, T0 + 60 * DAY];
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    await w.follow(BOB, { chainId: CHAIN, account: MINE });
+    happens('Asked', { safe: MINE, from: T0 + DAY, call: '0x' }, 102n);
+    world.block = 103n;
+    await w.tick();
+    expect(world.said.map((one) => [one.userId, one.warning, one.whose])).toEqual([
+      [ALICE, 'change_asked', 'named'],
+      [BOB, 'change_asked', 'own'],
+      [ALICE, 'silence', 'named'],
+      [BOB, 'silence', 'own'],
+    ]);
+  });
+
   it('misses nothing while it was stopped, and says it again when the word was not taken', async () => {
     const { world, warnings, happens } = setup();
     await warnings().follow(ALICE, { chainId: CHAIN, account: MINE });

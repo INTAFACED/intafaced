@@ -72,7 +72,11 @@ export class PushChannel extends GatewayChannel {
 
   override async deliver(message: OutboundMessage): Promise<DeliveryReceipt> {
     if (!isPushAllowedKind(message.kind)) {
-      throw new ChannelRefusal('push', 'channel.disabled', `push only carries urgent trade warnings, not ${message.kind}`);
+      throw new ChannelRefusal(
+        'push',
+        'channel.disabled',
+        `push only carries urgent warnings about their own trades and protected money, not ${message.kind}`,
+      );
     }
     const receipt = await super.deliver(message);
     this.probedOk = true;
