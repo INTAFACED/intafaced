@@ -1,4 +1,7 @@
-await page.getByRole('button', { name: /^Buy ETH for \$500/ }).click(); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: 'Stop it', exact: true }).first().click(); await page.waitForTimeout(3000);
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/Stop|Hold|Sign|Yes|Keep/i.test(x)).join(' || ').replace(/\n/g,' '));
-await t.snap('g-laptop-stoporder');
+await page.getByRole('button', { name: 'Make certain that it can’t trade' }).click(); await page.waitForTimeout(8000);
+await t.go('/'); await page.getByRole('button', { name: /^Buy 0\.025 BTC/ }).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: 'Cancel this order' }).click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Hold to cancel/ }).last().click({ delay: 1300 }); await page.waitForTimeout(8000);
+print(await t.book());
+await t.go('/money'); await page.waitForTimeout(8000);
+const m = await page.locator('body').innerText(); print('MONEY', m.slice(m.indexOf('Everything you have'), m.indexOf('Trading\nKept')).replace(/\n+/g,' | '), '|| LATELY', m.slice(m.indexOf('What moved lately'), m.indexOf('For your taxes')).replace(/\n+/g,' | '));
