@@ -1,16 +1,17 @@
-await page.getByRole('button',{name:'Go back'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Done'}).click().catch(()=>{}); await page.waitForTimeout(1500);
 await page.getByRole('button',{name:'Reverse',exact:true}).first().click();
 const go=page.getByRole('button',{name:/Confirm reverse position/}); await go.waitFor({timeout:15000}); await page.waitForTimeout(2000);
 let h=null;
-await page.context().route('**/*', async route=>{const q=route.request(); if(!h && q.method()==='POST' && /"type":"order"/.test(q.postData()||'')){h='x'; print('order leaves: '+new URL(q.url()).pathname); h=await t.holdBack('orders/open',{fail:503});} return route.fallback();});
+await page.context().route('**/venue/submit*', async route=>{ if(!h){h='x'; print('order leaves'); h=await t.holdBack('orders/open',{fail:503});} return route.fallback();});
 await go.click();
 const r=page.locator('.receipt');
-const say=async l=>print(l+': '+(await r.innerText().catch(()=> 'no receipt')).replace(/\n/g,' | '));
+const say=async l=>print(l+': '+(await r.innerText().catch(()=> 'no receipt')).replace(/\n+/g,' | '));
 const t0=Date.now();
-await page.getByText("wasn't opened").first().waitFor({timeout:25000}).catch(e=>print('no half: '+e.message.split('\n')[0]));
-await say('answer there +'+Math.round((Date.now()-t0)/1000)+'s'); await t.snap('flip-answer');
+await page.getByText("wasn't opened").first().waitFor({timeout:20000}).catch(e=>print('no half: '+e.message.split('\n')[0]));
+await say('answer there +'+Math.round((Date.now()-t0)/1000)+'s'); await t.snap('flip-half-answer');
 if(h&&h.letGo) await h.letGo().catch(e=>print(e.message)); else print('nothing was held');
-for(const s of [2,4,8,16]){await page.waitForTimeout(s*1000-(s>2?(s/2)*1000:0)); await say('+'+s+'s after');}
-await t.snap('flip-after');
-await page.context().unroute('**/*').catch(()=>{});
+const t1=Date.now();
+for(const s of [2,4,7,14]){await page.waitForTimeout(Math.max(0,s*1000+t1-Date.now())); await say('+'+s+'s after');}
+await t.snap('flip-half-after');
+await page.context().unroute('**/venue/submit*').catch(()=>{});
 print(await kit.venueBook(user).then(kit.bookLine).catch(e=>e.message));
