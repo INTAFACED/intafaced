@@ -1,4 +1,6 @@
-await page.getByRole('tab',{name:'Sell',exact:true}).first().click();
-await page.waitForTimeout(3000);
-const txt=await page.locator('body').innerText(); const j=txt.indexOf('From my wallet'); print(txt.slice(j-120,j+900));
-print((await page.getByRole('tab').allInnerTexts()).join('|'));
+const dump=async(n=900)=>{const txt=await page.locator('body').innerText(); const j=txt.indexOf('From my wallet'); print(txt.slice(j-60,j+n));};
+globalThis.d=dump;
+await page.getByRole('tab',{name:'If it falls'}).first().click();
+await page.waitForTimeout(1500);
+print(await page.locator('input:visible').evaluateAll(a=>a.map(i=>[i.ariaLabel,i.placeholder,i.value,i.name,i.id].join('/'))));
+await dump();
