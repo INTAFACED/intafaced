@@ -1,13 +1,13 @@
-const two = await page.context().newPage(); page.__two = two;
-let go; const gate = new Promise(r => { go = r; }); page.__go = go; page.__signs = 0; page.__orders = [];
-await two.route(/client\/signtyped/, async r => { page.__signs++; await gate; await r.continue(); });
-two.on('request', r => { if (r.method()==='POST' && /onchain\/v1\/(orders$|wallets\/.*\/begun)|client\/sendtx/.test(r.url())) page.__orders.push(r.url().split('/v1/')[1]?.replace(/0x[0-9a-f]{40}/i,'w') ?? 'sendtx'); });
-await two.goto('https://app.local-test.invalid/home'); await two.waitForTimeout(5000);
-await two.getByRole('button',{name:'Buy',exact:true}).first().click({timeout:5000}); await two.waitForTimeout(1500);
-const eth = two.getByRole('button',{name:/^Ethereum/}).last(); if (await eth.count()) await eth.click({timeout:4000}).catch(()=>{}); await two.waitForTimeout(1500);
-const fm = two.getByText('From my wallet',{exact:true}).last(); if (await fm.count()) await fm.click({timeout:4000}).catch(()=>{});
-await two.getByRole('textbox',{name:/You pay/}).fill('60',{timeout:5000}); await two.waitForTimeout(3000);
-await two.getByRole('button',{name:'Review'}).click({timeout:5000}); await two.waitForTimeout(2500);
-const b = two.getByRole('button',{name:/Hold to/}); const box = await b.boundingBox({timeout:5000});
-await two.mouse.move(box.x+box.width/2, box.y+box.height/2); await two.mouse.down(); await two.waitForTimeout(2500); await two.mouse.up(); await two.waitForTimeout(2000);
-print('tab two asked for a signature:', page.__signs, 'sent so far:', page.__orders.join(',') || 'nothing');
+await page.bringToFront();
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(6000);
+await page.getByText('Wallet orders',{exact:true}).click({timeout:6000}); await page.waitForTimeout(3000);
+const d = () => page.getByRole('dialog').last().innerText().then(x=>x.replace(/\n+/g,' | ').split('From your wallet').pop().slice(0,700));
+print('BEFORE', await d());
+const t0 = Date.now();
+await page.getByRole('button',{name:'Take everything away'}).click({timeout:5000});
+for (let i=0;i<20;i++){ await page.waitForTimeout(1000); if (/Nobody may take anything/.test(await d())) { print('taken away after '+((Date.now()-t0)/1000).toFixed(1)+'s'); break; } }
+const two = page.__two; page.__go(); await two.waitForTimeout(8000);
+print('TAB TWO:', (await two.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(-420));
+print('sent by tab two:', page.__orders.join(',') || 'nothing');
+await page.reload(); await page.waitForTimeout(6000); await page.getByText('Wallet orders',{exact:true}).click({timeout:6000}).catch(()=>{}); await page.waitForTimeout(3000);
+print('AFTER', await d()); print(await t.snap('halted')); await two.close();
