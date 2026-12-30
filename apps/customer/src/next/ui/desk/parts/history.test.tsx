@@ -606,7 +606,7 @@ test('shows plain cancellation reasons in History Orders without repeating the s
   const plug = partial<Plug>({
     who: IN,
     past: known([
-      row('0x1111', 'cancelled', 'its entry ended before it filled', 'v-1-2'),
+      { ...row('0x1111', 'cancelled', 'entry_ended', 'v-1-2'), why: 'its entry ended before it filled' },
       row('0x2222', 'cancelled', 'its trade was closed', 'v-1-4'),
       row('0x3333', 'cancelled', ''),
       row('0x4444', 'filled', 'Filled'),

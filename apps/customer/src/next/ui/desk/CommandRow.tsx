@@ -34,7 +34,7 @@ export const Sign = ({ of }: { of: Thing['is'] | 'search' }) => (
 /** "about −$27": two signs in a row before a figure can't be read. */
 const said = (words: string): string => dollars(words).replace(/≈ ?(?=[−$\d])/g, 'about ');
 /** An order's size stands there without its coin: "4.25 at 71.25", "price 70.5 · size 4.25". The price beside it is the market's and stays. */
-const SIZE = /^[\d.,]+(?= at |$)|(?<=\bsize )[\d.,]+/;
+const SIZE = /^[\d.,]+(?= at | · |$)|(?<=\bsize )[\d.,]+/;
 /** The answer to "ai size" is "523.11 AI", and not every coin's name reads like a coin. */
 const COUNTED = /^[\d.,]+(?= \S+$)/;
 /** A limit that is offered stands beside "5% of your account", so the two together say what they have. */

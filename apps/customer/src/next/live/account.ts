@@ -609,16 +609,16 @@ const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {
   rejected: 'refused',
   expired: 'expired',
 };
+export function endedOrder(order: VenueOrder, at: number): Past[] {
+  const ended = isVenueOrderStatus(order.status) ? ENDED[order.status] : null;
+  if (!ended) return [];
+  const words = order.cancelReason ?? '';
+  const why = endedBy(words);
+  return [{ order: orderOf(order, at), ended, words, at, ...(why ? { why } : {}) }];
+}
 /** The last hundred orders that are over. The venue says when each was placed and not when it ended: `at` is the former. */
 export const past: Live<readonly Past[]> = live(whose, (get) =>
-  map(placed(get), (rows) =>
-    rows.flatMap(({ order, placedAt }): Past[] => {
-      const ended = isVenueOrderStatus(order.status) ? ENDED[order.status] : null;
-      const at = Date.parse(placedAt);
-      const words = order.cancelReason ? (endedBy(order.cancelReason) ?? order.cancelReason) : '';
-      return ended ? [{ order: orderOf(order, at), ended, words, at }] : [];
-    }),
-  ),
+  map(placed(get), (rows) => rows.flatMap(({ order, placedAt }) => endedOrder(order, Date.parse(placedAt)))),
 );
 
 // ---------------------------------------------------------------- what happened

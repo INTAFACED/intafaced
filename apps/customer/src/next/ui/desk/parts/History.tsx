@@ -398,7 +398,7 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
           source={p.past}
           empty="No past orders"
           cols={['Market', 'Side', 'Type', 'Price', 'Filled', 'Size', 'Status', 'Time']}
-          row={({ order: r, ended, words, at }) => (
+          row={({ order: r, ended, words: original, why: words = original, at }) => (
             <tr key={r.id + at} data-order-ref={r.venueId ?? r.id}>
               <td>
                 <MarketLink id={r.market} />

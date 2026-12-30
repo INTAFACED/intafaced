@@ -378,7 +378,8 @@ it('names the coin that a trade counts in where that is not USDC, and that nobod
 });
 
 it('exposes distinct venue order references on open orders and translates cancel reasons in past orders', async () => {
-  const { orderOf, past } = await import('./account');
+  const { orderOf, endedOrder } = await import('./account');
+  const { endOf } = await import('./orders/record');
   const open = orderOf(
     waitingOrder({
       symbol: 'SOL-PERP',
@@ -395,5 +396,7 @@ it('exposes distinct venue order references on open orders and translates cancel
     1000,
   );
   expect(sameId.venueId).toBeUndefined();
-  expect(past).toBeDefined();
+  const [past] = endedOrder(waitingOrder({ symbol: 'SOL-PERP', side: 'buy', status: 'canceled', cancelReason: 'entry_ended' }), 2000);
+  expect(past).toMatchObject({ ended: 'cancelled', words: 'entry_ended', why: 'its entry ended before it filled' });
+  expect(endOf(past!).why).toBe('its entry ended before it filled');
 });
