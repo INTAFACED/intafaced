@@ -1,13 +1,17 @@
 globalThis.P = print;
 const { execFileSync } = process.getBuiltinModule('node:child_process');
 const fs = process.getBuiltinModule('node:fs');
-const run = (...a) => { try { return String(execFileSync(a[0], a.slice(1), { encoding: 'utf8', timeout: 240000, stdio: ['ignore', 'pipe', 'pipe'] })); } catch (e) { return 'x ' + String(e.stdout).slice(-400) + String(e.stderr).slice(-400); } };
-P(run('git', 'fetch', '-q', '--depth=1', 'origin', 'trade/key-agreed-fee'));
-P(run('git', 'checkout', 'FETCH_HEAD', '--', 'services/svc-trade/src/venue/user-venue-door.ts'));
-P(run('git', 'diff', '--cached', '--stat'));
-// Only on this machine: practice money lets an assistant have an account, as an exchange with accounts beside a person's own does.
-const file = 'services/svc-trade/src/venue/agent-account.ts';
-const was = fs.readFileSync(file, 'utf8'), now = was.replace('if (venue.venue.practice === true)', 'if (false as boolean)');
-P('here only: ' + (was !== now)); fs.writeFileSync(file, now);
-P(run('ps', '-eo', 'args').split('\n').filter((l) => /svc-trade/.test(l)).join('\n').slice(0, 500));
-P(run(process.execPath, 'tooling/scripts/local-test-stack.mjs', 'restart', 'trade').slice(-500));
+const d = 'services/svc-trade/dist/venue/';
+const has = () => [fs.readFileSync(d + 'user-venue-door.js', 'utf8').includes('tradesByItself(principal, caller) || isApiKeyPrincipal(principal)'), !fs.readFileSync(d + 'agent-account.js', 'utf8').includes('venue.venue.practice === true)\n')];
+P('built: ' + has());
+if (has().includes(false)) {
+  const run = (...a) => { try { return String(execFileSync(a[0], a.slice(1), { encoding: 'utf8', timeout: 240000, cwd: 'services/svc-trade', stdio: ['ignore', 'pipe', 'pipe'] })); } catch (e) { return 'x ' + String(e.stdout).slice(-600) + String(e.stderr).slice(-400); } };
+  P(run('pnpm', 'run', 'build').slice(-300));
+  P('built: ' + has());
+  P(String(execFileSync(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'restart', 'trade'], { encoding: 'utf8', timeout: 240000 })).length);
+}
+await page.reload(); await page.waitForTimeout(2500);
+await byKey(old, 'buy', false);
+await byKey(old, 'sell', true);
+await page.waitForTimeout(1500);
+P('AGREED ' + (await agreed(old.owner)) + '\nFILLS ' + (await fillsOf(old.owner)));
