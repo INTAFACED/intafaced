@@ -1,8 +1,10 @@
 t = await open('phone'); page = t.page;
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/\$100\.00 from INTAFACED/}).tap(); await page.waitForTimeout(2000); await t.draws(3);
-print((await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,700));
-print(await t.snap('line-phone'));
-const w = page.getByRole('button',{name:/Where this money is/}).or(page.getByRole('link',{name:/Where this money is/}));
+await page.goto('https://app.local-test.invalid/activity'); await page.waitForTimeout(1500);
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(2000);
+await page.getByRole('tab',{name:'Activity'}).tap(); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:/USDC added/}).first().tap(); await page.waitForTimeout(2000); await t.draws(3);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-500));
+print(await t.snap('activity-phone'));
+const w = page.getByRole('button',{name:/Where this money is/});
 if (await w.count()) { await w.last().tap(); await page.waitForTimeout(2000); await t.draws(3);
  print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,700)); print(await t.snap('where-phone')); } else print('no Where this money is');
