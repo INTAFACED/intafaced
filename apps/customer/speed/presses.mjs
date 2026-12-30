@@ -68,10 +68,18 @@ export function observePress() {
     if (['Markets', 'Activity', 'Money', 'Home'].includes(name)) {
       const on = selected(phone ? 'button[aria-current=page]' : '[role=tab][aria-selected=true]', name);
       if (!on) return [false, false];
+      if (name === 'Money') {
+        if (path !== '/money') return [true, false];
+        const room = phone ? document.body : first('.money');
+        const words = text(room);
+        if (!room || !/Can leave now \$[\d,]+/.test(words) || !/behind your trades/i.test(words)) return [true, false];
+        if (phone) return [true, true];
+        // The totals can stand behind a transition while the form is still opening.
+        const tabs = [...room.querySelectorAll('.m-hand button[role=tab]')].filter(visible);
+        return [true, [/^(Withdraw|Move)$/, /^Send$/].every((label) => tabs.some((tab) => label.test(text(tab)) && reachable(tab)))];
+      }
       const content = text(document.body);
       if (name === 'Markets') return [true, path === '/trade' && /Bitcoin\s*BTC/.test(content) && /Ethereum\s*ETH/.test(content)];
-      if (name === 'Money')
-        return [true, path === '/money' && /Can leave now \$[\d,]+/.test(content) && /behind your trades/i.test(content)];
       if (name === 'Activity') return [true, path === '/money/activity' && /SOL bought/.test(content) && /ETH bought/.test(content)];
       const markets = [...document.querySelectorAll(phone ? 'button' : '[role=tab]')].find((el) => visible(el) && text(el) === 'Markets');
       return [true, home() && reachable(markets) && /Open trades/.test(content) && /BTC\s*(?:1× )?Long/.test(content)];
