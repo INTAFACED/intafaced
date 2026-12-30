@@ -1,13 +1,5 @@
-const field = page.getByLabel('Another amount');
-for (const v of ['99', '100.5', '1000001', '-500', 'abc', '1e9']) {
-  await field.fill(v); await page.waitForTimeout(150);
-  print(v, '|', (await page.locator('.y-form .y-wrong').allInnerTexts()).join(' / '), '| buttons:', JSON.stringify(await page.locator('.y-form button:not([role=radio])').evaluateAll(bs=>bs.map(b=>`${b.innerText}:${b.disabled||b.getAttribute('aria-disabled')==='true'}`))));
-}
-await field.fill('100'); await page.waitForTimeout(150);
 const ph = await open('phone');
-const p = (await home('phone')).page;
-await p.waitForTimeout(1000);
-const ph2 = await open('phone');
-await ph2.go('/money').catch(e=>print('phone money: '+String(e).slice(0,200)));
-await ph2.snap('phone-money');
-print((await ph2.page.locator('body').innerText()).slice(0,900));
+await ph.page.getByRole('button', { name: /^Add$/ }).first().click().catch(e=>print(String(e).slice(0,100)));
+await ph.page.waitForTimeout(1500);
+await ph.snap('phone-add');
+print((await ph.page.locator('body').innerText()).slice(0,900));
