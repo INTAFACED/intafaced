@@ -1,10 +1,5 @@
-const vals = async()=>page.getByLabel('Limit price').filter({visible:true}).evaluateAll(a=>a.map(x=>x.value));
-await page.getByRole('button', {name:/Order box/}).last().click(); await page.waitForTimeout(500);
-await page.getByRole('button', {name:/^Close/}).filter({hasText:'Close'}).last().click(); await page.waitForTimeout(1500);
-await page.mouse.click(1010, 200, {button:'right'}); await page.waitForTimeout(900);
-print(await page.locator('[role=menu]:visible').first().getAttribute('aria-label'));
-await page.getByRole('menuitem', {name:'Buy limit here'}).or(page.getByRole('button',{name:'Buy limit here'})).filter({visible:true}).first().click(); await page.waitForTimeout(1500);
-print((await page.locator('[role=dialog]:visible, dialog[open]').allInnerTexts()).join(' | ').slice(0,500));
-await page.getByRole('button', {name:/Change order to BTC/}).click(); await page.waitForTimeout(1500);
-print('one ticket after change: '+await vals());
-await t.snap('one-change');
+t = await home('laptop'); page = t.page; await page.setViewportSize({width:1440,height:900});
+const box = page.getByRole('combobox', {name:'Search or say what to do'});
+await box.click(); await box.fill('follow a trader'); await page.waitForTimeout(1200); await box.press('Enter'); await page.waitForTimeout(4000);
+await page.getByRole('button', {name:'One that gained, and you would have lost'}).click(); await page.waitForTimeout(1500);
+for (const [w,h] of [[1280,620],[2560,1000]]) { await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(1500); await t.snap('follow-'+w); }
