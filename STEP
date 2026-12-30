@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Desk',exact:true}).first().click(); await t.draws(60);
+await page.getByRole('button',{name:'Open the desk'}).click(); await t.draws(90);
 print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,80));
+print(await page.locator('[role=tab]:visible').allInnerTexts());
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,70));
 await t.snap('02-desk');
