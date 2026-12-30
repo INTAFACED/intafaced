@@ -1,4 +1,4 @@
-const d = page.getByRole('dialog').last();
-await d.getByRole('button',{name:/Review/}).click({timeout:5000}); await page.waitForTimeout(2500);
-const h = page.getByRole('button',{name:/^Hold to/}).last(); print((await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' / ').slice(0,700));
-if (await h.count()) { const b = await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up(); await page.waitForTimeout(12000); await t.snap('repeat-3'); print('AFTER', (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(-600)); print((await page.getByRole('dialog').count()) ? (await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' / ').slice(0,700) : 'closed'); }
+await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
+await t.snap('lab-result');
+let x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('Desk /')+6).slice(0,900));
+print((await page.locator('button:visible').allInnerTexts()).map(b=>b.replace(/\n/g,' ')).filter(Boolean).slice(8));
