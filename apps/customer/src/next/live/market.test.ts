@@ -349,15 +349,15 @@ describe('the prices of all markets', () => {
   };
   const priced = (mark: string) =>
     reply(200, { venueId: 'TEST', asOf: new Date().toISOString(), test: true, value: { 'AAA-PERP': { ...row, mark, index: '100' } } });
+  const visible = (value: 'visible' | 'hidden') => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
 
   // Catches: a visitor returns from a frozen tab and sees the last mark called live while the next read is in flight.
   it('dates the last public prices immediately on return from a long pause until the new prices arrive', async () => {
     let finish: (one: Response) => void = () => undefined;
     const page = await asked((nth) => (nth === 1 ? priced('100') : new Promise((done) => (finish = done))));
-    const visible = (value: 'visible' | 'hidden') => {
-      Object.defineProperty(document, 'visibilityState', { configurable: true, value });
-      document.dispatchEvent(new Event('visibilitychange'));
-    };
     try {
       await vi.advanceTimersByTimeAsync(1_000);
       const first = page.quotes.read();
@@ -378,6 +378,117 @@ describe('the prices of all markets', () => {
       expect([page.mark(), page.quotes.read().is, page.times()]).toEqual(['102', 'known', 2]);
     } finally {
       Reflect.deleteProperty(document, 'visibilityState');
+      page.end();
+    }
+  });
+
+  const listed = (mark: string) => {
+    const unknown = { known: false };
+    const market = {
+      symbol: row.symbol,
+      kind: 'perpetual',
+      baseAsset: 'AAA',
+      quoteAsset: 'USDC',
+      orderTypes: ['limit'],
+      timeInForce: ['GTC'],
+      marginModes: ['cross'],
+      maxLeverageBps: null,
+      tickSize: '0.1',
+      lotSize: '0.001',
+      makerFeeBps: unknown,
+      takerFeeBps: unknown,
+      listedBy: unknown,
+      oracleRule: unknown,
+      markRule: unknown,
+      tradingHours: unknown,
+      feed: unknown,
+      session: unknown,
+      contractSize: unknown,
+      funding: unknown,
+      mark: { known: true, value: mark },
+    };
+    return reply(200, { venueId: 'TEST', asOf: new Date(Date.now() - 250).toISOString(), test: true, value: [market] });
+  };
+
+  async function signedIn() {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    vi.resetModules();
+    const { pageSession } = await import('../../features/session/page-session');
+    const { setLiveMarketForTests } = await import('../../features/trade/venue/shared-read');
+    const was = setLiveMarketForTests({ watch: () => () => undefined });
+    const reads = { listing: 0, prices: 0 };
+    let listing: (answer: Response) => void = () => undefined;
+    let prices: (answer: Response) => void = () => undefined;
+    vi.stubGlobal('fetch', async (url: string) => {
+      // Use the separate reads so either answer can come back first.
+      if (url.includes('/together?')) return reply(404, {});
+      if (url.includes('/venue/markets')) return ++reads.listing === 1 ? listed('101') : new Promise<Response>((done) => (listing = done));
+      if (url.includes('/venue/tickers')) return ++reads.prices === 1 ? priced('100') : new Promise<Response>((done) => (prices = done));
+      return new Promise<Response>(() => undefined);
+    });
+    pageSession.commit({ userId: '11111111-1111-4111-8111-111111111111', accessToken: 'TEST', expiresAt: '2026-12-25T02:00:00Z' });
+    const { quotes, quote } = await import('./market');
+    const one = quote(row.symbol);
+    const seen: string[] = [];
+    const stop = one.watch(() => seen.push(one.read().is));
+    const check = (is: 'known' | 'old', at: number, mark: string) => {
+      expect([quotes.read(), one.read()]).toMatchObject([
+        { is, at, value: { [row.symbol]: { mark } } },
+        { is, at, value: { mark } },
+      ]);
+    };
+    const end = () => {
+      Reflect.deleteProperty(document, 'visibilityState');
+      stop();
+      pageSession.clear();
+      setLiveMarketForTests(was);
+    };
+    const at = Date.now();
+    await vi.advanceTimersByTimeAsync(1_000);
+    seen.length = 0;
+    return { at, check, reads, seen, end, listing: () => listing(listed('103')), prices: () => prices(priced('102')) };
+  }
+
+  // Catches: after the signed-in listing expires, the last public mark looks live (#20551). A visitor never takes this fallback.
+  it.each([
+    { when: 'while hidden', first: 'prices', mark: '102', offset: 0 },
+    { when: 'on return', first: 'listing', mark: '103', offset: -250 },
+  ] as const)('dates signed-in prices when the listing expires $when', async ({ when, first, mark, offset }) => {
+    const page = await signedIn();
+    try {
+      page.check('known', page.at - 250, '101');
+      visible('hidden');
+      if (when === 'while hidden') await vi.advanceTimersByTimeAsync(66_000);
+      else vi.setSystemTime(Date.now() + 66_000);
+      visible('visible');
+      page.check('old', page.at, '100');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(page.reads).toEqual({ listing: 2, prices: 2 });
+      page.check('old', page.at, '100');
+      expect(page.seen.at(-1)).toBe('old');
+      const now = Date.now();
+      page[first]();
+      await vi.advanceTimersByTimeAsync(100);
+      page.check('known', now + offset, mark);
+    } finally {
+      page.end();
+    }
+  });
+
+  // Catches: a quick tab switch dating current marks or restarting both reads (#20551). Only the listing is due at five seconds.
+  it.each([500, 5_000])('keeps signed-in prices current across a %i ms tab switch', async (away) => {
+    const page = await signedIn();
+    try {
+      page.check('known', page.at - 250, '101');
+      visible('hidden');
+      vi.setSystemTime(Date.now() + away);
+      visible('visible');
+      page.check('known', page.at - 250, '101');
+      await vi.advanceTimersByTimeAsync(500);
+      page.check('known', page.at - 250, '101');
+      expect(page.seen).not.toContain('old');
+      expect(page.reads).toEqual({ listing: away === 500 ? 1 : 2, prices: 1 });
+    } finally {
       page.end();
     }
   });
