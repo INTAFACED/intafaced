@@ -1,12 +1,8 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-await page.locator('[data-box=chart2] canvas[role=application]').focus();
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
-await page.keyboard.type('ethereum'); await page.waitForTimeout(600);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
-globalThis.menu=()=>page.evaluate(()=>{const i=document.querySelector('[aria-label="Search the actions"]');if(!i)return 'no menu';const l=document.getElementById(i.getAttribute('aria-controls'));return 'active='+(document.getElementById(i.getAttribute('aria-activedescendant'))?.innerText.replace(/\n/g,' ')??'NONE')+' | all: '+[...l.querySelectorAll('[role=option],[role=menuitem]')].map(x=>x.innerText.replace(/\n/g,' ')).join(' / ')});
-for(let i=0;i<12;i++){ if((await menu()).startsWith('active=Tell me'))break; await page.keyboard.press('ArrowDown'); }
-print('before:',await menu());
-const ph=await home('phone'); await ph.long('ETH',100,{stop:false}).then(x=>print('phone:',x));
+for(let i=0;i<16;i++){ if((await menu()).startsWith('active=Close your long'))break; await page.keyboard.press('ArrowUp'); }
+print('before:',(await menu()).slice(0,60));
+const ph=await home('phone'); await ph.close('ETH').then(x=>print('phone:',x));
 await page.waitForTimeout(4000);
 print('after:',await menu());
-await t.snap('m-follow');
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+print('after Enter:',(await menu()).slice(0,200), '| dialogs:', await page.locator('dialog[open]').count());
+await t.snap('n-gone');
