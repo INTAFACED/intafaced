@@ -20,6 +20,4 @@ const F=()=>{
 await page.setViewportSize(SIZE);
 const room=async(name)=>{ await page.waitForTimeout(1500); const r=await page.evaluate(F); delete r.fx.__; print('ROOM '+name+' '+JSON.stringify(r)); print(await t.snap(name+'-'+SIZE.width)); };
 const esc=async()=>{for(let i=0;i<3;i++){ if(!await page.locator('dialog[open], [role=dialog]').count()) break; await page.keyboard.press('Escape'); await page.waitForTimeout(600);} };
-for(const path of ['/home','/markets','/money','/activity']){ try{ await t.go(path); await room(path.slice(1)); }catch(e){print('ERR '+path+' '+String(e.message).slice(0,200))} }
-try{ await t.go('/home'); await page.keyboard.press('Control+k'); await page.keyboard.type('sol'); await room('home-search'); print('home search value', await page.evaluate(()=>document.activeElement.value)); await page.keyboard.press('Escape'); await page.waitForTimeout(600); await esc(); }catch(e){print('ERR search '+String(e.message).slice(0,200))}
-for(const b of ['Add','Pay','Withdraw','Buy']){ try{ await t.go('/money'); await page.getByRole('button',{name:b,exact:true}).first().click(); await room('money-'+b); await esc(); }catch(e){print('ERR '+b+' '+String(e.message).slice(0,200))} }
+for(const b of ['Add','Pay','Withdraw','Buy']){ try{ await t.go('/home'); await page.getByRole('button',{name:b,exact:true}).first().click(); await room('home-'+b); await esc(); }catch(e){print('ERR '+b+' '+String(e.message).slice(0,200))} }
