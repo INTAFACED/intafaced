@@ -1,4 +1,4 @@
 const B = globalThis.B;
-await B.page.getByText('Answer', {exact:true}).first().click(); await kit.wait(5000);
+await B.page.getByRole('button', {name:/@trader_fad7460fcea2 asks you/}).first().click(); await kit.wait(6000);
 await B.snap('answer');
 print('B:', await panel(B.page));
