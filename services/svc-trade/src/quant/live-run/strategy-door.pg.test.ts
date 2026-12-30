@@ -9,6 +9,7 @@ import { formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/mo
 import type { PreparedVenueAction } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { EverythingOff } from './everything-off.js';
+import type { AsksStill, StillActs } from './still-acts.js';
 import { labTests, type LabTests } from './lab-tests.js';
 import { BUILDER, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 import { StrategyDoor } from './strategy-door.js';
@@ -35,10 +36,15 @@ describe('the door to strategies that trade by themselves', () => {
   const FORWARDED = { raw: 'TEST who asks', signature: 'TEST signed by the front door', region: 'DE' };
   const callerOf = (
     w: SignalWorld,
-    { lab = null, who = w.person, isOn = true }: { lab?: LabTests | null; who?: Principal; isOn?: boolean } = {},
+    {
+      lab = null,
+      who = w.person,
+      isOn = true,
+      still = [],
+    }: { lab?: LabTests | null; who?: Principal; isOn?: boolean; still?: AsksStill[] } = {},
   ) => {
     const { door, runs, signals, live } = w.first;
-    const everything = new EverythingOff({ runs, others: [] });
+    const everything = new EverythingOff({ runs, others: [], still });
     const service = new StrategyDoor({
       door,
       live: runs,
@@ -481,5 +487,27 @@ describe('the door to strategies that trade by themselves', () => {
     expect(await off.now({})).toMatchObject({ canStart: false, largestOrder: null, isOff: false });
     expect(await off.stopEverything({ positions: 'close' })).toMatchObject({ isOff: true });
     expect((await w.state({ userId: w.userId, runId: start.runId }))?.state).toBe('stopped');
+  });
+
+  // Catches: an answer on the wire that leaves out what goes on, or asks about somebody without saying who they are.
+  it('tells the person what only they can end, and asks for it as them', async () => {
+    const w = world();
+    const asked: unknown[] = [];
+    const wallet = { kind: 'wallet_orders' as const, wallet: '0xTEST', orders: ['0x1'], ofOtherApps: [] };
+    const payment = { kind: 'payment' as const, id: 'p', to: null, amount: '25', every: 'week', isStopping: false };
+    const ask = (acts: readonly StillActs[]) => async (forwarded: Readonly<Record<string, string>>) => {
+      asked.push(forwarded);
+      return { known: true, acts };
+    };
+    const still = [
+      { kind: wallet.kind, ask: ask([wallet]) },
+      { kind: payment.kind, ask: ask([payment]) },
+    ];
+    const seen = { isOff: false, tradesNothing: false, stillActs: [wallet, payment], unread: [] };
+    expect(await callerOf(w, { still }).now({})).toMatchObject(seen);
+    expect(await callerOf(w, { still }).stopEverything({ positions: 'close' })).toMatchObject(seen);
+    expect(asked).toHaveLength(4);
+    for (const one of asked)
+      expect(one).toMatchObject({ 'x-intafaced-principal': FORWARDED.raw, 'x-intafaced-principal-sig': FORWARDED.signature });
   });
 });

@@ -519,20 +519,25 @@ export class StrategyDoor {
     return this.get(principal, id);
   }
 
-  async now(principal: Principal): Promise<z.input<typeof strategyRunsNowSchema>> {
-    return this.everythingOut(await this.deps.everything.now(principal));
+  async now(principal: Principal, forwarded: Readonly<Record<string, string>>): Promise<z.input<typeof strategyRunsNowSchema>> {
+    return this.everythingOut(await this.deps.everything.now(principal, forwarded));
   }
 
-  async stopEverything(principal: Principal, positions: 'close' | 'keep'): Promise<z.input<typeof strategyRunsNowSchema>> {
-    return this.everythingOut(await this.deps.everything.stop(principal, { closes: positions === 'close' }));
+  async stopEverything(
+    principal: Principal,
+    positions: 'close' | 'keep',
+    forwarded: Readonly<Record<string, string>>,
+  ): Promise<z.input<typeof strategyRunsNowSchema>> {
+    return this.everythingOut(await this.deps.everything.stop(principal, { closes: positions === 'close' }, forwarded));
   }
 
-  private everythingOut({ isOff, runs, others, unread }: EverythingNow): z.input<typeof strategyRunsNowSchema> {
+  private everythingOut({ isOff, tradesNothing, runs, others, unread, stillActs }: EverythingNow): z.input<typeof strategyRunsNowSchema> {
     const largest = this.deps.signals?.largestOrder ?? null;
     return {
       canStart: largest !== null,
       largestOrder: largest === null ? null : formatAmount(largest),
       isOff,
+      tradesNothing,
       runs: runs.map(({ runId, name, trades, isClosing, isCertain, open }) => ({
         runId,
         name,
@@ -543,6 +548,9 @@ export class StrategyDoor {
       })),
       others: others.map((one) => ({ ...one })),
       unread: [...unread],
+      stillActs: stillActs.map((one) =>
+        one.kind === 'payment' ? { ...one } : { ...one, orders: [...one.orders], ofOtherApps: [...one.ofOtherApps] },
+      ),
     };
   }
 
