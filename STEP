@@ -1,0 +1,6 @@
+const b = await kit.another('laptop');
+print(Object.keys(b).join(), JSON.stringify(b.who ? {h:b.who.handle} : {}), typeof b.user==='function'?b.user():'' );
+await t.page.goto(kit.PUBLIC + '/money/people');
+await t.page.waitForTimeout(4000);
+print(t.page.url(), (await t.page.locator('body').innerText()).slice(0,1500));
+await t.snap('people');
