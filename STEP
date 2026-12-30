@@ -1,6 +1,11 @@
-await page.evaluate(()=>{ window.__sent=[]; window.__drop=2; });
+const open = async (coin) => { await page.goto('https://app.local-test.invalid/coin/'+(coin==='BTC'?'ETH':'BTC')); await page.waitForTimeout(2500); return t.long(coin, 100, { stop: false }); };
+print(await open('ETH')); print(await open('BTC'));
+await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'Close all'}).first().click(); await page.waitForTimeout(2000);
+await page.evaluate(()=>{ window.__sent=[]; window.__drop=1; });
 await page.getByRole('button',{name:'Hold to close everything'}).click({delay:1800});
-const dlg=()=>page.getByRole('dialog').last().innerText().then(a=>a.replace(/\s+/g,' ').slice(0,1100)).catch(()=>'(no dialog)');
-let last=''; for(let i=0;i<40;i++){ await page.waitForTimeout(400); const x=await dlg(); const k=x.replace(/· \d+s/,''); if(k!==last){ last=k; print((i*0.4)+'s: '+x); await t.snap('phone-all-'+i); } }
+const dlg=()=>page.getByRole('dialog').last().innerText().then(a=>a.replace(/\s+/g,' ').slice(0,900)).catch(()=>'(no dialog)');
+let last=''; for(let i=0;i<30;i++){ await page.waitForTimeout(500); const x=await dlg(); const k=x.replace(/· \d+s/,''); if(k!==last){ last=k; print((i*0.5)+'s: '+x); } }
+await t.snap('phone-one-end');
 print('sent', await page.evaluate(()=>window.__sent));
 print(kit.bookLine(await kit.venueBook(user)));
