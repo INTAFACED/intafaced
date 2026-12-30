@@ -1,3 +1,6 @@
-await page.getByRole('option',{name:/^Ethereum ETH/}).click(); await page.waitForTimeout(3000);
-print(page.url()); print((await page.locator('main').first().innerText()).slice(0,2500));
-await t.snap('eth');
+await page.getByRole('row',{name:/Ethereum/}).or(page.locator('[role=option]').filter({hasText:'Ethereum'})).first().click({timeout:5000}).catch(async()=>{ await page.getByText('Ethereum',{exact:true}).locator('visible=true').last().click(); });
+await page.waitForTimeout(3000);
+print(page.url()); await t.snap('eth');
+await page.getByRole('button',{name:'Buy',exact:true}).click(); await page.waitForTimeout(3000);
+await t.snap('eth-buy');
+print((await page.locator('body').innerText()).slice(-1500));
