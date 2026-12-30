@@ -3,6 +3,7 @@ import { makes } from './cents.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import { coverOf, several, shareCovered } from '../../base/cover.ts';
+import { boughtGain } from '../../base/made.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 import { coinsWithStops, currentStop, positionsWithExits } from '../../base/held.ts';
 import { stillGoes } from '../../base/fired.ts';
@@ -186,7 +187,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               <Fact
                 key={h.where}
                 name={`Bought at ${priced(m, h.bought.price)}`}
-                b={<span className={tone(h.bought.gain)}>{cash(h.bought.gain, true)}</span>}
+                b={<span className={tone(boughtGain(h))}>{cash(boughtGain(h), true)}</span>}
                 c=""
               />
             ) : h.day ? (

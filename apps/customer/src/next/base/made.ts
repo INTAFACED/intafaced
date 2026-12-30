@@ -21,6 +21,17 @@ export const gainOf = (worth: Dec | null, made: Dec | null | undefined): Dec | n
   worth == null || made == null ? null : rate(made, sub(worth, made));
 /** What a coin did in its day, for a share of it: of 48 cents a whole cent is two percent, so the cents that are shown would tell another move. */
 export const dayGainOf = (h: Pick<Holding, 'day' | 'dayExact'>): Dec | null => h.dayExact ?? h.day ?? null;
+/** It was bought within the last day, so what it did in its day is what it gained since then. */
+export const boughtInADay = (h: Pick<Holding, 'bought'>): boolean => !!h.bought && h.bought.at > Date.now() - 86_400_000;
+/**
+ * What a coin gained since it was bought, as it stands on a screen. Bought within the day it is the gain that Home counts in its day, so it takes the same
+ * cents: those come to the sum of the day, and can lie on the other side of the exact gain than its own rounding. Null: it isn't known when it was bought.
+ */
+export function boughtGain(h: Pick<Holding, 'bought' | 'day'>): Dec | null {
+  if (!h.bought) return null;
+  const { gain } = h.bought;
+  return h.day && boughtInADay(h) && cmp(abs(sub(h.day, gain)), '0.01') < 0 ? h.day : gain;
+}
 /**
  * A gain beside the sum it ends at. While it can't be counted again its last answer stays, and the sum beside it goes on: then it waits, because it would
  * say something else than every other room says of the same sum. One that begins only after a trade of theirs waits too: it would say that nothing changed.
