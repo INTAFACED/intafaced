@@ -3,20 +3,8 @@ import { answer, DAY_MS, HOUR_MS, untoldDays, type Run } from '@intafaced/follow
 import type { Amount } from '@intafaced/ledger-client/money';
 import { answerOf, cannotAnswer, hasOthers, isTold, settledAnswer, soFarOf, sumTerms } from './answer.js';
 import { SourceError, type AccountReading, type BarReading, type MarketReading, type Source } from './source.js';
-import { gapsIn, TRADES_READ, type End, type Kept, type Store, type Waiting } from './store.js';
-import {
-  BAR_MS,
-  BARS_KEPT,
-  MARKETS_MOST,
-  barsFor,
-  coinsOf,
-  PAID_WITHIN_MS,
-  piecesOf,
-  ratesFor,
-  tapeOf,
-  type BarName,
-  type WantedBars,
-} from './tape.js';
+import { keptBars, TRADES_READ, type End, type Kept, type Store, type Waiting } from './store.js';
+import { MARKETS_MOST, barsFor, coinsOf, PAID_WITHIN_MS, piecesOf, ratesFor, tapeOf, type BarName, type WantedBars } from './tape.js';
 
 /** Another question about the same trader is worked out from the same reading for so long. */
 export const FRESH_MS = 6 * HOUR_MS;
@@ -385,29 +373,13 @@ export class Looks {
     return kept;
   }
 
-  /** Past prices are everybody's, so only what nobody has asked for before is read. */
-  private async bars({ coin, bar, fromMs, untilMs }: WantedBars, look: Waiting): Promise<readonly BarReading[]> {
-    const { store, source } = this.options;
-    const kept = await store.bars(coin, bar);
-    const { ask, restart } = gapsIn(kept, { fromMs, untilMs }, bar);
-    if (look.quick && ask.length > 0) throw new NeedsReading();
-    let rows = restart || !kept ? [] : [...kept.rows];
-    let known = restart || !kept ? { fromMs, untilMs } : { fromMs: kept.fromMs, untilMs: kept.untilMs };
-    for (const span of ask) {
+  private bars(wanted: WantedBars, look: Waiting): Promise<readonly BarReading[]> {
+    return keptBars(this.options.store, wanted, async (span) => {
+      if (look.quick) throw new NeedsReading();
       this.takesTurns(look);
       this.asks += 1;
-      const got = await this.during(look, (signal) =>
-        source.bars(
-          { coin, interval: bar, startMs: Math.max(span.fromMs, span.untilMs - BARS_KEPT * BAR_MS[bar]), endMs: span.untilMs },
-          signal,
-        ),
-      );
-      const once = new Map([...rows, ...got].map((row) => [row[0], row]));
-      rows = [...once.values()].sort(([a], [b]) => a - b);
-      known = { fromMs: Math.min(span.fromMs, known.fromMs), untilMs: Math.max(span.untilMs, known.untilMs) };
-      await store.keepBars(coin, bar, { ...known, rows });
-    }
-    return rows.filter(([openMs]) => openMs >= fromMs - BAR_MS[bar] && openMs < untilMs);
+      return this.during(look, (signal) => this.options.source.bars(span, signal));
+    });
   }
 }
 

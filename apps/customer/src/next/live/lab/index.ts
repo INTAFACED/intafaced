@@ -38,6 +38,7 @@ import {
   draftOf,
   elsewhereOf,
   ideaOf,
+  keeperOf,
   ratesOf,
   rowsOf,
   settingsOf,
@@ -96,6 +97,8 @@ const RUNS_MS = 900;
 /** Reading an idea and testing it both take the lab longer than a price does. */
 const WAITS_MS = 60_000;
 const COLLECTING: RefusalCode = 'lab.collecting';
+/** Another idea of theirs still keeps some of these days closed. */
+const PROTECTED: RefusalCode = 'lab.held_back_protected';
 const AGAIN_MS = 2_000;
 /**
  * The first past of a coin takes minutes, and each answer to this question some seconds. It is counted in questions and not by the clock, because a
@@ -416,7 +419,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     one: LabGoing,
     isBack: boolean,
     stop: AbortSignal | undefined,
-    madeIt: (idea: IdeaReply) => void,
+    says: { made(idea: IdeaReply): void; no(answer: Extract<ApiResult<unknown>, { ok: false }>): LabNo },
   ): Promise<LabAnswer<LabStarted>> {
     const { name, coin, interval, days, costs } = one,
       before = new Set(one.had);
@@ -437,7 +440,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
         if (!now.ok) return noOf(now);
         const its = now.data.ideas.find((x) => !before.has(x.ideaId) && x.name === name && x.coin === coin && x.interval === interval);
         if (its) {
-          madeIt(its);
+          says.made(its);
           idea = its.ideaId;
           break;
         }
@@ -450,11 +453,11 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
       );
       if (isOther(user)) return OTHER;
       if (made.ok) {
-        madeIt(made.data);
+        says.made(made.data);
         idea = made.data.ideaId;
       } else if (stop?.aborted) return over(STOPPED);
       // Still fetching is an answer, though it comes as one that may have done something: no idea was made.
-      else if (made.reason !== 'uncertain' || made.code === COLLECTING || lost++ === MOST_LOST) return over(noOf(made));
+      else if (made.reason !== 'uncertain' || made.code === COLLECTING || lost++ === MOST_LOST) return over(says.no(made));
       else {
         // The answer got lost, after minutes of waiting perhaps.
         await sleep(AGAIN_MS);
@@ -469,7 +472,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     if (user === null) return;
     for (const one of allGoing())
       if (Date.now() - one.since < UNFINISHED_MS)
-        void alone(one, () => goOn(user, one, true, undefined, () => undefined)).catch(() => undefined);
+        void alone(one, () => goOn(user, one, true, undefined, { made: () => undefined, no: noOf })).catch(() => undefined);
       else keepGoing(one, false);
   }
   goesOnAfterReload();
@@ -593,7 +596,16 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
         had: kept.mine.map((one) => one.ideaId),
         since: Date.now(),
       };
-      const out = await alone(now, () => goOn(user, now, false, how.stop, (made) => (kept.idea = made)));
+      const out = await alone(now, () =>
+        goOn(user, now, false, how.stop, {
+          made: (its) => (kept.idea = its),
+          // The days of another idea on this coin are still closed: that one is named beside the refusal.
+          no: (made) => {
+            const keeps = made.code === PROTECTED ? keeperOf(kept.mine, coin, days) : null;
+            return { ...noOf(made), ...(keeps ? { keeps: ideaOf(keeps) } : {}) };
+          },
+        }),
+      );
       return out ?? { ok: false, words: 'This test is on its way already. It comes into your ideas by itself.' };
     },
     async again(id, numbers) {

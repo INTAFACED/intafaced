@@ -227,6 +227,31 @@ it('tests nothing before the yes, and nothing while a cost isn’t known', async
   expect(unset.sent('/tests')).toEqual([]);
 });
 
+// Catches: a second idea on the same coin that is refused for good, because nobody says which other idea keeps its days closed.
+it('says which idea still keeps the days closed', async () => {
+  const one = (ideaId: string, coin: string, from: string, state: string) => ({
+      ideaId,
+      name: `the idea ${ideaId}`,
+      coin,
+      interval: '4h',
+      test: { from: '2026-01-01T00:00:00Z', to: from, data: TEST.data },
+      heldBack: { from, to: '2026-12-29T00:00:00Z', state, openedAt: null },
+      tries: { thisIdea: 1, thisMarket: 1, elsewhere: 0 },
+    }),
+    ideas = [
+      one('of-another-coin', 'ETH', '2026-08-01T00:00:00Z', 'closed'),
+      one('used', 'BTC', '2026-08-01T00:00:00Z', 'opened'),
+      one('this-one', 'BTC', '2026-10-29T00:00:00Z', 'closed'),
+    ];
+  const { lab, sent } = labOf(({ method, path }) =>
+    path !== '/v1/ideas' ? undefined : method === 'POST' ? refused('lab.held_back_protected') : { ok: true, data: { ideas } },
+  );
+  const read = await lab.read(SAID);
+  if (!read.ok) throw new Error(read.words);
+  expect(await lab.confirm(read.value.id)).toMatchObject({ ok: false, keeps: { id: 'this-one', coin: 'BTC' } });
+  expect(sent('/tests')).toEqual([]);
+});
+
 // Catches: a second idea, and so a second try and a second stretch of closed days, because the lab stopped before it could answer the press.
 it('goes on from where a lost answer left it', async () => {
   vi.useFakeTimers();

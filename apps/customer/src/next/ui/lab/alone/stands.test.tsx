@@ -117,6 +117,18 @@ it('says that it is too early to say while the trades can’t be read', async ()
   expect(box.querySelector('h2')!.textContent).toBe('Too early to say: it has made $12.50.');
 });
 
+// Catches: "It lost $0.02", as if that were the end of it, while the trade it held is still being closed and comes to $0.15.
+it('calls no number the last one while it still closes something', async () => {
+  const result = partial<AloneResult>({ money: '1000', net: '0', trades: [] }),
+    made = { ...RUN.made!, total: '-0.02' },
+    head = async (run: AloneRun): Promise<string> => (
+      await show(<RunHead run={run} result={result} />),
+      box.querySelector('h2')!.textContent!
+    );
+  expect(await head({ ...RUN, made, closing: true })).toBe('It has lost $0.02 on $1,000.');
+  expect(await head({ ...RUN, made })).toBe('It lost $0.02 on $1,000.');
+});
+
 // Catches: "can't be read right now", for good, over an idea whose empty account went to a newer one, while its own trades say what it made.
 it('says what an older one made from its own trades', async () => {
   const old = { ...RUN, made: null, unread: false },

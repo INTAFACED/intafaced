@@ -230,6 +230,33 @@ export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
           </button>
         </p>
       ) : null}
+      {no.keeps ? <Keeper lab={lab} one={no.keeps} /> : null}
+    </div>
+  );
+}
+/** The idea in the way, with the way to it: there its final check can be used, or the idea deleted. Both free the days. */
+function Keeper({ lab, one }: { lab: Lab; one: LabIdea }): JSX.Element {
+  const rows = known(useLive(lab.part.tests(one.id)));
+  return (
+    <div className="lab-keeper">
+      {rows?.length === 0 ? (
+        <>
+          <p>
+            <q>{one.name}</q> keeps {daysWords(one.kept.from, one.kept.until)} closed, and it was never tested.
+          </p>
+          <button type="button" className="press quiet" disabled={lab.busy !== null} onClick={() => lab.clear(one.id)}>
+            Delete it and free these days
+          </button>
+        </>
+      ) : (
+        <>
+          <p>
+            It keeps {daysWords(one.kept.from, one.kept.until)} closed. Open it and use its final check, or delete it, and these days are
+            free. What you wrote here waits for you.
+          </p>
+          <IdeaLine lab={lab} one={one} on={false} />
+        </>
+      )}
     </div>
   );
 }
@@ -513,7 +540,8 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
             ref={yes}
             type="button"
             className="press"
-            disabled={!!draft.cannot || lab.busy !== null}
+            // The same yes would only be refused again. What stands above says what does help.
+            disabled={!!draft.cannot || lab.busy !== null || !!lab.no?.keeps || !!lab.no?.seen}
             aria-busy={lab.busy === 'test'}
             onClick={() => lab.yes()}
           >

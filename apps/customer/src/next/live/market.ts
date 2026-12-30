@@ -25,7 +25,7 @@ import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { usListed } from '../base/sessions';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
-import { answered, api, firstStep, listing, polled, read, venue, type Reading } from './services';
+import { answered, api, firstStep, listing, polled, read, userId, venue, type Reading } from './services';
 import { keepCandles, keptCandles } from './candles-kept';
 import { keptList } from './lists-kept';
 import { PRICE_LIVES_MS } from './orders/facts';
@@ -33,7 +33,7 @@ import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
 import { readNoAnswer } from './orders/words';
-import { derive, has, LOADING, live, map, perKey, perKeyLately, toldOnce, type Answer, type Get, type Store } from './store';
+import { derive, has, LOADING, live, map, perKey, perKeyLately, reached, toldOnce, type Answer, type Get, type Store } from './store';
 import { standingSince } from './standing';
 import { together } from './together';
 
@@ -267,6 +267,9 @@ function sinceCloseOf(
   return move === null ? {} : { sinceClose: { at: Date.parse(row.sinceClose.at), move: str(move) } };
 }
 
+/** The last answer of somebody's own listing. It is thrown out once it is half a minute old, and the public prices behind it are read only that often. */
+let lastListing: { readonly user: string | null; readonly is: Extract<Answer<readonly VenueMarket[]>, { value: unknown }> } | null = null;
+
 // liveMarks replaces just the listings that moved. Reuse the arithmetic while all three rows are the same.
 let previousQuotes:
   | {
@@ -283,14 +286,22 @@ let previousQuotes:
  * Bid and ask come from the ticker here, and from the live book in `quote`.
  */
 export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, (get) => {
-  const own = ownListing(get);
+  const listed = ownListing(get);
   const day = get(dayPrices);
   const now = get(states);
+  const user = get(userId);
+  if (has(listed)) lastListing = { user, is: listed };
   const prior = previousQuotes;
   previousQuotes = undefined;
   if (!has(day)) return day;
   // Watch even with a listing: it can also expire just after the return signal.
   const missed = get(firstStep) === null && get(lastReturn) - day.at >= PRICES_MS;
+  const lost = !has(listed) && listed.missing === 'unread' && get(firstStep) === null;
+  const last = lost && lastListing?.user === user ? lastListing.is : null;
+  // Offline the listing ends first. A public price from before that, or of half a minute ago, isn't of now either. The later of the two stays,
+  // so that no price goes back to an earlier one (#20619).
+  const ended = last !== null && (day.at <= last.at + PRICES_MS || get(reached(day.at + PRICES_MS)));
+  const own: Answer<readonly VenueMarket[]> = ended && last.at > day.at ? { ...last, late: true } : listed;
   const mine = byName(has(own) ? own.value : NOBODY);
   const facts = byName(has(now) ? now.value.value.markets : NOBODY);
   const value: Record<MarketId, Quote> = {};
@@ -341,7 +352,7 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   const since = away.filter((one) => one !== null);
   if (since.length > 0 && since.length === away.length) return { value, at: Math.max(...since), late: true };
   const at = has(own) ? own.at : day.at;
-  const late = day.late || (has(own) ? own.late : missed);
+  const late = day.late || (has(own) ? own.late : missed || ended);
   return { value, at, ...(late ? { late: true } : {}) };
 });
 

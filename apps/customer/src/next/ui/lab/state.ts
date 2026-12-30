@@ -61,6 +61,8 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
     [busy, setBusy] = useState<Busy>(null),
     [at, setAt] = useState<string | null>(null),
     [beside, setBeside] = useState<string | null>(null),
+    /** Words that wait while they free the days another idea keeps closed. They stand in the field again as soon as somebody comes back to it. */
+    [later, setLater] = useState<{ text: string; settings: LabSettings } | null>(null),
     /** The idea whose words are being changed: what comes of it is one more try of the same. */ [changes, setChanges] = useState<
       string | null
     >(null);
@@ -159,10 +161,12 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
   }
   function fresh(words = '', of: string | null = null): void {
     leave();
-    setText(words);
+    const back = words ? null : later;
+    setText(back?.text ?? words);
+    if (back) setLater(null);
     setWrote(null);
     setChanges(of);
-    setSettings({});
+    setSettings(back?.settings ?? {});
     setNo(null);
     setDraft(null);
     setBeside(null);
@@ -271,6 +275,8 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
     },
     open(id: string): void {
       leave();
+      // Whoever goes to the idea that stands in the way comes back for the one they typed.
+      if (no?.keeps) setLater({ text, settings });
       setNo(null);
       setDraft(null);
       setBeside(null);
@@ -287,6 +293,7 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
       read(text, all);
     },
     gone,
+    /** Their words wait for the days of the idea they stand at. */ hasLater: later !== null,
     forget: (): void => {
       if (idea)
         void ask(
@@ -298,6 +305,13 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
           },
         );
     },
+    /** The idea in the way was never tested, so it has no page to go to and nothing in it to lose. What they typed stays. */
+    clear: (id: string): void =>
+      void ask(
+        'forget',
+        () => lab.forget(id),
+        () => undefined,
+      ),
     /** Said yes to and never tested. Not while it waits here, and not while its words stand in the field already. */
     unfinished: unfinished && !waits && unfinished.words.trim() !== text.trim() ? unfinished : null,
   };
