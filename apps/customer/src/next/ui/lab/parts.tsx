@@ -14,6 +14,7 @@ import {
   costsOf,
   countOf,
   day,
+  daysWords,
   dollars,
   ENDED,
   exact,
@@ -250,7 +251,12 @@ const Elapsed = ({ since }: { since: Time }): JSX.Element => {
 };
 /** In whole minutes, so that who hears the page is told when it changes and not every second. */
 const Left = ({ until }: { until: Time | null }): JSX.Element => {
-  const s = until === null ? null : (until - useNow(5_000)) / 1000;
+  const now = useNow(5_000),
+    /** What was said first. Long after it the newest guess is no better, and "nearly done" for minutes would be a lie. */
+    [first, setFirst] = useState(until),
+    s = until === null ? null : (until - now) / 1000;
+  if (first === null && until !== null) setFirst(until);
+  if (first !== null && now > first + 20_000) return <>takes longer than expected.</>;
   return (
     <>{s === null ? 'takes a few minutes.' : s < 45 ? 'is nearly done.' : `takes about ${countOf(Math.ceil(s / 60), 'more minute')}.`}</>
   );
@@ -309,7 +315,7 @@ export function Go({ lab, name }: { lab: Lab; name: string }): JSX.Element {
 }
 const SHARES: readonly (readonly [part: Dec, name: string])[] = [
   ['100', 'All the money'],
-  ['50', 'Half of it'],
+  ['50', 'Half'],
   ['25', 'A quarter'],
   ['10', 'A tenth'],
 ];
@@ -349,14 +355,16 @@ function Assumed({ draft, lab }: { draft: LabDraft; lab: Lab }): JSX.Element | n
       {row(
         'It looks at the price every',
         'step',
-        STEPS.map((step) => [step, STEP[step]] as const),
+        STEPS.map((step) => [step, STEP[step].replace('minutes', 'min')] as const),
         draft.step,
       )}
     </section>
   );
 }
 export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; foot?: ReactNode }): JSX.Element {
-  const yes = useRef<HTMLButtonElement>(null);
+  const yes = useRef<HTMLButtonElement>(null),
+    // How long the prices take was said before the yes. Now the wait itself says it, with what is left.
+    notes = lab.waits ? draft.notes.filter((one) => !one.why.startsWith('Not all past prices')) : draft.notes;
   // Whoever types goes on with the same key.
   useEffect(() => yes.current?.focus({ preventScroll: true }), [draft.id]);
   return (
@@ -370,11 +378,11 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
             </li>
           ))}
         </ol>
-        {draft.notes.length ? (
+        {notes.length ? (
           <ul className="lab-notes">
-            {draft.notes.map((one, i) => (
+            {notes.map((one, i) => (
               <li key={i}>
-                {one.line ? `Line ${one.line}: ` : ''}
+                {one.line && lab.pine ? `Line ${one.line}: ` : ''}
                 {one.about ? <q>{one.about}</q> : null} {one.why}
               </li>
             ))}
@@ -389,9 +397,7 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
           {draft.from ? (
             <>
               <dt>Days</dt>
-              <dd>
-                {day(draft.from)} to {lastDay(draft.until)}
-              </dd>
+              <dd>{daysWords(draft.from, draft.until)}</dd>
             </>
           ) : null}
           {draft.rates

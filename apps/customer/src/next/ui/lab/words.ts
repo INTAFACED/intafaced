@@ -22,6 +22,9 @@ export const shortDay = (at: Time): string => `${Number(dayIn(at, 'UTC').slice(8
 export const day = (at: Time): string => `${shortDay(at)} ${yearOf(at, 'UTC')}`;
 /** The last day that counts: a period ends where the next day begins. */
 export const lastDay = (until: Time): string => day(until - 1);
+/** "5 Jun to 29 Dec 2026", and both years when there are two. */
+export const daysWords = (from: Time, until: Time): string =>
+  `${yearOf(from, 'UTC') === yearOf(until - 1, 'UTC') ? shortDay(from) : day(from)} to ${lastDay(until)}`;
 
 /** The answer in three pieces, so that the figure in it can be lit: "After costs this would have", "lost $214", "of $1,000." */
 export function answerOf(r: Pick<LabResult, 'net' | 'start' | 'trades' | 'trust'>): readonly [string, string, string] {
