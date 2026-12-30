@@ -1,12 +1,15 @@
-t = await home('phone');
-print(await t.long('BTC', 1000, { limit: 55000, stop: false }));
-await t.go('/home');
-const pane = t.page.getByRole('region', { name: 'Comes next' }).or(t.page.locator('[aria-label="Comes next"]')).first();
-await pane.waitFor({ timeout: 15000 });
-await pane.scrollIntoViewIfNeeded();
-print('CARD', (await pane.innerText()).replace(/\s+/g, ' '));
-await t.snap('1-phone-waiting');
-await pane.getByRole('button').filter({ hasText: 'BTC' }).first().tap();
-await new Promise((r) => setTimeout(r, 1500));
-print('SHEET', (await t.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
-await t.snap('2-phone-order');
+const p = t.page, nap = (ms) => new Promise((r) => setTimeout(r, ms));
+const text = async (l) => (await l.innerText()).replace(/\s+/g, ' ');
+globalThis.dropped = 0;
+await p.route('**/venue/submit', (r) => (globalThis.dropped++, r.abort('connectionfailed')));
+await p.getByRole('button', { name: /^Cancel it/ }).last().tap();
+await nap(2500);
+print('REVIEW', await text(p.getByRole('dialog').last()));
+const hold = p.getByRole('button', { name: /^(Hold to|Cancel the order)/ }).last();
+await hold.click({ delay: 1600 });
+await nap(3000);
+print('DROPPED', globalThis.dropped, 'SAYS', await text(p.getByRole('dialog').last()));
+await t.snap('3-phone-no-answer');
+for (let i = 0; i < 45; i++) { if (/never reached/.test(await p.locator('body').innerText())) break; await nap(1000); }
+print('LATER', await text(p.getByRole('dialog').last()));
+await t.snap('4-phone-answer');
