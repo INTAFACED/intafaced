@@ -1,5 +1,9 @@
 page.setDefaultTimeout(8000);
-const h = page.getByRole('button',{name:/^Hold to withdraw/}).first();
-await h.scrollIntoViewIfNeeded(); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up();
-await page.waitForTimeout(15000);
-let y = await page.locator('main, body').first().innerText(); const i=y.search(/Your wallet/); print(y.slice(0,120)); const j=y.search(/Withdraw/); print(y.slice(j-100, j+600));
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Pay somebody/}).first().click();
+await page.getByLabel('Their @handle').or(page.getByPlaceholder('Their @handle')).first().fill(bh);
+await page.waitForTimeout(2000);
+await page.getByRole('button',{name:new RegExp(bh)}).first().click().catch(()=>{});
+const amt = page.locator('input[inputmode="decimal"]:visible').first(); await amt.fill('5'); await page.waitForTimeout(2500);
+let y = await page.locator('main, body').first().innerText(); const i = y.search(/\nPay\nAsk/); print(y.slice(i, i+400));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.filter(s=>/review|enter/i.test(s))));
