@@ -46,7 +46,7 @@ import { inWallet, isUnread, sells } from '../columns/can.ts';
 import { LateHere } from '../columns/late-here.tsx';
 import { mayLeave, useLeft } from '../columns/left.ts';
 import { useNearest } from '../columns/nearest.ts';
-import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
+import { coinRisks, known, placePage, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { useWalletHas } from '../from-wallet/form.ts';
@@ -54,7 +54,7 @@ import { walletSays } from '../from-wallet/words.ts';
 import { CoinWalletOrders } from '../from-wallet/glass.tsx';
 import { SOME, Why, notKnownOf, useCoinUnread, useOnce, useSellUnread } from '../columns/state.tsx';
 
-const WHERE = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' } as const;
+const WHERE = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend', protected: 'in protected money' } as const;
 export function useGo(): (p: Page) => void {
   const h = useContext(HouseIs),
     c = useCol();
@@ -260,7 +260,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
       </div>
       <div className="has-where">
         {mine.map((h) => (
-          <button key={h.where} type="button" onClick={() => go({ k: 'place', where: h.where })}>
+          <button key={h.where} type="button" onClick={() => go(placePage(h.where))}>
             <b>{many(h.amount)}</b> {a.symbol} {WHERE[h.where]}
             {h.bought ? (
               <span>

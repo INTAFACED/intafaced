@@ -30,15 +30,17 @@ function filled(now: Seen, was: Seen): Seen {
   wallet.push(...before.filter((last) => !now.wallet.some((one) => one.chainId === last.chainId)));
   const trading = kept(now.trading, was.trading, Infinity);
   const spending = now.spending && kept(now.spending, was.spending);
+  const behind = now.protected && kept(now.protected, was.protected ?? null);
   const same =
     trading === now.trading &&
     spending === now.spending &&
+    behind === now.protected &&
     wallet.length === now.wallet.length &&
     wallet.every((one, i) => one === now.wallet[i]);
-  return same ? now : { ...now, trading, spending, wallet };
+  return same ? now : { ...now, trading, spending, wallet, ...(behind ? { protected: behind } : {}) };
 }
 
-const PLACE = /^(trading|spending)$|^wallet-/;
+const PLACE = /^(trading|spending|protected)$|^(wallet|protected)-/;
 interface Last {
   readonly whose: string;
   readonly seen: Seen;

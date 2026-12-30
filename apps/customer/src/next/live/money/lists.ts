@@ -24,6 +24,7 @@ import {
   type Passed,
 } from './moved';
 import { names } from './named';
+import { asksWhere, protectedMoves } from './protected';
 import type { Names } from './names';
 import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
 
@@ -262,6 +263,7 @@ export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
           door: null,
           till: into?.address ?? null,
           credits: seen ?? [],
+          protected: get(protectedMoves),
         }),
         called,
       ),
@@ -357,7 +359,8 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const into = bank ? take(intoSpending(get), 'spending', 'Where Spending takes money in couldn’t be read') : null;
   const filled = bank ? credits(get) : null;
   const own = !bank ? NONE : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
-  if (waits) return LOADING;
+  // without it money that only went to a protected account would read as sent to a stranger
+  if (waits || asksWhere(get)) return LOADING;
   const says = get(venueSays);
   const elsewhere = paidElsewhere(get);
   const [week, weekPaid] = [account.readFills(get), account.funding(get)];
@@ -383,6 +386,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     door: has(says) ? (says.value?.deposit?.address ?? null) : null,
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,
+    protected: get(protectedMoves),
     ...(elsewhere ? { elsewhere } : {}),
     ...(came && coming && elsewhere ? {} : { unread: true as const }),
     ...(newer && walletTo !== null ? { walletTo } : {}),

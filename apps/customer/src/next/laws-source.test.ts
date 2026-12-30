@@ -1537,7 +1537,7 @@ live/money/index.ts
   .words → symbol ×2 | remaining
   .worth → value
   =amount → amount
-  =behind → value
+  =behind → asset | value
   =coinsBehind → value.moved | value
   =counted → value
   =debit → add#0:id
@@ -2209,7 +2209,7 @@ live/moves/sending/rows.ts
   =late → takes
   =one → value
   =them → to
-  =there → value
+  =there → value | to
   =tx → out
   =unread → takes
   =what → amount | coin
@@ -11378,6 +11378,7 @@ const RIGHT: readonly string[] = [
   "ui/glass/sums.tsx many(x.left ?? '0', 5)",
   // A name of the code's own, and words that say what isn't there because it couldn't be read.
   "live/copy/look-only.ts 'no stop'",
+  "live/money/have.ts 'protected'",
   "live/risk/walk.ts 'no stop'",
   'ui/columns/state.tsx `no ${no.why}`',
   "ui/columns/state.tsx 'no'",

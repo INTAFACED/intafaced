@@ -20,6 +20,8 @@ export interface Seen {
   readonly unread?: boolean;
   /** Its list may say that it is there, and the place it went to doesn't show it yet. */
   readonly flying?: boolean;
+  /** The address it goes to is their own protected money: it changes its place, and nobody is paid. */
+  readonly behind?: boolean;
 }
 /**
  * How far the exchange is with what the wallet paid in under this transaction. Two lists know it: the one of deposits on their way, and the
@@ -62,7 +64,7 @@ export const isSame = (one: Row, id: string): boolean =>
   one.move.id === id ||
   [one, one.first].some((part) => part && (part.listed === id || (part.tx !== null && id.toLowerCase().split(/[:/]/).includes(part.tx))));
 type State = Move['state'];
-const PLACE: Record<Where, string> = { trading: 'trading', wallet: 'your wallet', spending: 'Spending' };
+const PLACE: Record<Where, string> = { trading: 'trading', wallet: 'your wallet', spending: 'Spending', protected: 'protected money' };
 const BY_WALLET = 'Your wallet is sending it.';
 const ASKED: Record<Entry['kind'], string> = {
   withdraw: 'The exchange is being asked to send it.',
@@ -115,8 +117,10 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
   const listed = stateOf(one, seen, busy);
   // "Arrived" stands only beside a place that shows it: both come from one reading
   const state = listed === 'arrived' && seen.flying ? 'moving' : listed;
-  const { to, passed } = one;
-  const { from: start, to: there, rests: here } = placesOf(one);
+  const { passed } = one;
+  const to = seen.behind ? null : one.to;
+  const { from: start, rests: here, ...ends } = placesOf(one);
+  const there: Where = seen.behind ? 'protected' : ends.to;
   const name = PLACE;
   const them = to === null ? '' : (called ?? short(to));
   const halfway = one.onward && passed !== null;
@@ -238,7 +242,14 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
     ...(halfway ? { first: { listed: `spending:${one.key}`, tx: passed.tx } } : {}),
     move: {
       id: one.id,
-      kind: to !== null ? 'send' : start === 'spending' || there === 'spending' ? 'move' : start === 'trading' ? 'withdraw' : 'deposit',
+      kind:
+        to !== null
+          ? 'send'
+          : seen.behind || start === 'spending' || there === 'spending'
+            ? 'move'
+            : start === 'trading'
+              ? 'withdraw'
+              : 'deposit',
       words,
       asset: one.coin,
       amount: one.amount,

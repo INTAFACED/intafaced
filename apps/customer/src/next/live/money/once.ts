@@ -39,13 +39,14 @@ export interface Lying {
   readonly worth?: Dec | null;
 }
 /**
- * `apart`: only one of trading's two reads knows of a move, so the sum of now would have it twice or not at all.
+ * `apart`: only one of trading's two reads knows of a move, or a new place shows it before its old one was read again, so the sum of now would have it
+ * twice or not at all.
  * `flying`: every move that its new place doesn't show yet, whatever its list says.
  */
 export type Moving = Answer<readonly Between[]> & { readonly apart?: true; readonly flying?: readonly string[] };
 
 /** After this long a place was surely read again. */
-const AGAIN_MS: Readonly<Record<Where, number>> = { trading: 5_000, wallet: 13_000, spending: 13_000 };
+const AGAIN_MS: Readonly<Record<Where, number>> = { trading: 5_000, wallet: 13_000, spending: 13_000, protected: 11_000 };
 /**
  * A place that doesn't answer any more gets this long to be read again: as long as it stands with what it said (`stands.ts`). One that never answered
  * stands nowhere with an amount, so what the list says is all that anybody knows of it.
@@ -78,6 +79,8 @@ interface Known {
   /** What trading was worth before it moved there. Null: not looked at yet. */
   worth: Scaled | null;
   apartAt: number | null;
+  /** When its new place showed it while its old one still did. */
+  twiceAt: number | null;
   /** Both of trading's reads have it, or nobody can tell any more. */
   whole: boolean;
 }
@@ -173,6 +176,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         thereAt: null,
         worth: null,
         apartAt: null,
+        twiceAt: null,
         whole: false,
       };
       known.set(way.id, one);
@@ -214,6 +218,13 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       // the exchange can also put it back, before its list says that it didn't go
       const back = () => from === 'trading' && moved(one, from, true, dec(takes) ?? ZERO);
       one.landed ||= one.left && (moved(one, to, true, dec(amount) ?? ZERO) || back());
+      // no list tells the block of a move to or from a protected account, so its new place can show it before its old one was read again
+      if ((to === 'protected' || from === 'protected') && !one.left && !one.landed && moved(one, to, true, dec(amount) ?? ZERO)) {
+        one.landed = true;
+        one.twiceAt = now;
+      }
+      if (one.left) one.twiceAt = null;
+      if (one.twiceAt !== null && now - one.twiceAt < AGAIN_MS[from]) apart = true;
       // it had moved before anybody could compare the two
       if (from === 'trading' && one.left && (late || one.worth === null)) one.whole = true;
       if (isApart(one, worth, now)) apart = true;

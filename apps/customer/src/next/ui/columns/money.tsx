@@ -43,11 +43,16 @@ import {
 } from './kit.tsx';
 import { gets } from './cents.ts';
 import { dueWords, moveAmounts, outcomeOf } from './outcome.ts';
-import { baseOf, coinOf } from './trail.ts';
+import { baseOf, coinOf, placePage } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
-export const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' };
-const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card' };
+export const NAME: Record<Where, string> = {
+  trading: 'Trading',
+  wallet: 'Your wallet',
+  spending: 'Spending',
+  protected: 'Protected money',
+};
+const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card', protected: 'shield' };
 const RANGES = [
   ['1D', 'Day'],
   ['1W', 'Week'],
@@ -135,7 +140,7 @@ export function Everything(): JSX.Element {
         <Row
           key={p.where}
           id={`place:${p.where}`}
-          to={{ k: 'place', where: p.where }}
+          to={placePage(p.where)}
           face={<Sign of={SIGN[p.where]} />}
           name={PLACE[p.where]}
           more={p.aside ? 'not counted' : p.where === 'wallet' ? '' : p.keptBy}
