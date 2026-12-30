@@ -1,5 +1,5 @@
 await page.unrouteAll({ behavior: 'ignoreErrors' });
-print(await t.out(8500));
+print(await t.out(8450));
 await t.go('/lab');
 const go = page.getByRole('button', { name: 'Go on where you stopped' }), f = page.locator('form.alone-start');
 if (!(await kit.vis(go)) && !(await kit.vis(f))) await page.locator('.lab-mine .lab-ideas button').first().click();
