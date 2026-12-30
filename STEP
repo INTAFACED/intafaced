@@ -1,13 +1,10 @@
-const p = D.page, A = globalThis.A, Bw = B.madeWallet().address;
-const box = p.getByRole('textbox',{name:/A friend/}).first();
-for (const a of [A, Bw, '0x'+'7'.repeat(40)]) { await box.fill(a); await p.getByRole('button',{name:'Add'}).filter({visible:true}).filter({hasText:/^Add$/}).nth(1).click(); await p.waitForTimeout(800); }
-let no = 0;
-const noFollow = async (r) => { if (/protectedAccount\.follow(?!ed)/.test(r.request().url())) { no++; return r.abort(); } return r.fallback(); };
-await p.route(/follow/i, noFollow);
-await p.evaluate(()=>{ window.__warned=[]; new MutationObserver(()=>{ const t=document.body.innerText; const m=t.match(/[^\n]*warnings about it[^\n]*/i); if (m && !window.__warned.includes(m[0])) window.__warned.push(m[0]); }).observe(document.body,{subtree:true,childList:true,characterData:true}); });
-await p.getByRole('button',{name:'Look at it once more'}).click();
-await holdIt(p,'Hold to protect');
-await p.getByText('I lost my main key').first().waitFor({timeout:40000}); await p.waitForTimeout(12000); await D.snap('done-unwatched');
-const b=await p.locator('body').innerText(); print('refused', no, '| on screen:', (b.match(/[^\n]*warnings about[^\n]*/i)||['nothing'])[0], '| ever shown:', JSON.stringify(await p.evaluate(()=>window.__warned)));
-const full = await p.evaluate(()=>document.body.innerText); print('account', (full.match(/Everyday wallet/)||[''])[0] ? 'protected page open' : '?');
-await p.unroute(/follow/i, noFollow);
+const got = D.page.waitForResponse(r=>/protectedAccount\.held/.test(r.url()), {timeout:30000});
+await D.page.reload();
+const j = await (await got).json(); const flat = JSON.stringify(j); globalThis.DACC = (flat.match(/"accounts":\["(0x[0-9a-fA-F]{40})/)||flat.match(/0x[0-9a-fA-F]{40}/g)||[])[1] ; print('account known', !!DACC);
+const p = B.page;
+await p.goto(kit.PUBLIC+'/home'); await p.waitForTimeout(5000);
+if (!(await p.getByRole('button',{name:'I lost my main key'}).first().isVisible())) await p.getByRole('button',{name:/Protected money/}).first().click({timeout:12000});
+await p.getByRole('button',{name:'I lost my main key'}).first().click({timeout:12000});
+await p.getByRole('button',{name:'It is about another account'}).click({timeout:12000}); await p.waitForTimeout(2000); await B.snap('another');
+print((await p.locator('input:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.placeholder||x.type))).join(' | '));
+print((await p.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-6).join(' | '));
