@@ -1,2 +1,3 @@
-await t.snap('review-move'); print(await page.locator('button:visible').allInnerTexts().then(a=>a.join(' | ').replace(/\s+/g,' ').slice(0,900)));
-let i = (await page.locator('body').innerText()); print(i.slice(0,200)); print(i.slice(i.indexOf('Month by month'), i.indexOf('Month by month')+900));
+const h = page.getByRole('button',{name:/^Hold to withdraw/}); await h.scrollIntoViewIfNeeded(); await h.hover(); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(15000);
+let i = (await page.locator('body').innerText()); print(i.slice(i.indexOf('Your wallet\nOnly'), i.indexOf('Your wallet\nOnly')+300)); print(i.slice(i.indexOf('Month by month'), i.indexOf('What trading costs')));
+print((await page.locator('[role=dialog]:visible').allInnerTexts()).join(' ').slice(0,600)); await t.snap('after-move');
