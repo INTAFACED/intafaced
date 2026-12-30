@@ -1,3 +1,2 @@
-const p = t.page; await p.setViewportSize({ width: 1710, height: 980 });
-await p.locator('.fo-looks button').nth(0).click(); await p.mouse.move(5,5); await kit.wait(1500); await t.snap('H-machine'); print(secs(), await txt(p, '.fo-looks'), await txt(p, '.fo-hero'));
-await ph.page.locator('.fo-looks button').nth(0).click(); await kit.wait(1500); await ph.snap('H-machine');
+const p=t.page; print(secs(), await p.evaluate(()=>{const q=(s)=>[...document.querySelectorAll(s)].slice(0,3).map(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return s+' x'+Math.round(r.left)+' y'+Math.round(r.top)+'-'+Math.round(r.bottom)+' pad '+c.padding}).join('\n'); return ['.fo-unknown','.fo-unknown h2','.fo-unknown .title','.fo-fit','.fo-fit > *','.fo-mine .list','.fo-mine button','.fo-quiet'].map(q).join('\n')}));
+await p.addStyleTag({content:`.glass main.fo:not(.whole):not(:has(> .fo-sample)) .fo-hero:has(> .fo-ahead){align-self:start;max-height:100%} .glass main.fo:not(.whole) .fo-unknown{flex:0 1 auto} .glass .fo-fit{padding-inline:18px !important}`}); await kit.wait(500); await t.snap('H-try');
