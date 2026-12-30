@@ -39,6 +39,7 @@ import type { Dec, Known, Refused } from '../../plug';
 import type {
   FromWallet,
   Permit,
+  Put,
   Sum,
   WalletAct,
   WalletAsk,
@@ -370,7 +371,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       return map(v, (is) => of(d.value, is));
     });
   const permits = fromView<Permit>(permitsOf),
-    aside = fromView<Sum>(asideOf);
+    aside = fromView<Put>(asideOf);
   const now = live(whose, (get): Answer<WalletNow> => {
     const [d, m] = [desk(get), mine(get)];
     if (!has(d)) return d;
@@ -1152,8 +1153,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         () => {},
         () => changed(r),
       );
-      // The order itself is over by now. What is left is its permission.
-      if (sent.is !== 'done' && i > 0 && act.does === 'end' && !changed(r)) {
+      // Every order in it is over by now, also when they took more than one transaction. What is left is a permission.
+      if (sent.is !== 'done' && act.does === 'end' && !changed(r) && refusedSteps(steps.slice(0, i), act, r) === null) {
         countedSoon(r);
         return sent.is === 'no' && sent.why.refused === 'next.order_old' ? lowers(r, act.plans) : STAYS;
       }
@@ -1177,20 +1178,24 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const v = await sure(() => call(deskSchemas.wallet, 'GET', `/v1/wallets/${r.wallet}`));
     return v.ok ? { ...r, view: v.data } : null;
   };
+  const over = (): Refused => {
+    again();
+    return no('next.over', 'It has ended already. Nothing was sent.');
+  };
   /**
-   * Ends this one for good. When a part was fetched between the page and the draft, both are read once more: whoever wants to stop something shouldn't
+   * Ends these for good. When a part was fetched between the page and the draft, both are read once more: whoever wants to stop something shouldn't
    * have to press twice for that. What has to be in it stays the same.
    */
-  async function ends(r: Ready, id: string): Promise<{ ok: true; words?: string } | Refused> {
+  async function ends(
+    r: Ready,
+    these: (view: WalletView, n: number) => Extract<Act, { does: 'end' }>['plans'] | Refused,
+    [path, body]: readonly [path: string, body: object],
+  ): Promise<{ ok: true; words?: string } | Refused> {
     let now = r;
     for (let n = 0; ; n += 1) {
-      const plans = now.view.plans.filter((p) => p.id === id);
-      if (!plans.length) return GONE;
-      if (n > 0 && plans.every((p) => !p.canStop)) {
-        again();
-        return no('next.over', 'It has ended already. Nothing was sent.');
-      }
-      const d = await draftSteps(`/v1/plans/${id}/stop`, { wallet: r.wallet, ...after(r.wallet) });
+      const plans = these(now.view, n);
+      if ('refused' in plans) return plans;
+      const d = await draftSteps(path, { ...body, ...after(r.wallet) });
       if (changed(r)) return OTHER;
       if ('refused' in d) return d;
       const act = { does: 'end', plans } as const,
@@ -1253,7 +1258,11 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
     }
     if (x.do === 'repeat' || x.do === 'stop') {
-      return ends(r, id);
+      const itself = (view: WalletView, n: number) => {
+        const plans = view.plans.filter((p) => p.id === id);
+        return !plans.length ? GONE : n > 0 && plans.every((p) => !p.canStop) ? over() : plans;
+      };
+      return ends(r, itself, [`/v1/plans/${id}/stop`, { wallet: r.wallet }]);
     }
     const c = await sure(() => post(deskSchemas.cancellation, `/v1/orders/${id}/cancellation`));
     if (changed(r)) return OTHER;
@@ -1285,6 +1294,27 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (changed(r)) return OTHER;
       return 'refused' in d ? d : run(r, d.steps, { does: 'bring home' });
     }, BUSY);
+  const endAll = (elsewhere: boolean) =>
+    alone(async (): Promise<{ ok: true } | Refused> => {
+      const r = ready();
+      if ('refused' in r) return r;
+      // Whatever buys, by the time or at a price. A stop that sells a coin protects somebody, and a transaction that would end one isn't signed here.
+      const dollars = tokenOf(r.desk, DOLLARS)?.address ?? '',
+        buying = (view: WalletView) => {
+          const plans = [
+            ...view.plans.filter((p) => p.canStop && (p.kind === 'repeat' || same(p.sellToken, dollars))),
+            // What another app's order sells or still uses is known to nobody here, so no permission is lowered for it.
+            ...(elsewhere
+              ? view.elsewhere.map(({ id }) => ({ id, schedule: null, sellToken: dollars, stillTakes: '0', stillUses: '0' }))
+              : []),
+          ];
+          return plans.length ? plans : over();
+        },
+        done = await ends(r, buying, [`/v1/wallets/${r.wallet}/acting/end`, elsewhere ? { elsewhere } : {}]);
+      return elsewhere && 'refused' in done && done.refused === 'next.order_differs'
+        ? no('next.order_differs', 'One of them can only be ended in the app that made it. Nothing was sent.')
+        : done;
+    }, BUSY);
 
   async function prove(): Promise<{ ok: true } | Refused> {
     const [user, wallet] = [userId.read(), address.read()],
@@ -1315,5 +1345,5 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return !g.ok ? refusalOf(g) : g.data.given ? { ok: true } : no('next.given', 'You got it today already.');
   }
 
-  return { here, now, items, permits, aside, prove, gift, look, quote, review, send, act, allow, bringBack };
+  return { here, now, items, permits, aside, prove, gift, look, quote, review, send, act, allow, bringBack, endAll };
 }

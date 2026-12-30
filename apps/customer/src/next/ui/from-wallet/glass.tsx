@@ -30,9 +30,11 @@ import {
   DOES,
   eachWords,
   endsHow,
+  endsToo,
   factsOf,
   fullDay,
   isOver,
+  liesApart,
   meansOf,
   nameOf,
   orderFacts,
@@ -486,7 +488,8 @@ export function GlassWalletPlace(): JSX.Element {
     a = useWalletAct(),
     none = useNothingThere();
   if (!p) return <Say>{none}</Say>;
-  const spare = p.permits?.some((x) => x.needed !== null && cmp(x.needed, x.most) < 0);
+  const spare = p.permits?.some((x) => x.needed !== null && cmp(x.needed, x.most) < 0),
+    too = endsToo(p.aside, p.items);
   return (
     <div className="form fw-place">
       <header className="r-lead">
@@ -546,8 +549,16 @@ export function GlassWalletPlace(): JSX.Element {
         </>
       ) : null}
       {p.aside.length ? (
-        <Group name="Put aside for an order that is over">
-          <Say>{p.aside.map(sum).join(' and ')} lies in your order account. Only you can take it back.</Say>
+        <Group name="Can come back to your wallet">
+          <Say>{liesApart(p.aside)}</Say>
+          {too ? (
+            <div className="fw-ends">
+              <Say warn>{too.words}</Say>
+              <div className="fw-list">
+                <Orders of={too.shown} />
+              </div>
+            </div>
+          ) : null}
           <div className="fw-acts">
             <button type="button" disabled={!!a.busy} onClick={a.bringBack}>
               {a.busy === 'back' ? 'Look at your wallet' : 'Bring it back to my wallet'}

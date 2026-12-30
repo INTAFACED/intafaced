@@ -6,7 +6,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Holding, Known, Live, Plug } from '../../plug.ts';
 import type { Activity, Gap, Money, Place, Stuck, Way } from '../../plug/money.ts';
 import type { Pay, PayNow } from '../../plug/pay.ts';
+import { add, sub } from '../../base/dec.ts';
 import { cover } from '../../base/veil.ts';
+import { written } from '../../live/money/cents.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { PlaceIs } from '../columns/money.tsx';
 import { MoneyRoom as LaptopMoney } from '../glass/money.tsx';
@@ -149,6 +151,46 @@ test('without a trade nothing is said to be held, and what isn’t read says so'
   expect(phone(none)).toEqual([]);
 });
 
+// Catches: "$23.20 in wallet" under the big figure and "$23.21" under "Where it lies", on one screen (the beta, 30 Dec 2026).
+test('a place has one sum on the whole screen, and its parts come to the figure above them', () => {
+  const figure = () => texts('.lead-in strong')[0],
+    below = () => texts('.place b').filter((x) => x.startsWith('$'));
+  // 21.63 dollars and 0.001 ETH at $1,577
+  const { places } = written({ holdings: [], places: [place('wallet', '23.207', '23.207')] }),
+    wallet = places[0]!;
+  expect([wallet.value, wallet.mayLeave]).toEqual(['23.21', '23.2']);
+  expect(phone(plugOf({ places, mayLeave: wallet.mayLeave, everything: wallet.value }))).toEqual([
+    '$23.21 in wallet',
+    'less $0.01 rounding',
+  ]);
+  expect(below()).toEqual(['$23.21']);
+  // the figure is the one that Search, the laptop and the form have: no cent more than there is
+  expect(figure()).toBe('$23.20');
+
+  // the same beside other places, one of which holds something back
+  const all = written({
+      holdings: [],
+      places: [
+        place('trading', '500.006', '400.006', [held('positions', '100')]),
+        place('spending', '7.129', '7.129'),
+        place('wallet', '23.207', '23.207'),
+      ],
+    }).places,
+    may = add('0', ...all.map((p) => p.mayLeave)),
+    says = phone(plugOf({ places: all, mayLeave: may, everything: add('0', ...all.map((p) => p.value)) })),
+    dollars = (x: string): string => /\$([\d.]+)/.exec(x)![1]!,
+    free = says.filter((x) => / in (trading|wallet)$| to spend$/.test(x)),
+    less = says.filter((x) => x.startsWith('less '));
+  expect([free.length, less.length]).toEqual([3, 1]);
+  expect(`$${sub(add('0', ...free.map(dollars)), dollars(less[0]!))}`).toBe(figure());
+  expect(figure()).toBe(`$${may}`);
+  expect(free.slice(1).map(dollars)).toEqual(below().slice(1).map(dollars));
+
+  // and beside one that couldn't be read
+  const unread = plugOf({ places: [place('trading', '0', '0', [], 'unknown'), wallet], mayLeave: '23.20', everything: '23.21' });
+  expect(phone(unread)).toEqual(['$23.21 in wallet', 'less $0.01 rounding', 'Trading not read']);
+});
+
 // Catches: "Ethereum 0.0%" of a coin worth $3.00 (28 Dec 2026).
 test('a share of more than nothing is never written as 0.0%, on either screen', () => {
   const plug = plugOf({
@@ -237,7 +279,8 @@ test('beside money that can leave it is said as well, and a cent of rounding is 
     }),
     { most: '300.006' },
   );
-  expect(phone(plug)).toEqual(['$500.00 in trading', '$300.00 to pay by name']);
+  // the wallet has one sum on the whole screen, and the cent that nobody is promised is named
+  expect(phone(plug)).toEqual(['$500.00 in trading', '$300.01 to pay by name', 'less $0.01 rounding']);
   expect(lead()).toMatch(/^Can leave now\$500\.00/);
   expect(laptop(plug).map(([name, figure]) => [name, figure])).toEqual([
     ['Free in trading', '$500.00'],

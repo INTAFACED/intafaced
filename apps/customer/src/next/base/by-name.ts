@@ -9,11 +9,12 @@ import { cmp, min, round, sub } from './dec.ts';
 
 /** A read that comes a little late is still of now. */
 const LATE_MS = 60_000;
-const CENT = '0.01';
+/** So much the cents of a place can be apart by rounding alone (`Place`). */
+const ROUNDED = '0.03';
 export interface ByName {
   /** In whole cents, rounded down: nobody is promised a cent that isn't there. */
   readonly amount: Dec;
-  /** The same as a part of the place, so that all parts come to its sum: at most a cent more. */
+  /** The same as a part of the place, so that all parts come to its sum: mostly the same, and never more than three cents over it. */
   readonly part: Dec;
   /** Where the network's coin is needed all the same. */
   readonly needs: string;
@@ -32,8 +33,8 @@ export function byNameIn(p: Pick<Place, 'read' | 'at' | 'stuck'>, pay: Known<Pay
       const amount = min(round(min(pay.value.most, x.lacks.dollars), 2, 'floor'), x.amount);
       if (cmp(amount, '0') <= 0) return null;
       const over = sub(x.amount, amount),
-        // the cent that rounding down leaves is no money that waits for anything
-        rest = cmp(over, CENT) <= 0 && cmp(pay.value.most, x.lacks.dollars) >= 0 ? '0' : over,
+        // what rounding leaves is no money that waits for anything
+        rest = cmp(over, ROUNDED) <= 0 && cmp(pay.value.most, x.lacks.dollars) >= 0 ? '0' : over,
         part = sub(x.amount, rest),
         parts = one.parts!.flatMap((y, n) => (n !== k ? [y] : cmp(rest, '0') > 0 ? [{ ...y, amount: rest }] : [])),
         left = sub(one.amount, part);

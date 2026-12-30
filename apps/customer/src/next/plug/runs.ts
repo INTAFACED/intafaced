@@ -13,8 +13,10 @@ export interface Run {
   readonly start: Dec | null;
   /** What we added since it began, while it went on. */
   readonly added: Dec;
-  /** Its dollars and its open trades. Its coins are not in it. Null: not known right now. */
+  /** Its dollars and its open trades, also those of ideas that trade by themselves. Its coins are not in it. Null: not known right now. */
   readonly worth: Dec | null;
+  /** What of `worth` lies with ideas that trade by themselves. Not there: nothing does. */
+  readonly withIdeas?: { readonly worth: Dec | null };
   /** What trading made, after fees. What was added or taken out is not in it. */
   readonly made: Dec | null;
   readonly coins: readonly { readonly coin: string; readonly size: Dec }[];
