@@ -388,3 +388,20 @@ test('the drawn answer about the whole account shows no amount of theirs while a
   expect(seen()).not.toMatch(OWN);
   for (const x of ['79.32', '71.39', '1.3%']) expect(seen()).toContain(x);
 });
+
+// Catches: right-clicking another market while amounts are hidden still offering the first row's trade.
+test('the action menu targets the position that was right-clicked with amounts hidden', async () => {
+  await type('');
+  await hide(true);
+  const choices = Array.from(document.querySelectorAll<HTMLElement>('[role=option]'));
+  const other = choices.find((e) => e.getAttribute('aria-selected') === 'false' && /AI/.test(e.textContent ?? ''));
+  expect(other).toBeDefined();
+  await act(async () => {
+    other!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  });
+  const menu = document.querySelector('.inkmenu')!;
+  expect(menu.textContent).toContain('Open AI');
+  expect(menu.textContent).toContain('Close half');
+  expect(menu.textContent).not.toContain('Open SOL');
+  expect(seen()).not.toMatch(OWN);
+});
