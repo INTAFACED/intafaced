@@ -1,6 +1,5 @@
-const G = globalThis; const { runSeedScript, GATE_URL } = await import(process.cwd()+'/tooling/scripts/local-test-chain.mjs');
-G.rpc = async (method, params=[]) => { const r = await (await fetch(GATE_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json(); if (r.error) throw new Error(JSON.stringify(r.error)); return r.result; };
-G.me = t.madeWallet().address; print(G.me, await G.rpc('eth_getBalance',[G.me,'latest']));
-const r = runSeedScript(['fund', G.me]); print(r.status, r.output.slice(-600));
-print(await G.rpc('eth_getBalance',[G.me,'latest']));
-G.usd='0x000000000000000000000000000000000000d011'; G.balance=async(a)=>BigInt(await G.rpc('eth_call',[{to:G.usd,data:'0x70a08231'+a.slice(2).toLowerCase().padStart(64,'0')},'latest'])); print(String(await G.balance(G.me)));
+const G = globalThis, p = G.phone.p;
+await p.getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(5000);
+await G.hold(p,'Hold to protect'); await kit.wait(1500); await G.shot(p,'5-phone-going'); print((await G.sheet(p)).slice(-500)); print('----');
+for (let i=0;i<40;i++){ await kit.wait(2000); const s=await G.sheet(p); if(!/On its way|Confirm it|gives the main key/.test(s)) break; }
+await G.shot(p,'6-phone-done'); print(await G.sheet(p));
