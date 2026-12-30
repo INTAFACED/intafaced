@@ -5,7 +5,7 @@ import { MarketReaderError, type MarketReader } from '@intafaced/market-reader';
 import { marketFeeRate, type AsOf, type VenueBook } from '@intafaced/venue-contracts';
 import { ASSET } from './engine.js';
 import { tierAt } from './fees.js';
-import { practiceMarket, type ListedCoin } from './market.js';
+import { BPS_PER_X, practiceMarket, type ListedCoin } from './market.js';
 import { isFromHere } from './past-door.js';
 
 /**
@@ -17,7 +17,7 @@ import { isFromHere } from './past-door.js';
  * address, and nothing of an answer is kept.
  */
 export interface TraderPastOptions {
-  readonly addresses: Pick<AddressReader, 'fills' | 'fillsByTime' | 'funding' | 'moves' | 'record' | 'states' | 'role'> | null;
+  readonly addresses: Pick<AddressReader, 'fills' | 'fillsByTime' | 'funding' | 'moves' | 'record' | 'states' | 'role' | 'others'> | null;
   readonly prices: Pick<MarketReader, 'pastCandles'>;
   readonly listed: () => readonly ListedCoin[];
   readonly book: (coin: string) => Promise<AsOf<VenueBook>>;
@@ -115,26 +115,31 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, signa
   const { startMs, endMs } = span(body);
   // Hourly payments of months take minutes. Whoever wants the trades first asks for those by themselves, in `funding`.
   const isLater = body.funding === 'later';
-  const [{ knownFromMs, fills }, record, moves, lists] = await Promise.all([
+  // What they hold is read before their trades, so whoever compares the two misses none that was made in between.
+  const lists = await addresses.states(address, ['', ...dexs], { turn: 'follow', signal });
+  const openAtMs = Math.min(...lists.map(({ atMs }) => atMs ?? Number.NaN));
+  if (!Number.isFinite(openAtMs)) throw new AddressReaderError('unreadable', 'nothing says when that was');
+  const [{ knownFromMs, fills }, record, moves, role, others] = await Promise.all([
     tradesOf(addresses, address, { startMs, endMs, signal }),
     addresses.record(address, 'follow', { signal }),
     // The record may have its last point before the beginning two weeks earlier.
     addresses.moves(address, Math.max(0, startMs - 21 * DAY_MS), { turn: 'follow', signal }),
-    addresses.states(address, ['', ...dexs], { turn: 'follow', signal }),
+    addresses.role(address, 'follow', { signal }),
+    addresses.others(address, 'follow', { signal }),
   ]);
   const open = lists.flatMap(({ positions }) => positions.map(({ coin, size }) => ({ coin, size: formatAmount(size) })));
-  const [funding, role] = await Promise.all([
+  const funding =
     isLater || (fills.length === 0 && open.length === 0)
       ? []
-      : addresses.funding(address, { fromMs: Math.floor(startMs / DAY_MS) * DAY_MS, untilMs: endMs, signal }, 'follow'),
-    fills.length === 0 ? addresses.role(address, 'follow', { signal }) : null,
-  ]);
+      : await addresses.funding(address, { fromMs: Math.floor(startMs / DAY_MS) * DAY_MS, untilMs: endMs, signal }, 'follow');
   return {
     knownFromMs,
-    // Whose key it is stays here: only that it is one is told.
-    role: role?.is ?? 'account',
+    // Whose key it is stays here, and so do the addresses of the other accounts: only that it is one, and how many there are, is told.
+    role: role.is,
+    others: others.length,
+    // Those after the end are told as well: only with them does it show whether the last one is there.
     fills: fills
-      .filter(({ atMs, size }) => atMs <= endMs && size !== ZERO)
+      .filter(({ size }) => size !== ZERO)
       .map(({ id, side, coin, price, size, before, fee, feeCoin, atMs }) => ({
         id: `${id}:${side}`,
         coin,
@@ -146,6 +151,7 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, signa
         atMs,
       })),
     open,
+    openAtMs,
     funding: funding && paid(funding),
     worth: record.points.map(({ atMs, worth, made }) => ({ atMs, worth: formatAmount(worth), made: formatAmount(made) })),
     // Beside a line of an unknown kind the others still say when money came. What it hides shows in the worth.
@@ -159,15 +165,24 @@ function gapOf({ bids, asks }: VenueBook): Amount | null {
   return bid && ask && ask > bid ? ((ask - bid) * 10_000n * SCALE) / (ask + bid) : null;
 }
 
-async function markets({ listed, book }: TraderPastOptions, body: Body): Promise<unknown> {
+/** Whether the exchange had this market among those that can be followed here. A coin and one side of a prediction have other names. */
+const isOurs = (coin: string, dexs: readonly string[]): boolean =>
+  coin.includes(':') ? dexs.includes(coin.slice(0, coin.indexOf(':'))) : !/[@/#+]/.test(coin);
+
+async function markets({ listed, book, dexs }: TraderPastOptions, body: Body): Promise<unknown> {
   const { coins } = body;
   if (!Array.isArray(coins) || coins.length > COINS_MOST) throw new Asked('coins is not a list of markets');
   const wanted = new Set(coins.map(String));
-  return Promise.all(
-    listed()
+  const all = listed();
+  // Before the list is there, every market would look as if it were gone.
+  if (all.length === 0) throw new MarketReaderError('down', 'the list of markets is not there yet');
+  const here = new Set(all.map(({ coin }) => coin));
+  const gone = [...wanted].filter((coin) => !here.has(coin) && isOurs(coin, dexs));
+  const found = await Promise.all(
+    all
       .filter(({ coin }) => wanted.has(coin))
       .map(async (one) => {
-        const { coin, szDecimals, feeTerms } = practiceMarket(one);
+        const { coin, szDecimals, feeTerms, tiers } = practiceMarket(one);
         // What somebody pays who has traded nothing yet.
         const fee = marketFeeRate({ known: true, value: tierAt(ZERO).taker }, feeTerms);
         const gap = await book(coin).then(
@@ -179,9 +194,17 @@ async function markets({ listed, book }: TraderPastOptions, body: Body): Promise
           lotDecimals: szDecimals,
           exchangeFeeBps: fee.known ? formatAmount(fee.value) : null,
           gapBps: gap === null ? null : formatAmount(gap),
+          gone: false,
+          steps: tiers.map(({ fromNotional, maxLeverageBps, maintenanceRate, maintenanceDeduction }) => ({
+            from: formatAmount(fromNotional),
+            mostLeverage: formatAmount((BigInt(maxLeverageBps) * SCALE) / BigInt(BPS_PER_X)),
+            keep: formatAmount(maintenanceRate),
+            less: formatAmount(maintenanceDeduction),
+          })),
         };
       }),
   );
+  return [...found, ...gone.map((coin) => ({ coin, lotDecimals: 0, exchangeFeeBps: null, gapBps: null, gone: true, steps: [] }))];
 }
 
 async function bars({ prices }: TraderPastOptions, body: Body, signal: AbortSignal): Promise<unknown> {

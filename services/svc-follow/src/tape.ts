@@ -104,13 +104,19 @@ export function tapeOf(
   const gaps = markets.flatMap(({ gapBps }) => (gapBps === null ? [] : [parseAmount(gapBps)]));
   const widest = gaps.reduce((a, b) => (a > b ? a : b), ZERO);
   const known = new Map<string, Market>();
-  for (const { coin, lotDecimals, exchangeFeeBps, gapBps } of markets)
-    if (exchangeFeeBps !== null)
+  for (const { coin, lotDecimals, exchangeFeeBps, gapBps, steps } of markets)
+    if (exchangeFeeBps !== null && steps.length > 0)
       known.set(coin, {
         coin,
         lotDecimals,
         exchangeFeeBps: parseAmount(exchangeFeeBps),
         gapBps: gapBps === null ? widest : parseAmount(gapBps),
+        steps: steps.map(({ from, mostLeverage, keep, less }) => ({
+          from: parseAmount(from),
+          mostLeverage: parseAmount(mostLeverage),
+          keep: parseAmount(keep),
+          less: parseAmount(less),
+        })),
       });
   return {
     gapsUnknown: markets.filter(({ exchangeFeeBps, gapBps }) => exchangeFeeBps !== null && gapBps === null).length,
@@ -125,10 +131,12 @@ export function tapeOf(
       })),
       knownFromMs: reading.knownFromMs,
       open: reading.open.map(({ coin, size }) => ({ coin, size: parseAmount(size) })),
+      openAtMs: reading.openAtMs,
       funding: reading.funding?.map((row) => ({ ...row, size: parseAmount(row.size), amount: parseAmount(row.amount) })) ?? null,
       worth: reading.worth.map(({ atMs, worth, made }) => ({ atMs, worth: parseAmount(worth), made: parseAmount(made) })),
       moves: reading.moves.map(({ atMs, worth }) => ({ atMs, worth: parseAmount(worth) })),
       markets: known,
+      gone: new Set(markets.filter(({ gone }) => gone).map(({ coin }) => coin)),
       bars: new Map(
         [...bars].map(([coin, lengths]) => [
           coin,
@@ -148,15 +156,25 @@ export function tapeOf(
   };
 }
 
-/** What holding cost is read in pieces of so long, and between two of them somebody sees that it goes on. */
-const PIECE_MS = 10 * DAY_MS;
+/** What holding cost is read in pieces of so many days at most, and between two of them somebody sees that it goes on. */
+const PIECE_DAYS = 10;
+/** The payment of a whole hour is in the exchange's record so soon after it. */
+export const PAID_WITHIN_MS = 2 * MINUTE_MS;
+/** So many lines one piece may have: the reader stops at 6,000, and then nothing of it is known. One market has one each hour. */
+const PIECE_LINES = 5_000;
 /**
- * The pieces from the oldest on, each moment in exactly one of them, the first and the last too: payments fall on whole hours, and so do both ends.
- * Older payments come as one line for a whole day, so every piece begins with a day.
+ * The pieces from the oldest on, each moment in exactly one of them. The time ends at a whole hour, and the payment of that hour is told some
+ * moments after it, so the last piece ends a little later.
+ * Older payments come as one line for a whole day, so every piece begins with a day. Whoever holds many markets at once has shorter ones.
  */
-export function piecesOf(fromMs: number, untilMs: number): readonly { readonly startMs: number; readonly endMs: number }[] {
+export function piecesOf(
+  { fills, open }: Pick<AccountReading, 'fills' | 'open'>,
+  { fromMs, untilMs }: Span,
+): readonly { readonly startMs: number; readonly endMs: number }[] {
+  const markets = new Set([...fills, ...open].map(({ coin }) => coin)).size;
+  const pieceMs = DAY_MS * Math.max(1, Math.min(PIECE_DAYS, Math.floor(PIECE_LINES / 24 / Math.max(1, markets))));
   const pieces: { startMs: number; endMs: number }[] = [];
-  for (let at = Math.floor(fromMs / DAY_MS) * DAY_MS; at < untilMs; at += PIECE_MS)
-    pieces.push({ startMs: at, endMs: at + PIECE_MS >= untilMs ? untilMs : at + PIECE_MS - 1 });
+  for (let at = Math.floor(fromMs / DAY_MS) * DAY_MS; at < untilMs; at += pieceMs)
+    pieces.push({ startMs: at, endMs: at + pieceMs >= untilMs ? untilMs + PAID_WITHIN_MS : at + pieceMs - 1 });
   return pieces;
 }
