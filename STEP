@@ -1,8 +1,9 @@
-let txt = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
-let btns = async () => (await page.locator('button:visible').evaluateAll(a=>a.map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim()+(b.disabled?' (off)':'')).filter(Boolean))).slice(6,40);
-for (const [n,v] of [['It gets','1000'],['One trade is worth','200'],['Stop after losing in a day','100'],['Stop after losing in all','300']]) await page.getByRole('textbox',{name:n}).fill(v);
-await page.getByRole('button',{name:'Every hour is right'}).click(); await page.waitForTimeout(2500);
-print((await txt()).split('What that means').pop().slice(0,700)); print(await btns());
-await t.snap('run-ask');
-await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(8000);
-print((await txt()).split('Activity Desk').pop().slice(0,900)); print(await btns());
+let txt = async (p=page) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
+let btns = async (p=page) => (await p.locator('button:visible').evaluateAll(a=>a.map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim()+(b.disabled?' (off)':'')).filter(Boolean))).slice(-6);
+const ph = await home('phone'); const p = ph.page;
+await p.getByRole('button',{name:/Test an idea/}).first().click(); await p.waitForTimeout(6000);
+print((await txt(p)).match(/(trades by itself|Your ideas|Buy BTC when).{0,200}/i)?.[0]);
+await p.getByText(/Buy BTC when it falls/).first().click(); await p.waitForTimeout(6000);
+print((await txt(p)).match(/It has made.{0,300}/)?.[0]); print(await btns(p));
+const s = p.getByRole('button',{name:'Stop it'});
+if (await s.count()) { await s.first().click(); await p.waitForTimeout(6000); print((await txt(p)).slice(-900)); print(await btns(p)); await ph.snap('p-stopped'); }
