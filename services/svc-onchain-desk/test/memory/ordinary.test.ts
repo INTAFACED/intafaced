@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import type { Address, Hex } from 'viem';
-import { scheduleId, type PlanParams } from '../../src/cow/plan.js';
+import { scheduleId, startCalls, type PlanParams } from '../../src/cow/plan.js';
 import { scanOnce } from '../../src/chain/scanner.js';
 import type { Sql } from '../../src/store/db.js';
 import { orderViews } from '../../src/store/views.js';
@@ -294,6 +294,39 @@ describe('an order that was stopped', () => {
     expect(await of(ran.id as Hex)).toMatchObject({ state: 'finished', settled: false });
     await desk.pass(1_000, 60);
     expect(await of(ran.id as Hex)).toMatchObject({ state: 'finished', settled: true });
+  });
+});
+
+// Catches: "over for good", and an hour later "active", because the way it was ended leaves no event and no node could be asked.
+describe('an order that was said to be over for good, when no node can be asked any more', () => {
+  const nobodyKnows = (): void => {
+    chain.keepsState = 128;
+    blocks(450);
+  };
+
+  it('is still over, also when it was ended without us', async () => {
+    const stop = await placed();
+    await desk.settle();
+    const { withoutUs } = await desk.view(WALLET);
+    for (const s of withoutUs.end) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    await desk.pass(1_000, 60);
+    expect((await desk.view(WALLET)).plans).toMatchObject([{ id: stop.id, state: 'stopped', settled: true }]);
+    nobodyKnows();
+    expect(await desk.view(WALLET)).toMatchObject({ late: true, balances: [], plans: [{ id: stop.id, state: 'stopped' }] });
+  });
+
+  it('runs when its owner made the same one again', async () => {
+    const stop = await placed();
+    await desk.settle();
+    for (const s of (await desk.end(WALLET, stop.id)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+    await desk.pass(1_000, 60);
+    expect((await desk.view(WALLET)).plans).toMatchObject([{ state: 'stopped', settled: true }]);
+    const again = { params: stop.params, epoch: 1n, wallet: WALLET, account: ACCOUNT, sellToken: WETH.address, allow: eth(1) };
+    expect(desk.asAccount(WALLET, startCalls(again)).ok).toBe(true);
+    await desk.settle();
+    expect((await desk.view(WALLET)).plans).toMatchObject([{ state: 'active', settled: false }]);
+    nobodyKnows();
+    expect(await desk.view(WALLET)).toMatchObject({ late: true, plans: [{ id: stop.id, state: 'active' }] });
   });
 });
 
