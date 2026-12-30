@@ -316,7 +316,7 @@ function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['
     got.theyMade === null && {
       what: 'their_result',
       count: null,
-      words: 'What they made themselves: the exchange’s record doesn’t reach over this time.',
+      words: 'What they made themselves: the exchange’s record doesn’t tell it for this time.',
     },
   ];
   return out.filter((one) => one !== false);
