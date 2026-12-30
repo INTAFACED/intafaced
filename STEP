@@ -1,9 +1,6 @@
-const panel = async (p, name) => { await p.page.waitForTimeout(3500); await p.snap(name); };
-const p = await home('phone'); await p.page.waitForTimeout(1500);
+const p = await home('laptop'); await p.go('/home'); await p.page.waitForTimeout(2500);
 const box = p.page.getByPlaceholder('Am I safe?').or(p.page.getByLabel(/Search or say what to do/)).filter({ visible: true }).first();
 await box.click(); await p.page.waitForTimeout(800);
-const input = p.page.locator('input:visible').last();
-await input.fill('how are eth orders down'); await panel(p, 'how');
-await input.fill('eth orders down'); await p.page.waitForTimeout(2000);
-await p.page.getByText('eth orders down 0.5%').first().click(); await panel(p, 'pressed');
-await p.page.getByRole('button', { name: /^Review/ }).first().click(); await panel(p, 'review');
+for (const [n, line] of [['two', 'eth bids down +10'], ['bare', 'eth orders down'], ['steps', 'eth bids down 10 20'], ['ask', 'eth ask orders down 10'], ['ok', 'eth orders down 10'], ['real', 'is eth down'], ['how', 'how are eth orders down']]) {
+  await box.fill(line).catch(async () => p.page.locator('input:visible').first().fill(line)); await p.page.waitForTimeout(3500); await p.snap('l-' + n);
+}
