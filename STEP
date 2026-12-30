@@ -1,4 +1,4 @@
-print(await t.out(300)); 
-await page.keyboard.press('Escape'); await t.go('/money'); await t.ask('pay @'+bee.who.handle+' 30'); await page.waitForTimeout(1500);
-await page.getByText('Open the form').click(); await page.waitForTimeout(2500); await t.snap('form');
-const d = page.getByRole('dialog').last(); print((await (await d.count()?d:page.locator('body')).innerText()).slice(0,1200));
+await bee.page.goto(kit.PUBLIC+'/money'); await bee.page.waitForTimeout(5000);
+const s = (await bee.page.locator('body').innerText()); print(s.match(/@[a-z0-9]+[\s\S]{0,80}/gi)?.slice(0,6)); print(s.slice(0,200));
+await t.go('/money'); await page.waitForTimeout(3000); await t.ask('pay @'+bee.who.handle+' 30'); await page.getByText('Open the form').click(); await page.waitForTimeout(5000); await t.snap('form2');
+print((await page.locator('body').innerText()).split('People').pop().slice(0,600));
