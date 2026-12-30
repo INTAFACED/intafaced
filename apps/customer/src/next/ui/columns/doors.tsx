@@ -30,7 +30,8 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
     here = known(useLive(plug.protected?.here ?? NOT_YET)) === true,
     accounts = known(useLive(plug.protected?.accounts ?? NOT_YET))?.length,
     // Whoever's wallet can't send yet isn't led to a form that would turn them away.
-    sends = !plug.fromWallet?.sends || known(useLive(plug.fromWallet.sends)) === true,
+    may = useLive(plug.fromWallet?.sends ?? NOT_YET),
+    sends = !plug.fromWallet?.sends || known(may) === true,
     coin = known(useLive(plug.fromWallet?.now ?? NOT_YET))?.coins.find((one) => one !== 'USDC') ?? 'ETH',
     also = known(useLive(plug.also ?? NOT_YET)),
     ideas = also?.ideas.filter(({ run }) => run.state === 'running').length ?? 0,
@@ -47,24 +48,24 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
         LAB_TITLE,
         'chart',
         'See what it would have made before you risk anything.',
-        ideas ? `${ideas === 1 ? 'One trades' : `${ideas} trade`} by ${ideas === 1 ? 'itself' : 'themselves'} now.` : null,
+        ideas ? `${ideas} idea${ideas === 1 ? ' is' : 's are'} running.` : null,
         () => leave({ room: 'lab' }),
       );
     if (leave && rooms && followRuns(plug))
       door(FOLLOW_TITLE, 'people', 'See what copying somebody would have left you.', null, () => leave({ room: 'follow' }));
     if (orders > 0 || (sends && !!plug.fromWallet && known(rooms)?.some((one) => one.name === 'onchain')))
       door(
-        'Order from your own wallet',
+        orders ? 'Wallet orders' : 'Order from your own wallet',
         'wallet',
-        'It buys at your price, also while you’re away.',
-        orders ? `${orders === 1 ? 'One order goes' : `${orders} orders go`} on now.` : null,
+        'Set a buy price and let the order wait.',
+        orders ? `${orders} open order${orders === 1 ? '' : 's'}.` : null,
         () => open(orders ? { k: 'fromwallet' } : { k: 'swap', id: coin, way: 'buy', from: 'wallet' }),
       );
     if (here && accounts !== undefined)
       door(
         accounts ? KEPT_TITLE : KEPT_DOOR,
         'shield',
-        'Whoever gets your key can’t take all of it at once.',
+        'Set a daily limit on what can leave.',
         accounts ? 'What may leave today, and who can help.' : null,
         () => open({ k: 'account', act: { do: accounts ? 'kept money' : 'protect' } }),
       );

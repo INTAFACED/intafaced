@@ -20,7 +20,7 @@ const live = <T,>(value: T): Live<T> => {
 it('leads to the parts that run for them, says what each does, and puts what goes on first', () => {
   const [leave, open] = [vi.fn(), vi.fn()],
     root = createRoot(document.createElement('div')),
-    show = ({ rooms = [] as readonly string[], sends = true, ideas = 0, orders = 0, kept = null as number | null }) => {
+    show = ({ rooms = [] as readonly string[], sends = true as boolean | null, ideas = 0, orders = 0, kept = null as number | null }) => {
       const plug = partial<Plug>({
         who: live({ as: 'person', name: null, blocked: null }) as Plug['who'],
         nextDoor: live(rooms.map((name) => ({ name }))) as NonNullable<Plug['nextDoor']>,
@@ -28,7 +28,7 @@ it('leads to the parts that run for them, says what each does, and puts what goe
         follow: partial<NonNullable<Plug['follow']>>({}),
         fromWallet: partial<NonNullable<Plug['fromWallet']>>({
           here: live(rooms.includes('onchain')),
-          sends: live(sends),
+          ...(sends === null ? {} : { sends: live(sends) }),
           now: live(partial<WalletNow>({ coins: ['USDC', 'ETH'] })),
         }),
         ...(kept === null
@@ -70,15 +70,17 @@ it('leads to the parts that run for them, says what each does, and puts what goe
   expect(open.mock.calls).toEqual([[{ k: 'swap', id: 'ETH', way: 'buy', from: 'wallet' }], [{ k: 'account', act: { do: 'protect' } }]]);
   // a wallet that can only sign: nothing new is offered there, and what goes on already is still found
   expect(names(show({ rooms: ['onchain'], sends: false }))).toEqual([]);
-  expect(names(show({ rooms: ['onchain'], sends: false, orders: 1 }))).toEqual(['Order from your own wallet']);
+  expect(names(show({ rooms: ['onchain'], sends: false, orders: 1 }))).toEqual(['Wallet orders']);
+  expect(names(show({ rooms: ['onchain'], sends: null }))).toEqual(['Order from your own wallet']);
+  expect(names(show({ rooms: ['onchain'], sends: false }))).toEqual([]);
   const running = show({ rooms: ['lab', 'follow', 'onchain'], orders: 2, kept: 1 });
   expect(running.map(({ name, on }) => [name, on])).toEqual([
-    ['Order from your own wallet', true],
+    ['Wallet orders', true],
     ['Protected money', true],
     ['Test an idea', false],
     ['Follow a trader', false],
   ]);
-  expect(running[0]!.tells).toBe('2 orders go on now.');
-  expect(show({ rooms: ['lab'], ideas: 1 })[0]!.tells).toBe('One trades by itself now.');
+  expect(running[0]!.tells).toBe('2 open orders.');
+  expect([1, 2].map((ideas) => show({ rooms: ['lab'], ideas })[0]!.tells)).toEqual(['1 idea is running.', '2 ideas are running.']);
   act(() => root.unmount());
 });
