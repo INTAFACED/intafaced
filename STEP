@@ -1,9 +1,8 @@
-const dlg = page.getByRole('dialog').last();
-await dlg.getByLabel('Auto-sell (stop loss)').fill('47000');
-await dlg.getByLabel('Take profit').fill('50000');
-await page.waitForTimeout(1200);
-await t.snap('exits-typed');
-print(await dlg.innerText());
-await dlg.getByRole('button', { name: 'Review exits' }).click(); await page.waitForTimeout(2000);
-await t.snap('exits-review');
-print('---REVIEW', await page.getByRole('dialog').last().innerText());
+let d = page.getByRole('dialog').last();
+const b = d.getByRole('button', { name: 'Set BTC stop and target' });
+if (!(await b.isVisible().catch(()=>false))) { await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Edit exits' }).click(); d = page.getByRole('dialog').last(); await d.getByLabel('Auto-sell (stop loss)').fill('47000'); await d.getByLabel('Take profit').fill('50000'); await d.getByRole('button', { name: 'Review exits' }).click(); await page.waitForTimeout(800); }
+await page.getByRole('button', { name: /Set BTC stop and target/ }).last().click(); await page.waitForTimeout(3000);
+await t.snap('exits-set');
+const x = await page.locator('body').innerText();
+print('RECEIPT/DIALOGS', (await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,600));
+for (const k of ['Position\n', 'Position at price', 'At each level', 'Stop / target', 'From entry', 'From your entry']) { const i = x.indexOf(k); if (i >= 0) print('>>', k, JSON.stringify(x.slice(i, i + 250))); }
