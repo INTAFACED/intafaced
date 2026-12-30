@@ -81,7 +81,7 @@ export function ofOrder(desk: DeskView, o: OrderView, now: number, v: WalletView
     words: may
       ? (says.words ?? CALLED_BACK)
       : is === 'stopped' && !final
-        ? TAKES_BACK
+        ? (says.words ?? TAKES_BACK)
         : is === 'ended' && !final
           ? 'Its time is over. In a few minutes it is certain that it didn’t trade.'
           : says.words,
