@@ -1,44 +1,44 @@
-// Days, a coin of a few months and the newest one, on real prices, as the signed-in test person, through the app's own front door.
-print('room on port', await kit.room('lab'));
-let header = null;
-page.on('request', (r) => { const h = r.headers().authorization; if (h) header = h; });
-await page.reload();
-for (let i = 0; i < 60 && !header; i += 1) await kit.wait(500);
-if (!header) throw new Error('the page never asked anything as the signed-in person');
-const ask = (method, path, body) => page.evaluate(async ({ method, path, body, auth }) => {
-  const r = await fetch('/api/lab' + path, { method, headers: { authorization: auth, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  return { status: r.status, body: await r.json().catch(() => null) };
-}, { method, path, body, auth: header });
-/** Asks again while the past is being fetched, as the app does, and tells what it says. */
-const patient = async (what, method, path, body, most) => {
-  const began = Date.now();
-  let told = 0;
-  for (;;) {
-    const r = await ask(method, path, body);
-    const secs = Math.round((Date.now() - began) / 1000);
-    if (r.status !== 503 || r.body?.code !== 'lab.collecting') return { ...r, secs };
-    if (Date.now() - told > 60_000) { told = Date.now(); print(`${what}: after ${secs} s it says "${r.body.error.message}" (${r.body.waitSeconds})`); }
-    if (secs > most) return { ...r, secs };
-    await kit.wait(4000);
-  }
-};
-const costs = { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 };
-const TODAY = '2026-12-30';
-const go = async (coin, chart, interval, most) => {
-  const what = `${coin} on ${chart}`;
-  const mine = (await ask('GET', '/v1/ideas')).body.ideas.find((i) => i.name === what);
-  if (mine) return print(`${what}: is there already, ${JSON.stringify(mine.tries)}`);
-  const text = `Buy ${coin} on the ${chart} chart when the 8 EMA crosses above the 21 EMA. Sell when it crosses below. Use a 5% stop and 100% of my money.`;
-  const d = await patient(what, 'POST', '/v1/drafts', { from: 'words', text }, 120);
-  if (d.status !== 200) return print(`${what}: NO after ${d.secs} s: ${d.body?.code} ${d.body?.error?.message}`);
-  print(`${what}: read back after ${d.secs} s, earliest ${d.body.earliest}, wait ${d.body.waitSeconds}, notes ${JSON.stringify(d.body.notes.map((n) => n.why))}`);
-  const m = await patient(what, 'GET', `/v1/markets/${coin}`, undefined, 120);
-  const from = m.body.earliest.find((e) => e.interval === interval).day;
-  const yes = await ask('POST', `/v1/drafts/${d.body.draftId}/confirm`, { hash: d.body.hash });
-  const idea = await patient(what, 'POST', '/v1/ideas', { name: what, coin, interval, from, to: TODAY }, most);
-  if (idea.status !== 200) return print(`${what}: NO IDEA after ${idea.secs} s: ${JSON.stringify(idea.body).slice(0, 400)}`);
-  let t = (await ask('POST', `/v1/ideas/${idea.body.ideaId}/tests`, { strategyId: yes.body.strategyId, money: '1000', costs })).body;
-  while (t.state === 'running') { await kit.wait(1000); t = (await ask('GET', `/v1/tests/${t.testId}`)).body; }
-  print(`${what}: DONE after ${idea.secs} s of waiting. ${t.from?.slice(0, 10)} to ${t.to?.slice(0, 10)}, ${t.data?.candles} candles, ${t.state} ${JSON.stringify(t.failure)}, ${t.money?.trades} trades, net ${t.money?.net}, funding ${t.money?.funding}, coin ${t.money?.coinPercent}%, ${t.trust?.verdict}: ${t.trust?.says}`);
-};
-await go('BTC', '1 day', '1d', 460);
+const ROOM='/home', A='aave', B='dot', NAME='Aave', NOCACHE=false;
+const f = await open('phone'), p = f.page;
+const cdp = await p.context().newCDPSession(p);
+const press = async (l) => { await l.waitFor({ timeout: 8000 }); await l.tap(); };
+if (NOCACHE) { await cdp.send('Network.enable'); await cdp.send('Network.setCacheDisabled', { cacheDisabled: true }); }
+await f.go(ROOM);
+// Heard after each change of the page is complete and before it is drawn: a letter beside a picture that had come already.
+await p.evaluate(() => {
+  const w = (window.__w = { came: new Set(), open: new Map(), log: [], made: [] });
+  const src = (i) => i.getAttribute('src');
+  for (const i of document.querySelectorAll('img.coin')) if (i.complete && i.naturalWidth) w.came.add(src(i));
+  document.addEventListener('load', (e) => { if (e.target.matches?.('img.coin')) w.came.add(src(e.target)); }, true);
+  new MutationObserver((all) => {
+    const now = performance.now();
+    for (const m of all) for (const n of m.addedNodes) if (n.querySelectorAll) for (const i of n.matches('img.coin') ? [n] : n.querySelectorAll('img.coin'))
+      if (i.isConnected && i.closest('.found')) w.made.push(`${src(i)} ${w.came.has(src(i)) ? 'came before' : 'new'} complete=${i.complete}`);
+    const here = new Set([...document.querySelectorAll('.coin.letters')].filter((l) => l.nextElementSibling?.matches('img.coin') && w.came.has(src(l.nextElementSibling))));
+    for (const l of here) if (!w.open.has(l)) w.open.set(l, [now, src(l.nextElementSibling), l.closest('.found') ? 'answer' : l.closest('.sh') ? 'sheet' : 'room']);
+    for (const [l, [t, s, at]] of w.open) if (!here.has(l)) { w.log.push(`${at} ${s} ${Math.round(now - t)}ms`); w.open.delete(l); }
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'style'] });
+});
+const taken = () => p.evaluate(() => { const w = window.__w, r = { letters: w.log.splice(0), still: [...w.open.values()].map((x) => x.slice(1).join(' ')), made: w.made.splice(0) }; return r; });
+print(ROOM, (await f.ask(`compare ${A} ${B}`)).slice(0, 45));
+await kit.wait(1200);
+let bad = 0, n = 0;
+for (let i = 0; i < 10; i++) {
+  const way = i % 2 ? 'Back' : 'Close', gc = i >= 4;
+  await press(p.locator('.found').getByRole('button', { name: new RegExp('Open ' + NAME) }).first());
+  await p.waitForURL(new RegExp('coin/' + A, 'i'), { timeout: 8000 });
+  await kit.wait(500);
+  const others = await p.evaluate((A) => [...document.querySelectorAll(`img.coin[src="/coins/${A}.svg"]`)].map((x) => (x.closest('.sh') ? 'sheet' : 'room')).join(), A);
+  if (gc) await cdp.send('HeapProfiler.collectGarbage');
+  await taken();
+  if (way === 'Close') await press(p.getByRole('button', { name: 'Close this page' }).last());
+  else await p.evaluate(() => history.back());
+  await p.locator('.found .ans').first().waitFor({ timeout: 8000 });
+  await kit.wait(700);
+  const r = await taken(); n++;
+  if (r.letters.concat(r.still).some((x) => x.startsWith('answer'))) bad++;
+  const s = await p.evaluate(() => [document.querySelector('[role=combobox]')?.value, document.activeElement?.textContent?.slice(0, 12)]);
+  print(way, gc ? 'cleared' : '', JSON.stringify(r), 'held by:', others || 'nobody', JSON.stringify(s));
+}
+await f.snap('back');
+print(`${ROOM} ${A} ${B}${NOCACHE ? ' no file cache' : ''}: a letter over a picture that had come, on ${bad} of ${n} returns`);
