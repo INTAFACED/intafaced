@@ -1,5 +1,8 @@
-await page.getByRole('button',{name:/What moved lately/}).first().click();
-await page.waitForTimeout(4000);
-await t.snap('activity');
-print((await page.locator('body').innerText()).slice(0,3500));
-print(await page.locator('input').evaluateAll(a=>a.map(x=>[x.type,x.placeholder,x.ariaLabel])));
+const f = page.getByLabel('Filter activity');
+const read = async () => (await page.locator('body').innerText()).split('Everything that happened')[1].replace(/\n+/g,' | ').slice(0,500);
+for (const q of ['BTC','1.41','1.42','ETH','0.19','0.17','sold','bought','0.35','0.70']) {
+  await f.fill(q); await page.waitForTimeout(3500);
+  print(q, '::', await read());
+  if (['BTC','ETH','sold','0.70'].includes(q)) await t.snap('search-'+q);
+}
+await f.fill('');
