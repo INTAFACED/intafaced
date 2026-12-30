@@ -48,7 +48,7 @@ afterEach(() => {
   root = null;
   document.body.replaceChildren();
 });
-function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[], may = true } = {}) {
+function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[] | Live<FollowCopy[]>, may = true } = {}) {
   const ask = vi.fn<FollowPart['ask']>(async () => ({ ok: true, value: 'new' })),
     start = vi.fn<FollowCopies['start']>(async () => ({ is: 'unanswered', words: 'No answer came.' })),
     stop = vi.fn<FollowCopies['stop']>(async () => ({ ok: true })),
@@ -67,7 +67,7 @@ function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[], m
     })),
     copies: FollowCopies = {
       may: live(may),
-      all: live(all),
+      all: 'read' in all ? all : live(all),
       beside: () =>
         live({
           is: 'ready',
@@ -193,6 +193,24 @@ describe.each([
     expect(stop).not.toHaveBeenCalled();
     await press('Yes, stop it');
     expect(stop.mock.calls).toEqual([['run']]);
+  });
+
+  // Catches: a copy that vanishes behind a button the moment it ends, with why it ended and the press for its money.
+  it('stays open when it ends before their eyes', async () => {
+    let now = COPY;
+    const heard = new Set<() => void>(),
+      seenAs = new Map<FollowCopy, ReturnType<Live<FollowCopy[]>['read']>>(),
+      all: Live<FollowCopy[]> = {
+        read: () => seenAs.get(now) ?? (seenAs.set(now, { is: 'known', value: [now], at: 0 }), seenAs.get(now)!),
+        watch: (tell) => (heard.add(tell), () => void heard.delete(tell)),
+      };
+    const { says } = open(phone, [seen('a', 'holder')], { all });
+    expect(says()).toContain('So far it lost $12.41');
+    now = { ...COPY, state: 'over', holds: [], ended: NOW, why: 'You reached your own limit for the day, so all your strategies stopped.' };
+    act(() => heard.forEach((tell) => tell()));
+    expect(says()).toContain('You reached your own limit for the day');
+    expect(says()).toContain('Bring its $987.59 back');
+    expect(says()).toContain('Your last copy, $987.59 still on it');
   });
 
   // Catches: money that stays on the account of a copy that is over, with nothing here that brings it home, or a press for it while something is open.

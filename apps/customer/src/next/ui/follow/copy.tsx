@@ -41,7 +41,7 @@ export function Offer({ copying: c, phone = false }: { copying: Copying; phone?:
       aria-expanded={c.view === 'copy'}
       onClick={() => c.open(c.view === 'copy' ? null : 'copy')}
     >
-      Your last copy
+      Your last copy{copy?.left ? (copy.left === 'unread' ? '' : `, ${dollars(copy.left)} still on it`) : ''}
     </button>
   ) : null;
   if (!c.may && !c.begun) return <div className="fo-offer">{last}</div>;
