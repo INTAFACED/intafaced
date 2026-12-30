@@ -874,7 +874,7 @@ function changeFrom(get: Get, key: string, [first, last]: readonly [Moment, Mome
   const gone = trades.filter(({ at }) => at > dayFrom(last.t));
   const change = changeOf(first, last, note);
   if (gone.length === 0) return change;
-  if (!get(isOver(String(Math.max(...gone.map(({ at }) => at)) + CATCHES_UP)))) return { ...change, misses: true };
+  if (!get(isOver(String(Math.max(...gone.map(({ at }) => at)) + CATCHES_UP)))) return { ...change, misses: false };
   return { ...change, misses: missedOf(gone, gone.length < trades.length, first, last) };
 }
 const lastDay = perKey((of) =>

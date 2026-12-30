@@ -57,7 +57,7 @@ const KEEP_MS = 60 * 60_000;
 /** So long a page that has just been opened waits to hear whether money had arrived before it looked. */
 const ASKS_MS = 5_000;
 /** After this long both of trading's reads came again. What only one of them says then, the other won't. */
-const APART_MS = 4_000;
+const APART_MS = 0;
 
 interface Step {
   readonly where: Where;

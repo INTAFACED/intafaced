@@ -150,7 +150,7 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
   let cursor = 0;
   for (let begins = last ? nextOf(beginOf(last.id)) : monthOf(a.t); begins <= now.t; begins = nextOf(begins)) {
     const ends = nextOf(begins);
-    while (cursor + 1 < moments.length && moments[cursor + 1]!.t <= ends) cursor++;
+    while (cursor + 1 < moments.length && moments[cursor + 1]!.t < ends) cursor++;
     const closing: Moment = moments[cursor]!;
     const running = now.t < ends + (closing.t === ends ? CLOSES_AFTER : WAITS_FOR_MIDNIGHT);
     const b: Moment = running ? now : closing;
