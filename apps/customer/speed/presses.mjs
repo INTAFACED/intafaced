@@ -14,7 +14,7 @@ function candleFor(recording, name) {
   const row = recording.answers[key]?.body?.value?.at(-1);
   if (!row) return null;
   const prices = ['openPrice', 'highPrice', 'lowPrice', 'closePrice'].map((k) => row[k]);
-  return prices.every((p) => typeof p === 'string') ? { coin, interval, prices } : null;
+  return prices.every((p) => typeof p === 'string' && /^\d+(?:\.\d+)?$/.test(p)) ? { coin, interval, prices } : null;
 }
 
 // Installed before the app. Only the first real input starts the clock. A tick, a paint or a long event proves nothing.
@@ -30,6 +30,11 @@ export function observePress() {
     const r = el.getBoundingClientRect();
     return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
   };
+  const digits = (s) =>
+    s
+      .replaceAll(',', '')
+      .replace(/(\.\d*?)0+$/, '$1')
+      .replace(/\.$/, '');
   const state = ({ name, desk, phone, candle }) => {
     const path = location.pathname;
     const sheet = first('dialog[open], [role=dialog]');
@@ -56,7 +61,7 @@ export function observePress() {
         true,
         canvas.width > 0 &&
           canvas.height > 0 &&
-          prices.every((price, i) => Number(text(values[i]).replaceAll(',', '') || NaN) === Number(price)) &&
+          prices.every((price, i) => digits(text(values[i])) === digits(price)) &&
           reachable(first('.side button:enabled', form)),
       ];
     }
@@ -209,7 +214,7 @@ export async function presses(page, prices, screen, size, recording, mode) {
     await page.exposeFunction('__priceAtPress', () => {
       ticks += tick();
     });
-  if (mode !== 'first-visible') await page.waitForTimeout(3000);
+  if (mode !== 'first-visible') await page.waitForFunction(() => performance.now() - window.__stands >= 3000, undefined, { polling: 100 });
   for (const step of screen.presses) {
     const name = step[0],
       candle = candleFor(recording, name);
@@ -219,7 +224,24 @@ export async function presses(page, prices, screen, size, recording, mode) {
     }
     if (mode === 'settled') {
       tick();
-      await page.waitForTimeout(400);
+      // Quiet before a settled comparison only. Mutations never establish an answer.
+      await page.evaluate(
+        () =>
+          new Promise((done) => {
+            const from = performance.now();
+            let changed = from;
+            const observer = new MutationObserver(() => {
+              changed = performance.now();
+            });
+            observer.observe(document, { childList: true, characterData: true, subtree: true });
+            const frame = () => {
+              if (performance.now() - changed < 400 && performance.now() - from < 3000) return requestAnimationFrame(frame);
+              observer.disconnect();
+              done();
+            };
+            requestAnimationFrame(frame);
+          }),
+      );
     }
     ticks = 0;
     const spec = { name, first: all.length === 0, live: mode === 'live', desk: screen.name === 'desk', phone: size === 'phone', candle };
