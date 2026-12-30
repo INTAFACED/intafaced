@@ -1,7 +1,21 @@
-const box = page.getByRole('combobox').first();
-const rec = async(tag)=>print(tag+' '+await page.evaluate(()=>{const k=Object.keys(localStorage).find(k=>/\.command$/.test(k)); return k?JSON.stringify(JSON.parse(localStorage.getItem(k)).recent):'-'})+' '+JSON.stringify(await box.evaluate(e=>[e===document.activeElement,e.value, e.getAttribute('aria-activedescendant')])));
-if (await box.inputValue()) await box.fill('');
-await rec('open');
-await t.snap('search-empty');
-await box.pressSequentially('split btc into 3 orders',{delay:40}); await page.waitForTimeout(1000); await box.press('Escape'); await page.waitForTimeout(800); await rec('esc-split');
-await box.press('ArrowUp'); await page.waitForTimeout(800); await rec('up');
+const run = async (p, lines) => {
+  const box = p.getByRole('combobox').first();
+  const focused = () => box.evaluate(e => e === document.activeElement);
+  const open = async () => { if (!(await focused())) await p.keyboard.press('Control+k'); await p.waitForTimeout(350); if (!(await focused())) throw Error('Search did not open'); };
+  const close = async () => { for (let i=0;i<5 && await focused();i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); } };
+  for (const l of lines) { await open(); await box.fill(''); await box.fill(l); await p.waitForTimeout(600); await close(); }
+  await open(); if (await box.inputValue()) await box.fill(''); await p.waitForTimeout(500);
+  const seen = [];
+  for (let i=0;i<34;i++) { await p.keyboard.press('ArrowUp'); await p.waitForTimeout(120); const v = await box.inputValue(); if (!v || v===seen.at(-1)) break; seen.push(v); }
+  await box.fill(''); await close();
+  return seen;
+};
+const paying = ['split the dinner bill with zzqcz','share the dinner bill with zzqcz','split our electricity and water bill with zzqcz','split a pizza with zzqcz','split it with zzqcz','split the dinner bill with zz','send money to zzqcz','ask zzqcz for the taxi money','request the dinner money from zzqcz','transfer 20 to zzqcz','lend zzqcz 20','zzqcz owes me 20','did zzqcz pay me','what did i pay zzqcz last month','@zzqcz for dinner','split the taxi with zzqcz','go halves on dinner with zzqcz','i owe zzqcz for lunch','give zzqcz back the 20','split the bill between zzqcz and me','settle up with zzqcz','pay zzqcz back for the concert tickets'];
+const trading = ['split btc into 3 orders','share the btc chart','how much funding did i pay on eth','split 0.5 btc between 2900 and 3000','send 100 to spot','ask why my stop fired'];
+await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(9000);
+await page.getByRole('button',{name:/^(Open the desk|Desk)$/}).first().click(); await page.waitForTimeout(8000);
+print(page.url());
+globalThis.__run = run; globalThis.__paying = paying; globalThis.__trading = trading;
+const seen = await run(page, [...trading, ...paying]);
+print('desk arrow-up: '+JSON.stringify(seen));
+print('stored: '+await page.evaluate(()=>{const k=Object.keys(localStorage).filter(k=>/\.command$/.test(k)); return k.map(x=>localStorage.getItem(x)).join(' ## ')}));
