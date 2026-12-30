@@ -1,5 +1,1 @@
-await page.keyboard.press('Control+k'); await t.draws(20);
-print(await page.evaluate(() => [location.pathname, [...document.querySelectorAll('input,textarea')].map(i=>i.placeholder+'|'+i.getAttribute('aria-label'))]));
-await page.keyboard.type('send 5 from trading to 0x1111111111111111111111111111111111111111', {delay: 5}); await t.draws(60);
-await t.snap('home-send-blocked-or-ready');
-print((await page.locator('[role=listbox], [role=dialog]').allInnerTexts()).join('\n---\n').slice(0,2500));
+print(await page.evaluate(() => { const i=document.activeElement; let e=i; const out=[]; while(e&&e!==document.body){out.push(e.tagName+'.'+e.className+'['+(e.getAttribute('role')||'')+'] '+e.innerText?.length); e=e.parentElement} const o=[...document.querySelectorAll('[role=option]')].map(x=>x.parentElement.className+' :: '+x.innerText.replace(/\n/g,' | ')); return [i.tagName,i.getAttribute('aria-label'),out,o.slice(0,6)] }));
