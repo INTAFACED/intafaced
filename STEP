@@ -1,5 +1,6 @@
 page = t.page; page.setDefaultTimeout(5000);
-await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(6000);
-const d = await page.locator('body').innerText(); print(d.slice(d.indexOf('Follow'), d.indexOf('Follow')+900).replace(/\n+/g,' · '));
-print((await page.getByRole('button').allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(0,700));
-await t.snap('follow-start');
+await page.getByLabel(/public address/i).first().fill('0x4e5865ff188b5b6575598ff25f0bc14a985b467a').catch(async()=>{ await page.locator('input:visible').nth(1).fill('0x4e5865ff188b5b6575598ff25f0bc14a985b467a'); });
+await page.getByRole('button',{name:'Look',exact:true}).click();
+for (let i=0;i<14;i++){ await page.waitForTimeout(5000); const d = await page.locator('body').innerText(); if (/would have become|Nobody can say|Too few|No trades|can’t be read/i.test(d) && !/made-up/.test(d.slice(d.indexOf('public address'), d.indexOf('public address')+200))) break; }
+const d = await page.locator('body').innerText(); print(d.slice(d.indexOf('Stop 25% away'), d.indexOf('Stop 25% away')+900).replace(/\n+/g,' · '));
+await t.snap('follow-nostop');
