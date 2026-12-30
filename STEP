@@ -1,10 +1,24 @@
 const { b, c, names } = P;
-// Weekly to Bee, four times, stopped after the first has gone.
-await P.pay(t, '5', names.b, { every: 'Every week' });
-await t.snap('6-weekly'); print(await P.says(t));
-await P.hold(t);
-print('weekly', await P.till(t, /Arrived/, 40000));
-await t.snap('7-weekly-runs');
-await page.locator('.pay-does').getByRole('button', { name: 'Stop', exact: true }).click();
-print('stopped', await P.till(t, /Stopping|Stopped|stopped/, 15000));
-await t.snap('8-stopping');
+P.link = async (x, amount) => {
+  const p = x.page;
+  await P.open(x);
+  await p.locator('.pay-mac input[data-main]').fill(amount);
+  await p.locator('.pay-known').getByRole('button', { name: /By link/ }).click();
+  await p.locator('.pay-mac .m-go').click();
+  await p.getByRole('button', { name: /^Hold to/ }).last().waitFor({ timeout: 15000 });
+  const review = await P.says(x);
+  await P.hold(x);
+  return [review, await P.till(x, /Not collected yet[\s\S]*Copy the link/, 40000)];
+};
+print('link', JSON.stringify(await P.link(t, '12.50'))); await t.snap('9-link');
+await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+await page.getByRole('button', { name: /Copy the link/ }).click();
+const url = await page.evaluate(() => navigator.clipboard.readText());
+print('has a secret behind the #', /#pay=/.test(url), new URL(url).pathname);
+await b.page.goto(url); await kit.wait(4000); await b.snap('collect'); print('bee', await P.says(b), 'address holds it:', b.page.url().includes('#pay'));
+await b.page.locator('.pay-mac .m-go').click();
+print('bee got', await P.till(b, /Collected|collected/, 40000));
+print('second', JSON.stringify(await P.link(t, '9')));
+await page.locator('.pay-does').getByRole('button', { name: 'Take back', exact: true }).click();
+print('back', await P.till(t, /back/i, 20000));
+print(await P.sum());
