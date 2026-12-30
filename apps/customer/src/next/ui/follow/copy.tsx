@@ -3,7 +3,7 @@ import { useState, type JSX } from 'react';
 import { useLive, useNow } from '../../base/use-live.ts';
 import type { FollowCopy } from '../../plug/follow-copy.ts';
 import { signWords, SIGNS } from '../lab/alone/words.ts';
-import { apartBy, copyHead, copyNow, COPY_TITLE, doesWords, heldRow, inCents, upTo } from './copy-words.ts';
+import { apartBy, copyHead, copyNow, COPY_TITLE, doesWords, heldRow, holdsNothing, inCents, theirRow, upTo } from './copy-words.ts';
 import type { Copying } from './copy-state.ts';
 import { dollars, spanWords, toneOf } from './words.ts';
 
@@ -208,9 +208,25 @@ export function Runs({ copying: c, copy }: { copying: Copying; copy: FollowCopy 
             })}
           </dl>
         ) : (
-          <p>{copy.state === 'over' ? 'Nothing.' : 'Nothing yet. It waits for their next trade.'}</p>
+          <p>{holdsNothing(copy)}</p>
         )}
       </section>
+      {copy.theirs.length ? (
+        <section>
+          <h3>What they did last</h3>
+          <dl className="fo-list fo-why">
+            {copy.theirs.map((one) => {
+              const { name, more } = theirRow(one);
+              return (
+                <div key={one.id}>
+                  <dt>{name}</dt>
+                  <dd>{more}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
+      ) : null}
       <section>
         <h3>Beside what the page would have said</h3>
         <Beside key={copy.id} copying={c} copy={copy} />

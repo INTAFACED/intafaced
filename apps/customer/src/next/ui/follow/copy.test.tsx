@@ -10,7 +10,7 @@ import type { FollowLook, FollowPart, FollowRow } from '../../plug/follow.ts';
 import type { FollowCopies, FollowCopy } from '../../plug/follow-copy.ts';
 import { FollowPhone } from './phone.tsx';
 import { FollowRoom } from './index.tsx';
-import { copyNow, inCents, notYet, upTo } from './copy-words.ts';
+import { copyNow, holdsNothing, inCents, notYet, theirRow, upTo } from './copy-words.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const live = <T,>(value: T): Live<T> => {
@@ -40,6 +40,7 @@ const COPY: FollowCopy = {
   ended: null,
   why: null,
   asOf: NOW,
+  theirs: [],
 };
 let root: Root | null = null;
 afterEach(() => {
@@ -281,6 +282,24 @@ it('says when the comparison lacks how the copy ended', () => {
 it('one that was just begun says that it begins', () => {
   expect(copyNow({ ...COPY, began: NOW, asOf: null }, NOW + 5_000)).toContain('It begins to follow them now.');
   expect(copyNow({ ...COPY, began: NOW, asOf: null }, NOW + 60_000)).toContain('can’t be read right now');
+});
+
+// Catches: a trade of theirs that the copy rightly left alone, and a person who sees nothing happen and takes it for broken.
+it('says what became of each of their last trades, also of one it left alone', () => {
+  const one = { id: 'follow:1', coin: 'BTC', side: 'buy', size: '0.8', price: '60000.5', at: NOW, hold: '0.0077', why: null } as const;
+  expect(theirRow(one)).toEqual({ name: expect.stringMatching(/^Bought 0\.8 BTC at 60,000\.5, /), more: 'yours: long 0.0077' });
+  expect(theirRow({ ...one, side: 'sell', hold: '-0.2' })).toEqual({ name: expect.stringMatching(/^Sold /), more: 'yours: short 0.2' });
+  expect(theirRow({ ...one, hold: '0' }).more).toBe('yours closed with it');
+  expect(theirRow({ ...one, hold: null }).more).toBe('their next one came right after it');
+  expect(theirRow({ ...one, hold: '0', why: 'before_you' }).more).toBe('left alone, they were in it before you came');
+  expect(holdsNothing({ ...COPY, theirs: [] })).toMatch(/waits for their next trade/);
+  for (const phone of [false, true]) {
+    const { says } = open(phone, [seen('a', 'holder')], {
+      all: [{ ...COPY, holds: [], theirs: [{ ...one, hold: '0', why: 'before_you' }] }],
+    });
+    expect(says()).toContain('they were in it before you came');
+    expect(says()).not.toContain('It waits for their next trade');
+  }
 });
 
 // Catches: a yes to an answer about days that are long over.

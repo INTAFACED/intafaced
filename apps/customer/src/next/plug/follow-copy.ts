@@ -2,10 +2,13 @@
  * A trader followed with practice money: `plug.follow.copies`. Our service for traders says what they did, and one of our strategies' own runs trades
  * it, on an account of the person's own and inside the limits of the answer they said yes to. Absent: nobody can be followed here.
  */
+import type { Follow } from '@intafaced/follow-contract';
 import type { Dec, Live, Time } from '../plug.ts';
 import type { AloneAnswer, AloneHeld, AlonePart, AloneRun, AloneStarted, AloneStep } from './alone.ts';
 import type { FollowAnswer, FollowLook, FollowTerms } from './follow.ts';
 
+/** What stands between a trade of theirs and the same part of it here. */
+export type NotCopied = NonNullable<Follow['trades'][number]['why']>;
 /** What they were shown and said yes to. It counts for this one answer, with its money, its limits and its delay. */
 export interface CopyAsk {
   /** Its own number, made when the form was opened: the same press again goes on and begins nothing twice. */
@@ -41,6 +44,20 @@ export interface FollowCopy {
   readonly why: string | null;
   /** Up to when the trader's trades are known. When that is old, it opens nothing. Null: they weren't read yet. */
   readonly asOf: Time | null;
+  /** The last trades the trader made since it began, the newest first: also the ones it left alone. */
+  readonly theirs: readonly TheirTrade[];
+}
+export interface TheirTrade {
+  readonly id: string;
+  readonly coin: string;
+  readonly side: 'buy' | 'sell';
+  readonly size: Dec;
+  readonly price: Dec;
+  readonly at: Time;
+  /** What the copy was to hold after it, below zero for a short. Null: another trade came before the copy could act on it. */
+  readonly hold: Dec | null;
+  /** Why it isn't copied, or not all of it. Null: it is. */
+  readonly why: NotCopied | null;
 }
 /** What the page would have said about the same days, and what the copy really did. The reasons add up to `byCopy - byPage`, the largest first. */
 export type CopyBeside =

@@ -31,7 +31,17 @@ const look = { ...lookOf({ ...EXAMPLES.holder, terms: TERMS }), id: LOOK, addres
     madeAt: '2026-12-31T00:00:00.000Z',
     asOf: '2026-12-31T00:10:00.000Z',
     over: null,
-    trades: [],
+    trades: Array.from({ length: 7 }, (_, n) => ({
+      id: `follow:${ID}:${7 - n}`,
+      market: 'ETH',
+      side: 'buy',
+      price: '3000',
+      size: String(7 - n),
+      tradedAt: '2026-12-31T00:09:00.000Z',
+      heardAt: '2026-12-31T00:09:01.000Z',
+      hold: n ? '0.5' : null,
+      why: n ? 'limited' : null,
+    })),
   };
 const RUN = {
   runId: ID,
@@ -323,6 +333,12 @@ it('shows their copies and none of their ideas, and nothing once they are gone',
     left: '987.59',
     asOf: Date.parse(FOLLOW.asOf),
   });
+  // The newest five of what the trader did, as they were told.
+  expect(list[0]!.theirs.map(({ size }) => size)).toEqual(['7', '6', '5', '4', '3']);
+  expect(list[0]!.theirs.slice(0, 2)).toMatchObject([
+    { coin: 'ETH', side: 'buy', price: '3000', at: Date.parse('2026-12-31T00:09:00.000Z'), hold: null, why: null },
+    { hold: '0.5', why: 'limited' },
+  ]);
   one.userId.set(null);
   expect(one.copies.all.read()).toMatchObject({ is: 'unknown' });
 });

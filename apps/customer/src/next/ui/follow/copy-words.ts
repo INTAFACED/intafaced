@@ -1,9 +1,10 @@
 /** What the room says about following somebody with practice money: what a yes is about, what the copy does, and how it went. */
 import { abs, add, cmp, mul, neg, round, sign, sub } from '../../base/dec.ts';
+import { price } from '../../base/format.ts';
 import type { Dec, Time } from '../../plug.ts';
 import type { AloneHeld } from '../../plug/alone.ts';
 import type { FollowAnswer, FollowLook, FollowTerms } from '../../plug/follow.ts';
-import type { FollowCopy } from '../../plug/follow-copy.ts';
+import type { FollowCopy, NotCopied, TheirTrade } from '../../plug/follow-copy.ts';
 import { when } from '../columns/kit.tsx';
 import { day, dollars, late, many, percent, rangeWords } from './words.ts';
 
@@ -109,6 +110,31 @@ export const heldRow = (h: AloneHeld): { readonly name: string; readonly more: s
   name: `${h.side === 'long' ? 'Long' : 'Short'} ${h.size} ${h.coin}`,
   more: h.stop ? `stop at ${h.stop.at}` : 'no stop stands',
 });
+/** A trade of theirs that was left alone looks like a fault, unless the reason stands beside it. */
+const NOT_COPIED: Record<NotCopied, string> = {
+  before_you: 'left alone, they were in it before you came',
+  too_small: 'left alone, too small with your money',
+  limited: 'less than their part, your limits held it back',
+  money_unknown: 'left alone, nobody could say how big it was for them',
+  too_late: 'left alone, it was seen too late',
+  closed_here: 'left alone, yours was closed already',
+  missed: 'left alone, something they did in between couldn’t be seen',
+  no_market: 'left alone, it can’t be traded here',
+};
+export const theirRow = (one: TheirTrade): { readonly name: string; readonly more: string } => ({
+  name: `${one.side === 'buy' ? 'Bought' : 'Sold'} ${one.size} ${one.coin} at ${price(one.price, one.price)}, ${when(one.at)}`,
+  more:
+    one.why !== null
+      ? NOT_COPIED[one.why]
+      : one.hold === null
+        ? 'their next one came right after it'
+        : sign(one.hold) === 0
+          ? 'yours closed with it'
+          : `yours: ${sign(one.hold) < 0 ? 'short' : 'long'} ${abs(one.hold)}`,
+});
+/** Why it holds nothing. Somebody whose trader just traded and who reads "it waits for their next trade" thinks it is broken. */
+export const holdsNothing = (c: Pick<FollowCopy, 'state' | 'theirs'>): string =>
+  c.state === 'over' ? 'Nothing.' : c.theirs.length ? 'Nothing right now.' : 'Nothing yet. It waits for their next trade.';
 /**
  * Page, copy and every reason in whole cents that add up as they stand there: whoever checks them with a pencil gets the same. What was cut from each is
  * given back cent by cent where most was cut. A reason of less than a cent isn't told.
