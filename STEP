@@ -7,7 +7,7 @@ const brief = b=>({balances:b.balances.map(x=>[x.asset,x.free,x.locked]),positio
 const sheet = async ()=>{const d=page.getByRole('dialog').filter({visible:true});return (await d.count())?(await d.last().innerText()).replace(/\n+/g,' | '):null};
 const sha = async()=>kit.readStatus().sha;
 const body = async(n=2000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
-const WAIT=0,WHERE='coin',SIDE='Long',NEW=33000;
+const WAIT=9000,WHERE='coin',SIDE='Buy',NEW=34000;
 // One tab holds a finished review on the first account, the other begins again, and then the old review is held. WAIT, WHERE and SIDE come first.
 const A=await books(); const base='https://app.local-test.invalid'; const ctx=page.context(); for(const x of ctx.pages()) if(x!==page) await x.close();
 await page.goto(base+'/uc/account'); await page.getByRole('button',{name:/^The money here/}).click({timeout:8000}); const amt=page.getByRole('textbox',{name:'Another amount'}); await amt.waitFor(); await amt.fill(String(NEW)); const begin=page.getByRole('button',{name:/^Begin again with/}); print('begin ready', await begin.isEnabled());
@@ -19,9 +19,9 @@ else {await p2.goto(base+'/trade/futures?symbol=ETH-PERP');await p2.waitForTimeo
 const D=()=>p2.getByRole('dialog').getByRole('button',{name:/^Confirm/,disabled:false}).last(); if(WHERE==='desk'){for(let i=0;i<25&&!(await D().isVisible());i++){const a=p2.getByRole('dialog').getByRole('button',{name:/^(Allow|Agree)/,disabled:false}).last();if(await a.isVisible())await a.click().catch(()=>{});await p2.waitForTimeout(300);}}
 else {await F.allowUntil(p2,rv,new Set()); await rv.click();} const hold=WHERE==='desk'?D():p2.getByRole('button',{name:/^Hold to (buy|long)/i}).last(); await hold.waitFor(); await p2.waitForTimeout(400);
 const say=async()=>(await p2.locator('body').innerText()).replace(/\n+/g,' | '); const free=async()=>(await say()).match(/Free to use \| [^|]+\| [^|]+/)?.[0];
-print('REVIEW ON FIRST ACCOUNT', await free(), await hold.innerText()); await begin.click();
+print('REVIEW ON FIRST ACCOUNT', await free(), await hold.innerText()); const cdp=await ctx.newCDPSession(p2); await cdp.send('Network.enable'); const net=off=>cdp.send('Network.emulateNetworkConditions',{offline:off,latency:0,downloadThroughput:-1,uploadThroughput:-1}); await net(true); await begin.click();
 for(let i=0;i<40;i++){if((await rd('/balances')).some(x=>x.asset==='USDC'&&Number(x.free)===NEW))break;await page.waitForTimeout(200);} const t0=Date.now();
-await p2.waitForTimeout(WAIT); const pressed=Date.now()-t0;
+await p2.waitForTimeout(WAIT); await net(false); const pressed=Date.now()-t0;
 await hold.click({delay:WHERE==='desk'?30:1250,timeout:2500}).catch(e=>print('could not hold', String(e).slice(0,90))); await p2.waitForTimeout(2500);
 print('PRESSED', pressed, 'ms after the switch. SAID', (await say()).match(/(Another account|Declined|Not sent|Nothing was sent|Refused|Bought|Receipt|Order filled|Longed|Long opened)[^]{0,160}/)?.[0] ?? (await say()).slice(-260)); const C=await books();
 print(C.hist.length?'ORDER LANDED ON THE OTHER ACCOUNT':'SAFE', brief(C), 'fills', C.fills.map(f=>[f.symbol,f.side,f.price,f.amount]), 'positions', C.positions.map(p=>[p.symbol,p.side,p.size])); print('posts', posts); await t.snap('sw');
