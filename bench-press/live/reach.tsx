@@ -3356,6 +3356,7 @@ it.each(SCREENS)(
     const holds = controls(),
       had = held.get(_name.split(' ')[0]!) ?? new Set();
     held.set(_name.split(' ')[0]!, new Set([...had, ...holds]));
+    if (/^phone exit BTC|^desk book$/.test(_name)) wrong.push('DBG ' + _name + holds.filter((x) => !had.has(x)).join(';') + '//' + holds.join(';'));
     const all = [clears, keys, ends, saysDone, toNow, calendar, points];
     if (holds.some((x) => !had.has(x))) {
       all.push(folds, choices, again, fields, pairs, arrows, sets);
@@ -3372,7 +3373,7 @@ it.each(SCREENS)(
     await act(async () => answer());
     await show(draw(plug));
     expect(shown()).toEqual(late);
-    expect([...wrong, ...(await pressAll(page, _name))]).toEqual([]);
+    expect([...wrong, ...(/^phone exit BTC|^desk book$/.test(_name) ? ['DEAF ' + [...deaf].length] : []), ...(await pressAll(page, _name))]).toEqual([]);
     met.screens++;
   },
 );
@@ -4574,18 +4575,6 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
-});
-
-it('DBG', async () => {
-  const out: unknown[] = [];
-  for (const [n, , d] of SCREENS.filter(([x]) => /^phone exit BTC|^desk book$/.test(x))) {
-    await show(<b />);
-    await show(d(plugOf()));
-    const f = here('input,select')[0] as HTMLInputElement, was = f.value;
-    if (f.localName === 'input') { await typeIn(f, '50'); out.push([n, was, f.value, f.readOnly, f.isConnected, [...deaf]].join('|')); }
-    else out.push([n, was, ...(await sets()), f.value, [...f.querySelectorAll('option')].map((o) => (o as HTMLOptionElement).value).join()].join('|'));
-  }
-  expect(out).toEqual(['none']);
 });
 
 it('writes down what was reached', async () => {
