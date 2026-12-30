@@ -1,14 +1,6 @@
-await kit.price('ETH', 3060); await t.draws?.(20);
-await new Promise(r=>setTimeout(r,3000));
-await kit.price('ETH', 2850); await new Promise(r=>setTimeout(r,3000));
-for (const mark of [2200, 2450, 2430]) {
-  await kit.price('ETH', 3000);
-  print(await t.long('ETH', 300.02, { stop: false, target: 3150 }));
-  await new Promise(r=>setTimeout(r,2000));
-  await kit.price('ETH', mark);
-  await new Promise(r=>setTimeout(r,6000));
-  print('forced at', mark, await kit.venueBook(user).then(kit.bookLine), String(await kit.venueMoney(user)));
-}
-await kit.price('ETH', 3000);
-await kit.price('BTC', 57999); await new Promise(r=>setTimeout(r,6000));
-print(await kit.venueBook(user).then(kit.bookLine), String(await kit.venueMoney(user)));
+await t.go('/trade/futures');
+await page.getByRole('button',{name:'History',exact:true}).or(page.getByRole('tab',{name:/^History/})).or(page.getByText('History',{exact:true})).first().click();
+await new Promise(r=>setTimeout(r,2000));
+for (const tb of await page.locator('table').all()) { const x = await tb.innerText(); if (/Liquidation|Filled|Buy|Sell/.test(x)) print(x.slice(0,3000)); }
+await t.snap('hist');
+return (await page.getByRole('tab').allInnerTexts()).concat(await page.locator('[role=group] button').allInnerTexts()).join(' | ').slice(0,600);
