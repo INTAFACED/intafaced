@@ -1,3 +1,4 @@
-await t.go('/trade'); await page.waitForTimeout(4000);
-print(page.url()); print((await page.locator('body').innerText()).slice(0,2500));
-print(await t.snap('desk'));
+await page.getByRole('button',{name:'Desk',exact:true}).or(page.getByRole('link',{name:'Desk',exact:true})).first().click(); await page.waitForTimeout(5000);
+print(page.url()); 
+print((await page.getByRole('button').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')||b.innerText.trim()).filter(Boolean))).slice(0,120).join(' | '));
+print(await t.snap('desk2'));
