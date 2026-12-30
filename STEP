@@ -1,0 +1,8 @@
+await t.out(500);
+await t.go('/money');
+print(await kit.pressable(page));
+print(await page.evaluate(async()=> { const r = await fetch('/api/onchain/v1/desk',{credentials:'include'}).catch(e=>e); return String(r.status)}));
+await page.getByRole('tab', { name: /pay somebody/i }).or(page.getByRole('button', { name: 'Pay somebody', exact: true })).filter({visible:true}).first().click();
+await page.waitForTimeout(1500);
+print(await kit.pressable(page));
+await t.snap('money-pay');
