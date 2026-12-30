@@ -1,0 +1,22 @@
+const { readFileSync,writeFileSync,existsSync,renameSync } = await import('node:fs')
+const {spawnSync}=await import('node:child_process')
+const dir=process.cwd()+'/apps/customer', file='src/next/laws-told.test.tsx', path=dir+'/'+file, cfg=dir+'/vitest.config.ts'
+const original=readFileSync(path,'utf8'),config=readFileSync(cfg,'utf8')
+const instrument = code=>code.replace('beforeAll(async () => {',`beforeAll(async () => {
+  let start=process.hrtime.bigint();
+  const mark=(label:string)=>{const n=process.hrtime.bigint();console.log('PHASE',label,Number(n-start)/1e6);start=n}
+`).replace("await import('./live');","await import('./live');mark('live');").replace('await screens(plug);',"await screens(plug);mark('screens');").replace('await mount(views);',"await mount(views);mark('mount');").replace('await mount(more);',"await mount(more);mark('states');").replace('opened = look();',"opened = look();mark('presses');").replace('}, 60_000);',"mark('rest');console.log('COUNTS',now.size,opened.size,partly.length,behind.size,laterBehind.size);}, 60_000);")
+function run(label,zone,code=original,conf=config,cold=false){
+ if(cold && existsSync(dir+'/node_modules/.vite')) renameSync(dir+'/node_modules/.vite',dir+'/node_modules/.vite-'+Date.now())
+ writeFileSync(path,instrument(code));writeFileSync(cfg,conf)
+ const env={...process.env};delete env.TZ;if(zone)env.TZ=zone
+ const t=Date.now()
+ const r=spawnSync('node_modules/.bin/vitest',['run',file],{cwd:dir,env,encoding:'utf8',timeout:110000})
+ const lines=(r.stdout+'\n'+r.stderr).replace(/\x1B\[[0-9;]*m/g,'').split('\n')
+ print(label, r.status,Date.now()-t,lines.filter(l=>/PHASE|COUNTS|Tests +|Duration|FAIL|Error:|^\+.*(week|wrong|WEEK|[0-9])/.test(l)).slice(0,23).join('\n'))
+ if(!lines.some(l=>l.includes('PHASE')))print(lines.slice(0,18).join('\n'))
+}
+
+try {
+run('utc cold','UTC',original,config,true);run('utc warm','UTC');run('explicit east','Asia/Makassar')
+} finally {writeFileSync(path,original);writeFileSync(cfg,config)}
