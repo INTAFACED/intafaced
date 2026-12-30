@@ -1,17 +1,14 @@
-await page.keyboard.press('Escape'); await kit.wait(500);
-await page.locator('table.openPositions').filter({visible:true}).getByRole('button',{name:'Half'}).first().waitFor();
-await page.locator('table.openPositions tbody tr').filter({visible:true}).first().getByRole('button',{name:'Close',exact:true}).click({force:true}); await kit.wait(2500);
-const cf = page.getByRole('button',{name:/^Confirm/}).filter({visible:true});
-if (await cf.count()) { await cf.first().click(); await kit.wait(5000); }
-await t.snap('39-closed');
-await page.keyboard.press('Escape');
-const out = {tbl: (await page.locator('table.openPositions').filter({visible:true}).allInnerTexts()).join(' ').replace(/\s+/g,' ')};
-for (const line of ['long ETH $100 3x isolated no stop','long ETH $100 2x cross no stop']) {
+const say = async (line, name) => {
   await page.keyboard.press('Control+k'); await kit.wait(800);
   await page.keyboard.press('Control+a'); await page.keyboard.type(line, {delay:30}); await kit.wait(2000);
   await page.keyboard.press('Enter'); await kit.wait(3000);
-  await t.snap('40-explicit-'+line.split(' ')[3]);
-  out[line] = (await page.locator('[role=dialog]').filter({visible:true}).allInnerTexts()).join(' / ').slice(0,300) || (await page.locator('body').innerText()).match(/Buy [\d.]+ ETH at market[^\n]*/)?.[0];
-  await page.keyboard.press('Escape'); await kit.wait(1000); await page.keyboard.press('Escape'); await kit.wait(1000);
-}
+  await t.snap(name);
+  const text = (await page.locator('body').innerText()).replace(/\s+/g,' ');
+  const m = /(Review · [^.]*?futures|Review · [A-Za-z ]+) (.{0,260})/.exec(text);
+  await page.keyboard.press('Escape'); await kit.wait(800); await page.keyboard.press('Escape'); await kit.wait(800);
+  return m ? m[0].slice(0,300) : text.slice(0,200);
+};
+const out = {};
+out.pos = (await page.locator('body').innerText()).match(/Positions\s*\d+/)?.[0];
+out.three = await say('long ETH $100 3x no stop', '41-3x');
 return out;
