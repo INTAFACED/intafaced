@@ -149,7 +149,14 @@ export function signalWorld(
     at = '2026-12-30T12:00:00.000Z',
     strategyRuns = true,
     asks = null,
-  }: { readonly at?: string; readonly strategyRuns?: boolean; readonly asks?: AskLab | null } = {},
+    market = {},
+  }: {
+    readonly at?: string;
+    readonly strategyRuns?: boolean;
+    readonly asks?: AskLab | null;
+    /** `onlyIsolated`: each position there has only the money that was set aside for it. */
+    readonly market?: { readonly maxLeverage?: number; readonly onlyIsolated?: boolean };
+  } = {},
 ) {
   let clock = Date.parse(at);
   const now = () => new Date(clock);
@@ -167,12 +174,12 @@ export function signalWorld(
         coin: 'BTC',
         dex: null,
         szDecimals: 5,
-        maxLeverage: 40,
-        onlyIsolated: false,
+        maxLeverage: market.maxLeverage ?? 40,
+        onlyIsolated: market.onlyIsolated ?? false,
         marginTiers: [
           {
             from: '0',
-            maxLeverage: 40,
+            maxLeverage: market.maxLeverage ?? 40,
           },
         ],
       },

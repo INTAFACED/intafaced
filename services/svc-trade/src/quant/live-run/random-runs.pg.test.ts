@@ -134,6 +134,14 @@ const ROOMY = {
   },
 } satisfies Partial<Asked>;
 
+/**
+ * Where only its own money stands behind a trade, and not all that lies on the account: in a market that knows nothing else, with this leverage at most,
+ * or in any market once its person set it so by hand.
+ */
+type Alone = 3 | 10 | 'by hand';
+/** In every fourth story, by its number: what the others tell stays as it was. */
+const aloneIn = (seed: number): Alone | null => (seed % 4 === 0 ? ([10, 3, 10, 'by hand'] as const)[(seed / 4) % 4]! : null);
+
 const movable = (value: Amount): Amount => value - (value % DUST);
 
 class Story {
@@ -186,8 +194,10 @@ class Story {
     private readonly sql: Sql,
     private readonly r: Numbers,
     private first: number | null,
+    private readonly alone: Alone | null,
   ) {
     this.w = signalWorld(sql, {
+      market: typeof alone === 'number' ? { maxLeverage: alone, onlyIsolated: true } : {},
       at: r.is(0.5) ? '2026-12-30T23:40:00.000Z' : '2026-12-30T12:00:00.000Z',
       asks: async (question) => this.strategySays(question),
     });
@@ -548,6 +558,14 @@ class Story {
     for (const answer of await Promise.all(isTwice ? [press(), press()] : [press()])) {
       if ('no' in answer) {
         if (answer.code === 'quant.run_not_signing') run.over ??= run.opened;
+        if (answer.code === 'quant.stop_too_wide') {
+          run.over ??= run.opened;
+          this.count('stop too wide');
+          this.must(
+            typeof this.alone === 'number' && sign === null,
+            `${short(asked.runId)} is told that its stop is too wide: ${answer.no}`,
+          );
+        }
         continue;
       }
       if (answer.is.run && answer.is.run.runId !== asked.runId) {
@@ -719,7 +737,7 @@ class Story {
     };
     const { on } = this;
     await this.asks(`by hand: ${direction} ${subAccount.slice(0, 6)}`, () => this.w.press(intent, null, on));
-    this.judge.changed();
+    this.judge.theirHand(subAccount);
     await this.pass(1);
   }
 
@@ -947,6 +965,7 @@ class Story {
   private nextScene(): (() => Promise<void>) | undefined {
     if (this.deck.length === 0) {
       this.deck.push(...this.scenes);
+      if (this.alone !== null) this.deck.push(() => this.withoutTrouble(() => this.standsAlone()));
       // Each story begins with another one, so a few stories in a row hold them all.
       if (this.first !== null) {
         const [first] = this.deck.splice(this.first % this.deck.length, 1);
@@ -1479,6 +1498,38 @@ class Story {
     await this.tick(2);
   }
 
+  /** Only its own money stands behind a trade. Then the price goes almost as far as its stop, and up to there nothing may take it away. */
+  private async standsAlone() {
+    const { r, alone } = this;
+    const wide = r.one(['1', '2', '3', '5', '8', '12'])!;
+    const run = await this.startWhole({ ...ROOMY, stopPercent: wide });
+    if (run.key === null || run.over !== null) return;
+    const place = (await this.judge.stored()).find((one) => one.run_id === run.asked.runId)!.place;
+    if (alone === 'by hand') {
+      const leverageBps = r.one([40, 20, 10, 5])! * 10_000;
+      const intent = { kind: 'update_leverage' as const, symbol: 'BTC-PERP', leverageBps, marginMode: 'isolated' as const };
+      await this.asks(`by hand: ${leverageBps / 10_000}x alone on ${place.slice(0, 6)}`, () => this.w.press(intent, place, this.on));
+      this.judge.theirHand(place);
+      await this.pass(1);
+    }
+    const want = r.one(['long', 'short'] as const)!;
+    await this.hears(run, want);
+    await this.tick(2);
+    if (!(await this.holds(run))) return this.count('alone: opens nothing');
+    this.count('alone: opens');
+    const from = this.mark;
+    for (const share of [0.5, 0.85]) {
+      const to = from * (1 + ((want === 'long' ? -1 : 1) * share * Number(wide)) / 100);
+      await this.price(to / this.mark - 1);
+      this.must(
+        await this.holds(run),
+        `${short(run.asked.runId)} holds nothing any more at ${this.mark}, and its stop stands ${wide}% from ${from}`,
+      );
+      await this.judge.stands();
+    }
+    await this.tick();
+  }
+
   /** What an idea left open they close with their own wallet, and not always with the first order they are shown. */
   private async closesByThemselves() {
     const { r } = this;
@@ -1853,7 +1904,7 @@ afterAll(async () => db?.drop(), 30_000);
 
 /** One story, and with its fault everything that led to it. */
 async function tell(seed: number): Promise<ReadonlyMap<string, number>> {
-  const story = new Story(db.sql, numbers(seed), seed);
+  const story = new Story(db.sql, numbers(seed), seed, aloneIn(seed));
   try {
     await story.go();
     if (process.env.TELL_ALL) appendFileSync(process.env.TELL_ALL, `seed ${seed}\n${story.log.join('\n')}\n\n`);

@@ -41,6 +41,7 @@ export const exchangeOf = ({ venue }: SignalWorld) => ({
   ownMoves: venue.ownMoves.bind(venue),
   transfer: venue.transfer.bind(venue),
   agents: venue.agents.bind(venue),
+  liquidations: venue.liquidations.bind(venue),
 });
 export type Exchange = ReturnType<typeof exchangeOf>;
 
@@ -122,6 +123,11 @@ export class RunsJudge {
   private readonly closed = new Set<string>();
   private readonly closes: { readonly place: string; readonly prepared: PreparedVenueAction }[] = [];
   private readonly silences = new Map<string, { readonly from: number; to: number | null }[]>();
+  /** Accounts whose person changed what stands behind a trade there after it was decided. */
+  private readonly theirs = new Set<string>();
+  /** Where the stop of what is open on an account last stood. */
+  private readonly guards = new Map<string, { readonly isLong: boolean; readonly stop: Amount }>();
+  private readonly forced = new Set<string>();
   private madeBefore = new Map<string, Amount>();
   private night: Night | null = null;
   private reachedOn = 0;
@@ -464,7 +470,11 @@ export class RunsJudge {
       this.must(!this.landed.has(opening.key), `an order of ${short(opening.run)} was taken twice`);
       this.landed.add(opening.key);
       this.closed.delete(place);
+      const decided = (await this.openings()).find((one) => one.action_key === opening.key)?.created_at.getTime() ?? 0;
+      if (decided > this.changedAt) this.theirs.delete(place);
+      else this.theirs.add(place);
       await this.isAsChosen(opening, place);
+      await this.stopComesFirst(opening.run, place);
     };
   }
   /** What it opened is no larger than its person chose, and its stop at the exchange stands no farther away. */
@@ -482,6 +492,43 @@ export class RunsJudge {
       isWithin(risk, riskOfOne(orderValue, stopPercent)),
       `${short(run)} can lose ${formatAmount(risk)} with one trade, and its person chose ${stopPercent}% of ${orderValue}`,
     );
+  }
+  /** They moved money there with their own hand, or set how much of it stands behind a trade. What an idea has open by then can't go by that. */
+  theirHand(place: string): void {
+    this.changed();
+    this.theirs.add(place.toLowerCase());
+  }
+  /**
+   * The exchange closes by force what has too little money behind it. That never comes before the stop that its person chose: neither by the prices that
+   * the exchange names, nor when it happens. A price that jumps past both of them at once is nobody's fault.
+   */
+  private async stopComesFirst(run: string, place: string): Promise<void> {
+    const isTheirs = this.theirs.has(place);
+    for (const { liquidationId, parts } of (await this.of.exchange.liquidations(this.at(place), new Date(0))).value) {
+      const id = `${place} ${liquidationId}`;
+      const [guard, price] = [this.guards.get(place), parts[0]?.price];
+      if (this.forced.has(id)) continue;
+      this.forced.add(id);
+      if (guard && price !== undefined && !isTheirs)
+        this.must(
+          // It trades a few dollars beside the price that closed it.
+          compare(guard.isLong ? sub(price, guard.stop) : sub(guard.stop, price), a('10')) <= 0,
+          `what ${short(run)} held was closed by force at ${formatAmount(price)}, before its stop at ${formatAmount(guard.stop)}`,
+        );
+    }
+    const [held] = await this.open(place);
+    const isLong = held?.side === 'long';
+    const stop = (await this.of.exchange.openOrders(this.at(place))).value.find(
+      (one) => one.trigger && one.side === (isLong ? 'sell' : 'buy'),
+    )?.trigger?.price;
+    if (!held || stop === undefined) return void this.guards.delete(place);
+    this.guards.set(place, { isLong, stop });
+    const at = held.liquidationPrice;
+    if (at.known && !isTheirs)
+      this.must(
+        compare(at.value, stop) < 0 === isLong && at.value !== stop,
+        `${short(run)} holds what the exchange closes by force at ${formatAmount(at.value)}, before its stop at ${formatAmount(stop)}`,
+      );
   }
   /** Money for an idea arrived. All of it together is never more than they said. */
   funded(run: string, amount: Amount, asked: Amount): void {
@@ -523,6 +570,9 @@ export class RunsJudge {
     const knows = (one: string, other: string) => this.saw.get(one)?.has(other) ?? false;
     for (const { one, other } of same)
       this.must(knows(one, other) || knows(other, one), `one press started ${short(one)} and ${short(other)} of the same test`);
+    // What is open on an account belongs to the last one that traded there.
+    const last = new Map((await this.stored()).filter((one) => one.started_at !== null).map((one) => [one.place, one.run_id]));
+    for (const [place, run] of last) await this.stopComesFirst(run, place);
     for (const one of await this.stored()) {
       if (one.end_reason === 'strategy_failed' && one.stopped_at)
         this.must(
