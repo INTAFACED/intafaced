@@ -1,3 +1,3 @@
-t = PHT; page = PH;
-await b('Switch it off').click(tm); await S(3500); print((await dlg(1600))[0].slice(150, 900));
-await hold2(/^Hold to/); await watch(30, /nobody|switched off|is off|Everyday wallet none/i); await S(4000); print('FREEZE ASKS', await asks(), count()); await shot('protect-10'); print((await dlg(1500))[0].slice(0, 700), (await btns()).slice(-12));
+t = PHT; page = PH; await asks();
+await D().getByRole('button', { name: /^Send back/ }).last().click(tm); await S(1500); await page.getByLabel(/How much/).last().fill('80', tm); await S(800); await b('Look at it once more').click(tm); await S(3500); print((await dlg(1800))[0].slice(100, 800));
+await hold2(/^Hold to/); await watch(30, /(goes out|Stop it|waits|can go)/); await S(3000); print('END ASKS', await asks(), count()); await shot('protect-11'); print((await dlg(1500))[0].slice(0, 700), (await btns()).slice(-14));
