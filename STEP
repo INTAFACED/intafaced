@@ -1,3 +1,2 @@
-await kit.wait(60000);
-await globalThis.fresh(t); await t.go('/money'); await page.getByRole('tab',{name:'People'}).first().click(); await kit.wait(8000); await t.snap('a-after-back');
-const s = await kit.squash(page.locator('body')); print('A', (s.match(/Between you and others.{0,500}/)||['?'])[0]); print('wallet', (s.match(/.{20}in your wallet/)||[''])[0]); print('Dollars', (s.match(/Dollars \$[\d,.]+/g)||[]).join(' ; '));
+const p = await home('phone'); await globalThis.fresh(p); await p.go('/money'); await kit.wait(5000); await p.snap('a-ph-money');
+print((await kit.within(5000, kit.pressable(p.page),'x')).slice(0,1500));
