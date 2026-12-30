@@ -804,15 +804,20 @@ describe('paying somebody', () => {
       try {
         const { tab, now } = browser(),
           one = tab();
-        one.sign.mockImplementationOnce(() => new Promise(() => undefined));
-        const r = await reviewed(one);
-        void one.pay.send(r, []);
+        let say: (x: SignResult) => void = () => undefined;
+        one.sign.mockImplementationOnce(() => new Promise((resolve) => (say = resolve)));
+        const r = await reviewed(one),
+          first = one.pay.send(r, []);
         await pressed(one);
         const beside = tab();
         beside.list.set(now());
         await vi.waitFor(() => expect(known(beside.pay.elsewhere.read())).toMatchObject([{ id: r.id }]));
         expect(known(beside.pay.elsewhere.read())[0]!.cut).toBeUndefined();
-        // The page goes, and the browser gives back what it held.
+        // The page goes. What it still asked is broken off, which reads like a refusal there, and the browser gives back what it held.
+        window.dispatchEvent(new Event('pagehide'));
+        say({ status: 'rejected' });
+        await first;
+        window.dispatchEvent(new Event('pageshow'));
         held.clear();
         const after = tab();
         after.list.set(now());

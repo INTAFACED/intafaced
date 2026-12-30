@@ -51,6 +51,7 @@ import type {
   PayState,
 } from '../../plug/pay';
 import { cell } from '../cell';
+import { pageGoes } from '../page-goes';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { isBack, itemsOf, ofBill, ofLink, ofPayment, ofRepeat, onceOf, paidBy, payee, peopleOf, unsignedOf } from './items';
@@ -753,8 +754,8 @@ export function createPay(deps: PayDeps): Pay {
     // Held for as long as this tab is at it, so that no other one takes it for a press whose page has gone.
     s.going = (locks ? (locks.request(lockOf(r.id), { ifAvailable: true }, goes) as Promise<PayOutcome>) : goes()).finally(() => {
       s.going = null;
-      // By now it is kept with its signature, or it was turned down.
-      if (pressing.delete(r.id) && userId.read() === s.user) keepMade({ id: r.id, ends: r.ends });
+      // By now it is kept with its signature, or it was turned down. Of one that ends because the page does, the next page says it.
+      if (pressing.delete(r.id) && userId.read() === s.user && !pageGoes()) keepMade({ id: r.id, ends: r.ends });
     });
     void during(holding, r.id, s.going).catch(() => undefined);
     return s.going;
