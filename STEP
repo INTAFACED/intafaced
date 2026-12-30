@@ -1,5 +1,7 @@
-const p = await home('laptop'); const pg = p.page; const got=[];
-pg.on('response', async (r) => { const u=new URL(r.url()); if(/\/api\/onchain/.test(u.pathname)) { try { got.push([u.pathname.replace(/0x[0-9a-fA-F]+/g,'x'), await r.json()]); } catch {} } });
-await pg.goto(new URL('/money',pg.url()).href); await pg.waitForTimeout(15000);
-const pick=(o,path='',out=[])=>{ if(o&&typeof o==='object') for(const [k,v] of Object.entries(o)) { if(/^(settled|state|note|now|at|final|finalAt|time|block|blockTime|newest|resting|canTrade|mayStillTrade|stopping|over|since)$/i.test(k) && (typeof v!=='object'||v===null)) out.push(path+k+'='+String(v).slice(0,160)); else pick(v,path+k+'.',out); } return out; };
-for (const [u,j] of got.slice(0,6)) print(u, pick(j).filter(x=>!/token|have|price|feed|balance|allow/i.test(x)).slice(0,60));
+for (const size of ['phone','laptop']) {
+const p = await home(size); const pg = p.page;
+await pg.goto(new URL('/money',pg.url()).href); await pg.waitForTimeout(10000);
+const s=(await pg.locator('body').innerText()).replace(/\n+/g,' | ');
+const i=s.indexOf('On our own network'); print(size, new Date().toISOString(), s.slice(i,i+520));
+await pg.getByText('From your wallet').first().scrollIntoViewIfNeeded().catch(()=>{}); await p.snap('42-money-'+size);
+}
