@@ -1,3 +1,4 @@
-await t.go('/trade/futures');
-await t.draws(3).catch(()=>{});
-print((await page.locator('main').innerText()).replace(/\s+/g,' ').slice(0,900));
+print(await t.long('ETH', 100, { stop: 1400 }));
+await kit.wait(4000);
+print((await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,700));
+await t.snap('first-long');
