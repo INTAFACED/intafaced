@@ -1,0 +1,8 @@
+await t.go('/money'); await page.waitForTimeout(3000);
+const txt = async () => (await page.locator('main, body').first().innerText()).replace(/\n+/g,' | ').slice(0,2500);
+print(await txt());
+await t.snap('laptop-money-start');
+const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(3000);
+print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2000));
+await p.snap('phone-money-start');
+print(await p.page.evaluate(()=>location.pathname));
