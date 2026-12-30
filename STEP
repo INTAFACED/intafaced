@@ -1,2 +1,6 @@
-await t.go('/home'); await page.getByRole('tab', { name: 'Markets' }).click(); await page.waitForTimeout(3000);
-print(new URL(page.url()).pathname, await t.snap('markets2'));
+const names = () => page.evaluate(() => [...document.querySelectorAll('.watch > .tile')].map((e) => ({ name: e.querySelector('.t-top b')?.innerText.split('\n')[0], seen: e.offsetParent !== null })));
+globalThis.x = 1;
+await t.go('/home'); await page.getByRole('tab', { name: 'Markets' }).click(); await page.waitForTimeout(2500);
+const row = page.getByRole('row').filter({ hasText: 'Hyperliquid' }).or(page.locator('li, div').filter({ hasText: /^Hyperliquid\s*HYPE/ })).first();
+await row.hover();
+print(await page.getByRole('button', { name: /follow|yours|watch/i }).evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') || b.innerText).slice(0, 30)));
