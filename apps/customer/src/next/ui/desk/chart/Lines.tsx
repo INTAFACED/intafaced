@@ -1,16 +1,28 @@
 // The small lines of watchlist and account, and what measures a box.
-import { useId, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
+import { useId, useInsertionEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
 import type { Candle, Live, MarketId, Point, Step } from '../../../plug';
 import { opensAhead } from '../../../../data/page-away';
+import { whenLaidOut } from '../../../base/rest';
 import { nextFrame } from '../../../base/windows';
 import { useFeed, usePlug, val } from '../core';
 
+/** `mark` goes on the element whose size it is, where a desk behind Home should know it before somebody comes: it has no refs yet. */
 export function useBox<T extends Element>(
   ref: RefObject<T | null>,
   initial: { w: number; h: number } = { w: 0, h: 0 },
   first: 'immediate' | 'laid out' = 'immediate',
 ) {
-  const [box, set] = useState(initial);
+  const [box, set] = useState(initial),
+    id = useId(),
+    mark = useMemo(() => ({ 'data-size-of': id }), [id]);
+  useInsertionEffect(
+    () =>
+      whenLaidOut((room) => () => {
+        const el = ref.current ? null : room.querySelector(`[data-size-of="${id}"]`);
+        if (el) set({ w: el.clientWidth, h: el.clientHeight });
+      }),
+    [ref, id],
+  );
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -29,7 +41,7 @@ export function useBox<T extends Element>(
       observer.disconnect();
     };
   }, [ref, first]);
-  return box;
+  return { ...box, mark };
 }
 
 export function useBars(id: MarketId, step: Step) {

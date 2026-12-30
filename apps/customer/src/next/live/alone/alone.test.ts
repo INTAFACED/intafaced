@@ -102,7 +102,8 @@ const walletWith = (runs: number): { isOff: boolean; wallets: Wallet[] } => ({
 });
 const lost: ApiResult<never> = { ok: false, reason: 'uncertain', message: 'lost' };
 
-function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS) {
+/** `browser`: what all its tabs share. */
+function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS, browser: { asks: readonly AloneAsk[] } = { asks: [] }) {
   const calls: { path: string; input: Record<string, unknown> }[] = [],
     signs: string[] = [],
     reads = new Map<string, { cell: ReturnType<typeof cell<Reading<unknown>>>; load: () => Promise<void> }>(),
@@ -160,7 +161,11 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS) {
     },
     wallets: rooms,
     walletActs: { ...acts, set: (next: boolean) => acts.set(known(next)) },
-    asks: { ...asks, set: (next: readonly AloneAsk[]) => asks.set(known(next)) },
+    asks: {
+      ...asks,
+      set: (next: readonly AloneAsk[]) => asks.set(known((browser.asks = next))),
+      look: () => asks.set(known(browser.asks)),
+    },
     endWallet: async () => {
       world.wallets = walletWith(0);
       return { ok: true };
@@ -279,6 +284,34 @@ it('makes one of it, however often an answer gets lost', async () => {
   expect(await silent.alone.start(ASK, () => undefined)).toMatchObject({ is: 'unanswered' });
   // What they said is kept, so the same press goes on with the same one.
   expect(silent.alone.begun('test-1')).toEqual(ASK);
+});
+
+// Catches: the same idea begun a second time in another tab, because that one went on showing it as not begun.
+it('shows in every tab at once what was begun in one of them, and asks what trades now', async () => {
+  vi.stubGlobal('window', new EventTarget());
+  try {
+    const browser = { asks: [] as readonly AloneAsk[] },
+      [here, there] = [tradesOf(STEPS, browser), tradesOf(STEPS, browser)],
+      heard = (key: string) => window.dispatchEvent(Object.assign(new Event('storage'), { key }));
+    const stop = there.alone.runs.watch(() => undefined);
+    here.say.sign = (nth) => (nth === 4 ? { status: 'rejected' } : null);
+    await here.alone.start(ASK, () => undefined);
+    expect(there.alone.begun('test-1')).toBeNull();
+    const before = there.calls.length;
+    heard(`intafaced.next.${USER}.watchlist`);
+    expect(there.calls).toHaveLength(before);
+    heard(`intafaced.next.${USER}.alone-asks`);
+    expect(there.alone.begun('test-1')).toEqual(ASK);
+    expect(there.calls.slice(before).map(({ path }) => path)).toContain('strategyRuns.list');
+    // What this tab begins now doesn't put the other one's out of the list, and the other way round.
+    here.say.sign = there.say.sign = () => ({ status: 'rejected' });
+    await here.alone.start({ ...ASK, id: '8b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d', test: 'test-2' }, () => undefined);
+    await there.alone.start(ASK, () => undefined);
+    expect(browser.asks.map((one) => one.test)).toEqual(['test-2', 'test-1']);
+    stop();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 // Catches: the money moved a second time, because "Go on" couldn't ask anybody for a moment and the press after it began with a number of its own.
@@ -483,6 +516,46 @@ it('brings the money back with one signature, also with a second press after an 
   away = false;
   expect(await one.alone.bringBack(RUN)).toEqual({ ok: true, amount: '412.5' });
   expect(one.signs).toHaveLength(1);
+});
+
+// Catches: money in an idea's account that no line names, because what can't be read was taken for nothing.
+it('never calls money that can’t be read nothing', async () => {
+  const money = async (runs: readonly unknown[], refused?: ApiResult<never>) => {
+    const one = tradesOf();
+    one.world.ours = { runs };
+    one.world.answers = () => refused;
+    const stop = one.alone.money.watch(() => undefined);
+    await vi.waitFor(() => expect(one.alone.money.read().is).not.toBe('loading'));
+    stop();
+    return one.alone.money.read();
+  };
+  const waits = { ...ENDED, state: 'waiting', trades: true, startedAt: null, stoppedAt: null };
+  expect(await money([{ ...waits, made: null }])).toMatchObject({ is: 'known', value: { worth: null } });
+  expect(await money([{ ...waits, made: { ...ENDED.made, worth: '0' } }])).toMatchObject({ value: null });
+  expect(await money([ENDED])).toMatchObject({ value: { worth: '412.5', trades: false } });
+  expect(await money([], lost)).toMatchObject({ is: 'unknown' });
+  // Where no idea can trade by itself at all, there is no such money either.
+  expect(await money([], { ok: false, reason: 'error', status: 409, message: '', code: 'quant.signal_runs_off' })).toMatchObject({
+    value: null,
+  });
+
+  // Of several on one account only the one that speaks for it says that its money can't be read.
+  const one = tradesOf();
+  one.world.ours = {
+    runs: [
+      { ...ENDED, runId: 'new', made: null },
+      { ...ENDED, runId: 'old', made: null, startedAt: '2026-12-01T10:00:00.000Z' },
+    ],
+  };
+  one.alone.runs.watch(() => undefined);
+  await vi.waitFor(() =>
+    expect(one.alone.runs.read()).toMatchObject({
+      value: [
+        { id: 'new', unread: true },
+        { id: 'old', unread: false },
+      ],
+    }),
+  );
 });
 
 // Catches: a signature that moves more than they typed, another account's permission, or anything that a real exchange would take.

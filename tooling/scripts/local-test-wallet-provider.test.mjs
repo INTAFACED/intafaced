@@ -187,6 +187,35 @@ test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, o
   assert.equal(sentRaw.length, 1);
 });
 
+test('the same number on another network is another transaction, and only a repeat on its own network is the first one', async () => {
+  const sentTo = [];
+  const node = (chain, hash) => async (method) => {
+    if (method === 'eth_chainId') return chain;
+    if (method === 'eth_sendRawTransaction') return (sentTo.push(chain), hash);
+    return '0xc350';
+  };
+  const [here, there] = [`0x${'ab'.repeat(32)}`, `0x${'cd'.repeat(32)}`];
+  const nodes = { 11155111: node('0xaa36a7', there) };
+  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, rpc: node('0x14a34', here), nodes });
+  const pk = passkey();
+  const { walletId } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p', passkey: pk.wire }).body;
+  const send = async (chainId) => {
+    const payload = { transaction: { chainId, to: `0x${'d0'.repeat(20)}`, data: '0x', value: '0x0', nonce: 0 } };
+    const { challenge } = provider.challenge({ walletId, action: 'sendtx', payload }).body;
+    return (await provider.act('sendtx', { walletId, payload, challenge, assertion: assertion(pk, challenge) })).body;
+  };
+  assert.deepEqual([(await send(11155111)).hash, (await send(84532)).hash], [there, here]);
+  const again = [await send(11155111), await send(84532)];
+  assert.deepEqual(
+    again.map((one) => [one.hash, one.again]),
+    [
+      [there, true],
+      [here, true],
+    ],
+  );
+  assert.deepEqual(sentTo, ['0xaa36a7', '0x14a34']);
+});
+
 const transfer = (net) => ({ message: { hyperliquidChain: net } });
 const TYPED = {
   domain: { name: 'HyperliquidSignTransaction', version: '1', chainId: 421614 },

@@ -82,6 +82,8 @@ function stand(
     one = box<ApiResult<Outcome> | null>(null),
     /** The link this page was opened with, as the service reads it. */
     came = box<LinkOpened | null>(null),
+    address = box<string | null>(ME),
+    linkReads: string[] = [],
     moved = vi.fn(),
     secrets = keptOf<Readonly<Record<string, `0x${string}`>>>({});
   const usual = ({ path, body }: Call): ApiResult<unknown> => {
@@ -116,11 +118,12 @@ function stand(
         },
       }),
     userId: user,
-    address: box<string | null>(ME),
+    address,
     sign,
     asksThem: () => false,
     read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) =>
-      (key.startsWith('next-people-pay-one:') ? reads?.(key, load, everyMs) : undefined) ??
+      (key.startsWith('next-people-pay-link:') && linkReads.push(key),
+      key.startsWith('next-people-pay-one:') ? reads?.(key, load, everyMs) : undefined) ??
       (derive((get) => {
         if (key.startsWith('next-people-pay-one:sam')) {
           const now = get(one);
@@ -137,7 +140,7 @@ function stand(
     runs,
     wait: async () => undefined,
   };
-  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came, moved };
+  return { pay: createPay(deps), calls, user, list, sign, secrets, waits, made, runs, one, came, moved, address, linkReads };
 }
 const draftTo = { handle: 'nina', was: null, lastPaid: null };
 const draft = (more: Partial<Extract<PayDraft, { do: 'pay' }>> = {}): PayDraft => ({
@@ -1335,6 +1338,27 @@ describe('a link', () => {
       stop();
     }
   });
+  // Catches: somebody new who signed up for a link and reads the sum without a button, and without a word about why.
+  it('says to somebody new that their wallet comes first, and can be collected once it is there', () => {
+    const stop = open('sam').stop,
+      claim = claimTypedData(at, `0x${'cd'.repeat(32)}`, ME),
+      s = stand();
+    try {
+      s.address.set(null);
+      s.came.set({ link: linkForMe, claim: null });
+      expect(known(s.pay.came.read())).toMatchObject({
+        words: 'Your wallet isn’t ready yet. Once it is, you can take it here.',
+        can: false,
+      });
+      s.address.set(ME);
+      s.came.set({ link: linkForMe, claim });
+      expect(known(s.pay.came.read())).toMatchObject({ words: null, can: true });
+      expect(s.linkReads).toEqual([`next-people-pay-link:sam ${linkForMe.code} no wallet`, `next-people-pay-link:sam ${linkForMe.code}`]);
+    } finally {
+      forgetLink();
+      stop();
+    }
+  });
   // Catches: "it is on its way to your wallet" for good, about money that has long been there.
   it('that was used says who has it and since when, and that nothing is left to do', () => {
     const stop = open('sam').stop,
@@ -1425,7 +1449,8 @@ describe('a link', () => {
   it('leaves nothing of somebody’s protected money after their sign-out, and nothing of anybody else’s goes', () => {
     const names = ['draft', 'theirs', 'requests', 'flights'].map((one) => `protected-${one}`),
       ofSam = [...names, 'main-key', 'main-key-shown'].map((one) => `intafaced.next.sam.${one}`).concat('if.next.protected-at.sam'),
-      stays = ['intafaced.next.sam.look', 'intafaced.next.sam.main-keyboard', 'if.next.protected-atlas.sam'];
+      // How they set up their screens is no secret (`left-behind.ts`).
+      stays = ['intafaced.next.sam.desk:boxes', 'intafaced.next.sam.desk:keys', 'if.next.protected-atlas.sam'];
     for (const one of [...ofSam, ...stays]) localStorage.setItem(one, '"0xsafe"');
     const { who, stop } = open('sam'),
       has = (all: readonly string[]) => all.filter((one) => localStorage.getItem(one) !== null);
@@ -1473,6 +1498,47 @@ describe('a link', () => {
     expect(cameLink.read()).toBeNull();
     expect(left()).not.toContain('ab'.repeat(8));
     stop();
+    forgetLink();
+  });
+
+  // Catches: a tab with a link that lay open signed out while somebody signed in and out in another one, and then offered it to the next person (#20517).
+  it('in a tab that nobody touched is never handed to whoever comes after the first person', () => {
+    const first = open(null),
+      tab = sessionStorage.getItem('if.pay.link')!;
+    first.stop();
+    /** The other tab, which has no link of its own. */
+    const other = (...people: (string | null)[]): void => {
+      forgetLink();
+      const who = box<string | null | undefined>(undefined),
+        stop = watchPayLinks(who);
+      for (const one of people) who.set(one);
+      stop();
+    };
+    /** The tab with the link is loaded again, and this is who is signed in by then. */
+    const back = (now: string | null): string | undefined => {
+      forgetLink();
+      sessionStorage.setItem('if.pay.link', tab);
+      const who = box<string | null | undefined>(undefined),
+        stop = watchPayLinks(who);
+      who.set(now);
+      const is = cameLink.read()?.secret;
+      stop();
+      return is;
+    };
+    expect(back(null)).toBe(secret);
+    other('sam');
+    expect(back('sam')).toBe(secret);
+    other(null);
+    expect(back(null)).toBeUndefined();
+    other('kim');
+    expect(back('kim')).toBeUndefined();
+    expect(left()).not.toContain('ab'.repeat(8));
+    // Somebody who was here before the link came doesn't count.
+    other(null);
+    const next = open(null);
+    next.who.set('kim');
+    expect(cameLink.read()?.secret).toBe(secret);
+    next.stop();
     forgetLink();
   });
 

@@ -24,6 +24,8 @@ const SAID: Readonly<Record<string, string>> = {
   'quant.run_not_signing': 'The exchange didn’t take that signature, so this one is over and traded nothing. Start it again.',
   'trade.venue_unavailable': 'The exchange couldn’t be asked right now. Try again in a moment.',
 };
+/** With one of these the service says that no idea trades by itself here at all. */
+export const OFF_HERE: ReadonlySet<string> = new Set(['quant.signal_runs_off', 'quant.live_disabled']);
 export const SILENT = 'No answer came. Press again: it goes on where it was, and nothing happens twice.';
 /**
  * After one of these the number of a start never works again: the next one needs a new number. `quant.strategy_refused` isn't one of them. It also stands

@@ -6,6 +6,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import { DeskSize } from '../../../base/desk-entry.ts';
+import { zoomPage } from '../../../base/page-zoom.ts';
+import { layOutHidden, wake } from '../../../base/rest.ts';
 import { Engine, Shell } from '../core.tsx';
 import { FrameContext } from '../parts';
 import { Bench, Desk } from './Boxes.tsx';
@@ -60,7 +62,9 @@ const show = (mode: 'visible' | 'hidden'): Promise<void> =>
           <Engine.Provider value={plug}>
             <Shell.Provider value={shell}>
               <Bench>
-                <Desk />
+                <div className="summit">
+                  <Desk />
+                </div>
               </Bench>
             </Shell.Provider>
           </Engine.Provider>
@@ -89,6 +93,17 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+// Catches: on a visit that began at the desk, every way back faded all of its boxes in once more, as if somebody had just rearranged them.
+it('a desk that somebody comes back to stands, and no box of it comes in anew', async () => {
+  const moves = vi.fn(() => partial<Animation>({ pause() {}, cancel() {}, playState: 'paused', effect: null }));
+  Object.assign(HTMLElement.prototype, { animate: moves });
+  await show('visible');
+  await show('hidden');
+  await show('visible');
+  expect(moves).not.toHaveBeenCalled();
+  delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+});
+
 // Catches: every way back into the desk took each box out of the page and put it in again, which styled all of it anew and lost how far it was scrolled.
 it('finds every box in its place when the desk is opened again', async () => {
   await show('visible');
@@ -104,6 +119,28 @@ it('finds every box in its place when the desk is opened again', async () => {
   expect(moved).toEqual([]);
   see.disconnect();
   expect([...document.querySelectorAll('.box > .boxHost')]).toEqual(hosts);
+});
+
+// Catches: behind Home every box of the desk stood empty, or on the whole dots of Home's size, so all of it was laid out on the first way there after all.
+it('a desk built behind Home has what its boxes hold in them, where it will stand', async () => {
+  vi.stubGlobal('CSS', { ...CSS, supports: () => true });
+  await show('hidden');
+  const boxes = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('.box')].map(
+      ({ dataset, style, children }) =>
+        `${dataset.box} ${style.left} ${style.top} ${style.width} ${style.height} ${children[0]?.children.length}`,
+    );
+  expect(document.querySelector('.box > .boxHost')).toBeNull();
+  layOutHidden(0.8);
+  const ahead = boxes();
+  expect(ahead.length).toBeGreaterThan(4);
+  expect(document.querySelector('.box:not(:has(> .boxHost > .panel))')).toBeNull();
+  zoomPage(document, 0.8);
+  await show('visible');
+  wake('desk');
+  expect(boxes()).toEqual(ahead);
+  zoomPage(document, null);
+  vi.unstubAllGlobals();
 });
 
 // Catches: each box that went asked how far its lists were scrolled, so the press on Home laid out the desk that was leaving.

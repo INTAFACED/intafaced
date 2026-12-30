@@ -76,7 +76,7 @@ let last = from.number;
 const KEPT = 20_000n;
 /** Blocks whose reports are read together. */
 const STRETCH = 1_000;
-const reports = new Reports(chain, 5_000);
+const reports = new Reports(chain, { logsAgainMs: 5_000 });
 
 /** The way from what we have read up to this block. */
 function wayUp(head: Header): Promise<Way | null> {

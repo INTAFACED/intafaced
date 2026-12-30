@@ -46,9 +46,9 @@ it('gives the search every letter that was typed before the app was here', () =>
   expect(entry.searching()).toBe(true);
   // The app is here, the desk isn't. What sets the page's size begins to listen now.
   const over = openSize('test', { sharp: 1, plain: 1 }, () => false),
-    was = document.documentElement.style.zoom;
+    was = document.body.style.zoom;
   writes('H 0-');
-  expect(document.documentElement.style.zoom).toBe(was);
+  expect(document.body.style.zoom).toBe(was);
   over();
   expect([entry.selection().slice(0, 2), entry.pasted(), entry.words()]).toEqual([[14, 14], false, '$100.05 ETH 0-']);
   expect(hears).toEqual([]);

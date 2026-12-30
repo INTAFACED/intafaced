@@ -47,6 +47,7 @@ import { FIRST, openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { drawUnseen, useLive, usePart } from './base/use-live';
 import { onceSeen } from './base/windows';
+import { layOutHidden, leaving, seen } from './base/rest';
 import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
 import { freeMoments, thinLine } from './base/free';
@@ -63,6 +64,7 @@ import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
+import type { PayCame } from './plug/pay';
 import type { AtDoor, DoorPart, In } from './ui/door';
 
 /** The products. The door is no product: it lies over one. */
@@ -150,7 +152,7 @@ export function comeAlong(): void {
 }
 
 /** On Home a digit belongs to the amount that is open, never to the size of the page. Ignore hidden Activity subtrees. */
-const typing = (): boolean => Array.from(document.querySelectorAll('.glass [data-main]')).some((el) => el.getClientRects().length > 0);
+const typing = (): boolean => Array.from(document.querySelectorAll('.glass [data-main]')).some(seen);
 let standing: { is: Product; end(): void } | null = null;
 /** Whoever opens the desk by its address may ask for its search before it stands. */
 let early: Entry | null = null;
@@ -232,6 +234,7 @@ const leaveAccount = (plug: Plug): void =>
   void (plug.person?.can('sign out') ? plug.person.do({ do: 'sign out' }) : signOut()).then(() => {
     if (isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
+const NO_LINK: Live<PayCame | null> = still({ is: 'known', value: null, at: 0 });
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
 export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const size = useSyncExternalStore(pageSize.watch, pageSize.read);
@@ -303,7 +306,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const borrowed = useBorrowed(plug),
     chosen = useRef(borrowed);
   chosen.current = borrowed;
-  const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting);
+  const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting),
+    link = usePart(plug.pay?.came ?? NO_LINK, (came) => came !== null);
   // Its files aren't here yet: nothing stands there until they are, and a failure is told as `lazy` tells it.
   const [asked, look] = useState<{ why: unknown } | null>(null);
   if (asked?.why) throw asked.why;
@@ -375,9 +379,23 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   useEffect(() => {
     if (!waitsBelow) return;
     const gone = new AbortController();
-    void import('./ui/glass/ahead').then(({ getReady }) => getReady(sizeThen('home', FIRST.home), gone.signal)).catch(() => undefined);
+    void import('./ui/glass/ahead')
+      .then(({ getReady }) => getReady(sizeThen('home', FIRST.home), gone.signal))
+      .catch(() => undefined)
+      .then(freeMoments(gone.signal))
+      .then(() => (gone.signal.aborted ? undefined : layOutHidden(sizeThen('home', FIRST.home))));
     return () => gone.abort();
   }, [waitsBelow]);
+  const deskBelow = now.is === 'home' && !atDoor && nextDesk && kept.desk;
+  useEffect(() => {
+    if (!deskBelow) return;
+    const gone = new AbortController();
+    const free = freeMoments(gone.signal),
+      lay = () => (gone.signal.aborted ? undefined : layOutHidden(sizeThen('desk', FIRST.desk)));
+    // Its lists and charts learn how much room they have from the first time, and draw what fits. The second time lays that out.
+    void free().then(lay).then(free).then(lay);
+    return () => gone.abort();
+  }, [deskBelow]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
     const it = openWay(),
@@ -444,6 +462,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         through = door || doorIs.current,
         change = (): void => {
           step();
+          if (is !== standing?.is) leaving();
           setUp(is);
           flushSync(() => stand((was) => ({ ...next(at, was, from), ...(entry ? { entry } : {}) })));
         };
@@ -665,6 +684,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             leave={lookAround}
             alone={!stands}
             brings={brings.is === 'known' && brings.value}
+            link={link.is === 'known' && link.value}
           />
         </Suspense>
       </Leaves>

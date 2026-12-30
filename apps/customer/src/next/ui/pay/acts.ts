@@ -5,7 +5,7 @@ import type { Dec, Refused } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
 import type { PayAct, PayDraft, PayItem, PayReviewed } from '../../plug/pay.ts';
 import { useOn } from '../columns/kept.ts';
-import { useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { useDoor, useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
 import type { Page } from '../columns/trail.ts';
 import { at as nameOf, capital, EVERY, fullDay, short, sum, withOf } from './words.ts';
@@ -229,12 +229,15 @@ export const usePayItem = (id: string): PayItem | null | undefined => {
 export function useCollect(done: (item: string) => void) {
   const pay = usePlug().pay,
     came = useKnown(pay?.came),
-    step = useStep('wallet'),
+    door = useDoor(),
+    wallet = useStep('wallet'),
     [busy, wait] = useState(false),
     [bad, fail] = useState<string | null>(null),
     once = useRef(false),
     x = came?.item ?? null,
-    who = came?.from ?? x?.who ?? null;
+    who = came?.from ?? x?.who ?? null,
+    // Whoever isn't signed in reads nothing of the link yet, and has this one thing to do.
+    step = door ?? (x ? wallet : undefined);
   return {
     title: who ? `${nameOf(who)} sends you` : 'Money for you',
     who,
@@ -242,6 +245,8 @@ export function useCollect(done: (item: string) => void) {
     can: !!came?.can && !busy,
     busy,
     step,
+    /** What stands on the press. Null: there is nothing to press. */
+    press: step ? step.words : x && (busy || came?.can) ? (busy ? 'One moment' : `Take ${short(x.amount)}`) : null,
     says: bad ?? came?.words ?? (came ? null : 'Reading the link.'),
     go(): void {
       if (!pay || !came?.can || once.current) return;

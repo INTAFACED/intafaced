@@ -603,15 +603,11 @@ export class LiveRuns {
   /** Its terms and limits, and the account that is its own. Asked for again it changes nothing. */
   private async beginSignals(r: LiveRunRecord, { terms, limits }: SignalStart): Promise<void> {
     if (!this.deps.signals) return;
-    const begun = await this.deps.signals.store.begin(
-      { ...terms, userId: r.userId, runId: r.runId, createdAt: r.createdAt },
-      limits,
-      this.sub(r),
-    );
+    const begun = await this.deps.signals.store.begin({ ...terms, userId: r.userId, runId: r.runId, createdAt: r.createdAt }, limits, r);
     if (begun === 'stored') return;
     if (begun === 'different') fail('quant.live_run_reused', `run ${r.runId} was started with other terms; a new run needs a new id`, 409);
     await this.deps.store.move(r.userId, r.runId, ['signing'], { state: 'abandoned' });
-    fail('quant.signal_account_in_use', 'another strategy still trades on this account; nothing was started', 409);
+    fail('quant.signal_account_in_use', 'something else still uses this account; nothing was started', 409);
   }
 
   private async advance(principal: Principal, start: LiveRunRecord): Promise<LiveRunView> {
@@ -710,19 +706,10 @@ export class LiveRuns {
       return { funding: { ...base, state: 'refused' }, next: null, run: moved.run };
     }
     if (r.state === 'abandoned') return { funding: { ...base, state: 'refused' }, next: null, run: null };
-    let listed = false;
-    try {
-      const venue = await this.venue();
-      listed =
-        hasSubAccountReads(venue) &&
-        (await venue.transfer({ venueId: r.venueId, owner: r.owner, subAccount: null }, stored.prepared.nonce)).value !== null;
-    } catch (error) {
-      if (!(error instanceof VenueRefusalError)) throw error;
-      listed = false;
-    }
-    if (!listed) {
+    const answer = await this.deps.door.answerOfMove(principal, key);
+    if (answer === 'refused') return this.funding(principal, r);
+    if (answer === 'open')
       return { funding: { ...base, state: 'unknown' }, next: { actionKey: key, prepared: stored.prepared, signed: true }, run: null };
-    }
     const events = await this.deps.store.events(r.userId, r.runId);
     if (!events.some((e) => e.kind === 'funded')) {
       await this.log(
