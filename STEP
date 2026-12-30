@@ -1,25 +1,33 @@
-const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-print('long: ' + (await t.long('BTC', 100, { stop: 54000 })));
+await t.long('BTC', 1000, { limit: 30000, stop: false });
+await t.long('ETH', 1000, { limit: 1400, stop: false });
+print('book before: ' + (await t.book()));
+await page.addInitScript(() => {
+  const real = window.fetch;
+  let cut = 0;
+  window.fetch = async (...a) => {
+    const at = String(a[0]?.url ?? a[0]);
+    if (!at.includes('/venue/submit') || cut++) return real(...a);
+    const r = await real(...a);
+    window.lostReply = r.status + ' ' + (await r.text()).slice(0, 120);
+    throw new TypeError('Failed to fetch');
+  };
+});
+await page.reload();
+await page.waitForTimeout(3000);
+await page.getByRole('tab', { name: /Open orders/ }).or(page.getByRole('button', { name: /^Open orders/ })).first().click().catch(() => {});
+await page.getByRole('button', { name: 'Cancel all', exact: true }).last().click();
 const dialog = page.getByRole('dialog').last();
-const words = async () => (await dialog.innerText({ timeout: 1000 }).catch(() => 'gone')).replace(/\s+/g, ' ');
-let hold = null;
-const sentOne = (q) => { if (!hold && new URL(q.url()).pathname.endsWith('/submit')) hold = t.holdBack('orders/open', { fail: 503 }); };
-const act = front.reverse(page, 'BTC-PERP');
-const r = await front.review(act); print('review: ' + r.words.replace(/\s+/g, ' ').slice(0, 300));
-page.on('request', sentOne);
-const from = Date.now();
-await front.send(act);
-let last = '', open = '';
-const says = async (name) => {
-  const now = await words();
-  if (now !== last) print(`${name} +${Date.now() - from}ms: ${(last = now).slice(-420)}`);
-  const held = await t.book();
-  if (held !== open) print(`${name} +${Date.now() - from}ms exchange: ${(open = held)}`);
-};
-while (Date.now() - from < 80000 && !/^Receipt/.test(last)) { await says('failing'); await page.waitForTimeout(250); }
-for (const s = Date.now(); Date.now() - s < 3000; await page.waitForTimeout(250)) await says('failing');
-print(await (await hold).letGo());
-for (const s = Date.now(); Date.now() - s < 25000; await page.waitForTimeout(250)) await says('back');
-print('END: ' + (await words()));
-print(await t.snap('half'));
-print('exchange: ' + (await t.book()));
+await dialog.waitFor();
+await page.waitForTimeout(1500);
+print('review: ' + (await dialog.innerText()).replace(/\s+/g, ' '));
+await t.snap('review');
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+await front.send({ page });
+const receipt = page.locator('.receipt').last();
+await receipt.waitFor({ timeout: 45000 });
+print('receipt at once: ' + (await receipt.innerText()).replace(/\s+/g, ' '));
+await t.snap('receipt');
+await page.waitForTimeout(12000);
+print('receipt later: ' + (await receipt.innerText().catch(() => 'gone')).replace(/\s+/g, ' '));
+await t.snap('receipt-later');
+print('reply dropped: ' + (await page.evaluate(() => window.lostReply)) + ', book after: ' + (await t.book()));
