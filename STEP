@@ -1,15 +1,9 @@
-t = await home('phone'); page=t.page;
-if(!page.url().endsWith('/lab')) { await t.go('/lab'); }
+await kit.clock('2026-12-30T18:59:00Z');
 await page.waitForTimeout(3000);
-globalThis.pnet=[]; page.on('response', async r=>{ if(r.request().method()==='POST' && /api\/lab/.test(r.url())){ let b=''; try{b=await r.text()}catch{}; pnet.push(r.status()+' '+new URL(r.url()).pathname+' '+(r.status()>=400?b.slice(0,200):''));}});
-await page.getByRole('button',{name:/falls 5% in a day.*1 try/s}).first().click().catch(async e=>{print('row: '+e.message.slice(0,100)); await page.getByText('falls 5% in a day').first().click();});
-await page.waitForTimeout(8000);
 const eth=page.getByRole('button',{name:'ETH',exact:true}).first();
-await eth.scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
-print('scrollY before', await page.evaluate(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText==='ETH'); return Math.round(b.getBoundingClientRect().top)+' of '+innerHeight}));
-await t.snap('before-press');
-await eth.click();
-await page.waitForTimeout(6000);
-print(pnet.join('\n'));
-print(await page.evaluate(()=>{const e=document.querySelector('.lab-no'); if(!e) return 'no .lab-no'; const r=e.getBoundingClientRect(); return e.innerText+' | top='+Math.round(r.top)+' bottom='+Math.round(r.bottom)+' of '+innerHeight}));
-await t.snap('hour-full-phone');
+await eth.scrollIntoViewIfNeeded(); await eth.click();
+await page.waitForTimeout(20000);
+print(pnet.slice(-2).join('\n'));
+print(await page.evaluate(()=>document.querySelector('.lab-no')?.innerText||'no .lab-no'));
+print((await page.evaluate(()=>document.body.innerText)).slice(0,500));
+await t.snap('after-the-hour');
