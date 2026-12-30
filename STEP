@@ -1,7 +1,9 @@
-const ph = await open('phone'); const p = ph.page; p.setDefaultTimeout(6000);
-const d = () => p.getByRole('dialog').last();
-const txt = async () => (await d().innerText()).replace(/\n+/g,' | ');
-await d().getByRole('button', { name: /What my wallet allows/ }).click(); await p.waitForTimeout(3000);
-print('ALLOWS: ' + (await txt()).slice(0,900)); await ph.snap('allows');
-await d().getByRole('button', { name: /Take everything away/ }).click(); await p.waitForTimeout(18000);
-print('AFTER: ' + (await txt()).slice(0,900)); await ph.snap('took-all');
+const lp = await open('laptop'); const p = lp.page; p.setDefaultTimeout(6000);
+for (const q of ['why am I down today', 'what happened while I was away']) {
+  await lp.ask(q); await p.waitForTimeout(3000);
+  const b = await p.locator('body').innerText(); const k = b.indexOf('Esc'); print(q + ' => ' + b.slice(k, k+500).split('\nLive\n')[0].replace(/\n+/g,' | ')); await lp.snap('ask-' + q.split(' ')[0]);
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+}
+const ph = await open('phone');
+await ph.page.goto(new URL('/', ph.page.url()).href); await ph.page.waitForTimeout(3000);
+await ph.ask('why am I down today').then(async()=>{ await ph.page.waitForTimeout(3000); const b = await ph.page.locator('body').innerText(); const k = b.search(/You are (down|up)|You made and/); print('PHONE => ' + b.slice(k, k+400).replace(/\n+/g,' | ')); await ph.snap('ask-why'); }).catch(e=>print('phone ask: ' + e.message.slice(0,200)));
