@@ -1,12 +1,10 @@
 const { bee: b, cee: c, dee: d } = P.all;
-await P.form(t, { amount: '20.25', to: ['bee'] }); await P.hold(t); print('1 by name:', await P.till(t, /Arrived/)); print(P.show(await P.bal()));
-await P.form(t, { tab: 'Ask', amount: '7.40', to: ['cee'], note: 'taxi' }); print('2 asked:', await P.till(t, /You asked/));
-await P.answer(c, 'taxi'); await P.hold(c); print('2 paid:', await P.till(c, /Arrived/));
-await P.form(t, { tab: 'Split', amount: '100', to: ['bee', 'cee', 'dee'], note: 'dinner' }); print('3 bill:', await P.till(t, /is in/));
-await Promise.all([b, c, d].map((x) => P.answer(x, 'dinner')));
-await Promise.all([b, c, d].map((x) => P.hold(x)));
-const old = P.kill(), t0 = Date.now();
-print('killed hard while three shares are on their way:', old);
-const said = await Promise.all([b, c, d].map((x) => P.till(x, /Arrived/, 70000)));
-print(`3 paid ${Date.now() - t0} ms after it, new process ${P.pid()}:`, said.join(' || ')); print(P.show(await P.bal()));
-await t.snap('bill-paid');
+print('bill now:', await P.till(t, /75\.00|75/, 15000).catch((e) => e.message));
+await P.form(t, { amount: '5', to: ['bee'], every: 'Every week' }); await P.hold(t); print('4 weekly:', await P.till(t, /Arrived/));
+await P.does(t, 'Stop'); print('4 stopping:', await P.till(t, /Stopping|Stopped/i, 15000)); await t.snap('stopping');
+await P.form(t, { amount: '12.50', link: true }); await P.hold(t); print('5 link:', await P.till(t, /Not collected yet/)); print(P.show(await P.bal()));
+await P.does(t, 'Take back'); const old = P.kill(); print('killed again:', old, await P.till(t, /way back|Back with/i, 60000));
+for (let i = 0; i < 100; i++) { if ((await P.bal()).ana === P.first.ana - 20_250_000n + 7_400_000n + 75_000_000n - 5_000_000n) break; await kit.wait(500); }
+const now = await P.bal(), want = { ana: P.first.ana - 20_250_000n + 7_400_000n + 75_000_000n - 5_000_000n, bee: P.first.bee + 20_250_000n - 25_000_000n + 5_000_000n, cee: P.first.cee - 7_400_000n - 25_000_000n, dee: P.first.dee - 25_000_000n };
+print('end', P.show(now)); print('wanted', P.show(want), JSON.stringify(Object.keys(want).map((k) => now[k] === want[k])));
+await t.go('/home'); await t.go('/money'); await kit.wait(1500); await t.snap('end'); await t.go('/activity'); await kit.wait(1500); await t.snap('activity');
