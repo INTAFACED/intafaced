@@ -1,6 +1,34 @@
-const post = async (b) => (await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).json();
-const p4 = await post({ type: 'portfolio', user: people[4] });
-const w = Object.fromEntries(p4); const from = Date.now() - 95 * 864e5;
-for (const k of ['allTime', 'month', 'perpAllTime']) { const v = w[k]; print(k, v.accountValueHistory.map(([t, x], i) => [Math.round((t - Date.now()) / 864e5 * 10) / 10, +x, +v.pnlHistory[i][1]]).filter(([d]) => d > -96).map((x) => x.join('/')).join(' ')); }
-const m = await post({ type: 'userNonFundingLedgerUpdates', user: people[4], startTime: Math.round(from) });
-print(m.length, m.slice(0, 60).map((x) => `${Math.round((x.time - Date.now()) / 864e5 * 10) / 10}:${x.delta.type}:${x.delta.usdc ?? x.delta.usdcValue ?? x.delta.amount}`).join(' '));
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP',page.url()).href);
+const field = page.locator('form.orderForm:visible').first().locator('[data-label="Size"] input, [data-label="Risk $"] input, [data-label="How much can you lose?"] input').first();
+await page.locator('form.orderForm:visible').first().waitFor();
+await page.waitForTimeout(900);
+await field.fill('123',{timeout:30000});
+const layout=()=>page.locator('[data-box]').evaluateAll(boxes=>boxes.map(b=>b.dataset.box).join(','));
+const before=await layout();
+await page.evaluate(()=>{window.observed=[];window.addEventListener('keydown',e=>{if(e.altKey && e.key.startsWith('Arrow'))window.observed.push([e.key,e.defaultPrevented]);});});
+for(const key of ['Alt+w','Alt+d','Alt+ArrowLeft','Alt+ArrowRight']){
+  await field.press(key);
+  if(await field.inputValue()!=='123'||!(await field.evaluate(e=>e===document.activeElement))||await layout()!==before)throw Error(key);
+}
+const observed=await page.evaluate(()=>window.observed);
+print(observed);
+if(observed.length!==2||observed.some(([,cancelled])=>!cancelled))throw Error('Browser history unprotected');
+print('Size stayed 123, ticket focused, same boxes after Alt W, D, Left and Right.');
+const chart=page.locator('canvas[aria-roledescription=chart]:visible').first();
+await chart.focus();
+const read=()=>chart.evaluate(el=>({size:document.documentElement.style.zoom,step:[...el.parentElement.querySelectorAll('canvas')].find(c=>c.candles)?.candles.step}));
+await page.waitForFunction(()=>[...document.activeElement.parentElement.querySelectorAll('canvas')].some(c=>c.candles),null,{timeout:15000});
+let last=await read();
+print(last);
+for(const key of ['=','+','-']){
+  await chart.press(key);
+  await page.waitForTimeout(500);
+  const now=await read();
+  print(key,now);
+  if(now.size!==last.size||!(key==='-'?now.step<last.step:now.step>last.step))throw Error('Zoom '+key);
+  last=now;
+}
+await chart.evaluate(e=>e.blur());
+await page.keyboard.press('-');
+if((await read()).size===last.size)throw Error('Page size still held after blur');
+print('Page size active after blur.');
