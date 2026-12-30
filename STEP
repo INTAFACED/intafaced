@@ -1,4 +1,4 @@
-const bs=(await page.getByRole('button').locator('visible=true').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean); print(bs);
-const yes = page.getByRole('button',{name:/yes|test it/i}).locator('visible=true').first(); await yes.click({timeout:10000});
-await page.waitForTimeout(20000); await t.snap('lab-result-phone');
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=b.indexOf('Test an idea |'); print(b.slice(i,i+1200));
+await page.locator('textarea:visible').first().fill('Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA, trail by 2% once it is up 5%, stop at 4%');
+await page.getByRole('button',{name:'Read it back to me'}).click(); await page.getByText('This is what will be tested').waitFor({timeout:15000});
+await page.waitForTimeout(1000);
+print((await page.getByRole('button').locator('visible=true').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean));
