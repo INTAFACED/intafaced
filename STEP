@@ -1,0 +1,6 @@
+await t.go('/money'); 
+print(page.url());
+const nav = await page.locator('nav a, nav button').allInnerTexts(); print(nav);
+await page.keyboard.press('Control+k'); await t.draws?.(5);
+print((await page.locator('[role=dialog]').allInnerTexts()).join('\n').slice(0,1500));
+await page.keyboard.press('Escape');
