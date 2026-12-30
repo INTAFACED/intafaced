@@ -1,3 +1,1 @@
-await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(2500); await t.snap('fw-second-review'); await hold(page,/^Hold to buy/); await kit.wait(20000);
-await page.getByRole('button',{name:'Close',exact:true}).first().click().catch(()=>{}); await kit.wait(800);
-await t.go('/money'); await kit.wait(6000); const s=await form(); const i=s.indexOf('From your wallet'); print(i<0?'no section':s.slice(i, i+900)); await t.snap('money-orders');
+await page.getByRole('button',{name:/What it allows/}).first().click(); await kit.wait(4000); const s=await form(); const i=s.lastIndexOf('From your wallet'); print(s.slice(i, i+1200)); await t.snap('wallet-place');
