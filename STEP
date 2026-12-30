@@ -1,6 +1,10 @@
 const ph = await open('phone');
-await ph.page.getByRole('button', { name: /Bring back the account with \$12,045/ }).tap(); await ph.page.waitForTimeout(3500);
-print((await ph.page.locator('.y-form').first().innerText()).replace(/\n+/g,' | ').slice(0,200), '| free', Number(await kit.venueMoney(user))/1e18);
-await t.go('/activity'); await page.waitForTimeout(6000);
-await t.snap('activity-back');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2200));
+await ph.page.getByRole('button', { name: /Bring back the account with \$100,000/ }).tap(); await ph.page.waitForTimeout(3500);
+const free = async () => Number(await kit.venueMoney(user))/1e18; print('free', await free());
+await t.go('/money'); await page.waitForTimeout(2000);
+await t.long('ETH', 600, { stop: false }).then(x=>print(x.slice(0,150))).catch(e=>print('older: '+String(e).slice(0,300)));
+const show = async () => { const b = await kit.venueBook(user); return `pos ${b.positions.map(p=>Number(p.size)/1e18).join(',')||'none'} | orders ${b.orders.map(o=>`${o.side} ${Number(o.remaining)/1e18}@${Number(o.trigger?.price ?? o.price)/1e18}${o.trigger?' trig '+(o.trigger.state??''):''}${o.status?' '+o.status:''}`).join(' ; ')||'none'}`; };
+await t.long('ETH', 6000, { limit: 3000, stop: 2900, target: false }).then(x=>print(x.slice(0,250))).catch(e=>print('entry: '+String(e).slice(0,400)));
+await page.waitForTimeout(12000);
+print(await show());
+await t.snap('partial');
