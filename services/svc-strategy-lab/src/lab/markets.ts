@@ -5,6 +5,7 @@ import {
   type ElsewhereRequest,
   type MarketsReply,
   type MoneyReport,
+  type NotNamed,
   type Strategy,
   type TestReply,
 } from '@intafaced/strategy-lab-contract';
@@ -23,15 +24,16 @@ interface TestedRow {
   coin: string;
   money: string;
   strategy: Strategy;
+  not_named: NotNamed[] | null;
   test_from: string;
   test_to: string;
   span_ms: bigint;
 }
-async function tested(sql: Sql, accountId: string, testId: string): Promise<TestedRow> {
+async function tested(sql: Db, accountId: string, testId: string): Promise<TestedRow> {
   if (!isId(testId)) throw notFound('test');
   const [row] = await sql<TestedRow[]>`
-    SELECT t.id, t.coin, trim_scale(t.money)::text AS money, s.strategy, i.test_from::text, i.test_to::text, i.span_ms
-      FROM tests t JOIN strategies s ON s.id = t.strategy_id JOIN ideas i ON i.id = t.idea_id
+    SELECT t.id, t.coin, trim_scale(t.money)::text AS money, s.strategy, d.not_named, i.test_from::text, i.test_to::text, i.span_ms
+      FROM tests t JOIN strategies s ON s.id = t.strategy_id JOIN drafts d ON d.id = s.draft_id JOIN ideas i ON i.id = t.idea_id
      WHERE t.id = ${testId} AND t.account_id = ${accountId} AND t.kind = 'try'`;
   if (!row) throw notFound('try');
   return row;
@@ -56,7 +58,8 @@ export async function tryElsewhere(
   if (coin === first.coin) throw new Refusal('lab.input_invalid', `this test is already on ${coin}. Name another market`);
   const asked = { money: first.money, costs };
   const request: DraftRequest = { from: 'format', text: JSON.stringify({ ...first.strategy, coin }) };
-  const draft = draftFrom(request);
+  // Nobody has named here what they did not name there.
+  const draft = { ...draftFrom(request), notNamed: first.not_named };
   const { specHash } = tests.specOf(draft.hash, asked, Number(first.span_ms));
   const ideaOf = async (db: Db): Promise<string | undefined> => {
     const [known] = await db<{ id: string }[]>`
@@ -66,17 +69,27 @@ export async function tryElsewhere(
     return known?.id;
   };
   let storeIdea = async (_tx: Db): Promise<string> => {
-    throw new Error('lab: an idea that was there is gone');
+    throw new Refusal('lab.not_found', `the idea for ${coin} was deleted just now. Ask again`);
   };
   if ((await ideaOf(sql)) === undefined) {
     await tests.wouldTake(accountId);
     storeIdea = await readPeriod(
       { sql, history },
       { accountId, perHour: limits.ideas },
-      { name: 'Other markets', coin, interval: intervalOf(first.span_ms), from: first.test_from, to: first.test_to, withoutHeldBack: true },
+      {
+        name: 'Other markets',
+        coin,
+        interval: intervalOf(first.span_ms),
+        from: first.test_from,
+        to: first.test_to,
+        withoutHeldBack: true,
+        forMarkets: true,
+      },
     );
   }
   return tests.askAfter({ accountId, kind: 'try' }, asked, async (tx) => {
+    // It may have been deleted while the candles were read. Then nothing of it comes back.
+    await tested(tx, accountId, testId);
     const [same] = await tx<{ id: string }[]>`SELECT id FROM strategies WHERE account_id = ${accountId} AND hash = ${draft.hash}`;
     let strategyId = same?.id;
     if (strategyId === undefined) {
@@ -84,7 +97,7 @@ export async function tryElsewhere(
       const draftId = await storeDraft(tx, accountId, { request, draft });
       ({ strategyId } = await confirmDraft(tx, accountId, { draftId, hash: draft.hash }));
     }
-    // Looked for again: the same question may have been asked twice at once. Ideas are never deleted, so one of the two is there.
+    // Looked for again: the same question may have been asked twice at once. One of the two is there, unless it was deleted meanwhile.
     const ideaId = (await ideaOf(tx)) ?? (await storeIdea(tx));
     return { ideaId, strategyId };
   });

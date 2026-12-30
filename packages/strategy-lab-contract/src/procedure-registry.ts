@@ -10,6 +10,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.LAB_MARKET,
   m_procedures.LAB_CREATE_IDEA,
   m_procedures.LAB_IDEAS,
+  m_procedures.LAB_DELETE_IDEA,
   m_procedures.LAB_TRY,
   m_procedures.LAB_FINAL,
   m_procedures.LAB_TESTS,
