@@ -1,6 +1,8 @@
-await shut(q); const Q = q.page;
-await Q.getByRole('button', {name:'Ask', exact:true}).first().click(); await q.draws(60); await kit.wait(1500);
-await Q.getByText('You ask for').last().click(); await Q.keyboard.type('1.23'); await q.draws(20);
-await Q.getByRole('button', {name:/trader_653b24d538d0/}).last().click(); await q.draws(30);
-print((await end(q,350))); 
-await Q.getByRole('button', {name:/^Ask @.* for \$1\.23/}).last().click(); await q.draws(60); await kit.wait(4000); print('SENT', await end(q,250));
+const P = ph.page;
+await ph.go('/home'); await ph.draws(30); await ph.go('/money'); await ph.draws(40); await kit.wait(4000); await ph.draws(30);
+await P.getByRole('button', {name:/asks you/}).first().click(); await ph.draws(60); await kit.wait(2000);
+print(await end(ph,200));
+await P.getByRole('button', {name:/^Pay \$1\.23/}).last().click(); await ph.draws(60); await kit.wait(5000);
+print(await end(ph,420)); await ph.snap('answer-review');
+await hh(); await kit.wait(20000); await ph.draws(60); print('PAID', await end(ph,250)); await ph.snap('answer-done'); await shut();
+print((await P.locator('body').innerText()).match(/Your wallet\nOnly you\n\$[\d,.]+/)?.[0]);
