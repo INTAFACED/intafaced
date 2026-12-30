@@ -1,9 +1,9 @@
-const B = globalThis.B, u = new URL(globalThis.payUrl);
-await B.page.goto(kit.PUBLIC + u.pathname + u.hash);
-const take = B.page.getByRole('button', { name: /^Take \$/ });
-await take.waitFor({ timeout: 40000 });
-await B.snap('collect');
-await take.click();
-await B.page.getByText(/Collected|It is in your wallet/).first().waitFor({ timeout: 40000 }).catch((e) => print('no collected yet'));
-await B.snap('collected');
-print(await B.page.locator('.m-form').allInnerTexts());
+const B = globalThis.B;
+const seen = async (x, name) => {
+  await x.page.goto(kit.PUBLIC + '/money');
+  await x.page.locator('.p-one').nth(1).waitFor({ timeout: 40000 });
+  await kit.wait(2500);
+  await x.snap(name);
+  print(name, (await x.page.locator('.p-one').allInnerTexts()).map((s) => s.replace(/@\S+/, '@somebody')), (await x.page.locator('.pay-list').allInnerTexts()).map((s) => s.replace(/@\S+/g, '@somebody')));
+};
+await seen(t, 'sender'); await seen(B, 'collector');
