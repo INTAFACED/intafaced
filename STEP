@@ -1,5 +1,5 @@
 t = await home('laptop'); page = t.page;
-await page.setViewportSize({ width: 5120, height: 1440 }); await page.reload(); await page.waitForTimeout(10000);
+await page.setViewportSize({ width: 5120, height: 1440 }); await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(10000);
 print(await page.getByRole('button', { name: /^ETH/ }).evaluateAll(es => es.slice(0,6).map(e => { const r = e.getBoundingClientRect(); return [e.getAttribute('aria-label') || e.textContent.slice(0,40), Math.round(r.x), Math.round(r.y)]; })));
 const row = page.locator('.boxes').getByText('ETH', { exact: true }).first();
 await row.click(); await page.waitForTimeout(5000);
