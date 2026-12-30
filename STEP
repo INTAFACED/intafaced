@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Buy',exact:true}).last().click().catch(()=>{}); await kit.wait(1500);
-await t.snap('eth-coin'); let s=await form(); const i=s.search(/Now|From my wallet|At a price/); print(s.slice(Math.max(0,i-600), i+800));
-print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>y&&y.length<60&&/wallet|now|price|trading|review|hold|buy|sell|week|stop/i.test(y)).join(' | ')));
-print(await page.locator('[role=radio],[role=tab]').evaluateAll(x=>x.map(y=>y.innerText)));
+await page.getByRole('tab',{name:'From my wallet'}).or(page.getByRole('radio',{name:'From my wallet'})).first().click().catch(async()=>{await page.getByText('From my wallet',{exact:true}).first().click()}); await kit.wait(3000);
+await t.snap('fw'); let s=await form(); let i=s.indexOf('From my wallet'); print(s.slice(i-200, i+800));
+print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>y&&y.length<80&&/wallet|price|show|yours|press|review|allow|week|stop|hold|sign/i.test(y)).join(' | ')));
+print(await page.locator('[role=radio],[role=tab]').evaluateAll(x=>x.map(y=>y.innerText).filter(v=>/now|price|week|stop|month|day/i.test(v))));
