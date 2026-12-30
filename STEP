@@ -1,7 +1,9 @@
 page.setDefaultTimeout(20000);
-await page.unrouteAll({behavior:'ignoreErrors'});
-const posts=[]; const on=q=>{ if(q.method()!=='GET') posts.push(q.method()+' '+new URL(q.url()).host+new URL(q.url()).pathname+' '+(q.postData()||'').slice(0,60)); }; page.on('request',on);
 await page.locator('dialog[open]').getByRole('button',{name:/Done/}).click().catch(()=>{});
-print(await t.close('ETH').catch(e=>e.message.slice(0,500)));
-page.off('request',on);
-print([...new Set(posts)].slice(0,30));
+let n=0; await page.route('**/api/v1/venue/submit', async r=>{ n++; return r.abort('connectionreset'); });
+print(await t.long('SOL', 100, {stop:false}).catch(e=>e.message.slice(0,600)));
+print('submits', n);
+const d=page.locator('dialog[open]'); print((await d.allInnerTexts()).join(' ').replace(/\s+/g,' ').slice(0,500));
+if (await d.count()) await page.keyboard.press('Escape');
+for (let i=0;i<10;i++){ await page.waitForTimeout(5000); const ns=(await page.locator('.notice').allInnerTexts()).join(' / '); print(i, 'dialog', await d.count(), 'notices:', ns); if (ns) break; }
+await t.snap('lost-order');
