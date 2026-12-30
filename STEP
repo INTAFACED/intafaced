@@ -1,7 +1,14 @@
 const p=t.page;
-const back=p.getByRole('button',{name:'No, change the words'}); if(await back.count()) await back.first().click(); await p.waitForTimeout(1000);
-await p.getByRole('textbox').filter({visible:true}).first().fill('Buy ETH on the 1 minute chart when the close is above the 3 SMA, sell when the close is below the 3 SMA, stop at 5%');
-await p.getByRole('button',{name:'Read it back to me'}).click(); await p.waitForTimeout(8000);
-await p.getByRole('button',{name:'Yes, test this'}).click();
-for(let i=0;i<60;i++){await p.waitForTimeout(8000); const s=await p.locator('body').innerText(); if(/After costs|Let it trade by itself|never traded|can.t be/i.test(s)) break;}
-print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500)); await t.snap('fast-test');
+await p.getByRole('button',{name:'Let it trade anyway'}).click(); await p.waitForTimeout(3000);
+const yes=p.getByRole('button',{name:/I know|lost money|Yes/}); print('yes buttons', await yes.allInnerTexts());
+print((await p.locator('body').innerText()).replace(/\n+/g,' / ').match(/What its test found.{0,700}/)?.[0]);
+const f=n=>p.getByLabel(n,{exact:true});
+await f('It gets').fill('300'); await f('One trade is worth').fill('100'); await f('Stop after losing in a day').fill('40'); await f('Stop after losing in all').fill('60');
+await p.waitForTimeout(1500);
+print('disabled before yes', await p.getByRole('button',{name:'Let it trade',exact:true}).isDisabled());
+if(await yes.count()) await yes.first().click();
+await p.waitForTimeout(800);
+print((await p.locator('body').innerText()).replace(/\n+/g,' / ').match(/What that means.{0,800}/)?.[0]); await t.snap('how-much-lost');
+await p.getByRole('button',{name:'Let it trade',exact:true}).click();
+for(let i=0;i<15;i++){await p.waitForTimeout(5000); const s=await p.locator('body').innerText(); if(/Stop it/.test(s)) break;}
+print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900));
