@@ -1,4 +1,7 @@
-await page.getByRole('button', { name: 'Open the desk', exact: true }).first().click();
-await page.waitForTimeout(12000);
-await t.snap('desk2');
-return await page.evaluate(() => ({ url: location.pathname, ws: window.__ws.map(({ ws, active, ...r }) => ({ ...r, activeN: active.size, active: [...active], state: ws.readyState })) }));
+await page.waitForTimeout(30000);
+const probe = () => page.evaluate(() => { const txt = document.body.innerText; const live = window.__ws.at(-1); return { sockets: window.__ws.length, state: live.ws.readyState, activeN: live.active.size, max: live.max, sub: live.sub, unsub: live.unsub, resync: live.resync, ok: live.ok, no: live.no, codes: live.codes.slice(0, 5), data: live.data, age: Date.now() - live.last, late: (txt.match(/candles are late/g) || []).length, foot: (txt.match(/Live prices|Reconnecting[^\n]*|[^\n]*offline[^\n]*|[^\n]*late[^\n]*/gi) || []).slice(0, 6), head: (txt.match(/BTC-PERP\s*\n+\s*[\d,.]+/) || [''])[0].replace(/\s+/g, ' ') }; });
+print('A before', await probe()); await t.snap('before');
+await page.evaluate(() => window.__ws.at(-1).ws.close());
+await page.waitForTimeout(700); print('B just dropped', await probe()); await t.snap('dropped');
+await page.waitForTimeout(15000); const c = await probe(); print('C recovered 15s', c);
+await page.waitForTimeout(10000); const d = await probe(); print('D +10s', d); await t.snap('recovered');
