@@ -1,3 +1,5 @@
-t = PHT; page = PH; await page.goto(kit.PUBLIC + '/coin/ETH', { waitUntil: 'domcontentloaded' }); await S(3500); await hook(); count();
-await page.getByRole('button', { name: /^Buy/ }).filter({ visible: true }).last().click(tm); await S(2000); await shot('order-1'); print((await btns()).slice(-25), (await say(600)));
-await page.getByText('From my wallet', { exact: true }).filter({ visible: true }).last().click(tm); await S(1500); await shot('order-2'); print((await btns()).slice(-25), (await say(700)));
+t = PHT; page = PH; const cut = (x, n = 420) => { const i = x.lastIndexOf('Buy Ethereum'); return x.slice(i < 0 ? -n : i, i < 0 ? undefined : i + n); }; globalThis.cut = cut;
+globalThis.follow = async (secs, re) => { let was = ''; const t0 = Date.now(); while (Date.now() - t0 < secs * 1000) { await S(1000); const s = cut((await page.locator('body').innerText()).replace(/\s+/g, ' ')); if (s !== was) print(Date.now() - t0, s.slice(0, 380)); was = s; if (re.test(s)) return true; } };
+await b(/Show that it’s your wallet/).click(tm); await S(5000); print('SHOW', await asks(), count(), cut((await say(3000)))); print((await btns()).slice(-8));
+if (await b(/Put \$10,000/).isVisible().catch(() => false)) { await b(/Put \$10,000/).click(tm); await S(6000); print('PUT', await asks(), count()); }
+await page.locator('input:visible').last().fill('100', tm); await S(2000); await b(/^Review/).click(tm); await S(3000); await shot('order-3'); print(cut(await say(3000), 900));
