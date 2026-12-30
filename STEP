@@ -1,3 +1,7 @@
-page.setDefaultTimeout(6000);
-const u = await page.evaluate(() => performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/onchain|wallets|orders\/draft/i.test(n)).map(n=>n.replace(/0x[0-9a-fA-F]{8,}/g,'0x..').replace(/https:\/\/[^\/]+/,'').slice(0,100)));
-print([...new Set(u)].slice(-10));
+page.setDefaultTimeout(8000);
+const two = globalThis.two = await page.context().newPage(); await two.setViewportSize({width:1440,height:900});
+await two.goto('https://app.local-test.invalid/home'); await two.waitForTimeout(6000);
+await two.getByRole('button',{name:/^Wallet orders/}).click(); await two.waitForTimeout(5000);
+print(two.url()); print((await two.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,900));
+print((await two.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30)).filter(x=>/Take|Stop|Cancel|away|back|From|ETH|order/i.test(x)).slice(0,10));
+await two.screenshot({path:'/tmp/look-20596/gh/two-wallet.png'}).catch(()=>{});
