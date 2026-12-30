@@ -1,10 +1,12 @@
 globalThis.P = print;
+P('CLOSE HALF ETH ' + (await t.close('ETH', { half: true }).catch((e) => 'x ' + e.message)));
+await page.goto(kit.PUBLIC + '/coin/ETH');
+await page.waitForTimeout(3000);
+P('COIN ' + flat(await page.locator('main').innerText()).slice(0, 1500));
+P('BTNS ' + (await page.getByRole('button').allInnerTexts()).map(flat).join(' ; ').slice(0, 1200));
+await t.snap('coin');
+P('NEXT ' + (await t.long('SOL', 500, { stop: false }).catch((e) => 'x ' + e.message)));
+await t.snap('next');
 P('AGREED ' + (await fee()));
 P('FILLS ' + (await fills()));
-P('IDEA ' + SUB + ' ' + (await fee(SUB)));
 P('IDEA FILLS ' + (await fills(SUB)));
-P(JSON.stringify((await book(user)).positions.map((p) => [p.symbol, p.size])));
-const st = page.waitForResponse((r) => r.url().includes('/venue/status'), { timeout: 30000 }).then((r) => r.json()).catch(String);
-await page.reload();
-P('ASKED ' + JSON.stringify((await st).builder ?? (await st)).slice(0, 300));
-await t.snap('now');
