@@ -20,14 +20,12 @@ const budget=stage=>print(stage,count().length,count().filter(s=>/^(ETH|BTC)-PER
 const link=async id=>{await box(id).locator('[data-menu]').first().click();await page.locator('.boxMenu:popover-open').getByRole('button',{name:/^Group 2/}).click();await page.keyboard.press('Escape')};
 const at=async(start,ms)=>kit.wait(Math.max(0,start+ms-Date.now()));
 await page.setViewportSize(W);await page.goto(url);await kit.wait(5000);budget('preset');
-await ticket().getByRole('textbox').first().fill('25');await link('chart3');await link('scanner1');
-const eth=box('scanner1').locator('tbody tr td:first-child button').filter({hasText:/ETH/}).first();await eth.click();await page.mouse.move(30,35);await kit.wait(3800);
-await state('before');budget('research');
-const time=Date.now();await Promise.all([kit.price('BTC',60900),kit.price('ETH',3100)]);
-for(const ms of [3200,8000,15000]){await at(time,ms);await state(Date.now()-time)}
-budget('moved');
-const second=Date.now();await kit.price('ETH',3222);
-for(const ms of [3500,9000]){await at(second,ms);await state(Date.now()-second)}
-budget('second');
-await page.setViewportSize(L);await kit.wait(4100);await state('laptop');budget('laptop');
-await page.setViewportSize(W);await kit.wait(5000);await state('back');budget('back');
+await box('scanner1').locator('tbody tr td:first-child button').filter({hasText:/BTC/}).first().click();await page.mouse.move(30,35);await kit.wait(2400);
+await ticket().getByRole('textbox').first().fill('25');
+const change=async(id,step)=>{await box(id).getByRole('button',{name:step,exact:true}).click();await page.mouse.move(30,35);await kit.wait(2600);budget(id+' '+step)};
+await change('chart2','4h');
+await state('duplicates');
+await kit.price('BTC',60400);await kit.wait(800);await state('4h moved');
+await change('chart2','15m');await change('chart3','1D');
+await kit.price('BTC',61999);await kit.wait(900);await state('day moved');budget('day after');
+await change('chart3','4h');await state('restored');
