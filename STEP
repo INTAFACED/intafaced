@@ -1,3 +1,4 @@
-await page.waitForTimeout(10000);
-await t.go('/'); await t.go('/money'); await page.waitForTimeout(8000);
-await t.snap('fetched'); const y=(await page.locator('body').innerText()); const j=y.indexOf("From your wallet\n\nOn our"); print(y.slice(j,j+700));
+await page.getByText('Sell 1 ETH if it falls to $3,200').first().click(); await page.waitForTimeout(3000);
+await t.snap('order-open');
+let x=(await page.locator('body').innerText()); let i=x.lastIndexOf('Sell 1 ETH if it falls to $3,200'); print(x.slice(i,i+900));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.trim().replace(/\n/g,' ')).filter(s=>/stop|bring|hold|home/i.test(s)).join(' | ')));
