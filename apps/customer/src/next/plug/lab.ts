@@ -319,6 +319,8 @@ export interface LabPart {
   carried(): string;
   /** What was pressed takes longer than an answer does. Null: nothing waits. */
   readonly waits: Live<LabWait | null>;
+  /** A yes of theirs is on its way to its test, in this tab or in another one, also in the moment after a reload when nothing was asked yet. */
+  readonly goes: Live<boolean>;
   /** This person's own, the newest first. */
   readonly ideas: Live<readonly LabIdea[]>;
   readonly unfinished: Live<LabUnfinished | null>;
