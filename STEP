@@ -1,2 +1,2 @@
-await ph.go('/home'); await ph.draws(10); await ph.go('/money'); await ph.draws(20); await kit.wait(5000); await ph.draws(20);
-const a = await ph.page.locator('body').innerText(); print(a.slice(a.indexOf('You are @'), a.indexOf('Where it lies')));
+for (let i=0;i<14;i++){ await kit.wait(30000); await p2.draws(10); const a = await p2.page.locator('body').innerText(); if (!/Fetching the past/.test(a)) { print('ended after', (i+1)*30+90+60, 's approx'); print(a.slice(a.indexOf('Desk\n'), a.indexOf('Desk\n')+450)); break; } }
+await p2.snap('ben-done');
