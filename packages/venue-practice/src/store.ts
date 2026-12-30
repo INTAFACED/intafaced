@@ -330,6 +330,13 @@ export class PracticeStore {
     }
   }
 
+  /** The revision of the last committed state, paired with the account number. */
+  revision(no: number): number {
+    const revision = this.versions.get(no);
+    if (revision === undefined) throw new Error(`practice account ${no} was never opened`);
+    return revision;
+  }
+
   /** Reads every account back and adds its entries up again. One that does not add up stops the venue. */
   load(): AccountState[] {
     const orders = new Map<number, PlacedOrder[]>();
@@ -719,9 +726,7 @@ export class PracticeStore {
     if (changes.length === 0) return;
     const due = changes.map((change) => {
       const { no } = change.state;
-      const version = this.versions.get(no);
-      if (version === undefined) throw new Error(`practice account ${no} was never opened`);
-      return { change, version };
+      return { change, version: this.revision(no) };
     });
     let written: readonly { readonly change: Change; readonly version: number; readonly committed: WrittenChange }[];
     try {

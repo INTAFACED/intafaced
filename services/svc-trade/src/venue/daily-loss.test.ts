@@ -80,6 +80,25 @@ async function count(told: Told) {
 }
 
 describe('what trading lost since the day began', () => {
+  // Catches: repricing a carried position from entry or losing booked fees and funding on an unchanged account.
+  it('reprices the open part of a practice day exactly as a fresh count does', async () => {
+    const day = { asset: 'USDC', since: SINCE };
+    for (const copy of [undefined, { copiedAt: new Date('2026-12-24T01:00:00Z'), openResult: a('-67.000001') }]) {
+      let mark = '49900';
+      const { venue } = venueWith({
+        ...(copy && { copy }),
+        before: '50000',
+        funding: ['-1.000003'],
+        positions: () => [position({ mark, open: mark === '49900' ? '-10100' : '-10199.000001' })],
+        fills: [fill({ side: 'sell', amount: '0.1', price: '50000', before: '1.1', realised: '-1000', fee: '0.04' })],
+      });
+      const days = new DayCounter();
+      const snapshot = await days.count(venue, ACCOUNT, { ...day, practicePositions: await venue.positions(ACCOUNT) });
+      mark = '49800.999999';
+      expect(snapshot.lossAt!((await venue.positions(ACCOUNT)).value)).toBe((await days.count(venue, ACCOUNT, day)).loss);
+    }
+  });
+
   it('counts what an open position lost, with its fee and its funding', async () => {
     expect(
       await count({

@@ -1827,7 +1827,11 @@ export interface UserVenue {
     past?: boolean,
     opts?: { readonly fresh?: boolean },
   ): Promise<AsOf<readonly UserVenueFill[]>>;
-  positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>>;
+  /** On fresh practice reads, the revision changes with any booking, even a round trip between two flat reads. */
+  positions(
+    account: UserVenueAccount,
+    opts?: { readonly fresh?: boolean },
+  ): Promise<AsOf<readonly UserVenuePosition[]> & { readonly practiceRevision?: number }>;
   withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>>;
   /** `account` also reads the routes open to that account now (`fast`). */
   withdrawalTerms?(asset: string, account?: UserVenueAccount): Promise<AsOf<UserVenueWithdrawalTerms>>;

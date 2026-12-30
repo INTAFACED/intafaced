@@ -68,6 +68,25 @@ const leverage = (w: World, who: Person, x: number, marginMode: 'cross' | 'isola
   send(w, who, { kind: 'update_leverage', symbol, leverageBps: x * 10_000, marginMode });
 
 describe('an account', () => {
+  // Catches: two empty position lists hiding a trade from the daily limit between reads.
+  it('reports a changed practice revision after an entire round trip, including across a restart', async () => {
+    const w = btc();
+    const read = () => w.venue.positions(ann.account, { fresh: true });
+    const before = await read();
+    expect(before.value).toEqual([]);
+    expect(before.practiceRevision).toBeDefined();
+    expect((await read()).practiceRevision).toBe(before.practiceRevision);
+    expect(taken(await send(w, ann, market('buy', { amount: '0.05', price: '101000' })))).toBe(true);
+    expect(taken(await send(w, ann, market('sell', { amount: '0.05', price: '99000', reduceOnly: true })))).toBe(true);
+    const after = await read();
+    expect(after.value).toEqual([]);
+    expect(after.practiceRevision).toBeGreaterThan(before.practiceRevision!);
+    w.restart();
+    expect((await read()).practiceRevision).toBe(after.practiceRevision);
+    expect(await w.venue.positions(ann.account)).not.toHaveProperty('practiceRevision');
+    w.close();
+  });
+
   // Catches: a second start of 10,000 after a restart, or a second account for the same wallet written in capitals.
   it('gets its practice money once, and is the same account after a restart', async () => {
     const w = btc();
