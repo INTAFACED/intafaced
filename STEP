@@ -1,7 +1,2 @@
-t = await home('laptop'); page = t.page;
-print(await t.long('SOL', 100, { stop: false }));
-print(await t.close('SOL'));
-await page.getByRole('button',{name:'Open the desk'}).or(page.getByText('Desk',{exact:true})).filter({visible:true}).first().click(); await t.settle(); await kit.wait(4000);
 print(page.url().replace(kit.PUBLIC,''));
-await t.snap('16-desk');
-return (await kit.squash(page.locator('body'))).slice(0,2500);
+return await page.getByRole('button',{name:/History|Activity|Fills|Orders|Positions|Settings|Desks|Add a box/}).or(page.getByRole('tab')).filter({visible:true}).evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\s+/g,' ')));
