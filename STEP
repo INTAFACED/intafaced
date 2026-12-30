@@ -1,4 +1,28 @@
-globalThis.cs = [];
-page.on('response', async r => { const u = new URL(r.url()); if (u.pathname.endsWith('/venue/candles')) { try { globalThis.cs.push({ at: Date.now(), k: u.searchParams.get('symbol')+' '+u.searchParams.get('interval')+' '+u.searchParams.get('limit'), s: r.status(), j: await r.json() }); } catch (e) { globalThis.cs.push({ k: u.search, s: r.status(), err: true }); } } });
-await page.reload(); await page.waitForTimeout(8000);
-print(cs.length, JSON.stringify(cs[0]?.j).slice(0,600));
+globalThis.check = (list) => {
+  const by = {}; for (const r of list) (by[r.k] ??= []).push(r);
+  return Object.entries(by).map(([k, rs]) => {
+    const [sym, iv] = k.split(' '); const step = { '1m': 60e3, '5m': 3e5, '15m': 9e5, '1h': 36e5, '4h': 144e5, '1d': 864e5, '1D': 864e5 }[iv];
+    let bad = [], rewritten = [], roll = 0, moved = 0, prev = null, gaps = 0;
+    for (const r of rs) {
+      if (r.s === 304) continue;
+      const v = r.j?.value; if (!v) { bad.push('no value ' + r.s); continue; }
+      for (let i = 0; i < v.length; i++) { const c = v[i], [o,h,l,cl] = [c.openPrice,c.highPrice,c.lowPrice,c.closePrice].map(Number);
+        if (!(l <= o && l <= cl && h >= o && h >= cl)) bad.push('ohlc ' + c.openAt);
+        if (i) { const d = Date.parse(c.openAt) - Date.parse(v[i-1].openAt); if (d <= 0) bad.push('order ' + c.openAt); else if (step && d !== step) gaps++; } }
+      if (prev) { const old = new Map(prev.map(c => [c.openAt, c])); const lastOld = prev.at(-1).openAt;
+        if (v.at(-1).openAt !== lastOld) roll++;
+        if (v.at(-1).openAt < lastOld) bad.push('went back');
+        if (JSON.stringify(v.at(-1)) !== JSON.stringify(prev.at(-1))) moved++;
+        for (const c of v) { const o = old.get(c.openAt); if (o && c.openAt < prev.at(-2).openAt && JSON.stringify(o) !== JSON.stringify(c)) rewritten.push(c.openAt); } }
+      prev = v;
+    }
+    const last = prev?.at(-1);
+    return `${k}: ${rs.length} reads ${[...new Set(rs.map(r=>r.s))]} rows ${prev?.length} last ${last?.openAt?.slice(11,19)} close ${last?.closePrice} newBars ${roll} changed ${moved} gaps ${gaps} rewritten ${rewritten.length} bad ${bad.slice(0,3)}`;
+  });
+};
+globalThis.cs.length = 0;
+await page.getByRole('button', { name: '1m', exact: true }).first().click();
+await page.waitForTimeout(150000);
+print(check(cs));
+print((await page.locator('.boxes').innerText()).match(/BTC[^\n]*/g)?.slice(0,3));
+await t.snap('charts-1710-after');
