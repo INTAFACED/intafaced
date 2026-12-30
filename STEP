@@ -1,5 +1,7 @@
 t = await home('phone'); page = t.page;
 const btn = () => page.locator('button:visible').filter({ hasText: /^(Ask @|Ask \d|Say how much)/ }).last();
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.locator('button:visible').filter({ hasText: /^Ask$/ }).first().click(); await page.waitForTimeout(1500);
 for (const tab of ['Ask', 'Split']) {
   await page.getByRole('tab', { name: tab }).click();
   await page.waitForTimeout(1500);
