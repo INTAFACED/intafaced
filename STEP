@@ -1,6 +1,7 @@
 const b = n => page.getByRole('button',{name:n}).filter({visible:true}).first();
-await b('Yes, test this').click();
-await page.waitForFunction(()=>/Let it trade/.test(document.body.innerText),null,{timeout:40000}).catch(()=>{});
-await page.waitForTimeout(1500);
+await b('Test these days without a final check').click(); await page.waitForTimeout(1500);
+await b('Yes, test this').click({timeout:5000});
+await page.waitForFunction(()=>/Let it trade/.test(document.body.innerText),null,{timeout:30000}).catch(()=>{});
+await page.waitForTimeout(1000);
 print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,500));
 print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,30)).filter(Boolean).join(' | ')));
