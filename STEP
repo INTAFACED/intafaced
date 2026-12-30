@@ -1,0 +1,71 @@
+// A strategy that trades by itself on TEST money: the calls, and a finished test in the lab.
+const { createRequire } = process.getBuiltinModule('node:module');
+const fs = process.getBuiltinModule('node:fs');
+const crypto = process.getBuiltinModule('node:crypto');
+const G = (globalThis.__proof = {});
+G.page = page;
+G.fs = fs;
+G.wait = (ms) => new Promise((r) => setTimeout(r, ms));
+G.accounts = createRequire(process.cwd() + '/services/svc-protocol/package.json')('viem/accounts');
+page.on('request', (r) => {
+  const bearer = r.headers().authorization;
+  if (bearer?.startsWith('Bearer ')) G.bearer = bearer;
+});
+await page.reload();
+await G.wait(6000);
+G.ask = async (path, body) =>
+  page.evaluate(
+    async ([path, body, bearer]) => {
+      const r = await fetch(path, {
+        method: body ? 'POST' : 'GET',
+        headers: { authorization: bearer, ...(body ? { 'content-type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const text = await r.text();
+      try {
+        return { status: r.status, said: JSON.parse(text) };
+      } catch {
+        return { status: r.status, said: text.slice(0, 500) };
+      }
+    },
+    [path, body ?? null, G.bearer],
+  );
+G.lab = async (path, body) => {
+  const { status, said } = await G.ask(`/api/lab/v1${path}`, body);
+  if (status >= 300) throw new Error(`lab ${path}: ${status} ${JSON.stringify(said).slice(0, 600)}`);
+  return said;
+};
+G.trade = async (what, input, isRead = false) => {
+  const at = `/api/trade/trpc/strategyRuns.${what}`;
+  const { status, said } = isRead ? await G.ask(`${at}?input=${encodeURIComponent(JSON.stringify(input))}`) : await G.ask(at, input);
+  if (status >= 300) throw new Error(`${what}: ${status} ${JSON.stringify(said).slice(0, 600)}`);
+  return said.result.data;
+};
+G.exchange = async (route, body) => {
+  const r = await fetch(kit.here.exchange + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`exchange ${route}: ${r.status} ${(await r.text()).slice(0, 300)}`);
+  return (await r.json()).value;
+};
+print('signed in', Boolean(G.bearer), 'as', user);
+print('can start', await G.trade('now', {}, true).catch((e) => e.message));
+
+const source = 'function onBar(bar, { position }) {\n  return position === "long" ? "short" : "long";\n}\n';
+G.settings = { coin: 'BTC', interval: '1m', size: { usd: '4500' }, stopPercent: '0.3' };
+let draft;
+for (let go = 0; !draft; go += 1) {
+  draft = await G.lab('/drafts', { from: 'code', name: 'TEST turns every minute', text: source, settings: G.settings }).catch((e) => {
+    if (go > 20) throw e;
+    print(e.message.slice(0, 200));
+    return G.wait(8000);
+  });
+}
+print('draft', draft.readBack, 'notNamed', draft.notNamed, 'waits', draft.waitSeconds);
+const strategy = await G.lab(`/drafts/${draft.draftId}/confirm`, { hash: draft.hash });
+const day = (ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+const idea = await G.lab('/ideas', { name: 'TEST turns every minute', coin: 'BTC', interval: '1m', from: day(2), to: day(1), withoutHeldBack: true });
+G.test = await G.lab(`/ideas/${idea.ideaId}/tests`, {
+  strategyId: strategy.strategyId,
+  money: '3000',
+  costs: { venueFeeBps: '4.5', spreadBps: '0.5', slippageBps: '1', delayMs: 2000 },
+});
+print('test', JSON.stringify(G.test).slice(0, 500));
