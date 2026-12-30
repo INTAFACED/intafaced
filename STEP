@@ -1,6 +1,0 @@
-// How long the wallet beside it is behind "Arrived".
-const card = async () => (await kit.squash(t.page.locator('.wallet').first())).match(/Dollars \$([\d.,]+)/)?.[1];
-await P.form(t, { amount: '5.37', note: 'Lunch' }); print('review:', (await P.till(t, /gets/)).match(/In your wallet[^A-Z]*/)?.[0], 'card', await card()); await P.hold(t);
-const began = Date.now(); let came = null, right = null, was = '';
-for (const end = began + 45000; Date.now() < end && !(came && right); await kit.wait(100)) { const [y, c] = [await P.says(t).catch(() => ''), await card()], s = (Date.now() - began) / 1000; if (!came && /Arrived/.test(y)) { came = s; await t.snap('arrived'); } if (c !== was) print(s, 's card', c); if (!right && was && c !== was) right = s; was = c; }
-print('arrived after', came, 's; wallet right after', right, 's;', P.show(await P.bal())); await t.snap('arrived-later');
