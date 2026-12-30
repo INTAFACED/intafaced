@@ -55,9 +55,10 @@ export interface Row extends Line {
 
 /** What the network took is its own, whatever the transaction moved. */
 const paidFor = (one: Moved): Row['paidFor'] =>
-  one.kind === 'gas' || one.fee?.gas ? 'the network' : isTrade(one) ? 'trading' : 'withdrawals';
+  one.kind === 'gas' || one.fee?.gas || one.networkFeeUnknown ? 'the network' : isTrade(one) ? 'trading' : 'withdrawals';
 const CANT = 'isn’t known, so the fees can’t be added up.';
 function uncountedOf(one: Moved, parts: unknown): string | null {
+  if (!parts && one.networkFeeUnknown) return `The network fee on ${dayDate(one.at)} ${CANT}`;
   if (one.unsaid === 'cost') return `What it cost to move ${one.asset} on ${dayDate(one.at)} ${CANT}`;
   if (parts || !one.fee) return null;
   const coin = [one.fee, ...one.legs].find((leg) => !isDollar(leg.asset))?.asset ?? one.asset;
@@ -837,8 +838,8 @@ export const activityFile = ({ lines, sums, gaps }: Activity): string =>
       '',
       '',
       '',
-      sums ? str(sumOf(lines.flatMap((one) => dec(one.fee) ?? []))) : 'not known',
-      sums?.net ?? 'not known',
+      sums && lines.every((one) => one.fee !== null) ? str(sumOf(lines.flatMap((one) => dec(one.fee) ?? []))) : 'not known',
+      sums && lines.every((one) => one.effect !== null) ? sums.net : 'not known',
       '',
     ],
     ...gaps.map((gap) => ['', gap]),
