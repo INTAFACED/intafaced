@@ -31,6 +31,8 @@ const AT: Record<Where, string> = {
   trading: 'in trading',
   spending: 'to spend',
   protected: 'in protected money',
+  ideas: 'with your ideas',
+  orders: 'in your wallet for orders',
 };
 /**
  * What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. Null while that place is

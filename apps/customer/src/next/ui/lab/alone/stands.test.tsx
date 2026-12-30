@@ -7,7 +7,6 @@ import { still } from '../../../base/still.ts';
 import type { Known, Plug } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
-import { useBeside } from '../../columns/beside.tsx';
 import type { Lab } from '../state.ts';
 import { Everything, RunHead, Start, StopIt } from './parts.tsx';
 import { useAlone } from './state.ts';
@@ -130,16 +129,6 @@ it('says what an older one made from its own trades', async () => {
   // Its own account can't be read, so what stands there may differ from its trades.
   expect(await head({ ...old, unread: true })).toBe('What it made can’t be read right now.');
   expect(await head({ ...old, state: 'running' })).toBe('What it made can’t be read right now.');
-});
-
-const Line = ({ money }: { money: AlonePart['money'] }): JSX.Element => <p>{useBeside(plugWith({ money }))}</p>;
-// Catches: a total that looks whole while nobody can say what lies with somebody's ideas.
-it('says beside the total what may be missing in it', async () => {
-  const says = async (money: AlonePart['money']): Promise<string> => (await show(<Line money={money} />), box.textContent!);
-  expect(await says(still({ is: 'unknown', why: 'away' }))).toContain('can’t be read right now, so none of it is counted here');
-  expect(await says(still(known({ worth: null, trades: true })))).toContain('can’t be read right now');
-  expect(await says(still(known(null)))).toBe('');
-  expect(await says(LOADING)).toBe('');
 });
 
 const TEST = partial<LabTest>({

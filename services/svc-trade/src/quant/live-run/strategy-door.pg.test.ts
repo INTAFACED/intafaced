@@ -615,6 +615,36 @@ describe('the door to strategies that trade by themselves', () => {
     expect((await caller.result({ runId: start.runId })).trades).toHaveLength(1);
   });
 
+  // Catches: a start that never began and shows the trade of another strategy as its own, with nobody able to close it there.
+  it('names what is open once, with the strategy that opened it, also beside a start that never began', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    await begin(w, caller, start);
+    await w.signal({ userId: w.userId, runId: start.runId }, 'long');
+    await w.first.runs.tick();
+    await caller.stop({ runId: start.runId, positions: 'keep' });
+    w.wait(1_000);
+    const second = randomUUID();
+    const its = (row: object) => db.sql`${JSON.stringify({ run_id: second, ...row })}::text::jsonb`;
+    const created_at = w.now().toISOString();
+    const agent_address = `0x${second.replaceAll('-', '')}00000000`;
+    await db.sql`
+      INSERT INTO trade.quant_live_runs
+      SELECT (jsonb_populate_record(r, ${its({ state: 'abandoned', started_at: null, agent_address, created_at })})).*
+      FROM trade.quant_live_runs r WHERE run_id = ${start.runId}`;
+    await db.sql`
+      INSERT INTO trade.quant_signal_runs
+      SELECT (jsonb_populate_record(r, ${its({ holds_account: null, created_at })})).* FROM trade.quant_signal_runs r WHERE run_id = ${start.runId}`;
+    await db.sql`
+      INSERT INTO trade.quant_run_limits
+      SELECT (jsonb_populate_record(r, ${its({})})).* FROM trade.quant_run_limits r WHERE run_id = ${start.runId}`;
+    expect((await caller.list({})).runs.map(({ runId, open }) => [runId, open?.length])).toEqual([
+      [second, 0],
+      [start.runId, 1],
+    ]);
+  });
+
   // Catches: two strategies on one account, or a run that gets more money than its person said because an old account had it.
   it('takes an account of theirs again only when no strategy uses it and it holds no more than they said', async () => {
     const w = world();

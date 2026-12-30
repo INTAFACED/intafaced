@@ -173,8 +173,13 @@ function warning({ kind, params }: Notification): Own | null {
     };
   return null;
 }
+/** Several can be read one after the other, so each says when it was asked for. */
+function traderRead({ title, body, params }: Notification): Own | null {
+  const at = Date.parse(text(params.askedAt) ?? '');
+  return Number.isNaN(at) ? null : { title, words: `You asked at ${new Date(at).toTimeString().slice(0, 5)}. ${body.trim()}` };
+}
 export function messageOf(one: Notification): Message {
-  const own = one.kind === 'trade.fill' ? fill(one) : warning(one),
+  const own = one.kind === 'trade.fill' ? fill(one) : one.kind.startsWith('follow.look.') ? traderRead(one) : warning(one),
     market = text(one.params.symbol) ?? text(one.params.marketId);
   return {
     id: one.id,
@@ -184,6 +189,7 @@ export function messageOf(one: Notification): Message {
     words: own?.words ?? advice(cap(one.body.trim())),
     ...(own?.closes ? { closes: own.closes } : {}),
     ...(own?.fills ? { fills: own.fills } : {}),
+    ...(one.kind.startsWith('follow.look.') && text(one.params.lookId) ? { look: text(one.params.lookId)! } : {}),
     market,
     weight: weight(one),
     read: one.readAt !== null,

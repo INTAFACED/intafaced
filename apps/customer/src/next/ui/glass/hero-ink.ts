@@ -2,11 +2,11 @@
  * The ink of the big line: what everything was worth, and beside it what a move of every price would make. Hairlines lie on whole dots, the scale goes in
  * round steps, and what nobody knows stays open. Nothing here works out an amount: it only says where one stands.
  */
-import type { Dec, Point } from '../../plug.ts';
+import type { Point } from '../../plug.ts';
 import { steps } from '../columns/chart.tsx';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, dayWord, timeWord } from '../sheet/moment.ts';
-import { movedWords } from './came.ts';
+import { movedWords, type Crossing, type Moved } from './came.ts';
 import { gainsIn, type Bend } from './gains.ts';
 import { DOWN, UP, tint } from './tone.ts';
 
@@ -17,10 +17,7 @@ const HOUR = 3_600_000,
   DAY = 24 * HOUR,
   MIN = 60_000;
 /** Money that came or went, or a trade that ended. */
-export type Mark =
-  | { t: number; is: 'trade'; v: number }
-  /** What went out is below zero. */
-  | { t: number; is: 'money'; amount: Dec };
+export type Mark = { t: number; is: 'trade'; v: number } | ({ t: number; is: 'money' } & Crossing);
 export interface Left {
   pts: readonly Point[];
   from: number;
@@ -313,7 +310,7 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
   const ends = top.v - low.v > 0.5 ? [extreme(top, true), extreme(low, false)] : [];
   // money that came or went is not a win, and it is written where it happened, beside the lowest value and never over it
   const taken = ends.filter(({ y }) => Math.abs(y - (bottom - 4)) < 13);
-  const moved: { x: number; amount: Dec }[] = [];
+  const moved: Moved[] = [];
   for (const m of l.marks) {
     if (m.is !== 'money' || m.t < l.from) continue;
     const x = snap(X(m.t)),
@@ -321,7 +318,7 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
     g.fillStyle = tint('t3', 0.3);
     for (let Y = snap(y) + 4; Y < bottom; Y += 5) g.fillRect(x, Y, hair, 2);
     bead(p, x + hair / 2, y, 2.2, tint('t2', 0.9), true);
-    moved.push({ x, amount: m.amount });
+    moved.push({ x, amount: m.amount, out: m.out });
   }
   g.textAlign = 'left';
   g.fillStyle = tint('t3', 0.55);

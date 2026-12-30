@@ -13,3 +13,16 @@ export function followRuns({ follow, nextDoor }: Pick<Plug, 'follow' | 'nextDoor
 
 /** People paste a whole line, or the link of a page about a trader. The address is what counts, and one letter too many makes it no address. */
 export const addressIn = (text: string): string | null => /(?<![0-9a-z])0x[0-9a-f]{40}(?![0-9a-z])/i.exec(text)?.[0].toLowerCase() ?? null;
+
+/** The look a notice leads to. The room opens it once and forgets it here, so nobody who comes later finds it. */
+let asked: string | null = null;
+const watchers = new Set<() => void>();
+export const followLook = {
+  read: (): string | null => asked,
+  watch: (tell: () => void): (() => void) => (watchers.add(tell), () => void watchers.delete(tell)),
+  set(next: string | null | undefined): void {
+    if ((next ?? null) === asked) return;
+    asked = next ?? null;
+    for (const tell of watchers) tell();
+  },
+};

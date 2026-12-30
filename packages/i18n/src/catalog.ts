@@ -277,6 +277,15 @@ export const en = {
     'We couldn’t run it for a day, so it doesn’t go on by itself. What it held is being closed. We’re sorry. You can start it again when you like.',
   'notify.trade.strategy_run.ended.body_attempts_exhausted':
     'It had to be started again too often. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.permission.title_soon': '“{name}” needs your yes to go on',
+  'notify.trade.strategy_run.permission.body_soon':
+    'It may trade for you for two more weeks at most. One signature and it goes on. Without it, it opens nothing after that, and an open trade keeps its stop.',
+  'notify.trade.strategy_run.permission.title_last_day': '“{name}” may trade for one more day',
+  'notify.trade.strategy_run.permission.body_last_day':
+    'One signature and it goes on. Without it, it opens nothing after that, and an open trade keeps its stop.',
+  'notify.trade.strategy_run.permission.title_over': '“{name}” waits for you',
+  'notify.trade.strategy_run.permission.body_over':
+    'Its permission to trade has run out, so it opens and closes nothing now. An open trade keeps its stop. One signature and it goes on.',
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
   'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. Getting there would cost you ${cost}.',
   'notify.trade.urgent.forced_close.body_liquidation_most': '{coin} is {distancePct}% from liquidation. That would cost you up to ${cost}.',
@@ -355,6 +364,10 @@ export const en = {
   'notify.agents.approval.requested.body': 'It waits for your approval. Nothing runs until you approve it.',
   'notify.agents.run.completed.title': 'Your agent run finished',
   'notify.agents.run.completed.body': 'Open the agent to see what it did.',
+  'notify.follow.look.answered.title': 'Your answer about a trader is ready',
+  'notify.follow.look.answered.body': 'See what following them would have left you.',
+  'notify.follow.look.failed.title': 'A trader couldn’t be read',
+  'notify.follow.look.failed.body': 'Their past didn’t come through this time. You can ask again.',
   'notify.pay.request_created.title': 'Payment request',
   'notify.pay.request_created.body': '{payeeHandle} asked you for {amount} {assetId}.',
   'notify.pay.request_paid.title': 'Request paid',

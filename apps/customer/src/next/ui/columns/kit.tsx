@@ -19,6 +19,7 @@ import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
 import { farTold, waitingSize } from '../../base/distance.ts';
 import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
 import { dollars } from '../../base/dollars.ts';
+import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
 import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
@@ -797,13 +798,14 @@ export function Rest({ least = 4, children }: { least?: number; children: (rows:
 
 /**
  * The engine counts in USDC; a person reads dollars. "200 USDC" becomes "$200"; where the coin itself matters, it is named on its own line. "≈" is said as
- * a word, and no line ends between a minus and its figure.
+ * a word, and no line ends between a minus and its figure. A place that only the desk has gets the name it has here.
  */
 export const plain = (w: string): string =>
   dollars(w.replace(/^(?:\w+:)?(\w+)-(?:PERP|USDC) /, '$1 '))
     .replace(/≈ ?(?=[−$\d])/g, 'about ')
     .replace(/−(?=[$\d])/g, '−\u2060')
-    .replace(/, Reduce only\b/, '. It can only make your trade smaller');
+    .replace(/, Reduce only\b/, '. It can only make your trade smaller')
+    .replace(LOOK_ON_DESK, LOOK_FROM_HOME);
 
 /** The coins most people know, the largest first. The rest follow by what is traded in a day. */
 const BIG = [

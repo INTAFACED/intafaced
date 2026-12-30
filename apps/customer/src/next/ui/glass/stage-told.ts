@@ -382,7 +382,14 @@ const unpriced = (of: readonly string[]): Line[] => (of.length ? [says('Not coun
 /** Their own money beside a copied account. */
 const NOT_COUNTED = ', not counted';
 const NOT_READ = 'not read';
-const WHERE = { wallet: 'In your wallet', trading: 'In trading', spending: 'To spend', protected: 'In protected money' } as const;
+const WHERE = {
+  wallet: 'In your wallet',
+  trading: 'In trading',
+  spending: 'To spend',
+  protected: 'In protected money',
+  ideas: 'With your ideas',
+  orders: 'In your wallet for orders',
+} as const;
 /** "How much btc do I have", "my sol", "how much money do I have". */
 function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const asks =

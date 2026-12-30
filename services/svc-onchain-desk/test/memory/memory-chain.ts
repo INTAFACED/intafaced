@@ -11,6 +11,7 @@ import {
   toHex,
   type Address,
   type Hex,
+  zeroAddress,
 } from 'viem';
 import {
   counts,
@@ -292,7 +293,7 @@ export class MemoryChain {
       const uid = lower(args[0]);
       if (slice(uid, 32, 52) !== sender) no('GPv2: caller does not own order');
       s.filled.set(uid, maxUint256);
-      return tell({ kind: 'invalidated', uid });
+      return tell({ kind: 'invalidated', uid, time: now });
     }
     if (to === lower(COW.poller.address)) {
       const { functionName, args } = decodeFunctionData({ abi: POLLER_ABI, data });
@@ -547,6 +548,7 @@ export class MemoryChain {
   code = async (address: Address): Promise<Hex | undefined> => (this.people.has(lower(address)) ? undefined : '0x60');
   balance = async (token: Address, owner: Address, at?: bigint | Hex): Promise<bigint> =>
     this.balanceIn(this.knownAt(at).state, token, owner);
+  fuel = async (owner: Address, at?: bigint | Hex): Promise<bigint> => this.balanceIn(this.knownAt(at).state, zeroAddress, owner);
   allowance = async (token: Address, { owner, spender }: { owner: Address; spender: Address }, at?: bigint | Hex): Promise<bigint> =>
     this.knownAt(at).state.allowances.get(`${lower(token)}:${lower(owner)}:${lower(spender)}`) ?? 0n;
   filled = async (uid: Hex, at?: bigint | Hex): Promise<Filled> => readFilled(this.knownAt(at).state.filled.get(uid) ?? 0n);

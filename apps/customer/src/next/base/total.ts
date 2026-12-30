@@ -29,16 +29,18 @@ export function mayHold(g: Pick<Gap, 'asset' | 'coins'>, asset?: string): boolea
   const named = g.coins ?? (g.asset === null ? [] : [g.asset]);
   return asset === undefined || !named.length || named.includes(asset) || named.includes(ANY_COINS);
 }
+/** Every place that the total counts. A new one doesn't compile before it stands here, so none can be missing from a total that calls itself whole. */
+const COUNTED: Readonly<Record<Where, true>> = { trading: true, wallet: true, spending: true, protected: true, ideas: true, orders: true };
+/** Whether a gap is a place that couldn't be read, or a part of one ("wallet-Base", "orders-ETH"). Without it the total is less than they have. */
+export const isPlaceGap = (id: string): boolean => Object.hasOwn(COUNTED, id.split('-')[0]!);
+/** The same with what is on its way between two places, which stands in neither. */
+export const lacks = (id: string): boolean => id === 'between' || isPlaceGap(id);
 /**
  * What of theirs nobody could read: a place, a network of the wallet, a coin on it, or what is on its way. While there is any, what was read is a part,
  * and finding nothing in it is no zero. `asset`: only where that one could lie.
  */
 export const unreadOf = (all: readonly Gap[], asset?: string): readonly Gap[] =>
-  all.filter(
-    (g) =>
-      (/^(trading|spending|between)$|^wallet-/.test(g.id) || (g.id === 'dex-equity' && (asset === undefined || asset === 'USDC'))) &&
-      mayHold(g, asset),
-  );
+  all.filter((g) => (lacks(g.id) || (g.id === 'dex-equity' && (asset === undefined || asset === 'USDC'))) && mayHold(g, asset));
 
 /** More than nothing, and less than a tenth of a percent of the whole: written "0.0%", it would say that nothing is there. */
 export const TINY = '<0.1%';

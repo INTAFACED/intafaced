@@ -73,6 +73,7 @@ import {
   placePage,
   pressOf,
   received,
+  heldLines,
   toldLines,
   type Need,
   type Page,
@@ -99,6 +100,8 @@ const PLACE = {
   wallet: 'Dollars in your wallet',
   spending: 'Dollars to spend',
   protected: 'Protected money',
+  ideas: 'Your ideas',
+  orders: 'Dollars for orders from your wallet',
 } as const;
 const NONE: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** What lies where. The dollars in trading change with every price, so of dollars only the place counts: their row says how many. */
@@ -108,7 +111,7 @@ export const lines = (h: readonly Holding[]): string =>
 export function useLines(plug: Plug): void {
   useSoonLines(plug);
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
-  usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
+  usePart(plug.holds, heldLines);
   usePart(plug.became ?? (NONE as never), toldLines);
   usePart(seenOf(plug).holdings, lines);
   usePart(plug.events, (e) => e[0]?.id ?? '');

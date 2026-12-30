@@ -87,6 +87,7 @@ import {
   placePage,
   pressOf,
   received,
+  heldLines,
   toldLines,
   type Need,
   type Page,
@@ -112,6 +113,8 @@ export const PLACE = {
   wallet: 'Dollars in your wallet',
   spending: 'Dollars to spend',
   protected: 'Protected money',
+  ideas: 'Your ideas',
+  orders: 'Dollars for orders from your wallet',
 } as const;
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
 /** The four things done most, the same on Home, in Money and under the line. */
@@ -315,7 +318,7 @@ const useSaid = <T,>(live: Live<T>, said: (v: T) => string): T | null => {
 export const useLines = (plug: Plug): void => {
   useSoonLines(plug);
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
-  usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
+  usePart(plug.holds, heldLines);
   usePart(plug.became ?? (NONE as never), toldLines);
   usePart(seenOf(plug).holdings, (h) =>
     h

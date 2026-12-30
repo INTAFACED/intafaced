@@ -20,7 +20,14 @@ export interface Outcome {
 
 export const short = (a: string): string => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 export const sumIn = (asset: string, x: Dec): string => (asset === 'USDC' ? exact(x) : `${many(x, 8)} ${asset}`);
-const AT = { wallet: 'your wallet', trading: 'trading', spending: 'Spending', protected: 'protected money' } as const;
+const AT = {
+  trading: 'trading',
+  wallet: 'your wallet',
+  spending: 'Spending',
+  protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
+} as const;
 /** An end as it stands in the middle of a sentence. */
 export const endWords = (e: End): string =>
   e.where === 'somebody' || e.where === 'outside'

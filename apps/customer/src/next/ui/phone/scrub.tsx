@@ -224,9 +224,7 @@ export function Scrub(): JSX.Element {
       // Money that came in is not a win: it is written where it happened.
       if (!away) {
         const marks = came.flatMap((e) =>
-          e.what === 'deposit' && e.amount && e.at >= Date.now() - ms
-            ? [{ x: here - ((Date.now() - e.at) / ms) * here, amount: e.amount }]
-            : [],
+          !e.out && e.at >= Date.now() - ms ? [{ x: here - ((Date.now() - e.at) / ms) * here, amount: e.amount }] : [],
         );
         g.save();
         g.setLineDash([2, 3]);

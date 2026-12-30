@@ -4,7 +4,6 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Holding, Known, Live, Plug } from '../../plug.ts';
-import type { AlonePart } from '../../plug/alone.ts';
 import type { Activity, Gap, Money, Place, Stuck, Way } from '../../plug/money.ts';
 import type { Pay, PayNow } from '../../plug/pay.ts';
 import { add, sub } from '../../base/dec.ts';
@@ -210,20 +209,30 @@ test('a share of more than nothing is never written as 0.0%, on either screen', 
 });
 
 // Catches: $500.00 given to an idea that trades by itself gone from the phone's Money without a word, while the laptop's named it (#20491).
-test('what lies with ideas that trade by themselves is named on both faces, and also when it can’t be read', () => {
-  const plug = plugOf({ places: [place('trading', '500', '500')], mayLeave: '500', everything: '500' }),
-    ideas = (worth: string | null): Plug => ({ ...plug, alone: partial<AlonePart>({ money: live({ worth, trades: true }) }) });
-  for (const [worth, words] of [
-    ['500', 'Not counted here: $500.00 with ideas that trade by themselves'],
-    [null, 'What your ideas trade with can’t be read right now, and isn’t counted here'],
-  ] as const) {
-    laptop(ideas(worth));
-    expect(texts('.m-all p')).toContain(words);
-    phone(ideas(worth));
-    expect(texts('.places .beside')).toEqual([words]);
-  }
-  phone(plug);
-  expect(texts('.beside')).toEqual([]);
+test('what lies with ideas that trade by themselves is a part of the total on both faces, and is named when it can’t be read', () => {
+  const words = 'What your ideas trade with couldn’t be read',
+    mine = plugOf({
+      places: [place('trading', '500', '500'), place('ideas', '500', '0', [held('other', '500')])],
+      mayLeave: '500',
+      everything: '1000',
+    }),
+    silent = plugOf({
+      places: [place('trading', '500', '500'), place('ideas', '0', '0', [], 'unknown')],
+      mayLeave: '500',
+      everything: '500',
+      gaps: [{ id: 'ideas', where: 'ideas', words, asset: null, amount: null, since: 1 }],
+    });
+  expect(laptop(mine).map(([name, sum]) => [name, sum])).toContainEqual(['Your ideas', '$500.00']);
+  phone(mine);
+  expect(
+    texts('.place')
+      .filter((one) => one.includes('Your ideas'))
+      .join(),
+  ).toContain('$500.00');
+  laptop(silent);
+  expect(texts('.m-all p').join()).toContain(words);
+  phone(silent);
+  expect(box.querySelector('.places')!.textContent).toContain(words);
 });
 
 // ---- a wallet with dollars and none of the network's own coin

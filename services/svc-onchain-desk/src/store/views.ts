@@ -38,12 +38,12 @@ const fillView = (row: FillRow, { sell, buy, final }: { sell: Token; buy: Token;
 });
 
 type Says = 'traded' | 'cancelled' | 'nothing';
-/** Our copy is so old that an ordinary node has forgotten what the contracts knew at its last block. */
+/** So far behind the newest block an ordinary node has forgotten what the contracts knew at the last one of our copy. */
 const OLDEST_COPY = 900;
 /**
- * What the contract says at the block of this answer, or at the newest one we have counted, about orders that are open as far as we were told. The two differ
- * only when a report never reached us, or not yet. Then the chain is right, and the order is looked after at once instead of when its turn comes. One that
- * isn't in the answer couldn't be asked about.
+ * What the contract says at the block of this answer, or at the newest one we have counted, about orders of which no report has reached us. It says more
+ * only when one never did, or not yet. Then the chain is right, and the order is looked after at once instead of when its turn comes. One that isn't in the
+ * answer couldn't be asked about.
  */
 async function askedAgain(
   app: App,
@@ -51,8 +51,10 @@ async function askedAgain(
   { cursor, at }: { cursor: Cursor | null; at: Hex | undefined },
 ): Promise<ReadonlyMap<string, Says>> {
   const says = new Map<string, Says>();
-  if (cursor === null || Date.now() / 1000 - Number(cursor.time) > OLDEST_COPY) return says;
-  const answers = await Promise.all(uids.map((uid) => app.chain.filled(uid, at ?? cursor.hash).catch(() => null)));
+  if (uids.length === 0) return says;
+  const block = at ?? (await copyAsked(app, cursor));
+  if (block === null) return says;
+  const answers = await Promise.all(uids.map((uid) => app.chain.filled(uid, block).catch(() => null)));
   for (const [i, uid] of uids.entries()) {
     const is = answers[i];
     if (is) says.set(uid, is.at);
@@ -63,6 +65,12 @@ async function askedAgain(
       UPDATE signed_orders SET next_try_at = now()
       WHERE uid = ANY(${ended}) AND next_try_at > now() + make_interval(secs => ${app.settings.retrySeconds})`;
   return says;
+}
+
+/** The last block of our copy, while a node still knows it. How old it is by the clock says nothing: a network may have rested. */
+async function copyAsked(app: App, cursor: Cursor | null): Promise<Hex | null> {
+  const newest = cursor && (await app.chain.latest().catch(() => null));
+  return newest && newest.time - cursor.time <= BigInt(OLDEST_COPY) ? cursor.hash : null;
 }
 
 const NOT_FINAL = 'If the network takes that back, the order can trade again.';
@@ -102,11 +110,12 @@ export async function orderViews(
         created_at: Date;
         gone_block: bigint | null;
         over: boolean;
+        untraded: boolean;
       })[]
     >`
     SELECT o.uid, o.wallet, o.kind, o.sell_token, o.buy_token, o.sell_units::text AS sell_units, o.buy_units::text AS buy_units, o.valid_to,
            o.state, o.note, o.created_at, f.sold::text AS sold, f.bought::text AS bought, f.block_number AS fill_block, f.tx_hash AS fill_tx,
-           i.block_number AS gone_block, o.valid_to < ${now} AS over
+           i.block_number AS gone_block, o.valid_to < ${now} AS over, o.untraded
     FROM signed_orders o LEFT JOIN fills f ON f.uid = o.uid LEFT JOIN invalidated i ON i.uid = o.uid
     WHERE ${'uid' in by ? tx`o.uid = ${by.uid}` : tx`o.wallet = ${by.wallet}`}
     -- What can still trade comes first: it must never be hidden by a hundred newer ones.
@@ -117,7 +126,8 @@ export async function orderViews(
   const final = cursor?.final ?? 0n;
   const says = await askedAgain(
     app,
-    rows.filter((r) => !r.fill_tx && r.gone_block === null && (!r.over || OPEN.includes(r.state))).map((r) => r.uid),
+    // Whatever we did about it: also one that was called back or turned down, or that ran out, may have traded in its last seconds.
+    rows.filter((r) => !r.fill_tx && r.gone_block === null && !r.untraded).map((r) => r.uid),
     { cursor, at: 'at' in by ? by.at : undefined },
   );
   return rows.map((row) => {
@@ -125,8 +135,9 @@ export async function orderViews(
     const buy = token(row.buy_token);
     const traded = filledRow(row);
     const said = says.get(row.uid);
-    // Whatever we did about it, and when: its time is over or it isn't. That it ran out is said only once the contract has said that it didn't trade.
-    const ranOut = row.over && OPEN.includes(row.state) && said === 'nothing';
+    // That its time is over ends it only once the contract has said that it didn't trade. While nobody can be asked, it may have.
+    const untraded = row.over && (row.untraded || said === 'nothing');
+    const ranOut = untraded && OPEN.includes(row.state);
     const stored = ranOut ? 'expired' : row.state === 'expired' && !row.over ? 'open' : row.state;
     const gone = row.gone_block !== null || said === 'cancelled';
     const state: OrderState = traded || said === 'traded' ? 'filled' : gone ? 'cancelled' : stored;
@@ -136,7 +147,7 @@ export async function orderViews(
       state === 'filled'
         ? fill?.settled === true
         : (state === 'cancelled' || state === 'expired' || state === 'refused') &&
-          ((row.gone_block !== null && row.gone_block <= final) || row.valid_to < (cursor?.finalTime ?? 0n));
+          ((row.gone_block !== null && row.gone_block <= final) || ((untraded || gone) && row.valid_to < (cursor?.finalTime ?? 0n)));
     const ends = (state === 'filled' && traded) || (state === 'cancelled' && gone) ? endsSoon(state) : null;
     return {
       uid: row.uid,
@@ -158,7 +169,7 @@ export async function orderViews(
               : null,
       fill,
       // Whoever has it already is not asked, neither while CoW is being told nor after that, nor when CoW itself didn't want it.
-      mayStillTrade: (state === 'cancelling' || state === 'cancelled' || state === 'refused') && !gone && !row.over,
+      mayStillTrade: (state === 'cancelling' || state === 'cancelled' || state === 'refused') && !gone && !untraded,
       settled,
       createdAt: row.created_at.toISOString(),
     };

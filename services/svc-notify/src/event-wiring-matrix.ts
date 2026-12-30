@@ -143,6 +143,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
       'Inbox row agents.run.completed for the person whose background agent run finished, linking to the agent, once per run; the email, SMS or push they asked for gets its delivery row even when no vendor is set',
   },
   {
+    event: 'followLookCompleted',
+    durable: 'notify-follow-look-completed',
+    subject: 'intafaced.follow.look.completed',
+    effect: 'Inbox row for the person who asked what following a trader would have left, once per look, and a push where they allowed one',
+  },
+  {
     event: 'supportTicketResolved',
     durable: 'notify-support-ticket-resolved',
     subject: 'intafaced.support.ticket.resolved',
@@ -235,6 +241,13 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     durable: 'notify-strategy-run-ended',
     subject: 'intafaced.trade.strategy_run.closed',
     effect: 'One inbox row for the person when a strategy of theirs stopped without them, once per run, sent out of app',
+  },
+  {
+    event: 'strategyPermissionEnds',
+    durable: 'notify-strategy-permission-ends',
+    subject: 'intafaced.trade.strategy_permission.triggered',
+    effect:
+      'One inbox row for the person two weeks before a strategy of theirs may trade no more, on the last day and once it is over, sent out of app',
   },
   {
     event: 'venueUrgentNotice',

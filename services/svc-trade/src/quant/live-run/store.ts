@@ -46,6 +46,10 @@ export interface LiveRunRecord {
   readonly state: LiveRunState;
   readonly endReason: LiveRunEndReason | null;
   readonly permission: LiveRunPermission;
+  /** Until when the exchange takes what it signs. Null: it never began. */
+  readonly permissionUntil: Date | null;
+  /** The how manieth permission this is: 0 is the one it began with. Each has a key of its own. */
+  readonly permissionNo: number;
   readonly restarts: number;
   readonly nextSeq: number;
   readonly strategyState: { readonly ticks: number };
@@ -86,7 +90,18 @@ export interface LiveRunEvent {
 export type LiveRunPatch = Partial<
   Pick<
     LiveRunRecord,
-    'state' | 'endReason' | 'permission' | 'restarts' | 'strategyState' | 'heartbeatAt' | 'startedAt' | 'stoppedAt' | 'stopSeq'
+    | 'state'
+    | 'endReason'
+    | 'agentAddress'
+    | 'permission'
+    | 'permissionUntil'
+    | 'permissionNo'
+    | 'restarts'
+    | 'strategyState'
+    | 'heartbeatAt'
+    | 'startedAt'
+    | 'stoppedAt'
+    | 'stopSeq'
   >
 >;
 
@@ -111,6 +126,8 @@ export const liveOrderKey = (runId: string, seq: number) => `algo:order:${runId}
 export const liveLiquidateKey = (runId: string, seq: number) => `algo:liquidate:${runId}:${seq}`;
 export const liveStopKey = (runId: string, seq: number) => `algo:stop:${runId}:${seq}`;
 export const liveApproveKey = (strategyId: string, runId: string) => `algo:deploy:${strategyId}:${runId}:approve`;
+/** The one after it, and so on: `algo:deploy:<strategy>:<run>:approve:<no>`. */
+export const liveRenewKey = (strategyId: string, runId: string, no: number) => `${liveApproveKey(strategyId, runId)}:${no}`;
 export const liveFundKey = (strategyId: string, runId: string, seq = 1) => `algo:fund:${strategyId}:${runId}:${seq}`;
 
 export class InMemoryLiveRunStore implements LiveRunStore {

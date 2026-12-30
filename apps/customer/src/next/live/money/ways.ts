@@ -37,6 +37,8 @@ const place: Record<Where, string> = {
   wallet: 'your wallet',
   spending: 'Spending',
   protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
 };
 
 function short(where: Where, asset: string, most: Scaled, least: Scaled | null): string | null {
