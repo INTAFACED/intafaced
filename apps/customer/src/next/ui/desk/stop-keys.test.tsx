@@ -189,6 +189,90 @@ test('a desk key follows keyboard focus or the desk market, never a chart under 
   }
 });
 
+// Catches: a footer that names the desk's market while the key, or a press on it, reviews closing the focused chart's (#20420).
+test('the footer names the market its key and a press on it would close', async () => {
+  const frame = document.createElement('div');
+  frame.className = 'summit';
+  frame.innerHTML = '<div class="chart" data-market="BTC-PERP"><canvas tabindex="0"></canvas><button></button></div>';
+  document.body.append(frame);
+  const chart = frame.querySelector<HTMLElement>('.chart')!,
+    canvas = frame.querySelector('canvas')!,
+    somewhere = () => document.querySelector<HTMLButtonElement>('[data-somewhere]')!,
+    foot = () => [...document.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Hold F')),
+    says = () => foot()?.textContent ?? null,
+    closing = (coin: string) => 'Hold F to review closing ' + coin,
+    focus = (on: HTMLElement) => act(async () => on.focus()),
+    named = (market: string): Draft => ({ do: 'close', market, share: '1', kind: 'market', orders: 'cancel' }),
+    fresh = async (rows: readonly Position[], market = 'ETH-PERP') => {
+      reviewed.length = 0;
+      await act(async () => root.render(null));
+      await show(rows, { market, list: false });
+    };
+  const hold = async () => {
+    await press('f');
+    await pass(700);
+  };
+  try {
+    await fresh([long, btc]);
+    expect(says()).toBe(closing('ETH'));
+    await focus(canvas);
+    expect(says()).toBe(closing('BTC'));
+    await hold();
+    expect(reviewed).toEqual([named('BTC-PERP')]);
+
+    // A press by hand leaves the keyboard where it is, and one by a screen reader takes it along: both mean what stands there.
+    await fresh([long, btc]);
+    await focus(canvas);
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    await act(async () => {
+      foot()!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      foot()!.dispatchEvent(down);
+    });
+    expect(down.defaultPrevented).toBe(true);
+    await pass(700);
+    expect(reviewed).toEqual([named('BTC-PERP')]);
+    await fresh([long, btc]);
+    await focus(canvas);
+    await focus(foot()!);
+    expect(says()).toBe(closing('BTC'));
+    await act(async () => foot()!.click());
+    expect(reviewed).toEqual([named('BTC-PERP')]);
+    await fresh([long, btc]);
+    await focus(canvas);
+    await focus(foot()!);
+    await hold();
+    expect(reviewed).toEqual([named('BTC-PERP')]);
+
+    // Outside a chart it is the desk's market again.
+    await fresh([long, btc]);
+    await focus(canvas);
+    await focus(somewhere());
+    expect(says()).toBe(closing('ETH'));
+    await focus(canvas);
+    await act(async () => canvas.blur());
+    expect(says()).toBe(closing('ETH'));
+
+    // The chart takes another market, and then leaves the desk, while it has the keyboard.
+    await focus(canvas);
+    await act(async () => void (chart.dataset.market = 'SOL-PERP'));
+    expect(says()).toBeNull();
+    await act(async () => void (chart.dataset.market = 'BTC-PERP'));
+    expect(says()).toBe(closing('BTC'));
+    await act(async () => frame.remove());
+    expect(says()).toBe(closing('ETH'));
+    document.body.append(frame);
+
+    // Only the chart's market is open: there is something to close, and the desk's own market no longer hides it.
+    await fresh([btc]);
+    expect(says()).toBeNull();
+    await focus(canvas);
+    expect(says()).toBe(closing('BTC'));
+    expect(sent).toEqual([]);
+  } finally {
+    frame.remove();
+  }
+});
+
 // Catches: the key reaching the ticket as an order, the wrong step or side, the target going along, and one yes that sends two changes.
 test('M takes the stop of the market on screen, the arrows move it, and one Enter and one yes send it once', async () => {
   await show([btc, long]);
