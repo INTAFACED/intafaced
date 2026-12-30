@@ -200,9 +200,9 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, signa
       kept: money === 'by list' ? 'apart' : money === 'together' ? 'together' : null,
       dollars: formatAmount(coins.reduce((all, { token, total }) => (token === DOLLAR ? all + total : all), ZERO)),
       // A move before the first one that is read would look like money from nowhere.
-      futures: record.futures
-        .filter(({ atMs }) => atMs >= movesFromMs)
-        .map(({ atMs, worth, made }) => ({ atMs, worth: formatAmount(worth), made: formatAmount(made) })),
+      futures: record.futures.flatMap(({ atMs, worth, made }) =>
+        worth === undefined || atMs < movesFromMs ? [] : [{ atMs, worth: formatAmount(worth), made: formatAmount(made) }],
+      ),
       moves:
         partly &&
         partMoves(
