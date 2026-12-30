@@ -1,1 +1,6 @@
-while (Q.urls.length < 4) print(await Q.make());
+globalThis.P = print; const b = Q.laptop ?? t, p = b.page;
+const all = ['split the dinner bill with zzqcz', 'share the dinner bill with zzqcz', 'send the taxi money to zzqcz', 'ask zzqcz for the dinner money', 'zzqcz owes me 20', 'split our electricity and water bill between zzqcz and me', 'share the btc chart', 'ethereum'];
+const kept = () => p.evaluate(() => JSON.stringify({ ...localStorage })).then((s) => [/zzqcz/.test(s), /share the btc chart/.test(s), /ethereum/.test(s)]);
+for (const [n, where] of [['home', '/home'], ['desk', '/trade/futures']]) { await p.goto(kit.PUBLIC + where); await kit.settlePage(p); await kit.wait(2500);
+ for (const line of all) { await p.keyboard.press('Control+k'); await kit.wait(700); await p.keyboard.type(line, { delay: 12 }); await kit.wait(600); await p.keyboard.press('Escape'); await kit.wait(300); await p.keyboard.press('Escape'); await kit.wait(300); }
+ P(n, 'the name / a trading line / a coin is kept:', JSON.stringify(await kept())); await p.keyboard.press('Control+k'); await kit.wait(700); const seen = []; for (let i = 0; i < 9; i++) { await p.keyboard.press('ArrowUp'); await kit.wait(200); seen.push(await p.evaluate(() => document.activeElement?.value ?? document.activeElement?.textContent?.slice(0, 60) ?? '')); } P(n, 'arrow up brings', JSON.stringify([...new Set(seen)])); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); }
