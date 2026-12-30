@@ -1,5 +1,4 @@
-globalThis.PR = print; const { l, h } = W; W.S = [];
-for (const x of [h, l]) { x.sends = 0; x.cut = true; await x.page.route(/wallet-provider\/client\/sendtx/, async (r) => { x.sends++; W.S.push((x === h ? 'phone ' : 'mac ') + x.sends); if (x.cut && x.sends === 2) { W.S.push('lost'); return r.abort(); } return r.continue(); }); }
-await W.tap(h, 'Stop it'); await W.follow(h, 'p-stays', 20); await W.now('phone ended'); print(W.S);
-print('phone place', await W.page(h, 'What it allows')); await h.snap('p-stays-place');
-await W.tap(h, 'Take away what nothing needs'); await W.follow(h, 'p-tidy', 8); await W.now('tidied');
+globalThis.PR = print; const { l, h } = W;
+l.cut = false; await W.start(l, 'Sell'); await W.tap(l, 'If it falls'); await W.fill(l, /You sell/, '1.5'); await W.fill(l, /falls to/, '2600'); await kit.wait(1000); await W.go(l, 'm-stop', /^Hold to sell/, 12);
+l.sends = 0; l.cut = true; await W.tap(l, 'Stop it'); await W.follow(l, 'm-stays', 22); await W.now('mac ended'); print(W.S);
+print('mac place', await W.page(l, 'What it allows')); await l.snap('m-stays-place'); h.cut = false; l.cut = false;
