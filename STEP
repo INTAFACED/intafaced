@@ -1,3 +1,6 @@
-await page.getByRole('textbox', { name: /Size/ }).locator('visible=true').first().fill('500');
-await page.getByText('+ Target').locator('visible=true').first().click().catch(e=>print(e.message.split('\n')[0])); await page.waitForTimeout(800);
-print(await page.locator('input:visible').evaluateAll(es => es.map(e => `${e.getAttribute('aria-label') || e.labels?.[0]?.innerText || e.placeholder}=${e.value}|${e.checked}`)));
+await page.getByLabel(/Auto-close price/).fill('49500');
+await page.getByLabel(/Target price/).fill('46000'); await page.waitForTimeout(1500);
+let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Buy / Long'), x.indexOf('Position at price')));
+await page.getByRole('button', { name: /Review/ }).locator('visible=true').last().click(); await page.waitForTimeout(1500);
+await t.snap('ladder-review');
+print('---REVIEW', await page.getByRole('dialog').last().innerText());
