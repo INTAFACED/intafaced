@@ -18,6 +18,7 @@ import {
   pastPricesOf,
   triggerChangeRule,
   venueClientOrderId,
+  quoteForPracticeAccount,
   builderFeeOnOrder,
   type AccountCopyForget,
   type PracticeRun,
@@ -1189,7 +1190,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     // Read after the wait: the account may have changed meanwhile.
     const state = this.of(account);
     const coin = coinOf(intent.symbol);
-    if (coin !== null) return this.asOf(this.coinPreview(state, m, { intent, coin, far }));
+    if (coin !== null) {
+      this.checkQuoteAccount(state, intent);
+      return this.asOf(this.coinPreview(state, m, { intent, coin, far }));
+    }
     const waits = isTriggerEntry(intent);
     if (intent.trigger && !waits) this.refuse('not_offered', 'a stop or a target is not previewed: it fills only once its price is met');
     const { side, price } = intent;
@@ -1488,7 +1492,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     }
   }
 
+  private checkQuoteAccount(state: AccountState, order: PlaceUserOrderIntent): void {
+    if (!quoteForPracticeAccount(order.clientOrderKey, state.no))
+      this.refuse('venue_rejected', 'it was meant for the account you had before: review it again');
+  }
+
   private checkOne(state: AccountState, order: PlaceUserOrderIntent): void {
+    // Run at prepare and again in the synchronous transaction that applies it.
+    this.checkQuoteAccount(state, order);
     this.checkOrder(this.shownBy(order.symbol), order);
     this.checkBuilder(state, order);
     venueClientOrderId(this.venue.id, order.clientOrderKey);
