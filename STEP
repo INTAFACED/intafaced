@@ -1,3 +1,0 @@
-const look = async (n, url) => { const x = await Q.one('phone', n), p = x.page; await p.goto(url); await kit.settlePage(p); await kit.wait(2000); const X = p.getByRole('button', { name: 'Look around without signing in' }); const err = []; p.on('pageerror', (e) => err.push(e.name));
- await X.tap(); for (let i = 0; i < 24; i++) { const s = [new URL(p.url()).pathname, 'door ' + await X.count(), 'sheets ' + await p.getByRole('dialog').count()].join(' '); if (s !== look.was) print(n, i * 0.25, s); look.was = s; await kit.wait(250); } await x.snap('end'); print(n, 'errors', err.join() || 'none', (await kit.squash(p.locator('body'))).slice(-160)); await x.ctx.close(); };
-await look('nolink', kit.PUBLIC + '/login?redirect=/money'); await look('link', Q.urls[1]);
