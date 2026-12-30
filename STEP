@@ -1,6 +1,6 @@
-await page.setViewportSize({width:1440,height:900});
-await page.goto(new URL('/lab',page.url()).href); await page.waitForTimeout(4000);
-print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' | ').slice(0,900));
-print(await page.locator('textarea,input[type=text]').count());
-print(JSON.stringify((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,40)));
-await t.snap('lab');
+const url=new URL('/lab',page.url()).href;
+const says=['Buy BTC when it falls 5% in a day, take 3% or cut it at 2%','buy BTC when RSI is below 30, sell at +3% / -2%','buy BCT when RSI is below 30, sell above 55, stop 3%','BTC: 95 percent of the 20 SMA or less is where I buy, stop 5%','buy BTH when RSI is below 30, stop 3%'];
+const p=await home('phone');
+const run=async(pg,name,T)=>{ for(const [i,s] of says.entries()){ await pg.goto(url); const box=pg.locator('textarea,input[type=text]').first(); await box.waitFor({timeout:20000}); await box.fill(s); await pg.getByRole('button',{name:'Read it back to me'}).click(); await pg.waitForTimeout(3500);
+ const x=(await pg.locator('body').innerText()).replace(/\n+/g,' | '); const a=x.indexOf('Read it back to me'), b=x.indexOf('Or begin with'); print(name+' '+(i+1)+': '+x.slice(a<0?0:a+18, b>a?b:a+900).slice(0,700)); if(i===0||i===2||i===4) await T.snap('read-'+(i+1)); } };
+await Promise.all([run(page,'laptop',await open('laptop')), run(p.page,'phone',p)]);
