@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Make my main key'}).click();
+await page.getByText('Make my main key',{exact:true}).click();
 await page.waitForTimeout(8000);
 await t.snap('p-key');
-print((await page.locator('.you.room, [role=dialog], .sheet').allInnerTexts()).join('\n').replace(/\n+/g,'\n').slice(0,3000));
+print((await page.locator('body').innerText()).replace(/\n+/g,'\n').slice(-1200));
