@@ -1,4 +1,6 @@
+await page.waitForTimeout(30000);
 const body=async()=>(await page.locator('body').innerText()).replace(/0x[0-9a-fA-F]{3,}…[0-9a-fA-F]+/g,'0x…').slice(0,1500);
-await page.getByRole('button',{name:'End all 2 with one signature'}).click(); await page.waitForTimeout(4000);
-print(await body()); print((await page.getByRole('button').allInnerTexts()).filter(Boolean));
-await t.snap('stop-pressed');
+print(await body()); await t.snap('stop-after');
+await page.keyboard.press('Escape'); await t.go('/money'); await t.draws?.(20); await page.waitForTimeout(8000);
+const m=await body(); const all=(await page.locator('body').innerText()); print(all.slice(all.indexOf('From your wallet'), all.indexOf('From your wallet')+700));
+await t.snap('money-after');
