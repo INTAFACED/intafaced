@@ -1,8 +1,0 @@
-const { h, b, c } = P;
-for (const k of ['b', 'c']) { const x = P[k], p = x.page;
-  await p.locator('.people button, .pay-between button', { hasText: 'Nothing left so far' }).last().click(); await kit.wait(1500); await x.snap('page'); print(k, 'PAGE', await kit.squash(p.locator('[role=dialog], .pay-item, main').last()).then((s) => s.slice(-700)));
-  await p.getByRole('button', { name: /^Pay \$20/ }).last().click(); await kit.wait(3500); await x.snap('sure2'); 
-  await p.getByRole('button', { name: /^Hold to pay/ }).last().click({ delay: 1300 }); await kit.wait(16000); await x.snap('done'); print(k, 'DONE', P.posts[k], p.url(), (await kit.squash(p.locator('body'))).match(/.{0,80}\$20\.00.{0,160}/g)?.slice(0, 6)); }
-for (const k of ['b', 'c']) { const x = P[k], p = x.page; await p.goto(kit.PUBLIC + '/money'); await kit.settlePage(p); await kit.wait(2500); const tab = p.getByRole('tab', { name: 'People' }); if (await tab.count()) { await tab.click(); await kit.wait(1200); }
-  const l = p.locator('.people, .pay-between').last(); await l.scrollIntoViewIfNeeded(); await kit.wait(400); await x.snap('after'); print(k, 'AFTER', await kit.squash(l), (await kit.squash(p.locator('body'))).match(/Your wallet Only you.{0,40}/)?.[0]); }
-await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(3000); print('receiver', await kit.squash(h.page.locator('.people').last()), (await kit.squash(h.page.locator('body'))).match(/Your wallet.{0,60}/g));
