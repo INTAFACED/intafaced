@@ -1,8 +1,0 @@
-const read=async(l)=>print(l, (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
-await page.context().setOffline(true);
-await page.waitForTimeout(2000);
-await kit.price('ETH', 1490);
-for (const ms of [3000,10000]) { await page.waitForTimeout(ms); await read('offline+stop+'+ms); }
-await page.context().setOffline(false);
-for (const ms of [3000,8000,10000]) { await page.waitForTimeout(ms); await read('online+'+ms); }
-await t.snap('04-closed');
