@@ -44,7 +44,7 @@ import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, b
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
-import { badNumberIn, numbersIn, unclearDollars } from './numbers.ts';
+import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numbers.ts';
 import { inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksWhatLeaves } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
@@ -1045,6 +1045,10 @@ function search(s: Seen, words: string): readonly Group[] {
     }),
   ];
 }
+/** A number that can't be read, or that can be two amounts. Nothing else is offered for such words. */
+const check = (s: Seen, why: string): readonly Group[] => [
+  { title: 'Check', rows: [row(s, 'step:none', 'Check the number', '', { is: 'step' }, 'bad-number', why)] },
+];
 function searchAll(s: Seen, words: string): readonly Group[] {
   const raw = inOurWords(ownMoney(words)),
     text = reads(s, raw),
@@ -1098,8 +1102,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   if (s.plug.copy && used) return [{ title: 'Account', rows: [useRow(s, s.plug.copy, used)] }];
   const unclear = unclearDollars(raw);
   if (unclear || badNumberIn(s.host.owns ? text : numbersIn(text))) {
-    const why = unclear ?? 'Use a decimal number with at most 18 places after the point.';
-    return [{ title: 'Check', rows: [row(s, 'step:none', 'Check the number', '', { is: 'step' }, 'bad-number', why)] }];
+    return check(s, unclear ?? 'Use a decimal number with at most 18 places after the point.');
   }
   if (!q.all) return text.trim() ? [] : start(s, names);
   const typed = text.trim().toLowerCase();
@@ -1166,6 +1169,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     matchedOrderRef = rawLine?.off ? list(s.plug.orders).some((o) => orderRefFit(typed, o) !== null) : false,
     line = matchedOrderRef ? null : rawLine;
   if (line?.id === 'step:none') return [{ title: 'Trade', rows: [line] }];
+  // No word beside the number says dollars, so only who read the whole sentence can tell: "risk 1.000", "withdraw 1.000 for the rent".
+  const which = [line?.off, typedNow?.off].find((off) => asksWhichDollars(off));
+  if (which) return check(s, which);
   // Spoken disambiguation: show ONLY the question heading (e.g. "$50 or $15?") and its human-readable answers,
   // with NO duplicate disabled line row and NO unrelated search noise.
   let spokenAsk: string | null = null;
