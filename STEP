@@ -1,8 +1,5 @@
 const p = await home('phone'); const pg=p.page;
-globalThis.ph = async (tab) => { await globalThis.fresh(p); await p.go('/home'); await p.go('/money'); await kit.wait(2500); await pg.getByRole('button',{name:tab,exact:true}).first().click(); await kit.wait(1500); };
-await globalThis.ph('Pay');
-await pg.getByPlaceholder('0',{exact:true}).fill('1.11'); await pg.getByRole('button',{name:'T trader_ebeda0044485'}).click(); await pg.getByPlaceholder('Say what it is for').fill('phone pay'); await kit.wait(800); await p.snap('a-ph-pay-filled');
-print((await kit.within(5000, kit.pressable(pg),'x')).slice(0,600));
+await pg.locator('button').filter({hasText:'trader_eb'}).last().click(); await kit.wait(500); await pg.getByPlaceholder('Say what it is for').fill('phone pay'); await kit.wait(800); await p.snap('a-ph-pay-filled');
 await pg.getByRole('button',{name:/^Review/}).click(); await kit.wait(3500); await p.snap('a-ph-pay-review');
 await globalThis.hold(p); await kit.wait(22000); await p.snap('a-ph-pay-done');
 print('DONE', ((await kit.squash(pg.locator('body'))).match(/.{0,80}(Arrived|On its way|Not certain).{0,160}/)||['?'])[0]);
