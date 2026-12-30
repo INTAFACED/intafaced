@@ -1,6 +1,2 @@
-const G = globalThis; let p = G.phone.p;
-const had = await p.evaluate(()=>Object.keys(localStorage).filter(k=>/main-key|protected/.test(k)));
-print('remembered', had.join(' '));
-await G.phone.cdp.send('WebAuthn.clearCredentials',{authenticatorId:G.phone.id}); await p.evaluate(()=>{for(const k of Object.keys(localStorage)) if(/main-key|protected/.test(k)) localStorage.removeItem(k)}); await p.close();
-const k = await G.keyed(G.phone.t.ctx); G.phone = { t: G.phone.t, ...k }; p = k.p;
-await G.at(p,'?kept=key%20lost'); print(p.url()); await G.shot(p,'20-newphone-lost'); print(await G.sheet(p)); print(await kit.pressable(p));
+const G = globalThis; const p = G.phone.p;
+await p.getByRole('button',{name:'Make a new main key'}).click(); await kit.wait(5000); await G.shot(p,'21-newphone-key'); print(await G.sheet(p)); print(await kit.pressable(p));
