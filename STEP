@@ -1,4 +1,0 @@
-print('cee reads:', (await kit.squash(P.all.cee.page.locator('body'))).match(/.{0,200}(name others see|That name|has that|is taken|isn.t free|already).{0,160}/i)?.[0]);
-await t.go('/home'); await t.go('/money'); await kit.wait(2000);
-print('ana reads:', (await kit.squash(t.page.locator('body'))).match(/Pay somebody.{0,160}/)?.[0]); await t.snap('names-list');
-const n = await P.bal(); print(P.show(n));
