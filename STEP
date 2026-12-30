@@ -1,3 +1,6 @@
-const c = page.getByRole('button',{name:/Confirm close position/}); if (!(await c.count())) { await page.getByRole('button',{name:'Close',exact:true}).first().click(); await page.waitForTimeout(2500); }
-await c.first().click(); await page.waitForTimeout(15000);
-await t.snap('replay-result'); const a = await page.locator('body').innerText(); print(a.slice(0,2500));
+t = await home('phone'); page = t.page; await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Activity/}).last().click(); await page.waitForTimeout(2000);
+await t.snap('phone-activity'); print((await page.getByRole('button').allInnerTexts()).filter(x=>/ETH/.test(x)).slice(0,8));
+await page.getByRole('button',{name:/^ETH long\s+by hand/}).first().click(); await page.waitForTimeout(2500);
+await t.snap('phone-deal'); await page.getByRole('button',{name:'What if I’d done it differently?'}).first().click(); await page.waitForTimeout(12000);
+await t.snap('phone-replay'); print((await page.locator('body').innerText()).slice(0,900)); print((await page.getByRole('button').allInnerTexts()).filter(x=>x.length<40).slice(0,30));
