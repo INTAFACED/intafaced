@@ -1,10 +1,34 @@
-await page.locator('.alone-list .lab-idea').first().click({ timeout: 5000 });
-await new Promise(r => setTimeout(r, 3000));
-print('held', await globalThis.__see());
-await t.snap('s-held');
-await page.getByRole('button', { name: 'Back' }).first().click({ timeout: 4000 });
-await new Promise(r => setTimeout(r, 800));
-await page.locator('.alone-list').getByRole('button', { name: 'Stop everything' }).click({ timeout: 4000 });
-await new Promise(r => setTimeout(r, 4000));
-print('all', (await page.locator('.alone-all').innerText()).replace(/\n+/g, ' | ').slice(0, 700));
-await t.snap('s-held-all');
+await page.addInitScript(() => {
+  const inner = window.fetch;
+  window.fetch = async (...a) => {
+    const u = decodeURIComponent(String(a[0]?.url ?? a[0])), mode = sessionStorage.getItem('__mode') || '';
+    if (mode === 'looking' && /strategyRuns\./.test(u)) return new Promise(() => {});
+    const res = await inner(...a);
+    if (!['money', 'unreadresult', 'unreadpart'].includes(mode) || !/strategyRuns\./.test(u)) return res;
+    try {
+      const j = await res.clone().json();
+      const walk = (o) => {
+        if (!o || typeof o !== 'object') return;
+        if (o.runId && 'isOnItsWay' in o && 'open' in o) {
+          const over = { state: 'over', trades: false, isOnItsWay: false, stoppedAt: o.startedAt, ended: { why: 'user_stop', words: 'You stopped it.' } };
+          if (mode === 'money') Object.assign(o, over, { open: [], made: null, worth: null, madeInAll: null });
+          if (mode === 'unreadresult') Object.assign(o, { made: null, madeInAll: null });
+          if (mode === 'unreadpart') Object.assign(o, over, { open: null, made: null, worth: null, madeInAll: null });
+          return;
+        }
+        if (mode === 'unreadresult' && Array.isArray(o.trades) && 'netPercent' in o) { o.__broken = 1; o.net = undefined; return; }
+        Object.values(o).forEach(walk);
+      };
+      walk(j);
+      return new Response(JSON.stringify(j), { status: res.status, headers: res.headers });
+    } catch { return res; }
+  };
+});
+const go = async (mode) => {
+  await page.evaluate((m) => sessionStorage.setItem('__mode', m), mode);
+  await page.reload(); await new Promise(r => setTimeout(r, 6000));
+  await page.locator('.alone-list .lab-idea').first().click({ timeout: 4000 }); await new Promise(r => setTimeout(r, 2500));
+  print(mode, await globalThis.__see()); await t.snap('s-' + mode);
+};
+globalThis.__go = go;
+await go('money'); await go('unreadpart'); await go('unreadresult');
