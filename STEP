@@ -1,181 +1,206 @@
-// Step B: Ticket switches, Book/Trades/Chart price clicks, Focus vs Hover keys, Add panel names, Own window
+// Step C1: Group 2 book focus + keys, Post-only checks, Own window reload, Home vs Desk Search & 50% size comparison
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP', { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('.summit .ticket', { timeout: 25000 });
 await page.waitForTimeout(2000);
-
-// Ensure Trading layout with Order book & Trades visible
 await page.keyboard.press('Alt+1');
-await page.waitForTimeout(600);
+await page.waitForTimeout(500);
 
-const readTicket = async () => page.evaluate(() => {
-  const f = document.querySelector('.summit form.orderForm');
-  if (!f) return null;
-  const activeTab = f.querySelector('.method [aria-selected="true"], .method .active')?.textContent?.trim() ?? null;
-  const side = f.querySelector('.side [aria-pressed="true"]')?.textContent?.trim() ?? null;
-  const unitBtn = f.querySelector('button[role="combobox"][aria-label="Size in"]')?.textContent?.trim() ?? null;
-  const triggerBtn = [...f.querySelectorAll('.method button')].find(b => /Trigger/i.test(b.textContent ?? ''));
-  const triggerActive = triggerBtn?.getAttribute('aria-pressed') ?? null;
-  const triggerInput = f.querySelector('[data-label="Trigger price"] input')?.value ?? null;
-  const limitInput = f.querySelector('[data-label="Limit price"] input')?.value ?? null;
-  const sizeInput = f.querySelector('[data-label="Size"] input, [data-label="How much can you lose?"] input, [data-label="Risk $"] input')?.value ?? null;
-  const fillSelect = f.querySelector('label.expires select')?.value ?? null;
-  const postOnly = [...f.querySelectorAll('label')].find(l => /Post only/i.test(l.textContent ?? ''))?.querySelector('input')?.checked ?? null;
-  const ladderOn = !!f.querySelector('.band, [data-label="From"] input, [data-label="Lower"] input') || [...f.querySelectorAll('button')].some(b => /− Ladder|Remove ladder/i.test(b.textContent ?? ''));
-  const levBtn = f.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80) ?? null;
-  return { levBtn, side, activeTab, unitBtn, triggerActive, triggerInput, limitInput, sizeInput, fillSelect, postOnly, ladderOn };
+// 1) Put Order book into group 2 -> SOL, keep Ticket on BTC (group 1)
+const bookEl = page.locator('.summit .panel').filter({ has: page.locator('.depth.bids') }).first();
+await bookEl.locator('.head button').first().click();
+await page.waitForTimeout(200);
+await page.locator(':popover-open button, [role="menu"] button').filter({ hasText: /^2$/ }).first().click();
+await page.waitForTimeout(200);
+// Pick SOL inside group 2 popover/menu
+const solBtn = page.locator(':popover-open button, [role="menu"] button').filter({ hasText: /^SOL\b/ }).first();
+if (await solBtn.count()) await solBtn.click();
+await page.waitForTimeout(500);
+// Close menu if still open
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+
+const beforeBookKey = await page.evaluate(() => ({
+  url: location.href,
+  bookHead: document.querySelector('.summit .depth.bids')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 60),
+  ticketHead: document.querySelector('.summit .ticket')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 60),
+}));
+
+// Click inside the SOL Order book header/panel to focus it (not a price row, so it doesn't click a price)
+await bookEl.locator('.head').click({ position: { x: 120, y: 10 } }).catch(async () => {
+  await bookEl.locator('.depth.asks').focus().catch(() => {});
 });
+await page.waitForTimeout(150);
+// Also click a non-price element inside Order book
+const spreadEl = bookEl.locator('.mid, .spread, small').first();
+if (await spreadEl.count()) await spreadEl.click().catch(() => {});
+await page.waitForTimeout(150);
+await page.keyboard.press('s');
+await page.waitForTimeout(300);
+const afterBookKey = await page.evaluate(() => ({
+  url: location.href,
+  activeTag: document.activeElement?.tagName,
+  activeInBook: !!document.activeElement?.closest('.panel')?.querySelector('.depth.bids'),
+  ticketHead: document.querySelector('.summit .ticket')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 60),
+  side: document.querySelector('.summit .ticket .side [aria-pressed="true"]')?.textContent?.trim(),
+}));
+print('BOOK_GROUP2_FOCUS_KEY_S', { beforeBookKey, afterBookKey });
 
-// Switch from Loss mode to USDC so Details/Fill/Limit/Ladder are visible
+// 2) Test Post-only on same market (BTC): click bid in BTC book vs click in Trades
+await page.keyboard.press('Alt+1');
+await page.waitForTimeout(400);
+// Reset book back to group 1 if needed
+const bookEl2 = page.locator('.summit .panel').filter({ has: page.locator('.depth.bids') }).first();
+const bHead = await bookEl2.locator('.head button').first().textContent();
+if (bHead && !bHead.startsWith('1')) {
+  await bookEl2.locator('.head button').first().click();
+  await page.waitForTimeout(150);
+  await page.locator(':popover-open button, [role="menu"] button').filter({ hasText: /^1$/ }).first().click();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+}
+// Switch Ticket to Limit + USDC + Post only checked
 const unitCombo = page.locator('.summit .ticket button[role="combobox"][aria-label="Size in"]');
 if (await unitCombo.count()) {
   await unitCombo.click();
+  await page.waitForTimeout(120);
+  await page.locator('[data-unit="quote"]').click();
   await page.waitForTimeout(150);
-  const usdcOpt = page.locator('[data-unit="quote"]');
-  if (await usdcOpt.count()) await usdcOpt.click();
-  await page.waitForTimeout(200);
 }
-
-// Click Limit tab
 await page.locator('.summit .ticket .method').getByText('limit', { exact: true }).click();
-await page.waitForTimeout(200);
-print('T0_LIMIT_USDC', await readTicket());
-
-// 1) Check Trigger + click bid in Book
-const trigBtn = page.locator('.summit .ticket .method button', { hasText: 'Trigger' });
-const trigCount = await trigBtn.count();
-print('TRIGGER_BTN_COUNT', trigCount);
-if (trigCount) {
-  await trigBtn.click();
-  await page.waitForTimeout(200);
-  const trigField = page.locator('.summit .ticket [data-label="Trigger price"] input');
-  if (await trigField.count()) await trigField.fill('65000');
+await page.waitForTimeout(150);
+const postBox = page.locator('.summit .ticket label', { hasText: 'Post only' }).locator('input');
+if (await postBox.count()) {
+  if (!(await postBox.isChecked())) await postBox.click();
   await page.waitForTimeout(150);
-  const beforeClick = await readTicket();
-  const bidBtn = page.locator('.summit .bids button.level').first();
-  if (await bidBtn.count()) await bidBtn.click();
-  await page.waitForTimeout(250);
-  const afterClick = await readTicket();
-  print('T1_TRIGGER_CLICK_BOOK', { beforeClick, afterClick });
-}
-
-// 2) Check Fill select (Post only vs IOC vs Until time) + click bid in Book
-const fillSel = page.locator('.summit .ticket label.expires select');
-const fillOpts = await fillSel.evaluateAll(els => els.map(s => [...s.options].map(o => ({ v: o.value, t: o.textContent }))));
-print('FILL_OPTIONS', fillOpts);
-if (await fillSel.count()) {
-  await fillSel.selectOption('maker only');
-  await page.waitForTimeout(150);
-  const beforePost = await readTicket();
+  const p1 = await postBox.isChecked();
   await page.locator('.summit .bids button.level').nth(1).click();
   await page.waitForTimeout(200);
-  const afterPost = await readTicket();
-  print('T2A_POSTONLY_CLICK_BOOK', { beforePost: beforePost?.fillSelect, afterPost: afterPost?.fillSelect });
+  const p2 = await postBox.isChecked();
+  // Also check clicking Market tab then back to Limit tab
+  await page.locator('.summit .ticket .method').getByText('market', { exact: true }).click();
+  await page.waitForTimeout(150);
+  await page.locator('.summit .ticket .method').getByText('limit', { exact: true }).click();
+  await page.waitForTimeout(150);
+  const p3 = await postBox.isChecked();
+  print('POST_ONLY_FLOW', { checkedBeforeBook: p1, afterBookClick: p2, afterMarketBackToLimit: p3 });
+}
 
-  const allVals = fillOpts[0]?.map(o => o.v) ?? [];
-  for (const opt of allVals.filter(v => v !== 'rests' && v !== 'maker only')) {
-    await fillSel.selectOption(opt);
-    await page.waitForTimeout(150);
-    const b = await readTicket();
-    await page.locator('.summit .bids button.level').nth(2).click();
-    await page.waitForTimeout(200);
-    const a = await readTicket();
-    print('T2B_FILL_CLICK_BOOK', { opt, before: b?.fillSelect, after: a?.fillSelect });
+// 3) Check Own window (Alt+O) and reload recovery
+const beforeOwn = await page.evaluate(() => ({
+  panels: [...document.querySelectorAll('.summit .panel')].length,
+  heads: [...document.querySelectorAll('.summit .panel .head')].map(h => h.textContent?.trim().replace(/\s+/g, ' ').slice(0, 40)),
+}));
+const popupPromise = page.waitForEvent('popup', { timeout: 5000 }).catch(() => null);
+// Focus Order book panel menu -> Own window
+await bookEl2.locator('.head button').last().click();
+await page.waitForTimeout(200);
+const ownWinBtn = page.locator('[role="menu"] button, :popover-open button').filter({ hasText: /Own window/i }).first();
+let ownWinInfo = { hasBtn: await ownWinBtn.count(), popupOpened: false };
+if (await ownWinBtn.count()) {
+  await ownWinBtn.click();
+  const pop = await popupPromise;
+  await page.waitForTimeout(400);
+  ownWinInfo.popupOpened = !!pop;
+  ownWinInfo.mainPanelsWhileOpen = await page.evaluate(() => [...document.querySelectorAll('.summit .panel')].length);
+  if (pop) {
+    ownWinInfo.popupTitle = await pop.title().catch(() => '');
+    ownWinInfo.popupHasBook = await pop.locator('.depth.bids').count().catch(() => 0);
+    // Test pressing 's' inside popup window vs Ctrl+K
+    await pop.keyboard.press('Control+k').catch(() => {});
+    await page.waitForTimeout(250);
+    ownWinInfo.searchOpenedInMainFromPopup = await page.locator('.inksearch input').isVisible().catch(() => false);
+    if (ownWinInfo.searchOpenedInMainFromPopup) await page.keyboard.press('Escape');
+    // Reload main window WHILE popup is open to test recovery
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.summit .panel', { timeout: 20000 });
+    await page.waitForTimeout(1200);
+    ownWinInfo.mainPanelsAfterReload = await page.evaluate(() => [...document.querySelectorAll('.summit .panel')].length);
+    ownWinInfo.bookReturnedAfterReload = await page.locator('.summit .depth.bids').count();
+    await pop.close().catch(() => {});
   }
 }
+print('OWN_WINDOW_TEST', { beforeOwnCount: beforeOwn.panels, ownWinInfo });
 
-// 3) Check + Ladder + click bid in Book
-const ladderBtn = page.locator('.summit .ticket button', { hasText: 'Ladder' });
-if (await ladderBtn.count()) {
-  await ladderBtn.click();
+// 4) Compare SOL 50% size on Ticket vs Desk Search AND Home Search on fresh SOL-PERP
+// Switch to SOL-PERP and set leverage 5x isolated on Ticket
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP', { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('.summit .ticket', { timeout: 25000 });
+await page.waitForTimeout(1800);
+
+// Open margin/leverage popover on Ticket and set 5x Isolated
+const levButton = page.locator('.summit .ticket').locator('..').locator('.head button', { hasText: /Cross|Isolated/i }).first();
+const levBtnAlt = page.locator('.summit .panel .head button', { hasText: /Cross|Isolated/i }).first();
+const lb = (await levButton.count()) ? levButton : levBtnAlt;
+if (await lb.count()) {
+  await lb.click();
   await page.waitForTimeout(200);
-  const beforeLad = await readTicket();
-  await page.locator('.summit .bids button.level').first().click();
+  const isoBtn = page.locator(':popover-open button, dialog button, .pop button').filter({ hasText: /^Isolated$/i }).first();
+  if (await isoBtn.count()) await isoBtn.click();
+  const levInput = page.locator(':popover-open input[type="number"], :popover-open input[type="text"], :popover-open input').first();
+  if (await levInput.count()) {
+    await levInput.fill('5');
+    await levInput.press('Enter');
+  }
   await page.waitForTimeout(200);
-  const afterLad = await readTicket();
-  print('T3_LADDER_CLICK_BOOK', { beforeLad: beforeLad?.ladderOn, afterLad: afterLad?.ladderOn });
-}
-
-// 4) Check ALL 20 panel names with "add <name>" in Search
-const addNames = [
-  'chart', 'order book', 'trades', 'order', 'watchlist', 'trading', 'positions',
-  'open orders', 'history', 'funding', 'exposure', 'scanner', 'depth',
-  'trade flow', 'large trades', 'volume by price', 'technicals',
-  'hourly volume', 'performance', 'market bar'
-];
-const addRes = [];
-for (const name of addNames) {
-  await page.keyboard.press('Control+k');
-  const inp = page.locator('.inksearch input');
-  await inp.waitFor({ state: 'visible', timeout: 5000 });
-  await inp.fill(`add ${name}`);
-  await page.waitForTimeout(140);
-  const top = await page.evaluate(() => [...document.querySelectorAll('.inkbody [role="option"]')].slice(0, 3).map(e => e.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80)));
-  addRes.push({ name, top });
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(60);
+  await page.waitForTimeout(250);
 }
-print('ADD_PANEL_SEARCH', addRes);
+const solTicketHead = await page.locator('.summit .ticket').locator('..').locator('.head').textContent().catch(() => '');
+const solMarkText = await page.evaluate(() => document.querySelector('.summit .strip, .summit .head')?.textContent ?? '');
 
-// 5) Focus vs Hover on 5120x1440 Pro desk: focus ETH chart vs ETH book while Ticket is on BTC
-await page.setViewportSize({ width: 5120, height: 1440 });
-await page.waitForTimeout(400);
+// Switch Ticket to USDC + Market + 50%
+const uc = page.locator('.summit .ticket button[role="combobox"][aria-label="Size in"]');
+if (await uc.count()) {
+  await uc.click();
+  await page.waitForTimeout(120);
+  await page.locator('[data-unit="quote"]').click();
+  await page.waitForTimeout(150);
+}
+await page.locator('.summit .ticket .method').getByText('market', { exact: true }).click();
+await page.waitForTimeout(150);
+const fiftyBtn = page.locator('.summit .ticket .chips button', { hasText: /^50%$/ }).first();
+if (await fiftyBtn.count()) await fiftyBtn.click();
+await page.waitForTimeout(300);
+const ticketFifty = await page.evaluate(() => ({
+  head: document.querySelector('.summit .ticket')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' '),
+  sizeInput: document.querySelector('.summit .ticket [data-label="Size"] input')?.value ?? null,
+  summary: document.querySelector('.summit .ticket')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 400),
+}));
+
+// Now Desk Search: "long sol 50% no stop" and inspect preview / review
 await page.keyboard.press('Control+k');
-await page.locator('.inksearch input').fill('btc eth 15m with order book');
-await page.waitForTimeout(200);
+await page.locator('.inksearch input').fill('long sol 50% no stop');
+await page.waitForTimeout(350);
+const deskSearch50 = await page.evaluate(() => ({
+  rows: [...document.querySelectorAll('.inkbody [role="option"]')].slice(0, 2).map(e => e.textContent?.trim().replace(/\s+/g, ' ').slice(0, 140)),
+  effect: document.querySelector('.inkbody .effect')?.textContent?.trim().replace(/\s+/g, ' ') ?? null,
+}));
+await page.keyboard.press('Escape');
+await page.keyboard.press('Escape');
+
+// Also Desk Search: "long sol $300 no stop" -> open Review (don't confirm) and read text
+await page.keyboard.press('Control+k');
+await page.locator('.inksearch input').fill('long sol $300 no stop');
+await page.waitForTimeout(300);
 await page.keyboard.press('Enter');
-await page.waitForTimeout(800);
+await page.waitForTimeout(900);
+const deskReview300 = await page.evaluate(() => document.querySelector('dialog[open]')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 500) ?? null);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
 
-// Inspect charts and links in DOM
-const chartsInfo = await page.evaluate(() => {
-  return [...document.querySelectorAll('.summit .chart')].map((c, i) => ({
-    i,
-    market: c.dataset.market,
-    rect: c.getBoundingClientRect().toJSON(),
-  }));
-});
-print('TWO_CHARTS', chartsInfo);
+// Now go to Home ("/") and type the EXACT same "long sol $300 no stop" in Home Search -> inspect Review!
+await page.goto('https://app.local-test.invalid/home', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1800);
+await page.keyboard.press('Control+k');
+const homeInp = page.locator('input[role="combobox"], .inksearch input, input[placeholder*="Search" i]').first();
+await homeInp.waitFor({ state: 'visible', timeout: 8000 });
+await homeInp.fill('long sol $300 no stop');
+await page.waitForTimeout(400);
+const homeRow = await page.evaluate(() => [...document.querySelectorAll('[role="option"]')].slice(0, 2).map(e => e.textContent?.trim().replace(/\s+/g, ' ').slice(0, 140)));
+await page.keyboard.press('Enter');
+await page.waitForTimeout(1000);
+const homeReview300 = await page.evaluate(() => document.querySelector('dialog[open], [role="dialog"]')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 500) ?? null);
+await page.keyboard.press('Escape');
 
-if (chartsInfo.length >= 2) {
-  const btcChart = chartsInfo.find(c => c.market === 'BTC-PERP') ?? chartsInfo[0];
-  const ethChart = chartsInfo.find(c => c.market !== btcChart.market) ?? chartsInfo[1];
-  // Click ETH chart to focus it, then move mouse over BTC chart (without clicking), then press 's'
-  await page.mouse.click(ethChart.rect.x + ethChart.rect.width / 2, ethChart.rect.y + ethChart.rect.height / 2);
-  await page.waitForTimeout(150);
-  await page.mouse.move(btcChart.rect.x + btcChart.rect.width / 2, btcChart.rect.y + btcChart.rect.height / 2);
-  await page.waitForTimeout(150);
-  const activeBefore = await page.evaluate(() => document.activeElement?.closest('.chart')?.dataset.market ?? document.activeElement?.tagName);
-  await page.keyboard.press('s');
-  await page.waitForTimeout(300);
-  const afterS = await page.evaluate(() => ({
-    url: location.href,
-    ticketHead: document.querySelector('.summit .ticket')?.closest('.panel')?.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 60),
-    side: document.querySelector('.summit .ticket .side [aria-pressed="true"]')?.textContent?.trim(),
-  }));
-  print('FOCUS_ETH_HOVER_BTC_KEY_S', { eth: ethChart.market, btc: btcChart.market, activeBefore, afterS });
-}
-
-// Now put Order book into group 2 (SOL) while Ticket is on BTC (group 1), focus the SOL Order book, and press 'b' and 'Shift+B'
-const bookPanel = page.locator('.summit .panel').filter({ hasText: 'Order book' }).first();
-// Check link button on Order book header
-const bookHead = await page.evaluate(() => {
-  const books = [...document.querySelectorAll('.summit .panel')].filter(p => p.querySelector('.depth.bids'));
-  return books.map(b => ({
-    head: b.querySelector('.head')?.textContent?.trim().replace(/\s+/g, ' ').slice(0, 80),
-    btns: [...b.querySelectorAll('.head button')].map(x => ({ t: x.textContent?.trim(), al: x.getAttribute('aria-label') })),
-  }));
-});
-print('BOOK_HEAD', bookHead);
-
-// Switch link on Order book to group 2 if button exists
-const bookEl = page.locator('.summit .panel').filter({ has: page.locator('.depth.bids') }).first();
-const linkBtn = bookEl.locator('.head button').first();
-if (await linkBtn.count()) {
-  await linkBtn.click();
-  await page.waitForTimeout(200);
-  const menuText = await page.evaluate(() => [...document.querySelectorAll('[role="menu"], :popover-open, .menu, .pop')].map(e => e.textContent?.trim().replace(/\s+/g, ' ').slice(0, 140)));
-  print('LINK_MENU', menuText);
-  // Close any menu
-  await page.keyboard.press('Escape');
-}
+print('SOL_COMPARE', { solTicketHead, ticketFifty, deskSearch50, deskReview300, homeRow, homeReview300 });
