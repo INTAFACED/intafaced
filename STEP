@@ -1,4 +1,5 @@
-await kit.clock(new Date(Date.now() + 25*3600e3).toISOString());
-await moneyRoom(t).catch(e=>print(kit.why(e)));
-await t.snap('a-tomorrow');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Between you and others')[1]?.slice(0,900));
+seen.length = 0;
+await page.getByRole('button', {name:/No answer yet.*remind laptop|remind laptop/}).first().click(); await kit.wait(4000);
+await t.snap('a-remind-open'); print((await panel(page)) ?? '');
+await page.getByRole('button', {name:'Remind', exact:true}).click(); await kit.wait(6000);
+await t.snap('a-reminded'); print(await panel(page)); print(seen.filter(s=>/remind/.test(s)).join(' ; '));
