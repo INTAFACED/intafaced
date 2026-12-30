@@ -109,7 +109,7 @@ describe('a copy that gets the next permission', () => {
     await looks(3);
     trader.asks = async () => Promise.reject(new Error('TEST: nobody can see them'));
     let silent = 0;
-    let state = 'running';
+    let state: string | undefined = 'running';
     for (; silent < 1_800 && state === 'running'; silent += 30) {
       const away = silent % 120 === 90 ? vi.spyOn(w.venue, 'positions').mockRejectedValue(new Error('TEST: no answer')) : null;
       ({ state } = await looks(30).catch(() => ({ state: 'running' })));
