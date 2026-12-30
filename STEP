@@ -1,3 +1,5 @@
-const { b } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
-await b.page.getByRole('button', { name: 'Close this page' }).last().tap(); await kit.wait(1500); await b.snap('closed'); print('now', b.page.url(), await top(b));
-await kit.wait(4000); print(await kit.squash(b.page.locator('body')).then((x)=>x.slice(0,900)));
+const { h, b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
+await b.page.getByRole('checkbox', { name: /I mean/ }).or(b.page.getByText(/^I mean/)).first().tap(); await kit.wait(300); await b.snap('renamed');
+await b.page.getByRole('button', { name: /^Hold to pay/ }).last().click({ delay: 1300 }); await kit.wait(4000); print('paid', await top(b)); await kit.wait(12000); print(await top(b)); await b.snap('paid');
+await b.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(b.page); await kit.wait(1500); print('b moved:', (await kit.squash(b.page.locator('body'))).match(/Money you moved.*/)?.[0].slice(0,400)); await b.snap('money2');
+await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(1500); print('h:', (await kit.squash(h.page.locator('body'))).slice(0,1000)); await h.snap('money2');
