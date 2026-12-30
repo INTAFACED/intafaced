@@ -1,5 +1,7 @@
-const {raw,dl,note}=globalThis; const n=async()=>(await raw()).replace(/buy 0.011.*?4\d{4},? ?/g,''); await kit.wait(2500); await page.evaluate(()=>document.activeElement?.blur?.());
-await page.keyboard.press('m'); await kit.wait(300); for(let i=0;i<5;i++) await page.keyboard.press('ArrowUp'); await kit.wait(400); print('10 up', await kit.squash(page.locator('.stopResult'))); await t.snap('3-stop-moved-by-key');
-await page.keyboard.press('Enter'); await kit.wait(2000); print('10 Enter', (await dl()).slice(0,220));
-await page.locator('dialog button,[role=dialog] button').filter({hasText:/^\s*(Confirm|Set|Move|Change)/}).filter({visible:true}).last().click(); await kit.wait(3500); print('10 yes', (await dl()).slice(0,110), await n()); await page.keyboard.press('Escape'); await kit.wait(600);
-print('close', (await t.close('ETH')).slice(0,100)); await page.keyboard.press('Escape');
+const {raw,dl,note,act}=globalThis; const n=async()=>(await raw()).slice(0,24); await kit.wait(1500); await page.keyboard.press('Escape');
+if(!page.url().includes('ETH-PERP')){ await page.getByRole('button',{name:/^ETH 1,/}).first().click(); await kit.wait(1500);} 
+const form = page.getByRole('form',{name:'Order for ETH-PERP',exact:true}), cta=page.locator('.orderAction .cta'), size=form.getByRole('textbox',{name:'Size'}), lim=form.getByRole('textbox',{name:'Limit price'}), st=form.getByRole('checkbox',{name:/^Auto-(sell|close)$/});
+if(!(await lim.isVisible())) await form.getByRole('button',{name:/^limit$/i}).filter({visible:true}).last().click(); await kit.wait(300);
+await st.setChecked(true); await size.fill('300'); await lim.fill('1400'); await kit.wait(1400); print('11 with a stop', await act()); await cta.click(); await kit.wait(1800); print('11 press', (await dl()).slice(0,130), await n()); await page.keyboard.press('Escape'); await kit.wait(500);
+await st.setChecked(false); await size.fill('12000'); await kit.wait(1500); print('12 over 10,000', await act(), (await kit.squash(form)).slice(0,300)); await t.snap('4-over-10000-reviews');
+await size.fill('9900'); await kit.wait(1500); print('13 9,900', await act());
