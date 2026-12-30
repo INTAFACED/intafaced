@@ -1,1 +1,1 @@
-const x = await page.__res(); const i = x.indexOf('Delete'); print(x.slice(i, i+900)); 
+const x = await page.__res(); const i = x.indexOf('Delete'); print(x.slice(i, i+1100)); print(await t.snap('g2'));
