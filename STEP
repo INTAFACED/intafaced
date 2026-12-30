@@ -1,20 +1,18 @@
-const pause=()=>page.waitForTimeout(420)
-const key=async k=>{await page.keyboard.press(k);await pause()}
-for(const k of ['Alt+9','Alt+1']){
- await key(k);print([k,(await page.locator('body').innerText()).slice(0,97)])}
-const m=page.getByRole('button',{name:/change market or group/}).first()
-await m.click({timeout:2500})
-print(await page.getByRole('group',{name:'Changes market together with'}).first().ariaSnapshot({timeout:1200}).catch(()=>''));await key('Escape')
+const key=async k=>{await page.keyboard.press(k);await page.waitForTimeout(520)}
 const f=page.getByRole('form',{name:/Order for/})
-await f.getByRole('button',{name:'limit',exact:true}).click({timeout:1500})
+await f.getByRole('button',{name:'limit',exact:true}).click({timeout:2000})
 const post=f.getByRole('checkbox',{name:/Post only/})
 if(await post.count()){
- await post.check({timeout:1800})
+ await post.check({timeout:2000})
  for(const row of (await page.locator('.depth.bids button:visible').all()).slice(0,3)){
- await row.click({timeout:1000});await pause()
+ await row.click({timeout:1500});await page.waitForTimeout(400)
  print([await row.getAttribute('data-price'),await f.getByRole('textbox',{name:'Limit price'}).inputValue(),await post.isChecked()])}}
 print((await t.ask('ETH')).slice(0,155));for(const k of ['Control+k','Control+k']){await key(k);print([await page.locator('.inkmenu:visible').count(),(await page.locator('.inkmenu:visible').allInnerTexts()).join(' ').slice(0,230)])}
 await key('Shift+Escape')
 print((await t.ask('long ETH $300 stop 2930')).slice(0,120))
 await key('Escape');print(['clear',await page.getByRole('combobox').filter({visible:true}).last().inputValue({timeout:1000}).catch(()=>null)])
-await key('Shift+Escape');print(kit.bookLine(await kit.venueBook(user)))
+await key('Shift+Escape')
+await key('Alt+9')
+const m=page.getByRole('button',{name:/change market or group/}).first()
+if(await m.count()){await m.click({timeout:2200});print(await page.getByRole('group',{name:'Changes market together with'}).first().ariaSnapshot({timeout:1200}).catch(()=>''));await key('Escape')}
+await key('Alt+1');print(kit.bookLine(await kit.venueBook(user)))
