@@ -196,6 +196,7 @@ export function together(
   // What can still open one once everything is closed: said here, because nobody who presses "close everything" expects it.
   const others =
     closing && !partial && !draft.only ? (orders ?? []).filter((o) => opensOne(o) && !held.some((one) => one.symbol === o.symbol)) : [];
+  const reductions = closing && !partial ? (orders ?? []).filter((o) => going.includes(o.symbol) && o.reduceOnly && !o.trigger) : [];
   const hasStops = (orders ?? []).some((o) => going.includes(o.symbol) && isExit(o));
   const earned = total(plans.map((one) => one.preview.earns?.amount));
   const whole = plans.every((one) => one.preview.earns?.whole === true);
@@ -241,6 +242,10 @@ export function together(
                   : `${some(resting, 'resting order')} ${resting === 1 ? 'is' : 'are'} cancelled too.`,
               ]
             : []),
+          ...reductions.map(
+            (o) =>
+              `The waiting close for ${shown(o.remaining)} ${coinOf(o.symbol)}${o.price ? ` at ${shown(o.price)}` : ''} is cancelled when the position closes.`,
+          ),
           ...leaves(others),
           ...(partial
             ? hasStops
@@ -251,7 +256,8 @@ export function together(
       : [
           draft.do === 'cancel' && draft.orders === 'all'
             ? [
-                `Cancel ${some(resting, 'order')} in ${list(going.map(coinOf))}. Your ${heldGroup.withTargets} stay.`,
+                `Cancel ${some(resting, 'order')} in ${list(going.map(coinOf))}.`,
+                ...(held.length ? [`Your ${heldGroup.withTargets} on open positions stay.`] : []),
                 ...plans.flatMap((one) => one.keeps ?? []),
                 ...plans.flatMap((one) => one.attached ?? []),
               ].join(' ')

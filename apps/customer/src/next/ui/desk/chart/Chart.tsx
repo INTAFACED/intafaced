@@ -240,7 +240,7 @@ function View({
     }),
     [iv, chosen.style, chosen.scale, chosen.studies, chosen.vs, settings.volume, settings.levels],
   );
-  useAskAhead(plug.candles(m.id, madeOf(iv)));
+  useAskAhead(plug.candles(m.id, madeOf(iv), 'chart'));
   const now = useRef({ hands, shell, keep });
   now.current = { hands, shell, keep };
   // Keep the Stage instance alive across `<Activity mode="hidden">` -> `visible` flips (pausing all feeds/listeners/RAF while hidden)

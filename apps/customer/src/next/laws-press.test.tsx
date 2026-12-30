@@ -2678,7 +2678,7 @@ it('the desk: what a menu says of the boxes is what they become', async () => {
   expect([many('Watchlist'), many('Order book')]).toEqual([were + 1, books]);
   await menu('Watchlist box', 'Close');
   // With the order it takes the whole desk along; alone only itself, and its mark says which market it shows.
-  // Typed and with Enter: a press on a row takes the first one of the list (#19444).
+  // Typed and with Enter.
   const pick = async (coin: string): Promise<string | undefined> => {
     await menu('Order book box', 'Change market');
     opened.length = 0;
@@ -2692,6 +2692,14 @@ it('the desk: what a menu says of the boxes is what they become', async () => {
   await menu('Order book box', 'Back to the desk');
   const marks = (): boolean => here('button.boxMark').some((x) => wordsOf(x).includes('DOGE'));
   expect(await pick('SOL')).toBe('SOL');
+  // A press on a row takes that row's market, once, and not also the first one of the list (#19444).
+  await menu('Order book box', 'Change market');
+  opened.length = 0;
+  const rows = here('button.pickRow');
+  expect(wordsOf(rows[0]!).startsWith('ETH')).toBe(false);
+  await press(rows.find((x) => wordsOf(x).startsWith('ETH'))!);
+  await settle();
+  expect((opened as Dest[]).flatMap((d) => d?.market ?? [])).toEqual(['ETH-PERP']);
   expect(marks()).toBe(false);
   await menu('Order book box', 'Alone');
   for (const group of ['Group 3', 'Group 2']) {

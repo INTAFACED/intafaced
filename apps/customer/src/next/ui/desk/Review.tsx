@@ -901,7 +901,6 @@ function Receipt({
     : pos
       ? pos.side
       : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
-  const status = pos ? coverage(pos) : null;
   // A resting limit can fill after the acknowledgement. Only its own execution record can advance the receipt.
   // A position alone might be from another order, and an attached exit has its own fills.
   const records = useFeed(p.records ?? NORECORDS);
@@ -922,6 +921,11 @@ function Receipt({
     sealed.preview.size &&
     cmp(record.size, sealed.preview.size) <= 0
       ? record
+      : null;
+  // A position read before this fill cannot prove that its stop is missing.
+  const status =
+    pos && (!later || (positions.is === 'known' && positions.at >= later.at && d.do === 'open' && pos.side === d.side))
+      ? coverage(pos)
       : null;
   const out =
     later && answer.result === 'accepted' && d.do === 'open'
@@ -982,7 +986,7 @@ function Receipt({
   const rest =
     orders.is === 'known' &&
     orders.at >= since &&
-    orders.value.some(
+    orders.value.find(
       (o) =>
         out.orders.includes(o.id) &&
         o.market === market &&
@@ -991,6 +995,8 @@ function Receipt({
         o.role !== 'target' &&
         cmp(waitingSize(o), '0') > 0,
     );
+  const waitingStop =
+    rest && orders.is === 'known' && orders.value.some((o) => o.market === rest.market && o.role === 'stop' && o.waitsFor === rest.id);
   /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
   const became = filled ? becameOf(d, out, made.record, undefined) : null;
   /** Something of the trade went and the rest is still there, or nobody knows that yet: then the receipt is about both. */
@@ -1143,7 +1149,7 @@ function Receipt({
             ) : waiting ? (
               d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
-              ) : rest ? (
+              ) : waitingStop ? (
                 'Awaiting fill'
               ) : (
                 'Unconfirmed'
@@ -1160,6 +1166,11 @@ function Receipt({
               <span className="warn">{status && !status.full ? status.status : 'Unconfirmed'}</span>
             )}
           </Pair>
+          {!waiting && status?.uncovered && pos && (
+            <p className="warn">
+              {status.uncovered} {base(pos.market)} uncovered
+            </p>
+          )}
           {pos && d.do !== 'flip' && (
             <Pair name="Open position">
               {units(pos.size)} {base(pos.market)} {pos.side}
@@ -1167,7 +1178,7 @@ function Receipt({
           )}
           {pos && d.do === 'flip' && <Pair name="Entry">{price(pos.entry)}</Pair>}
           {pos?.room && <Pair name="To liquidation">{pct(pos.room, 1, false)}</Pair>}
-          {missing && pos && !reads && (
+          {missing && status && pos && !reads && pos.guardsRead === 'known' && (
             <button className="minor" onClick={() => popup({ edit: pos })}>
               {stopAction(false, pos.side)}
             </button>
@@ -1341,7 +1352,7 @@ function Cleared({
       {earned != null && (
         <>
           <h2 className={'earned ' + tone(earned)}>{cash(earned, true)}</h2>
-          <small>Net P&L · After fees and funding</small>
+          <small>Whole trade P&L · After fees and funding</small>
         </>
       )}
       <p className={open.length ? 'warn' : ''}>
@@ -1362,7 +1373,10 @@ function Cleared({
         {[...open, ...parts.filter((r) => r.state === 'done')].map((r) => {
           const pos = positions?.find((x) => x.market === r.market);
           return r.state === 'done' ? (
-            <Pair key={r.market} name={<>{r.words.replace(/ closed$/, '')}</>}>
+            <Pair
+              key={r.market}
+              name={(r.result != null && r.words.endsWith(' closed') ? 'Last close · ' : '') + r.words.replace(/ closed$/, '')}
+            >
               {r.result != null ? <b className={tone(r.result)}>{cash(r.result, true)}</b> : partial ? 'Reduced' : 'Closed'}
             </Pair>
           ) : (

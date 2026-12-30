@@ -91,6 +91,8 @@ export const inWords = (seconds: number): string =>
 
 /** One less than the exchange gives out at a time, so that each piece is one question. */
 const PAGE_HOURS = 499;
+/** Whoever waits asks again every few seconds. After this long without a question they have gone. */
+const PEOPLE_LEFT_MS = 20_000;
 /** So long an exchange that has no rate at all is not asked again. */
 const NONE_YET_MS = 600_000;
 
@@ -107,6 +109,8 @@ export class History {
   /** The same for the question when a coin began. */
   private readonly beginning = new Map<string, Promise<number | null>>();
   private readonly noRates = new Map<string, number>();
+  /** When somebody last asked about a coin. What is read ahead is not in here. */
+  private readonly people = new Map<string, number>();
 
   constructor(
     private readonly sql: Sql,
@@ -120,8 +124,25 @@ export class History {
 
   /** The market as it is now, and so many seconds for all that is asked of the past with it. */
   async look(coin: string): Promise<Look> {
+    const look = await this.lookFor(coin);
+    this.people.set(coin, Date.now());
+    return look;
+  }
+  private async lookFor(coin: string): Promise<Look> {
     const now = await this.venue.market(coin);
     return { ...now, coin, until: Date.now() + COLLECTING_MS };
+  }
+  /**
+   * The exchange gives a few pages a minute for all of this together. So what is read for nobody stands aside before each page while somebody
+   * waits for another coin.
+   */
+  private async peopleFirst(coin: string): Promise<void> {
+    for (;;) {
+      const now = Date.now();
+      for (const [asked, at] of this.people) if (now - at > PEOPLE_LEFT_MS) this.people.delete(asked);
+      if (this.people.size === 0 || this.people.has(coin)) return;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
   }
 
   /**
@@ -173,7 +194,7 @@ export class History {
   /** All the whole days there are now, however long it takes. Nothing is given out: they are there when somebody asks. */
   async readAll(coin: string, interval: Interval): Promise<void> {
     for (;;) {
-      const look = await this.look(coin);
+      const look = await this.lookFor(coin);
       try {
         const { from, to } = await this.span(look, interval);
         if (from < to) await this.read(look, interval, [from, to]);
@@ -326,6 +347,7 @@ export class History {
     for (const { a, b } of missing) {
       for (let at = a; at < b; at += VENUE_KEEPS * span) {
         const upTo = Math.min(b, at + VENUE_KEEPS * span);
+        await this.peopleFirst(coin);
         const rows = await this.venue.candles(coin, interval, { from: at, to: upTo });
         // One that lags or is late can leave candles out. A hole is said and never kept: whoever asks again has it read again.
         refuseHoles(rows, { from: at, to: upTo }, interval);
@@ -379,6 +401,7 @@ export class History {
     const had = await edge();
     /** One page, timed, with what is left after it. */
     const page = async (at: number, end: number, after: number) => {
+      await this.peopleFirst(coin);
       this.hoursLeft.set(coin, { hours: (end - at) / HOUR + after, since: Date.now() });
       const began = performance.now();
       const got = await this.venue.fundingPage(coin, at, end);

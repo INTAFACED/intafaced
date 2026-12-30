@@ -7,8 +7,12 @@ import { Refusal, messageOf } from '../refusal.js';
 const HOUR = 3_600_000;
 /** External: the exchange gives out this many candles of each length, and not one older. */
 export const VENUE_KEEPS = 5_000;
-/** What we ask stands behind everything a person looks at, so in a busy minute it waits for the next one. */
-const ANSWER_MS = 180_000;
+/**
+ * What we ask stands in line behind everything a person looks at, and after a start of the exchange that takes minutes (seen on 30 Dec 2026).
+ * Giving up would lose the place in the line. An exchange that is not there at all is noticed at once. External: Node itself gives up after
+ * 300 seconds without an answer.
+ */
+const ANSWER_MS = 290_000;
 const LOOK_MS = 8_000;
 
 const price = z.string().regex(/^\d+(\.\d+)?$/);

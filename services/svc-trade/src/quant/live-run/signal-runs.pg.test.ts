@@ -199,7 +199,7 @@ describe('a strategy that trades by itself on practice money', () => {
     const candle = await w.signal(run, 'long');
     w.wait(40_000);
     await w.first.runs.tick();
-    expect((await w.first.store.latestSignal(run))?.outcome).toBe('not opened: too long after the candle');
+    expect((await w.first.store.latestSignal(run))?.outcome).toBe('not opened: too long after the signal');
     expect(await w.first.store.putSignal(run, { candle, target: 'short' }, w.now())).toBe('different');
     expect(w.orders('place_orders').left).toBe(0);
   });

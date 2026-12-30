@@ -29,6 +29,7 @@ async function look(past: Past, n: number): Promise<Look> {
     terms,
     state: 'ready',
     progress: null,
+    soFar: null,
     why: null,
     answer: answerOf(got, { tape, terms, sum, gapsUnknown, bitcoin }),
     askedAt: new Date(NOW).toISOString(),

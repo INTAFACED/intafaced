@@ -352,7 +352,11 @@ export const venueCandleSchema = z.object({
   baseVolume: decimalSchema,
 });
 export type VenueCandle = z.infer<typeof venueCandleSchema>;
-export const venueCandlesReadSchema = asOf(z.array(venueCandleSchema)).extend({ test: z.boolean() });
+export const venueCandlesReadSchema = asOf(z.array(venueCandleSchema)).extend({
+  test: z.boolean(),
+  /** The saved window is complete only through asOf. Keep asking for the rest. */
+  catchingUp: z.literal(true).optional(),
+});
 
 export const venueChartMarketSchema = z.object({
   symbol: z.string(),

@@ -343,7 +343,7 @@ describe('cancel all', () => {
     await press(tab, open(BTC, 'long', '0.1', 'none', { kind: 'limit', price: '45000' }));
     const made = await reviewed(tab, { do: 'cancel', orders: 'all' });
     expect(made.words).toBe(
-      'Cancel 2 orders in SOL and BTC. Your auto-sells, auto-closes and targets stay. The waiting SOL auto-sell at 90 on a cancelled entry also ends.',
+      'Cancel 2 orders in SOL and BTC. Your auto-sells, auto-closes and targets on open positions stay. The waiting SOL auto-sell at 90 on a cancelled entry also ends.',
     );
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', parts: [{ state: 'done' }, { state: 'done' }] });
     expect(x.resting().map((o) => [o.symbol, o.trigger?.price])).toEqual([
@@ -1646,4 +1646,38 @@ describe('an order that was placed on the exchange’s own site', () => {
     expect(x.resting(BTC)).toHaveLength(1);
     expect((await later(tab)).join(' ')).not.toContain('did reach the exchange');
   });
+});
+
+// Catches: a blanket promise that exits stay when all of them wait on unfilled entries (#20110).
+it('cancels two waiting entries with their exits and promises no active protection', async () => {
+  const x = exchange();
+  const tab = x.tab();
+  await press(tab, open(BTC, 'long', '0.1', '45000', { kind: 'limit', price: '47000', lasts: 'maker only' }));
+  await press(tab, open(ETH, 'short', '1', '3300', { kind: 'limit', price: '3200', lasts: 'maker only' }));
+  const made = await reviewed(tab, { do: 'cancel', orders: 'all' });
+  expect(made.words).toContain('waiting BTC auto-sell');
+  expect(made.words).toContain('waiting ETH auto-close');
+  expect(made.words).not.toContain('targets stay');
+  const done = await running(tab.send(made));
+  expect(done.result).toBe('accepted');
+  expect(await running(tab.send(made))).toEqual(done);
+  expect(x.resting()).toEqual([]);
+});
+
+// Catches: a waiting reduction disappearing without warning, while an unrelated order can still open a position (#20110).
+it('explains the resting close on the remainder and leaves the unrelated entry with its stop', async () => {
+  const x = exchange();
+  const tab = x.tab();
+  await press(tab, open(BTC, 'long', '0.4', '48000'));
+  await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'market' });
+  await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'limit', price: '53000' });
+  await press(tab, open(SOL, 'long', '1', '90', { kind: 'limit', price: '95' }));
+  const made = await reviewed(tab, { do: 'close all' });
+  expect(made.words).toContain('0.1 BTC at 53,000');
+  expect(made.words).toContain('buy SOL at 95 stays');
+  const done = await running(tab.send(made));
+  expect(done).toMatchObject({ result: 'accepted', parts: [{ words: 'BTC long 0.2 closed', result: '-22.8' }], earned: '-22.8' });
+  expect(await running(tab.send(made))).toEqual(done);
+  expect(x.held(BTC)).toBe('0');
+  expect(x.resting().map((o) => o.symbol)).toEqual([SOL, SOL]);
 });

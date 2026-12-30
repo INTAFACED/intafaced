@@ -180,6 +180,32 @@ it('no address reaches the log', async () => {
   for (const address of [HOLDER, SCALPER]) expect(log.toLowerCase()).not.toContain(address.slice(2, 20));
 });
 
+// Catches: minutes in which somebody sees nothing, and an early figure that the answer then takes back.
+it('tells what is certain of the trader as soon as their trades are read, and the answer says the same', async () => {
+  const { ask, create, ready } = service();
+  exchange.hold();
+  const { id, soFar } = await create('anna', HOLDER);
+  expect(soFar).toBeNull();
+  const early = await until('the first part', async () => lookSchema.parse((await ask('anna', 'GET', `/v1/looks/${id}`)).body), {
+    good: (look) => look.soFar !== null,
+    seconds: 20,
+    everyMs: 10,
+  });
+  expect(early).toMatchObject({
+    state: 'reading',
+    answer: null,
+    soFar: { trader: EXAMPLES.holder.answer?.trader, from: EXAMPLES.holder.answer?.from },
+  });
+  const since = Date.parse(EXAMPLES.holder.answer?.from ?? '');
+  expect(early.soFar?.trades).toBe(holder().reading.fills.filter(({ atMs }) => atMs >= since).length);
+  exchange.letGo();
+  const done = await ready('anna', id);
+  expect(done.soFar).toBeNull();
+  expect((await ask('anna', 'GET', '/v1/looks')).body).toMatchObject({
+    looks: [{ short: { verdict: 'more', money: '1000', between: EXAMPLES.holder.answer?.between } }],
+  });
+});
+
 // Catches: a look that hangs for ever after a stop, and a trader read twice for it.
 it('goes on after a stop in the middle, with what it had read', async () => {
   const before = service();

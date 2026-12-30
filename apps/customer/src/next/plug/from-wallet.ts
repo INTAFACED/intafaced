@@ -43,6 +43,8 @@ export interface Permit {
 declare const sealedWallet: unique symbol;
 export interface WalletReviewed {
   readonly [sealedWallet]: true;
+  /** The order's own number. */
+  readonly id: string;
   readonly ask: WalletAsk;
   /** All that leaves the wallet, together. */
   readonly gives: Sum;
@@ -66,7 +68,12 @@ export interface WalletReviewed {
   /** The permissions it gives or raises. Empty: what is needed is there already. */
   readonly permits: readonly Permit[];
   /** For a repeated one: how much each time, and when. */
-  readonly each: { gives: Dec; /** Whatever the price does. */ least: Dec; /** How far below the market price of that moment, as a share. */ within: Dec; times: readonly Time[] } | null;
+  readonly each: {
+    gives: Dec;
+    /** Whatever the price does. */ least: Dec;
+    /** How far below the market price of that moment, as a share. */ within: Dec;
+    times: readonly Time[];
+  } | null;
   /** How often the wallet asks. */
   readonly asks: number;
   /** Why it can't be confirmed as things stand, such as nothing to pay the network with. */
@@ -139,6 +146,8 @@ export interface WalletNow {
   wallet: 'none' | 'unproven' | 'ready';
   /** What the wallet holds of dollars and of each coin. A coin that is missing here wasn't read. */
   have: Readonly<Record<string, Dec>>;
+  /** What a wallet calls a coin, where that isn't the app's name: ETH that can be traded there is WETH, and the ETH that pays the network isn't in `have`. */
+  calls?: Readonly<Record<string, string>>;
   /** Why nothing can be ordered now. Null: it can. */
   off: string | null;
   /** It was away and still reads what happened since. */
