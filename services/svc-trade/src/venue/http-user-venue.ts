@@ -298,6 +298,7 @@ const ACCOUNT_MUTATING_PATHS: ReadonlySet<string> = new Set([
   '/forget-copied',
   '/read-for-copy',
   '/start-run',
+  '/add-to-run',
   '/bring-run-back',
 ]);
 

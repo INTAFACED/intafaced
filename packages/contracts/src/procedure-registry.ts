@@ -1201,6 +1201,7 @@ const part_trade_past_prices_procedures: readonly ProcedureRecord[] = [m_trade_p
 const part_trade_practice_runs_procedures: readonly ProcedureRecord[] = [
   m_trade_practice_runs_procedures.PRACTICE_RUNS_GET,
   m_trade_practice_runs_procedures.PRACTICE_RUNS_START,
+  m_trade_practice_runs_procedures.PRACTICE_RUNS_ADD,
   m_trade_practice_runs_procedures.PRACTICE_RUNS_BACK,
 ];
 

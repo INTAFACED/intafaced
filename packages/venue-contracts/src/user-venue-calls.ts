@@ -86,6 +86,7 @@ export const USER_VENUE_READS = {
   forgetCopied: { path: '/forget-copied', args: ['account', 'forget'] },
   practiceRuns: { path: '/practice-runs', args: ['account'] },
   startRun: { path: '/start-run', args: ['account', 'wanted'] },
+  addToRun: { path: '/add-to-run', args: ['account', 'wanted'] },
   bringRunBack: { path: '/bring-run-back', args: ['account', 'wanted'] },
   replayScenarios: { path: '/replay-scenarios', args: [] },
   replayScenario: { path: '/replay-scenario', args: ['scope', 'scenarioId'] },

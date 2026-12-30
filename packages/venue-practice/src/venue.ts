@@ -21,6 +21,7 @@ import {
   builderFeeOnOrder,
   type AccountCopyForget,
   type PracticeRun,
+  type PracticeRunAdd,
   type PracticeRunBack,
   type PracticeRunStart,
   type UserVenuePracticeRuns,
@@ -169,7 +170,7 @@ import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
 import { BPS_PER_X, feeTermsOf, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
 import { CANDLE_REACH_MS } from './replay/from-address.js';
 import { ReplayManager } from './replay/manager.js';
-import { arrivesOf, payIn, settle, takeOut, WITHDRAWAL_ARRIVAL_SECONDS, WITHDRAWAL_FEE, withdrawalProblem } from './moves.js';
+import { arrivesOf, give, payIn, settle, takeOut, WITHDRAWAL_ARRIVAL_SECONDS, WITHDRAWAL_FEE, withdrawalProblem } from './moves.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
 
 /** Everything that is asked about a public account of the real exchange. */
@@ -455,6 +456,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       kept: (owner) => this.store.keptRuns(owner),
       since: (no) => this.store.standsSince(no),
       least: (owner) => this.startOf(owner) ?? this.refuse('not_offered', 'this account begins with nothing here'),
+      grants: (no) => this.store.grants(no).nth,
+      give: (no, nth, amount) => this.change(no, (tx) => give(tx, { asset: ASSET, amount, nth })),
       fresh: (no, start, { keeps }) => this.startFresh(no, start, { keeps, since: this.turns(no) }),
       back: (no, to, { keeps }) => {
         if (!this.store.addsUp(this.store.aside(to))) throw new Error(`practice account ${to} does not add up: it was not brought back`);
@@ -2233,6 +2236,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       run: String(state.no),
       startedAt: state.createdAt,
       start: before === null ? state.granted : null,
+      added: this.store.grants(state.no).added,
       worth,
       made: worth === null ? null : madeOf(state, worth),
       coins: [...state.coins].sort(([a], [b]) => a.localeCompare(b)).map(([coin, size]) => ({ coin, size })),
@@ -2253,6 +2257,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async startRun(account: UserVenueAccount, wanted: PracticeRunStart): Promise<AsOf<UserVenuePracticeRuns>> {
     return this.asOf(this.runs.start(this.of(account).owner, wanted));
+  }
+
+  async addToRun(account: UserVenueAccount, wanted: PracticeRunAdd): Promise<AsOf<UserVenuePracticeRuns>> {
+    return this.asOf(this.runs.add(this.of(account).owner, wanted));
   }
 
   async bringRunBack(account: UserVenueAccount, wanted: PracticeRunBack): Promise<AsOf<UserVenuePracticeRuns>> {

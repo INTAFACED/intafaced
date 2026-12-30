@@ -14,7 +14,7 @@ import { pastPricesOf } from './past-prices.js';
 import type { AccountBefore, AccountCopyMade, AccountFound, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
 import type { ReplayDecision, ReplayRunResult, ReplayScenarioPublic } from './replay.js';
 import type { UserVenueBalanceGlance, UserVenueMarket } from './user-venue.js';
-import type { PracticeRunStart, UserVenuePracticeRuns } from './practice-runs.js';
+import type { PracticeRunAdd, PracticeRunStart, UserVenuePracticeRuns } from './practice-runs.js';
 
 describe('user-venue wire', () => {
   it("carries a fill's position before it (#13794) as a decimal string both ways, and a fill without one stays without", () => {
@@ -34,6 +34,7 @@ describe('user-venue wire', () => {
       run: '7',
       startedAt: at,
       start: parseAmount('10000'),
+      added: parseAmount('500'),
       worth: parseAmount('0.41'),
       made: parseAmount('-9999.59'),
       open: 0,
@@ -45,10 +46,13 @@ describe('user-venue wire', () => {
       kept: [{ ...run, start: null, worth: null, made: null, coins: [], keptAt: at }],
       least: parseAmount('10000'),
       most: parseAmount('1000000'),
+      add: { nth: 1, least: parseAmount('100'), most: parseAmount('1000000') },
       holds: null,
       refused: null,
     };
     expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(view))))).toEqual(view);
+    const more: PracticeRunAdd = { turn: view.turn, nth: 1, amount: parseAmount('5000') };
+    expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(more))))).toEqual(more);
     const wanted: PracticeRunStart = { turn: view.turn, start: parseAmount('50000') };
     expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(wanted))))).toEqual(wanted);
   });

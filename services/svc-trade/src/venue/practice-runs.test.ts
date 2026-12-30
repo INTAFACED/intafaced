@@ -36,6 +36,7 @@ function desk({ practice = true, copied = false, working = 0 } = {}) {
     run: String(one),
     startedAt: THEN,
     start: parseAmount('10000'),
+    added: 0n,
     worth: parseAmount('12.5'),
     made: parseAmount('-9987.5'),
     coins: [{ coin: 'BTC', size: parseAmount('0.001') }],
@@ -49,6 +50,7 @@ function desk({ practice = true, copied = false, working = 0 } = {}) {
     kept: no > 1 ? [{ ...run(no - 1), keptAt: THEN }] : [],
     least: parseAmount('10000'),
     most: parseAmount('1000000'),
+    add: { nth: 0, least: parseAmount('100'), most: parseAmount('1000000') },
     holds: null,
     refused: null,
   });
@@ -153,12 +155,22 @@ it('says and does the same over HTTP with the exchange itself', async () => {
     const first = await caller.get({ owner });
     expect(first).toMatchObject({ least: '10000', most: '1000000', now: { start: '10000', worth: '10000', made: '0' }, kept: [] });
     venue.credit(account, { asset: 'USDC', amount: parseAmount('5.25'), ref: 'test:paid-in' });
+    // two windows that saw the same account, and a call that is sent again: dollars on top come once, and are no profit
+    const more = { owner, turn: first.turn, nth: first.add.nth, dollars: '5000' };
+    const [one, two] = await Promise.all([caller.add(more), caller.add({ ...more, dollars: '7000' })]);
+    expect([one.add.nth, two.add.nth]).toEqual([1, 1]);
+    expect(await caller.add(more)).toMatchObject({
+      turn: first.turn,
+      add: { nth: 1 },
+      now: { added: '5000', worth: '15005.25', made: '0' },
+    });
+    expect(await caller.add({ ...more, nth: 1, dollars: '99' })).toMatchObject({ refused: 'not_an_amount', now: { added: '5000' } });
     const next = await caller.start({ owner, turn: first.turn, start: '25000' });
-    const was = { run: first.stands, start: '10000', worth: '10005.25', made: '0', keptAt: THEN.toISOString() };
+    const was = { run: first.stands, start: '10000', added: '5000', worth: '15005.25', made: '0', keptAt: THEN.toISOString() };
     expect(next).toMatchObject({ refused: null, now: { start: '25000', worth: '25000' }, kept: [was] });
     expect(await caller.start({ owner, turn: next.turn, start: '9999' })).toMatchObject({ refused: 'not_an_amount', stands: next.stands });
     const back = await caller.back({ owner, turn: next.turn, run: first.stands });
-    expect(back).toMatchObject({ refused: null, stands: first.stands, now: { worth: '10005.25' } });
+    expect(back).toMatchObject({ refused: null, stands: first.stands, now: { worth: '15005.25' } });
   } finally {
     server?.closeAllConnections();
     server?.close();

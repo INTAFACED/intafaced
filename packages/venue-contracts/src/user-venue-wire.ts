@@ -138,6 +138,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   // a play-money account from its fresh start on
   'start',
   'made',
+  'added',
   'least',
   'most',
 ]);

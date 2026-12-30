@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import {
+  PRACTICE_RUNS_ADD,
   PRACTICE_RUNS_BACK,
   PRACTICE_RUNS_GET,
   PRACTICE_RUNS_START,
@@ -61,22 +62,24 @@ const refusalOf: RefusalOf = (err) => {
 };
 
 type View = z.input<typeof practiceRunsViewSchema>;
-const runOf = ({ run, startedAt, start, worth, made, coins, open }: PracticeRun): View['now'] => ({
+const runOf = ({ run, startedAt, start, added, worth, made, coins, open }: PracticeRun): View['now'] => ({
   run,
   startedAt: startedAt.toISOString(),
   start: start === null ? null : formatAmount(start),
+  added: formatAmount(added),
   worth: worth === null ? null : formatAmount(worth),
   made: made === null ? null : formatAmount(made),
   coins: coins.map(({ coin, size }) => ({ coin, size: formatAmount(size) })),
   open,
 });
-const viewOf = ({ stands, turn, now, kept, least, most, holds, refused }: UserVenuePracticeRuns): View => ({
+const viewOf = ({ stands, turn, now, kept, least, most, add, holds, refused }: UserVenuePracticeRuns): View => ({
   stands,
   turn,
   now: runOf(now),
   kept: kept.map(({ keptAt, ...one }) => ({ ...runOf(one), keptAt: keptAt.toISOString() })),
   least: formatAmount(least),
   most: formatAmount(most),
+  add: { nth: add.nth, least: formatAmount(add.least), most: formatAmount(add.most) },
   holds,
   refused,
 });
@@ -86,6 +89,8 @@ const unavailable = (): never => {
 };
 const warn = (msg: string, err: unknown) =>
   process.stderr.write(`${JSON.stringify({ level: 'warn', msg: `trade.practice_runs.${msg}`, message: String(err) })}\n`);
+
+const withHolds = (view: View, working: boolean): View => (view.holds === null && working ? { ...view, holds: 'still_working' } : view);
 
 type Change = (venue: ConnectedUserVenue, account: UserVenueAccount) => Promise<AsOf<UserVenuePracticeRuns>> | undefined;
 
@@ -111,7 +116,7 @@ export function practiceRunsRouter(
       account,
       whose,
       deps,
-      value: { ...viewOf(value), ...(value.holds === null && working > 0 && { holds: 'still_working' as const }) },
+      value: withHolds(viewOf(value), working > 0),
     };
   };
   const turn = async (userId: string, { owner, turn: over }: { owner: string; turn: string }, change: Change): Promise<View> => {
@@ -137,6 +142,16 @@ export function practiceRunsRouter(
         turn(ctx.principal.userId, input, (venue, account) =>
           venue.startRun?.(account, { turn: input.turn, start: parseAmount(input.start) }),
         ),
+      guards,
+    ),
+    add: mountRecord(
+      PRACTICE_RUNS_ADD,
+      async ({ input: { owner, turn: over, nth, dollars }, ctx }) => {
+        const { venue, account, value } = await at(ctx.principal.userId, owner);
+        if (value.turn !== over || value.add.nth !== nth) return value;
+        const after = await venue.addToRun?.(account, { turn: over, nth, amount: parseAmount(dollars) });
+        return withHolds(viewOf((after ?? unavailable()).value), value.holds === 'still_working');
+      },
       guards,
     ),
     back: mountRecord(
