@@ -1,4 +1,7 @@
 page.setDefaultTimeout(6000);
-await page.getByRole('button', { name: /What it allows/ }).filter({visible:true}).first().click(); await page.waitForTimeout(4000);
-const s = await page.locator('body').innerText(); const dl = page.getByRole('dialog'); print(((await dl.count()) ? await dl.last().innerText() : s.slice(-2500)).replace(/\n+/g,' | ').slice(0,2200));
-await t.snap('allows');
+const d = () => page.getByRole('dialog').last();
+const txt = async (n=900) => (await d().innerText()).replace(/\n+/g,' | ').split('From its top | – | ').pop().slice(-n);
+await d().getByRole('button', { name: /Buy ETH for \$200/ }).click(); await page.waitForTimeout(3000);
+await d().getByRole('button', { name: 'Stop it', exact: true }).click(); await page.waitForTimeout(3000);
+print(await txt()); await t.snap('stopit-ask');
+print((await d().getByRole('button').allInnerTexts()).join(' | ').slice(-200));
