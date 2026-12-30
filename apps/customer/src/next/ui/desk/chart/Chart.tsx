@@ -406,17 +406,7 @@ function View({
           </button>
         )}
         <Indicators small={w < 420} chosen={chosen} set={set} m={m} />
-        <Draw
-          tool={tool}
-          hold={hold}
-          small={w < 520}
-          stage={stage}
-          count={drawings.length}
-          clear={() => {
-            stage?.draw([]);
-            keep([]);
-          }}
-        />
+        <Draw tool={tool} hold={hold} small={w < 520} stage={stage} count={drawings.length} />
         <i className="grow" />
         {w >= 440 && <Replays m={m} play={play} />}
         {w >= 440 && (
@@ -672,14 +662,12 @@ function Draw({
   hold,
   stage,
   count,
-  clear,
   small,
 }: {
   tool: Shape | null;
   hold: (s: Shape | null) => void;
   stage: Stage | null;
   count: number;
-  clear: () => void;
   small: boolean;
 }) {
   const now = SHAPES.find((s) => s.shape === tool);
@@ -711,7 +699,7 @@ function Draw({
             <button
               type="button"
               onClick={() => {
-                clear();
+                stage?.dropAll();
                 close();
               }}
             >
