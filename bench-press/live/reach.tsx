@@ -5447,7 +5447,7 @@ it.each(SEARCHES)('%s: the arrows walk through what the search found, and Enter 
     await settle();
     // From none to the first and on past the last to none again, and the other way round.
     const rows = (): HTMLElement[] => [...modal()!.querySelectorAll<HTMLElement>('.ap-row')],
-      on = (): number => rows().findIndex((x) => x.dataset['on'] !== undefined),
+      on = (): number => rows().findIndex((x) => x.hasAttribute('data-on')),
       n = rows().length,
       went = [];
     for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']) {
