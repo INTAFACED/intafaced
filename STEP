@@ -1,3 +1,4 @@
-const p=bee.page; await p.waitForTimeout(5000);
-await p.screenshot({path:'/dev/null'}).catch(()=>{});
-const tx=await p.locator('body').innerText(); print(p.url().replace(/#.*/,'#…'), tx.slice(-700));
+const p=bee.page; await p.getByRole('button',{name:/^Take \$20/}).click(); await p.waitForTimeout(20000);
+await bee.snap('took'); let tx=await p.locator('body').innerText(); print(tx.slice(-300));
+await p.goto(kit.PUBLIC+'/money?k=1'); await p.waitForTimeout(10000); tx=await p.locator('body').innerText(); print('BEE', tx.slice(tx.indexOf('What moved'), tx.indexOf('What moved')+350));
+await t.go('/home'); await t.go('/money'); await page.waitForTimeout(8000); await t.snap('sender-after-link'); tx=await page.locator('body').innerText(); print('ME', tx.slice(tx.indexOf('What moved'), tx.indexOf('What moved')+450));
