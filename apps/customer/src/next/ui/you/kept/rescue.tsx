@@ -13,7 +13,7 @@ import { Mark, Press } from '../bits.tsx';
 import { addressIn, DAY, linkBad, linkTo, long } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 import { Setting, short, Square, startFrom } from './protect.tsx';
-import { requestFor, Which, type Picked } from './which.tsx';
+import { calledOf, requestFor, same, Which, type Picked } from './which.tsx';
 
 export type Old = 'lost' | 'taken';
 export const DAYS: Readonly<Record<Old, { title: string; head: string; wait: keyof Offer['waits'] }>> = {
@@ -58,7 +58,9 @@ const saysOf = (it: Where, all: number): string =>
       : it.step === 'hand in'
         ? 'Enough of them signed'
         : it.signed === 0
-          ? `${FEW[it.needed] ?? it.needed} of your ${FEW[all]?.toLowerCase() ?? all} friends have to sign`
+          ? it.needed === all
+            ? `All ${FEW[all]?.toLowerCase() ?? all} of your friends have to sign`
+            : `${FEW[it.needed] ?? it.needed} of your ${FEW[all]?.toLowerCase() ?? all} friends have to sign`
           : `${FEW[it.needed - it.signed] ?? it.needed - it.signed} more ${it.needed - it.signed === 1 ? 'friend has' : 'friends have'} to sign`;
 
 /** Days that are over, of those in which nothing leaves. */
@@ -251,19 +253,15 @@ export function Rescue({
       />
     );
   return (
-    <>
-      <Which {...picked} />
-      <Steps
-        key={account.address}
-        {...{ old, phone: phone ?? false, offer, account, all, mine, said, busy, part, go }}
-        held={key}
-        work={work}
-        press={press}
-      />
-      <Press quiet small press={() => pick(null)}>
-        It is about another account
-      </Press>
-    </>
+    <Steps
+      key={account.address}
+      {...{ old, phone: phone ?? false, offer, account, all, mine, said, busy, part, go }}
+      held={key}
+      work={work}
+      press={press}
+      which={<Which {...picked} />}
+      another={() => pick(null)}
+    />
   );
 }
 function Unknown({
@@ -314,6 +312,8 @@ function Steps({
   work,
   press,
   go,
+  which,
+  another,
 }: {
   old: Old;
   phone: boolean;
@@ -328,6 +328,8 @@ function Steps({
   work(go: () => Promise<unknown>): Promise<void>;
   press(order: ProtectedOrder): Promise<Refused | ProtectedOutcome>;
   go(act: Act): void;
+  which: JSX.Element;
+  /** It is one that isn't in the list. */ another(): void;
 }): JSX.Element {
   const asked = useKnown(mine ? part.asked(mine) : undefined) ?? null,
     fresh = !!held && (held.address === mine?.newKey || account.key === 'next'),
@@ -335,6 +337,8 @@ function Steps({
     [sent, copy] = useState(false),
     to = mine ? linkTo(mine) : '',
     /** The new key was about to take it. */ taking = useRef(false),
+    /** The same key gives these their orders too, so it is lost or stolen for them as well. */
+    also = all.filter((one) => one !== account && same(one.owner, account.owner)),
     has = account.key === 'main' && !account.next;
   // It is theirs again: from here on they see the account, and not the first step of a bad day that is over.
   useEffect(() => {
@@ -345,12 +349,14 @@ function Steps({
   if (has && (old === 'lost' || taking.current))
     return (
       <div className="k-set k-rescue">
+        {which}
         <p className="y-lead">Your main key is on this device, and the account listens to it. Nothing is lost.</p>
         <Press press={() => go({ do: 'kept money', id: account.address })}>See your protected money</Press>
       </div>
     );
   return (
     <div className="k-set k-rescue">
+      {which}
       {phone ? <Tally it={it} old={old} account={account} /> : null}
       {old === 'taken' && it.opens === null ? (
         <Meanwhile
@@ -435,6 +441,15 @@ function Steps({
         </>
       )}
       {said ? <Heard of={said} /> : null}
+      {also.length ? (
+        <p className="y-say">
+          That key holds {also.map(calledOf).join(' and ')} too. Do the same for {also.length === 1 ? 'that one' : 'each of them'}: its own
+          friends sign.
+        </p>
+      ) : null}
+      <Press quiet small press={another}>
+        It is about another account
+      </Press>
     </div>
   );
 }

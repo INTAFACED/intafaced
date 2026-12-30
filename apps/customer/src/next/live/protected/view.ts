@@ -129,6 +129,7 @@ export function accountOf(
             : mine.key === null
               ? null
               : 'other',
+    owner: state.owner,
     everydayHere: same(state.daily, mine.wallet),
     everyday: state.daily,
     restsUntil: state.disputedUntil === null ? null : ms(state.disputedUntil),

@@ -147,7 +147,9 @@ const Tell = ({ account, who }: { account: Account; who: string }): JSX.Element 
 export const riskOf = (account: Account, offer: Offer | null): string =>
   account.key === 'wallet' || account.key === 'wallet, closed'
     ? `Whoever has ${account.key === 'wallet' ? 'the wallet that is open here' : 'the wallet that owns it'} can take ${sum(account.byMainKey.aDay)} a day, and all of it ${offer ? `after ${long(offer.waits.slow)}` : 'later'}`
-    : `A stolen everyday key could take ${sum(account.canTake)} today`;
+    : account.everyday === null
+      ? 'Only your main key can take something out of it'
+      : `A stolen everyday key could take ${sum(account.canTake)} today`;
 /** The first thing they see of it, in the account beside how they get in. */
 export function State({ go }: { go: Go }): JSX.Element | null {
   const part = usePlug().protected,

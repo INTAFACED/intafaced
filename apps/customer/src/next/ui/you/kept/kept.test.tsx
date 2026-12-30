@@ -30,6 +30,7 @@ afterEach(async () => {
 const account = (more: Partial<Account> = {}): Account =>
   partial<Account>({
     address: '0xacc',
+    owner: '0xold',
     name: null,
     now: 0,
     key: null,
@@ -231,6 +232,11 @@ describe('several accounts', () => {
     const waiting = [{ id: '0x1', deed: { what: 'unknown' as const }, from: 9, until: 99 }];
     await show({ accounts: all({ waiting }) }, 'kept money');
     expect(document.querySelector('.k-which')?.textContent).toContain('something waits');
+  });
+  // Catches: somebody who brings back one account and leaves the other one to whoever has the same key.
+  it('says on the bad day which other accounts that key holds', async () => {
+    expect(await show({ accounts: all() }, 'key taken', vi.fn(), mine)).toContain('That key holds Nora too');
+    expect(await show({ accounts: all({ owner: '0xher' }) }, 'key taken', vi.fn(), mine)).not.toContain('That key holds');
   });
   it('hands over every account the old phone holds', async () => {
     await show({ accounts: all({ key: 'main', heir: null }) }, 'hand over', vi.fn(), `0x${'d'.repeat(40)}`);

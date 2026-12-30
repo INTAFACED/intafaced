@@ -6,7 +6,7 @@ import { addressIn } from './ends.ts';
 import { sum } from './rescue.tsx';
 import { short } from './protect.tsx';
 
-const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+export const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 /** An inherited one keeps the name of whoever left it. */
 export const calledOf = (account: Account): string => account.name ?? 'Your account';
 export const comesHere = (account: Account): boolean => account.key === 'next' && account.next?.by === 'main key';
