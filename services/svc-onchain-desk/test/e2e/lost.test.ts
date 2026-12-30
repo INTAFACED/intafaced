@@ -94,7 +94,15 @@ describe('a report that never reached us', () => {
     await unseen(() => c.do([onChain]));
     if (seconds < DAY) await w.chain.goTo(order.validTo + 20);
     const cancelled = await c.untilOrder(order.uid, 'cancelled');
-    expect(cancelled).toMatchObject({ mayStillTrade: false, settled: false, note: expect.stringContaining('not in a final block yet') });
+    // The contract would have forgotten a trade before it. So nobody says that it didn't trade until every report was looked for.
+    expect(cancelled).toMatchObject({ mayStillTrade: false, settled: false });
+    expect(cancelled.note).toMatch(/still being looked up|not in a final block yet/);
+    const look = async () => {
+      const now = await w.ok<OrderView>('GET', `/v1/orders/${order.uid}`);
+      return now.note?.includes('not in a final block yet') && now;
+    };
+    const lookedUp = await w.until('its reports to be looked for', look, { mine: false });
+    expect(lookedUp).toMatchObject({ state: 'cancelled', mayStillTrade: false, settled: false });
     expect(await needed(c)).toBe('0');
   });
 

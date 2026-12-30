@@ -6,4 +6,4 @@ export const OLDER: readonly number[] = [
   647162380, 650209100, 650209288, 828081065, 858620841, 907362751, 914105, 914201, 915009, 915105, 915201, 915014501, 991001,
 ];
 /** Every story in memory that once failed, whether the desk was wrong or the judge. Whoever repairs one adds its number. */
-export const FAILED = [...OLDER, 917004, 917101, 917205, 919107];
+export const FAILED = [...OLDER, 917004, 917101, 917205, 919107, 76627070062];

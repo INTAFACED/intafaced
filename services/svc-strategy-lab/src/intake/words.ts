@@ -1952,7 +1952,7 @@ class Parser {
     return this.trying(() => {
       const isDay = r.take('yesterdays|yesterday') || r.take('previous|prior|last day|days');
       if (!isDay && !r.take('previous|prior|last candle|candles|bar|bars')) return null;
-      const price = (['open', 'high', 'low', 'close'] as const).find((p) => r.take(p));
+      const price = (['open', 'high', 'low', 'close', 'volume'] as const).find((p) => r.take(p));
       if (price === undefined) return null;
       if (isDay && (this.interval ?? this.given.interval) !== '1d')
         return this.failShort('"yesterday" needs candles of one day. Say "on the daily chart", or "the 24 hour high"');

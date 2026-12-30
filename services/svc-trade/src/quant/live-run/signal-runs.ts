@@ -15,7 +15,7 @@ import {
 import { strategySwitch as switchOf } from '../../venue/by-itself.js';
 import { stopWorstPrice } from '../../venue/close-slippage.js';
 import { DayCounter, DayStartUnread, DayUnreadError, startOfUtcDay } from '../../venue/daily-loss.js';
-import { inForce, reachedOn } from '../../venue/daily-loss-limit.js';
+import { inForce } from '../../venue/daily-loss-limit.js';
 import type { DailyLossLimitStore, DailyLossRecord } from '../../venue/daily-loss-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-door.js';
 import { venueBoundPrice } from '../../venue/venue-price.js';
@@ -205,7 +205,7 @@ export class SignalRuns {
       // It can neither open nor close. What is open keeps its stop, and whatever its limits say is done as soon as it has a permission again.
       if (!holdsPermission(r, now)) return void (await this.waitsForPermission(r, terms, { venue, open, hands }));
       // What closes goes on also while the figures of the day can't be read. What opens reads them itself, or doesn't open.
-      const watched = await this.watch(r, terms, { venue, isSettled });
+      const watched = await this.watch(r, terms, { venue, isSettled, began: now });
       mayAsk = isSettled;
       if (watched.ends) return void (await this.stop(r, watched.ends, true));
       if (isSettled) {
@@ -341,7 +341,7 @@ export class SignalRuns {
   private async watch(
     r: LiveRunRecord,
     terms: SignalTerms,
-    { venue, isSettled }: { venue: UserVenue; isSettled: boolean },
+    { venue, isSettled, began }: { venue: UserVenue; isSettled: boolean; began: Date },
   ): Promise<{ readonly ends: LiveRunEndReason | null; readonly error: unknown }> {
     const errors: unknown[] = [];
     /** The daily limits that had nothing to look at. */
@@ -378,7 +378,7 @@ export class SignalRuns {
         },
       ],
       ['unprotected', async () => stands !== null && isSettled && this.isUnprotected(r, stands)],
-      ['strategy_failed', async () => this.isSilent(r, terms)],
+      ['strategy_failed', async () => this.isSilent(r, terms, began)],
       ['person_daily_loss', async () => this.isPersonsDayOver(venue, r, own)],
     ];
     const ofTheDay: ReadonlySet<LiveRunEndReason> = new Set(['daily_loss', 'person_daily_loss']);
@@ -414,10 +414,11 @@ export class SignalRuns {
     return false;
   }
 
-  private async isSilent(r: LiveRunRecord, terms: SignalTerms): Promise<boolean> {
+  /** `at`: when this look began. However long our own process stood still since then, nobody asked it in that time either. */
+  private async isSilent(r: LiveRunRecord, terms: SignalTerms, at: Date): Promise<boolean> {
     if (terms.source !== 'strategy') return false;
     const heard = (await this.store.latestSignal(r))?.candle ?? r.startedAt ?? r.createdAt;
-    const isLong = (since: number) => this.deps.now().getTime() - since > Math.max(SILENT_CANDLES * terms.intervalMs, SILENT_MS);
+    const isLong = (since: number) => at.getTime() - since > Math.max(SILENT_CANDLES * terms.intervalMs, SILENT_MS);
     // While its permission was gone, or the exchange or this service was away, nobody asked it, so that time is no silence of its own.
     if (!isLong(Math.max(heard.getTime(), this.notAsked.get(r.runId) ?? 0))) return false;
     if (r.permissionNo === 0) return true;
@@ -468,9 +469,10 @@ export class SignalRuns {
     return this.reachedIn(rule, (await this.store.person(person)).reachedAt);
   }
 
-  private reachedIn(rule: DailyLossRecord, byRuns: Date | null): Date | null {
+  /** The day is over for runs also where the limit in force by now only warns: here that one is a hard one too. */
+  private reachedIn({ reachedAt }: DailyLossRecord, byRuns: Date | null): Date | null {
     const since = startOfUtcDay(this.deps.now());
-    const all = [reachedOn(rule, since), byRuns !== null && byRuns >= since ? byRuns : null].filter((at) => at !== null);
+    const all = [reachedAt ?? null, byRuns].filter((at) => at !== null).filter((at) => at >= since);
     return all.toSorted((x, y) => +x - +y)[0] ?? null;
   }
 
