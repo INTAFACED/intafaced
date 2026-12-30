@@ -1,6 +1,4 @@
 t = await open('phone'); page = t.page;
-if (!(await page.getByRole('textbox',{name:/A friend/}).count())) { const o = page.getByRole('button',{name:/Protect your money|Protected money/}); if (await o.count()) { await o.first().click(); await page.waitForTimeout(1500); } }
-if (!(await page.getByRole('textbox',{name:/A friend/}).count())) { print('NOT THERE', (await page.locator('body').innerText()).slice(0,900)); return; }
-for (const [i,c] of ['a','b','c'].entries()) { const box = page.getByRole('textbox',{name:/A friend/}); if (await page.getByRole('button',{name:'Take Friend '+(i+1)+' off'}).count()) continue; await box.fill('0x'+c.repeat(40)); await page.getByRole('textbox',{name:'What you call them'}).first().fill('Friend '+(i+1)); await box.press('Enter'); await page.waitForTimeout(1200); }
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/hold|look|protect|confirm/i.test(x)));
-print((await page.locator('body').innerText()).split('A day out of it').pop().slice(0,900));
+await page.getByRole('button',{name:/Look at it once more/}).click(); await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).split('Not covered').shift().slice(-1100));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/hold|look|protect|confirm|back|cancel/i.test(x)));
