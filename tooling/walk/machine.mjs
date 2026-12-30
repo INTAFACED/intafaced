@@ -24,6 +24,7 @@ const sh = (cmd, args, opts = {}) => {
 /** The beta's own settings, read from the version being walked, with a name that leads nowhere and wallets at the TEST provider. */
 async function settings() {
   const { stackEnv } = await app('tooling/beta/beta-host.mjs');
+  const { partSettings } = await app('tooling/beta/beta-rooms-list.mjs');
   const { ownPrices } = JSON.parse(readFileSync('.walk/START', 'utf8'));
   const env = {
     ...stackEnv({ state: process.env.LOCAL_STACK_STATE }, {}, false, null),
@@ -32,7 +33,7 @@ async function settings() {
     LOCAL_STACK_PG_DURABLE: '0',
     // Also those that wait before the beta may have them: here is where they pass.
     LOCAL_STACK_ROOMS: 'all',
-    LOCAL_STACK_PROTECTED_ACCOUNT: 'on',
+    ...partSettings('all'),
     BETA_PUSH_GATEWAY: 'off',
   };
   delete env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS;
@@ -158,7 +159,7 @@ function sender(env) {
       for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += d));
       const code = await new Promise((end) => child.on('close', end));
       if (code === 0) return;
-      if (go === 3) throw new Error(`the answer could not be sent: ${said.replace(/%0A/g, ' ').slice(0, 1500)}`);
+      if (go === 3) throw new Error(`the answer could not be sent: ${kit.unspoken(said).replace(/%0A/g, ' ').slice(0, 1500)}`);
       await kit.wait(1000);
     }
   };
@@ -196,11 +197,10 @@ async function stand() {
     kit.here.out = dir;
     const began = Date.now();
     const ran = performance.now();
-    let said = '';
-    const print = (...all) => (said += `${all.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`);
+    const { print, said } = kit.teller();
     const ok = await work(print);
     strays(began, dir);
-    writeFileSync(path.join(dir, 'answer.json'), JSON.stringify({ ok, seconds: (performance.now() - ran) / 1000, said }));
+    writeFileSync(path.join(dir, 'answer.json'), JSON.stringify({ ok, seconds: (performance.now() - ran) / 1000, said: said() }));
     console.log(`${name}: ${ok ? 'done' : 'failed'} in ${Math.round((performance.now() - ran) / 1000)} s`);
     await send(name, dir);
     rmSync(dir, { recursive: true, force: true });

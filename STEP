@@ -1,6 +1,0 @@
-
-const G=globalThis,V=G.V,p=V.k1.p,q=V.k2.p; while(Date.now()-G.t0<64000) await kit.wait(2000); await kit.wait(8000); print('OLD3 '+(await G.sheet(p)).slice(0,500));
-await p.getByRole('button',{name:'It was me, do it now'}).click(); await kit.wait(4000); await G.hold(p,'Hold to do it'); await kit.wait(1500); await G.over(p); await kit.wait(8000); print('OLD4 '+(await G.sheet(p)).slice(0,700)); await G.shot(p,'5-old-named');
-await G.at(q,'?kept=protect'); print('NEW3 '+(await G.sheet(q)).slice(0,700)); await G.shot(q,'6-new-takes'); await q.getByRole('button',{name:'Take it over here'}).click(); await kit.wait(4500); await G.hold(q,'Hold to take it over'); await kit.wait(1500); await G.over(q); await kit.wait(8000); print('NEW4 '+(await G.sheet(q)).slice(0,1200)); await G.shot(q,'7-new-has');
-await q.getByRole('button',{name:/^Everyday wallet/}).click(); await kit.wait(500); await q.getByRole('button',{name:/^Use 0x/}).click(); await kit.wait(4500); await G.hold(q,'Hold to use this one'); await kit.wait(1500); await G.over(q); await kit.wait(8000); print('NEW5 '+(await G.sheet(q)).slice(0,700));
-print('OLD5 '+(await G.sheet(p)).slice(0,900)); await G.shot(p,'8-old-after');
