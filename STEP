@@ -1,5 +1,7 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/^Review/}).last().click(); await t.draws(10);
-await t.snap('39-coin-review');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print((a.match(/.{0,200}(fee|Fee)[^#]{0,200}/)||[a.slice(-600)])[0]);
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,30)).filter(x=>/Buy|Confirm|Agree|Back|Send/i.test(x)).slice(0,10));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await t.draws(4);
+await t.go('/lab'); await t.draws(6);
+await page.getByRole('button',{name:'New idea'}).click({timeout:2000}).catch(()=>{});
+await page.getByRole('button',{name:'Stop everything'}).click(); await t.draws(6);
+await t.snap('40-stopall');
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,40)).filter(x=>/stop|yes|keep|sure/i.test(x)));
