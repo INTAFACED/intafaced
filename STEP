@@ -1,2 +1,8 @@
 globalThis.P = print;
-P('KEPT ' + JSON.stringify(await (await dbOf())`SELECT run_id, state, capital, started_at FROM trade.quant_live_runs WHERE lower(owner) = ${user} ORDER BY created_at`.catch((e) => String(e.message))));
+const tapp = (n) => pp.getByRole('button', { name: n, exact: true }).first().tap();
+await tapp('Stop it and close with your wallet');
+let last = '';
+for (let i = 0; i < 100; i++) { const now = (await txt(pp, 'main.lab', 330)).slice(100) + ' // ' + (await txt(pp, '.alone-foot', 160).catch(() => '')); if (now !== last) P(i + ' ' + now); last = now; if (/is back with/.test(now)) break; await pp.waitForTimeout(300); }
+await ph.snap('one-press-closed');
+P('ITS ' + JSON.stringify(await book(user, SUB)).slice(0, 120) + ' OWN ' + JSON.stringify((await book(user)).balances).slice(0, 60));
+P('FILLS ' + (await X('/fills', { ...acc(user, SUB), since: new Date(Date.now() - 72e5).toISOString() })).map((f) => f.side + ' ' + f.amount).join(', '));
