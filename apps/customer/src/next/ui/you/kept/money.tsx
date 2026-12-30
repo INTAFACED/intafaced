@@ -59,18 +59,26 @@ export function Warnings({ account, phone }: { account: Account; phone: boolean 
         </p>
       ) : null}
       {waiting.map((one) => (
-        <p key={one.id}>
-          <b>{deedWords(one.deed)}</b>
-          Your main key asked for it. It can be done from {at(one.from)}. If it wasn’t you, stop it.
-        </p>
+        <div key={one.id}>
+          <p>
+            <b>{deedWords(one.deed)}</b>
+            {account.now < one.from
+              ? `Your main key asked for it. It can be done from ${at(one.from)}. If it wasn’t you, stop it.`
+              : `Your main key asked for it, and the wait is over. Until ${at(one.until)} it can be done. If it wasn’t you, stop it.`}
+          </p>
+          {canStop && account.restsUntil === null && account.now >= one.from ? (
+            <Order order={{ do: 'finish', id: one.id }} look="It was me, do it now" hold="Hold to do it" phone={phone} quiet />
+          ) : null}
+        </div>
       ))}
       {!canStop ? (
         <p>Your main key stops it. Open this on the device that holds it.</p>
       ) : standing && (asked?.signed.length ?? 0) < account.stand ? (
         <>
           <p>
-            So many of them say it that your key alone can’t stop it. {account.stand === 1 ? 'One friend' : `${account.stand} friends`} who
-            stand by you, and you can. {asked ? `${asked.signed.length} signed so far.` : ''}
+            So many of them say it that your key alone can’t stop it. Together with{' '}
+            {account.stand === 1 ? 'one friend who stands' : `${account.stand} friends who stand`} by you it can.{' '}
+            {asked ? `${asked.signed.length} signed so far.` : ''}
           </p>
           {asked && ask ? (
             <>
@@ -154,7 +162,10 @@ export function Kept({ phone, go }: { phone: boolean; go: Go }): JSX.Element {
     more: Readonly<Record<(typeof PARTS)[number], ReactNode>> = {
       'Send in': null,
       'Send back': account.coins.map((one) => `${one.holds === null ? 'unknown' : many(one.holds)} ${one.asset}`).join(', '),
-      'A day out of it': `${sum(account.coins.find((one) => one.asset === offer.dollar)?.left ?? account.canTake)} left today`,
+      'A day out of it':
+        account.restsUntil !== null
+          ? 'nothing for now'
+          : `${sum(account.coins.find((one) => one.asset === offer.dollar)?.left ?? account.canTake)} left today`,
       Friends: account.guardians.length ? `${account.need} of ${account.guardians.length} bring you back` : 'nobody can bring you back',
       Heir: account.heir ? named(account.heir.who) : 'nobody',
       'Everyday wallet': account.everyday ? short(account.everyday) : 'none',
@@ -290,10 +301,11 @@ function Change({
         />
       </>
     );
-  const pays = what === 'Send back',
+  const signs = account.key === 'main' || account.key === 'wallet',
+    pays = what === 'Send back',
     tooMuch = pays && typed && coin !== undefined && account.everyday !== null && cmp(amount, coin.left) > 0,
     order: ProtectedOrder = pays
-      ? { do: 'pay', asset, amount, to: account.everyday ?? '', ...(tooMuch && !account.everydayHere ? { slowly: true as const } : {}) }
+      ? { do: 'pay', asset, amount, to: account.everyday ?? '', ...(tooMuch && signs ? { slowly: true as const } : {}) }
       : { do: 'limit', asset, aDay: amount, perPayee: amount };
   return (
     <>
@@ -320,7 +332,9 @@ function Change({
       />
       <p className="y-say">
         {pays
-          ? `It goes to your everyday wallet. More than today’s limit needs your main key and ${long(offer.waits.slow)}.`
+          ? tooMuch && signs
+            ? `That is more than today’s limit. Your main key asks for it, and after ${long(offer.waits.slow)} you confirm it here once more.`
+            : `It goes to your everyday wallet. More than today’s limit needs your main key and ${long(offer.waits.slow)}.`
           : `Less counts at once. More counts after ${long(offer.waits.slow)}, so that a thief can’t raise it unseen.`}
       </p>
     </>
