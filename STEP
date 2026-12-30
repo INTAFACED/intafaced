@@ -1,12 +1,5 @@
 globalThis.P = print;
-await page.evaluate(() => localStorage.setItem('walk-go', '1'));
-const pgo = pp.getByRole('button', { name: 'Go on', exact: true });
-P('PHONE GO ' + (await pgo.count()));
-await Promise.all([page.getByRole('button', { name: 'Go on', exact: true }).click(), pgo.first().click()]);
-for (const at of [1500, 4000, 8000]) {
-  await page.waitForTimeout(at);
-  P('LAPTOP ' + flat(await page.locator('main').last().innerText()).slice(0, 330));
-  P('PHONE ' + flat(await pp.locator('body').innerText()).slice(0, 700));
-}
-await ph.snap('phone-both');
-await money('both');
+P('PHONE FORM ' + flat(await pp.locator('.alone-start').innerText()).slice(-1100));
+P('BTN ' + JSON.stringify(await pp.locator('.alone-start button').allInnerTexts()) + JSON.stringify(await pp.locator('.alone-start input').evaluateAll((a) => a.map((e) => [e.value, e.disabled]))));
+P('LS ' + JSON.stringify(await pp.evaluate(() => Object.keys(localStorage).filter((k) => /alone/.test(k)).map((k) => [k, localStorage[k].slice(0, 200)]))));
+await ph.snap('phone-form');
