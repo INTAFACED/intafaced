@@ -17,7 +17,7 @@ import { isFromHere } from './past-door.js';
  * address, and nothing of an answer is kept.
  */
 export interface TraderPastOptions {
-  readonly addresses: Pick<AddressReader, 'fills' | 'fillsByTime' | 'funding' | 'record' | 'states' | 'role'> | null;
+  readonly addresses: Pick<AddressReader, 'fills' | 'fillsByTime' | 'funding' | 'moves' | 'record' | 'states' | 'role'> | null;
   readonly prices: Pick<MarketReader, 'pastCandles'>;
   readonly listed: () => readonly ListedCoin[];
   readonly book: (coin: string) => Promise<AsOf<VenueBook>>;
@@ -94,9 +94,11 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, signa
   const address = AddressReader.address(text(body, 'address'));
   if (address === null) throw new Asked('that is no address');
   const { startMs, endMs } = span(body);
-  const [{ knownFromMs, fills }, record, lists] = await Promise.all([
+  const [{ knownFromMs, fills }, record, moves, lists] = await Promise.all([
     tradesOf(addresses, address, { startMs, endMs, signal }),
     addresses.record(address, 'follow', { signal }),
+    // The record may have its last point before the beginning two weeks earlier.
+    addresses.moves(address, Math.max(0, startMs - 21 * DAY_MS), 'follow'),
     addresses.states(address, ['', ...dexs], { turn: 'follow', signal }),
   ]);
   const open = lists.flatMap(({ positions }) => positions.map(({ coin, size }) => ({ coin, size: formatAmount(size) })));
@@ -132,6 +134,7 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, signa
         hours: samples ?? 1,
       })) ?? null,
     worth: record.points.map(({ atMs, worth, made }) => ({ atMs, worth: formatAmount(worth), made: formatAmount(made) })),
+    moves: moves.lines.map(({ atMs, worth }) => ({ atMs, worth: formatAmount(worth) })),
   };
 }
 
