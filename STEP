@@ -1,2 +1,5 @@
-globalThis.PR = print; const { l, h } = W; print('late mac', await W.page(l, 'What it allows')); await l.snap('m-late-place'); print('late phone', await W.page(h, 'What it allows')); await h.snap('p-late-place'); await W.now('true');
-await W.hold(false); for (let i = 0; i < 30; i++) { await kit.wait(2000); if ((await W.rpc('txpool_status', [])).pending === '0x0') { print('through after', i * 2); break; } } await kit.wait(14000); print('phone later', await W.said(h)); print('phone money', await W.pane(h));
+globalThis.PR = print; const { l, h } = W; W.held = [];
+W.hold = async (on) => W.rpc('anvil_setNextBlockBaseFeePerGas', [on ? '0x38d7ea4c68000' : '0x3b9aca00']);
+await W.arm(h, 2);
+await W.start(h, 'Buy'); await W.tap(h, 'Regularly'); await W.fill(h, 'You pay', '40'); await kit.wait(800); await W.go(h, 'p-weekly4', /^Hold to buy/, 12);
+print(h.sends, W.held, await W.rpc('txpool_status', []), Number((await W.rpc('eth_getBlockByNumber', ['latest', false])).baseFeePerGas)); print(await W.keys(h));
