@@ -1,7 +1,9 @@
-const p = two.page, d = p.getByRole('dialog').last();
-await d.getByRole('textbox', { name: /last four/ }).fill(user.slice(-4));
-const c = d.getByRole('checkbox'); if (await c.count()) await c.first().check();
-await p.waitForTimeout(1500);
-await p.getByRole('button', { name: /^Hold to send/ }).click({ delay: 1300 }); await p.waitForTimeout(15000);
-await two.snap('two-ethsent');
-print((await p.getByRole('dialog').last().innerText().catch(()=>'-')).replace(/0x[0-9a-fA-F]{2,}(…[0-9a-fA-F]+)?/g,'0x…').replace(user.slice(-4),'····').replace(/\n+/g,' | ').slice(0,500));
+const L = await home('laptop'), p = L.page;
+await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await p.waitForTimeout(1500);
+await p.getByRole('button', { name: 'To an address' }).click(); await p.waitForTimeout(1500);
+const d = p.getByRole('dialog').last();
+const usd = d.getByRole('button', { name: 'Dollars', exact: true }).or(d.getByRole('radio', { name: 'Dollars' })).or(d.getByRole('tab', { name: 'Dollars' })); if (await usd.count()) await usd.first().click();
+await d.getByRole('textbox', { name: /^To/ }).first().fill(two.user);
+await d.getByRole('textbox', { name: /Amount/ }).fill('1.50'); await p.waitForTimeout(3000);
+await L.snap('g-pay-out');
+print((await d.innerText()).replace(/0x[0-9a-fA-F]{2,}(…[0-9a-fA-F]+)?/g,'0x…').replace(/\n+/g,' | ').slice(0,600));
