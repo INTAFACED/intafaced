@@ -83,15 +83,22 @@ await b('Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('c
 await fill('Size',btc?'731':'237');await fill('Limit price',btc?'49100':'1490');if(!await f.locator('[data-label="Auto-sell price"] input').isVisible()){await f.locator("label").filter({hasText:/^Auto-sell$/}).locator("input").check()}
 await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n,(await txt(f)).slice(0,760));
 };
-await page.goto('https://app.local-test.invalid/replay');await attach();await W(2900);
-const sample=page.getByRole('button',{name:/Try a recorded session|2.5 BTC long/}).first();
-await sample.waitFor({timeout:13000});print('recorded session',await txt(sample));await sample.click();
-await page.locator('.rp-desk-screen').waitFor({timeout:12000});await W(2000);
-print('simulation',await txt(page.locator('.rp-desk-quiet')));await report('08-replay-start');print('first ticket',(await txt(one)).slice(0,700));
-await choose(1,'BTC');await search('BTC','14-replay-solo');const first=await enter('15-solo-review',1,'BTC','review',true);check(first.includes('0.01488 BTC')&&first.includes('48,950'),'one ticket size and stop');
-await menu(1).click();await page.getByRole('button',{name:/^Duplicate/}).click();await W(1000);await setMarket(1,'BTC',true);await setMarket(2,'ETH',false);await choose(1,'BTC');await choose(2,'ETH');
-await K('Control+k');await page.keyboard.type('compare btc eth',{delay:25});await W(1200);print('replay comparison result',(await txt(dial)).slice(0,630));await t.snap('16-replay-query');await K('Escape',250);await K('Escape',450);
-await search('ETH','17-eth-selected');const e=await enter('18-eth-held',2,'ETH','review',true);check(e.includes('0.159 ETH')&&e.includes('1,420'),'ETH size and stop');await focusSize(2,'ETH');await enter('19-eth-explicit',2,'ETH','review',true,true);
-await size(1);await enter('20-btc-explicit',1,'BTC','review',false,true);
+{
+await setMarket(1,'ETH',true);await setMarket(2,'BTC',false);await choose(1,'ETH');await choose(2,'BTC');
+await search('ETH','21-same-eth');await search('BTC','22-btc-selected');const b=await enter('23-btc-selected',2,'BTC','review');check(b.includes('0.01488 BTC')&&b.includes('48,950'),'BTC size and stop');
+await focusSize(2,'BTC');await enter('24-btc-explicit',2,'BTC','review',false,true);await size(1);await enter('25-eth-explicit',1,'ETH','review',false,true);
+await fillDesk(1);await search('BTC','26-hidden');await enter('27-hidden-guard',0,'BTC','open',true);await K('Shift+KeyQ',400);print('hidden focus',await inspected());await report('28-hidden-after');
+await search('ETH','29-same-one-hidden');await enter('30-eth-visible',1,'ETH','review');await fillDesk(1,false);
+} {
+check((await forms()).filter(x=>x.shown&&x.market===order('ETH')).length===2,'two visible ETH drafts');
+await choose(1,'ETH');await choose(2,'ETH');const set2=async(l,v)=>form(2).locator('[data-label="'+l+'"] input').fill(v);
+await set2('Size','321');await set2('Limit price','1510');await set2('Auto-sell price','1440');await W(500);
+await search('ETH','31-two-eth');const beforeChoice=await forms();
+check(beforeChoice[0].values.some(([k,v])=>k==='Size'&&v==='237')&&beforeChoice[1].values.some(([k,v])=>k==='Size'&&v==='321'),'two distinct ETH sizes remain');
+await enter('32-ambiguous-eth',0,'ETH','choose',true);await K('Shift+KeyQ',400);await report('33-ambiguous-focus');await trace('ambiguous shortcut');
+await size(1);const a=await enter('34-first-eth',1,'ETH','review',false,true);check(a.includes('0.159 ETH')&&a.includes('1,420'),'explicit first size and stop');
+await size(2);const b=await enter('35-second-eth',2,'ETH','review',true,true);check(b.includes('0.2125 ETH')&&b.includes('1,440'),'explicit second size and stop');
+await report('36-unchanged');check(equal(beforeChoice.map(x=>x.values),(await forms()).map(x=>x.values)),'draft values unchanged');print('end',kit.readStatus().sha,await page.evaluate(()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,platform:navigator.platform})));check(kit.readStatus().sha===sha,'pinned throughout');
+}
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
