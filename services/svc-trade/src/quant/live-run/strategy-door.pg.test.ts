@@ -3,7 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import type { Context } from '@intafaced/contracts/trpc';
+import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
 import { formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/money';
 import { subAccountTransferAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
@@ -12,6 +12,7 @@ import { UserVenueDoorError } from '../../venue/user-venue-door.js';
 import { EverythingOff } from './everything-off.js';
 import type { AsksStill, StillActs } from './still-acts.js';
 import { labTests, type LabTests } from './lab-tests.js';
+import { LiveRunError } from './live-runs.js';
 import { BUILDER, moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 import { StrategyDoor } from './strategy-door.js';
 import { strategyRunsRouter } from './strategy-runs-router.js';
@@ -42,9 +43,10 @@ describe('the door to strategies that trade by themselves', () => {
       who = w.person,
       isOn = true,
       still = [],
-    }: { lab?: LabTests | null; who?: Principal; isOn?: boolean; still?: AsksStill[] } = {},
+      on = isOn ? w.first : w.process({ signals: false }),
+    }: { lab?: LabTests | null; who?: Principal; isOn?: boolean; still?: AsksStill[]; on?: SignalWorld['first'] } = {},
   ) => {
-    const { door, runs, signals, live } = isOn ? w.first : w.process({ signals: false });
+    const { door, runs, signals, live } = on;
     const everything = new EverythingOff({ byItself: door.byItself, runs, others: [], still });
     const service = new StrategyDoor({
       door,
@@ -372,7 +374,7 @@ describe('the door to strategies that trade by themselves', () => {
             asOf: w.now(),
           }
         : submit(action, signature);
-    await expect(caller.start(last)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(caller.start(last)).rejects.toMatchObject({ code: 'CONFLICT' });
     w.venue.submit = submit;
     const over = await caller.start(start);
     expect(over).toMatchObject({ run: { state: 'over', trades: false }, sign: null });
@@ -466,13 +468,110 @@ describe('the door to strategies that trade by themselves', () => {
       expect(sign?.step).toBe(step);
       const refusal = { venueId: 'practice', code: 'venue_rejected', detail: 'TEST: no' } as const;
       w.wire.submit = async () => ({ definite: true, accepted: false, refusal, asOf: w.now() });
-      await expect(caller.start(await signs(w, start, sign))).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+      await expect(caller.start(await signs(w, start, sign))).rejects.toMatchObject({ code: 'CONFLICT' });
       w.wire.submit = null;
-      for (const again of [start, await signs(w, start, sign)])
-        await expect(caller.start(again)).rejects.toMatchObject({ code: expect.stringMatching(/CONFLICT|BAD_REQUEST/) });
+      await expect(caller.start(await signs(w, start, sign))).rejects.toMatchObject({ code: 'CONFLICT' });
+      if (step === 'open_account') await expect(caller.start(start)).rejects.toMatchObject({ code: 'CONFLICT' });
+      else expect(await caller.start(start)).toMatchObject({ run: { state: 'over', trades: false }, sign: null });
       expect((await begin(w, caller, asked(w))).run.state).toBe('running');
     },
   );
+
+  /** What a call was refused with, by the name that the app reads. */
+  const refusedWith = async (call: Promise<unknown>): Promise<unknown> => {
+    const error: unknown = await call.then(
+      () => fail('it was not refused'),
+      (refused: unknown) => refused,
+    );
+    return error instanceof TRPCError && error.cause instanceof LiveRunError ? error.cause.code : error;
+  };
+  const OVER = 'quant.run_not_signing';
+  const REFUSED = { venueId: 'practice', code: 'venue_rejected', detail: 'TEST: no' } as const;
+  const upTo = async (w: SignalWorld, start: Asked, step: Sign['step']) => {
+    const caller = callerOf(w);
+    let { sign } = await caller.start(start);
+    while (sign && sign.step !== step) ({ sign } = await caller.start(await signs(w, start, sign)));
+    return signs(w, start, sign);
+  };
+  const moves = (w: SignalWorld) => w.sent.filter(({ intent }) => intent.kind === 'sub_account_transfer').length;
+
+  // Catches: money that moves a second time, because a refusal that lifts sounded like the end of the start and the next one got a new number.
+  it.each([
+    { by: 'their own freeze', step: 'move_money' },
+    { by: 'their own freeze', step: 'let_it_trade' },
+    { by: 'a halt', step: 'move_money' },
+    { by: 'a halt', step: 'let_it_trade' },
+  ] as const)('keeps a start through $by at $step, and the same signature then moves the money once', async ({ by, step }) => {
+    const w = world();
+    const start = asked(w);
+    const last = await upTo(w, start, step);
+    const isFreeze = by === 'their own freeze';
+    if (isFreeze) w.freeze.frozenUsers.add(w.userId);
+    const refusing = isFreeze ? callerOf(w) : callerOf(w, { on: w.process({ halted: true }) });
+    const code = isFreeze ? 'quant.account_frozen' : 'quant.strategy_halted';
+    expect(await refusedWith(refusing.start(start))).toBe(code);
+    if (isFreeze) expect(await refusedWith(refusing.start(last))).toBe(code);
+    w.freeze.frozenUsers.clear();
+    const caller = callerOf(w);
+    for (let press = 0; press < 3; press += 1) await caller.start(last);
+    expect((await begin(w, caller, start)).run).toMatchObject({ runId: start.runId, state: 'running' });
+    expect(moves(w)).toBe(1);
+    expect(formatAmount((await w.look(null)).equity)).toBe('9000');
+    expect((await w.venue.subAccounts(w.main)).value).toHaveLength(1);
+  });
+
+  // Catches: a refusal that ends a start and sounds like one that lifts, so that somebody presses the same dead start again.
+  it.each([{ step: 'open_account' }, { step: 'app_fee' }, { step: 'move_money' }, { step: 'let_it_trade' }] as const)(
+    'says at once that a start is over when the exchange refuses its $step, and the next one takes over what it left',
+    async ({ step }) => {
+      const w = world();
+      const caller = callerOf(w);
+      const start = asked(w);
+      const last = await upTo(w, start, step);
+      w.wire.submit = async () => ({ definite: true, accepted: false, refusal: REFUSED, asOf: w.now() });
+      expect(await refusedWith(caller.start(last))).toBe(OVER);
+      w.wire.submit = null;
+      const again = await caller.start(last).catch(() => null);
+      expect(again?.run?.state ?? 'over').toBe('over');
+      w.wait(1000);
+      expect((await begin(w, caller, asked(w))).run.state).toBe('running');
+      expect((await w.venue.subAccounts(w.main)).value).toHaveLength(1);
+      expect(formatAmount((await w.look(null)).equity)).toBe('9000');
+    },
+  );
+
+  // Catches: "over" said of a start whose account went to another one, only with the press after.
+  it('says that a start is over when another strategy got its account first', async () => {
+    const w = world();
+    const start = asked(w);
+    await upTo(w, start, 'app_fee');
+    const store = w.first.store;
+    await begin(w, callerOf(w), asked(w));
+    const fresh = asked(w);
+    const kept = store.begin.bind(store);
+    store.begin = async () => 'in_use';
+    const said = await refusedWith(upTo(w, fresh, 'app_fee'));
+    store.begin = kept;
+    expect(said).toBe(OVER);
+    expect((await callerOf(w).start(start)).sign?.step).toBe('app_fee');
+  });
+
+  // Catches: "over, start it again" said of a run that trades, because another press of the same start was quicker.
+  it('never says that a start is over while it trades', async () => {
+    const w = world();
+    const start = asked(w);
+    const last = await upTo(w, start, 'let_it_trade');
+    const { runs } = w.first;
+    const submit = runs.submit.bind(runs);
+    runs.submit = async (...it) => {
+      runs.submit = submit;
+      await submit(...it);
+      return submit(...it);
+    };
+    expect(await refusedWith(callerOf(w).start(last))).toBe('quant.live_plan_unavailable');
+    expect((await callerOf(w).start(last)).run).toMatchObject({ state: 'running', trades: true });
+    expect(moves(w)).toBe(1);
+  });
 
   // Catches: a start that came to nothing and takes the positions and the trades of the strategy that really runs there out of sight.
   it('goes on telling what a run holds and did while a later start on its account came to nothing', async () => {
