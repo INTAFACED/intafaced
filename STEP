@@ -1,3 +1,0 @@
-const G=globalThis,p=G.phone.p;
-await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(4000); await t.snap('sure'); const bs=await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.replace(/\n/g,' ')).filter(x=>/hold|send|sign|confirm/i.test(x))); print(bs.join(' | ')); 
-const b=page.getByRole('button',{name:/^(Hold|Send)/}).last(); await b.click({delay:2500}); await kit.wait(9000); await t.snap('sent'); await kit.wait(4000); print((await G.sheet(p)).slice(0,200)); await G.shot(p,'5-in');
