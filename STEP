@@ -1,1 +1,3 @@
-const d = await t.page.locator('body').innerText(); const i=d.indexOf('Stop 25% away'); print(d.slice(i, i+900).replace(/\n+/g,' · '));
+const grab = async (pg) => { const d = await pg.locator('body').innerText(); return d; };
+let d = await grab(t.page); print(d.split('\n').filter(x=>/stop/i.test(x)).slice(0,12));
+const p = await open('phone'); d = await grab(p.page); let i=d.indexOf('Stop 25% away'); print('PHONE', d.slice(i, i+800).replace(/\n+/g,' · '));
