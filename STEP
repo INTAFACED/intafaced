@@ -1,6 +1,14 @@
-await t.snap('stuck');
-print(await page.getByRole('button',{name:'Back',exact:true}).count(), page.url().replace('https://app.local-test.invalid',''));
-await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(1500);
-await t.snap('stuck2');
-print(await page.getByRole('button').evaluateAll(x=>x.map(y=>(y.innerText).trim().replace(/\n/g,' ')).filter(y=>/back|pay|choose|review|once/i.test(y)).join(' | ')));
-print(await page.getByRole('textbox').evaluateAll(x=>x.map(y=>y.getAttribute('aria-label')||y.name)));
+globalThis.fill3 = async (amt, note, every) => {
+ await page.getByRole('button',{name:'trader_'+bh.split('_')[1],exact:true}).first().click(); await kit.wait(700);
+ await page.getByRole('textbox',{name:/They get/}).fill(amt); await page.getByRole('textbox',{name:'For',exact:true}).fill(note);
+ if(every) await page.getByRole('button',{name:every,exact:true}).click(); await kit.wait(800);
+ await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(2500);
+ const s=await form(); return s.slice(s.lastIndexOf('Back\n'), s.lastIndexOf('Back\n')+600);
+};
+print(await fill3('3.00','three'));
+await hold(page); await kit.wait(2000);
+let s=await form(); print('just paid:', s.slice(s.lastIndexOf('Back\n'), s.lastIndexOf('Back\n')+200));
+await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(700);
+print('right after:', await fill3('1.00','rent','Every week')); await t.snap('next-review');
+await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(4000);
+s=await form(); print('after leaving repeat:', s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+600));
