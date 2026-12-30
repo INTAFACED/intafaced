@@ -1,10 +1,11 @@
 globalThis.P = print;
-await startOne(page, 'Buy ETH on the 1 minute chart when the price is above 10, take profit at 5%, stop at 0.1%');
-globalThis.SUBSOF = await X('/sub-accounts', acc(user));
-print('SUBS ' + JSON.stringify(SUBSOF));
-await t.snap('two');
-const p = await home('phone');
-globalThis.pp = p.page; globalThis.ph = p;
-await pp.goto(kit.PUBLIC + '/lab');
-await pp.waitForTimeout(5000);
-print('PHONE ' + flat(await pp.locator('main, .ph').first().innerText()).slice(0, 700));
+await pp.setViewportSize?.({ width: 390, height: 844 }).catch(() => 0);
+globalThis.SUBS = Object.fromEntries((await X('/sub-accounts', acc(user))).map((s, i) => [s.subAccount, s.name]));
+await page.goto(kit.PUBLIC + '/lab');
+await page.waitForTimeout(6000);
+const rows = async (g) => (await g.locator('main, .ph').first().innerText()).split(/\n+/);
+print('LAPTOP ' + (await rows(page)).join(' | ').slice(0, 1500));
+for (const s of Object.keys(SUBS)) {
+  const sum = await X('/account-summary', acc(user, s)), pos = await X('/positions', acc(user, s)), f = await X('/fills', { ...acc(user, s), since: new Date(Date.now() - 72e5).toISOString() });
+  print(s + ' ' + sum.equity + ' pos ' + JSON.stringify(pos.map((p) => [p.symbol ?? p.coin ?? p.instrument, p.size, p.entryPrice])) + ' fills ' + f.length + ' ' + JSON.stringify(f.map((x) => [x.filledAt?.slice(11, 19), x.side, x.price, x.size, x.fee, x.builderFee, x.realizedPnl ?? x.closedPnl])));
+}
