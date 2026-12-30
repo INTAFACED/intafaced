@@ -1,27 +1,10 @@
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
-const order = page.locator('form.orderForm').first().getByRole('textbox').first();
-await order.fill('777');
-const charts = page.locator('[data-box]:has(.chart)');
-const seen = async () => ({
-  order: [
-    await page.locator('.ticket').first().getAttribute('data-market'),
-    await order.inputValue(),
-  ],
-  charts: await charts.evaluateAll((all) =>
-    all.map((x) => [x.querySelector('.chart').dataset.market, x.textContent.includes('MACD')]),
-  ),
-});
-const ask = async (words) => {
-  await charts.nth(1).locator('canvas[tabindex]').focus();
-  await page.keyboard.press('Control+k');
-  await page.locator('dialog[open] input').first().fill(words);
-  await page.waitForTimeout(800);
-  print(words, await page.locator('dialog[open] [role=option]').first().innerText());
-};
-print('before', await seen());
-await ask('macd');
-await page.keyboard.press('Enter');
-await page.waitForTimeout(800);
-print('after', await seen());
-await ask('alert 1800');
-
+const box = page.locator('[data-box]:has(.chart)').nth(1);
+const id = await box.getAttribute('data-box');
+await box.locator('[data-menu]').click(); await page.waitForTimeout(400);
+print('menu', (await page.locator(':popover-open').allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(0, 400));
+const ind = page.locator(':popover-open').getByText(/Indicators/).first();
+if (await ind.count()) { await ind.click(); await page.waitForTimeout(500); }
+await page.locator(':popover-open, dialog[open]').getByText('MACD', { exact: false }).first().click({ timeout: 4000 }).catch((e) => print('no macd', e.message.slice(0, 80)));
+await page.waitForTimeout(700); await page.keyboard.press('Escape');
+print(await page.locator(`[data-box="${id}"]`).evaluate((x) => [x.querySelector('.chart').dataset.market, x.textContent.includes('MACD'), x.textContent.slice(0, 120)]));
+await t.snap('small');
