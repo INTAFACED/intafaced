@@ -1,0 +1,5 @@
+await t.go('/money'); await t.out(301);
+await kit.wait(4000); await t.go('/home'); await t.go('/money'); await kit.wait(2500);
+const all = await kit.squash(t.page.locator('body'));
+for (const w of ['What moved lately', 'Month by month']) { const i = all.indexOf(w); print(w + ' :: ' + (i < 0 ? 'NOT THERE' : all.slice(i, i + 700))); }
+await t.snap('month');
