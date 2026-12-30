@@ -1,6 +1,6 @@
 const h = H; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
 await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(2500); print(await kit.squash(h.page.locator('.from-wallet')));
-await h.page.locator('.from-wallet button', { hasText: 'Sell 1 ETH' }).first().tap(); await kit.wait(1500); print('stop page', await top(h)); await h.snap('stoppage');
-await h.page.getByRole('button', { name: 'Stop it' }).tap(); await kit.wait(9000); print('stopped', await top(h)); await h.snap('stopped');
-await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(2500); await h.page.locator('.from-wallet button', { hasText: 'at $' }).first().tap(); await kit.wait(1500); print('at page', await top(h)); await h.page.getByRole('button', { name: 'Stop it' }).tap(); await kit.wait(6000); print('at stopped', await top(h)); await h.snap('atstopped'); 
-await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(2500); await h.page.locator('.from-wallet button').first().tap(); await kit.wait(1500); print('place', await top(h)); await h.snap('place2');
+await h.page.locator('.from-wallet button', { hasText: '12 times' }).first().tap(); await kit.wait(1500); print('week', await top(h)); await h.snap('weekpage');
+await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(2500); await h.page.locator('.from-wallet button').first().tap(); await kit.wait(1500);
+await h.page.getByRole('button', { name: 'Take away what nothing needs' }).tap(); await kit.wait(9000); print('after', await top(h));
+await t.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(t.page); await kit.wait(3000); await t.snap('maccoin'); print(await kit.pressable(t.page));
