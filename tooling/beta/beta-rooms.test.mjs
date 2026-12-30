@@ -374,6 +374,17 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   assert.equal(pagesBeside('https://app.local-test.invalid', 'all', page), 'https://app.local-test.invalid,x=http://127.0.0.1:1');
 });
 
+// Catches: a test of an idea, a trader who is followed or a desk that counts another fee of ours than the exchange takes when it trades: it took
+// 0.005% while all three said 0.025%. The number is the owner's, so it changes here too, and never by accident.
+test('our fee is one number: what every room says a trade costs is what the exchange takes', () => {
+  const { values } = JSON.parse(fs.readFileSync(new URL('../profiles/test-owner-values/trade.json', import.meta.url), 'utf8'));
+  assert.equal(values.TRADE_USER_VENUE_BUILDER_FEE_BPS.value, '2.5');
+  const said = Object.fromEntries(
+    ROOMS.flatMap(({ settings }) => Object.entries(settings).filter(([name]) => /_APP_FEE_(BPS|TENTHS_BP)$/.test(name))),
+  );
+  assert.deepEqual(said, { PARTNER_DESK_APP_FEE_TENTHS_BP: '25', LAB_APP_FEE_BPS: '2.5', FOLLOW_APP_FEE_BPS: '2.5' });
+});
+
 // Catches: money behind two keys opening on the beta before it passed on a machine for a walk, and a part that never opens once its word is gone.
 test('a part inside a service that waits is shut on the beta, and open on a machine for a walk', () => {
   assert.deepEqual(

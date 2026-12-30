@@ -83,6 +83,8 @@ class Run {
   constructor(
     private readonly r: ReturnType<typeof numbers>,
     heard: Heard,
+    /** Decides alone about what is done between the steps of a story, so a story that is kept by its seed stays the same. Null: nothing is. */
+    private readonly between: ReturnType<typeof numbers> | null = null,
   ) {
     const desk = new MemoryDesk(this.chain, sql);
     this.desk = desk;
@@ -217,6 +219,8 @@ class Run {
     this.desk.chain.allowance(token.address, { owner: WALLET, spender: COW.vaultRelayer.address });
   /** A permission of ours that no order came for, or that the network took back: then nobody can tell whose the rest is, and it is left alone. */
   private readonly muddled = new Set<Token>();
+  /** Signed orders that traded without any node ever telling. */
+  private readonly untold = new Set<Hex>();
   private async otherApp(): Promise<void> {
     const token = this.r.next() < 0.5 ? USDC : WETH;
     const units = (token === USDC ? usdc(this.r.whole(1, 900)) : eth(this.r.whole(1, 3))) + 1n;
@@ -295,12 +299,78 @@ class Run {
         expect(may, `${name} can trade and is not known`).toBe(false);
         continue;
       }
-      expect(shown.state === 'filled', `${name} is ${shown.state}`).toBe(sold.has(uid));
+      const { at } = await chain.filled(uid);
+      // One that traded, of which no node tells, and that its owner ruled out after that: the contract has forgotten the trade, so nobody can know of it.
+      if (!(this.untold.has(uid) && at === 'cancelled')) expect(shown.state === 'filled', `${name} is ${shown.state}`).toBe(sold.has(uid));
       const open = shown.state === 'stored' || shown.state === 'open';
       expect(open || shown.mayStillTrade, `${name}, ${shown.state}: whether it can still trade`).toBe(may);
-      if ((await chain.filled(uid)).at === 'cancelled' && !sold.has(uid)) expect(shown.state, name).toBe('cancelled');
+      if (at === 'cancelled' && !sold.has(uid)) expect(shown.state, name).toBe('cancelled');
       if (may) expect(shown.settled, `${name} was said to be over for good`).toBe(false);
     }
+  }
+
+  /**
+   * What the page says at this very moment, before anything newer is counted. The contract is the judge, whatever we did about an order: one that was called
+   * back or turned down trades like any other, and what is over takes nothing any more.
+   */
+  private async signedNow(): Promise<void> {
+    const { chain, desk } = this;
+    const view = await desk.view(WALLET);
+    // After blocks were replaced the copy stands on one that is gone, until the new ones are more. What was counted there is said to be not final yet.
+    const [counted] = await chain.headers([BigInt(view.countedTo)]);
+    if (view.late || counted?.hash !== view.countedHash) return;
+    const sold = new Set((await chain.events(0n, chain.newest)).flatMap((e) => (e.kind === 'trade' ? [e.uid] : [])));
+    for (const shown of view.orders) {
+      const uid = shown.uid as Hex;
+      const { at: says } = await chain.filled(uid);
+      // Ruled out after it had traded: the contract has forgotten the trade, and only its report still tells.
+      if (says === 'cancelled' && this.untold.has(uid)) continue;
+      const at = says === 'cancelled' && sold.has(uid) ? 'traded' : says;
+      const over = shown.validTo < chain.time;
+      const name = `the signed ${shown.uid.slice(0, 8)}, ${over ? 'over' : 'not over'}`;
+      expect(shown.state === 'filled', `${name}, is ${shown.state}, and the contract says ${at}`).toBe(at === 'traded');
+      const takes = shown.state === 'stored' || shown.state === 'open' || shown.mayStillTrade;
+      expect(takes, `${name}, ${shown.state}: whether it can still trade`).toBe(at === 'nothing' && !over);
+      if (takes) expect(shown.settled, `${name} was said to be over for good`).toBe(false);
+    }
+    for (const [i, token] of [USDC, WETH].entries())
+      expect(toUnits0(token, view.balances[i]!.neededForOrders), `${token.symbol}: what the signed orders need now`).toBe(
+        await this.signedNeeds(token),
+      );
+  }
+  /** Whoever has a signature uses it in its last seconds. Then the network rests or runs on, and a node may never tell of it. */
+  private async lastSeconds(b: ReturnType<typeof numbers>): Promise<void> {
+    const { chain, desk } = this;
+    const open: { uid: Hex; order: (typeof desk.signed extends Map<Hex, infer O> ? O : never)['order']; owner: Address }[] = [];
+    for (const [uid, { order, owner }] of desk.book.signed) if (await this.maySell(uid, order.validTo)) open.push({ uid, order, owner });
+    // One that is over soon, where there is one: what is said before and after its end is what matters here.
+    const soon = open.filter(({ order }) => order.validTo - chain.time < 1_200);
+    const it = b.one(soon.length > 0 ? soon : open);
+    if (it && b.next() < 0.5) {
+      desk.book.mood = 'takes';
+      await answer(desk.callBack(it.uid));
+      await desk.scan();
+    }
+    if (it && b.next() < 0.7 && chain.settleSigned(it.order, it.owner)) {
+      this.trades++;
+      const untold = b.next() < 0.5;
+      if (untold) {
+        chain.leftOut.set((await chain.latest()).hash, Infinity);
+        this.untold.add(it.uid);
+        // Without its report nobody can tell any more whose the rest of the permission is.
+        this.muddled.add(USDC).add(WETH);
+      }
+      this.log.push(`somebody fills the signed ${it.uid.slice(0, 8)} in its last seconds${untold ? ', and no node tells' : ''}`);
+      await this.signedNow();
+    }
+    const ends = it ? it.order.validTo - chain.time : 0;
+    const seconds = b.next() < 0.5 && ends > 0 && ends < 1_200 ? ends + 1 : 1_200;
+    chain.goTo(chain.time + seconds);
+    await this.signedNow();
+    this.log.push(`nothing for ${seconds} seconds, and then a block`);
+    if (b.next() < 0.5) await desk.scan();
+    await this.signedNow();
+    desk.setPrice(this.price);
   }
 
   private fill(uid: Hex, bare: boolean): boolean {
@@ -614,6 +684,7 @@ class Run {
     await this.place();
     for (let i = 0; i < STEPS; i++) {
       await this.act();
+      if (this.between && this.between.next() < 0.15) await this.lastSeconds(this.between);
       await this.look();
       if (i % 15 === 14) await this.truth();
     }
@@ -690,7 +761,7 @@ it(
     let trades = 0;
     const heard: Heard = { told: 0, passed: 0 };
     for (let i = 0; i < RUNS; i++) {
-      const run = new Run(numbers(SEED + i), heard);
+      const run = new Run(numbers(SEED + i), heard, numbers(~(SEED + i)));
       try {
         await run.go();
       } catch (err) {
@@ -712,13 +783,23 @@ it(
   RUNS * 20_000,
 );
 
-// Catches: a permission that can't be given again (#20522): an order ran out in the very block that was counted last, and the list went by that block while the
-// sum went by the newest one. counted.test.ts holds the rule itself.
-it('the story in which an order ran out between the block that is counted and the newest one', async () => {
-  const run = new Run(numbers(627130331), { told: 0, passed: 0 });
+/** A story that once failed, as it was: without anything between its steps. */
+async function kept(seed: number): Promise<void> {
+  const run = new Run(numbers(seed), { told: 0, passed: 0 });
   await run.go().catch((err: unknown) => {
     throw new Error(run.log.join('\n'), { cause: err });
   });
+}
+
+// Catches: a permission that can't be given again (#20522): an order ran out in the very block that was counted last, and the list went by that block while the
+// sum went by the newest one. counted.test.ts holds the rule itself.
+it('the story in which an order ran out between the block that is counted and the newest one', async () => {
+  await kept(627130331);
+}, 20_000);
+
+// Catches: what our own orders left behind called another app's: one of them was ruled out long after its time was over, and was counted as the last that ended.
+it('the story in which an order was ruled out after it had run out', async () => {
+  await kept(858620841);
 }, 20_000);
 
 // Catches: the last check of one part delaying the next (#20273). Random runs rarely finish right when a new part opens.
