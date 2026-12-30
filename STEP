@@ -14,25 +14,21 @@ const direct=async(size)=>{await page.setViewportSize(size);const start=Date.now
 const resize=async(size)=>{const start=Date.now();await page.setViewportSize(size);for(const ms of [400,4000]){await waitTo(start,ms);await inspect('resize '+size.width+' '+(Date.now()-start)+'ms',ms===4000)}};
 const box=id=>page.locator('[data-box="'+id+'"]:visible');
 const q=x=>kit.squash(x), ticket=()=>page.getByRole('form',{name:/^Order for/});
-const s=page.locator('.scanner:visible').first(),pop=page.locator('.scanPop:popover-open'), why=async()=>q(s.locator('.whyLine'));
-const draft=async()=>[await ticket().getAttribute('aria-label'),await ticket().getByRole('textbox').first().inputValue()];
-const link=async id=>{
- await box(id).locator('[data-menu]').first().click();
- await page.locator('.boxMenu:popover-open').getByRole('button',{name:/^Group 2/}).click();
- await page.keyboard.press('Escape');
-};
-const view=async()=>[(await q(box('chart3'))).slice(0,92),(await q(s.locator('.head'))).slice(0,125),await draft()];
-await ticket().getByRole('textbox').first().fill('25');
-await link('chart3');await link('scanner1');print('linked',await view());
-await s.locator('.scanFace').click();
-await pop.getByLabel('24h: any, at least or at most').selectOption('least');
-await pop.getByLabel('24h, percent',{exact:true}).fill('-5');
-await pop.getByLabel('Name of this scan').fill('Daily resilience');await page.keyboard.press('Enter');await kit.wait(800);
-print('saved',await s.locator('.scanFace').getAttribute('aria-label'),await s.locator('tbody tr').count(),await why());
-const choice=s.locator('tbody tr td:first-child button').filter({hasText:/ETH/}).first();print('choice count',await choice.count());
-if(await choice.count()){await choice.click();await kit.wait(1200);print('picked',await view(),await why())}
-print('find',(await t.ask('my scans')).slice(0,320));await page.keyboard.press('Enter');await kit.wait(650);
-print('focus',await page.evaluate(()=>[document.activeElement.tagName,document.activeElement.getAttribute('aria-label'),document.activeElement.closest('[data-box]')?.dataset.box]),await draft());
-await page.keyboard.press('Escape');await page.reload();await t.settle();await kit.wait(1800);
-print('reload',await view(),await s.locator('.scanFace').getAttribute('aria-label'),await why());
-await s.locator('.scanFace').click();print('stored',await pop.getByLabel('Your scans').getByText('Daily resilience',{exact:true}).count(),await pop.getByLabel('24h, percent',{exact:true}).inputValue());await page.keyboard.press('Escape');
+await page.setViewportSize(L);await page.goto(url);await kit.wait(2300);
+const geometry=()=>page.evaluate(()=>[document.scrollingElement.scrollWidth,document.scrollingElement.scrollHeight,getComputedStyle(document.body).zoom,[...document.querySelectorAll('[data-box]')].filter(e=>e.offsetWidth).map(e=>{let r=e.getBoundingClientRect();return [e.dataset.box,Math.round(r.right),Math.round(r.bottom),e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))]})]);
+print('geometry',await geometry());
+for(const id of ['trades1','book1','history1','funding1','orders1','positions1','exposure1','scanner1']){
+ await page.locator('[data-tab="'+id+'"]:visible').click();await kit.wait(375);print(id,(await q(box(id))).slice(0,127));
+}
+const s=box('scanner1');
+print('saved choices',(await t.ask('my scans')).slice(0,190));await page.keyboard.press('Escape');
+await s.locator('th').filter({hasText:'Mark'}).first().getByRole('button').click();
+await page.mouse.move(30,45);await kit.wait(800);
+print('sort',await s.locator('th[aria-sort]').getAttribute('aria-sort'),(await q(s.locator('tbody'))).slice(0,105));
+await box('chart1').getByRole('button',{name:'5m',exact:true}).click();await kit.wait(1100);
+print('interval',await box('chart1').locator('[data-menu]').first().getAttribute('aria-label'),(await q(box('chart1'))).slice(0,145));
+await kit.price('BTC',60555);
+await kit.wait(1700);
+print('quote',...await Promise.all(['strip1','chart1','scanner1','book1'].map(async id=>(await q(box(id))).slice(0,205))));
+print('ticket controls',await ticket().locator('input').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.placeholder,e.value])));
+print('book prices',await box('book1').locator('button:visible').evaluateAll(es=>es.slice(-8).map(e=>[e.getAttribute('aria-label'),e.title,e.innerText.slice(0,30)])));
