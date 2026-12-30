@@ -4,7 +4,7 @@ import { LossLine } from '../../columns/LossLine.tsx';
 import { SmallerLine } from '../../columns/SmallerLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
-import { aheadAt, atStop, atTarget, entryAt, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
+import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
 import { noStopStatus, stopCap, stopFormLabel, stopNoun } from '../../../base/stop-words.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../../base/one-line.ts';
@@ -263,14 +263,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   const opens = t.draft?.do === 'open' || t.draft?.do === 'ladder' ? t.draft : null;
   const part = opens && v?.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null,
     own = part && v?.ownIfStop != null;
-  const ifStop =
-    (selected && !coverage(selected).full) || !stands('stop')
-      ? null
-      : own
-        ? v.ownIfStop
-        : v?.effect === 'adds'
-          ? entryAt(v, 'stop')
-          : atStop(v);
+  const ifStop = (selected && !coverage(selected).full) || !stands('stop') ? null : own ? v.ownIfStop : atStop(v);
   const { near, reach } = ifStop != null && !!own === (v?.ownIfStop != null) ? stopOf(v) : { near: null, reach: null };
   const aim = part && !own ? null : v?.effect === 'opens' || own ? targetOf(v) : null;
   const ifTarget =
@@ -282,7 +275,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             ? aim!.makes
             : null
           : null
-        : (aim?.makes ?? (v?.effect === 'adds' ? entryAt(v, 'target') : atTarget(v)));
+        : (aim?.makes ?? atTarget(v));
   /** Whose auto-sell or auto-close the words mean: the open position's while the order only makes it smaller, else the order's own. */
   const guarded = selected ? selected.side : side;
   const exitLabel = (what: 'stop' | 'target') => {
