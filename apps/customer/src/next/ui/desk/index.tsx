@@ -734,6 +734,13 @@ function WorkspaceApp({
       if (!one) return true;
       const click = event as MouseEvent;
       if (one.acts || (click.detail && dragged(click))) return false;
+      const box = event.target as HTMLInputElement;
+      if (box.type === 'checkbox') {
+        // A redraw in the middle of its own click puts the tick back. It is pressed once the ticket has what waited.
+        event.preventDefault();
+        event.stopPropagation();
+        setTimeout(() => box.isConnected && box.click());
+      }
       take(one);
       return true;
     };

@@ -872,6 +872,21 @@ describe('two tickets that go to another market together', () => {
       expect(field('Size', twin())!.value).toBe('321');
     });
 
+    // Catches: a ticket that takes what waited and loses the tick, so an order somebody took the stop off still has one.
+    it.each(['shortcut', 'price'])('a press on a checkbox gives that ticket the waiting %s and still changes the tick', async (what) => {
+      const stop = main().querySelector<HTMLInputElement>('input[type=checkbox]:checked')!;
+      if (what === 'price') await click(button('limit', main()));
+      await (what === 'price' ? press('BTC') : sell());
+      await act(async () => void stop.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+      await click(stop);
+      await act(async () => void vi.advanceTimersByTime(1));
+      if (what === 'price') expect(field('Limit price')!.value).toBe('59000');
+      else expect(side()).toBe('Sell / Short');
+      expect(stop.checked).toBe(false);
+      expect(field('Size', twin())!.value).toBe('321');
+      expect(question()).toBeNull();
+    });
+
     it('keeps both drafts when a follower has no layout yet at the key press', async () => {
       await list('ETH');
       await type('Size', '111');
