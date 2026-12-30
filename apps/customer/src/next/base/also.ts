@@ -9,6 +9,8 @@ import { add, cmp, sign, sub } from './dec.ts';
 /** What is over and holds nothing is of the past. One that waits for their wallet has begun nothing. */
 const goesOn = (run: AloneRun): boolean =>
   run.state === 'running' || run.closing || run.leaving || (run.state === 'over' && !!run.holds?.length);
+/** It has begun, and what it holds didn't answer. That is no "nothing", also of one that is over: its own account isn't counted anywhere else. */
+const isUnread = (run: AloneRun): boolean => run.holds === null && (goesOn(run) || run.state === 'over');
 const lost = (made: Dec | undefined): Dec => (made !== undefined && sign(made) < 0 ? sub('0', made) : '0');
 const least = (a: Dec, b: Dec): Dec => (cmp(a, b) < 0 ? a : b);
 function mostOf(run: AloneRun): Dec | null {
@@ -38,10 +40,10 @@ export function alsoOf(from: {
     if (read?.is === 'unknown') unread.push(name);
     return read && 'value' in read ? read.value : [];
   };
+  const runs = of(from.runs, 'What your ideas trade');
+  if (runs.some(isUnread)) unread.push(runs.length === 1 ? 'What your idea holds' : 'What one of your ideas holds');
   return {
-    ideas: of(from.runs, 'What your ideas trade')
-      .filter(goesOn)
-      .map((run) => ({ run, most: mostOf(run) })),
+    ideas: runs.filter(goesOn).map((run) => ({ run, most: mostOf(run) })),
     orders: of(from.orders, 'Your orders from your wallet').filter(waits),
     pays: of(from.pays, 'Your repeated payments').filter(repeats),
     unread,

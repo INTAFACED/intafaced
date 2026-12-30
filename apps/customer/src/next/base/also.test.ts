@@ -72,6 +72,24 @@ it('gives no all-clear past an idea that is bare, unread or still on its way', (
   const first: Walk = { ...GO, is: 'not yet', line: 'BTC has no auto-sell.' };
   expect(walkBeside(first, bare)).toBe(first);
 });
+// Catches: "You can go" and "Yes" past an idea whose trade didn't answer just now. Its account is counted here and nowhere else.
+it('takes what an idea holds for unread and never for nothing, while it runs and after it is over', () => {
+  for (const some of [{ holds: null }, { state: 'over', holds: null }, { state: 'over', closing: true, holds: null }] as const) {
+    const also = alsoOf({ runs: read([run(some)]) });
+    expect(also.unread).toEqual(['What your idea holds']);
+    expect(walkBeside(GO, also)).toMatchObject({ is: 'cant tell', line: 'What your idea holds can’t be read right now.' });
+    const said = answerQuestion({ intent: 'safety', de: false, direct: true } as Question, {
+      now: 1,
+      positions: [],
+      orders: [],
+      clearBook: true,
+      also,
+    });
+    expect(said.is).toBe('cant tell');
+  }
+  // One that never began has nothing to read.
+  expect(alsoOf({ runs: read([run({ state: 'waiting', holds: null })]) }).unread).toEqual([]);
+});
 // Catches: "am i safe" answered "I can’t tell. 1 sub-account holds money" for somebody whose idea has $500 (main, 30 Dec 2026).
 it('says beside an all-clear what an idea can still lose, and takes it back where nobody knows', () => {
   const ask = (runs: Known<readonly AloneRun[]>, de = false) => {
