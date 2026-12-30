@@ -1,5 +1,4 @@
-const sent=[]; page.on('request', r => { if (r.method()==='POST' && /\/v1\//.test(r.url())) sent.push(new URL(r.url()).pathname.replace(/[0-9a-f-]{20,}/g,'<id>')); });
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(2500);
-const d = () => page.locator('dialog[open]').last().innerText().then(x=>x.replace(/\n/g,' | ').slice(0,600));
-print(await d().catch(async()=> (await page.locator('body').innerText()).slice(0,500))); print(await t.snap('link-review'));
-print((await page.locator('dialog[open] button, button:visible').allInnerTexts()).filter(x=>/confirm|send|make|link|sign/i.test(x)).join(' ; '));
+const sent=[]; const on = r => { if (r.method()!=='GET' && !/test-wallet|rpc/.test(r.url())) sent.push(r.method()+' '+new URL(r.url()).pathname.replace(/[A-Za-z0-9_-]{16,}/g,'<id>')); }; page.on('request', on);
+const b = page.getByRole('button',{name:'Hold to make the link'}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(12000);
+print(await t.snap('link-made'));
+page.off('request', on); print(JSON.stringify(sent));
