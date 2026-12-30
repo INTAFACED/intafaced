@@ -15,5 +15,7 @@ const run = async (coin, how, buy) => {
   if (buy) { await pg.getByRole('button',{name:'Buy',exact:true}).last().tap(); await kit.wait(2000); await buy(); }
   await closeBy(how); print(coin, how, 'after close', await state());
 };
-for (const [c,how] of [['ETH','x'],['BTC','x'],['ETH','back'],['BTC','back']]) await run(c,how);
-await h.snap('returned');
+for (const [c,how] of [['ETH','esc'],['BTC','esc'],['ETH','drag'],['BTC','drag']]) await run(c,how);
+await ask(); await pg.getByRole('button',{name:'Open Ethereum'}).tap(); await kit.wait(2500);
+await pg.getByRole('button',{name:'Buy',exact:true}).last().tap(); await kit.wait(2500);
+await h.snap('buy'); print(await state());
