@@ -1,7 +1,7 @@
-const h = page.getByRole('button',{name:'Hold to make the link'}); const bx = await h.boundingBox();
-await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await page.mouse.down(); await kit.wait(2000); await page.mouse.up();
-await kit.wait(6000);
-const txt = await page.locator('body').innerText();
-print(txt.slice(-700).replace(/https?:\/\/\S+/g,'<url>'));
+const b = await kit.openTester({size:'laptop', shotName:x=>`b-${x}.webp`}); const who = kit.freshTester(); await kit.signUp(b, who); await kit.getFunded(b); globalThis.b=b; globalThis.who=who;
+await b.go('/money'); await kit.wait(1500);
+print((await b.page.locator('body').innerText()).match(/You are @\S+/)?.[0]);
+await page.bringToFront(); await kit.wait(20000);
+print((await page.locator('body').innerText()).slice(-260));
 print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-6).join(' | '));
-await t.snap('A-link-made');
+await t.snap('A-link-live');
