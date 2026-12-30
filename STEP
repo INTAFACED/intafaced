@@ -1,7 +1,22 @@
+const K = await import(process.cwd() + '/tooling/walk/kit.mjs');
 const at = () => ((Date.now() - globalThis.t0) / 1000).toFixed(1) + 's';
-const tail = globalThis.log.length;
-for (let i = 0; i < 240 && !(await page.locator('main.lab.answered .lab-answer:not(.waits)').count()) && !(await page.locator('.lab-asks').count()); i++) await page.waitForTimeout(1000);
-await page.waitForTimeout(800);
-await t.snap('daily', { type: 'png' });
-print('daily ' + at() + ': ' + (await page.locator('.lab-asks, .lab-answer, .lab-longer').first().innerText().catch(() => 'nothing')).slice(0, 500));
-print(globalThis.log.slice(tail).join('\n'));
+globalThis.log = [];
+await page.goto(K.PUBLIC + '/lab?symbol=CASHCAT-PERP');
+await page.locator('.lab-say textarea').waitFor();
+await page.waitForTimeout(3000);
+globalThis.t0 = Date.now();
+await page.locator('.lab-say textarea').fill('Buy on the 1 hour chart when the 20 EMA crosses above the 50 EMA, $500 a trade, sell when it crosses back below, stop at 5%');
+await page.keyboard.press('Enter');
+await page.locator('.lab-asks, .lab-back').first().waitFor({ timeout: 30000 });
+await page.waitForTimeout(500);
+await t.snap('new-back', { type: 'png' });
+print((await page.locator('.lab-hero').innerText()).slice(0, 900));
+const yes = page.getByRole('button', { name: 'Yes, test this' });
+if ((await yes.count()) && !(await yes.isDisabled())) {
+  await yes.click();
+  for (let i = 0; i < 280 && !(await page.locator('main.lab.answered .lab-answer:not(.waits)').count()) && !(await page.locator('.lab-asks').count()); i++) await page.waitForTimeout(1000);
+  await page.waitForTimeout(800);
+  await t.snap('new', { type: 'png' });
+  print('new coin ' + at() + ': ' + (await page.locator('.lab-asks, .lab-answer, .lab-longer').first().innerText().catch(() => 'nothing')).slice(0, 500));
+}
+print(globalThis.log.join('\n'));
