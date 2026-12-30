@@ -268,7 +268,9 @@ async function fee(x, from) {
   x.cost += cost;
   report(x.tag, 'one successful wallet receipt, network fee wei', String(cost));
 }
-const region = 'I am not located in, or acting for anyone in, a region where this service is not available.';
+// The isolated localhost stack always prefixes its TEST-only wording (local-stack-services/protocol.mjs).
+const region =
+  "TEST representation, not counsel's wording: I am not located in, or acting for anyone in, a region where this service is not available.";
 const btn = (f, name) => f.getByRole('button', { name, exact: true });
 const cash = (s) => '$' + s.replace(/\B(?=(\d{3})+\.)/g, ',');
 const on = async (b) => (await b.isVisible()) && (await b.isEnabled()) && (await b.getAttribute('aria-disabled')) !== 'true';
