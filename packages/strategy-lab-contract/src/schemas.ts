@@ -138,7 +138,17 @@ export const checkSchema = z.strictObject({
   says: z.string(),
 });
 export type Check = z.infer<typeof checkSchema>;
-export const trustSchema = z.strictObject({ verdict: z.enum(VERDICTS), says: z.string(), checks: z.array(checkSchema) });
+export const trustSchema = z.strictObject({
+  verdict: z.enum(VERDICTS),
+  says: z.string(),
+  checks: z.array(checkSchema),
+  /**
+   * Of 100 versions that traded as often, in the same directions and for as long, but began at random moments, so many ended with at least as
+   * much. Each was played through the same candles with the same costs, funding, size and stop, and the same test always gives the same number.
+   * Up to 5 is what the lab wants to see. Null: fewer than 30 trades, which is too few to say.
+   */
+  luckIn100: count.max(100).nullable().optional(),
+});
 export type Trust = z.infer<typeof trustSchema>;
 
 export const moneySchema = z.strictObject({
@@ -254,7 +264,18 @@ export const testReplySchema = z.strictObject({
   skippedCount: count,
   trades: z.array(tradeSchema),
   /** For a picture only: the money at a candle's close, at most 500 points, with the lowest and the highest of each stretch. */
-  curve: z.array(z.strictObject({ at: time, money: figureSchema })),
+  curve: z.array(
+    z.strictObject({
+      at: time,
+      money: figureSchema,
+      /**
+       * What the start money would be worth in the coin itself: all of it bought at the first candle's open and held. Without any cost of buying,
+       * selling or funding, so it looks a little better than anybody could have done, while `money` carries every cost. The last one is
+       * `coinPercent` above the start.
+       */
+      held: figureSchema.optional(),
+    }),
+  ),
   notAPromise: z.string(),
 });
 export type TestReply = z.infer<typeof testReplySchema>;
