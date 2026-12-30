@@ -1,5 +1,5 @@
-const chip = async (label) => print(label, await page.evaluate(()=>{ const s=[...document.querySelectorAll('body *')].filter(e=>e.children.length===0 && /^[−-]\$[\d,.]+$/.test(e.textContent.trim()) && e.getBoundingClientRect().x>650 && e.getBoundingClientRect().x<800 && e.getBoundingClientRect().y>290 && e.getBoundingClientRect().y<350); return s.map(e=>e.textContent)+''; }));
-await right(/Your link Back with you/);
-await page.waitForTimeout(3000);
-await chip('link reopened from the list:');
-await t.snap('a-chip3');
+const ph = await home('phone'); globalThis.ph = ph; const p = ph.page;
+await p.waitForTimeout(5000);
+await ph.go('/money'); await p.waitForTimeout(6000);
+await ph.snap('ph-money');
+print(await p.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent).map(x=>x.innerText.replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,40).join(' | ')));
