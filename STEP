@@ -1,15 +1,9 @@
-const css = `
-.summit .ticket .orderForm[data-loss] .field:has(.unitNow) { height:auto; min-height:26px; }
-.summit .ticket .orderForm[data-loss] .field:has(.unitNow) label { white-space:normal; text-wrap:balance; line-height:1.15; padding-block:2px }
-.summit .ticket .orderForm[data-loss] .field:has(.unitNow) input { min-width:7ch }
-`;
-const look = (tag) => page.evaluate((tag) => { const f = document.querySelector('.orderForm .field:has(.unitNow)'); const T = (c) => { const r = document.createRange(); r.selectNodeContents(c); return r.getBoundingClientRect(); }; const [l, i, s] = f.children; const o = document.querySelector('.orderForm'); return [tag, innerWidth, 'field', f.clientWidth + 'x' + f.clientHeight, 'label text ends', Math.round(T(l).right), 'lines', Math.round(T(l).height / 13), 'input', Math.round(i.getBoundingClientRect().left) + '-' + Math.round(i.getBoundingClientRect().right), 'value', i.value, 'needs', i.scrollWidth, '$', Math.round(T(s).left), 'form scrolls', o.scrollHeight - o.clientHeight].join(' '); }, tag);
-for (const w of [900, 1000, 1140, 1280, 1440, 1700, 1920]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(500); print(await look('before')); }
-await page.addStyleTag({ content: css });
+await page.reload(); await page.waitForTimeout(3500);
+await page.addStyleTag({ content: `@container order (max-width:340px){ .summit .ticket .orderForm[data-loss] .field:has(.unitNow){flex-wrap:wrap;height:auto;padding-block:5px;gap:3px 8px} .summit .ticket .orderForm[data-loss] .field:has(.unitNow) label{flex:1 0 100%} }` });
+if (!(await page.locator('.orderForm[data-loss]').count())) { await page.locator('.orderForm .unitNow').first().click(); await page.locator('[data-unit="loss"]').click(); }
 const input = page.locator('.orderForm .field:has(.unitNow) input');
-for (const w of [900, 1000, 1140, 1280, 1440, 1700, 1920]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(500); print(await look('after')); }
-await page.setViewportSize({ width: 1140, height: 800 });
-await page.waitForTimeout(500);
-await t.snap('after1140-empty');
-await input.fill('1234.56'); await page.waitForTimeout(500); print(await look('typed'));
-await t.snap('after1140-typed');
+for (const [w, v] of [[1140, ''], [1140, '12345.67'], [820, '12345.67'], [1280, '12345.67'], [1440, ''], [1920, '12345.67'], [2560, '12345.67']]) {
+  await page.setViewportSize({ width: w, height: 800 }); await input.fill(v); await page.waitForTimeout(500);
+  print(await page.evaluate(() => { const f = document.querySelector('.orderForm .field:has(.unitNow)'); const T = (c) => { const r = document.createRange(); r.selectNodeContents(c); return r.getBoundingClientRect(); }; const [l, i, s, p] = f.children; const o = document.querySelector('.orderForm'); const a = T(l), d = T(s), b = i.getBoundingClientRect(), e = p.getBoundingClientRect(), F = f.getBoundingClientRect(); return [innerWidth, 'field', f.clientWidth + 'x' + f.clientHeight, 'label', Math.round(a.right), 'y', Math.round(a.top - F.top), Math.round(a.bottom - F.top), 'input', Math.round(b.width), 'needs', i.scrollWidth, '$ y', Math.round(d.top - F.top), 'x', Math.round(d.left), 'pick', Math.round(e.right), 'edge', Math.round(F.right), 'scrolls', o.scrollHeight - o.clientHeight].join(' '); }));
+  if (w === 1140 || w === 1440) await t.snap('line' + w + (v ? 'typed' : ''));
+}
