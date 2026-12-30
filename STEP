@@ -1,7 +1,5 @@
 t = await open('phone'); page = t.page;
 const list=async()=>print(await page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>(e.innerText||e.placeholder||e.value||'').replace(/\n/g,' ').slice(0,30)).join(' | ')));
-await page.getByRole('button',{name:/^Ethereum ETH, \$/}).first().click(); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await page.waitForTimeout(4000);
-await page.getByText('From my wallet',{exact:true}).last().click(); await page.waitForTimeout(3000);
-await page.getByText('Regularly',{exact:true}).last().click(); await page.waitForTimeout(3000);
-await list(); await t.snap('ph-repeat');
+await page.locator('input:visible').last().fill('60'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(8000);
+await t.snap('ph-repeat-review'); const b=await page.locator('body').innerText(); print(b.slice(b.lastIndexOf('Look once')-100));
