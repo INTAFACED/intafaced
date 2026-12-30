@@ -1,6 +1,5 @@
 const p=t.page; const d=p.getByRole('dialog',{name:'Buy ETH'});
-await d.getByRole('tab',{name:'From my wallet'}).click(); await p.waitForTimeout(5000);
-const sh=d.getByRole('button',{name:'Show that it’s your wallet'}); if(await sh.count()){await sh.click(); await p.waitForTimeout(8000);}
-await d.getByRole('tab',{name:'At a price'}).click(); await p.waitForTimeout(3000);
-print((await d.innerText()).replace(/\n+/g,' / ').slice(0,900));
-print((await d.locator('input').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText)+'='+e.value))).join(' | ')); await t.snap('limit-form');
+await d.locator('input').first().fill('100'); await p.waitForTimeout(4000);
+let b=d.getByRole('button',{name:/^Review|Hold to|Buy/}).filter({visible:true}); print((await d.getByRole('button').allInnerTexts()).join('|'));
+const rv=d.getByRole('button',{name:'Review',exact:true}); if(await rv.count()){await rv.click(); await p.waitForTimeout(8000);}
+print((await p.locator('[role=dialog]').allInnerTexts()).join(' ').replace(/\n+/g,' / ').slice(-1500)); await t.snap('limit-review');
