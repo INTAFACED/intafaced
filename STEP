@@ -1,0 +1,8 @@
+await page.setViewportSize({width:2560,height:1300});
+await page.goto(new URL('/trade/perps?symbol=BTC-PERP', page.url()).href);
+await kit.settlePage?.(page);
+await kit.wait(2500);
+print(await page.evaluate(()=>[...document.querySelectorAll('.box:not([hidden])')].map(b=>b.dataset.box+':'+(b.querySelector('.boxMark')?.innerText||'-').replace(/\s+/g,' ')).join(' | ')));
+print(await page.evaluate(()=>[...document.querySelectorAll('.box:not([hidden]) form.orderForm input')].filter(e=>e.checkVisibility()).map(e=>(e.ariaLabel||e.name||e.labels?.[0]?.innerText)+'='+e.value+(e.type)).join(' | ')));
+print(await kit.pressable(page));
+await t.snap('default');
