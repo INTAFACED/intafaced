@@ -1,13 +1,13 @@
-const ph = await home('phone'); globalThis.P = ph; const pg = ph.page;
-globalThis.pfresh = async () => { await ph.go('/activity'); await ph.draws(10); await ph.go('/money'); await ph.draws(20); await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await ph.draws(25); };
-globalThis.ptail = async (n=600) => (await pg.locator('body').innerText()).slice(-n);
+const ph = P, pg = ph.page;
 globalThis.pfill = async (amount, note) => {
   await pg.getByRole('textbox', { name: /They get|ask for|whole bill|In the link/ }).click(); await pg.keyboard.type(amount);
-  const to = pg.getByRole('textbox', { name: /^(To|From|With)$/, exact: true }); if (await to.count()) { await to.fill(HB2); await ph.draws(20); await pg.locator('.pay-found button').first().click(); await ph.draws(20); }
+  const to = pg.getByRole('textbox', { name: /^(To|From|With)$/ }); if (await to.count()) { const box = to.last(); await box.fill(HB2); await ph.draws(25); await pg.getByRole('button', { name: new RegExp('@' + HB2) }).first().click(); await ph.draws(20); }
   await pg.getByRole('textbox', { name: 'For', exact: true }).fill(note); await ph.draws(20);
 };
-await pfresh(); await pfill('1', 'Daily');
+await pg.getByRole('button', { name: new RegExp('@' + HB2) }).first().click(); await ph.draws(20);
+await pg.getByRole('textbox', { name: 'For', exact: true }).fill('Daily'); await ph.draws(20);
 await pg.getByRole('button', { name: 'Every week', exact: true }).click(); await ph.draws(10);
 for (let i = 0; i < 9; i++) { const less = pg.getByRole('button', { name: 'Once less' }); if (await less.isDisabled()) break; await less.click(); }
+print(await pg.getByRole('textbox', { name: 'They get' }).inputValue());
 await pg.getByRole('button', { name: 'Review', exact: true }).click(); await ph.draws(40); await kit.wait(2500); await ph.draws(20);
-let x = await ptail(1500); print('--- phone repeat review'); print(x.slice(x.indexOf('You allow'))); await ph.snap('p-repeat-review');
+let x = await pg.locator('body').innerText(); print('--- phone repeat review'); print(x.slice(x.lastIndexOf('You allow')-100)); await ph.snap('p-repeat-review');
