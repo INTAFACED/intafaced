@@ -1,7 +1,3 @@
-globalThis.ph = await home('phone'); const q = ph.page; await q.goto(new URL('/follow', q.url()).href); await kit.wait(4500);
-const n = await q.locator('.fo-looks button').count(); await q.locator('.fo-looks button').last().click(); await kit.wait(1200);
-await q.locator('.fo-more').click(); await kit.wait(500);
-const m = q.locator('.fo-money input'); await m.click(); await q.keyboard.press('Backspace'); await q.keyboard.press('Delete'); await kit.wait(400);
-print(n, 'emptied:', await txt(q, '.fo-more'), '|', await q.locator('.fo-hero').count()); await ph.snap('a1-empty');
-for (const k of '2500.') await q.keyboard.press(k); await kit.wait(300); print(await txt(q, '.fo-more')); await q.keyboard.press('5'); await kit.wait(300); print(await txt(q, '.fo-more'));
-print('look off:', await q.locator('.fo-ask > .press').isDisabled()); await q.locator('.fo-ask > .press').click(); await kit.wait(3000); print(await txt(q, '.fo-looks')); print((await txt(q, '.fo-hero')).slice(0, 300)); await ph.snap('a2-asked');
+const p = t.page; globalThis.errs = []; p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 900)); }); p.on('pageerror', (e) => errs.push('PE ' + e.message + (e.stack ?? '').slice(0, 900)));
+print(new URL(p.url()).pathname, await p.evaluate(() => document.querySelector('main')?.innerText.slice(0, 400)));
+await p.reload(); await kit.wait(5000); print(new URL(p.url()).pathname, await p.evaluate(() => document.querySelector('main')?.innerText.slice(0, 200))); print(JSON.stringify(errs).slice(0, 2500));
