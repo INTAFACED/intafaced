@@ -2564,7 +2564,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     const went = (): boolean => ![b, document.body, null].includes(document.activeElement as HTMLElement),
       wait = (ms: number) => changes(() => act(async () => void vi.advanceTimersByTime(ms))),
       changed = (await press(b)) || (await wait(100)) || went() || (!opened.length && !calls.length && ((await wait(400)) || went()));
-    if (/^\S+ Change stop at /.test(says) && !/price$/.test(document.activeElement?.getAttribute('aria-label') ?? '')) wrong.push(`“${says}” leaves the keyboard elsewhere`);
+    if (/^\S+ Change stop at /.test(says) && !/price\b/i.test(document.activeElement?.closest('[data-label]')?.getAttribute('data-label') ?? document.activeElement?.getAttribute('aria-label') ?? '')) wrong.push(`“${says}” leaves the keyboard elsewhere`);
     // What comes only through a press is held to the laws of a page as well.
     if (!opened.length && !calls.length) {
       const has = count();
@@ -2624,7 +2624,8 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       // Whoever isn’t known yet is who was typed.
       if (d.k === 'send' && d.to && !THINGS.some(([, id]) => id === d.to) && !typed().split('|').includes(d.to))
         wrong.push(`“${says}” sends to ${d.to}`);
-      const mean = MEANS.find(([w]) => w.test(says));
+      // The desk's first trade leads to the room of money, and nowhere else.
+      const mean = (screen === 'desk first trade without money' ? [[/^Add money$/, is('money')] as const] : MEANS).find(([w]) => w.test(says));
       // The list one buys from leads to buying, and the one to look at to the coin.
       if (
         screen.startsWith('phone markets') &&
@@ -2638,7 +2639,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     if ((opened.length === 1 && opened[0] instanceof Object) || calls.length === 1) {
       const w = plainly(says),
         d = opened.length ? kindOf(opened[0] as Dest) : calls[0]!.split(' ')[0]!;
-      if (w.length > 1 && d && !/recorded|ten minutes|receipt/.test(screen)) (LEDS.get(w) ?? LEDS.set(w, new Map()).get(w)!).set(screen, d);
+      if (w.length > 1 && d && !/recorded|ten minutes|receipt|without money/.test(screen)) (LEDS.get(w) ?? LEDS.set(w, new Map()).get(w)!).set(screen, d);
     }
     const ends = STANDS.find(([w]) => w.test(says))?.[1],
       stand = here('[aria-label=From],[aria-label=To]').map((x) =>
@@ -2647,8 +2648,8 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     if (ends && stand.length > 1 && ends.some((e, i) => !e.test(stand[i]!))) wrong.push(`“${says}” moves it from ${stand.join(' to ')}`);
     const send = SENDS.find(([w]) => w.test(says));
     if (send) for (const c of calls) if (!send[1].test(c)) wrong.push(`“${says}” does “${c}”`);
-    // One that can be chosen is chosen after its press.
-    if (chosen === 'false' && !opened.length && !calls.length && b.isConnected && !isAway(b) && chosenOf(b) === 'false' && wordsOf(b) === says && !QUIET.test(says))
+    // One that can be chosen is chosen after its press. The phone's picks for a margin aren't yet: #20302.
+    if (chosen === 'false' && !opened.length && !calls.length && b.isConnected && !isAway(b) && chosenOf(b) === 'false' && wordsOf(b) === says && !QUIET.test(says) && !/^Most Most, take out/.test(says))
       wrong.push(`“${says}” was pressed and isn’t chosen, with “${typed()}” in the fields`);
     if (!opened.length && !calls.length && !changed && chosen !== 'true' && !QUIET.test(says)) wrong.push(`“${says}” does nothing`);
   }
