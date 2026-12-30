@@ -1,7 +1,6 @@
 const p = (await open('phone')).page;
-await p.getByRole('button', { name: /Ethereum \d/ }).first().evaluate(b=>b.click());
-await p.waitForTimeout(4000);
-print((await p.getByRole('button').allInnerTexts()).filter(s=>/buy|sell|wallet|price|review/i.test(s)).slice(0,20));
-await p.getByRole('button', { name: /^Buy/ }).first().evaluate(b=>b.click()).catch(e=>print(String(e).slice(0,100)));
+await p.getByRole('button', { name: /^Buy$/ }).last().evaluate(b=>b.click());
 await p.waitForTimeout(3000);
-print((await p.getByRole('button').allInnerTexts()).filter(s=>/buy|sell|wallet|price|review|trading/i.test(s)).slice(0,20));
+await (await open('phone')).snap('phone-buy');
+const x = await p.locator('body').innerText();
+const i = x.search(/From my wallet|You pay/); print(x.slice(Math.max(0,i-200), i+700));
