@@ -1,16 +1,20 @@
 t = await home('phone'); page = t.page;
-await page.unroute('**/api/v1/venue/submit');
-await t.long('BTC', 100, { stop: false }).then((x)=>print(String(x).slice(0,300))).catch((e) => print(String(e.message).slice(0,200)));
-const allow = page.getByRole('button', { name: /Allow trading/ });
-if (await allow.count()) { await allow.last().click(); await page.waitForTimeout(12000); print('allowed; still asks:', await allow.count()); }
 await t.go('/'); await page.waitForTimeout(1500);
-await page.route('**/api/v1/venue/submit', (r) => { print('held back one submit'); return r.abort(); });
-print(String(await t.long('BTC', 200, { stop: false }).catch((e) => e.message)).slice(0,400));
-print(String(await t.long('BTC', 300, { stop: false }).catch((e) => e.message)).slice(0,400));
-await page.unroute('**/api/v1/venue/submit');
-await t.go('/'); await page.waitForTimeout(800);
+print(String(await t.close('BTC').catch((e) => e.message)).slice(0,300));
+await t.go('/'); await page.waitForTimeout(1500);
 const need = page.locator('button.need');
 const list = async () => (await need.allInnerTexts()).map((x) => x.replace(/\n+/g, ' '));
-print('buttons', await list());
+await page.route('**/api/v1/venue/submit', (r) => { print('held back one submit'); return r.abort(); });
+for (const usd of [200, 300]) {
+  const seen = page.waitForRequest('**/api/v1/venue/submit', { timeout: 60000 }).catch(() => null);
+  const run = t.long('BTC', usd, { stop: false }).then((x) => 'done: ' + x, (e) => 'err: ' + e.message.slice(0, 80));
+  await seen; await page.waitForTimeout(700);
+  const x = page.getByRole('button', { name: /^(Close|Done|×)$/ });
+  print('sheet says', ((await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/(Unconfirmed|Sending|no answer|didn’t go).{0,120}/i)?.[0] ?? '').slice(0,160));
+  if (await x.count()) await x.last().click().catch(() => {});
+  await page.waitForTimeout(700);
+  await t.go('/').catch((e) => print('go', e.message.slice(0, 100)));
+  print('home right after', usd, await list());
+}
 await t.snap('p-home-pending');
 if (await need.count()) { print('click', (await list())[0]); await need.first().click(); await page.waitForTimeout(1500); const txt=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(txt.match(/(There is an answer now|No answer yet|Unconfirmed|Sent at|Buy 0\.).{0,240}/i)?.[0] ?? txt.slice(-600)); await t.snap('p-opened-first'); }
