@@ -1,10 +1,11 @@
-const box = page.locator('[data-box]:has(.chart)').nth(1);
-const id = await box.getAttribute('data-box');
+for (let i = 0; i < 4 && (await page.locator('dialog[open]').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); }
+const box = page.locator('[data-box="chart2"]');
 await box.locator('[data-menu]').click(); await page.waitForTimeout(400);
-print('menu', (await page.locator(':popover-open').allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(0, 400));
-const ind = page.locator(':popover-open').getByText(/Indicators/).first();
-if (await ind.count()) { await ind.click(); await page.waitForTimeout(500); }
-await page.locator(':popover-open, dialog[open]').getByText('MACD', { exact: false }).first().click({ timeout: 4000 }).catch((e) => print('no macd', e.message.slice(0, 80)));
+const pop = page.locator(':popover-open');
+print('menu', (await pop.allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(0, 300));
+await pop.getByText(/Indicators/).first().click({ timeout: 4000 }).catch((e) => print('no indicators', e.message.slice(0, 60)));
+await page.waitForTimeout(500);
+await page.locator(':popover-open, dialog[open]').getByText('MACD').first().click({ timeout: 4000 }).catch((e) => print('no macd', e.message.slice(0, 60)));
 await page.waitForTimeout(700); await page.keyboard.press('Escape');
-print(await page.locator(`[data-box="${id}"]`).evaluate((x) => [x.querySelector('.chart').dataset.market, x.textContent.includes('MACD'), x.textContent.slice(0, 120)]));
+print(await box.evaluate((x) => [x.querySelector('.chart').dataset.market, x.textContent.includes('MACD'), x.textContent.slice(0, 160)]));
 await t.snap('small');
