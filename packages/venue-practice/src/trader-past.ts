@@ -134,7 +134,8 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, signa
         hours: samples ?? 1,
       })) ?? null,
     worth: record.points.map(({ atMs, worth, made }) => ({ atMs, worth: formatAmount(worth), made: formatAmount(made) })),
-    moves: moves.lines.map(({ atMs, worth }) => ({ atMs, worth: formatAmount(worth) })),
+    // Beside a line of an unknown kind the others still say when money came. What it hides shows in the worth.
+    moves: [...(moves.older ?? []), ...moves.lines].map(({ atMs, worth }) => ({ atMs, worth: formatAmount(worth) })),
   };
 }
 

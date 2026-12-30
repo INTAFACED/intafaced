@@ -1813,12 +1813,17 @@ function versus(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
     da = same ? ca.move : day24(a),
     db = same ? cb.move : day24(b),
     closed = same ? ca.closed : null,
-    first = Number(da) >= Number(db) ? a : b;
+    // The time that was asked about decides, and without one the last day.
+    asked = spanIn(t),
+    back = asked && asked !== 'lost' && asked.back !== 'day' ? asked.back : undefined,
+    [va, vb] = back ? [fa?.[back] ?? null, fb?.[back] ?? null] : [da, db],
+    span = back ? SPAN[back] : spanWords(closed),
+    first = Number(va) >= Number(vb) ? a : b;
   return {
     ...say(
-      da === null || db === null
-        ? `Which did better ${spanWords(closed)} isn’t known now: ${da === null ? (db === null ? 'both are' : `${nameOf(a)} is`) : `${nameOf(b)} is`} still missing`
-        : `${nameOf(first)} did better than ${nameOf(first === a ? b : a)} ${spanWords(closed)}`,
+      va === null || vb === null
+        ? `Which did better ${span} isn’t known now: ${va === null ? (vb === null ? 'both are' : `${nameOf(a)} is`) : `${nameOf(b)} is`} still missing`
+        : `${nameOf(first)} did better than ${nameOf(first === a ? b : a)} ${span}`,
       [
         both(headOf(closed), da, db),
         both('In a week', fa?.week, fb?.week),
@@ -1829,6 +1834,7 @@ function versus(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
       coin(first),
       '',
     ),
+    also: coin(first === a ? b : a),
   };
 }
 const SPAN = { week: 'in a week', month: 'in a month', quarter: 'in 3 months' } as const;

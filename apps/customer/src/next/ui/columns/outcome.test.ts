@@ -43,6 +43,24 @@ test('what arrived leads, and what left stands under it with its fee', () => {
   });
 });
 
+// Catches: "$40.00 arrived in your wallet" and "0xc5f3…1527 received $15.00", for a friend's share of a dinner and a link they made themselves.
+test('money between people says whom it came from, and a link is never called an address', () => {
+  const SHE = { where: 'outside', address: MARA.address } as const,
+    got = { kind: 'receive', to: { where: 'wallet' }, fee: '0', amount: '40', arrives: '40' } as const;
+  expect(outcomeOf(move({ ...got, from: { ...SHE, name: '@mara' } }))).toMatchObject({
+    lead: 'Arrived in your wallet',
+    line: '$40.00 from @mara',
+  });
+  expect(outcomeOf(move({ ...got, from: { ...SHE, name: 'Your link' } })).line).toBe('$40.00 from your link');
+  expect(outcomeOf(move({ ...got, from: SHE })).line).toBe('$40.00 arrived in your wallet');
+  expect(
+    outcomeOf(move({ from: { where: 'wallet' }, to: { ...MARA, name: 'Your link' }, fee: '0', amount: '15', arrives: '15' })),
+  ).toMatchObject({
+    lead: 'Arrived in your link',
+    line: '$15.00 arrived in your link',
+  });
+});
+
 // Catches: "$50,000.00 arrived at outside", for money that left to an address nobody told us (seen on a borrowed account, 27 Dec 2026).
 test('an end without an address is told as a whole sentence', () => {
   const o = outcomeOf(move({ kind: 'withdraw', to: { where: 'outside', address: null } }));

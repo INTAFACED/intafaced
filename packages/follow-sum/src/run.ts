@@ -69,6 +69,11 @@ export function heldAt({ fills, heldNow }: Pick<Coin, 'fills' | 'heldNow'>, atMs
   return newer ? newer.before : older ? afterOf(older) : heldNow;
 }
 
+/** External: the exchange lets nobody hold more than so many times their money. */
+const LEVERAGE_MOST = 50n;
+/** Of a position whose size nobody can work out. */
+const NOTHING = { money: ZERO, worth: SCALE } as const;
+
 interface Mine {
   readonly about: Coin;
   held: Amount;
@@ -223,16 +228,20 @@ export function run(
   const follow = (coin: string, { about, theirs, atMs, like, middleFor }: Step): void => {
     const one = stateOf(coin, about);
     if (one.part === null && theirs !== ZERO) {
-      const [have, theyHave] = [worthNow(atMs), theirMoney.at(atMs, moneyAs)];
-      if (have <= ZERO || theyHave <= ZERO) return;
-      if (!theirMoney.sure(atMs)) guessed += 1;
-      one.part = { money: have * terms.share, worth: theyHave * SCALE };
+      const [have, known] = [worthNow(atMs), theirMoney.at(atMs, moneyAs)];
+      if (have <= ZERO || known <= ZERO) return;
+      // Nobody holds that much with so little: money came that the record doesn't tell of. How much, nobody knows, so either nothing is copied or
+      // the most that is possible.
+      const least = mul(abs(theirs), like?.price ?? middleFor('buy'), 'ceil') / LEVERAGE_MOST;
+      const isTold = known >= least;
+      if (!isTold || !theirMoney.sure(atMs)) guessed += 1;
+      one.part = isTold || moneyAs === 'least' ? { money: have * terms.share, worth: max(known, least) * SCALE } : NOTHING;
     }
     const { market } = about;
     let to = one.part ? lotsOf((theirs * one.part.money) / one.part.worth, market) : ZERO;
     if (theirs === ZERO) one.part = null;
     if (to === one.held) {
-      if (to === ZERO && theirs !== ZERO) tooSmall += 1;
+      if (to === ZERO && theirs !== ZERO && one.part !== NOTHING) tooSmall += 1;
       return;
     }
     const middle = middleFor(to > one.held ? 'buy' : 'sell');

@@ -180,6 +180,8 @@ export const linkSchema = z.object({
   state: z.enum(['to_sign', 'sending', 'open', 'leaving', 'collected', 'returned', 'missed', 'unclear']),
   final: z.boolean(),
   goes: z.enum(['to_collector', 'back']).nullable(),
+  /** The money is in that wallet, collected or back. While it isn't `final` the network could still undo it. */
+  arrived: z.boolean(),
   amount: sumSchema,
   note: z.string(),
   from: personSchema,

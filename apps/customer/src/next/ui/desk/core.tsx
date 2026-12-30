@@ -51,6 +51,13 @@ export type DeskEventState = {
   drafts?: import('./drafts').Drafts;
 };
 export const DeskEvents = createContext<DeskEventState | null>(null);
+/** What was asked, what was compared in it, the market that was chosen and the one before. */
+export interface Compared {
+  words: string;
+  names: string;
+  market: MarketId;
+  before: MarketId;
+}
 export const Shell = createContext<
   Place &
     DeskEventState & {
@@ -68,6 +75,12 @@ export const Shell = createContext<
       setSettings(opt: DeskOptions): void;
       at(price: Dec, market: MarketId, side?: 'long' | 'short'): void;
       prepare(intent: Intent): void;
+      /** The market on screen was chosen from a comparison, which one press brings back. */
+      compared?: Compared | null;
+      /** Opens one of the two that were compared. */
+      choose?(from: Omit<Compared, 'market' | 'before'>, market: MarketId): void;
+      /** Back to the comparison, and to the market that stood here before it. */
+      recompare?(): void;
     }
 >(null!);
 export const useShell = () => useContext(Shell);

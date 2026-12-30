@@ -163,6 +163,9 @@ describe('everything that trades for a person by itself, stopped at once', () =>
       ],
       unread: ['assistant'],
     });
+    // With nothing else left, one kind that can't be read is still not "off".
+    const alone = others.filter((one) => one.kind === 'assistant');
+    expect(await off(w, alone).stop(w.person, { closes: true })).toMatchObject({ isOff: false, others: [], unread: ['assistant'] });
     isBusy = false;
     expect(await off(w, others).stop(w.person, { closes: true })).toMatchObject({ isOff: true, unread: [] });
   });

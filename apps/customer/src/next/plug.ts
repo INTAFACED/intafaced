@@ -287,6 +287,8 @@ export interface Order {
   /** A forced close identified by the venue alone, or also by a client order id. */
   liquidation?: 'venue' | 'client';
   id: string;
+  /** The exchange's own order reference, where it differs from `id`. */
+  venueId?: string;
   market: MarketId;
   side: 'buy' | 'sell';
   kind: 'limit' | 'market' | 'stop' | 'target';
@@ -313,7 +315,9 @@ export interface Order {
 export interface Past {
   order: Order;
   ended: 'filled' | 'cancelled' | 'refused' | 'expired' | 'failed';
+  /** Original reason for the record, and its wording for the desk where known. */
   words: string;
+  why?: string;
   at: Time;
 }
 export interface Fill {
@@ -798,6 +802,8 @@ export interface Preview {
   effect?: 'opens' | 'adds' | 'shrinks' | 'closes' | 'turns';
   /** Protection the person loses with it. Say it before they confirm. */
   removes?: readonly ('stop' | 'target')[];
+  /** An exit waiting for entry when cancellation was reviewed needs a new decision once it covers a trade. */
+  waitingExits?: readonly string[];
   /**
    * For `move orders`: each order that moves, from its price to the new one, in the order in which they are sent. What stays where it is,
    * and why, stands in `problems`. `ifStop` is what is lost or made at the stops once all of them fill, and `ifStopNow` is the same where

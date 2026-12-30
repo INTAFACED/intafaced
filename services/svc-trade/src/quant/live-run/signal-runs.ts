@@ -196,6 +196,19 @@ export class SignalRuns {
     }
   }
 
+  /** What it made today and since it began, and what its account is worth. */
+  async figures(
+    r: LiveRunRecord,
+  ): Promise<{ readonly today: Amount; readonly total: Amount; readonly worth: Amount; readonly asOf: Date }> {
+    const venue = await this.deps.door.venue();
+    const [own, made, terms] = [
+      await this.look(venue, accountOf(r)),
+      await madeSinceOpened(venue, accountOf(r)),
+      await this.store.terms(r),
+    ];
+    return { today: own.day, total: sub(made, terms?.baseline ?? made), worth: own.equity, asOf: own.asOf };
+  }
+
   // What must end it
 
   private async watch(

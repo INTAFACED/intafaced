@@ -5,7 +5,7 @@ import { sleep } from '@intafaced/contracts/sleep';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Hold, Known, Live, Order, OrderRecord, Outcome, Plug, Position, Refused, Reviewed, Told } from '../../plug';
+import type { Draft, Hold, Known, Live, Market, Order, OrderRecord, Outcome, Plug, Position, Refused, Reviewed, Told } from '../../plug';
 import { still } from '../../base/known';
 import { cell } from '../../live/cell';
 import { SEEN } from '../columns/meant';
@@ -253,6 +253,44 @@ test('an account switch retires the review before its next automatic price check
   expect(go()).toBeNull();
   await pass(31_000);
   expect(asked).toBe(1);
+  expect(sent).toEqual([]);
+});
+
+// Catches: a waiting stop becoming a live one under a stale confirmation, even if the next review races the orders feed.
+test.each(['orders', 'renewal'])('a cancel review retires on a newly active stop via %s', async (source) => {
+  const orders = cell<readonly Order[]>({ is: 'known', at: Date.now(), value: [partial<Order>({ id: 'exit', waitsFor: 'entry' })] });
+  const account: Plug = {
+    ...plug,
+    orders,
+    async review(draft) {
+      const answer = await plug.review(draft, 'lasts');
+      if ('refused' in answer || asked > 1) return answer;
+      return { ...answer, preview: { ...answer.preview, waitingExits: ['exit'] } };
+    },
+  };
+  await show({ do: 'cancel', market: 'BTC-PERP', orders: ['exit'] }, account);
+  await pass(1000);
+  expect(go().disabled).toBe(false);
+  if (source === 'orders') {
+    await act(async () => orders.set({ is: 'known', at: Date.now(), value: [partial<Order>({ id: 'exit' })] }));
+  } else await pass(31000);
+  expect(said()).toContain('Nothing was sent');
+  expect(go().textContent).toBe('Go back');
+  await pass(31000);
+  expect(go().textContent).toBe('Go back');
+  expect(sent).toEqual([]);
+});
+
+// Catches: the last button naming only the coin when the same ticker trades both ways.
+test.each([
+  ['BTC-PERP', 'perp', 'futures'],
+  ['BTC-USDC', 'spot', 'spot'],
+] as const)('the title and final button both name %s', async (market, kind, label) => {
+  const markets = live([partial<Market>({ id: market, kind, base: 'BTC' })]);
+  await show({ ...buy, market } as Draft, { ...plug, markets });
+  await pass(1000);
+  expect(said()).toContain('Review · Buy BTC ' + label);
+  expect(go().textContent).toContain('Confirm buy BTC ' + label);
   expect(sent).toEqual([]);
 });
 
@@ -741,4 +779,31 @@ test('a visitor learns what the trade comes to, and gets the door', async () => 
   await press();
   expect(goes).toHaveBeenCalledWith('door');
   expect(sent).toEqual([]);
+});
+
+// Catches: the unchanged stop's loss appearing above the new target after a partial close (#20122).
+test('a target-only review leaves out the retained stop’s result', async () => {
+  const account: Plug = {
+    ...plug,
+    async review(draft) {
+      const reviewed = await plug.review(draft);
+      if (!('preview' in reviewed)) return reviewed;
+      return {
+        ...reviewed,
+        preview: {
+          ...reviewed.preview,
+          aheadIfStop: '-3',
+          restIfStop: '-12.6',
+          carriedByRest: '0.1',
+          aheadIfTarget: '18.63',
+          restIfTarget: '20',
+        },
+      };
+    },
+  };
+  await show({ do: 'protect', market: 'BTC-PERP', stop: 'keep', target: '55000' }, account);
+  await pass(1000);
+  expect(said()).toContain('Target 55,000 · from now');
+  expect(said()).toContain('+$18.63');
+  expect(said()).not.toContain('−$12.70');
 });

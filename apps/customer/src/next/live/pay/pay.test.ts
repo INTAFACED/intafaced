@@ -413,6 +413,8 @@ describe('what is said of it', () => {
     ]);
     expect(of(60)?.state).toBe('stopping');
     expect([93, 94].map((n) => of(n)?.state)).toEqual(['collecting', 'going back']);
+    // In the wallet already, minutes before nothing can undo it: it says both.
+    expect(of(98)).toMatchObject({ state: 'back', final: false });
   });
   // Catches: "It isn't there yet" under a bill that everybody has paid, and "never paid" beside somebody who has paid them.
   it('calls a bill paid once every share has arrived, and knows who has paid them', () => {

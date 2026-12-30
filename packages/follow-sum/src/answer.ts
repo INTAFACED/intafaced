@@ -1,6 +1,6 @@
 import { abs, div, max, min, mul, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { afterOf, DAY_MS, heldAt, HOUR_MS, ready, run, type Ready } from './run.js';
-import { TheirMoney, type MoneyAs } from './their-money.js';
+import { HARDLY, TheirMoney, type MoneyAs } from './their-money.js';
 import { ALL, type Counts, type Run, type Tape, type Terms } from './types.js';
 
 /** What stands between the trader's trades and what the follower has, in the order in which it is taken off. */
@@ -67,12 +67,15 @@ export interface Answer {
  * What they made as a part of what they had, one stretch of the exchange's record after the other. Money that came in counts as there from the
  * beginning of its stretch and money that left as there until the end, so neither makes a gain look larger. Nothing after `untilMs` counts, and of
  * the stretch in which the time begins only what belongs to it.
+ *
+ * Some take all their money out between two trades. What came and left again inside one stretch shows only in the list of moves, and where that
+ * doesn't explain it either, a gain or a loss beside so little says nothing: then nobody knows, instead of a million percent.
  */
 export function madeOf({ worth, moves }: Pick<Tape, 'worth' | 'moves'>, fromMs: number, untilMs: number): Amount | null {
   const inside = worth.filter(({ atMs }) => atMs > fromMs && atMs <= untilMs);
   const money = new TheirMoney(worth, moves);
   const isBefore = (worth[0]?.atMs ?? Infinity) <= fromMs;
-  const points = isBefore ? [{ atMs: fromMs, worth: money.at(fromMs), made: money.made(fromMs) }, ...inside] : inside;
+  const points = isBefore ? [{ atMs: fromMs, worth: money.at(fromMs, 'least'), made: money.made(fromMs) }, ...inside] : inside;
   // The record may begin a little later than the time asked for, and end a little before. Far off it says nothing about it.
   const far = (untilMs - fromMs) / 10;
   const [first, last] = [points[0], points.at(-1)];
@@ -83,7 +86,15 @@ export function madeOf({ worth, moves }: Pick<Tape, 'worth' | 'moves'>, fromMs: 
     if (!before) continue;
     const made = now.made - before.made;
     const moved = now.worth - before.worth - made;
-    const had = before.worth + max(moved, ZERO);
+    let told = ZERO;
+    let had = before.worth + max(moved, ZERO);
+    for (const move of moves)
+      if (move.atMs > before.atMs && move.atMs <= now.atMs) {
+        told += move.worth;
+        had = max(had, before.worth + told);
+      }
+    const isTold = abs(moved - told) * HARDLY <= max(before.worth, now.worth);
+    if (!isTold && abs(made) * 2n > had) return null;
     if (had <= ZERO) {
       if (made === ZERO) continue;
       return null;

@@ -297,11 +297,11 @@ it('passes over a paid request allowance and keeps what is older, but still stop
   const move = (time: number, type: string) => ({ time, hash: `0x${String(time).padStart(64, '0')}`, delta: { type, usdc: '10.0' } });
   const told = async (type: string) => {
     exchange.answers['userNonFundingLedgerUpdates'] = [move(1_000, 'deposit'), move(2_000, type), move(3_000, 'deposit')];
-    const { fromMs, lines } = await reader.moves(ADDRESS, 500);
-    return { fromMs, at: lines.map(({ atMs }) => atMs) };
+    const { fromMs, lines, older = [] } = await reader.moves(ADDRESS, 500);
+    return { fromMs, at: lines.map(({ atMs }) => atMs), older: older.map(({ atMs }) => atMs) };
   };
-  expect(await told('reserveRequestWeight')).toEqual({ fromMs: 500, at: [1_000, 3_000] });
-  expect(await told('somethingNew')).toEqual({ fromMs: 2_001, at: [3_000] });
+  expect(await told('reserveRequestWeight')).toEqual({ fromMs: 500, at: [1_000, 3_000], older: [] });
+  expect(await told('somethingNew')).toEqual({ fromMs: 2_001, at: [3_000], older: [1_000] });
 });
 
 // Catches: one balance that nobody knows refusing the whole account, with all its trades (a tester, 25 Dec 2026).

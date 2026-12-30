@@ -469,7 +469,10 @@ function OrderTicket({ m, orderLine }: TicketProps) {
       pick(false);
     });
     const cancel = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open],:popover-open,[data-unit-menu]')) pick(false);
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open],:popover-open,[data-unit-menu]')) return;
+      // One Escape is one step back: it doesn't lead away from this market too.
+      e.preventDefault();
+      pick(false);
     };
     window.addEventListener('keydown', cancel, true);
     return () => {

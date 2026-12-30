@@ -129,8 +129,9 @@ export class Relay {
           try {
             again = await this.look(plan, head);
           } catch (err) {
-            // Our node or CoW, not the order. A stop must not wait for that longer than it has to.
-            again = Math.min(this.failed(plan, now, reasonOf(err)), now + Math.max(UNSURE_WAIT, this.retrySeconds));
+            // Our node or CoW, not the order. A stop must not wait for that longer than it has to, so for it the wait never grows.
+            const longest = plan.terms.kind === 'stop' ? this.retrySeconds : Math.max(UNSURE_WAIT, this.retrySeconds);
+            again = Math.min(this.failed(plan, now, reasonOf(err)), now + longest);
           }
           this.next.set(plan.id + plan.account, again);
         }
