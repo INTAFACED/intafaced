@@ -1,7 +1,7 @@
 /**
  * What the wallet is asked to do for an order, held against what the person was shown. Every transaction is opened down to its last call
  * (packages/onchain-desk-contract/src/signed/check.ts), and one that does anything else doesn't reach the wallet. What is signed is the order that was
- * reviewed, field by field.
+ * reviewed, and it is written here (`agrees`).
  */
 import type { DeskView, Step, TypedData, WalletView } from '@intafaced/onchain-desk-contract';
 import { wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
@@ -10,15 +10,6 @@ import type { Dec, Refused } from '../../plug';
 import type { Permit } from '../../plug/from-wallet';
 import { coinOf, same } from './items';
 
-export type CowOrder = {
-  sellToken: string;
-  buyToken: string;
-  receiver: string;
-  sellAmount: string;
-  buyAmount: string;
-  validTo: number;
-  feeAmount: string;
-};
 /** Whole coins in the smallest units of that coin. Null: it has more digits than the coin does. */
 export function unitsOf(amount: Dec, decimals: number): bigint | null {
   const x = dec(amount),
@@ -62,33 +53,12 @@ export const permitsIn = (steps: readonly Step[], desk: DeskView): Permit[] =>
       : [];
   });
 
-/** Null: what is signed is exactly this order, for this wallet, on this network. */
-export function wrongOrder(
-  typed: TypedData,
-  order: CowOrder,
-  uid: string,
-  is: { desk: DeskView; wallet: string; sell: string; buy: string; sells: bigint; least: bigint; until: number },
-): string | null {
-  const NOT = 'What has to be signed isn’t the order you were shown. Nothing was signed.',
-    { domain, message } = typed;
-  if (
-    typed.primaryType !== 'Order' ||
-    domain.chainId !== is.desk.chainId ||
-    !same(domain.verifyingContract ?? '', is.desk.contracts.settlement)
-  )
-    return NOT;
-  const fields = Object.entries(order);
-  if (
-    Object.keys(message).length !== fields.length ||
-    fields.some(([k, v]) => String(message[k]).toLowerCase() !== String(v).toLowerCase())
-  )
-    return NOT;
-  if (!same(order.sellToken, is.sell) || !same(order.buyToken, is.buy) || !same(order.receiver, is.wallet)) return NOT;
-  if (BigInt(order.sellAmount) !== is.sells || BigInt(order.buyAmount) < is.least || order.feeAmount !== '0') return NOT;
-  if (order.validTo > is.until) return NOT;
-  // Its number ends with whose it is and until when.
-  return uid.slice(66).toLowerCase() === `${is.wallet.slice(2).toLowerCase()}${order.validTo.toString(16).padStart(8, '0')}` ? null : NOT;
-}
-/** A signature that proves a wallet, or calls an order back, never orders or pays anything itself. */
-export const movesMoney = (typed: TypedData): boolean =>
-  /^(?:Order|Permit|Transfer|Receive|Approve|Safe)/i.test(typed.primaryType) && !/Cancel/i.test(typed.primaryType);
+/** Letters may be large or small, and the parts in any order. Everything else has to be the same. */
+const plain = (x: unknown): string =>
+  JSON.stringify(x, (_, v: unknown) =>
+    v !== null && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : v,
+  ).toLowerCase();
+/** What a wallet signs is written here, from what the person read. Nothing is signed when the service asks for anything else. */
+export const agrees = (asked: TypedData, ours: TypedData): boolean => plain(asked) === plain(ours);
