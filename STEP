@@ -1,13 +1,15 @@
 const q=__p.page; q.setDefaultTimeout(5000);
 await q.getByRole('button',{name:'Close'}).filter({visible:true}).first().click().catch(()=>{}); await q.waitForTimeout(800);
+const had = await q.evaluate(()=>{ const k=Object.keys(localStorage).filter(k=>k.includes('from-wallet-halts')); k.forEach(x=>localStorage.removeItem(x)); window.__set=Storage.prototype.setItem; Storage.prototype.setItem=function(k,v){ if(String(k).includes('from-wallet-halts')) throw new DOMException('full','QuotaExceededError'); return window.__set.call(this,k,v); }; return k.length; });
+print('halt keys', had);
+const sent=[]; const f=r=>{ if(/draft|signtyped|\/orders/.test(r.url()) && r.method()!=='GET') sent.push(new URL(r.url()).pathname) }; q.on('request',f); globalThis.__sent=sent; globalThis.__f=f;
 await q.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).first().click(); await q.waitForTimeout(1200);
 if (!await q.getByText('From my wallet',{exact:true}).filter({visible:true}).count()) { await q.getByText('Ethereum',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(1200); }
 await q.getByText('From my wallet',{exact:true}).filter({visible:true}).last().click();
-await q.getByText('At a price',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(600);
-await q.getByRole('textbox').filter({visible:true}).first().fill('12');
-await q.getByText('−10%',{exact:true}).filter({visible:true}).first().click();
-await q.getByText('1 day',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(1500);
+await q.getByText('Now',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(600);
+await q.getByRole('textbox').filter({visible:true}).first().fill('11'); await q.waitForTimeout(1800);
 await q.getByRole('button',{name:/^Review/}).filter({visible:true}).first().click(); await q.waitForTimeout(1800);
-await __phold(); await q.waitForTimeout(10000);
-await __p.snap('phone-limit');
-let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(s.lastIndexOf('Buy ETH for $12')-100).slice(0,600));
+sent.length=0;
+await __phold(); await q.waitForTimeout(5000);
+await __p.snap('phone-noroom');
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(-700)); print('sent after hold', sent.join(','));
