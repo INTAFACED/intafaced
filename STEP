@@ -1,9 +1,6 @@
-await page.locator('input[placeholder^="How much"]:visible').fill('300');
-await page.getByRole('button',{name:'Look at it once more'}).click(); await page.waitForTimeout(5000);
+await page.getByText('I am not located in').last().click(); await page.waitForTimeout(1000);
+const b = page.getByRole('button',{name:'Hold to send it in'}).first();
+await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up(); await page.waitForTimeout(30000);
 let s = await page.locator('body').innerText();
-print(s.slice(s.lastIndexOf('Send in'), s.lastIndexOf('Send in')+700));
-const b = page.getByRole('button',{name:/^Hold to/}).first();
-if (await b.count()) { await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up(); await page.waitForTimeout(25000); }
-s = await page.locator('body').innerText();
-print('---'+s.slice(s.lastIndexOf('My main key is on this device'), s.lastIndexOf('My main key is on this device')+800));
+print('---'+s.slice(s.indexOf('Protected money\n'), s.indexOf('Protected money\n')+700));
 await t.snap('protected-after-send');
