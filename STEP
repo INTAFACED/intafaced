@@ -1,10 +1,6 @@
-const read = (pg) => pg.evaluate(()=>[...document.querySelectorAll('section.panel.ticket')].map(s=>({m:s.dataset.market, side:s.querySelector('.side [aria-pressed=true]')?.textContent, inputs:[...s.querySelectorAll('input')].filter(i=>i.type==='text'||i.inputMode).map(i=>i.value), kept:s.querySelector('.keptDraft')?.textContent??null})));
+const read = () => page.evaluate(()=>[...document.querySelectorAll('section.panel.ticket')].map(s=>({m:s.dataset.market, side:s.querySelector('.side [aria-pressed=true]')?.textContent, inputs:[...s.querySelectorAll('input')].filter(i=>i.type==='text'||i.inputMode).map(i=>i.value), kept:s.querySelector('.keptDraft')?.textContent??null, btn:[...s.querySelectorAll('button')].map(b=>b.textContent).filter(x=>/Review|Allow|Confirm/.test(x))})));
 const f = page.locator('section.panel.ticket');
-await f.nth(0).getByRole('textbox',{name:'How much can you lose?'}).fill('41'); await page.waitForTimeout(500);
-const wait = page.context().waitForEvent('page',{timeout:8000}).catch(()=>null);
-await page.getByRole('menuitem',{name:/Own window/}).or(page.getByRole('button',{name:/Own window/})).first().click();
-const w = await wait; print('window', !!w); await page.waitForTimeout(2500);
-print('main', await read(page)); if (w) print('own', await read(w));
-const wl = (c)=>page.getByRole('button',{name:new RegExp('^'+c+' [\\d,.]+ [+−]')}).first();
-await wl('ETH').click(); await page.waitForTimeout(1500); print('ETH main', await read(page)); if (w) print('ETH own', await read(w));
-await wl('BTC').click(); await page.waitForTimeout(1500); print('BTC main', await read(page)); if (w) { print('BTC own', await read(w)); await w.close(); await page.waitForTimeout(1500); print('window closed', await read(page)); }
+await f.nth(0).getByRole('button',{name:'market'}).click().catch(()=>{}); await page.waitForTimeout(500);
+print(await read()); 
+await f.nth(0).getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(2000);
+const rv = page.getByRole('dialog',{name:/^Review/}); print(await rv.count()? await rv.innerText(): 'no review'); await t.snap('review1');
