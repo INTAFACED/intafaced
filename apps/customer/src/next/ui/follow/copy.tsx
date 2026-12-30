@@ -28,7 +28,7 @@ export function Offer({ copying: c, phone = false }: { copying: Copying; phone?:
           </button>
         )}
         <span>
-          <b>You follow them</b> with practice money.
+          <b>You follow them.</b> It isn’t real money.
         </span>
       </div>
     );
@@ -67,7 +67,7 @@ export function Offer({ copying: c, phone = false }: { copying: Copying; phone?:
       <span>
         {c.begun
           ? 'You began this. It waits for your wallet and trades nothing.'
-          : 'In an account of your own. They never hold your money, and don’t learn that you follow them.'}
+          : 'In an account of your own, and it isn’t real money. They never hold it, and don’t learn that you follow them.'}
       </span>
       {last}
     </div>
@@ -125,7 +125,7 @@ export function Begin({ copying: c }: { copying: Copying }): JSX.Element | null 
         </ol>
         <footer>
           <button type="submit" className="press" disabled={!c.knows || c.waits} aria-busy={busy !== null}>
-            {busy ? (busy.step ? 'Waiting for your wallet' : 'Starting it') : c.begun ? 'Go on' : 'Follow them'}
+            {busy ? (busy.step ? 'Waiting for your wallet' : 'Starting it') : c.begun ? 'Go on' : 'Yes, follow them'}
           </button>
           <button type="button" className="press quiet" disabled={busy !== null} onClick={() => c.open(null)}>
             Not now
@@ -218,15 +218,15 @@ function Beside({ copying: c, id }: { copying: Copying; id: string }): JSX.Eleme
       <dl className="fo-two">
         <div>
           <dt>The page</dt>
-          <dd className="n">{dollars(b.page)}</dd>
+          <dd className="n">{dollars(b.byPage)}</dd>
         </div>
         <div>
           <dt>Your copy</dt>
-          <dd className="n">{dollars(b.copy)}</dd>
+          <dd className="n">{dollars(b.byCopy)}</dd>
         </div>
       </dl>
       <p>
-        {spanWords(b)}. {apartBy(b.page, b.copy)}
+        {spanWords(b)}. {apartBy(b.byPage, b.byCopy)}
       </p>
       <dl className="fo-list">
         {b.reasons.map((one) => (

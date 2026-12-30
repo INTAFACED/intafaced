@@ -34,7 +34,7 @@ export interface FollowCopy {
   /** Up to when the trader's trades are known. When that is old, it opens nothing. Null: they weren't read yet. */
   readonly asOf: Time | null;
 }
-/** What the page would have said about the same days, and what the copy really did. The reasons add up to `copy - page`, the largest first. */
+/** What the page would have said about the same days, and what the copy really did. The reasons add up to `byCopy - byPage`, the largest first. */
 export type CopyBeside =
   | { readonly is: 'reading' }
   | { readonly is: 'cannot'; readonly why: string }
@@ -42,8 +42,8 @@ export type CopyBeside =
       readonly is: 'ready';
       readonly from: Time;
       readonly until: Time;
-      readonly page: Dec;
-      readonly copy: Dec;
+      readonly byPage: Dec;
+      readonly byCopy: Dec;
       readonly reasons: readonly { readonly words: string; readonly amount: Dec }[];
     };
 

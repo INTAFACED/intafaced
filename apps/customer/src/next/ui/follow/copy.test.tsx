@@ -66,8 +66,8 @@ function open(phone: boolean, looks: FollowLook[], { all = [] as FollowCopy[], m
           is: 'ready',
           from: NOW - 9,
           until: NOW,
-          page: '1003.18',
-          copy: '987.59',
+          byPage: '1003.18',
+          byCopy: '987.59',
           reasons: [{ words: 'Other prices', amount: '-15.59' }],
         }),
       begun: () => null,
@@ -122,16 +122,16 @@ describe.each([
     const loss = seen('a', 'scalper'),
       other = seen('b', 'machine', { never: null });
     const { press, start, button, row, says } = open(phone, [loss, other]);
-    await press('Follow with practice money');
+    await press('Follow them');
     expect(says()).toContain('You would have lost money: $1,000 would have become $629.74 to $985.94.');
-    expect(button('Follow them')!.disabled).toBe(true);
+    expect(button('Yes, follow them')!.disabled).toBe(true);
     await press('I know that it lost money');
     await row(1);
-    await press('Follow with practice money');
-    expect(button('Follow them')!.disabled).toBe(true);
-    await row(0);
-    await press('Follow with practice money');
     await press('Follow them');
+    expect(button('Yes, follow them')!.disabled).toBe(true);
+    await row(0);
+    await press('Follow them');
+    await press('Yes, follow them');
     expect(start).toHaveBeenCalledTimes(1);
     expect(start.mock.calls[0]![0]).toMatchObject({ look: loss, yes: { verdict: 'less', few: false } });
   });
@@ -139,12 +139,12 @@ describe.each([
   // Catches: a second copy, with money of its own, because the answer to the first press got lost.
   it('the same press again goes on with the same one', async () => {
     const { press, start, says } = open(phone, [seen('a', 'holder')]);
-    await press('Follow with practice money');
     await press('Follow them');
+    await press('Yes, follow them');
     expect(says()).toContain('No answer came.');
     start.mockResolvedValueOnce({ is: 'no', words: 'You turned it down.', begun: false });
-    await press('Follow them');
-    await press('Follow them');
+    await press('Yes, follow them');
+    await press('Yes, follow them');
     const [first, second, third] = start.mock.calls.map(([one]) => one.id);
     expect(second).toBe(first);
     // Nothing of that one stood anywhere, so this is a new beginning.
@@ -154,21 +154,21 @@ describe.each([
   // Catches: a copy without a stop, or one that begins by terms whose result nobody has shown them.
   it('without a stop it only asks for the answer with one', async () => {
     const look = seen('a', 'holder'),
-      { press, ask, start, button } = open(phone, [{ ...look, terms: { ...look.terms, stop: null } }]);
-    expect(button('Follow with practice money')).toBeUndefined();
+      { ask, start, button } = open(phone, [{ ...look, terms: { ...look.terms, stop: null } }]);
+    expect(button('Follow them')).toBeUndefined();
     await act(async () =>
       [...document.querySelectorAll<HTMLElement>('.fo-offer button')].find((b) => b.textContent === 'Stop 10% away')!.click(),
     );
     expect(ask.mock.calls[0]).toEqual([WHOM, expect.objectContaining({ stop: '0.1' }), false]);
     expect(start).not.toHaveBeenCalled();
-    await expect(press('Follow them')).rejects.toThrow('no button');
+    expect(button('Yes, follow them')).toBeUndefined();
   });
 
   // Catches: an offer to follow somebody the service refuses anyway.
   it('says in the service’s own words when nobody can follow them', () => {
     const { button, says } = open(phone, [seen('a', 'machine')]);
     expect(says()).toContain('a copy would always come too late');
-    expect(button('Follow with practice money')).toBeUndefined();
+    expect(button('Follow them')).toBeUndefined();
   });
 
   // Catches: a stop by one slip of a finger, a loss in green, or a position without a stop that nobody is told about.
@@ -193,7 +193,7 @@ describe.each([
 
   it('where nobody can begin one, nothing offers it', () => {
     const { says } = open(phone, [seen('a', 'holder')], { may: false });
-    expect(says()).not.toContain('Follow with practice money');
+    expect(says()).not.toContain('Follow them');
   });
 });
 

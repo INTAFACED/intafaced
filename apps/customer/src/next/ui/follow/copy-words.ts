@@ -7,7 +7,7 @@ import type { FollowCopy } from '../../plug/follow-copy.ts';
 import { when } from '../columns/kit.tsx';
 import { day, dollars, late, many, percent, rangeWords } from './words.ts';
 
-export const COPY_TITLE = 'Follow with practice money';
+export const COPY_TITLE = 'Follow them';
 /** Once nobody read the trader for so long, the copy opens nothing: whoever looks at it should know. */
 const BEHIND_MS = 3 * 60_000;
 /** An answer is about days that are over. After this long it says little about the trader of today. */
@@ -105,8 +105,8 @@ export const heldRow = (h: AloneHeld): { readonly name: string; readonly more: s
   more: h.stop ? `stop at ${h.stop.at}` : 'no stop stands',
 });
 /** The difference in a sentence, in the same words whichever way it went. */
-export function apartBy(page: Dec, copy: Dec): string {
-  const by = sub(copy, page);
+export function apartBy(byPage: Dec, byCopy: Dec): string {
+  const by = sub(byCopy, byPage);
   if (cmp(abs(by), '0.01') < 0) return 'Your copy did what the page would have said.';
   return `Your copy has ${dollars(abs(by))} ${sign(by) > 0 ? 'more' : 'less'} than the page would have said. Why:`;
 }
