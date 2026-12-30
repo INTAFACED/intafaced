@@ -108,10 +108,13 @@ interface Asked extends Omit<AskedIdea, 'source'> {
   readonly followId?: string;
 }
 
-/** The markets, with the price each begins at. An idea trades the first one, and a trader all of them. */
-const PRICES = { BTC: 60_000, ETH: 3_000, SOL: 1_000 } as const;
+/** The markets, with the price each begins at. An idea trades the first one, and a trader that one, the second and one of the others. */
+const PRICES = { BTC: 60_000, ETH: 3_000, SOL: 1_000, XRP: 2.1, kPEPE: 0.0039 } as const;
 type Coin = keyof typeof PRICES;
-const COINS = Object.keys(PRICES) as Coin[];
+/** The others: one like the first two, one that is only sold whole, and one that costs less than a cent and is only sold whole. */
+const THIRD = ['SOL', 'XRP', 'kPEPE'] as const;
+/** Whole ones only. */
+const WHOLE: ReadonlySet<Coin> = new Set(['XRP', 'kPEPE']);
 /** How much of the money may be in one market, and in all. */
 const PER_MARKET = ['1', '2'] as const;
 const LEVERAGE = ['2', '5'] as const;
@@ -211,7 +214,9 @@ class Story {
   private froze = false;
   /** The word of a freeze that isn't done yet is said again. */
   private isWordWaiting = false;
-  private readonly marks = new Map<string, number>(Object.entries(PRICES));
+  private readonly third: Coin;
+  private readonly coins: readonly Coin[];
+  private readonly marks: Map<string, number>;
   private readonly traders = new Map<string, Followed>();
   /** Answers about a trader that arrive with the next look. */
   private readonly answersLate: (() => void)[] = [];
@@ -224,10 +229,14 @@ class Story {
     private readonly r: Numbers,
     private first: number | null,
   ) {
+    this.third = r.one(THIRD)!;
+    this.coins = ['BTC', 'ETH', this.third];
+    this.marks = new Map(this.coins.map((coin) => [coin, PRICES[coin]]));
     this.w = signalWorld(sql, {
       at: r.is(0.5) ? '2026-12-30T23:40:00.000Z' : '2026-12-30T12:00:00.000Z',
       asks: async (question) => this.strategySays(question),
-      coins: COINS,
+      coins: this.coins,
+      whole: WHOLE,
       asksTrader: (question) => this.asksAbout(question),
     });
     for (const [coin, price] of this.marks) this.w.price(price, coin);
@@ -522,7 +531,7 @@ class Story {
     return { trader, shown, followId: id };
   }
   private theyHold(run: MyRun, coin: Coin, { dollars, lasts = MINUTE }: { readonly dollars: number; readonly lasts?: number }) {
-    const size = (dollars / this.marks.get(coin)!).toFixed(5);
+    const size = (dollars / this.marks.get(coin)!).toFixed(WHOLE.has(coin) ? 0 : 5);
     const id = run.follows!.trader.holds(coin, Number(size) === 0 ? '0' : size, lasts);
     this.count('their trades');
     this.say(`   whom ${short(run.asked.runId)} follows: trade ${id.split(':').at(-1)}, a copy holds ${size} ${coin}`);
@@ -547,9 +556,9 @@ class Story {
     }
     // Mostly somebody who trades does it more than once.
     for (let trades = r.one([1, 1, 2, 3])!; trades > 0; trades -= 1) {
-      const part = r.one([0, 0, 0.02, 0.2, 0.5, 0.9, 1.7, 4])! * (r.is(0.35) ? -1 : 1);
+      const part = r.one([0, 0, 0.005, 0.02, 0.2, 0.5, 0.9, 1.7, 4])! * (r.is(0.35) ? -1 : 1);
       const lasts = r.one([2 * SECOND, MINUTE, MINUTE, 10 * MINUTE])!;
-      this.theyHold(run, r.one(COINS)!, { dollars: part * Number(run.asked.money), lasts });
+      this.theyHold(run, r.one(this.coins)!, { dollars: part * Number(run.asked.money), lasts });
     }
   }
 
@@ -814,8 +823,8 @@ class Story {
     else if (run.follows) {
       const { trader } = run.follows;
       const dollars = Number(run.asked.orderValue) * (want === 'short' ? -1 : 1);
-      if (want === 'flat') for (const coin of COINS) this.theyHold(run, coin, { dollars: 0 });
-      else for (const coin of this.r.is(0.4) ? COINS.toReversed() : (['BTC'] as const)) this.theyHold(run, coin, { dollars });
+      if (want === 'flat') for (const coin of this.coins) this.theyHold(run, coin, { dollars: 0 });
+      else for (const coin of this.r.is(0.4) ? this.coins.toReversed() : (['BTC'] as const)) this.theyHold(run, coin, { dollars });
       this.say(`   ${trader.state.isSilent || trader.state.asOf ? '(and nobody sees it)' : '(and it can be seen)'}`);
     } else {
       run.wants = want;
@@ -950,7 +959,7 @@ class Story {
   }
   private async priceOf(coin: Coin, by: number) {
     const [first, moved] = [PRICES[coin], this.marks.get(coin)! * (1 + by)];
-    const mark = Math.max(first / 3, Math.min(first * 2, Math.round(moved)));
+    const mark = Math.max(first / 3, Math.min(first * 2, moved > 1_000 ? Math.round(moved) : Number(moved.toPrecision(4))));
     this.marks.set(coin, mark);
     this.say(`the price of ${coin} is ${mark}`);
     this.w.price(mark, coin);
@@ -1604,14 +1613,14 @@ class Story {
     const { r } = this;
     const run = await this.startWhole({ ...ROOMY, source: 'trader' });
     if (run.key === null || run.over !== null || !run.follows) return;
-    for (const coin of COINS) this.theyHold(run, coin, { dollars: r.one([-300, 200, 500])! });
+    for (const coin of this.coins) this.theyHold(run, coin, { dollars: r.one([-300, 200, 500])! });
     await this.tick(2);
-    if (r.is(0.5)) await this.priceOf(r.one(COINS)!, r.one([-0.006, 0.006])!);
+    if (r.is(0.5)) await this.priceOf(r.one(this.coins)!, r.one([-0.006, 0.006])!);
     await this.pass(3 * SECOND);
     for (const [coin, dollars] of [
       ['BTC', r.one([-400, 0, 700])!],
       ['ETH', r.one([-400, 0, 700])!],
-      ['SOL', r.one([-400, 0, 20])!],
+      [this.third, r.one([-400, 0, 20])!],
     ] as const)
       this.theyHold(run, coin, { dollars });
     const says = r.one([
@@ -1645,7 +1654,7 @@ class Story {
     let looks = 0;
     for (let look = 0; looks < 14 && look < 24; look += 1) {
       // What they do meanwhile is heard of only with news that is too old to open anything.
-      if (look === trades) this.theyHold(run, r.one(COINS)!, { dollars: r.one([-700, 700])!, lasts: 10 * MINUTE });
+      if (look === trades) this.theyHold(run, r.one(this.coins)!, { dollars: r.one([-700, 700])!, lasts: 10 * MINUTE });
       if (r.is(0.15)) {
         await this.pass(3 * SECOND);
         this.isAway = true;
@@ -1721,7 +1730,7 @@ class Story {
       this.must(says.over === null, `${short(one.runId)} still runs, and the trader is over`);
       const open = await this.judge.open(one.account);
       const noted = JSON.stringify((await this.callerOn(this.w.first).result({ runId: one.runId })).copied ?? null);
-      for (const coin of COINS) {
+      for (const coin of this.coins) {
         const held = open.find(({ symbol }) => symbol === `${coin}-PERP`);
         const has = held ? (held.side === 'long' ? held.size : sub(ZERO, held.size)) : ZERO;
         const want = says.wants.find(({ symbol }) => symbol === coin);
@@ -1805,7 +1814,7 @@ class Story {
     // The traders and the markets don't wait for what this person does.
     for (const run of this.runs)
       if (run.follows && run.key !== null && run.over === null && r.is(0.3)) this.theyTrade(run, run.follows.trader);
-    if (this.traders.size > 0 && r.is(0.2)) await this.priceOf(r.one(COINS)!, (r.next() - 0.5) * r.one([0.01, 0.04, 0.12])!);
+    if (this.traders.size > 0 && r.is(0.2)) await this.priceOf(r.one(this.coins)!, (r.next() - 0.5) * r.one([0.01, 0.04, 0.12])!);
     if (r.is(0.7)) await this.pass(r.whole(0, 4) * SECOND);
     if (r.is(0.7)) await this.tick().catch((error: unknown) => this.broke(error));
     if (dies || r.is(0.05)) {

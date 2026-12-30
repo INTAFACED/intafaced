@@ -193,6 +193,7 @@ export function signalWorld(
     trader = null,
     asksTrader = trader?.asks ?? null,
     coins = ['BTC'],
+    whole = new Set(),
   }: {
     readonly at?: string;
     readonly strategyRuns?: boolean;
@@ -201,6 +202,8 @@ export function signalWorld(
     readonly asksTrader?: AskTrader | null;
     /** The markets of the exchange. The first one is the one that everything here is about unless it says otherwise. */
     readonly coins?: readonly string[];
+    /** Those of them that are only sold whole. */
+    readonly whole?: ReadonlySet<string>;
   } = {},
 ) {
   let clock = Date.parse(at);
@@ -218,7 +221,7 @@ export function signalWorld(
     markets: coins.map((coin) => ({
       coin,
       dex: null,
-      szDecimals: 5,
+      szDecimals: whole.has(coin) ? 0 : 5,
       maxLeverage: 40,
       onlyIsolated: false,
       marginTiers: [{ from: '0', maxLeverage: 40 }],
@@ -244,7 +247,10 @@ export function signalWorld(
   const marks = new Map(coins.map((coin) => [coin, 60_000]));
   const price = (px: number, coin = firstCoin) => {
     marks.set(coin, px);
-    venue.onBook({ coin, timeMs: clock, bids: [{ px: String(px - 5), sz: '100' }], asks: [{ px: String(px + 5), sz: '100' }] });
+    // Sellers and buyers stand five dollars away, or about as far where a whole one costs less than that.
+    const [away, sz] = px > 100 ? [5, '100'] : [px / 1_000, '1000000000'];
+    const at = (side: number) => (px > 100 ? String(px + side * away) : (px + side * away).toPrecision(5));
+    venue.onBook({ coin, timeMs: clock, bids: [{ px: at(-1), sz }], asks: [{ px: at(1), sz }] });
     const none = { dayOpen: null, funding: null, openInterest: null, dayBaseVolume: null, dayVolume: null };
     venue.onPrices({ coin, mark: String(px), oracle: String(px), ...none });
   };
