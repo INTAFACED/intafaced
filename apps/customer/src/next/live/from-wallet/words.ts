@@ -4,6 +4,7 @@ import type { ApiResult } from '../../../shared/api';
 
 type No = Extract<ApiResult<unknown>, { ok: false }>;
 const WORDS: Readonly<Record<string, string>> = {
+  input_invalid: 'This couldn’t be read, so nothing was ordered. Open the form again.',
   too_many_requests: 'That was asked too often just now. Try again in a minute.',
   sign_in: 'Sign in first.',
   wallet_not_yours: 'Say first that this wallet is yours. That is one signature, it is free and moves nothing.',
