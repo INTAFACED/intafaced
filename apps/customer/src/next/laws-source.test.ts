@@ -10894,7 +10894,7 @@ live/door/index.ts → 3 | 5
 live/door/mail-links.ts → 4 | 1
 live/door/words.ts → 0 | 16
 live/from-wallet/index.ts → 43 | 12
-live/from-wallet/items.ts → 5 | 1
+live/from-wallet/items.ts → 4 | 1
 live/from-wallet/later.ts → 0 | 2
 live/from-wallet/notes.ts → 0 | 2
 live/from-wallet/steps.ts → 0 | 1

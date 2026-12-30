@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import type { CowOrderWire, OrderView, Step, WalletView } from '@intafaced/onchain-desk-contract';
+import type { CowOrderWire, OrderView, Step, TypedData, WalletView } from '@intafaced/onchain-desk-contract';
 import { partial } from '@intafaced/service-kit/testing';
 import { placesRepeat, placesStop, wrongIn, type Act } from '@intafaced/onchain-desk-contract/signed';
-import { decodeFunctionData, encodeFunctionData, keccak256, parseUnits, toHex, type Address, type Hex } from 'viem';
+import { decodeFunctionData, encodeFunctionData, getAddress, keccak256, parseUnits, toHex, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { App } from '../../src/app.js';
 import type { Chain } from '../../src/chain/chain.js';
@@ -122,6 +122,14 @@ const AT_A_BLOCK = new Set(['balance', 'allowance', 'filled', 'planAgreed', 'roo
 
 /** A person with a wallet of their own, for these tests alone: whoever reads this can sign for it, on a chain that is only in memory. */
 export const PERSON = privateKeyToAccount(keccak256(toHex('a person in memory')));
+/** What their wallet does with what we hand it. The types say nothing of the fields, as in a wallet, which is given plain JSON. */
+const signs = ({ domain: { verifyingContract: at, ...domain }, types, primaryType, message }: TypedData): Promise<Hex> =>
+  PERSON.signTypedData<Record<string, unknown>, string>({
+    domain: { ...domain, ...(at === undefined ? {} : { verifyingContract: getAddress(at) }) },
+    types,
+    primaryType,
+    message,
+  });
 
 /** CoW's order book in memory: it keeps what is offered, and forgets when it is told to. */
 class MemoryBook {
@@ -359,12 +367,12 @@ export class MemoryDesk {
     for (const step of draft.steps)
       if (!(await this.holds(step)) || !this.chain.send(wallet, step.to, step.data).ok)
         throw new Error('the permission did not go through');
-    return submitOrder(this.app, { wallet, order: draft.order, signature: await PERSON.signTypedData(draft.typedData) });
+    return submitOrder(this.app, { wallet, order: draft.order, signature: await signs(draft.typedData) });
   }
   /** Calls it back with a signature. It costs nothing, and whoever has the order already is not asked. */
   async callBack(uid: Hex): Promise<OrderView> {
     const { typedData } = await cancellation(this.app, uid);
-    return cancelOrder(this.app, uid, await PERSON.signTypedData(typedData));
+    return cancelOrder(this.app, uid, await signs(typedData));
   }
   /** What its owner sends to make it impossible. */
   ruledOut = (uid: Hex) =>
