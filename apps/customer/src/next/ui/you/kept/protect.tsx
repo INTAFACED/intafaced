@@ -72,7 +72,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
         <h1>A stolen everyday key gets {cash(choice.perDay, false, 0)} a day, not everything</h1>
         <p>
           Your money moves to an address of its own with two keys. The everyday one pays, up to your limit. The main one stays on your
-          phone, and with it your friends can bring you back.
+          phone. If you lose it, your friends bring you back.
         </p>
       </div>
       <div className="k-choose">
