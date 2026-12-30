@@ -1,7 +1,5 @@
-globalThis.log=[];
-await page.getByRole('button',{name:/Buy the dip/}).first().click(); await page.waitForTimeout(1500);
-const box = page.locator('textarea, input[placeholder^="Buy BTC"]').first();
-await page.getByRole('button',{name:'Read it back to me'}).click().catch(e=>print(e.message.slice(0,100)));
-await page.waitForTimeout(8000);
-print((await page.evaluate(()=>document.querySelector('main')?.innerText||document.body.innerText)).slice(0,2500));
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')).filter(Boolean).join(' / ')));
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.waitForTimeout(45000);
+const txt = await page.evaluate(()=>document.querySelector('main')?.innerText||document.body.innerText);
+print(txt.slice(0,300)); const i=txt.indexOf('same idea'); print(txt.slice(Math.max(0,i-200), i+600));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.disabled?'(off) ':'')+b.innerText.replace(/\n/g,' ')).filter(Boolean).join(' / ')));
