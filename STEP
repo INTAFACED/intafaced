@@ -1,8 +1,10 @@
-const p = v.page; const say = p.locator('.lab-say textarea');
-await v.snap('out1', { type: 'png' });
-print(await p.locator('button', { hasText: 'Sign out' }).allInnerTexts());
-let loads = 0; p.on('domcontentloaded', () => loads++);
-await p.locator('button:visible', { hasText: 'Sign out' }).last().click(); await p.waitForTimeout(4000);
-print(new URL(p.url()).pathname + ' loads ' + loads + ' | field in the page: ' + (await say.count()) + ' ' + (await say.first().inputValue({ timeout: 800 }).catch(() => 'none')));
-await v.snap('out2', { type: 'png' });
-await p.goto(kit.PUBLIC + '/lab'); await say.waitFor(); await p.waitForTimeout(1500); print('lab after: "' + (await say.inputValue()) + '" ' + (await p.locator('.lab-go button').first().innerText()));
+await page.unroute(/auth\.refresh|\/api\/lab\//); await kit.comeIn(t, user ?? t.user).catch((e) => print('come in: ' + e.message.slice(0, 80)));
+await page.goto(kit.PUBLIC + '/lab'); await f.waitFor(); await page.waitForTimeout(2000); print(await page.locator('.lab-go button').first().innerText());
+for (const w of ["Buy BTC when it falls 7% in a day, sell when it's up 3%, stop at 6%", "Short BTC when it falls 6% in a day, take profit at 5%, stop at 5%", "Buy ETH when it falls 9% in a day, sell when it's up 4%, stop at 8%"]) {
+  await f.fill(w); await page.keyboard.press('Enter'); await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
+  await page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 400000 }); await page.waitForTimeout(900);
+  const tone = await page.locator('.lab-answer h2 b').getAttribute('class'), says = (await page.locator('.lab-answer').innerText()).replace(/\n+/g, ' | ');
+  print('[' + tone + '] ' + says);
+  if (/Too few/.test(says)) { await page.mouse.move(5, 5); await t.snap('few', { type: 'png' }); break; }
+  await page.getByRole('button', { name: 'New idea' }).click();
+}
