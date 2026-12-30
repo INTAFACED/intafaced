@@ -1,5 +1,5 @@
-const box = page.getByRole('textbox',{name:/^You pay/}).last(); await box.fill('100',{timeout:5000}); await page.waitForTimeout(500);
-await page.getByRole('button',{name:'−10%'}).click({timeout:5000}); await page.waitForTimeout(3000);
-await t.snap('wallet-order-3');
-print((await page.locator('button:visible').allInnerTexts()).map(b=>b.replace(/\n/g,' ')).slice(-5));
-const x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('It lands in your own wallet')).slice(0,800));
+await page.getByRole('button',{name:/Put \$10,000 and 5 ETH in it/}).click({timeout:5000}); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:'Review'}).click({timeout:8000}); await page.waitForTimeout(3000);
+await t.snap('wallet-review');
+print((await page.locator('button:visible').allInnerTexts()).map(b=>b.replace(/\n/g,' ')).slice(-6));
+const d = page.getByRole('dialog'); if (await d.count()) print((await d.last().innerText()).replace(/\n+/g,' / ').slice(0,700));
