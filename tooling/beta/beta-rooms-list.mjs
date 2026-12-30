@@ -29,6 +29,8 @@ const testValue = (name) => {
  * `shares` are secrets of the stack for one call between a service and that room. A room gets no other.
  * `reaches` is every place outside this machine a room's settings may name. With any other in them it isn't started. An address that stands
  * in a service's own code isn't seen here: `tooling/ci/boundary-scan.mjs` names the files that may hold one.
+ * `waitsOnBeta`, if a room has it, says why the beta doesn't run it yet: it isn't built, gets no tables and isn't started there, and the front
+ * door has no address for it. A walk's machine runs it all the same. Only this line decides that, and nothing on the box.
  * `off`, if a room has it, names settings that have to stay blank for now, and why. Then nothing can fill them, the box's own file neither.
  * `practice`, if a room has it, is a program of ours beside it that plays the network it would trade or pay on, with money that isn't real, so
  * that a guest without a wallet can do all of it. While its `setting` says `on`, the room starts with it, on `settings`, and on a database of
@@ -184,6 +186,7 @@ const EVERY_ROOM = [
     name: 'people-pay',
     is: 'Payments between people',
     edge: 'PERSONAL_PAY_URL',
+    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     port: 4038,
     service: 'svc-personal-pay',
     schema: 'personal_pay',
@@ -196,6 +199,7 @@ const EVERY_ROOM = [
     name: 'onchain',
     is: 'On-chain orders',
     edge: 'ONCHAIN_DESK_URL',
+    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     port: 4039,
     service: 'svc-onchain-desk',
     schema: 'onchain_desk',
@@ -224,21 +228,25 @@ export const roomsIn = (repo = REPO) => EVERY_ROOM.filter(({ service }) => fs.ex
 
 export const ROOMS = Object.freeze(roomsIn());
 
-/** Where svc-edge finds each of them. All of them, also before one is there: the door says that it isn't available. */
-export const edgeRooms = () =>
-  Object.fromEntries(EVERY_ROOM.flatMap(({ edge, port }) => (edge ? [[edge, `http://127.0.0.1:${port}`]] : [])));
+/** Those the beta itself runs. */
+export const onBeta = (rooms = ROOMS) => rooms.filter((room) => !room.waitsOnBeta);
+
+/** By what the stack was started with (`LOCAL_STACK_ROOMS`): `on` is the beta, `all` a machine for a walk, and an ordinary stack runs none. */
+const beside = (rooms, which) => (which === 'all' ? rooms : which === 'on' ? onBeta(rooms) : []);
+
+/** Where svc-edge finds each of them. One whose service isn't here yet has an address too: the door says that it isn't available. */
+export const edgeRooms = (which = process.env.LOCAL_STACK_ROOMS, rooms = EVERY_ROOM) =>
+  Object.fromEntries(beside(rooms, which).flatMap(({ edge, port }) => (edge ? [[edge, `http://127.0.0.1:${port}`]] : [])));
 
 /**
  * What svc-edge reads to say which pages people can open now (`services/svc-edge/src/rooms-door.ts`). Beside the beta each stands under its own
  * name, and beside an app at another address, as on a walk's machine, under the same word there. An app without a public address offers none.
  */
-export const pagesBeside = (publicOrigin, rooms = ROOMS) =>
-  publicOrigin
-    ? rooms
-        .filter(({ host }) => host)
-        .map(({ name, host, port }) => {
-          const zone = new URL(publicOrigin).hostname.replace(/^[^.]+/, '');
-          return `${name}=https://${host.replace(/\..*$/, zone)}|http://127.0.0.1:${port}`;
-        })
-        .join(',')
-    : '';
+export const pagesBeside = (publicOrigin, which = process.env.LOCAL_STACK_ROOMS, rooms = ROOMS) =>
+  beside(publicOrigin ? rooms : [], which)
+    .filter(({ host }) => host)
+    .map(({ name, host, port }) => {
+      const zone = new URL(publicOrigin).hostname.replace(/^[^.]+/, '');
+      return `${name}=https://${host.replace(/\..*$/, zone)}|http://127.0.0.1:${port}`;
+    })
+    .join(',');

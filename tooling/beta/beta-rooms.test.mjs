@@ -12,8 +12,20 @@ import { frontRoom, viewerToken } from './beta-front.mjs';
 import { revokeInvited } from './beta-invited.mjs';
 import { edgeTrust } from '../scripts/edge-public-key.mjs';
 import { mintLocalTestSecret } from '../scripts/local-test-stack.mjs';
-import { envOf, keep, nextWait, offIn, pageOf, practiceOf, practiceUrl, roleSql, roomPaths, settingsOf } from './beta-rooms.mjs';
-import { ROOMS, edgeRooms, roomsIn } from './beta-rooms-list.mjs';
+import {
+  envOf,
+  keep,
+  keepOnBeta,
+  nextWait,
+  offIn,
+  pageOf,
+  practiceOf,
+  practiceUrl,
+  roleSql,
+  roomPaths,
+  settingsOf,
+} from './beta-rooms.mjs';
+import { ROOMS, edgeRooms, onBeta, pagesBeside, roomsIn } from './beta-rooms-list.mjs';
 import { pgTuningFlags } from '../scripts/local-test-db-state.mjs';
 import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
@@ -293,9 +305,64 @@ test("a room behind the app's front door can check who is asking and never say i
     assert.equal(own.EDGE_PRINCIPAL_PUBLIC_KEY, one.edge ? edgeTrust(privateKey).EDGE_PRINCIPAL_PUBLIC_KEY : undefined, one.name);
     if (!one.edge) continue;
     assert.equal(one.host, undefined);
-    assert.equal(edgeRooms()[one.edge], `http://${own.HTTP_HOST}:${own.HTTP_PORT}`);
+    assert.equal(edgeRooms('all')[one.edge], `http://${own.HTTP_HOST}:${own.HTTP_PORT}`);
   }
   assert.deepEqual(roomsIn(folder('none')), [], 'a service that is not here yet is no room');
+});
+
+// Catches: a room that moves money running on the beta, or only its tables there, before it has passed on a machine for a walk.
+test('a room that waits is nowhere on the beta, and everywhere on a machine for a walk', async () => {
+  const all = roomsIn(everyService());
+  const waits = all.filter((one) => one.waitsOnBeta).map((one) => one.name);
+  assert.deepEqual(waits, ['people-pay', 'onchain']);
+  const paths = roomPaths(folder('waits'));
+  // Whatever stands on the box, its settings among it, changes nothing about that.
+  fs.mkdirSync(paths.rooms, { recursive: true });
+  for (const name of waits) fs.writeFileSync(path.join(paths.rooms, `${name}.env`), '');
+  const begins = async (rooms, run) => {
+    const seen = { prepared: [], started: [] };
+    const kept = run(rooms, (one) => ({
+      paths,
+      say: () => undefined,
+      version: () => 'v1',
+      served: () => 'v1',
+      prepare: async (env) => void seen.prepared.push(new URL(env.DATABASE_URL).username),
+      start: (env) => (
+        seen.started.push(Number(env.HTTP_PORT)),
+        Object.assign(child(), {
+          kill() {
+            this.emit('exit', 0, null);
+          },
+        })
+      ),
+      practise: () => ({ child: child(), gone: noNextTry(), tells: Promise.resolve({ epoch: 'e1' }) }),
+      sleep: () => noNextTry(),
+      ...one,
+    }));
+    await until(() => seen.started.length >= kept.length);
+    for (let i = 0; i < 20; i++) await turn();
+    await Promise.all(kept.map((one) => one.stop()));
+    return seen;
+  };
+  const edge = (one) => one.edge;
+  const asBeta = (rooms, options) => keepOnBeta(options(), rooms);
+  const asWalk = (rooms, options) => rooms.map((one) => keep(one, options()));
+  const rooms = all.filter(edge);
+  const beta = await begins(rooms, asBeta);
+  assert.deepEqual(beta.started.sort(), [4037, 4061]);
+  assert.deepEqual(beta.prepared.sort(), ['svc_follow', 'svc_strategy_lab'], 'no build, no role and no tables for the others');
+  assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061]);
+  assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'LAB_URL']);
+  assert.equal(Object.keys(edgeRooms('all')).length, 4);
+  assert.deepEqual(edgeRooms(undefined), {}, 'an ordinary stack has none');
+  // The word is all there is to it.
+  const free = rooms.map((one) => ({ ...one, waitsOnBeta: undefined }));
+  assert.deepEqual((await begins(free, asBeta)).started.sort(), [4037, 4038, 4039, 4061]);
+  assert.equal(Object.keys(edgeRooms('on', free)).length, 4);
+  assert.equal(onBeta(all).length, all.length - 2);
+  const page = [{ name: 'x', host: 'x.intafaced.com', port: 1, waitsOnBeta: 'why' }];
+  assert.equal(pagesBeside('https://beta.intafaced.com', 'on', page), '');
+  assert.equal(pagesBeside('https://app.local-test.invalid', 'all', page), 'x=https://x.local-test.invalid|http://127.0.0.1:1');
 });
 
 // Catches: another room that can speak to the beta's services, and a room that doesn't start because that one word isn't there yet.
@@ -481,7 +548,7 @@ test('the names, ports and roles of the rooms are their own', () => {
   assert.equal(new Set(ports).size, ports.length);
   // The database has 100 connections where rooms run, and the beta's own services and tools need up to 40 of them.
   assert.match(pgTuningFlags({ LOCAL_STACK_ROOMS: 'on', LOCAL_STACK_PG_DURABLE: '1' }), /max_connections=100/);
-  assert.match(pgTuningFlags({ LOCAL_STACK_ROOMS: 'on' }), /max_connections=100/);
+  for (const rooms of ['on', 'all']) assert.match(pgTuningFlags({ LOCAL_STACK_ROOMS: rooms }), /max_connections=100/);
   assert.ok(all.reduce((sum, r) => sum + r.connections + 2, 0) <= 50);
 });
 

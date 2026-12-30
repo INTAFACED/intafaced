@@ -30,6 +30,8 @@ async function settings() {
     LOCAL_STACK_PUBLIC_ORIGIN: kit.PUBLIC,
     LOCAL_STACK_USER_VENUE: ownPrices ? 'practice-test' : 'practice',
     LOCAL_STACK_PG_DURABLE: '0',
+    // Also those that wait before the beta may have them: here is where they pass.
+    LOCAL_STACK_ROOMS: 'all',
     BETA_PUSH_GATEWAY: 'off',
   };
   delete env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS;
