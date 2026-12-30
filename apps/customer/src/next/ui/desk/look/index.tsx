@@ -130,6 +130,8 @@ export function Window({
     const dialog = ref.current!,
       line = dialog.querySelector<HTMLInputElement>('input[role=combobox]'),
       at = line && ([line.selectionStart, line.selectionEnd, line.selectionDirection ?? undefined] as const);
+    // Let the native Search dialog land on the field directly instead of focusing the panel first.
+    if (kind === 'ink' && line) line.setAttribute('autofocus', '');
     dialog.showModal();
     // A picture takes the place of the window it was opened in.
     const under = kind === 'picture' ? dialog.parentElement!.closest('.window') : null;
@@ -161,7 +163,7 @@ export function Window({
     };
     window.addEventListener('resize', resized);
     const el = dialog.querySelector<HTMLElement>('[data-start], [data-command-focus], input[role=combobox]');
-    el?.focus();
+    if (document.activeElement !== el) el?.focus();
     // Safari forgets where somebody writes when that was said before the window opened, and puts the rest of an amount in front of its beginning.
     if (el === line) line?.setSelectionRange(...at!);
     return () => {

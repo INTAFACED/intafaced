@@ -239,6 +239,8 @@ test.each([
   ['with two of it marked', 'ArrowLeft', [2, 4]],
 ])('they go on writing where they were when the window opens, %s', async (_where, key, at) => {
   const opens = vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
+    // The native dialog should go straight to the field, even before the explicit Safari fallback.
+    expect(this.querySelector('[autofocus]')).toBe(this.querySelector('input[role=combobox]'));
     this.setAttribute('open', '');
     this.querySelector<HTMLInputElement>('input[role=combobox]')?.setSelectionRange(0, 0);
   });

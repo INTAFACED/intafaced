@@ -113,7 +113,7 @@ function Card({ person }: { person: Mine }): JSX.Element {
   return (
     <dialog
       ref={box}
-      className="glass over comes wl"
+      className="glass over comes wl surfaceControls"
       aria-labelledby={title}
       onCancel={(e) => {
         e.preventDefault();

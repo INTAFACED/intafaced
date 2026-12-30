@@ -9,6 +9,7 @@ import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Account, Known, Live, Market, Plug, Preview, Quote, Who } from '../../plug';
 import { Bench, Desk, useBench } from './boxes/Boxes';
 import { DeskBar } from './boxes/DeskBar';
+import * as desks from './boxes/desks';
 import { WHY } from './boxes/Glimpse';
 import { KINDS } from './boxes/kinds';
 import { Commands, useDeskReader } from './Commands';
@@ -109,7 +110,8 @@ const plugOf = (): Plug =>
     kept: keeper(scope) as never,
   });
 
-let root: Root | undefined,
+let plug: Plug,
+  root: Root | undefined,
   bench: ReturnType<typeof useBench>,
   told: string[] = [],
   went: string[] = [],
@@ -184,12 +186,31 @@ beforeEach(async () => {
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(1200);
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
-  await act(async () => root!.render(<Page plug={plugOf()} />));
+  plug = plugOf();
+  await act(async () => root!.render(<Page plug={plug} />));
 });
 afterEach(async () => {
   await act(async () => root!.unmount());
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+// Catches Search walking the whole desk and rebuilding the indicator commands for each letter of a ticker.
+it('keeps the desk commands while typing a price query and still reads newly saved scans', async () => {
+  await asks('');
+  const walk = vi.spyOn(desks, 'charts'),
+    kept = vi.spyOn(plug, 'kept');
+  for (const text of ['e', 'et', 'eth']) {
+    if (text === 'eth') save('ann', scan('1', 'ETH'));
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), text);
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  expect(document.querySelector('.pricecard strong')?.textContent).toContain('100');
+  expect(said()).toContain('ETH [scan]');
+  expect(walk.mock.calls).toHaveLength(0);
+  expect(kept.mock.calls.filter(([name]) => name === 'desk:scans')).toHaveLength(0);
 });
 
 // Catches: a scan opened from Search that takes the market, the size or the group of a half-written order away, or leaves the cursor in the order's field.
