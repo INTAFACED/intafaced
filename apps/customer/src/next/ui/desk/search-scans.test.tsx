@@ -10,7 +10,7 @@ import type { Account, Known, Live, Market, Plug, Preview, Quote, Who } from '..
 import { Bench, Desk, useBench } from './boxes/Boxes';
 import { DeskBar } from './boxes/DeskBar';
 import * as desks from './boxes/desks';
-import { WHY } from './boxes/Glimpse';
+import { WHY } from './boxes/why';
 import { KINDS } from './boxes/kinds';
 import { Commands, useDeskReader } from './Commands';
 import { Engine, Shell } from './core';

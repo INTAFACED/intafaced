@@ -21,8 +21,10 @@ export async function until<T, Is extends T = T>(
   for (const end = Date.now() + seconds * 1_000; ; await sleep(everyMs)) {
     const value = await read();
     if (isGood(value)) return value;
-    if (Date.now() > end)
-      throw new Error(`${what} did not happen in ${seconds} s; last seen: ${JSON.stringify(value)?.slice(0, 1_500)}\n${told?.() ?? ''}`);
+    if (Date.now() > end) {
+      const last = JSON.stringify(value, (_, item) => (typeof item === 'bigint' ? String(item) : item));
+      throw new Error(`${what} did not happen in ${seconds} s; last seen: ${last?.slice(0, 1_500)}\n${told?.() ?? ''}`);
+    }
   }
 }
 
