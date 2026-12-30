@@ -230,6 +230,21 @@ it('goes along with every trade of theirs after the beginning, with the same par
   ]);
 });
 
+// Catches: somebody who gets in and out between two looks, whose trades are told only when something else of theirs changes, or never.
+it('hears of a position that was opened and closed again between two looks', async () => {
+  const copy = new Copy(await begun(), follows());
+  await copy.step();
+  later(2);
+  world.trade('BTC', '20');
+  later(1);
+  world.trade('BTC', '-20');
+  later(3);
+  await copy.step();
+  expect(copy.has('BTC')).toBe('0');
+  const [one] = await sql<{ person: string }[]>`SELECT person FROM follows`;
+  expect((await follows().show(one!.person, copy.id))!.trades).toHaveLength(2);
+});
+
 // Catches: an answer that changes with the price or with a second question, so that the copy buys the same trade again and again.
 it('says the same about the same trade, however often it is asked and whatever became of the money', async () => {
   const copy = new Copy(await begun(), follows());

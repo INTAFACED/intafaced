@@ -99,8 +99,13 @@ interface Trader {
   readonly moves: Told<RealMarginMove>;
   /** Markets whose position no trade explains. */
   readonly doubts: Set<string>;
+  /** Up to then the exchange itself told what was traded. */
   checkedMs: number | null;
+  /** When the last routine question was lined up. */
+  askedAtMs: number;
   isChecking: boolean;
+  /** A position no trade explains came up while the exchange was being asked already: it is asked once more, right after. */
+  isAskedAgain: boolean;
 }
 
 export interface FollowedOptions {
@@ -108,7 +113,8 @@ export interface FollowedOptions {
   readonly clock: () => number;
   readonly slots: Slots;
   readonly money: (address: string) => Promise<RealMoney>;
-  readonly fills: (address: string, fromMs: number, isCheck: boolean) => Promise<RealLines<RealFill> & { readonly truncated: boolean }>;
+  /** `isRoutine`: nobody waits for it. */
+  readonly fills: (address: string, fromMs: number, isRoutine: boolean) => Promise<RealLines<RealFill> & { readonly truncated: boolean }>;
   readonly moves: (address: string, fromMs: number) => Promise<readonly RealMarginMove[] | null>;
   /** Never whose they are. */
   readonly note?: (what: string) => void;
@@ -127,6 +133,8 @@ export class Followed {
   /** After a connection broke: not before this moment. */
   private againMs = 0;
   private waitMs = AGAIN_MS;
+  /** The routine questions, one after the other. All at once they would take the exchange's whole minute, and one that is needed would wait behind them. */
+  private routine: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: FollowedOptions) {
     this.line = new Line(options.connect);
@@ -207,7 +215,9 @@ export class Followed {
       moves: new Told(({ id }) => id),
       doubts: new Set(),
       checkedMs: null,
+      askedAtMs: 0,
       isChecking: false,
+      isAskedAgain: false,
     };
     this.all.set(address, one);
     this.sweep ??= setInterval(() => this.forget(), SWEEP_MS).unref();
@@ -317,7 +327,7 @@ export class Followed {
     const before = one.places && this.held(one);
     one.places = places;
     for (const told of [one.fills, one.slices]) told.forget(places.atMs - KEPT_MS);
-    if (one.checkedMs === null) one.checkedMs = places.atMs;
+    if (one.checkedMs === null) one.checkedMs = one.askedAtMs = places.atMs;
     if (before) {
       const now = this.held(one);
       const isNew = one.doubts.size === 0;
@@ -328,28 +338,40 @@ export class Followed {
           if (one.doubts.size === 0 || !this.all.has(one.address)) return;
           one.doubts.clear();
           note?.('a position changed without a trade');
-          this.check(one);
+          void this.check(one, false);
         }, LATE_MS).unref();
     }
-    if (places.atMs - one.checkedMs >= CHECK_MS) this.check(one);
+    if (places.atMs - one.askedAtMs >= CHECK_MS) {
+      one.askedAtMs = places.atMs;
+      this.routine = this.routine.then(() => (this.all.has(one.address) ? this.check(one, true) : undefined));
+    }
   }
 
   /** Asks the exchange for what was traded since the last time. What the line didn't tell is added. */
-  private check(one: Trader): void {
-    if (one.isChecking || one.checkedMs === null || one.places === null) return;
+  private async check(one: Trader, isRoutine: boolean): Promise<void> {
+    if (one.checkedMs === null || one.places === null) return;
+    if (one.isChecking) {
+      one.isAskedAgain ||= !isRoutine;
+      return;
+    }
     const [fromMs, untilMs] = [one.checkedMs - CHECK_BACK_MS, one.places.atMs];
     one.isChecking = true;
-    void this.options
-      .fills(one.address, fromMs, true)
-      .then(({ lines, truncated }) => {
-        if (truncated) return;
+    try {
+      const { lines, truncated } = await this.options.fills(one.address, fromMs, isRoutine);
+      if (!truncated) {
         const missing = lines.filter((line) => !one.fills.has(line) && !one.slices.has(line) && line.atMs <= untilMs);
         one.fills.add(lines);
         one.checkedMs = untilMs;
         this.options.note?.(`asked for ${lines.length} trades, ${missing.length} of them had not come`);
-      })
-      .catch(() => undefined)
-      .finally(() => (one.isChecking = false));
+      }
+    } catch {
+      // The next one asks from the same moment on.
+    } finally {
+      one.isChecking = false;
+    }
+    if (!one.isAskedAgain) return;
+    one.isAskedAgain = false;
+    await this.check(one, false);
   }
 
   private fillsOf({ fills, slices }: Trader): readonly RealFill[] {

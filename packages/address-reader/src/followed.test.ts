@@ -27,6 +27,11 @@ class Exchange {
   /** Nothing at all is told. */
   isSilent = false;
   isAway = false;
+  /** How long an answer takes. */
+  answersAfterMs = 0;
+  /** Whom the exchange is being asked about right now, and the most of them at once. */
+  readonly answering: string[] = [];
+  mostAnswering = 0;
   private n = 0;
 
   constructor() {
@@ -112,7 +117,12 @@ class Exchange {
   readonly fetch = async (_url: string, { body }: { readonly body: string }) => {
     const { type, user, startTime = 0 } = JSON.parse(body);
     this.asked.push(type);
+    this.answering.push(user);
+    this.mostAnswering = Math.max(this.mostAnswering, new Set(this.answering).size);
+    // What it knows when it is asked.
     const rows = type === 'userFillsByTime' ? (this.trades.get(user) ?? []).filter(({ time }) => Number(time) >= startTime) : [];
+    if (this.answersAfterMs) await new Promise((done) => setTimeout(done, this.answersAfterMs));
+    this.answering.splice(this.answering.indexOf(user), 1);
     return { ok: true, status: 200, text: async () => JSON.stringify(rows) };
   };
 }
@@ -203,6 +213,45 @@ it('asks every five minutes whether it was told everything', async () => {
   await goesOn(300);
   expect(exchange.asked).toEqual(['userFillsByTime', 'userTwapSliceFillsByTime']);
   expect(await trades(START)).toEqual(['1', '-1']);
+});
+
+// Catches: ten traders followed since the same moment, asked about all at once every five minutes, and a trade that is missing behind them in the line.
+it('asks about one trader after the other, and at once about whoever a trade is missing of', async () => {
+  const all = Array.from({ length: 9 }, (_, n) => who(n + 1));
+  const together = async (seconds: number) => {
+    for (let n = 0; n < seconds; n += 1) {
+      const seen = Promise.all(all.map((one) => reader.followed.now(one)));
+      await pass(1_000);
+      await seen;
+    }
+  };
+  exchange.answersAfterMs = 3_000;
+  await together(290);
+  expect(exchange.asked).toEqual([]);
+  await together(20);
+  expect(exchange.answering).toHaveLength(2);
+  expect(exchange.mostAnswering).toBe(1);
+  exchange.isDeaf = true;
+  exchange.trade(who(9), 4);
+  exchange.isDeaf = false;
+  await together(11);
+  expect(await trades(Date.now() - 20_000, who(9))).toEqual(['4']);
+  expect(exchange.mostAnswering).toBe(2);
+  // And everybody had their turn.
+  await together(20);
+  expect(notes.filter((note) => note.startsWith('asked for'))).toHaveLength(10);
+});
+
+// Catches: a second hole that opens while the exchange answers about the first, unseen until the next five minutes.
+it('asks once more when another trade is missing before the answer is there', async () => {
+  await look();
+  exchange.isDeaf = true;
+  exchange.answersAfterMs = 12_000;
+  exchange.trade(who(1), 1);
+  await goesOn(10);
+  exchange.trade(who(1), 2);
+  await goesOn(30);
+  expect(await trades()).toEqual(['1', '2']);
 });
 
 // Catches: a hole while the connection was gone that looks like a quiet trader.
