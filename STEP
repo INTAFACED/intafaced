@@ -1,8 +1,23 @@
-const hold = page.getByRole('button', { name: /^Hold to buy/ });
+const sweep = async () => page.evaluate(() => {
+  const hand = document.querySelector('.money .hand');
+  const all = [...hand.querySelectorAll('button, input, a, [role=button], [role=tab]')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(e).visibility !== 'hidden'; });
+  const covered = [];
+  for (const e of all) {
+    e.scrollIntoView({ block: 'center' });
+    const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    if (!hit || !(e === hit || e.contains(hit) || hit.contains(e) && hit.closest('button,a,label') )) covered.push((e.innerText || e.getAttribute('aria-label') || e.tagName).slice(0, 30).replace(/\n/g, ' ') + ' <- ' + (hit?.className || hit?.tagName));
+  }
+  hand.scrollTop = 0; document.scrollingElement.scrollTop = 0;
+  const boxes = [...hand.children].map(e => `${e.className.replace('pane ', '')}:${Math.round(e.getBoundingClientRect().height)}/${e.scrollHeight}`);
+  return { tried: all.length, covered, boxes, col: `${hand.clientHeight}/${hand.scrollHeight}` };
+});
+await t.go('/money');
+await page.getByRole('button', { name: /Pay somebody/ }).first().click();
 await t.draws(30);
-const b = await hold.boundingBox();
-await page.mouse.move(b.x + b.width/2, b.y + b.height/2);
-await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(20000);
-await t.snap('g-wallet-placed');
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.slice(-6)));
+for (const [w, h] of [[1366,768],[1440,900],[1280,720],[1920,1080],[1100,900],[1000,800]]) {
+  await page.setViewportSize({ width: w, height: h });
+  await t.draws(30);
+  print(`${w}x${h} ${JSON.stringify(await sweep())}`);
+  await t.snap(`g-pay-${w}`);
+}
+await page.setViewportSize({ width: 1440, height: 900 });
