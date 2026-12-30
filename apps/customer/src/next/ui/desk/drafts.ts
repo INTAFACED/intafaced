@@ -56,6 +56,8 @@ const VISITOR = 'visitor';
  */
 export function makeDrafts() {
   const all = new Map<MarketId, KeptDraft>(),
+    /** What stood there as an order left for that market. */
+    away = new Map<MarketId, KeptDraft>(),
     tickets = new Map<MarketId, number>(),
     watchers = new Set<() => void>();
   let whose: Whose = {},
@@ -71,7 +73,22 @@ export function makeDrafts() {
       const was = all.get(market);
       if (was) all.set(market, { ...was, beside });
     },
-    drop: (market: MarketId) => void all.delete(market),
+    drop: (market: MarketId) => {
+      all.delete(market);
+      away.delete(market);
+    },
+    /** An order in that market is on its way, and it may be this one: it is out of reach until the exchange has said no. */
+    leaves: (market: MarketId) => {
+      const was = all.get(market);
+      if (was) away.set(market, was);
+      all.delete(market);
+    },
+    /** The exchange said no: nothing went out, so what was typed is still unsent. */
+    refused: (market: MarketId) => {
+      const was = away.get(market);
+      away.delete(market);
+      if (was && !all.has(market)) all.set(market, was);
+    },
     /** A ticket for this market can be seen on the desk. */
     stands: (market: MarketId) => {
       tickets.set(market, (tickets.get(market) ?? 0) + 1);
@@ -90,6 +107,7 @@ export function makeDrafts() {
       whose = other ? next : { ...whose, ...Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) };
       if (!other) return;
       all.clear();
+      away.clear();
       epoch++;
       for (const run of watchers) run();
     },
@@ -126,7 +144,8 @@ export function DraftKeeper() {
   useLayoutEffect(() => drafts?.belongs(whose), [drafts, whose]);
   useEffect(() => {
     if (!drafts) return;
-    const look = () => val(p.holds.read())?.forEach((h) => drafts.drop(h.market));
+    // Only an order: a change of the leverage or a cancel leaves an unsent order unsent.
+    const look = () => val(p.holds.read())?.forEach((h) => h.orderId && drafts.leaves(h.market));
     look();
     return p.holds.watch(look);
   }, [p, drafts]);

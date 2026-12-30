@@ -530,7 +530,7 @@ export function usePlan(m: Market) {
     if (typedKey === wrote.current) return;
     wrote.current = typedKey;
     // It may be this very order that is on its way. Only what is changed after its answer is a new one.
-    if (!hold)
+    if (!hold?.orderId)
       drafts?.keep(m.id, typedKey ? { typed: typedNow, beside, heard: { limit: events.limit, instruction: events.instruction } } : null);
   });
   useLayoutEffect(() => keep(), [typedKey]);

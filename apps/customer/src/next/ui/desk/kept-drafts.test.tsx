@@ -5,7 +5,7 @@ import { act, useSyncExternalStore, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cell } from '../../live/cell.ts';
-import type { Account, Fill, Hold, Known, Market, Order, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
+import type { Account, Draft, Fill, Hold, Known, Market, Order, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
 import type { RunsNow } from '../../plug/runs.ts';
 import { useShell } from './core.tsx';
 import { useHands } from './parts.ts';
@@ -60,6 +60,14 @@ vi.mock('./boxes/Boxes', async () => {
     },
   };
 });
+vi.mock('./Review', () => ({
+  Review: ({ draft, accepted, refused, close }: { draft: Draft; accepted(d: Draft): void; refused(d: Draft): void; close(): void }) => (
+    <div data-review={JSON.stringify(draft)}>
+      <button type="button" data-exchange="yes" onClick={() => (accepted(draft), close())} />
+      <button type="button" data-exchange="no" onClick={() => (refused(draft), close())} />
+    </div>
+  ),
+}));
 vi.mock('./boxes/DeskBar', () => ({ DeskBar: () => null }));
 vi.mock('./boxes/Rooms', () => ({ Rooms: () => null }));
 vi.mock('./Commands', () => ({ Commands: () => null }));
@@ -164,6 +172,13 @@ const read = () => act(async () => void vi.advanceTimersByTime(450));
 const side = () => main().querySelector('.side [aria-pressed=true]')!.textContent;
 let plug: Plug;
 const render = (p: Plug) => act(async () => root.render(<Desktop plug={p} version={1} at={{ room: 'desk', market: 'BTC-PERP' }} />));
+/** Something went out in BTC, and its answer came. `orderId`: it was an order. */
+const waits = async (orderId?: string) => {
+  await act(async () =>
+    holds.set(known([partial<Hold>({ market: 'BTC-PERP', since: 1, words: 'Waiting', ...(orderId ? { orderId } : {}) })])),
+  );
+  await act(async () => holds.set(known([])));
+};
 /** A half-written BTC order with a price, a size, a stop and Post only. */
 async function halfWritten() {
   await click(button('limit', main()));
@@ -337,8 +352,7 @@ describe('one unsent order for each market', () => {
   it('is gone once an order in that market waits for its answer', async () => {
     await halfWritten();
     await list('ETH');
-    await act(async () => holds.set(known([partial<Hold>({ market: 'BTC-PERP', since: 1, words: 'Waiting' })])));
-    await act(async () => holds.set(known([])));
+    await waits('order 1');
     await list('BTC');
     expect(field('Size')!.value).not.toBe('37');
     expect(main().querySelector('.keptDraft')).toBeNull();
@@ -346,11 +360,39 @@ describe('one unsent order for each market', () => {
 
   it('an order that waits for its answer is not kept when the desk leaves it', async () => {
     await halfWritten();
-    await act(async () => holds.set(known([partial<Hold>({ market: 'BTC-PERP', since: 1, words: 'Waiting' })])));
-    await act(async () => holds.set(known([])));
+    await waits('order 1');
     await list('ETH');
     await list('BTC');
     expect(main().querySelector('.keptDraft')).toBeNull();
+  });
+
+  // Catches: an accepted order offered once more after a look at another market, or one the exchange turned down lost by it.
+  it('is gone once it was accepted, and still there once the exchange said no', async () => {
+    const answer = async (says: 'yes' | 'no') => {
+      await act(async () => main().querySelector('form')!.requestSubmit());
+      await act(async () => vi.waitFor(() => expect(at('[data-review]')).not.toBeNull()));
+      expect(JSON.parse(at('[data-review]')!.dataset.review!)).toMatchObject({ market: 'BTC-PERP', side: 'short', lasts: 'maker only' });
+      await waits('order 1');
+      await click(at(`[data-exchange="${says}"]`));
+      await list('ETH');
+      await list('BTC');
+    };
+    await halfWritten();
+    await answer('no');
+    expectHalfWritten();
+    await answer('yes');
+    expect(main().querySelector('.keptDraft')).toBeNull();
+    expect(field('Size')!.value).not.toBe('37');
+  });
+
+  // Catches: a new leverage or a cancelled order in that market taking the unsent order with it.
+  it('stays when something that is no order went out there', async () => {
+    await halfWritten();
+    await waits();
+    await list('ETH');
+    await waits();
+    await list('BTC');
+    expectHalfWritten();
   });
 
   // Catches: "close 50%" of a trade that has gone meant for the next one.
