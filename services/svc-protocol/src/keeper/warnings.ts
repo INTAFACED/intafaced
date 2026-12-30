@@ -278,9 +278,14 @@ export class ProtectedAccountWarnings {
       if (!changed.has(account.toLowerCase())) continue;
       // Who began to follow after that block may have been named after it too, or the account is that new: they are looked at once the block is theirs.
       const old = failed ? [] : rows.filter((row) => row.account === account && row.seenBlock <= settled);
-      const state = old.length > 0 ? await chain.account(keeper, account, settled) : null;
-      for (const row of old) if (state && !isIn(state, await this.held(row))) out.add(row);
-      if (rows.every((row) => row.account !== account || old.includes(row))) changed.delete(account.toLowerCase());
+      const left = await this.without(old, () => chain.account(keeper, account, settled));
+      // Out at that block, and back since: the heir who takes it over right after they lost it. They stay, and are looked at again. So does whoever
+      // came and went since, until they were told.
+      const away = await this.without(left, () => chain.account(keeper, account, last));
+      const gone = await this.without(away, () => chain.account(keeper, account, head.block));
+      for (const row of gone) out.add(row);
+      if (gone.length === left.length && rows.every((row) => row.account !== account || old.includes(row)))
+        changed.delete(account.toLowerCase());
     }
     for (const row of out) await this.deps.store.remove(row);
 
@@ -303,6 +308,14 @@ export class ProtectedAccountWarnings {
     ...keys,
     ...(await this.deps.walletsOf(userId)),
   ];
+
+  /** Those of them whom the account doesn't name as it stood then. */
+  private async without(rows: readonly Followed[], read: () => Promise<AccountState>): Promise<readonly Followed[]> {
+    if (rows.length === 0) return rows;
+    const state = await read();
+    const inIt = await Promise.all(rows.map(async (row) => isIn(state, await this.held(row))));
+    return rows.filter((_, i) => !inIt[i]);
+  }
 
   /** `changed` gets every account to which something happened, in small letters. Answers with what kept a word from being taken: that word comes again. */
   private async events(

@@ -203,10 +203,11 @@ export async function assertMayTouch(
   // A run of saved orders has its account by other means.
   const [its] = StandRow.array().parse(
     await tx`
-      SELECT r.state, r.sub_account FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id) WHERE s.run_id::text = ${run}`,
+      SELECT r.state, r.sub_account, s.wants_flat, r.stopped_at FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE s.run_id::text = ${run} FOR SHARE OF r`,
   );
   if (!its) return;
-  const isThere = only === 'gets' ? uses.length > 0 : CAN_TRADE.has(its.state);
+  const isThere = only === 'gets' ? uses.length > 0 : mayGetPermission(its, signing.createdAt);
   if (!isThere || !sameAccount(its.sub_account, subAccount)) throw new AccountInUse(null);
 }
 /** It was made ready for what lay there then. Since that, another close or another move home was signed, so it could do the same a second time. */
@@ -224,6 +225,8 @@ async function isPassedBy(
   return rows.length > 0;
 }
 
-const StandRow = z.object({ state: z.string(), sub_account: z.string() });
-/** A run that was stopped can still have something to close. */
-const CAN_TRADE: ReadonlySet<string> = new Set(['signing', 'running', 'unknown', 'stopped']);
+const StandRow = z.object({ state: z.string(), sub_account: z.string(), wants_flat: z.boolean(), stopped_at: z.date().nullable() });
+const CAN_TRADE: ReadonlySet<string> = new Set(['signing', 'running', 'unknown']);
+/** One that was stopped gets no permission, but for one that was asked for after that, to close what its person told it to close. */
+const mayGetPermission = (its: z.output<typeof StandRow>, askedAt: Date): boolean =>
+  CAN_TRADE.has(its.state) || (its.state === 'stopped' && its.wants_flat && its.stopped_at !== null && askedAt > its.stopped_at);
