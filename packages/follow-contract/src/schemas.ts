@@ -36,6 +36,11 @@ export const termsSchema = z.object({
   mostPerMarket: asked(part, { least: 0.01, most: 50 }, 'Between 0.01 and 50 times their money.').default('1'),
   /** They stop when this part of their money is lost. "1": never. */
   mostLoss: asked(part, { least: 0.01, most: 1 }, 'Between 0.01 and 1.').default('0.5'),
+  /**
+   * Every order that opens or adds has a stop so far from the price: a tenth is "0.1". All stops together stay inside `mostLoss`, so an order that
+   * could lose more comes out smaller. Left out: there are none. A copy with practice money always has one.
+   */
+  stop: asked(part, { least: 0.01, most: 0.9 }, 'Between 0.01 and 0.9.').optional(),
 });
 export type Terms = z.infer<typeof termsSchema>;
 
@@ -95,6 +100,7 @@ export const assumedNames = [
   'smallest_order',
   'share',
   'limits',
+  'stop',
   'at_start',
   'closed_at_end',
   'holding_cost',
@@ -109,6 +115,8 @@ export const assumedNames = [
 export const unsureNames = [
   /** The exchange closed everything on the way, or may have. */
   'forced',
+  /** Only a longer bar tells whether the price was at a stop while it was there. */
+  'stop',
   'funding',
   /** Trades on a market the exchange has closed since. */
   'market_gone',
@@ -183,6 +191,8 @@ export const answerSchema = z.object({
       /** Trades of the trader that were too small to copy. */
       tooSmall: count,
       limited: count,
+      /** Closed by a stop before the trader did. Absent: there were none to be met. */
+      stopped: count.optional(),
     })
     .nullable(),
   /** Positions whose size rests on a guess about how much money the trader had, and what the other guess would have left. Null: none. */
@@ -231,6 +241,7 @@ const takenTermsSchema = termsSchema.extend({
   mostLeverage: amount,
   mostPerMarket: amount,
   mostLoss: amount,
+  stop: amount.optional(),
 });
 
 export const lookSchema = z.object({
@@ -288,6 +299,8 @@ const followId = z.string().uuid();
 export const wantsAskedSchema = z.strictObject({
   followId,
   worth: amount,
+  /** What new stops may still take before one of its limits, once all that are there are met. Left out: an order isn't made smaller for that. */
+  left: amount.optional(),
   held: z.array(z.strictObject({ market: z.string().min(1).max(40), size: amount })).max(200),
 });
 export type WantsAsked = z.infer<typeof wantsAskedSchema>;

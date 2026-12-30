@@ -143,6 +143,11 @@ export interface Terms {
   readonly mostPerMarket: Amount;
   /** They stop once this part of their money is lost. 1: never. */
   readonly mostLoss: Amount;
+  /**
+   * Every order that opens or adds has a stop so far from its price: 0.25 is a quarter. All stops together never take more than `mostLoss` leaves.
+   * Left out: there is none.
+   */
+  readonly stop?: Amount | null;
   /** What the trader holds already at the start: `leave` it until they are out of it, or `join` at that hour's price. */
   readonly atStart: 'leave' | 'join';
   readonly appFeeBps: Amount;
@@ -214,6 +219,12 @@ export interface Run {
   readonly grew: { readonly theirs: number; readonly copied: number };
   /** Orders whose price came out of bars of this length, by milliseconds. Zero: no bar was there, so the trader's own price stands. */
   readonly pricedBy: ReadonlyMap<number, number>;
+  /** Positions, or parts of one, that a stop closed before the trader did. */
+  readonly stopped: number;
+  /** Of these and of others nobody knows whether the price was at the stop: only the end of a bar was there, and a part of it lies outside of the time. */
+  readonly stoppedPerhaps: number;
+  /** Orders cut so that all stops together stay inside the loss limit: their size hangs on what everything was worth in that moment. */
+  readonly cutByStops: number;
   /** Hours of holding, one for each position. */
   readonly hoursHeld: number;
   /** Those of them whose cost nobody could work out. */

@@ -163,6 +163,10 @@ describe('an offer never passes for something else', () => {
   it.each([
     ['Test a neutral grid on BTC from 50k to 70k in $500 steps', /\$500|per trade/],
     ['Long LINK on a daily close through $20 with a $19.20 stop, size it so a stop costs 1% of a $15k account', /per trade|15000/],
+    ['Trade Bitcoin when the moon crosses the sun: go long then. Start with $10,000 and reinvest profits.', /per trade/],
+    ['Short SUI on 1h when it fails twice at the old top. Stop 1.5% above the high, target 6%.', /Stop at 1\.5%/],
+    ['BTC 1h: buy the Asian breakout. Stop at the Asian session low, cap stop at 2.5% max.', /Stop at 2\.5%/],
+    ['BTC spread under 2 bucks, three upticks in a row go long for $30 with $20 stop per coin', /per trade/],
     ['Scale out of my Bitcoin in thirds at 80, 90 and 100 thousand dollars', /per trade|profit/],
     ['when i am profit 3% move stop to my enter and let go until 8 for eth', /profit at 3/],
     ['buying ETH at 06:00 UTC whenever it is red since midnight UTC and closing at 18:00 UTC the same day', /price is [a-z ]*(?:06|18)\b/],

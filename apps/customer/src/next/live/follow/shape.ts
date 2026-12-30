@@ -10,16 +10,20 @@ const at = (instant: string): number => Date.parse(instant);
 const when = (instant: string | null): number | null => (instant === null ? null : at(instant));
 /** The most the service takes: larger than anybody may trade on the exchange, so nothing is held back. */
 const NO_LIMIT = '50';
-const termsOf = ({ money, days, delaySeconds, atStart, mostPerMarket }: Look['terms']): FollowTerms => ({
+const termsOf = ({ money, days, delaySeconds, atStart, mostPerMarket, stop }: Look['terms']): FollowTerms => ({
   money,
   days,
   delaySeconds,
   atStart,
   size: mostPerMarket === NO_LIMIT ? 'theirs' : 'careful',
+  stop: stop ?? null,
 });
 /** As the service takes them. Left out: what it begins with. */
-export const askedOf = ({ size, ...terms }: FollowTerms) =>
-  size === 'theirs' ? { ...terms, mostPerMarket: NO_LIMIT, mostLeverage: NO_LIMIT } : terms;
+export const askedOf = ({ size, stop, ...terms }: FollowTerms) => ({
+  ...terms,
+  ...(size === 'theirs' ? { mostPerMarket: NO_LIMIT, mostLeverage: NO_LIMIT } : {}),
+  ...(stop === null ? {} : { stop }),
+});
 const words = (all: readonly { readonly words: string }[]): string[] => all.map((one) => one.words);
 
 export function answerOf(a: Wire, { mostLoss }: Pick<Look['terms'], 'mostLoss'>): FollowAnswer {

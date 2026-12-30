@@ -10,6 +10,8 @@ export interface TraderQuestion {
   readonly followId: string;
   /** What the account of the run is worth now. */
   readonly worth: Amount;
+  /** What new stops may still take before one of its limits, once all that are there are met. Then nothing is asked for that a limit would refuse. */
+  readonly left: Amount;
   /** Everything it holds, once no order of its own is on its way. Below zero: a short. */
   readonly held: ReadonlyMap<string, Amount>;
 }
@@ -35,13 +37,14 @@ const replySchema = z.object({
 export function traderWants(baseUrl: string, fetchFn: typeof globalThis.fetch = globalThis.fetch): AskTrader | null {
   if (baseUrl.trim() === '') return null;
   const url = `${baseUrl.trim().replace(/\/+$/, '')}/internal/wants`;
-  return async ({ followId, worth, held }) => {
+  return async ({ followId, worth, left, held }) => {
     const answer = await fetchFn(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         followId,
         worth: formatAmount(worth),
+        left: formatAmount(left),
         held: [...held].map(([market, size]) => ({ market, size: formatAmount(size) })),
       }),
       redirect: 'error',

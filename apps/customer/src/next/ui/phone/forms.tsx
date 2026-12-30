@@ -81,6 +81,7 @@ import { plainly } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
 import { known } from '../columns/trail.ts';
 import { lies } from '../glass/sums.tsx';
+import { Aged } from './aged.tsx';
 import { PhoneCandles } from './candles.tsx';
 import { feeAhead } from '../columns/outcome.ts';
 import { costs, exact, gets, makes } from './cents.ts';
@@ -172,9 +173,14 @@ export function Top({ face, name, sub, market }: { face: ReactNode; name: string
           <b>
             <Price live id={market} />
           </b>
-          <small>
-            <MovedIn live id={market} />
-          </small>
+          <Aged
+            id={market}
+            or={
+              <small>
+                <MovedIn live id={market} />
+              </small>
+            }
+          />
         </span>
       ) : null}
     </div>

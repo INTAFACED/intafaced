@@ -30,6 +30,7 @@ export const sumTerms = (terms: Terms, { untilMs, appFeeBps }: { readonly untilM
   mostLeverage: parseAmount(terms.mostLeverage),
   mostPerMarket: parseAmount(terms.mostPerMarket),
   mostLoss: parseAmount(terms.mostLoss),
+  stop: terms.stop === undefined ? null : parseAmount(terms.stop),
   atStart: terms.atStart,
   appFeeBps,
 });
@@ -192,6 +193,7 @@ const theirs = (made: Amount | null, { money }: Pick<SumTerms, 'money'>) => {
 
 const WHY: Readonly<Record<Unsure, string>> = {
   forced: 'the exchange may have closed everything by force on the way',
+  stop: 'nobody knows whether the price reached one of your stops',
   funding: 'what holding cost isn’t known for all of it',
   market_gone: 'a part of it was on markets the exchange has closed since',
   left_out: 'a part of what they traded is where nobody can follow here',
@@ -256,6 +258,10 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
       out.push(`What took the most on the way to you: ${TAKES[took.step]}, ${dollars(-took.amount)}.`);
     if (spared && spared.amount * 100n > money) out.push(`What spared you the most: ${SPARES[spared.step]}, ${dollars(spared.amount)}.`);
   }
+  if (follower.stopped > 0)
+    out.push(
+      `Your stops would${unsure.includes('stop') ? ' most likely' : ''} have closed ${many(follower.stopped, 'position')} before they did.`,
+    );
   if (follower.forcedAtMs !== null)
     out.push(
       `On ${day(follower.forcedAtMs)} the exchange would${between.most > ZERO ? ' most likely' : ''} have closed everything by force, because too little of your money was left behind it.`,
@@ -335,6 +341,15 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
       value: `${terms.mostPerMarket} / ${terms.mostLeverage} / ${terms.mostLoss}`,
       words: `At most ${times(terms.mostPerMarket)} in one market and ${times(terms.mostLeverage)} in all${terms.mostLoss === '1' ? '' : `, and it ends when ${percent(sum.mostLoss)} of your money is lost`}.`,
     },
+    ...(sum.stop
+      ? [
+          {
+            what: 'stop' as const,
+            value: String(terms.stop),
+            words: `Each order that opens or adds has a stop ${percent(sum.stop)} away from its price. It fills there, or at the first price beyond it, and that position is left alone until they are out of it. All stops together stay inside your loss limit, so some orders come out smaller. The exchange goes by its own price for that, which can differ a little from the prices people paid.`,
+          },
+        ]
+      : []),
     {
       what: 'at_start',
       value: terms.atStart,
@@ -448,6 +463,12 @@ function unknown(got: Answer, { reading, sum, gapsUnknown }: Rests): FollowAnswe
             ? 'Whether the exchange closed everything by force on the way. With the worst prices of an hour all at once too little money was left, so the lower end is nothing.'
             : 'How much stays when the exchange closes everything by force. At worst it is nothing.',
     },
+    isUnsure('stop') && {
+      what: 'stop',
+      count: follower.stoppedPerhaps || null,
+      words:
+        'Whether the price reached a stop of yours while it was there. Only the lowest and the highest price of that hour are left, so the two ends count both.',
+    },
     isUnsure('other_accounts') && {
       what: 'sub_accounts',
       count: reading.others || null,
@@ -556,6 +577,7 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
       closedWithGain: follower.closedWithGain,
       tooSmall: follower.tooSmall,
       limited: follower.limited,
+      ...(sum.stop ? { stopped: follower.stopped } : {}),
     },
     guessed: got.guessed === null ? null : { positions: got.guessed.positions, otherLeft: formatAmount(got.guessed.otherLeft) },
     worstFall: formatAmount(follower.worstFall),

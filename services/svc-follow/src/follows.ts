@@ -1,5 +1,5 @@
 import type { Follow, FollowStands, Look, Terms, Wants, WantsAsked } from '@intafaced/follow-contract';
-import { decided, type Copied, type Market } from '@intafaced/follow-sum';
+import { atStake, decided, isTurn, type Copied, type Market } from '@intafaced/follow-sum';
 import { abs, formatAmount, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type postgres from 'postgres';
 import { SMALLEST_ORDER } from './answer.js';
@@ -87,6 +87,8 @@ export class Follows {
     private readonly options: {
       readonly sql: Sql;
       readonly source: Source;
+      /** What every order of theirs pays us, beside the exchange's fee. */
+      readonly appFeeBps: Amount;
       readonly warn: (what: string) => void;
       readonly clock?: () => number;
     },
@@ -106,6 +108,7 @@ export class Follows {
     if (answer?.cannot && NEVER.has(answer.cannot)) return answer.says[0] ?? 'Nobody can follow this address.';
     if (terms.atStart === 'join')
       return 'This answer takes over what they hold already. A copy waits for their next trades, so ask for that first.';
+    if (terms.stop === undefined) return 'This answer counts without a stop. A copy always has one, so ask for that first.';
     const daysTo = (from: string, until: string): number => Math.max(1, (Date.parse(until) - Date.parse(from)) / 86_400_000);
     const isTooMany =
       (answer?.orders && answer.orders.sent + answer.orders.tooSmall > TRADES_A_DAY * daysTo(answer.from, answer.until)) ||
@@ -186,7 +189,7 @@ export class Follows {
     return { is: 'may_run', shown: { verdict: row.verdict, few: row.few, says: row.says, terms: row.terms } };
   }
 
-  async wants({ followId, worth, held }: WantsAsked): Promise<Wants> {
+  async wants({ followId, worth, left, held }: WantsAsked): Promise<Wants> {
     const row = await this.row(this.options.sql, followId);
     if (!row) throw new NoSuchFollow();
     if (row.over === null) await this.fresh(row);
@@ -205,16 +208,34 @@ export class Follows {
       if (!locked) throw new NoSuchFollow();
       const known = readLive(locked.live);
       const all = new Map(known.coins);
-      for (const [coin, one] of known.coins) {
+      const { terms } = locked;
+      const rules = {
+        share: parseAmount(terms.share),
+        mostLeverage: parseAmount(terms.mostLeverage),
+        mostPerMarket: parseAmount(terms.mostPerMarket),
+        smallestOrder: parseAmount(SMALLEST_ORDER),
+        stop: terms.stop === undefined ? null : parseAmount(terms.stop),
+        appFeeBps: this.options.appFeeBps,
+      };
+      // What is meant and not there yet counts as there: two trades of theirs in the same moment don't get the same money twice.
+      const meant = new Map(size);
+      let room = left === undefined ? null : parseAmount(left);
+      const count = (coin: string, one: Copied): void => {
+        const [had, want] = [size.get(coin) ?? ZERO, one.want ?? ZERO];
+        if (abs(want) <= abs(had) || this.now() >= this.untilMs(one, terms)) return;
+        meant.set(coin, want);
+        const market = this.markets.get(coin)?.market;
+        const { stop, appFeeBps } = rules;
+        const more = mul(abs(want) - (isTurn(had, want) ? ZERO : abs(had)), one.price, 'ceil');
+        if (room !== null && stop && market) room -= mul(more, atStake({ stop, appFeeBps }, market), 'ceil');
+      };
+      for (const [coin, one] of known.coins) if (one.want !== null) count(coin, one);
+      for (const [coin, one] of [...known.coins].sort(([, a], [, b]) => a.atMs - b.atMs || a.n - b.n)) {
         // It came in between: nobody has looked yet whether it can be traded here.
         if (one.want === null && !this.markets.has(coin)) throw new Unread('they have just traded in a market nobody has looked at yet');
-        const got = decided(one, this.mine(coin, one, { known, size, have, terms: locked.terms }), {
-          share: parseAmount(locked.terms.share),
-          mostLeverage: parseAmount(locked.terms.mostLeverage),
-          mostPerMarket: parseAmount(locked.terms.mostPerMarket),
-          smallestOrder: parseAmount(SMALLEST_ORDER),
-        });
+        const got = decided(one, this.mine(coin, one, { known, size, meant, have, left: room, terms }), rules);
         if (got === one) continue;
+        count(coin, got);
         all.set(coin, got);
         if (got.n > 0 && got.want !== null)
           // What was meant after a trade stays, also when the copy lost the position later.
@@ -232,16 +253,26 @@ export class Follows {
     {
       known,
       size,
+      meant,
       have,
+      left,
       terms,
-    }: { readonly known: Live; readonly size: ReadonlyMap<string, Amount>; readonly have: Amount; readonly terms: Terms },
+    }: {
+      readonly known: Live;
+      readonly size: ReadonlyMap<string, Amount>;
+      readonly meant: ReadonlyMap<string, Amount>;
+      readonly have: Amount;
+      readonly left: Amount | null;
+      readonly terms: Terms;
+    },
   ) {
     return {
       held: size.get(coin) ?? ZERO,
       have,
+      left,
       market: this.markets.get(coin)?.market ?? null,
       mayOpen: this.now() < this.untilMs(one, terms),
-      others: [...size].flatMap(([other, held]) => {
+      others: [...meant].flatMap(([other, held]) => {
         const market = this.markets.get(other)?.market;
         const price = known.prices.get(other) ?? known.coins.get(other)?.price ?? ZERO;
         return other === coin || held === ZERO || !market ? [] : [{ worth: mul(abs(held), price, 'ceil'), market }];
