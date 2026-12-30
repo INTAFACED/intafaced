@@ -1,5 +1,5 @@
-t = await home(); page=t.page; await page.waitForTimeout(5000);
-await page.getByRole('button',{name:/Protected money/}).first().click(); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:'I lost my main key'}).last().click(); await page.waitForTimeout(6000); await t.snap('lost');
-let b=await page.locator('body').innerText(); print(b.slice(-1600));
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-6).join(' | '));
+t = await home('phone'); page=t.page;
+await page.getByRole('button',{name:/Protected money|Protect your money/}).first().click(); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:/A day out of it/}).click(); await page.waitForTimeout(3000); await t.snap('limit');
+let b=await page.locator('body').innerText(); print(b.slice(-900));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-8).join(' | '));
