@@ -1,5 +1,7 @@
-await page.getByRole('button',{name:/^Protect your money/}).first().click();
-await page.waitForTimeout(5000);
-print(await page.url());
-print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('protect-offer');
+await t.snap('protect-offer-laptop-full');
+t = await home('phone'); page=t.page;
+await page.getByRole('button',{name:/account/i}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Protect your money/}).first().click(); await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).slice(0,2200));
+await t.snap('protect-phone');
+print(await page.locator('button:visible').allInnerTexts());
