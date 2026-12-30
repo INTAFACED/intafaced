@@ -1,3 +1,3 @@
-await page.getByRole('textbox',{name:'You pay $'}).fill('100',{timeout:8000}); await page.waitForTimeout(2500);
-await t.snap('buy-ticket');
-print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(x=>/buy|hold|bitcoin/i.test(x))));
+await page.getByRole('button',{name:/^Review/}).click({timeout:8000}); await page.waitForTimeout(3000);
+await t.snap('buy-review');
+const b = await page.getByRole('button').allInnerTexts(); print(b.filter(x=>x).slice(-12));
