@@ -1,9 +1,8 @@
 t = await open('phone'); page = t.page;
-globalThis.cut2 = 0; globalThis.sub = [];
-page.on('request', (r) => { if (/venue\/submit/.test(r.url())) sub.push(new Date().toISOString().slice(11,19) + ' ' + (r.postData()||'').match(/"actionKey":"([a-z-]+)/)?.[1]); });
-await page.route('**/api/v1/venue/submit', (route) => { if (/"actionKey":"cancel/.test(route.request().postData() || '')) { cut2++; return route.abort('connectionfailed'); } return route.continue(); });
-await page.getByRole('button', { name: 'Cancel it', exact: true }).tap();
-await page.waitForTimeout(3000);
-await t.snap('phone-cancel-sheet');
-const s = page.getByRole('dialog').last(); print((await s.innerText()).split('\n').filter(Boolean).join(' / ').slice(0, 600));
-print((await s.getByRole('button').evaluateAll((e) => e.map((x) => x.textContent.trim()))).join(' | '));
+await page.getByRole('button', { name: /^Hold to cancel/ }).last().click({ delay: 1200 });
+print('held at', new Date().toISOString().slice(11,19));
+let last = '';
+for (let i = 0; i < 30; i++) { await page.waitForTimeout(1000); const x = (await page.getByRole('dialog').last().innerText().catch(async () => page.locator('body').innerText())).split('\n').filter(Boolean).join(' / ').slice(0, 500); if (x !== last) { last = x; print(new Date().toISOString().slice(11,19), x); if (i < 3) await t.snap('phone-cancel-wait'); } if (/never reached|Exchange answered|go through/.test(x)) break; }
+await t.snap('phone-cancel-dropped');
+await page.waitForTimeout(5000);
+print('cut', cut2, 'submits', sub, kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
