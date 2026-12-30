@@ -1,4 +1,7 @@
-await page.getByRole('button',{name:'×'}).or(page.getByRole('button',{name:'Close',exact:true})).last().tap().catch(()=>{});
+t = await open('phone'); page = t.page;
+print(page.url(), page.viewportSize().width);
+print(JSON.stringify(await page.getByRole('button').evaluateAll(a=>a.filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\s+/g,' ').trim()).slice(0,60))));
+await page.getByRole('button',{name:/^(×|Close)$/}).last().tap().catch(e=>print('no close'));
 await page.goto('https://app.local-test.invalid/coin/SOL').catch(()=>{}); await page.waitForTimeout(5000);
-print(page.url()); print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
-print(await t.snap('phone-coin'));
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+print(await t.snap('coin'));
