@@ -1,2 +1,4 @@
-const p = await home('phone'); await globalThis.fresh(p); await p.go('/money'); await kit.wait(5000); await p.snap('a-ph-money');
-print((await kit.within(5000, kit.pressable(p.page),'x')).slice(0,1500));
+const p = await home('phone'); 
+await p.page.getByRole('button',{name:'Pay',exact:true}).click(); await kit.wait(2500); await p.snap('a-ph-payform');
+print((await kit.within(5000, kit.pressable(p.page),'x')).slice(0,900));
+print(await p.page.locator('input').evaluateAll(els=>els.map(e=>(e.placeholder||e.getAttribute('aria-label')||e.inputMode)).join(' | ')));
