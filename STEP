@@ -1,8 +1,4 @@
-await page.getByRole('button',{name:'Scan',exact:true}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Scans and conditions'}).click(); await page.waitForTimeout(600);
-await page.getByRole('button',{name:'BTC leaders'}).click(); await page.waitForTimeout(600);
-if(!await page.getByRole('textbox',{name:'Name of this scan'}).count()){await page.getByRole('button',{name:'Scans and conditions'}).click(); await page.waitForTimeout(500);}
-await page.getByRole('textbox',{name:'Name of this scan'}).fill('Leaders copy');
-await page.getByRole('button',{name:/^(Save|Update|Replace)$/}).click(); await page.waitForTimeout(700);
-print(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/scan/i.test(k)).map(k=>[k, localStorage.getItem(k).slice(0,400)])));
-await page.keyboard.press('Escape');
+page.setDefaultTimeout(6000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+print(await page.evaluate(()=>[...document.querySelectorAll('[data-box]')].map(b=>b.dataset.box).join()), page.url(), await page.locator('dialog[open]').count());
+await t.snap('where');
