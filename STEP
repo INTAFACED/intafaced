@@ -1,7 +1,10 @@
 const ph = P, pg = ph.page, bp = BP;
-const copy = async () => { await pg.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (s) => { window.__copied = s; }; }); await pg.getByRole('button', { name: 'Copy', exact: true }).click(); await ph.draws(20); return pg.evaluate(() => window.__copied); };
-const l1 = await copy(); print('copied', !!l1); print((await pg.locator('body').innerText()).slice(-300));
-await bp.page.goto(l1); await kit.wait(5000); await bp.draws(60); await kit.wait(2000); await bp.draws(30);
-let x = await bp.page.locator('body').innerText(); print('--- B phone opens'); print(x.slice(-300));
-await bp.page.getByRole('button', { name: /^Take \$1/ }).click(); await bp.draws(40); await kit.wait(2000); await bp.draws(20); x = await bp.page.locator('body').innerText(); print('--- B took'); print(x.slice(-300)); await bp.snap('bp-took');
-globalThis.pcopy = copy;
+await pform('Pay'); await pg.getByRole('textbox', { name: /They get|In the link/ }).click(); await pg.keyboard.type('1');
+await pg.getByRole('button', { name: 'By link' }).click(); await ph.draws(20); await pg.getByRole('textbox', { name: 'For', exact: true }).fill('Gone'); await ph.draws(20);
+await pg.getByRole('button', { name: 'Review', exact: true }).click(); await ph.draws(40); await kit.wait(2500); await ph.draws(20);
+await hold('Hold to make the link', pg, ph); await kit.wait(15000); await ph.draws(30);
+const l2 = await pcopy();
+await pg.getByRole('button', { name: 'Take back', exact: true }).click(); await ph.draws(30); await kit.wait(20000); await ph.draws(20); print('--- take back'); print((await pg.locator('body').innerText()).slice(-170));
+await bp.page.goto(l2); await kit.wait(5000); await bp.draws(60); await kit.wait(2000); await bp.draws(30); let x = await bp.page.locator('body').innerText(); print('--- B opens taken back'); print(x.slice(-250)); await bp.snap('bp-gone');
+const x2 = await C.page.locator('body').innerText(); 
+await t.go('/activity'); await t.draws(10); await t.go('/money'); await t.draws(30); await kit.wait(3000); await t.draws(20); x = await page.locator('body').innerText(); print('--- A totals'); print(x.slice(x.indexOf('All your money'), x.indexOf('All your money')+60)); print(x.slice(x.indexOf('Your wallet'), x.indexOf('Your wallet')+60)); 
