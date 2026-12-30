@@ -6,14 +6,11 @@ const pid = execSync("pgrep -f 'svc-strategy-la[b]/dist/index.js' | head -1").to
 const url = readFileSync('/proc/' + pid + '/environ', 'utf8').split('\0').find((x) => x.startsWith('DATABASE_URL=')).slice(13);
 const { default: postgres } = await import(pathToFileURL(createRequire(process.cwd() + '/packages/db/package.json').resolve('postgres')).href);
 const sql = postgres(url, { max: 1, onnotice: () => undefined });
-await page.reload();
-await page.waitForTimeout(4000);
-await page.locator('.lab-say textarea').fill("Buy BTC when it falls 4% in a day, sell when it's up 3%, stop at 4%");
-await page.keyboard.press('Enter');
-await page.getByRole('button', { name: 'Yes, test this' }).waitFor({ timeout: 60000 });
 const kept = await sql`SELECT id, candles FROM candle_sets`;
+print(kept.length + ' sets');
 for (const { id } of kept) await sql`UPDATE candle_sets SET candles = 'null'::jsonb WHERE id = ${id}`;
-await page.getByRole('button', { name: 'Yes, test this' }).click();
+await page.getByRole('textbox', { name: /Take profit/ }).first().fill('2');
+await page.locator('.lab-numbers .press').click();
 await page.getByRole('button', { name: 'Test it again' }).waitFor({ timeout: 60000 }).catch(() => print('no such button'));
 await page.waitForTimeout(700);
 print((await page.locator('.lab-hero').innerText()).slice(0, 400));
