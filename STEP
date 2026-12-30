@@ -1,0 +1,5 @@
+t = await home('phone'); page = t.page;
+await t.go('/trade/futures');
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,900));
+await t.snap('p-trade-live');
