@@ -1,5 +1,5 @@
 t = await home('phone'); page = t.page;
-await t.go('/markets'); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/Ethereum|^ETH/}).first().click(); await page.waitForTimeout(4000);
-let b=await page.locator('body').innerText(); print(b.slice(0,900)); await t.snap('ph-eth');
-print(await page.locator('button:visible').evaluateAll(a=>a.map(e=>e.innerText.replace(/\n/g,' ').slice(0,30)).join(' | ')));
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await page.waitForTimeout(4000);
+await t.snap('ph-buy');
+print(await page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>(e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,30)).join(' | ')));
