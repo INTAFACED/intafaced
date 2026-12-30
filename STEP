@@ -1,7 +1,5 @@
 const B = globalThis.B;
-const txt = async (p) => (await p.locator('main').first().innerText()).replace(/\n+/g,' | ');
-await B.go('/money'); await B.settle();
-print('B', (await txt(B.page)).match(/You are (@\w+)[^|]*/)?.[0] ?? 'no name');
-await t.go('/money'); await t.settle();
-const a = await txt(page);
-print('A', a.match(/You are (@\w+)[^|]*/)?.[0], (a.match(/Your wallet.{0,120}/)||[])[0]);
+await kit.wait(8000);
+await t.snap('a-money2');
+const f = await B.snap('money2'); print(f);
+print(page.url(), B.page.url());
