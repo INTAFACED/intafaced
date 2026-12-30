@@ -129,7 +129,7 @@ export function buildApp({ sql, settings, history, coins, tests }: AppParts): Fa
       earliest: await Promise.all(
         intervalSchema.options.map(async (interval) => ({
           interval,
-          day: iso((await history.span(look, interval)).from).slice(0, 10),
+          day: iso(await history.firstDay(look, interval)).slice(0, 10),
         })),
       ),
     };

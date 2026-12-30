@@ -16,7 +16,7 @@ import { candleOf, iso, need } from '../fx.js';
 import type { Tried } from '../engine/trust.js';
 import { draftFrom, type Draft } from '../intake/intake.js';
 import type { Coins } from '../market/coins.js';
-import { inWords, sourceById, storeCandleSet, type History, type Look, type Span } from '../market/history.js';
+import { AT_ONCE_MS, inWords, sourceById, storeCandleSet, within, type History, type Look, type Span } from '../market/history.js';
 import { Refusal } from '../refusal.js';
 import type { Stretch } from '../market/venue.js';
 import { CodeProcess, roomForCode } from '../signal/code.js';
@@ -80,7 +80,8 @@ export async function createDraft(
   await refuseTooMany(sql, 'drafts', asker);
   const draft = draftFrom(request, request.from === 'words' ? await coins.listed() : []);
   if (draft.strategy.signal.kind === 'code') await roomForCode(() => tryCode(draft));
-  const past = await pastOf(history, draft.strategy);
+  // Reading an idea back needs no prices. What is not known of the coin by now is learned beside it, and said after the yes.
+  const past = (await within(AT_ONCE_MS, pastOf(history, draft.strategy))) ?? { notes: [], known: {} };
   return {
     draftId: await storeDraft(sql, asker.accountId, { request, draft }),
     ...draft,
@@ -112,8 +113,8 @@ async function pastOf(
       known: { earliest: dayOf(span.from), waitSeconds },
     };
   } catch (error) {
-    // Reading an idea back needs no prices. Whoever then tests it is told that they cannot be read.
-    if (error instanceof Refusal && (error.code === 'lab.source_down' || error.code === 'lab.source_wrong'))
+    // Whoever then tests it is told that they cannot be read.
+    if (error instanceof Refusal && ['lab.source_down', 'lab.source_wrong', 'lab.collecting'].includes(error.code))
       return { notes: [], known: {} };
     throw error;
   }
