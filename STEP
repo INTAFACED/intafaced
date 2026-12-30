@@ -1,6 +1,5 @@
 const d = page.getByRole('dialog').last();
-await d.getByRole('button',{name:/^Put \$10,000/}).click(); await page.waitForTimeout(12000);
-const i = d.locator('input').filter({visible:true});
-await i.nth(0).fill('100'); await i.nth(1).fill('1500'); await page.waitForTimeout(3000);
-print((await d.innerText()).replace(/\s+/g,' ').split('From my wallet')[1]?.slice(0,600));
-print(await d.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)+(e.disabled?' (off)':'')).filter(Boolean).join(' | ')));
+await d.getByRole('button',{name:'Review'}).click(); await page.waitForTimeout(5000);
+const x = page.getByRole('dialog').last();
+print((await x.innerText()).replace(/\s+/g,' ').slice(-500));
+print(await x.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | ')));
