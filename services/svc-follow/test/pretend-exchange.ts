@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { BAR_MS, type BarName } from '../src/tape.js';
-import type { Past } from './traders.js';
+import { UNTIL, type Past } from './traders.js';
 
 const read = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
   let text = '';
@@ -8,7 +8,17 @@ const read = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
   return JSON.parse(text);
 };
 
-const NOBODY = { knownFromMs: null, role: 'never used', fills: [], open: [], funding: [], worth: [], moves: [] };
+const NOBODY = {
+  knownFromMs: null,
+  role: 'never used',
+  others: 0,
+  fills: [],
+  open: [],
+  openAtMs: UNTIL,
+  funding: [],
+  worth: [],
+  moves: [],
+};
 
 /** What packages/venue-practice/src/trader-past.ts answers, from made-up pasts. */
 export async function pretendExchange(pasts: ReadonlyMap<string, Past>) {

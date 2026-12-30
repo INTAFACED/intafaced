@@ -5,7 +5,9 @@ const amount = z.string().regex(/^-?\d+(\.\d+)?$/);
 const side = z.enum(['buy', 'sell']);
 export const readingSchema = z.object({
   knownFromMs: z.number().nullable(),
-  role: z.enum(['account', 'never used', 'trading key']),
+  role: z.enum(['account', 'sub-account', 'vault', 'never used', 'trading key']),
+  /** How many other accounts the same person has beside it. */
+  others: z.number().int().nonnegative(),
   fills: z.array(
     z.object({
       id: z.string(),
@@ -19,6 +21,8 @@ export const readingSchema = z.object({
     }),
   ),
   open: z.array(z.object({ coin: z.string(), size: amount })),
+  /** When that was. The trades reach up to it. */
+  openAtMs: z.number(),
   funding: z.array(z.object({ coin: z.string(), size: amount, amount, atMs: z.number(), hours: z.number().int().positive() })).nullable(),
   worth: z.array(z.object({ atMs: z.number(), worth: amount, made: amount })),
   /** Money that came or left without a trade, as far back as the exchange tells of it. */
@@ -28,8 +32,12 @@ const marketsSchema = z.array(
   z.object({
     coin: z.string(),
     lotDecimals: z.number().int().min(0).max(18),
+    /** Null: it can't be followed here. */
     exchangeFeeBps: amount.nullable(),
     gapBps: amount.nullable(),
+    /** The exchange has closed it since. */
+    gone: z.boolean(),
+    steps: z.array(z.object({ from: amount, mostLeverage: amount, keep: amount, less: amount })),
   }),
 );
 const barsSchema = z.array(z.tuple([z.number(), amount, amount, amount, amount]));
