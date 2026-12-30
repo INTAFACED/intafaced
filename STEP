@@ -1,0 +1,25 @@
+const sha='8f2954c56e8bd76ca876b5bf56cdcb60e8d1174d';
+if(kit.HOST!=='app.local-test.invalid'||kit.readStatus().sha!==sha||new URL(page.url()).hostname!==kit.HOST)throw Error('isolated tester only');
+page.setDefaultTimeout(6500);
+const V=await import(process.cwd()+'/apps/customer/tests/real-app/venue.mjs');
+const rd=async(p,x)=>(await V.venueRecord(user,p,x)).value;
+const read=async()=>{const [b,p,o,h,f]=await Promise.all([rd('/balances'),rd('/positions'),rd('/open-orders'),rd('/order-history'),rd('/fills',{since:new Date(0).toISOString()})]);return {balances:b.map(x=>[x.asset,x.free,x.locked]),positions:p.length,open:o.length,orders:h.length,fills:f.length}};
+const W=ms=>page.waitForTimeout(ms),K=async(k,ms=520)=>{await page.keyboard.press(k);await W(ms)};
+const one=page.locator('form.orderForm:visible').first(), dial=page.locator('dialog[open]').last();
+const txt=async el=>(await el.innerText()).replace(/\n+/g,' | ');
+const chartInfo=()=>page.evaluate(()=>[...document.querySelectorAll('.box[data-box]')].filter(x=>x.querySelector('canvas')).map(e=>[e.querySelector('.boxMore')?.getAttribute('aria-label'),...Array.from(e.querySelectorAll('canvas')).map(c=>[c.clientWidth,c.clientHeight,c.parentElement.className])]));
+const draft=()=>one.evaluate(f=>({market:f.getAttribute('aria-label'),fields:[...f.querySelectorAll('input')].filter(x=>x.offsetParent).map(x=>[x.closest('[data-label]')?.dataset.label??x.closest('label')?.innerText,x.type==='checkbox'?x.checked:x.value]),pressed:[...f.querySelectorAll('[aria-pressed=true],[aria-selected=true],[aria-checked=true],[aria-label="Size in"]')].map(x=>x.innerText)}));
+const snapshot=async(name)=>{print(name,await draft(),await page.evaluate(()=>({url:location.pathname+location.search,back:document.querySelector('[data-goes=comparison]')?.innerText,focus:(document.activeElement?.getAttribute('aria-label')??document.activeElement?.innerText)?.slice(0,28),answer:document.querySelector('.inkAnswer')?.innerText?.replace(/\n+/g,' | '),query:document.querySelector('dialog[open] [role=combobox]')?.value})));await t.snap(name)};
+const field=l=>one.locator('[data-label="'+l+'"] input'), btn=name=>one.getByRole('button',{name,exact:true});
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b), check=(test,why)=>{print(test?'PASS':'FAIL',why);if(!test)throw Error(why)};
+const sent=[];const track=r=>{const p=new URL(r.url()).pathname;if(r.method()==='POST'&&/order|submit|exchange|venue\/(prepare|submit)/i.test(p))sent.push(p)};page.on('request',track);
+const before=await read();print('before',sha,before);
+try {
+await kit.price('ETH',3000);await kit.price('BTC',50000);
+await page.setViewportSize({width:2100,height:1220});
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await one.waitFor({timeout:15000});await W(1800);
+await K('Control+k');await page.keyboard.type('btc eth 15m',{delay:30});await W(1200);
+const top=await txt(page.getByRole('option').filter({visible:true}).first());print('top',top);check(/^BTC ETH 15m/i.test(top),'two charts offered');await K('Enter',3000);
+print('charts',await chartInfo(),'ticket',await txt(one));await snapshot('01-pair');
+}finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
