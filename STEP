@@ -1,0 +1,9 @@
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP&layout=pro');
+await page.locator('form.orderForm').first().waitFor({ timeout: 30000 });
+await page.waitForTimeout(1500);
+print(await page.evaluate(() => ({ w: innerWidth, h: innerHeight,
+  boxes: [...document.querySelectorAll('[data-box]')].map((b) => [b.dataset.box, b.querySelector('.chart')?.dataset.market, b.querySelector('.ticket')?.dataset.market, b.hidden]),
+  keys: Object.keys(localStorage).filter((k) => k.includes('desk')).map((k) => k.replace(/^intafaced\.next\.[^.]+/, '<me>')),
+  menus: [...document.querySelectorAll('[data-menu]')].slice(0, 4).map((b) => b.getAttribute('aria-label')),
+  desks: document.querySelector('[data-desks]')?.textContent })));
+await t.snap('desk');
