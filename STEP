@@ -16,12 +16,14 @@ const search = async (words) => { await page.keyboard.press('Control+k'); const 
 const options = async () => (await page.getByRole('option').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
 const esc = async () => { for (let i = 0; i < 4 && (await page.getByRole('dialog').filter({ visible: true }).count()); i++) { await page.keyboard.press('Escape'); await kit.wait(400); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-print('build', kit.here.sha, new Date().toISOString());
-await page.goto(kit.PUBLIC + '/trade/futures?from=film&layout=pro&place=positions');
-await form().waitFor(); await t.settle?.(); await kit.wait(2500);
-print('url', new URL(page.url()).pathname + new URL(page.url()).search, '| try attr', await page.evaluate(() => document.documentElement.dataset.try ?? 'none'), '| browser', page.context().browser().version());
-print('page build marks', await page.evaluate(() => [...document.querySelectorAll('meta')].filter((m) => /build|sha|version|commit/i.test(m.name)).map((m) => m.name + '=' + m.content)));
-print('ticket', await marketNow()); print('state', show(await state()));
-print('form', await kit.squash(form()));
-print('tabs', await page.locator('[role=tab]:visible').allInnerTexts());
-await t.snap('01-baseline');
+const { execFileSync } = process.getBuiltinModule('node:child_process');
+print('runner checkout HEAD', execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim());
+globalThis.__sent.length = 0;
+for (const q of ['compare eth sol', 'eth sol 15m']) { print('search', q, '=>', await search(q)); print('  options', await options()); }
+await t.snap('02-search-compare');
+await page.keyboard.press('Enter'); await kit.wait(4000); await t.settle?.();
+print('url', new URL(page.url()).pathname + new URL(page.url()).search, '| ticket', await marketNow());
+const heads = await page.locator('section.box, [data-box], section').filter({ visible: true }).evaluateAll((all) => [...new Set(all.map((e) => (e.ariaLabel || e.querySelector('.head,header')?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 90)).filter(Boolean))]);
+print('panels', heads);
+print('dialogs open', await page.getByRole('dialog').filter({ visible: true }).count(), '| sent', sent());
+await t.snap('02-compare');
