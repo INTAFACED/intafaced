@@ -122,7 +122,7 @@ const plugOf = (fromWallet: FromWallet | undefined): Plug =>
     daily: partial<NonNullable<Plug['daily']>>({
       asset: (id) => live(asset(id) as never),
       assets: live([]),
-      alerts: live({ list: [] } as never),
+      alerts: live({ list: [] }) as never,
     }),
     ...(fromWallet ? { fromWallet } : {}),
   });
