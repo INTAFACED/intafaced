@@ -1,0 +1,5 @@
+await page.setViewportSize({ width: 1440, height: 900 });
+await t.go('/money').catch(() => {});
+await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(6000);
+await t.snap('follow');
+return await page.evaluate(() => document.querySelector('main')?.innerText.slice(0, 2500));
