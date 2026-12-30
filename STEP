@@ -1,6 +1,12 @@
-// How long the wallet beside it is behind "Arrived".
-const card = async () => (await kit.squash(t.page.locator('.wallet').first())).match(/Dollars \$([\d.,]+)/)?.[1];
-await P.form(t, { amount: '5.37', note: 'Lunch' }); print('review:', (await P.till(t, /gets/)).match(/In your wallet[^A-Z]*/)?.[0], 'card', await card()); await P.hold(t);
-const began = Date.now(); let came = null, right = null, was = '';
-for (const end = began + 45000; Date.now() < end && !(came && right); await kit.wait(100)) { const [y, c] = [await P.says(t).catch(() => ''), await card()], s = (Date.now() - began) / 1000; if (!came && /Arrived/.test(y)) { came = s; await t.snap('arrived'); } if (c !== was) print(s, 's card', c); if (!right && was && c !== was) right = s; was = c; }
-print('arrived after', came, 's; wallet right after', right, 's;', P.show(await P.bal())); await t.snap('arrived-later');
+// A link is collected while the network is away; then what a used one says. Its address is never printed.
+const before = await P.bal(), b = P.all.bee; const secs = (from) => Math.round((Date.now() - from) / 1000);
+await P.form(t, { amount: '4.20', note: 'For you', link: true }); await P.till(t, /In the link/); await P.hold(t); await P.till(t, /Not collected yet/, 60000);
+await t.page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (x) => void (window.kept_ = x) } }); });
+await t.page.getByRole('button', { name: /Copy the link/ }).click(); P.url = await t.page.evaluate(() => window.kept_); print('made:', P.show(await P.bal()));
+await b.page.goto('about:blank'); await b.page.goto(P.url); const take = b.page.getByRole('button', { name: /^Take \$/ }); await take.waitFor({ timeout: 25000 }); await b.snap('link-open');
+P.chain('STOP'); const began = Date.now(); let was = '';
+const look = async (tag) => { const y = (await P.says(b).catch(() => '')).slice(0, 260); if (y !== was) print(`${secs(began)} s ${tag}: ${y}`); was = y; return y; };
+try { await take.click(); for (const end = Date.now() + 22000; Date.now() < end; await kit.wait(500)) await look('away'); await b.snap('link-away'); } finally { P.chain('CONT'); }
+print(`${secs(began)} s the network is back`);
+for (const end = Date.now() + 40000; Date.now() < end; await kit.wait(500)) if (/Collected/.test(await look('back'))) break;
+await b.snap('link-back'); await kit.wait(3000); const end = await P.bal(); print(P.show(end), 'collected once:', before.ana - end.ana === 4_200_000n && end.bee - before.bee === 4_200_000n);
