@@ -1,0 +1,49 @@
+# Followed traders for half an hour on a machine of its own (never merged). It starts with a push to its branch.
+name: Followed traders, half an hour
+on:
+  push:
+    branches: [follow/feed-30]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: follow-feed-30
+  cancel-in-progress: true
+
+jobs:
+  feed:
+    name: ${{ matrix.of.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        of:
+          - { name: ten, traders: 10, cuts: '' }
+          - { name: ten again, traders: 10, cuts: '' }
+          - { name: ten and the line drops, traders: 10, cuts: '5:0,10:30,17:90,24:0' }
+          - { name: fourteen, traders: 14, cuts: '' }
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      PG: postgres://postgres:postgres@127.0.0.1:5432/
+      MINUTES: 30
+      TRADERS: ${{ matrix.of.traders }}
+      CUTS: ${{ matrix.of.cuts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run -d --name pg --network host -e POSTGRES_PASSWORD=postgres postgres:16-alpine -c fsync=off
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node_modules/.bin/turbo run build --filter=@intafaced/venue-practice --filter=@intafaced/svc-follow --output-logs=errors-only
+      - name: Follow them
+        run: |
+          export ROOT=$GITHUB_WORKSPACE OUT=$RUNNER_TEMP/feed; mkdir -p "$OUT"; touch "$OUT/notes" "$OUT/log"
+          node .github/feed/exchange.mjs > "$OUT/exchange.out" 2>&1 &
+          sleep 10; node .github/feed/ten.mjs
