@@ -48,6 +48,7 @@ import {
   titleOf,
   underOf,
   warns,
+  GONE_NOW,
   WENT,
 } from './words.ts';
 import './from-wallet.css';
@@ -364,7 +365,14 @@ function Sure({ ask, back }: { ask: WalletAsk; back(): void }): JSX.Element {
 export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
   const x = useWalletOrder(id),
     a = useWalletAct();
-  if (!x) return <Say>{x === null ? 'This isn’t here any more.' : 'Reading it.'}</Say>;
+  if (x === null)
+    return (
+      <div className="form fw-item">
+        <Say>{GONE_NOW}</Say>
+        <Allows />
+      </div>
+    );
+  if (!x) return <Say>Reading it.</Say>;
   const [state, tone] = stateOf(x),
     means = meansOf(x),
     more = raises(x);
@@ -428,10 +436,11 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
         ) : null}
       </div>
       {a.went(x) ? <Say>{WENT}</Say> : costsOf(x) ? <Say>{costsOf(x)}</Say> : null}
-      <Line to={{ k: 'fromwallet' }} face={<Sign of="wallet" />} name="What your wallet allows" />
+      <Allows />
     </div>
   );
 }
+const Allows = (): JSX.Element => <Line to={{ k: 'fromwallet' }} face={<Sign of="wallet" />} name="What your wallet allows" />;
 
 // ---------------------------------------------------------------- what the wallet has going
 const Orders = ({ of }: { of: readonly WalletOrder[] }): JSX.Element => {

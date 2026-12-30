@@ -46,6 +46,7 @@ import {
   titleOf,
   underOf,
   warns,
+  GONE_NOW,
   WENT,
 } from './words.ts';
 import './from-wallet.css';
@@ -334,7 +335,19 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
   const x = useWalletOrder(id),
     a = useWalletAct(),
     open = useOpens();
-  if (!x) return <p className="words">{x === null ? 'This isn’t here any more.' : 'Reading it.'}</p>;
+  const allows = (
+    <button type="button" className="press" onClick={() => open({ k: 'fromwallet' }, at)}>
+      What my wallet allows
+    </button>
+  );
+  if (x === null)
+    return (
+      <div className="sure fw-item">
+        <p className="note">{GONE_NOW}</p>
+        <div className="fw-acts nodrag">{allows}</div>
+      </div>
+    );
+  if (!x) return <p className="words">Reading it.</p>;
   const [state, tone] = stateOf(x),
     means = meansOf(x),
     more = raises(x);
@@ -394,9 +407,7 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
             See it on the network
           </a>
         ) : null}
-        <button type="button" className="press" onClick={() => open({ k: 'fromwallet' }, at)}>
-          What my wallet allows
-        </button>
+        {allows}
       </div>
       {a.went(x) ? <p className="note">{WENT}</p> : costsOf(x) ? <p className="note">{costsOf(x)}</p> : null}
     </div>

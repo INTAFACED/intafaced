@@ -2,6 +2,7 @@ import { JetStreamEventBus } from '@intafaced/events';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { buildApp } from './app.js';
 import { readSettings } from './env.js';
+import { Follows } from './follows.js';
 import { Looks } from './looks.js';
 import { Source } from './source.js';
 import { openDatabase, Store } from './store.js';
@@ -34,9 +35,14 @@ const looks =
         warn: (what) => app.log.warn(what),
         over: () => teller.wake(),
       });
+const follows =
+  looks === null || source === undefined
+    ? null
+    : new Follows({ sql, source: new Source(source.replace(/\/+$/, '')), warn: (what) => app.log.warn(what) });
 const app = buildApp({
   store,
   looks,
+  follows,
   unset: fee === undefined ? 'follow.app_fee_unset' : source === undefined ? 'follow.source_unset' : null,
   signedIn,
   perHour: env.FOLLOW_LOOKS_PER_HOUR,
@@ -63,6 +69,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const)
       clearInterval(cleaner);
       await app.close();
       await looks?.stop();
+      await follows?.stop();
       await teller.stop();
       await bus?.then((one) => one.close()).catch(() => undefined);
       await sql.end({ timeout: 5 });

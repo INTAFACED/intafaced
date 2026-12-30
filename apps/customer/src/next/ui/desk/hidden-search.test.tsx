@@ -15,7 +15,8 @@ import { Commands, useDeskReader } from './Commands';
 import { cash, Engine, Shell } from './core';
 import { Picture } from '../safe/picture';
 
-vi.mock('./ChartPreview', () => ({ ChartPreview: () => null, usePreviewMarket: () => null }));
+let quickLook: Market | undefined;
+vi.mock('./ChartPreview', () => ({ ChartPreview: () => null, usePreviewMarket: () => quickLook }));
 vi.mock('./chart', () => ({ chartPart: { first: {} }, Spark: () => null, STUDIES: [], useBars: () => [{ is: 'loading' }] }));
 vi.mock('./boxes/Boxes', () => ({ parts: [], useBench: () => ({ store: {}, hand: {} }), useDesk: () => DESK }));
 const DESK = vi.hoisted(() => ({ desks: { all: [] }, desk: { boxes: {}, tree: null }, undo: null, redo: null }));
@@ -251,8 +252,31 @@ beforeEach(() => {
   lift = openVeil({ read: () => hidden, watch: (f) => ((tell = f), () => undefined) });
 });
 afterEach(async () => {
+  quickLook = undefined;
   lift();
   await act(async () => root.unmount());
+});
+
+// Catches the exact quote vanishing when the delayed chart arrives, including when it arrives before the last letter.
+test('the matching quick look keeps the public price and its selected range while balances stay hidden', async () => {
+  await hide(true);
+  await type('sol');
+  const card = () => document.querySelector('.pricecard');
+  const original = card();
+  expect(original?.textContent).toContain('79.32');
+  const week = () => [...document.querySelectorAll<HTMLButtonElement>('.tabs button')].find((b) => b.textContent === '1W')!;
+  await act(async () => week().click());
+  quickLook = markets[0];
+  await type('sol');
+  expect(card()).toBe(original);
+  expect(week().getAttribute('aria-pressed')).toBe('true');
+  expect(seen()).not.toMatch(OWN);
+  quickLook = markets[1];
+  await type('sol');
+  expect(card()).toBeNull();
+  await type('ai');
+  expect(card()?.textContent).toContain('Sleepless');
+  expect(seen()).not.toMatch(OWN);
 });
 
 /** What is asked, what of theirs stands there with amounts shown, and what stays to be read with them hidden. */

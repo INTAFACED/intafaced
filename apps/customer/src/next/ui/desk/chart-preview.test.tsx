@@ -116,3 +116,23 @@ it('uses page pixels on resize, changes host, and clears placement when no linke
   expect(dialog.style.left).toBe('');
   expect(dialog.querySelector('.chartPreview')).toBeNull();
 });
+
+// Catches a synchronous layout forced between two writes when opening a fixed-height result list.
+it('reads the list height with the charts, but measures a wrapped answer at its final width', async () => {
+  vi.stubGlobal('innerHeight', 500);
+  const widths: string[] = [];
+  Object.defineProperty(dialog, 'offsetHeight', {
+    get: () => {
+      widths.push(dialog.style.width);
+      return dialog.querySelector('.inkAnswer') ? 450 : 420;
+    },
+  });
+  await show('ETH');
+  expect(widths).toEqual(['']);
+  expect(dialog.style.top).toBe('40px');
+  dialog.appendChild(document.createElement('div')).className = 'inkAnswer';
+  dialog.style.width = '';
+  await act(async () => void window.dispatchEvent(new Event('resize')));
+  expect(widths).toEqual(['', '710px']);
+  expect(dialog.style.top).toBe('38px');
+});
