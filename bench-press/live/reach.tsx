@@ -4310,9 +4310,14 @@ it('the desk: the arrows go from trade to trade in the picture of an answer', as
     end = modal()!.querySelectorAll('.ap-row').length - 1,
     went: number[] = [];
   expect(end).toBeGreaterThan(0);
-  const input = modal()!.querySelector('input')!;
-  const no = await key(input, 'ArrowDown');
-  expect([no, input === field, input === document.activeElement, field.isConnected, modal()!.querySelector('.ap-rows')!.outerHTML.slice(600, 900), modal()!.querySelector('.ap-scale')!.textContent]).toEqual(['none']);
+  const out: unknown[] = [];
+  for (const q of ['am i safe?', 'what can i lose?', 'how safe am i?', 'what can hurt me?', 'what if the market crashes?', 'what if btc falls 90%?', 'what if my trades go to zero?', 'which trade is closest to liquidation?', 'what if doge falls 10%?', 'what if everything falls 50%?']) {
+    const f = await ask('desk', q), n = modal()!.querySelectorAll('.ap-row').length, w = modal()!.querySelector('.inkbody')?.textContent?.slice(0, 40);
+    await key(f, 'ArrowDown');
+    out.push([q, n, lit(), modal()!.querySelectorAll('[role=option]').length, w].join('|'));
+    await leaveSearch('desk');
+  }
+  expect(out).toEqual(['none']);
   for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']) {
     await key(field, k);
     went.push(lit());

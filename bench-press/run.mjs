@@ -51,6 +51,7 @@ if (plan.reach && me === 0) {
   say({ mode: 'reach', ...(await vitest(APP, [LAWS], 'reach')) });
   writeFileSync(`${APP}/${LAWS}`, was);
 }
+if (plan.timeLaws) writeFileSync(`${APP}/${LAWS}`, readFileSync(`.bench/bench-press/${plan.timeLaws}`, 'utf8'));
 if (plan.profile && me === 0) {
   mkdirSync('out/prof', { recursive: true });
   execFileSync('node_modules/.bin/vitest', ['run', LAWS, '--pool=forks', `--execArgv=--cpu-prof`, `--execArgv=--cpu-prof-dir=${process.cwd()}/out/prof`], { cwd: APP, stdio: 'inherit' });
