@@ -1,4 +1,9 @@
 const box = page.getByRole('combobox',{name:'Search or say what to do'});
-await box.click(); await box.fill('limit my daily loss to 2 dollars'); await page.waitForTimeout(4000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await t.snap('ask-limit');
+for (const q of ['day limit 2','stop me after losing $2 a day']) {
+  await box.click(); await box.fill(q); await page.waitForTimeout(4000);
+  const d = page.getByRole('dialog').last();
+  const s = (await d.count()) ? await d.innerText() : await page.locator('body').innerText();
+  print(q, '=>', s.replace(/\n+/g,' | ').slice(0,700));
+  if (!/don.t understand/.test(s)) break;
+}
+await t.snap('ask-limit2');
