@@ -21,6 +21,7 @@ import {
   slowerWords,
   startRests,
   startsWords,
+  theirsWords,
   toldWords,
   toneIn,
   tookWords,
@@ -322,9 +323,28 @@ it('says since when they made it where only their newest trades are told of', ()
     some = { from, madeSince, trades: 9, markets: 1, lastTradeAt: from, trader: { made: '-0.1148', onYourMoney: '-114.8' } };
   expect(knownOf(some, 'too_little_known', from)[0]).toEqual({
     name: 'They made themselves',
-    value: '−11.4%',
+    value: '−11.5%',
     more: '−$114.80 on your money, since 1 Oct 2026',
   });
+});
+
+// Catches: a trader's own loss of 3.576% told as "−3.5%", or its $35.766 as "$35.76", in any of the places that tell it.
+it('a loss of their own is never told smaller than it was, and a gain never larger', () => {
+  const at = Date.UTC(2026, 11, 30),
+    lost = { made: '-0.035766333667803526', onYourMoney: '-35.766333667803526' },
+    won = { made: '0.035766333667803526', onYourMoney: '35.766333667803526' },
+    known = (trader: typeof lost) =>
+      knownOf({ from: at, madeSince: at, trades: 9, markets: 1, lastTradeAt: at, trader }, 'missing_trades', at)[0],
+    way = (trader: typeof lost) => wayOf({ ...holder, trader, began: add(holder.money, trader.onYourMoney) }, terms)[0]!.says;
+  expect(known(lost)).toMatchObject({ value: '−3.6%', more: '−$35.77 on your money' });
+  expect(theirsWords(lost)).toBe('They themselves lost 3.6%, which is $35.77 on your money.');
+  expect(way(lost)).toBe('−$35.77');
+  expect(known(won)).toMatchObject({ value: '+3.5%', more: '+$35.76 on your money' });
+  expect(theirsWords(won)).toBe('They themselves made 3.5%, which is $35.76 on your money.');
+  expect(way(won)).toBe('+$35.76');
+  // What came out even, or is a whole figure, stays what it is.
+  expect(known({ made: '0', onYourMoney: '0' })).toMatchObject({ value: '0%', more: '$0 on your money' });
+  expect(known({ made: '-0.42', onYourMoney: '-420' })).toMatchObject({ value: '−42%', more: '−$420 on your money' });
 });
 
 // Catches: green under an answer that isn't sure, whatever the reason and wherever the figure stands.
