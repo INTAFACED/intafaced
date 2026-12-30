@@ -1,10 +1,11 @@
 const ph = await home('phone'); const p = ph.page;
-let dropped = 0;
-await p.route('**/*', r => { const q = r.request(); if (q.method()==='POST' && /"cancel/.test(q.postData()||'')) { dropped++; return r.abort('internetdisconnected'); } return r.fallback(); });
-const hold = p.getByRole('button', { name: /^Hold to cancel/ }).last();
-if (!(await hold.isVisible().catch(()=>false))) { await p.getByRole('button', { name: /Buy 0\.025 BTC/ }).first().tap(); await p.getByRole('button', { name: 'Cancel it', exact: true }).tap(); }
-await hold.click({ delay: 1300 });
-let k=-1, b=''; for (let i=0;i<15;i++){ await p.waitForTimeout(2000); b = await p.locator('body').innerText(); k = b.indexOf('never reached'); if (k>=0) break; }
-print('dropped', dropped, k<0 ? 'no sentence yet: '+b.slice(-700).replace(/\n+/g,' | ') : b.slice(k-200,k+250).replace(/\n+/g,' | '));
-await ph.snap('g-phone-cancel-2');
+const posts = []; let dropped = 0;
+await p.route('**/*', r => { const q = r.request(); if (q.method()==='POST' && /cancel/i.test(q.postData()||'')) { const u = new URL(q.url()); posts.push(u.host+u.pathname); if (/\/exchange$/.test(u.pathname)) { dropped++; return r.abort('internetdisconnected'); } } return r.fallback(); });
+const again = p.getByRole('button', { name: 'Review it again' });
+if (await again.isVisible().catch(()=>false)) await again.tap(); else { await p.getByRole('button', { name: /Buy 0\.025 BTC/ }).first().tap(); await p.getByRole('button', { name: 'Cancel it', exact: true }).tap(); }
+await p.waitForTimeout(1500);
+await p.getByRole('button', { name: /^Hold to cancel/ }).last().click({ delay: 1300 });
+let k=-1, b=''; for (let i=0;i<14;i++){ await p.waitForTimeout(2000); b = await p.locator('body').innerText(); k = b.indexOf('never reached'); if (k>=0) break; }
+print('dropped', dropped, posts.join(' '), k<0 ? 'no sentence yet: '+b.slice(-500).replace(/\n+/g,' | ') : b.slice(k-200,k+250).replace(/\n+/g,' | '));
+await ph.snap('g-phone-cancel-3');
 await p.unroute('**/*');
