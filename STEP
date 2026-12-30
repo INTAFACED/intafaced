@@ -1,1 +1,1 @@
-const p=t.page; await p.locator('.fo-looks button').nth(2).click(); await kit.wait(2000); print(await txt(p,'.fo-hero')); await p.setViewportSize({width:1710,height:980}); await kit.wait(900); await t.snap('v5-better'); print(Math.round((Date.now()-p4)/1000), await txt(p,'.fo-looks')); await p.locator('.fo-looks button').nth(0).click(); await kit.wait(1700); print((await txt(p,'.fo-certain')))
+await kit.wait(9000); print(Math.round((Date.now()-p4)/1000), await txt(t.page,'.fo-looks')); print('phone', await txt(ph.page,'.fo-looks'));
