@@ -5443,6 +5443,15 @@ it.each(SEARCHES)('%s: the arrows walk through what the search found, and Enter 
   expect([name, ...went]).toEqual([name, 1, 2, 1, 0, 1]);
   // Under an answer that has a picture they go from trade to trade in it.
   if (name === 'desk') {
+    const probe: unknown[] = [];
+    for (const w of ['what if everything falls 10%', 'what if btc falls 10%', 'what if the market drops 10%', 'if everything falls 10%', 'how safe are my trades', 'which trade is closest to liquidation', 'are my trades protected', 'what are my stops', 'what can I lose', 'what is my risk', 'how much could I lose', 'which trades have no stop']) {
+      await typeIn(field, w);
+      await settle();
+      const n = modal()!.querySelectorAll('.ap-row').length;
+      await key(field, 'ArrowDown');
+      probe.push([w, n, [...modal()!.querySelectorAll('.ap-row')].findIndex((x) => x.hasAttribute('data-on'))].join('|'));
+    }
+    expect(probe).toEqual([]);
     await typeIn(field, 'what if everything falls 10%');
     await settle();
     // From none to the first and on past the last to none again, and the other way round.
