@@ -943,8 +943,11 @@ function WorkspaceApp({
     },
     [forgetQuestion],
   );
+  // The work area becomes inert before the native Search dialog can remember its opener.
+  const beforeSearch = useRef<HTMLElement | null>(null);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
+      beforeSearch.current = null;
       show(null);
       if (page !== 'desk') {
         if (!leave) {
@@ -965,9 +968,24 @@ function WorkspaceApp({
     [leave, enter],
   );
   const popup = useCallback((next: Popup | null, text = '') => {
-    if (next === 'search') seed({ text, chart: searchChart() });
+    if (next === 'search') {
+      const chart = searchChart(),
+        on = document.activeElement;
+      beforeSearch.current = chart && on instanceof HTMLElement ? on : null;
+      seed({ text, chart });
+    }
     show(next);
   }, []);
+  useLayoutEffect(() => {
+    if (modal === 'search') return;
+    const to = beforeSearch.current;
+    beforeSearch.current = null;
+    // A new dialog, a chosen destination or a replaced chart owns its own keys.
+    const chart = command.chart;
+    if (modal || under || !chart || !to || document.activeElement !== document.body || !document.contains(to)) return;
+    if (to.closest('[hidden],[inert]') || to.closest<HTMLElement>('[data-box]')?.dataset.box !== chart.id) return;
+    if (to.closest<HTMLElement>('.chart')?.dataset.market === chart.market) to.focus({ preventScroll: true });
+  }, [modal, command.chart, under]);
   const choose = useCallback(
     (from: { words: string; names: string }, market: string) => {
       // From one comparison to the next, the way back still leads to where they began.
