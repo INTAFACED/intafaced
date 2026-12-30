@@ -1,13 +1,9 @@
-await page.unrouteAll({behavior:'ignoreErrors'});
-await page.goto('https://app.local-test.invalid/coin/ETH'); await kit.wait(5000);
-for (let i=0;i<3&& await page.getByRole('button',{name:'Close',exact:true}).count();i++){ await page.getByRole('button',{name:'Close',exact:true}).last().click(); await kit.wait(1200); }
-await page.getByRole('button',{name:'Buy',exact:true}).last().click(); await kit.wait(2000);
-const eth=page.getByRole('button',{name:/^EthereumETH/}); if (await eth.count()) { await eth.last().click(); await kit.wait(2000); }
-await page.getByText('From my wallet').click(); await kit.wait(2500);
-await page.getByText('Regularly',{exact:true}).click();
-const f = page.locator('form, .form').filter({hasText:'From my wallet'}).first();
-await f.getByRole('textbox').first().fill('10'); await kit.wait(2500);
-await page.getByRole('button',{name:/^Review/}).last().click(); await kit.wait(4000);
-const r = page.locator('form, .form, section').filter({hasText:/Hold|Confirm/}).last();
-print((await r.innerText()).replace(/\s+/g,' ').match(/Your wallet asks.{0,500}/)?.[0] ?? (await r.innerText()).replace(/\s+/g,' ').slice(0,500));
-print(JSON.stringify(await r.getByRole('button').allInnerTexts()));
+let n=0;
+await page.route('**/__test-wallet-provider/client/sendtx', async (route) => { n++; if (n>1) return route.fallback(); const b=route.request().postData()||''; const a=b.match(/0x[0-9a-fA-F]{40}\b/)?.[0]??'0x0000000000000000000000000000000000000001'; await route.fulfill({status:200, json:{hash:'0x'+'ab'.repeat(32), address:a, again:false}}); });
+const t0=Date.now();
+await page.getByRole('button',{name:'Hold to buy'}).click({delay:1700});
+let s='';
+while (Date.now()-t0<55000) { s=(await page.locator('body').innerText()).replace(/\s+/g,' '); if (/doesn’t have this transaction|went in instead/.test(s)) break; await kit.wait(1000); }
+print('after', Math.round((Date.now()-t0)/1000),'s:', s.match(/.{0,60}(doesn’t have this transaction|went in instead|Waiting|Your wallet asks).{0,220}/)?.[0]);
+await t.snap('lost-said');
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(x=>/Hold|Change|Review|again|go on/i.test(x))));
