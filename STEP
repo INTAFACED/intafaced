@@ -1,9 +1,9 @@
-const s = await toPeople('Split'); const pg = s.page;
+const tabbed = async (tab) => { const h = await toPeople('Ask'); await h.page.getByRole('tab', { name: tab, exact: true }).filter({ visible: true }).first().click(); await h.page.waitForTimeout(1500); return h; };
+globalThis.tabbed = tabbed;
+const s = await tabbed('Split'); const pg = s.page;
 const posts = []; pg.on('request', (r) => { if (r.method() === 'POST' && /people-pay/.test(r.url())) posts.push(new URL(r.url()).pathname); });
-const boxes = pg.getByRole('textbox').filter({ visible: true });
-await boxes.nth(0).fill('30'); await pg.getByPlaceholder('Their @handle').or(pg.getByRole('textbox', { name: /handle/i })).filter({ visible: true }).first().fill(bh); await pg.waitForTimeout(3500);
-const hit = pg.getByText('@' + bh, { exact: true }).filter({ visible: true }).first(); if (await hit.count()) await hit.click(); await pg.waitForTimeout(1000);
-await pg.getByPlaceholder('Dinner').or(pg.getByRole('textbox', { name: /for/i })).filter({ visible: true }).last().fill('TEST dinner'); await pg.waitForTimeout(1500);
+await pg.getByRole('textbox').filter({ visible: true }).first().fill('30');
+await pg.getByRole('textbox', { name: /handle/i }).or(pg.getByPlaceholder('Their @handle')).filter({ visible: true }).first().fill(bh); await pg.waitForTimeout(3500);
+const hit = pg.getByText('@' + bh, { exact: true }).filter({ visible: true }); if (await hit.count()) await hit.first().click(); await pg.waitForTimeout(1500);
+await pg.getByRole('textbox', { name: 'For' }).or(pg.getByPlaceholder('Dinner')).filter({ visible: true }).first().fill('TEST dinner'); await pg.waitForTimeout(1500);
 await s.snap('a-split'); print((await said(pg)).match(/Pay Ask Split.{0,300}/)?.[0]);
-const go = pg.getByRole('button', { name: /^(Ask|Split).*\$/ }).filter({ visible: true }).last(); print(await go.innerText()); await go.click(); await pg.waitForTimeout(5000);
-await s.snap('a-split-done'); print('posts', posts, (await said(pg)).match(/Between you and others.{0,300}/)?.[0]);
