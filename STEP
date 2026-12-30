@@ -1,4 +1,6 @@
-await page.waitForTimeout(25000);
-await t.snap('stopped');
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(b.split('See its test').slice(1).join(' ').slice(0,300));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-6));
+t = await home('phone'); page = t.page; await page.waitForTimeout(3000);
+await page.getByText(/Test an idea/).first().tap({timeout:8000}).catch(e=>print(e.message.split('\n')[0]));
+await page.waitForTimeout(5000);
+await t.snap('phone-lab');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/bring|500|trade|idea|EMA/i.test(x)));
