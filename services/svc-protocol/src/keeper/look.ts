@@ -272,13 +272,14 @@ export function protectedAccountLook({ open, since }: LookDeps) {
     return { events: all, whole: all[0]?.told.what === 'made' };
   }
 
-  async function timeOf(client: KeeperClient, chainId: number, block: bigint): Promise<number> {
+  /** `head`: the newest block. One that can still be taken back is asked for each time, because another one with another time can take its place. */
+  async function timeOf(client: KeeperClient, { chainId, block, head }: { chainId: number; block: bigint; head: bigint }): Promise<number> {
     const key = `${chainId}:${block}`;
     const known = times.get(key);
     if (known !== undefined) return known;
     const { timestamp } = await client.getBlock({ blockNumber: block });
     if (times.size > 5_000) times.clear();
-    times.set(key, Number(timestamp));
+    if (block + YOUNG <= head) times.set(key, Number(timestamp));
     return Number(timestamp);
   }
 
@@ -297,7 +298,11 @@ export function protectedAccountLook({ open, since }: LookDeps) {
     const changes = await Promise.all(
       [...paid, ...other]
         .sort((a, b) => all.indexOf(b) - all.indexOf(a))
-        .map(async ({ told, block, tx }): Promise<ProtectedAccountChange> => ({ ...told, at: await timeOf(client, chainId, block), tx })),
+        .map(async ({ told, block, tx }): Promise<ProtectedAccountChange> => ({
+          ...told,
+          at: await timeOf(client, { chainId, block, head: blockNumber }),
+          tx,
+        })),
     );
     if (raw.owner === zeroAddress) return { now, state: null, tokens: [], waiting: [], changes, whole };
 
