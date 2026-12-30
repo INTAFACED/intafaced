@@ -1,7 +1,13 @@
-const d = page.getByRole('dialog').last();
-await d.getByRole('textbox',{name:'Auto-sell (stop loss)'}).fill('1450');
-await d.getByRole('button',{name:'Review exits'}).click();
-await kit.wait(3000);
-const r = page.getByRole('dialog').last();
-print((await r.innerText()).replace(/\s+/g,' ').slice(0,500));
-print('buttons', JSON.stringify(await r.getByRole('button').allInnerTexts()));
+let h=null;
+await page.route((u)=>u.pathname.endsWith("/venue/submit"), async (route) => { if (!h) h = await t.holdBack('orders/open', { fail: 503 }); await route.fallback(); });
+await page.getByRole('button',{name:/^Set ETH stop to/}).click();
+const seen=[]; const t0=Date.now();
+const read = async () => { const x=(await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,260); if (x!==seen.at(-1)?.x) seen.push({s:Math.round((Date.now()-t0)/1000),x}); };
+while (Date.now()-t0<25000 && !/Receipt|Declined/.test(seen.at(-1)?.x??'')) { await read(); await kit.wait(300); }
+for (let i=0;i<12;i++){ await kit.wait(500); await read(); }
+await t.snap('change-failing');
+print('armed', !!h, h ? await h.letGo().catch(e=>e.message) : '');
+const t1=Date.now(); let shot=false;
+while (Date.now()-t1<22000) { await read(); if(!shot && /Active/.test(seen.at(-1)?.x??'')) { await t.snap('change-active'); shot=true; } await kit.wait(400); }
+for (const q of seen) print(q.s+'s', q.x||'(no dialog)');
+print(kit.bookLine(await kit.venueBook(user)));
