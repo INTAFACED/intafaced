@@ -71,6 +71,8 @@ export interface Place {
   go(): void;
   /** True for a switch: the box stays open and the row shows the new state. */
   stays?: boolean;
+  /** Why it can't be opened right now. It is still found by its name, and says this. */
+  off?: string;
 }
 export interface Host {
   /** The market in front of the person. It is read once, when the box opens. */
@@ -81,7 +83,7 @@ export interface Host {
   /** Reads the whole text as something of the product itself: on the desk, "btc 1m 15m 4h with book". Null when it isn't that. */
   says?(text: string): Place | null;
   /** Puts these markets on the charts beside the main one, in this order. `off` says why it can't. Without it the box only lists them. */
-  beside?(markets: readonly Market[]): Place & { off?: string };
+  beside?(markets: readonly Market[]): Place;
   /** Goes to a room, also to a part of it. Without it only the rooms in `places` open, and only as a whole. */
   visit?(to: Visit): void;
   /** The product's own review for a move of money. Without it the box shows what `plug.money.review` says as a sheet. */
@@ -391,7 +393,8 @@ function unreadRow(s: Seen, names: Shelf, id = UNREAD): Row {
     `${id}|unread`,
   );
 }
-const placeRow = (s: Seen, p: Place): Row => row(s, `place:${p.id}`, p.title, p.now?.() ?? '', { is: 'place', place: p }, `place:${p.id}`);
+const placeRow = (s: Seen, p: Place): Row =>
+  row(s, `place:${p.id}`, p.title, p.now?.() ?? '', { is: 'place', place: p }, `place:${p.id}`, p.off ?? null);
 const wordRow = (s: Seen, w: Word): Row => ({
   ...row(s, `word:${w.word}`, w.word, 'line' in w ? w.line.replace(/\{(\w+)\}/g, (_, b: string) => w.first[b] ?? '…') : w.title, {
     is: 'word',
@@ -1226,10 +1229,12 @@ export function find(s: Seen, words: string): readonly Group[] {
   // Never splice out a refused negated line in favor of a fuzzy-matched action.
   const risk = line?.off && /^(risks?|dangers?)$/.test(typed),
     lost = !NEGATED.test(typed) && (risk || (line?.off && !(line!.thing as Line).word && !about && !/\d/.test(typed)));
+  // One of our own places that can't be opened now was understood all the same: it says why itself.
+  const stands = (r: Row): boolean => !r.off || r.id.startsWith('place:');
   const other = (h: Hit): boolean =>
     (risk && h.part === 'now') ||
     (h.part === 'past' && (asWhole || newest)) ||
-    ((h.part === 'do' || h.part === 'go') && !h.row.off && (h.tier === -1 || h.tier === -2 || (h.tier <= WORDS && typed.includes(' '))));
+    ((h.part === 'do' || h.part === 'go') && stands(h.row) && (h.tier === -1 || h.tier === -2 || (h.tier <= WORDS && typed.includes(' '))));
   const elsewhere = !!lost && hits.some(other);
   // And what the line already does doesn't stand there a second time.
   const same = line && !line.off ? line.means.slice(line.means.indexOf('|') + 1) : null;
@@ -1462,7 +1467,7 @@ function saidRow(s: Seen, text: string): Row | null {
     ? { ...row(s, 'said', p.title, p.now?.() ?? '', { is: 'place', place: p }, `said|${text.trim().toLowerCase()}`), word: null }
     : null;
 }
-function besideRow(s: Seen, p: Place & { off?: string }, markets: readonly Market[]): Row {
+function besideRow(s: Seen, p: Place, markets: readonly Market[]): Row {
   const note = p.now?.() ?? '',
     means = `beside|${markets.map((m) => m.id).join()}|${note}`;
   return { ...row(s, 'beside', p.title, note, { is: 'place', place: p }, means, p.off ?? null), word: null, named: true };
@@ -1612,7 +1617,7 @@ function start(s: Seen, names: Shelf): readonly Group[] {
     'go',
     s
       .places()
-      .filter((p) => p.kind === 'room')
+      .filter((p) => p.kind === 'room' && !p.off)
       .map((p) => placeRow(s, p)),
   );
   return out;
