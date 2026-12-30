@@ -1,13 +1,26 @@
-const pick=async id=>page.locator('[data-pick="'+id+'"]').click({timeout:3500})
-for(const id of ['chart1','book1','trades1']){
- await pick(id)
- await page.getByRole('button',{name:/^Group 2,/}).click({timeout:3500})
- await page.keyboard.press('Escape')
+const sample=async phase=>print(phase,await page.evaluate(()=>{const box=id=>document.querySelector('[data-menu="'+id+'"]')?.closest('.box'), txt=(e,n=75)=>e?.innerText.replace(/\s+/g,' ').slice(0,n), c=box('chart1'),b=box('book1'),p=box('trades1'),o=box('ticket1');return {at:new Date().toISOString(),online:navigator.onLine,groups:[c,b,p,o].map(e=>txt(e?.querySelector('[data-pick]'))),chart:c?.querySelector('[aria-label*=" chart,"]')?.ariaLabel?.split('.')[0],bars:txt(c,112),ask:txt(b?.querySelector('.asks .level')),bid:txt(b?.querySelector('.bids .level')),mid:txt(b?.querySelector('.mid')),prints:txt(p?.querySelector('.printsList'),83),ticket:o?.querySelector('form')?.ariaLabel,other:txt(box('chart2'),79),status:document.body.innerText.match(/.{0,10}(?:offline|reconnect|connection|connecting|can’t reach|ago|as of).{0,24}/ig)?.slice(0,5),dim:[b,p].map(e=>!!e?.querySelector('.before'))}}))
+const check=async()=>{const b=await kit.venueBook(user);print(kit.here.sha,b.orders.length,b.positions.length,String(await kit.venueMoney(user)))}
+const failures=new Set(), successes=new Set()
+const log=(r,list)=>{const u=new URL(r.url());if(u.searchParams.get("symbol")==='ETH-PERP'&&/\/(book|candles|trades)$/.test(u.pathname)) list.add(u.pathname.split('/').at(-1))}
+const failed=r=>log(r,failures),ok=r=>{if(r.ok())log(r,successes)}
+page.on('requestfailed',failed)
+await sample('before')
+try{
+ await page.context().setOffline(true)
+ await page.waitForTimeout(2000)
+ await kit.price('ETH',3140)
+ await page.waitForTimeout(6500)
+ await sample('during')
+ print('unreachable',Array.from(failures))
+}finally{
+ page.on('response',ok)
+ await page.context().setOffline(false)
 }
-await pick('chart1')
-await page.getByRole('textbox',{name:'Find market'}).fill("ETH",{timeout:3500})
-await page.locator('button.pickRow').filter({hasText:/^ETH/}).first().click({timeout:3500})
-await page.mouse.move(3,3)
-await page.waitForTimeout(3500)
-const snap=async label=>print(label,await page.evaluate(()=>{const boxes=['chart1','book1','trades1','ticket1','strip1','chart2'];return [new Date().toISOString(),navigator.onLine,document.querySelector('form[aria-label^="Order for"]')?.ariaLabel,document.body.innerText.match(/.{0,20}(?:offline|reconnect|connection|connecting|can’t reach).{0,35}/ig)?.slice(0,3),...boxes.map(id=>{const b=document.querySelector('[data-menu="'+id+'"]')?.closest('.box');return [id,b?.innerText.replace(/\s+/g,' ').slice(0,id==='ticket1'?350:145),b?.querySelectorAll('canvas').length,b?.querySelector('.before,.late,.warn')?.innerText?.slice(0,40)]})]}))
-await snap('linked')
+await page.waitForTimeout(3000)
+await sample('after3')
+await page.waitForTimeout(7000)
+await sample('after10')
+print('read',Array.from(successes))
+page.off('requestfailed',failed)
+page.off('response',ok)
+await check()
