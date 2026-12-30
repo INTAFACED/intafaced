@@ -1,3 +1,5 @@
-for (let i=0;i<16;i++){ const b = await kit.venueBook(user); const e=b.orders.find(o=>o.side==='buy'); const txt=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const m=txt.match(/Mark \| ([\d.]+)/)?.[1];
- print(i*10+'s mark='+m+' filled='+e?.filled+' status='+e?.status+' stops='+b.orders.filter(o=>o.trigger).map(o=>o.amount+'/'+o.remaining+' '+o.trigger.state).join(';')+' pos='+b.positions.map(p=>p.size));
- if (e && Number(e.filled)>0) break; if(!e) break; await page.waitForTimeout(10000); }
+const b = await kit.venueBook(user); print(b);
+const txt=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=txt.indexOf('Positions |'); print(txt.slice(i,i+800));
+await t.snap('lit-filled');
+print(await t.close('LIT').catch(e=>'ERR '+e.message));
+print(await kit.venueBook(user));
