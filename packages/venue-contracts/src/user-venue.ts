@@ -1068,6 +1068,8 @@ export interface UserVenueDepositRoute {
   readonly warning?: string | null;
   readonly credits?: 'sender' | 'account';
   readonly arrivalSeconds?: number | null;
+  /** The payment says which of the wallet's accounts it is for (`withDepositAccount`). Only practice on its TEST chain reads that. */
+  readonly namesAccount?: true;
 }
 
 export interface UserVenueAssetRoute {

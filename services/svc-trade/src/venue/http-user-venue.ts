@@ -66,7 +66,8 @@ export function readWalletReads(raw: unknown): VenueWalletReads | null {
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
-export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
+/** `practice`: nobody else's route may ask a wallet to put anything into its payment. */
+export function readDepositRoute(raw: unknown, practice = false): UserVenueDepositRoute | null {
   if (raw === null || raw === undefined || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const token = typeof r.token === 'string' ? r.token.toLowerCase() : '';
@@ -104,6 +105,7 @@ export function readDepositRoute(raw: unknown): UserVenueDepositRoute | null {
     warning,
     ...(r.credits === 'sender' || r.credits === 'account' ? { credits: r.credits } : {}),
     arrivalSeconds,
+    ...(practice && r.namesAccount === true ? { namesAccount: true as const } : {}),
   };
 }
 
@@ -606,7 +608,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return {
       venue: v,
       chainId: body.chainId,
-      depositRoute: readDepositRoute(body.deposit),
+      depositRoute: readDepositRoute(body.deposit, v.practice === true),
       walletReads: readWalletReads(body.walletReads),
     };
   }

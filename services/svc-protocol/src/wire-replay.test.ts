@@ -328,8 +328,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = 'a61cdc0552fcb5b5e49b535f76ed544ec62d6591e2a9d99ca2f4cc2f2ba7abfd';
-const EXPECTED_INPUTS_SHA256 = '8ddbc568161772dc227ffb95f9896f18cec2c133a3a529c3e56aee50bff6e520';
+const EXPECTED_CALLERS_SHA256 = 'adde89f1c449b8d5c6a865e322eea689fbafd94785bc7e1d7d1b69741b34d4a2';
+const EXPECTED_INPUTS_SHA256 = 'f2428d72fd2fff859dbf9e3461644326a6bc70997fd6b003d9aa88797103bef6';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'amm.pairs': '7c31eb100f7966230e736fc8e284ccbbb402d142b7629a3e8bd4988269c65e60',
   buildSessionGrant: '0b1641097fea5ffe5cb64daae37d83320053f57b1eef4fb195c464b781e8f36b',
@@ -363,6 +363,10 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'pqAccount.withdrawalAddressSend': 'c658fcb7880aaae8ce08e50daa1b1932d8602955f6922abf4e81760f0a58d18b',
   'pqAccount.withdrawalAddresses': 'b9c9006563ab50fb77c2cc1ad6590e7c377ee41e1ce69663cc232611013ec43c',
   predictAddress: 'c9390fd3921731e34b1294ec53840125b9dbcdc62cee0ec0bfeb11324458b899',
+  'protectedAccount.follow': 'c3030e5bed39d588bbf88c22c610cad92426231dc60ee1fd54e849ec78650d3a',
+  'protectedAccount.followed': 'c349287d8c3dd2eda0cae551c928ec62dcf5fc93fd4df75f6f364724e41475ba',
+  'protectedAccount.unfollow': 'c149c53dc7212698e6693204913dc56bd839b05918f0e5107450f517bdb49eb7',
+  'protectedAccount.where': '2e8d0b6579c0d72bca94494d2739f5cba956e7b7e8cdff63137c084bad894dd6',
   'representation.accept': '87fd15739ee19fc96c2889ce588acfaa22c2ec8a9ba6fa580a2453f20b679bde',
   'representation.status': 'e3b60bdc8baaf188aae1c8414808e0d05a8c7b3ce0e211d74c48834366315b7e',
   'sessions.list': '51dedae678d3db3100fe0f09fc08efdb73a5fb9af037811bdc787bc138e464fa',

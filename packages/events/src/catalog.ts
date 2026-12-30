@@ -508,6 +508,35 @@ export const protocolSessionKeyCancelled = defineEvent(
   'A session key was revoked on chain. Consumers stop routing agent execution through it.',
 );
 
+export const PROTECTED_ACCOUNT_WARNINGS = [
+  'payment_asked',
+  'leave_asked',
+  'change_asked',
+  'daily_changed',
+  'owner_named',
+  'owner_changed',
+  'heir_waits',
+  'silence',
+  'unfollowed',
+] as const;
+
+export const protocolProtectedAccountWarned = defineEvent(
+  'protocol',
+  'protected_account',
+  'triggered',
+  1,
+  z.object({
+    userId: userIdSchema,
+    chainId: z.number().int().positive(),
+    account: evmAddressSchema,
+    warning: z.enum(PROTECTED_ACCOUNT_WARNINGS),
+    /** From when it can happen. Null: it has happened. */
+    from: z.string().datetime({ offset: true }).nullable(),
+    warningKey: z.string().min(1).max(256),
+  }),
+  'Something is under way on a protected account that this person follows. Read from the chain: nothing here can cause or stop it. Consumers dedupe on (warningKey).',
+);
+
 export const agentActionCompleted = defineEvent(
   'agents',
   'action',
@@ -1408,6 +1437,7 @@ export const EVENT_CATALOG = {
   protocolAccountCreated,
   protocolSessionKeyCreated,
   protocolSessionKeyCancelled,
+  protocolProtectedAccountWarned,
   agentActionCompleted,
   agentActionRejected,
   agentUsageSettled,

@@ -37,6 +37,7 @@ import {
   p2pTradeDisputed,
   p2pTradeFiatSent,
   positionUpdated,
+  protocolProtectedAccountWarned,
   rankUpdated,
   securityFactorChanged,
   wiringSocketReason,
@@ -156,6 +157,9 @@ export interface SubscribeOptions {
   readonly reconAlertFeed?: ReconAlertFeedStore;
   readonly now?: () => Date;
 }
+
+const UTC_MINUTE = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' });
+const utcMinute = (iso: string): string => `${UTC_MINUTE.format(new Date(iso))} UTC`;
 
 /** A person's own agent has a page; a built-in one is on the page of all agents. */
 const agentPage = (agentId: string): string => (z.guid().safeParse(agentId).success ? `/agents/${agentId}` : '/agents');
@@ -930,6 +934,30 @@ export async function subscribeNotificationEvents(
         }),
       );
     }),
+  );
+
+  pendingAttachments.push(
+    attach(
+      bus,
+      'protocolProtectedAccountWarned',
+      protocolProtectedAccountWarned.subject,
+      'notify-protected-account-warned',
+      async (payload) => {
+        nakIfRetryable(
+          await notify.create({
+            userId: payload.userId,
+            kind: `protocol.protected_account.${payload.warning}`,
+            titleKey: `notify.protocol.protected_account.${payload.warning}.title`,
+            bodyKey: `notify.protocol.protected_account.${payload.warning}.body`,
+            params: { account: payload.account, from: payload.from === null ? '' : utcMinute(payload.from) },
+            href: null,
+            severity: 'critical',
+            sourceSubject: protocolProtectedAccountWarned.subject,
+            sourceIdempotencyKey: payload.warningKey,
+          }),
+        );
+      },
+    ),
   );
 
   pendingAttachments.push(
