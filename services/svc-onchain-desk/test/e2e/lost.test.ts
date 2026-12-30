@@ -9,6 +9,10 @@ import { USDC, WETH } from '../support/local-chain.js';
 let w: World;
 let node: Server;
 let leavesOut = false;
+/** While this is a list, whoever asks for the code of an address waits in it. */
+let held: (() => void)[] | null = null;
+/** And this refuses them, however often they ask. */
+let refuses = false;
 
 beforeAll(async () => {
   w = await World.create(inject('postgres'));
@@ -16,6 +20,9 @@ beforeAll(async () => {
     void (async () => {
       let body = '';
       for await (const chunk of req) body += String(chunk);
+      const line = body.includes('eth_getCode') ? held : null;
+      if (line !== null) await new Promise<void>((resolve) => line.push(resolve));
+      if (refuses && body.includes('eth_getCode')) return void res.writeHead(503).end();
       const answer = await fetch(w.chain.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
       const all = (await answer.json()) as { result?: unknown } | { result?: unknown }[];
       if (leavesOut && body.includes('eth_getLogs'))
@@ -33,6 +40,8 @@ afterAll(async () => {
 const started = () => w.start({ env: { ONCHAIN_DESK_RPC_URL: `http://127.0.0.1:${(node.address() as AddressInfo).port}` } });
 afterEach(async () => {
   leavesOut = false;
+  held = null;
+  refuses = false;
   w.cow.solving = true;
   for (const ours of w.processes) await w.kill(ours);
 });
@@ -154,5 +163,48 @@ describe('an answer that got lost', () => {
     await c.do(steps.slice(1));
     // The network says so at once, long before we have counted that far.
     expect((await outcome(c, planId)).body.outcome).toBe('placed');
+  });
+});
+
+// Catches: "nothing happened" said of an order that we hold, or that another copy of the same question may still place. The front door believes a
+// fault that names a code of ours, and then the app offers to send it again as a new order.
+describe('a fault while an order is taken', () => {
+  const signedOrder = async (c: Customer) => {
+    w.cow.solving = false;
+    const draft = await c.draft({ sellAmount: '100', atLeast: '0.049', validForSeconds: DAY });
+    await c.do(draft.steps);
+    return { uid: draft.uid, sent: { wallet: c.address, order: draft.order, signature: await c.sign(draft.typedData) } };
+  };
+
+  it('once it is written down: the answer names no code, and the order is there once', async () => {
+    await started();
+    const { uid, sent } = await signedOrder(await w.customer({ usdc: 1_000 }));
+    // The same moment that stores the order takes away what its answer is read from.
+    await w.sql.unsafe(`
+      CREATE FUNCTION onchain_desk.breaks() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN ALTER TABLE onchain_desk.invalidated RENAME TO invalidated_away; RETURN NULL; END $$;
+      CREATE TRIGGER breaks AFTER INSERT ON onchain_desk.signed_orders FOR EACH STATEMENT EXECUTE FUNCTION onchain_desk.breaks();`);
+    const answer = await w.call('POST', '/v1/orders', sent);
+    await w.sql.unsafe(`
+      DROP TRIGGER breaks ON onchain_desk.signed_orders; DROP FUNCTION onchain_desk.breaks();
+      ALTER TABLE onchain_desk.invalidated_away RENAME TO invalidated;`);
+    expect(answer.status).toBe(500);
+    expect(JSON.stringify(answer.body)).not.toContain('"code"');
+    expect(await w.call('POST', '/v1/orders', sent)).toMatchObject({ status: 200, body: { uid } });
+    expect(await w.sql`SELECT 1 FROM signed_orders WHERE uid = ${uid}`).toHaveLength(1);
+  });
+
+  it('of one copy, while another is still under way: only the last one may say that nothing happened', async () => {
+    await started();
+    const { sent } = await signedOrder(await w.customer({ usdc: 1_000 }));
+    const line: (() => void)[] = (held = []);
+    const both = [w.call('POST', '/v1/orders', sent), w.call('POST', '/v1/orders', sent)];
+    await w.until('both to wait for the node', async () => line.length >= 2, { mine: false });
+    [held, refuses] = [null, true];
+    for (const go of line) go();
+    const answers = await Promise.all(both);
+    expect(answers.every((a) => a.status >= 500)).toBe(true);
+    expect(answers.map((a) => a.body.error?.code ?? 'none').sort()).toEqual(['none', 'onchain_desk.chain_unavailable']);
+    expect(await w.sql`SELECT 1 FROM signed_orders WHERE wallet = ${sent.wallet.toLowerCase()}`).toHaveLength(0);
   });
 });
