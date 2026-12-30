@@ -1,13 +1,15 @@
-await t.go('/home');
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(4000);
 const found = () => page.locator('.found, .inkbody').filter({ visible: true }).last();
 const txt = async () => (await found().innerText().catch(e=>'(gone)')).replace(/\s+/g,' ').slice(0,420);
-for (const q of ['how much can i withdraw?','what is my leverage?','am i safe?','what can hurt me?','do i have a stop?','will i get liquidated?','can i walk away?','my losing trades','my open trades']) {
+const leave = async () => (await page.locator('.leaving').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,300);
+print('leaving ON: '+await leave());
+for (const q of ['how much can i withdraw?','what is my leverage?','am i safe?','do i have a stop?','will i get liquidated?','can i walk away?','my open trades']) {
   print('>> '+q); await t.ask(q);
   await page.context().setOffline(true);
   await page.waitForTimeout(20000);
-  print('OFF: '+await txt()); await t.snap('home-off-'+q.replace(/[^a-z0-9]+/gi,'-'));
+  print('OFF: '+await txt()); print('leaving: '+await leave()); await t.snap('desk-off-'+q.replace(/[^a-z0-9]+/gi,'-'));
   await page.context().setOffline(false);
   await page.waitForTimeout(8000);
-  print('BACK: '+await txt());
+  print('BACK: '+(await txt()).slice(0,200));
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
 }
