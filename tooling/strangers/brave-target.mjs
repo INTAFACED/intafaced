@@ -69,8 +69,13 @@ async function code() {
         .reverse()
         .find((l) => l.includes(who.email));
     if (!line) continue;
-    const m = JSON.parse(line);
-    const found = /\b(\d{6})\b/.exec([m.subject, m.text, m.html, m.code].join(' '));
+    // The mailbox writes some mails as JSON and some as a plain line.
+    let text = line;
+    try {
+      const m = JSON.parse(line);
+      text = [m.subject, m.text, m.html, m.code].join(' ');
+    } catch {}
+    const found = /\b(\d{6})\b/.exec(text);
     if (found) return found[1];
   }
   throw new Error('no local code');
@@ -545,15 +550,24 @@ try {
   report('signed in');
   const before = await holdings();
   assert.ok(before.positions === 0 && before.orders === 0);
-  // From here on nothing that opens, signs or sends an order leaves the browser.
-  await context.route(/\/venue\/(session\/start|prepare|submit)(\?|$)/, (route) => (calls.order++, route.abort()));
-  page.on('request', (r) => {
-    if (r.method() !== 'GET' && /alerts?[./](create|make|add|set)/i.test(new URL(r.url()).pathname)) calls.alert++;
-  });
+  // From here on nothing that opens, signs or sends an order, and no new alert, leaves the browser.
+  const ORDER = /\/venue\/(session\/start|prepare|submit)(\?|$)/,
+    ALERTS = /create\w*alert|alerts?[./]create/i;
+  await context.route(ORDER, (route) => (calls.order++, route.abort()));
+  await context.route(ALERTS, (route) => (calls.alert++, route.abort()));
   await page.goto(DESK, { waitUntil: 'domcontentloaded' });
   await page.locator('.topbar [data-goes=account]').first().waitFor({ timeout: 45000 });
   await wait(2500);
   const saved = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }));
+  // Planted calls: a guard that catches nothing would also report nothing.
+  await page.evaluate(() =>
+    Promise.allSettled(
+      ['/venue/submit', '/venue/prepare', '/venue/session/start', '/notify.createAlert'].map((to) => fetch(to, { method: 'POST' })),
+    ),
+  );
+  report('planted calls caught', calls);
+  assert.deepEqual(calls, { order: 3, alert: 1 });
+  calls.order = calls.alert = 0;
   const env = await page.evaluate(() => ({ brave: !!navigator.brave, headless: navigator.userAgent.includes('Headless') }));
   assert.deepEqual(env, { brave: true, headless: false });
   for (const [width, height] of SIZES) {
