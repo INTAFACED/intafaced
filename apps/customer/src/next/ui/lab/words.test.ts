@@ -4,6 +4,7 @@ import { add, round, sub } from '../../base/dec.ts';
 import type { LabCheck, LabIdea, LabRates, LabResult, LabTest, LabVerdict } from '../../plug/lab.ts';
 import {
   answerOf,
+  askedOf,
   chartIn,
   coinIn,
   costRows,
@@ -11,15 +12,18 @@ import {
   ideasSaid,
   KEPT,
   lineTone,
+  newDaysWords,
   offerIn,
   onCoin,
   openWords,
   resultTone,
+  startWords,
   toldWords,
   twinsOf,
   uncheckedWords,
   waitWords,
   whyWords,
+  worstWords,
 } from './words.ts';
 
 const partial = <T>(some: Partial<T>): T => some as T;
@@ -211,4 +215,46 @@ it('says the coin beside words that name another one or none', () => {
   expect(onCoin('Buy BTC when it falls 5% in a day', 'BTC')).toBe('');
   expect(onCoin('buy ethereum when it falls 5% in a day', 'ETH')).toBe('');
   expect(onCoin('Buy kPEPE when it falls 5% in a day', 'kPEPE')).toBe('');
+});
+
+// Catches: a late start, a worst day or a check on new days that reads better than what the test holds.
+it('answers what somebody asks who trusts no test', () => {
+  const DAY = 86_400_000,
+    from = Date.UTC(2026, 0, 1),
+    test = { from, until: from + 140 * DAY, kind: 'try' } as const,
+    kept = { state: 'closed', from: test.until, until: test.until + 30 * DAY } as const,
+    r = partial<LabResult>({
+      start: '1000',
+      end: '1300',
+      net: '300',
+      gross: '350',
+      held: '-40',
+      trades: 40,
+      fallPercent: '6.04',
+      trust: { verdict: 'maybe_luck', says: '', checks: [], luckIn100: 12, realCosts: true },
+      hurts: {
+        underMs: 13 * DAY,
+        stillUnder: false,
+        stop: null,
+        jump: null,
+        shuffled: null,
+        day: { at: from + 6 * DAY, usd: '31.2', percent: '3.12' },
+      },
+      starts: { days: 30, endLater: '970', all: 111, up: 60, down: 41, worst: { day: from + 2 * DAY, percent: '-8.31' } },
+    }),
+    asked = Object.fromEntries(askedOf(test, r, 'Bitcoin', kept, null));
+  expect(Object.keys(asked)).toEqual(['Only luck?', 'Just holding?', 'Another start?', 'The worst day?', 'On new days?']);
+  expect(asked['Another start?']).toBe(
+    'Begun 30 days later, the same $1,000 would have ended at $970, not $1,300. Of 111 days to begin on, 60 had made money 30 days after, 41 had lost, 10 had done neither. The worst, 3 Jan 2026, had lost 8.3%. They overlap: together they are only 4 separate months.',
+  );
+  expect(asked['The worst day?']).toBe(
+    'On 7 Jan 2026 it was down $31, or 3.1%, in one day. From its highest point it fell 6.0%. The longest way back took 13 days.',
+  );
+  expect(asked['On new days?']).toContain('Nobody knows yet.');
+  // A test of forty days shows no other start, and one from before the lab looked at days names none.
+  expect(startWords({ ...r, starts: null }, { from, until: from + 41 * DAY })).toBe('Nobody can tell from only 41 days.');
+  expect(startWords({ ...r, starts: 'old' }, test)).toBe('This test was made before the lab looked at that. Test it again to see.');
+  expect(worstWords({ ...r, hurts: { ...r.hurts!, day: null } })).toMatch(/^From its highest point/);
+  // Used, and it lost there.
+  expect(newDaysWords(r, { ...kept, state: 'opened' }, { netPercent: '-2.4' })).toContain('it lost 2.4%');
 });

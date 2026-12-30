@@ -269,9 +269,23 @@ export class Stage implements Drawn {
     };
     const quote = plug.quote(market.id);
     follow(quote, () => {
-      const q = quote.read();
+      const q = quote.read(),
+        previous = this.fresh ? this.quote : undefined;
       this.quote = val(q);
       this.fresh = q.is === 'known';
+      // The chart follows the last trade. Keep every new mark for the next drag, but a mark or bid
+      // changing alone draws nothing on a current candle. The candle feed and the countdown wake it separately.
+      if (
+        this.quote?.last &&
+        previous?.last === this.quote.last &&
+        previous.high24h === this.quote.high24h &&
+        previous.low24h === this.quote.low24h &&
+        this.feed.state === 'known' &&
+        this.current &&
+        this.reading.read().candle?.c === this.lastPrice() &&
+        !this.drag
+      )
+        return;
       const now = this.stands?.at;
       if (this.fresh && now && this.feed.ahead(Number(now), Date.now())) this.takeFeed();
       this.remark();

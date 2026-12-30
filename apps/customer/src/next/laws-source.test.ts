@@ -882,7 +882,7 @@ live/lab/shape.ts
   .net → net ×2
   .netPercent → netPercent ×3
   .part → strategy.size
-  .percent → net | size | openPrice | oneIn20.percent | loss
+  .percent → net | size | openPrice | oneIn20.percent | loss | percent | worst.percent | worst
   .percentOfMoney → part
   .says → trust.says | says
   .shuffled → loss
@@ -9156,9 +9156,9 @@ ui/lab/parts.tsx
   Costs() line#6 → says
   Elsewhere() → says
   Final checkTry ## → netPercent
-  Hurts() dollars#0 → fall | abs#0:row.usd | stop | jump | shuffled.usd
+  Hurts() dollars#0 → day.usd | fall | abs#0:row.usd | stop | jump | shuffled.usd
   Hurts() line#1 → pct·1 ×2
-  Hurts() pct#0 → abs#0:fallPercent | shuffled.percent
+  Hurts() pct#0 → day.percent | abs#0:fallPercent | shuffled.percent
   Line #: # → about
   Money it begins with → money | from
   What is compared → net ×2 | gross | held | pct·1 | abs#0:fallPercent

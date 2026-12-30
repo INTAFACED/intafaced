@@ -80,7 +80,24 @@ describe('what the test saw', () => {
       stillUnder: false,
       worstTrade: { usd: '150', percent: '15' },
       longestLosingRow: { trades: 2, usd: '120' },
+      // It never stood under the 1000 that its only day began with.
+      worstDay: null,
     });
+  });
+
+  // Catches: a worst day counted from midnight's first candle, or from the start of the test, instead of from what was there when the day began.
+  it('the worst day, from what the money was when that day began', async () => {
+    // Day one begins at 1000 and ends at 1100 after 24 candles. Day two falls to 1045 and comes back to 1090. Day three only rises.
+    const days = [
+      ...Array.from({ length: 23 }, () => '990'),
+      '1100',
+      '1080',
+      '1045',
+      ...Array.from({ length: 22 }, () => '1090'),
+      ...Array.from({ length: 24 }, () => '1200'),
+    ];
+    const { seen } = await lossOf(inputOf(resultOf('1000', days)));
+    expect(seen.worstDay).toEqual({ usd: '55', percent: '5', day: '1970-01-02T00:00:00.000Z' });
   });
 
   it('counts from the start money, and says when the money never came back', async () => {
@@ -98,6 +115,7 @@ describe('what the test saw', () => {
       longestUnderMs: 0,
       worstTrade: null,
       longestLosingRow: { trades: 0, usd: '0' },
+      worstDay: null,
     });
     expect(wholeTest).toMatchObject({
       oneIn2: { percent: '0.00' },

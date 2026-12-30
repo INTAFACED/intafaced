@@ -25,7 +25,7 @@ import {
   type VenueIntent,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
-import { CLOSE_PREFIX, HOME_PREFIX, type AccountBeside, type AccountUse } from '../../venue/account-use.js';
+import { CLOSE_PREFIX, HOME_PREFIX, movesMoney, type AccountBeside, type AccountUse } from '../../venue/account-use.js';
 import { AccountUsedError, type UserVenueDoor, UserVenueDoorError } from '../../venue/user-venue-door.js';
 import type { StoredVenueAction } from '../../venue/prepared-action-store.js';
 import type { EverythingNow, EverythingOff } from './everything-off.js';
@@ -879,13 +879,15 @@ export class StrategyDoor {
     const account = { venueId: r.venueId, owner: r.owner, subAccount: r.subAccount };
     if (signed && !(await this.askedOf(principal, account)).some(({ businessKey }) => businessKey === signed.actionKey))
       return refuse('quant.live_request_invalid', 'that signature is for something else', 400);
-    await this.sendHome(principal, { store: signals.store, venue, account }, signed);
+    await this.sendHome(principal, { store: signals.store, venue, account, closes }, signed);
     // What is there is read first, and whose it is after it: whatever began in between is seen, and nothing is offered of what is somebody's.
     if (!venue.accountSummary) return refuse('quant.live_plan_unavailable', 'the exchange does not say what is there', 503);
     const [positions, { value }] = await Promise.all([venue.positions(account), venue.accountSummary(account)]);
-    const isUsed = refusalOf(await signals.store.uses(account, this.deps.now()));
+    const uses = await signals.store.uses(account, this.deps.now());
+    const isClosed = positions.value.length === 0;
+    const isUsed = refusalOf(closes && !isClosed ? uses.filter((one) => !movesMoney(one)) : uses);
     if (isUsed) return refuse(...isUsed);
-    if (positions.value.length > 0) return closes ? this.closing(principal, r, { signals, venue }) : refuse(...STILL_OPEN);
+    if (!isClosed) return closes ? this.closing(principal, r, { signals, venue }) : refuse(...STILL_OPEN);
     const moves = await this.movesHome(principal, account);
     const amount = movable(value.equity);
     if (compare(amount, ZERO) <= 0) return { amount: null, sign: null };
@@ -929,10 +931,17 @@ export class StrategyDoor {
     const shown = held.find((one) => one.symbol === position?.symbol);
     if (!position || !shown) return refuse('quant.live_plan_unavailable', 'what is open there changed just now. Ask again', 503);
     const closing = oneHeld({ ...shown, size: position.size });
-    const closes = (await this.askedOf(principal, account)).filter(({ businessKey }) => businessKey.startsWith(CLOSE_PREFIX));
-    // The same question gets the same order, for as long as it fits and can still be sent.
-    for (const { signature, lastOutcome, prepared, businessKey } of closes.toReversed())
-      if (!signature && lastOutcome === null && endOf(prepared) > this.deps.now().getTime() + CLOSE_OFFERED_FOR_MS)
+    const asked = await this.askedOf(principal, account);
+    const closes = asked.filter(({ businessKey }) => businessKey.startsWith(CLOSE_PREFIX));
+    const lastSent = Math.max(0, ...asked.map(({ signature, sentAt, createdAt }) => (signature ? (sentAt ?? createdAt).getTime() : 0)));
+    // The same question gets the same order, for as long as it fits and can still be sent, and nothing went out after it was made ready.
+    for (const { signature, lastOutcome, prepared, businessKey, createdAt } of closes.toReversed())
+      if (
+        !signature &&
+        lastOutcome === null &&
+        createdAt.getTime() >= lastSent &&
+        endOf(prepared) > this.deps.now().getTime() + CLOSE_OFFERED_FOR_MS
+      )
         if (await signals.stillCloses(position, prepared)) return { amount: null, sign: this.unnamed(businessKey, prepared), closing };
     const prefix = `${CLOSE_PREFIX}${r.runId}:`;
     const key = `${prefix}${closes.filter(({ businessKey }) => businessKey.startsWith(prefix)).length + 1}`;
@@ -980,7 +989,8 @@ export class StrategyDoor {
   /**
    * One move at a time. What had no answer yet goes out once more as it is, and only when it has one a new signature goes out. Whether the account is
    * still free for it is asked once more in the step that stores that signature (`assertMayTouch`): it can be older than the strategy that trades
-   * there now, and the money under that one stays. Money that was on its way there for a run that is over is never sent for again.
+   * there now, and the money under that one stays. Money that was on its way there for a run that is over is never sent for again. An order that closes
+   * waits for no move: that can take days to be answered, and the price doesn't wait.
    */
   private async sendHome(
     principal: Principal,
@@ -988,7 +998,13 @@ export class StrategyDoor {
       store,
       venue,
       account,
-    }: { readonly store: SignalStore; readonly venue: UserVenue; readonly account: UserVenueAccount & AccountBeside },
+      closes,
+    }: {
+      readonly store: SignalStore;
+      readonly venue: UserVenue;
+      readonly account: UserVenueAccount & AccountBeside;
+      readonly closes: boolean;
+    },
     signed: Signed | null,
   ): Promise<void> {
     const { door, now } = this.deps;
@@ -1007,7 +1023,8 @@ export class StrategyDoor {
         uses = await others();
       }
     }
-    const isUsed = refusalOf(uses);
+    const isClose = signed ? signed.actionKey.startsWith(CLOSE_PREFIX) : closes;
+    const isUsed = refusalOf(isClose ? uses.filter((one) => !movesMoney(one)) : uses);
     if (isUsed) return refuse(...isUsed);
     if (!signed) return;
     const isOpen = await this.isOpenFor(principal, signed.actionKey, (await venue.positions(account)).value);

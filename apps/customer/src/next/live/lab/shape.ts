@@ -210,7 +210,9 @@ function resultOf(t: TestReply): LabResult | null {
         const v = of(p);
         return v === undefined ? [] : [{ t: at(p.at), v: chartValue(v) }];
       }),
-    hold = line((p) => p.held);
+    hold = line((p) => p.held),
+    worst = t.loss?.seen.worstDay,
+    starts = t.loss?.starts;
   return {
     start: m.start,
     end: m.end,
@@ -238,7 +240,20 @@ function resultOf(t: TestReply): LabResult | null {
       stop: t.loss.oneTrade && fig(t.loss.oneTrade.atStop.usd),
       jump: t.loss.oneTrade && fig(t.loss.oneTrade.atFiveTimes.usd),
       shuffled: t.loss.wholeTest && { usd: fig(t.loss.wholeTest.oneIn20.usd), percent: fig(t.loss.wholeTest.oneIn20.percent) },
+      day: worst ? { at: at(worst.day), usd: fig(worst.usd), percent: fig(worst.percent) } : worst === null ? 'none' : null,
     },
+    starts: starts
+      ? {
+          days: starts.days,
+          endLater: fig(starts.later),
+          all: starts.all,
+          up: starts.up,
+          down: starts.down,
+          worst: starts.worst && { day: at(starts.worst.day), percent: fig(starts.worst.percent) },
+        }
+      : starts === null
+        ? null
+        : 'old',
     skipped: { count: t.skippedCount, why: t.skipped[0]?.why ?? null },
     line: line((p) => p.money),
     // A line to look at. Its end is written from the service's own figure.
