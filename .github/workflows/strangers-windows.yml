@@ -274,7 +274,7 @@ jobs:
           test -n "$rows"
           export INTAFACED_SANCTIONS_REGIONS="$rows"
           export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-visibility.mjs freeze-pair
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-visibility.mjs freeze 650
       - name: Exercise the current Windows Brave desk
         if: matrix.shard == 'current' || matrix.shard == 'soak' || matrix.shard == 'keyboard' || matrix.shard == 'marks'
         env:
