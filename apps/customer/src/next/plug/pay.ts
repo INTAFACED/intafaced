@@ -68,6 +68,8 @@ export interface PayReviewed {
    * signed, and going on takes `'pay anyway'`. `send` looks once more, and refuses with `next.one_is_open` when another one has come up since.
    */
   readonly open: readonly PayItem[];
+  /** Repeats that bring the same person the same amount. It is good to know, and nothing has to be agreed to. */
+  readonly runs?: readonly PayItem[];
   /** For a repeated one: each time it goes, and what it comes to. */
   readonly times?: readonly Time[];
   readonly total?: Dec;

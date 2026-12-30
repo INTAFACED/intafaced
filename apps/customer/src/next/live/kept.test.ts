@@ -198,3 +198,37 @@ it('gives each confirmed account a stable opaque notice scope', () => {
   venue.set({ id: 'other', practice: true });
   expect(new Set([original, other, switched, copy, key(), null]).size).toBe(6);
 });
+
+describe('two tabs of one browser', () => {
+  const tab = () => keeper(here<string | null>('ann'))<readonly string[]>('list', []);
+
+  // Catches: a tab that goes on with what it read at its start, and writes over what the other one has kept since.
+  it('has what the other one wrote once it looks, and tells whoever watches', () => {
+    const [one, two] = [tab(), tab()];
+    expect([readValue(one), readValue(two)]).toEqual([[], []]);
+    const told = vi.fn();
+    two.watch(told);
+    one.set(['a']);
+    two.look();
+    expect(readValue(two)).toEqual(['a']);
+    expect(told).toHaveBeenCalledTimes(1);
+    two.look();
+    expect(told).toHaveBeenCalledTimes(1);
+    two.set([...(readValue(two) ?? []), 'b']);
+    one.look();
+    expect(readValue(one)).toEqual(['a', 'b']);
+  });
+
+  // Catches: what this page knows, lost by a look at a browser that had no room to keep it.
+  it('keeps what the browser had no room for', () => {
+    const one = tab();
+    one.set(['a']);
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    one.set(['a', 'b']);
+    full.mockRestore();
+    one.look();
+    expect(readValue(one)).toEqual(['a', 'b']);
+  });
+});

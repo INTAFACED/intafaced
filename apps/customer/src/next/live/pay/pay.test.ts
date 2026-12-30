@@ -26,8 +26,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
 import type { Known } from '../../plug';
-import type { PayDraft, PayReviewed } from '../../plug/pay';
+import type { PayDraft, PayItem, PayReviewed } from '../../plug/pay';
 import { cell } from '../cell';
+import { keeper } from '../kept';
 import type { Reading } from '../services';
 import { derive, type Store } from '../store';
 import { createPay, idOf, type PayDeps, type Waiting } from './index';
@@ -62,7 +63,7 @@ const keptOf = <T>(first: T) => {
   return { read: c.read, watch: c.watch, set: (value: T) => c.set({ is: 'known', value, at: Date.now() }) };
 };
 function stand(
-  answer: (call: Call, nth: number) => ApiResult<unknown> | null = () => null,
+  answer: (call: Call, nth: number) => ApiResult<unknown> | null | Promise<ApiResult<unknown>> = () => null,
   first: Overview = emptyOverview,
   waits = keptOf<readonly Waiting[]>([]),
   made = keptOf<readonly { readonly id: string; readonly ends: number }[]>([]),
@@ -103,7 +104,7 @@ function stand(
         scopedRest: async <T>(_module: string, path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
           const call = { method: opts.method ?? 'GET', path, body: (opts.body ?? {}) as Record<string, unknown> };
           calls.push(call);
-          return (answer(call, calls.filter((c) => c.path === path).length) ?? usual(call)) as ApiResult<T>;
+          return ((await answer(call, calls.filter((c) => c.path === path).length)) ?? usual(call)) as ApiResult<T>;
         },
       }),
     userId: user,
@@ -561,6 +562,158 @@ describe('paying somebody', () => {
     expect(await blind.pay.send(await reviewed(blind), [])).toMatchObject({ result: 'refused', code: 'next.pay_away' });
     expect(blind.sign).not.toHaveBeenCalled();
   });
+  // Catches: 20 to Nina from each of two tabs, because the second one had read what this browser keeps before the first one was pressed.
+  describe('from two tabs of one browser', () => {
+    /** One service, and tabs that share nothing but what the browser keeps. */
+    const browser = () => {
+      localStorage.clear();
+      const sent: Overview['sent'][number][] = [];
+      let goOn: () => void = () => undefined;
+      const slow = new Promise<void>((resolve) => (goOn = resolve));
+      const tab = () => {
+        const keep = keeper(box<string | null>('sam')),
+          s = stand(
+            ({ path, body }) => {
+              if (path === '/v1/overview') return { ok: true, data: { ...emptyOverview, sent: [...sent] } };
+              if (path === '/v1/sends') {
+                const to = { ...payment(1, 'to_sign').to, handle: body['to'] as string };
+                sent.push(payment(1, 'to_sign', { id: body['id'] as string, amount: body['amount'] as string, to }));
+              }
+              if (!path.endsWith('/sign')) return null;
+              return slow.then(() => ({ ok: true, data: payment(1, 'sending', { id: path.split('/')[3]! }) }));
+            },
+            emptyOverview,
+            keep<readonly Waiting[]>('pay-waits', []),
+            keep<readonly { readonly id: string; readonly ends: number }[]>('pay-made', []),
+          );
+        known(s.waits.read());
+        known(s.made.read());
+        return s;
+      };
+      return { tab, goOn: () => goOn(), now: (): Overview => ({ ...emptyOverview, sent: [...sent] }) };
+    };
+    const pressed = (s: ReturnType<typeof stand>) => vi.waitFor(() => expect(s.sign).toHaveBeenCalled());
+
+    it('knows of a press in the other one before its answer is there', async () => {
+      const { tab, goOn } = browser(),
+        one = tab(),
+        r = await reviewed(one),
+        two = tab(),
+        before = await reviewed(two, draft({ opened: 8 }));
+      // Only looked at there so far, so nothing is asked.
+      expect(before.open).toEqual([]);
+      const first = one.pay.send(r, []);
+      await vi.waitFor(() => expect(signs(one)).toHaveLength(1));
+      expect(await two.pay.send(before, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
+      const after = await reviewed(two, draft({ opened: 9 }));
+      expect(after.open).toMatchObject([{ id: r.id }]);
+      expect(two.sign).not.toHaveBeenCalled();
+      // Somebody else is paid without a question meanwhile.
+      const kim = await reviewed(two, draft({ opened: 10, to: { handle: 'kim', was: null, lastPaid: null } }));
+      expect(kim.open).toEqual([]);
+      const other = two.pay.send(kim, []);
+      goOn();
+      expect(await first).toMatchObject({ result: 'accepted' });
+      expect(await other).toMatchObject({ result: 'accepted' });
+      // Neither tab has written over what the other one keeps.
+      const kept = JSON.parse(localStorage.getItem('intafaced.next.sam.pay-waits')!) as Waiting[];
+      expect(kept.map((w) => w.id).sort()).toEqual([r.id, kim.id].sort());
+    });
+    it('knows of it while the wallet there still asks, and no longer once it was turned down', async () => {
+      const { tab, now } = browser(),
+        [one, two] = [tab(), tab()];
+      let say: (x: SignResult) => void = () => undefined;
+      one.sign.mockImplementationOnce(() => new Promise((resolve) => (say = resolve)));
+      const r = await reviewed(one),
+        first = one.pay.send(r, []);
+      await pressed(one);
+      const there = await reviewed(two, draft({ opened: 8 }));
+      expect(there.open).toMatchObject([{ id: r.id, state: 'not there' }]);
+      expect(await two.pay.send(there, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
+      // What it says can be looked at there, and the tab that is about to send it shows it in its review.
+      for (const s of [one, two]) s.list.set({ ...now(), sent: now().sent.filter((p) => p.id === r.id) });
+      expect(known(two.pay.elsewhere.read())).toMatchObject([{ id: r.id }]);
+      expect(known(one.pay.elsewhere.read())).toEqual([]);
+      say({ status: 'rejected' });
+      expect(await first).toMatchObject({ result: 'refused' });
+      expect((await reviewed(two, draft({ opened: 9 }))).open).toEqual([]);
+      expect(known(two.pay.elsewhere.read())).toEqual([]);
+    });
+    it('sends at most one when both are pressed in the same moment', async () => {
+      const { tab, goOn } = browser(),
+        [one, two] = [tab(), tab()],
+        [r1, r2] = [await reviewed(one), await reviewed(two, draft({ opened: 8 }))];
+      goOn();
+      await Promise.all([one.pay.send(r1, []), two.pay.send(r2, [])]);
+      expect(signs(one).length + signs(two).length).toBeLessThanOrEqual(1);
+      // Whoever goes on after a look at it can.
+      const again = await reviewed(two, draft({ opened: 9 }));
+      expect(await two.pay.send(again, again.open.length ? ['pay anyway'] : [])).toMatchObject({ result: 'accepted' });
+    });
+  });
+
+  // Catches: 20 to Nina although a repeat brings her the same 20, and nothing on the page says so.
+  it('names a repeat of the same amount to the same person, and stops only while one of it is going out', async () => {
+    const of = (first: 'paid' | 'arrived' | 'sending', at: number, more: object = {}): Overview['repeats'][number] => ({
+        ...repeats[1]!,
+        id: '00000000-0000-4000-8000-000000000777',
+        to: { ...payment(1, 'to_sign').to, handle: 'nina' },
+        amount: '20',
+        payments: repeats[1]!.payments.map((p, i) => ({
+          ...p,
+          startsAt: new Date(at + i * 7 * 86_400_000).toISOString(),
+          payment: { ...p.payment, repeatId: '00000000-0000-4000-8000-000000000777', state: i === 0 ? first : 'planned' },
+        })),
+        ...more,
+      }),
+      look = async (one: Overview['repeats'][number]) => {
+        const s = stand(undefined, { ...emptyOverview, repeats: [one], sent: one.payments.map((p) => p.payment) }),
+          r = await reviewed(s),
+          ids = (all: readonly PayItem[]) => all.map((x) => x.id);
+        return { s, r, open: ids(r.open), runs: ids(r.runs ?? []) };
+      },
+      long = NOW - 3 * 86_400_000,
+      runs = await look(of('paid', long));
+    expect([runs.open, runs.runs]).toEqual([[], [of('paid', long).id]]);
+    expect(await runs.s.pay.send(runs.r, [])).toMatchObject({ result: 'accepted' });
+    for (const first of ['sending', 'arrived'] as const) {
+      const goes = await look(of(first, NOW - 60_000));
+      expect([goes.open, goes.runs]).toEqual([[of(first, long).id], []]);
+      expect(await goes.s.pay.send(goes.r, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
+      expect(await goes.s.pay.send(goes.r, ['pay anyway'])).toMatchObject({ result: 'accepted' });
+    }
+    // Another amount, somebody else, one that is over, or one that pays them.
+    for (const more of [
+      { amount: '5' },
+      { to: { ...payment(1, 'to_sign').to, handle: 'kim' } },
+      { state: 'stopped' },
+      { from: of('paid', long).to, to: of('paid', long).from },
+    ]) {
+      const not = await look(of('paid', long, more));
+      expect([not.open, not.runs]).toEqual([[], []]);
+    }
+  });
+  // Catches: the same press on two devices, where the repeat was signed on the other one after this one was read.
+  it('looks for a repeat at the press too', async () => {
+    let now = emptyOverview;
+    const s = stand((c) => (c.path === '/v1/overview' ? { ok: true, data: now } : null)),
+      r = await reviewed(s),
+      one = repeats[1]!;
+    now = {
+      ...emptyOverview,
+      repeats: [
+        {
+          ...one,
+          to: { ...one.to, handle: 'nina' },
+          amount: '20',
+          payments: one.payments.map((p, i) => ({ ...p, payment: { ...p.payment, state: i === 0 ? 'sending' : 'planned' } })),
+        },
+      ],
+    };
+    expect(await s.pay.send(r, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
+    expect(s.sign).not.toHaveBeenCalled();
+  });
+
   // Catches: the same 20 paid twice, because Kim asked twice and the first one was there within two seconds.
   it('says so when the same amount has just reached them', async () => {
     const ask = (n: number, state: 'asked' | 'sending' | 'arrived' | 'paid', more = {}) =>

@@ -70,7 +70,7 @@ import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
-import type { Waiting } from './pay';
+import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { watchPayLinks } from './pay/link';
 import { createRest } from './rest';
@@ -432,7 +432,7 @@ const pay = payLater(
         balance: tokenBalance,
         secrets: kept<Readonly<Record<string, `0x${string}`>>>('pay-links', {}),
         waits: payWaits,
-        made: kept<readonly { readonly id: string; readonly ends: number }[]>('pay-made', []),
+        made: kept<readonly MadeHere[]>('pay-made', []),
         runs: payRuns,
       }),
     ),

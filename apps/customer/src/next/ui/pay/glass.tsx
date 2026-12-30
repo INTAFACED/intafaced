@@ -44,6 +44,7 @@ import {
   needsMe,
   owedOf,
   saysOf,
+  runsSay,
   short,
   STATE,
   sum,
@@ -428,6 +429,11 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
         </div>
       ) : null}
       {r && tooLittle(r) ? <p className="m-warn">{tooLittle(r)}</p> : null}
+      {r?.runs?.map((x) => (
+        <p key={x.id} className="m-warn">
+          {runsSay(x)}
+        </p>
+      ))}
       {r && r.asks > 1 ? <p className="m-note">Your wallet asks {r.asks} times, once for each payment.</p> : null}
       {r?.must.map((m) => (
         <label key={m.id} className="m-check">
