@@ -1,6 +1,9 @@
-await page.getByRole('button',{name:/^Hold to sell/}).click({delay:1200}); await page.waitForTimeout(6000);
-print((await page.getByRole('dialog').last().innerText()).split('Bitcoin\n').pop().slice(0,500));
-await t.snap('sold');
-await page.goto(kit.PUBLIC+'/money'); await page.waitForTimeout(3500);
-print((await page.locator('body').innerText()).split('Activity\nDesk')[1]?.slice(0,300));
-p=null;
+const ph=await home('phone'); const p=ph.page;
+await p.goto(kit.PUBLIC+'/coin/ETH'); await p.waitForTimeout(3500);
+await p.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().tap(); await p.waitForTimeout(2000);
+let d=p.getByRole('dialog').last();
+await d.getByRole('button',{name:'$100',exact:true}).tap(); await p.waitForTimeout(2000);
+await d.getByRole('button',{name:/^Review/}).tap(); await p.waitForTimeout(3000);
+print((await d.innerText()).split('Ethereum\n').pop().slice(0,700));
+print((await d.getByRole('button').allInnerTexts()).slice(-5).join(' | '));
+await ph.snap('eth-review');
