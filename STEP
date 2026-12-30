@@ -1,4 +1,2 @@
-const G = globalThis.__proof; const r = await G.trade('get', { runId: G.runId }, true);
-for (const l of r.log.slice(0,22)) print(l.at.slice(11,23), l.words);
-print('FILLS'); for (const x of (await G.fills()).toSorted((a,b)=>a.filledAt<b.filledAt?-1:1)) print(new Date(x.filledAt).toISOString().slice(11,23), x.symbol, x.side, x.amount, '@', x.price, 'fee', x.fee ?? '', x.orderId ?? '');
-print('THEIRS', JSON.stringify((await G.follow(`/follows/${G.followId}`)).trades.slice(0,6).map((x)=>[x.tradedAt.slice(11,23),x.market,x.side,x.size,x.hold,x.why])));
+const G = globalThis.__proof;
+for (const route of ['/orders', '/orders/history', '/order-history', '/open-orders']) try { const v = await G.exchange(route, { account: G.of, since: new Date(Date.now() - 86_400_000).toISOString() }); print(route, JSON.stringify((Array.isArray(v)?v:v.orders??[]).filter((o)=>/BTC/.test(o.symbol) && o.trigger).slice(0,4)).slice(0,1800)); } catch (e) { print(route, String(e.message).slice(0,120)); }
