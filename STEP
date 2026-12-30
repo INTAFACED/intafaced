@@ -1,11 +1,5 @@
-const p=ph.page; const tx=async()=>p.locator('body').innerText();
-const sheet=async()=>{const s=await tx(); const i=s.lastIndexOf('Close this page'); return s.slice(-900);};
-await p.getByRole('button',{name:/^T trader_|^trader_/}).last().click(); await kit.wait(600);
-await p.getByRole('textbox',{name:/They get/}).fill('2.00'); await p.getByRole('textbox',{name:'For',exact:true}).fill('phone two'); await kit.wait(600);
-await p.getByRole('button',{name:/^Review/}).last().click(); await kit.wait(2500);
-await ph.snap('phone-review'); print(await sheet());
-// leave without paying
-const back=p.getByRole('button',{name:'Back',exact:true}); await back.last().click(); await kit.wait(1500);
-await p.getByRole('button',{name:'Close this page'}).last().click().catch(()=>{}); await kit.wait(3000);
-let s=await tx(); print('phone list after leaving, phone two:', /phone two/.test(s));
-await page.bringToFront(); await t.go('/home'); await t.go('/money'); await kit.wait(5000); s=await form(); print('laptop mentions phone two in lists:', /phone two/.test(s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+700)));
+const p=ph.page; await p.bringToFront(); const tx=async()=>p.locator('body').innerText();
+await p.getByRole('button',{name:'Close this page'}).last().click(); await kit.wait(3000);
+await ph.go('/home'); await ph.go('/money'); await kit.wait(4000);
+let s=await tx(); print('phone list mentions after leaving:', /phone two|\$2\.00/.test(s)); await ph.snap('phone-left');
+await page.bringToFront(); await t.go('/home'); await t.go('/money'); await kit.wait(5000); s=await form(); print('laptop mentions:', /phone two/.test(s)); print(s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+200)); print(s.slice(s.indexOf('Your wallet\n'), s.indexOf('Your wallet\n')+120));
