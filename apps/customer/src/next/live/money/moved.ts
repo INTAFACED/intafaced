@@ -355,6 +355,8 @@ export function movedOf(all: Lists): Moved[] {
   /** Paid into Spending, which doesn't let it be spent yet. */
   const waiting = new Set((all.credits ?? []).flatMap((one) => (one.status === 'pending' ? [low(one.txHash)] : [])));
   for (const one of all.arrivals) {
+    /** From us, where the money isn't real. It's no deposit, and nobody else sent it. */
+    const granted = one.arrivalId.startsWith('granted:');
     // an exchange may count behind the transaction, when one of them paid in more than once: "…:0x12ab/1" or "…:0x12ab:0"
     const hash = low(
       one.arrivalId
@@ -375,8 +377,8 @@ export function movedOf(all: Lists): Moved[] {
       to: own ? 'trading' : null,
       what: own ? 'transfer' : 'deposit',
       state: 'done',
-      words: `${asset} ${own ? 'moved to trading' : one.kind === 'deposit' ? 'deposited' : 'received'}`,
-      more: own ? 'From your wallet' : null,
+      words: `${asset} ${granted ? 'added' : own ? 'moved to trading' : one.kind === 'deposit' ? 'deposited' : 'received'}`,
+      more: granted ? 'From us. It isn’t real money' : own ? 'From your wallet' : null,
       asset,
       amount: one.amount,
       where: 'trading',

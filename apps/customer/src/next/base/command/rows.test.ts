@@ -2263,7 +2263,7 @@ const takesAway = (trades: Live<readonly Trade[]>): Plug => {
     trades,
     person,
     promise: partial<NonNullable<Plug['promise']>>({ now: live(partial<PromiseNow>({ trade: '10', times: 3, asked: null })) }),
-    again: async () => undefined,
+    runs: partial<NonNullable<Plug['runs']>>({}),
     // The reader of trades refuses a sentence with "stop" in it that is no order.
     say: () => ({ draft: null, parts: [], problems: [{ field: 'market', words: 'Which market?', weight: 'stops' }], next: [] }),
   });

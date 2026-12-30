@@ -1374,10 +1374,10 @@ export interface Plug {
   money?: Money;
   /** A public account of the real exchange as their play money: `plug/copy.ts`. Absent where nothing can be copied. */
   copy?: CopyPart;
+  /** Fresh dollars where the money isn't real, and the accounts from before: `plug/runs.ts`. Absent everywhere else. */
+  runs?: import('./plug/runs.ts').RunsPart;
   /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
   rest?: Pick<Rest, 'find' | 'told' | 'asks'> & Partial<Rest>;
-  /** Practice only: forget everything this person did and begin again. */
-  again?(): Promise<void>;
 
   /** "A trade may cost me 100. Three of those, and my day is over." Kept by the engine, whatever a screen does: `plug/promise.ts`. */
   promise?: import('./plug/promise.ts').PromiseHalf;

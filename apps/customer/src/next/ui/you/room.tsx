@@ -10,6 +10,7 @@ import type { Act } from '../columns/trail.ts';
 import { Title } from '../glass/parts.tsx';
 import { Pane } from '../glass/pool.tsx';
 import { Stage, type RoomProps } from '../glass/stage.tsx';
+import { Begin } from './begin.tsx';
 import { Mark } from './bits.tsx';
 import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
@@ -113,6 +114,8 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                     <Letters go={go} />
                   ) : act.do === 'letter' ? (
                     <Letter id={act.id ?? ''} go={go} />
+                  ) : act.do === 'dollars' ? (
+                    <Begin />
                   ) : act.do === 'close account' ? (
                     <Closing back={shut} go={go} />
                   ) : (
