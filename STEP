@@ -17,32 +17,39 @@ const onlyHere=s=>copied(s)&&s.copy.copy.copiedAt===t.copyDate&&s.copy.copy.past
 const guarded=async()=>onlyHere(await own())&&!await btn(/Leave this account/).count()
 const fillsFor=s=>s.fills.filter(f=>f.symbol===t.coin+'-PERP')
 const positionFor=s=>s.book.positions.find(f=>f.symbol===t.coin+'-PERP')
-stage='result'
-const s=await own()
-if(!await guarded()||!freeMarket(s,t.coin))return print('copy changed')
-const f=fillsFor(s)
-const fee=f.reduce((a,x)=>a+kit.units(x.venueFee)+kit.units(x.builderFee),0n)
-const pnl=f.reduce((a,x)=>a+(x.realisedPnl?.startsWith('-')?-kit.units(x.realisedPnl.slice(1)):kit.units(x.realisedPnl??'0')),0n)
-print({feeUnits:String(fee),pnlUnits:String(pnl),onlySinceCopy:onlyNew(s),fills:f.length,twoOrders:new Set(f.map(x=>x.venueClientOrderId)).size===2})
+stage='clear used copy'
+const clear=page.locator('.ft-source').getByRole('button',{name:'Clear',exact:true})
+if(!await visible(clear)||!await guarded()||!(await own()).copy.traded)return print('not on traded copy')
+await clear.click({timeout:4000})
+const yes=btn(/^Restore account$/)
+if(!await visible(yes)||!await guarded()||!await has(/You have traded on this copy/))return print('warning absent')
+stage='restore'
+await yes.click({timeout:4000})
+await wait(2600)
+const r=await own()
+print({returned:original(r),copyGone:!r.copy.copy,startingRun:r.copy.stands===t.originRun,homeNoCopy:!await has(/Your copy|Opened by you/),tenThousand:await has(/10,000/)})
+await page.reload({waitUntil:'domcontentloaded'})
+await wait(3300)
+const end=await own()
+print({sha,preview:await page.evaluate(()=>!!document.documentElement.dataset.try),original:original(end),tenThousand:end.money===kit.units('10000'),orders:end.book.orders.length,positions:end.book.positions.length,fills:end.fills.length,orderHistory:end.history.length,copyGone:!end.copy.copy,readGone:!end.copy.reading,homeNoCopy:!await has(/Your copy|Opened by you/),homeBaseline:await has(/10,000/)})
+stage='activity after restore'
 await go('/money/activity')
 const list=page.getByRole('region',{name:'What happened',exact:true})
-const trades=list.getByRole('tab',{name:'Trades',exact:true})
-if(await visible(trades,10000)){
-await trades.click({timeout:5000})
-const row=list.getByRole('button').filter({hasText:t.coin})
-await visible(row,10000)
-await wait(1600)
-const result=row.filter({hasText:/[−-]\$0\.02/})
-print({matches:await result.count(),rows:await row.count(),historySince:await has(/Since this copy|Earlier history unavailable/),copyLabel:await has(/copied|copy|borrowed/i)})
-if(await result.count()===1){await result.click({timeout:3000});await wait(1000);print({whole:await has(/The whole trade/),buy:await has(/Bought/),sell:await has(/Sold/)})}
-}else print('trades unavailable')
-stage='confirm clearing'
-await go('/home')
-const clear=page.locator('.ft-source').getByRole('button',{name:'Clear',exact:true})
-if(await visible(clear)&&await guarded()&&(await own()).copy.traded){
-await clear.click({timeout:3500})
-const asks=await visible(btn(/^Restore account$/))
-print({asks,keep:await btn(/^Keep$/).count(),copyRemains:onlyHere(await own()),warn:await has(/You have traded on this copy/)})
-if(asks){await page.locator('.ft-source').getByRole('button',{name:'Keep',exact:true}).click({timeout:4000});await wait(700);print({kept:onlyHere(await own()),clearAgain:await clear.count()})}
+await list.getByRole('tab',{name:'Trades',exact:true}).click({timeout:7000})
+await wait(2800)
+print({noCopyTrade:await list.getByRole('button').filter({hasText:t.coin}).count()===0,stillOriginal:original(await own())})
+stage='controlled practice cases'
+const {spawnSync}=await import('node:child_process')
+const head=spawnSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).stdout.trim()
+print({sameHead:head===sha})
+if(head!==sha)return
+for(const [cwd,files] of [['packages/venue-practice',['src/copy.test.ts','src/books.test.ts']],['apps/customer',['src/next/live/copy/','src/next/ui/first/opened-here.test.ts']]]){
+const res=spawnSync('pnpm',['exec','vitest','run','--maxWorkers=1','--reporter=json',...files],{cwd,timeout:90000,encoding:'utf8',maxBuffer:8e6})
+try{
+const data=JSON.parse(res.stdout.slice(res.stdout.indexOf('{"numTotalTestSuites"')).trim())
+const tests=data.testResults.flatMap(r=>r.assertionResults)
+const match=phrase=>tests.some(a=>a.status==='passed'&&a.fullName.includes(phrase))
+print({cwd,passed:data.numPassedTests,failed:data.numFailedTests,skipped:data.numPendingTests,ok:data.success,files:data.testResults.length,...(cwd.startsWith('packages')?{pnl:match('to the last digit'),prior:match('moves no dollar'),restore:match('comes back as it was'),anonymous:match('a borrowed book comes over whole'),restart:match('after our service began anew'),forget:match('the address goes by itself')}: {})})
+}catch{print({cwd,status:res.status,missing:!!res.error,summary:res.stdout.includes('numPassedTests'),bytes:res.stdout.length})}
 }
 }catch(e){print({stoppedAt:stage,timeout:e.name==='TimeoutError'})}
