@@ -155,6 +155,21 @@ test('two changes to one ready desk both stay, and nothing moves in the tab that
   expect(kindsOn(then)).toContain('exposure');
 });
 
+// Catches: the first change undone puts the whole desk back as it came, with what the other tab changed on it since.
+test('to undo the first change of a ready desk keeps what the other tab changed on it', () => {
+  const [a, b] = [tab(), tab()];
+  for (const s of [a, b]) s.open('majors');
+  a.add('scanner');
+  b.market('chart2', 'GOLD');
+  a.undo();
+  const now = reload();
+  expect(kindsOn(now)).not.toContain('scanner');
+  expect(now.read().desk.boxes['chart2']!.market).toBe('GOLD');
+  a.redo();
+  expect(kindsOn(reload())).toContain('scanner');
+  expect(reload().read().desk.boxes['chart2']!.market).toBe('GOLD');
+});
+
 test('boxes both tabs add to one desk are all there, one that was closed stays closed, and a pulled edge takes nothing away', () => {
   const [a, b] = [tab(), tab()];
   a.add('scanner');

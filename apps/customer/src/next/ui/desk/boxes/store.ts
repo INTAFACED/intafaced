@@ -367,10 +367,14 @@ export class Store {
     this.unsaid = false;
     this.fresh();
     const was = this.seen,
-      { setUp, width, desk, desks: old } = this.now,
+      { setUp, width, desk, desks: old, area } = this.now,
+      ready = (id: string): Desk | null => {
+        const s = old.all.find((x) => x.id === id);
+        return s?.made ? asKept(deskAt({ ...s, at: {}, before: {} }, area.w, area.h, this.kinds)) : null;
+      },
       stands = next.on === old.on ? next.on : null,
       mine = own(next),
-      out = this.there ? carry(was, mine, this.there, { revive: byHand, stood: { id: setUp.id, width, desk: asKept(desk) } }) : mine;
+      out = this.there ? carry(was, mine, this.there, { revive: byHand, stood: { id: setUp.id, width, desk: asKept(desk), ready } }) : mine;
     // The steps back know nothing of the other tab yet: without this, one of them would take away what was saved there.
     if (this.there) this.rebase(was, shown(this.there, was, stands));
     const front = this.front ?? this.left ?? next.on,

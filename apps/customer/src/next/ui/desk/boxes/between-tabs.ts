@@ -19,6 +19,9 @@ const find = (all: readonly SetUp[], id: string): SetUp | undefined => all.find(
 const stands = (n: Node, sizes: boolean): unknown =>
   isGroup(n) ? { g: n.g, tabs: n.tabs } : { dir: n.dir, sizes: sizes && n.sizes, parts: n.parts.map((p) => stands(p, sizes)) };
 
+/** Whether a hand changed nothing in a box. What the desk itself found to show there is no choice of anybody. */
+const left = (a: Box | undefined, b: Box | undefined): boolean => same(a && { ...a, found: undefined }, b && { ...b, found: undefined });
+
 /** One desk that both changed. What is in a box counts by itself, so only the same box, or the same place, goes to the last hand. */
 function desk(was: Desk, mine: Desk, there: Desk): Desk {
   const moved = (d: Desk, sizes: boolean): boolean => !same(stands(was.tree, sizes), stands(d.tree, sizes)),
@@ -27,7 +30,7 @@ function desk(was: Desk, mine: Desk, there: Desk): Desk {
     other = frame === mine ? there : mine,
     boxes: Record<Id, Box> = { ...frame.boxes };
   for (const [id, b] of Object.entries(other.boxes))
-    if (boxes[id] && !same(was.boxes[id], b) && (other === mine || same(was.boxes[id], mine.boxes[id]))) boxes[id] = b;
+    if (boxes[id] && !left(was.boxes[id], b) && (other === mine || left(was.boxes[id], mine.boxes[id]))) boxes[id] = b;
   let tree = frame.tree;
   if (frame === there) {
     for (const g of groups(mine.tree)) if (groupOf(was.tree, g.on)?.on !== g.on) tree = show(tree, g.on);
@@ -36,7 +39,7 @@ function desk(was: Desk, mine: Desk, there: Desk): Desk {
   // Both added or closed boxes. What was closed there and left alone here goes, what was added there comes behind a tab.
   const know = knows({ ...there.boxes, ...boxes }, kinds),
     bar = (id: Id): boolean => know(id).tall !== undefined,
-    shut = Object.keys(boxes).filter((id) => was.boxes[id] && !there.boxes[id] && same(was.boxes[id], mine.boxes[id])),
+    shut = Object.keys(boxes).filter((id) => was.boxes[id] && !there.boxes[id] && left(was.boxes[id], mine.boxes[id])),
     less = shut.length ? without(tree, shut, know) : tree;
   if (less) {
     tree = less;
@@ -56,11 +59,12 @@ function desk(was: Desk, mine: Desk, there: Desk): Desk {
   }
   return { tree, boxes };
 }
-/** `stood`: a ready desk that nobody had changed yet is not kept. This is how it stood before the hand. */
+/** A ready desk that nobody changed is not kept. This is how it stood before the hand, and how one of them comes (`ready`). */
 export interface Stood {
   id: string;
   width: Width;
   desk: Desk;
+  ready?(id: string): Desk | null;
 }
 function setUp(was: SetUp, mine: SetUp, there: SetUp, stood?: Stood): SetUp {
   if (same(was, mine)) return there;
@@ -70,8 +74,10 @@ function setUp(was: SetUp, mine: SetUp, there: SetUp, stood?: Stood): SetUp {
   for (const w of new Set([was, mine].flatMap((s) => [...Object.keys(s.at), ...Object.keys(s.before ?? {})])) as Set<Width>) {
     const [b, m, t] = [was.at[w] ?? (stood?.id === was.id && stood.width === w ? stood.desk : undefined), mine.at[w], there.at[w]];
     if (!same(was.at[w], m)) {
-      if (!m) delete at[w];
-      else at[w] = b && t ? desk(b, m, t) : m;
+      // The first change undone, or the desk put back: only what was changed here goes, not what the other tab did to it since.
+      const to = m ?? (b && t && !same(b, t) && stood?.width === w ? stood.ready?.(was.id) : null);
+      if (!to) delete at[w];
+      else at[w] = b && t ? desk(b, to, t) : to;
     }
     if (!same(was.before?.[w], mine.before?.[w])) {
       if (mine.before?.[w]) before[w] = mine.before[w];
