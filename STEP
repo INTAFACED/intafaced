@@ -1,0 +1,3 @@
+await t.snap('01-home');
+await t.go('/money').catch(e=>print(e.message));
+print((await page.locator('main, body').first().innerText()).slice(0,1500));
