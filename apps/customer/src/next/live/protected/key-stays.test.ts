@@ -136,6 +136,14 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
   }
 }
 
+const walletBy = (name: string): Response => {
+  const no = (code: string) => Response.json({ code, error: 'as the service says it' }, { status: 409 }),
+    is = (handle: string, changed: unknown = null) => Response.json({ handle, address: SHOP, changed });
+  if (name === 'nora') return is('nora');
+  if (name === 'lee') return is('lee_two', { what: 'renamed', typed: 'lee', sawChange: 'x' });
+  if (name === 'tom') return is('tom', { what: 'other_person', typed: 'tom', sawChange: 'x' });
+  return no(name === 'joe' ? 'personal_pay.they_have_no_wallet' : 'personal_pay.nobody');
+};
 const record = (value: unknown): Record<string, unknown> => ({ ...(typeof value === 'object' ? value : {}) });
 
 /** It is asked for when somebody looks, and again when it is told to. */
@@ -203,8 +211,10 @@ beforeEach(() => {
   /** The app's own client, so that an address, a header or a body with the key in it would be seen. */
   const client = createApiClient({
     async fetch(to, how) {
-      const url = new URL(String(to), 'https://app.intafaced.test'),
-        batch = url.searchParams.has('batch'),
+      const url = new URL(String(to), 'https://app.intafaced.test');
+      const person = /people-pay.*\/people\/(\w+)\/wallet$/.exec(url.pathname)?.[1];
+      if (person) return walletBy(person);
+      const batch = url.searchParams.has('batch'),
         said: unknown = JSON.parse(how?.body ? String(how.body) : (url.searchParams.get('input') ?? 'null'));
       left.push(`asked ${decodeURIComponent(url.href)} ${textOf(how)} ${textOf(said)}`);
       const answers = decodeURIComponent(url.pathname.split('/trpc/')[1] ?? '')
@@ -216,6 +226,7 @@ beforeEach(() => {
   const deps: ProtectedDeps = {
     api: () => client,
     userId: still('somebody'),
+    byName: still(true),
     everyday: { read: () => wallets.known, watch: () => () => undefined },
     wallet: { read: () => wallets.open, watch: () => () => undefined },
     sign: () => Promise.reject(new Error('the wallet signs nothing here')),
@@ -541,5 +552,23 @@ describe('several accounts of one person', () => {
     ];
     await known(plug.helps);
     expect(await list()).toEqual([]);
+  });
+});
+
+// Catches: a friend who is kept by a name that somebody else can have tomorrow, or an address nobody said was missing.
+describe('whom a name is', () => {
+  it('is the address of their wallet, with the name beside it', async () => {
+    expect(await plug.find('@nora')).toEqual({ who: { address: SHOP, name: '@nora' }, odd: null });
+    expect(await plug.find(` ${SHOP} `)).toEqual({ who: { address: SHOP, name: null }, odd: null });
+    expect(await plug.find('0x7777')).toHaveProperty('refused', 'protected.address');
+  });
+  it('says it first when the name isn’t what it was', async () => {
+    expect(await plug.find('lee')).toMatchObject({ who: { name: '@lee_two' }, odd: '@lee is called @lee_two now.' });
+    expect(await plug.find('tom')).toMatchObject({ odd: expect.stringContaining('somebody else') as string });
+  });
+  it('says why there is no wallet', async () => {
+    expect(await plug.find('joe')).toMatchObject({ words: expect.stringContaining('has no wallet here yet') as string });
+    expect(await plug.find('zoe')).toMatchObject({ words: expect.stringContaining('Nobody here is called @zoe') as string });
+    expect(await plug.find('no way')).toHaveProperty('refused', 'protected.name');
   });
 });

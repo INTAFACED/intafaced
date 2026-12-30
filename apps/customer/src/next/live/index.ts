@@ -513,6 +513,7 @@ const protectedMoney = protectedLater(
         key: kept('main-key', null),
         names: derive(called.names),
         call: called.call,
+        byName: payRuns,
         draft: kept('protected-draft', null),
         theirs: kept('protected-theirs', []),
         requests: kept('protected-requests', []),
@@ -520,7 +521,7 @@ const protectedMoney = protectedLater(
       }),
     ),
   ),
-  derive((get) => get(userId) !== null && get(walletRuns)),
+  derive((get) => get(userId) !== null),
 );
 
 /** What our service watches for this person: price alerts, and orders that wait. Both are one list, read once. */

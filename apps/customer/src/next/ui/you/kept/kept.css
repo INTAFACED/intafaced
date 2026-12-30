@@ -440,6 +440,12 @@
   display: grid;
   place-items: center;
 }
+.k-near {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
+}
 .k-add {
   display: flex;
   align-items: center;

@@ -21,6 +21,21 @@ const OWN: Readonly<Record<string, string>> = {
 export const refusalOf = (one: No): Refused =>
   no(one.code ?? `next.${one.reason}`, OWN[one.code ?? ''] ?? said(one.message, 'It didn’t go through. Try again in a moment.'));
 
+const FIND: Readonly<Record<string, (name: string) => string>> = {
+  nobody: (name) =>
+    `Nobody here is called @${name}, or they can’t be found yet. In their account, under You, they switch on “Others can find me by it”.`,
+  yourself: () => 'That is you. It has to be somebody else.',
+  they_have_no_wallet: (name) => `@${name} has no wallet here yet. Ask them to open INTAFACED and make one, then add them.`,
+  lookups_used_up: () => 'That was a lot of names. Try again in a minute.',
+};
+/** Why a name leads to no wallet. */
+export const nobodyOf = (one: No, name: string): Refused =>
+  no(
+    one.code ?? `next.${one.reason}`,
+    FIND[/^personal_pay\.(.+)$/.exec(one.code ?? '')?.[1] ?? '']?.(name) ??
+      'Names can’t be looked up right now. Try again in a moment, or add them by the address of their wallet.',
+  );
+
 export const KEY_WORDS: Readonly<Record<MainKeyFailure, Refused>> = {
   unsupported: no('next.no_main_key', 'This device can’t hold a main key. Use a newer phone or browser, and don’t settle for less here.'),
   cancelled: no('next.main_key_cancelled', 'Your device didn’t confirm it. Nothing was sent.'),

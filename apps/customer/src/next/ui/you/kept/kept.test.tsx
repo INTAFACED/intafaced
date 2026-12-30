@@ -74,6 +74,13 @@ it('says at once what a stolen main key can take, and by when', async () => {
   expect(said).toContain('everything can leave');
   expect(endsOf({ dollarsADay: '500', friends: 5, ...proposed(5) }, waits).find((one) => one.id === 'taken')?.all).toBe(waits.slow);
 });
+// Catches: somebody who learns here that a stolen key is stopped in minutes, or a real network that says its days are shorter than for real.
+it('says that the waits are shorter than for real, and only where they are', async () => {
+  const money = { accounts: some(account()) },
+    short = { ...waits, slow: 60 };
+  expect(await show(money, 'kept money')).not.toContain('Shorter than for real');
+  expect(await show({ ...money, offer: is(partial<Offer>({ waits: short })) }, 'kept money')).toContain('every wait here is minutes');
+});
 // Catches: "$0 a day can leave" on the day the limit was used up, or when no everyday wallet is named, although the main key pays the next day.
 it('says what leaves every day, also when nothing more can today', async () => {
   const said = await show({ accounts: some(account({ canTake: '0', byMainKey: { today: '0', aDay: '500' } })) }, 'key taken');
@@ -258,5 +265,38 @@ describe('several accounts', () => {
       `0x${'d'.repeat(40)}`,
     );
     expect(document.querySelectorAll('.k-part')).toHaveLength(2);
+  });
+});
+
+describe('friends by name', () => {
+  const key = is({ address: '0xkey', copied: false, made: 0 }),
+    offer = is(partial<Offer>({ waits, byName: true, assets: [], dollar: 'USDC' })),
+    ana = { address: `0x${'a'.repeat(40)}`, name: '@ana' },
+    typeName = async (text: string): Promise<string> => {
+      const field = document.querySelector<HTMLInputElement>('.k-add input')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => document.querySelector<HTMLButtonElement>('.k-add button')!.click());
+      return document.querySelector('.k-friends')?.textContent ?? '';
+    };
+  it('adds the one a name leads to, with the address beside it, and each once', async () => {
+    const find = vi.fn(async () => ({ who: ana, odd: null }));
+    await show({ accounts: is([]), key, offer, find, draft: is(null), keep: vi.fn() }, 'protect');
+    const said = await typeName('@ana');
+    expect(find).toHaveBeenCalledWith('@ana');
+    expect(said).toContain('@ana0xaaaa…aaaa');
+    expect(await typeName('ana')).toContain('stands here already');
+    expect(document.querySelectorAll('.k-friends .k-off')).toHaveLength(1);
+  });
+  // Catches: a name that somebody else has now, taken for the friend it was.
+  it('adds nobody under a name that is odd before the person said yes', async () => {
+    const find = async () => ({ who: ana, odd: 'It belongs to somebody else.' });
+    await show({ accounts: is([]), key, offer, find, draft: is(null), keep: vi.fn() }, 'protect');
+    expect(await typeName('ana')).toContain('It belongs to somebody else.');
+    expect(document.querySelectorAll('.k-off')).toHaveLength(0);
+    await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Add @ana')!.click());
+    expect(document.querySelectorAll('.k-off')).toHaveLength(1);
   });
 });
