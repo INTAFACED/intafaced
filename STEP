@@ -1,26 +1,37 @@
-var G = globalThis.__proof, part = G.part; G.out = print;
-var { createRequire } = process.getBuiltinModule('node:module'), fs = process.getBuiltinModule('node:fs');
-var { parseAmount: a, formatAmount: f, add, sub, mul, ZERO } = G.money;
-await part('day', async () => {
-  const see = async () => (await G.ask(`/api/trade/trpc/dailyLoss.get?input=${encodeURIComponent(JSON.stringify({ owner: user }))}`)).said?.result?.data;
-  await G.does('BTC', 'buy', 0.8);
-  const was = await see(); print('today before', JSON.stringify(was));
-  const limit = f(add(a(was.today?.loss ?? '0'), a('20')));
-  const set = await G.ask('/api/trade/trpc/dailyLoss.set', { owner: user, limit, mode: 'blocking' }); print('own limit', limit, set.status, JSON.stringify(set.said).slice(0, 400));
-  await G.wait(4000); print('holds', JSON.stringify(await G.held())); const at = Date.now();
-  await kit.price('BTC', 56500); let run, off = null;
-  for (let n = 0; n < 80; n += 1) { await G.wait(500); run = await G.trade('get', { runId: G.runId }, true); if (!off && run.state === 'over') off = Date.now() - at; if (run.state === 'over' && !Object.keys(await G.held()).length) break; }
-  print('DAY LIMIT over after', off, 'ms, nothing held after', Date.now() - at, 'ms', JSON.stringify(run.ended), JSON.stringify(await G.held()), JSON.stringify((await see()).today));
-  await page.reload(); await page.waitForSelector('.fo-offer'); await G.wait(5000); const mine = page.getByRole('button', { name: 'Your last copy' }).filter({ visible: true }); if (await mine.count()) await mine.first().click(); await G.wait(4000);
-  print('OVER', await G.box(page)); await t.snap('c1-day'); await G.sum();
-  await G.p.reload(); await G.p.waitForSelector('.fo-offer'); await G.wait(4000); const his = G.p.getByRole('button', { name: 'Your last copy' }).filter({ visible: true }); if (await his.count()) await his.first().tap(); await G.wait(3000); await G.p.locator('.fo-copy').first().scrollIntoViewIfNeeded(); await ph.snap('pc-day');
+const [SIZE, COIN, NAME] = ['phone', 'LINK', 'fixed-phone'];
+const me = SIZE === 'laptop' ? t : await open('phone');
+const p = me.page;
+/** Everything the list says about a waiting test, from the first drawing of each page on. */
+await p.context().addInitScript(() => {
+  const seen = (globalThis.seenOfList = []);
+  const look = () => {
+    const words = document.body?.innerText ?? '';
+    const now = [/Not tested yet/, /(?:Your test|One more) is on its way\./, /None yet\./, /Reading your ideas/].map((r) => r.exec(words)?.[0]).filter(Boolean).join(' + ') || '(nothing)';
+    if (seen.at(-1)?.[1] !== now) seen.push([Math.round(performance.now()), now]);
+  };
+  new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true });
 });
-await part('back', async () => {
-  const mine = async () => (await G.exchange('/account-summary', { account: { ...G.of, subAccount: null } }).catch(async () => (await G.exchange('/account-summary', { account: { venueId: G.of.venueId, owner: user } })))).equity;
-  const [before, lies] = [await mine(), (await G.exchange('/account-summary', { account: G.of })).equity];
-  await page.locator('main.fo').getByRole('button', { name: /^Bring its .* back$/ }).first().click();
-  for (let n = 0; n < 60; n += 1) { await G.wait(500); if (!(await page.locator('main.fo').getByRole('button', { name: /^(Bring its|Waiting for)/ }).count())) break; }
-  const [after, left] = [await mine(), (await G.exchange('/account-summary', { account: G.of })).equity];
-  print('BACK', JSON.stringify({ before, lies, after, came: f(sub(a(after), a(before))), left })); print(await G.box(page)); await t.snap('c2-back');
-});
-print('PART 5 OVER');
+await me.go('/lab');
+await p.locator('.lab-say textarea').fill(`buy ${COIN} when it falls 5% in a day, sell when it is up 3%, stop at 4%`);
+await p.getByRole('button', { name: 'Read it back to me', exact: true }).click();
+const yes = p.getByRole('button', { name: 'Yes, test this', exact: true });
+await yes.waitFor({ timeout: 90_000 });
+await yes.click();
+await p.waitForFunction(() => Object.keys(localStorage).some((k) => k.endsWith('.lab-going') && localStorage.getItem(k) !== '[]'), null, { timeout: 20_000 });
+await kit.wait(1500);
+print('before the reload:', (await p.locator('.lab-longer').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 160));
+await p.reload();
+await p.getByText(/is on its way\.|Not tested yet/).first().waitFor({ timeout: 30_000 });
+await me.snap(`${NAME}-first-moment`);
+await kit.wait(9000);
+await me.snap(`${NAME}-later`);
+print(`${NAME}: the list after the reload, in ms:`, JSON.stringify(await p.evaluate(() => globalThis.seenOfList)));
+const other = await p.context().newPage();
+await other.goto('/lab');
+await other.getByText(/is on its way\.|Not tested yet/).first().waitFor({ timeout: 30_000 });
+await kit.wait(8000);
+print(`${NAME}: a second tab, in ms:`, JSON.stringify(await other.evaluate(() => globalThis.seenOfList)));
+await p.goto('/home');
+await p.close();
+await kit.wait(6000);
+print(`${NAME}: the second tab after the first was closed:`, JSON.stringify(await other.evaluate(() => globalThis.seenOfList)));
