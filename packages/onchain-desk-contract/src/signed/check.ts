@@ -170,8 +170,9 @@ function figuresOf(view: WalletView, token: string) {
   const units = (text: string) => parseUnits(text, is.decimals);
   const of = (allowed: string, needed: string, how: string) => {
     const [may, need] = [units(allowed), units(needed)];
-    // What another app may need stays on top. So does what can't be judged yet, because an order was placed a moment ago.
-    return { allowed: may, needed: need, base: (how === 'shared' || how === 'unknown') && may > need ? may : need };
+    // What another app may need stays on top. What can't be judged yet, because an order was placed a moment ago, is one of the two.
+    const base = (how === 'shared' || how === 'unknown') && may > need ? may : need;
+    return { allowed: may, needed: need, base, judged: how !== 'unknown' };
   };
   return {
     orders: of(b.allowedForOrders, b.neededForOrders, b.orderApproval),
@@ -348,6 +349,7 @@ function allowing(to: 'needed' | 'nothing', { view }: Asked): Statement {
       ['account', b.accountApproval],
     ] as const) {
       const { allowed, needed } = is[purse];
+      if (to === 'needed' && how === 'shared') continue;
       says.set(
         permission(purse, b.token),
         to === 'nothing'
@@ -359,9 +361,15 @@ function allowing(to: 'needed' | 'nothing', { view }: Asked): Statement {
   return says;
 }
 
-/** One permission for one new repeated order or stop: what the others need and what it takes, and what another app may need on top of that. */
-const grows = (units: bigint, { needed, base }: { needed: bigint; base: bigint }, act: { units: bigint }): boolean =>
-  units >= needed + act.units && units <= base + act.units;
+/**
+ * One permission for one new repeated order or stop: just what it takes on top of what the others need and of what another app may need. Only where that
+ * can't be judged yet it may be without the last one.
+ */
+const grows = (
+  units: bigint,
+  { needed, base, judged }: { needed: bigint; base: bigint; judged: boolean },
+  act: { units: bigint },
+): boolean => units === base + act.units || (!judged && units >= needed + act.units && units < base + act.units);
 
 function ofPlan(steps: readonly Step[], act: Extract<Act, { does: 'plan' }>, { wallet, view }: Asked): Wrong | null {
   const last = steps.at(-1);
