@@ -1,0 +1,6 @@
+await t.go('/trade/futures?symbol=SOL-PERP').catch(async()=>{await page.goto('https://app.local-test.invalid/trade/futures?symbol=SOL-PERP')});
+await page.waitForTimeout(4000);
+print(page.url(), page.viewportSize());
+const f = page.getByRole('form',{name:'Order for SOL-PERP',exact:true});
+print((await f.innerText()).replace(/\s+/g,' ').slice(0,600));
+print(await t.snap('desk-sol'));
