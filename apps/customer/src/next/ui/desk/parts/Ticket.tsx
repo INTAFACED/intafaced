@@ -521,7 +521,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     // A market change can bring a second ticket into view between the key and this layout effect.
     const { matching } = visibleTickets(m.id);
     if (matching.length > 1) {
-      if (matching[0] === form.current) tell(`Choose the ${called(m.id)} ticket you want to edit.`);
+      if (matching[0] === form.current) tell(`Choose the ${called(m.id)} ticket you want to edit.`, false, 'ticket');
       return;
     }
     if (matching.length && matching[0] !== form.current) return;

@@ -45,6 +45,7 @@ export type Signed = z.infer<typeof signedSchema>;
 export const personSchema = z.object({ handle: z.string().nullable(), handleThen: z.string().nullable(), me: z.boolean() });
 export type Person = z.infer<typeof personSchema>;
 
+const changeSchema = z.object({ what: z.enum(['renamed', 'other_person']), typed: z.string(), sawChange: z.string() });
 export const transactionSchema = z.object({ hash: hashSchema, url: z.string().nullable() });
 
 /**
@@ -61,7 +62,7 @@ export const lookupSchema = z.discriminatedUnion('found', [
     /** False: they have no wallet yet, so nothing can arrive. A link reaches them all the same. */
     canBePaid: z.boolean(),
     paidBefore: z.boolean(),
-    changed: z.object({ what: z.enum(['renamed', 'other_person']), typed: z.string(), sawChange: z.string() }).nullable(),
+    changed: changeSchema.nullable(),
   }),
 ]);
 export type Lookup = z.infer<typeof lookupSchema>;
@@ -110,6 +111,11 @@ export const paymentSchema = z.object({
   note: z.string(),
   from: personSchema,
   to: personSchema,
+  /**
+   * For whoever pays, until it is signed: they paid another person under the name that is to be paid here. Whoever asks can be that other person, so
+   * its words need `sawChange`, exactly as given here, whether it was typed or asked for.
+   */
+  changed: changeSchema.nullable(),
   waitsFor: waitsForSchema.nullable(),
   /** For an ask or a share, seen by the one who asked: how often they were reminded, and when they can be again. Null: not again. */
   reminders: z.object({ count: z.number().int(), nextAt: instantSchema.nullable() }).nullable(),

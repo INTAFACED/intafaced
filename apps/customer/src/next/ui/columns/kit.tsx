@@ -113,9 +113,10 @@ export function useFreeIn(
   open: Pick<Setting, 'marginMode'> | null | undefined,
   leverage: Dec,
   side: Position['side'],
+  chosen?: Setting['marginMode'] | null,
 ): Dec | null | undefined {
   const plug = usePlug(),
-    sure = modeIn(market, open?.marginMode, undefined),
+    sure = modeIn(market, open?.marginMode, chosen),
     orders = useLive(plug.orders),
     // An open trade keeps the leverage it has.
     waits = !open && !!market && (known(orders) ?? []).some((one) => one.market === market.id),

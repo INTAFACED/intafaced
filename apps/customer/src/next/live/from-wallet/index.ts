@@ -98,6 +98,8 @@ export interface FromWalletDeps {
   readonly node: (address: string, chainId: number) => Node | null;
   /** The same, once the wallet was asked to go to that network. */
   readonly reach: (address: string, chainId: number) => Promise<Node | null>;
+  /** Whether the wallet that is open here changes its network without asking the person. One that their browser brings opens a window for it. */
+  readonly quiet: (address: string) => boolean;
   /** Has the wallet send it under this number. */
   readonly pay: (call: { to: string; data: string; value: string; chainId: number }, owner: string, count: number) => Promise<Paid>;
   readonly read: <T>(
@@ -617,7 +619,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   }
   /** What the network takes for these transactions, and what there is to pay it with. */
   async function costOf(r: Ready, steps: readonly Step[], tries = 2): Promise<{ takes: Sum | null; fuel: Sum | null }> {
-    const node = deps.node(r.wallet, r.desk.chainId),
+    // Where nobody answers, the wallet itself may once it is on that network. It is only asked to go there where the person isn't.
+    const node = await (tries <= 1 && deps.quiet(r.wallet) ? deps.reach : deps.node)(r.wallet, r.desk.chainId),
       // Each of its networks is paid in ETH.
       symbol = 'ETH';
     if (!steps.length) return { takes: null, fuel: null };

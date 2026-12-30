@@ -91,6 +91,51 @@ it('too few candles are said at once, with the length that would do, and nothing
   expect(market.asked.filter((q) => q === 'funding XTEN')).toHaveLength(1);
 });
 
+it.each(['all', 'rates'] as const)(
+  'an idea on a coin nobody has asked for is read back at once while the exchange answers nothing (%s)',
+  async (silent) => {
+    const slow = await new Market(
+      'BTC',
+      '1h',
+      randomCandles(7, 200, HOUR, FIRST).map(rowOf),
+      hourly(FIRST, FIRST + DAY, () => '0'),
+      FIRST + 200 * HOUR,
+    ).start();
+    for (const coin of ['XRP', 'HYPE', 'DOGE', 'XMR', 'XTEN', 'NEAR']) slow.others.set(coin, slow.candles);
+    slow.silent = silent;
+    // Reading ahead has begun by then, and stands in the same line.
+    const own = new Lab(await labDatabase(inject('postgres')), { LAB_HISTORY_URL: slow.url, LAB_READY_COINS: 'BTC' });
+    await own.start();
+    const timed = async <T>(work: () => Promise<T>): Promise<[T, number]> => {
+      const from = performance.now();
+      return [await work(), performance.now() - from];
+    };
+    try {
+      // Five people at once, and the last one waits no longer than the first.
+      const all = await Promise.all(
+        ['XRP', 'HYPE', 'DOGE', 'XMR', 'BTC'].map((coin, i) =>
+          timed(() => own.post('/v1/drafts', { from: 'words', text: SAYS(coin, '1 hour') }, `person-${i}`)),
+        ),
+      );
+      for (const [draft, ms] of all) {
+        expect(draft.status, JSON.stringify(draft.body)).toBe(200);
+        expect(draft.body).not.toHaveProperty('earliest');
+        expect(ms).toBeLessThan(1_500);
+      }
+      // A coin whose name is an ordinary word is asked about, also before the list of coins was ever read.
+      const near = await own.post('/v1/drafts', { from: 'words', text: 'Buy near when it falls 5% in a day. 3% stop' });
+      expect([near.status, near.body.detail]).toEqual([400, expect.stringContaining('$NEAR')]);
+      if (silent === 'all') return;
+      const [rates, ms] = await timed(() => own.get('/v1/markets/XTEN'));
+      expect([rates.status, rates.body.earliest.length]).toEqual([200, 6]);
+      expect(ms).toBeLessThan(1_500);
+    } finally {
+      await own.stop();
+      slow.stop();
+    }
+  },
+);
+
 it('a hole in the middle stays a no', async () => {
   const own = new Lab(await labDatabase(inject('postgres')), { LAB_HISTORY_URL: market.url });
   await own.start();

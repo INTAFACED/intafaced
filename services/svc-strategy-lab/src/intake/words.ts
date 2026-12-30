@@ -184,7 +184,9 @@ class Parser {
       failed = error;
     }
     // Without a coin nothing else in the sentence is certain, so that question comes before all others.
-    if (this.coin === undefined && this.given.coin === undefined && this.mayBeCoin !== undefined)
+    // With a coin beside the text it is asked only where the reader stopped at that very word.
+    const stopsThere = failed instanceof NotUnderstood && this.mayBeCoin !== undefined && failed.words.startsWith(this.mayBeCoin.word);
+    if (this.coin === undefined && this.mayBeCoin !== undefined && (this.given.coin === undefined || stopsThere))
       throw new NotUnderstood(this.mayBeCoin.line, this.mayBeCoin.word, this.mayBeCoin.ask);
     if (failed !== undefined) throw failed;
     const wrong = this.stopIs === 'above' ? 'enterLong' : this.stopIs === 'below' ? 'enterShort' : undefined;

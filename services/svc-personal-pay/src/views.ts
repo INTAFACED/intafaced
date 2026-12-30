@@ -3,6 +3,7 @@ import type { App } from './app.js';
 import { sees } from './app.js';
 import type { Db } from './db.js';
 import { sumOf, toAmount } from './money.js';
+import { otherPerson } from './people.js';
 import { linksWhere, paymentsWhere, type LinkView, type PaymentView } from './rows.js';
 
 const iso = (seconds: bigint): string => new Date(Number(seconds) * 1000).toISOString();
@@ -54,6 +55,7 @@ export function paymentOf(app: App, p: PaymentView, me: string): Payment {
     note: p.note,
     from: personOf(p.from_now, p.from_handle, pays),
     to: personOf(p.to_now, p.to_handle, p.to_user === me),
+    changed: pays && (state === 'to_sign' || state === 'asked') ? otherPerson(p.to_user, p.others) : null,
     // That somebody hasn't enough is theirs alone.
     waitsFor: pays && (state === 'sending' || state === 'stopping') ? waiting(p.problem, app) : null,
     reminders: asked ? { count: p.reminders, nextAt: pays ? null : (nextAt?.toISOString() ?? null) } : null,
