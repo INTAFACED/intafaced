@@ -1,5 +1,6 @@
-const q=__p.page, B=__B; await B.bringToFront(); await B.waitForTimeout(8000);
-let s=(await B.locator('body').innerText()).replace(/\n+/g,' / '); print('held', __held.join(',')); 
-const i=s.search(/Another tab/); print(i<0?'no message; '+s.slice(s.lastIndexOf('What it allows')-100).slice(0,900):'B '+s.slice(i-300,i+400));
-await B.screenshot();
-const i2 = i; 
+const q=__p.page; q.setDefaultTimeout(4000); await __B.close(); await q.bringToFront();
+await q.unroute('**/__test-wallet-provider/client/signtyped');
+await q.waitForTimeout(6000);
+await __p.snap('phone-14');
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(-500));
+print((await q.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/close|stop/i.test(x)||x==='').length, (await q.getByRole('button',{name:'Close this page'}).filter({visible:true}).count()));
