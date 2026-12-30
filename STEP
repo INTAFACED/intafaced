@@ -1,5 +1,5 @@
-const st = () => page.evaluate(() => { const e = [...document.querySelectorAll('.stage.sheet')].pop(); return (e?.getAttribute('aria-label') || '') + ': ' + e?.textContent.replace(/^.*From its top–?/, '').slice(-170); });
-globalThis.st = st;
-const tab = (n) => page.getByRole('tab', { name: n, exact: true }).filter({ visible: true }).last();
-await tab('From my wallet').click(tm); let was = ''; const see = async (ms, w) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const s = await st(); if (s !== was) print(w, Date.now() - t0, s); was = s; await S(200); } };
-await see(5000, 'wallet'); await tab('Regularly').click(tm); await see(4000, 'regular'); await page.locator('.stage.sheet input:visible').first().fill('50', tm); await see(12000, 'typed'); await shot('l-reg');
+globalThis.see = async (secs, re) => { const t0 = Date.now(); let was = ''; while (Date.now() - t0 < secs * 1000) { const s = await st(); if (s !== was) print(Date.now() - t0, s.slice(-330)); was = s; if (re?.test(s)) return true; await S(300); } return false; };
+count(); await b(/^Review/).click(tm); await S(2000); await holdIt(); await see(20, /Stop it/); print(count()); await shot('l-week');
+globalThis.cut = 0;
+await page.context().route(/embeddedWallet\.send/, async (route) => { if (route.request().method() === 'POST' && cut++ < 1) { await route.fetch(); return route.abort('connectionreset'); } return route.fallback(); });
+await b('Stop it').click(tm); await see(26, /Stopped|may still|awaited/); print('cut', cut, count()); await shot('l-week-cut');
