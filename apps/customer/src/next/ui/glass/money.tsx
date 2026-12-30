@@ -138,7 +138,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
             {wide ? <Years /> : null}
           </>
         )}
-        <div className="hand">
+        <div className="hand" data-rolls>
           {waits.length ? (
             <Pane className="m-waits" needs label="Waits for you">
               {waits.map((m) => (
