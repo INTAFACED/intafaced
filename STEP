@@ -1,4 +1,9 @@
-print(await page.evaluate(() => { const t=document.body.innerText; const i=t.search(/two keys|protect/i); return i+' '+t.slice(Math.max(0,i-200),i+900); }));
-await page.goto(kit.PUBLIC+'/uc/account?kept=protect'); await kit.wait(5000);
-print(page.url()); print((await page.evaluate(() => document.querySelector('[role=dialog]')?.innerText ?? 'no sheet')).slice(0,1500));
-await t.snap('protect-link');
+const G = globalThis; 
+const prf = async (x) => { const cdp = await x.ctx.newCDPSession(x.page); await cdp.send('WebAuthn.enable');
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, hasPrf: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  return { cdp, authenticatorId }; };
+G.prf = prf;
+G.friends = [];
+for (let i=0;i<3;i++) { const who = kit.freshTester(); const f = await kit.openTester({ size:'phone', shotName:(x)=>`friend${i+1}-${x}.webp` }); await kit.signUp(f, who); await kit.wait(1500); G.friends.push({ who, t: f }); print(i, f.page.url(), JSON.stringify(f.madeWallet())); }
+G.phone = await home('phone');
+print(G.phone.page.url());
