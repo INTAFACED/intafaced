@@ -1,5 +1,4 @@
 const q=__p.page; q.setDefaultTimeout(4000);
-await q.getByRole('button',{name:'Skip'}).click(); await q.waitForTimeout(1500);
 await q.getByRole('button',{name:/^Ethereum /}).filter({visible:true}).first().click(); await q.waitForTimeout(1500);
 await q.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(1200);
 await q.getByText('From my wallet',{exact:true}).filter({visible:true}).last().click(); await q.waitForTimeout(800);
