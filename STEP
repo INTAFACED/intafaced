@@ -1,9 +1,9 @@
-const who2 = kit.freshTester(); const hidden = [who2.email, who2.email.split('@')[0], who2.token, who2.handle, who2.password];
-const f = await kit.openTester({ out: '/tmp/look-20325/friend', hidden, size: 'laptop', state: null, credentials: [], shotName: (x) => `friend-${x.replace(/\.png$/, '')}.png` });
-await kit.invite(f); await kit.signUp(f, who2);
-let w2; await kit.getFunded(f, { onWallet: (w) => { w2 = w; hidden.push(w.address); } }).catch(e=>print('funding', String(e.message).slice(0,200)));
-await f.go('/money'); await f.page.waitForTimeout(3000);
+const who2 = kit.freshTester();
+const f = await kit.openTester({ size: 'laptop', shotName: (x) => `friend-${x}.webp` });
+await kit.signUp(f, who2);
+await kit.getFunded(f).catch(e=>print('funding', String(e.message).slice(0,200)));
+await f.page.goto(new URL('/money', f.page.url()).href); await f.page.waitForTimeout(5000);
 const body = await f.page.locator('body').innerText();
 globalThis.friend = (body.match(/You are (@[\w-]+)/)||[])[1];
-print('second person ready, handle found:', !!globalThis.friend, (body.match(/[^\n]*in your wallet[^\n]*/i)||[''])[0]);
-await f.browser.close();
+print('second test person ready, has a name:', !!globalThis.friend);
+await f.ctx.close();
