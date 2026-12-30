@@ -14,9 +14,8 @@ const direct=async(size)=>{await page.setViewportSize(size);const start=Date.now
 const resize=async(size)=>{const start=Date.now();await page.setViewportSize(size);for(const ms of [400,4000]){await waitTo(start,ms);await inspect('resize '+size.width+' '+(Date.now()-start)+'ms',ms===4000)}};
 const box=id=>page.locator('[data-box="'+id+'"]:visible');
 const q=x=>kit.squash(x), ticket=()=>page.getByRole('form',{name:/^Order for/});
-await page.mouse.move(30,35);
-const watch=async label=>print(label,await page.evaluate(()=>[...document.querySelectorAll('[data-box]')].filter(e=>e.offsetWidth&&['watchlist1','scanner1','chart1','chart2','chart3','chart4','strip1','trades1'].includes(e.dataset.box)).map(e=>[e.dataset.box,e.querySelector('[data-menu]')?.getAttribute('aria-label'),e.innerText.replace(/\s+/g,' ').slice(0,e.dataset.box==='scanner1'?260:124)])));
-await watch('before');
-const time=Date.now();
-await Promise.all([kit.price('BTC',60900),kit.price('ETH',3100)]);
-for(const ms of [3200,8000,15000,30000,45000]){await waitTo(time,ms);await watch(Date.now()-time)}
+await page.goto(url);await kit.wait(4900);await page.mouse.move(30,35);
+const read=async label=>print(label,await page.evaluate(()=>[...document.querySelectorAll('[data-box]')].filter(e=>e.offsetWidth&&['watchlist1','chart1','chart2','chart3','chart4'].includes(e.dataset.box)).map(e=>[e.dataset.box,e.querySelector('[data-menu]')?.getAttribute('aria-label'),e.innerText.replace(/\s+/g,' ').slice(0,120),e.innerText.match(/stale|late|ago|last updated|delayed|loading/ig)])));
+await read('fresh');
+const t0=Date.now();await kit.price('ETH',3222);
+for(const ms of [3500,9000,18000,33000,48000,64000,69000]){await waitTo(t0,ms);await read(Date.now()-t0)}
