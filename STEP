@@ -1,5 +1,6 @@
-const p=bee.page;
-print(await p.evaluate(()=>[location.pathname, !!sessionStorage.getItem('if.pay.link')]));
-await p.keyboard.press('Escape'); await p.waitForTimeout(3000);
-await bee.snap('after-open');
-print((await p.locator('body').innerText()).slice(0,900));
+const p=bee.page; const seen=[]; const f=(fr)=>{ if(fr===p.mainFrame()) seen.push(new URL(fr.url()).pathname+new URL(fr.url()).search+(new URL(fr.url()).hash?'#…':'')); }; p.on('framenavigated',f);
+await p.goto(kit.PUBLIC+'/money?z=1'); await p.waitForTimeout(6000); print(seen.splice(0));
+await p.goto(globalThis.lk); await p.waitForTimeout(12000); print(seen.splice(0));
+await bee.snap('collect');
+const tx=await p.locator('body').innerText(); print(/collect/i.test(tx), tx.match(/[\s\S]{0,200}[Cc]ollect[\s\S]{0,200}/)?.[0]);
+p.off('framenavigated',f);
