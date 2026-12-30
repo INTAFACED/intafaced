@@ -1,0 +1,6 @@
+await kit.room('onchain').catch((e) => print('room', String(e).slice(0, 600)));
+globalThis.H = await open('phone'); const h = H; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
+await h.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(h.page); await kit.wait(3000); print(h.page.url(), (await kit.pressable(h.page)).slice(0, 600)); await h.snap('coin');
+await h.page.getByRole('button', { name: 'Buy', exact: true }).first().tap(); await kit.wait(2000); await h.snap('buy'); print('buy', await top(h));
+const w = h.page.getByRole('button', { name: 'From my wallet' }); print('choice', await w.count());
+if (await w.count()) { await w.tap(); await kit.wait(2000); await h.snap('wallet'); print('wallet', await top(h)); }
