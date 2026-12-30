@@ -1,5 +1,6 @@
-t=await home('phone'); const p=t.page; await t.go('/home'); await t.draws(10);
+const p=t.page; await t.go('/home'); await t.draws(10);
+await p.getByRole('button',{name:'Close',exact:true}).first().click({timeout:3000}).catch(()=>{});
 await p.getByRole('button',{name:/Wallet orders/}).first().click({timeout:8000}); await p.waitForTimeout(5000); await t.draws(30);
+t.fails=[]; p.on('response',async r=>{ if(/\/api\/.*onchain/.test(r.url()) && r.status()>=400) t.fails.push(r.status()+' '+new URL(r.url()).pathname+' '+(await r.text().catch(()=>'')).slice(0,200)); });
 await p.getByRole('button',{name:'Take everything away'}).click({timeout:8000}); await p.waitForTimeout(15000); await t.draws(30);
-let x=await p.locator('body').innerText(); print(x.slice(x.lastIndexOf('From your wallet')).slice(0,700));
-await t.snap('taken2');
+let x=await p.locator('body').innerText(); print(x.slice(x.lastIndexOf('From your wallet')).slice(0,600)); print(t.fails);
