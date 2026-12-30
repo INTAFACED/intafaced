@@ -1,6 +1,6 @@
 const rpc = async (method, params) => { const r = await fetch('http://127.0.0.1:6262', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }); const j = await r.json(); if (j.error) throw Error(method + ' ' + j.error.message); return j.result; };
 print('chain', await rpc('eth_chainId', []));
-const save = async () => { const [dl] = await Promise.all([page.waitForEvent('download',{timeout:30000}), page.getByRole('button',{name:/Save the way home/}).click()]); return (await import('node:fs')).readFileSync(await dl.path(),'utf8'); };
+const save = async () => { const [dl] = await Promise.all([page.waitForEvent('download',{timeout:30000}), page.getByRole('button',{name:/^(Save the way home|Saved)$/}).click()]); return (await import('node:fs')).readFileSync(await dl.path(),'utf8'); };
 const text = await save();
 globalThis.first = text;
 const me = text.match(/wallet (0x[0-9a-fA-F]{40})/)[1], account = text.match(/order account is (0x[0-9a-fA-F]{40})/)[1], usdc = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238';
