@@ -23,7 +23,7 @@ import { edgeTrust } from '../scripts/edge-public-key.mjs';
 import { slotPorts } from '../scripts/local-test-facts.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { ANVIL_IMAGE, betaUserVenue, outsideAddresses } from './beta-host.mjs';
-import { ROOMS, onBeta, roomsIn } from './beta-rooms-list.mjs';
+import { PARTS, ROOMS, onBeta, roomsIn } from './beta-rooms-list.mjs';
 import { partsOf, roomsOnly } from './beta-rooms-parts.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -546,6 +546,10 @@ function serve() {
 }
 
 async function status() {
+  for (const part of PARTS)
+    console.log(
+      `${part.is}: ${part.waitsOnBeta ? `not on the beta yet: ${part.waitsOnBeta}` : `part of ${part.service}, on the beta's own chain`}`,
+    );
   for (const room of ROOMS) {
     if (room.waitsOnBeta) {
       console.log(`${room.is}: not on the beta yet: ${room.waitsOnBeta}`);

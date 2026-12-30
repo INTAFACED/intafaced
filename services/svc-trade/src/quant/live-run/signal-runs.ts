@@ -12,6 +12,7 @@ import {
   type UserVenuePosition,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
+import { strategySwitch as switchOf } from '../../venue/by-itself.js';
 import { stopWorstPrice } from '../../venue/close-slippage.js';
 import { DayCounter, DayUnreadError, startOfUtcDay } from '../../venue/daily-loss.js';
 import { inForce, reachedOn } from '../../venue/daily-loss-limit.js';
@@ -198,6 +199,7 @@ export class SignalRuns {
   /** It trades no more from this moment on. `closes`: what is open is closed as well, however long that takes. */
   async stop(r: LiveRunRecord, reason: LiveRunEndReason, closes: boolean): Promise<boolean> {
     const stopped = await this.store.stop(r, { reason, at: this.deps.now(), wantsFlat: closes });
+    await this.deps.door.byItself.off(r.userId, switchOf(r));
     if (stopped)
       await this.log(
         r,
@@ -453,7 +455,11 @@ export class SignalRuns {
     const held = open.find((one) => one.symbol === terms.symbol);
     if ((held?.side ?? 'flat') === signal.target) return held ? 'held' : 'flat';
     if (held) {
-      await this.close(r, held, { venue, hands, key: signalOrderKey(r.runId, signal.candle, 'close'), kind: 'strategy' });
+      const key = signalOrderKey(r.runId, signal.candle, 'close');
+      // An alert can be held back on its way. One that is too old to open says nothing about now, unless it only wants out or already began.
+      if (terms.source === 'alert' && signal.target !== 'flat' && this.isLate(terms, signal) && !(await this.store.order(r, key)))
+        return 'not opened: too long after the alert, so what is open stays open';
+      await this.close(r, held, { venue, hands, key, kind: 'strategy' });
       if ((await this.openOf(venue, r)).some((one) => one.symbol === terms.symbol)) return null;
       if (signal.target === 'flat') return 'closed';
     }
@@ -596,9 +602,15 @@ export class SignalRuns {
     } catch (error) {
       return refused(messageOf(error));
     }
-    if (!(await this.store.mayLeave(order))) return refused('it was taken back before it was sent');
+    const leaves = () => this.store.mayLeave(order);
+    // A close is a way out: turning the run off doesn't hold it back.
+    const decision = order.reduceOnly ? undefined : await door.byItself.decide(r.userId, switchOf(r), leaves);
+    if (decision === null || (order.reduceOnly && !(await leaves()))) return refused('it was taken back before it was sent');
     try {
-      const { outcome } = await door.submit(hands.principal, order.actionKey, signature, { liveRun: true });
+      const { outcome } = await door.submit(hands.principal, order.actionKey, signature, {
+        liveRun: true,
+        ...(decision && { sentBy: decision }),
+      });
       if (!outcome.definite) return { is: 'unknown' };
       await this.store.settle(order, outcome.accepted ? 'accepted' : 'refused', this.deps.now());
       return outcome.accepted ? { is: 'accepted' } : { is: 'refused', why: outcome.refusal.detail };

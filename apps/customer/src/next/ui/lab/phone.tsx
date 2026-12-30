@@ -34,9 +34,30 @@ import {
   whyOf,
   Wrote,
 } from './parts.tsx';
+import { NOT_YET } from '../../base/known.ts';
+import { useKept } from '../columns/kept.ts';
+import {
+  Against,
+  AloneList,
+  Compared,
+  Did,
+  Everything,
+  hasAlone,
+  LeftOut,
+  Limits,
+  listName,
+  Offer,
+  RunHead,
+  RunSaid,
+  RunTrades,
+  Start,
+  StopIt,
+} from './alone/parts.tsx';
+import { useAlone, type Alone } from './alone/state.ts';
 import { useLab, useTurn, type Lab } from './state.ts';
 import { countOf, numbersSaid } from './words.ts';
 import './lab.css';
+import './alone/alone.css';
 
 export interface LabPhoneProps {
   readonly plug: Plug;
@@ -78,14 +99,17 @@ const Way = ({ back, name = '← Home', children }: { back: () => void; name?: s
 );
 
 function Room({ plug, part, back, door }: { plug: Plug; part: LabPart; back: () => void; door: () => void }): JSX.Element {
-  const lab = useLab(plug, part, door),
+  const alone = useAlone(plug),
+    lab = useLab(plug, part, door, () => alone.look(null)),
+    { view } = alone,
+    page = view && `${view.is}${'id' in view ? view.id : ''}`,
     top = useRef<HTMLElement>(null),
     asked = lab.draft?.id ?? lab.no?.words ?? null;
   // Every answer begins at its first line, also when it was asked for from the foot of the last one.
   useEffect(() => {
     const room = top.current?.closest('.room');
     if (room) room.scrollTop = 0;
-  }, [lab.at]);
+  }, [lab.at, page]);
   // The comparison stands above the tries it was asked for from.
   const beside = lab.other?.state.is === 'done' ? lab.other.id : null;
   useEffect(() => {
@@ -111,12 +135,93 @@ function Room({ plug, part, back, door }: { plug: Plug; part: LabPart; back: () 
     if (isLong) top.current?.querySelector('.lab-longer')?.scrollIntoView({ block: 'center' });
   }, [isLong]);
   return (
-    <main className={`lab ${lab.at ? 'answered' : 'asking'}`} data-open ref={top}>
-      {lab.at ? <Answered lab={lab} /> : <Asking lab={lab} back={back} />}
+    <main className={`lab ${view?.is === 'run' ? 'answered trading' : lab.at || view ? 'answered' : 'asking'}`} data-open ref={top}>
+      {view?.is === 'all' ? (
+        <>
+          <Way back={() => alone.look(null)} name="← Back">
+            What trades without you
+          </Way>
+          <Pane className="lab-hero">
+            <Everything alone={alone} plug={plug} />
+          </Pane>
+          {alone.list?.length ? (
+            <Part name="Your ideas at work">
+              <AloneList alone={alone} most={8} stops={false} />
+            </Part>
+          ) : null}
+        </>
+      ) : view?.is === 'run' ? (
+        <Trading lab={lab} alone={alone} />
+      ) : lab.at ? (
+        <Answered lab={lab} alone={alone} />
+      ) : (
+        <Asking lab={lab} alone={alone} back={back} />
+      )}
     </main>
   );
 }
-function Asking({ lab, back }: { lab: Lab; back: () => void }): JSX.Element {
+/** An idea at work. What stops it stays under the thumb, however far somebody has read. */
+function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
+  const { run } = alone,
+    result = known(alone.result),
+    t = known(useLive(useKept([lab.part, run?.test], () => (run?.test ? lab.part.test(run.test) : NOT_YET)))),
+    r = t?.state.is === 'done' ? t.state.result : null;
+  return (
+    <>
+      <Way back={() => alone.look(null)} name="← Back">
+        {run?.test ? (
+          <button type="button" className="press quiet" onClick={() => lab.open(run.test!)}>
+            See its test
+          </button>
+        ) : null}
+      </Way>
+      <Pane className="lab-hero">
+        {run ? (
+          <>
+            <p className="lab-said">
+              <q>{run.name}</q>
+            </p>
+            <RunHead run={run} result={result} />
+            <Against result={result} test={r} phone />
+          </>
+        ) : (
+          <p className="words">{whyOf(alone.runs, 'Reading what it does.') ?? 'It isn’t there any more.'}</p>
+        )}
+      </Pane>
+      {run ? (
+        <>
+          {result && t && r ? (
+            <Part name="Beside its test">
+              <Compared run={run} result={result} test={t} of={r} />
+            </Part>
+          ) : null}
+          <Part name={run.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}>
+            <Limits run={run} />
+          </Part>
+          <Part
+            name="Every trade"
+            more={result && result.won + result.lost > 0 ? `${result.won} of ${result.won + result.lost} made money` : null}
+          >
+            <RunTrades result={result} />
+          </Part>
+          <Part name="What it did">
+            <Did run={run} />
+          </Part>
+          <Part name="What it left out, and why">
+            <LeftOut result={result} />
+          </Part>
+          <footer className="alone-foot">
+            <RunSaid alone={alone} run={run} />
+            <div>
+              <StopIt alone={alone} run={run} lab={lab} />
+            </div>
+          </footer>
+        </>
+      ) : null}
+    </>
+  );
+}
+function Asking({ lab, alone, back }: { lab: Lab; alone: Alone; back: () => void }): JSX.Element {
   const name = lab.nameOf(lab.coin),
     past = useLive(lab.past),
     line = known(past),
@@ -144,6 +249,11 @@ function Asking({ lab, back }: { lab: Lab; back: () => void }): JSX.Element {
         )}
         <Gone lab={lab} />
       </Pane>
+      {hasAlone(alone) && !lab.draft && !lab.no ? (
+        <Part name={listName(alone)}>
+          <AloneList alone={alone} />
+        </Part>
+      ) : null}
       {/* Whoever comes back comes for their own. */}
       {all?.length || lab.unfinished ? (
         <Part name="Your ideas">
@@ -164,7 +274,7 @@ function Asking({ lab, back }: { lab: Lab; back: () => void }): JSX.Element {
   );
 }
 
-function Answered({ lab }: { lab: Lab }): JSX.Element {
+function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
   const t = lab.now,
     r = t?.state.is === 'done' ? t.state.result : null,
     rows = known(lab.rows) ?? [],
@@ -173,6 +283,25 @@ function Answered({ lab }: { lab: Lab }): JSX.Element {
     kept = t && t.coin === idea?.coin && t.kind === 'try' && idea.kept.state !== 'none' ? idea.kept : null,
     b = other?.state.is === 'done' ? other.state.result : null,
     all = known(lab.ideas) ?? [];
+  // While they say how much it may use, nothing else asks for them. How much it can hurt stays, because the limits are chosen by it.
+  if (t && r && alone.view?.is === 'start' && alone.view.test === t.id)
+    return (
+      <>
+        <Way back={() => alone.look(null)} name="← Its test">
+          Let it trade
+        </Way>
+        <Pane className="lab-hero">
+          <p className="lab-said">
+            <q>{t.name}</q>
+          </p>
+          <Answer test={t} result={r} name={name} />
+          <Start alone={alone} lab={lab} test={t} result={r} />
+        </Pane>
+        <Part name="How much its test could hurt">
+          <Hurts result={r} />
+        </Part>
+      </>
+    );
   return (
     <>
       <Way back={() => lab.fresh()} name="← New idea">
@@ -198,6 +327,7 @@ function Answered({ lab }: { lab: Lab }): JSX.Element {
             {lab.no.words}
           </p>
         ) : null}
+        {t && r ? <Offer alone={alone} lab={lab} test={t} result={r} /> : null}
         {t && r ? (
           <LabChart
             key={t.id}

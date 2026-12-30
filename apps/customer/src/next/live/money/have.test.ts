@@ -256,6 +256,15 @@ describe('everything a person has', () => {
     addsUp(dry);
     expect(at(dry, 'wallet')).toMatchObject({ value: '12', mayLeave: '0' });
     expect(at(dry, 'wallet').stuck[0]?.parts?.[0]?.words).toBe('You need ETH on Base for the network’s fee');
+    // and it says what of it is dollars, and where: those can be paid by name without that coin (#20463)
+    const coins = [coin('USDC', '12'), coin('USDC', '900', false), coin('BTC', '0.01')];
+    const mixed = haveOf(seen({ wallet: [network('Base', read(coins), { chainId: 8453 })] }), NOW);
+    addsUp(mixed);
+    expect(at(mixed, 'wallet')).toMatchObject({ value: '912', mayLeave: '0' });
+    expect(at(mixed, 'wallet').stuck[0]?.parts?.[0]).toMatchObject({
+      amount: '912',
+      lacks: { coin: 'ETH', network: 'Base', chainId: 8453, dollars: '12' },
+    });
   });
 
   // Catches: an account that lost more than it holds promising a withdrawal, or its lines no longer adding up.

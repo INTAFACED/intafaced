@@ -319,6 +319,22 @@ describe('ending an order', () => {
     expect(wrong([], { does: 'end', plans: [] }, both)).toBe('changed');
   });
 
+  // Catches: a wallet that is asked for a permission first and, once that is confirmed, a page that says "stopped" of an order which goes on.
+  it('begins with the end itself, whole, and only then lowers what the wallet allows', () => {
+    const [out, off] = [removeCall(plan.id as Hex), revoke];
+    const lowered = allows(USDC.address, poller, usdc('600'), usdc('1700'));
+    const inAccount = approve(USDC.address, vaultRelayer, usdc('700'));
+    expect(wrong([viaAccount([out, off, inAccount]), lowered], act, both)).toBeNull();
+    for (const steps of [
+      [lowered, viaAccount([out, off, inAccount])],
+      [viaAccount([out]), lowered, viaAccount([off])],
+      [viaAccount([out]), viaAccount([off]), lowered],
+      [viaAccount([off]), viaAccount([out]), lowered],
+      [viaAccount([out, off]), viaAccount([inAccount]), lowered],
+    ])
+      expect(wrong(steps, act, both)).toBe('other');
+  });
+
   // Catches: a permission for signed orders given back by "stop it", and one that is raised where it may only be lowered.
   it('lowers afterwards only what was allowed for it, and never below what the others need', () => {
     const lower: Act = { does: 'lower', plans: [plan] };
@@ -402,11 +418,11 @@ describe('setting permissions right', () => {
   };
   it('sets each to the figure on the page, or to nothing', () => {
     const right = [
-      allows(USDC.address, vaultRelayer, usdc('7')),
-      allows(USDC.address, poller, usdc('8')),
+      allows(USDC.address, vaultRelayer, usdc('7'), usdc('500')),
+      allows(USDC.address, poller, usdc('8'), usdc('1100')),
       viaAccount([approve(USDC.address, vaultRelayer, usdc('9'))]),
     ];
-    const none = [allows(USDC.address, vaultRelayer, 0n), viaAccount([approve(WETH.address, vaultRelayer, 0n)])];
+    const none = [allows(USDC.address, vaultRelayer, 0n, usdc('500')), viaAccount([approve(WETH.address, vaultRelayer, 0n)])];
     expect(wrong(right, { does: 'allow', to: 'needed' }, view)).toBeNull();
     const all = [
       ...none.slice(0, 1),
@@ -431,7 +447,9 @@ describe('setting permissions right', () => {
     expect(wrong(right, { does: 'allow', to: 'needed' }, high)).toBeNull();
     for (const step of right)
       expect(wrong([step], { does: 'allow', to: 'nothing' }, { ...empty, balances: empty.balances })).toBe('changed');
-    for (const step of none) expect(wrong([step], { does: 'allow', to: 'needed' }, view)).toBe('changed');
+    // The first is more than needed, but not to be nothing. The account lets less of the other be taken than is needed: there is nothing to take away.
+    expect(wrong([none[0]!], { does: 'allow', to: 'needed' }, view)).toBe('changed');
+    expect(wrong([none[1]!], { does: 'allow', to: 'needed' }, view)).toBe('other');
     // What another app may need is left as it is, and only "nothing" takes it away.
     const shared = { ...view, balances: view.balances.map((b) => ({ ...b, planApproval: 'shared' as const })) };
     expect(wrong(right, { does: 'allow', to: 'needed' }, shared)).toBe('other');
@@ -440,6 +458,59 @@ describe('setting permissions right', () => {
     expect(wrong([viaAccount([transferCall(USDC.address, { to: wallet, units: 1n })])], { does: 'allow', to: 'needed' }, view)).toBe(
       'other',
     );
+  });
+
+  // Catches: "take away what nothing needs" that lets more be taken than before.
+  it('never lets more be taken than before, whatever the figures say', () => {
+    const of = (more: Partial<WalletView['balances'][number]>): WalletView => ({
+      ...view,
+      balances: view.balances.map((b) => (b.token === USDC.address ? { ...b, ...more } : b)),
+    });
+    const act: Act = { does: 'allow', to: 'needed' };
+    // The page itself says that more is needed. This is still the button that takes away.
+    const short = of({ allowedForOrders: '5', allowedForPlans: '5', allowedFromAccount: '5', planApproval: 'low', orderApproval: 'low' });
+    expect(wrong([allows(USDC.address, vaultRelayer, usdc('7'), usdc('5'))], act, short)).toBe('other');
+    expect(wrong([allows(USDC.address, poller, usdc('8'), usdc('5'))], act, short)).toBe('other');
+    expect(wrong([viaAccount([approve(USDC.address, vaultRelayer, usdc('9'))])], act, short)).toBe('other');
+    // The page says it's too much, and the network that it's less by now: then the figure would raise it.
+    const high = of({ allowedForPlans: '10', planApproval: 'high' });
+    expect(wrong([allows(USDC.address, poller, usdc('8'), usdc('10'))], act, high)).toBeNull();
+    expect(wrong([allows(USDC.address, poller, usdc('8'), usdc('2'))], act, high)).toBe('changed');
+    expect(wrong([allows(USDC.address, poller, usdc('8'), usdc('8'))], act, high)).toBe('changed');
+  });
+
+  // Catches: more allowed than the person read, for something else, or in place of a permission that isn't there any more.
+  it('allows again only the one figure that was read, upwards, for the one contract', () => {
+    // A weekly buy that can still take 1,100 dollars, and a signed order over 500.
+    const act: Act = { does: 'raise', token: USDC.address, of: 'plans', units: usdc('1100') };
+    const signed = { ...EXAMPLES.orders.limit, state: 'open' as const, sellToken: USDC.address, sellAmount: '500' };
+    const page: WalletView = { ...running, orders: [signed] };
+    const raise = (units: string, before = '5', spender: Address = poller) => allows(USDC.address, spender, usdc(units), usdc(before));
+    expect(wrong([raise('1100')], act, page)).toBeNull();
+    expect(wrong([raise('500', '0', vaultRelayer)], { ...act, of: 'orders', units: usdc('500') }, page)).toBeNull();
+    const all: [Step[], 'other' | 'changed' | 'missing'][] = [
+      [[], 'missing'],
+      [[raise('1101')], 'changed'],
+      [[raise('1099')], 'changed'],
+      [[raise('1100', '1100')], 'changed'],
+      [[raise('1100', '1200')], 'changed'],
+      [[raise('1100', '5', vaultRelayer)], 'other'],
+      [[raise('1100', '5', NOBODY)], 'other'],
+      [[raise('1100'), raise('1100')], 'other'],
+      [[raise('1100'), allows(USDC.address, vaultRelayer, 1n)], 'other'],
+      [[{ ...raise('1100'), onlyIf: null }], 'other'],
+      [[allows(WETH.address, poller, usdc('1100'))], 'other'],
+      [[viaAccount([approve(USDC.address, vaultRelayer, usdc('1100'))])], 'other'],
+    ];
+    for (const [i, [given, how]] of all.entries()) expect(wrong(given, act, page), `${i}`).toBe(how);
+    // Any other figure than what the orders on the page take is no figure to allow, also when the service names it as needed.
+    const more = { ...page, balances: page.balances.map((b) => ({ ...b, neededForPlans: '9000' })) };
+    expect(wrong([raise('9000')], { ...act, units: usdc('9000') }, more)).toBe('changed');
+    // One that is over takes nothing any more. One that was called back and could still trade does.
+    const of = (some: object) =>
+      wrong([raise('500', '0', vaultRelayer)], { ...act, of: 'orders', units: usdc('500') }, { ...page, orders: [{ ...signed, ...some }] });
+    expect(of({ state: 'expired' })).toBe('changed');
+    expect(of({ state: 'cancelled', mayStillTrade: true })).toBeNull();
   });
 });
 
@@ -577,6 +648,24 @@ describe('where all of it happens', () => {
     expect(knownDesk({ ...desk, tokens: [{ ...desk.tokens[0]!, address: NOBODY }] })).toBe(false);
     expect(knownDesk({ ...desk, tokens: [{ ...desk.tokens[0]!, decimals: 18 }] })).toBe(false);
     expect(knownDesk({ ...desk, tokens: [desk.tokens[0]!, { ...desk.tokens[1]!, symbol: 'USDC' }] })).toBe(false);
+  });
+
+  // Catches: a fee that is larger than ours, or that somebody else is paid, signed because the service said so.
+  it('asks our own fee and nobody else’s', () => {
+    const { desk } = EXAMPLES,
+      { mostBps, recipient } = NETWORK.fee,
+      of = (more: object) => knownDesk({ ...desk, fee: { ...desk.fee, ...more } });
+    for (const ours of [{ bps: mostBps }, { bps: 1 }, { recipient: lower(recipient) }, { bps: 0, recipient: null }])
+      expect(of(ours), JSON.stringify(ours)).toBe(true);
+    for (const theirs of [
+      { bps: mostBps + 1 },
+      { bps: -1 },
+      { bps: 0.5 },
+      { recipient: NOBODY },
+      { recipient: null },
+      { bps: 0, recipient: NOBODY },
+    ])
+      expect(of(theirs), JSON.stringify(theirs)).toBe(false);
   });
 
   it('an order pays the wallet that signs it, with our fee and none of its own', () => {

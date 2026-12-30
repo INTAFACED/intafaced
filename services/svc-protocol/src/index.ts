@@ -35,6 +35,7 @@ import { registerTestGiftDoor } from './test-gift/door.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
+import { practiceFees, practiceFromSetting } from './keeper/practice.js';
 import { keeperPlaces, keepersFromSetting } from './keeper/where.js';
 import { ProtectedAccountWarnings, watchedChain } from './keeper/warnings.js';
 import { postgresFollowStore } from './keeper/warnings.pg.js';
@@ -181,6 +182,14 @@ const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
 
 const venueConnectionStore = new PostgresVenueConnectionStore(db.sql);
 const embeddedWalletStore = new PostgresEmbeddedWalletStore(db.sql);
+const secondWallets = shortcuts.testWalletWithoutPasskey ? postgresSecondWallets(db.sql) : null;
+const keeperPractice = practiceFromSetting(env.PROTOCOL_ACCOUNT_KEEPER_PRACTICE, env.PROTOCOL_RPC_URL)
+  ? practiceFees({
+      node: env.PROTOCOL_RPC_URL,
+      walletsOf: async (userId) =>
+        (await Promise.all([embeddedWalletStore.find(userId), secondWallets?.find(userId)])).flatMap((one) => (one ? [one.address] : [])),
+    })
+  : null;
 const venueWalletDeps = {
   chainId: () => env.PROTOCOL_VENUE_CHAIN_ID ?? env.PROTOCOL_CHAIN_ID,
   store: venueConnectionStore,
@@ -219,9 +228,7 @@ export const appRouter = createProtocolRouter({
   embeddedWallet: {
     store: embeddedWalletStore,
     setting: () => embeddedWalletSetting,
-    ...(shortcuts.testWalletWithoutPasskey
-      ? { noPasskey: noPasskeyProvider(env.PROTOCOL_EMBEDDED_WALLET_TEST_URL), seconds: postgresSecondWallets(db.sql) }
-      : {}),
+    ...(secondWallets ? { noPasskey: noPasskeyProvider(env.PROTOCOL_EMBEDDED_WALLET_TEST_URL), seconds: secondWallets } : {}),
     gasSponsor,
     outcomes: (line) => process.stdout.write(`${JSON.stringify(line)}\n`),
     paid: paidSignatureStore,
@@ -230,7 +237,17 @@ export const appRouter = createProtocolRouter({
     nodes: () => walletNodes,
   },
   testGifts,
-  protectedAccounts: { places: protectedAccountPlaces, warnings: protectedAccountWarnings, use: protectedAccountUses },
+  protectedAccounts: {
+    places: protectedAccountPlaces,
+    warnings: protectedAccountWarnings,
+    use: protectedAccountUses,
+    ...(keeperPractice
+      ? {
+          opened: (userId) =>
+            void keeperPractice(userId).catch((err: unknown) => app.log.warn({ err }, 'protected account practice: no coins for the fee')),
+        }
+      : {}),
+  },
 });
 export type AppRouter = typeof appRouter;
 

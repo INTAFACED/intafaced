@@ -14,6 +14,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { partial } from '@intafaced/service-kit/testing';
+import { startOfUtcDay } from './daily-loss.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -532,7 +533,8 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     const next = partial<typeof v>({
       ...held,
       fills: async () => told([]),
-      candles: async () => told([partial<VenueCandle>({ closePrice: a('3000') })]),
+      candles: async () =>
+        told([partial<VenueCandle>({ openAt: new Date(startOfUtcDay(now()).getTime() - 3_600_000), closePrice: a('3000') })]),
     });
     expect(
       await refusalOf(

@@ -108,6 +108,7 @@ import { TradeError, type PublicTapePrint } from '../spot/types.js';
 import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '../spot/market-analytics.js';
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
 import { partOf, withLeadersPart, type DeskAnswer, type LeaderPartNote, type LeaderParts } from '../partner-desk/desk-terms.js';
+import { ByItself, TurnedOff, type Decision, type SentBy } from './by-itself.js';
 import type { OwnOrderNotes, PlacingKind, PreparedActionStore, RecordedOutcome, StoredVenueAction } from './prepared-action-store.js';
 import {
   VenueRouteRefusal,
@@ -367,7 +368,12 @@ export interface DoorCaller {
   readonly requestDeadline?: string | null;
   readonly beforeFirstSend?: (prepared: PreparedVenueAction, actionKey?: string) => Promise<void>;
   readonly preloadedRow?: StoredVenueAction | null;
+  /** Whoever sends what our own key signed says so. What opens something and isn't named here is not sent. */
+  readonly sentBy?: SentBy;
 }
+
+const decisionOf = (caller: DoorCaller | undefined): Decision | null =>
+  caller?.sentBy === undefined || caller.sentBy === 'hand' ? null : caller.sentBy;
 
 const LIVE_RUN_KEY_PREFIX = 'algo:';
 
@@ -525,6 +531,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_agent_account_only'
   | 'trade.strategy_runs_off'
   | 'trade.venue_live_run_only'
+  | 'trade.sender_unnamed'
   | 'trade.venue_action_other_venue'
   | 'trade.venue_unknown'
   | 'trade.venue_action_key_reserved'
@@ -1326,6 +1333,20 @@ export class UserVenueDoor {
 
   private readonly finishedOrders = new Map<string, { readonly value: UserVenueOrder; readonly asOf: Date }>();
   private readonly ordersElsewhere = new Set<string>();
+  /** The one place that knows what trades by itself, and whether it was turned off. */
+  readonly byItself = new ByItself(
+    {
+      stopsOf: (...asked) => this.deps.store.stopsOf(...asked),
+      noteStop: (...asked) => this.deps.store.noteStop(...asked),
+      unansweredByItself: (userId) => this.deps.store.unansweredByItself(userId),
+    },
+    async (userId, actionKey) => {
+      const row = await this.deps.store.find(userId, actionKey);
+      const { state, order } = row ? await this.orderState(userId, row) : { state: 'refused' as const, order: null };
+      if (state === 'refused') return false;
+      return state !== 'accepted' || order === null || !VENUE_ORDER_FINAL[order.status];
+    },
+  );
   private readonly orderLabelCache = new Map<string, CachedOrderLabel>();
   private readonly sessionSignIns = new Map<string, ReadonlySet<string>>();
   private readonly orderHistoryPages = new Map<string, OrderHistoryCacheEntry>();
@@ -4365,6 +4386,7 @@ export class UserVenueDoor {
     if (row.signature !== null && row.lastOutcome?.definite === true) {
       return { actionKey: key, outcome: row.lastOutcome, readBack: null, replayed: true };
     }
+    if (!row.signature) await this.assertSenderNamed(principal, row.prepared, caller);
     const withdrawn = withdrawnOutcome(row);
     if (withdrawn) return { actionKey: key, outcome: withdrawn, readBack: null, replayed: true };
     if (!row.signature && deadlineAt !== null && deadlineAt <= this.deps.now().getTime()) {
@@ -4427,6 +4449,21 @@ export class UserVenueDoor {
     }
   }
 
+  /** What our own key signs for a person who isn't there opens nothing before it said what it is, and with that can be turned off. */
+  private async assertSenderNamed(principal: Principal, { signer, intent }: PreparedVenueAction, caller?: DoorCaller): Promise<void> {
+    if (caller?.sentBy !== undefined || caller?.protectionEngine === true || signer.role !== 'agent') return;
+    if (caller?.agentAccount !== true && caller?.liveRun !== true && (principal.sid || isApiKeyPrincipal(principal))) return;
+    const venue = await this.venue();
+    await eachOrder(intent, async ({ reduceOnly, side, symbol }) => {
+      if (reduceOnly || (side === 'sell' && (await this.marketKind(venue, symbol)) === 'spot')) return;
+      throw new UserVenueDoorError(
+        'an order that opens something by itself has to say what sends it, so that it can be turned off; nothing was sent',
+        'trade.sender_unnamed',
+        500,
+      );
+    });
+  }
+
   private async send(
     principal: Principal,
     req: {
@@ -4478,11 +4515,16 @@ export class UserVenueDoor {
         await caller?.beforeFirstSend?.(row.prepared, key);
         const claim = await this.marketClaim(venue, row, caller);
         const sign = (held: MarketClaim | null) =>
-          this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), held, admitted);
+          this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), held, decisionOf(caller), admitted);
         signed = claim ? await this.onMarkets({ venue, account: row.prepared.account, claim }, sign) : await sign(null);
       } catch (error) {
         // It was refused before it was signed, so nothing went out and its market is free. If this fails, the hold ends by itself.
         await this.abandon(principal, key).catch(() => undefined);
+        if (error instanceof TurnedOff) {
+          const { outcome, claimCleared } = await this.refuseUnsent(row, error.message, claim.until);
+          if (claimCleared === true) claim.cleared = true;
+          return { actionKey: key, outcome, readBack: readBackOf(row.prepared, outcome) };
+        }
         const now = await this.deps.store.find(principal.userId, key);
         if (now?.signature) {
           const outcome = now.lastOutcome ?? { definite: false, reason: 'already_submitted' };

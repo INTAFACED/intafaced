@@ -20,7 +20,8 @@ const coinOf = (market: string | null): string | null => /^([A-Z0-9a-z]+)-PERP$/
 
 /** The room is another one for whoever comes next: with this as its key, nothing somebody typed, chose or opened here outlasts them. */
 export const useTurn = (lab: LabPart): number => known(useLive(lab.turn)) ?? 0;
-export function useLab(plug: Plug, lab: LabPart, door: () => void) {
+/** `leaves`: they go to another idea or other words, so whatever else lay over the page closes. */
+export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () => void) {
   const looked = coinOf(useSyncExternalStore(labMarket.watch, labMarket.read, labMarket.read)) ?? 'BTC',
     markets = known(useLive(plug.markets)),
     quotes = plug.quotes ? known(plug.quotes.read()) : null,
@@ -79,6 +80,7 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     turn.current++;
     setBusy(null);
     setGone(null);
+    leaves();
   };
   useEffect(() => {
     here.current = true;

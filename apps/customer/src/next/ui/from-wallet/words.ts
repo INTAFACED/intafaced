@@ -20,15 +20,18 @@ export function about(x: Sum): string {
 }
 /** 50 stands as $50 where it is said in a sentence or on a button, $50.50 stays. */
 export const short = (x: Sum): string => sum(x).replace(/\.00$/, '');
-/** What a network takes, rounded up: in dollars, because a tiny part of a coin says nothing to most people. */
-export function feeSum(x: Sum, one: Dec | null): string {
-  if (one && x.asset === 'ETH') {
-    const dollars = round(mul(x.amount, one, 'ceil'), 2, 'ceil');
-    return cmp(dollars, '0.01') <= 0 ? `about a cent, in ${x.asset}` : `about ${exact(dollars)}, in ${x.asset}`;
+/** What a network takes, rounded up: in dollars, because a tiny part of a coin says nothing to most people. `one`: dollars for one ETH. */
+function feeIn(x: Sum, one: Dec | null): string {
+  const price = x.asset === 'USDC' ? '1' : x.asset === 'ETH' ? one : null;
+  if (price) {
+    const dollars = round(mul(x.amount, price, 'ceil'), 2, 'ceil');
+    return cmp(dollars, '0.01') <= 0 ? 'about a cent' : `about ${exact(dollars)}`;
   }
   const zeros = /^0\.(0*)/.exec(x.amount)?.[1]?.length;
   return `about ${zeros === undefined ? many(x.amount, 6) : plain(round(x.amount, Math.min(18, zeros + 2), 'ceil'))} ${x.asset}`;
 }
+/** The same with the coin it is paid in. */
+export const feeSum = (x: Sum, one: Dec | null): string => `${feeIn(x, one)}${one && x.asset === 'ETH' ? `, in ${x.asset}` : ''}`;
 /** Dollars for one: with cents, and with all of its digits where one is worth less than a dollar. */
 export const priceWords = (x: Dec): string =>
   cmp(x, '1') < 0 ? `$${plain(round(x, 8, 'half-up'))}` : exact(round(x, 2, 'half-up')).replace(/\.00$/, '');
@@ -118,6 +121,16 @@ export function warns(r: WalletReviewed): string | null {
     return 'A time is left out when nobody trades that close to the market price, when there is too little in your wallet, or when our service isn’t running then.';
   return null;
 }
+/** Its transactions are paid beside the trade. Whoever trades it pays the network too, and takes that out of what comes back. */
+function networkTakes(r: WalletReviewed, fuelPrice: Dec | null): readonly (readonly [string, string])[] {
+  const inside = r.network ? feeIn({ asset: r.least.asset, amount: r.network }, fuelPrice) : null;
+  return r.transactions
+    ? [
+        ['The network takes', r.takes ? feeSum(r.takes, fuelPrice) : 'Not known right now'],
+        ['Out of the trade too', inside ?? 'Known when it trades'],
+      ]
+    : [['The network takes', inside ? `${inside}, already taken off` : 'Taken off when it trades']];
+}
 /** The rows of a review: the same on the phone and on the Mac. */
 export function factsOf(r: WalletReviewed, fuelPrice: Dec | null): readonly (readonly [string, string])[] {
   const each = r.each,
@@ -136,16 +149,7 @@ export function factsOf(r: WalletReviewed, fuelPrice: Dec | null): readonly (rea
       : ([['You get at least', about(r.least)]] as const)),
     ...(r.price && r.ask.do !== 'stop' && !each ? ([[`At worst, for one ${r.ask.coin}`, priceWords(r.price)]] as const) : []),
     ['Our fee', cmp(r.fee, '0') === 0 ? 'None' : `${share(r.fee)}, already taken off`],
-    [
-      'The network takes',
-      r.transactions
-        ? r.takes
-          ? feeSum(r.takes, fuelPrice)
-          : 'Not known right now'
-        : r.network
-          ? 'Already taken off'
-          : 'Taken off when it trades',
-    ],
+    ...networkTakes(r, fuelPrice),
     ['It ends by itself', moment(r.ends)],
   ];
 }
@@ -209,17 +213,19 @@ export const stateOf = (x: WalletOrder): readonly [string, Tone] =>
             : 'Can’t trade now',
         'doubt',
       ]
-    : x.state === 'stopping' && !x.may.includes('rule out')
-      ? ['Stopped, not final yet', 'wait']
-      : x.state === 'traded' && !x.final
-        ? ['Traded, not final yet', 'wait']
-        : x.state === 'runs' && x.times
-          ? [`${x.times.done} of ${x.times.all} done`, 'wait']
-          : x.state === 'waits' && x.do === 'now'
-            ? ['Looks for the best price', 'wait']
-            : x.state === 'ended' && x.times
-              ? [`${x.times.done} of ${x.times.all} traded`, x.times.done ? 'good' : 'over']
-              : STATE[x.state];
+    : x.turnedDown
+      ? ['Turned down, but could still trade', 'doubt']
+      : x.state === 'stopping' && !x.may.includes('rule out')
+        ? ['Stopped, not final yet', 'wait']
+        : x.state === 'traded' && !x.final
+          ? ['Traded, not final yet', 'wait']
+          : x.state === 'runs' && x.times
+            ? [`${x.times.done} of ${x.times.all} done`, 'wait']
+            : x.state === 'waits' && x.do === 'now'
+              ? ['Looks for the best price', 'wait']
+              : x.state === 'ended' && x.times
+                ? [`${x.times.done} of ${x.times.all} traded`, x.times.done ? 'good' : 'over']
+                : STATE[x.state];
 const coins = (x: WalletOrder): string => (x.gives.asset === 'USDC' ? 'dollars' : x.gives.asset);
 /** What keeps one that waits from trading, and what helps. Nobody may count on it without having read this. */
 function stuckSays(x: WalletOrder): string | null {
@@ -249,7 +255,7 @@ export const failsWords = (x: WalletOrder): string =>
       : `Your ${x.coin} order can’t trade now`;
 export function meansOf(x: WalletOrder): string | null {
   const stuck = stuckSays(x);
-  if (stuck) return stuck;
+  if (stuck) return x.words ? `${x.words} ${stuck}` : stuck;
   if (x.words) return x.words;
   const gives = short(x.gives);
   switch (x.state) {
@@ -310,14 +316,42 @@ export const allows = (p: Permit): readonly [string, string] => [
       ? ''
       : cmp(p.needed, '0') === 0
         ? '. Nothing needs it now'
-        : `. Orders need ${short({ asset: p.asset, amount: p.needed })} of it`
+        : cmp(p.needed, p.most) > 0
+          ? `. Orders need ${short({ asset: p.asset, amount: p.needed })}, so not all of them can trade`
+          : `. Orders need ${short({ asset: p.asset, amount: p.needed })} of it`
   }`,
 ];
+/** The press that lets more be taken again, and what they read beside it: the whole figure, also of what else waits. */
+export const raises = (x: WalletOrder): { press: string; says: string } | null => {
+  if (!x.raise) return null;
+  const [now, to] = [x.raise.now, x.raise.to].map((amount) => short({ ...x.gives, amount }));
+  return {
+    press: `Allow ${to}`,
+    says: `Your wallet then allows ${to} to be taken instead of ${now}. That is all the ${coins(x)} your ${x.times || x.do === 'stop' ? 'repeated orders and stops' : 'waiting orders'} still need, and no more. It costs a network fee.`,
+  };
+};
 /** After a press that ends something, until the list has it. */
 export const WENT = 'It went out. The network is counting it, and this page says so in a moment. No second press needed.';
 /** Under the ways to take permissions away. */
 export const TAKES_AWAY =
   'Each costs a network fee. With everything taken away nothing that waits can trade. A signed order can again once you allow it, but what repeats and every stop has to be set anew.';
+/** Money that lies apart. It need not be from an order: anybody can send some there. */
+export const liesApart = (all: readonly Sum[]): string =>
+  `${all.map(sum).join(' and ')} ${all.length === 1 ? 'lies' : 'lie'} in your order account, and nothing that still trades needs it. Only you can take it back, with one transaction for a network fee.`;
+/** What goes with it. Nobody may find out afterwards that their weekly buy is over. */
+export const endsToo = (all: readonly { ends?: readonly string[] }[], items: readonly WalletOrder[]) => {
+  const ids = [...new Set(all.flatMap((x) => x.ends ?? []))],
+    shown = items.filter((x) => ids.includes(x.id)),
+    lost = ids.length - shown.length;
+  return ids.length
+    ? {
+        words: `Bringing it back also ends ${ids.length === 1 ? 'this order' : `these ${ids.length} orders`} for good.${
+          lost ? ` ${lost === 1 ? 'One' : lost} of them can’t be shown here.` : ''
+        }`,
+        shown,
+      }
+    : null;
+};
 /** The rows of the page of one order. */
 export function orderFacts(x: WalletOrder): readonly (readonly [string, string])[] {
   const traded = x.state === 'traded',

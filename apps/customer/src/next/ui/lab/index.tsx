@@ -35,9 +35,30 @@ import {
   whyOf,
   Wrote,
 } from './parts.tsx';
+import { NOT_YET } from '../../base/known.ts';
+import { useKept } from '../columns/kept.ts';
+import {
+  Against,
+  AloneList,
+  Compared,
+  Did,
+  Everything,
+  hasAlone,
+  LeftOut,
+  Limits,
+  listName,
+  Offer,
+  RunHead,
+  RunSaid,
+  RunTrades,
+  Start,
+  StopIt,
+} from './alone/parts.tsx';
+import { useAlone, type Alone } from './alone/state.ts';
 import { useLab, useTurn, type Lab } from './state.ts';
 import { EXAMPLES, numbersSaid } from './words.ts';
 import './lab.css';
+import './alone/alone.css';
 
 export interface LabProps {
   readonly plug: Plug;
@@ -56,16 +77,129 @@ const Without = (): JSX.Element => (
 );
 
 function Room({ plug, part, door }: { plug: Plug; part: LabPart; door: () => void }): JSX.Element {
-  const lab = useLab(plug, part, door);
+  const alone = useAlone(plug),
+    lab = useLab(plug, part, door, () => alone.look(null)),
+    { view } = alone;
+  if (view?.is === 'all')
+    return (
+      <main className="lab asking whole" data-open data-rolls>
+        <Pane className="lab-hero">
+          <header className="lab-top">
+            <button type="button" className="back-to" onClick={() => alone.look(null)}>
+              Back
+            </button>
+            <p>What trades without you</p>
+          </header>
+          <Everything alone={alone} plug={plug} />
+        </Pane>
+        <Mine lab={lab} alone={alone} />
+      </main>
+    );
+  if (view?.is === 'run')
+    return (
+      <main className="lab answered trading" data-open data-rolls>
+        <Trading lab={lab} alone={alone} />
+      </main>
+    );
   // The room is drawn over the same places in every state, so nothing jumps when the answer comes.
   return (
-    <main className={`lab ${lab.at ? 'answered' : 'asking'}${lab.now?.state.is === 'failed' ? ' failed' : ''}`} data-open data-rolls>
-      {lab.at ? <Answered lab={lab} /> : <Asking lab={lab} />}
+    <main
+      className={`lab ${lab.at ? 'answered' : 'asking'}${lab.now?.state.is === 'failed' ? ' failed' : ''}${view?.is === 'start' && view.test === lab.at ? ' starting' : ''}`}
+      data-open
+      data-rolls
+    >
+      {lab.at ? <Answered lab={lab} alone={alone} /> : <Asking lab={lab} alone={alone} />}
     </main>
   );
 }
+/** What is theirs, beside the page: what trades now stands over what was only tried. */
+function Mine({ lab, alone, on }: { lab: Lab; alone: Alone; on?: string | null }): JSX.Element {
+  return (
+    <div className="lab-mine">
+      {hasAlone(alone) ? (
+        <Pane className="alone-list">
+          <Title>{listName(alone)}</Title>
+          <div className="list">
+            <AloneList alone={alone} />
+          </div>
+        </Pane>
+      ) : null}
+      <Pane className="lab-ideas">
+        <Title>Your ideas</Title>
+        <div className="list">
+          <Ideas lab={lab} on={on ?? null} />
+        </div>
+      </Pane>
+    </div>
+  );
+}
+/** An idea at work: what it made, how it stands beside its test, and the press that ends it. */
+function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
+  const { run } = alone,
+    result = known(alone.result),
+    t = known(useLive(useKept([lab.part, run?.test], () => (run?.test ? lab.part.test(run.test) : NOT_YET)))),
+    r = t?.state.is === 'done' ? t.state.result : null;
+  return (
+    <>
+      <Pane className="lab-hero">
+        <header className="lab-top">
+          <button type="button" className="back-to" onClick={() => alone.look(null)}>
+            Back
+          </button>
+          <p>{run ? <q>{run.name}</q> : null}</p>
+          <span>
+            {run?.test ? (
+              <button type="button" className="press quiet" onClick={() => lab.open(run.test!)}>
+                See its test
+              </button>
+            ) : null}
+            {run ? <StopIt alone={alone} run={run} lab={lab} /> : null}
+          </span>
+        </header>
+        {run ? (
+          <>
+            <RunHead run={run} result={result} />
+            <RunSaid alone={alone} run={run} />
+            <Against result={result} test={r} />
+          </>
+        ) : (
+          <p className="words">{whyOf(alone.runs, 'Reading what it does.') ?? 'It isn’t there any more.'}</p>
+        )}
+      </Pane>
+      <div className="lab-side">
+        <Pane>
+          <Title>Beside its test</Title>
+          {run && result && t && r ? <Compared run={run} result={result} test={t} of={r} /> : null}
+        </Pane>
+        <Pane className="lab-luck">
+          <Title>What it did</Title>
+          <div className="list">{run ? <Did run={run} /> : null}</div>
+        </Pane>
+      </div>
+      <Pane className="lab-again">
+        <Title>{run?.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}</Title>
+        <div className="list">{run ? <Limits run={run} /> : null}</div>
+      </Pane>
+      <Pane className="lab-every">
+        <Title more={result && result.won + result.lost > 0 ? `${result.won} of ${result.won + result.lost} made money` : undefined}>
+          Every trade
+        </Title>
+        <div className="list">
+          <RunTrades result={result} />
+        </div>
+      </Pane>
+      <Pane className="lab-other">
+        <Title>What it left out, and why</Title>
+        <div className="list">
+          <LeftOut result={result} />
+        </div>
+      </Pane>
+      <Mine lab={lab} alone={alone} />
+    </>
+  );
+}
 
-function Asking({ lab }: { lab: Lab }): JSX.Element {
+function Asking({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
   const name = lab.nameOf(lab.coin);
   return (
     <>
@@ -104,12 +238,7 @@ function Asking({ lab }: { lab: Lab }): JSX.Element {
         <Title>{name}, day by day</Title>
         <PastOf lab={lab} />
       </Pane>
-      <Pane className="lab-ideas">
-        <Title>Your ideas</Title>
-        <div className="list">
-          <Ideas lab={lab} />
-        </div>
-      </Pane>
+      <Mine lab={lab} alone={alone} />
     </>
   );
 }
@@ -124,7 +253,7 @@ export function PastOf({ lab, phone }: { lab: Lab; phone?: boolean }): JSX.Eleme
   );
 }
 
-function Answered({ lab }: { lab: Lab }): JSX.Element {
+function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
   const t = lab.now,
     r = t?.state.is === 'done' ? t.state.result : null,
     rows = known(lab.rows) ?? [],
@@ -132,7 +261,8 @@ function Answered({ lab }: { lab: Lab }): JSX.Element {
     { idea } = lab,
     isRoot = !!t && t.coin === idea?.coin,
     kept = isRoot && t.kind === 'try' && idea && idea.kept.state !== 'none' ? idea.kept : null,
-    second = lab.other?.state.is === 'done' ? { name: `Try ${lab.other.nr}`, result: lab.other.state.result } : null;
+    second = lab.other?.state.is === 'done' ? { name: `Try ${lab.other.nr}`, result: lab.other.state.result } : null,
+    starts = alone.view?.is === 'start' && alone.view.test === t?.id;
   return (
     <>
       <Pane className="lab-hero">
@@ -166,7 +296,10 @@ function Answered({ lab }: { lab: Lab }): JSX.Element {
             {lab.no.words}
           </p>
         ) : null}
-        {t && r ? (
+        {t && r && !starts ? <Offer alone={alone} lab={lab} test={t} result={r} /> : null}
+        {t && r && starts ? (
+          <Start alone={alone} lab={lab} test={t} result={r} />
+        ) : t && r ? (
           <LabChart
             key={t.id}
             result={r}
@@ -207,12 +340,7 @@ function Answered({ lab }: { lab: Lab }): JSX.Element {
           {t?.kind === 'final' ? <p className="words">Open one of its tries, and it can be tested on other coins too.</p> : null}
         </div>
       </Pane>
-      <Pane className="lab-ideas">
-        <Title>Your ideas</Title>
-        <div className="list">
-          <Ideas lab={lab} on={t?.idea ?? null} />
-        </div>
-      </Pane>
+      <Mine lab={lab} alone={alone} on={t?.idea ?? null} />
     </>
   );
 }

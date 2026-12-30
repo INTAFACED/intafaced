@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -712,25 +713,15 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
   assert.match(step.run, /journey-shard\.sh journeys "\$SELECT" "\$TESTS"$/);
   assert.equal(short.if, "github.ref == 'refs/heads/main'");
   assert.ok([short, ...short.steps].every((s) => s['continue-on-error'] === undefined));
-  const takes = (job) => job.steps.find((s) => s.uses?.startsWith('actions/download-artifact@')).with.name;
-  assert.equal(takes(short), takes(journeys));
+  const shared = journeys.steps.find((s) => s.uses?.startsWith('actions/download-artifact@')).with.name;
   // Beta pages are built and uploaded directly inside `build`, with no separate serial `fronts` job blocking `short`.
   assert.equal(fronts, undefined, 'beta-fronts should be built inline in build, not in a separate serial fronts job');
   // Its machines get ready beside the build, wait for it, and end red when it ends without one.
   assert.deepEqual([short.needs, tryShort.needs], [undefined, undefined]);
-  for (const artifact of [takes(short), 'beta-fronts']) {
-    const waits = short.steps.findIndex((s) => s.env?.ARTIFACT === artifact);
-    const taken = short.steps.findIndex((s) => s.uses?.startsWith('actions/download-artifact@') && s.with.name === artifact);
-    assert.ok(waits >= 0 && waits < taken, `${artifact} is waited for before it is taken`);
-    // Catches: a walk that never started, because the download asked a list that didn't know the file yet, seconds after the wait saw it (#20442).
-    assert.match(
-      String(short.steps[taken].with['github-token']),
-      /secrets\.GITHUB_TOKEN/,
-      `${artifact} is taken from the list the wait reads`,
-    );
-    const { run } = short.steps[waits];
+  for (const artifact of [shared, 'beta-fronts']) {
+    const { run, env } = short.steps.find((s) => s.env?.ARTIFACT === artifact);
+    assert.ok(short.steps.some((s) => String(s.run).includes(env.INTO.replace('${{ runner.temp }}', '$RUNNER_TEMP'))));
     assert.ok(run.includes(`select(.name == "${build.name}")`) && run.includes('artifacts?name=$ARTIFACT'));
-    assert.match(run, /exit 1/);
   }
   assert.ok(
     build.steps.some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'beta-fronts'),
@@ -746,6 +737,60 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
   assert.deepEqual([named(host.CI_BUILD).needs].flat(), [first]);
   const later = ci.filter((job) => [job.needs ?? []].flat().some((need) => need !== first)).map((job) => job.name);
   assert.deepEqual(later, []);
+});
+
+// Catches: a walk that never started, because GitHub's list named the build's file and a moment later knew nothing of it (#20442, #20485),
+// and one that starts on a build that is missing or isn't what was uploaded.
+test('a short walk takes the build although GitHub contradicts itself, and never a missing or a wrong one', () => {
+  const { short } = parse(fs.readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8')).jobs;
+  const { run } = short.steps.find((s) => s.env?.ARTIFACT === 'beta-fronts');
+  const temp = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-take-')));
+  const file = path.join(temp, 'real.zip');
+  fs.writeFileSync(path.join(temp, 'page.txt'), 'the page');
+  assert.equal(spawnSync('python3', ['-m', 'zipfile', '-c', file, path.join(temp, 'page.txt')]).status, 0);
+  const digest = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  const bin = path.join(temp, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'sleep'), '#!/bin/sh\n', { mode: 0o755 });
+  // What GitHub answers, one line for each time it is asked. The last line stays.
+  fs.writeFileSync(
+    path.join(bin, 'gh'),
+    `#!/bin/bash
+case "$2" in */zip) of=zip ;; */jobs*) of=jobs ;; *) of=list ;; esac
+echo >> "$SAID/$of.asked"
+n=$(wc -l < "$SAID/$of.asked"); all=$(wc -l < "$SAID/$of")
+line=$(sed -n "$((n < all ? n : all))p" "$SAID/$of")
+case "$line" in '404') echo '{"message":"Not Found"}'; exit 1 ;; 'file') cat "$REAL" ;; 'half') head -c 40 "$REAL" ;; *) echo "$line" ;; esac
+`,
+    { mode: 0o755 },
+  );
+  let n = 0;
+  const take = (said) => {
+    const at = path.join(temp, String(++n));
+    fs.mkdirSync(at);
+    for (const [of, lines] of Object.entries(said)) fs.writeFileSync(path.join(at, of), `${lines.join('\n')}\n`);
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SAID: at, REAL: file, RUNNER_TEMP: at, INTO: path.join(at, 'into') };
+    Object.assign(env, { ARTIFACT: 'beta-fronts', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1' });
+    const { status, stdout } = spawnSync('bash', ['-e', '-c', run], { env, encoding: 'utf8', timeout: 20_000 });
+    const page = path.join(at, 'into', 'page.txt');
+    return { status, stdout, page: fs.existsSync(page) ? fs.readFileSync(page, 'utf8') : null };
+  };
+  const there = `7 sha256:${digest}`;
+  const good = { status: 0, stdout: '', page: 'the page' };
+  assert.deepEqual(take({ jobs: [''], list: ['', '', there], zip: ['file'] }), good, 'as soon as it is there');
+  assert.deepEqual(take({ jobs: [''], list: [there, '', there], zip: ['404', 'file'] }), good, 'named, then unknown, then there');
+  assert.deepEqual(take({ jobs: ['success'], list: ['', '404', there], zip: ['file'] }), good, 'the build ended before the list knew');
+  assert.equal(take({ jobs: [''], list: [there], zip: ['half', 'file'] }).page, 'the page', 'cut off on its way');
+  for (const [why, said] of Object.entries({
+    'the build ended without it': { jobs: ['', 'failure'], list: [''], zip: ['404'] },
+    'it can never be taken': { jobs: ['success'], list: [there], zip: ['404'] },
+    "it isn't what was uploaded": { jobs: ['success'], list: [`7 sha256:${'0'.repeat(64)}`], zip: ['file'] },
+    'nobody says what was uploaded': { jobs: ['success'], list: ['7 null'], zip: ['file'] },
+  })) {
+    const { status, stdout, page } = take(said);
+    assert.deepEqual([status, page], [1, null], why);
+    assert.match(stdout, /::error::beta-fronts can't be taken/, why);
+  }
 });
 
 // Catches: a version counting as proven while one of its machines never sent its report: `provenHead` reads only how the

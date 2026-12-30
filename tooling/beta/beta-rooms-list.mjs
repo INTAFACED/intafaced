@@ -343,6 +343,25 @@ export const walletNodesWith = (known, which = process.env.LOCAL_STACK_ROOMS, ro
 };
 
 /**
+ * Rooms that are no process of their own: a service of the app's stack carries them, on the beta's own chain. `switch` is the setting that opens one,
+ * and `waitsOnBeta` keeps it back exactly as it does above. No key, no port and no tables belong to them.
+ */
+export const PARTS = Object.freeze([
+  {
+    name: 'protected-money',
+    is: 'Protected money',
+    service: 'svc-protocol',
+    // The contract is put on that chain by `ensureAccountKeeper` in services/svc-protocol/scripts/seed-test-chain.ts, with waits of one to three
+    // minutes, so that a whole bad day fits into ten. The page says that they are shorter than for real.
+    switch: 'LOCAL_STACK_PROTECTED_ACCOUNT',
+    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
+  },
+]);
+
+/** What the stack is told about them: `on` is the beta, `all` a machine for a walk. */
+export const partSettings = (which, parts = PARTS) => Object.fromEntries(beside(parts, which).map((part) => [part.switch, 'on']));
+
+/**
  * What svc-edge reads to say which pages people can open now (`services/svc-edge/src/rooms-door.ts`). Beside the beta each stands under its own
  * name, and beside an app at another address, as on a walk's machine, under the same word there. An app without a public address offers none.
  */

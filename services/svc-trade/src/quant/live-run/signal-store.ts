@@ -205,6 +205,13 @@ export interface RunAccount {
 }
 const nameOf = ({ venueId, subAccount }: RunAccount): string => `${venueId}:${subAccount ?? ''}`.toLowerCase();
 
+/** Who holds an account while no press is at it: a move that was signed and has no answer yet. */
+const WAITING = 'waiting';
+/** A press or a start that held an account this long is gone, and its process with it. */
+const HELD_FOR_MS = 60_000;
+const leftBehind = (at: Date): Date => new Date(at.getTime() - HELD_FOR_MS);
+export const startOf = (runId: string): string => `start:${runId}`;
+
 /** Of a run `s` with its record `r`: it trades, waits for a signature, or has something left to close or to hear about. */
 const mayStillSend = (db: Db) => db`(r.state IN ('signing', 'running', 'unknown') OR s.wants_flat OR EXISTS (
   SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL))`;
@@ -234,7 +241,11 @@ export class SignalStore {
               SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL)`;
         const others = await tx`
           SELECT run_id FROM trade.quant_signal_runs WHERE holds_account = ${holds} AND NOT (user_id = ${userId} AND run_id = ${runId})`;
-        if (others.length > 0 || (await this.movesMoney(tx, account))) return false;
+        const byOthers = await tx`SELECT taken_by FROM trade.quant_account_holds WHERE account = ${holds} AND taken_by <> ${startOf(runId)}
+            AND (moves_money OR since >= ${leftBehind(terms.createdAt)})`;
+        if (others.length > 0 || byOthers.length > 0) return false;
+        // From here on the run itself keeps it.
+        await tx`DELETE FROM trade.quant_account_holds WHERE account = ${holds}`;
         const made = await tx`
           INSERT INTO trade.quant_signal_runs
             (user_id, run_id, symbol, interval_ms, order_value, stop_percent, source, test_id, created_at, holds_account)
@@ -265,13 +276,6 @@ export class SignalStore {
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.signal_run:${holds}`}, 0))`;
   }
 
-  private async movesMoney(db: Db, { venueId, subAccount }: RunAccount): Promise<boolean> {
-    const moves = await db`
-      SELECT s.run_id FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
-      WHERE r.venue_id = ${venueId} AND lower(r.sub_account) = lower(${subAccount ?? ''}) AND s.moves_money_since IS NOT NULL LIMIT 1`;
-    return moves.length > 0;
-  }
-
   private async usesIt(db: Db, { venueId, subAccount }: RunAccount): Promise<boolean> {
     const runs = await db`
       SELECT s.run_id FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
@@ -285,25 +289,44 @@ export class SignalStore {
   }
 
   /**
-   * Before money of a run that is over leaves its account. False: a run uses it. Until `moneyMoved` no other one gets it.
-   * `isKnown`: only what was signed before goes out again, so whoever took the account first can still let it go.
+   * Takes an account for one press that moves its money, or for one start that is being given it, until it is let go. Nothing takes it from another one
+   * that is at it. What was left behind goes to the next move: the money comes home in any case.
    */
-  async moveMoney({ userId, runId }: RunKey, account: RunAccount, { at, isKnown }: { at: Date; isKnown: boolean }): Promise<boolean> {
+  async hold(
+    account: RunAccount,
+    { userId, by, movesMoney, at }: { readonly userId: string; readonly by: string; readonly movesMoney: boolean; readonly at: Date },
+  ): Promise<'held' | 'used' | 'taken'> {
+    const name = nameOf(account);
     return this.sql.begin(async (tx) => {
-      await this.alone(tx, nameOf(account));
-      if (await this.usesIt(tx, account)) return false;
-      await tx`
-        UPDATE trade.quant_signal_runs SET moves_money_since = CASE WHEN ${isKnown} THEN COALESCE(moves_money_since, ${at}) ELSE ${at} END
-        WHERE user_id = ${userId} AND run_id = ${runId}`;
-      return true;
+      await this.alone(tx, name);
+      if (await this.usesIt(tx, account)) return 'used';
+      const held = await tx`
+        INSERT INTO trade.quant_account_holds AS h (account, user_id, taken_by, moves_money, since)
+        VALUES (${name}, ${userId}, ${by}, ${movesMoney}, ${at})
+        ON CONFLICT (account) DO UPDATE SET user_id = EXCLUDED.user_id, taken_by = EXCLUDED.taken_by, moves_money = EXCLUDED.moves_money, since = EXCLUDED.since
+        WHERE h.taken_by = EXCLUDED.taken_by OR (h.since < ${leftBehind(at)} AND NOT h.moves_money) OR (${movesMoney} AND (h.taken_by = ${WAITING} OR h.since < ${leftBehind(at)}))
+        RETURNING account`;
+      return held.length > 0 ? 'held' : 'taken';
     });
   }
 
-  /** `since`: a move that began later is somebody else's, and keeps the account. */
-  async moneyMoved({ userId, runId }: RunKey, since: Date): Promise<void> {
+  /** Nothing that was signed for this account may still go through, and the start that was being given it is over. What was left behind goes as well. */
+  async letGo(account: RunAccount, { by, at }: { readonly by: string; readonly at: Date }): Promise<void> {
     await this.sql`
-      UPDATE trade.quant_signal_runs SET moves_money_since = NULL
-      WHERE user_id = ${userId} AND run_id = ${runId} AND moves_money_since <= ${since}`;
+      DELETE FROM trade.quant_account_holds WHERE account = ${nameOf(account)} AND (taken_by IN (${by}, ${WAITING}) OR since < ${leftBehind(at)})`;
+  }
+
+  /** A move that was signed has no answer yet. The account stays taken, and the next press goes on with it. */
+  async leaveWaiting(account: RunAccount, by: string): Promise<void> {
+    await this.sql`UPDATE trade.quant_account_holds SET taken_by = ${WAITING} WHERE account = ${nameOf(account)} AND taken_by = ${by}`;
+  }
+
+  /** Whether somebody is at this account right now. A hold that was left behind, or that waits for an answer, is nobody's. */
+  async isBeingUsed(account: RunAccount, at: Date): Promise<boolean> {
+    const held = await this.sql`
+      SELECT account FROM trade.quant_account_holds
+      WHERE account = ${nameOf(account)} AND taken_by <> ${WAITING} AND since >= ${leftBehind(at)}`;
+    return held.length > 0;
   }
 
   async terms({ userId, runId }: RunKey): Promise<SignalTerms | null> {
@@ -372,12 +395,15 @@ export class SignalStore {
     return rows.map((r) => ({ userId: r.user_id, runId: r.run_id }));
   }
 
-  /** The accounts of a person on which a run trades, waits for a signature or still closes something, or whose money is on its way home. */
-  async busyAccounts({ userId, venueId, owner }: PersonKey): Promise<ReadonlySet<string>> {
+  /** The accounts of a person on which a run trades, waits for a signature or still closes something, or that a press or a start is at. */
+  async busyAccounts({ userId, venueId, owner }: PersonKey, at: Date): Promise<ReadonlySet<string>> {
+    const there = nameOf({ venueId, subAccount: null });
     const rows = await this.sql<{ sub_account: string }[]>`
       SELECT r.sub_account FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
       WHERE r.user_id = ${userId} AND r.venue_id = ${venueId} AND lower(r.owner) = lower(${owner})
-        AND (${mayStillSend(this.sql)} OR s.moves_money_since IS NOT NULL)`;
+        AND ${mayStillSend(this.sql)}
+      UNION SELECT substr(account, length(${there}) + 1) FROM trade.quant_account_holds
+      WHERE user_id = ${userId} AND (moves_money OR since >= ${leftBehind(at)}) AND starts_with(account, ${there})`;
     return new Set(rows.map((one) => one.sub_account.toLowerCase()));
   }
 
@@ -455,21 +481,35 @@ export class SignalStore {
   /**
    * The first word about a candle counts. `held`: what was held when the strategy was asked. Where it wants to go on with just that, there is
    * nothing to do: a stop that is hit a moment later stays hit, and nothing is opened again before the next candle.
+   *
+   * `mayBeOld`: signals that can overtake each other on their way. An entry with something newer before it is never carried out, so it isn't taken
+   * in either. They come in one after another, also where two processes hear them: the later one never bears the earlier time.
    */
   async putSignal(
     { userId, runId }: RunKey,
-    { candle, target, held = null }: Pick<RunSignal, 'candle' | 'target'> & { readonly held?: Target | null },
+    {
+      candle,
+      target,
+      held = null,
+      mayBeOld = false,
+    }: Pick<RunSignal, 'candle' | 'target'> & { readonly held?: Target | null; readonly mayBeOld?: boolean },
     now: Date,
-  ): Promise<'new' | 'same' | 'different'> {
+  ): Promise<'new' | 'same' | 'different' | 'overtaken'> {
     const stays = held === target;
-    const made = await this.sql`
-      INSERT INTO trade.quant_run_signals (user_id, run_id, candle, target, received_at, side_then, acted_at, outcome)
-      VALUES (${userId}, ${runId}, ${candle}, ${target}, ${now}, ${held}, ${stays ? now : null}, ${stays ? (target === 'flat' ? 'flat' : 'held') : null})
-      ON CONFLICT DO NOTHING RETURNING candle`;
-    if (made.length > 0) return 'new';
-    const rows = await this.sql<{ target: string }[]>`
-      SELECT target FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId} AND candle = ${candle}`;
-    return rows[0]?.target === target ? 'same' : 'different';
+    return this.sql.begin(async (tx) => {
+      await this.alone(tx, `signals:${userId}:${runId}`);
+      const [there] = await tx<{ target: string }[]>`
+        SELECT target FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId} AND candle = ${candle}`;
+      if (there) return there.target === target ? 'same' : 'different';
+      const [last] = await tx<{ candle: Date | null; received_at: Date | null }[]>`
+        SELECT max(candle) AS candle, max(received_at) AS received_at FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId}`;
+      if (mayBeOld && target !== 'flat' && last?.candle && last.candle > candle) return 'overtaken';
+      await tx`
+        INSERT INTO trade.quant_run_signals (user_id, run_id, candle, target, received_at, side_then, acted_at, outcome)
+        VALUES (${userId}, ${runId}, ${candle}, ${target}, GREATEST(${now}::timestamptz, ${last?.received_at ?? null}::timestamptz), ${held},
+          ${stays ? now : null}, ${stays ? (target === 'flat' ? 'flat' : 'held') : null})`;
+      return 'new';
+    });
   }
 
   async latestSignal({ userId, runId }: RunKey): Promise<RunSignal | null> {
@@ -483,13 +523,13 @@ export class SignalStore {
 
   /**
    * What is to be done now. Every way out is carried out, also one that is older than an entry which came in before it: alerts can overtake each
-   * other. Of the entries only the newest counts, and none that came in before a way out did.
+   * other. Of the entries only the newest counts, and none that came in before a way out did or at the same moment.
    */
   async nextSignal({ userId, runId }: RunKey): Promise<(RunSignal & { readonly isOvertaken: boolean }) | null> {
     const rows = await this.sql`
       SELECT s.candle, s.target, s.received_at, s.acted_at, s.outcome, s.target <> 'flat' AND EXISTS (
         SELECT 1 FROM trade.quant_run_signals f
-        WHERE f.user_id = s.user_id AND f.run_id = s.run_id AND f.target = 'flat' AND f.candle < s.candle AND f.received_at > s.received_at
+        WHERE f.user_id = s.user_id AND f.run_id = s.run_id AND f.target = 'flat' AND f.candle < s.candle AND f.received_at >= s.received_at
       ) AS is_overtaken
       FROM trade.quant_run_signals s
       WHERE s.user_id = ${userId} AND s.run_id = ${runId} AND s.acted_at IS NULL AND (s.target = 'flat' OR s.candle = (

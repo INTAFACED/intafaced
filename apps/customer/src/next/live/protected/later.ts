@@ -30,7 +30,7 @@ export function protectedLater(part: Later<Protected>, may: Store<boolean>): Pro
   return {
     here,
     offer: once((now) => now.offer),
-    account: once((now) => now.account),
+    accounts: once((now) => now.accounts),
     helps: once((now) => now.helps),
     key: once((now) => now.key),
     fuel: once((now) => now.fuel),
@@ -38,13 +38,14 @@ export function protectedLater(part: Later<Protected>, may: Store<boolean>): Pro
     draft: once((now) => now.draft),
     keep: (draft) => part.here()?.keep(draft),
     asked: (request) => once((now) => now.asked(request)),
+    find: (typed) => work((now) => now.find(typed)),
     makeKey: () => work((now) => now.makeKey()),
     findKey: () => work((now) => now.findKey()),
     review: (order) => work((now) => now.review(order)),
     send: (reviewed, step) => outcome((now) => now.send(reviewed, step)),
     follow: (address) => work((now) => now.follow(address)),
     help: (address, name) => work((now) => now.help(address, name)),
-    ask: (old) => work((now) => now.ask(old)),
+    ask: (account, old) => work((now) => now.ask(account, old)),
     vouch: (request) => outcome((now) => now.vouch(request)),
   };
 }

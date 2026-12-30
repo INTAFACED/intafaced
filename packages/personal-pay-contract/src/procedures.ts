@@ -11,6 +11,7 @@ import {
   linkSchema,
   linkToSignSchema,
   lookupSchema,
+  peopleWalletSchema,
   MOST_SHARES,
   MOST_TIMES,
   noteSchema,
@@ -79,6 +80,18 @@ export const PEOPLE_LOOKUP = defineProcedure({
   access,
   refusals: { ...WHO, 'personal_pay.lookups_used_up': 'TOO_MANY_REQUESTS' },
   output: lookupSchema,
+});
+
+/** The address of the wallet that a payment to this person would go to, for what a wallet signs elsewhere. It counts as a lookup of the name. */
+export const PEOPLE_WALLET = defineProcedure({
+  ...base,
+  name: 'personal_pay.people.wallet',
+  method: 'GET',
+  path: '/v1/people/:handle/wallet',
+  params: z.object({ handle: z.string() }),
+  access,
+  refusals: { ...WHO, ...PEOPLE },
+  output: peopleWalletSchema,
 });
 
 /** Makes a payment to a person. Nothing leaves before it is signed. The same call again gives the same answer. */

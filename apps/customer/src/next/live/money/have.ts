@@ -312,6 +312,12 @@ export function haveOf(seen: Seen, now: number): Have {
             market: null,
             amount: str(value),
             free: null,
+            lacks: {
+              coin: one.gas,
+              network: one.name,
+              chainId: one.chainId,
+              dollars: str(sumOf(coins.filter((coin) => coin.sure && coin.asset === 'USDC').map((coin) => dec(coin.amount) ?? ZERO))),
+            },
           },
         ]
       : [];

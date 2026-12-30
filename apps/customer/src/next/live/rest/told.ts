@@ -3,6 +3,7 @@
  * couldn't be read isn't told as "none": then nothing of theirs answers, and the general answer stands. Only a question needs it, so it comes with
  * `live/say/whole` and never with the first files.
  */
+import { byNameIn } from '../../base/by-name';
 import { carried } from '../../base/carried';
 import { asksNoPast, asksPastWithdrawal } from '../../base/command/question-words';
 import { coverOf, openPart } from '../../base/cover';
@@ -105,12 +106,20 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
     const silent = counted.flatMap((place) => (place.read === 'old' ? [place.at] : []));
     const late = [oldSince(reads.places, reads.mayLeave), ...silent].filter((at) => at !== null);
     const at = late.length > 0 ? Math.min(...late) : null;
+    const wallet = counted.find((place) => place.where === 'wallet');
+    const byName = wallet && at === null && reads.payable ? byNameIn(wallet, reads.payable.read()) : null;
     const lines: Line[] = [
       ...counted.filter((place) => isAbove(place.mayLeave)).map((place) => ({ words: place.name, amount: place.mayLeave })),
-      ...counted.flatMap((place) => place.stuck.map((one) => ({ words: one.words, amount: one.amount, bad: true }))),
+      ...(byName ? [{ words: 'To pay somebody by name', amount: byName.amount }] : []),
+      ...counted.flatMap((place) =>
+        (byName && place === wallet ? byName.stuck : place.stuck).map((one) => ({ words: one.words, amount: one.amount, bad: true })),
+      ),
     ];
     return {
-      ...(at === null ? { title: `${usd(all)} can leave now` } : unsure(at)),
+      ...(at !== null
+        ? unsure(at)
+        : { title: byName && !isAbove(all) ? `${usd(byName.amount)} can be paid by name now` : `${usd(all)} can leave now` }),
+      ...(byName ? { before: `${byName.needs}.` } : {}),
       // nothing there and nothing held back is an answer too
       lines: lines.length > 0 ? laid(lines) : [{ words: could(at), amount: all }],
       go: MONEY,

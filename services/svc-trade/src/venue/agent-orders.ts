@@ -37,6 +37,7 @@ import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertNotSelfFrozen, freezePrincipal } from './self-freeze.js';
 import { dailyLossOf, startOfUtcDay } from './daily-loss.js';
 import { refusedWords } from './door-refusal.js';
+import type { SentBy } from './by-itself.js';
 import { AGENT_ORDER_PREFIX, UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
 const AGENT_KEY_TRADE_SCOPES: ReadonlySet<string> = new Set(['trade:read', 'trade:write']);
@@ -147,12 +148,20 @@ function addsRisk(order: Pick<PlaceUserOrderIntent, 'reduceOnly' | 'side'>, kind
   return !order.reduceOnly && (order.side === 'buy' || kind !== 'spot');
 }
 
+interface SignedOrder {
+  readonly keyId: string;
+  readonly clientOrderId: string;
+  readonly key: string;
+  readonly signature: VenueSignature;
+  readonly venue: UserVenue;
+  /** Of one that is signed for the first time. */
+  readonly sentBy?: SentBy;
+}
+
 export class AgentOrders {
   private readonly signers = new Map<string, CappedAgentSigner>();
   private readonly holdingMarks = new Map<string, Map<string, Amount | null>>();
   private readonly orderMarks = new Map<string, Map<string, Amount | null>>();
-  /** How many orders of each account are being placed right now. */
-  private readonly placing = new Map<string, number>();
 
   constructor(private readonly deps: AgentOrdersDeps) {}
 
@@ -285,8 +294,8 @@ export class AgentOrders {
   }
 
   /**
-   * The assistants that may still open something. Once its key is ended one sends nothing new, and it is on its way as long as an order of it is being
-   * placed or rests at the exchange, or the end of its permission isn't written down yet.
+   * The assistants that may still open something. Once its key is ended one sends nothing new, and it is on its way as long as an order of it rests at
+   * the exchange, or the end of its permission isn't written down yet.
    */
   async acting(principal: Principal): Promise<readonly { readonly id: string; readonly isOnItsWay: boolean }[]> {
     assertPerson(principal);
@@ -299,22 +308,12 @@ export class AgentOrders {
         const a = await accounts.find(principal.userId, accountId);
         if (!a || a.status !== 'open' || a.subAccount === null || a.venueId !== venue.venue.id) return null;
         const isLeft =
-          (this.placing.get(accountId) ?? 0) > 0 ||
           (await door.stored(principal, agentRevokeKey(accountId))) === null ||
           (await venue.openOrders({ venueId: a.venueId, owner: a.owner, subAccount: a.subAccount })).value.some((o) => !o.reduceOnly);
         return isLeft ? { id: keyId, isOnItsWay: true } : null;
       }),
     );
     return [...active.map(({ keyId }) => ({ id: keyId, isOnItsWay: false })), ...left.filter((one) => one !== null)];
-  }
-
-  private async whilePlacing<T>(accountId: string, does: () => Promise<T>): Promise<T> {
-    this.placing.set(accountId, (this.placing.get(accountId) ?? 0) + 1);
-    try {
-      return await does();
-    } finally {
-      this.placing.set(accountId, (this.placing.get(accountId) ?? 1) - 1);
-    }
   }
 
   async confined(principal: Principal): Promise<boolean> {
@@ -399,6 +398,7 @@ export class AgentOrders {
     }
     const endedAt = c.endedAt ?? (await this.deps.connections.end(keyId, this.deps.now()))?.endedAt;
     if (!endedAt) throw new Error(`the connection of key ${keyId} did not end`);
+    await this.deps.door.byItself.off(principal.userId, { sender: 'assistant', id: keyId });
 
     const venue = await this.deps.door.venue();
     if (a.venueId !== venue.venue.id) {
@@ -464,7 +464,10 @@ export class AgentOrders {
     const principal = freezePrincipal(userId, 'none');
     const now = this.deps.now();
     const connections = await this.deps.connections.listActive(userId);
-    for (const c of connections) await this.deps.connections.end(c.keyId, now);
+    for (const { keyId } of connections) {
+      await this.deps.connections.end(keyId, now);
+      await this.deps.door.byItself.off(userId, { sender: 'assistant', id: keyId });
+    }
     for (const c of connections) {
       try {
         await this.revoke(principal, c.keyId);
@@ -622,12 +625,6 @@ export class AgentOrders {
 
   async place(principal: Principal, req: Record<string, unknown>): Promise<AgentOrderView> {
     await assertNotSelfFrozen(this.deps.freeze, principal.userId, "an assistant's order");
-    const { account } = await this.boundAccount(principal);
-    return this.whilePlacing(account.accountId, () => this.placeOn(principal, req));
-  }
-
-  private async placeOn(principal: Principal, req: Record<string, unknown>): Promise<AgentOrderView> {
-    // Read once more, now that whoever ends the key sees that an order is being placed.
     const { keyId, account: a } = await this.boundAccount(principal);
     const seed = this.deps.values.keySeed;
     if (seed === null)
@@ -681,7 +678,7 @@ export class AgentOrders {
           409,
         );
       }
-      return this.readBackOrResend(principal, a, keyId, clientOrderId, key, stored.signature, venue);
+      return this.readBackOrResend(principal, a, { keyId, clientOrderId, key, signature: stored.signature, venue });
     }
 
     const market = (await venue.markets(sub)).value.find((m) => m.symbol === symbol);
@@ -766,11 +763,16 @@ export class AgentOrders {
       throw this.signRefusal(error, venue, key);
     }
     // Its key may have been ended since. The last look before it leaves.
-    if (!(await this.deps.connections.active(keyId))) {
+    const sentBy = await this.deps.door.byItself.decide(
+      principal.userId,
+      { sender: 'assistant', id: keyId },
+      async () => (await this.deps.connections.active(keyId)) !== null,
+    );
+    if (!sentBy) {
       await this.deps.door.abandon(principal, key);
       throw new AgentAccountError('agents.key_not_connected', 'this API key is not connected to an agent account any more', 403);
     }
-    return this.send(principal, a, keyId, clientOrderId, key, signature, venue, false);
+    return this.send(principal, a, { keyId, clientOrderId, key, signature, venue, sentBy, replayed: false });
   }
 
   async placeOnAccount(
@@ -778,6 +780,7 @@ export class AgentOrders {
     accountId: string,
     key: string,
     order: { symbol: string; side: 'buy' | 'sell'; amount: Amount; price: Amount; timeInForce: 'GTC' | 'IOC' },
+    sentBy: SentBy,
   ): Promise<AgentOrderView> {
     const seed = this.deps.values.keySeed;
     if (seed === null)
@@ -823,7 +826,7 @@ export class AgentOrders {
       ) {
         throw new UserVenueDoorError(`the key ${key} was already used for a different order`, 'idempotency.conflict', 409);
       }
-      return this.readBackOrResend(principal, account, tag, key, key, stored.signature, venue);
+      return this.readBackOrResend(principal, account, { keyId: tag, clientOrderId: key, key, signature: stored.signature, venue });
     }
     const market = (await venue.markets(sub)).value.find((m) => m.symbol === order.symbol);
     if (!market)
@@ -888,7 +891,7 @@ export class AgentOrders {
       await this.deps.door.abandon(principal, key);
       throw this.signRefusal(error, venue, key);
     }
-    return this.send(principal, account, tag, key, key, signature, venue, false);
+    return this.send(principal, account, { keyId: tag, clientOrderId: key, key, signature, venue, sentBy, replayed: false });
   }
 
   private withinAccountLimits(a: AgentAccountRecord, intent: PlaceUserOrderIntent, leverageBps: number | null): void {
@@ -1013,17 +1016,12 @@ export class AgentOrders {
   private async send(
     principal: Principal,
     a: AgentAccountRecord & { subAccount: string },
-    keyId: string,
-    clientOrderId: string,
-    key: string,
-    signature: VenueSignature,
-    venue: UserVenue,
-    replayed: boolean,
+    { keyId, clientOrderId, key, signature, venue, sentBy, replayed }: SignedOrder & { readonly replayed: boolean },
   ): Promise<AgentOrderView> {
     let outcome: VenueSubmitOutcome;
     let wasReplay = replayed;
     try {
-      const sent = await this.deps.door.submit(principal, key, signature, { agentAccount: true });
+      const sent = await this.deps.door.submit(principal, key, signature, { agentAccount: true, ...(sentBy && { sentBy }) });
       outcome = sent.outcome;
       wasReplay = wasReplay || sent.replayed;
     } catch (error) {
@@ -1042,12 +1040,9 @@ export class AgentOrders {
   private async readBackOrResend(
     principal: Principal,
     a: AgentAccountRecord & { subAccount: string },
-    keyId: string,
-    clientOrderId: string,
-    key: string,
-    signature: VenueSignature,
-    venue: UserVenue,
+    signed: SignedOrder,
   ): Promise<AgentOrderView> {
+    const { keyId, clientOrderId, key, venue } = signed;
     const read = await this.deps.door.orderByKey(principal, key);
     const cloid = read.venueClientOrderId;
     if (read.state === 'accepted') {
@@ -1058,7 +1053,7 @@ export class AgentOrders {
       if (cloid) this.signers.get(a.agentAddress)?.settle(cloid);
       throw new AgentVenueRefusal(read.refusal, venue.venue.displayName, key);
     }
-    return this.send(principal, a, keyId, clientOrderId, key, signature, venue, true);
+    return this.send(principal, a, { ...signed, replayed: true });
   }
 
   private venueNamed(error: unknown, venue: UserVenue, key: string): unknown {

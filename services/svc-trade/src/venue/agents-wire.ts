@@ -61,6 +61,7 @@ export function wireVenueAgents(deps: {
     : null;
   const agentDesk = userVenue
     ? new AgentDesk({
+        byItself: userVenue.byItself,
         connections: agentConnectionStore,
         accounts: agentAccountStore,
         audit: new SqlAgentDeskAuditStore(sql),

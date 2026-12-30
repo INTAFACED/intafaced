@@ -11,18 +11,24 @@ import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { InMemoryAgentAccountStore, type AgentAccountRecord } from '../../venue/agent-account-store.js';
 import { parseAgentAccountValues } from '../../venue/agent-account.js';
 import { InMemoryAgentConnectionStore } from '../../venue/agent-connection-store.js';
+import { agentAddressFor } from '../../venue/agent-key.js';
+import { AgentDesk } from '../../venue/agent-desk.js';
+import { InMemoryAgentDeskAuditStore } from '../../venue/agent-desk-store.js';
 import { AgentOrders, agentRevokeKey } from '../../venue/agent-orders.js';
+import type { SentBy, Switch } from '../../venue/by-itself.js';
 import { InMemoryPlanStore, type PlanRecord } from '../../venue/own-agent-plan-store.js';
 import { OwnAgentPlans, type OwnAgentPlansDeps } from '../../venue/own-agent-plans.js';
 import { InMemorySpotConditionalStore, type SpotConditional } from '../../venue/spot-conditional-store.js';
 import { VenueSpotConditionals } from '../../venue/spot-conditionals.js';
-import { InMemoryVenueAlgoStore } from '../../venue/venue-algo-store.js';
+import type { UserVenueDoor } from '../../venue/user-venue-door.js';
+import { InMemoryVenueAlgoStore, type VenueAlgoOrder } from '../../venue/venue-algo-store.js';
 import { VenueAlgoOrders } from '../../venue/venue-algo.js';
-import { EverythingOff } from './everything-off.js';
+import { EverythingOff, type Other } from './everything-off.js';
 import { otherSenders } from './other-senders.js';
 import { moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 
 const HOUR = 3_600_000;
+const AGENT_SEED = 'intafaced unit TEST agent seed';
 const NONE = { buys: null, parts: null, plans: null, assistants: null, entries: null } as const;
 
 /** Every kind runs its own engine here, on a practice exchange. Only the exchange's answers are made up where a test needs one. */
@@ -44,12 +50,37 @@ describe('what else opens something for a person, after a stop', () => {
   afterAll(async () => db?.drop(), 30_000);
 
   const off = (w: SignalWorld, over: Partial<Parameters<typeof otherSenders>[0]>) => {
-    const everything = new EverythingOff({ runs: null, others: otherSenders({ ...NONE, ...over }), still: [] });
+    const everything = new EverythingOff({
+      byItself: w.first.door.byItself,
+      runs: null,
+      others: otherSenders({ ...NONE, ...over }),
+      still: [],
+    });
     return {
       now: () => everything.now(w.person, {}),
       stop: () => everything.stop(w.person, { closes: true }, {}),
     };
   };
+
+  /** Whether an order still goes through that was decided right before its sender was turned off. Without the stop it does. */
+  const sendsAfter = async (w: SignalWorld, one: Switch, stops: () => Promise<unknown>) => {
+    const order = await w.ourKey();
+    const { byItself } = w.first.door;
+    const beside = await byItself.decide(w.userId, { ...one, id: randomUUID() }, async () => true);
+    const decided = await byItself.decide(w.userId, one, async () => true);
+    await stops();
+    const after = await (await order(w.byHand('buy', '0.001'))).send(decided);
+    expect(await (await order(w.byHand('buy', '0.001'))).send(beside)).toMatchObject({ accepted: true });
+    return after.definite && after.accepted;
+  };
+
+  // Catches: an order of a strategy that was decided before its run was stopped, and is signed after that.
+  it('a strategy signs nothing any more that was decided before its run was stopped', async () => {
+    const w = world();
+    const { runId } = await w.start();
+    const stops = async () => w.process().signals.stop((await w.first.live.find(w.userId, runId))!, 'user_stop', false);
+    expect(await sendsAfter(w, { sender: 'strategy', id: runId }, stops)).toBe(false);
+  });
 
   describe('a buy that repeats', () => {
     const buying = async (w: SignalWorld, over: Partial<RecurringRule>) => {
@@ -183,6 +214,13 @@ describe('what else opens something for a person, after a stop', () => {
       expect((await store.orders(ruleId)).filter(({ status }) => status === 'open')).toEqual([]);
     });
 
+    // Catches: a buy that was decided before its rule was turned off, and is signed after that.
+    it('signs nothing any more that was decided before it was turned off', async () => {
+      const w = world();
+      const { buys, ruleId } = await buying(w, {});
+      expect(await sendsAfter(w, { sender: 'recurring_buy', id: ruleId }, () => buys.turnOff(w.userId, ruleId))).toBe(false);
+    });
+
     // Catches: a coin of a basket bought after the stop: the second one, or the first one while its price was being read.
     it.each([
       { when: 'its first order leaves', reads: 0, asked: ['BTC-USDC'] },
@@ -231,6 +269,33 @@ describe('what else opens something for a person, after a stop', () => {
     });
   });
 
+  const inParts = (w: SignalWorld, status: VenueAlgoOrder['status']): VenueAlgoOrder => ({
+    id: randomUUID(),
+    userId: w.userId,
+    venueId: 'practice',
+    owner: w.owner,
+    clientKey: 'TEST',
+    kind: 'twap',
+    symbol: 'BTC-USDC',
+    side: 'buy',
+    totalQty: a('1'),
+    durationMs: 600_000,
+    sliceIntervalMs: 60_000,
+    lotSize: a('0.001'),
+    plan: [a('0.5'), a('0.5')],
+    nextSlice: 0,
+    limitPrice: a('60000'),
+    triggerPrice: null,
+    triggerAbove: null,
+    triggeredAt: null,
+    agentAddress: `0x${'bb'.repeat(20)}`,
+    region: 'DE',
+    status,
+    failure: null,
+    createdAt: w.now(),
+    updatedAt: w.now(),
+  });
+
   // Catches: "off" while a part of an order is on its way.
   it.each([
     { status: 'sending', after: 'cancelling', is: { isOff: false, others: [{ trades: true, isOnItsWay: true }] } },
@@ -238,33 +303,7 @@ describe('what else opens something for a person, after a stop', () => {
   ] as const)('an order in parts that is $status is $after, and the answer says so', async ({ status, after, is }) => {
     const w = world();
     const store = new InMemoryVenueAlgoStore();
-    const id = randomUUID();
-    await store.createOnce({
-      id,
-      userId: w.userId,
-      venueId: 'practice',
-      owner: w.owner,
-      clientKey: 'TEST',
-      kind: 'twap',
-      symbol: 'BTC-USDC',
-      side: 'buy',
-      totalQty: a('1'),
-      durationMs: 600_000,
-      sliceIntervalMs: 60_000,
-      lotSize: a('0.001'),
-      plan: [a('0.5'), a('0.5')],
-      nextSlice: 0,
-      limitPrice: a('60000'),
-      triggerPrice: null,
-      triggerAbove: null,
-      triggeredAt: null,
-      agentAddress: `0x${'bb'.repeat(20)}`,
-      region: 'DE',
-      status,
-      failure: null,
-      createdAt: w.now(),
-      updatedAt: w.now(),
-    });
+    const { id } = await store.createOnce(inParts(w, status));
     const parts = new VenueAlgoOrders({
       door: w.first.door,
       store,
@@ -277,18 +316,84 @@ describe('what else opens something for a person, after a stop', () => {
     expect((await off(w, { parts }).now()).isOff).toBe(is.isOff);
   });
 
+  // Catches: a part that one process is sending while another one has called its order off and says so.
+  it.each([
+    { is: 'sends no part that had not left when everything was stopped in another process', isStopped: true, alone: false },
+    { is: 'sends no part that had not left when it was called off in another process', isStopped: true, alone: true },
+    { is: 'sends its part when nobody called it off', isStopped: false, alone: false },
+  ])('an order in parts $is', async ({ isStopped, alone }) => {
+    const w = world();
+    const store = new InMemoryVenueAlgoStore();
+    const order = await w.ourKey();
+    const [there, go] = [moment(), moment()];
+    const agent = partial<ConstructorParameters<typeof VenueAlgoOrders>[0]['agent']>({
+      orderOf: async () => null,
+      sendAsAgent: async (_row, _intent, opts) => {
+        const decided = await opts?.decide?.();
+        there.now();
+        await go.is;
+        const sent = await (await order(w.byHand('buy', '0.001'))).send(decided);
+        return sent.definite && sent.accepted ? { kind: 'done', order: null } : { kind: 'refused', detail: 'TEST' };
+      },
+    });
+    const engine = (door: UserVenueDoor) =>
+      new VenueAlgoOrders({ door, store, agent, pauses: { snapshot: async () => NO_PAUSES, symbolPausedMs: async () => 0 }, now: w.now });
+    const [parts, beside] = [engine(w.first.door), engine(w.process().door)];
+    const row = await store.createOnce(inParts(w, 'active'));
+    const passing = parts.tick();
+    await there.is;
+    if (alone) await beside.cancel(w.person, row.id);
+    else if (isStopped) {
+      expect(await off(w, { parts: beside }).stop()).toMatchObject({ isOff: false, others: [{ isOnItsWay: true }] });
+      await beside.tick();
+      expect(await off(w, { parts: beside }).now()).toMatchObject({ isOff: true, others: [] });
+    }
+    go.now();
+    await passing;
+    expect((await w.look(null)).positions).toEqual(isStopped ? [] : [{ side: 'long', size: '0.001' }]);
+    expect((await store.get(w.userId, row.id))?.status).toBe(isStopped ? 'cancelled' : 'active');
+  });
+
   describe('an assistant with a key', () => {
-    const connected = async (w: SignalWorld) => {
+    const ORDER = { side: 'buy', type: 'market', timeInForce: 'IOC', symbol: 'BTC-PERP', amount: '0.001', price: '61000', leverage: '1' };
+    interface Way {
+      readonly is: string;
+      readonly isStopped: boolean;
+      readonly alone: boolean;
+      readonly isShutOut?: true;
+      readonly isFrozen?: true;
+    }
+    const shutOut = async (
+      w: SignalWorld,
+      { keyId, ...stores }: { keyId: string; connections: InMemoryAgentConnectionStore; accounts: InMemoryAgentAccountStore },
+    ) => {
+      const { byItself } = w.process().door;
+      const desk = new AgentDesk({
+        ...stores,
+        byItself,
+        audit: new InMemoryAgentDeskAuditStore(),
+        keys: partial({}),
+        calls: partial({}),
+        venue: null,
+        now: w.now,
+      });
+      await desk.quarantine(w.person, { keyId, reason: 'TEST', requestId: 'TEST:shut-out' });
+    };
+    const connected = async (w: SignalWorld, { isApproved = false } = {}) => {
       const [accounts, connections] = [new InMemoryAgentAccountStore(), new InMemoryAgentConnectionStore()];
       const [accountId, keyId] = [randomUUID(), randomUUID()];
+      const subAccount = await w.account('500');
+      const agentAddress = agentAddressFor(AGENT_SEED, w.userId, accountId);
+      const validUntil = new Date(w.now().getTime() + 24 * HOUR);
+      if (isApproved) await w.press({ kind: 'approve_agent', agentAddress, agentName: 'TEST', validUntil }, subAccount);
       const account: AgentAccountRecord = {
         accountId,
         userId: w.userId,
         venueId: 'practice',
         owner: w.owner,
-        subAccount: await w.account('500'),
+        subAccount,
         name: 'TEST assistant',
-        agentAddress: `0x${'cc'.repeat(20)}`,
+        agentAddress,
         asset: 'USDC',
         cap: a('500'),
         fundAmount: a('500'),
@@ -308,24 +413,25 @@ describe('what else opens something for a person, after a stop', () => {
         createdAt: w.now(),
       });
       await connections.connectOnce({ keyId, userId: w.userId, accountId, createdAt: w.now(), endedAt: null });
-      const assistants = new AgentOrders({
-        door: w.first.door,
-        accounts,
-        connections,
-        keys: partial({}),
-        stepUp: partial({}),
-        values: parseAgentAccountValues({
-          TRADE_AGENT_ACCOUNT_CEILING: '500',
-          TRADE_AGENT_ACCOUNT_ASSET: 'USDC',
-          TRADE_AGENT_KEY_SEED: 'intafaced unit TEST agent seed',
-          TRADE_AGENT_MAX_ORDER_NOTIONAL: '100',
-          TRADE_AGENT_WORST_PRICE_BPS: '200',
-          TRADE_AGENT_MARKETS: 'BTC-PERP',
-        }),
-        freeze: w.freeze,
-        now: w.now,
-      });
-      return { assistants, connections, keyId, accountId };
+      const engine = (door: UserVenueDoor) =>
+        new AgentOrders({
+          door,
+          accounts,
+          connections,
+          keys: partial({}),
+          stepUp: partial({}),
+          values: parseAgentAccountValues({
+            TRADE_AGENT_ACCOUNT_CEILING: '500',
+            TRADE_AGENT_ACCOUNT_ASSET: 'USDC',
+            TRADE_AGENT_KEY_SEED: AGENT_SEED,
+            TRADE_AGENT_MAX_ORDER_NOTIONAL: '100',
+            TRADE_AGENT_WORST_PRICE_BPS: '200',
+            TRADE_AGENT_MARKETS: 'BTC-PERP',
+          }),
+          freeze: w.freeze,
+          now: w.now,
+        });
+      return { assistants: engine(w.first.door), beside: engine(w.process().door), keyId, accountId, subAccount, connections, accounts };
     };
 
     // Catches: "off" because its key ended, while its orders and its permission still stand; or a press that doesn't try again.
@@ -348,64 +454,72 @@ describe('what else opens something for a person, after a stop', () => {
       expect(await off(w, { assistants }).now()).toMatchObject({ isOff: true });
     });
 
-    // Catches: an order of an assistant that was being made ready when its key was ended, and leaves after that.
-    it('sends nothing that had not left when its key was ended', async () => {
+    // Catches: an order of an assistant that was being made ready when its key was ended in another process, and that leaves after that.
+    it.each([
+      { is: 'sends nothing that had not left when everything was stopped', isStopped: true, alone: false },
+      { is: 'sends nothing that had not left when its key was ended', isStopped: true, alone: true },
+      { is: 'sends nothing that had not left when an operator shut its key out', isStopped: true, alone: false, isShutOut: true },
+      { is: 'sends nothing that had not left when its person froze the account', isStopped: true, alone: false, isFrozen: true },
+      { is: 'sends its order when nobody ended its key', isStopped: false, alone: false },
+    ] as readonly Way[])('$is', async ({ isStopped, alone, isShutOut, isFrozen }) => {
       const w = world();
-      const { assistants, connections, keyId } = await connected(w);
-      const program = { ...w.person, kid: keyId };
+      const { assistants, beside, keyId, subAccount, connections, accounts } = await connected(w, { isApproved: true });
       const [there, go] = [moment(), moment()];
-      vi.spyOn(Object.getPrototypeOf(assistants), 'signerFor').mockReturnValue({
-        sign: async () => {
+      const submit = w.first.door.submit.bind(w.first.door);
+      vi.spyOn(w.first.door, 'submit').mockImplementation(async (...asked) => {
+        if (asked[1].startsWith('agent:order:')) {
           there.now();
           await go.is;
-          return { signature: { digest: '0x', signature: '0x', signedBy: '0x' } };
-        },
+        }
+        return submit(...asked);
       });
-      vi.spyOn(Object.getPrototypeOf(assistants), 'refreshMarks').mockResolvedValue(undefined);
-      const { account } = (await Reflect.get(assistants, 'boundAccount').call(assistants, program)) as { account: AgentAccountRecord };
-      vi.spyOn(w.first.door, 'prepare').mockResolvedValueOnce({
-        prepared: { account, signer: { role: 'agent', address: account.agentAddress } },
-      } as never);
-      const sending = vi.spyOn(w.first.door, 'submit');
-      const order = {
-        clientOrderId: 'TEST',
-        side: 'buy',
-        type: 'limit',
-        symbol: 'BTC-PERP',
-        amount: '0.001',
-        price: '60000',
-        leverage: '1',
-      };
-      vi.spyOn(Object.getPrototypeOf(assistants), 'isolatedAt').mockResolvedValue(undefined);
-      const placed = assistants.place(program, order).catch((error: unknown) => error);
+      const placed = assistants.place({ ...w.person, kid: keyId }, { ...ORDER, clientOrderId: 'TEST' }).catch((error: unknown) => error);
       await Promise.race([there.is, placed.then((early) => Promise.reject(early))]);
-      expect(await off(w, { assistants }).stop()).toMatchObject({ isOff: false, others: [{ isOnItsWay: true }] });
-      expect(await connections.active(keyId)).toBeNull();
+      if (alone) await beside.revoke(w.person, keyId);
+      else if (isFrozen) await beside.applySelfFreeze(w.userId);
+      else if (isShutOut) await shutOut(w, { keyId, connections, accounts });
+      else if (isStopped)
+        expect(await off(w, { assistants: beside }).stop()).toMatchObject({ isOff: true, others: [{ id: keyId, trades: false }] });
       go.now();
-      expect(await placed).toMatchObject({ code: 'agents.key_not_connected' });
-      expect(sending).not.toHaveBeenCalled();
-      expect(await off(w, { assistants }).now()).toMatchObject({ isOff: true });
+      expect(await placed).toMatchObject(isStopped ? { refusal: { code: 'never_sent' } } : { state: 'accepted' });
+      expect((await w.look(subAccount)).positions).toEqual(isStopped ? [] : [{ side: 'long', size: '0.001' }]);
+    });
+
+    // Catches: an order that was still being made ready when its key was ended, so that it was decided only after that.
+    it('signs nothing once its key is ended, however far its order was', async () => {
+      const w = world();
+      const { assistants, keyId, subAccount, connections, accounts } = await connected(w, { isApproved: true });
+      const prepare = w.first.door.prepare.bind(w.first.door);
+      vi.spyOn(w.first.door, 'prepare').mockImplementation(async (...asked) => {
+        if (asked[1].intent.kind === 'place_order') await shutOut(w, { keyId, connections, accounts });
+        return prepare(...asked);
+      });
+      const placed = assistants.place({ ...w.person, kid: keyId }, { ...ORDER, clientOrderId: 'TEST' });
+      await expect(placed).rejects.toMatchObject({ code: 'agents.key_not_connected' });
+      expect((await w.look(subAccount)).positions).toEqual([]);
     });
   });
 
   describe('a plan of an agent', () => {
     const planned = async (w: SignalWorld, over: Partial<PlanRecord>, does: { rebalance?: object; trading?: object }) => {
       const store = new InMemoryPlanStore();
-      const plans = new OwnAgentPlans({
-        store,
-        events: store,
-        trading: partial<OwnAgentPlansDeps['trading']>({
-          rebalanceRoom: async () => ({ venue: w.venue, account: w.main, allowance: { asset: 'USDC' } }) as never,
-          quote: async () => ({ symbol: 'BTC-USDC', price: a('60000'), lotSize: a('0.001'), tickSize: a('1') }) as never,
-          mayStillLand: async () => false,
-          ...does.trading,
-        }),
-        rebalance: partial<OwnAgentPlansDeps['rebalance']>({ approvedOrders: async () => [], ...does.rebalance }),
-        protections: null,
-        venue: async () => w.venue,
-        gates: { liveTier: async () => 'basic', freeze: w.freeze },
-        now: w.now,
-      });
+      const engine = (door: UserVenueDoor) =>
+        new OwnAgentPlans({
+          store,
+          events: store,
+          door,
+          trading: partial<OwnAgentPlansDeps['trading']>({
+            rebalanceRoom: async () => ({ venue: w.venue, account: w.main, allowance: { asset: 'USDC' } }) as never,
+            quote: async () => ({ symbol: 'BTC-USDC', price: a('60000'), lotSize: a('0.001'), tickSize: a('1') }) as never,
+            mayStillLand: async () => false,
+            ...does.trading,
+          }),
+          rebalance: partial<OwnAgentPlansDeps['rebalance']>({ approvedOrders: async () => [], ...does.rebalance }),
+          protections: null,
+          venue: async () => w.venue,
+          gates: { liveTier: async () => 'basic', freeze: w.freeze },
+          now: w.now,
+        });
       const agentId = randomUUID();
       await store.put({
         userId: w.userId,
@@ -423,11 +537,11 @@ describe('what else opens something for a person, after a stop', () => {
         stoppedAt: null,
         ...over,
       });
-      return { plans, store, agentId };
+      return { plans: engine(w.first.door), beside: engine(w.process().door), store, agentId };
     };
 
     // Catches: changes to somebody's coins that were being worked out at the stop, and are carried out after "off".
-    it('that is in the middle of its changes is named, and sends none of them', async () => {
+    it('that is in the middle of its changes sends none of them', async () => {
       const w = world();
       const [there, go] = [moment(), moment()];
       const approve = vi.fn(async () => ({ orders: [] }));
@@ -447,8 +561,8 @@ describe('what else opens something for a person, after a stop', () => {
       );
       const passing = plans.tick();
       await there.is;
-      const leaving = { isOff: false, others: [{ kind: 'agent_plan', id: agentId, trades: true, isOnItsWay: true }] };
-      expect(await off(w, { plans }).stop()).toMatchObject(leaving);
+      const isOver = { isOff: true, others: [{ kind: 'agent_plan', id: agentId, trades: false, isOnItsWay: false }] };
+      expect(await off(w, { plans }).stop()).toMatchObject(isOver);
       go.now();
       await passing;
       expect(approve).not.toHaveBeenCalled();
@@ -465,10 +579,10 @@ describe('what else opens something for a person, after a stop', () => {
         {
           rebalance: {
             propose: async () => ({}),
-            approve: async (_who: unknown, _agent: unknown, { mayGoOn }: { mayGoOn: () => Promise<boolean> }) => {
-              asked = [await mayGoOn()];
+            approve: async (_who: unknown, _agent: unknown, { decide }: { decide: () => Promise<unknown> }) => {
+              asked = [(await decide()) !== null];
               await off(w, { plans }).stop();
-              asked.push(await mayGoOn());
+              asked.push((await decide()) !== null);
               return { orders: [] };
             },
           },
@@ -476,6 +590,39 @@ describe('what else opens something for a person, after a stop', () => {
       );
       await plans.tick();
       expect(asked).toEqual([true, false]);
+    });
+
+    // Catches: an order of a plan that one process is sending while another one says "off".
+    it.each([
+      { is: 'sends nothing that had not left when everything was stopped in another process', isStopped: true, alone: false },
+      { is: 'sends nothing that had not left when it was stopped in another process', isStopped: true, alone: true },
+      { is: 'sends its order when nobody stopped it', isStopped: false, alone: false },
+    ])('$is', async ({ isStopped, alone }) => {
+      const w = world();
+      const order = await w.ourKey();
+      const [there, go] = [moment(), moment()];
+      const { plans, agentId, beside } = await planned(
+        w,
+        { rules: { kind: 'dca', every: 'hourly', base: 'BTC', amount: '100' } },
+        {
+          trading: {
+            place: async (_who: unknown, _agent: unknown, _order: unknown, sentBy: SentBy) => {
+              there.now();
+              await go.is;
+              await (await order(w.byHand('buy', '0.001'))).send(sentBy);
+              return { state: 'accepted', order: null };
+            },
+          },
+        },
+      );
+      const passing = plans.tick();
+      await there.is;
+      if (alone) await beside.stop(w.person, agentId);
+      else if (isStopped)
+        expect(await off(w, { plans: beside }).stop()).toMatchObject({ isOff: true, others: [{ id: agentId, trades: false }] });
+      go.now();
+      await passing;
+      expect((await w.look(null)).positions).toEqual(isStopped ? [] : [{ side: 'long', size: '0.001' }]);
     });
 
     // Catches: an order without an answer that is forgotten with its plan.
@@ -552,6 +699,14 @@ describe('what else opens something for a person, after a stop', () => {
       return { entries, id, status: async () => (await store.get(w.userId, id))?.status };
     };
 
+    // Catches: a purchase that was decided before it was called off, and is signed after that.
+    it.each(['firing', 'placing'] as const)('signs nothing any more that was decided before it was called off (%s)', async (status) => {
+      const w = world();
+      const pair = status === 'placing' ? ({ kind: 'oco', takeProfitPrice: a('59000') } as const) : {};
+      const { entries, id } = await waiting(w, { status, ...pair });
+      expect(await sendsAfter(w, { sender: 'armed_entry', id }, () => entries.cancelBuy(w.userId, id))).toBe(false);
+    });
+
     // Catches: a purchase that waits for a price, left out of the stop and made after it.
     it.each([
       { is: 'a buy at a price', over: {} },
@@ -576,16 +731,77 @@ describe('what else opens something for a person, after a stop', () => {
       expect(await off(w, { entries }).stop()).toMatchObject({ isOff: true });
     });
 
+    // Catches: "off" while the target of a pair whose stop could not be sent still rests at the exchange and would buy there.
+    it.each([
+      { is: 'a pair that buys', over: { kind: 'oco', side: 'buy' } },
+      { is: 'the exits of a sale', over: { kind: 'bracket', side: 'sell', entryPrice: a('60000') } },
+    ] as const)('$is and could not send its stop is over only when its target is gone', async ({ over }) => {
+      const w = world();
+      const { entries, id } = await waiting(w, { ...over, status: 'failed', takeProfitPrice: a('58000') });
+      const read = vi.spyOn(w.first.door, 'orderByKey');
+      const is = (state: string, status?: string) =>
+        read.mockResolvedValue({ state, order: status ? partial<UserVenueOrder>({ status: status as never }) : null } as never);
+      is('accepted', 'open');
+      const cancelled = vi.spyOn(entries, 'sendAsAgent').mockResolvedValue({ kind: 'refused', detail: 'TEST' });
+      const stands = { isOff: false, others: [{ kind: 'armed_entry', id, trades: true }] };
+      expect(await off(w, { entries }).stop()).toMatchObject(stands);
+      expect(cancelled).toHaveBeenCalledWith(expect.objectContaining({ id }), expect.objectContaining({ kind: 'cancel_order' }));
+      is('unknown');
+      expect(await off(w, { entries }).stop()).toMatchObject(stands);
+      is('accepted', 'open');
+      cancelled.mockImplementation(async () => {
+        is('accepted', 'canceled');
+        return { kind: 'placed', order: null } as never;
+      });
+      expect(await off(w, { entries }).stop()).toMatchObject({ isOff: true, others: [{ id, trades: false }] });
+      expect(await off(w, { entries }).now()).toMatchObject({ isOff: true, others: [] });
+    });
+
     // Catches: a stop or a target that somebody relies on, taken away by the switch that should make things safe.
     it.each([
       { is: 'a stop', over: { side: 'sell' } },
       { is: 'what guards a purchase', over: { kind: 'bracket', status: 'open', exitQuantity: a('0.1') } },
+      { is: 'the target of a purchase whose stop could not be sent', over: { kind: 'bracket', status: 'failed', exitQuantity: a('0.1') } },
     ] as const)('$is stays', async ({ over }) => {
       const w = world();
       const { entries, status } = await waiting(w, over);
       const before = await status();
       expect(await off(w, { entries }).stop()).toMatchObject({ isOff: true, others: [] });
       expect(await status()).toBe(before);
+    });
+  });
+
+  describe('something that nobody can list at the stop', () => {
+    const unlisted: Other = { kind: 'armed_entry', on: async () => [], stop: async () => undefined };
+    const stopAll = (w: SignalWorld) => {
+      const { byItself } = w.process().door;
+      return new EverythingOff({ byItself, runs: null, others: [unlisted], still: [] }).stop(w.person, { closes: true }, {});
+    };
+
+    // Catches: a stop that only reaches what it was told about.
+    it('sends nothing any more that was decided before', async () => {
+      const w = world();
+      const order = await w.ourKey();
+      const one = { sender: 'armed_entry', id: randomUUID() } as const;
+      const decided = await w.first.door.byItself.decide(w.userId, one, async () => true);
+      expect(await stopAll(w)).toMatchObject({ isOff: true, others: [] });
+      expect(await (await order(w.byHand('buy', '0.001'))).send(decided)).toMatchObject({ refusal: { code: 'never_sent' } });
+      expect((await w.look(null)).positions).toEqual([]);
+    });
+
+    // Catches: "off" while an order that nothing lists any more is on its way, or while nobody can say what is.
+    it('is named while an order of it has no answer, and unread while the exchange says nothing', async () => {
+      const w = world();
+      const order = await w.ourKey();
+      const one = { sender: 'armed_entry', id: randomUUID() } as const;
+      const { send } = await order(w.byHand('buy', '0.001'));
+      const read = vi.spyOn(w.venue, 'orderByClientId').mockResolvedValue({ value: null, asOf: w.now() } as never);
+      w.wire.submit = async () => ({ definite: false, reason: 'timeout' });
+      await send(await w.first.door.byItself.decide(w.userId, one, async () => true));
+      const named = [{ kind: 'armed_entry', id: one.id, trades: true, isOnItsWay: true }];
+      expect(await stopAll(w)).toMatchObject({ isOff: false, others: named, unread: [] });
+      read.mockRejectedValue(new Error('TEST: no answer'));
+      expect(await stopAll(w)).toMatchObject({ isOff: false, unread: ['armed_entry'] });
     });
   });
 });

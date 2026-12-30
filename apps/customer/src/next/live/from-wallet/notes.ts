@@ -22,17 +22,25 @@ const grouped = (amount: string): string => {
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (part ? `.${part}` : '');
 };
 
-const OLD = /^There is no price now that is new enough/;
+/** All that the service says of it. What else is in the way of that order comes behind it. */
+const OLD = /^There is no price now that is new enough[^.]*\.(?: It works again by itself[^.]*\.)?\s*/;
+const TOO_OLD =
+  'The price it goes by is too old right now, so it sells nothing, however far the market falls. It works again by itself as soon as a new price comes.';
 /** Its times stand in it as the service writes them. */
 const FRESH = /^This stop works again\. From (\S+ \S+) UTC to (\S+ \S+) UTC/;
 /** A minute of the service, by the clock of whoever reads it. */
-const minute = (said: string): string => {
+const minute = (said: string): { day: string; time: string } => {
   const when = Date.parse(`${said.replace(' ', 'T')}Z`);
-  return `${dateWords(when, { weekday: 'short', day: 'numeric', month: 'short' })}, ${timeWords(when, { hour: '2-digit', minute: '2-digit' })}`;
+  return {
+    day: dateWords(when, { weekday: 'short', day: 'numeric', month: 'short' }),
+    time: timeWords(when, { hour: '2-digit', minute: '2-digit' }),
+  };
 };
 const between = (note: string): { from: string; to: string } | null => {
   const [, from, to] = FRESH.exec(note) ?? [];
-  return from && to ? { from: minute(from), to: minute(to) } : null;
+  if (!from || !to) return null;
+  const [a, b] = [minute(from), minute(to)];
+  return { from: `${a.day}, ${a.time}`, to: a.day === b.day ? b.time : `${b.day}, ${b.time}` };
 };
 
 /** By how each begins. `null`: a state, a figure or another line of the page says it already. */
@@ -63,12 +71,6 @@ const PLAN: readonly (readonly [RegExp, Said | null])[] = [
     other('No more money is taken from your wallet for it. Only what was put aside already can still trade. Stop it to end that too.'),
   ],
   [
-    OLD,
-    other(
-      'The price it goes by is too old right now, so it sells nothing, however far the market falls. It works again by itself as soon as a new price comes.',
-    ),
-  ],
-  [
     /^CoW Protocol may take .* and your running orders need .*The last parts cannot trade/,
     { words: 'Your permission isn’t enough for all that waits: what comes last won’t trade. Allow the rest again, or stop one of them.' },
   ],
@@ -86,6 +88,10 @@ const lacks = (holds: string, allows: string, needs: string): Said | null =>
 
 export function ofPlanNote(p: PlanView, v: WalletView | null): Said {
   if (p.state === 'settling' && p.kind === 'repeat') return { words: LAST_TRADED };
+  if (p.note !== null && OLD.test(p.note)) {
+    const rest = ofPlanNote({ ...p, note: p.note.replace(OLD, '') || null }, v);
+    return { stuck: { is: 'other' }, ...rest, words: rest.words ? `${TOO_OLD} ${rest.words}` : TOO_OLD };
+  }
   const known = p.note === null ? undefined : PLAN.find(([begins]) => begins.test(p.note!));
   if (known) return known[1] ?? NOTHING;
   const was = p.note === null ? null : between(p.note);
@@ -97,6 +103,11 @@ export function ofPlanNote(p: PlanView, v: WalletView | null): Said {
   return lack ?? (p.note === null ? NOTHING : { words: tidy(p.note) });
 }
 
+/** Why an order was turned down, by the word that comes back for it. What isn't here is shown as it came. */
+const TURNED_DOWN: Readonly<Record<string, string>> = {
+  InsufficientValidTo: 'its time was nearly over',
+  UnsupportedToken: 'they don’t trade this coin',
+};
 export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
   switch (o.state) {
     case 'stored':
@@ -116,12 +127,14 @@ export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
     case 'filled':
       return o.fill ? NOTHING : { words: COUNTING };
     case 'refused': {
-      const why = `Those who trade such orders turned it down${o.note ? ` (“${tidy(o.note).replace(/^CoW refused it: /, '')}”)` : ''}`;
+      const said = o.note === null ? null : tidy(o.note).replace(/^CoW refused it: /, ''),
+        known = said === null ? undefined : TURNED_DOWN[/^\w+/.exec(said)?.[0] ?? ''],
+        why = `Those who trade such orders turned it down${known ? `: ${known}` : said ? ` (“${said}”)` : ''}`;
       return {
         words: o.mayStillTrade
-          ? `${why}, but they have your signature, so it could still trade until its time is over. Until then its money counts as needed. Make certain that it can’t trade, and that ends too.`
+          ? `${why}. But they have your signature, so it could still trade until its time is over. Until then its money counts as needed. Make certain that it can’t trade, and that ends too.`
           : 'settled' in o && o.settled === false
-            ? `${why}, and its time is over. In a few minutes it is certain that it didn’t trade.`
+            ? `${why}. Its time is over, and in a few minutes it is certain that it didn’t trade.`
             : `${why}. It didn’t trade, and your money never left your wallet.`,
       };
     }
@@ -150,7 +163,9 @@ export function notesOf(desk: DeskView, v: WalletView): string[] {
     // One alone says itself what it lacks. By the figures: they hold also where more is allowed than all of them need.
     shared = v.balances.filter((b) => less(b.wallet, all(b)) && sellers(b.token) > 1);
   const waits = v.plans.filter((p) => p.kind === 'stop' && p.state === 'active'),
-    old = waits.filter((p) => p.note !== null && OLD.test(p.note)).length,
+    // The prices are the market's. So if one stop has none to go by, no other one for the same two coins has.
+    none = waits.filter((p) => p.note !== null && OLD.test(p.note)),
+    old = waits.filter((p) => none.some((x) => same(x.sellToken, p.sellToken) && same(x.buyToken, p.buyToken))).length,
     one = waits.length === 1,
     // They can go by the same price, and then one sentence is enough for all of them.
     again = [

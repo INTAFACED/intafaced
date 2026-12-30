@@ -1,0 +1,168 @@
+/**
+ * WHAT TRADES WITHOUT THEM: `plug.alone`. A tested idea that goes on by itself, with money and limits a person set, and everything else that sends orders
+ * of theirs while they are away, with the one press that stops it.
+ *
+ * Two services know a part each: ours for everything on the exchange, and the one for a person's own wallet, whose repeated buys only that wallet can
+ * end. "Off" is said only when both were read and nothing is left. What couldn't be read is named, and is never taken for nothing.
+ */
+import type { Dec, Live, Time } from '../plug.ts';
+
+/** The candle, or what one trade is worth: said by nobody, so the test filled it in. */
+export type LeftOpen = 'candle' | 'size';
+
+export interface AloneLimits {
+  /** Everything it holds open at once, in dollars. */
+  readonly open: Dec;
+  /** How many times its money that may be. */
+  readonly times: Dec;
+  /** What it may lose in a day, and in all. Then it stops. */
+  readonly day: Dec;
+  readonly total: Dec;
+}
+/** What a person says before it starts. Every amount is their own: none is filled in for them. */
+export interface AloneAsk {
+  /** Its own number, made when the form was opened: the same press again finds what the first one did. */
+  readonly id: string;
+  readonly test: string;
+  readonly name: string;
+  readonly coin: string;
+  readonly candleMs: number;
+  /** How far away its stop is, in percent. */
+  readonly stop: Dec;
+  readonly money: Dec;
+  /** What one trade is worth. */
+  readonly each: Dec;
+  /** What they chose themselves, of what they had left open. */
+  readonly named: readonly LeftOpen[];
+  /** The lab's verdict about the test that they read and said yes to, by its name. Null: they said yes to none. */
+  readonly accepts: string | null;
+  readonly limits: AloneLimits;
+}
+
+export type AloneStep = 'open_account' | 'app_fee' | 'move_money' | 'let_it_trade';
+export type AloneStarted =
+  | { readonly is: 'trades'; readonly id: string }
+  /** `begun`: something of it stands already, and the same press goes on from there. */
+  | { readonly is: 'no'; readonly words: string; readonly begun: boolean }
+  /** The lab holds something against the test that they haven't said yes to. Nothing was signed for this press. */
+  | { readonly is: 'asks'; readonly verdict: string; readonly says: string; readonly begun: boolean }
+  /** Nobody knows. The same press asks again and does nothing twice. */
+  | { readonly is: 'unanswered'; readonly words: string };
+
+export interface AloneHeld {
+  readonly side: 'long' | 'short';
+  readonly size: Dec;
+  readonly coin: string;
+  /** The order at the exchange that closes all of it, and about what that costs from here. Null: nothing protects it. */
+  readonly stop: { readonly at: Dec; readonly loss: Dec } | null;
+}
+export interface AloneRun {
+  readonly id: string;
+  readonly name: string;
+  readonly coin: string;
+  readonly candleMs: number;
+  /** `waiting`: for their wallet. `over`: it never trades again. */
+  readonly state: 'waiting' | 'running' | 'over';
+  /** It is over and what it held is still being closed. */
+  readonly closing: boolean;
+  /** Null: it can't be read right now, which doesn't mean that nothing is open. */
+  readonly holds: readonly AloneHeld[] | null;
+  readonly each: Dec;
+  readonly stop: Dec;
+  readonly test: string | null;
+  readonly limits: AloneLimits;
+  /** What it made, with what is open at the price of now, its fees and its funding. Null: not known right now. */
+  readonly made: { readonly today: Dec; readonly total: Dec; readonly worth: Dec; readonly at: Time } | null;
+  readonly began: Time | null;
+  readonly ended: Time | null;
+  /** Why it is over, in a sentence. */
+  readonly why: string | null;
+  /** The newest first. `became`: null while nobody knows. */
+  readonly signals: readonly { readonly at: Time; readonly wants: 'long' | 'short' | 'flat'; readonly became: string | null }[];
+  readonly log: readonly { readonly at: Time; readonly words: string }[];
+}
+export interface AloneTrade {
+  readonly n: number;
+  readonly side: 'long' | 'short';
+  readonly inAt: Time;
+  readonly outAt: Time | null;
+  readonly net: Dec | null;
+  /** What it made of what the trade was worth, in percent, after its costs. Null: it is still open. */
+  readonly percent: Dec | null;
+}
+/** What it really did, to lay beside its test. */
+export interface AloneResult {
+  readonly money: Dec;
+  readonly net: Dec;
+  readonly netPercent: Dec;
+  readonly from: Time | null;
+  readonly until: Time;
+  readonly trades: readonly AloneTrade[];
+  readonly won: number;
+  readonly lost: number;
+  /** What it wanted and didn't do, each reason once. */
+  readonly skipped: readonly { readonly why: string; readonly times: number }[];
+}
+
+/** One thing that may still trade without them. */
+export interface AloneActs {
+  readonly id: string;
+  readonly kind: 'strategy' | 'recurring_buy' | 'order_in_parts' | 'agent_plan' | 'assistant' | 'armed_entry' | 'wallet' | 'elsewhere';
+  readonly name: string | null;
+  /**
+   * `on`: it may open something. `leaving`: it is stopped, and an order that had left before has no answer yet, so it may still open something.
+   * `closing`: it is over and closes what it holds. `unsure`: nobody could say. `off`: it is over.
+   */
+  readonly state: 'on' | 'leaving' | 'closing' | 'unsure' | 'off';
+  /** The wallet that alone can end it. Null: we can. */
+  readonly wallet: string | null;
+}
+/** A payment of theirs that repeats. It is no trade, so nothing here ends it: they do, where they pay people. */
+export interface AlonePays {
+  readonly id: string;
+  /** Null: whoever gets it shows no name. */
+  readonly to: string | null;
+  readonly amount: Dec;
+  /** "week". */
+  readonly every: string;
+  /** They stopped it already, and its last one could still be taken. */
+  readonly stopping: boolean;
+}
+export interface AloneNow {
+  /** Everything was read, by everybody who knows a part, and nothing of theirs trades or pays without them. */
+  readonly off: boolean;
+  /** The same for what trades. With `off` false, a payment goes on or couldn't be read. */
+  readonly tradesNothing: boolean;
+  readonly pays: readonly AlonePays[];
+  readonly acts: readonly AloneActs[];
+  /** What couldn't be read, as it is called: something of it may still trade. */
+  readonly unread: readonly string[];
+  /** Wallets with something that only they can end. `here`: it is the one that is open. `elsewhere`: so many of them were made by other apps. */
+  readonly wallets: readonly { readonly wallet: string; readonly here: boolean; readonly count: number; readonly elsewhere: number }[];
+  /** What goes on and opens nothing by itself, or that they signed for one price: named, never ended. */
+  readonly stays: readonly string[];
+}
+export type AloneAnswer = { readonly ok: true } | { readonly ok: false; readonly words: string };
+
+export interface AlonePart {
+  /** Whether one can be started here, and the largest trade it may make. */
+  readonly may: Live<{ readonly start: boolean; readonly mostEach: Dec | null }>;
+  readonly now: Live<AloneNow>;
+  /** This person's own, the newest first. */
+  readonly runs: Live<readonly AloneRun[]>;
+  /** What lies in the accounts of these ideas, which no total of the app counts. Null: nothing. `worth` null: it can't be read right now. */
+  readonly money: Live<{ readonly worth: Dec | null; readonly trades: boolean } | null>;
+  result(id: string): Live<AloneResult>;
+  /** What was begun for this test and isn't done, with everything they said. Null: nothing. */
+  begun(test: string): AloneAsk | null;
+  /** One signature after the other. `step`: which one the wallet is asked for now. */
+  start(ask: AloneAsk, step: (now: AloneStep) => void): Promise<AloneStarted>;
+  /** Ends it for good. `closes`: what it holds is closed, and otherwise stays with its stop at the exchange. */
+  stop(id: string, closes: boolean): Promise<AloneAnswer>;
+  /** Ends at once whatever we can end ourselves. What is left stands in `now`. */
+  stopAll(closes: boolean): Promise<AloneAnswer>;
+  /** Has the open wallet end what only it can end: one transaction. `elsewhere`: also what other apps ordered there, of which one may be a stop. */
+  endWallet(elsewhere: boolean): Promise<AloneAnswer>;
+  /** Brings the money of one that is over back to their own account. Null: nothing is there any more. */
+  bringBack(id: string): Promise<{ readonly ok: true; readonly amount: Dec | null } | { readonly ok: false; readonly words: string }>;
+}

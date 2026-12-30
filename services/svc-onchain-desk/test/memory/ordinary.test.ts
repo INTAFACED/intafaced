@@ -197,6 +197,30 @@ describe('a stop whose price is too old', () => {
     expect(await noteOf(later.id)).toBeNull();
     expect(await noteOf(id)).toBe(note);
   });
+
+  // Catches: a stop that sells nothing for want of a price, while its page names another reason, or none, because of what else is short.
+  it('says so first where something else is in its way too, and each stop says it', async () => {
+    desk.setPrice(2_000);
+    const first = await placed();
+    await desk.settle();
+    const stops = [first, await placed('1700')];
+    await desk.settle();
+    const notes = () => Promise.all(stops.map((s) => noteOf(s.id)));
+    desk.approve(WETH, WALLET, eth(1));
+    await desk.settle();
+    const short = await notes();
+    for (const note of short) expect(note).toMatch(/^CoW Protocol may take 1 WETH, and your running orders need 2\./);
+    chain.goTo(chain.time + 9_000);
+    await desk.settle();
+    for (const [i, note] of (await notes()).entries()) {
+      expect(note).toMatch(/^There is no price now that is new enough to go by, so this stop cannot sell/);
+      expect(note).toContain(short[i]);
+    }
+    // That a price is there again is no news as long as something else is in the way.
+    desk.setPrice(1_900);
+    await desk.settle();
+    expect(await notes()).toEqual(short);
+  });
 });
 
 describe('7: we are a little behind', () => {

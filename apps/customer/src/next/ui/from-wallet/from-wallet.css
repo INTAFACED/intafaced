@@ -168,6 +168,14 @@
   font-weight: 600;
   color: var(--w1);
 }
+/* a long answer takes a second line: it never runs off the edge */
+.ph :is(.fw-sure, .fw-item) .fct > b {
+  padding: 6px 0;
+  line-height: 16px;
+  white-space: normal;
+  text-align: end;
+  text-wrap: balance;
+}
 .ph .fw-place .fct {
   min-height: 48px;
   & > span {

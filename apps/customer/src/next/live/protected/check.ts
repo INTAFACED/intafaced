@@ -34,17 +34,17 @@ function guardiansWrong({ guardians: all, need, overrule }: Friends, not: readon
     const read = readAddress(one.address);
     if ('refused' in read) return read;
     if (not.some((x) => same(x, one.address)))
-      return no('protected.own_guardian', 'One of these is a wallet or a key of this account itself. A guardian has to be somebody else.');
+      return no('protected.own_guardian', 'One of these is a wallet or a key of this account itself. A friend has to be somebody else.');
   }
   if (new Set(all.map((one) => low(one.address))).size !== all.length) return no('protected.twice', 'The same address stands here twice.');
-  if (all.length < 3) return no('protected.few_guardians', 'It takes three guardians or more, so that one who is away can’t block it.');
-  if (all.length > MOST_GUARDIANS) return no('protected.many_guardians', 'Ten guardians are the most.');
+  if (all.length < 3) return no('protected.few_guardians', 'It takes three friends or more, so that one who is away can’t block it.');
+  if (all.length > MOST_GUARDIANS) return no('protected.many_guardians', 'Ten friends are the most.');
   if (need < 2 || need >= all.length)
     return no('protected.need', 'Two or more of them have to be needed, and never all: one alone can neither take it nor block it.');
   if (overrule !== 0 && (overrule <= need || overrule > all.length || need + overrule <= all.length))
     return no(
       'protected.overrule',
-      `To overrule your main key it takes more guardians than to claim the account, and so many that the others can’t claim it first: with ${need} of ${all.length} for a claim, ${Math.max(need + 1, all.length - need + 1)} or more.`,
+      `To overrule your main key it takes more friends than to claim the account, and so many that the others can’t claim it first: with ${need} of ${all.length} for a claim, ${Math.max(need + 1, all.length - need + 1)} or more.`,
     );
   return null;
 }
@@ -59,7 +59,7 @@ function heirWrong(heir: Someone | null, silence: number, not: readonly (string 
 export function problemOf(order: ProtectedOrder, account: Account | null, { key, wallet, silence }: Hands): Refused | null {
   if (order.do === 'protect' || order.do === 'take') {
     // An heir takes it with the wallet that is open here, and that one owns it from then on.
-    const inherits = order.do === 'take' && order.account !== undefined,
+    const inherits = order.do === 'take' && order.as === 'heir',
       owner = inherits ? wallet : key,
       day = order.everyday === null && inherits ? null : readAddress(order.everyday ?? '');
     if (day && 'refused' in day) return day;
@@ -99,7 +99,7 @@ export function problemOf(order: ProtectedOrder, account: Account | null, { key,
         ...account.guardians.map((one) => one.address),
       ];
       return not.some((x) => same(x, order.wallet))
-        ? no('protected.not_everyday', 'A key, a guardian or the heir of this account can’t be its everyday wallet.')
+        ? no('protected.not_everyday', 'A key, a friend or the heir of this account can’t be its everyday wallet.')
         : null;
     }
     default:

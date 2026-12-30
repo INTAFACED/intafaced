@@ -11,7 +11,7 @@ import type { Where } from '../../plug/money.ts';
 import { inCents } from '../../base/total.ts';
 import { pressedEnter } from '../columns/meant.ts';
 import { buysWith } from '../../base/free-in.ts';
-import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
+import { NOT_SAID, useByName, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, gets, listed } from '../columns/cents.ts';
 import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
@@ -280,6 +280,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       useState<Range>('1W'),
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     may = useLeaves(p),
+    byName = useByName(p),
     ways = useKnown(plug.money?.ways) ?? [],
     trades = where === 'trading',
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
@@ -333,9 +334,15 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       <nav className="s-do" aria-label="What you can do">
         {where === 'wallet' ? act('Add money', { k: 'add' }) : null}
         {others.map((o) => act(o === 'wallet' ? 'To your wallet' : `To ${o}`, { k: 'shift', from: where, to: o }))}
+        {byName ? act('Pay by name', { k: 'pay' }) : null}
         {ways.some((w) => w.from === where && w.to === 'somebody') ? act('Send', { k: 'people' }) : null}
       </nav>
-      {p.stuck.map((s) => (
+      {byName ? (
+        <Group name="Can be paid by name now, free" more={cash(byName.amount)} className="sum">
+          <Say>{byName.needs}.</Say>
+        </Group>
+      ) : null}
+      {(byName?.stuck ?? p.stuck).map((s) => (
         <Group key={s.why} name={s.words} more={cash(s.amount)} className="sum">
           {s.parts?.map((x) => (
             <Line

@@ -192,6 +192,21 @@ describe('a strategy that trades by itself on practice money', () => {
     expect((await first.store.order(run, `algo:order:${run.runId}:${Date.parse('2026-12-30T12:00:00Z')}:open`))?.state).toBe('refused');
   });
 
+  // Catches: a position that a strategy no longer wants and that stays open, because its word about it was carried out late.
+  it('closes what its strategy no longer wants, also when it is too late to open the other way', async () => {
+    const w = world();
+    const run = await w.start();
+    await w.signal(run, 'short');
+    await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).positions).toMatchObject([{ side: 'short' }]);
+    w.wait(60_000);
+    await w.signal(run, 'long');
+    w.wait(40_000);
+    for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).positions).toEqual([]);
+    expect((await w.first.store.latestSignal(run))?.outcome).toBe('not opened: too long after the signal');
+  });
+
   // Catches: an order for a candle that is long over, at a price nobody tested.
   it('opens nothing for an old candle and nothing at an old price', async () => {
     const w = world();

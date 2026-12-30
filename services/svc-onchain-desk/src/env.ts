@@ -1,5 +1,6 @@
 import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, isProductionPosture, loadEnv } from '@intafaced/config';
 import { lowerHex } from '@intafaced/feature-kit';
+import { knownFee } from '@intafaced/onchain-desk-contract/signed';
 import { isAddress } from 'viem';
 import { z } from 'zod';
 
@@ -72,6 +73,9 @@ export function readSettings() {
   if (bps === undefined) throw new Error('onchain_desk.fee_unset: set ONCHAIN_DESK_FEE_BPS (0 for no fee)');
   const paid = bps === 0 || recipient === undefined ? null : lowerHex(recipient);
   if (bps > 0 && paid === null) throw new Error('onchain_desk.fee_unset: a fee needs ONCHAIN_DESK_FEE_RECIPIENT');
+  // The app signs no other fee, so with one nobody could order anything.
+  if (!knownFee({ bps, recipient: paid }))
+    throw new Error('onchain_desk.fee_unknown: the app knows another fee or another recipient (NETWORK.fee in onchain-desk-contract)');
   const practice = env.ONCHAIN_DESK_PRACTICE === 'on';
   if (practice && isProductionPosture()) throw new Error('onchain_desk.practice_refused: practice is for development alone');
   if (practice && ![env.ONCHAIN_DESK_RPC_URL, env.ONCHAIN_DESK_ORDER_BOOK_URL].every((url) => LOCAL.includes(new URL(url).hostname)))

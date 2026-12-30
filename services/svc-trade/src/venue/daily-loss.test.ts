@@ -49,6 +49,8 @@ interface Told {
   readonly funding?: string[];
   /** The last price before the day began. */
   readonly before?: string;
+  /** When the candle opened that the venue answers with. The right one, unless a test says so. */
+  candleAt?: () => Date;
   /** The copy that stands there, on an exchange where an account can be one. `stands`: which account that answer is about. */
   readonly copy?: Pick<AccountCopyMade, 'copiedAt' | 'openResult'>;
   readonly stands?: string;
@@ -67,7 +69,9 @@ function venueWith(told: Told) {
       as((told.funding ?? []).map((amount) => partial<UserVenueFundingPayment>({ amount: a(amount), asset: 'USDC-PERP' }))),
     candles: async (symbol, interval, query) => {
       asked.push([symbol, interval, query]);
-      return as(told.before === undefined ? [] : [partial<VenueCandle>({ closePrice: a(told.before) })]);
+      const { openBefore } = query as { openBefore: Date };
+      const openAt = told.candleAt?.() ?? new Date(openBefore.getTime() - (interval === '1m' ? 60_000 : 3_600_000));
+      return as(told.before === undefined ? [] : [partial<VenueCandle>({ openAt, closePrice: a(told.before) })]);
     },
   });
   return { venue, asked };
@@ -161,6 +165,22 @@ describe('what trading lost since the day began', () => {
 
   it('is unread, never nothing lost, without the price from when the day began', async () => {
     await expect(count({ positions: () => [position({ mark: '40000' })] })).rejects.toBeInstanceOf(DayUnreadError);
+  });
+
+  // Catches: the price of another hour taken for the one at midnight, and kept for the whole day: a loss of 500 that counts as none.
+  it.each([
+    ['twelve hours old', '2026-12-23T12:00:00Z'],
+    ['one hour old', '2026-12-23T22:00:00Z'],
+    ['still going on', '2026-12-24T00:00:00Z'],
+  ])('a price that is %s is not the one from when the day began, and the next look asks again', async (_is, openAt) => {
+    let at = new Date(openAt);
+    const { venue, asked } = venueWith({ positions: () => [position({ mark: '49500' })], before: '50000', candleAt: () => at });
+    const days = new DayCounter();
+    const day = { asset: 'USDC', since: SINCE };
+    await expect(days.count(venue, ACCOUNT, day)).rejects.toMatchObject({ why: 'unread' });
+    at = new Date('2026-12-23T23:00:00Z');
+    expect(formatAmount((await days.count(venue, ACCOUNT, day)).loss)).toBe('500');
+    expect(asked).toHaveLength(2);
   });
 
   // Catches: "You've lost $4,200 today" to somebody who copied an account at six in the morning and lost $160 on it since. The rest was lost by
