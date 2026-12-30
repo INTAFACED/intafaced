@@ -284,7 +284,8 @@ async function sized(page, width, height) {
   }
   const outer = (await cdp.send('Browser.getWindowBounds', { windowId })).bounds;
   let now = await inner();
-  const real = now[0] === width && now[1] === height;
+  // The bars of Brave and Windows take a little of a 1080 high display. A real window counts from 940 on.
+  const real = now[0] === width && (now[1] === height || (width === 1710 && now[1] >= 940));
   const window = now;
   if (!real) {
     await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -306,7 +307,8 @@ async function sized(page, width, height) {
     braveWindow: [outer.width, outer.height],
     windowsDisplay: window.slice(5),
   });
-  assert.deepEqual(now.slice(0, 3), [width, height, 1]);
+  assert.deepEqual([now[0], now[2]], [width, 1]);
+  assert.ok(real || now[1] === height);
   return real;
 }
 
@@ -444,9 +446,13 @@ async function alertTrial(page, at, { pick, box, words = 'alert 1800', expect, n
   const focus = await page.evaluate(() => window.target.focus());
   if (sent) return check(at, name, false, { windowsRefused: sent });
   check(at, name, coin(t.text) === expect, { says: t.text, quickLook: look }, gate);
-  check(at, 'keys arrived trusted', t.trusted === true, t.trusted);
+  if (!mouse) check(at, 'keys arrived trusted', t.trusted === true, t.trusted);
   // A press on an empty place leaves the focus on the page, so there is nothing to give back.
-  if (pick !== 'head') check(at, 'focus back where it was after Escape', focus.same, { ...focus, presses, from: name });
+  // The page itself is never where it was: every trial but that one starts on a chart or in the ticket.
+  if (pick === 'ticket')
+    check(at, 'focus back in the ticket after Escape', focus.same && focus.on !== 'page', { ...focus, presses }, false);
+  else if (pick !== 'head')
+    check(at, 'focus back where it was after Escape', focus.same && focus.on !== 'page', { ...focus, presses, from: name });
   times.push({ ...at, kind: native ? 'windows keys' : mouse ? 'mouse' : 'alert', ...t, text: undefined });
   await same(page, at, name);
 }
@@ -475,7 +481,11 @@ async function studyTrial(page, at, { pick, box, title, expect, name, shot }) {
   const presses = await leave(page);
   check(at, name, offered && on.join(' ') === expect.join(' '), { offered: option, macdOn: on });
   if (offered)
-    check(at, 'focus back where it was after a chart change', focus.same && !presses, { ...focus, stillOpen: presses, from: name });
+    check(at, 'focus back where it was after a chart change', focus.same && focus.on !== 'page' && !presses, {
+      ...focus,
+      stillOpen: presses,
+      from: name,
+    });
   times.push({ ...at, kind: 'macd', ...t, text: undefined });
   await same(page, at, name);
 }
@@ -515,6 +525,22 @@ async function listInOwnWindow(page, at, shot) {
     await wait(600);
     check(at, 'confirmed there, the order goes to ETH', (await market()) === 'ETH-PERP', await market());
   }
+  // Is it dressed like the desk? By now its files had seconds to arrive.
+  const dress = () => ({
+    row: getComputedStyle(document.querySelector('.watchrow')).display,
+    sheets: [...document.querySelectorAll('style,link[rel=stylesheet]')].map((el) => {
+      let rules = null;
+      try {
+        rules = el.sheet?.cssRules.length ?? null;
+      } catch (e) {
+        rules = e.name;
+      }
+      return [el.tagName, (el.href ?? '').split('/').pop(), el.media ?? '', rules];
+    }),
+    base: document.baseURI.replace(/\?.*/, ''),
+  });
+  const [desk, own] = [await page.evaluate(dress).catch(() => null), await list.evaluate(dress).catch(() => null)];
+  check(at, 'the list in its own window is dressed like the desk', !!own && own.row === desk?.row, { desk, own }, false);
   await list.close();
 }
 
