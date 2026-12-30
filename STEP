@@ -1,9 +1,2 @@
-page.removeAllListeners('request'); await page.unroute(/api\/v1\//).catch(()=>{});
-for(let i=0;i<3;i++){ if(await page.getByRole('dialog').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(900); } }
-await page.getByRole('button',{name:/^ETH 1,/}).first().click(); await page.waitForTimeout(1500);
-await page.mouse.click(1368,76); await page.waitForTimeout(600); await page.mouse.click(1209,104); await page.waitForTimeout(800);
-const type=async(x,y,v)=>{ await page.mouse.click(x,y); await page.keyboard.press('Control+A'); await page.keyboard.type(v); await page.keyboard.press('Tab'); await page.waitForTimeout(400); };
-await type(1340,133,'3200'); await type(1300,165,'0.02'); await page.waitForTimeout(1200);
-await t.snap('ro-before');
-await page.getByText('Reduce only',{exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(1800);
-await t.snap('ro-after');
+await page.mouse.click(1203,240); await page.waitForTimeout(2000);
+await t.snap('ro-ticked');
