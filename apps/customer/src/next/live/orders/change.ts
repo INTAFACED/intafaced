@@ -10,7 +10,7 @@ import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { isCoin, judgeCoin } from './coin';
 import { freed } from './aside';
 import { dollarsIn, freeAfter, positionIn, withMoreFree, type Facts } from './facts';
-import { exitsOf, isExit, kindOf, orderFill } from './guards';
+import { attachedExits, exitsOf, isExit, kindOf, orderFill } from './guards';
 import { owes } from './keep';
 import { cancelStep, CHANGED, first, newDraft, no, plan, same, sameBehind, unchanged, type Planned, type Step } from './plan';
 import { blank, judgeClose, judgeOpen, type Found, type OpenOrder } from './rules';
@@ -61,7 +61,12 @@ export function planChange(draft: Change, f: Facts): Planned {
   const samePrice = compare(dec(price) ?? ZERO, dec(order.price)!) === 0;
   if (samePrice && size === total) return no('next.no_change', 'That is how it already is.');
 
-  const exits = exitsOf(f, id);
+  const exits = attachedExits(f, id);
+  if (exits.some((o) => !o.waitsForEntry))
+    return no(
+      'next.stop_not_together',
+      'An exit is already active for this order. Changing the rest would leave it without that exit. Cancel the rest instead.',
+    );
   if (exits.length > 0 && filled > ZERO)
     return no(
       'next.stop_not_together',

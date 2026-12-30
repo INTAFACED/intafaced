@@ -1084,6 +1084,7 @@ function assertPlaceIntent(intent: PlaceUserOrderIntent): void {
 }
 
 function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: unknown }, caller: DoorCaller): void {
+  if (intent.protectEachFill !== undefined) invalid('the venue decides how to attach exits');
   const orders = (intent as { orders?: unknown }).orders;
   if (!Array.isArray(orders) || orders.length < 2) invalid('orders signed together are a list of at least two orders');
   if (typeof intent.actionKey !== 'string') invalid('actionKey must be the business key of the orders signed together');
@@ -2891,10 +2892,11 @@ export class UserVenueDoor {
   ): Promise<void> {
     const cloid = changed.toLowerCase();
     const placed = (await this.deps.store.placedOrder(userId, cloid))?.prepared.intent;
-    const group = placed?.kind === 'place_orders' ? entryWithExitsOf(placed.orders) : null;
+    if (placed?.kind !== 'place_orders') return;
+    const group = entryWithExitsOf(placed.orders);
     if (!group || venueClientOrderId(account.venueId, group.entry.clientOrderKey).toLowerCase() !== cloid) return;
     const held = (await venue.openOrders(account)).value.some(
-      (o) => o.waitsForEntry === true && o.parentClientOrderId?.toLowerCase() === cloid,
+      (o) => (o.waitsForEntry === true || placed.protectEachFill) && o.parentClientOrderId?.toLowerCase() === cloid,
     );
     if (!held) return;
     throw new UserVenueDoorError(
@@ -3434,6 +3436,14 @@ export class UserVenueDoor {
         ? { guard, venue, userId: principal.userId, account, order, acceptedRiskTier: req.acceptedRiskTier ?? null }
         : null;
     const existing = existingRead ? await existingRead : await this.deps.store.find(principal.userId, key);
+    // Keep a retry on exactly the terms originally signed, even across a practice venue upgrade.
+    if (finalIntent.kind === 'place_orders') {
+      const group = entryWithExitsOf(finalIntent.orders);
+      const protect = existing
+        ? existing.prepared.intent.kind === 'place_orders' && existing.prepared.intent.protectEachFill
+        : venue.venue.practice && venue.venue.protectsEachFill && group && group.entry.timeInForce !== 'IOC';
+      if (protect) finalIntent = { ...finalIntent, protectEachFill: true };
+    }
     if (!existing?.signature && req.removesStop !== true && !opts.agentAccount && !isApiKeyPrincipal(principal))
       await this.assertStopKept(venue, account, {
         userId: principal.userId,
@@ -4602,7 +4612,9 @@ export class UserVenueDoor {
     const settled = this.deps.now().getTime() - (row.sentAt ?? row.createdAt).getTime() >= EXITS_SETTLE_MS;
     if (!settled && exitReads.some((read) => read.value === null)) return 'exits_settling';
     const asOf = entryRead.asOf;
-    const waits = entryRead.value.status === 'open' || entryRead.value.status === 'partially_filled';
+    const waits =
+      !(row.prepared.intent.kind === 'place_orders' && row.prepared.intent.protectEachFill) &&
+      (entryRead.value.status === 'open' || entryRead.value.status === 'partially_filled');
     const taken = (order: UserVenueOrder) => ({ definite: true, accepted: true, venueRef: order.venueOrderId, order, asOf }) as const;
     return {
       definite: true,
