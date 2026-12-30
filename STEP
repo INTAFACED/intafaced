@@ -1,8 +1,6 @@
-const say = async (pg) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ').replace(/0x[0-9a-fA-F]{3,}…[0-9a-fA-F]{3,}/g,'0x…');
-await page.getByRole('button',{name:'Pay somebody by name'}).click(); await page.waitForTimeout(3000);
-print('pay-by-name ->', (await say(page)).slice(-420));
-await t.ask('why can’t I withdraw my money'); await page.waitForTimeout(6000);
-await t.snap('laptop-ask'); print('ask ->', (await say(page)).slice(0,900));
-await page.keyboard.press('Escape');
-const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(6000);
-print('phone ->', (await say(p.page)).slice(0,900)); await p.snap('phone-no-eth');
+const say = async (pg) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ').replace(/0x[0-9a-fA-F]{3,}…[0-9a-fA-F]{3,}/g,'0x…').replace(/0x[0-9a-fA-F]{40}/g,'0x…');
+const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(5000);
+await p.page.getByText('Your wallet', {exact:true}).first().click(); await p.page.waitForTimeout(3000);
+print('sheet ->', (await say(p.page)).slice(-1100)); await p.snap('phone-wallet');
+const b = p.page.getByRole('button',{name:'Pay somebody by name'}).or(p.page.getByRole('button',{name:'Pay by name'}));
+if (await b.count()) { await b.first().click(); await p.page.waitForTimeout(3000); print('pressed ->', (await say(p.page)).slice(-600)); await p.snap('phone-pay'); }
