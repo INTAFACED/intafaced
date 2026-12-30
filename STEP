@@ -1,5 +1,7 @@
-const books = page.getByRole('button',{name:'BTC, change market or group'});
-print('count', await books.count());
-await books.nth(2).click(); await page.waitForTimeout(1500);
-await t.snap('bookmenu');
-print(await page.evaluate(()=>[...document.querySelectorAll('[role=menu],[role=dialog],[popover]:popover-open, .marketPick, [role=listbox]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n/g,' | ').slice(0,600)).join(' ## ')));
+await page.getByRole('button',{name:'Alone'}).or(page.getByText('Alone',{exact:true})).first().click(); await page.waitForTimeout(800);
+await t.snap('after-alone');
+const eth = page.locator(':popover-open').getByText('ETH',{exact:true});
+if (await eth.count()) await eth.first().click(); else { await page.getByRole('button',{name:/change market or group/}).nth(2).click(); await page.waitForTimeout(800); await page.locator(':popover-open').getByText('ETH',{exact:true}).first().click(); }
+await page.waitForTimeout(2500);
+await t.snap('book-eth');
+print(await page.evaluate(()=>[...document.querySelectorAll('button[aria-label$="change market or group"]')].map(e=>e.getAttribute('aria-label')+' ['+e.innerText+']').join(' | ')));
