@@ -1,5 +1,5 @@
-t=await home('laptop'); const p=t.page;
-await t.go('/lab'); await p.waitForTimeout(8000);
-let s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.match(/(Trading by itself|Begun|Go on|not finished).{0,400}/i)?.[0]); print(s.slice(0,900)); await t.snap('after-cut');
-await t.go('/money'); await p.waitForTimeout(8000);
-s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.match(/All your money.{0,200}/)?.[0]); print(s.match(/What moved lately.{0,120}/)?.[0]);
+const p=t.page;
+await t.go('/lab'); await p.waitForTimeout(4000);
+let s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print(s.slice(900,2600));
+await p.getByText(/Buy SOL on the 1 minute/).first().click(); await p.waitForTimeout(5000);
+s=(await p.locator('body').innerText()).replace(/\n+/g,' / '); print('IDEA', s.slice(0,1200)); await t.snap('sol-idea');
