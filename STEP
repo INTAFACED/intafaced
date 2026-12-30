@@ -1,1 +1,6 @@
-const d = await t.page.locator('body').innerText(); print(d.slice(d.indexOf('Stop 25% away'), d.indexOf('Stop 25% away')+600).replace(/\n+/g,' · '));
+page = t.page; page.setDefaultTimeout(5000);
+await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(4000);
+await page.locator('input:visible').nth(1).fill('0xe1f7de91228e285297125b8b0df4db009383722c');
+await page.getByRole('button',{name:'30 days'}).first().click();
+await page.getByRole('button',{name:'Look',exact:true}).click(); await page.waitForTimeout(35000);
+const d = await page.locator('body').innerText(); print(d.slice(d.indexOf('Stop 25% away'), d.indexOf('Stop 25% away')+700).replace(/\n+/g,' · '));
