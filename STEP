@@ -1,6 +1,9 @@
-await page.getByRole('button',{name:'From trading'}).click({timeout:4000});
-await new Promise(r=>setTimeout(r,1500));
-await page.getByRole('button',{name:'All, you sell'}).click({timeout:4000});
+const hold=async(re)=>{const h=page.getByRole('button',{name:re}).last(); const b=await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await page.mouse.up(); await new Promise(r=>setTimeout(r,5000));};
+await t.go('/'); await t.draws(10);
+await page.getByRole('combobox').fill('buy $30 of ETH',{timeout:4000});
 await new Promise(r=>setTimeout(r,2000));
-await t.snap('phone-sell-form2');
-print((await page.locator('body').innerText()).split('You sell').pop().slice(0,400));
+await page.keyboard.press('Enter');
+await new Promise(r=>setTimeout(r,4000));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/^(Allow|Agree|Hold|Review)/i.test(x)));
+await t.snap('phone-buy-eth');
+if(await page.getByRole('button',{name:/^Hold to buy/}).count()){ await hold(/^Hold to buy/); await t.snap('phone-bought'); }
