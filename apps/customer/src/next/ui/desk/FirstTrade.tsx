@@ -478,7 +478,7 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
   // A ticket update can be the first draw after a preview read or a personal limit
   // changed. Keep those refreshes without redrawing the table for every market's read.
   useSyncExternalStore(link.watch, () => p.previewChanges?.read());
-  useSyncExternalStore(link.watch, () => p.rest?.rules.read());
+  useSyncExternalStore(link.watch, () => p.rest?.rules?.read());
   const money = val(account)?.free ?? null;
   const list = useMemo(() => {
     const all = val(markets) ?? [],
