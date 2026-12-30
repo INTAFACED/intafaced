@@ -1,1 +1,3 @@
-print(await t.out(500));
+await page.goto(new URL('/coin/ETH', page.url()).href); await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
+print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)).filter(Boolean).join(' | ')));
