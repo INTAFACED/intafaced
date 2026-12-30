@@ -1,2 +1,4 @@
-await page.getByRole('tab',{name:'Activity'}).first().click(); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).split('Everything that happened')[1].replace(/\n+/g,' | ').slice(0,900));
+await page.getByLabel('You pay $').fill('100'); await page.waitForTimeout(2500);
+await t.snap('buy-ticket');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));
+print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(x=>/buy|hold|bitcoin/i.test(x))));
