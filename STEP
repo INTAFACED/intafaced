@@ -1,3 +1,2 @@
-await page.getByRole('button', { name: 'From my wallet' }).or(page.getByRole('tab', { name: 'From my wallet' })).or(page.getByRole('radio', { name: 'From my wallet' })).first().click(); await page.waitForTimeout(8000);
 await t.snap('eth-wallet');
-const txt = await page.locator('body').innerText(); const i = txt.lastIndexOf('Buy ETH'); print(txt.slice(i-100, i+1500));
+const txt = await page.locator('body').innerText(); const i = txt.lastIndexOf('From my wallet'); print(txt.slice(i-200, i+1500));
