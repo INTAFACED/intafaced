@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:/Sell 1 ETH if it falls/}).first().click({timeout:8000}); await t.draws(40);
-print(page.url().replace(/https:\/\/[^/]+/,''));
-print(await page.getByRole('button',{name:'Save the way home'}).count());
-const b = await page.getByRole('button').allInnerTexts(); print(b.map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(-700));
-await t.snap('lap-fromwallet');
+await page.getByRole('button',{name:/^What it allows/}).first().click({timeout:8000}); await t.draws(40);
+const btn = page.getByRole('button',{name:'Save the way home'}); await btn.waitFor({timeout:20000});
+await btn.scrollIntoViewIfNeeded(); await t.snap('lap-wayhome');
+const [dl] = await Promise.all([page.waitForEvent('download',{timeout:20000}), btn.click()]);
+const fs = await import('node:fs'); const p = await dl.path(); const txt = fs.readFileSync(p,'utf8');
+print(dl.suggestedFilename()); print(txt.replace(/0x[0-9a-fA-F]{40,}/g,'0x…').slice(0,3200));
