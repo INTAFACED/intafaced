@@ -12,7 +12,7 @@ export const way: {
 /** Stands before both products, so that it is asked first: `is` has changed, and nothing has measured the page since. */
 export function Settled({ is }: { is: string }): null {
   useLayoutEffect(() => {
-    wake();
+    wake(is);
     way.settled?.();
     // Whatever doesn't stay over the other one for a moment rests at once.
     restHidden();

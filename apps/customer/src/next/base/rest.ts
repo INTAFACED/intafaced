@@ -77,25 +77,31 @@ const roomsHere = (): HTMLElement[] =>
 const sized = (room: HTMLElement): HTMLElement[] =>
   room.matches('.summit, .glass, .pool') ? [room] : [...room.querySelectorAll<HTMLElement>(':scope > .summit')];
 const isHidden = (el: HTMLElement): boolean => el.style.display === 'none';
+/** Which of the two stands. What it hides of itself, such as the desk of now behind a recorded hour (`ui/desk/recorded/Times.tsx`), doesn't rest. */
+let stands = '';
 /** What the app hides of a room as it leaves: the room itself, and in each box that stands what is written there from outside (`Boxes.tsx`). */
 const hiddenIn = (room: HTMLElement): HTMLElement[] =>
   [room, ...room.querySelectorAll<HTMLElement>('.box:not([hidden]) > .boxHost > *')].filter(isHidden);
 
 const resting = new Map<HTMLElement, MutationObserver>();
+const mayRest = (room: HTMLElement): boolean =>
+  isHidden(room) && !resting.has(room) && (room.matches('.glass, .pool') ? 'home' : 'desk') !== stands;
 /** The room that goes keeps its size. Call it before the page takes that of the next one. */
 export function leaving(): void {
   if (able()) for (const room of roomsHere()) if (!isHidden(room) && !resting.has(room)) for (const el of sized(room)) keepSize(el);
 }
-/** Whatever room the app has hidden rests from now on. Call it before the browser looks at the page again: what it has forgotten by then is gone. */
+/** Whatever the app has hidden of the room that doesn't stand rests from now on. Call it before the browser looks at the page again: what it has forgotten by then is gone. */
 export function restHidden(): void {
   if (!able()) return;
   for (const room of roomsHere()) {
-    if (!isHidden(room) || resting.has(room)) continue;
+    if (!mayRest(room)) continue;
     const stand = (): void => hiddenIn(room).forEach((el) => el.style.setProperty('display', SHOWN));
     for (const el of sized(room)) el.setAttribute(RESTS, '');
     stand();
     // The app goes on working on what it has hidden, and hides it once more.
     const again = new MutationObserver(() => {
+      // Or it shows it after all, without anybody going from one room to the other.
+      if (!room.style.display) return rouse(room);
       stand();
       // What it just did itself is no news.
       again.takeRecords();
@@ -123,7 +129,7 @@ export function layOutHidden(size: number): void {
   if (!able()) return;
   const then: ((() => void) | void)[] = [];
   for (const room of roomsHere()) {
-    if (!isHidden(room) || resting.has(room)) continue;
+    if (!mayRest(room)) continue;
     for (const f of ahead) then.push(f(room, size));
     for (const el of sized(room)) keepSize(el, size);
   }
@@ -132,16 +138,18 @@ export function layOutHidden(size: number): void {
   for (const room of resting.keys()) for (const el of sized(room)) el.firstElementChild?.getBoundingClientRect();
   for (const f of then) f?.();
 }
-/** The room that comes stands again. Call it as soon as the app shows it. */
-export function wake(): void {
-  for (const [room, again] of resting) {
-    again.disconnect();
-    resting.delete(room);
-    for (const el of [room, ...room.querySelectorAll<HTMLElement>('.boxHost > *')])
-      if (el.style.display.startsWith('revert')) el.style.setProperty('display', 'none', 'important');
-    for (const el of sized(room)) {
-      el.removeAttribute(RESTS);
-      dropSize(el);
-    }
+function rouse(room: HTMLElement): void {
+  resting.get(room)?.disconnect();
+  resting.delete(room);
+  for (const el of [room, ...room.querySelectorAll<HTMLElement>('.boxHost > *')])
+    if (el.style.display.startsWith('revert')) el.style.setProperty('display', 'none', 'important');
+  for (const el of sized(room)) {
+    el.removeAttribute(RESTS);
+    dropSize(el);
   }
+}
+/** The rooms of `is` stand again, the desk or Home. Call it as soon as the app shows it. */
+export function wake(is: string): void {
+  stands = is;
+  for (const room of resting.keys()) rouse(room);
 }

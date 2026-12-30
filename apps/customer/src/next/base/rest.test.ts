@@ -33,7 +33,7 @@ beforeEach(() => {
   page(0.84);
 });
 afterEach(() => {
-  wake();
+  wake('');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.body.replaceChildren();
@@ -46,7 +46,7 @@ function goHome(): void {
   page(1);
   hide(frame, panel);
   show(home);
-  wake();
+  wake('home');
   restHidden();
 }
 
@@ -75,7 +75,7 @@ it('stands again as the app shows it, and nothing of its rest is left on it', as
   hide(home);
   show(frame);
   // The app shows the desk, and goes on hiding what was written into this box.
-  wake();
+  wake('desk');
   restHidden();
   expect([frame.style.display, panel.style.display]).toEqual(['', 'none']);
   show(panel);
@@ -90,6 +90,34 @@ it('goes on resting when the app hides it once more', async () => {
   goHome();
   hide(frame);
   await vi.waitFor(() => expect(frame.style.display).toBe('revert'));
+});
+
+// Catches: back on a desk where a recorded trade was open, "Back to live" led to an empty desk that took no press.
+it('what the desk itself hides, such as the desk of now behind a recorded hour, stands as soon as it is shown', () => {
+  const { desk, frame, home } = rooms();
+  hide(home);
+  goHome();
+  leaving();
+  page(0.84);
+  hide(home);
+  // The recorded hour goes on: the app doesn't touch the desk of now.
+  wake('desk');
+  restHidden();
+  expect([frame.style.display, desk.hasAttribute('data-rests')]).toEqual(['none', false]);
+  layOutHidden(1);
+  show(frame);
+  expect([frame.style.display, desk.hasAttribute('data-rests'), desk.style.zoom]).toEqual(['', false, '']);
+  expect(home.hasAttribute('data-rests')).toBe(true);
+});
+
+// Catches: the same empty desk, had anything else ever shown a room without anybody going from one to the other.
+it('a room that rests stands as soon as the app shows it, whoever asked for it', async () => {
+  const { desk, frame, home } = rooms();
+  hide(home);
+  goHome();
+  expect(desk.hasAttribute('data-rests')).toBe(true);
+  show(frame);
+  await vi.waitFor(() => expect([frame.style.display, desk.hasAttribute('data-rests')]).toEqual(['', false]));
 });
 
 // Catches: "/" on the desk went to a list on Home that nobody saw, and Enter to an order ticket behind Home.

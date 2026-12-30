@@ -137,7 +137,7 @@ it('a desk built behind Home has what its boxes hold in them, where it will stan
   expect(document.querySelector('.box:not(:has(> .boxHost > .panel))')).toBeNull();
   zoomPage(document, 0.8);
   await show('visible');
-  wake();
+  wake('desk');
   expect(boxes()).toEqual(ahead);
   zoomPage(document, null);
   vi.unstubAllGlobals();

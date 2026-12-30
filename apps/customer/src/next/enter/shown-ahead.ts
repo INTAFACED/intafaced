@@ -12,6 +12,7 @@
  * If anything is missing or goes wrong, there is no picture. The film then ends on its own desk, and this one opens as ever.
  */
 import { pageZoom } from '../base/page-zoom';
+import { seen } from '../base/rest';
 import { opensAhead } from '../../data/page-away.ts';
 import { pageSession } from '../../features/session/page-session';
 import { onceSomebodyElse, pictureGone, SHOWS } from '../base/film-picture';
@@ -38,7 +39,7 @@ export function fromFilm(referrer: string, origin: string): boolean {
 }
 
 const boxes = (): HTMLElement[] =>
-  [...document.querySelectorAll<HTMLElement>('.summit .box:not([hidden])')].filter((one) => one.offsetWidth > 0);
+  [...document.querySelectorAll<HTMLElement>('.summit .box:not([hidden])')].filter((one) => one.offsetWidth > 0 && seen(one));
 const canvases = (within: ParentNode): Drawn[] => [...within.querySelectorAll<Drawn>('canvas')];
 /** Everything somebody sees first is there: no box waits for its first answer, and every chart has drawn its candles. */
 export function whole(): boolean {
