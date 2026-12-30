@@ -1,4 +1,5 @@
-globalThis.PR = print; const { l, h } = W;
-h.sends=0; h.cut=false; W.seen = []; h.page.on('request', (r) => { if (r.method() === 'POST') { const b = r.postData() ?? ''; if (/ransaction|sign/i.test(b)) W.seen.push(r.url().replace(/^https:\/\/[^/]*/, '').slice(0, 90) + ' ' + (/"(?:method|operation|type)":"([^"]+)"/.exec(b)?.[1] ?? '') + ' ' + b.length); } });
-await W.start(h, 'Sell'); await W.tap(h, 'If it falls'); await W.fill(h, 'You sell', '1'); await W.fill(h, /falls to/, '2700'); await kit.wait(800); await W.go(h, 'p-stopB', /^Hold to sell/, 12);
-print(W.seen);
+globalThis.PR = print; const { l, h } = W; W.S = [];
+for (const x of [h, l]) { x.sends = 0; x.cut = true; await x.page.route(/wallet-provider\/client\/sendtx/, async (r) => { x.sends++; W.S.push((x === h ? 'phone ' : 'mac ') + x.sends); if (x.cut && x.sends === 2) { W.S.push('lost'); return r.abort(); } return r.continue(); }); }
+await W.tap(h, 'Stop it'); await W.follow(h, 'p-stays', 20); await W.now('phone ended'); print(W.S);
+print('phone place', await W.page(h, 'What it allows')); await h.snap('p-stays-place');
+await W.tap(h, 'Take away what nothing needs'); await W.follow(h, 'p-tidy', 8); await W.now('tidied');
