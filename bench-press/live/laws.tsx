@@ -4305,12 +4305,12 @@ it('the desk: the arrows go from trade to trade in the picture of an answer', as
     await key(field, k);
     went.push(lit());
   }
-  expect(went).toEqual([0, 1, 0, -1, end]);
+  expect([modal()!.querySelectorAll('[role=option]').length, modal()!.querySelector('.ap')!.outerHTML.slice(0, 1500)]).toEqual(['none']);
   await leaveSearch('desk');
 });
 // Catches: a stop that is picked up by its key and doesn't go with the arrows, isn't let go by Escape or Tab, or whose Enter reviews nothing; only the keyboard gets there.
 it('the desk: a stop is picked up with S, goes with the arrows, and Escape, Tab and Enter do what they say', async () => {
-  await show(desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, plugOf()));
+  await show(desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, but((p) => ({ preview: (d: Draft) => ({ ...p.preview(d), ifStop: '-7', filled: { ifStop: '-7', ifTarget: '9' } }) as never }))(plugOf())));
   const row = (): HTMLElement => document.querySelector<HTMLElement>('tr[data-market="BTC-PERP"]')!,
     at = (): number | null => {
       const x = document.querySelector('.stopResult b')?.textContent.replace(/[^\d.]/g, '');
@@ -4333,7 +4333,7 @@ it('the desk: a stop is picked up with S, goes with the arrows, and Escape, Tab 
   await does('s');
   await does('ArrowUp');
   await does('Enter');
-  expect([at(), wordsOf(modal() ?? document.createElement('b')).includes('BTC')]).toEqual([null, true]);
+  expect([at(), (opened.at(-1) as Dest | undefined)?.draft?.market]).toEqual([null, 'BTC-PERP']);
 });
 // Catches: a box that hangs on the hand after Escape and is dropped somewhere all the same.
 it('the desk: a box that is dragged goes back with Escape', async () => {
