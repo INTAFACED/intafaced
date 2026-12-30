@@ -1,2 +1,9 @@
-print(await page.evaluate(()=>[!!navigator.serviceWorker?.controller, Object.keys(localStorage).slice(0,30).join(',')]));
-print(await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>/candles/.test(e.name)).slice(-25).map(e=>e.name.split('venue/')[1].replace('candles?symbol=','')+' '+e.initiatorType)));
+const seen=[]; const log=r=>{ const d=r.postData()||''; if(/candle/i.test(d+r.url())) seen.push(r.method()+' '+r.url().slice(0,90)+' '+d.slice(0,130))};
+const ws=[];
+page.on('request',log);
+page.on('websocket',w=>{ w.on('framesent',f=>{ if(/candle/.test(f.payload)) ws.push('sent '+String(f.payload).slice(0,120))}); });
+await page.unrouteAll({behavior:'ignoreErrors'});
+await page.getByRole('button',{name:/^TAO /}).first().click();
+await page.waitForTimeout(5000);
+page.off('request',log);
+print(seen.slice(0,14).join('\n')||'none'); print(ws.slice(0,5).join('\n'));
