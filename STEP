@@ -1,11 +1,9 @@
-t = await open('phone'); page = t.page;
-const dlg=async()=>(await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ');
-await page.getByRole('button',{name:'At a price',exact:true}).click(); await page.waitForTimeout(800);
-const b=page.getByRole('textbox'); await b.first().fill('1000'); await b.nth(1).fill('1200'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Review/}).filter({visible:true}).click(); await page.waitForTimeout(7000);
-print((await dlg()).slice(-1200)); await t.snap('wallet-review');
-const h=page.getByRole('button',{name:/^Hold to/}).filter({visible:true}); const bx=await h.boundingBox();
-await page.mouse.move(bx.x+bx.width/2,bx.y+bx.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(14000); print((await dlg()).slice(-700)); await t.snap('wallet-waits');
-await page.getByRole('button',{name:'Stop it',exact:true}).filter({visible:true}).click(); await page.waitForTimeout(12000);
-print((await dlg()).slice(-700)); await t.snap('wallet-stopped');
+await t.long('BTC', 1000); await t.close('BTC');
+for (const q of ['taxes', 'tax file 2026', 'tax report for 2026']) {
+  await page.keyboard.press('Control+k');
+  const box = page.getByRole('combobox').filter({ visible: true }).last();
+  await box.fill(q); await new Promise((r) => setTimeout(r, 2500));
+  print('DESK', q, '=>', (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 500));
+  await t.snap('desk-' + q.replace(/ /g, '-'));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
