@@ -1,9 +1,9 @@
 const body = async()=> (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-print((await body()).match(/People[\s\S]{0,400}/)?.[0]);
-await t.snap('link-review');
-const hold = page.getByRole('button',{name:'Hold to make the link'}).filter({visible:true}).last();
-await hold.scrollIntoViewIfNeeded(); const b = await hold.boundingBox();
-await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up();
-for (const ms of [300,700,1500,3000]) { await page.waitForTimeout(ms); print(ms, (await body()).match(/(To an address|Between you and others)[\s\S]{0,400}|[^|]*link[^|]*\|[\s\S]{0,300}/i)?.[0]); }
-print(await page.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.filter(x=>/link|take|back|copy|done/i.test(x))));
-await t.snap('link-made');
+const sec = async()=> (await body()).match(/Your link[\s\S]{0,400}|Between you and others[\s\S]{0,400}/)?.[0];
+print('before', await sec());
+await t.snap('on-its-way');
+await page.getByRole('button',{name:'Take back'}).filter({visible:true}).last().click();
+await page.waitForTimeout(1500);
+print('after press', await sec());
+print(await page.getByRole('button').filter({visible:true}).allInnerTexts().then(a=>a.filter(x=>/link|take|back|hold|done|copy/i.test(x))));
+await t.snap('take-back-review');
