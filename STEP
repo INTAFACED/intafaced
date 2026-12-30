@@ -1,5 +1,5 @@
-await page.getByText('Protect your money',{exact:true}).first().click();
-await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/^Protect your money/}).first().click();
+await page.waitForTimeout(5000);
 print(await page.url());
 print((await page.locator('body').innerText()).slice(0,2500));
 await t.snap('protect-offer');
