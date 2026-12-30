@@ -1,22 +1,15 @@
 try{const f=t.f,wait=kit.wait,s=kit.squash,k=page.keyboard,btn=(name,within=page)=>within.getByRole('button',{name,exact:true}).filter({visible:true}).first();page.setDefaultTimeout(5500);
-t.confirm=async (action,match,log)=>{
-const review=await f.review(action)
-const words=review.words.replace(/\s+/g,' ')
-log('review',words.slice(0,450))
-if(!review.sends||!match.every(rule=>rule.test(words)))return false
-const yes=page.locator('dialog.review .confirmFoot').getByRole('button',{name:/^(Confirm|Set|Remove) /})
-log('button',await s(yes))
-await yes.click()
-const result=await f.answer(action)
-log(result.result,result.words.replace(/\s+/g,' ').slice(0,230))
-await f.windowsAway(page)
-await wait(1500)
-return result.result==='accepted'
-}
-print('margin',await s(btn("Margin mode and leverage")))
-if(await t.confirm(f.theTrade(page),[/ETH/,/short|sell/i,/0\.4/,/3,?120/],print)){
-print('opened',await t.state(),await f.positionsShown(page))
-await t.confirm(await f.anotherStop(page,'ETH-PERP','3090'),[/ETH/,/3,?090/],print)
-print('moved',await t.state(),await f.positionsShown(page))
+t.fingerprint=async()=>JSON.stringify(await Promise.all(['positions','open-orders','fills','funding-payments'].map(t.read)))
+t.original=await t.fingerprint()
+await f.fillTicket(page,{market:'ETH-PERP',side:'short',size:'0.1',price:'3050',stop:'3090'})
+await wait(800)
+const act=f.theTrade(page)
+print('first limit',await s(act.stops),await s(t.form.locator('.orderAction')))
+await f.allowStops(act)
+print('unchanged after consent',t.original===await t.fingerprint())
+if(await t.confirm(act,[/ETH/,/3,?050/,/0\.1/],print)){
+print('resting',await t.state(),await f.ordersShown(page))
+await t.confirm(f.cancel(page,'3050'),[/cancel/i,/ETH/],print)
+print('after',await t.state(),await f.ordersShown(page),'original',t.original===await t.fingerprint())
 }
 }catch(e){print('step',e.message.split('\n')[0].slice(0,160))}
