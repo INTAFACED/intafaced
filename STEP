@@ -1,3 +1,6 @@
-page.setDefaultTimeout(3500);
-await page.getByRole('tab',{name:'Sell'}).or(page.getByRole('button',{name:'Sell',exact:true})).or(page.getByRole('radio',{name:'Sell'})).first().click(); await page.waitForTimeout(3000);
-let y = await page.locator('main, body').first().innerText(); const d = await page.locator('[role=dialog]:visible').last().innerText().catch(()=>y); const i=d.search(/From my wallet/); print(d.slice(i, i+700));
+const m2 = await home('phone'); globalThis.m2 = m2; const p = m2.page; p.setDefaultTimeout(3500); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:/^Ethereum/}).first().click(); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:'Buy',exact:true}).last().click(); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:'From my wallet'}).or(p.getByRole('tab',{name:'From my wallet'})).or(p.getByRole('radio',{name:'From my wallet'})).first().click(); await p.waitForTimeout(4000);
+let y = await p.locator('main, body').first().innerText(); for (const x of y.matchAll(/[^\n]*(lies on|still empty|no dollars|Show that)[^\n]*/g)) print('> '+x[0]);
+await m2.snap('22-phone-wallet');
