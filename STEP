@@ -1,0 +1,15 @@
+let got=null; const h=r=>{const u=r.url(); if(!got && /api\/protocol\/trpc/.test(u) && r.headers()['authorization']) got={u,h:r.headers()};};
+page.on('request',h); await t.go('/money'); await page.waitForTimeout(6000); page.off('request',h);
+if(got) print(await page.evaluate(async({u,h})=>{const url=u.split('?')[0].replace(/\/[^/]*$/,'/protectedAccount.where'); const r=await fetch(url,{headers:{authorization:h.authorization}}); const j=await r.json(); return {s:r.status, places:j.result?.data?.places?.length};}, got)); else print('no protocol request');
+await page.setViewportSize({width:1440,height:900});
+await page.goto(new URL(page.url()).origin+'/trade/futures?from=film&layout=pro&place=positions'); await page.waitForTimeout(8000);
+const allow=page.getByRole('button',{name:/Allow trading/}); if(await allow.count()){await allow.click(); await page.waitForTimeout(4000);}
+const dlg=async()=>(await page.getByRole('dialog').first().innerText().catch(()=>'no dialog')).replace(/\n+/g,' ').slice(0,260);
+await page.keyboard.press('Control+K'); await page.waitForTimeout(600); await page.keyboard.type('long btc $137 2x stop 59000'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+print('review 1:', await dlg());
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+await page.keyboard.press('ArrowDown'); await page.waitForTimeout(2000);
+print('market now:', (await page.locator('body').innerText()).match(/[A-Z]+-PERP/)?.[0]);
+await page.keyboard.press('Control+.'); await page.waitForTimeout(4000); await t.snap('repeat-after-switch');
+print('after Ctrl+. on new market:', await dlg());
+let body=await page.locator('body').innerText(); print('positions',(body.match(/Positions\n(\d+)/)||[])[1],'orders',(body.match(/Open orders\n(\d+)/)||[])[1]);
