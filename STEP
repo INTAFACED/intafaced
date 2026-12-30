@@ -1,3 +1,5 @@
-print(await kit.squash(page.locator('.scanner .whyLine')));
-print(await kit.squash(page.locator('.scanner .scroll')));
-await page.locator('.scanner').first().screenshot({ path: kit.here.out + '/why2.png' }).catch(() => print('no picture'));
+const seen = [];
+page.on('response', (r) => { if (/dayLines/i.test(r.url())) seen.push(r); });
+await page.reload(); await kit.settlePage(page);
+for (const r of seen.slice(0, 2)) print(r.request().method(), r.url().slice(0, 400), (await r.text()).slice(0, 300));
+print(seen.length);
