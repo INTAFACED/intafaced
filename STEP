@@ -1,5 +1,0 @@
-const t0=Date.now();
-for (let i=0;i<110;i++){ const s=await page.locator('body').innerText(); if(!/Fetching the past prices/.test(s)) break; if(Date.now()-t0>420000) break; await page.waitForTimeout(3000); }
-print('waited more', Math.round((Date.now()-t0)/1000)+'s');
-await t.snap('cashcat-result');
-print((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,700));
