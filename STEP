@@ -7,7 +7,7 @@ const brief = b=>({balances:b.balances.map(x=>[x.asset,x.free,x.locked]),positio
 const sheet = async ()=>{const d=page.getByRole('dialog').filter({visible:true});return (await d.count())?(await d.last().innerText()).replace(/\n+/g,' | '):null};
 const sha = async()=>kit.readStatus().sha;
 const body = async(n=2000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
-const WAIT=0,WHERE='coin',SIDE='Buy',NEW=33000;
+const WAIT=2000,WHERE='coin',SIDE='Buy',NEW=34000;
 // One tab holds a finished review on the first account, the other begins again, and then the old review is held. WAIT, WHERE and SIDE come first.
 const A=await books(); const base='https://app.local-test.invalid'; const ctx=page.context(); for(const x of ctx.pages()) if(x!==page) await x.close();
 await page.goto(base+'/uc/account'); await page.getByRole('button',{name:/^The money here/}).click({timeout:8000}); const amt=page.getByRole('textbox',{name:'Another amount'}); await amt.waitFor(); await amt.fill(String(NEW)); const begin=page.getByRole('button',{name:/^Begin again with/}); print('begin ready', await begin.isEnabled());
