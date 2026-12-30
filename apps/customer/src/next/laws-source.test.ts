@@ -7359,7 +7359,7 @@ ui/from-wallet/words.ts
   #, already taken off → fee
   , # of → times.done
   . Each may take # from your wallet, and no → gives
-  .amount → fuel | round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | before | most ×2 | others.cut | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
+  .amount → round#0:fuel | round·4·floor | round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | before | most ×2 | others.cut | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
   .asset → least
   .each → most
   =all → have

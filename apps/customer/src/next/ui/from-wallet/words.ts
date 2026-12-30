@@ -86,7 +86,10 @@ export function holds(
   const all = now?.wallet === 'ready' ? Object.entries(now.have).filter(([, amount]) => cmp(amount, '0') > 0) : [];
   if (!all.length) return null;
   const has = all.map(([asset, amount]) => thereIs({ asset, amount })).join(' and ');
-  const fuel = now?.fuel && cmp(now.fuel, '0') > 0 ? `, and ${thereIs({ asset: 'ETH', amount: now.fuel })} to pay the network` : '';
+  const fuel =
+    now?.fuel && cmp(now.fuel, '0.0001') >= 0
+      ? `, and ${thereIs({ asset: 'ETH', amount: round(now.fuel, 4, 'floor') })} to pay the network`
+      : '';
   return now?.network ? `On ${now.network}: ${has}${fuel}` : `${has}${fuel} in it`;
 }
 /** Somebody who looks into their wallet finds another name there, and the same coin beside it that pays the network. */

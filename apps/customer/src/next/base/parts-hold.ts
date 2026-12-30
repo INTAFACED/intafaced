@@ -24,6 +24,8 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
     leftOut:
       'Money in a link has left for whoever opens it. It stands in the list of payments until somebody does, and can be taken back there.',
   },
+  // it reads the past of somebody's address and sends no order
+  follow: null,
   mode: null,
   who: null,
   markets: null,
