@@ -1,4 +1,8 @@
-await page.getByRole('button',{name:'Yes, test this'}).click();
-await page.locator('.lab-answer').first().waitFor({timeout:45000}).catch(()=>print('no answer yet'));
-print((await page.locator('main.lab').innerText()).slice(0,2500));
-await t.snap('lap-answer1');
+await page.getByRole('button',{name:'New idea'}).click();
+await page.locator('main.lab textarea').fill('Buy BTC on the 4 hour chart when it closes above the highest high of the last 20 candles, take profit at 8%, stop at 4%');
+await page.getByRole('button',{name:'Read it back to me'}).click();
+const yes = page.getByRole('button',{name:'Yes, test this'}); await yes.waitFor({timeout:30000}); await yes.click();
+await page.getByRole('button',{name:'Test it anyway'}).waitFor({timeout:40000}).catch(()=>print('no Test it anyway'));
+print((await page.locator('main.lab').innerText()).slice(0,2200));
+await page.getByRole('button',{name:'Test it anyway'}).scrollIntoViewIfNeeded().catch(()=>{});
+await t.snap('lap-loses');
