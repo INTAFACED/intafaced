@@ -576,10 +576,37 @@ describe('what else opens something for a person, after a stop', () => {
       expect(await off(w, { entries }).stop()).toMatchObject({ isOff: true });
     });
 
+    // Catches: "off" while the target of a pair whose stop could not be sent still rests at the exchange and would buy there.
+    it.each([
+      { is: 'a pair that buys', over: { kind: 'oco', side: 'buy' } },
+      { is: 'the exits of a sale', over: { kind: 'bracket', side: 'sell', entryPrice: a('60000') } },
+    ] as const)('$is and could not send its stop is over only when its target is gone', async ({ over }) => {
+      const w = world();
+      const { entries, id } = await waiting(w, { ...over, status: 'failed', takeProfitPrice: a('58000') });
+      const read = vi.spyOn(w.first.door, 'orderByKey');
+      const is = (state: string, status?: string) =>
+        read.mockResolvedValue({ state, order: status ? partial<UserVenueOrder>({ status: status as never }) : null } as never);
+      is('accepted', 'open');
+      const cancelled = vi.spyOn(entries, 'sendAsAgent').mockResolvedValue({ kind: 'refused', detail: 'TEST' });
+      const stands = { isOff: false, others: [{ kind: 'armed_entry', id, trades: true }] };
+      expect(await off(w, { entries }).stop()).toMatchObject(stands);
+      expect(cancelled).toHaveBeenCalledWith(expect.objectContaining({ id }), expect.objectContaining({ kind: 'cancel_order' }));
+      is('unknown');
+      expect(await off(w, { entries }).stop()).toMatchObject(stands);
+      is('accepted', 'open');
+      cancelled.mockImplementation(async () => {
+        is('accepted', 'canceled');
+        return { kind: 'placed', order: null } as never;
+      });
+      expect(await off(w, { entries }).stop()).toMatchObject({ isOff: true, others: [{ id, trades: false }] });
+      expect(await off(w, { entries }).now()).toMatchObject({ isOff: true, others: [] });
+    });
+
     // Catches: a stop or a target that somebody relies on, taken away by the switch that should make things safe.
     it.each([
       { is: 'a stop', over: { side: 'sell' } },
       { is: 'what guards a purchase', over: { kind: 'bracket', status: 'open', exitQuantity: a('0.1') } },
+      { is: 'the target of a purchase whose stop could not be sent', over: { kind: 'bracket', status: 'failed', exitQuantity: a('0.1') } },
     ] as const)('$is stays', async ({ over }) => {
       const w = world();
       const { entries, status } = await waiting(w, over);

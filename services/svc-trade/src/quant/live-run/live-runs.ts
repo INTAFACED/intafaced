@@ -1204,20 +1204,26 @@ export class LiveRuns {
       this.unsaid(runId, error);
     }
     const isOver = !STOPPABLE.includes(now.state) && now.state !== 'signing';
-    let open: RunNow['open'] = null;
-    let isClosing = false;
+    let wantsFlat = false;
+    if (isSignals && now.state === 'stopped') {
+      try {
+        // Written down before anything is read: whatever is open, or fills later, is closed also when nobody can say now what that is.
+        if (stops?.closes) await signals.store.wantFlat(now, true);
+        wantsFlat = (await signals.store.terms(now))?.wantsFlat === true;
+      } catch (error) {
+        isCertain = false;
+        this.unsaid(runId, error);
+      }
+    }
     // Asked before what is open: whatever has its answer by then is seen there.
     const isOnItsWay = isOver && (await this.isOnItsWay(now));
+    let open: RunNow['open'] = null;
     try {
       open = signals ? await signals.holds(now) : null;
-      if (isSignals && now.state === 'stopped') {
-        if (stops?.closes && open && open.length > 0) await signals.store.wantFlat(now, true);
-        isClosing = (await signals.store.terms(now))?.wantsFlat === true;
-      }
     } catch (error) {
-      open = null;
       this.unsaid(runId, error);
     }
+    const isClosing = wantsFlat && (isOnItsWay || open === null || open.length > 0);
     return { runId, name: r.strategyName, state: now.state, trades: !isOver || isOnItsWay, isOnItsWay, isCertain, isClosing, open };
   }
 
