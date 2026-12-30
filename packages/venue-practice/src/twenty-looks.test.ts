@@ -32,6 +32,7 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
   clearinghouseState: { time: NOW, marginSummary: { accountValue: '1000.0' }, assetPositions: [] },
   userFills: trades(2_000),
   userTwapSliceFills: trades(2_000).map((fill, twapId) => ({ twapId, fill: { ...fill, tid: 10_000 + twapId } })),
+  userRole: { role: 'user' },
   portfolio: ['day', 'week', 'month', 'allTime', 'perpDay', 'perpWeek', 'perpMonth', 'perpAllTime'].map((name) => [name, drawn]),
 };
 

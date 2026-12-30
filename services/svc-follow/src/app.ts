@@ -62,7 +62,12 @@ export function buildApp({ store, looks, unset, signedIn, perHour, logLevel, log
     looks: (await store.list(who(req))).map(({ answer, ...look }) => ({
       ...look,
       says: answer?.says[0] ?? null,
-      short: answer && { verdict: answer.verdict, money: answer.money, between: answer.between },
+      short: answer && {
+        verdict: answer.verdict,
+        money: answer.money,
+        between: answer.between,
+        few: answer.unknown.some(({ what }) => what === 'few_trades'),
+      },
     })),
   }));
   serve(LOOK_READ, async ({ params, req }) => {

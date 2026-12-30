@@ -116,8 +116,9 @@ export interface RealCoins {
   readonly named: ReadonlyMap<string, number | null>;
 }
 
-/** `of`: whose account a trading key trades for. */
-export type RealRole = { readonly is: 'account' | 'never used' } | { readonly is: 'trading key'; readonly of: string };
+/** `of`: whose account a trading key trades for. A vault holds the money of many people, and a sub-account is one of several of the same person. */
+export type RealRole =
+  { readonly is: 'account' | 'sub-account' | 'vault' | 'never used' } | { readonly is: 'trading key'; readonly of: string };
 
 /** Another account of the same person, with money and trades of its own. */
 export interface RealSubAccount {
