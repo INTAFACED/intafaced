@@ -1,2 +1,14 @@
-print(page.url()); print((await page.locator('body').innerText()).slice(0,3500));
-await t.snap('day-result');
+globalThis.read = async (idea, tag) => {
+  await globalThis.say(idea);
+  const x = await page.locator('body').innerText();
+  const a = x.indexOf('Your idea, in your own words'); const b = x.indexOf('With what'); const c = x.indexOf('Or begin with');
+  print('=== ' + idea); print(x.slice(a+40, b>0?b:(c>0?c:a+900)).slice(0,1100));
+  if (tag) await t.snap(tag);
+};
+await globalThis.read('Buy XMR on the daily chart when it falls 5% in a day, sell when it\'s up 3%, stop at 4%', 'xmr');
+await globalThis.read('buy monero on the 1 hour chart when it falls 3% in a day, sell when it\'s up 3%, stop at 4%');
+await globalThis.read('buy near the low on the 1 hour chart, sell when it\'s up 3%, stop at 4%');
+await globalThis.read('buy $near on the 4 hour chart when it falls 5% in a day, sell when it\'s up 3%, stop at 4%');
+await globalThis.read('buy sui on the 4 hour chart when it falls 5% in a day, sell when it\'s up 3%, stop at 4%');
+await globalThis.read('buy PEPE on the 4 hour chart when it falls 5% in a day, sell when it\'s up 3%, stop at 4%');
+await globalThis.read('buy $kPEPE on the 4 hour chart when it falls 5% in a day, sell when it\'s up 3%, stop at 4%');
