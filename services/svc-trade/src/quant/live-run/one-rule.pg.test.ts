@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
-import type { PreparedVenueAction, VenueIntentKind } from '@intafaced/venue-contracts';
+import { partial } from '@intafaced/service-kit/testing';
+import type { PreparedVenueAction, VenueIntent, VenueIntentKind } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { AccountInUse, assertMayTouch, FUND_PREFIX, HARMLESS, OF_A_RUN, STRATEGY_AGENT } from '../../venue/account-use.js';
 import { AccountUsedError } from '../../venue/user-venue-door.js';
@@ -163,7 +164,11 @@ describe('one rule for everything that is signed for an account', () => {
     ) =>
       db.sql
         .begin(async (tx) => {
-          const prepared = { venueId: 'practice', account: { ...w.main, subAccount: account }, intent } as unknown as PreparedVenueAction;
+          const prepared = partial<PreparedVenueAction>({
+            venueId: 'practice',
+            account: { ...w.main, subAccount: account },
+            intent: intent as VenueIntent,
+          });
           await assertMayTouch(tx, { businessKey: key, prepared }, { at: w.now(), sentBy });
           return 'signed';
         })
