@@ -1,0 +1,14 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+globalThis.errors = [];
+page.on('pageerror', (e) => globalThis.errors.push(e.message));
+globalThis.at = () => ((Date.now() - globalThis.t0) / 1000).toFixed(1) + 's';
+globalThis.t0 = Date.now();
+await kit.room('lab');
+await page.goto(kit.PUBLIC + '/lab');
+const field = page.locator('.lab-say textarea');
+await field.waitFor();
+await field.fill("Buy BTC when it falls 3% in a day, sell when it's up 3%, stop at 4%");
+await page.keyboard.press('Enter');
+await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
+globalThis.pressed = Date.now();
+await page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 270000 }).catch(() => undefined);
