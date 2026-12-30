@@ -1,30 +1,9 @@
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP',page.url()).href);
-const field = page.locator('form.orderForm:visible').first().locator('[data-label="Size"] input, [data-label="Risk $"] input, [data-label="How much can you lose?"] input').first();
-await page.locator('form.orderForm:visible').first().waitFor();
-await page.waitForTimeout(900);
-await field.fill('123',{timeout:30000});
-const layout=()=>page.locator('[data-box]').evaluateAll(boxes=>boxes.map(b=>b.dataset.box).join(','));
-const before=await layout();
-for(const key of ['Alt+w','Alt+d','Alt+ArrowLeft']){
-  await field.press(key);
-  if(await field.inputValue()!=='123'||!(await field.evaluate(e=>e===document.activeElement))||await layout()!==before)throw Error(key);
-}
-print('Size stayed 123, ticket focused, same boxes after Alt W, D and Left.');
-const chart=page.locator('canvas[aria-roledescription=chart]:visible').first();
-await chart.focus();
-const read=()=>chart.evaluate(el=>({size:document.documentElement.style.zoom,step:[...el.parentElement.querySelectorAll('canvas')].find(c=>c.candles)?.candles.step}));
-await page.waitForFunction(()=>[...document.activeElement.parentElement.querySelectorAll('canvas')].some(c=>c.candles),null,{timeout:15000});
-let last=await read();
-print(last);
-for(const key of ['=','+','-']){
-  await chart.press(key);
-  await page.waitForTimeout(500);
-  const now=await read();
-  print(key,now);
-  if(now.size!==last.size||!(key==='-'?now.step<last.step:now.step>last.step))throw Error('Zoom '+key);
-  last=now;
-}
-await chart.evaluate(e=>e.blur());
-await page.keyboard.press('-');
-if((await read()).size===last.size)throw Error('Page size still held after blur');
-print('Page size active after blur.');
+// The hour of the first funding rate of every listed coin, which is when trading there began.
+const ask = async (body) => { for (let i = 0; i < 12; i += 1) { try { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }); if (r.ok) return await r.json(); } catch {} await kit.wait(7000); } throw new Error('no answer'); };
+const meta = await ask({ type: 'meta' });
+const names = meta.universe.filter((u) => !u.isDelisted).map((u) => u.name);
+const mine = names.filter((_, i) => i % 3 === 0);
+print('listed', names.length, 'mine', mine.length);
+const out = [];
+for (const coin of mine) { const f = await ask({ type: 'fundingHistory', coin, startTime: 0 }); out.push(`${coin}:${f[0] ? Math.round(f[0].time / 3600000) : 'none'}:${f.length}`); await kit.wait(2400); }
+for (let i = 0; i < out.length; i += 20) print('BEGAN', out.slice(i, i + 20).join(' '));
