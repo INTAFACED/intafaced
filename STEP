@@ -1,5 +1,9 @@
-print(two.url().replace(/^https?:\/\/[^/]+/,''));
-await two.getByRole('tab',{name:'Money'}).first().click().catch(e=>print('no tab')); await two.waitForTimeout(5000);
-let y = await two.locator('main, body').first().innerText();
-print('cut=' + /Nothing was sent|wasn’t sent/.test(y) + ' may=' + /may still|may go out/i.test(y) + ' len ' + y.length);
-for (const m of y.matchAll(/.*(May|may|trader_e5b)[^\n]*(\n[^\n]*){0,2}/g)) print('> ' + m[0].replace(/\n/g,' | '));
+page.setDefaultTimeout(6000);
+await page.unroute('**/v1/overview*'); await page.reload(); await page.waitForTimeout(6000);
+let y = await page.locator('main, body').first().innerText(); print('after reload of first tab: cut=' + /wasn’t sent/.test(y) + ' ' + /Nothing was sent/.test(y));
+await page.getByRole('button',{name:/Nothing was sent/}).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Leave it'}).click(); await page.waitForTimeout(3000);
+await t.snap('16-after-leave');
+y = await page.locator('main, body').first().innerText(); print('after leave: cut=' + /wasn’t sent|Nothing was sent/.test(y)); for (const m of y.matchAll(/.*(Since|isn’t here|Leave it|Pay \$2|\$2\.00)[^\n]*(\n[^\n]*){0,2}/g)) print('> '+m[0].replace(/\n/g,' | '));
+await page.reload(); await page.waitForTimeout(6000);
+y = await page.locator('main, body').first().innerText(); print('after leave+reload: cut=' + /wasn’t sent|Nothing was sent/.test(y) + ' $2=' + /\$2\.00/.test(y) + ' wallet15=' + /\$15\.00/.test(y));
