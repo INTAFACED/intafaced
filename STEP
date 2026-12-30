@@ -1,20 +1,4 @@
-// Stop while a coin's past is being fetched; then the same coin again, away to another room, reload.
 const q = f.page;
-globalThis.sent = [];
-q.on('request', (r) => { const p = new URL(r.url()).pathname; if (r.method() === 'POST' && /ideas|strateg/.test(p)) globalThis.sent.push(at() + ' ' + p.replace(/[0-9a-f-]{30,}/g, 'id')); });
-await q.getByRole('button', { name: 'New idea' }).tap();
-globalThis.t0 = Date.now();
-await q.locator('.lab-say textarea').fill("Buy LINK when it falls 5% in a day, sell when it's up 3%, stop at 4%");
-await q.getByRole('button', { name: 'Read it back to me' }).tap();
-await q.getByRole('button', { name: 'Yes, test this' }).tap({ timeout: 30000 });
-await q.locator('.lab-longer').waitFor({ timeout: 20000 });
-await q.waitForTimeout(4000);
-await q.getByRole('button', { name: 'Stop', exact: true }).tap();
-print('stop pressed ' + at());
-await q.waitForTimeout(1500);
-await f.snap('stopped', { type: 'png' });
-print((await q.locator('main.lab').innerText()).slice(0, 500));
-const n = globalThis.sent.length;
-await q.waitForTimeout(20000);
-print('sent after Stop: ' + (globalThis.sent.length - n) + '\n' + globalThis.sent.join('\n'));
-print(globalThis.errors.join('|') || 'no errors');
+print('since the stop: ' + ((Date.now() - t0) / 1000).toFixed(0) + 's');
+print(globalThis.sent.join('\n'));
+print((await q.locator('main.lab').innerText()).slice(0, 700));
