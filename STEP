@@ -1,10 +1,1 @@
-const menu=async()=>{ if(!(await page.locator(':popover-open').count())) await page.getByRole('button',{name:'Scans and conditions'}).first().click(); await page.waitForTimeout(600); return page.locator(':popover-open').last(); };
-const save=async(name, sel, how, val)=>{ let p=await menu(); for (const l of ['24h: any, at least or at most','Funding/yr: any, at least or at most']) await p.getByLabel(l).selectOption({label:'Any'}).catch(()=>{}); await p.getByLabel(sel).selectOption({label:how}); await page.waitForTimeout(300); await p.locator('input[aria-label$="percent"]').first().fill(val); await p.getByLabel('Name of this scan').fill(name); await p.getByRole('button',{name:'Save'}).click(); await page.waitForTimeout(800); print('saved',name); };
-const D='24h: any, at least or at most', F='Funding/yr: any, at least or at most';
-await save('Movers',D,'At least','2');
-await save('Movers',D,'At most','-3');
-await save('SOL',D,'At least','1');
-await save('long eth',F,'At least','5');
-await save('Quiet rallies',D,'At least','4');
-let p=await menu(); print(await p.innerText()); await t.snap('saved');
-await page.keyboard.press('Escape');
+print(await page.evaluate(()=>{const f=document.querySelector('.scanFace'); return f? f.outerHTML.slice(0,500)+' || '+f.closest('[class*=scanner],[data-box],section')?.innerText.slice(0,300):'none'}));
