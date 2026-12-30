@@ -1,25 +1,5 @@
-await page.addInitScript(() => {
-  const inner = window.fetch;
-  window.fetch = async (...a) => {
-    const u = decodeURIComponent(String(a[0]?.url ?? a[0])), mode = sessionStorage.getItem('__mode') || '';
-    const res = await inner(...a);
-    if (mode !== 'gain' || !/strategyRuns\./.test(u)) return res;
-    try {
-      const j = await res.clone().json();
-      const walk = (o) => {
-        if (!o || typeof o !== 'object') return;
-        if (o.runId && 'isOnItsWay' in o && 'open' in o) { o.made = { today: '12', total: '12', worth: '1012', asOf: new Date().toISOString() }; o.worth = '1012'; o.madeInAll = '12'; return; }
-        if (Array.isArray(o.trades) && 'netPercent' in o) { delete o.net; return; }
-        Object.values(o).forEach(walk);
-      };
-      walk(j);
-      return new Response(JSON.stringify(j), { status: res.status, headers: res.headers });
-    } catch { return res; }
-  };
-});
-await globalThis.__go('gain');
-await page.evaluate(() => sessionStorage.setItem('__mode', 'money'));
-await page.reload(); await new Promise(r => setTimeout(r, 4000));
-await t.go('/home'); await new Promise(r => setTimeout(r, 4000));
-print('home', (await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/Everything you have.{0,260}/)?.[0]);
-await t.snap('s-home-money');
+print('home', (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900));
+await page.evaluate(() => sessionStorage.setItem('__mode', 'gain'));
+await page.goto(new URL('/lab', page.url()).href); await new Promise(r => setTimeout(r, 6000));
+await page.locator('.alone-list .lab-idea').first().click({ timeout: 4000 }); await new Promise(r => setTimeout(r, 3000));
+print('gain', await globalThis.__see()); await t.snap('s-gain');
