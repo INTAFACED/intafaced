@@ -58,6 +58,18 @@ it('adds up, open and closed', () => {
   }
 });
 
+// Catches: the time an order was sent looking like the time it was taken away or refused.
+it('labels a send time separately from the outcome and keeps the first fill time on a partial fill', () => {
+  const sent = order({ side: 'buy', at: 1000, sentAt: 1000, asked: { size: '2', price: '62' } });
+  const line = (change: Partial<DealOrder>) => {
+    const s = { ...sent, ...change };
+    return saidOf(s, deal({ steps: [s] }), 'SOL', m);
+  };
+  expect(line({ state: 'cancelled' })).toMatchObject({ at: 1000, words: 'Order sent, later cancelled' });
+  expect(line({ state: 'refused' })).toMatchObject({ at: 1000, words: 'Order sent, then rejected' });
+  expect(line({ state: 'cancelled', did: 'opened', at: 2000, size: '1', price: '62' })).toMatchObject({ at: 2000, words: 'Opened' });
+});
+
 // Catches: a close without an answer that reads as closed, and half of a trade called something else.
 it('never says that something went through before the exchange did', () => {
   const said = (s: DealOrder) => saidOf(s, deal({}), 'SOL', m);

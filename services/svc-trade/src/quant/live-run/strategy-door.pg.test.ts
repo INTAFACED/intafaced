@@ -738,6 +738,23 @@ describe('the door to strategies that trade by themselves', () => {
     expect((await caller.result({ runId })).net).toBe(formatAmount(sub(stood, a('1000'))));
   });
 
+  // Catches: money that seems to be gone, because what it made today can't be counted.
+  it('says what the account is worth also while its day can not be counted', async () => {
+    const w = world({ at: '2026-12-30T23:55:00.000Z' });
+    const caller = callerOf(w);
+    const start = asked(w, { stopPercent: '4', money: '1000' });
+    const { run } = await begin(w, caller, start);
+    expect(run).toMatchObject({ made: { worth: '1000' }, worth: '1000' });
+    await w.signal({ userId: w.userId, runId: start.runId }, 'long');
+    await w.first.runs.tick();
+    w.wait(6 * 60_000);
+    await caller.stop({ runId: start.runId, positions: 'close' });
+    for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
+    const left = formatAmount((await w.look(run.account)).equity);
+    expect(await caller.get({ runId: start.runId })).toMatchObject({ open: [], made: null, worth: left });
+    expect((await caller.bringBack({ runId: start.runId })).amount).toBe(left);
+  });
+
   // Catches: a key somebody never saw and that still works, and one for a run that no alert decides for.
   it('gives a key for alerts to a signed-in person alone, tells it once, and ends it at any time', async () => {
     const w = world();

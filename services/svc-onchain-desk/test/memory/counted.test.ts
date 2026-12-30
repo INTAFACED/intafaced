@@ -157,3 +157,17 @@ it('says that an order ran out only when it didn’t trade', async () => {
   await desk.settle();
   expect(await state()).toBe('filled');
 });
+
+// Catches: "it can't repeat like that" to somebody who took every permission away and orders anew, although the earlier one only has to be stopped first.
+it('says that the earlier one has to be stopped, and takes the new one after that', async () => {
+  const id = await weekly();
+  await desk.settle();
+  for (const s of (await desk.approvals(WALLET, 'nothing')).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+  await desk.settle();
+  await expect(weekly('50')).rejects.toMatchObject({ code: 'onchain_desk.stop_earlier_first' });
+  for (const s of (await desk.end(WALLET, id)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+  await desk.settle();
+  await weekly('50');
+  await desk.settle();
+  expect((await desk.view(WALLET)).plans.map((p) => p.state).sort()).toEqual(['active', 'stopped']);
+});

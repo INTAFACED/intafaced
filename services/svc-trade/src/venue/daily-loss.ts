@@ -44,6 +44,14 @@ export class DayUnreadError extends Error {
   }
 }
 
+/** What is missing is the price from when the day began. Nothing but that price can bring the day back. */
+export class DayStartUnread extends DayUnreadError {
+  constructor(symbol: string) {
+    super('unread', `${symbol} has no price from when the day began`);
+    this.name = 'DayStartUnread';
+  }
+}
+
 type DayFill = FillResultInput & Pick<UserVenueFill, 'side' | 'amount' | 'filledAt' | 'positionBefore'>;
 export type DayPosition = Pick<UserVenuePosition, 'symbol' | 'side' | 'size' | 'markPrice' | 'unrealisedPnl'>;
 
@@ -112,7 +120,7 @@ export function dayResultOf(day: {
   result = add(result, openResult(positions, atStart));
   for (const [symbol, size] of atStart) {
     const price = priceAtStart.get(symbol);
-    if (price === undefined) throw new DayUnreadError('unread', `${symbol} has no price from when the day began`);
+    if (price === undefined) throw new DayStartUnread(symbol);
     const worth = mul(compare(size, ZERO) < 0 ? minus(ZERO, size) : size, price, 'half-up');
     result = minus(result, signed(worth, compare(size, ZERO) > 0));
   }
@@ -208,8 +216,7 @@ export class DayCounter {
     if (kept !== undefined) return kept;
     const last = (await venue.candles?.(symbol, step, { limit: 1, openBefore: at }))?.value.at(-1);
     // An older one, or one that is still going on, is a price from another moment. It would count wrong for the whole day, so it isn't kept either.
-    if (last?.openAt.getTime() !== at.getTime() - STEP_MS[step])
-      throw new DayUnreadError('unread', `${symbol} has no price from when the day began`);
+    if (last?.openAt.getTime() !== at.getTime() - STEP_MS[step]) throw new DayStartUnread(symbol);
     for (const key of this.starts.keys()) if (Number(key.slice(0, key.indexOf(':'))) < at.getTime() - DAY_MS) this.starts.delete(key);
     this.starts.set(day + symbol, last.closePrice);
     return last.closePrice;

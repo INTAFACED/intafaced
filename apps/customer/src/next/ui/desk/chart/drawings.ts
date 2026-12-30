@@ -142,23 +142,35 @@ export function planned(shape: 'long' | 'short', at: Spot, part: number, reach: 
   const way = shape === 'long' ? 1 : -1;
   return [at, { t: at.t + reach, p: snap(at.p - way * part) }, { t: at.t + reach, p: snap(at.p + 2 * way * part) }];
 }
-/** Undo and redo for what is drawn. */
-export class Steps<T> {
-  private back: T[] = [];
-  private ahead: T[] = [];
-  did(before: T): void {
-    this.back.push(before);
-    if (this.back.length > 100) this.back.shift();
-    this.ahead = [];
-  }
-  undo(now: T): T | undefined {
-    const to = this.back.pop();
-    if (to !== undefined) this.ahead.push(now);
-    return to;
-  }
-  redo(now: T): T | undefined {
-    const to = this.ahead.pop();
-    if (to !== undefined) this.back.push(now);
-    return to;
-  }
+type Drawn = readonly Drawing[];
+interface Steps {
+  readonly back: Drawn[];
+  ahead: Drawn[];
+}
+/**
+ * Undo and redo for what is drawn. The steps belong to the list that stands now, which every chart of a market shares, and to no chart. So they go on
+ * in whichever chart is pressed, and never reach another market, another person, or a list that changed without them.
+ */
+const stepsOf = new WeakMap<Drawn, Steps>();
+function goesOn(steps: Steps, from: Drawn, to: Drawn): void {
+  stepsOf.delete(from);
+  stepsOf.set(to, steps);
+}
+/** `after` has to be a list of its own: an empty one that several markets start from would share their steps. */
+export function did(before: Drawn, after: Drawn): void {
+  const steps = stepsOf.get(before) ?? { back: [], ahead: [] };
+  steps.back.push(before);
+  if (steps.back.length > 100) steps.back.shift();
+  steps.ahead = [];
+  goesOn(steps, before, after);
+}
+/** The list one step back, or one ahead. Undefined: there is none. */
+export function stepFrom(now: Drawn, way: 'back' | 'ahead'): Drawn | undefined {
+  const steps = stepsOf.get(now),
+    to = steps?.[way].pop();
+  if (!steps || !to) return undefined;
+  steps[way === 'back' ? 'ahead' : 'back'].push(now);
+  const list = [...to];
+  goesOn(steps, now, list);
+  return list;
 }
