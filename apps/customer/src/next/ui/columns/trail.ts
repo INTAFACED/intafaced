@@ -36,6 +36,7 @@ export interface Act {
     | 'key lost'
     | 'key taken'
     | 'help friend'
+    | 'helped'
     | 'kept money';
   id?: string;
 }

@@ -513,6 +513,7 @@ const protectedMoney = protectedLater(
         key: kept('main-key', null),
         names: derive(called.names),
         call: called.call,
+        draft: kept('protected-draft', null),
         theirs: kept('protected-theirs', []),
         request: kept('protected-request', null),
         flights: kept('protected-flights', []),

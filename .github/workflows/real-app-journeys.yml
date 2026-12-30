@@ -482,10 +482,12 @@ jobs:
             [ -z "$ended" ] || { echo "::error::the build ended ($ended) without $ARTIFACT"; exit 1; }
             sleep 1
           done
+      # With the token it reads the list that the wait just read. Without one it asks another, which names a new file seconds later: "not found" (#20442).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: real-app-journeys-build
           path: ${{ runner.temp }}/stack-build
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Wait for the beta's pages
         timeout-minutes: 14
         env:
@@ -496,6 +498,7 @@ jobs:
         with:
           name: beta-fronts
           path: ${{ runner.temp }}/beta-fronts
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Serve the beta's Customer files on this TEST stack
         run: |
           dir="$RUNNER_TEMP/beta-fronts"

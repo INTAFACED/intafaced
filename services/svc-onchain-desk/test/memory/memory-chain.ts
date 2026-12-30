@@ -321,6 +321,31 @@ export class MemoryChain {
     return no('not modelled');
   }
 
+  /** What would be. Whatever is done in it never happened. */
+  async trial<T>(work: () => Promise<T>): Promise<T> {
+    const blocks = this.blocks;
+    this.blocks = [...blocks];
+    try {
+      return await work();
+    } finally {
+      this.blocks = blocks;
+    }
+  }
+  /** All that the contracts remember now, each thing under its name. */
+  remembers(): ReadonlyMap<string, string> {
+    const s = this.head.state;
+    return new Map([
+      ...[...s.balances].map(([k, v]) => [`holds ${k}`, String(v)] as const),
+      ...[...s.allowances].map(([k, v]) => [`may take ${k}`, String(v)] as const),
+      ...[...s.agreed].map((k) => [`agreed ${k}`, '1'] as const),
+      ...[...s.schedules.keys()].map((k) => [`fetches for ${k}`, '1'] as const),
+      ...[...s.epochs].map(([k, v]) => [`epoch ${k}`, String(v)] as const),
+      ...[...s.roots].map(([k, v]) => [`root ${k}`, String(BigInt(v))] as const),
+      ...[...s.funded].map((k) => [`funded ${k}`, '1'] as const),
+      ...[...s.filled].map(([k, v]) => [`filled ${k}`, String(v)] as const),
+    ]);
+  }
+
   private balanceIn = (s: State, token: string, owner: string): bigint => s.balances.get(`${lower(token)}:${lower(owner)}`) ?? 0n;
   private move(s: State, token: string, from: string, to: string, units: bigint): void {
     if (this.balanceIn(s, token, from) < units) no('balance');

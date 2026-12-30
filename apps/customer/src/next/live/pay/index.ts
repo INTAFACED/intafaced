@@ -738,8 +738,11 @@ export function createPay(deps: PayDeps): Pay {
     again();
     return { result: 'accepted', item: w.id };
   };
-  /** Sends it once. It is kept before it goes out, so that a page that closes in between still knows of it. */
-  async function deliver(user: string, w: Waiting): Promise<PayOutcome> {
+  /**
+   * Sends it once. It is kept before it goes out, so that a page that closes in between still knows of it. `isSecond`: one before it has no answer, so only
+   * the service itself can end it. What the door says is about this try alone.
+   */
+  async function deliver(user: string, w: Waiting, isSecond = false): Promise<PayOutcome> {
     if (userId.read() !== user) return refuse(OTHER);
     keep(w);
     const go = () => post(SCHEMA[w.kind], `/v1/${w.kind}/${w.at}/sign`, { signatures: w.signatures });
@@ -751,7 +754,7 @@ export function createPay(deps: PayDeps): Pay {
       if (same.ok && same.data.at === w.at && wordsOf(same.data.toSign) === w.made.words) answer = await go();
     }
     if (answer.ok) return arrived(user, w, itemOf[w.kind](answer.data));
-    if (!lost(answer)) {
+    if (!lost(answer) && (!isSecond || answer.code?.startsWith('personal_pay.'))) {
       const never = (answer.status ?? 0) >= 500;
       // What the door says never arrived stays with its signature, so that the next press is the same request.
       if (!never && userId.read() === user) drop(w.id);
@@ -784,7 +787,7 @@ export function createPay(deps: PayDeps): Pay {
     }
     if (!w.never && (!now.ok || Date.now() < w.sentAt + SETTLES_MS)) return nobodyKnows(w);
     const { never: _, ...same } = w;
-    return deliver(user, { ...same, sentAt: Date.now() });
+    return deliver(user, { ...same, sentAt: Date.now() }, !w.never);
   }
   const resending = new Map<string, Promise<PayOutcome>>();
   async function tryAgain(id: string): Promise<PayOutcome> {

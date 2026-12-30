@@ -75,11 +75,13 @@ export function Order({
               ? 'It counts at once. '
               : order.do === 'bring back'
                 ? `Your new key can take the account after ${long(review.waits)}. `
-                : `It counts after ${long(review.waits)}. Until then you can stop it. `}
-            {review.signs === 'main key' ? 'Your main key signs it. ' : 'Your everyday wallet signs it. '}
+                : order.do === 'inherit'
+                  ? `You can take it after ${long(review.waits)}. One press of theirs until then ends that. `
+                  : `It counts after ${long(review.waits)}. Until then you can stop it. `}
+            {review.signs === 'main key' ? 'Your main key signs it. ' : 'The wallet that is open here signs it. '}
             The network takes at most {atMost(review.fee.amount)} {review.fee.asset}
             {review.gift
-              ? `, and your everyday wallet first gives your main key up to ${atMost(review.gift.amount)} ${review.gift.asset} for it`
+              ? `, and your everyday wallet ${review.gift.first ? 'first' : 'then'} gives your main key up to ${atMost(review.gift.amount)} ${review.gift.asset} for ${review.gift.first ? 'it' : 'the next time'}`
               : ''}
             .
           </p>

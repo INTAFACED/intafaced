@@ -858,6 +858,19 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
+.you.phone .k-helped .k-set {
+  padding: 0;
+}
+.k-helped .k-part {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  & > h3 {
+    margin-bottom: 0;
+    font-size: 15px;
+    color: var(--w1);
+  }
+}
 .k-warn {
   display: flex;
   flex-direction: column;
