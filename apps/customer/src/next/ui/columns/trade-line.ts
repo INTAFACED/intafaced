@@ -4,7 +4,9 @@ import { stopNoun } from '../../base/stop-words.ts';
 import type { Dec, Event, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 
-export { closesAll, lastOf, madeBy, onlyFee, partOf, starts } from '../../base/activity-amounts.ts';
+export { lastOf, madeBy, onlyFee, partOf, starts, tellsWhole } from '../../base/activity-amounts.ts';
+/** Under a day whose trades began before it: their results aren't parts of what the day made. */
+export const WHOLE_TRADE = 'What a trade made counts everything it paid since its first day, also before this one.';
 /** The same where the trade it belongs to isn't at hand: a close counts after its fee, as its receipt does. */
 export const brought = (l: Pick<Event, 'what' | 'amount' | 'effect'>): Dec | null =>
   l.what === 'trade' && l.effect && l.amount && !isZero(l.amount) ? l.effect : l.amount;

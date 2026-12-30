@@ -21,7 +21,7 @@ import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Rest } from '../columns/rest.tsx';
 import { Why, summed } from '../columns/state.tsx';
-import { closesAll, lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
+import { WHOLE_TRADE, lastOf, madeBy, onlyFee, partOf, starts, tellsWhole } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
 import { daySpan, keyDay, longDay, useRoom, type Kind } from './activity-look.ts';
 import { Story } from './activity-story.tsx';
@@ -109,13 +109,15 @@ export function List({
     kept = narrowed || !seen || !('value' in seen) ? undefined : seen,
     a = useMemo(() => withKept(now, kept?.value ?? null), [now, kept]),
     sums = a?.sums,
-    /** What the picked days made is what the calendar says of them, to the cent. */
+    /** What the picked days made is what the calendar says of them, to the cent. What fits a search comes to what its lines say. */
     made = useMemo(() => {
-      if (text && !look.market && look.kind === 'all' && sums && a?.lines.length && !a.more) {
+      if (text) {
+        const sum = a?.comesTo ?? null;
+        if (look.market || (look.kind !== 'all' && look.kind !== 'trades') || !a?.lines.length || a.more) return sum;
         const first = keyDay(a.lines[0]!.at);
-        if (first === keyDay(a.lines.at(-1)!.at)) return dayResult(sums.earned, days.get(first));
+        return first === keyDay(a.lines.at(-1)!.at) ? dayResult(sum, days.get(first)) : sum;
       }
-      if (!look.span || look.market || text || look.kind !== 'all') return sums?.earned ?? null;
+      if (!look.span || look.market || look.kind !== 'all') return sums?.earned ?? null;
       const { from, to } = look.span;
       return madeIn([...days.values()].filter((d) => d.at >= from && d.at < to)).made;
     }, [look.span, look.market, look.kind, text, days, sums, a]);
@@ -134,6 +136,15 @@ export function List({
     return out;
   }, [rows]);
   const last = useMemo(() => lastOf(a?.lines ?? [], byId), [a, byId]);
+  const tradeOf = (l: Line): Trade | undefined => (l.trade ? byId.get(l.trade) : undefined),
+    inPart = (l: Line): boolean => partOf(l, tradeOf(l), last.has(l.id));
+  /** Above a single line a sum has the digits of that line: a fee under a dime keeps more than its cents, and so does money that moved. */
+  const headed = (sum: Dec | null): string => {
+    const only = text && rows.length === 1 && !a?.more ? rows[0]!.line : undefined;
+    if (!only || !a?.comesTo) return cash(sum, true);
+    if (only.what === 'trade' && onlyFee(only, tradeOf(only), inPart(only))) return booked(a.comesTo, true);
+    return only.what === 'trade' || only.what === 'funding' ? cash(sum, true) : listed(only.what, a.comesTo, true);
+  };
   const open =
     look.open === null
       ? null
@@ -274,8 +285,8 @@ export function List({
             day={g.rows.length === 1 && !look.market && (look.kind === 'all' || look.kind === 'trades') ? d : undefined}
             loose={loose}
             on={open === r.key}
-            trade={r.line?.trade ? byId.get(r.line.trade) : undefined}
-            part={!!r.line?.trade && partOf(r.line, byId.get(r.line.trade), last.has(r.line.id))}
+            trade={r.line && tradeOf(r.line)}
+            part={!!r.line && inPart(r.line)}
           />,
         );
       }
@@ -380,11 +391,11 @@ export function List({
                   {Number(sums.in) ? <b className="up">{cash(sums.in, true)}</b> : null}
                   {Number(sums.out) ? <b>{cash(sums.out, true)}</b> : null}
                 </>
-              ) : text && !look.span && !look.market && !Number(sums.closed) && !Number(sums.funding) && Number(sums.net) ? (
-                // only money that came or went fits: what the lines come to together, and not what their fees took
-                <b className={Number(sums.net) > 0 ? 'up' : undefined}>{cash(sums.net, true)}</b>
               ) : (look.span || (text && !look.market)) && Number(made) ? (
-                <b className={tone(made)}>{cash(made, true)}</b>
+                // money that went out is no loss
+                <b className={text && Number(made) < 0 && !Number(sums.closed) && !Number(sums.funding) ? undefined : tone(made)}>
+                  {headed(made)}
+                </b>
               ) : null}
             </>
           ) : null}
@@ -419,9 +430,8 @@ export function List({
           </button>
         ) : a && rows.length ? (
           <>
-            {look.span &&
-            rows.some((r) => r.line && last.has(r.line.id) && !starts(r.line) && closesAll(r.line, byId.get(r.line.trade!)!)) ? (
-              <p className="a-note">What a trade made counts everything it paid since its first day, also before this one.</p>
+            {look.span && rows.some((r) => r.line && tellsWhole(r.line, tradeOf(r.line), inPart(r.line))) ? (
+              <p className="a-note">{WHOLE_TRADE}</p>
             ) : null}
             <Save ask={ask} />
           </>

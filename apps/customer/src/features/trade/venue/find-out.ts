@@ -10,7 +10,8 @@ import type { Held, Proof } from './unanswered';
  */
 export type Found =
   /** `gone`: only seen by its order no longer waiting. That order can have filled just as well, so it is no proof that a cancel arrived. */
-  | { readonly is: 'reached'; readonly order: VenueOrder | null; readonly gone?: true }
+  /** `some`: the exchange took a cancel of several orders, and at that look not all of them were gone. It can turn down one of them and take the others. */
+  | { readonly is: 'reached'; readonly order: VenueOrder | null; readonly gone?: true; readonly some?: true }
   | { readonly is: 'refused'; readonly why: string | null }
   | { readonly is: 'never' }
   | { readonly is: 'elsewhere' }
@@ -63,7 +64,8 @@ async function findOut({ venue, api, owner }: Asking, proof: Proof, since: numbe
     return { is: unknown && Date.now() - since > SURELY_OVER_MS ? 'never' : 'waiting' };
   }
   const { state, detail } = settled.data;
-  if (state === 'accepted') return { is: 'reached', order: null };
+  const some = proof.by === 'gone' && proof.ids.length > 1 && shown !== 'unread';
+  if (state === 'accepted') return { is: 'reached', order: null, ...(some ? { some } : {}) };
   if (state === 'refused') return { is: 'refused', why: detail };
   if (state === 'elsewhere') return { is: 'elsewhere' };
   return { is: state === 'waiting' ? 'waiting' : 'never' };
@@ -77,5 +79,7 @@ export const didNothing = (order: VenueOrder | null): boolean =>
 export async function findOutAll(asking: Asking, held: Pick<Held, 'sent' | 'since'>): Promise<Found> {
   const finds: Found[] = [];
   for (const proof of held.sent) finds.push(await findOut(asking, proof, held.since));
-  return finds.find((one) => one.is === 'waiting') ?? finds.findLast((one) => one.is === 'reached') ?? finds.at(-1) ?? { is: 'never' };
+  const reached = (own: boolean) => finds.findLast((one) => one.is === 'reached' && !(own && one.gone));
+  // A stop that moves is a new one and then a cancel of the old: the one that is there says more than the one that is gone.
+  return finds.find((one) => one.is === 'waiting') ?? reached(true) ?? reached(false) ?? finds.at(-1) ?? { is: 'never' };
 }

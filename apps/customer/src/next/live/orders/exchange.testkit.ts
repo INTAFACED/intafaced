@@ -89,6 +89,8 @@ export function exchange() {
     /** Whether a stop can get another price without becoming another order. The real exchange can't. */
     movesInPlace: false,
     cancelsPerAction: 20,
+    /** The exchange turns down the cancel of this one order, and takes the others that were asked for with it. */
+    keeps: null as string | null,
     /** What the exchange takes from an order that trades at once, in hundredths of a percent. */
     taker: '4.5',
     /** How many reads still show a position after it closed. */
@@ -301,7 +303,7 @@ export function exchange() {
   };
 
   function cancel(id: string, symbol: string): Leg {
-    if (faults.get(symbol) === 'cancels') return refusal('bad', 'cancels are down');
+    if (faults.get(symbol) === 'cancels' || state.keeps === id) return refusal('bad', 'cancels are down');
     const [key = id, o] = [...orders].find(([name, one]) => name === id || one.venueOrderId === id) ?? [];
     if (!o) return refusal('unknown_order', `no order ${id}`);
     if (o.status === 'canceled') return accepted(o);

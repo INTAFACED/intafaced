@@ -59,9 +59,11 @@ import {
   nameOf,
   toldWords,
   nothingLeft,
+  notBefore,
   someArrived,
   stillWaits,
   UNSENT,
+  uncancelled,
 } from './holds';
 import { asExchange, endsFirst } from './ends';
 import { isCoin, judgeCoin, ofCoin, sameCoinTerms, sellsAtAgreed } from './coin';
@@ -298,7 +300,8 @@ function unmoved(steps: readonly Step[], at: number): string[] {
     ...(later.length > 0 ? [`Not touched: ${list(later.map((one) => one.name))}.`] : []),
   ];
 }
-const leftUndone = (steps: readonly Step[], at: number): string[] => (steps[at]!.moves ? unmoved(steps, at) : undone(steps.slice(at + 1)));
+const leftUndone = (steps: readonly Step[], at: number, market: string): string[] =>
+  steps[at]!.moves ? unmoved(steps, at) : [...uncancelled(steps.slice(at + 1), market), ...undone(steps.slice(at + 1))];
 
 /** A send ends early only while nothing of it has left: the person stopped it, or the review it rests on is over. */
 interface Way {
@@ -1438,11 +1441,18 @@ export function createOrders(deps: OrdersDeps) {
       const step = steps[at]!;
       // A step around the order is about itself: that order went through before it, or hasn't been sent. A cancel that keeps a stop is too.
       const beside = step.do !== 'order' && steps.some((one) => one.do === 'order' || one.do === 'keep');
+      // Several cancels, each with an answer of its own: what the others were told would be lost with the words of the whole press.
+      const oneOf = uncancelled(steps, market).length > 0 && steps.length > 1;
       // One of a ladder is what was asked for, so it holds back every other order here. Its words say which one it is, what went before it and what didn't
       // go after it: after a reload nothing else knows that.
       const words =
-        step.moves || step.rung || beside
-          ? besideWords(nameOf(step, market), since, [...leftUndone(steps, at), ...(step.moves ? failed() : [])], went())
+        step.moves || step.rung || beside || oneOf
+          ? besideWords(
+              nameOf(step, market, steps),
+              since,
+              [...leftUndone(steps, at, market), ...(step.moves ? failed() : notBefore(failed()))],
+              went(),
+            )
           : `${mine.words} Sent at ${clock(since)}, no answer yet. Don't send it again: we are asking the exchange.`;
       const next: Held = {
         ...hold,
@@ -1592,7 +1602,7 @@ export function createOrders(deps: OrdersDeps) {
       if (step.do === 'sweep' && !(sent.is === 'taken' && sent.parts?.length === 0)) cancelled = true;
       if (sent.is === 'unanswered') {
         // What was still to come never goes out by itself, so the person hears what isn't there.
-        const left = [...(sent.beside ? [sent.beside] : []), ...leftUndone(steps, i)].filter((one) => !hold.words.includes(one));
+        const left = [...(sent.beside ? [sent.beside] : []), ...leftUndone(steps, i, market)].filter((one) => !hold.words.includes(one));
         hold = { ...hold, words: [hold.words, ...left].join(' '), lost: true };
         try {
           holdsHere.put(hold);
