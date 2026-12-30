@@ -1,5 +1,5 @@
-await t.go('/money'); await page.waitForTimeout(6000);
+print(await page.evaluate(() => new Date().toISOString()));
+await t.go('/'); await page.waitForTimeout(2000);
+await page.getByText('Test an idea', { exact: true }).first().click(); await page.waitForTimeout(4000);
 const x = await page.locator('body').innerText();
-print(x.slice(x.indexOf('Everything you have'), x.indexOf('Everything you have')+400));
-print(x.match(/Your ideas[\s\S]{0,60}/g)?.slice(0,3));
-await t.snap('money-after-midnight');
+print(x.match(/What traded by itself[\s\S]{0,400}/)?.[0]);
