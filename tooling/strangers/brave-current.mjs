@@ -263,7 +263,22 @@ async function session(page, minutes) {
   report('session complete', Math.floor((Date.now() - from) / 1000), 's', turns, 'cycles');
 }
 
-async function firstTrade(page, ask, home) {
+// Several down events before a single release exercise the browser's native key-repeat flag.
+async function heldEnter(page, until) {
+  await page.keyboard.down('Enter');
+  try {
+    if (until) await until.waitFor({ timeout: 12000 });
+    await wait(550);
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.down('Enter');
+      await wait(100);
+    }
+  } finally {
+    await page.keyboard.up('Enter');
+  }
+}
+
+async function firstTrade(page, ask, home, held) {
   let stage = 'start',
     submits = 0,
     errors = 0;
@@ -290,10 +305,35 @@ async function firstTrade(page, ask, home) {
     await page.keyboard.type('long BTC risk $25 stop 2%', { delay: 45 });
     stage = 'review';
     await wait(1100);
-    await page.keyboard.press('Enter');
     const scope = page.locator(home ? '.form.review:visible' : 'dialog.review[open]');
     const allow = scope.getByRole('button', { name: /^(Allow trading|Allow stops|Agree to the fee)/, disabled: false });
     const confirm = scope.getByRole('button', { name: home ? /^Hold to long BTC/i : /^Confirm buy BTC/i, disabled: false });
+    if (held) {
+      await page.evaluate(() => {
+        const totals = (window.enterCounts = { repeats: 0, allow: 0, confirm: 0 });
+        window.addEventListener(
+          'keydown',
+          (e) => {
+            if (e.isTrusted && e.key === 'Enter' && e.repeat) totals.repeats++;
+          },
+          true,
+        );
+        window.addEventListener(
+          'click',
+          (e) => {
+            const b = e.target.closest?.('dialog.review[open] button');
+            if (!b || !e.isTrusted) return;
+            if (b.innerText.startsWith('Allow trading')) totals.allow++;
+            if (b.innerText.startsWith('Confirm')) totals.confirm++;
+          },
+          true,
+        );
+      });
+      await heldEnter(page, allow);
+      assert.equal(submits, 0);
+      assert.ok(await allow.evaluate((b) => b === document.activeElement));
+      report('held review, permission focused, no grant', JSON.stringify(await page.evaluate(() => window.enterCounts)));
+    } else await page.keyboard.press('Enter');
     const actions = new Set();
     for (;;) {
       stage = 'permission or confirmation';
@@ -305,29 +345,20 @@ async function firstTrade(page, ask, home) {
       assert.ok(label && !actions.has(label));
       actions.add(label);
       report('before', label, 'submits', submits, JSON.stringify(await stateOfReview(page)));
-      if (label === 'Allow trading' && (await page.evaluate(() => document.activeElement === document.body))) {
-        await page.keyboard.press('Enter');
-        await wait(1800);
-        report('plain Enter before Tab', submits, JSON.stringify(await stateOfReview(page)));
-        await flat();
-        if (submits > 0) continue;
-      }
-      stage = 'tab to ' + label;
-      let tabs = 0;
-      while (!(await target.evaluate((b) => b === document.activeElement)) && tabs < 16) {
-        await page.keyboard.press('Tab');
-        tabs++;
-      }
+      stage = 'automatic focus on ' + label;
       assert.ok(await target.evaluate((b) => b === document.activeElement));
-      report('tabs to', label, tabs);
       await flat();
       stage = 'press ' + label;
       if (done) {
         assert.ok(actions.has('Allow trading'));
-        await page.keyboard.press('Enter', { delay: home ? 1600 : 60 });
+        assert.equal(submits, 2);
+        assert.equal((await ask('/order-history')).length, 0);
+        if (held) await heldEnter(page);
+        else await page.keyboard.press('Enter', { delay: home ? 1600 : 60 });
         break;
       }
-      await page.keyboard.press('Enter');
+      if (held) await heldEnter(page, confirm);
+      else await page.keyboard.press('Enter');
       await wait(2500);
       report('after', label, 'submits', submits, JSON.stringify(await stateOfReview(page)));
       await scope.getByRole('button', { name: new RegExp('^' + label) }).waitFor({ state: 'hidden', timeout: 10000 });
@@ -347,7 +378,12 @@ async function firstTrade(page, ask, home) {
     assert.ok(parseMoneyUnits(positions[0].size) > 0n);
     assert.equal(parseMoneyUnits(orders[0].remaining), parseMoneyUnits(positions[0].size));
     assert.equal((await ask('/order-history')).filter((h) => !h.order.trigger && !h.order.reduceOnly).length, 1);
-    report('first Ctrl+K order, one entry, stop matches', home ? 'Home' : 'desk');
+    report('first Ctrl+K order, one entry, stop matches', home ? 'Home' : 'desk', 'submits including permissions', submits);
+    if (held) {
+      const counts = await page.evaluate(() => window.enterCounts);
+      report('held Enter counts', JSON.stringify(counts));
+      assert.deepEqual(counts, { repeats: 18, allow: 1, confirm: 1 });
+    }
     stage = 'close';
     const f = await import('../../apps/customer/tests/real-app/next-front.mjs');
     await page.goto(pro);
@@ -422,7 +458,7 @@ async function run(test, dimensions) {
           await page.bringToFront();
           assert.ok(parseMoneyUnits((await ask('/balances')).find((b) => b.asset.startsWith('USDC')).free) > 0n);
           if (test === 'soak') await session(page, 120);
-          else await firstTrade(page, ask, test === 'Home');
+          else await firstTrade(page, ask, test === 'Home', test === 'held');
         },
         context,
       );
@@ -446,7 +482,9 @@ const screens = [
   [1920, 953, 1],
 ];
 if (process.argv[2] === 'soak') await run('soak', screens[3]);
-else {
+else if (process.argv[2] === 'keyboard') {
+  for (const screen of screens) await run('held', screen);
+} else {
   await run('Home', screens[1]);
   for (const screen of screens) await run('navigation', screen);
   for (const screen of screens) await run('desk', screen);
