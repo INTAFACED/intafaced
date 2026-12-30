@@ -48,6 +48,7 @@ import {
   swap,
   without,
 } from './layout.ts';
+import { ofMarket, sends } from './kinds.ts';
 
 export interface Now {
   desks: Desks;
@@ -561,7 +562,9 @@ export class Store {
     this.edit('Changed', (d, r) => {
       const was = d.boxes[id];
       if (!was || was.kind === kind) return null;
-      const boxes = { ...d.boxes, [id]: { ...itsOwn(was), kind, chosen: undefined } },
+      const // A list has no market of its own: alone, a press on a name in it would do nothing. It begins with the order, like every new one.
+        alone = was.link === 0 && !ofMarket(kind) && kind !== 'relative',
+        boxes = { ...d.boxes, [id]: { ...itsOwn(was), kind, chosen: undefined, ...(alone ? { link: 1 as const, market: null } : {}) } },
         tree = settle(d.tree, r.w, r.h, knows(boxes, this.kinds));
       return { tree, boxes };
     });
@@ -632,24 +635,33 @@ export class Store {
     this.past.at(-1)!.charts = charts;
     if (this.now.full) this.set({ full: null });
   }
+  /** Whether another box, here or in a window of its own, already goes with this group. `showing`: one that shows the group's market. */
+  joined(link: Link, but: Id | null, showing = false): boolean {
+    const { desk, away } = this.now,
+      all = [...Object.entries(desk.boxes), ...Object.entries(away).map(([id, b]) => ['@' + id, b] as const)];
+    return all.some(
+      ([id, b]) => id !== but && b.link === link && (ofMarket(b.kind) || b.kind === 'relative' || (!showing && sends(b.kind))),
+    );
+  }
   link(id: Id, link: Link, shows: MarketId): void {
     const { desks, desk, width } = this.now,
       b = boxOf(this.now, id);
     if (!b || b.link === link) return;
+    // A new group starts on the market of the box that opens it. A list shows none, so it never changes what a group stands on, here or on another desk.
+    const starts = link > 1 && (!desks.links[link] || (!sends(b.kind) && !this.joined(link, id)));
     if (id[0] === '@') {
       this.setAway(id, { link, market: link === 0 ? shows : null });
-      if (link > 1 && !desks.links[link]) {
+      if (starts) {
         const next = { ...desks, links: { ...desks.links, [link]: shows } };
         this.keep(next);
         this.set({ desks: next });
       }
       return;
     }
-    const used = Object.entries(desk.boxes).some(([k, x]) => k !== id && x.link === link),
-      own: Box = { ...itsOwn(b), link, market: link === 0 ? shows : null, ...(link === 0 ? { hand: true } : {}) },
+    const own: Box = { ...itsOwn(b), link, market: link === 0 ? shows : null, ...(link === 0 ? { hand: true } : {}) },
       next = save(desks, width, { ...desk, boxes: { ...desk.boxes, [id]: own } });
     if (this.lent && link === 0) this.picks(this.now.setUp.id).set(id, shows);
-    this.commit(link > 1 && (!used || !desks.links[link]) ? { ...next, links: { ...next.links, [link]: shows } } : next, 'Link');
+    this.commit(starts ? { ...next, links: { ...next.links, [link]: shows } } : next, 'Link');
   }
   // ---- by key
   step(id: Id, side: Side): Id | null {

@@ -9,6 +9,7 @@ import { boxOf } from './store';
 import type { Id } from './layout';
 import { Pop } from './Pop';
 import { away } from './window';
+import { sends } from './kinds';
 import { keys } from '../../../base/keys';
 
 export const LINKS = [1, 2, 3, 4, 5, 6] as const;
@@ -94,12 +95,13 @@ function LinkRow({ id }: { id: Id }) {
     b = boxOf(now, id);
   if (!b) return null;
   const shows = marketOf(b, now, market),
+    list = sends(b.kind),
     of = (l: Link) => {
-      const x = Object.values(now.desk.boxes).find((y) => y.link === l && partOf(y.kind)?.market);
-      return x ? base(marketOf(x, now, market)) : 'New group';
+      const on = l === 1 ? market : now.desks.links[l];
+      return on && (l === 1 || b.link === l || store.joined(l, id)) ? base(on) : 'New group';
     };
   return (
-    <div className="linkRow" role="group" aria-label="Changes market together with">
+    <div className="linkRow" role="group" aria-label={list ? 'Sends a market to' : 'Changes market together with'}>
       {LINKS.map((l) => (
         <button
           key={l}
@@ -111,29 +113,34 @@ function LinkRow({ id }: { id: Id }) {
           <Ring link={l} />
         </button>
       ))}
-      <button aria-pressed={b.link === 0} onClick={() => store.link(id, 0, shows)} className="alone">
-        Alone
-      </button>
+      {(!list || b.kind === 'relative' || b.link === 0) && (
+        <button aria-pressed={b.link === 0} onClick={() => store.link(id, 0, shows)} className="alone">
+          Alone
+        </button>
+      )}
     </div>
   );
 }
-/** What this box is linked to, and its market. Shown only when a desk holds more than one market. */
+/** What this box is linked to, and its market; on a list, where a press on a name goes. `marks` in `kinds.ts` says when it is shown. */
 export function Mark({ id }: { id: Id }) {
   const now = useDesk(),
     { market } = useShell(),
     b = boxOf(now, id);
   if (!b) return null;
-  const name = base(marketOf(b, now, market));
+  const name = base(marketOf(b, now, market)),
+    list = sends(b.kind),
+    goes = !b.link ? 'Sends a market nowhere' : `Sends a market to ${b.link === 1 ? 'the order' : 'group ' + b.link}, ${name}`;
   return (
     <Pop
       kind="pick"
-      label={name + ', change market or group'}
+      label={list ? goes + '. Change market or group' : name + ', change market or group'}
       data-pick={id}
-      className="boxMark"
+      className={list ? 'boxMark sends' : 'boxMark'}
       face={
         <>
+          {list && b.link > 0 && <Icon name="arrow" size={10} />}
           <Ring link={b.link} />
-          <b>{name}</b>
+          <b>{list && !b.link ? 'Alone' : name}</b>
         </>
       }
       onPointerEnter={(e) => {
@@ -148,6 +155,7 @@ export function Mark({ id }: { id: Id }) {
     >
       {(close) => (
         <>
+          {list && <small className="popName">Sends a market to</small>}
           <LinkRow id={id} />
           <MarketPick id={id} close={close} />
         </>
@@ -202,6 +210,12 @@ function Menu({ id, name, close }: { id: Id; name: string; close: () => void }) 
               Change market
             </button>
           )}
+        </>
+      )}
+      {sends(b.kind) && (
+        <>
+          <small className="popName">Sends a market to</small>
+          <LinkRow id={id} />
         </>
       )}
       {id[0] === '@' ? (
