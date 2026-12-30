@@ -1197,6 +1197,10 @@ body {
     opacity: 0.45;
   }
 }
+.ph .home .doors {
+  display: grid;
+  gap: 14px;
+}
 /* what needs you */
 .ph .need {
   min-height: 48px;
