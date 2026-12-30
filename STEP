@@ -1,4 +1,7 @@
-const G=globalThis,p=G.phone.p; G.txt=(pg)=>pg.evaluate(()=>document.body.innerText);
-await p.getByRole('button',{name:/^Send in/}).click(); await kit.wait(1500); await G.shot(p,'3-send-in');
-await p.getByRole('textbox',{name:'How much to send in'}).fill('3000'); await p.getByRole('button',{name:'Look at it once more'}).first().click(); await kit.wait(5000); await G.shot(p,'4-send-in-review'); print((await G.sheet(p)).match(/Send in[\s\S]{0,500}/)?.[0]);
-for (const c of await p.locator('.k-check input').all()) await c.check(); await G.hold(p,'Hold to send it in'); await kit.wait(12000); await G.shot(p,'5-in'); print((await G.sheet(p)).slice(0,500)); print('seconds',(Date.now()-G.t0)/1000);
+const G=globalThis,p=G.phone.p; const f=G.friends[0]; G.t0h=Date.now();
+await p.getByRole('button',{name:/^Friends/}).click(); await kit.wait(600); await p.getByRole('button',{name:'Copy the link for them'}).click(); await kit.wait(500); const l0=await p.evaluate(()=>navigator.clipboard.readText());
+const a=await G.keyed(f.t.ctx); G.ana=a; const q=a.p; await G.open(q,l0); await q.getByRole('textbox',{name:'What you call them'}).fill('Nora'); await q.getByRole('button',{name:'I help them'}).click(); await kit.wait(4000);
+G.owner=await G.findable(page); print('owner is '+G.owner);
+await G.at(q,'?kept=protect'); await q.getByRole('button',{name:'Make my main key'}).click(); await kit.wait(3500);
+const box=q.locator('.k-friends').first(); for (const n of [G.friends[1].name,G.friends[2].name,G.owner]) { const x=box.getByRole('textbox').first(); await x.fill('@'+n); await x.press('Enter'); await kit.wait(2500); }
+await q.getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(5000); await G.hold(q,'Hold to protect'); await kit.wait(1500); await G.over(q); await kit.wait(4000); print('ANA '+(await G.sheet(q)).slice(0,250)); print(Math.round((Date.now()-G.t0h)/1000)+'s');
