@@ -1,6 +1,3 @@
 const p = await open('phone'); page = p.page; page.setDefaultTimeout(8000);
-await page.getByRole('button', { name: /Protect your money/ }).first().click();
-await page.waitForTimeout(4000);
-await page.getByRole('button', { name: 'Make my main key' }).click();
-await page.waitForTimeout(10000);
-print((await page.locator('body').innerText()).slice(-1500));
+const inputs = page.locator('input:visible, textarea:visible');
+for (let i = 0; i < await inputs.count(); i++) print(i, await inputs.nth(i).getAttribute('placeholder'), await inputs.nth(i).getAttribute('aria-label'));
