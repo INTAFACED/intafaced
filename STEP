@@ -1,4 +1,4 @@
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/buy BTC on 15 minute candles.*1 try/}).click({timeout:5000}); await page.waitForTimeout(5000);
 await t.snap('lab-result');
-let x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('Desk /')+6).slice(0,900));
+let x=(await page.locator('body').innerText()).replace(/\n+/g,' / '); print(x.slice(x.indexOf('Desk /')+6).slice(0,700));
 print((await page.locator('button:visible').allInnerTexts()).map(b=>b.replace(/\n/g,' ')).filter(Boolean).slice(8));
