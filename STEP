@@ -1,3 +1,8 @@
-const st = async () => { const b = await kit.venueBook(user); const live = b.orders.filter(o=>o.trigger&&!o.waitsForEntry).map(o=>o.remaining); return {b, s: b.orders.map(o=>`${o.side} ${o.trigger?('STOP@'+o.trigger.price+(o.waitsForEntry?' waiting':' live')):('limit@'+o.price)} ${o.remaining}/${o.amount}`).join(' ; ')+' | pos='+b.positions.map(p=>p.size)}; };
-await page.goto('about:blank');
-let prev=''; for (let i=0;i<100;i++){ const {b,s}=await st(); if (s!==prev){print(i*4+'s '+s); prev=s;} if (!b.orders.some(o=>!o.trigger)) break; await new Promise(r=>setTimeout(r,4000)); }
+t = await home('phone'); page = t.page;
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Markets',exact:true}).or(page.getByRole('link',{name:'Markets',exact:true})).first().click(); await page.waitForTimeout(2500);
+await page.locator('button:visible, a:visible').filter({hasText:'BANANA'}).first().click(); await page.waitForTimeout(4000);
+await t.snap('phone-filled');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1100));
+print(await t.close('BANANA').catch(e=>'ERR '+e.message.slice(0,500)));
+print('end: '+await kit.venueBook(user).then(x=>kit.bookLine(x)));
