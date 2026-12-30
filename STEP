@@ -6,5 +6,15 @@ let latest;page.on('response',async r=>{try{if(!r.ok()||!r.url().includes('daily
 const badge=async()=>print((await page.getByRole('button').allTextContents()).filter(x=>/Day limit|left today|opens tomorrow/.test(x)).slice(0,4));
 const reload=async()=>{await page.reload();await kit.settlePage(page);await wait(1300);await badge();await rule();await state()};
 
-const set=async(val)=>{await page.keyboard.press('Control+k');const box=page.getByRole('dialog',{name:'Search and do anything'});await box.getByRole('combobox').fill('day limit '+val);await box.getByRole('option').filter({hasText:'Day limit $'+val}).click();await wait(600);const words=await s(box);print(words.slice(0,650));if(!words.includes('$'+val)||!/new trades (wait|stop)/i.test(words))return;const saved=page.waitForResponse(r=>r.url().includes('dailyLoss.set'),{timeout:12000});await box.getByRole('button',{name:/^Set it/}).click({delay:1200});print('set',(await saved).status());await wait(800);if(await box.isVisible())await page.keyboard.press('Escape');await badge();await rule()};
-await page.keyboard.press('Escape');await reload();const book=JSON.stringify(await kit.venueBook(user));await set(57);await reload();print('protection unchanged',book===JSON.stringify(await kit.venueBook(user)))
+const draft=async(coin,size,lev,stop,mode='Isolated')=>{
+const ticket=page.getByRole('form',{name:'Order for '+coin+'-PERP',exact:true});if(!await ticket.isVisible())await go('/trade/futures?symbol='+coin+'-PERP&layout=pro&place=positions');
+await ticket.waitFor();await b('Buy / Long',ticket).click();await b('market',ticket).click();
+await b('Margin mode and leverage').click();
+const panel=page.getByRole('dialog',{name:'Margin mode and leverage'});await b(mode,panel).click();await panel.getByRole('textbox',{name:'Leverage',exact:true}).fill(String(lev));await page.keyboard.press('Enter');await panel.waitFor({state:'hidden'});
+if(!(await s(b('Margin mode and leverage'))).includes(mode))throw Error('mode');
+await ticket.getByRole('combobox',{name:'Size in'}).click();await ticket.locator('[role=option][data-unit=base]').click();await ticket.getByRole('textbox',{name:'Size',exact:true}).fill(size);
+const check=ticket.getByRole('checkbox',{name:/^Auto-(sell|close)$/});await check.setChecked(!!stop);if(stop)await ticket.getByRole('textbox',{name:/^Auto-(sell|close) price$/}).fill(String(stop));
+await wait(650);print((await s(ticket)).slice(0,720));
+const review=ticket.getByRole('button',{name:/^Review/});if(await review.isVisible()&&await review.isEnabled()){await review.click();await wait(800);print(await s(d))}};
+const send=async(name)=>{const button=d.getByRole('button',{name:new RegExp('^'+name)});if(!await button.isVisible()||!await button.isEnabled()){print(await s(d));return false}await button.click();await wait(1800);print(await s(d));await state();await rule();return true};const pos=async()=>{await page.getByRole('tab',{name:/^Positions/}).click();await wait(450);print(await s(page.locator('table.openPositions')))};
+await badge();await pos();await b('Edit BTC exits').click();const field=d.getByRole('textbox',{name:/^Auto-(?:sell|close) \(stop loss\)$/});await field.fill('59700');await d.getByRole('button',{name:'Review exits',exact:true}).click();await wait(700);print(await s(d));if((await s(d)).includes('59,700'))await send('Set BTC stop');
