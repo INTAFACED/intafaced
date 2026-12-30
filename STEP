@@ -1,5 +1,5 @@
-const p = await home('phone');
-await p.page.goto(new URL('/trade/futures?symbol=BTC-PERP', p.page.url()).href);
-await p.page.waitForTimeout(6000);
+const p = await home('laptop');
+await p.page.getByRole('button',{name:'Test an idea'}).or(p.page.getByRole('link',{name:'Test an idea'})).first().click();
+await p.page.waitForTimeout(4000);
 print(p.page.url().replace(/https?:\/\/[^/]+/,''));
-await p.snap('trade');
+await p.snap('idea');
