@@ -1,3 +1,4 @@
-await t.go('/money'); await t.draws(30);
-print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('money');
+await page.getByText('Somebody new').first().click(); await t.draws(30);
+const d = page.locator('[role=dialog]').last();
+print((await (await d.count() ? d : page.locator('body')).innerText()).slice(0,1500));
+await t.snap('somebody-new');
