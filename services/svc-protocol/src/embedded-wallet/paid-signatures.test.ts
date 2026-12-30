@@ -55,28 +55,31 @@ async function refusal(work: () => Promise<unknown>) {
 }
 
 describe('the monthly ceiling on paid signatures', () => {
-  it('the 401st prepare in a month is refused with the typed error in plain words, and the 1st of the next month passes', async () => {
+  it('the first prepare past the month’s ceiling is refused with the typed error in plain words, some are kept for others and 40 to end things, and the 1st of the next month passes', async () => {
     const { deps, paid, lines } = await setup(400);
     const testerId = (i: number) => `44444444-4444-4444-8444-${String(i).padStart(12, '0')}`;
     const testerAddress = (i: number) => getAddress(`0x444444444444444444444444444444444444${String(i).padStart(4, '0')}`);
     const store = deps.store as MemoryEmbeddedWalletStore;
-    for (let u = 1; u <= 10; u++) {
+    // Ten people: 13 are sure for each, and for three who may still come.
+    const each = (u: number) => (u <= 7 ? 40 : u === 8 ? 15 : 13);
+    for (let u = 1; u <= 9; u++) await store.insert(row(testerId(u), testerAddress(u), false));
+    for (let u = 1; u <= 9; u++) {
       const uid = testerId(u);
       const addr = testerAddress(u);
-      await store.insert(row(uid, addr, false));
-      for (let n = 1; n <= 40; n++)
+      for (let n = 1; n <= each(u); n++)
         expect(await spendPaidSignature(deps, { userId: uid, address: addr, key: `order:${n}`, now: NOV })).toEqual({
           counted: true,
         });
     }
-    const refused = await refusal(() => spendPaidSignature(deps, { userId: TESTER, address: OWNER_ADDRESS, key: 'order:401', now: NOV }));
+    for (let n = 1; n <= 13; n++) await spendPaidSignature(deps, { userId: TESTER, address: OWNER_ADDRESS, key: `order:${n}`, now: NOV });
+    const refused = await refusal(() => spendPaidSignature(deps, { userId: TESTER, address: OWNER_ADDRESS, key: 'order:361', now: NOV }));
     expect(refused.code).toBe('wallet.paid_signatures_spent');
     expect(refused.message).toBe(
-      "This month's 400 signatures at the beta's wallet provider are used up, so nothing was prepared and nothing will be signed. Signing opens again on 2026-12-01 (UTC).",
+      "This month's 400 signatures at the beta's wallet provider are used up, but for those that are kept for others and to end things, so nothing was prepared and nothing will be signed. Signing opens again on 2026-12-01 (UTC).",
     );
-    expect(await paid.count('2026-11')).toBe(400);
-    expect(lines.at(-1)).toEqual({ msg: 'protocol.paid_signatures', month: '2026-11', count: 400, ceiling: 400, at: NOV.toISOString() });
-    expect(await spendPaidSignature(deps, { userId: TESTER, address: OWNER_ADDRESS, key: 'order:401', now: DEC_1 })).toEqual({
+    expect(await paid.count('2026-11')).toBe(321);
+    expect(lines.at(-1)).toEqual({ msg: 'protocol.paid_signatures', month: '2026-11', count: 321, ceiling: 400, at: NOV.toISOString() });
+    expect(await spendPaidSignature(deps, { userId: TESTER, address: OWNER_ADDRESS, key: 'order:361', now: DEC_1 })).toEqual({
       counted: true,
     });
     expect(await paid.count('2026-12')).toBe(1);

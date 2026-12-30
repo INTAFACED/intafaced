@@ -29,6 +29,23 @@ const Mark = ({ of }: { of: keyof typeof MARK }): JSX.Element => (
     <path d={MARK[of]} />
   </svg>
 );
+/** Said before the last few, so that nobody finds out in the middle of something. */
+const FEW = 5;
+function Left({ of }: { of: NonNullable<Wallets['made']>['left'] }): JSX.Element | null {
+  if (!of || of.more > FEW) return null;
+  const { more, ends, again } = of,
+    then = `All of it is back on ${day(again)}.`;
+  const still = `ends orders and takes permissions away, ${ends === 1 ? 'once' : `${ends} times`}`;
+  return (
+    <p className="wl-small wl-heed" role="status">
+      {more > 0
+        ? `It can confirm ${more === 1 ? 'one more thing' : `${more} more things`} this month. After that it only ${still}. ${then}`
+        : ends > 0
+          ? `It has confirmed all it can this month. It still ${still}. ${then}`
+          : `It can confirm nothing more this month. What you set still ends by itself on its end date, and your main key still stops protected money. ${then}`}
+    </p>
+  );
+}
 const Line = ({
   face,
   name,
@@ -354,6 +371,7 @@ function Ours({
           device, take the passkey saved with your Apple or Google account, or point your phone at the code your browser shows.
         </p>
       )}
+      <Left of={made.left} />
       {backup.length > 0 ? (
         <>
           <h2>{backedUp ? `A second way in, since ${day(backedUp)}` : 'Keep a second way in'}</h2>

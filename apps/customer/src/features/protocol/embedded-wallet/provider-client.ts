@@ -1,10 +1,12 @@
 import type {
   EmbeddedWalletNodeReadMethod,
   EmbeddedWalletPasskey,
+  ProtocolEmbeddedWalletMaySignInput,
   ProtocolEmbeddedWalletProvider,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import type { TypedDataDefinition } from 'viem';
 import { base64url } from '../../session/plain';
+import type { WalletDoor } from './owner-transaction';
 
 type Viem = typeof import('./provider-client-viem');
 
@@ -19,10 +21,32 @@ function viemLoader(importer: () => Promise<Viem>): () => Promise<Viem> {
 
 const defaultLoadViem = viemLoader(() => import('./provider-client-viem'));
 
-export type ClientFailure = 'down' | 'passkey' | 'refused' | 'busy' | 'unsupported' | 'spent' | 'chain' | 'in_doubt';
+export type ClientFailure =
+  | 'down'
+  | 'passkey'
+  | 'refused'
+  | 'busy'
+  | 'unsupported'
+  /** The month's signatures are used up, also those kept to end things. */
+  | 'spent'
+  /** This person's share of them is. What only takes something away still goes. */
+  | 'share_used'
+  | 'chain'
+  | 'in_doubt'
+  /** Another one of this wallet took its number, so it never went in and never will. */
+  | 'replaced'
+  /** The network takes more for it by now than it offers. */
+  | 'fee_rose'
+  /** Where real money is, this wallet doesn't send yet. */
+  | 'real_network'
+  /** It has too little of the network's own coin. */
+  | 'fee'
+  /** What the provider signed isn't what the person confirmed. */
+  | 'not_as_shown';
 
 export type ChainReadMethod = EmbeddedWalletNodeReadMethod;
 
+/** Null: the node says there is nothing. Undefined: nobody answered. */
 export type NodeRead = (method: ChainReadMethod, params: unknown[], chainId: number) => Promise<unknown>;
 
 export interface WalletTransaction {
@@ -33,10 +57,19 @@ export interface WalletTransaction {
   nonce: number;
 }
 
-export type ClientResult<T> = { ok: true; data: T } | { ok: false; failure: ClientFailure; nothingSent?: true };
+/** The earlier one that everything after it waits for. */
+export interface WaitsFor {
+  readonly to: string;
+  readonly since: number;
+  /** After this another one may take its number. */
+  readonly until: number;
+  /** That time is over: the next press goes out instead of it. */
+  readonly instead?: true;
+}
+export type ClientResult<T> = { ok: true; data: T } | { ok: false; failure: ClientFailure; nothingSent?: true; waits?: WaitsFor };
 
 export interface EmbeddedWalletClient {
-  /** It can only sign so far: every transaction is turned away. Left out: it sends. */
+  /** It can only sign: every transaction is turned away. Left out: it sends. */
   readonly signsOnly?: true;
   createPasskey(): Promise<ClientResult<EmbeddedWalletPasskey>>;
   signMessage(walletId: string, message: string): Promise<ClientResult<{ signature: string; address: string }>>;
@@ -252,15 +285,20 @@ export function testProviderClient(
     sendTransaction: (walletId, transaction) => sendOnce(inDoubt, walletId, transaction, act),
     async read(method, params, chainId) {
       const answer = await call('rpc', { method, params, chainId });
-      if (!answer || answer.status !== 200) return null;
+      if (!answer || answer.status !== 200) return undefined;
       const body = answer.body as { result?: unknown } | null;
-      return body && 'result' in body ? (body.result ?? null) : null;
+      return body && 'result' in body ? (body.result ?? null) : undefined;
     },
   };
 }
 
 export const OWNER_PROVIDER_API = 'https://api.turnkey.com';
 const SIGN_RAW_PAYLOAD = 'ACTIVITY_TYPE_SIGN_RAW_PAYLOAD_V2';
+/** The provider reads the whole transaction and not a bare hash, so what the passkey stands for can be read there too. */
+const SIGN_TRANSACTION = 'ACTIVITY_TYPE_SIGN_TRANSACTION_V2';
+const PROVIDER_TIMEOUT_MS = 15_000;
+/** So long until the same request is asked again. To the provider that is the same signature, neither a new one nor paid twice. */
+const PROVIDER_AGAIN_MS = [500, 1_500, 3_000];
 
 export interface OwnerProviderWallet {
   address: string;
@@ -268,7 +306,10 @@ export interface OwnerProviderWallet {
   signerTicket?: string | undefined;
 }
 
-type Fetcher = (url: string, init: { method: 'POST'; headers: Record<string, string>; body: string }) => Promise<Response>;
+type Fetcher = (
+  url: string,
+  init: { method: 'POST'; headers: Record<string, string>; body: string; signal?: AbortSignal },
+) => Promise<Response>;
 
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -294,6 +335,9 @@ export function ownerProviderClient(
     fetch?: Fetcher;
     read?: NodeRead;
     loadViem?: () => Promise<Viem>;
+    door?: WalletDoor;
+    now?: () => number;
+    wait?: (ms: number) => Promise<void>;
   } = {},
 ): EmbeddedWalletClient {
   const unsupported = async () => ({ ok: false as const, failure: 'unsupported' as const });
@@ -302,14 +346,117 @@ export function ownerProviderClient(
   const loadViem = deps.loadViem ? viemLoader(deps.loadViem) : defaultLoadViem;
   if (deps.wallet) void loadViem().catch(() => {});
 
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  /**
+   * Asks the passkey for exactly this request, and then the provider. `again`: while it has no answer the same request is asked again. `mayNot`: whether it is
+   * counted, which is asked while the person looks at their passkey, so that nobody waits for it. Without that the provider gets nothing.
+   */
+  async function submit(
+    path: string,
+    request: { type: string; organizationId: string; parameters: Record<string, string> },
+    { again = [], mayNot }: { again?: readonly number[]; mayNot?: Promise<ClientFailure | null> } = {},
+  ): Promise<ClientResult<Record<string, unknown>>> {
+    const { type, organizationId, parameters } = request;
+    const body = JSON.stringify({ type, timestampMs: String(Date.now()), organizationId, parameters });
+    const assertion = await assert(await stampChallenge(body), []);
+    if (!assertion.ok) return assertion;
+    const uncounted = await mayNot;
+    if (uncounted) return { ok: false, failure: uncounted, nothingSent: true };
+    const stamp = JSON.stringify({
+      authenticatorData: assertion.data.authenticatorData,
+      clientDataJson: assertion.data.clientDataJSON,
+      credentialId: assertion.data.credentialId,
+      signature: assertion.data.signature,
+    });
+    for (let n = 0; ; n += 1) {
+      const said = await answerOf(path, body, stamp);
+      const ms = again[n];
+      if (said.ok || said.failure !== 'down' || ms === undefined) return said;
+      await wait(ms);
+    }
+  }
+
+  async function answerOf(path: string, body: string, stamp: string): Promise<ClientResult<Record<string, unknown>>> {
+    let res: Response;
+    let answer: unknown;
+    try {
+      res = await send(`${OWNER_PROVIDER_API}/public/v1/submit/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'X-Stamp-WebAuthn': stamp },
+        body,
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      });
+      if (res.status >= 500) return { ok: false, failure: 'down' };
+      if (res.status !== 200 && res.status !== 429) return { ok: false, failure: 'refused' };
+      const text = await res.text();
+      // External: its "rate limited" and "over its allotted quota" are both a 429, and only the second lasts until the next month.
+      if (res.status === 429) return { ok: false, failure: /allotted quota/i.test(text) ? 'spent' : 'busy' };
+      answer = JSON.parse(text);
+    } catch {
+      return { ok: false, failure: 'down' };
+    }
+    const activity = (answer as { activity?: { status?: unknown; result?: unknown } } | null)?.activity;
+    if (activity?.status === 'ACTIVITY_STATUS_PENDING' || activity?.status === 'ACTIVITY_STATUS_CREATED')
+      return { ok: false, failure: 'down' };
+    if (activity?.status !== 'ACTIVITY_STATUS_COMPLETED') return { ok: false, failure: 'refused' };
+    return {
+      ok: true,
+      data: typeof activity.result === 'object' && activity.result !== null ? (activity.result as Record<string, unknown>) : {},
+    };
+  }
+
+  async function sendTransaction(walletId: string, transaction: WalletTransaction): Promise<ClientResult<{ hash: string }>> {
+    const { wallet, door, read } = deps;
+    if (!door || !read) return { ok: false, failure: 'unsupported', nothingSent: true };
+    const organizationId = walletId.split('/')[0];
+    if (!wallet || wallet.providerWalletId !== walletId || !organizationId) return { ok: false, failure: 'refused', nothingSent: true };
+    const sending = await import('./owner-transaction').catch(() => null);
+    // Before this page was loaded something of theirs may have gone out, and without it nobody can say.
+    if (!sending) return { ok: false, failure: 'down' };
+    return sending.sendAsOwner(
+      {
+        read,
+        door,
+        viem: loadViem,
+        wait,
+        ...(deps.now ? { now: deps.now } : {}),
+        async sign(unsigned) {
+          const { getAddress } = await loadViem();
+          const signed = await submit(
+            'sign_transaction',
+            {
+              type: SIGN_TRANSACTION,
+              organizationId,
+              parameters: {
+                signWith: getAddress(wallet.address),
+                // External: without the 0x, as the provider's own library sends it.
+                unsignedTransaction: unsigned.replace(/^0x/, ''),
+                type: 'TRANSACTION_TYPE_ETHEREUM',
+              },
+            },
+            { again: PROVIDER_AGAIN_MS },
+          );
+          if (!signed.ok) return signed;
+          const result = signed.data.signTransactionResult as { signedTransaction?: unknown } | undefined;
+          return { ok: true, data: result?.signedTransaction };
+        },
+      },
+      { address: wallet.address, walletId },
+      transaction,
+    );
+  }
+
   async function signHash(
     walletId: string,
+    what: (hash: `0x${string}`) => ProtocolEmbeddedWalletMaySignInput,
     makeHash: (viem: Viem) => `0x${string}` | null,
     recover: (viem: Viem, signature: `0x${string}`) => Promise<string>,
   ): Promise<ClientResult<{ signature: string; address: string }>> {
-    const wallet = deps.wallet;
+    const { wallet, door } = deps;
     const subOrganizationId = walletId.split('/')[0];
     if (!wallet || wallet.providerWalletId !== walletId || !subOrganizationId) return { ok: false, failure: 'refused' };
+    if (!door) return { ok: false, failure: 'unsupported', nothingSent: true };
     let viem: Viem;
     try {
       viem = await loadViem();
@@ -320,47 +467,22 @@ export function ownerProviderClient(
     const hash = makeHash(viem);
     if (!hash) return { ok: false, failure: 'refused' };
     const checksummed = viem.getAddress(wallet.address);
-    const body = JSON.stringify({
-      type: SIGN_RAW_PAYLOAD,
-      timestampMs: String(Date.now()),
-      organizationId: subOrganizationId,
-      parameters: {
-        signWith: checksummed,
-        payload: hash,
-        encoding: 'PAYLOAD_ENCODING_HEXADECIMAL',
-        hashFunction: 'HASH_FUNCTION_NO_OP',
+    const answer = await submit(
+      'sign_raw_payload',
+      {
+        type: SIGN_RAW_PAYLOAD,
+        organizationId: subOrganizationId,
+        parameters: {
+          signWith: checksummed,
+          payload: hash,
+          encoding: 'PAYLOAD_ENCODING_HEXADECIMAL',
+          hashFunction: 'HASH_FUNCTION_NO_OP',
+        },
       },
-    });
-    const assertion = await assert(await stampChallenge(body), []);
-    if (!assertion.ok) return assertion;
-    const stamp = JSON.stringify({
-      authenticatorData: assertion.data.authenticatorData,
-      clientDataJson: assertion.data.clientDataJSON,
-      credentialId: assertion.data.credentialId,
-      signature: assertion.data.signature,
-    });
-    let res: Response;
-    try {
-      res = await send(`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'X-Stamp-WebAuthn': stamp },
-        body,
-      });
-    } catch {
-      return { ok: false, failure: 'down' };
-    }
-    if (res.status >= 500) return { ok: false, failure: 'down' };
-    if (res.status === 429) return { ok: false, failure: 'busy' };
-    if (res.status !== 200) return { ok: false, failure: 'refused' };
-    let answer: unknown;
-    try {
-      answer = await res.json();
-    } catch {
-      return { ok: false, failure: 'down' };
-    }
-    const activity = (answer as { activity?: { status?: unknown; result?: { signRawPayloadResult?: unknown } } } | null)?.activity;
-    if (activity?.status !== 'ACTIVITY_STATUS_COMPLETED') return { ok: false, failure: 'refused' };
-    const signature = joinSignature(activity.result?.signRawPayloadResult);
+      { mayNot: door.maySign(what(hash)).catch((): ClientFailure => 'down') },
+    );
+    if (!answer.ok) return answer;
+    const signature = joinSignature(answer.data.signRawPayloadResult);
     if (!signature) return { ok: false, failure: 'down' };
     let signer: string;
     try {
@@ -369,15 +491,19 @@ export function ownerProviderClient(
       return { ok: false, failure: 'refused' };
     }
     if (signer.toLowerCase() !== wallet.address.toLowerCase()) return { ok: false, failure: 'refused' };
+    // Nobody waits for it. Unsaid, its place in the month's count lapses: that is the cheaper mistake.
+    void door.signed(hash, signature).catch(() => {});
     return { ok: true, data: { signature, address: checksummed } };
   }
 
   return {
-    signsOnly: true,
+    // Without somebody to read the network and hand it in, every transaction is turned away.
+    ...(deps.door && deps.read ? {} : { signsOnly: true as const }),
     createPasskey: deps.create ?? createWalletPasskey,
     signMessage: (walletId, message) =>
       signHash(
         walletId,
+        (hash) => ({ what: 'message', hash }),
         (viem) => viem.hashMessage(message),
         (viem, signature) => viem.recoverMessageAddress({ message, signature }),
       ),
@@ -385,6 +511,8 @@ export function ownerProviderClient(
       const t = typedData as TypedDataDefinition;
       return signHash(
         walletId,
+        // Its numbers can be too big for JSON, and as text they are the same number.
+        () => ({ what: 'typed data', json: JSON.stringify(t, (_, value: unknown) => (typeof value === 'bigint' ? String(value) : value)) }),
         (viem) => {
           try {
             return viem.hashTypedData(t);
@@ -397,8 +525,8 @@ export function ownerProviderClient(
     },
     exportKey: unsupported,
     addRecoveryPasskey: unsupported,
-    sendTransaction: unsupported,
-    read: deps.read ?? (async () => null),
+    sendTransaction,
+    read: deps.read ?? (async () => undefined),
   };
 }
 
@@ -406,9 +534,11 @@ export function embeddedWalletClient(
   provider: ProtocolEmbeddedWalletProvider | null,
   wallet: OwnerProviderWallet | null = null,
   read?: NodeRead,
+  door?: WalletDoor,
 ): EmbeddedWalletClient | null {
   if (provider?.id === 'test' && provider.test)
     return testProviderClient({ inDoubt: SENDS_IN_DOUBT, ...(provider.noPasskey ? { ticket: wallet?.signerTicket ?? null } : {}) });
-  if (provider?.id === 'turnkey' && !provider.test) return ownerProviderClient({ wallet, ...(read ? { read } : {}) });
+  if (provider?.id === 'turnkey' && !provider.test)
+    return ownerProviderClient({ wallet, ...(read ? { read } : {}), ...(door ? { door } : {}) });
   return null;
 }

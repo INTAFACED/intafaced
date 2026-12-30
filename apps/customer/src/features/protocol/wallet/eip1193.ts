@@ -16,7 +16,8 @@ export type SignResult =
   | { status: 'rejected'; detail?: string }
   | {
       status: 'failed';
-      reason: 'timeout' | 'wallet_error' | 'busy' | 'chain_mismatch' | 'not_connected' | 'invalid_request';
+      /** `not_sent`: our own wallet says why, and that nothing left. */
+      reason: 'timeout' | 'wallet_error' | 'busy' | 'chain_mismatch' | 'not_connected' | 'invalid_request' | 'not_sent';
       message: string;
     };
 
@@ -54,6 +55,15 @@ function isLimitExceeded(error: unknown): boolean {
 
 export const SIGN_TIMEOUT_MS = 120_000;
 
+/** Only a wallet of ours knows for certain whether anything left, and only its words for it are passed on. Any other wallet could say what it likes. */
+const TOLD = new WeakMap<object, 'nothing sent' | 'not known'>();
+const OURS = new WeakSet<Eip1193Provider>();
+export function tellsItself<E extends Error>(error: E, what: 'nothing sent' | 'not known'): E {
+  TOLD.set(error, what);
+  return error;
+}
+export const isOurOwn = (provider: Eip1193Provider): void => void OURS.add(provider);
+
 export async function runSignRequest(
   provider: Eip1193Provider,
   account: string,
@@ -62,9 +72,18 @@ export async function runSignRequest(
   configuredChain: number = APP_CHAIN_ID,
 ): Promise<SignResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let handedOver = false;
   const timeout = new Promise<SignResult>((resolve) => {
     timer = setTimeout(
-      () => resolve({ status: 'failed', reason: 'timeout', message: 'The wallet did not answer in time. Nothing was signed or sent.' }),
+      () =>
+        resolve({
+          status: 'failed',
+          reason: 'timeout',
+          message:
+            handedOver && OURS.has(provider)
+              ? 'The wallet did not answer in time. Whether it was sent is not known.'
+              : 'The wallet did not answer in time. Nothing was signed or sent.',
+        }),
       timeoutMs,
     );
   });
@@ -99,6 +118,7 @@ export async function runSignRequest(
           ? { status: 'signed', signature }
           : { status: 'failed', reason: 'wallet_error', message: 'The wallet returned no signature.' };
       }
+      handedOver = true;
       const hash = await provider.request({
         method: 'eth_sendTransaction',
         params: [transactionParams(request, account, configuredChain)],
@@ -111,6 +131,13 @@ export async function runSignRequest(
         const words = (error as { message?: unknown }).message;
         return typeof words === 'string' && words.trim() ? { status: 'rejected', detail: words.trim() } : { status: 'rejected' };
       }
+      const told = error instanceof Error ? TOLD.get(error) : undefined;
+      if (told && error instanceof Error)
+        return {
+          status: 'failed',
+          reason: told === 'not known' ? 'wallet_error' : isLimitExceeded(error) ? 'busy' : 'not_sent',
+          message: error.message,
+        };
       if (isLimitExceeded(error))
         return {
           status: 'failed',

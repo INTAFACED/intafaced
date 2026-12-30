@@ -6,7 +6,7 @@ import { createEdgeContext } from '@intafaced/contracts/edge';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';
 import { betaShortcuts, checkAccess, edgeTrustFromEnv, isBetaPostureEnv, isExplicitDevOrTest } from '@intafaced/config';
-import { getAddress, type Address } from 'viem';
+import { getAddress, isAddressEqual, type Address } from 'viem';
 import { env } from './env.js';
 import { protocolGasPosture, venueVaultFromKek } from './chain/policy-surface.js';
 import * as schema from './db/schema.js';
@@ -32,6 +32,7 @@ import { PostgresEmbeddedWalletStore, postgresSecondWallets } from './embedded-w
 import { PostgresPaidSignatureStore } from './embedded-wallet/paid-signatures.pg.js';
 import { PostgresTestGiftStore } from './test-gift/gift.pg.js';
 import { registerTestGiftDoor } from './test-gift/door.js';
+import { PostgresHandedInStore } from './embedded-wallet/handed-in.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
@@ -248,6 +249,10 @@ export const appRouter = createProtocolRouter({
     paidCeiling: () => paidSignatureCeiling,
     paidLog: writeLine,
     nodes: () => walletNodes,
+    handedIn: new PostgresHandedInStore(db.sql),
+    keeperOn: (chainId) => keepers.get(chainId) ?? null,
+    isOwnKey: async (userId, chainId, key) =>
+      (await followStore.of(userId)).some((one) => one.chainId === chainId && one.keys.some((shown) => isAddressEqual(shown, key))),
   },
   testGifts,
   protectedAccounts: {

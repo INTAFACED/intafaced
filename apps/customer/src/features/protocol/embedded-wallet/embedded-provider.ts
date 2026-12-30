@@ -1,6 +1,7 @@
 import { parseChainId, toHexChainId, type Eip1193Provider, type WalletInfo } from '../../../shared/eip1193';
-import { APP_CHAIN_ID } from '../wallet/eip1193';
-import type { ChainReadMethod, ClientFailure, EmbeddedWalletClient } from './provider-client';
+import { APP_CHAIN_ID, isOurOwn, tellsItself } from '../wallet/eip1193';
+import { shareUsedWords, spentWords, waitsWords } from './owner-words';
+import type { ChainReadMethod, ClientFailure, EmbeddedWalletClient, WaitsFor } from './provider-client';
 
 /** External: EIP-1193 error codes: 4001 rejected, 4100 unauthorised, 4200 unsupported, 4900/4901 disconnected. */
 class ProviderRpcError extends Error {
@@ -23,7 +24,17 @@ const INVALID_PARAMS = -32602;
 /** External: EIP-1474 -32005 "limit exceeded". */
 const LIMIT_EXCEEDED = -32005;
 
-function failureError(failure: ClientFailure, nothingSent = false): ProviderRpcError {
+interface Failed {
+  readonly failure: ClientFailure;
+  readonly nothingSent?: boolean;
+  readonly waits?: WaitsFor;
+}
+/** `sends`: only then can anything have left, and only `down` without a word for it leaves that open. */
+function failureError(failed: Failed, sends = false): ProviderRpcError {
+  const { failure, nothingSent = false } = failed;
+  return tellsItself(wordsFor(failed), sends && failure === 'down' && !nothingSent ? 'not known' : 'nothing sent');
+}
+function wordsFor({ failure, nothingSent = false, waits }: Failed): ProviderRpcError {
   switch (failure) {
     case 'passkey':
       return new ProviderRpcError(USER_REJECTED, 'The passkey check did not pass. Nothing was signed or sent.');
@@ -39,25 +50,40 @@ function failureError(failure: ClientFailure, nothingSent = false): ProviderRpcE
           : 'The wallet provider stopped answering after the passkey: whether it signed or sent is not known.',
       );
     case 'in_doubt':
+      return new ProviderRpcError(INTERNAL, waitsWords(waits));
+    case 'replaced':
       return new ProviderRpcError(
         INTERNAL,
-        'An earlier transaction from this wallet got no answer and may already be on the chain. Nothing more was sent.',
+        'Another transaction of this wallet went in instead of this one, which was never sent. Do it again.',
       );
+    case 'fee_rose':
+      return new ProviderRpcError(INTERNAL, 'The network’s fee went up in that moment. Nothing was sent. Try again.');
     case 'chain':
       return new ProviderRpcError(INTERNAL, 'The chain refused this transaction before it was sent. Nothing was sent.');
+    case 'real_network':
+      return new ProviderRpcError(UNSUPPORTED_METHOD, 'This wallet sends on practice networks only for now. Nothing was sent.');
+    case 'fee':
+      return new ProviderRpcError(INTERNAL, 'The wallet has too little ETH there for the network’s fee. Nothing was sent.');
+    case 'not_as_shown':
+      return new ProviderRpcError(INTERNAL, 'What came back signed was not what was asked for, so it was not sent.');
     case 'spent':
-      return new ProviderRpcError(INTERNAL, 'The wallet provider refused this request. Nothing was signed or sent.');
+      return new ProviderRpcError(LIMIT_EXCEEDED, `${spentWords()} Nothing was signed or sent.`);
+    case 'share_used':
+      return new ProviderRpcError(LIMIT_EXCEEDED, `${shareUsedWords()} Nothing was signed or sent.`);
     case 'busy':
       return new ProviderRpcError(LIMIT_EXCEEDED, 'The wallet provider has reached its signing limit. Nothing was signed or sent.');
   }
 }
 
+/** Of these nothing is an answer: the network has no such transaction. */
+const MAY_BE_NOTHING: ReadonlySet<string> = new Set<ChainReadMethod>(['eth_getTransactionReceipt', 'eth_getTransactionByHash']);
 const READS: ReadonlySet<string> = new Set<ChainReadMethod>([
   'eth_blockNumber',
   'eth_getBlockByNumber',
   'eth_getBalance',
   'eth_call',
   'eth_getTransactionReceipt',
+  'eth_getTransactionByHash',
   'eth_getTransactionCount',
   'eth_estimateGas',
   'eth_gasPrice',
@@ -149,7 +175,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         if (!typedData || typeof typedData !== 'object')
           throw new ProviderRpcError(INVALID_PARAMS, 'No typed data to sign. Nothing was signed.');
         const signed = await client.signTypedData(walletId, typedData);
-        if (!signed.ok) throw failureError(signed.failure, signed.nothingSent);
+        if (!signed.ok) throw failureError(signed);
         if (!sameAddress(signed.data.address, address))
           throw new ProviderRpcError(INTERNAL, 'The wallet provider signed with another address. The signature was not used.');
         return signed.data.signature;
@@ -158,7 +184,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         requireAccount(args[1]);
         if (!isHex(args[0])) throw new ProviderRpcError(INVALID_PARAMS, 'The message must be hex-encoded. Nothing was signed.');
         const signed = await client.signMessage(walletId, utf8Of(args[0]));
-        if (!signed.ok) throw failureError(signed.failure, signed.nothingSent);
+        if (!signed.ok) throw failureError(signed);
         if (!sameAddress(signed.data.address, address))
           throw new ProviderRpcError(INTERNAL, 'The wallet provider signed with another address. The signature was not used.');
         return signed.data.signature;
@@ -168,10 +194,10 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         requireAccount(tx.from);
         if (typeof tx.to !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(tx.to))
           throw new ProviderRpcError(INVALID_PARAMS, 'A transaction needs a contract or address to send to. Nothing was sent.');
-        if (['gas', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas', 'nonce'].some((field) => tx[field] !== undefined))
+        if (['gas', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas'].some((field) => tx[field] !== undefined))
           throw new ProviderRpcError(
             UNSUPPORTED_METHOD,
-            'This wallet sets the network fee and nonce itself, so a chosen fee or a replacement is not offered. Nothing was sent.',
+            'This wallet sets the network fee itself, so a chosen fee is not offered. Nothing was sent.',
           );
         if (tx.chainId !== undefined && parseChainId(tx.chainId) !== chainId)
           throw new ProviderRpcError(CHAIN_DISCONNECTED, `The transaction names another chain than ${chainId}. Nothing was sent.`);
@@ -180,27 +206,32 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         await onConnectionChain('transaction');
         const count = quantity(await client.read('eth_getTransactionCount', [address, 'pending'], chainId));
         if (count === null) throw new ProviderRpcError(DISCONNECTED, "The wallet's nonce could not be read. Nothing was sent.");
+        // Whoever keeps a book of its own names the number, and after a lost answer names the same one again. A later one would leave a gap.
+        const named = tx.nonce === undefined ? count : quantity(tx.nonce);
+        if (named === null || named > count)
+          throw new ProviderRpcError(INVALID_PARAMS, 'That is not this wallet’s next number. Nothing was sent.');
         const sent = await client.sendTransaction(walletId, {
           chainId,
           to: tx.to,
           data: (tx.data as string | undefined) ?? '0x',
           value: (tx.value as string | undefined) ?? '0x0',
-          nonce: count,
+          nonce: named,
         });
-        if (!sent.ok) throw failureError(sent.failure, sent.nothingSent);
+        if (!sent.ok) throw failureError(sent, true);
         return sent.data.hash;
       }
       default: {
         if (!READS.has(method)) throw new ProviderRpcError(UNSUPPORTED_METHOD, `This wallet does not offer ${method}.`);
         await onConnectionChain('read');
         const result = await client.read(method as ChainReadMethod, args, chainId);
-        if (result === null) throw new ProviderRpcError(DISCONNECTED, `The wallet provider could not answer ${method}.`);
+        if (result === undefined || (result === null && !MAY_BE_NOTHING.has(method)))
+          throw new ProviderRpcError(DISCONNECTED, `The wallet provider could not answer ${method}.`);
         return result;
       }
     }
   }
 
-  return {
+  const provider: Eip1193Provider = {
     request,
     on(event, listener) {
       const set = listeners.get(event) ?? new Set<Listener>();
@@ -211,6 +242,8 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
       listeners.get(event)?.delete(listener);
     },
   };
+  isOurOwn(provider);
+  return provider;
 }
 
 function quantity(value: unknown): number | null {
