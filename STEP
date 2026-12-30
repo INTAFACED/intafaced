@@ -1,14 +1,10 @@
-await t.go('/home'); await page.getByRole('button',{name:/^Follow a trader/}).first().click(); await page.waitForTimeout(2000);
-print('room opens with', (await page.locator('main').last().innerText()).match(/0x\w{4}…\w{4}/g));
-const f = page.getByLabel(/trader.s public address/i).or(page.getByRole('textbox',{name:/address/i})).first();
-await f.fill('0x010461c14e146ac35fe42271bdc1134ee31c703a');
-await page.getByRole('button',{name:'Look',exact:true}).click(); await page.waitForTimeout(2000);
-print((await page.locator('main').last().innerText()).match(/0x\w{4}…\w{4}|Reading[^\n]*/g));
-await t.go('/home'); print(new Date().toISOString());
-await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(2000);
-const line = page.getByText('Your answer about a trader is ready').last();
-print('lines', await page.getByText(/answer about a trader is ready|couldn.t be read$/).count());
-await line.click(); await page.waitForTimeout(3000);
-print(page.url(), (await page.locator('main').last().innerText()).slice(-2500).match(/0x\w{4}…\w{4}[^\n]*/g));
-print((await page.locator('main').last().innerText()).slice(0,900));
-print(await t.snap('from-notice'));
+const ph = await home('phone'); await ph.go('/home').catch(()=>{}); const p = ph.page;
+await p.getByRole('button',{name:'Your account'}).first().tap(); await p.waitForTimeout(3000);
+const sheet = p.getByRole('dialog').last();
+let txt = await p.locator('body').innerText();
+print((txt.match(/(Your answer about a trader is ready|A trader couldn.t be read)\n[^\n]*/g)), /push|notif/i.test(txt), txt.match(/[^\n]*(push|notif)[^\n]*/ig));
+print(await ph.snap('phone-account'));
+const lines = p.getByText('Your answer about a trader is ready');
+print('lines', await lines.count());
+if (!(await lines.count())) { const all = p.getByText(/What happened|All notices|See all/i); print(await all.allInnerTexts()); }
+else { await lines.last().tap(); await p.waitForTimeout(3000); print(p.url(), (await p.locator('body').innerText()).match(/0x\w{4}…\w{4}[^\n]*|Nobody can say[^\n]*/g)); print(await ph.snap('phone-from-notice')); }
