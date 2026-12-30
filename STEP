@@ -1,4 +1,7 @@
-await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(30000);
-print((await page.locator('.lab-hero').innerText()).slice(-500));
-print((await page.locator('.lab-ideas').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await t.snap('stuck-list');
+await page.locator('.lab-idea').nth(3).click(); await page.waitForTimeout(5000);
+print((await page.locator('.lab-other').innerText()).replace(/\n+/g,' | ').slice(0,600));
+const g=page.getByRole('group',{name:'Try it on another coin'});
+const names=(await g.innerText()).split('\n').filter(Boolean); print(names);
+await g.getByRole('button',{name:names[0],exact:true}).click();
+for (let i=0;i<8;i++){ await page.waitForTimeout(8000); const no=(await page.locator('main.lab .lab-no, main.lab [role=alert]').allInnerTexts()).join(' '); const x=await page.locator('.lab-other').innerText(); print(i, no, x.match(new RegExp('\\n'+names[0]+'\\n[^\\n]*'))?.[0]?.replace(/\n/g,' ')??''); if(!/still running/.test(no)) break; if(i%2) await g.getByRole('button',{name:names[0],exact:true}).click().catch(()=>{}); }
+await t.snap('running');
