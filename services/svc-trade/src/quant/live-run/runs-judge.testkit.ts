@@ -482,7 +482,13 @@ export class RunsJudge {
     await this.looks();
     const now = this.now;
     const lostToday = this.knowsDay ? lossOf(await this.todayOfAll()) : ZERO;
-    for (const one of await this.stored()) {
+    const all = await this.stored();
+    // It was looked at while something of theirs traded, so it is known from now on, also when a price comes back.
+    const traded = all.some(
+      (one) => one.started_at !== null && one.started_at.getTime() <= since && (one.stopped_at?.getTime() ?? now) >= since,
+    );
+    if (this.limit !== null && traded && compare(lostToday, add(this.limit, CENT)) >= 0) await this.reached(now);
+    for (const one of all) {
       const say = (holds: boolean, what: string) => this.must(holds, `${short(one.run_id)} ${what}`);
       const agents = (await this.of.exchange.agents(this.at(one.place))).value;
       const isKnown = agents.some(({ address }) => address.toLowerCase() === one.agent_address);

@@ -155,6 +155,8 @@ class Story {
   /** Who had a permission before the last change, for an answer from a moment ago. */
   private readonly agentsBefore = new Map<string, { readonly value: readonly UserVenueAgent[]; readonly at: number }>();
   private isStale = false;
+  /** The next opening leaves, and the exchange says nothing of it for a while. */
+  private isNextLate = false;
   /** What our strategies said, on its way into the database. */
   private readonly words: Promise<unknown>[] = [];
   private isLabDown = false;
@@ -270,7 +272,13 @@ class Story {
     const arrive = () => this.arrives(prepared, forward);
     // Moves of money are few, and what can go wrong with them matters most.
     const trouble = prepared.intent.kind === 'sub_account_transfer' ? Math.min(1.6 * this.trouble, 0.6) : this.trouble;
-    const fate = this.r.is(trouble) ? this.r.one(['lost', 'late', 'never', 'down', 'down after', 'refused'] as const) : 'taken';
+    const isLate = this.isNextLate && openingOf(prepared) !== null;
+    if (isLate) this.isNextLate = false;
+    const fate = isLate
+      ? 'late'
+      : this.r.is(trouble)
+        ? this.r.one(['lost', 'late', 'never', 'down', 'down after', 'refused'] as const)
+        : 'taken';
     if (fate !== 'taken') this.say(`   the exchange, ${keyOf(prepared)}: ${fate}`);
     if (fate === 'lost') await arrive();
     if (fate === 'late') this.late.push({ prepared, arrive });
@@ -870,6 +878,8 @@ class Story {
     () => this.closesByThemselves(),
     () => this.twoTabs(),
     () => this.heldUp(),
+    () => this.orderIsLate(),
+    () => this.losesItsDay(),
   ];
 
   /** Each of them comes once before one comes again, in another order each time. */
@@ -1014,6 +1024,7 @@ class Story {
     if (r.is(0.4)) await this.tradesNow(side, '0.01');
     await this.pass(r.one([SECOND, 40 * SECOND])!);
     await this.tick();
+    if (r.is(0.5)) await this.quiet();
     await this.price(mark / this.mark - 1);
     const next = await this.startWhole({ orderValue: '300', stopPercent: '1' });
     if (next.key !== null && next.over === null) await this.hears(next, r.one(['long', 'short'] as const)!);
@@ -1075,6 +1086,52 @@ class Story {
     await this.tick(2);
     this.isStale = false;
     if (r.is(0.7)) await this.quiet(r.is(0.5));
+  }
+
+  /** An order left, and nobody hears of it before it arrives. What they say in between holds all the same, and what it may lose is spoken for. */
+  private async orderIsLate() {
+    const { r } = this;
+    const way = () => r.one(['long', 'short'] as const)!;
+    const run = await this.startWhole({ ...ROOMY, source: 'alert' });
+    const other = r.is(0.5) ? await this.startWhole({ ...ROOMY, source: 'alert' }) : null;
+    if (run.key === null || run.over !== null) return;
+    await this.tick(2);
+    const risk = riskOfOne(ROOMY.orderValue, ROOMY.stopPercent);
+    if (other) await this.limitsThemselves(formatAmount(add(await this.judge.lostToday(), mul(risk, a('1.6')))));
+    this.isNextLate = true;
+    await this.hears(run, way());
+    await this.tick(2);
+    this.isNextLate = false;
+    const late = this.late.find(({ prepared }) => openingOf(prepared)?.run === run.asked.runId)?.prepared;
+    if (!late) return;
+    this.count('an order is late');
+    if (other?.key && other.over === null) {
+      await this.hears(other, way());
+      await this.tick(2);
+    }
+    const says = r.one([() => this.stop(run, 'close'), () => this.stopAll('close'), () => this.hears(run, 'flat'), async () => undefined]);
+    await says?.();
+    await this.tick(r.whole(0, 2));
+    await this.arrive(late);
+    await this.quiet();
+  }
+
+  /** The price jumps over its stop, so one trade loses more than it may on a day. Then the price comes back, and it is told to open. */
+  private async losesItsDay() {
+    const { r } = this;
+    const run = await this.startWhole({ ...ROOMY, limits: { ...ROOMY.limits, dailyLoss: '6' } });
+    if (run.key === null || run.over !== null) return;
+    const want = r.one(['long', 'short'] as const)!;
+    await this.hears(run, want);
+    await this.tick(2);
+    if (!(await this.holds(run))) return;
+    this.count('loses its day');
+    await this.price(want === 'long' ? -0.05 : 0.05);
+    await this.tick();
+    if (r.is(0.7)) await this.quiet();
+    await this.price(want === 'long' ? 0.05 : -0.05);
+    if (run.over === null) await this.hears(run, want);
+    await this.tick(2);
   }
 
   /** What an idea left open they close with their own wallet, and not always with the first order they are shown. */
