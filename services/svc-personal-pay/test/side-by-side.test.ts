@@ -167,8 +167,11 @@ it('both say that payments wait while the one that sends can’t get anything ou
 });
 
 // Catches: a service that lost its turn while the network was slow, and sends all the same beside the one that has it now.
-it('sends nothing once another one has the turn', async () => {
-  const [hana, ivo] = [await w.person('hana', { dollars: 30 }), await w.person('ivo')];
+it.each([
+  ['with no other line', 'hana', 'ivo', 0],
+  ['with new lines to the database by then', 'hugo', 'iris', 4],
+])('sends nothing once another one has the turn, %s', async (_, from, to, asks) => {
+  const [hana, ivo] = [await w.person(from, { dollars: 30 }), await w.person(to)];
   const apps = [w.app, other.running.app];
   let letGo: () => void = () => undefined;
   const later = new Promise<void>((resolve) => (letGo = resolve));
@@ -190,7 +193,7 @@ it('sends nothing once another one has the turn', async () => {
       },
     }),
   );
-  await w.ok(hana, call.PAYMENT_SIGN, await words(hana, 'ivo', '10'));
+  await w.ok(hana, call.PAYMENT_SIGN, await words(hana, to, '10'));
   const first = await until('one of them to begin', () => held, { good: (i) => i !== null });
   // As when the line to the database breaks, or nothing was heard on it for too long.
   const cut = await w.app.sql`
@@ -198,12 +201,53 @@ it('sends nothing once another one has the turn', async () => {
     WHERE l.locktype = 'advisory' AND l.granted AND a.application_name = 'svc-personal-pay' AND a.state LIKE 'idle in transaction%'`;
   expect(cut).toHaveLength(1);
   await until('the other one to pay it', () => w.balance(ivo), { good: (x) => x === usd(10) });
+  // A question that comes in meanwhile gets a new line, and the turn isn't on it.
+  const by = [w.url, other.url][first ?? 0]!;
+  await Promise.all(Array.from({ length: asks }, () => w.ok(hana, call.OVERVIEW_READ, { by })));
   letGo();
   const app = apps[first ?? 0]!;
   await until('the first one to go on', () => app.sawAt, { good: (at) => at > Date.now() - 100 });
   expect([sent[first ?? 0], sent[1 - (first ?? 0)]]).toEqual([0, 1]);
   apps.forEach(({ network }, i) => Object.assign(network.client, real[i]));
   expect(await w.balance(hana)).toBe(usd(20));
+});
+
+// Catches: "on", and a try in every round, while the network that would have to take it can't even say what somebody has.
+it('says that the network is away and waits a moment before it tries again, and sends once when it is back', async () => {
+  const [lea, max] = [await w.person('lea', { dollars: 30 }), await w.person('max')];
+  const apps = [w.app, other.running.app];
+  const [pays, its] = [await words(lea, 'max', '10'), await link(lea, '5')];
+  let goOn: () => void = () => undefined;
+  const later = new Promise<void>((resolve) => (goOn = resolve));
+  const away = () => Promise.reject(new Error('503 the node is away'));
+  const real = apps.map(({ network: { client } }) => client.estimateGas);
+  let tries = 0;
+  for (const { network } of apps) Object.assign(network.client, { estimateGas: () => later.then(() => (tries++, away())) });
+  await w.ok(lea, call.PAYMENT_SIGN, pays);
+  await w.ok(lea, call.LINK_SIGN, its);
+  for (const { network } of apps) Object.assign(network, { balance: away });
+  goOn();
+  await until('both to have been tried', () => tries, { good: (n) => n >= 2 });
+  for (const by of [w.url, other.url]) {
+    const says = () => w.ok(lea, call.OVERVIEW_READ, { by });
+    const now = await until('it to say so', says, { good: ({ standing }) => standing.service === 'waiting', seconds: 10 });
+    expect([now.sent[0]?.waitsFor, now.links[0]?.waitsFor]).toEqual(['service', 'service']);
+  }
+  // Two of them, each once a second, and a round every 40 milliseconds.
+  const before = tries;
+  await throughout(2_000, () => undefined);
+  expect(tries - before).toBeGreaterThan(0);
+  expect(tries - before).toBeLessThanOrEqual(6);
+  // The control: the same network, and now it answers again.
+  apps.forEach(({ network }, i) => {
+    Object.assign(network.client, { estimateGas: real[i] });
+    Reflect.deleteProperty(network, 'balance');
+  });
+  await until('it to arrive', () => w.balance(max), { good: (x) => x === usd(10) });
+  await w.until('the link to be open', () => w.link(lea, its.at.code), 'open');
+  for (const by of [w.url, other.url])
+    await until('it to say so', () => w.ok(lea, call.OVERVIEW_READ, { by }), { good: ({ standing }) => standing.service === 'on' });
+  expect([await w.balance(lea), await w.balance(max)]).toEqual([usd(15), usd(10)]);
 });
 
 // Catches: a turn that is over in the middle, because each step of it took long and nothing was said meanwhile.
