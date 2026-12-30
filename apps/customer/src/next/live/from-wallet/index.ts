@@ -991,7 +991,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       // The permission is in a block, and the service reads that a moment later. It took nothing, so the same order may go again.
       for (let n = 0; n < COUNTS && !answer.ok && answer.code === 'onchain_desk.not_approved' && !gone(); n += 1) {
         await wait(COUNTS_MS);
-        answer = await go();
+        if (!gone()) answer = await go();
       }
       if (answer.ok) {
         if (!gone()) keep({ ...g, heard: true });
