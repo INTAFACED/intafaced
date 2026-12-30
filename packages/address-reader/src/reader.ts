@@ -344,8 +344,8 @@ export class AddressReader {
   }
 
   /** The other accounts of the same person. Their money is in none of this one's figures. */
-  others(address: string): Promise<readonly RealSubAccount[]> {
-    return this.parsed(this.ask({ of: 'others', address }), read.subAccountsOf);
+  others(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<readonly RealSubAccount[]> {
+    return this.parsed(this.ask({ of: 'others', address }, turn, opts), read.subAccountsOf);
   }
 
   /** What the account traded on each of the last days, for the fee it pays. */

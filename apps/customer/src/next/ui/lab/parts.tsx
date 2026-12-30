@@ -100,6 +100,7 @@ export function Missing({ lab }: { lab: Lab }): JSX.Element {
     <div className="lab-missing">
       <p>Code doesn’t say these. What stands in it already can stay empty here.</p>
       <div className="lab-fields">
+        <Market lab={lab} />
         <span className="picks" role="group" aria-label="Length of one candle">
           {STEPS.map((step) => (
             <button key={step} type="button" aria-pressed={s.step === step} onClick={() => lab.set({ step })}>
@@ -112,6 +113,20 @@ export function Missing({ lab }: { lab: Lab }): JSX.Element {
         {number('target', 'Take profit')}
       </div>
     </div>
+  );
+}
+/** The coin they looked at stands here already, and any other can take its place. */
+function Market({ lab }: { lab: Lab }): JSX.Element {
+  const id = useId();
+  return (
+    <span className="lab-amount">
+      <label htmlFor={id}>Market</label>
+      <select id={id} value={lab.coin} onChange={(e) => lab.set({ coin: e.target.value })}>
+        {(lab.coins.includes(lab.coin) ? lab.coins : [lab.coin, ...lab.coins]).map((one) => (
+          <option key={one}>{one}</option>
+        ))}
+      </select>
+    </span>
   );
 }
 export function Amount({
@@ -350,7 +365,7 @@ export function Go({ lab, name }: { lab: Lab; name: string }): JSX.Element {
         </span>
       ) : (
         <span>
-          {lab.isTaken && lab.text.trim() ? `On ${name}, unless you name another coin. ` : ''}
+          {!lab.text.trim() ? '' : lab.pine ? `On ${name}. ` : lab.isTaken ? `On ${name}, unless you name another coin. ` : ''}
           Nothing is tested before you say yes. You can also paste Pine code from TradingView.
         </span>
       )}

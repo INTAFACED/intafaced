@@ -54,8 +54,9 @@ export const transactionSchema = z.object({ hash: hashSchema, url: z.string().nu
 /**
  * Who a typed name is, before anything is made. `found: false` says the same for a name nobody has, one that is hidden and one that is closed.
  *
- * `changed`: this person paid somebody under the typed name before, and it is not what it was. `renamed`: the same person is called
- * `person.handle` now. `other_person`: it belongs to somebody else today. A payment then needs `sawChange`, exactly as given here.
+ * `changed`: this person had to do with somebody under the typed name before, and it is not what it was. `renamed`: the same person is called
+ * `person.handle` now. `other_person`: it belongs to somebody else today. A payment, a request or a share then needs `sawChange`, exactly as given
+ * here, so that nobody pays, asks or writes to somebody they don't mean.
  */
 export const lookupSchema = z.discriminatedUnion('found', [
   z.object({ found: z.literal(false) }),

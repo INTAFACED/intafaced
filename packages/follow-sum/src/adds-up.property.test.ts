@@ -11,7 +11,7 @@ describe('what is left always adds up', () => {
   it('to the last digit, from the money at the start through every line', () => {
     for (const seed of SEEDS) {
       const { left, lines } = run(ready(world(seed)), TERMS);
-      expect(left, `world ${seed}`).toBe(TERMS.money + lines.trades - lines.exchangeFees - lines.appFees + lines.funding + lines.notOwed);
+      expect(left, `world ${seed}`).toBe(TERMS.money + lines.trades - lines.exchangeFees - lines.appFees + lines.funding + lines.byForce);
     }
   });
 

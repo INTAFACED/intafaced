@@ -19,6 +19,7 @@ import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
+import { useCountedOn } from '../from-wallet/form.ts';
 import { PhoneFromWallet } from '../from-wallet/phone.tsx';
 import { usePay } from '../pay/here.ts';
 import { PhonePeople } from '../pay/phone.tsx';
@@ -458,6 +459,7 @@ export function MoneyRoom(): JSX.Element {
   useLines(plug);
   useLook();
   const { places, gaps, byPlace } = usePlaces(),
+    on = useCountedOn(),
     people = useKnown(plug.money?.people) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
     parts = useShares(),
@@ -596,7 +598,7 @@ export function MoneyRoom(): JSX.Element {
             to={{ k: 'place', where: p.where }}
             face={<Sign of={WHERE[p.where][1]} />}
             name={WHERE[p.where][0]}
-            sub={p.where === 'wallet' ? 'Only you' : p.keptBy}
+            sub={p.where === 'wallet' ? (on ? `On ${on}` : 'Only you') : p.keptBy}
             mid={
               <span className="fill">
                 <i

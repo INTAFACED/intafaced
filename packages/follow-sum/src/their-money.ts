@@ -51,6 +51,15 @@ export class TheirMoney {
     return this.at(atMs, 'most') === this.at(atMs, 'least') && atMs >= (this.worth[0]?.atMs ?? Infinity);
   }
 
+  /** Whether so much money came or left after one moment and up to another that a part worked out before it says nothing any more. */
+  changed(afterMs: number, untilMs: number): boolean {
+    const inTime = ({ atMs }: Move): boolean => atMs > afterMs && atMs <= untilMs;
+    const told = [...this.stretches.flatMap(({ moves }) => moves), ...this.later].filter(inTime);
+    const untold = this.stretches.filter(({ from, to }) => from.atMs < untilMs && to.atMs > afterMs).filter((one) => !isSmall(one));
+    const came = told.reduce((all, { worth }) => all + abs(worth), ZERO);
+    return untold.length > 0 || came * HARDLY > this.at(untilMs);
+  }
+
   /** What they had made up to a moment, by the same record. */
   made(atMs: number): Amount {
     const one = this.stretches.find(({ to }) => to.atMs > atMs);
@@ -66,7 +75,7 @@ export class TheirMoney {
     }
     if (one.from.atMs > atMs) return [one.from.worth, one.from.worth];
     const placed = one.from.worth + sum(one.moves.filter((move) => move.atMs <= atMs)) + part(one, one.to.made - one.from.made, atMs);
-    if (abs(one.unplaced) * HARDLY <= max(one.from.worth, one.to.worth)) {
+    if (isSmall(one)) {
       const now = placed + part(one, one.unplaced, atMs);
       return [now, now];
     }
@@ -74,6 +83,7 @@ export class TheirMoney {
   }
 }
 
+const isSmall = ({ from, to, unplaced }: Stretch): boolean => abs(unplaced) * HARDLY <= max(from.worth, to.worth);
 const sum = (moves: readonly Move[]): Amount => moves.reduce((all, { worth }) => all + worth, ZERO);
 /** Of an amount, what belongs to the time of a stretch that has passed. */
 const part = ({ from, to }: Stretch, amount: Amount, atMs: number): Amount =>

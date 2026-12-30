@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useBench } from '../boxes/Boxes';
+import { settingsHere } from './scan-charts';
 import { Pop } from '../boxes/Pop';
 import { Icon } from '../core';
 import {
@@ -145,7 +147,9 @@ function Ask({
 }
 
 function Choices({ set, scan, tally, take, close }: Props & { close: () => void }) {
-  const { scans, edit, refresh } = useScans(),
+  const bench = useBench(),
+    charts = bench && settingsHere(bench.store),
+    { scans, edit, refresh } = useScans(),
     from = scans.find((one) => one.id === scan),
     [name, call] = useState(from?.name ?? ''),
     [gone, went] = useState<{ one: Scan; at: number } | null>(null),
@@ -154,12 +158,18 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
   useEffect(refresh);
   const wish = nameOf(name),
     there = called(scans, wish),
-    stands = !!there && alike(there.set, set),
+    keep = charts ?? there?.charts,
+    stands = !!there && alike(there.set, set) && JSON.stringify(there.charts) === JSON.stringify(keep),
     does = !there ? 'Save' : stands ? 'Saved' : there.id === scan ? 'Update' : 'Replace';
   const ask = (next: Partial<Settled>) => take({ ...set, ...next, ...(scan ? { scan } : {}) });
   const save = () => {
     if (!wish || stands) return;
-    const one: Scan = { id: there?.id ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 8), name: there?.name ?? wish, set },
+    const one: Scan = {
+        id: there?.id ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+        name: there?.name ?? wish,
+        set,
+        ...(keep ? { charts: keep } : {}),
+      },
       keeps = edit((all) => withScan(all, one));
     take(opened(one));
     if (keeps) close();
@@ -272,6 +282,17 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
           </button>
         )}
       </div>
+      {charts ? (
+        <div className="scanSum">
+          <small title={charts.map((c) => c.step).join(' · ')}>
+            Saves intervals and studies · {charts.length === 1 ? '1 chart' : `${charts.length} charts`}
+          </small>
+        </div>
+      ) : (
+        <div className="scanSum">
+          <small>{there?.charts ? 'Keeps the saved chart settings' : 'Add an independent chart to save its studies'}</small>
+        </div>
+      )}
       <form
         className="scanSave"
         onSubmit={(e) => {

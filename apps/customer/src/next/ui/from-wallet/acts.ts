@@ -4,6 +4,7 @@ import type { Dec, Refused } from '../../plug.ts';
 import type { WalletAct, WalletAsk, WalletOrder, WalletReviewed } from '../../plug/from-wallet.ts';
 import { useKnown, usePlug, useStep } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
+import { holds } from './words.ts';
 
 /** What one ETH costs, to say a network's fee in dollars. Null: nobody knows right now, and then it is said in ETH. */
 export function useFuelPrice(): Dec | null {
@@ -69,8 +70,9 @@ export function useWalletAct() {
   const it = usePlug().fromWallet,
     [busy, wait] = useState<string | null>(null),
     [bad, fail] = useState<string | null>(null),
+    [ended, end] = useState<{ id: string; state: string; what: WalletAct } | null>(null),
     once = useRef(false);
-  const run = (what: string, work: () => Promise<{ ok: true; words?: string } | Refused>): void => {
+  const run = (what: string, work: () => Promise<{ ok: true; words?: string } | Refused>, then?: () => void): void => {
     if (once.current) return;
     once.current = true;
     wait(what);
@@ -81,12 +83,20 @@ export function useWalletAct() {
         once.current = false;
         wait(null);
         if ('refused' in o || o.words) fail(o.words!);
+        else then?.();
       });
   };
   return {
     busy,
     bad,
-    act: (item: string, what: WalletAct) => run(what, () => it!.act(item, what)),
+    /** The end of it went out, and the list doesn't say so yet. A second press would only cost a second fee. */
+    went: (x: WalletOrder): boolean => ended?.id === x.id && ended.state === x.state && x.may.includes(ended.what),
+    act: (x: WalletOrder, what: WalletAct) =>
+      run(
+        what,
+        () => it!.act(x.id, what),
+        () => end({ id: x.id, state: x.state, what }),
+      ),
     allow: (to: 'needed' | 'nothing') => run(to, () => it!.allow(to)),
     bringBack: () => run('back', () => it!.bringBack()),
   };
@@ -97,12 +107,20 @@ export const useWalletOrder = (id: string): WalletOrder | null | undefined => {
 };
 /** Everything the wallet has allowed or put aside. Null: it isn't here, or nothing of it is theirs. */
 export function useWalletPlace() {
-  const it = usePlug().fromWallet,
+  const plug = usePlug(),
+    it = plug.fromWallet,
     here = useKnown(it?.here),
     now = useKnown(it?.now),
     items = useKnown(it?.items) ?? [],
     permits = useKnown(it?.permits),
-    aside = useKnown(it?.aside) ?? [];
+    aside = useKnown(it?.aside) ?? [],
+    counted = useKnown(plug.money?.places)?.find((x) => x.where === 'wallet')?.on;
   if (!it || !here || (!items.length && !permits?.length && !aside.length && !now?.notes?.length)) return null;
-  return { now: now ?? null, items, /** Undefined: they weren't read. */ permits, aside };
+  return {
+    now: now ?? null,
+    /** What lies in it, with its network. */ has: holds(now, counted),
+    items,
+    /** Undefined: they weren't read. */ permits,
+    aside,
+  };
 }

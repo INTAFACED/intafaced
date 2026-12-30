@@ -56,13 +56,24 @@ export function vouching(store: VouchStore) {
     const state = stateSchema.parse(await ask('accountOf', [asked.account]));
     return { ask, state };
   }
+  type Read = Awaited<ReturnType<typeof read>>;
+  const digestOf = async ({ ask, state }: Read, { account, newOwner, overrules, deadline }: Asked) =>
+    hexSchema.parse(
+      await (newOwner === state.owner
+        ? ask('standDigest', [account, BigInt(deadline)])
+        : ask('recoverDigest', [account, newOwner, overrules, BigInt(deadline)])),
+    );
   async function vouched(at: Keeper, asked: Asked): Promise<Vouched> {
-    const { state } = await read(at, asked);
+    const now = await read(at, asked);
+    const { state } = now;
     const { claims: claim } = state;
     const threshold = asked.newOwner === state.owner ? standsNeeded(state) : asked.overrules ? state.overrule : state.threshold;
     if (threshold === 0) return NOTHING;
-    // Whoever is no guardian any more would spoil the others: the contract refuses all of them for one.
-    const signatures = (await store.of({ ...asked, claim })).filter(({ signer }) => state.guardians.includes(signer));
+    const kept = (await store.of({ ...asked, claim })).filter(({ signer }) => state.guardians.includes(signer));
+    // A guardian whose wallet is a contract can answer otherwise than when they signed. Whoever doesn't count any more isn't counted here either.
+    const hash = kept.length > 0 ? await digestOf(now, asked) : '0x';
+    const good = await Promise.all(kept.map(({ signer: address, signature }) => at.client.verifyHash({ address, hash, signature })));
+    const signatures = kept.filter((_, i) => good[i]);
     signatures.sort((a, b) => (a.signer.toLowerCase() < b.signer.toLowerCase() ? -1 : 1));
     return { claim, threshold, signatures };
   }
@@ -70,15 +81,12 @@ export function vouching(store: VouchStore) {
     vouched,
     /** Null: it is no signature of a guardian of this account for exactly this. */
     async vouch(at: Keeper, asked: Asked, vouch: Vouch): Promise<Vouched | null> {
-      const { ask, state } = await read(at, asked);
+      const now = await read(at, asked);
+      const { state } = now;
       const { timestamp } = await at.client.getBlock();
       const ahead = asked.deadline - Number(timestamp);
       if (state.threshold === 0 || !state.guardians.includes(vouch.signer) || ahead <= 0 || ahead > MOST_AHEAD) return null;
-      const signs =
-        asked.newOwner === state.owner
-          ? ask('standDigest', [asked.account])
-          : ask('recoverDigest', [asked.account, asked.newOwner, asked.overrules, BigInt(asked.deadline)]);
-      const digest = hexSchema.parse(await signs);
+      const digest = await digestOf(now, asked);
       // Also a guardian whose wallet is a contract, the way the contract itself asks it.
       const { signer, signature } = vouch;
       if (!(await at.client.verifyHash({ address: signer, hash: digest, signature }))) return null;

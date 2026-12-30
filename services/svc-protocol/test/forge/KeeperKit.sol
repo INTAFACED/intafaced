@@ -60,6 +60,7 @@ abstract contract KeeperKit {
     AccountKeeper internal keeper;
     MockERC20 internal usd;
     address internal safe;
+    uint256 private _numbers;
 
     constructor() {
         kvm.warp(T0);
@@ -101,7 +102,7 @@ abstract contract KeeperKit {
 
     function _make(AccountKeeper k, address who) internal returns (address) {
         kvm.prank(who);
-        return k.make(_start());
+        return k.make(_start(), ++_numbers);
     }
 
     /// Calls the keeper as somebody and says whether it was taken.
@@ -161,7 +162,7 @@ abstract contract KeeperKit {
     }
 
     function _stopCall() internal view returns (bytes memory) {
-        return abi.encodeCall(AccountKeeper.stop, (safe, new address[](0), new bytes[](0)));
+        return abi.encodeCall(AccountKeeper.stop, (safe, 0, new address[](0), new bytes[](0)));
     }
 
     function _key() internal returns (uint256) {
@@ -197,9 +198,13 @@ abstract contract KeeperKit {
 
     /// The owner's key stops it together with friend `which`.
     function _stopWithFriend(uint256 which) internal view returns (bytes memory) {
+        return _stopWithFriend(which, block.timestamp + 1 days);
+    }
+
+    function _stopWithFriend(uint256 which, uint256 deadline) internal view returns (bytes memory) {
         (address[] memory one, bytes[] memory said) = (new address[](1), new bytes[](1));
-        (one[0], said[0]) = (friends[which], _signed(friendKey[which], keeper.standDigest(safe)));
-        return abi.encodeCall(AccountKeeper.stop, (safe, one, said));
+        (one[0], said[0]) = (friends[which], _signed(friendKey[which], keeper.standDigest(safe, deadline)));
+        return abi.encodeCall(AccountKeeper.stop, (safe, deadline, one, said));
     }
 
     function _recover(address newOwner) internal view returns (bytes memory) {

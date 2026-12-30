@@ -32,7 +32,6 @@ import {
   endsHow,
   factsOf,
   fullDay,
-  holds,
   isOver,
   meansOf,
   nameOf,
@@ -40,10 +39,12 @@ import {
   short,
   stateOf,
   sum,
+  TAKES_AWAY,
   thereIs,
   titleOf,
   underOf,
   warns,
+  WENT,
 } from './words.ts';
 import './from-wallet.css';
 
@@ -198,7 +199,7 @@ function WalletForm({
       />
       <Picks
         label="How much"
-        on={f.give ?? ''}
+        on={f.text}
         of={
           f.way === 'repeat'
             ? [
@@ -278,9 +279,10 @@ function WalletForm({
           </button>
         </Say>
       ) : null}
-      {f.least && f.give ? (
+      {f.now?.network || (f.least && f.give) ? (
         <div className="tells">
-          <Tell name="You get at least">{about(f.least)}</Tell>
+          {f.least && f.give ? <Tell name="You get at least">{about(f.least)}</Tell> : null}
+          {f.now?.network ? <Tell name="It trades on">{f.now.network}</Tell> : null}
         </div>
       ) : null}
     </Form>
@@ -399,7 +401,7 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
         </div>
       ) : null}
       {x.may.includes('go on') ? (
-        <Hold off={!!a.busy} go={() => a.act(x.id, 'go on')}>
+        <Hold off={!!a.busy} go={() => a.act(x, 'go on')}>
           {a.busy ? 'Look at your wallet' : x.state === 'half way' ? 'Hold to go on' : 'Hold to try it again'}
         </Hold>
       ) : null}
@@ -407,7 +409,7 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
         {(['stop', 'rule out', 'drop'] as const)
           .filter((k) => x.may.includes(k))
           .map((k) => (
-            <button key={k} type="button" disabled={!!a.busy} onClick={() => a.act(x.id, k)}>
+            <button key={k} type="button" disabled={!!a.busy || a.went(x)} onClick={() => a.act(x, k)}>
               {a.busy === k ? 'Look at your wallet' : DOES[k]}
             </button>
           ))}
@@ -417,7 +419,7 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
           </a>
         ) : null}
       </div>
-      {costsOf(x) ? <Say>{costsOf(x)}</Say> : null}
+      {a.went(x) ? <Say>{WENT}</Say> : costsOf(x) ? <Say>{costsOf(x)}</Say> : null}
       <Line to={{ k: 'fromwallet' }} face={<Sign of="wallet" />} name="What your wallet allows" />
     </div>
   );
@@ -462,7 +464,7 @@ export function GlassFromWallet(): JSX.Element | null {
   return (
     <Pane className="fw-between" label="From your wallet">
       <h2>From your wallet</h2>
-      {holds(p.now) ? <p className="fw-holds">{holds(p.now)}</p> : null}
+      {p.has ? <p className="fw-holds">{p.has}</p> : null}
       <div className="fw-list">
         <Orders of={going} />
         <button type="button" onClick={() => open('allows', { k: 'fromwallet' })}>
@@ -491,7 +493,7 @@ export function GlassWalletPlace(): JSX.Element {
           <Sign of="wallet" />
           <b>From your wallet</b>
         </p>
-        <Say>{holds(p.now) ?? WHY}</Say>
+        <Say>{p.has ?? WHY}</Say>
         {p.now?.notes?.map((words) => (
           <Say key={words} warn>
             {words}
@@ -539,7 +541,7 @@ export function GlassWalletPlace(): JSX.Element {
               {a.busy === 'nothing' ? 'Look at your wallet' : 'Take everything away'}
             </button>
           </div>
-          <Say>Each costs a network fee. With everything taken away, nothing that waits can trade until you allow it again.</Say>
+          <Say>{TAKES_AWAY}</Say>
         </>
       ) : null}
       {p.aside.length ? (

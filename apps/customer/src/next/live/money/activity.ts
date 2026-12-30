@@ -873,6 +873,7 @@ export const statementFile = (one: Statement): string =>
     ['Coins', one.coins],
     ['Funding', one.funding],
     ['Fees', one.fees],
+    ...(one.rounding === undefined ? [] : [['Rounding', one.rounding]]),
     ...(one.corrected === undefined ? [] : [['Correction of the time before', one.corrected]]),
     [one.running ? 'Now' : 'At the end', one.end],
     ...(one.note === undefined ? [] : [[one.note]]),

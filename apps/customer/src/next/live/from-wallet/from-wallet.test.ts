@@ -33,8 +33,9 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
-import type { Known } from '../../plug';
+import type { Known, Plug } from '../../plug';
 import type { WalletAsk, WalletReviewed } from '../../plug/from-wallet';
+import { walletHas, walletSells } from '../../ui/columns/can';
 import { cell } from '../cell';
 import type { Paid } from '../moves/sending/send';
 import { keeper } from '../kept';
@@ -42,7 +43,7 @@ import { watchPayLinks } from '../pay/link';
 import type { Reading } from '../services';
 import { derive, type Store } from '../store';
 import { createFromWallet, type FromWalletDeps, type Going } from './index';
-import { itemsOf, permitsOf } from './items';
+import { itemsOf, networkOf, permitsOf } from './items';
 import { ofUnits, unitsOf } from './steps';
 
 const { desk, quote } = EXAMPLES,
@@ -193,6 +194,7 @@ function stand(
     opens = 0,
     quiet = false,
     user = box<string | null>('sam'),
+    read: real,
   }: {
     answer?: (call: Call, nth: number) => ApiResult<unknown> | null;
     goings?: ReturnType<typeof keptOf<readonly Going[]>>;
@@ -203,6 +205,8 @@ function stand(
     /** It is the wallet that INTAFACED made, and changes its network without a window. */
     quiet?: boolean;
     user?: ReturnType<typeof box<string | null>>;
+    /** The app's own way to read, for what is asked about one order. */
+    read?: FromWalletDeps['read'];
   } = {},
   /** `waiting`: transactions that are in no block yet. */
   chain: { nonce: number; there: Set<string>; gas: bigint | null; waiting?: number } = { nonce: 5, there: new Set(), gas: 10n ** 18n },
@@ -210,6 +214,7 @@ function stand(
   const calls: Call[] = [],
     address = box<string | null>(ME),
     mine = box<WalletView | null>(view),
+    /** What isn't there didn't answer, instead of being on its way. */ away = box(false),
     linked = box(EXAMPLES.linked.one as { wallets: { wallet: string; provenAt: string }[] }),
     sign = vi.fn(async (): Promise<SignResult> => ({ status: 'signed', signature: SIG })),
     runs = box(true),
@@ -263,8 +268,9 @@ function stand(
     reach: async () => ((went += 1), node),
     quiet: () => quiet,
     pay,
-    read: <T>(key: string) =>
-      derive((get) => {
+    read: <T>(key: string, ...how: [(signal: AbortSignal) => Promise<ApiResult<T>>, number, number?]) => {
+      if (real && key.startsWith('next-from-wallet-one:')) return real(key, ...how);
+      return derive((get) => {
         const of = get(user);
         if (key.startsWith('next-from-wallet-one:')) {
           const now = get(one);
@@ -278,15 +284,16 @@ function stand(
               : key === `next-from-wallet-view:sam ${ME}`
                 ? get(mine)
                 : null;
-        return { data, failure: null, at: 1 };
-      }) as Store<Reading<T>>,
+        return { data, failure: get(away) && data === null ? { ok: false, reason: 'error', status: 503, message: '' } : null, at: 1 };
+      }) as Store<Reading<T>>;
+    },
     again: () => undefined,
     goings,
     runs,
     price: () => '2000',
     wait: async () => undefined,
   };
-  return { it: createFromWallet(deps), calls, user, address, mine, linked, sign, pay, runs, one, goings, chain, went: () => went };
+  return { it: createFromWallet(deps), calls, user, address, mine, away, linked, sign, pay, runs, one, goings, chain, went: () => went };
 }
 const swap = (more: Partial<Extract<WalletAsk, { do: 'now' }>> = {}): WalletAsk => ({
   do: 'now',
@@ -347,6 +354,32 @@ describe('before anybody signs', () => {
   });
   // Catches: an order that can’t be paid, and a network fee spent on it.
   // Catches: "Body: Invalid input: expected undefined, received object" under the first press, so nobody could show that a wallet is theirs (seen on a walk).
+  // Catches: a public network named for coins that lie on one of our own, where nobody looking there finds them, and a wrong name for one nobody knows.
+  it('names the network that the amounts were counted on, and never one it isn’t sure of', () => {
+    const on = (some: Partial<typeof desk>) => networkOf({ ...desk, ...some });
+    expect(on({ practice: null })).toBe('Ethereum Sepolia');
+    expect(on({ practice: { gives: [] } })).toBe('our own network');
+    expect(on({ practice: null, chainId: 5 })).toBeNull();
+    expect(stand().it.now.read()).toMatchObject({ value: { network: on({}) } });
+  });
+  // Catches: a wallet whose answer is on its way or failed told as one that holds nothing: its coins then left the coin's page.
+  it('tells a wallet that wasn’t read from one that holds nothing', () => {
+    const s = stand({ view: EXAMPLES.wallet.running }),
+      plug = partial<Plug>({ fromWallet: s.it }),
+      has = () => walletHas(plug, 'ETH').is;
+    expect(has()).toBe('has');
+    s.mine.set(null);
+    expect(has()).toBe('reading');
+    s.away.set(true);
+    expect([has(), walletSells(plug, 'ETH')]).toEqual(['unread', true]);
+    // The service answers without any amounts while it still reads what happened.
+    s.mine.set(EXAMPLES.wallet.late);
+    expect(has()).toBe('unread');
+    s.linked.set({ wallets: [] });
+    expect([has(), walletSells(plug, 'ETH')]).toEqual(['unproven', false]);
+    s.address.set(null);
+    expect(has()).toBe('none');
+  });
   it('proves the wallet and fetches practice coins with calls the service can read', async () => {
     const s = stand({
       answer: ({ path }) =>
@@ -591,6 +624,27 @@ describe('sending', () => {
     expect(after.sign).not.toHaveBeenCalled();
     expect(after.pay).not.toHaveBeenCalled();
   });
+  // Catches: "Not certain yet" for hours. Its page asks every few seconds and hears the same each time, and that answer never counted as a newer one.
+  it('says after a while that nobody has it, though every answer is the same', async () => {
+    const { read } = await import('../services');
+    vi.useFakeTimers();
+    try {
+      const s = stand({
+        answer: (c) => (c.path === '/v1/orders' ? LOST : null),
+        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
+      });
+      await s.it.send(await reviewed(s), []);
+      const stop = s.it.items.watch(() => undefined),
+        state = () => known(s.it.items.read())[0]!.state;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(state()).toBe('unsure');
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(state()).toBe('not there');
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   // Catches: a second order because the first one only looked lost.
   it('sends nothing again once the first one turns up after all', async () => {
     const s = stand({ answer: (c) => (c.path.startsWith('/v1/orders') && c.path !== '/v1/orders/draft' ? LOST : null) }),
@@ -814,7 +868,17 @@ describe('what is said of it', () => {
       may: ['rule out'],
       words: 'It may be trading at this moment. Only the network can tell.',
     });
-    expect(of(w.ended, p.stopSold.id)).toMatchObject({ state: 'traded', final: false });
+    // It sold, so there is nothing to stop, and until its amounts are read it says that they are still to come.
+    expect(of(w.ended, p.stopSold.id)).toMatchObject({ state: 'traded', final: false, may: [], got: { amount: '1788.41' } });
+    const uncounted = { ...p.stopSold, parts: p.stopSold.parts.map((x) => ({ ...x, fill: null })) };
+    expect(of({ ...w.ended, plans: [uncounted] }, uncounted.id)).toMatchObject({
+      state: 'traded',
+      may: [],
+      got: null,
+      words: expect.stringContaining('still being counted'),
+    });
+    // What they could still do something about stands before what only has to settle.
+    expect(all({ ...w.ended, orders: [o.filledNow, o.cancelled], plans: [] }).map((x) => x.state)).toEqual(['stopping', 'traded']);
     // Both cancellations are in the same snapshot. Only one is in a final block.
     expect(of(w.ended, p.weeklyEndedNow.id)).toMatchObject({ state: 'stopping', final: false, may: [] });
     expect(of(w.ended, p.weeklyEnded.id)).toMatchObject({ state: 'stopped', final: true, may: [] });
