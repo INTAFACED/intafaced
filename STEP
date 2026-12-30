@@ -1,7 +1,17 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/Confirm buy BTC/}).click(); await page.waitForTimeout(4000);
-const b=(await page.locator('body').innerText()).replace(/\s+/g,' ');
-const i=b.indexOf('Positions'); print(b.slice(i,i+600));
-print('orders: '+b.slice(b.indexOf('Open orders'),b.indexOf('Open orders')+200));
-print('history: '+b.slice(b.indexOf('History Fills'),b.indexOf('History Fills')+300));
-await t.snap('06-filled');
+const body=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
+const read=async()=>page.evaluate(()=>{const c=[...document.querySelectorAll('canvas')].filter(x=>x.width>800).map(x=>{const u=x.toDataURL();let h=0;for(let i=0;i<u.length;i+=7)h=(h*31+u.charCodeAt(i))|0;return h});const m=document.body.innerText.replace(/\s+/g,' ').match(/1 BTC 1m.*?O ([\d,]+) H ([\d,]+) L ([\d,]+) C ([\d,]+).*?Vol ([\d.K]+)/);return {c,ohlc:m&&m.slice(1).join('/')}});
+await page.keyboard.press('Control+k');
+await page.waitForTimeout(800);
+await page.keyboard.type('eth',{delay:120});
+await page.waitForTimeout(1500);
+const dlg=page.locator('dialog.ink[open]').first();
+print('dialog open: '+await dlg.count()+' focus in it: '+await page.evaluate(()=>!!document.activeElement.closest('dialog.ink[open]')));
+print((await dlg.innerText()).replace(/\s+/g,' ').slice(0,400));
+const a=await read(); await t.snap('07-search-eth'); await page.waitForTimeout(12000); const b=await read();
+print('during search: '+JSON.stringify(a)+' -> '+JSON.stringify(b));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+if(await dlg.count()){await page.keyboard.press('Escape'); await page.waitForTimeout(500);}
+await page.waitForTimeout(8000); const c=await read();
+print('after escape, dialog open: '+await dlg.count()+' '+JSON.stringify(c));
+print('late charts: '+(await page.getByText('The candles are late').count()));
