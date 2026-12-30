@@ -1,10 +1,8 @@
-await t.go('/'); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /Protected money/ }).first().click(); await page.waitForTimeout(4000);
-print('HOME PRESS URL', page.url().replace(/.*invalid/,''));
 const p = await open('phone'); const q = p.page;
-await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(9000);
-const s = await q.locator('body').innerText();
-print('PHONE', s.slice(0, 80), s.slice(s.indexOf('Where it lies'), s.indexOf('Safe money')), s.slice(s.indexOf('Money you moved'), s.indexOf('Money you moved')+300));
-const urls = []; page.on('request', r => { const u = r.url(); if (/protected|keeper|protocol/i.test(u)) urls.push(u.replace(/^https?:\/\/[^/]+/,'').slice(0,160)); });
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(12000);
-print([...new Set(urls)].slice(0,15).join('\n'));
+await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(25000);
+let s = await q.locator('body').innerText();
+print('A', s.slice(s.indexOf('Money you moved'), s.indexOf('Money you moved')+400));
+await q.getByRole('button', { name: /Money you moved/ }).first().click({timeout:8000}).catch(e=>print('no press'));
+await q.waitForTimeout(8000);
+s = await q.locator('body').innerText();
+print('B', s.slice(-700));
