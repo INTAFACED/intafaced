@@ -122,9 +122,12 @@ await b('Buy / Long').click();await b(/^limit$/i).click();const u=f.getByRole('c
 await fill('Size',btc?'731':'237');await fill('Limit price',btc?'49100':'1490');if(!await f.locator('[data-label="Auto-sell price"] input').isVisible()){await f.locator("label").filter({hasText:/^Auto-sell$/}).locator("input").check()}
 await fill('Auto-sell price',btc?'48950':'1420');await W(450);print('prepared',n,(await txt(f)).slice(0,760));
 };
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP');await attach();await one.waitFor({timeout:13000});await W(1800);await K('Control+k');await page.keyboard.type('btc 15m',{delay:25});await W(950);const top=await txt(page.getByRole('option').filter({visible:true}).first());print('top',top);check(/^BTC 15m/i.test(top),'one chart');await K('Enter',1600);await report('27-starter');await setMarket(1,'ETH',false);await menu(1).click();await page.getByRole('button',{name:/^Duplicate/}).click();await W(900);await setMarket(2,'ETH',true);await distinct();await choice('ETH','28-choice');await trace('prior');await K('Shift+KeyQ',280);await neutral();
-const noticeState=async tag=>{print(tag,await page.evaluate(()=>{const el=document.querySelector('.notice');return [Math.round(performance.now()),el?.innerText,el?.checkVisibility({opacityProperty:true,visibilityProperty:true}),document.activeElement.closest('[data-box]')?.dataset.box]}));await t.snap(tag)};
-await noticeState('29-edit');const other=typed(await byID(2));await put(1,'Size','283');await noticeState('30-edited');await W(6200);await noticeState('31-after-6200');check(equal(other,typed(await byID(2))),'partner retained');
-await stack();await noticeState('32-sole-match');await K('Shift+KeyQ',320);await report('33-only-size');await noticeState('34-after-q');await trace('edit notice and reselect');
+const note=page.locator('.notice:visible');
+print('initial notice',await toast());await closeComparison();print('after comparison return',await toast());
+if(await note.isVisible()){await note.getByRole('button').last().click();await W(400)}check(!await toast(),'previous message cleared');
+for(const [i,n] of [2,1,2].entries()){
+await choice('ETH','35-final-'+i+'-'+n);const old=await current();await trace('prior');await page.keyboard.press('Shift+KeyQ');await page.keyboard.type(i===2?'823':n===2?'651':'452');await W(350);const now=await current();const frames=await trace('typed immediately '+n);print('instant typing',n,old,now,await toast());check(!await toast()&&equal(old[ID(3-n)],now[ID(3-n)])&&!frames.some(([,s])=>s.includes('focused '+ID(3-n))||s.startsWith('form submit'))&&Object.fromEntries(now[ID(n)][2]).Size===(i===2?'823':n===2?'651':'452'),'immediate digits land only on intended tab');
+await reopen(3-n,'36-final-'+i+'-'+n);await closeComparison();check(!await toast(),'no restored stale prompt');
+}
 }finally{print('blocked requests',blocked);await trace('final events, milliseconds');await page.unroute(postURL,deny)}
 }finally{await W(550);const after=await read();page.off('request',track);print('after',after,'order-related requests',sent);check(equal(before,after)&&!after.orders&&!after.positions&&!after.fills&&!after.open&&!sent.some(p=>p.endsWith('/submit')),'same balances, zero orders, positions, fills or submits')}
