@@ -159,3 +159,27 @@ it('knows how much they had between two points of the record', () => {
   const silent = new TheirMoney(worth, []);
   expect([silent.at(5 * DAY, 'most'), silent.at(5 * DAY, 'least'), silent.sure(5 * DAY)]).toEqual([$('3050'), $('1050'), false]);
 });
+
+// Catches: 13,799,996 percent (a real trader, 30 Dec 2026), out of a gain divided by the cents that stayed behind between two points of the record.
+it('somebody who takes everything out between their trades made what they made on the money that was there', () => {
+  const worth = [point(START, '0.14', '0'), point(START + 7 * DAY, '0.11', '293'), point(END, '50000', '293')];
+  const moves = [
+    { atMs: START + 2 * DAY, worth: $('64065') },
+    { atMs: START + 3 * DAY, worth: $('-64358') },
+  ];
+  between(madeOf({ worth, moves }, START, END)!, '0.0045', '0.0046');
+  // Without the two lines nobody knows, and nothing is said.
+  expect(madeOf({ worth, moves: [] }, START, END)).toBeNull();
+  expect(madeOf({ worth: [worth[0]!, point(START + 7 * DAY, '0.11', '-293'), worth[2]!], moves: [] }, START, END)).toBeNull();
+});
+
+// Catches: a copy as large as the limits allow, because the trader's position was divided by the cents the record says they had.
+it('a position nobody can hold with so little is not copied by guess, and the answer says so', async () => {
+  const fills = [fill(START + 60_000, 'buy', '40', '100'), fill(START + 600_000, 'sell', '40', '130')];
+  const made = { fills, worth: [point(START, '0.14'), point(END, '0.14')] };
+  expect(orders(made)).toEqual([]);
+  expect(orders(made, NOW, 'least')).toHaveLength(2);
+  const told = await answer(tape({ ...made, fills: [...fills, fill(END - DAY, 'buy', '0.0001', '100')] }), NOW, { delaysMs: [] });
+  expect(told.guessed?.positions).toBe(1);
+  expect(told.guessed!.otherLeft).toBeGreaterThan(told.follower.left);
+});

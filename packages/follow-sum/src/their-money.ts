@@ -12,7 +12,7 @@ interface Stretch {
   readonly unplaced: Amount;
 }
 /** Of what they had. What is smaller comes from the two lists being written some minutes apart, and from small gifts and fees. */
-const HARDLY = 50n;
+export const HARDLY = 50n;
 
 /**
  * All the money the trader had at a moment. The exchange's record has a point a day, or one a week or two for months ago, and between two of them it

@@ -380,12 +380,16 @@ export class AddressReader {
   }
 
   /** What came to the account and left it without a trade since then. It is whole from behind the last one of a kind that nobody here knows. */
-  async moves(address: string, sinceMs: number, turn: Turn = 'past'): Promise<RealLines<RealMove>> {
+  async moves(
+    address: string,
+    sinceMs: number,
+    turn: Turn = 'past',
+  ): Promise<RealLines<RealMove> & { readonly older?: readonly RealMove[] }> {
     const rows = await this.since({ of: 'moves', address, sinceMs, turn }, (data) => read.movesOf(data, address), idOf);
     if (!rows) return { fromMs: this.clock(), lines: [] };
     const fromMs = rows.reduce((from, { atMs, move }) => (move === null ? Math.max(from, atMs + 1) : from), sinceMs);
-    const lines = rows.flatMap(({ atMs, move }) => (move === null || move === 'nothing' || atMs < fromMs ? [] : [move]));
-    return { fromMs, lines: lines.sort((a, b) => a.atMs - b.atMs) };
+    const known = rows.flatMap(({ move }) => (move === null || move === 'nothing' ? [] : [move])).sort((a, b) => a.atMs - b.atMs);
+    return { fromMs, lines: known.filter(({ atMs }) => atMs >= fromMs), older: known.filter(({ atMs }) => atMs < fromMs) };
   }
 
   /**
