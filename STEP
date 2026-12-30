@@ -1,4 +1,6 @@
-await t.go('/money');
-await t.snap('money');
-print((await page.locator('main').innerText()).slice(0, 2000));
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 1500));
+await page.getByRole('button', { name: 'Send to somebody' }).click();
+await t.draws(10);
+await t.snap('send');
+print((await page.locator('body').innerText()).slice(0, 2500));
+print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 2000));
+print((await page.getByRole('textbox').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder))).join(' | '));
