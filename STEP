@@ -1,3 +1,5 @@
+await page.getByRole('button', { name: 'Stop it' }).first().click();
+await page.waitForTimeout(5000);
 const x = await page.locator('body').innerText();
-print(x.slice(x.indexOf('Activity\nDesk'), x.indexOf('Activity\nDesk')+1500));
-await t.snap('run-view');
+print(x.slice(x.indexOf('Activity\nDesk'), x.indexOf('Activity\nDesk')+600));
+print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(s=>/bring|stop|close|back|keep/i.test(s))));
