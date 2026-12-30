@@ -1,7 +1,6 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await t.go('/trade');
-await page.getByText('Ethereum', { exact: true }).first().click();
-await page.waitForTimeout(5000);
+await page.goto('https://app.local-test.invalid/coin/ETH');
+await page.waitForTimeout(6000);
+print(page.url());
 await page.getByRole('button', { name: 'Buy', exact: true }).first().click();
 await page.waitForTimeout(2000);
 await page.getByText('From my wallet').first().click();
@@ -10,3 +9,4 @@ await page.getByText('At a price', { exact: true }).click();
 await page.waitForTimeout(2000);
 print(await page.locator('input:visible').evaluateAll(a=>a.map((i,n)=>`${n}:${i.placeholder}|${i.getAttribute('aria-label')}|${i.value}`)));
 print(await globalThis.right());
+await t.snap('limit-form');
