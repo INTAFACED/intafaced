@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:'Desks'}).click(); await page.waitForTimeout(500);
-await page.getByRole('button',{name:/^Scan(?!.*in its own)/}).first().click(); await page.waitForTimeout(2500);
-print(await page.evaluate(()=>[...document.querySelectorAll('.scanner button, .scanStart button')].slice(0,30).map(b=>(b.ariaLabel||b.innerText).replace(/\s+/g,' '))));
-await t.snap('scan-desk');
+await page.getByRole('button',{name:'Scans and conditions'}).click(); await page.waitForTimeout(800);
+print((await page.locator('[popover]:popover-open, dialog[open], .pop').last().innerText()).replace(/\n+/g,' / ').slice(0,900));
+const pop = page.locator('[popover]:popover-open, dialog[open], .pop').last();
+await pop.getByText('BTC leaders',{exact:true}).click(); await page.waitForTimeout(1500);
+print('ROWS', (await page.locator('.scanner').first().innerText()).replace(/\s+/g,' ').slice(0,600));
+await t.snap('leaders');
