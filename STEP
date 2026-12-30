@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await kit.wait(1500);
-const inp=page.locator('[role=dialog] input, .y-form input, input[inputmode=decimal]').first();
-await inp.fill('100').catch(e=>print('no input')); await kit.wait(2000);
+const sheet=page.locator('[role=dialog][aria-label=Bitcoin]');
+await sheet.getByRole('button',{name:'Buy',exact:true}).click(); await kit.wait(2000);
 await t.snap('buy-form');
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/buy|hold|review|confirm/i.test(x)));
+print((await sheet.innerText()).replace(/\s+/g,' ').slice(0,200), await sheet.locator('input').count());
+print((await sheet.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-12));
