@@ -1,5 +1,4 @@
-print(page.viewportSize(), page.url().replace(/^https?:\/\/[^/]+/,''));
-const names = await page.getByRole('button').allInnerTexts();
-print(names.filter(Boolean).slice(0,40));
-print(await page.getByRole('link').allInnerTexts().then(a=>a.filter(Boolean).slice(0,30)));
-await t.snap('01-home');
+await page.getByRole('button',{name:'Desk',exact:true}).first().click(); await t.draws(60);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,80));
+await t.snap('02-desk');
