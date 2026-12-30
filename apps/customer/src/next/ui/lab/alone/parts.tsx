@@ -774,7 +774,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
           </section>
         );
       })}
-      {now.off ? null : <Said alone={alone} at="wallet" />}
+      {now.off || (alone.said?.good && !now.wallets.length && !now.unread.length) ? null : <Said alone={alone} at="wallet" />}
       {stays.length ? (
         <section className="alone-stays">
           <h3>What stays</h3>
