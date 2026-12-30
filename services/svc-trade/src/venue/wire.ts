@@ -183,6 +183,7 @@ export function wireUserVenue(deps: {
         ...(walletConnection ? { walletConnection } : {}),
         ...(pqAccounts ? { pqAccounts } : {}),
         guards: new ActionGuards({ seed: env.TRADE_AGENT_KEY_SEED, openings: new SqlPositionOpenings(sql) }),
+        strategyRuns: env.TRADE_STRATEGY_RUNS === 'on',
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
         agentKeySeed: env.TRADE_AGENT_KEY_SEED,
