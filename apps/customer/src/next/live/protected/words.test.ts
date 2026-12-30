@@ -11,7 +11,7 @@ const hands = { key: `0x${'a'.repeat(40)}`, wallet: `0x${'b'.repeat(40)}`, silen
 it('says which time ends what while nothing leaves', () => {
   const at = (minute: number) => Date.UTC(2026, 11, 30, 10, minute),
     lapses = Date.UTC(2027, 0, 13, 10, 5),
-    next = { key: '0xnew', by: 'guardians' as const, from: at(5), until: lapses, overrules: false },
+    next = { key: '0xnew', by: 'guardians' as const, from: at(5), until: lapses, overrules: false, yours: false },
     said = (minute: number) => resting({ now: at(minute), next, restsUntil: lapses }).words;
   expect(said(3)).toMatch(/Nothing leaves now\. The new key can take the account over from 30 Dec.*:05\./);
   expect(said(3)).toMatch(/a claim that nobody finishes lapses on 13 Jan/);

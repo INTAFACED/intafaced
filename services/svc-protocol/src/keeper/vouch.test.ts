@@ -30,7 +30,7 @@ it('asks every guardian’s wallet again before it says who signed', async () =>
       },
     }),
   };
-  const { vouched } = vouching({ add: () => Promise.resolve(true), of: () => Promise.resolve(kept) });
+  const { vouched } = vouching({ add: () => Promise.resolve(true), of: () => Promise.resolve(kept), asking: () => Promise.resolve([]) });
   const signed = async () =>
     (await vouched(at, { chainId: 1, account: owner, newOwner: other, overrules: false, deadline: 9 })).signatures.map((one) => one.signer);
   expect(await signed()).toEqual([wallet, friend]);

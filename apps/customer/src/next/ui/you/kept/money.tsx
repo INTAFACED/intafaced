@@ -3,7 +3,7 @@ import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
 import { protectedWords, restsWords } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
-import type { Account, Deed, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
+import type { Account, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
@@ -11,36 +11,16 @@ import { atLeast, linkHelp, linkTo, long, proposed } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { helpedNow } from './helping.tsx';
 import { Order } from './order.tsx';
-import { MainKey, TakeOver } from './main-key.tsx';
-import { Friends, NotCovered, short, Square } from './protect.tsx';
-import { at, Letters, sum } from './rescue.tsx';
+import { FindKey, MainKey, TakeOver } from './main-key.tsx';
+import { Friends, NotCovered, Square } from './protect.tsx';
+import { at, claimAgainst, Letters, sum } from './rescue.tsx';
+import { calledOf, deedWords, named, short } from './said.ts';
 import { SendIn } from './send-in.tsx';
-import { alarmed, calledOf, comesHere, isEmpty, requestFor, Which, type Picked } from './which.tsx';
+import { alarmed, comesHere, isEmpty, requestFor, Which, type Picked } from './which.tsx';
 
 type Go = (act: Act) => void;
-const named = (one: Someone): string => one.name ?? short(one.address);
-export function deedWords(it: Deed): string {
-  switch (it.what) {
-    case 'pay':
-      return `${many(it.amount, 18)} ${it.asset} go to ${named(it.to)}`;
-    case 'limit':
-      return `${many(it.aDay, 18)} ${it.asset} a day can leave`;
-    case 'cap':
-      return `${many(it.aDay, 18)} ${it.asset} a day can go to ${named(it.payee)}`;
-    case 'guardians':
-      return `Other friends: ${it.guardians.map(named).join(', ') || 'none'}`;
-    case 'heir':
-      return it.heir ? `${named(it.heir)} becomes your heir` : 'Nobody is your heir any more';
-    case 'main key':
-      return `The main key moves to ${short(it.to)}`;
-    case 'leave':
-      return `The whole account goes to ${short(it.to)}`;
-    case 'unknown':
-      return 'Something this app doesn’t know';
-  }
-}
 /** Whatever is on its way and can still be stopped. It stands above everything else, and Stop is as wide as the page. */
-export function Warnings({ account, phone }: { account: Account; phone: boolean }): JSX.Element | null {
+export function Warnings({ account, phone, go }: { account: Account; phone: boolean; go?: Go }): JSX.Element | null {
   const { next, waiting, heir } = account,
     ask = requestFor(useKnown(usePlug().protected?.mine), account),
     asked = useKnown(ask ? usePlug().protected?.asked(ask) : undefined) ?? null,
@@ -54,9 +34,15 @@ export function Warnings({ account, phone }: { account: Account; phone: boolean 
     <div className="k-warn" role="alert">
       {next ? (
         <p>
-          <b>{next.by === 'guardians' ? 'Your friends say somebody else owns this' : 'Your account can go to another main key now'}</b>
+          <b>
+            {next.by === 'main key'
+              ? 'Your account can go to another main key now'
+              : next.yours
+                ? 'Your friends named your new key'
+                : 'Your friends say somebody else owns this'}
+          </b>
           {next.by === 'guardians'
-            ? `${short(next.key)} is to have it. ${restsWords(account, at) ?? ''}`
+            ? `${short(next.key)} is to have it${next.yours ? '' : ', and it isn’t a key we know as yours'}. ${restsWords(account, at) ?? ''}`
             : `${short(next.key)} can take it over until ${at(next.until)}. If you didn’t ask for that, stop it.`}
         </p>
       ) : null}
@@ -86,11 +72,16 @@ export function Warnings({ account, phone }: { account: Account; phone: boolean 
         </div>
       ))}
       {!canStop ? (
-        <p>
-          {account.key === 'wallet, closed'
-            ? 'Your wallet stops it. Open it here first.'
-            : 'Your main key stops it. Open this on the device that holds it.'}
-        </p>
+        <>
+          <p>
+            {account.key === 'wallet, closed'
+              ? 'Your wallet stops it. Open it here first.'
+              : 'Your main key stops it. Open this on the device that holds it.'}
+          </p>
+          {go && claimAgainst(account) ? (
+            <Press press={() => go({ do: 'key taken', id: account.address })}>I don’t have that key: my friends stop it</Press>
+          ) : null}
+        </>
       ) : standing && (asked?.signed.length ?? 0) < account.stand ? (
         <>
           <p>
@@ -229,7 +220,11 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
     return (
       <div className="k-set">
         <Which {...picked} />
-        <p className="y-say">The network can’t be read right now.</p>
+        <p className="y-say">
+          {offer && picked.all.length
+            ? 'The account you came for isn’t among yours right now. Choose the one you mean.'
+            : 'The network can’t be read right now.'}
+        </p>
       </div>
     );
   const signs = account.key === 'main' || account.key === 'wallet',
@@ -255,7 +250,8 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
   return (
     <div className="k-set" key={account.address}>
       <Which {...picked} />
-      <Warnings account={account} phone={phone} />
+      <Warnings account={account} phone={phone} go={go} />
+      {account.key === null || account.key === 'other' ? <FindKey account={account} /> : null}
       <TakeOver account={account} phone={phone} />
       <div className="k-now">
         <h1>{account.inside === null ? 'Not all of it can be read' : sum(account.inside)}</h1>

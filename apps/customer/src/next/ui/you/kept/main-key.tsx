@@ -7,8 +7,36 @@ import { Press } from '../bits.tsx';
 import { linkHandOver } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { Heard, Order } from './order.tsx';
-import { KeyLine, short } from './protect.tsx';
+import { KeyLine } from './protect.tsx';
+import { same, short } from './said.ts';
 
+/** This browser forgets the key with every sign-out, and the device doesn't. */
+export function FindKey({ account }: { account: Account | null }): JSX.Element | null {
+  const part = usePlug().protected,
+    [busy, setBusy] = useState(false),
+    [said, say] = useState<Refused | null>(null);
+  if (!part) return null;
+  const find = async (): Promise<void> => {
+    setBusy(true);
+    say(null);
+    const out = await part.findKey();
+    setBusy(false);
+    if ('refused' in out) say(out);
+    else if (account && !same(out.address, account.owner) && !same(out.address, account.next?.key))
+      say({
+        refused: 'next.another_key',
+        words: `That is another main key, ${short(out.address)}. This account listens to ${short(account.owner)}. If your device offers more than one, take the other.`,
+      });
+  };
+  return (
+    <>
+      {said ? <Heard of={said} /> : null}
+      <Press quiet off={busy} press={() => void find()}>
+        {busy ? 'Your device asks you…' : 'My main key is on this device'}
+      </Press>
+    </>
+  );
+}
 /** On the device that is to hold it from now on: the old one said yes, and this one has to say it too. */
 export function TakeOver({ account, phone }: { account: Account; phone: boolean }): JSX.Element | null {
   const key = useKnown(usePlug().protected?.key) ?? null;
