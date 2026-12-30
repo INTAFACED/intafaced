@@ -1,0 +1,5 @@
+if(kit.readStatus().sha!=='4eb9e7ce3ebf82137ba4bd222c1a3839d14320a5'||new URL(page.url()).hostname!=='app.local-test.invalid')throw Error('isolated TEST only');
+const nav=async path=>{await page.goto(kit.PUBLIC+path);await t.settle()};
+const range=page.getByLabel('How far back',{exact:true}).first();
+const choice=async()=>print('span',await range.evaluate(el=>[el.tagName,[...el.querySelectorAll('button,[role=tab],[role=radio]')].map(e=>[e.innerText,e.getAttribute('aria-pressed'),e.getAttribute('aria-selected'),e.getAttribute('aria-checked')])]).catch(()=>null));
+await page.setViewportSize({width:1710,height:980});await nav('/home');await kit.wait(3500);print(new URL(page.url()).pathname,(await kit.squash(page.locator('body'))).slice(0,410));print((await kit.pressable(page)).slice(0,735));if(await range.count())await choice();
