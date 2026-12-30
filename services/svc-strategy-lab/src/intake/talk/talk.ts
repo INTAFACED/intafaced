@@ -2311,8 +2311,23 @@ function readOnce(
           '',
           'this is looked at when a day ends, so it goes in at the end of a day and cannot leave on that same day. Say "sell after 1 day", or a rule that is seen by the hour, as "when it is up 3% in 4 hours"',
         );
+      const out = wayOutAtYesterday(heard);
+      const held = out?.isSame === true ? heldFromTheEntry(day.rules) : null;
+      if (out?.isSame === true && held === null)
+        throw new Doubt(
+          `yesterday's ${out.line}`,
+          `yesterday's ${out.line} is another price with every day the trade lasts. Say how far up or down you get out, as "sell at 3% profit"`,
+        );
+      const stays =
+        out === null
+          ? []
+          : [
+              out.isSame
+                ? `Yesterday's ${out.line} in the way out is the one from before the trade, and does not move on with the days.`
+                : `Yesterday's ${out.line} in the way out is that of the day before you get out, so it moves on with every day the trade lasts.`,
+            ];
       return {
-        said: { ...said, rules: day.rules, notes: [...notes, ...day.notes] },
+        said: { ...said, rules: held ?? day.rules, notes: [...notes, ...day.notes, ...stays] },
         named: [...t.named],
         days: t.speaksOfDays,
         finer: null,
@@ -2365,6 +2380,37 @@ const HOW_OFTEN =
   /\b(?:only|just|at most|not more than|no more than|max|maximum)(?: \w+)? (?:once|twice|(?:one|1|\d+) (?:times?|trades?|entry|entries))(?: (?:a|per|each|every|in a) (?:day|week|hour|month|candle))/;
 /** "Stop half a percent above it", where a line was named that could be "it". */
 const STOP_FROM_IT = /\b(?:stop loss|stop)(?: (?:is|at|of|:))* \d[\d.]* % (?:above|below|under|over) it\b/;
+/** "Buy 3% below yesterday's close, sell at yesterday's close": they mean the price it fell from. "Closes above" it is a new line every day. */
+const YESTERDAY = String.raw`(?:previous day|yesterday'?s?|prior day|day before(?:'?s)?) (close|high|low|open)`;
+const OUT_AT_YESTERDAY = new RegExp(
+  String.raw`\b(?:sell|selling|exit|out|cover|leave|profit|target|tp)\b(?: (?!(?:buy|short|long|stop|above|below|under|over|breaks?|crosses)\b)[a-z,]\S*){0,8}? (?:at|to|back|reaches|touches|hits|sees|target|profit|tp|is) (?:the )?${YESTERDAY}\b|\b(?:target|tp) (?:the )?${YESTERDAY}\b`,
+);
+const wayOutAtYesterday = (text: string): { readonly line: string; readonly isSame: boolean } | null => {
+  const [out, one, other] = OUT_AT_YESTERDAY.exec(text) ?? [];
+  const line = one ?? other;
+  if (out === undefined || line === undefined) return null;
+  const elsewhere = text.replace(out, ' ').matchAll(new RegExp(String.raw`\b${YESTERDAY}\b`, 'g'));
+  return { line, isSame: [...elsewhere].some(([, named]) => named === line) };
+};
+/** The same rules, with the way out at the line as it was when the trade began. Null when no such line stands on both sides. */
+function heldFromTheEntry(rules: Rules): Rules | null {
+  let isHeld = false;
+  const way = (enter: Expr | undefined, exit: Expr | undefined): Expr | undefined => {
+    if (enter === undefined || exit === undefined) return exit;
+    const before = JSON.stringify(enter);
+    const hold = (e: Expr): Expr => {
+      if (!('op' in e)) return e;
+      if (e.op === 'and' || e.op === 'or') return { ...e, a: hold(e.a), b: hold(e.b) };
+      if ('num' in e.b || !before.includes(JSON.stringify(e.b))) return e;
+      isHeld = true;
+      return { ...e, b: { atEntry: e.b } };
+    };
+    return hold(exit);
+  };
+  const [exitLong, exitShort] = [way(rules.enterLong, rules.exitLong), way(rules.enterShort, rules.exitShort)];
+  if (!isHeld) return null;
+  return { ...rules, ...(exitLong === undefined ? {} : { exitLong }), ...(exitShort === undefined ? {} : { exitShort }) };
+}
 /** "Buy each time it drops another 5%". */
 const ANOTHER = /\b(?:falls|drops|dips|rises|gains|climbs|loses|pumps|dumps|goes up|goes down) (?:by )?(?:another|a further) \d[\d.]* %/;
 /** "If Monday closes red" is no candle on a Monday. */

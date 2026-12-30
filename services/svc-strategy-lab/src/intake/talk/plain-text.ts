@@ -205,6 +205,8 @@ const inARowOf = (_: string, ...[, n = '', unit = '']: string[]): string =>
 /** The words as the reader of talk sees them. "|" is the end of a line. */
 /** Ways to say what the lab knows by another name. Each says the same thing in its words, and leaves nothing out. */
 const PLACES = ZONE_NAMES.map((name) => ZONES[name].said).join('|');
+/** Not behind the name of a line: "the 20 EMA has been rising for 5 candles" is no rising price. */
+const NO_LINE = String.raw`(?<!\b(?:ema|sma|ma|average|vwap|rsi|macd|histogram|line|band|volume|atr|adx|mfi|cci|obv|stochastic|funding|slope)(?: (?!(?:and|or|but|when|if|while) )[^\s.;|,]+){0,3} )`;
 const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   // "Buy SOL Monday 8am": on Monday at 8am.
   [
@@ -259,11 +261,17 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   [/\b(touches|hits|reaches|gets to|returns to|comes back to|falls to|rises to|crosses) that (average|line|ema|sma|ma)\b/g, '$1 the $2'],
   // "Has been climbing for 4 days".
   [
-    /\b(?:has been|is|was) (?:climbing|rising|going up) for (\d+) (?:consecutive |straight )?(candle|hour|day)\b/g,
+    new RegExp(
+      String.raw`${NO_LINE}\b(?:has been|is|was) (?:climbing|rising|going up) for (\d+) (?:consecutive |straight )?(candle|hour|day)\b`,
+      'g',
+    ),
     'closes higher $1 $2 straight',
   ],
   [
-    /\b(?:has been|is|was) (?:falling|dropping|sinking|going down) for (\d+) (?:consecutive |straight )?(candle|hour|day)\b/g,
+    new RegExp(
+      String.raw`${NO_LINE}\b(?:has been|is|was) (?:falling|dropping|sinking|going down) for (\d+) (?:consecutive |straight )?(candle|hour|day)\b`,
+      'g',
+    ),
     'closes lower $1 $2 straight',
   ],
   [/\bdispose of (?:it|them)\b/g, 'sell'],
@@ -321,11 +329,17 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   ],
   // "It falls 3 days straight": each one closes lower than the one before.
   [
-    /\b(?:falls|fell|drops|dropped|declines|declined|dumps|dumped|goes down|went down|is falling|is dropping) (?:for )?(\d+) (candle|hour|day|week) (?:straight|in a row|running)\b/g,
+    new RegExp(
+      String.raw`${NO_LINE}\b(?:falls|fell|drops|dropped|declines|declined|dumps|dumped|goes down|went down|is falling|is dropping) (?:for )?(\d+) (candle|hour|day|week) (?:straight|in a row|running)\b`,
+      'g',
+    ),
     'closes lower $1 $2 straight',
   ],
   [
-    /\b(?:rises|rose|climbs|climbed|pumps|pumped|goes up|went up|is rising|is climbing) (?:for )?(\d+) (candle|hour|day|week) (?:straight|in a row|running)\b/g,
+    new RegExp(
+      String.raw`${NO_LINE}\b(?:rises|rose|climbs|climbed|pumps|pumped|goes up|went up|is rising|is climbing) (?:for )?(\d+) (candle|hour|day|week) (?:straight|in a row|running)\b`,
+      'g',
+    ),
     'closes higher $1 $2 straight',
   ],
   // "When the last 5 candles were all red".
@@ -443,6 +457,11 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   // "Gains more than 2% in the first hour of the day", "in the first 4 hours".
   [/(\d %) (?:in|within|during) the first hour(?: of (?:the|each|every) day)?(?= |$)/g, '$1 in 1 hour at 01:00 utc'],
   [/(\d %) (?:in|within|during) the first ([2-9]) hour(?: of (?:the|each|every) day)?(?= |$)/g, '$1 in $2 hour at 0$2:00 utc'],
+  // "Wait for BNB to drop 3% below yesterday's close, then buy": one rule, and it buys when that is so.
+  [
+    /(^|[.|] )(?:(?:i|lets|just) )*wait for (\uE000?[a-z]\w*) to (drop|fall|dip|rise|climb|jump|pump|dump|get|close|trade) ((?:(?!(?:and|or|then|before|after) )[^\s.;|,]\S* )+?)(?:, )?(?:and )?then (buy|short|go long|go short|sell short)(?: it)?(?= [.,;|]| and |$)/g,
+    '$1$5 $2 when it $3s $4',
+  ],
   // "Volume is 50% higher than normal".
   [
     /\bvolume (?:is |goes |gets )?(?:at least |more than |over )?([1-9])(?:0|(\d)) % (?:higher|above|over|bigger|more)(?: than)? (?:the |its )?(?:normal|usual|average)\b/g,

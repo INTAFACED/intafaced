@@ -738,6 +738,75 @@ function moved(text: string): { readonly text: string; readonly withSize: boolea
   return all;
 }
 
+describe("yesterday's price in the way out", () => {
+  const STAYS = 'is the one from before the trade, and does not move on with the days';
+  it.each([
+    "buy bnb 3% below yesterday's close, sell at yesterday's close, stop 5%",
+    "sell at yesterday's close, buy bnb 3% below yesterday's close, stop 5%",
+    "wait for bnb to drop 3 percent below yesterday's close, then buy, and sell at yesterday's close, stop 5%",
+    "buy bnb 3% below yesterday's close, sell when it is back at yesterday's close, stop 5%",
+    "buy bnb 3% below yesterday's close and sell when it touches yesterday's close again, stop 5%",
+    "buy bnb 3% below yesterday's close, target yesterday's close, stop 5%",
+  ])('is the price it fell from: %s', (text) => {
+    const { readBack, notes } = read(text);
+    expect(readBack.join(' ')).toContain('more than 3% below where it was 1 candle earlier');
+    expect(readBack.join(' ')).toContain('the high is at or above the closing price of the candle before as it was at the entry');
+    expect(notes.some(({ why }) => why.includes(STAYS))).toBe(true);
+  });
+  it('is held for a short as well, and by the hour', () => {
+    expect(said("short bnb 3% above yesterday's close, cover at yesterday's close, stop 5%")).toContain(
+      'the low is at or below the closing price of the candle before as it was at the entry',
+    );
+    expect(
+      said("buy bnb when it is 3% below yesterday's close on 1h candles, sell when it is back at yesterday's close, stop 5%"),
+    ).toContain('the high is at or above the close of the day before (UTC) as it was at the entry');
+  });
+  it('is a new line every day where a close above or below it is meant', () => {
+    const text = "buy bnb when it closes above yesterday's close and sell when it closes below yesterday's close, stop 5%";
+    expect(said(text)).toContain('Leave the long position when the closing price is below the closing price of the candle before.');
+    expect(said(text)).not.toContain('at the entry');
+  });
+  it('says so when another line of yesterday moves on', () => {
+    const { notes } = read("buy bnb when it opens below yesterday's low, sell at yesterday's high, stop 5%");
+    expect(notes.some(({ why }) => why.includes('it moves on with every day the trade lasts'))).toBe(true);
+  });
+});
+
+describe('what rises or falls for days', () => {
+  it.each([
+    [
+      'the 20 EMA has been rising for 5 candles',
+      'over 20 candles is above the exponential average of the closing price over 20 candles 1 candle earlier, 5',
+    ],
+    ['the rsi has been falling for 5 candles', 'the RSI of the closing price over 14 candles is below the RSI'],
+    ['volume has been climbing for 4 days', 'the volume is above the volume 1 candle earlier, 4 candles in a row'],
+    ['it has been climbing for 4 days', 'the closing price is above the closing price of the candle before, 4 candles in a row'],
+    [
+      'it is above the 50 ema and has been climbing for 4 days',
+      'the closing price is above the closing price of the candle before, 4 candles in a row',
+    ],
+  ])('%s', (rule, what) => {
+    expect(said(`buy sol when ${rule}, tp 8% sl 4%`)).toContain(what);
+  });
+  it.each([
+    [
+      'five times its average of the last 20 hours',
+      'on 1 hour candles',
+      'at or above 5 times the simple average of the volume over 20 candles',
+    ],
+    [
+      'five times the average over the past 3 weeks',
+      'on 1 day candles',
+      'at or above 5 times the simple average of the volume over 21 candles',
+    ],
+    ['above the average volume of the last 20 days', 'on 1 day candles', 'above the simple average of the volume over 20 candles'],
+  ])('volume is %s', (rule, candles, what) => {
+    const text = said(`buy sol when volume is ${rule}, tp 8% sl 4%`);
+    expect(text).toContain(candles);
+    expect(text).toContain(what);
+  });
+});
+
 describe('an idea is the same in any order', () => {
   const rows = JSON.parse(readFileSync(new URL('../fixtures/talk.json', import.meta.url), 'utf8')) as readonly { readonly say: string }[];
   // A heading, or shorthand of a sort with no word for buying, is only known where a text begins.

@@ -287,6 +287,12 @@ const putsDollars = (text: string): string =>
         /\b(?:put|stick|throw|invest) (\d{2,6})(?: (?:in|into|on|to)) (\$?[\w\uE000]+)(?=\s+(?:when|if|once|whenever|every|each)\b)/gi,
         'buy $2 with $$$1',
       );
+/** "Volume is five times its average of the last 20 hours": the 20 hour average. */
+const volumeOverTime = (text: string): string =>
+  text.replace(
+    /\b(volume [^.;|,]{0,40}?)(?:the |its )?average (?:volume )?(?:of|over|from|in|for|during) (?:the )?(?:last|past|previous) (\w+)[ -](candle|bar|hour|day|week)s?\b/gi,
+    '$1its $2 $3 average',
+  );
 /** "Volume triples in an hour": against the hour before it. */
 const volumeGrows = (text: string): string =>
   text.replace(
@@ -314,7 +320,9 @@ const datesInFigures = (text: string): string =>
     : text;
 /** The same thing in words that both readers know. */
 export const sameThing = (text: string): string =>
-  volumeGrows(datesInFigures(putsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text))))))))))
+  volumeGrows(
+    volumeOverTime(datesInFigures(putsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text)))))))))),
+  )
     .replace(/(?<!\$)\bnear protocol\b/gi, '$$NEAR')
     // "Sell at plus 2%" is the target.
     .replace(
