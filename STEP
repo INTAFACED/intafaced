@@ -1,11 +1,9 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('textbox', { name: /trader’s public address/ }).fill('0xdfc24b077bc1425ad1dea75bcb6f8158e10df303');
-await page.getByRole('button', { name: 'Look', exact: true }).click();
+const rows = page.getByRole('button', { name: /buy sui when it falls/ });
+print('rows', await rows.count(), (await rows.allInnerTexts()).join(' || ').replace(/\n+/g,' / '));
+await rows.first().click();
 await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).slice(0,500).replace(/\n+/g,' / '));
-await t.snap('phone-follow-wait');
-await page.goto(new URL('/lab', page.url()).href);
-await page.waitForTimeout(6000);
 const body = await page.locator('main.lab').innerText();
-print(body.slice(body.indexOf('Your ideas')-100).slice(0,600).replace(/\n+/g,' / '));
-await t.snap('phone-lab-ideas');
+print(body.slice(0,1800).replace(/\n+/g,' / '));
+const i = body.search(/INTAFACED/); print('FEE>>', body.slice(Math.max(0,i-200), i+200).replace(/\n+/g,' / '));
+await t.snap('phone-lab-result-open');
