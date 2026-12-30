@@ -1,5 +1,5 @@
 import type { Amount } from '@intafaced/ledger-client/money';
-import type { Json } from '@intafaced/venue-hyperliquid/public-wire';
+import type { Json } from '@intafaced/venue-hyperliquid/wire-json';
 
 export type AddressReaderErrorCode = 'refused' | 'down' | 'unreadable' | 'closed' | 'aborted';
 
