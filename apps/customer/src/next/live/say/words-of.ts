@@ -145,7 +145,9 @@ function besides(text: string): Amount[] {
       // "A dollar ten", "zwei Dollar vierzig".
       .replace(/\b(?:a|einen?) dollar(?= \w)/g, 'one')
       .replace(/ dollars?(?= \w)/g, '')
-      .replace(/[-,]/g, ' ')
+      // "Seven twenty, four grand": what stands behind a comma is another figure.
+      .replace(/-/g, ' ')
+      .replace(/,/g, ' , ')
       .split(/\s+/)
       .map((w) => w.replace(/[.!?;:]+$/, '')),
     /** Whole numbers below a hundred, with how many words each takes. */
@@ -185,7 +187,7 @@ export interface Words {
 }
 
 const UP =
-    /\b(?:i d like|would like|hatte?(?: ich)?(?: \w+)? gern\w*|long\w*|buy\w*|bought|get|getting|grab|purchas\w*|pick up|scoop|stack|load\w*|add\w*|accumulat\w*|invest\w*|own|have|want|put|stick|throw|drop|chuck|toss|spend|into|in|up|ups?ide|rise\w*|rising|ris|grow\w*|rall\w*|pump\w*|moon\w*|climb\w*|upwards?|higher|bull\w*|green|recover\w*|bounce\w*|(?:ein|nach|zu|auf)?(?:ge)?kauf\w*|(?:ein|zu)?steig\w*|hol\w*|nehm\w*|nimm|rein|steck\w*|pack\w*|(?:an)?leg\w*|investier\w*|steig\w*|hoch\w*|hoher|rauf|nauf|auffi|aufwarts|oben|kletter\w*|einsteig\w*|einstieg|gewinn\w*|erhol\w*|besorg\w*|gonn\w*|gib|\w*stock\w* auf|aufstock\w*|aufgestockt|will|mocht\w*|setz\w*|tu\w*|hau\w*|schieb\w*|zieh\w*)\b/,
+    /\b(?:i d like|would like|hatte?(?: ich)?(?: \w+)? gern\w*|long\w*|buy\w*|bought|get|getting|grab|purchas\w*|pick up|scoop|stack|load\w*|add\w*|accumulat\w*|invest\w*|own|have|want|put|stick|throw|drop|chuck|toss|spend|into|in|up|ups?ide|rise\w*|rising|ris|grow\w*|rall\w*|pump\w*|moon\w*|climb\w*|upwards?|higher|bull\w*|green|recover\w*|bounce\w*|(?:ein|nach|zu|auf)?(?:ge)?kauf\w*|(?:ein|zu)?steig\w*|hol\w*|nehm\w*|nimm|rein|steck\w*|pack\w*|(?:an)?leg\w*|investier\w*|steig\w*|hoch\w*|hoher|rauf|nauf|auffi|aufwarts|oben|kletter\w*|einsteig\w*|einstieg|gewinn\w*|erhol\w*|besorg\w*|gonn\w*|gib|\w*stock\w*(?: \w+){0,6} auf|aufstock\w*|aufgestockt|will|mocht\w*|setz\w*|tu\w*|hau\w*|schieb\w*|zieh\w*)\b/,
   DOWN =
     /\b(?:s(?:ch)?hort\w*|schort\w*|sell\w*|sold|down\w*|fall\w*|fell|drop\w*|dump\w*|crash\w*|tank\w*|sink\w*|lower|bear\w*|against|decline\w*|collaps\w*|weak\w*|bleed\w*|slid\w*|plung\w*|overpriced|overvalued|verkauf\w*|fall\w*|fallt|sink\w*|runter\w*|abwarts|nach unten|gegen|absturz\w*|absturz\w*|absturzt|sturz\w*|abschmier\w*|schmier\w*|einbrech\w*|einbricht|bricht|abkack\w*|leerverkauf\w*|nachgeb\w*|nachgibt|schwach\w*|geht unter|uberbewertet)\b/;
 

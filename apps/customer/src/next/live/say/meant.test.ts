@@ -1050,3 +1050,17 @@ it('asks where a few words can mean two orders, and only there', () => {
     });
   expect(h).toMatchObject({ is: 'ask', say: 'Is it 700 or 900 dollars?', replies: ['700 dollars', '900 dollars'] });
 });
+
+// Catches: an amount, a price or a part that was said in full and is asked for all the same, and half of what they have taken for half a piece.
+it('takes half a piece, a price before a comma and a third in decimals for what they are', () => {
+  const half = buy({ size: '0.5', size_is: 'units', leverage: '3', stop: '4%' });
+  expect(lines('half an ether long, three times leverage, stop four percent under', half)).toEqual([
+    'long exactly 0.5 ETH-PERP 3x stop 4%',
+  ]);
+  expect(lines('half of my ether long, three times leverage, stop four percent under', half)).toBe('ask');
+  expect([...wordsOf('when it drops to seven twenty, four grand').figures]).toContain(parse('7.2'));
+  const third: SayOrder = { do: 'close', markets: ['ETH'], what: 'trade', size: '33.333333', size_is: '% of it' };
+  expect(lines('that trade, sell a third of it', third)).toEqual(lines('that trade, sell a third of it', { ...third, size: '100/3' }));
+  expect(lines('that trade, sell some of it', third)).toBe('ask');
+  expect(lines('stock ether um 200 dollar auf', buy({ size: '200', size_is: 'position' }))).toEqual(['long ETH-PERP $200']);
+});

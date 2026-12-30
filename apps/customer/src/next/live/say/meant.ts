@@ -431,6 +431,8 @@ const isOwn = (r: Reading, o: SayOrder): boolean => {
   );
 };
 
+/** "Half an ether", "ein halber Bitcoin": a part of one piece, and of nothing they have. */
+const HALF_ONE = /\b(?:of (?:one|a|an)|vo[nm] (?:einem|einer)|half an?(?! hour)|(?:ein\w*|nen?) halbe\w*)\b/;
 /** They count things, and no money. */
 const COUNTS =
   /\b(?:coins?|munzen?|stuck\w*|shares?|pieces?|aktien?|anteile|unzen?|ounces?|oz|barrels?|fass|fasser|tokens?|units?|of (?:them|those|it)|davon|as many|so ?viele?|genauso viele?)\b/;
@@ -450,7 +452,7 @@ function sized(r: Reading, o: SayOrder, v: Amount): void {
     from = sumOf(o.size!)!.of;
   if (!t && !part && from.length === 1 && FRACTIONS.some(([re, is]) => re.test(words.said) && is.split(' ').some((x) => parse(x) === v)))
     // "Half of one" is half a piece.
-    if (!(o.size_is === 'units' && v < ONE && /\b(?:of (?:one|a|an)|vo[nm] (?:einem|einer))\b/.test(words.said))) ask(how);
+    if (!(o.size_is === 'units' && v < ONE && HALF_ONE.test(words.said))) ask(how);
   // A sum of the account is no amount they named, unless they speak of what they have.
   if (!SAME.test(words.said) && !from.some((x) => told(r, x)) && !gained(r, v)) ask(how);
   if (!t || others.length || !o.size_is || part || t.of === 'percent') return part || t?.of !== 'percent' ? undefined : ask(how);
@@ -1568,6 +1570,12 @@ export function heardOf(
       .map((o): SayOrder =>
         o.do === 'close' && o.size_is === '% of it' && o.size === '100' && !words.figures.has(HUNDRED)
           ? { ...o, size: undefined, size_is: undefined }
+          : o,
+      )
+      // "A third", written as 33.333333: the third itself, which only the word in their sentence lets through.
+      .map((o): SayOrder =>
+        o.size_is?.startsWith('%') && /^(?:33\.333|66\.66[67])\d*$/.test(o.size ?? '') && !words.figures.has(parse(o.size!))
+          ? { ...o, size: o.size!.startsWith('3') ? '100/3' : '200/3' }
           : o,
       )
       // "Buy link, then sell those if it gets to 9": the target of coins that only this sentence buys is an order to sell them.
