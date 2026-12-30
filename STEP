@@ -1,6 +1,10 @@
-await t.go('/trade/futures').catch(async e=>{print('go: '+e.message); await page.goto(new URL('/trade/futures',page.url()).href)});
-await page.waitForTimeout(4000);
-print(page.url());
-print((await page.locator('body').innerText()).slice(0,900));
-print(await page.getByRole('button',{name:/search/i}).allInnerTexts());
-await t.snap('desk');
+await page.getByRole('button',{name:/Search/}).first().click();
+await page.keyboard.type('BTC price');
+await page.waitForTimeout(2500);
+const look = async (label) => { const x = await page.evaluate(()=>{const all=document.body.innerText.split('\n'); return all.filter(l=>/offline|price.*old|old|Live price|Prices of|in 24 hours|Try long/i.test(l)).join(' | ')}); print(label+': '+x); };
+await look('online');
+await page.context().setOffline(true);
+const t0=Date.now(); const at=async s=>{await page.waitForTimeout(Math.max(0,s*1000-(Date.now()-t0))); await look('offline '+s+'s');};
+await at(12); await t.snap('search-12s'); await at(34); await at(50); await t.snap('search-50s'); await at(62); await at(75);
+await page.context().setOffline(false);
+await page.waitForTimeout(6000); await look('online again'); await t.snap('search-back');
