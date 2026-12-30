@@ -1,14 +1,19 @@
 const b = globalThis.__b, c = globalThis.__c, n = globalThis.__n;
-globalThis.__ask = async (p, to, amount, note, {tab='Ask'}={}) => {
-  await globalThis.__payRoom(p, tab);
+globalThis.__body = async (p, k=700) => (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k);
+globalThis.__ask = async (p, to, amount, note) => {
+  await globalThis.__payRoom(p, 'Ask');
   await p.page.getByRole('textbox',{name:'From'}).fill(to);
   await p.page.waitForTimeout(4000);
-  await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(2000);
+  await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(1500);
   await p.page.getByRole('textbox',{name:/You ask for/}).fill(String(amount));
-  await p.page.getByRole('textbox',{name:'For'}).fill(note);
+  await p.page.getByRole('textbox',{name:'For',exact:true}).fill(note);
   await p.page.waitForTimeout(2000);
 };
-await globalThis.__ask(t, n.one, 12, 'first');
-await t.snap('ask-form');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));
-print((await kit.pressable(page)).slice(-600));
+globalThis.__send = async (p) => {
+  await p.page.getByRole('button',{name:/^Ask .* for \$/}).click();
+  await p.page.waitForTimeout(7000);
+  return globalThis.__body(p, 600);
+};
+await globalThis.__ask(t, n.one, 12, 'first'); print('A asks B:', await globalThis.__send(t));
+await globalThis.__ask(t, n.cn, 5, 'ctrl'); print('A asks C:', await globalThis.__send(t));
+await globalThis.__ask(b, n.a, 7, 'owed'); print('B asks A:', await globalThis.__send(b));
