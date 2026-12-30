@@ -1,1 +1,2 @@
-print((await page.locator('body').innerText()).slice(-1800).replace(/\n+/g,' | '));
+const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Test an idea')+10).replace(/\n+/g,' | ').slice(0,2600));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(s=>/itself|trade|Run|Test/i.test(s)));
