@@ -1,17 +1,9 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'I know it lost money'}).click(); await t.draws(3);
-const seen = globalThis.seen2 = { log: [], dropped: 0 };
-await globalThis.cdp.send('Fetch.disable').catch(()=>{});
-const c = globalThis.cdp2 = await page.context().newCDPSession(page);
-await c.send('Fetch.enable', { patterns: [{ urlPattern: '*strategyRuns.start*', requestStage: 'Response' }] });
-c.on('Fetch.requestPaused', async (e) => {
-  const body = e.request.postData || '';
-  let txt = ''; try { const b = await c.send('Fetch.getResponseBody', { requestId: e.requestId }); txt = b.base64Encoded ? Buffer.from(b.body, 'base64').toString() : b.body; } catch {}
-  const line = (/"signature"/.test(body) ? 'WITH SIGNATURE ' : 'no signature ') + e.responseStatusCode + ' ' + ((txt.match(/"step":"\w+"/)||[txt.replace(/0x[0-9a-fA-F]{6,}/g,'0x..').slice(0,200)])[0]);
-  if (/"signature"/.test(body) && !seen.dropped) { seen.dropped = 1; seen.log.push('ANSWER LOST ' + line); await page.context().setOffline(true); return c.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }).catch(() => {}); }
-  seen.log.push(line); await c.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {});
-});
-await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(20000);
-await t.snap('25-lost');
-print(seen.log);
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = a.indexOf('What your wallet may be asked for'); print(a.slice(Math.max(0,i), i+500));
+await globalThis.cdp2.send('Fetch.disable').catch(()=>{});
+await page.context().setOffline(false);
+await page.reload(); await t.draws(8);
+await page.getByRole('button',{name:'New idea'}).click({timeout:3000}).catch(()=>{});
+await page.getByRole('button',{name:/^Buy the dip/}).click(); await t.draws(3);
+await page.getByRole('button',{name:'Read it back to me'}).click(); await t.draws(8);
+await t.snap('26-third');
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,40)).slice(4,16));
