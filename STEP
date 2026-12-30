@@ -1,3 +1,3 @@
-await page.getByRole('button',{name:'Look at it'}).or(page.getByText('Look at it')).first().click({timeout:5000}); await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1100));
-print(await t.snap('stuck'));
+await page.getByRole('button',{name:/Buy ETH for \$200/}).click({timeout:5000}); await page.waitForTimeout(3000);
+const d = page.getByRole('dialog').last(); print((await d.innerText()).replace(/\n+/g,' | ').slice(-900));
+print(await t.snap('stuckB'));
