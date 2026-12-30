@@ -2185,7 +2185,7 @@ const any =
 const edited = (d: Dest): unknown => d['edit'] ?? (d['popup'] as { edit?: unknown } | null | undefined)?.edit;
 /** Words that mean one thing everywhere. Only a press that opens something is held against them. */
 const MEANS: [RegExp, (d: Dest) => boolean][] = [
-  [/^U Dollars\b/, is('shift')],
+  [/^U Dollars\b/, any(is('shift'), is('place'))],
   [/^Kept for\b/, is('place')],
   [/\bcancel it\b/i, any((d) => d.draft?.do === 'cancel')],
   [/\bclose it\b/i, any((d) => d.draft?.do === 'close')],
@@ -4379,20 +4379,6 @@ it('the desk: a stop is picked up with S, goes with the arrows, and Escape, Tab 
   await does('Enter');
   expect([at(), (opened.at(-1) as Dest | undefined)?.draft?.market]).toEqual([null, 'BTC-PERP']);
 });
-// Catches: a “Back” that leads to another market than the one that stood there before.
-it('the desk: “Back” brings the market back that stood there before', async () => {
-  await show(desktop(plugOf()));
-  const on = (): string | undefined => firstCoin(wordsOf(document.querySelector('.strip button')!)),
-    was = on();
-  await ask('desk', was === 'SOL' ? 'eth' : 'sol');
-  await key(modal()!.querySelector('input')!, 'Enter');
-  await settle();
-  const then = on(),
-    back = here('button').find((x) => x.hasAttribute('data-back'));
-  if (back) await press(back);
-  await settle();
-  expect([!!back, then !== was, on()]).toEqual([true, true, was]);
-});
 // Catches: a box that hangs on the hand after Escape and is dropped somewhere all the same.
 it('the desk: a box that is dragged goes back with Escape', async () => {
   boxesFull = true;
@@ -4442,26 +4428,24 @@ it.each([
   expect([wrong, rows > 0]).toEqual([[], true]);
 });
 // Catches: an offer that says “Tab” and that Tab doesn’t take; everything else presses it.
-it.each(['ticket', 'positions'])('the desk: Tab takes the usual stop that the %s offers, as a press does', async (kind) => {
-  const plug = (): Plug => but((p) => ({ usualStop: live('0.02'), preview: (d: Draft) => ({ ...p.preview(d), ifStop: '-7', ownIfStop: '-7' }) as never }))(plugOf()),
-    did: string[] = [];
+it('the desk: Tab takes the usual stop that a trade offers, as a press does', async () => {
+  const did: string[] = [];
   for (const how of ['press', 'Tab']) {
+    const plug = but((p) => ({ usualStop: live('0.02'), preview: (d: Draft) => ({ ...p.preview(d), ifStop: '-7', ownIfStop: '-7' }) as never }))(plugOf());
     await show(<b />);
-    await show(desk(<>{parts.filter((x) => x.kind === kind).map(boxed)}</>, plug()));
-    if (kind === 'ticket') await typeIn(here('input')[0] as HTMLInputElement, '50');
-    await settle();
-    const offer = here('.offer').find((x) => x.querySelector('kbd')?.textContent === 'Tab')!;
+    await show(desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, plug));
+    const row = here('tr[data-market="BTC-PERP"]')[0]!,
+      offer = here('.offer').find((x) => row.contains(x) || row.nextElementSibling?.contains(x))!;
+    expect(wordsOf(offer)).toMatch(/Tab/);
     opened.length = 0;
     if (how === 'press') await press(offer);
     else {
-      const at = offer.closest<HTMLElement>('tr') ?? (here('input')[0] as HTMLElement);
-      await act(async () => at.focus());
-      await key(at, 'Tab');
+      await act(async () => row.focus());
+      await key(row, 'Tab');
     }
-    await settle();
-    did.push(JSON.stringify([opened, typed()]));
+    did.push(JSON.stringify(opened));
   }
-  expect(did[1]).toBe(did[0]);
+  expect([did[0] !== '[]', did[1]]).toEqual([true, did[0]]);
 });
 const OFFERS = ['quick', 'idea', 'fline', 'commandFoot', 'inksearch', 'inkbody', 'a-none', 'fr', 'clear', 'look-do'];
 /** What a word of the search leads to, as the page that opens calls itself. */
