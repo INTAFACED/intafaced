@@ -1,4 +1,0 @@
-const s = Date.now(); let ok = false;
-while (Date.now() - s < 265000) { if (/It (holds|has sold short)\b(?! nothing)/.test(await txt('.lab-answer'))) { ok = true; break; } await page.waitForTimeout(500); }
-print(ok ? 'holds: ' + await txt('.lab-answer') : 'not yet'); print((await page.locator('.lab-top button').allInnerTexts()).join(' ; '));
-if (ok) await t.snap('holds', { type: 'png' });
