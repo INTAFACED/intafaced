@@ -1,4 +1,5 @@
-const p=t.page;
-print('line in the room list (phone app, service):', await p.evaluate(async()=>location.pathname));
-await p.getByRole('button',{name:'Account',exact:true}).first().click(); await kit.wait(1500);
-print('sheet', (await p.evaluate(()=>document.querySelector('.y-news')?.innerText ?? 'no news here')).replace(/\n+/g,' / ').slice(0,600)); await t.snap('w-you');
+const p=t.page; const news=(pg)=>pg.evaluate(()=>[...document.querySelectorAll('.y-news .y-one')].map(e=>e.innerText.replace(/\n+/g,' / ')).slice(0,4).join(' || ')||'no news');
+globalThis.news=news;
+await p.getByRole('button',{name:'Your account',exact:true}).first().click({timeout:4000}); await kit.wait(1500);
+print('laptop:', await news(p)); await t.snap('w-you');
+print('home has:', (await p.evaluate(()=>[...document.querySelectorAll('button,a')].map(b=>b.innerText.trim()).filter(x=>/trader|idea/i.test(x)).join(' | '))).replace(/\n/g,' '));
