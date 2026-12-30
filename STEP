@@ -1,5 +1,10 @@
 const pg = globalThis.pg;
-await pg.getByRole('button',{name:/^Everyday wallet/}).last().click(); await pg.waitForTimeout(3000);
-let all = await pg.locator('body').innerText(); const i = all.lastIndexOf('Everyday wallet'); print(all.slice(i,i+600));
-print((await pg.getByRole('button').allInnerTexts()).slice(-10).join(' | '));
-print('boxes', await pg.locator('input').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label'))));
+await pg.getByRole('button',{name:'Switch it off'}).last().click(); await pg.waitForTimeout(3000);
+const h = pg.getByRole('button',{name:/^Hold/}).last();
+if (await h.count()) { await h.scrollIntoViewIfNeeded(); const r = await h.boundingBox(); print(await h.innerText()); await pg.mouse.move(r.x+r.width/2, r.y+r.height/2); await pg.mouse.down(); await pg.waitForTimeout(3000); await pg.mouse.up(); }
+await pg.waitForTimeout(45000);
+let all = await pg.locator('body').innerText(); const i = all.lastIndexOf('Send back'); print(all.slice(i,i+900));
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(6000);
+all = await page.locator('body').innerText(); const k = all.indexOf('What happened'); print(all.slice(k,k+1500));
+await t.snap('notices');
