@@ -1,5 +1,1 @@
-const read = () => page.evaluate(()=>[...document.querySelectorAll('section.panel.ticket')].map(s=>({m:s.dataset.market, side:s.querySelector('.side [aria-pressed=true]')?.textContent, inputs:[...s.querySelectorAll('input')].filter(i=>i.type==='text'||i.inputMode).map(i=>i.value), kept:s.querySelector('.keptDraft')?.textContent??null})));
-await page.getByRole('button',{name:'Go back'}).click().catch(()=>page.keyboard.press('Escape')); await page.waitForTimeout(1000);
-const wl = (c)=>page.getByRole('button',{name:new RegExp('^'+c+' [\\d,.]+ [+−]')}).first();
-await wl('ETH').click(); await page.waitForTimeout(1500); await wl('BTC').click(); await page.waitForTimeout(2000);
-print('after refusal + switch', await read()); await t.snap('refused-back');
+print(await page.evaluate(()=>[...document.querySelectorAll('[role=application]')].slice(0,3).map(a=>({l:a.getAttribute('aria-label'), c:a.querySelectorAll('canvas').length, cls:a.className, parent:a.parentElement.className, t:a.parentElement.innerText.slice(0,150), canv:[...a.querySelectorAll('canvas')].map(c=>[c.width,c.height,c.className])}))));
