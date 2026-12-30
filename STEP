@@ -1,6 +1,5 @@
-const m=await browser('phone'); const q=m.page; const seen=[];
-await q.waitForTimeout(30000);
-let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print('after 30s', s.match(/It lost.{0,200}/)?.[0]); print(s.match(/Every trade.{0,120}/)?.[0]); print(s.match(/(No trade is closed yet|trade is closed).{0,60}/)?.[0]); print(s.match(/Made money.{0,40}/)?.[0]);
+const m=await open('phone'); const q=m.page; const seen=[];
+let s=(await q.locator('body').innerText()).replace(/\n+/g,' / '); print('later', s.match(/It lost.{0,120}/)?.[0]); print(s.match(/Every trade.{0,120}/)?.[0]); print(s.match(/(No trade is closed yet|trade is closed).{0,60}/)?.[0]); print(s.match(/Made money.{0,40}/)?.[0]);
 q.on('request',r=>{ if(/strategyRuns\.(bring)/i.test(r.url())) seen.push(r.url().split('/').pop().slice(0,40)); });
 const b=q.getByRole('button',{name:/^Bring its/}); print(await b.innerText());
 await b.tap(); await b.tap({timeout:1500}).catch(()=>print('second tap not possible'));
