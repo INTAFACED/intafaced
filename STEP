@@ -1,0 +1,5 @@
+await t.go('/lab').catch(e=>print('go lab', e.message.slice(0,100)));
+await page.waitForTimeout(3000);
+print(await page.url());
+print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('lab');
