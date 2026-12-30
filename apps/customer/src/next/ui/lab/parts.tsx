@@ -1,5 +1,5 @@
 /** The pieces of the room that the desktop and the phone share: what was understood, the answer, what it cost, whether it was luck, and what comes next. */
-import { Fragment, useEffect, useId, useRef, useState, type JSX, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type JSX, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { abs, cmp, isDec, isZero, plain, toPixel } from '../../base/dec.ts';
 import type { Dec, Known, Time } from '../../plug.ts';
 import type { LabDraft, LabIdea, LabNo, LabNumber, LabResult, LabRow, LabSettings, LabStep, LabTest, LabWait } from '../../plug/lab.ts';
@@ -56,6 +56,28 @@ import {
 /** Why a list or a test isn't here, or null when it is. */
 export const whyOf = (of: Known<unknown>, loads: string): string | null =>
   of.is === 'loading' ? loads : of.is === 'unknown' ? of.why : null;
+
+// ---------------------------------------------------------------- where the focus goes
+
+/** The button that was pressed is gone or can't be pressed any more, and the focus with it. So it goes to what came of the press. */
+export const land = (to: HTMLElement | null): void => {
+  if (to && (document.activeElement ?? document.body) === document.body) to.focus({ preventScroll: true });
+};
+/**
+ * Something else was opened, so the focus goes to its heading, also from a line that still stands in the list beside it. The form for an idea that
+ * trades by itself takes it itself, and so does the field on a laptop.
+ */
+export function useOpened(room: RefObject<HTMLElement | null>, page: string, isForm: boolean): void {
+  const was = useRef(page);
+  useEffect(() => {
+    if (was.current === page) return;
+    was.current = page;
+    const on = document.activeElement ?? document.body;
+    // Whoever is in the search by now stays there.
+    if (isForm || (on !== document.body && !room.current?.contains(on))) return;
+    room.current?.querySelector<HTMLElement>('.lab-answer h2, .lab-way h2')?.focus({ preventScroll: true });
+  }, [room, page, isForm]);
+}
 
 // ---------------------------------------------------------------- the field
 
@@ -187,7 +209,9 @@ export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
   if (no.understood && !lab.pine) return <OnlyStop lab={lab} understood={no.understood} />;
   return (
     <div className="lab-asks" role="alert">
-      <h3>{no.words}</h3>
+      <h3 ref={land} tabIndex={-1}>
+        {no.words}
+      </h3>
       {no.asks?.map((one, i) => (
         <Ask
           key={`${one.about ?? ''}${one.why}`}
@@ -247,7 +271,9 @@ function OnlyStop({ lab, understood }: { lab: Lab; understood: readonly string[]
   return (
     <div className="lab-asks lab-back" role="alert">
       <section>
-        <h3>Your idea is clear. Only its stop is missing.</h3>
+        <h3 ref={land} tabIndex={-1}>
+          Your idea is clear. Only its stop is missing.
+        </h3>
         <ol>
           {understood.map((one) => (
             <li key={one}>
@@ -340,7 +366,9 @@ export function Loses({ lab, no, from }: { lab: Lab; no: LabNo; from?: string | 
 export const Refused = ({ lab, coin }: { lab: Lab; coin: string | undefined }): JSX.Element | null =>
   lab.no ? (
     <div className="lab-no" role="alert">
-      <p className="warn">{lab.no.words}</p>
+      <p className="warn" ref={land} tabIndex={-1}>
+        {lab.no.words}
+      </p>
       <Loses lab={lab} no={lab.no} from={coin} />
     </div>
   ) : null;
@@ -574,7 +602,7 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
   return (
     <div className="lab-back">
       <section>
-        <h3>{lab.waits ? 'This is what is being tested.' : 'This is what will be tested. Is it what you meant?'}</h3>
+        <h3 tabIndex={-1}>{lab.waits ? 'This is what is being tested.' : 'This is what will be tested. Is it what you meant?'}</h3>
         <ol>
           {draft.says.map((one) => (
             <li key={one}>
@@ -675,7 +703,8 @@ export function Answer({
   return (
     <div className="lab-answer">
       {test.kind === 'final' ? <small>The final check, on the days nobody had looked at</small> : null}
-      <h2>
+      {/* Over the form it is the form that was opened. */}
+      <h2 ref={brief ? undefined : land} tabIndex={-1}>
         {a} <b className={resultTone(r)}>{b}</b> {c}
       </h2>
       {isReal(r) ? null : <p className="lab-heed">{UNREAL}</p>}
@@ -701,7 +730,9 @@ export function Waiting({ test, lab }: { test: LabTest | null; lab: Lab }): JSX.
   if (lab.away || lab.test.is === 'old' || lab.test.is === 'unknown')
     return (
       <div className="lab-answer waits" role="status">
-        <h2>Your test is waiting.</h2>
+        <h2 ref={land} tabIndex={-1}>
+          Your test is waiting.
+        </h2>
         <p>
           Testing isn’t answering right now. The test is written down and goes on by itself, so you can leave this page. It’s no second try.
         </p>
@@ -710,7 +741,9 @@ export function Waiting({ test, lab }: { test: LabTest | null; lab: Lab }): JSX.
     );
   return (
     <div className="lab-answer waits" role="status">
-      <h2>Going through every day…</h2>
+      <h2 ref={land} tabIndex={-1}>
+        Going through every day…
+      </h2>
       <p>
         {test
           ? `${day(test.from)} to ${lastDay(test.until)}, one candle after another, with every cost taken off each trade.`
@@ -722,7 +755,9 @@ export function Waiting({ test, lab }: { test: LabTest | null; lab: Lab }): JSX.
 }
 export const Failed = ({ words, ours, lab }: { words: string; ours: boolean; lab: Lab }): JSX.Element => (
   <div className="lab-answer" role="alert">
-    <h2>There is no answer.</h2>
+    <h2 ref={land} tabIndex={-1}>
+      There is no answer.
+    </h2>
     <p>{words}</p>
     <p className="picks">
       {ours ? (
@@ -909,11 +944,12 @@ export function Hurts({ result: r }: { result: LabResult }): JSX.Element {
 
 /** The final check, where its days lie. It works once, and it says so before anybody can press. */
 export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: LabTest; row: LabRow | null }): JSX.Element {
-  const [sure, set] = useState(false),
+  /** Null: not asked yet. False: they said not yet, so the focus goes back to the button that asked. */
+  const [sure, set] = useState<boolean | null>(null),
     { kept } = idea,
     twins = twinsOf(idea, known(lab.ideas) ?? []),
     lost = test.state.is === 'done' && (cmp(test.state.result.net, '0') <= 0 || !isReal(test.state.result));
-  useEffect(() => set(false), [test.id]);
+  useEffect(() => set(null), [test.id]);
   if (kept.state === 'opened')
     return (
       <div className="lab-seal open">
@@ -947,7 +983,7 @@ export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: 
       <span>{daysWords(kept.from, kept.until)}</span>
       {sure ? (
         <>
-          <span>
+          <span ref={land} tabIndex={-1}>
             <em>This works once.</em> After it these days are seen, and no change to the idea can be checked on them again.
           </span>
           {twins.length ? (
@@ -972,7 +1008,7 @@ export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: 
               ? 'Nobody has looked at these days. Save them for a version that makes money.'
               : 'Nobody has looked at these days. They show whether it works on what you never saw.'}
           </span>
-          <button type="button" className="press quiet" onClick={() => set(true)}>
+          <button type="button" className="press quiet" autoFocus={sure === false} onClick={() => set(true)}>
             Final check, once
           </button>
         </>
@@ -1180,9 +1216,10 @@ const Unfinished = ({ lab }: { lab: Lab }): JSX.Element | null =>
   ) : null;
 /** Deleting is asked once, because nothing brings it back. That the tries stay is said before, and the lab says it again after. */
 export function Forget({ lab }: { lab: Lab }): JSX.Element | null {
-  const [sure, set] = useState(false),
+  /** False: they kept it, so the focus goes back to the button that asked. */
+  const [sure, set] = useState<boolean | null>(null),
     { idea } = lab;
-  useEffect(() => set(false), [idea?.id]);
+  useEffect(() => set(null), [idea?.id]);
   if (!idea) return null;
   const n = idea.tries.market;
   return sure ? (
@@ -1199,7 +1236,7 @@ export function Forget({ lab }: { lab: Lab }): JSX.Element | null {
       </button>
     </div>
   ) : (
-    <button type="button" className="item lab-words" onClick={() => set(true)}>
+    <button type="button" className="item lab-words" autoFocus={sure === false} onClick={() => set(true)}>
       Delete this idea
     </button>
   );
