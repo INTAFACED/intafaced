@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'From my wallet'}).click(); await t.draws?.(30); await page.waitForTimeout(5000);
+await page.getByRole('tab',{name:'From my wallet'}).click(); await t.draws?.(30); await page.waitForTimeout(6000);
 const s=(await page.getByRole('dialog').last().innerText()); print(s.slice(s.indexOf('Buy ETH'), s.indexOf('Buy ETH')+900));
-print((await page.getByRole('dialog').last().getByRole('button').allInnerTexts()).filter(Boolean));
+print((await page.getByRole('dialog').last().getByRole('button').allInnerTexts()).filter(Boolean), await page.getByRole('dialog').last().getByRole('tab').allInnerTexts());
 await t.snap('from-wallet');
