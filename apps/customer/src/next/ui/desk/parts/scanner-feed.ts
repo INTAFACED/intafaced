@@ -2,7 +2,7 @@
 import type { Candle, Known, Live, Market, MarketId, Plug, Quote, Time } from '../../../plug';
 import { onAway, unseen } from '../../../base/windows';
 import { NO_DAYS } from '../chart';
-import { Interest } from './scanner';
+import { Interest } from './scanner-rules';
 
 const EVERY_MS = 3_000;
 

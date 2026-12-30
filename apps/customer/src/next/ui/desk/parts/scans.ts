@@ -9,7 +9,7 @@ import type { Dec, Market, Plug } from '../../../plug';
 import { groups, ids, type Id } from '../boxes/layout';
 import type { Store } from '../boxes/store';
 import { compact, pct, usePlug, useStored, val } from '../core';
-import { SORTS, SPANS, type Row, type Sort, type Span } from './scanner';
+import { SORTS, SPANS, type Row, type Sort, type Span } from './scanner-rules';
 
 export const GROUPS: Record<Market['group'], string> = {
   crypto: 'Crypto',
