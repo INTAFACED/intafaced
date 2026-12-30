@@ -1,3 +1,3 @@
-if(await page.getByRole('dialog').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(1000); }
-await page.getByText('Open orders',{exact:false}).filter({visible:true}).first().click().catch(e=>print(String(e).slice(0,100))); await page.waitForTimeout(6000);
-await t.snap('orders-after-unread');
+await page.getByRole('button',{name:'Set auto-sell'}).filter({visible:true}).first().click(); await page.waitForTimeout(3000);
+print((await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,900)))).join(' / ').replace(/\n+/g,' | '));
+await t.snap('set-autosell');
