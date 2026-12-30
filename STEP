@@ -1,6 +1,0 @@
-globalThis.PR = print; const { l, h } = W;
-await W.rpc('eth_sendRawTransaction', [W.raw]); W.raw = null; await kit.wait(4000); await W.tap(l, 'Look at it again'); await kit.wait(5000); print('mac again', (await W.said(l)).slice(0, 160)); print('phone money', await W.pane(h));
-const lim = (await W.rpc('eth_getBlockByNumber', ['latest', false])).gasLimit; await W.rpc('evm_setBlockGasLimit', ['0xc350']); await kit.wait(45000);
-print('behind phone', await W.page(h, 'What it allows')); await h.snap('p-behind'); print('behind mac', await W.page(l, 'What it allows')); await l.snap('m-behind'); print('behind money', await W.pane(h)); await W.now('truth');
-await W.rpc('evm_setBlockGasLimit', [lim]); await kit.wait(30000); print('caught up', await W.pane(h));
-await W.rpc('evm_mine', []);

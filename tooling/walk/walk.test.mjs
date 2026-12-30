@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { ROOMS } from '../beta/beta-rooms-list.mjs';
+import { teller, unspoken, why } from './kit.mjs';
 import { BESIDE, toSend } from './walk.mjs';
 
 // A step becomes a public commit, and what is pushed once stays. Nothing private may leave, and no step may reach our own box.
@@ -15,6 +16,50 @@ test('a step leaves this computer only when it holds nothing private', () => {
     delete process.env.WALK_PRIVATE;
   }
   assert.equal(toSend(`await page.screenshot({ path: '${os.homedir()}/a.png' })`), "await page.screenshot({ path: '/tmp/home/a.png' })");
+});
+
+// A request that fails tells its headers in its message, and what a walk says is public. The tokens here are made up.
+test('an error in a walk never says a header or a token, whole or cut off', () => {
+  const part = (text) => Buffer.from(text).toString('base64url');
+  const token = [part('{"alg":"none"}'), part('{"made":"up for this test"}'), part('made up signature')].join('.');
+  const other = 'madeUpOpaqueValue0123456789';
+  const failed = (cut) =>
+    new Error(
+      [
+        'route.fetch: getaddrinfo ENOTFOUND app.local-test.invalid',
+        'Call log:',
+        '  - → POST https://app.local-test.invalid/api/orders',
+        '    - accept: */*',
+        `    - cookie: session=${other}; other=${other}`,
+        `    - X-Api-Key: ${other}`,
+        `    - authorization: Bearer ${token.slice(0, cut)}`,
+      ].join('\n'),
+    );
+  for (const cut of [token.length, 45, 12, 4]) {
+    const e = failed(cut);
+    const { print, said } = teller();
+    print(`ERROR ${e.message}`);
+    // As a step prints what it caught, alone and inside something else.
+    print(String(e));
+    print([String(e)], { seen: { why: e.message } });
+    print({ accessToken: token.slice(0, cut), refresh_token: other, password: other });
+    print(`it had ${token}`);
+    const text = said();
+    for (const piece of [token.slice(0, Math.min(cut, 12)), part('{"made"').slice(0, 8), other])
+      assert.ok(!text.includes(piece), `${cut}: ${text}`);
+    // What went wrong is still said, and to which address.
+    assert.equal(text.match(/ENOTFOUND app\.local-test\.invalid/g).length, 4);
+    assert.equal(text.match(/POST https:\/\/app\.local-test\.invalid\/api\/orders/g).length, 4);
+    assert.match(text, /accept: \*\/\*/);
+  }
+  assert.ok(!why(new Error(`refused: authorization: Bearer ${token}`)).includes(token.slice(0, 12)));
+  // What walks print all day stays as it is.
+  for (const usual of [
+    '{"token":"0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238","wallet":"9960"}',
+    'The bearer of this link gets $5',
+    'New password: type it twice',
+  ])
+    assert.equal(unspoken(usual), usual);
 });
 
 test('no step opens the beta or another room of our box', () => {
