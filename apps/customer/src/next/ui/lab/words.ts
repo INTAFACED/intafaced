@@ -157,9 +157,9 @@ export const costsOf = (r: Pick<LabResult, 'net' | 'gross'>): Dec => sub(inCents
 /** An idea keeps its words on another coin, so where they don't name the coin it was tested on, that stands beside them: "Buy BTC …" on ETH. */
 export const onCoin = (words: string, coin: string): string => (coinIn(words, [coin]) === coin ? '' : ` on ${coin}`);
 /** What doing nothing would have done: every answer is measured against it. */
-export function heldWords(held: Dec, name: string): string {
+export function heldWords(held: Dec, name: string, /** The question before it says "holding" already. */ asked = false): string {
   const s = sign(round(held, 2, 'half-up'));
-  return `Just holding ${name} would have ${s === 0 ? 'made nothing' : `${s < 0 ? 'lost' : 'made'} ${dollars(abs(held))}`}.`;
+  return `${asked ? `${name} alone` : `Just holding ${name}`} would have ${s === 0 ? 'made nothing' : `${s < 0 ? 'lost' : 'made'} ${dollars(abs(held))}`}.`;
 }
 /** Where the result came from: the idea, or its costs. */
 export function whyWords(r: Pick<LabResult, 'net' | 'gross' | 'trades'>): string | null {
@@ -174,6 +174,90 @@ export function whyWords(r: Pick<LabResult, 'net' | 'gross' | 'trades'>): string
   if (before > 0) return `Costs took ${cost} of the ${said(r.gross)} it made.`;
   if (before === 0) return `The idea itself made nothing, and costs took ${cost}.`;
   return `It lost ${said(r.gross)} before any cost, and costs took another ${cost}.`;
+}
+/** Nobody begins on the first day of a test. So this says what the same idea did for whoever came later, and how often it helped or hurt them. */
+export function startWords(r: Pick<LabResult, 'starts' | 'start' | 'end' | 'skipped'>, test: Pick<LabTest, 'from' | 'until'>): string {
+  const s = r.starts;
+  if (s === 'old') return 'This test was made before the lab looked at that. Test it again to see.';
+  if (!s) {
+    const days = Math.floor((test.until - test.from) / 86_400_000);
+    if (days < 60) return `Nobody can tell from only ${countOf(days, 'day')}.`;
+    return `That can’t be told, because ${r.skipped.count ? 'some of its trades never happened' : 'its money ran out'}.`;
+  }
+  const none = s.all - s.up - s.down,
+    // Days beside each other share nearly all their trades, so a hundred of them say far less than they seem to.
+    apart = Math.floor((s.all - 1 + s.days) / s.days),
+    overlap = apart < 12 ? ` They overlap: together they are only ${apart} separate months.` : '',
+    after = [
+      `${s.up === s.all ? 'all' : s.up ? figure(s.up) : 'none'} had made money ${s.days} days after`,
+      s.down ? `${s.down === s.all ? 'all' : figure(s.down)} had lost` : null,
+      none ? `${figure(none)} had done neither` : null,
+    ],
+    worst = s.worst ? ` The worst, ${day(s.worst.day)}, had lost ${pct(abs(s.worst.percent), 1, false)}.` : '';
+  return `Begun ${s.days} days later, the same ${dollars(r.start)} would have ended at ${dollars(s.endLater)}, not ${dollars(r.end)}. Of ${figure(s.all)} days to begin on, ${after.filter(Boolean).join(', ')}.${worst}${overlap}`;
+}
+/** The worst of it: one day, and the longest way back. */
+export function worstWords(r: Pick<LabResult, 'hurts' | 'fallPercent'>): string {
+  const h = r.hurts,
+    fell = isZero(r.fallPercent)
+      ? 'It never stood below an earlier high.'
+      : // Not in dollars beside it: with money that grew, the most dollars and the largest share can be two falls.
+        `From its highest point it fell ${pct(abs(r.fallPercent), 1, false)}${
+          h?.underMs
+            ? h.stillUnder
+              ? `, and it hasn’t come back for ${heldFor(h.underMs)}`
+              : `. The longest way back took ${heldFor(h.underMs)}`
+            : ''
+        }.`;
+  if (!h?.day) return fell;
+  return h.day === 'none'
+    ? `No day ever took it below what that day began with. ${fell}`
+    : `On ${day(h.day.at)} it was down ${dollars(h.day.usd)}, or ${pct(h.day.percent, 1, false)}, in one day. ${fell}`;
+}
+/** Whether it works on days it wasn't made on. Null: that stands elsewhere on the page, or there is nothing to say about it. */
+export function newDaysWords(
+  r: Pick<LabResult, 'trust' | 'net'>,
+  kept: Pick<LabKept, 'state' | 'from' | 'until'> | null,
+  final: Pick<LabRow, 'netPercent'> | null,
+): string | null {
+  if (kept?.state === 'closed')
+    return `${sign(r.net) > 0 && isReal(r) ? 'Nobody knows yet.' : 'Not looked at.'} ${daysWords(kept.from, kept.until)} ${
+      sign(r.net) > 0 && isReal(r)
+        ? 'are kept back, and one final check shows it.'
+        : 'are kept back. Save them for a version that makes money.'
+    }`;
+  if (kept?.state === 'opened') {
+    const made = final?.netPercent;
+    return `The final check on ${daysWords(kept.from, kept.until)} is used${
+      made
+        ? `: it ${isZero(round(made, 1, 'half-up')) ? 'made nothing' : `${sign(made) < 0 ? 'lost' : 'made'} ${pct(abs(made), 1, false)}`}`
+        : ''
+    }.`;
+  }
+  return uncheckedWords(r);
+}
+/** What somebody who trusts no test asks of one, in the order they ask it. */
+export function askedOf(
+  test: Pick<LabTest, 'from' | 'until' | 'kind'>,
+  r: LabResult,
+  name: string,
+  kept: Pick<LabKept, 'state' | 'from' | 'until'> | null,
+  final: Pick<LabRow, 'netPercent'> | null,
+): readonly (readonly [asks: string, says: string])[] {
+  const held = ['Just holding?', [heldWords(r.held, name, true), whyWords(r)].filter(Boolean).join(' ')] as const;
+  if (r.trades === 0) return [held];
+  const // Why it can't be told stands above already where a cost is missing too.
+    luck = [r.trust?.verdict === 'too_little' && openWords(r) !== fewWords(r) ? null : luckWords(r), restWords(r)]
+      .filter(Boolean)
+      .join(' '),
+    fresh = test.kind === 'final' ? null : newDaysWords(r, kept, final);
+  return [
+    ...(luck ? [['Only luck?', luck] as const] : []),
+    held,
+    ['Another start?', startWords(r, test)],
+    ['The worst day?', worstWords(r)],
+    ...(fresh ? [['On new days?', fresh] as const] : []),
+  ];
 }
 /** The whole answer as somebody says it to a friend. */
 export function toldWords(t: LabTest, r: LabResult, name: string): string {
@@ -265,7 +349,7 @@ export function luckWords(r: Pick<LabResult, 'trust' | 'trades' | 'net'>): strin
     n === 0
       ? 'The same trades at random moments never did as well, in 100 plays.'
       : `The same trades at random moments did at least as well ${n === 1 ? 'once' : `${n} times`} out of 100.`;
-  if (sign(r.net) <= 0) return did;
+  if (sign(r.net) <= 0) return n > 20 ? `${did} So it chose its moments no better than chance.` : did;
   return `${did} ${n <= 5 ? 'So plain luck is unlikely, which is no proof that it works.' : n <= 20 ? 'So it may be luck.' : 'So this looks like luck.'}`;
 }
 /** The rest of the verdict, where luck isn't the whole of it. */

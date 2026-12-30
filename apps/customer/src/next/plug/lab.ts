@@ -128,6 +128,18 @@ export interface LabCheck {
   readonly state: 'good' | 'watch' | 'bad' | 'not_known';
   readonly says: string;
 }
+/** `days`: how long each start is looked at, and how much later `endLater` begins. */
+export interface LabStarts {
+  readonly days: number;
+  /** What the same money had come to at the end of the test for whoever began that many days later. */
+  readonly endLater: Dec;
+  /** On how many days somebody could have begun, and how often the money stood higher and lower that many days after. On the others nothing had traded. */
+  readonly all: number;
+  readonly up: number;
+  readonly down: number;
+  /** The start that had lost most by then. Null: none had lost. */
+  readonly worst: { readonly day: Time; readonly percent: Dec } | null;
+}
 export interface LabResult {
   readonly start: Dec;
   readonly end: Dec;
@@ -175,7 +187,17 @@ export interface LabResult {
     readonly jump: Dec | null;
     /** With its days in another order, one of 20 histories fell at least this much. */
     readonly shuffled: { readonly usd: Dec; readonly percent: Dec } | null;
+    /**
+     * The day on which the money stood furthest below what it was when that day began, and how far, in percent of it. 'none': no day ever did.
+     * Null: the test was made before the lab looked at this.
+     */
+    readonly day: { readonly at: Time; readonly usd: Dec; readonly percent: Dec } | 'none' | null;
   } | null;
+  /**
+   * What it would have done for somebody who began on another day. Null: the test is too short, one of its trades never happened, or its money ran out.
+   * 'old': the test was made before the lab looked at this.
+   */
+  readonly starts: LabStarts | 'old' | null;
   readonly skipped: { readonly count: number; readonly why: string | null };
   readonly line: readonly LabPoint[];
   /** The same money in the coin, without any cost of buying it. Null: it can't be drawn; `held` still says what it made or lost. */

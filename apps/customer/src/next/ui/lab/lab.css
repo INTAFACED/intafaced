@@ -570,9 +570,20 @@
     color: var(--w1);
     font-weight: 560;
   }
-  & .lab-trust b {
-    color: var(--w1);
-    font-weight: 600;
+  & .lab-asked {
+    display: grid;
+    gap: 3px;
+    & > div {
+      display: grid;
+      grid-template-columns: 104px minmax(0, 1fr);
+    }
+    & dt {
+      color: var(--w3);
+    }
+    & b {
+      color: var(--w1);
+      font-weight: 580;
+    }
   }
   & small {
     font-size: 11.5px;
@@ -1337,6 +1348,21 @@
       font-size: 26px;
       line-height: 31px;
       margin-bottom: 4px;
+    }
+    /* The question runs into its answer, so a narrow column doesn't make five lines of three words. */
+    & .lab-asked {
+      gap: 7px;
+      & > div {
+        display: block;
+      }
+      & :is(dt, dd) {
+        display: inline;
+      }
+      & dt {
+        margin-inline-end: 6px;
+        color: var(--w1);
+        font-weight: 580;
+      }
     }
   }
   & .lab-no:not(.ph .lab-asks *) {
