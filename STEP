@@ -1,10 +1,7 @@
 const p = PH.page;
-const close = async () => { await p.getByRole('button',{name:'Close this page'}).click(); await p.waitForTimeout(2000); };
-await close();
 for (const [name, re] of [['link', /tickets/], ['repeat', /gym/]]) {
   await p.getByRole('button',{name:re}).first().click(); await p.waitForTimeout(3000);
-  const all = await p.locator('body').innerText(); const i = all.search(/Nothing left so far\n\n?It was|Nothing left so far\n/);
-  print('===',name); print(all.match(new RegExp('[^\\n]*\\n[^\\n]*\\n[^\\n]*\\nNothing left so far[\\s\\S]{0,450}'))?.[0] ?? all.slice(-900));
-  print('buttons', (await p.locator('button:visible').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>e.getAttribute('aria-label')||e.innerText.replace(/\s+/g,' ')))));
-  print(await PH.snap('phone-one-'+name)); await close();
+  const txt = await p.evaluate(() => { const b = [...document.querySelectorAll('button[aria-label="Close this page"]')].at(-1); let e = b; while (e.parentElement && e.innerText.length < 60) e = e.parentElement; return e.innerText; });
+  print('===',name,txt); print(await PH.snap('phone-one-'+name));
+  await p.getByRole('button',{name:'Close this page'}).click(); await p.waitForTimeout(2000);
 }
