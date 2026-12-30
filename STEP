@@ -1,4 +1,2 @@
-const t0=Date.now(); const no = page.getByRole('button', {name:/No, change the words/}); await no.first().click({timeout:15000}); print('clicked', Date.now()-t0); await kit.wait(1000);
-await page.locator('textarea').first().fill('get in btc when price reclaims the 200 ema on the 4h, get out when it loses it, stop 5%', {timeout:15000}); print('filled', Date.now()-t0);
-await page.getByRole('button', {name:/Read it back/}).first().click({timeout:15000}); print('read', Date.now()-t0); await kit.wait(5000);
-const a = await page.locator('body').innerText(); print(a.slice(a.indexOf('Pine code'), a.indexOf('With what'))); print('done', Date.now()-t0);
+const t0=Date.now(); await t.draws(10); print('drew', Date.now()-t0);
+const a = await page.locator('body').innerText(); print(a.slice(a.indexOf('Pine code'), a.indexOf('With what')).slice(0,600));
