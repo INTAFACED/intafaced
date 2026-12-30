@@ -1,3 +1,5 @@
-globalThis.toStop=async(p)=>{ await toWallet(p); await p.getByText('Sell',{exact:true}).last().click(tm); await p.getByText('If it falls',{exact:true}).last().click(tm); await p.locator('input[placeholder="0"]:visible').last().fill('1',tm); await p.getByRole('button',{name:/^Review/}).last().click(tm); await p.getByRole('button',{name:/^Hold to/}).last().waitFor({timeout:12000}); await S(1800) };
-log.length=0; counts.length=0; globalThis.t1=Date.now(); await toStop(page); log.push((Date.now()-t1)+' review'); await holdIt(page); log.push((Date.now()-t1)+' held');
-for(let i=0;i<4;i++){ await S(900); print(Date.now()-t1, (await say()).slice(15,230)) } print(log.join('\n')); print(JSON.stringify(counts));
+await S(6000); await page.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(3500); globalThis.btns=async(p=page)=>p.locator('button:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\s+/g,' ').slice(0,50)));
+await page.getByText('What it allows',{exact:true}).filter({visible:true}).last().click(tm); await S(2000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-1500));
+const b=page.getByRole('button',{name:'Save the way home'}).last(); await b.scrollIntoViewIfNeeded(); await S(500); await t.snap('n1-place');
+const [d]=await Promise.all([page.waitForEvent('download',tm), b.click(tm)]); const st=await d.createReadStream(); let s=''; for await (const c of st) s+=c; globalThis.file=s; print(d.suggestedFilename(), s.length); print(s.slice(0,3500)); await S(400); await t.snap('n2-saved');
