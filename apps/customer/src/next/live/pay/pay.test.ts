@@ -1042,6 +1042,16 @@ describe('paying somebody', () => {
     ]);
   });
 
+  // Catches: a limit that only time lifts, with words that send somebody to wait for something else, or for a day instead of a minute (#20467).
+  it.each([
+    ['personal_pay.asked_often', 'You asked the same person too often in one day. You can ask them again tomorrow.'],
+    ['personal_pay.lookups_used_up', 'You looked up many names just now. Try again in a minute.'],
+  ])('says when it works again after %s', async (code, words) => {
+    const s = stand((c) => (c.path === '/v1/asks' ? { ok: false, reason: 'error', message: '', code } : null)),
+      nina = { handle: 'nina', was: null, lastPaid: null };
+    expect(await s.pay.ask({ from: [{ who: nina, amount: '20' }], total: '20', opened: 1 })).toEqual({ result: 'refused', code, words });
+  });
+
   it('counts out what is signed away already', async () => {
     // 100 in the wallet, 60 on their way
     const s = stand(undefined, overview);
