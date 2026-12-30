@@ -6,15 +6,5 @@ let latest;page.on('response',async r=>{try{if(!r.ok()||!r.url().includes('daily
 const badge=async()=>print((await page.getByRole('button').allTextContents()).filter(x=>/Day limit|left today|opens tomorrow/.test(x)).slice(0,4));
 const reload=async()=>{await page.reload();await kit.settlePage(page);await wait(1300);await badge();await rule();await state()};
 
-const draft=async(coin,size,lev,stop,mode='Isolated')=>{
-const ticket=page.getByRole('form',{name:'Order for '+coin+'-PERP',exact:true});if(!await ticket.isVisible())await go('/trade/futures?symbol='+coin+'-PERP&layout=pro&place=positions');
-await ticket.waitFor();await b('Buy / Long',ticket).click();await b('market',ticket).click();
-await b('Margin mode and leverage').click();
-const panel=page.getByRole('dialog',{name:'Margin mode and leverage'});await b(mode,panel).click();await panel.getByRole('textbox',{name:'Leverage',exact:true}).fill(String(lev));await page.keyboard.press('Enter');await panel.waitFor({state:'hidden'});
-if(!(await s(b('Margin mode and leverage'))).includes(mode))throw Error('mode');
-await ticket.getByRole('combobox',{name:'Size in'}).click();await ticket.locator('[role=option][data-unit=base]').click();await ticket.getByRole('textbox',{name:'Size',exact:true}).fill(size);
-const check=ticket.getByRole('checkbox',{name:/^Auto-(sell|close)$/});await check.setChecked(!!stop);if(stop)await ticket.getByRole('textbox',{name:/^Auto-(sell|close) price$/}).fill(String(stop));
-await wait(650);print((await s(ticket)).slice(0,720));
-const review=ticket.getByRole('button',{name:/^Review/});if(await review.isVisible()&&await review.isEnabled()){await review.click();await wait(800);print(await s(d))}};
-const send=async(name)=>{const button=d.getByRole('button',{name:new RegExp('^'+name)});if(!await button.isVisible()||!await button.isEnabled()){print(await s(d));return false}await button.click();await wait(1800);print(await s(d));await state();await rule();return true};
-let submits=0;const count=r=>{if(r.method()==='POST'&&new URL(r.url()).pathname.endsWith('/venue/submit'))submits++};page.on('request',count);try{await go('/trade/futures?symbol=BTC-PERP&layout=pro&place=positions');await badge();await rule();if((await read('positions')).length===0&&(await read('fills',past)).length===2){await draft('BTC','0.002',3,59500,'Cross');const words=await s(d);if(words.includes('0.002 BTC')&&words.includes('59,500')&&words.includes('Confirm buy BTC'))await send('Confirm buy BTC');else {print('dialog',words);print('ticket',(await s(form)).slice(0,800))}}await wait(900);print('venue submissions',submits);await state();await rule()}finally{page.off('request',count)}
+
+const review=form.getByRole('button',{name:/^Review/});print('review disabled',await review.isDisabled());await reload();print(kit.readStatus(),await page.evaluate(()=>document.documentElement.dataset.try??'no preview'));await go('/money/activity');print((await s(page.locator('body'))).slice(0,940));await state()
