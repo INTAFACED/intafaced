@@ -1,8 +1,9 @@
-await page.waitForTimeout(30000);
-const bar = async()=> (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-print((await bar()).match(/Your wallet \| Only you[\s\S]{0,200}/)?.[0]);
-await page.getByRole('button',{name:'Pay somebody'}).filter({visible:true}).first().click();
-await page.getByRole('button',{name:'By link'}).filter({visible:true}).first().click();
-await page.waitForTimeout(1500);
-print(await page.getByRole('textbox').filter({visible:true}).evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.labels?.[0]?.innerText)));
-print((await bar()).match(/To an address[\s\S]{0,400}/)?.[0]);
+const body = async()=> (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+await page.getByRole('textbox').filter({visible:true}).first().fill('5.25');
+await page.waitForTimeout(800);
+print((await body()).match(/To an address[\s\S]{0,300}/)?.[0]);
+await t.snap('link-form');
+await page.getByRole('button',{name:/link|Review|\$5/i}).filter({visible:true}).last().click();
+await page.waitForTimeout(3000);
+print((await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | '));
+await t.snap('link-review');
