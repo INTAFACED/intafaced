@@ -1,8 +1,10 @@
-await page.getByRole('button', { name: 'If it falls' }).filter({visible:true}).last().click().catch(()=>page.getByRole('tab', { name: 'If it falls' }).last().click());
-await page.waitForTimeout(2000);
-await page.getByRole('button', { name: 'A quarter' }).filter({visible:true}).last().click();
-await page.waitForTimeout(2000);
-const inputs = page.locator('input:visible');
-for (let i = 0; i < await inputs.count(); i++) print(i, await inputs.nth(i).inputValue());
-await t.snap('stop-form');
-let s = await page.locator('body').innerText(); const i = s.lastIndexOf('From my wallet'); print(s.slice(i, i+700));
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.waitForTimeout(7000);
+await t.snap('stop-review');
+let s = await page.locator('body').innerText(); print(s.slice(s.lastIndexOf('Stop'),).slice(0,100)); const i = s.indexOf('Hold to'); print(s.slice(Math.max(0,i-1300), i+40));
+const h = page.getByRole('button', { name: /^Hold to/ });
+await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox();
+await page.mouse.move(b.x+b.width/2, b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(60000);
+await t.snap('stop-placed');
+s = await page.locator('body').innerText(); print('AFTER', s.slice(-700));
