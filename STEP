@@ -1,26 +1,3 @@
-const rows = async (label) => {
-  const r = await page.evaluate(()=>[...document.querySelectorAll('.boxTabs')].filter(r=>r.offsetParent).map(r=>{const tabs=[...r.querySelectorAll('[data-tab]')];const a=tabs.find(t=>t.classList.contains('active'));const m=r.querySelector('[data-rest]');const rr=r.getBoundingClientRect();const ar=a?.getBoundingClientRect();return {w:r.clientWidth,over:r.scrollWidth>r.clientWidth+1,active:a?.innerText.replace(/\s+/g,' '),activeSeen:!!a&&!a.hidden&&ar.width>0&&ar.left>=rr.left-1&&ar.right<=rr.right+1,shown:tabs.filter(t=>!t.hidden).map(t=>t.innerText.replace(/\s+/g,' ')),hidden:tabs.filter(t=>t.hidden).length,more:m&&!m.hidden?m.innerText:null}}));
-  const bad = r.filter(x=>x.over||!x.activeSeen||(x.hidden>0 && x.more!==('+'+x.hidden)));
-  print(label, 'rows', r.length, 'bad', bad.length, bad.length?bad:'', 'withMenu', r.filter(x=>x.hidden).map(x=>x.active+' | shown '+x.shown.join(',')+' | '+x.more));
-};
-const desk = async (name) => { const top = page.getByRole('button',{name,exact:true}).first(); await page.keyboard.press('Escape'); await page.waitForTimeout(400); if (await top.isVisible()) await top.click(); else { await page.getByRole('button',{name:'Desks'}).click(); await page.waitForTimeout(800); await page.locator('.deskList .deskRow button').filter({ has: page.locator('b', { hasText: new RegExp('^'+name+'$') }) }).first().click(); } await page.waitForTimeout(3000); };
-const errs = []; page.on('pageerror',e=>errs.push(e.message.slice(0,200)));
-await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(1500);
-await desk('Scan');
-let found=null;
-for (const w of [1360,1280,1200,1140,1100,1060,1024]) { await page.setViewportSize({width:w,height:800}); await page.waitForTimeout(1500);
-  const r = await page.evaluate(()=>{const row=[...document.querySelectorAll('.boxTabs')].find(r=>r.offsetParent&&r.querySelector('[data-tab]')?.innerText.startsWith('Positions'));if(!row)return null;return [...row.querySelectorAll('[data-tab]')].filter(t=>t.hidden).map(t=>t.innerText.replace(/\s+/g,' '))});
-  await rows('scan '+w);
-  if (r && r.length>=2) { found={w,r}; break; } }
-print('positions row overflow at', found);
-const row = page.locator('.boxTabs:visible').filter({has:page.locator('[data-tab]',{hasText:'Positions'})}).first();
-const seenFocus = () => page.evaluate(()=>{const a=document.activeElement;const r=a.getBoundingClientRect();return {text:a.innerText?.replace(/\s+/g,' '),hidden:a.hidden,visible:r.width>0&&r.height>0,selected:a.getAttribute('aria-selected')}});
-await row.locator('[data-tab]').filter({hasText:'Positions'}).focus();
-await t.snap('07-before-arrow');
-for (let i=0;i<5;i++){ await page.keyboard.press('ArrowRight'); await page.waitForTimeout(700); print('ArrowRight', await seenFocus()); await rows('after arrow'); if(i===0) await t.snap('08-arrow'); }
-for (let i=0;i<2;i++){ await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(700); print('ArrowLeft', await seenFocus()); }
-const more = page.locator('.boxTabs:visible [data-rest]:visible').first();
-print('more says', await more.innerText());
-await more.click(); await page.waitForTimeout(800);
-print('menu', await page.locator('.floating:visible').last().innerText());
-await t.snap('09-menu');
+for (const w of [1200,1024]) { await page.setViewportSize({width:w,height:800}); await page.waitForTimeout(2000);
+  print(w, await page.evaluate(()=>[...document.querySelectorAll('.boxTabs')].filter(r=>r.offsetParent&&r.querySelector('[data-rest]:not([hidden])')).map(r=>{const box=(e)=>{const b=e.getBoundingClientRect();return [Math.round(b.left),Math.round(b.right),Math.round(b.top)]};const m=r.querySelector('[data-rest]');const b=m.getBoundingClientRect();const hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return {row:box(r),cw:r.clientWidth,sw:r.scrollWidth,tab:[...r.querySelectorAll('[data-tab]:not([hidden])')].map(t=>[t.innerText,box(t)]),more:box(m),hit:hit===m||m.contains(hit)?'the menu button':hit?.tagName+'.'+hit?.className+' '+(hit?.innerText||'').slice(0,40),parent:r.parentElement.className,parentBox:box(r.parentElement),sib:[...r.parentElement.children].map(c=>c.className+':'+box(c).join('-'))}})));
+  await t.snap('10-scan-'+w); }
