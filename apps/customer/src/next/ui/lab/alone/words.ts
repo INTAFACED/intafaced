@@ -29,20 +29,36 @@ export interface Know {
   readonly heavy: boolean;
   readonly says: string;
   readonly yes: string;
+  /** The lab's verdict by its name, which that yes is for. */
+  readonly verdict: string | null;
 }
+const YES: Readonly<Record<string, string>> = {
+  lost_money: 'I know it lost money',
+  failed_held_back: 'I know it failed the final check',
+  fragile: 'I know it falls apart easily',
+  too_little: 'I know that is too little to go by',
+  not_known: 'I know that nobody can say',
+};
+const yesTo = (verdict: string | null): string => YES[verdict ?? ''] ?? 'I know this may be luck';
+/** The same, from the service itself: when it was asked to start, the lab said something else than this page did. */
+export const knowNow = ({ verdict, says }: { readonly verdict: string; readonly says: string }): Know => ({
+  heavy: verdict === 'lost_money' || verdict === 'failed_held_back',
+  says,
+  yes: yesTo(verdict),
+  verdict,
+});
 /** Null: nothing speaks against it. */
 export function knowOf(r: LabResult, rows: readonly LabRow[]): Know | null {
   const final = rows.find((one) => one.kind === 'final' && one.state === 'done'),
-    failed = r.trust?.verdict === 'failed_held_back' || (final?.netPercent && sign(final.netPercent) <= 0),
+    verdict = r.trust?.verdict ?? null,
+    failed = verdict === 'failed_held_back' || (final?.netPercent && sign(final.netPercent) <= 0),
     says = r.trust?.says ?? '';
-  if (sign(r.net) <= 0) return { heavy: true, says, yes: 'I know it lost money' };
+  if (sign(r.net) <= 0) return { heavy: true, says, yes: yesTo('lost_money'), verdict };
   if (failed) {
     const held = 'It didn’t hold up on the days nobody had looked at.';
-    return { heavy: true, says: r.trust?.verdict === 'failed_held_back' && says ? says : held, yes: 'I know it failed the final check' };
+    return { heavy: true, says: verdict === 'failed_held_back' && says ? says : held, yes: yesTo('failed_held_back'), verdict };
   }
-  const v = r.trust?.verdict;
-  if (v === 'nothing_against_it') return null;
-  return { heavy: false, says, yes: v === 'fragile' ? 'I know it falls apart easily' : 'I know this may be luck' };
+  return verdict === 'nothing_against_it' ? null : { heavy: false, says, yes: yesTo(verdict), verdict };
 }
 
 // ---------------------------------------------------------------- what they type
@@ -72,7 +88,7 @@ export interface Form {
 }
 /** What the exchange and this person's account allow. Null: not known, and then the service says it. */
 export interface Room {
-  readonly largest: Dec | null;
+  readonly mostEach: Dec | null;
   readonly least: Dec | null;
   readonly leaves: Dec | null;
   readonly times: number | null;
@@ -96,7 +112,7 @@ export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<F
   if (money && room.leaves !== null && cmp(money, room.leaves) > 0)
     wrong.money = `You have ${exact(round(room.leaves, 2, 'floor'), false)} free.`;
   if (each) {
-    if (room.largest !== null && cmp(each, room.largest) > 0) wrong.each = `One trade can be ${exact(room.largest, false)} at most.`;
+    if (room.mostEach !== null && cmp(each, room.mostEach) > 0) wrong.each = `One trade can be ${exact(room.mostEach, false)} at most.`;
     // The size is rounded down to what the exchange counts in, so a trade of exactly its smallest order can fall under it.
     else if (room.least !== null && cmp(each, mul(room.least, '1.1', 'ceil')) < 0)
       wrong.each = `The exchange takes no order that small. Say ${exact(mul(room.least, '1.1', 'ceil'), false)} or more.`;
@@ -121,7 +137,8 @@ export function missingIn(form: Form, test: LabTest, know: Know | null): string 
 /** What would be signed. Null: something is missing or wrong, or wasn't agreed to yet. */
 export function askOf(form: Form, test: LabTest, room: Room, know: Know | null): AloneAsk | null {
   if ((know && !form.knows) || (test.asRun?.open.includes('candle') && !form.candle)) return null;
-  return amountsOf(form, test, room);
+  const ask = amountsOf(form, test, room);
+  return ask && { ...ask, accepts: know?.verdict ?? null };
 }
 /** The amounts alone, as soon as they are right, so that what they come to stands there before the rest is agreed to. */
 export function amountsOf(form: Form, test: LabTest, room: Room): AloneAsk | null {
@@ -140,39 +157,40 @@ export function amountsOf(form: Form, test: LabTest, room: Room): AloneAsk | nul
     money,
     each,
     named: open,
+    accepts: null,
     // After it lost all it may, it still has to be allowed the trade it began with, so the leverage follows from the other amounts.
     limits: { open: each, times: round(div(each, sub(money, total), 'ceil'), 2, 'ceil'), day, total },
   };
 }
 /** Its own test once more, with the amounts they typed: what it stood at after each closed trade, and where a limit would have ended it. */
 export interface Again {
-  readonly stands: readonly Dec[];
+  readonly stood: readonly Dec[];
   readonly stopped: { readonly n: number; readonly at: Time; readonly by: 'day' | 'total' } | null;
 }
 const DAY_MS = 86_400_000;
 export function againWith(list: LabResult['list'], ask: { readonly each: Dec; readonly day: Dec; readonly total: Dec }): Again {
-  const stands: Dec[] = ['0'];
+  const stood = ['0'] as Dec[];
   let stopped: Again['stopped'] = null,
     [today, lostToday]: [number, Dec] = [-1, '0'];
   for (const one of list) {
     if (one.percent === null) continue;
     const made = div(mul(ask.each, one.percent, 'half-up'), HUNDRED, 'half-up'),
       day = Math.floor(one.outAt / DAY_MS),
-      now = add(stands.at(-1)!, made);
+      now = add(stood.at(-1)!, made);
     lostToday = day === today ? add(lostToday, made) : made;
     today = day;
-    stands.push(now);
+    stood.push(now);
     if (stopped) continue;
     const by = cmp(now, sub('0', ask.total)) <= 0 ? 'total' : cmp(lostToday, sub('0', ask.day)) <= 0 ? 'day' : null;
-    if (by) stopped = { n: stands.length - 1, at: one.outAt, by };
+    if (by) stopped = { n: stood.length - 1, at: one.outAt, by };
   }
-  return { stands, stopped };
+  return { stood, stopped };
 }
 /** What that comes to, in one sentence. It counts closed trades, so it says "about". */
-export function againWords({ stands, stopped }: Again): string {
-  const all = stands.length - 1,
-    end = stands[stopped?.n ?? all]!,
-    moved = (of: Dec): string => (madeZero(of) ? '$0' : `about ${dollars(of, true)}`);
+export function againWords({ stood, stopped }: Again): string {
+  const all = stood.length - 1,
+    end = stood[stopped?.n ?? all]!,
+    moved = (of: Dec): string => (madeZero(of) ? 'about even' : `about ${dollars(of, true)}`);
   return stopped
     ? `With these limits its own test would have stopped on ${shortDay(stopped.at)}, after ${stopped.n} of ${countOf(all, 'trade')}, at ${moved(end)}.`
     : `With these limits its own test would have run to its end: ${countOf(all, 'trade')}, ${moved(end)}.`;

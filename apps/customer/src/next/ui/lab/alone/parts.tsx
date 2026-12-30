@@ -103,8 +103,10 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
 
 /** Nothing is filled in for them. What their amounts come to stands beside them while they type. */
 export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; test: LabTest; result: LabResult }): JSX.Element | null {
-  const know = knowOf(result, known(lab.rows) ?? []),
-    { form, begun, room, wrong, means, ready, missing, set, candle, knows, go, at } = alone.form(test, know),
+  const { form, know, begun, room, wrong, means, ready, missing, set, candle, knows, go, at } = alone.form(
+      test,
+      knowOf(result, known(lab.rows) ?? []),
+    ),
     busy = alone.busy === at,
     typed = form?.typed,
     left = test.asRun?.open ?? [],
@@ -137,7 +139,7 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
       }}
     >
       <section>
-        {know && !begun ? (
+        {know ? (
           <div className={know.heavy ? 'alone-asks heavy' : 'alone-asks'}>
             <h3>What its test found</h3>
             <span>{know.says ? <Lit of={know.says} /> : 'Whether this was more than luck isn’t known.'}</span>

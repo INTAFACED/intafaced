@@ -10,7 +10,7 @@ import type { LabTest } from '../../../plug/lab.ts';
 import { useKept } from '../../columns/kept.ts';
 import { known } from '../../columns/trail.ts';
 import { exact } from '../words.ts';
-import { amountsOf, askOf, formOf, missingIn, wrongIn, type Field, type Form, type Know, type Room } from './words.ts';
+import { amountsOf, askOf, formOf, knowNow, missingIn, wrongIn, type Field, type Form, type Know, type Room } from './words.ts';
 
 /** `start`: the form of this test. `run`: one of theirs. `all`: everything that trades without them. */
 export type View =
@@ -18,7 +18,7 @@ export type View =
 const LOADING = still<never>({ is: 'loading' });
 const EMPTY = { money: '', each: '', day: '', total: '' } as const;
 const fresh = (): Form => ({ id: crypto.randomUUID(), typed: EMPTY, candle: false, knows: false });
-const ANY: Room = { largest: null, least: null, leaves: null, times: null };
+const ANY: Room = { mostEach: null, least: null, leaves: null, times: null };
 const LOST = 'That didn’t work. Look at what stands here before you press again.';
 
 /** The last time somebody came from Search to stop things. The room may only open now, and then it opens there. */
@@ -34,6 +34,8 @@ export function useAlone(plug: Plug) {
     asked = useSyncExternalStore(aloneAsked.watch, aloneAsked.read, aloneAsked.read);
   const [view, setView] = useState<View>(null),
     [forms, setForms] = useState<Readonly<Record<string, Form>>>({}),
+    /** What the lab said about a test when it was asked to start, where that isn't what this page had said, and whether they agreed to it. */
+    [asks, setAsks] = useState<Readonly<Record<string, { readonly know: Know; readonly yes: boolean }>>>({}),
     [step, setStep] = useState<AloneStep | null>(null),
     [busy, setBusy] = useState<string | null>(null),
     /** The last one that began to trade here. */ [trades, setTrades] = useState<string | null>(null),
@@ -86,7 +88,7 @@ export function useAlone(plug: Plug) {
     const m = markets?.find((one) => one.id === `${coin}-PERP`),
       m0 = known(may);
     return {
-      largest: m0?.largest ?? null,
+      mostEach: m0?.mostEach ?? null,
       least: m && !m.unread?.includes('minValue') ? m.minValue : null,
       leaves: account && !account.unread?.includes('withdrawable') ? account.withdrawable : null,
       times: m && !m.unread?.includes('maxLeverage') ? m.maxLeverage : null,
@@ -112,9 +114,12 @@ export function useAlone(plug: Plug) {
     },
     begun: (test: string): boolean => begunOf(test) !== null,
     /** The form of a test: what was begun and has no end yet, or what they typed. `know`: what the lab holds against it. */
-    form(test: LabTest, know: Know | null) {
+    form(test: LabTest, held: Know | null) {
       const begun = begunOf(test.id),
-        form = begun ?? forms[test.id] ?? null,
+        now = asks[test.id] ?? null,
+        know = now?.know ?? held,
+        typed = begun ?? forms[test.id] ?? null,
+        form = typed && now ? { ...typed, knows: now.yes } : typed,
         at = `start:${test.id}`,
         // What was begun was right when it was signed, and its money has left the account since.
         of = begun ? ANY : room(test.coin),
@@ -125,6 +130,7 @@ export function useAlone(plug: Plug) {
           });
       return {
         form,
+        /** What they have to say yes to. Null: nothing, or they did when they began it. */ know: begun && !now ? null : know,
         /** Something of it stands already, so its amounts can't be changed any more. */ begun: begun !== null,
         room: of,
         wrong: form ? wrongIn(form, test, of) : {},
@@ -137,7 +143,7 @@ export function useAlone(plug: Plug) {
             return { ...all, [test.id]: { ...was, typed: { ...was.typed, [what]: value } } };
           }),
         candle: turn('candle'),
-        knows: turn('knows'),
+        knows: now ? (): void => setAsks((all) => ({ ...all, [test.id]: { ...now, yes: !now.yes } })) : turn('knows'),
         go(): void {
           const ask = form && askOf(form, test, of, know);
           if (!ask || !part) return;
@@ -152,8 +158,15 @@ export function useAlone(plug: Plug) {
                 return null;
               }
               // Nothing of it stands, so whatever they change is a new one with a number of its own.
-              if (a.is === 'no' && !a.begun && part.begun(test.id) === null)
+              if (a.is !== 'unanswered' && !a.begun && part.begun(test.id) === null)
                 setForms((all) => ({ ...all, [test.id]: { ...(form ?? fresh()), id: crypto.randomUUID() } }));
+              if (a.is === 'asks') {
+                setAsks((all) => ({ ...all, [test.id]: { know: knowNow(a), yes: false } }));
+                return {
+                  words: 'The lab says more about this test than this page did. Say yes to that first. Nothing more was signed.',
+                  good: false,
+                };
+              }
               return { words: a.words, good: false };
             },
           );

@@ -34,6 +34,8 @@ export interface AloneAsk {
   readonly each: Dec;
   /** What they chose themselves, of what they had left open. */
   readonly named: readonly LeftOpen[];
+  /** The lab's verdict about the test that they read and said yes to, by its name. Null: they said yes to none. */
+  readonly accepts: string | null;
   readonly limits: AloneLimits;
 }
 
@@ -42,6 +44,8 @@ export type AloneStarted =
   | { readonly is: 'trades'; readonly id: string }
   /** `begun`: something of it stands already, and the same press goes on from there. */
   | { readonly is: 'no'; readonly words: string; readonly begun: boolean }
+  /** The lab holds something against the test that they haven't said yes to. Nothing was signed for this press. */
+  | { readonly is: 'asks'; readonly verdict: string; readonly says: string; readonly begun: boolean }
   /** Nobody knows. The same press asks again and does nothing twice. */
   | { readonly is: 'unanswered'; readonly words: string };
 
@@ -142,7 +146,7 @@ export type AloneAnswer = { readonly ok: true } | { readonly ok: false; readonly
 
 export interface AlonePart {
   /** Whether one can be started here, and the largest trade it may make. */
-  readonly may: Live<{ readonly start: boolean; readonly largest: Dec | null }>;
+  readonly may: Live<{ readonly start: boolean; readonly mostEach: Dec | null }>;
   readonly now: Live<AloneNow>;
   /** This person's own, the newest first. */
   readonly runs: Live<readonly AloneRun[]>;

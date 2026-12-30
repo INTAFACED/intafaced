@@ -33,7 +33,7 @@ const GOOD = partial<LabResult>({
   trades: 40,
   trust: { verdict: 'nothing_against_it', says: '', checks: [], luckIn100: 3, realCosts: true },
 });
-const ROOM: Room = { largest: '5000', least: '10', leaves: '900', times: 40 };
+const ROOM: Room = { mostEach: '5000', least: '10', leaves: '900', times: 40 };
 const form = (money: string, each: string, day: string, total: string, agreed: Partial<Form> = {}): Form => ({
   id: 'r',
   typed: { money, each, day, total },
@@ -88,8 +88,10 @@ describe('who may start', () => {
     ]) {
       expect(know).not.toBeNull();
       expect(askOf(form(...RIGHT), TEST, ROOM, know)).toBeNull();
-      expect(askOf(form(...RIGHT, { knows: true }), TEST, ROOM, know)).not.toBeNull();
+      // The service starts nothing before it hears which verdict the yes was for.
+      expect(askOf(form(...RIGHT, { knows: true }), TEST, ROOM, know)).toMatchObject({ accepts: know!.verdict });
     }
+    expect(knowOf(luck, [])?.verdict).toBe('maybe_luck');
   });
 });
 describe('its limits', () => {

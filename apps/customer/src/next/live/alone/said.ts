@@ -16,6 +16,8 @@ const SAID: Readonly<Record<string, string>> = {
   'quant.test_without_trades': 'It never traded in its test, so nobody can say what it does with money. Nothing was started.',
   'quant.test_not_named': 'You never said how long a candle is, or how large a trade is. Choose it yourself first.',
   'quant.test_differs': 'This isn’t what was tested. Test exactly this first, then let it trade.',
+  'quant.test_broken': 'This test can’t be trusted, so nothing can trade because of it. Test the idea again first.',
+  'quant.test_on_made_up_prices': 'That test ran on made-up prices, so nothing can trade because of it. Test it on real ones first.',
   'quant.test_unfinished': 'That test has no answer yet. Nothing was started.',
   'quant.test_unread': 'The test can’t be looked at right now, so nothing was started. Try again in a moment.',
   'quant.strategy_unavailable': 'The exchange couldn’t be asked right now. Try again in a moment.',

@@ -25,6 +25,7 @@ const ASK: AloneAsk = {
   money: '500',
   each: '250',
   named: ['candle', 'size'],
+  accepts: null,
   limits: { open: '250', times: '0.7', day: '25', total: '100' },
 };
 const cell = <T>(first: T) => {
@@ -243,6 +244,27 @@ it('makes one of it, however often an answer gets lost', async () => {
   expect(await silent.alone.start(ASK, () => undefined)).toMatchObject({ is: 'unanswered' });
   // What they said is kept, so the same press goes on with the same one.
   expect(silent.alone.begun('test-1')).toEqual(ASK);
+});
+
+// Catches: an idea that lost money and never starts although they said yes to that, or one that starts on a yes to something else the lab said before.
+it('starts what the lab holds something against only after a yes to just that', async () => {
+  const one = tradesOf(),
+    test = { verdict: 'lost_money', says: 'It lost money.', needsYes: true, money: '1000', orderValue: '250', takeProfitPercent: null };
+  one.world.answers = (path) => {
+    const said = one.calls.at(-1)!.input['acceptsVerdict'];
+    return path === 'strategyRuns.start' && said !== 'lost_money' ? { ok: true, data: { run: null, sign: null, test } } : undefined;
+  };
+  for (const accepts of [null, 'maybe_luck'])
+    expect(await one.alone.start({ ...ASK, accepts }, () => undefined)).toEqual({
+      is: 'asks',
+      verdict: 'lost_money',
+      says: 'It lost money.',
+      begun: false,
+    });
+  expect(one.calls).toHaveLength(2);
+  expect(one.signs).toEqual([]);
+  expect(one.alone.begun('test-1')).toBeNull();
+  expect(await one.alone.start({ ...ASK, accepts: 'lost_money' }, () => undefined)).toEqual({ is: 'trades', id: RUN });
 });
 
 // Catches: a signature that moves more than they typed, another account's permission, or anything that a real exchange would take.

@@ -23,8 +23,8 @@ const beside = (of: Dec): string => pct(of, Math.abs(toPixel(of)) < 10 ? 1 : 0);
 /** Its own test with the limits they typed: bright until a limit ends it, pale for what it never got to. */
 export function Replay({ again, ask }: { again: Again; ask: Pick<AloneAsk, 'limits'> }): JSX.Element {
   const [box, { w, h }] = useSize<HTMLDivElement>('before paint'),
-    { stands, stopped } = again,
-    at = useMemo(() => stands.map((one) => toPixel(one)), [stands]),
+    { stood, stopped } = again,
+    at = useMemo(() => stood.map((one) => toPixel(one)), [stood]),
     n = Math.max(1, at.length - 1),
     end = stopped?.n ?? n,
     most = -toPixel(ask.limits.total),
@@ -47,7 +47,7 @@ export function Replay({ again, ask }: { again: Again; ask: Pick<AloneAsk, 'limi
         <svg width={w} height={h} aria-hidden>
           <line x1={left} x2={w - right} y1={y(0)} y2={y(0)} className="zero" />
           <text x={w - right + 8} y={y(0) + 4}>
-            $0
+            even
           </text>
           {near ? (
             <>

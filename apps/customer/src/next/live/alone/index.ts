@@ -183,6 +183,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         source: 'strategy',
         testId: ask.test,
         named: ask.named.map((one) => (one === 'candle' ? 'interval' : 'size')),
+        acceptsVerdict: ask.accepts ?? null,
         limits: {
           maxOrder: ask.each,
           maxOpen: ask.limits.open,
@@ -213,8 +214,9 @@ export function createAlone(deps: AloneDeps): AlonePart {
         return no(wordsOf(answer), begun);
       }
       misses = 0;
-      const { run, sign } = answer.data;
+      const { run, sign, test } = answer.data;
       begun ||= run !== null || (sign !== null && sign.step !== 'open_account');
+      if (test?.needsYes) return { is: 'asks', verdict: test.verdict, says: test.says, begun };
       if (run?.state === 'over') {
         drop(ask.id);
         return no(run.ended ? `It is over already. ${run.ended.words}` : 'It is over already. Begin it again from its test.');
@@ -256,7 +258,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
       begin(ask, tell)
         .then((end) => {
           // Nothing of it stands anywhere, so it is no longer something to go on with.
-          if (end.is === 'no' && !end.begun) drop(ask.id);
+          if ((end.is === 'no' || end.is === 'asks') && !end.begun) drop(ask.id);
           return end;
         })
         .finally(() => {
@@ -331,7 +333,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
     return runs === null || !('value' in did) || did.value ? { missing: 'unread', why: AWAY } : { value: 'none', at: Date.now() };
   };
   return {
-    may: mine((get, user) => map(kept(get(nowRead(user))), (now) => ({ start: now.canStart, largest: now.largestOrder }))),
+    may: mine((get, user) => map(kept(get(nowRead(user))), (now) => ({ start: now.canStart, mostEach: now.largestOrder }))),
     now: mine((get, user) => {
       const [ours, theirs] = [fresh(get(nowRead(user))), wallets(get, user)];
       // While one of them is still on its way for the first time, nothing is said yet. One that can't be read is said beside the other.

@@ -5,10 +5,9 @@
 import { z } from 'zod';
 import type { TypedData } from '@intafaced/onchain-desk-contract';
 import { compare, dec, ZERO } from '../../../data/decimal';
+import { isPlayMoneyDomain } from '../../../features/protocol/plain';
 import type { Dec } from '../../plug';
 
-const PLAY = 'INTAFACED Practice';
-const PLAY_ELSEWHERE = 'INTAFACED TEST venue simulator';
 const ADDRESS = z.string().regex(/^0x[0-9a-f]{40}$/i);
 const FIELDS = ['venue', 'owner', 'subAccount', 'signer', 'signerRole', 'kind', 'payload', 'nonce'] as const;
 const message = z.strictObject({
@@ -62,7 +61,7 @@ export function wrongWith(typed: TypedData, allowed: Allowed, by: Signer): strin
   const { domain, types, primaryType } = typed,
     { EIP712Domain: _, ...own } = types as Record<string, readonly { name: string; type: string }[]>,
     declared = own['Action'] ?? [];
-  if (domain.name !== PLAY && domain.name !== PLAY_ELSEWHERE)
+  if (!isPlayMoneyDomain(domain.name))
     return 'This would move real money, and ideas don’t trade by themselves with that. Nothing was signed.';
   if (
     primaryType !== 'Action' ||
