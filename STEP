@@ -1,6 +1,3 @@
-
-await page.waitForTimeout(100);
-
-const eth = page.getByRole('button',{name:/^Ethereum/}).last(); if (await eth.count()) await eth.click({timeout:4000}).catch(()=>{}); await page.waitForTimeout(2500); const fm = page.getByText('From my wallet',{exact:true}).last(); if (await fm.count()) await fm.click({timeout:4000}).catch(()=>{}); await page.waitForTimeout(1000);
-await page.getByText('At a price',{exact:true}).last().click({timeout:5000}); await page.waitForTimeout(1500);
-await page.__place('200','1 week'); print(await t.snap('B'));
+await page.getByText('What your wallet allows').click({timeout:5000}); await page.waitForTimeout(4000);
+page.__money = async () => { const tx = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = tx.indexOf('From your wallet'); return i<0 ? tx.slice(0,900) : tx.slice(i, i+1400); };
+print(page.url()); print(await page.__money()); print(await t.snap('allows'));
