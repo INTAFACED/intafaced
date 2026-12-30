@@ -1,6 +1,5 @@
 t = await home('phone'); page = t.page; page.setDefaultTimeout(8000);
-const b = page.getByRole('button',{name:'Make certain that it can’t trade'});
-if (!(await b.count())) { await page.getByRole('button',{name:/^Wallet orders/}).first().click(); await t.draws(8); await page.getByRole('button',{name:/Stopped, but not for certain/}).last().click(); await t.draws(6); }
-await b.click(); await page.waitForTimeout(15000);
-await t.snap('54-certain-phone');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-450));
+await page.getByRole('button',{name:/^Order from your own wallet/}).click(); await t.draws(10);
+await t.snap('55-wallet-phone');
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,50)).filter(x=>/ETH|Stopped|allow|order|certain/i.test(x)).slice(0,10));
+print((await page.getByRole('tab').allInnerTexts()).join(' · '));
