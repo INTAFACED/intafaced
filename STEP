@@ -1,12 +1,12 @@
+t = await home('phone'); page = t.page;
 const show = async () => { const b = await kit.venueBook(user); return `pos ${b.positions.map(p=>p.size).join(',')||'none'} | open ${b.orders.length}: ${b.orders.slice(0,3).map(o=>`${o.side} ${o.remaining} @${o.trigger?.price ?? o.price}`).join(' ; ')}`; };
 await kit.price('BTC', 40000);
 await t.go('/money'); await page.waitForTimeout(2000);
-await t.long('BTC', 800, { stop: false }).then(x=>print(x.slice(0,60))).catch(e=>print('older: '+String(e).slice(0,300)));
-await page.keyboard.press('Escape');
-await t.long('BTC', 4000, { limit: 40000, stop: 38000, target: false }).then(x=>print(x.slice(0,60))).catch(e=>print('entry: '+String(e).slice(0,400)));
+await t.long('BTC', 4000, { limit: 40000, stop: 38000, target: false }).then(x=>print(x.slice(0,200))).catch(e=>print('entry: '+String(e).slice(0,400)));
 await page.waitForTimeout(8000);
 print('before', await show());
+await t.snap('phone-part');
 await kit.price('BTC', 37900);
 await page.waitForTimeout(6000);
 print('after', await show());
-await t.go('/money'); await page.waitForTimeout(1500); await t.snap('fixed-after');
+await t.go('/money'); await page.waitForTimeout(1500); await t.snap('phone-after');
