@@ -1,11 +1,5 @@
-await page.locator('[data-desks]').click();
-await page.getByText('Compare markets and pick a chart').click();
-await page.waitForTimeout(1200);
-await page.keyboard.press('Escape');
-const m = () => page.evaluate(() => { const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left*10)/10, Math.round(b.width*10)/10]; };
- return [...document.querySelectorAll('.boxTabs')].filter(x => x.clientWidth).map(row => { const head = row.parentElement, more = row.querySelector('[data-rest]'), b = more.getBoundingClientRect(), a = row.getBoundingClientRect();
-  const hit = more.hidden ? null : document.elementFromPoint(b.left + b.width/2, b.top + b.height/2);
-  return { box: row.closest('[data-box]')?.dataset.box, head: r(head), row: r(row), scroll: row.scrollWidth, rest: more.hidden ? null : [more.innerText, ...r(more)], cut: more.hidden ? 0 : Math.round((b.right - a.right)*10)/10, hits: hit === null ? null : more.contains(hit),
-   kids: [...head.children].map(c => (c.className||c.tagName) + ':' + (c.innerText||'').replace(/\n/g,'/') + ':' + r(c).join(',')) }; }); });
-print(JSON.stringify(await m(), null, 0));
-await t.snap('scan1140');
+print(page.url());
+await page.locator('[data-goes="desk"]').first().click();
+await page.waitForTimeout(1500);
+print(page.url(), await page.locator('[data-desks]').isVisible());
+await t.snap('desk1140');
