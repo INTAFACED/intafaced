@@ -1,9 +1,1 @@
-globalThis.me='0x'+file.match(/for the wallet 0x(\w+)/)[1]; globalThis.acc=file.match(/order account is (0x\w+)/)[1]; globalThis.USDC='0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238';
-globalThis.rpc=async(method,params=[])=>{const r=await fetch('http://127.0.0.1:6262',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})}).then(x=>x.json()); return r.error?{error:r.error.message}:r.result};
-globalThis.bal=async(t,o)=>BigInt(await rpc('eth_call',[{to:t,data:'0x70a08231'+o.slice(2).toLowerCase().padStart(64,'0')},'latest']));
-globalThis.asMe=async(to,data)=>{ await rpc('anvil_impersonateAccount',[me]); const h=await rpc('eth_sendTransaction',[{from:me,to,data}]); await rpc('anvil_stopImpersonatingAccount',[me]); if(typeof h!=='string') return h; for(let i=0;i<40;i++){ const r=await rpc('eth_getTransactionReceipt',[h]); if(r) return r.status; await S(400)} return 'no receipt' };
-print(await rpc('eth_blockNumber'), String(await bal(USDC,me)));
-print('25 USDC apart', await asMe(USDC,'0xa9059cbb'+acc.slice(2).toLowerCase().padStart(64,'0')+(25000000).toString(16).padStart(64,'0')));
-await S(9000); await page.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}); await S(3500);
-await page.getByText('What it allows',{exact:true}).filter({visible:true}).last().click(tm); await S(2000);
-globalThis.pane=async()=>{const s=(await page.locator('body').innerText()).replace(/\s+/g,' '); return s.slice(s.lastIndexOf('From your wallet'))}; print(await pane()); await t.snap('n3-apart');
+const b=page.getByRole('button',{name:/^Bring (it|\$?[\d.]+|.*) (back|home)|^Bring/}).filter({visible:true}).last(); await b.scrollIntoViewIfNeeded(); print(await b.innerText()); await t.snap('q2-apart'); await b.click(tm); await S(2500); print((await pane()).slice(0,900)); await t.snap('q3-names'); print((await btns()).slice(-12));
