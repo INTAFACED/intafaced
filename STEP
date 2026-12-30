@@ -1,4 +1,0 @@
-const hit = page.getByRole('link', { name: /Your account/ }).or(page.getByRole('button', { name: /Your account/ })); print(await hit.count());
-if (await hit.count()) await hit.first().click(); await page.waitForTimeout(3000);
-const say = page.getByText('An account has a new main key'); print('there', await say.count(), page.url());
-await t.snap('account');
