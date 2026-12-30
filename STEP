@@ -1,19 +1,10 @@
-const sizes=[[5120,1440,true],[1710,980,false],[1440,900,false]];
-for(const [w,h,cold] of sizes){
- await page.setViewportSize({width:w,height:h});
- if(cold){ await page.reload(); await page.waitForTimeout(6000); }
- const runs=[];
- for(const word of ['sol','eth','btc']){
-  await page.keyboard.press('Control+k'); await page.keyboard.type(word);
-  await page.waitForTimeout(1500);
-  const s=await page.evaluate(()=>{const a=document.activeElement, d=[...document.querySelectorAll('dialog[open]')]; const x=document.elementFromPoint(20,innerHeight-60);
-    const opts=[...document.querySelectorAll('dialog[open] [role=option]')].slice(0,3).map(o=>o.innerText.replace(/\s+/g,' ').slice(0,45));
-    return {dialogs:d.length, modal:d.every(e=>e.matches(':modal')), focus:a.tagName+' '+(a.getAttribute('role')||''), value:a.value, inDialog:!!a.closest('dialog'), behindHit: x?.closest('dialog')?'dialog':x?.tagName, canvases:document.querySelectorAll('canvas').length, opts}});
-  if(word==='sol') print(await t.snap('search-'+w));
-  runs.push(s);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(700);
-  if(await page.locator('dialog[open]').count()){ await page.keyboard.press('Escape'); await page.waitForTimeout(700); runs.push('needed second Escape') }
-  runs.push({after:await page.evaluate(()=>({dialogs:document.querySelectorAll('dialog[open]').length, focus:document.activeElement.tagName+' '+(document.activeElement.getAttribute('aria-label')||'')}))});
- }
- print(w+'x'+h, JSON.stringify(runs));
+await page.setViewportSize({width:1710,height:980});
+await page.reload(); await page.waitForTimeout(5000);
+for(const side of ['long','short']){
+  let said; try{ said = await t[side]('BTC',1000,{send:false, stop:false}); }catch(e){said='ERR '+String(e.message).slice(0,600)}
+  await page.waitForTimeout(800);
+  print(side, String(said).replace(/\s+/g,' ').slice(0,500));
+  print(await page.evaluate(()=>[...document.querySelectorAll('dialog[open] button')].map(b=>{const s=getComputedStyle(b),a=getComputedStyle(b,'::before'),z=getComputedStyle(b,'::after');return [b.className,b.innerText.replace(/[\d.,$−+-]+/g,'#').replace(/\s+/g,' ').slice(0,30),s.color,s.backgroundColor,s.backgroundImage.slice(0,60),s.borderTopColor,s.borderTopWidth,s.boxShadow.slice(0,40),s.fontWeight,s.height,s.textShadow.slice(0,30),a.content,a.backdropFilter,z.content]})));
+  print(await t.snap('review-'+side));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(800);
 }
