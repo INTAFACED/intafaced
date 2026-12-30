@@ -1,6 +1,7 @@
-const b = page.getByRole('button',{name:'Indicators and comparisons'}).first();
-const pick = async (re) => { const o = page.getByRole('option',{name:re}).or(page.getByRole('menuitem',{name:re})).or(page.getByRole('button',{name:re})).or(page.getByRole('menuitemcheckbox',{name:re})); if (!await o.count()) { await b.click(); await page.waitForTimeout(1200); } print(String(re), await o.count()); await o.first().click(); await page.waitForTimeout(1000); };
-await pick(/^Moving average/);
-await pick(/^Relative strength/);
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await t.snap('1h-studies');
+const seen=[]; const log=r=>{ if(!['xhr','fetch'].includes(r.resourceType())) return; seen.push(r.method()+' '+r.url().replace(/^https?:\/\/[^/]+/,h=>h.includes('localhost')?'':h).slice(0,140)+' '+(r.postData()||'').slice(0,200))};
+page.on('request',log);
+await page.getByRole('button',{name:'5m',exact:true}).first().click();
+await page.waitForTimeout(5000);
+page.off('request',log);
+print(seen.filter(s=>/candle|klines|interval|5m|history|ohlc|bars/i.test(s)).slice(0,10).join('\n') || seen.slice(0,15).join('\n'));
+await t.snap('5m-studies');
