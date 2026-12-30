@@ -1,4 +1,1 @@
-await t.go('/home'); await page.waitForTimeout(3000);
-await t.snap('home-laptop');
-const p = await home('phone'); await p.page.waitForTimeout(3000); await p.snap('home-phone');
-print((await p.page.locator('body').innerText()).slice(0,400).replace(/\n+/g,' | '));
+print(await t.long('ETH', 100, { limit: 1000 }));
