@@ -1,4 +1,11 @@
-await page.getByRole('button', { name: /What it allows/ }).filter({visible:true}).first().click();
-await page.waitForTimeout(5000);
-await t.snap('place-page');
-let s = await page.locator('body').innerText(); print(s.slice(s.lastIndexOf('From your wallet')).slice(0,900));
+await page.getByRole('button', { name: /Turned down/ }).filter({visible:true}).first().click();
+await page.waitForTimeout(4000);
+let s = await page.locator('body').innerText(); print('OPEN', s.slice(s.lastIndexOf('Turned down')-60).slice(0,700));
+await page.getByRole('button', { name: 'Make certain that it can’t trade' }).click();
+await page.waitForTimeout(3000);
+s = await page.locator('body').innerText(); print('PRESSED', s.slice(s.lastIndexOf('Buy ETH for $100')).slice(0,700));
+print((await page.locator('button:visible').allInnerTexts()).slice(-5));
+await page.waitForTimeout(20000);
+s = await page.locator('body').innerText(); print('LATER', s.slice(s.lastIndexOf('Buy ETH for $100')).slice(0,700));
+print((await page.locator('button:visible').allInnerTexts()).slice(-5));
+await t.snap('ruled-out');
