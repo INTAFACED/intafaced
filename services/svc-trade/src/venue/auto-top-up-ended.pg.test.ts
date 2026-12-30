@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import type { PayloadOf } from '@intafaced/events';
 import { add, formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import type { PreparedVenueAction } from '@intafaced/venue-contracts';
@@ -46,8 +46,7 @@ describe('a top-up that was switched on ends for good', { timeout: 60_000 }, () 
   let told: Told[];
 
   beforeAll(async () => {
-    const dbUrl = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test');
-    db = await createTradeDatabase(dbUrl);
+    db = await createTradeDatabase();
     ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
   });
   afterAll(async () => {

@@ -5,6 +5,7 @@ import type { MarketReader } from '@intafaced/market-reader';
  * The real market's past, for a service of ours on this machine that keeps it on its own disk (the strategy lab). It only reads, it knows no
  * account, and what it asks waits behind everything a person looks at (`later` in packages/market-reader/src/info.ts).
  *
+ *   GET /past/coins                                    { coins: [name, ...] }                                  what is listed now
  *   GET /past/market?coin=BTC                          { coin, network, nowMs, sizeDecimals, bid, ask }
  *   GET /past/candles?coin=BTC&interval=1h&from=&to=   { rows: [[openMs, open, high, low, close, volume], ...] }  opened in [from, to)
  *   GET /past/funding?coin=BTC&from=&to=               { rates: [[timeMs, rate], ...], next }                      `next`: where to go on
@@ -20,7 +21,7 @@ export interface PastMarket {
 
 export interface PastDoorOptions {
   readonly reader: Pick<MarketReader, 'pastCandles' | 'pastFunding'>;
-  readonly isListed: (coin: string) => boolean;
+  readonly coins: () => readonly string[];
   readonly market: (coin: string) => Promise<PastMarket>;
   /** False: the prices of a test stack are made up, and everybody who gets them hears it. */
   readonly isReal: boolean;
@@ -46,7 +47,7 @@ const wholeMs = (value: string | null, name: string): number => {
 /** Answers what begins with `PAST` and says so. Everything else is left alone. */
 export function pastDoor({
   reader,
-  isListed,
+  coins,
   market,
   isReal,
   clock,
@@ -54,8 +55,9 @@ export function pastDoor({
   let inside = 0;
 
   const answer = async (url: URL, signal: AbortSignal): Promise<object | null> => {
+    if (url.pathname === `${PAST}coins`) return { coins: coins() };
     const coin = url.searchParams.get('coin') ?? '';
-    if (!isListed(coin)) return null;
+    if (!coins().includes(coin)) return null;
     if (url.pathname === `${PAST}market`) return { coin, network: isReal ? 'mainnet' : 'pretend', nowMs: clock(), ...(await market(coin)) };
     const startMs = wholeMs(url.searchParams.get('from'), 'from');
     const endMs = wholeMs(url.searchParams.get('to'), 'to') - 1;

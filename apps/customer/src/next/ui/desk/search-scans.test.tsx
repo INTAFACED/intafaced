@@ -8,6 +8,9 @@ import { keeper } from '../../live/kept';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Account, Known, Live, Market, Plug, Preview, Quote, Who } from '../../plug';
 import { Bench, Desk, useBench } from './boxes/Boxes';
+import { DeskBar } from './boxes/DeskBar';
+import { WHY } from './boxes/Glimpse';
+import { KINDS } from './boxes/kinds';
 import { Commands, useDeskReader } from './Commands';
 import { Engine, Shell } from './core';
 import { settled, STARTS, useScans, type Scan, type ScannerChosen } from './parts/scans';
@@ -38,7 +41,7 @@ const live = <T,>(value: T): Live<T> => {
   return { read: () => now, watch: () => () => {} };
 };
 const markets = live(
-  ['BTC', 'ETH', 'SOL'].map((coin) =>
+  ['BTC', 'ETH', 'SOL', 'LINK'].map((coin) =>
     partial<Market>({
       id: `${coin}-PERP`,
       base: coin,
@@ -58,7 +61,7 @@ const markets = live(
 const quotes = live(
   Object.fromEntries(
     markets.read().is === 'known'
-      ? ['BTC', 'ETH', 'SOL'].map((c) => [`${c}-PERP`, partial<Quote>({ mark: '100', volume24h: '9000' })])
+      ? ['BTC', 'ETH', 'SOL', 'LINK'].map((c) => [`${c}-PERP`, partial<Quote>({ mark: '100', volume24h: '9000' })])
       : [],
   ),
 );
@@ -135,6 +138,7 @@ function Page({ plug }: { plug: Plug }): JSX.Element {
       <Shell.Provider value={shell as never}>
         <Bench>
           <Hold />
+          <DeskBar />
           <Desk />
           {text !== null && <Search key={text} text={text} />}
         </Bench>
@@ -282,4 +286,43 @@ it('a scan that another tab removed or changed isn’t opened as it was', async 
   await enter();
   expect(panels('scanner').some((one) => one.dataset['scan'])).toBe(false);
   expect(document.querySelector('.commandFoot [role=status]')!.textContent).toContain('isn’t there any more');
+});
+
+// Catches: asking to link panels selecting LINK, or asking for an unspecified widget adding an arbitrary box.
+it('keeps panel help separate from markets and adds only the requested panel', async () => {
+  const add = vi.spyOn(document.querySelector<HTMLButtonElement>('[data-add]')!, 'click'),
+    desk = bench.store.read().desk,
+    size = panels('ticket')[0]!.querySelector('input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size, '123');
+    size.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  for (const text of ['widget', 'add widget', 'panel', 'add a panel']) {
+    await asks(text);
+    expect(said()[0], text).toBe('Add a panel');
+  }
+  await enter();
+  await vi.waitFor(() => expect(add).toHaveBeenCalledOnce());
+  for (const text of ['link panels', 'link widgets']) {
+    await asks(text);
+    expect(said()[0], text).toBe('Link panels');
+    expect(rows()[0]?.textContent).toContain('same group number');
+    await enter();
+    expect(told.at(-1)).toContain('Group 1');
+  }
+  expect(bench.store.read().desk).toBe(desk);
+  for (const coin of ['BTC', 'LINK']) {
+    await asks(coin.toLowerCase());
+    expect(rows()[0]?.dataset['is']).toBe('market');
+    expect(said()[0]).toContain(coin);
+    if (coin === 'LINK') expect(said()).toContain('Link panels');
+  }
+  await asks('add depth');
+  expect(said()[0]).toBe('Add Depth');
+  await enter();
+  expect(panels('depth')).toHaveLength(1);
+  expect([size.isConnected, size.value, panels('ticket')[0]!.dataset['shows']]).toEqual([true, '123', 'BTC-PERP']);
+  expect(went).toEqual([]);
+  expect(Object.keys(WHY).sort()).toEqual(Object.keys(KINDS).sort());
+  for (const note of Object.values(WHY)) expect(note.trim()).not.toBe('');
 });

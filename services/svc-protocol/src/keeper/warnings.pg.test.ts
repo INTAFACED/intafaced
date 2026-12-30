@@ -36,7 +36,7 @@ describe('who follows which protected account (Postgres)', () => {
       chainId: CHAIN,
       account: at(77),
       newOwner,
-      round: '18446744073709551615',
+      claim: '18446744073709551615',
       deadline,
     });
     const soon = Math.floor(Date.now() / 1000) + 3_600;
@@ -51,7 +51,7 @@ describe('who follows which protected account (Postgres)', () => {
     expect(await add(soon, '0xee')).toBe(true);
     expect(await vouches.of(asked(soon))).toEqual([{ signer: at(6), signature: '0xee' }]);
     expect(await vouches.of(asked(soon, at(8)))).toEqual([]);
-    expect(await vouches.of({ ...asked(soon), round: '1' })).toEqual([]);
+    expect(await vouches.of({ ...asked(soon), claim: '1' })).toEqual([]);
   });
 
   it('keeps each person’s own list, follows once, and stops at the most', async () => {

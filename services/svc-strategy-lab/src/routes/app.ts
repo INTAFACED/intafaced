@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { ZodError, type z } from 'zod';
+import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts/edge';
 import { div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import {
   LAB_DELETE_IDEA,
@@ -21,8 +22,9 @@ import { accountOf, confirmDraft, createDraft, createIdea, listIdeas, listStrate
 import { deleteIdea } from '../lab/forget.js';
 import { together, tryElsewhere } from '../lab/markets.js';
 import type { Tests } from '../lab/tests.js';
+import type { Wants } from '../lab/wants.js';
+import type { Coins } from '../market/coins.js';
 import type { History } from '../market/history.js';
-import type { Venue } from '../market/venue.js';
 import { Refusal, messageOf, refusalFrom } from '../refusal.js';
 import { lockAccount, type Sql } from '../store/db.js';
 
@@ -30,8 +32,9 @@ export interface AppParts {
   readonly sql: Sql;
   readonly settings: Pick<Settings, 'env' | 'appFee' | 'signedIn'>;
   readonly history: History;
-  readonly venue: Venue;
+  readonly coins: Coins;
   readonly tests: Tests;
+  readonly wants: Pick<Wants, 'ask'>;
 }
 
 const statusOf = (code: RefusalCode): number => REFUSAL_HTTP_STATUS[REFUSALS[code]];
@@ -48,6 +51,11 @@ const unstorable = (value: unknown): boolean =>
     ? value.includes('\u0000') || /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(value)
     : value !== null && typeof value === 'object' && Object.entries(value).some(([k, v]) => unstorable(k) || unstorable(v));
 
+const HERE: ReadonlySet<string> = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+const CAME_THROUGH_A_DOOR = [EDGE_PRINCIPAL_HEADER, 'x-forwarded-for', 'x-forwarded-host', 'forwarded', 'cf-connecting-ip', 'origin'];
+const isFromHere = ({ socket, headers }: FastifyRequest['raw']): boolean =>
+  HERE.has(socket.remoteAddress ?? '') && CAME_THROUGH_A_DOOR.every((name) => headers[name] === undefined);
+
 /** What a browser may be told to fix: a status between 400 and 499 that Fastify itself has given. */
 function askedWrongly(error: unknown): number | null {
   if (error === null || typeof error !== 'object' || !('statusCode' in error)) return null;
@@ -55,7 +63,7 @@ function askedWrongly(error: unknown): number | null {
   return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500 ? statusCode : null;
 }
 
-export function buildApp({ sql, settings, history, venue, tests }: AppParts): FastifyInstance {
+export function buildApp({ sql, settings, history, coins, tests, wants }: AppParts): FastifyInstance {
   const { env } = settings;
   const app = Fastify({
     bodyLimit: 128 * 1024,
@@ -90,7 +98,11 @@ export function buildApp({ sql, settings, history, venue, tests }: AppParts): Fa
 
   // ---- from an idea to a strategy ----
   app.post('/v1/drafts', async (req) =>
-    createDraft({ sql, history }, { accountId: await who(req), perHour: env.LAB_DRAFTS_PER_HOUR }, draftRequestSchema.parse(req.body)),
+    createDraft(
+      { sql, history, coins },
+      { accountId: await who(req), perHour: env.LAB_DRAFTS_PER_HOUR },
+      draftRequestSchema.parse(req.body),
+    ),
   );
   app.post<{ Params: { draftId: string } }>('/v1/drafts/:draftId/confirm', async (req) => {
     const accountId = await who(req);
@@ -107,7 +119,8 @@ export function buildApp({ sql, settings, history, venue, tests }: AppParts): Fa
     await who(req);
     const coin = coinSchema.safeParse(req.params.coin);
     if (!coin.success) throw new Refusal('lab.market_unknown', 'this is not a market name');
-    const { sizeDecimals, time, bid, ask, network } = await venue.market(coin.data);
+    const look = await history.look(coin.data);
+    const { sizeDecimals, bid, ask } = look;
     const spread = bid === null || ask === null || ask <= bid ? null : mul(div(ask - bid, (ask + bid) / 2n), BPS);
     return {
       coin: coin.data,
@@ -124,7 +137,7 @@ export function buildApp({ sql, settings, history, venue, tests }: AppParts): Fa
       earliest: await Promise.all(
         intervalSchema.options.map(async (interval) => ({
           interval,
-          day: iso(await history.earliest({ network, coin: coin.data, interval }, time)).slice(0, 10),
+          day: iso((await history.span(look, interval)).from).slice(0, 10),
         })),
       ),
     };
@@ -156,6 +169,14 @@ export function buildApp({ sql, settings, history, venue, tests }: AppParts): Fa
     ),
   );
   app.get<{ Params: { testId: string } }>('/v1/tests/:testId/markets', async (req) => together(sql, await who(req), req.params.testId));
+
+  // ---- for the runs that trade a tested strategy ----
+  // Only a program on this machine asks here, and the answer is about nobody: the strategy comes with the question. The front door passes
+  // nothing on that begins with /internal (`isS2sPath` in services/svc-edge/src/routes.ts), and what came through any door is not answered.
+  app.post('/internal/wants', async (req, reply) => {
+    if (!isFromHere(req.raw)) return sayNo(reply, 404, { code: 'lab.not_found', message: 'there is nothing here' });
+    return wants.ask(req.body);
+  });
 
   app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
   app.get('/ready', async (_req, reply) => {

@@ -29,6 +29,7 @@ export const SCREENS = {
         ['the first letter', { key: 'b' }],
         ['two more letters', { type: 'tc' }],
         ['a question', { type: ' am i safe' }],
+        ['Clear Search', { key: 'Escape' }],
         ['Close Search', { key: 'Escape' }],
         ['the desk', button('Open the desk')],
       ],
@@ -69,7 +70,7 @@ export const SCREENS = {
     {
       name: 'home',
       path: '/home',
-      stands: [/Dollars in trading/, /BTC/, /4\d,\d00\b/, /Solana/],
+      stands: [/Everything you have\s+\$\d/, /Open trades/, /BTC\s*1×\s*Long/, /ETH\s*1×\s*Long/],
       live: 10,
       presses: [
         ['Markets', button('Markets')],
@@ -80,7 +81,7 @@ export const SCREENS = {
         ['Close Add', { key: 'Escape' }],
         ['Buy', button('Buy'), 'first'],
         ['Close Buy', { key: 'Escape' }],
-        ['a trade', button(/^BTC\s*1× Long/)],
+        ['a trade', button(/^BTC\s*1×\s*Long/)],
         ['Close the trade', { key: 'Escape' }],
         ['Search', { role: 'combobox', name: 'Search or say what to do' }],
         ['the first letter', { key: 'b' }],
@@ -94,20 +95,13 @@ export const SCREENS = {
 };
 
 /** Takes one step of a screen on an open page. `false`: what it presses isn't there. */
-export async function press(page, [, what, which], size) {
+export async function press(page, step, size) {
+  const [, what] = step;
   if (what.key) return (await page.keyboard.press(what.key), true);
   if (what.type) return (await page.keyboard.type(what.type), true);
-  const target = what.fill ?? what;
-  const all = what.submit
-    ? page.locator(`${what.submit} button[type=submit]`)
-    : (target.within ? page.locator(target.within).first() : page).getByRole(target.role, {
-        name: target.name,
-        exact: typeof target.name === 'string',
-      });
-  const seen = all.filter({ visible: true });
-  if ((await seen.count()) === 0) return false;
-  const one = which === 'last' ? seen.last() : seen.first();
-  const box = await one.boundingBox();
+  const one = targetOf(page, step);
+  if ((await one.count()) === 0) return false;
+  const box = await one.boundingBox({ timeout: 2000 });
   if (!box) return false;
   const view = page.viewportSize();
   if (box.y < 0 || box.y + Math.min(box.height, 20) > view.height) {
@@ -117,6 +111,22 @@ export async function press(page, [, what, which], size) {
   const [x, y] = [box.x + Math.min(box.width / 2, 60), box.y + box.height / 2];
   if (size === 'phone') await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
-  if (what.fill) await page.keyboard.type(what.text);
+  if (what.fill) {
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type(what.text);
+  }
   return true;
+}
+
+export function targetOf(page, [, what, which]) {
+  if (what.key || what.type) return null;
+  const target = what.fill ?? what;
+  const all = what.submit
+    ? page.locator(`${what.submit} button[type=submit]`)
+    : (target.within ? page.locator(target.within).first() : page).getByRole(target.role, {
+        name: target.name,
+        exact: typeof target.name === 'string',
+      });
+  const seen = all.filter({ visible: true });
+  return which === 'last' ? seen.last() : seen.first();
 }

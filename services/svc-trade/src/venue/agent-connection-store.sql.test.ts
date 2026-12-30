@@ -5,14 +5,6 @@ import { NO_LIMITS, SqlAgentAccountStore, type AgentAccountRecord } from './agen
 import { SqlAgentConnectionStore } from './agent-connection-store.js';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The agent connection store test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
-
 const USER = '11111111-1111-4111-8111-1111111111f1';
 const ACCOUNT_A = '5a5a5a5a-0000-4000-8000-0000000000f1';
 const ACCOUNT_B = '5a5a5a5a-0000-4000-8000-0000000000f2';
@@ -37,7 +29,7 @@ const account = (accountId: string, agent: string): AgentAccountRecord => ({
 describe('SqlAgentConnectionStore on Postgres (trade.user_venue_agent_connections)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTradeDatabase(adminUrl());
+    db = await createTradeDatabase();
     const accounts = new SqlAgentAccountStore(db.sql);
     for (const [id, agent] of [
       [ACCOUNT_A, '0x00000000000000000000000000000000000000a1'],

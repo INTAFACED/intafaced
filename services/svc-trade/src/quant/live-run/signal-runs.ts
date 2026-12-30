@@ -353,7 +353,7 @@ export class SignalRuns {
     const person = personOf(r);
     const side = signal.target === 'long' ? 'buy' : 'sell';
     for (let read = 1; read <= READS; read += 1) {
-      if (this.isLate(terms, signal)) return 'not opened: too long after the candle';
+      if (this.isLate(terms, signal)) return 'not opened: too long after the signal';
       // The order of these matters: whatever is let through or ends after the first of them makes the rest old.
       const { revision } = await this.store.person(person);
       const at = this.deps.now();

@@ -4,6 +4,7 @@ import { MAX_SOURCE, coinSchema, decimalSchema, figureSchema, hashSchema, interv
 const id = z.string();
 const time = z.string();
 const count = z.number().int().nonnegative();
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a UTC day, as 2026-06-01');
 
 // ---- from an idea to a confirmed strategy ----
 
@@ -44,6 +45,8 @@ export const draftReplySchema = z.strictObject({
   notes: z.array(problemSchema),
   /** What this person never said. Good enough for a test; a run with money has to ask for each of them and never takes the filled-in value. */
   notNamed: notNamedSchema.optional(),
+  /** The first UTC day a test of this can begin on. `notes` says it when the coin has not been traded for longer. */
+  earliest: day.optional(),
   /** Roughly how long the first test waits for this coin's past prices. 0: they are here. `notes` says it in words. */
   waitSeconds: count.optional(),
   /** Confirming means sending this back. */
@@ -68,7 +71,6 @@ export const strategiesReplySchema = z.strictObject({ strategies: z.array(strate
 
 // ---- the period ----
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a UTC day, as 2026-06-01');
 export const ideaRequestSchema = z.strictObject({
   name: z.string().min(1).max(80),
   coin: coinSchema,
@@ -270,6 +272,7 @@ export const testReplySchema = z.strictObject({
   /** True: this exact test was made before. It is not a new try. */
   repeated: z.boolean(),
   state: z.enum(['running', 'done', 'failed']),
+  /** `lab.failed`: it broke on our side. That is no try, and the same test asked for again is worked out again. Any other code is about the strategy. */
   failure: z.strictObject({ code: z.string(), detail: z.string() }).nullable(),
   /** This was the account's n-th try on this market. */
   tryNumber: count,

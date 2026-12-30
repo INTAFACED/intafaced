@@ -258,7 +258,7 @@ function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
       {/* What lies beside a coin isn't worked out where that side has money of its own, so this line says nothing there. */}
       {v.before.equity === null && v.before.apart ? null : (
         <Pair name={worthName(v, 'Equity')}>
-          {cash(v.before.equity)} → {cash(sums.equityAfter)}
+          {cash(shownShort(v.before).equity)} → {cash(sums.equityAfter)}
         </Pair>
       )}
     </div>
@@ -893,7 +893,6 @@ function Receipt({
     : pos
       ? pos.side
       : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
-  const status = pos ? coverage(pos) : null;
   // A resting limit can fill after the acknowledgement. Only its own execution record can advance the receipt.
   // A position alone might be from another order, and an attached exit has its own fills.
   const records = useFeed(p.records ?? NORECORDS);
@@ -914,6 +913,11 @@ function Receipt({
     sealed.preview.size &&
     cmp(record.size, sealed.preview.size) <= 0
       ? record
+      : null;
+  // A position read before this fill cannot prove that its stop is missing.
+  const status =
+    pos && (!later || (positions.is === 'known' && positions.at >= later.at && d.do === 'open' && pos.side === d.side))
+      ? coverage(pos)
       : null;
   const out =
     later && answer.result === 'accepted' && d.do === 'open'
@@ -974,7 +978,7 @@ function Receipt({
   const rest =
     orders.is === 'known' &&
     orders.at >= since &&
-    orders.value.some(
+    orders.value.find(
       (o) =>
         out.orders.includes(o.id) &&
         o.market === market &&
@@ -983,6 +987,8 @@ function Receipt({
         o.role !== 'target' &&
         cmp(waitingSize(o), '0') > 0,
     );
+  const waitingStop =
+    rest && orders.is === 'known' && orders.value.some((o) => o.market === rest.market && o.role === 'stop' && o.waitsFor === rest.id);
   /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
   const became = filled ? becameOf(d, out, made.record, undefined) : null;
   /** Something of the trade went and the rest is still there, or nobody knows that yet: then the receipt is about both. */
@@ -1135,7 +1141,7 @@ function Receipt({
             ) : waiting ? (
               d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
-              ) : rest ? (
+              ) : waitingStop ? (
                 'Awaiting fill'
               ) : (
                 'Unconfirmed'
@@ -1152,6 +1158,11 @@ function Receipt({
               <span className="warn">{status && !status.full ? status.status : 'Unconfirmed'}</span>
             )}
           </Pair>
+          {!waiting && status?.uncovered && pos && (
+            <p className="warn">
+              {status.uncovered} {base(pos.market)} uncovered
+            </p>
+          )}
           {pos && d.do !== 'flip' && (
             <Pair name="Open position">
               {units(pos.size)} {base(pos.market)} {pos.side}
@@ -1159,7 +1170,7 @@ function Receipt({
           )}
           {pos && d.do === 'flip' && <Pair name="Entry">{price(pos.entry)}</Pair>}
           {pos?.room && <Pair name="To liquidation">{pct(pos.room, 1, false)}</Pair>}
-          {missing && pos && !reads && (
+          {missing && status && pos && !reads && pos.guardsRead === 'known' && (
             <button className="minor" onClick={() => popup({ edit: pos })}>
               {stopAction(false, pos.side)}
             </button>
@@ -1333,7 +1344,7 @@ function Cleared({
       {earned != null && (
         <>
           <h2 className={'earned ' + tone(earned)}>{cash(earned, true)}</h2>
-          <small>Net P&L · After fees and funding</small>
+          <small>Whole trade P&L · After fees and funding</small>
         </>
       )}
       <p className={open.length ? 'warn' : ''}>
@@ -1354,7 +1365,10 @@ function Cleared({
         {[...open, ...parts.filter((r) => r.state === 'done')].map((r) => {
           const pos = positions?.find((x) => x.market === r.market);
           return r.state === 'done' ? (
-            <Pair key={r.market} name={<>{r.words.replace(/ closed$/, '')}</>}>
+            <Pair
+              key={r.market}
+              name={(r.result != null && r.words.endsWith(' closed') ? 'Last close · ' : '') + r.words.replace(/ closed$/, '')}
+            >
               {r.result != null ? <b className={tone(r.result)}>{cash(r.result, true)}</b> : partial ? 'Reduced' : 'Closed'}
             </Pair>
           ) : (
@@ -1567,12 +1581,15 @@ export function Review({
   draft,
   close,
   accepted,
+  refused: declined,
   hold,
 }: {
   hold?: RowHold;
   draft: Draft;
   close: () => void;
   accepted: (draft: Draft) => void;
+  /** Nothing of it went out. */
+  refused?: ((draft: Draft) => void) | undefined;
 }) {
   const [options] = useTicketOptions();
   const p = usePlug(),
@@ -1785,6 +1802,7 @@ export function Review({
     try {
       const answer = await p.send(read, { stop: quit.current.signal, left: () => leaves(true) });
       if (answer.result === 'refused' && answer.code === 'next.stopped') {
+        declined?.(d);
         close();
         tell(answer.words, true);
         return;
@@ -1792,6 +1810,7 @@ export function Review({
       result(answer);
       if (options.sounds && answer.result === 'refused') chime('refused');
       if (answer.result === 'accepted') accepted(d);
+      else if (answer.result === 'refused') declined?.(d);
     } catch {
       result({ result: 'unanswered', words: 'Order unconfirmed. Don’t send it again. Check Positions and Open orders.' });
     } finally {
@@ -1817,7 +1836,8 @@ export function Review({
     held = holds.is === 'known' ? holds.value.some((h) => h.since >= sentAt.current - 2000) : null,
     waited = useRef(false);
   // `accepted` is new at every draw and must never ask again by itself.
-  const took = useEffectEvent((draft: Draft) => accepted(draft));
+  const took = useEffectEvent((draft: Draft) => accepted(draft)),
+    tookNo = useEffectEvent((draft: Draft) => declined?.(draft));
   useEffect(() => {
     if (out?.result !== 'unanswered' || !sealed || 'refused' in sealed) return;
     if (held) {
@@ -1832,6 +1852,7 @@ export function Review({
         if (!alive) return;
         result(answer);
         if (answer.result === 'accepted') took(sealed.draft);
+        else if (answer.result === 'refused') tookNo(sealed.draft);
       },
       () => {},
     );

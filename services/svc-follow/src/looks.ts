@@ -1,7 +1,7 @@
 import type { FollowAnswer, Terms } from '@intafaced/follow-contract';
 import { answer, DAY_MS, HOUR_MS } from '@intafaced/follow-sum';
 import type { Amount } from '@intafaced/ledger-client/money';
-import { answerOf, cannotAnswer, sumTerms } from './answer.js';
+import { answerOf, cannotAnswer, soFarOf, sumTerms } from './answer.js';
 import { SourceError, type BarReading, type MarketReading, type Source } from './source.js';
 import { gapsIn, type Kept, type Store, type Waiting } from './store.js';
 import { BAR_MS, BARS_KEPT, MARKETS_MOST, barsFor, coinsOf, tapeOf, type BarName, type WantedBars } from './tape.js';
@@ -114,6 +114,8 @@ export class Looks {
       const cannot = reading.role === 'trading key' ? 'trading_key' : 'never_used';
       return this.done(look, { answer: cannotAnswer(cannot, look.terms, terms), readAt });
     }
+    // Minutes go by from here on, and this much is certain already. Where nobody can say more, it is all there is.
+    await store.soFar(look.id, soFarOf(reading, terms));
     const coins = coinsOf(reading, terms);
     const markets = coins.length === 0 ? [] : await this.markets(coins);
     const followed = coins.filter((coin) => markets.some((one) => one.coin === coin && one.exchangeFeeBps !== null));

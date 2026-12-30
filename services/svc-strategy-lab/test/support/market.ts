@@ -17,12 +17,16 @@ export class Market {
   down = false;
   /** Every answer takes this long. */
   slowMs = 0;
+  /** And one about funding rates this much longer: it stands behind all live prices. */
+  slowRatesMs = 0;
   /** Candles that are not given out, by open time. */
   readonly missing = new Set<number>();
   /** Every question, as it came. */
   asked: string[] = [];
   /** Other markets of the same candle length. */
   readonly others = new Map<string, readonly CandleRow[]>();
+  /** Funding rates of a market that began on another day than the first one. */
+  readonly ownRates = new Map<string, ReadonlyMap<number, string>>();
 
   constructor(
     readonly coin: string,
@@ -36,14 +40,14 @@ export class Market {
     this.server = http.createServer((req, res) => {
       if (this.down) return void req.socket.destroy();
       const url = new URL(req.url ?? '/', 'http://here');
-      this.asked.push(`${url.pathname.slice('/past/'.length)} ${url.searchParams.get('coin') ?? ''}`);
+      this.asked.push(`${url.pathname.slice('/past/'.length)} ${url.searchParams.get('coin') ?? ''}`.trimEnd());
       const answer = this.answer(url);
       setTimeout(
         () =>
           res
             .writeHead(answer === null ? 404 : 200, { 'content-type': 'application/json' })
             .end(JSON.stringify(answer ?? { error: 'not found' })),
-        this.slowMs,
+        this.slowMs + (url.pathname === '/past/funding' ? this.slowRatesMs : 0),
       );
     });
   }
@@ -61,6 +65,7 @@ export class Market {
   }
 
   private answer(url: URL): object | null {
+    if (url.pathname === '/past/coins') return { coins: [this.coin, ...this.others.keys()] };
     const coin = url.searchParams.get('coin') ?? '';
     const candles = coin === this.coin ? this.candles : this.others.get(coin);
     if (candles === undefined) return null;
@@ -83,7 +88,9 @@ export class Market {
             .map(([t, o, h, l, c, v]) => [t, o, h, l, t + span > this.now ? o : c, v]),
         };
       case '/past/funding': {
-        const all = [...this.rates].map(([hour, rate]) => [hour + 47, rate] as const).filter(([t]) => t >= from && t < to && t <= this.now);
+        const all = [...(this.ownRates.get(coin) ?? this.rates)]
+          .map(([hour, rate]) => [hour + 47, rate] as const)
+          .filter(([t]) => t >= from && t < to && t <= this.now);
         const page = all.slice(0, MOST_RATES);
         const last = page.at(-1)?.[0];
         return { rates: page, next: all.length >= MOST_RATES && last !== undefined && last + 1 < to ? last + 1 : null };

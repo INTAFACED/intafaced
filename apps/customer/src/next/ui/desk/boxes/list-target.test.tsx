@@ -260,3 +260,47 @@ it('a list says nothing in its head while no other group stands on the desk', ()
     'funding',
   ]);
 });
+
+// Catches: Alt W closing the ticket, Alt D copying it or Alt Left taking the cursor out of an order.
+it('leaves the keyboard with the field and gives panel keys back after focus leaves', async () => {
+  account = deskWith('watchlist');
+  await opens();
+  const ticket = panel('ticket1'),
+    size = ticket.querySelector('input')!,
+    desk = bench.store.read().desk;
+  size.value = '123';
+  const editor = document.createElement('div');
+  editor.setAttribute('contenteditable', '');
+  editor.tabIndex = 0;
+  ticket.append(document.createElement('textarea'), document.createElement('select'), editor);
+  const key = (code: string, init: KeyboardEventInit = { altKey: true }, graph = false) => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code, key: code.replace('Key', ''), ...init });
+    event.getModifierState = (name) => graph && name === 'AltGraph';
+    return document.activeElement!.dispatchEvent(event);
+  };
+  const platform = vi.spyOn(navigator, 'platform', 'get');
+  for (const field of ticket.querySelectorAll<HTMLElement>('input, textarea, select, [contenteditable]')) {
+    field.focus();
+    for (const code of ['KeyW', 'KeyD', 'ArrowDown', 'Backspace', 'Enter', 'Digit1', 'BracketRight']) expect(key(code), code).toBe(true);
+    for (const arrow of ['ArrowLeft', 'ArrowRight']) {
+      platform.mockReturnValue('Linux');
+      expect(key(arrow)).toBe(false);
+      expect(key(arrow, { altKey: true }, true)).toBe(true);
+      expect(key(arrow, { altKey: true, isComposing: true })).toBe(true);
+      platform.mockReturnValue('MacIntel');
+      expect(key(arrow)).toBe(true);
+    }
+    expect(key('KeyZ', { ctrlKey: true })).toBe(true);
+    expect(key('KeyZ', { metaKey: true, shiftKey: true })).toBe(true);
+    expect(document.activeElement).toBe(field);
+  }
+  expect(size.value).toBe('123');
+  ticket.querySelector('button')!.focus();
+  expect(key('KeyW', { altKey: true, isComposing: true })).toBe(true);
+  expect(key('KeyW', { altKey: true }, true)).toBe(true);
+  expect(bench.store.read().desk).toBe(desk);
+  await act(async () => {
+    expect(key('Enter')).toBe(false);
+  });
+  expect(bench.store.read().full).toBe('ticket1');
+});

@@ -43,6 +43,8 @@ export interface Permit {
 declare const sealedWallet: unique symbol;
 export interface WalletReviewed {
   readonly [sealedWallet]: true;
+  /** The order's own number. */
+  readonly id: string;
   readonly ask: WalletAsk;
   /** All that leaves the wallet, together. */
   readonly gives: Sum;
@@ -50,7 +52,7 @@ export interface WalletReviewed {
   readonly least: Sum;
   /** What is likely now. Only for `now`. */
   readonly about: Sum | null;
-  /** For one coin at the least. */
+  /** For one coin at the least. Null: a repeated one trades at the market price of each time, and its floor is no price that anybody pays. */
   readonly price: Dec | null;
   /** Our fee as a share, "0.0002". It is taken out already. */
   readonly fee: Dec;
@@ -66,7 +68,14 @@ export interface WalletReviewed {
   /** The permissions it gives or raises. Empty: what is needed is there already. */
   readonly permits: readonly Permit[];
   /** For a repeated one: how much each time, and when. */
-  readonly each: { gives: Dec; /** Whatever the price does. */ least: Dec; /** How far below the market price of that moment, as a share. */ within: Dec; times: readonly Time[] } | null;
+  readonly each: {
+    gives: Dec;
+    /** How far below the market price of that moment, as a share. This is what protects each of them. */
+    within: Dec;
+    /** The last defence, should that price itself be wrong. Far below what it brings on an ordinary day, so it is never said as what they get. */
+    least: Dec;
+    times: readonly Time[];
+  } | null;
   /** How often the wallet asks. */
   readonly asks: number;
   /** Why it can't be confirmed as things stand, such as nothing to pay the network with. */
@@ -106,6 +115,11 @@ export type WalletState =
  * that makes it impossible for good, where a stop alone leaves it possible.
  */
 export type WalletAct = 'stop' | 'go on' | 'drop' | 'rule out';
+/**
+ * What keeps one that waits from trading, so that nobody counts on it. `money`: the wallet holds less than the next trade takes. `permission`: it allows
+ * less than that. `other`: `words` says it.
+ */
+export type Stuck = { is: 'money' | 'permission'; has: Dec; needs: Dec } | { is: 'other' };
 export interface WalletOrder {
   id: string;
   do: WalletWay;
@@ -113,6 +127,7 @@ export interface WalletOrder {
   coin: string;
   /** All of it, together. */
   gives: Sum;
+  /** Null: for a repeated one, where nothing worth knowing is promised for all of them. */
   least: Sum | null;
   /** The price it waits for, in dollars for one. Null: it waits for none. */
   price: Dec | null;
@@ -122,6 +137,7 @@ export interface WalletOrder {
   final: boolean;
   /** Why it stands like that, in a sentence. */
   words: string | null;
+  stuck?: Stuck;
   /** What came in for it so far. */
   got: Sum | null;
   /** For a repeated one: every time that is known, in order. `next`: the next one. */
@@ -139,8 +155,14 @@ export interface WalletNow {
   wallet: 'none' | 'unproven' | 'ready';
   /** What the wallet holds of dollars and of each coin. A coin that is missing here wasn't read. */
   have: Readonly<Record<string, Dec>>;
+  /** What a wallet calls a coin, where that isn't the app's name: ETH that can be traded there is WETH, and the ETH that pays the network isn't in `have`. */
+  calls?: Readonly<Record<string, string>>;
   /** Why nothing can be ordered now. Null: it can. */
   off: string | null;
+  /** What the running orders still need of each, together. A coin that is missing here wasn't read. */
+  needed?: Readonly<Record<string, Dec>>;
+  /** What there is to know about this wallet and belongs to no single order. */
+  notes?: readonly string[];
   /** It was away and still reads what happened since. */
   late: string | null;
   repeats: boolean;

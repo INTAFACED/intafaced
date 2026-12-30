@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Sql } from 'postgres';
 import { describe, expect, it } from 'vitest';
+import { tradeAdminUrl } from '../trade-admin.testkit.js';
 import { createTestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { AsOf, UserVenueAccount, UserVenueAccountSummary } from '@intafaced/venue-contracts';
@@ -74,7 +75,7 @@ describe('VenueMarginSamples in-memory deduplication', () => {
       .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
       .sort()
       .map((f) => readFileSync(join(drizzle, f), 'utf8'));
-    const db = await createTestDatabase({ service: 'trade', migrations });
+    const db = await createTestDatabase({ url: await tradeAdminUrl(), service: 'trade', migrations });
     try {
       const samples = new VenueMarginSamples(db.sql);
       const account = accountOf();

@@ -365,7 +365,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
 describe('SqlPlanStore (shared test postgres)', () => {
   // Catches: two passes both writing one plan, so one order goes out twice: only the real table holds the revision check.
   it('keeps one plan an agent, lets one writer win, holds a running plan, and keeps an event once', async () => {
-    const db = await createTradeDatabase(process.env.TEST_DATABASE_URL!);
+    const db = await createTradeDatabase();
     try {
       const store = new SqlPlanStore(db.sql);
       const at = new Date('2026-12-13T02:00:00Z');

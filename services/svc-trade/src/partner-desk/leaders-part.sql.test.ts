@@ -8,14 +8,6 @@ import { SqlLeaderPartOrders, missedLeaderParts } from './desk-orders.js';
 import { SqlLastKnownTerms, type LeaderPartNote } from './desk-terms.js';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error("TEST_DATABASE_URL is unset. The test of the leaders' parts does not start Docker.");
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
-
 const USER = '11111111-1111-4111-8111-1111111157d2';
 const VENUE = 'hyperliquid-testnet';
 const OWNER = '0x00000000000000000000000000000000000000a2';
@@ -61,7 +53,7 @@ const prepared = (n: number): PreparedVenueAction => {
 describe('what an order leaves open about a leader, on Postgres', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTradeDatabase(adminUrl());
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     await db?.drop();

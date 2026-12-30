@@ -30,9 +30,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
   let runs: SqlLiveRunStore;
 
   beforeAll(async () => {
-    const url = process.env.TEST_DATABASE_URL?.trim();
-    if (!url) throw new Error('TEST_DATABASE_URL is unset');
-    db = await createTradeDatabase(url);
+    db = await createTradeDatabase();
     first = new SignalStore(db.sql);
     second = new SignalStore(db.sql);
     runs = new SqlLiveRunStore(db.sql);

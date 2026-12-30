@@ -3,7 +3,7 @@ import { messageOf } from '../refusal.js';
 import type { History } from './history.js';
 
 /** The lengths of candle most ideas are about. */
-const LENGTHS: readonly Interval[] = ['1h', '4h'];
+const LENGTHS: readonly Interval[] = ['1h', '4h', '1d'];
 
 /**
  * A first history takes minutes, because live prices go before it. So the coins most people ask for are read before anybody does, all the days

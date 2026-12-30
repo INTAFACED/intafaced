@@ -92,3 +92,22 @@ it('leaves out a market that can’t be read, and asks the exchange once where i
   const gone: UserVenue['pastPrices'] = async () => Promise.reject(away);
   expect((await asked(() => withReads({ pastPrices: gone })).ask()).markets).toEqual({});
 });
+
+// Catches: a chart opened before sign-in waiting for a refill that the signed-in chart already knows how to show.
+it('shows saved candles at their actual time only on an open chart and keeps bounded history strict', async () => {
+  const read = { symbol: 'ETH-PERP', interval: '1h', limit: 200 } as const;
+  const held = new Date(kit.clock - 600_000);
+  const { door } = asked(() =>
+    withReads({
+      candles: async (_, __, query) => {
+        if (typeof query === 'number' || !query.soFar) throw new Error('waiting for history');
+        return { venueId: 'practice', asOf: new Date(kit.clock), reportedAt: held, value: [] };
+      },
+    }),
+  );
+  await expect(door.chartCandles(read)).resolves.toMatchObject({ asOf: held, reportedAt: held, catchingUp: true, depth: 720 });
+  await expect(door.marketCandles({ ...read, soFar: true })).resolves.toMatchObject({ asOf: held, catchingUp: true });
+  await expect(door.chartCandles({ ...read, since: held })).rejects.toThrow('waiting for history');
+  await expect(door.chartCandles({ ...read, openBefore: held })).rejects.toThrow('waiting for history');
+  await expect(door.marketCandles(read)).rejects.toThrow('waiting for history');
+});

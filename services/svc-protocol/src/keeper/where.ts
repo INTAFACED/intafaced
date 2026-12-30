@@ -74,9 +74,9 @@ export function keeperPlaces({ keepers, nodeOf, open = keeperChain }: KeeperDeps
     );
     if (parts.includes(false)) return { state: 'other_code', chainId };
     const seconds = async (name: string) => Number(await chain.read(keeper, name));
-    const [slow, recovery] = await Promise.all([seconds('slowWait'), seconds('recoveryWait')]);
-    const [silence, notice] = await Promise.all([seconds('minSilence'), seconds('heirNotice')]);
-    return { state: 'ready', chainId, keeper, waits: { slow, recovery, silence, notice } };
+    const [slow, recovery, appeal] = await Promise.all([seconds('slowWait'), seconds('recoveryWait'), seconds('appealWait')]);
+    const [overrule, silence, notice] = await Promise.all([seconds('overruleWait'), seconds('minSilence'), seconds('heirNotice')]);
+    return { state: 'ready', chainId, keeper, waits: { slow, recovery, appeal, overrule, silence, notice } };
   }
 
   return (): Promise<ProtectedAccountPlace[]> =>

@@ -20,9 +20,12 @@ It trades nothing. It holds no key, sends no order, and reaches no address outsi
 | A hole in the prices is named, never filled                                           | `src/market/history.ts` (`refuseHoles`)                                                                                                        |
 | How much can be lost                                                                  | `src/engine/loss.ts`                                                                                                                           |
 | No market is left out                                                                 | `src/lab/markets.ts` (`together`)                                                                                                              |
+| What breaks on our side is no try, and runs at the next press                         | `src/lab/tests.ts` (`failed`, `lab.failed`), `src/lab/ideas.ts` (`counts`), `test/e2e/broke.test.ts`                                           |
 | A deleted idea is gone, and its tries go on counting                                  | `src/lab/forget.ts`, `drizzle/` (`gone_tests`: no words, rules, trades or money), `test/e2e/forget.test.ts`                                    |
 
 ## Words
+
+Every market the exchange lists can be named (`src/market/coins.ts`, `src/intake/coins.ts`). Where a name is also an ordinary word, as NEAR or MOVE, small letters bring a question and never a guess: `NEAR`, `$NEAR` and `near-perp` are the coin. PEPE is asked about too, because the exchange trades it a thousand at a time as kPEPE. Markets of other exchanges inside this one (`xyz:GOLD`) have other fees and cannot be tested yet.
 
 One market and one stop in every idea, in the text or in the form. A candle length or size somebody left out becomes one hour and all the money, which a note says before the yes. `notNamed` tells it to whatever starts a run with money: that has to ask and never takes the filled-in value. Conditions:
 
@@ -88,6 +91,8 @@ Rules and Pine are worked out in the lab's own process. So no number may get lar
 ## Where the prices come from
 
 From the practice exchange on the same machine (`LAB_HISTORY_URL`, `packages/venue-practice/src/past-door.ts`). It is the one program that reads the real market, and live prices go first there. So the first test on a market can take some minutes: until its history is here the lab answers `lab.collecting`, goes on by itself, and the caller asks again. A closed candle never changes, so each is read once, for everybody, and kept. The exchange itself gives out only the newest 5,000 candles of a length (208 days of hours); what we have kept stays when it forgets.
+
+A period begins on the first whole day on which the coin was traded there. The exchange also gives out candles from before that for many coins, with a volume of 0, prices from elsewhere and no funding rate, and a test on them would show a profit nobody could have made. The hour of the first funding rate decides (`History.span`). `earliest` in the draft and in `/v1/markets/:coin` says the day, a note says it before the yes, and whoever asks for earlier days gets the period from that day on. A coin with too few candles is refused with the draft, together with the length that would do.
 
 Every result names its source, period and number of candles. A period with a hole is refused, with the longest stretch that has none.
 

@@ -7,13 +7,18 @@ import { Refusal, messageOf } from '../refusal.js';
 const HOUR = 3_600_000;
 /** External: the exchange gives out this many candles of each length, and not one older. */
 export const VENUE_KEEPS = 5_000;
-/** What we ask stands behind everything a person looks at, so in a busy minute it waits for the next one. */
-const ANSWER_MS = 180_000;
+/**
+ * What we ask stands in line behind everything a person looks at, and after a start of the exchange that takes minutes (seen on 30 Dec 2026).
+ * Giving up would lose the place in the line. An exchange that is not there at all is noticed at once. External: Node itself gives up after
+ * 300 seconds without an answer.
+ */
+const ANSWER_MS = 290_000;
 const LOOK_MS = 8_000;
 
 const price = z.string().regex(/^\d+(\.\d+)?$/);
 const signed = z.string().regex(/^-?\d+(\.\d+)?$/);
 const ms = z.number().int();
+const coinsSchema = z.object({ coins: z.array(z.string()) });
 const marketSchema = z.object({
   coin: z.string(),
   network: z.enum(['mainnet', 'pretend']),
@@ -70,6 +75,11 @@ export class Venue {
     const read = schema.safeParse(answer);
     if (!read.success) throw new Refusal('lab.source_wrong', `the ${path} came in a way the lab does not know`);
     return read.data;
+  }
+
+  /** Every market that is listed now, by the exchange's own names. */
+  async coins(): Promise<readonly string[]> {
+    return (await this.ask('coins', {}, { schema: coinsSchema, within: LOOK_MS })).coins;
   }
 
   async market(coin: string): Promise<MarketNow> {
