@@ -1,4 +1,2 @@
-await page.waitForTimeout(8*60000);
-const x = await page.locator('main, body').first().innerText();
-print(Math.round((Date.now()-globalThis.t0)/1000)+'s'); print(x.slice(x.indexOf('As it was paid'),x.length).slice(0,3000));
-await t.snap('day-after9');
+print(page.url()); print((await page.locator('body').innerText()).slice(0,3500));
+await t.snap('day-result');
