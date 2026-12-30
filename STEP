@@ -1,6 +1,7 @@
-await page.getByRole('button', { name: /SOL, change market/ }).last().click();
-await page.waitForTimeout(600); await page.keyboard.type('ETH'); await page.waitForTimeout(600); await page.keyboard.press('Enter');
-await page.waitForTimeout(2000);
-await page.mouse.click(1151, 91);
-await page.waitForTimeout(1000);
-print(await t.snap('menu'));
+await page.mouse.click(1160, 347); await page.waitForTimeout(1500);
+await page.mouse.click(1527, 91); await page.waitForTimeout(800);
+await page.mouse.click(1536, 369); await page.waitForTimeout(3000);
+print(await t.snap('dw'));
+await kit.price('ETH', 3150);
+await page.waitForTimeout(3500);
+print(await t.snap('dw-moved'));
