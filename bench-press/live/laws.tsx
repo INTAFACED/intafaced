@@ -4867,3 +4867,37 @@ it('the laws met what they are about', () => {
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
 });
+
+it('DBG', async () => {
+  const out: unknown[] = [];
+  await show(desk(<>{parts.filter((x) => x.kind === 'chart').map(boxed)}</>, plugOf()));
+  await settle();
+  const sheet = (): HTMLElement => box.querySelector<HTMLElement>('canvas[role=application]')!;
+  const ask = async (y = 300): Promise<HTMLElement | null> => {
+    await act(async () => void sheet().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 600, clientY: y })));
+    return box.querySelector<HTMLElement>('[role=menu].here');
+  };
+  const names = (m: Element | null) => m && `${m.getAttribute('aria-label')}: ${[...m.querySelectorAll('button')].map(wordsOf).join(' / ')}`;
+  out.push(names(await ask()));
+  for (const says of ['Buy limit here', 'Sell limit here', 'Alert me here', 'When the hour closes', 'Copy price', 'Draw a level']) {
+    opened.length = calls.length = 0;
+    const m = await ask();
+    const b = [...(m?.querySelectorAll<HTMLElement>('button') ?? [])].find((x) => wordsOf(x).startsWith(says));
+    if (b) await press(b);
+    await settle();
+    out.push(`${says} ${!!b}: ${JSON.stringify(opened)} ${JSON.stringify(calls)} menu ${!!box.querySelector('[role=menu].here')}`);
+  }
+  const bar = () => box.querySelector('.picked');
+  out.push('bar ' + [...(bar()?.querySelectorAll('button') ?? [])].map(wordsOf).join(' / '), 'note ' + !!box.querySelector('input.note'), names(await ask()));
+  out.push([...box.querySelectorAll('.markKeys button')].map(wordsOf).join(' / '));
+  for (const b of [...box.querySelectorAll<HTMLElement>('.markKeys button')].slice(0, 3)) {
+    b.focus();
+    for (const k of ['ArrowUp', 'ArrowDown', 'ArrowDown', 'Escape', 'ArrowUp', 'Enter']) {
+      opened.length = 0;
+      await key(b, k);
+      await settle();
+      out.push(`${wordsOf(b)} ${k}: ${JSON.stringify(opened)} ${[...box.querySelectorAll('.markCard,.card,[class*=card]')].map(wordsOf).join('|').slice(0, 200)}`);
+    }
+  }
+  expect(out).toEqual(['none']);
+});
