@@ -13,10 +13,20 @@ function run(label,zone,code=original,conf=config,cold=false){
  const t=Date.now()
  const r=spawnSync('node_modules/.bin/vitest',['run',file],{cwd:dir,env,encoding:'utf8',timeout:110000})
  const lines=(r.stdout+'\n'+r.stderr).replace(/\x1B\[[0-9;]*m/g,'').split('\n')
- print(label, r.status,Date.now()-t,lines.filter(l=>/PHASE|COUNTS|Tests +|Duration|FAIL|Error:|^\+.*(week|wrong|WEEK|[0-9])/.test(l)).slice(0,23).join('\n'))
+ print(label, r.status,Date.now()-t,lines.filter(l=>l.length<350).filter(l=>/PHASE|PROFILE|COUNTS|Tests +|Duration|FAIL|Error:|^\+.*(week|wrong|WEEK|[0-9])/.test(l)).slice(0,23).join('\n'))
  if(!lines.some(l=>l.includes('PHASE')))print(lines.slice(0,18).join('\n'))
 }
-
+const changed=config.replace('const SETTLE_IMPORTS',"process.env.TZ ??= 'UTC';\nconst SETTLE_IMPORTS")
+const profiled=original.replace('await mount(views);',`
+const {Session}=await import('node:inspector/promises');const session=new Session();session.connect();await session.post('Profiler.enable');await session.post('Profiler.start');
+await mount(views);`).replace('if (process.env.TOLD',`
+const {profile}=await session.post('Profiler.stop');session.disconnect()
+const sums=new Map()
+for(const n of profile.nodes){const name=n.callFrame.url.split('/').at(-1)+':'+n.callFrame.functionName; sums.set(name,(sums.get(name)||0)+n.hitCount)}
+for(const [name,c] of [...sums].sort((a,b)=>b[1]-a[1]).slice(0,12))console.log('PROFILE',name,c)
+if (process.env.TOLD`)
 try {
-run('utc cold','UTC',original,config,true);run('utc warm','UTC');run('explicit east','Asia/Makassar')
+run('profile','UTC', profiled)
+run('unset after',undefined,original,changed)
+run('wrong date',undefined,original.replace('2026-12-16T12:34:00.000Z','2026-12-17T12:34:00.000Z'),changed)
 } finally {writeFileSync(path,original);writeFileSync(cfg,config)}
