@@ -1,22 +1,60 @@
-page.setDefaultTimeout(6000);
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP&layout=pro', page.url()).href);
-await page.waitForSelector('form.orderForm', { timeout: 30000 }); await page.waitForTimeout(2000);
-globalThis.form = page.locator('.workArea form.orderForm:visible').first();
-globalThis.see = async () => ({ form: await form.getAttribute('aria-label'), loss: await form.getAttribute('data-loss'), fields: await form.locator('[data-label] input:visible').evaluateAll((a) => a.map((x) => x.closest('[data-label]').dataset.label + '=' + x.value)), side: await form.locator('.side [aria-pressed=true]').textContent(), post: await form.getByLabel('Post only').isVisible().catch(() => false) && await form.getByLabel('Post only').isChecked(), kept: await form.locator('.keptDraft').count() ? await form.locator('.keptDraft').textContent() : null });
-globalThis.f = (l) => form.locator(`[data-label="${l}"] input`);
-globalThis.list = async (coin) => { await page.locator('.workArea .watch button.watchrow').filter({ hasText: new RegExp('^' + coin) }).first().click(); await page.waitForTimeout(400); };
-await form.getByRole('button', { name: 'limit' }).click();
-await form.getByRole('button', { name: 'Sell / Short' }).click();
-await f('Limit price').fill('61000'); await f('How much can you lose?').fill('37');
-await form.getByRole('button', { name: 'Details' }).click();
-await f('Auto-close price').fill('62500'); await form.getByLabel('Post only').check();
-await list('ETH'); await list('BTC'); print('back', await see());
-await t.snap('back');
-globalThis.eth = async () => { const c = page.locator('.workArea .chart[data-market="ETH-PERP"] canvas:visible').first(); const b = await c.boundingBox(); await page.mouse.click(b.x + b.width * 0.4, b.y + b.height * 0.4); await page.waitForTimeout(700); };
-await eth(); print('asks', (await page.locator('dialog[open]').innerText()).replace(/\n+/g, ' | ')); await t.snap('asks');
-await page.keyboard.press('Escape'); await page.waitForTimeout(300); print('esc', await see());
-await page.setViewportSize({ width: 5120, height: 1440 }); await page.waitForTimeout(2500);
-print('wide', await see()); await eth(); print('asks wide', await page.locator('dialog[open]').count()); await t.snap('wide');
-await page.keyboard.press('Escape'); await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(1500);
-await page.reload(); await page.waitForSelector('form.orderForm', { timeout: 30000 }); await page.waitForTimeout(2000);
-print('after a reload', await see());
+const verify=(b,m)=>{if(!b)throw Error(m)};
+const hit=key=>page.keyboard.press(key);
+const ask=async(text)=>{
+  await hit('Control+k');
+  const input=page.locator('.cmdPanel input[role=combobox]:visible').first();
+  await input.fill(text,{timeout:10000});
+  const results=page.locator('.cmdPanel [role=option]:visible');
+  await results.first().waitFor({timeout:6000});
+  await page.waitForTimeout(240);
+  const rows=await results.evaluateAll(rs=>rs.map(r=>[r.querySelector('.k-title')?.innerText,r.dataset.is]));
+  print(text,rows.slice(0,3));
+  return rows;
+};
+const away=async()=>{
+  await hit('Escape');
+  await page.locator('.cmdPanel:visible').waitFor({state:'hidden',timeout:5000});
+};
+for(const [width,height] of [[1710,980],[5120,1440]]){
+  print(width,height);
+  await page.setViewportSize({width,height});
+  await page.goto(new URL('/trade/futures?symbol=BTC-PERP',page.url()).href);
+  const size=page.locator('form.orderForm:visible').first().getByRole('textbox',{name:'Size',exact:true});
+  await size.fill('123',{timeout:30000});
+  for(const coin of ['BTC','LINK']){
+    const list=await ask(coin);
+    verify(list[0][1]==='market' && list[0][0].includes(coin),coin+' market first');
+    if(coin==='LINK')verify(list.some(([name])=>name==='Link panels'),'also offer link help');
+    await away();
+  }
+  for(const text of ['link panels','link widgets','widget','add widget','panel']){
+    const list=await ask(text);
+    verify(list[0][0]===(text.startsWith('link')?'Link panels':'Add a panel'),'first match for '+text);
+    if(text==='link panels')await t.snap('links-'+width);
+    if(text!=='panel')await away();
+  }
+  await hit('Enter');
+  const choices=page.locator('.deskAdd .addGrid button:visible');
+  await choices.first().waitFor({timeout:5000});
+  const items=await choices.evaluateAll(bs=>bs.map(b=>{
+    const small=b.querySelector('small'),r=b.getBoundingClientRect(),s=small.getBoundingClientRect();
+    return [b.querySelector('b').innerText,small.innerText,s.bottom<=r.bottom+1&&s.right<=r.right+1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1];
+  }));
+  print(items);
+  await t.snap('add-'+width);
+  verify(items.length===20&&items.every(([,why,fits])=>why&&fits),'All 20 notes fit');
+  const focused=()=>page.evaluate(()=>document.activeElement?.querySelector('b')?.textContent);
+  verify(await focused()===items[0][0],'focus the first choice');
+  await hit('ArrowRight');
+  verify(await focused()===items[1][0],'ArrowRight');
+  await hit('ArrowDown');
+  verify(await focused()===items[3][0],'ArrowDown');
+  await hit('Escape');
+  await choices.first().waitFor({state:'hidden',timeout:5000});
+  const depth=await ask('add depth');
+  verify(depth[0][0]==='Add Depth','Add Depth');
+  await hit('Enter');
+  await page.locator('[data-box^=depth]:visible').first().waitFor({timeout:8000});
+  verify(await size.inputValue()==='123' && !(await page.locator('dialog[open]').count()),'preserved size and no review');
+  print('Add menu, keyboard, Esc and Add Depth passed',width);
+}
