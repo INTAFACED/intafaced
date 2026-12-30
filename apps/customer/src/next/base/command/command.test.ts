@@ -357,7 +357,15 @@ it('keeps no part of a key, a phrase or an address, however the box is left, and
 
 // Catches: on a laptop that two people use, the next one finding whom the one before paid, asked or split a bill with, and how much.
 it('keeps no line about paying somebody, however the box is left, and drops one kept before', () => {
-  const lines = ['pay @alice 50', 'request @bob 20', 'split 120 with ana, ben and leo', 'pay @alice'],
+  const lines = [
+      'split the dinner bill with alice',
+      'share the dinner bill with bob',
+      'send ana the taxi money',
+      'pay @alice 50',
+      'request @bob 20',
+      'split 120 with ana, ben and leo',
+      'pay @alice',
+    ],
     kept: string[] = [];
   let now: unknown = {
     uses: { 'page:money': { points: 1, at: 0, texts: ['pay @alice 50'] } },
