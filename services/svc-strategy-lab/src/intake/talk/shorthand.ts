@@ -302,10 +302,42 @@ const lastOfThose = (text: string): string =>
     (_, ...[before, what, n, unit = '', behind]: string[]) =>
       `${before}${what} of the previous candle${behind}, on the ${n} ${/^h/i.test(unit) ? 'hour' : 'minute'} chart`,
   );
+const TH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'fifteenth', 'twentieth'];
+const TH_N = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '15th', '20th'];
+/** "On the first of the month, sell on the tenth". */
+const datesInFigures = (text: string): string =>
+  /\bon the \w+ of (?:the|each|every) month\b/i.test(text)
+    ? text.replace(
+        new RegExp(`\\bon the (${TH.join('|')})(?=\\s*(?:of (?:the|each|every) month|[,.;]|$|and\\b))`, 'gi'),
+        (_, day: string) => `on the ${TH_N[TH.indexOf(day.toLowerCase())] ?? day}`,
+      )
+    : text;
 /** The same thing in words that both readers know. */
 export const sameThing = (text: string): string =>
-  volumeGrows(putsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text)))))))))
+  volumeGrows(datesInFigures(putsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text))))))))))
     .replace(/(?<!\$)\bnear protocol\b/gi, '$$NEAR')
+    // "Sell at plus 2%" is the target.
+    .replace(
+      /\b(?:sell|exit|out|get out|close|cover)(?: it)? at plus (?=\d[\d.]* ?(?:%|percent)(?! ?(?:\/|or\b|and\b)))/gi,
+      'take profit at ',
+    )
+    .replace(/\b(?:a|one) (tenth|fifth) (?=of (?:my|the) (?:money|account|cash|capital|balance)\b)/gi, (_, part: string) =>
+      /^t/i.test(part) ? '10% ' : '20% ',
+    )
+    // "Buy at midnight and sell at 6am, every day": it is so each day anyway.
+    .replace(/(?<=\bat (?:\d|noon|midnight).*), ?(?:every day|each day|daily)(?=\s*(?:[,.;]|$))/gi, '')
+    // "When the market opens in New York".
+    .replace(
+      /\bwhen the (?:stock )?market (opens|closes) in (new york|london)\b/gi,
+      (_, does: string, city: string) => `at the ${city} ${/^o/i.test(does) ? 'open' : 'close'}`,
+    )
+    // "I only trade weekends".
+    .replace(/(?<=^|[,.:;] )(?:i )?only trade (?:on )?(weekends|weekdays)\s*[:.,;]\s*(.*?)[.\s]*$/i, '$2, only on $1')
+    // "Toncoin's price falls below 3".
+    .replace(
+      /\b(?!(?:yesterday|today|day|week|month|year|hour|candle|it|that|what|there|here|market)'s)(\w{3,})'s price (?=(?:is|falls|drops|rises|sinks|goes|gets|crosses|breaks|hits|touches|closes|surpasses|climbs|slips)\b)/gi,
+      '$1 ',
+    )
     // "If yesterday was red and today is green": two candles of a day.
     .replace(
       /\b(if|when|whenever) yesterday (?:was|closed) (?:a )?(red|green)(?: day)?,? and today (?:is |was |closes )?(?:a )?(red|green)(?: day)?(?=\s*(?:[.,;]|$|then\b|buy\b|sell\b|short\b|go\b))/gi,
