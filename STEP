@@ -1,8 +1,4 @@
-const reqP = page.waitForRequest(r => r.url().includes('/api/lab/v1/ideas') && r.method()==='GET', {timeout:30000});
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(2000);
-await page.goto(new URL('/lab', page.url()).href);
-const h = await (await reqP).allHeaders(); const keep = Object.fromEntries(Object.entries(h).filter(([k])=>!/^(:|host|content-length|cookie|accept-encoding|connection|user-agent|referer|sec-|origin)/i.test(k)));
-await page.waitForTimeout(3000);
+const main = async () => (await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ');
 const code = `const closes = [];
 function onBar(bar, { position }) {
   const before = closes.slice(-24);
@@ -12,17 +8,15 @@ function onBar(bar, { position }) {
   const last = closes.slice(-12);
   if (position === 'long' && bar.close < last.reduce((a, b) => a + b, 0) / last.length) return 'flat';
 }`;
-const call = (method, path, body) => page.evaluate(async ([method, path, body, headers]) => { const r = await fetch('/api/lab'+path, {method, headers: {...headers, ...(body?{'content-type':'application/json'}:{})}, body: body?JSON.stringify(body):undefined}); let j; try{j=await r.json()}catch{j=null} return {s:r.status, j}; }, [method, path, body, keep]);
-const d = await call('POST','/v1/drafts',{from:'code', text:code, settings:{coin:'BTC', interval:'1h', size:{percentOfMoney:'40'}, stopPercent:'4'}});
-print('draft', d.s, Object.keys(d.j??{}), JSON.stringify(d.j?.readBack ?? d.j).slice(0,500));
-if (d.s>=300) return;
-const c = await call('POST','/v1/drafts/'+d.j.draftId+'/confirm',{hash:d.j.hash});
-print('confirm', c.s, Object.keys(c.j??{}), c.s>=300?JSON.stringify(c.j).slice(0,300):'');
-const i = await call('POST','/v1/ideas',{strategyId:c.j.strategyId});
-print('idea', i.s, Object.keys(i.j??{}), JSON.stringify(i.j).slice(0,300));
-globalThis.__lab = {call, ideaId: i.j?.ideaId ?? i.j?.idea?.ideaId, strategyId: c.j.strategyId};
-const tr = await call('POST','/v1/ideas/'+globalThis.__lab.ideaId+'/tests',{});
-print('test', tr.s, JSON.stringify(tr.j).slice(0,400));
-let id = tr.j?.testId; for (let n=0;n<30 && id;n++){ const g=await call('GET','/v1/tests/'+id); if (g.j?.state!=='running' && g.j?.state!=='queued' && g.j?.state!=='collecting') { print('result', g.s, g.j.state, JSON.stringify(g.j.money), g.j.trust?.says); break; } await page.waitForTimeout(5000); }
-const del = await call('POST','/v1/ideas/'+globalThis.__lab.ideaId+'/delete',{});
-print('delete', del.s, JSON.stringify(del.j).slice(0,400));
+await page.route('**/api/lab/v1/drafts', r => r.fallback({ postData: JSON.stringify({from:'code', text:code, settings:{coin:'BTC', interval:'1h', size:{percentOfMoney:'40'}, stopPercent:'4'}}) }));
+await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(6000);
+await page.locator('textarea').fill('Buy BTC when it falls 5% in a day, stop at 4%');
+await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(8000);
+let m = await main(); print('READBACK: '+m.slice(m.indexOf('Test an idea'), m.indexOf('Test an idea')+700));
+await page.unroute('**/api/lab/v1/drafts');
+const yes = page.getByRole('button', { name: 'Yes, test this' }); if (!(await yes.count())) return;
+await yes.click(); for (let i=0;i<20;i++){ await page.waitForTimeout(6000); m=await main(); if(/What is left/.test(m)) break; }
+m = await main(); print('ANSWER: '+m.slice(m.indexOf('Copy the answer'), m.indexOf('Copy the answer')+1300));
+await t.snap('lab-js');
+await page.getByRole('button', { name: 'Delete this idea' }).click(); await page.waitForTimeout(1500); await page.getByRole('button', { name: 'Delete for good' }).click(); await page.waitForTimeout(4000);
+m = await main(); print('AFTER: '+m.slice(m.indexOf('Your ideas'), m.indexOf('Your ideas')+300));
