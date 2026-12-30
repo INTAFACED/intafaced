@@ -1,4 +1,4 @@
-await page.locator('.lab-answer').first().waitFor({timeout:45000}).catch(()=>print('still going'));
-let s=(await page.locator('main.lab').innerText()); 
-for (const k of ['Too few trades','On new days?','Final check lost','Let it trade by itself']) { const i=s.indexOf(k); print(k+' => '+(i<0?'(absent)':s.slice(i,i+300).replace(/\n+/g,' / '))); }
-await t.snap('lap-first-open');
+await page.getByRole('button',{name:/^Let it trade by itself/}).first().click({timeout:8000}); await t.draws(60);
+let s=(await page.locator('main').last().innerText()); 
+const i=s.search(/final check/i); print(i<0?'no mention of final check':s.slice(Math.max(0,i-400),i+400).replace(/\n+/g,' / '));
+await t.snap('lap-start-page');
