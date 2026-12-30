@@ -200,6 +200,42 @@ describe('trade journal: the read and its own record', () => {
     return tradeJournalSchema.parse(outcome.journal);
   }
 
+  // Catches: a complete journal keeping its old result when the same closing fill now carries a separate settlement.
+  it.each([
+    ['2.5', '19.77'],
+    ['-3.25', '14.02'],
+  ])('counts settlement %s once with charges and funding, even on a kept trade', async (adjustment, net) => {
+    const store = new InMemoryTradeJournalStore();
+    const read = async (withSettlement: boolean, fresh = false) => {
+      const value = btcFills.map((f) => (withSettlement && f.side === 'sell' ? { ...f, settlementAdjustment: a(adjustment) } : f));
+      const v = venue({
+        ...(withSettlement && !fresh
+          ? {
+              candles: async () => {
+                throw new Error('old candles are gone');
+              },
+            }
+          : {}),
+        fills: async () => ({ ...account, asOf: at('10:10:00'), value }),
+        positions: async () => ({ ...account, asOf: at('10:10:00'), value: [] }),
+      });
+      return answered(readTradeJournal(deps(v, fresh ? new InMemoryTradeJournalStore() : store), input, 'user-1'));
+    };
+    expect((await read(false)).trades[0]).toMatchObject({ netPnl: '17.27', excursion: { complete: true } });
+    const fresh = await read(true, true);
+    for (const journal of [await read(true), await read(true)]) {
+      expect(journal.trades).toEqual(fresh.trades);
+      expect(journal.trades[0]).toMatchObject({
+        realisedPnl: '18',
+        settlementAdjustment: adjustment,
+        netPnl: net,
+        rules: { netPnl: net },
+        disciplined: { netPnl: '21.77' },
+      });
+      expect(journal.totals).toMatchObject({ netPnl: net, rulesNetPnl: net });
+    }
+  });
+
   it('a venue with no funding history still lists every trade, its funding and net result named unknown, never 0 (#12905)', async () => {
     const notOffered = async () => {
       throw new VenueRefusalError({

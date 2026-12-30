@@ -19,6 +19,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'builderFee',
   'realisedPnl',
   'settledPnl',
+  'settlementAdjustment',
   'positionBefore',
   'size',
   'entryPrice',

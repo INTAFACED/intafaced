@@ -614,6 +614,8 @@ export interface UserVenueFill {
   readonly realisedPnl: Amount | null;
   /** Gross result the venue actually booked, before fees, when it differs from the result at its displayed entry price. */
   readonly settledPnl?: Amount;
+  /** Separate collateral settlement on this fill. Add to the booked gross result before fees. Positive covers a loss, negative forfeits margin. */
+  readonly settlementAdjustment?: Amount;
   readonly filledAt: Date;
   readonly positionBefore?: Amount;
   /** The venue itself closed this account's position with it, and says so on the fill. It lists only its newest orders, so theirs may be gone. */
