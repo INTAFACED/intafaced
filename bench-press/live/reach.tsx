@@ -5421,7 +5421,14 @@ it.each(SEARCHES)('%s: the search goes one step back, and opens again under what
 // Catches: a question of the search that Escape doesn’t take back, or that Enter doesn’t answer.
 it.each(SEARCHES)('%s: what the search asks first goes back with Escape and on with Enter', async (name, draw) => {
   wayBack();
-  await show(draw(frozen(plugOf())));
+  const person = partial({
+    can: () => true,
+    standing: live({ is: 'open' } as never),
+    devices: live({ list: [] } as never),
+    security: live({ lock: { on: false } } as never),
+    do: async (x: { do: string }) => (calls.push(x.do), { result: 'done' }) as never,
+  }) as never;
+  await show(draw({ ...plugOf(), person }));
   const over = (): string => wordsOf((name === 'desk' ? modal() : (lies() ?? box.querySelector('.found'))) ?? document.createElement('b')),
     did: string[] = [];
   const field = await ask(name, 'sign out');
