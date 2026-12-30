@@ -1,8 +1,13 @@
-await kit.room('people-pay');
-globalThis.P = {}; 
-for (const k of ['b', 'c']) { const x = await kit.openTester({ size: k === 'b' ? 'phone' : 'laptop', shotName: (n) => `${k}-${n}.webp` }), who = kit.freshTester(); await kit.signUp(x, who); x.user = (await kit.getFunded(x)).address.toLowerCase(); P[k] = x; P['who' + k] = who; }
-const h = await open('phone'); P.h = h;
-const nameOf = async (x) => { await x.page.goto(kit.PUBLIC + '/account'); await kit.settlePage(x.page); return /trader_[0-9a-z]+/.exec(await kit.squash(x.page.locator('body')))?.[0]; };
-P.nb = await nameOf(P.b); P.nc = await nameOf(P.c); print(P.nb, P.nc);
-await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(1500); await h.snap('money');
-await h.page.getByRole('button', { name: 'Choose a name' }).tap(); await kit.wait(2000); await h.snap('name'); print(await kit.pressable(h.page));
+const { h, b, c } = P; const top = (x) => kit.squash(x.page.getByRole('dialog').last()).catch(()=>'(no sheet)');
+P.name = 'walk_' + Date.now().toString(36).slice(-6);
+await h.page.getByRole('textbox', { name: 'Others see' }).fill(P.name); await h.page.getByRole('button', { name: 'Take it' }).tap(); await kit.wait(3000);
+await h.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(h.page); await kit.wait(1000);
+await h.page.getByRole('button', { name: 'Split', exact: true }).tap();
+const d = h.page.getByRole('dialog').last(), wth = d.getByRole('textbox', { name: 'With' });
+await d.getByRole('textbox', { name: 'The whole bill' }).fill('120');
+for (const n of [P.nb, P.nc]) { await wth.fill(n); await d.getByRole('button', { name: new RegExp('@' + n) }).first().waitFor(); await wth.press('Enter'); await d.getByRole('button', { name: `Leave @${n} out` }).waitFor(); }
+await d.getByRole('textbox', { name: 'For' }).fill('Dinner'); await d.getByRole('button', { name: /^Ask 2 people/ }).tap(); await kit.wait(3000);
+await b.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(b.page); await kit.wait(2000); await b.snap('money');
+await b.page.getByRole('button', { name: /^(Answer|Pay \$40)/ }).first().tap(); await kit.wait(2500); await b.snap('short'); print('short:', await top(b)); print(await kit.pressable(b.page));
+const br = b.page.getByRole('button', { name: /^Bring .* from trading first/ }); print('bring', await br.count());
+if (await br.count()) { await br.last().tap(); await kit.wait(2000); await b.snap('bring'); print('bring sheet', await top(b), await kit.pressable(b.page)); }
