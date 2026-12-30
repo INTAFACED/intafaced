@@ -1,3 +1,8 @@
 const p = await open('phone'); const pg=p.page; const bp=globalThis.BP; const body = async(x)=>kit.squash(x.page.locator('body'));
-await bp.snap('b-ph-split-paid'); 
-await globalThis.fresh(p); await p.go('/money'); await kit.wait(8000); await p.snap('a-ph-money-split'); print('A', (await body(p)).match(/People To an address.{0,500}/)?.[0]);
+const who = async()=>{ await pg.getByRole('button',{name:/trader_eb/}).last().click(); await kit.wait(500); };
+const amt = async(x)=>pg.getByPlaceholder('0',{exact:true}).first().fill(x);
+await globalThis.ph('Pay'); await amt('1.25'); await who(); await pg.getByPlaceholder('Say what it is for').fill('phone monthly'); await pg.getByRole('button',{name:'Every month'}).click(); await kit.wait(500);
+for (let i=0;i<10;i++) await pg.getByRole('button',{name:'Once less'}).click(); await kit.wait(500); await p.snap('a-ph-repeat-filled');
+await pg.getByRole('button',{name:/^Review/}).click(); await kit.wait(3500); await p.snap('a-ph-repeat-review'); print('REVIEW', (await body(p)).match(/You allow .{0,500}/)?.[0]);
+await globalThis.hold(p); await kit.wait(22000); await p.snap('a-ph-repeat-made'); print('MADE', (await body(p)).match(/every month.{0,300}/g)?.at(-1));
+print(await kit.within(5000, kit.pressable(pg),'x'));
