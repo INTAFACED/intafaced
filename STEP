@@ -1,7 +1,12 @@
-const ph = await open('phone'); const p = ph.page;
-const c = p.getByRole('checkbox'); if (await c.count()) { await c.last().click({force:true}); await p.waitForTimeout(600); print({checked: await c.last().isChecked()}); } else { await p.getByText('I am not located in').click(); await p.waitForTimeout(600); }
-const b = p.getByRole('button',{name:/^Hold to send/});
-await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x+r.width/2, r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up();
-await p.waitForTimeout(30000);
-print((await p.locator('body').innerText()).replace(/\s+/g,' ').split('US Oil').pop().slice(0,600));
-await ph.snap('p-kept-3000');
+t = await home('laptop'); page = t.page; await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(7000);
+const txt = async (pg) => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
+print((await txt(page)).match(/.{0,60}is protected.{0,80}/gi));
+await t.snap('l-account-3000');
+await page.getByRole('button',{name:/is protected/}).first().click(); await page.waitForTimeout(4000);
+print((await txt(page)).match(/.{0,20}is protected.{0,300}/i)?.[0]); print((await txt(page)).match(/Protected money \$.{0,200}/)?.[0]);
+await t.snap('l-kept-3000');
+const ph = await home('phone'); const p = ph.page;
+await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(7000);
+print((await txt(p)).match(/.{0,60}is protected.{0,80}/gi));
+await p.getByRole('button',{name:/is protected/}).first().evaluate(e=>e.scrollIntoView({block:'center'})); await ph.snap('p-account-3000');
