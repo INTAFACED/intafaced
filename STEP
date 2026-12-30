@@ -1,6 +1,6 @@
-await page.keyboard.press('Escape');
-await page.getByText('Test an idea', { exact: true }).first().click();
-await page.waitForTimeout(2500);
-await t.snap('lab');
-print((await page.locator('body').innerText()).slice(0, 2000));
-print(await page.evaluate(() => [...document.querySelectorAll('input,textarea,button')].filter(e => e.offsetParent).map(e => e.tagName + ':' + (e.getAttribute('aria-label') || e.placeholder || e.innerText || '').replace(/\n/g,' ').slice(0,60)).join(' | ').slice(0, 2000)));
+await page.getByLabel('Your idea, in your own words or as Pine code').first().fill('Buy BTC on the 1 hour chart when the 14 RSI falls below 45, sell when it rises above 55, stop at 2%').catch(async()=>{ await page.locator('textarea').last().fill('Buy BTC on the 1 hour chart when the 14 RSI falls below 45, sell when it rises above 55, stop at 2%'); });
+await page.getByRole('button', { name: 'Read it back to me' }).click();
+await page.waitForTimeout(5000);
+await t.snap('readback');
+const txt = await page.locator('body').innerText();
+print(txt.slice(txt.indexOf('Test an idea'), txt.indexOf('Test an idea')+1800));
