@@ -1,3 +1,7 @@
-await page.mouse.click(1222,192); await page.waitForTimeout(1500);
-await page.mouse.click(1398,164); await page.waitForTimeout(1200);
-await t.snap('ticket-units');
+globalThis.right = () => page.locator('input:visible').filter({}).evaluateAll(a=>a.map((e,i)=>[i,e.getBoundingClientRect().x,e.getBoundingClientRect().y,e.value]).filter(x=>x[1]>1150));
+await page.mouse.click(1385,202); await page.waitForTimeout(800);
+const type=async(x,y,v)=>{ await page.mouse.click(x,y); await page.keyboard.press('Control+A'); await page.keyboard.type(v); await page.keyboard.press('Tab'); await page.waitForTimeout(400); };
+await type(1340,133,'1500');
+await type(1300,165,'0.1');
+await page.mouse.click(1306,254); await page.waitForTimeout(500);
+await t.snap('ticket-filled');
