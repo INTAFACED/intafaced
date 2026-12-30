@@ -1,1 +1,8 @@
-const r = await call('GET', '/v1/looks'); print(new Date().toISOString(), Math.round((Date.now() - asked)/1000), r.ms, JSON.stringify(r.body.looks?.map((l) => [l.state, l.progress?.percent, l.progress?.before, l.says?.slice(0, 120), l.why])));
+const r = await call('GET', '/v1/looks'); print(Math.round((Date.now() - asked)/1000), 's', JSON.stringify(r.body.looks?.map((l) => [l.state, l.progress?.percent])));
+for (const [n, address] of people.entries()) {
+  const a0 = Date.now(); const s = await call('POST', '/v1/looks', { address }); const a1 = Date.now() - a0;
+  if (s.body.state !== 'ready') { print(n, s.body.state); continue; }
+  const b0 = Date.now(); const q = await call('POST', '/v1/looks', { address, terms: { money: '2500' } }); let x = q;
+  while (x.body.state === 'reading' && Date.now() - b0 < 20000) { await new Promise((d) => setTimeout(d, 150)); x = await call('GET', '/v1/looks/' + q.body.id); }
+  print(n, 'same', a1, 'ms | with $2,500', Date.now() - b0, 'ms', x.body.state, '|', s.body.answer.says.slice(0, 3).join(' '));
+}
