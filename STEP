@@ -1,7 +1,27 @@
-// A made-up trader, put into the page's own answer: their trades are read, their own result is not in the record.
-const seenUrls = [];
-page.on('response', async (r) => { if (/looks/.test(r.url())) seenUrls.push(r.status() + ' ' + new URL(r.url()).pathname + ' ' + (await r.text().catch(() => '')).slice(0, 200)); });
-await t.go('/follow');
-await page.waitForTimeout(4000);
-print(seenUrls.slice(0, 5).join('\n'));
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 500));
+// Made-up traders, put into the page's own answer while it waits: only the words of the line are looked at.
+const id = '0b0e7d52-7c0f-4d0e-9d2f-1f6f3c1f9a11', iso = (h) => new Date(Date.now() - h * 3600000).toISOString();
+const look = (soFar) => ({ id, address: '0x' + '1234567890'.repeat(4), terms: { money: '1000', days: 90, delaySeconds: 10, size: 'careful', share: '1', atStart: 'leave', mostLeverage: '3', mostPerMarket: '1', mostLoss: '0.5' },
+  state: 'reading', progress: { percent: 62, before: 0, words: '', lately: { looks: 3, least: 130, most: 500 } }, soFar, why: null, askedAt: iso(0.03), readAt: null });
+const from = '2026-10-01T00:00:00.000Z', none = { made: null, onYourMoney: null };
+const cases = {
+  unknown: { from, trades: 7, markets: 2, lastTradeAt: iso(5.2), trader: none, madeSince: from },
+  newest: { from: '2026-12-25T08:00:00.000Z', trades: 120, markets: 1, lastTradeAt: iso(0.3), trader: { made: '-0.035766', onYourMoney: '-35.766' }, madeSince: from },
+  known: { from, trades: 1204, markets: 9, lastTradeAt: iso(5.2), trader: { made: '0.0314', onYourMoney: '31.4' }, madeSince: from },
+};
+await Promise.all(['laptop', 'phone'].map(async (size) => {
+  const one = await open(size), p = one.page;
+  let now = 'unknown';
+  await p.route(/\/api\/follow\/v1\/looks/, (r) => {
+    if (r.request().method() !== 'GET') return r.fallback();
+    const l = look(cases[now]);
+    return r.fulfill({ json: /looks\/[^/]+$/.test(new URL(r.request().url()).pathname) ? { ...l, answer: null } : { looks: [{ ...l, says: null, short: null }] } });
+  });
+  for (now of Object.keys(cases)) {
+    await p.goto(new URL('/follow', p.url()).href);
+    const line = p.locator('.fo-certain').filter({ visible: true }).first();
+    try { await line.waitFor({ timeout: 12000 }); } catch { print(size, now, 'NO LINE', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 400)); await one.snap(`none-${now}-${size}`); continue; }
+    await line.scrollIntoViewIfNeeded();
+    print(size, now, (await line.innerText()).replace(/\s+/g, ' '));
+    await one.snap(`${now}-${size}`);
+  }
+}));
