@@ -1,5 +1,4 @@
-await page.keyboard.press('Escape');
-await t.go('/money');
-await page.waitForTimeout(8000);
-const txt=await page.locator('body').innerText(); const i=txt.search(/From your wallet|What your wallet allows|your own wallet/i); print(txt.slice(Math.max(0,i-800),i+2200));
-await t.snap('money');
+const red=s=>s.replace(/0x[0-9a-fA-F]{8,}/g,'0x[hidden]');
+await page.getByText('What it allows').first().click();
+await page.waitForTimeout(3000);
+const x=await page.locator('[role=dialog]').allInnerTexts(); let s=red(x.join('\n')); if(s.trim().length<50) s=red(await page.locator('body').innerText()); const i=s.search(/permission/i); print(s.slice(Math.max(0,i-300),i+1200));
