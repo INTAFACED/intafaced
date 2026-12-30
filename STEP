@@ -1,3 +1,7 @@
 const form = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
-print(await form.count(), JSON.stringify(await page.locator('.marginFace').evaluateAll((all) => all.map((b) => b.outerHTML.slice(0, 200)))));
-print(await page.getByRole('form').evaluateAll((all) => all.map((f) => f.getAttribute('aria-label')).join('|')));
+await form.getByRole('button', { name: 'Margin mode and leverage' }).click();
+await page.getByRole('button', { name: 'Isolated', exact: true }).click();
+await page.keyboard.press('Escape');
+print(await t.long('ETH', 298, { leverage: 5, stop: false }));
+await kit.price('ETH', 2430);
+print(await t.both('/money'));
