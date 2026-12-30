@@ -1,5 +1,10 @@
-await page.locator('.lab textarea:visible').fill("Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%");
-await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.waitForTimeout(8000);
-await t.snap('readback');
-print((await page.locator('.lab').first().innerText()).slice(0,2500));
+const start=Date.now();
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.waitForTimeout(2500);
+await t.snap('waiting');
+let txt=(await page.locator('.lab').first().innerText());
+print(txt.slice(0,900));
+for(let i=0;i<50;i++){ txt=await page.locator('.lab').first().innerText(); if(/after every cost|would have|It made|It lost|You have tried|luck/i.test(txt) && !/usually takes|being fetched|Fetching|Waiting/i.test(txt)) break; await page.waitForTimeout(10000); }
+print('seconds', Math.round((Date.now()-start)/1000));
+await t.snap('result');
+print(txt);
