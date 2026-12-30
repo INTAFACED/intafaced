@@ -24,7 +24,17 @@ import { madeInCents } from '../../base/total.ts';
 import type { Dec, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Activity } from '../../plug/money.ts';
-import { inWallet, isUnread, payFrom, placesOf, sells as canSell, sendable, staysHome, unreadHere, walletHas } from '../columns/can.ts';
+import {
+  isUnread,
+  payFrom,
+  placesOf,
+  sells as canSell,
+  sendable,
+  staysHome,
+  staysInWallet,
+  unreadHere,
+  walletHas,
+} from '../columns/can.ts';
 import { nameAt } from '../columns/called.tsx';
 import { cash, many, marketsBy, whole } from '../columns/kit.tsx';
 import { short } from '../columns/outcome.ts';
@@ -895,7 +905,14 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
             !isOld(plug.holdings) && (isUnread(plug, 'trading', a.symbol) || (!Number(has(a)) && unreadHere(plug, a.symbol).length))
               ? unknown(a)
               : Number(has(a))
-                ? of(deed, a, `Your ${nameOf(a)} stays where it is`, inWallet(a.symbol), { k: 'coin', id: a.id }, `Open ${nameOf(a)}`)
+                ? of(
+                    deed,
+                    a,
+                    `Your ${nameOf(a)} stays where it is`,
+                    staysInWallet(plug, a, holdings) ?? `None of it lies in trading.`,
+                    { k: 'coin', id: a.id },
+                    `Open ${nameOf(a)}`,
+                  )
                 : of(
                     deed,
                     a,

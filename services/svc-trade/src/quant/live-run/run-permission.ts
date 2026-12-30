@@ -7,6 +7,8 @@ import { liveApproveKey, liveRenewKey, type LiveRunRecord, type LiveRunStore } f
 
 /** A permission that was asked for and not signed is asked for again as it is for this long. After that it would end too early. */
 const SAME_FOR_MS = 60 * 60_000;
+/** So often it is asked whether the exchange still knows it. Two answers in a row have to say no: the first one can be older than what was signed. */
+const LOOKS_EVERY_MS = 2 * 60_000;
 /** What a run can still send something in: also one that only closes any more. */
 const GOES_ON = ['running', 'unknown', 'stopped'] as const;
 
@@ -112,6 +114,30 @@ export class RunPermissions {
       return run;
     }
     return r;
+  }
+
+  private readonly looked = new Map<string, { readonly at: number; readonly isMissing: boolean }>();
+
+  /**
+   * A permission can go before its time: its person takes it away at the exchange, or another one takes its place. Then the run can't close either, so
+   * it ends here as well, and its person hears it and can give the next one.
+   */
+  async still(principal: Principal, r: LiveRunRecord): Promise<LiveRunRecord> {
+    const { door, store, now } = this.deps;
+    const last = this.looked.get(r.runId);
+    const at = now();
+    if (!holdsPermission(r, at) || (last && at.getTime() - last.at < LOOKS_EVERY_MS)) return r;
+    const account = { venueId: r.venueId, owner: r.owner, subAccount: r.subAccount };
+    const agents = await (await door.venue()).agents(account, true).catch(() => null);
+    if (agents === null) return r;
+    const isMissing = !agents.value.some(({ address }) => address.toLowerCase() === r.agentAddress);
+    this.looked.set(r.runId, { at: at.getTime(), isMissing });
+    if (!isMissing || !last?.isMissing) return r;
+    const renewed = await this.taken(principal, r);
+    if (renewed.agentAddress !== r.agentAddress) return renewed;
+    const { moved, run } = await store.move(r.userId, r.runId, GOES_ON, { permissionUntil: at });
+    if (moved) await store.log(r.userId, r.runId, at, 'permission_gone', 'The exchange no longer knows its permission to trade.');
+    return run;
   }
 
   private async send(principal: Principal, { actionKey, signature }: PermissionSigned): Promise<void> {

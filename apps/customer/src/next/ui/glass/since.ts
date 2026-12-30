@@ -7,7 +7,7 @@ import { NOT_YET } from '../../base/known.ts';
 import { exactGain, madeSince, missedIn, missedWords, sinceWords } from '../../base/made.ts';
 import { countedIn } from '../../base/total.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Change, CoinChange, Dec, Known, Live, MarketId, Plug, Range } from '../../plug.ts';
+import type { Change, CoinChange, Dec, Holding, Known, Live, MarketId, Plug, Range } from '../../plug.ts';
 import { hour, marketsBy, seenOf, useKnown, usePlug } from '../columns/kit.tsx';
 import { sinceWhen } from '../columns/rest.tsx';
 import { known } from '../columns/trail.ts';
@@ -55,11 +55,25 @@ export const isBefore = (change: Known<Change> | undefined, total: Dec | null | 
   (change?.is === 'old' || change?.is === 'known') && madeSince(change, total) === null && !isBlank(change);
 /** Nobody will know what they made in that time, because a trade came before anything that is known. Its figures may not be shown. */
 const isBlank = (change: Known<Change>): boolean => 'value' in change && missedIn(change.value)?.from === null;
+const LIES: Partial<Record<Holding['where'], string>> = { orders: 'your wallet for orders', protected: 'your protected money' };
+/** The coins that lie there since a moment nobody knows: what their price did is in no sum of what was made. Null: there are none, or no coin can be told by itself. */
+export function sinceUnknown(all: Change | null | undefined, holdings: Plug['holdings']): string | null {
+  if (!all?.by) return null;
+  const out = countedIn(known(holdings.read()) ?? []).filter(
+      (h) => LIES[h.where] && h.asset !== 'USDC' && Number(h.value) && !all.by!.some((x) => x.where === h.where && x.asset === h.asset),
+    ),
+    names = [...new Set(out.map((h) => h.name ?? h.asset))],
+    places = [...new Set(out.map((h) => LIES[h.where]!))];
+  if (!names.length) return null;
+  const list = (of: readonly string[]): string => (of.length > 1 ? `${of.slice(0, -1).join(', ')} and ${of.at(-1)}` : of[0]!);
+  return `${list(names)} in ${list(places)} ${names.length > 1 ? 'aren’t' : 'isn’t'} in this sum: since when you have ${names.length > 1 ? 'them' : 'it'} isn’t recorded.`;
+}
+
 /** In its answer: from when that is counted, and what isn't in it. Both are null where it holds everything, and while it is being checked. */
 export function countedSince(plug: Plug, span: Range, from: number | null): { since: string | null; without: string | null } {
   const all = isChecked(plug, span, from) ? null : known(changeOver(plug, span, from)?.read()),
     missed = missedIn(all);
-  return { since: sinceWords(all), without: missed && missedWords(missed) };
+  return { since: sinceWords(all), without: missed ? missedWords(missed) : sinceUnknown(all, plug.holdings) };
 }
 /** `from`: since that moment, or null for the whole span. */
 export const changeOver = (plug: Plug, span: Range, from: number | null): Live<Change> | undefined =>
@@ -194,7 +208,7 @@ export function useSince(): {
     is,
     checking,
     blank: checking || isBlank(change),
-    without: missed && missedWords(missed),
+    without: missed ? missedWords(missed) : checking ? null : sinceUnknown(known(change), plug.holdings),
     last: checking ? 'Checking…' : since ? `S${since.slice(1)}` : kept && is ? (at ? `As of ${at}` : 'Reading the newest…') : null,
     why: change.is === 'unknown' ? change.why : !is && change.is === 'known' ? 'Some prices of that time are missing.' : null,
     of,

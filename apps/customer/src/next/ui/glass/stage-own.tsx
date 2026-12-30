@@ -42,7 +42,7 @@ import {
   whole,
   rough,
 } from '../columns/kit.tsx';
-import { inWallet, isUnread, sells } from '../columns/can.ts';
+import { isUnread, sells, staysInWallet } from '../columns/can.ts';
 import { LateHere } from '../columns/late-here.tsx';
 import { mayLeave, useLeft } from '../columns/left.ts';
 import { useNearest } from '../columns/nearest.ts';
@@ -100,7 +100,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
   if (!a) return null;
   const p = positions.find((x) => a.markets.includes(x.market)),
     can = !!a.own && a.group === 'crypto',
-    name = a.name ?? a.symbol;
+    name = a.name ?? a.symbol,
+    stays = staysInWallet(plug, a, mine);
   // A long or a short belongs to the market his own trade is in, though more of it may be traded elsewhere.
   const market = p?.market ?? a.main,
     future = p?.market ?? a.future,
@@ -148,9 +149,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
         ) : null}
         {mine.length ? <Has a={a} /> : null}
         {mine.length && unread ? <p className="own-none">{unread}</p> : null}
-        {mine.some((h) => h.where === 'wallet') && !sell && !isUnread(plug, 'trading', a.symbol) ? (
-          <p className="own-none">{inWallet(a.symbol)}</p>
-        ) : null}
+        {stays && !isUnread(plug, 'trading', a.symbol) ? <p className="own-none">{stays}</p> : null}
         {p ? <TradeCard market={p.market} a={a} /> : null}
         <Waits a={a} />
         <CoinWalletOrders coin={a.symbol} />

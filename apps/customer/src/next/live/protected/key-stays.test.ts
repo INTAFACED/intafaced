@@ -89,6 +89,7 @@ let stranger: boolean;
 const good: ProtectedAccountCheck = {
   is: 'good',
   nonce: 0,
+  ahead: 0,
   gas: '900000',
   maxFeePerGas: '2000000',
   maxPriorityFeePerGas: '1000000',

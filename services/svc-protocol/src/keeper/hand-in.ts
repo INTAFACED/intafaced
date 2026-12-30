@@ -59,10 +59,12 @@ export async function checkCall({ client, keeper }: Keeper, from: Address, data:
     if (revert) return refusedBecause(revert);
     throw err;
   }
-  const [gas, fees, nonce, has] = await Promise.all([
-    client.estimateGas(call),
+  const [gas, fees, nonce, settled, has] = await Promise.all([
+    // On the same block as the call above. Nodes else count in what still waits, and then the same thing pressed twice looks like a node that fails.
+    client.estimateGas({ ...call, blockTag: 'latest' }),
     client.estimateFeesPerGas(),
     client.getTransactionCount({ address: from, blockTag: 'pending' }),
+    client.getTransactionCount({ address: from, blockTag: 'latest' }),
     client.getBalance({ address: from }),
   ]);
   // The gas is read a block before it is used, and a payment into a fresh slot takes more then.
@@ -70,6 +72,7 @@ export async function checkCall({ client, keeper }: Keeper, from: Address, data:
   return {
     is: 'good',
     nonce,
+    ahead: Math.max(0, nonce - settled),
     gas: String(most),
     maxFeePerGas: String(fees.maxFeePerGas),
     maxPriorityFeePerGas: String(fees.maxPriorityFeePerGas),
