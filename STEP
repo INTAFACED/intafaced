@@ -1,30 +1,6 @@
 const at = () => ((Date.now() - globalThis.t0) / 1000).toFixed(1) + 's';
-page.removeAllListeners('response');
-globalThis.log = [];
-globalThis.last = '';
-page.on('response', async (r) => {
-  const u = new URL(r.url()).pathname;
-  if (!u.includes('/api/lab')) return;
-  let code = '';
-  if (r.status() >= 400) code = await r.json().then((b) => b.code + ' ' + (b.error?.message ?? ''), () => '');
-  const line = `${r.request().method()} ${u.replace(/^\/api\/lab/, '')} ${r.status()} ${code}`;
-  if (line !== globalThis.last) globalThis.log.push(at() + ' ' + line);
-  globalThis.last = line;
-});
-globalThis.t0 = Date.now();
-await page.locator('.lab-say textarea').fill('Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA, $1000 a trade, sell when it crosses back below, stop at 5%');
-await page.keyboard.press('Enter');
-await page.locator('.lab-asks, .lab-back').first().waitFor({ timeout: 30000 });
-print('reply ' + at());
-print(await page.locator('.lab-hero').first().innerText());
-await page.waitForTimeout(700);
-await t.snap('back', { type: 'png' });
-const yes = page.getByRole('button', { name: 'Yes, test this' });
-if (await yes.count()) {
-  globalThis.t0 = Date.now();
-  await yes.click();
-  await page.waitForTimeout(12000);
-  await t.snap('waits', { type: 'png' });
-  print(await page.locator('.lab-hero').first().innerText());
-}
-print(globalThis.log.join('\n'));
+for (let i = 0; i < 80 && !(await page.locator('main.lab.answered').count()) && !(await page.locator('.lab-asks').count()); i++) await page.waitForTimeout(1000);
+print('now ' + at());
+await t.snap('later', { type: 'png' });
+print((await page.locator('.lab-hero').first().innerText()).slice(0, 700));
+print(globalThis.log.slice(-12).join('\n'));
