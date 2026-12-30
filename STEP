@@ -1,18 +1,4 @@
-const read = () => page.evaluate(() => ({ worth: document.querySelector('.has .g-lead strong')?.innerText, big: document.querySelector('.has .g-lead span')?.innerText.replace(/\s+/g, ' '), line: document.querySelector('.has-where')?.innerText.replace(/\s+/g, ' ') }));
-const num = (s) => Number(s.replace('−', '-').replace(/[$,+]/g, ''));
-let n = 0, different = 0, turned = 0, shot = 0;
-for (const p of [149.3,153.71,144.44,157.03,145.9,154.62]) {
-  const was = (await read()).worth;
-  await kit.price('SOL', p);
-  let r, ok = false;
-  for (let i = 0; i < 40 && !ok; i++) { await page.waitForTimeout(500); r = await read(); ok = Math.abs(num(r.worth) - 8.174274 * p) < 0.02; }
-  if (!ok) { print(p, 'page did not follow', r.worth); continue; }
-  await page.waitForTimeout(300); r = await read();
-  const [a, b] = [r.big, r.line].map((s) => s.match(/[−+]?\$[\d.,]+/g).at(-1));
-  const alone = (Math.sign(8.174274 * p - 1227.0818) * Math.round(Math.abs(8.174274 * p - 1227.0818) * 100) / 100).toFixed(2);
-  const moved = Math.abs(num(a) - Number(alone)) > 0.001;
-  n++; if (a !== b) different++; if (moved) turned++;
-  print(p, r.big, '| below:', b, '| rounded alone:', alone, a === b ? 'same' : 'DIFFERENT', moved ? '<- old page: a cent apart' : '');
-  if (moved && !shot++) await t.snap('own-cent');
-}
-print(n, 'prices,', different, 'different,', turned, 'where the old page was a cent apart');
+print(await page.evaluate(() => document.querySelector('.has')?.innerText.slice(0,40).replace(/\n/g,' ') + ' ## ' + document.querySelector('.stage')?.innerText.slice(0,120).replace(/\n/g,' ') + ' ## ' + document.visibilityState + document.body.innerText.match(/Live|[^\n]*(old|delayed|offline)[^\n]*/i)?.[0]));
+await t.snap('stuck');
+await page.waitForTimeout(8000);
+print(await page.evaluate(() => document.querySelector('.has')?.innerText.slice(0,40).replace(/\n/g,' ')));
