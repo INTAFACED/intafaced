@@ -1,12 +1,5 @@
-globalThis.fillPay = async (who, amount, note) => {
-  await fresh();
-  await page.getByRole('textbox', { name: /They get/ }).click(); await page.keyboard.type(amount);
-  await page.getByRole('textbox', { name: 'To' }).fill(who); await t.draws(20);
-  await page.locator('.pay-found button').first().click(); await t.draws(20);
-  await page.getByRole('textbox', { name: 'For' }).fill(note); await t.draws(20);
-};
-await fillPay(HB, '7', 'Coffee'); print(await boxes()); await review();
-print(await side()); await t.snap('laptop-review-7');
-const ph = await home('phone'); globalThis.P = ph; await ph.go('/money'); await ph.draws(20);
-print((await ph.page.locator('body').innerText()).slice(0,1200));
-print(await kit.pressable(ph.page)); await ph.snap('phone-money');
+const ph = P, pg = ph.page;
+await pg.getByRole('button', { name: /^T trader_87b54b097ba9/ }).first().click(); await ph.draws(30);
+print((await pg.locator('body').innerText()).slice(0,900));
+print((await kit.pressable(pg)).slice(0,900));
+await ph.snap('phone-payform');
