@@ -2483,7 +2483,7 @@ async function press(b: HTMLElement): Promise<boolean> {
   look();
   const down = moved || opened.length > before;
   const says = wordsOf(b);
-  if (down && chosenOf(b) !== 'true') EARLY.set(`${product}|${b.parentElement?.className}|${b.className}`, [onto, says]);
+  if (down && chosenOf(b) !== 'true') EARLY.set(`${product}|${b.className}`, EARLY.get(`${product}|${b.className}`) ?? [onto, says]);
   if (takes) act(() => b.focus());
   // One that is drawn anew when the keyboard comes is pressed where it stands now.
   if (!b.isConnected) b = here('button').find((x) => wordsOf(x) === says) ?? b;
@@ -4198,8 +4198,8 @@ it('the phone: what stands small at the top brings the page back to its first li
   await settle();
   expect([pin.getAttribute('aria-label'), went]).toEqual(['Back to the top', [{ top: 0, behavior: 'smooth' }]]);
 });
-// Catches: a “Back” of the desk that stays or leads to another market than the one that stood there before a press on a trade.
-it('the desk: a press on a trade turns the desk to it, and “Back” leads to the market from before', async () => {
+// Catches: a “Back” of the desk that stays or leads to another market than the one that stood there before a press on a trade, and a box that says it opens in its own window and doesn’t.
+it('the desk: a press on a trade turns the desk to it, “Back” leads to the market from before, and a box goes to its own window', async () => {
   boxesFull = true;
   await show(desktop(plugOf()));
   const front = (): string | undefined => (opened as Dest[]).findLast((d) => d?.market)?.market;
@@ -4209,6 +4209,12 @@ it('the desk: a press on a trade turns the desk to it, and “Back” leads to t
   await press(here('.backTo')[0]!);
   await settle();
   expect([to, front(), here('.backTo').length]).toEqual(['BTC-PERP', 'ETH-PERP', 0]);
+  let went = 0;
+  vi.stubGlobal('open', () => void went++);
+  await press(button('Order book box'));
+  await settle();
+  await press(button('Own window', document.querySelector('[data-open-popover]')!));
+  expect(went).toBe(1);
 });
 // Catches: a page about signing in whose only button keeps it open.
 it('the desk of a visitor: what asks to sign in over the desk goes with its button', async () => {
@@ -4223,18 +4229,6 @@ it('the desk of a visitor: what asks to sign in over the desk goes with its butt
   const was = !!modal();
   if (was) await press(button('Back to the desk', modal()!));
   expect([was, !!modal()]).toEqual([true, false]);
-});
-// Catches: a box that says it opens in its own window and stays, or opens nothing.
-it('the desk: a box goes to its own window', async () => {
-  boxesFull = true;
-  await show(desktop(plugOf()));
-  let went = 0;
-  vi.stubGlobal('open', () => void went++);
-  await press(button('Order book box'));
-  await settle();
-  await press(button('Own window', document.querySelector('[data-open-popover]')!));
-  await settle();
-  expect(went).toBe(1);
 });
 // Catches: an Enter that no longer opens the review although the ticket shows it on its button; whoever chose a side with a key stands in no field.
 it('the desk: Enter opens the ticket’s review, also where nobody stands in a field', async () => {
