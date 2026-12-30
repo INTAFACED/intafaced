@@ -28,6 +28,7 @@ import type { ZodType } from 'zod';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../../shared/api';
 import type { Known, Live } from '../../plug';
 import type { LabAnswer, LabNo, LabPart, LabRates, LabStarted, LabTest, LabUnfinished, LabWait } from '../../plug/lab';
+import { pageGoes } from '../page-goes';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { AWAY, DOOR, nameOf, noOf, OTHER, PERHAPS_GONE, readable, wordsOf } from './said';
@@ -420,7 +421,8 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     const { name, coin, interval, days, costs } = one,
       before = new Set(one.had);
     const over = <T>(out: T): T => {
-      if (!isOther(user)) keepGoing(one, false);
+      // What the browser breaks off because the page goes is no answer: the next page goes on with it.
+      if (!isOther(user) && !pageGoes()) keepGoing(one, false);
       return out;
     };
     keepGoing(one, true);
