@@ -21,7 +21,7 @@ const nobody: AccountReading = {
   moves: [],
   purse: { kept: null, dollars: null, futures: [], moves: null },
 };
-const market = { tape: {} as Tape, reading: nobody, terms, sum, gapsUnknown: 0, bitcoin: [] };
+const market = { tape: {} as Tape, reading: nobody, terms, sum, gapsUnknown: 0, stopFails: new Set<string>(), bitcoin: [] };
 
 const gotWith = (theirTrades: string) =>
   Object.assign({} as Answer, {

@@ -16,7 +16,7 @@ import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts/edge';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Besides } from './beside.js';
-import { Follows, isFew, NoSuchFollow, Unread } from './follows.js';
+import { Follows, FULL, isFew, NoSuchFollow, Unread } from './follows.js';
 import type { Looks } from './looks.js';
 import { FRESH_MS } from './looks.js';
 import type { Store } from './store.js';
@@ -69,7 +69,8 @@ export function buildApp({ store, looks, follows, besides, unset, signedIn, perH
     return params.id ?? '';
   };
 
-  const told = (look: Look): Look => (look.state === 'ready' ? { ...look, notToFollow: Follows.never(look) } : look);
+  const told = async (look: Look): Promise<Look> =>
+    look.state === 'ready' ? { ...look, notToFollow: Follows.never(look) ?? ((await follows?.isFull(look.address)) ? FULL : null) } : look;
 
   serve(LOOK_CREATE, async ({ input, req }) => {
     const me = who(req);
@@ -122,6 +123,7 @@ export function buildApp({ store, looks, follows, besides, unset, signedIn, perH
     if (why !== null) throw new Refusal('follow.cannot_follow', why);
     const made = await follows.make(me, input.id, look);
     if (made === 'different') throw new Refusal('follow.follow_differs', 'That one stands for another trader already. Begin again.');
+    if (made === 'full') throw new Refusal('follow.too_many_traders', FULL);
     if (made === 'too_many') throw new Refusal('follow.too_many_follows', 'You began many of these today. Try again tomorrow.');
     return made;
   });

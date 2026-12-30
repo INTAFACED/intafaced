@@ -4,11 +4,19 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { applyMigrations } from '@intafaced/db';
 import { startPostgres, until, type LocalPostgres } from '@intafaced/feature-test-kit';
-import { termsSchema, wantsSchema, type BesideAsked, type FollowBeside, type Terms, type Wants } from '@intafaced/follow-contract';
+import {
+  termsSchema,
+  wantsSchema,
+  type BesideAsked,
+  type FollowBeside,
+  type Look,
+  type Terms,
+  type Wants,
+} from '@intafaced/follow-contract';
 import { formatAmount, mul, parseAmount as $, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { Besides } from '../src/beside.js';
-import { Follows, NoSuchFollow, Unread } from '../src/follows.js';
+import { Follows, NoSuchFollow, TRADERS_MOST, Unread } from '../src/follows.js';
 import { Source } from '../src/source.js';
 import { openDatabase, Store, type Sql } from '../src/store.js';
 
@@ -194,6 +202,26 @@ class Copy {
   }
 }
 const later = (seconds: number): void => void (world.nowMs += seconds * 1_000);
+
+// Catches: a trader too many, so that every copy hears of its trader too late, two who take the last place at once, and a copy that is refused what runs.
+it('takes no more traders at once than it can see in time, and always one that is followed already', async () => {
+  const service = follows();
+  const answered = { terms: termsSchema.parse({}), answer: { verdict: 'less', unknown: [], says: ['x'] } } as unknown as Look;
+  const who = (n: number): string => `0x${n.toString(16).padStart(40, '0')}`;
+  const make = (n: number) => service.make(randomUUID(), randomUUID(), { ...answered, id: randomUUID(), address: who(n) });
+  for (let n = 1; n < TRADERS_MOST; n += 1) expect(await make(n)).toMatchObject({ address: who(n) });
+  expect(await service.isFull(who(77))).toBe(false);
+  const last = await Promise.all([make(77), make(78)]);
+  expect(last.filter((one) => one === 'full')).toHaveLength(1);
+  expect(await service.isFull(who(79))).toBe(true);
+  expect(await service.isFull(who(3))).toBe(false);
+  expect(await make(3)).toMatchObject({ address: who(3) });
+  // An hour later nobody asks for them any more, but for one that still runs.
+  await sql`UPDATE follows SET made_at = now() - interval '1 hour'`;
+  expect(await service.isFull(who(79))).toBe(false);
+  await sql`UPDATE follows SET live = ${sql.json({ readMs: world.nowMs - 60_000 })}`;
+  expect(await make(79)).toBe('full');
+});
 
 // Catches: a copy that takes over what the trader held before, or that misses their next trade, their adding, their taking half off, their end.
 it('goes along with every trade of theirs after the beginning, with the same part of its money', async () => {

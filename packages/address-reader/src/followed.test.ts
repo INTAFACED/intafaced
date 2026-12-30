@@ -20,6 +20,12 @@ class Exchange {
   readonly trades = new Map<string, { [name: string]: Json }[]>();
   readonly sockets: { readonly socket: AddressSocket; readonly hears: Set<string> }[] = [];
   readonly asked: string[] = [];
+  /** How long until a line that begins tells everything. */
+  tellsAfterMs = 0;
+  private readonly saidAt: number[] = [];
+  mostSaidInAMinute(): number {
+    return Math.max(...this.saidAt.map((from) => this.saidAt.filter((at) => at >= from && at < from + 60_000).length));
+  }
   /** At any moment, over all lines. */
   mostListened = 0;
   /** The next trades are not told on the line. */
@@ -97,12 +103,15 @@ class Exchange {
       send: (text) => {
         const { method, subscription } = JSON.parse(text);
         const { type, user } = subscription;
+        this.saidAt.push(Date.now());
         if (method === 'unsubscribe') return void hears.delete(type + user);
         hears.add(type + user);
         const users = new Set(this.sockets.flatMap((one) => [...one.hears].map((key) => key.slice(-42))));
         this.mostListened = Math.max(this.mostListened, users.size);
         const newest = [...(this.trades.get(user) ?? [])].reverse().slice(0, 30);
-        setImmediate(() => {
+        const soon = (tell: () => void): unknown => (this.tellsAfterMs ? setTimeout(tell, this.tellsAfterMs) : setImmediate(tell));
+        soon(() => {
+          if (!hears.has(type + user)) return;
           if (NAMES[type] === 'about' && !this.isSilent)
             socket.onmessage?.({ data: JSON.stringify({ channel: type, data: { userState: { user, abstraction: 'unifiedAccount' } } }) });
           if (NAMES[type] === 'coins') this.say(user, type, { spotState: { balances: [] } });
@@ -318,6 +327,73 @@ it('never listens to more than ten at once, and still sees the eleventh and twel
   expect((await look(who(12)))?.size).toBe('6');
   expect(await trades(Date.now() - 5_000, who(12))).toEqual(['5']);
   expect(exchange.mostListened).toBe(10);
+});
+
+// Catches: whoever is followed beyond the tenth waiting in line until nobody can say what they hold, and a copy that gives up on them.
+it('sees each of twenty within the ten seconds a copy may take, though a look takes over a second', async () => {
+  exchange.tellsAfterMs = 1_100;
+  const all = Array.from({ length: 20 }, (_, n) => who(n + 1));
+  const [asOf, seenAt] = [new Map<string, number>(), new Map<string, number>()];
+  let isOver = false;
+  const asks = all.map(async (one) => {
+    while (!isOver) {
+      const { atMs, open } = await reader.followed.now(one);
+      asOf.set(one, atMs);
+      if (open.length > 0 && !seenAt.has(one)) seenAt.set(one, Date.now());
+      await new Promise((go) => setTimeout(go, 1_000));
+    }
+  });
+  await pass(30_000);
+  let oldest = 0;
+  const tradedAt = new Map<string, number>();
+  for (let n = 0; n < 120; n += 1) {
+    if (n % 3 === 0 && all[n / 3]) {
+      exchange.trade(all[n / 3]!, 1);
+      tradedAt.set(all[n / 3]!, Date.now());
+    }
+    await pass(1_000);
+    for (const one of all) oldest = Math.max(oldest, Date.now() - asOf.get(one)!);
+  }
+  isOver = true;
+  await pass(20_000);
+  await Promise.all(asks);
+  expect(oldest).toBeLessThan(10_000);
+  expect(Math.max(...all.map((one) => seenAt.get(one)! - tradedAt.get(one)!))).toBeLessThan(9_000);
+  expect(exchange.mostListened).toBe(10);
+  // It may say 2,000 things a minute.
+  expect(exchange.mostSaidInAMinute()).toBeLessThan(1_700);
+});
+
+// Catches: the exchange being asked anew for every first trade of somebody without a line of their own.
+it('needs no question for the first trade of somebody who takes turns', async () => {
+  const all = Array.from({ length: 12 }, (_, n) => who(n + 1));
+  const together = async () => {
+    const seen = Promise.all(all.map((one) => reader.followed.now(one)));
+    await pass(200);
+    return seen;
+  };
+  await together();
+  await pass(5_000);
+  await together();
+  const asked = exchange.asked.length;
+  exchange.trade(who(12), 2);
+  await pass(5_000);
+  await together();
+  expect(await trades(Date.now() - 10_000, who(12))).toEqual(['2']);
+  expect(exchange.asked.slice(asked)).toEqual([]);
+});
+
+// Catches: ten lines that stay cut down after most of them are followed no more.
+it('gives everybody a line of their own again once they are few', async () => {
+  const all = Array.from({ length: 12 }, (_, n) => who(n + 1));
+  const some = async (these: string[]) => {
+    const seen = Promise.all(these.map((one) => reader.followed.now(one)));
+    await pass(500);
+    await seen;
+  };
+  await some(all);
+  for (let n = 0; n < 40; n += 1) await some(all.slice(4)).then(() => pass(2_500));
+  expect(new Set(exchange.sockets.flatMap(({ hears }) => [...hears].map((key) => key.slice(-42)))).size).toBe(8);
 });
 
 // Catches: a line that stays open for a trader nobody follows any more, until no place is left.

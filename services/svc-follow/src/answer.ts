@@ -147,6 +147,8 @@ export interface Rests {
   readonly terms: Terms;
   readonly sum: SumTerms;
   readonly gapsUnknown: number;
+  /** Markets where a stop as far away as theirs wouldn't hold. */
+  readonly stopFails: ReadonlySet<string>;
   /** Bitcoin's hours over the whole time, whether the trader traded it or not. */
   readonly bitcoin: readonly BarReading[];
 }
@@ -166,7 +168,7 @@ const inBitcoin = (got: Answer, rests: Rests): Amount | null => bitcoinAt(got, r
 
 /** What their own trades already tell, before a single price of that time is read. It is the same as in the answer that follows. */
 export function soFarOf(reading: AccountReading, terms: SumTerms): SoFar {
-  const { tape } = tapeOf(reading, [], new Map());
+  const { tape } = tapeOf(reading, [], new Map(), null);
   const from = countedFrom(tape, terms);
   // Whoever trades ten thousand times within the hour is known only from this hour on, which has no end yet.
   const until = from < terms.untilMs ? terms.untilMs : Infinity;
@@ -415,7 +417,7 @@ export function settledAnswer(reading: AccountReading, terms: Terms, sum: SumTer
     const why = reading.role === 'trading key' || reading.role === 'vault' ? NOBODY[reading.role] : 'never_used';
     return cannotAnswer(why, terms, sum);
   }
-  const { tape } = tapeOf(reading, [], new Map());
+  const { tape } = tapeOf(reading, [], new Map(), null);
   const cannot = settledBy(tape, sum);
   if (cannot === null) return null;
   const fromMs = countedFrom(tape, sum);
@@ -424,7 +426,7 @@ export function settledAnswer(reading: AccountReading, terms: Terms, sum: SumTer
 }
 
 const share = ({ dollars, ofDollars }: LeftOut): string => percent(ofDollars === ZERO ? ZERO : (dollars * SCALE) / ofDollars);
-function unknown(got: Answer, { reading, sum, gapsUnknown }: Rests): FollowAnswer['unknown'] {
+function unknown(got: Answer, { reading, sum, gapsUnknown, stopFails }: Rests): FollowAnswer['unknown'] {
   const { follower, gone } = got;
   // Those of them that nobody could have followed here then either.
   const leftOut = {
@@ -446,7 +448,7 @@ function unknown(got: Answer, { reading, sum, gapsUnknown }: Rests): FollowAnswe
     leftOut.trades > 0 && {
       what: 'markets_left_out',
       count: leftOut.trades,
-      words: `${many(leftOut.trades, 'trade')} on ${many(leftOut.coins, 'market')} are left out, because nobody can follow them here or because they are too small to change the answer: ${share(leftOut)} of all they traded.`,
+      words: `${many(leftOut.trades, 'trade')} on ${many(leftOut.coins, 'market')} are left out, because nobody can follow them here${stopFails.size > 0 ? ` (on ${[...stopFails].slice(0, 3).join(', ')}${stopFails.size > 3 ? ` and ${stopFails.size - 3} more` : ''} the exchange would close a trade by force before your stop is met)` : ''} or because they are too small to change the answer: ${share(leftOut)} of all they traded.`,
     },
     gone.trades > 0 && {
       what: 'market_gone',

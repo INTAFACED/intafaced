@@ -18,14 +18,23 @@ import {
 const HEARD = ['about', 'places', 'coins', 'fills', 'slices', 'moves'] as const;
 type Part = (typeof HEARD)[number];
 
-/** One place stays free, for whoever wants to see an account once and for those who are followed beyond these. */
+/** So many keep a line each. One place stays free, for whoever wants to see an account once. */
 const KEPT_MOST = LISTENED_MOST - 1;
+/** Once there are more, only so many keep theirs. The others take turns on the rest, so that nobody waits behind the tenth. */
+const KEPT_BESIDE = 5;
 /** An account that is there tells all of it at once. */
 const BEGINS_MS = 8_000;
 /** What they hold comes about every five seconds, whether it changed or not. After so long without it the line is dead. */
 const SILENT_MS = 12_000;
 /** Those without a line of their own are looked at this often. */
 const LOOKS_EVERY_MS = 4_000;
+/**
+ * So far apart on average are two looks at such accounts. External: one internet address may say 2,000 things a minute on its lines, and a look says ten:
+ * five times that it begins to listen, and five times that it ends.
+ */
+const LOOK_COSTS_MS = 400;
+/** External: a line that begins tells at least so many of the newest trades. If it tells fewer, the account never had more. */
+const TOLD_AT_LEAST = 20;
 /** Nobody has asked for so long: nobody follows them any more. */
 const FORGOTTEN_MS = 60_000;
 const SWEEP_MS = 20_000;
@@ -56,7 +65,7 @@ class Told<T extends { readonly atMs: number }> {
   /** The newest ones, told when a line begins. They close the hole since the last line if they reach back to it. */
   begins(rows: readonly T[]): void {
     const oldest = Math.min(...rows.map(({ atMs }) => atMs));
-    const isJoined = this.fromMs !== null && (rows.length === 0 || oldest < this.fromMs || rows.some((one) => this.has(one)));
+    const isJoined = this.fromMs !== null && (rows.length < TOLD_AT_LEAST || oldest < this.fromMs || rows.some((one) => this.has(one)));
     if (!isJoined) {
       this.lines.clear();
       // Among those of the oldest moment one may be missing.
@@ -85,12 +94,14 @@ interface Trader {
   leave: (() => void) | null;
   isKept: boolean;
   begins: Promise<void> | null;
-  /** What has come since the line began. */
+  /** What the line was asked for, and what of that has come since it began. */
+  parts: readonly Part[];
   readonly heard: Set<Part>;
   heardMs: number;
   whole: (() => void) | null;
   lost: ((error: AddressReaderError) => void) | null;
   said: RealMoney | null;
+  saidMs: number;
   asked: { readonly atMs: number; readonly money: RealMoney } | null;
   places: read.Places | null;
   coins: readonly RealCoin[];
@@ -156,7 +167,7 @@ export class Followed {
       if (now - this.heardMs > SILENT_MS) this.line.close();
       else this.end(one);
     }
-    if (one.begins || (one.leave === null && (one.isKept || now - one.heardMs >= LOOKS_EVERY_MS))) await this.begin(one);
+    if (one.begins || (one.leave === null && (one.isKept || now - one.heardMs >= this.looksEvery()))) await this.begin(one);
     const money = one.said ?? (await this.moneyOf(one));
     return this.told(one, money);
   }
@@ -202,11 +213,13 @@ export class Followed {
       leave: null,
       isKept: false,
       begins: null,
+      parts: HEARD,
       heard: new Set(),
       heardMs: Number.NEGATIVE_INFINITY,
       whole: null,
       lost: null,
       said: null,
+      saidMs: Number.NEGATIVE_INFINITY,
       asked: null,
       places: null,
       coins: [],
@@ -220,8 +233,23 @@ export class Followed {
       isAskedAgain: false,
     };
     this.all.set(address, one);
+    this.share();
     this.sweep ??= setInterval(() => this.forget(), SWEEP_MS).unref();
     return one;
+  }
+
+  private get keptMost(): number {
+    return this.all.size > KEPT_MOST ? KEPT_BESIDE : KEPT_MOST;
+  }
+  /** With one too many for a line each, some give theirs up at once. */
+  private share(): void {
+    for (const one of [...this.all.values()].filter(({ isKept }) => isKept).slice(this.keptMost)) {
+      one.isKept = false;
+      if (one.begins === null) this.end(one);
+    }
+  }
+  private looksEvery(): number {
+    return Math.max(LOOKS_EVERY_MS, (this.all.size - this.keptMost) * LOOK_COSTS_MS);
   }
 
   private forget(): void {
@@ -245,10 +273,13 @@ export class Followed {
     if (this.options.clock() < this.againMs) throw new AddressReaderError('down', 'the connection to the exchange ended');
     const { slots } = this.options;
     const kept = [...this.all.values()].filter((other) => other !== one && other.isKept).length;
-    one.isKept = kept < KEPT_MOST && (one.isKept || slots.isFree(one.address));
+    one.isKept = kept < this.keptMost && (one.isKept || slots.isFree(one.address));
     const leave = await slots.take(one.address, BEGINS_MS);
     one.leave = leave;
     one.heard.clear();
+    // How somebody keeps their money hardly ever changes. A short look asks for it now and then.
+    const isKnown = !one.isKept && one.places !== null && this.options.clock() - one.saidMs < MONEY_KEPT_MS;
+    one.parts = isKnown ? HEARD.filter((of) => of !== 'about') : HEARD;
     let late: NodeJS.Timeout | undefined;
     const whole = new Promise<void>((done, refuse) => {
       one.whole = done;
@@ -258,7 +289,7 @@ export class Followed {
     whole.catch(() => undefined);
     try {
       await this.line.join(one.address, { hear: (news) => this.hear(one, news), gone: () => this.gone(one) });
-      for (const of of HEARD) this.line.say('subscribe', { of, address: one.address });
+      for (const of of one.parts) this.line.say('subscribe', { of, address: one.address });
       await whole;
       this.waitMs = AGAIN_MS;
       if (!one.isKept) this.end(one);
@@ -274,7 +305,7 @@ export class Followed {
 
   private end(one: Trader): void {
     if (one.leave === null) return;
-    for (const of of HEARD) this.line.say('unsubscribe', { of, address: one.address });
+    for (const of of one.parts) this.line.say('unsubscribe', { of, address: one.address });
     this.line.leave(one.address);
     one.leave();
     one.leave = null;
@@ -304,12 +335,12 @@ export class Followed {
     }
     const part = HEARD.find((name) => name === of);
     if (part) one.heard.add(part);
-    if (one.heard.size === HEARD.length) one.whole?.();
+    if (one.heard.size === one.parts.length) one.whole?.();
   }
 
   private take(one: Trader, of: AccountNews['of'], data: Json): void {
     const { address } = one;
-    if (of === 'about') one.said = read.moneySaid(data);
+    if (of === 'about') [one.said, one.saidMs] = [read.moneySaid(data), this.options.clock()];
     else if (of === 'places') this.takePlaces(one, read.placesOf(data));
     else if (of === 'coins') one.coins = read.coinsOf(data);
     else if (of === 'moves') takeLines(one.moves, linesOf(data, 'nonFundingLedgerUpdates'), (rows) => read.marginMovesOf(rows, address));

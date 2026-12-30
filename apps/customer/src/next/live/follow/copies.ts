@@ -68,6 +68,8 @@ const SAID: Readonly<Record<string, string>> = {
   'follow.look_not_ready': 'Wait for the answer about them first.',
   'follow.yes_differs': 'The answer about them has changed. Look at it again before you follow them.',
   'follow.follow_differs': 'That one stands for another trader already. Press again to begin a new one.',
+  'follow.too_many_traders':
+    'So many traders are followed here right now that a copy of one more would come too late. Nothing was started. Try again later.',
   'follow.too_many_follows': 'You began many of these today. Try again tomorrow.',
   'follow.follow_not_found': 'It isn’t there any more.',
   'quant.live_run_reused': 'This was begun with other numbers already. Nothing more was started. Press again to begin a new one.',

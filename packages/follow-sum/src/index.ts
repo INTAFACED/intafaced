@@ -1,6 +1,6 @@
 export * from './types.js';
 export { Counted, TheirMoney, type MoneyAs } from './their-money.js';
-export { run, ready, atStake, isTurn, priceAt, isFuture, HOUR_MS, DAY_MS, type Ready } from './run.js';
+export { run, ready, atStake, holdsStop, isTurn, priceAt, isFuture, HOUR_MS, DAY_MS, type Ready } from './run.js';
 export { begins, decided, heard, missed, WHY_NOT, type Copied, type Mine, type Trade, type WhyNot } from './copy.js';
 export {
   answer,
