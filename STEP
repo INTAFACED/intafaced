@@ -1,12 +1,12 @@
 t = await open('phone'); page = t.page;
 await page.evaluate(() => { Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }); window.dispatchEvent(new Event('offline')); });
-await page.mouse.move(195, 600);
-await page.getByText('What it is').scrollIntoViewIfNeeded();
+await page.locator('.sh-body').first().evaluate(e => { let n = e; while (n && !(n.scrollHeight > n.clientHeight + 5 && /auto|scroll/.test(getComputedStyle(n).overflowY))) n = n.parentElement; (n || e).scrollTop = 600; });
 await page.waitForTimeout(1500);
 const read = () => page.evaluate(() => ({ at: new Date().toISOString().slice(11,19), price: document.querySelector('[data-open]')?.innerText, room: document.querySelector('header.top .feed')?.innerText, notes: [...document.querySelectorAll('.c-aged')].map(e => (e.parentElement.className || e.parentElement.tagName) + ': ' + e.innerText) }));
 print(await read());
-const s = new Date().getSeconds(); if (s < 48) await page.waitForTimeout((48 - s) * 1000); 
+await t.snap('coin-offline-scrolled');
+const s = new Date().getSeconds(); if (s < 48) await page.waitForTimeout((48 - s) * 1000);
 let last = '', n = 0, bad = 0;
 for (let i = 0; i < 40; i++) { const r = await read(); n++; const times = new Set([r.room, ...r.notes].map(x => (x||'').match(/\d\d:\d\d/)?.[0])); if (times.size !== 1) bad++; const line = JSON.stringify([r.room, r.notes]); if (line !== last) { print(r.at, r.price, line, times.size); last = line; } await page.waitForTimeout(600); }
 print('samples', n, 'mismatched', bad);
-await t.snap('coin-offline-scrolled');
+await t.snap('coin-offline-after-minute');
