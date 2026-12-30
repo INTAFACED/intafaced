@@ -1,6 +1,1 @@
-const p = page.__phone;
-await p.getByRole('button',{name:/Buy ETH for \$50 at .*permission is missing/i}).click({timeout:5000}); await p.waitForTimeout(3000);
-let tx=(await p.locator('body').innerText()).replace(/\n+/g,' | '); print(tx.slice(-600));
-print(await t.snap('p-missing'));
-await p.getByRole('button',{name:/^Allow \$/}).click({timeout:5000}); await p.waitForTimeout(7000);
-tx=(await p.locator('body').innerText()).replace(/\n+/g,' | '); print('AFTER:', tx.slice(-500)); print(await t.snap('p-allowed'));
+const x = await page.__res(); const i = x.indexOf('Delete'); print(x.slice(i, i+1300)); print(await t.snap('f4'));
