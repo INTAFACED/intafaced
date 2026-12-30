@@ -1,5 +1,7 @@
 const G = globalThis, p = G.phone.p;
-const names=['Ana','Ben','Cleo'];
-for (let i=0;i<3;i++){ await p.getByRole('textbox',{name:'Their name'}).fill(names[i]); await p.getByRole('textbox',{name:'The address of their wallet'}).fill(G.friends[i].address); await p.getByRole('button',{name:'Add',exact:true}).first().click(); await kit.wait(400);} 
-await G.shot(p,'3-phone-friends'); print(await G.sheet(p));
-await p.getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(6000); await G.shot(p,'4-phone-review'); print('-----'); print(await G.sheet(p)); print(await kit.pressable(p));
+G.hold = async (pg, name) => { const b = pg.getByRole('button',{name}); await b.scrollIntoViewIfNeeded(); await b.click({ delay: 2500 }); };
+const seen=[]; const h=async(r)=>{ if(/protectedAccount\.(send|check|held|follow|landed)|embeddedWallet.spend|rpc/.test(r.url())&&!/state":"waiting/.test('')) seen.push(r.status()+' '+r.url().split('/').pop().slice(0,60)+' '+(await r.text().catch(()=>'')).slice(0,260)); }; p.on('response',h);
+await G.hold(p,'Hold to protect'); await kit.wait(1500); await G.shot(p,'5-phone-going'); 
+for (let i=0;i<30;i++){ await kit.wait(2000); const s=await G.sheet(p); if(!/On its way|Confirm it|gives the main key/.test(s)) break; }
+p.off('response',h);
+await G.shot(p,'6-phone-done'); print(await G.sheet(p)); print(seen.slice(0,30).join('\n'));
