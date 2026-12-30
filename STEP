@@ -1,3 +1,1 @@
-globalThis.form=async(way)=>{ await pp.goto(kit.PUBLIC+'/trade',{waitUntil:'domcontentloaded'}); await vis(/Ethereum ?ETH|^Ethereum/).tap(tm); await btn(/^Buy/).tap(tm); await btn('From my wallet').tap(tm); if(way) await btn(way).tap(tm) };
-globalThis.cnt=[]; globalThis.t1=Date.now(); pp.on('response', async r=>{ if(/\/api\/onchain\/v1\/wallets\/0x[0-9a-fA-F]+$/.test(r.url())&&r.request().method()==='GET'){ const j=await r.json().catch(()=>null); if(j) cnt.push([Date.now()-t1,j.countedTo,j.asOf%1000]) } });
-t1=Date.now(); await form('Regularly'); print((await bb()).slice(-14)); print(await pp.locator('input:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||'')+'|'+x.placeholder+'|'+x.value)));
+await pp.locator('input:visible').last().fill('50',tm); await btn('Review').tap(tm); await holdP(); print('held',Date.now()-t1); for(let i=0;i<3;i++){ await S(2500); print(Date.now()-t1, await see(420)) } print(JSON.stringify(cnt)); await ph.snap('p2-weekly');
