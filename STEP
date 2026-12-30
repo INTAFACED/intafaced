@@ -1,1 +1,8 @@
-const r = await call('GET', '/v1/looks'); print(new Date().toISOString(), r.ms, JSON.stringify(r.body.looks?.map((l) => [l.state, l.progress?.percent, l.progress?.before, l.says])));
+const t0 = Date.now();
+const same = await call('POST', '/v1/looks', { address: people[0] });
+print('the same question', Date.now() - t0, 'ms', same.body.state);
+print(JSON.stringify({ ...same.body.answer, worth: 0, assumed: 0, address: 0, starts: 0 }));
+const t1 = Date.now();
+const q = await call('POST', '/v1/looks', { address: people[0], terms: { money: '5000', days: 60, delaySeconds: 60 } });
+let r = q; while (r.body.state === 'reading' && Date.now() - t1 < 60000) { await new Promise((d) => setTimeout(d, 250)); r = await call('GET', '/v1/looks/' + q.body.id); }
+print('another question', Date.now() - t1, 'ms', r.body.state, r.body.progress?.before, r.body.answer?.says?.[0]);
