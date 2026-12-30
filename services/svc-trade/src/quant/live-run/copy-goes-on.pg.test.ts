@@ -1,0 +1,96 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Context } from '@intafaced/contracts/trpc';
+import type { TestDatabase } from '@intafaced/db';
+import { parseAmount as a } from '@intafaced/ledger-client/money';
+import type { PreparedVenueAction } from '@intafaced/venue-contracts';
+import { createTradeDatabase } from '../../trade-database.testkit.js';
+import { EverythingOff } from './everything-off.js';
+import { BUILDER, madeUpTrader, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+import { StrategyDoor } from './strategy-door.js';
+import { strategyRunsRouter } from './strategy-runs-router.js';
+import type { AskTrader } from './trader-wants.js';
+
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+
+/** What a person sees who lets a copy go on after its permission has ended. Nobody asked about the trader in between. */
+describe('a copy that gets the next permission', () => {
+  let db: TestDatabase;
+  const worlds: SignalWorld[] = [];
+  beforeAll(async () => {
+    db = await createTradeDatabase();
+  }, 120_000);
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const one of worlds.splice(0)) one.close();
+  });
+  afterAll(async () => db?.drop(), 30_000);
+
+  /** It holds 0.03 BTC, its permission ended a day ago, and now its person signs the next one. */
+  const goesOn = async () => {
+    const trader = madeUpTrader();
+    const late: (() => void)[] = [];
+    let isLate = false;
+    const asksTrader: AskTrader = async (question) => {
+      const answer = await trader.asks(question);
+      if (isLate) await new Promise<void>((arrives) => late.push(arrives));
+      return answer;
+    };
+    const w = signalWorld(db.sql, { coins: ['BTC'], trader, asksTrader });
+    worlds.push(w);
+    w.price(10_000, 'BTC');
+    const px = a('10000');
+    vi.spyOn(w.venue, 'candles').mockImplementation(async (_symbol, _step, ask) => {
+      const openAt = new Date((typeof ask === 'object' && ask.openBefore ? ask.openBefore : w.now()).getTime() - HOUR);
+      const value = [{ openAt, openPrice: px, highPrice: px, lowPrice: px, closePrice: px, baseVolume: a('1') }];
+      return { venueId: 'practice', asOf: w.now(), value };
+    });
+    const run = await w.follows(trader.followId);
+    trader.holds('BTC', '0.03');
+    w.wait(3_000);
+    await w.first.runs.tick();
+    for (let day = 0; day < 91; day += 1) {
+      w.wait(DAY);
+      await w.first.runs.tick();
+    }
+    const { door, runs, signals, live } = w.first;
+    const everything = new EverythingOff({ byItself: door.byItself, runs, others: [], still: [] });
+    const deps = { door, live: runs, runs: live, signals, everything, lab: null, builder: BUILDER, asset: 'USDC', now: w.now };
+    const forwardedPrincipal = { raw: 'TEST who asks', signature: 'TEST signed by the front door', region: 'DE' };
+    const context = { principal: w.person, service: null, region: 'DE', requestId: 'r', forwardedPrincipal } as Context;
+    const caller = strategyRunsRouter(new StrategyDoor(deps)).createCaller(context);
+    const { sign } = await caller.renew({ runId: run.runId });
+    if (!sign) throw new Error('nothing to sign');
+    const { actionKey, digest, typedData } = sign;
+    isLate = true;
+    const signature = await w.sign({ digest, typedData } as PreparedVenueAction);
+    expect((await caller.renew({ runId: run.runId, signed: { actionKey, signature } })).run.permission).toMatchObject({ isOver: false });
+    const looks = async (seconds: number) => {
+      w.wait(seconds * 1_000);
+      await w.first.runs.tick();
+      return { ...(await w.state(run)), held: (await w.look(run.subAccount)).held };
+    };
+    const arrives = () => {
+      isLate = false;
+      for (const one of late.splice(0)) one();
+    };
+    return { trader, looks, arrives };
+  };
+
+  // Catches: "Let it go on" that ends the copy in the same moment, with words that nobody could see the trader, although nobody had asked.
+  it('waits for the first word about the trader, and then does what they did meanwhile', async () => {
+    const { trader, looks, arrives } = await goesOn();
+    expect(await looks(3)).toEqual({ state: 'running', endReason: null, held: { BTC: '0.03' } });
+    arrives();
+    trader.holds('BTC', '0');
+    await looks(3);
+    expect(await looks(3)).toEqual({ state: 'running', endReason: null, held: {} });
+  });
+
+  // Catches: a copy that holds on for ever because the word never comes.
+  it('closes and ends when that word does not come for five minutes', async () => {
+    const { looks } = await goesOn();
+    for (let look = 0; look < 4; look += 1) await looks(100);
+    expect(await looks(3)).toEqual({ state: 'stopped', endReason: 'trader_unread', held: {} });
+  });
+});
