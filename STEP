@@ -1,4 +1,7 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:'Test these days without a final check'}).click(); await page.waitForTimeout(20000);
-await t.snap('22-second-result');
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(4,18));
+await page.getByRole('button',{name:'Test it anyway'}).click(); await t.draws(5);
+const yes = page.getByRole('button',{name:'Yes, test this'});
+if (await yes.count()) { if (!(await yes.isEnabled())) await page.getByRole('button',{name:'All the money'}).click(); await yes.click(); }
+await page.waitForTimeout(15000);
+await t.snap('23-second-result');
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,40)).slice(4,18));
