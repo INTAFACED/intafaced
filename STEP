@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:'Let it trade anyway'}).click(); await page.waitForTimeout(3000);
-print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' ~ ').slice(0,1800)); print(await t.snap('arm'));
+await page.getByRole('checkbox',{name:'I know it lost money'}).or(page.getByRole('button',{name:'I know it lost money'})).first().click(); await page.waitForTimeout(500);
+print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.getClientRects().length).map(i=>i.type+':'+(i.getAttribute('aria-label')||i.closest('label')?.innerText||i.parentElement.innerText)+'='+i.value).join(' | ')));
