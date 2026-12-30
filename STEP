@@ -1,13 +1,4 @@
 const lab = page.locator('main.lab');
-const go = page.getByRole('button',{name:'Let it trade',exact:true}), f=(n)=>page.getByRole('textbox',{name:n});
-const state = async (label)=>{ await page.waitForTimeout(1500); const s = await lab.innerText(); const i=s.indexOf('One trade would be'); print(label, 'canStart=', await go.isEnabled(), '|', i<0?'(no size question)':s.slice(i,i+170).replace(/\n/g,' '), '|', (s.match(/Say [^\n]+first\.|Say that you want[^\n]+/)||[''])[0]); };
-await page.getByText('I want them that large',{exact:true}).click();
-await state('after yes to 5000/5000');
-await t.snap('big-yes');
-await f('One trade is worth').fill('4000'); await state('each changed to 4000');
-await f('One trade is worth').fill('5000'); await state('each back to 5000');
-await f('It gets').fill('6000'); await state('money changed to 6000');
-await f('It gets').fill('1500'); await f('One trade is worth').fill('1500'); await state('1500/1500 (under twice)');
-await f('It gets').fill('1000'); await f('One trade is worth').fill('1000'); await state('1000/1000 as tested');
-await f('It gets').fill('3000'); await f('One trade is worth').fill('1000'); await state('money 3000 each 1000 (smaller share)');
-await f('It gets').fill('1500'); await f('One trade is worth').fill('1500'); await f('It gets').fill('200'); await f('One trade is worth').fill('200'); await state('200/200');
+const f=(n)=>page.getByRole('textbox',{name:n});
+await f('It gets').fill('1000'); await f('One trade is worth').fill('1000'); await page.waitForTimeout(1500);
+let s = await lab.innerText(); print(s.slice(s.indexOf('How much may'), s.indexOf('Where the money')));
