@@ -1,0 +1,3 @@
+print(await t.long('BTC', 100, { limit: 50000, stop: false }));
+print(await t.long('BTC', 100, { stop: false }));
+print(await t.long('ETH', 100, { stop: false }));
