@@ -1,10 +1,18 @@
 const read = async(p)=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
 const ph = await open('phone'); const p = ph.page;
 const d = p.getByRole('dialog').last();
-await d.getByRole('button',{name:'By link'}).tap(); await p.waitForTimeout(800);
-const box = d.getByRole('textbox').first(); 
-if (await box.isVisible().catch(()=>false)) await box.fill('3.21');
-else { for (const k of ['3','.','2','1']) await d.getByRole('button',{name:k,exact:true}).tap(); }
-await p.waitForTimeout(800);
-print((await d.innerText()).replace(/\n+/g,' | ').slice(0,400));
-print(await d.getByRole('button').allInnerTexts());
+await d.getByRole('button',{name:'Review'}).tap(); await p.waitForTimeout(3000);
+print((await d.innerText()).replace(/\n+/g,' | ').slice(0,500));
+await ph.snap('ph-review');
+const hold = p.getByRole('button',{name:/Hold to make/}).filter({visible:true}).last();
+const b = await hold.boundingBox(); const c = await p.context().newCDPSession(p);
+const pt={x:b.x+b.width/2,y:b.y+b.height/2};
+await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pt]}); await p.waitForTimeout(2300); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+await p.waitForTimeout(1200);
+print('made:', (await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,400));
+await ph.snap('ph-made');
+await p.getByRole('button',{name:'Take back'}).filter({visible:true}).last().tap(); await p.waitForTimeout(800);
+print('pressed:', (await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,300));
+for (let i=0;i<40;i++){ await p.waitForTimeout(3000); if(/Back with you/.test(await p.getByRole('dialog').last().innerText())) break; }
+print('end:', (await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,300));
+await ph.snap('ph-back');
