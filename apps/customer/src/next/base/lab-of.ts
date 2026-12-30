@@ -70,6 +70,7 @@ export function labPlaces(
       kind: 'room',
       go: () => {
         const market = here();
+        aloneAsked.test();
         visit({ room: 'lab', ...(market ? { market } : {}) });
       },
     });

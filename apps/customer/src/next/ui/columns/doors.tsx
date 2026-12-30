@@ -6,6 +6,7 @@ import { useContext, useMemo } from 'react';
 import { NOT_YET } from '../../base/known.ts';
 import { FOLLOW_TITLE, followRuns } from '../../base/follow-of.ts';
 import { KEPT_DOOR, KEPT_TITLE } from '../../base/kept-of.ts';
+import { aloneAsked } from '../../base/alone-of.ts';
 import { LAB_TITLE, labRuns } from '../../base/lab-of.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Plug } from '../../plug.ts';
@@ -49,7 +50,10 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
         'chart',
         'See what it would have made before you risk anything.',
         ideas ? `${ideas} idea${ideas === 1 ? ' is' : 's are'} running.` : null,
-        () => leave({ room: 'lab' }),
+        () => {
+          aloneAsked.test();
+          leave({ room: 'lab' });
+        },
       );
     if (leave && rooms && followRuns(plug))
       door(FOLLOW_TITLE, 'people', 'See what copying somebody would have left you.', null, () => leave({ room: 'follow' }));
