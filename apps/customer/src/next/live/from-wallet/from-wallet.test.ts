@@ -68,6 +68,7 @@ const keptOf = <T>(first: T) => {
 const NOT_YET = `0x${hex(0n)}`,
   IS_THERE = `0x${hex(1n)}`;
 type Address = `0x${string}`;
+const BLOCK = 500;
 /** A permission as the service drafts it: it goes out only while the earlier one is there. */
 const approve = (token: string, spender: string, units: bigint): Step => ({
   label: 'TEST permission',
@@ -230,6 +231,7 @@ function stand(
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     if (method === 'eth_getTransactionCount')
       return `0x${(chain.nonce + (params[1] === 'pending' ? (chain.waiting ?? 0) : 0)).toString(16)}`;
+    if (method === 'eth_blockNumber') return `0x${BLOCK.toString(16)}`;
     if (method === 'eth_getTransactionReceipt') return { status: '0x1', blockNumber: '0x1a0', logs: [] };
     if (method === 'eth_call') {
       const { to, data } = params[0] as { to: string; data: string };
@@ -242,7 +244,8 @@ function stand(
     }
     return null;
   };
-  const usual = ({ path, body }: Call): ApiResult<unknown> => {
+  const usual = ({ method, path, body }: Call): ApiResult<unknown> => {
+    if (method === 'GET' && path === `/v1/wallets/${ME}`) return { ok: true, data: view };
     if (path === '/v1/quotes') return { ok: true, data: { ...quote, sellAmount: body['sellAmount'] } };
     if (path === '/v1/orders/draft') return { ok: true, data: draftOf(body) };
     if (path === '/v1/plans/repeat' || path === '/v1/plans/stop') return { ok: true, data: planOf(body) };
@@ -646,6 +649,31 @@ describe('sending', () => {
     expect(again.open).toHaveLength(1);
     expect(await s.it.send(again, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
     expect(s.sign).toHaveBeenCalledTimes(1);
+  });
+  // Catches: a second weekly buy for the same money: “look again in a minute” showed a review that could be held at once, though the first was there.
+  it('says first that the same weekly buy or stop is there already, also when the list here hasn’t got it yet', async () => {
+    const { running, empty } = EXAMPLES.wallet,
+      [repeats, stops] = [running.plans.find((p) => p.kind === 'repeat')!, running.plans.find((p) => p.kind === 'stop')!],
+      same: WalletAsk = { ...weekly, give: repeats.sellPerPart, times: repeats.partsInAll },
+      fresh = (c: Call) => (c.method === 'GET' && c.path === `/v1/wallets/${ME}` ? { ok: true as const, data: running } : null),
+      s = stand({ view: empty, answer: fresh });
+    s.chain.waiting = 1;
+    expect(await s.it.review(same)).toHaveProperty('refused', 'next.on_its_way');
+    s.chain.waiting = 0;
+    const r = await reviewed(s, same);
+    expect(r.open.map((x) => x.id)).toEqual([repeats.id]);
+    // The service counts as far as the network was when it had gone through.
+    expect(s.calls.find((c) => c.path === '/v1/plans/repeat')!.body).toHaveProperty('after', BLOCK);
+    expect(await s.it.send(r, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
+    expect(s.pay).not.toHaveBeenCalled();
+    const beside = async (change: Partial<typeof repeats>) =>
+      (await reviewed(stand({ view: { ...running, plans: [{ ...repeats, ...change }] } }), same)).open;
+    expect(await beside({})).toHaveLength(1);
+    const daily = repeats.parts.map((p) => ({ ...p, from: p.from - (p.number - 1) * 6 * 86_400 }));
+    for (const other of [{ sellPerPart: '7' }, { partsInAll: 13 }, { parts: daily }, { state: 'stopped' as const }])
+      expect(await beside(other)).toEqual([]);
+    const stop: WalletAsk = { do: 'stop', side: 'sell', coin: 'ETH', give: stops.sellPerPart, price: stops.trigger!, days: 30, opened: 1 };
+    expect((await reviewed(stand({ view: running }), stop)).open.map((x) => x.id)).toEqual([stops.id]);
   });
   // Catches: the network paid twice, or a weekly buy made twice, because the wallet broke off.
   it('goes on with a transaction whose answer got lost, under the same number or not at all', async () => {

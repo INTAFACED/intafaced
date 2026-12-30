@@ -44,7 +44,7 @@ import type { Node, Paid } from '../moves/sending/send';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { notesOf } from './notes';
-import { asideOf, coinsOf, DOLLARS, itemsOf, networkOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
+import { asideOf, coinsOf, DOLLARS, itemsOf, networkOf, ofOrder, ofPlan, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
 import { agrees, ofUnits, permitsIn, refusedSteps, unitsOf } from './steps';
 import { AWAY, refusalOf } from './words';
 
@@ -142,6 +142,7 @@ const NOT_THERE = no(
   'next.desk_differs',
   'This app doesn’t know the contracts that it was told to use here. Nothing was sent. Reload the page, and if it stays like this, don’t order from your wallet.',
 );
+const UNREAD = 'The network can’t be read right now. Nothing more was sent. Try again in a moment.';
 const BEHIND = 'Our service was away for a while and is reading what happened since. Until then nothing new can be ordered.';
 const STAYS = {
   ok: true,
@@ -512,11 +513,24 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!pair) return no('next.not_traded', 'This coin can’t be traded from your wallet.');
     const units = unitsOf(ask.give, pair.sell.decimals);
     if (give === null || units === null || units <= 0n) return no('next.amount', 'Say how much.');
-    if ((ask.do === 'repeat' || ask.do === 'stop') && (await onItsWay(r)))
-      return no(
-        'next.on_its_way',
-        'Nothing was ordered just now. Something from your wallet is still on its way to the network, and it may be this very order. Once it is there, you find it in Money, under “From your wallet”. Look again in a minute.',
-      );
+    if (ask.do === 'repeat' || ask.do === 'stop') {
+      if (await onItsWay(r)) {
+        waited.add(r.wallet);
+        return no(
+          'next.on_its_way',
+          'Nothing was ordered just now. Something from your wallet is still on its way to the network, and it may be this very order. Once it is there, you find it in Money, under “From your wallet”. Look again in a minute.',
+        );
+      }
+      // It is through by now. The service has to have counted as far, or it can't say that the same order is there.
+      if (waited.has(r.wallet)) {
+        const at = await deps
+          .node(r.wallet, r.desk.chainId)?.('eth_blockNumber', [])
+          .catch(() => null);
+        if (typeof at !== 'string' || !/^0x[0-9a-f]{1,12}$/i.test(at)) return no('next.unread', UNREAD);
+        lastBlock.set(r.wallet, Math.max(parseInt(at, 16), lastBlock.get(r.wallet) ?? 0));
+        waited.delete(r.wallet);
+      }
+    }
     if (changed(r)) return OTHER;
     const base = { wallet: r.wallet, sellToken: pair.sell.address, buyToken: pair.buy.address, ...after(r.wallet) },
       from = Date.now();
@@ -659,8 +673,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       return DIFFERS;
     const wrong = held(r, steps, act);
     if (wrong) return wrong;
-    const costs = await costOf(r, steps);
+    const [costs, there] = await Promise.all([costOf(r, steps), alike(r, ask, pair)]);
     if (changed(r)) return OTHER;
+    if ('refused' in there) return there;
     const gives: Sum = { asset: ask.side === 'buy' ? DOLLARS : ask.coin, amount: terms.sells },
       least_: Sum = { asset: ask.side === 'buy' ? ask.coin : DOLLARS, amount: terms.atLeast };
     const fuelShort =
@@ -686,18 +701,49 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       stop: fuelShort
         ? `Your wallet has too little ${costs.fuel!.asset} to pay the network for ${steps.length === 1 ? 'this' : 'these'}. Put a little in first.`
         : null,
-      open: (valueOf(items.read()) ?? []).filter(
-        (x) =>
-          x.id !== id &&
-          x.do === ask.do &&
-          x.side === ask.side &&
-          x.coin === ask.coin &&
-          ['getting ready', 'half way', 'unsure', 'not there'].includes(x.state),
-      ),
+      open: [
+        ...(valueOf(items.read()) ?? []).filter(
+          (x) =>
+            x.id !== id &&
+            x.do === ask.do &&
+            x.side === ask.side &&
+            x.coin === ask.coin &&
+            ['getting ready', 'half way', 'unsure', 'not there'].includes(x.state) &&
+            !there.some((y) => same(x.id, y.id)),
+        ),
+        ...there,
+      ],
       until: Date.now() + REVIEW_MS,
     } satisfies Omit<WalletReviewed, symbol>);
     sealed.set(result, { user: r.user, wallet: r.wallet, id, desk: r.desk, steps, order, account: r.view.account, going: null });
     return result;
+  }
+  /** Wallets that still had a transaction on its way when something was reviewed. */
+  const waited = new Set<string>();
+  /**
+   * The very same repeated order or stop that goes on already, as the service has it this moment: the list here can be some seconds old, and after a
+   * sign-out nothing here knows of one that went out just before.
+   */
+  async function alike(r: Ready, ask: WalletAsk, pair: NonNullable<ReturnType<typeof pairOf>>): Promise<readonly WalletOrder[] | Refused> {
+    if (ask.do !== 'repeat' && ask.do !== 'stop') return [];
+    const v = await sure(() => call(deskSchemas.wallet, 'GET', `/v1/wallets/${r.wallet}`));
+    if (!v.ok) return refusalOf(v);
+    const equal = (a: string | null, b: string): boolean => a !== null && compare(dec(a) ?? ZERO, dec(b) ?? ZERO) === 0;
+    return v.data.plans
+      .filter((p) => {
+        const [one, two] = p.parts;
+        return (
+          p.kind === ask.do &&
+          p.state === 'active' &&
+          same(p.sellToken, pair.sell.address) &&
+          same(p.buyToken, pair.buy.address) &&
+          equal(p.sellPerPart, ask.give) &&
+          (ask.do === 'stop'
+            ? equal(p.trigger, ask.price)
+            : p.partsInAll === ask.times && (!one || !two || two.from - one.from === (two.number - one.number) * EVERY[ask.every]))
+        );
+      })
+      .map((p) => ofPlan(r.desk, p, Date.now(), v.data));
   }
   /** What the network takes for these transactions, and what there is to pay it with. */
   async function costOf(r: Ready, steps: readonly Step[], tries = 2): Promise<{ takes: Sum | null; fuel: Sum | null }> {
@@ -784,7 +830,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!node) return { is: 'no', why: NO_NETWORK };
     let { nonce, hash } = one;
     const { step } = one;
-    const unread = no('next.unread', 'The network can’t be read right now. Nothing more was sent. Try again in a moment.');
+    const unread = no('next.unread', UNREAD);
     if (hash === null && one.placed) {
       // Its permission stays as it is once the order is there, so only the order itself tells that it is.
       const says = await node('eth_call', [one.placed, 'latest']).catch(() => null);

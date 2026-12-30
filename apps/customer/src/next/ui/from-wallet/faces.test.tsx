@@ -427,6 +427,15 @@ test('the same order from before that is still open comes first, and going on is
   await vi.waitFor(() => expect(opened.at(-1)).toEqual({ k: 'fromwallet', id: 'o9', sent: 'ETH' }), 5000);
 });
 
+// Catches: a second weekly buy, because the first came through meanwhile and nothing said so before the press.
+test('the same weekly buy that goes on already is named before a second one can be held', async () => {
+  const twin = order({ do: 'repeat', state: 'runs', at: null, times: { done: 0, all: 12, next: SOON, gives: '40' } }),
+    WEEKLY: WalletAsk = { do: 'repeat', side: 'buy', coin: 'ETH', give: '40', every: 'week', times: 12, opened: 1 };
+  await show(plugOf(wallet({ review: async (ask) => reviewed(ask, { open: [twin] }) })), <PhoneSureWallet ask={WEEKLY} at={0} />);
+  await vi.waitFor(() => expect(box.textContent).toContain('“Buy ETH for $40, 12 times” is there already. This would be a second one.'));
+  expect(button('Hold to buy')).toBeUndefined();
+});
+
 // Catches: "nothing was signed" beside figures, permissions and a hold that look as if it could still go.
 test.each([
   ['the phone', () => <PhoneSureWallet ask={STOP} at={0} />],

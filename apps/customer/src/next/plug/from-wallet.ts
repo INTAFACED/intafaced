@@ -80,7 +80,7 @@ export interface WalletReviewed {
   readonly asks: number;
   /** Why it can't be confirmed as things stand, such as nothing to pay the network with. */
   readonly stop: string | null;
-  /** The same order from before that has no answer yet. It comes first: going on takes `'order anyway'`. */
+  /** The same order from before that has no answer yet, or a repeated one or a stop just like it that goes on. It comes first: going on takes `'order anyway'`. */
   readonly open: readonly WalletOrder[];
   readonly until: Time;
 }

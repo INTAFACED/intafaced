@@ -341,4 +341,6 @@ export const openSays = (x: WalletOrder): string =>
     ? `“${nameOf(x)}” from ${moment(x.at ?? x.ends)} has no answer yet. It may still trade until ${moment(x.ends)}.`
     : x.state === 'half way'
       ? `“${nameOf(x)}” from ${moment(x.at ?? x.ends)} isn’t finished. You can go on with it.`
-      : `“${nameOf(x)}” from ${moment(x.at ?? x.ends)} is still open.`;
+      : x.state === 'runs' || x.state === 'waits'
+        ? `“${nameOf(x)}” is there already. This would be a second one.`
+        : `“${nameOf(x)}” from ${moment(x.at ?? x.ends)} is still open.`;
