@@ -2663,9 +2663,7 @@ describe(`${SEEDS.length} random rounds, the last from seed ${SEEDS.at(-ROUNDS)}
         localStorage.clear();
         const b = browser({ permits: true }),
           ask = anyAsk(r),
-          sleeps = r.whole(1, 24),
-          // Now and then nobody ends anything, whatever the dice say: then the order goes on after all. Without enough of those the rest would prove little.
-          quiet = sleeps % 6 === 1;
+          sleeps = r.whole(1, 24);
         let [moment, ready] = [0, false];
         let wakes: (() => void) | null = null;
         const [two, three] = [b.tab(2), b.tab(3)],
