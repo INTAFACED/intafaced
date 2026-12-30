@@ -1,0 +1,5 @@
+await page.setViewportSize({width:2560,height:1440})
+await t.go('/trade/futures?from=film&layout=pro&place=positions')
+const b=await kit.venueBook(user)
+print(kit.here.sha,page.context().browser().version(),page.viewportSize(),await page.evaluate(()=>[navigator.platform,document.documentElement.dataset.try,document.querySelector('form[aria-label^="Order for"]')?.ariaLabel]),b.orders.length,b.positions.length,String(await kit.venueMoney(user)))
+print(await page.locator('.box:visible').evaluateAll(els=>els.map(e=>[e.querySelector('[data-menu]')?.dataset.menu,e.querySelector('[data-pick]')?.dataset.pick,e.innerText.replace(/\s+/g,' ').slice(0,80)])))
