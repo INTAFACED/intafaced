@@ -4965,7 +4965,8 @@ it('the desk: each distance under a field writes its own price there', async () 
   await show(desk(<>{parts.filter((x) => x.kind === 'ticket').map(boxed)}</>, plugOf()));
   const wrote: string[][] = [];
   for (const i of [...box.querySelectorAll('.exitFields > div')].keys()) {
-    const f = (): HTMLInputElement | null => box.querySelectorAll('.exitFields > div')[i]?.querySelector('input:not([type=checkbox])') ?? null;
+    const f = (): HTMLInputElement | null =>
+      box.querySelectorAll('.exitFields > div')[i]?.querySelector('input:not([type=checkbox])') ?? null;
     if (!f()) continue;
     await act(async () => f()!.focus());
     const all = new Set<string>();
@@ -4975,7 +4976,8 @@ it('the desk: each distance under a field writes its own price there', async () 
     }
     wrote.push([...all]);
   }
-  expect(wrote).toEqual([]);
+  // One, two, three and five percent from the price of now.
+  expect(wrote).toEqual([['3030', '3060', '3090', '3150']]);
 });
 // Catches: a line between two places that opens another move, and a day of the line of days that opens nothing; none of them is a button.
 it('the Mac: a press on a day of the line shows that day, and one on the way in or between two places opens it', async () => {
@@ -5653,6 +5655,10 @@ it.each(SEARCHES)('%s: the search goes one step back, and opens again under what
     await typeIn(field, 'btc');
     await settle();
     expect(over()).toBe(was);
+    if (name !== 'Mac') return;
+    // The key that leads to the search isn’t written into it.
+    await leaveSearch(name);
+    expect([await key(document.body, '/'), document.activeElement === field]).toEqual([false, true]);
   }
 });
 // Catches: arrows in the search that go the wrong way or stand still, and an Enter that takes another line than the lit one; the other laws of the search only take its first answer.
