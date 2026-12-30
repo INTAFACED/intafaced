@@ -1,0 +1,6 @@
+await page.setViewportSize({width:1140,height:800});
+await t.go('/trade').catch(async e=>print('go: '+e.message.slice(0,100)));
+await t.draws(30);
+await t.snap('trade-1140');
+print(page.url());
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.trim()).filter(Boolean).slice(0,80).join(' | '));
