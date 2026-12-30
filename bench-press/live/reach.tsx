@@ -3083,7 +3083,6 @@ const standsIn = (words: string, b: Element): string => `${words} in ${b.parentE
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
 /** `anew`: draws the screen as it was at first, for what came through one press and went with the next. */
 const TWICE = new Set(['desk first trade beside its ticket', 'phone ten minutes']);
-const WHY = new Map<string, string>(), LEFT: string[] = [];
 async function pressAll(page: string | null, screen: string, anew?: () => Promise<void>): Promise<string[]> {
   const mine = /\bline (l\d+)$/.exec(screen)?.[1];
   const wrong: string[] = [],
@@ -3132,26 +3131,28 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
     await fill();
     const b = pressable('').get(to);
     if (!b) return null;
-    done.add((last = to)); WHY.set(`${screen} | ${to}`, 'pressed');
+    done.add((last = to));
     return b;
   };
   const next = async (): Promise<HTMLElement | undefined> => {
     for (let i = 0; i < 40; i++) {
       const now = pressable('');
-      for (const [k, b] of now) { if (!done.has(k) && known.has(standsIn(k, b))) { done.add(k); WHY.set(`${screen} | ${k}`, 'known'); } else if (!WHY.has(`${screen} | ${k}`)) WHY.set(`${screen} | ${k}`, 'seen'); }
+      for (const [k, b] of now) if (!done.has(k) && known.has(standsIn(k, b))) done.add(k);
       for (const k of now.keys()) if (last && !done.has(k) && !through.has(k)) through.set(k, last);
       // A long list is one list in the code: its first two lines say it for all.
       // What chooses or filters comes last: it can take away what still has to be pressed.
       const left = [...now].filter(([x]) => !done.has(x));
-      const k = left.sort((x, y) => turn(x[1]) - turn(y[1])).find(([x]) => {
-        const n = (like.get(kindOfRow(x)) ?? 0) + 1;
-        if (n > 2) { done.add(x); WHY.set(`${screen} | ${x}`, 'like'); }
-        return n <= 2;
-      })?.[0];
+      const k = left
+        .sort((x, y) => turn(x[1]) - turn(y[1]))
+        .find(([x]) => {
+          const n = (like.get(kindOfRow(x)) ?? 0) + 1;
+          if (n > 2) done.add(x);
+          return n <= 2;
+        })?.[0];
       if (k !== undefined) {
         // What stands there from the start came through nothing.
         if (!last) for (const x of now.keys()) through.set(x, '');
-        done.add((last = k)); WHY.set(`${screen} | ${k}`, 'pressed');
+        done.add((last = k));
         like.set(kindOfRow(k), (like.get(kindOfRow(k)) ?? 0) + 1);
         return now.get(k);
       }
@@ -3220,7 +3221,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         chosen = chosenOf(b),
         want = named(b, page);
       opened.length = calls.length = 0;
-      const stood = location.href,
+      const inside = !!modal()?.contains(b),
+        stood = location.href,
         beside = stepOf(says) ? [nearby(b)].filter((x) => x !== null) : null;
       // A button that shows Enter is what Enter in its field does.
       let led = '';
@@ -3251,6 +3253,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
           }
         }
       }
+      // One that leads to the field finds the keyboard elsewhere.
+      if (/^Use my own trades/.test(says)) act(() => (document.activeElement as HTMLElement).blur());
       // A press that puts the keyboard somewhere did something too.
       const from = document.activeElement as HTMLElement,
         went = (): boolean =>
@@ -3330,7 +3334,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
           if (want[kind] && !want[kind].includes(id))
             wrong.push(`“${says}” names ${want[kind]!.join(', ')} and opens ${JSON.stringify(d)}`);
         // A trade that is over is one of theirs, and of the coin it stands with.
-        if (d.k === 'deal' && d.id && !DEALS.has(d.id)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
+        if ((d.k === 'deal' && d.id && !DEALS.has(d.id)) || (d.k === 'move' && !/^[mx]\d+$/.test(d.id!)))
+          wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
         if (mine && (d.k === 'deal' || d.k === 'move') && d.id !== OF_LINE[mine])
           wrong.push(`“${says}” of ${mine} opens ${JSON.stringify(d)}`);
         // Whoever isn’t known yet is who was typed.
@@ -3367,6 +3372,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
       const over = WINDOWS.find(([w]) => w.test(says));
       if (over && !opened.length && !calls.length && modal() && !modal()!.contains(b) && !over[1].test(wordsOf(modal()!)))
         wrong.push(`“${says}” opens “${wordsOf(modal()!).slice(0, 60)}”`);
+      if (/^(Esc )?Open\b/.test(says) && inside && !modal() && !opened.length && !calls.length) wrong.push(`“${says}” closes the window`);
       if (/couldn’t be read$/.test(says) && b.getAttribute('aria-expanded') === 'true') {
         await key(b, 'Escape');
         if (b.getAttribute('aria-expanded') === 'true') wrong.push(`Escape keeps “${says}” open`);
@@ -3412,7 +3418,6 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
     }
   };
   await walk();
-  if (done.size >= 300) LEFT.push(`${screen} FULL`);
   pressed.set(screen, placed);
   // Another amount, or a price a little above or below the one of now, and it is awake.
   const near = Number(priceOf(page ?? 'ETH'));
@@ -6151,8 +6156,6 @@ it('the laws met what they are about', () => {
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(3);
 });
-
-it('why', () => { const x = [...WHY].filter(([, w]) => w === 'seen').map(([k]) => k.slice(0, 130)); expect([...LEFT, x.length, ...x]).toEqual([]); });
 
 beforeEach(({ task }) => void ((globalThis as any).__test = task.name));
 it('writes down what was reached', async () => {
