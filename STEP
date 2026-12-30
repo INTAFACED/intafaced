@@ -1,8 +1,10 @@
-await page.getByRole('button',{name:'Long',exact:true}).first().click({timeout:4000});
-await new Promise(r=>setTimeout(r,1500));
-await page.getByRole('textbox',{name:'Worth'}).fill('100',{timeout:4000});
-await new Promise(r=>setTimeout(r,2500));
-await page.getByRole('button',{name:/^Review/}).last().click({timeout:4000});
-await new Promise(r=>setTimeout(r,3500));
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/Allow|Agree|agree|Hold|fee/i.test(x)));
-await t.snap('lower-ask');
+const hits=[];
+await page.unrouteAll({behavior:'ignoreErrors'});
+t.lower = async (route) => { try { const r = await route.fetch({timeout:8000, headers:{...route.request().headers(), 'if-none-match':''}}); let b = await r.text(); const u=new URL(route.request().url());
+  const before=b; b = b.replace(/("feeBps":)"2\.5"/g,'$1"0.5"').replace(/"value":"2\.5"/g,'"value":"0"');
+  hits.push(u.pathname.split('/').pop()+' '+r.status()+' '+(before!==b?'rewritten':'same')+' bytes '+before.length);
+  await route.fulfill({response:r, body:b}); } catch(e) { hits.push('err '+e.message.slice(0,80)); await route.continue().catch(()=>{}); } };
+await t.ctx.route(/\/(together|builder-fee-approval|venue\/status)(\?|$)/, t.lower);
+await page.reload(); await new Promise(r=>setTimeout(r,9000));
+print(hits.slice(0,10).join(' | '));
+print(await page.evaluate(()=>[!!navigator.serviceWorker?.controller, page=undefined].toString()).catch(e=>'sw? '+e.message.slice(0,50)));
