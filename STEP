@@ -1,4 +1,0 @@
-const p = t.page; await p.setViewportSize({ width: 1710, height: 980 }); await p.goto(new URL('/follow', p.url()).href); await kit.wait(5000); await p.addStyleTag({ content: '.fo-top input{caret-color:transparent}' }); await p.mouse.move(5,5); await t.snap('F-new');
-await p.locator('.fo-mine button').nth(1).click(); await p.mouse.move(5,5); await kit.wait(900); await t.snap('F-lost'); await p.locator('.fo-mine button').nth(0).click();
-await p.context().grantPermissions(['clipboard-read', 'clipboard-write']); await p.evaluate((w) => navigator.clipboard.writeText(w), '0x' + 'ab'.repeat(19) + 'ag'); await p.locator('.fo-field input').click(); await p.keyboard.press('Control+V'); await kit.wait(900); print(await p.evaluate(()=>document.querySelector('.fo-top').innerText.replace(/\n+/g,' / '))); await t.snap('F-wrong');
-const h = await home('phone'); await h.page.goto(new URL('/follow', h.page.url()).href); await kit.wait(5000); await h.snap('F-new');
