@@ -1,3 +1,5 @@
-await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(6000);
-let all = await page.locator('body').innerText(); print(all.slice(0,2500));
-await t.snap('activity2');
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(5000);
+let all = await page.locator('body').innerText(); const i = all.indexOf('What happened'); print(all.slice(0,500)); print(all.slice(i,i+600));
+await page.getByRole('button',{name:/What we tell you/}).click(); await page.waitForTimeout(5000);
+all = await page.locator('body').innerText(); const j = all.lastIndexOf('What we tell you'); print(all.slice(j,j+1500));
+await t.snap('tell');
