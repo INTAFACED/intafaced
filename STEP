@@ -1,11 +1,3 @@
-let off = 0, n = 0;
-for (const p of [144, 156.4, 150, 147.33, 161.01, 139.87, 152.22, 148.05, 155.55, 143.21, 158.9, 146.6]) {
-  await kit.price('SOL', p);
-  await page.waitForTimeout(3500);
-  const r = await page.evaluate(() => ({ price: document.querySelector('.stage')?.innerText.match(/1\d\d\.\d\d/)?.[0], big: document.querySelector('.has .g-lead span')?.innerText.replace(/\n/g, ' '), line: document.querySelector('.has-where')?.innerText.replace(/\n/g, ' ') }));
-  const same = r.big && r.line && r.line.endsWith(r.big.match(/[−+]?\$[\d.,]+/)[0]);
-  n++; if (!same) off++;
-  print(p, r.price, '|', r.big, '|', r.line, '|', same ? 'same' : 'DIFFERENT');
-  if (p === 144 || p === 156.4) await t.snap('own' + p);
-}
-print(n, 'prices,', off, 'different');
+print(JSON.stringify(await kit.price('SOL', 144)) ?? 'undefined');
+for (let i = 0; i < 5; i++) { await page.waitForTimeout(3000); print(await page.evaluate(() => document.querySelector('.has')?.innerText.slice(0, 120) + ' / ' + document.title)); }
+await t.snap('p144');
