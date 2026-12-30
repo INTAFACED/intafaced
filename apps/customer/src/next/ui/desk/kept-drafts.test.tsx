@@ -606,7 +606,7 @@ describe('one unsent order for each market', () => {
 describe('two tickets that go to another market together', () => {
   const twin = () => at('[data-twin]')!;
   /** Both can be seen: happy-dom lays nothing out, and the desk's keys count only what is on screen. */
-  const seen = () => vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+  const seen = () => vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue(partial<DOMRectList>({ length: 1 }));
   beforeEach(async () => {
     await act(async () => desk.set({ twin: true }));
     await type('Size', '237');
