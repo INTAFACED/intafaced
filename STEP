@@ -1,7 +1,6 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500); await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await t.go('/'); await t.go('/money'); await page.getByRole('button',{name:/What moved lately/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
 const f = page.getByLabel('Filter activity');
-const read = async () => (await f.evaluate(e=>{let n=e; for(let i=0;i<8;i++){n=n.parentElement; if(n.innerText.length>40 && /line|Nothing/i.test(n.innerText)) break;} return n.innerText})).replace(/\n+/g,' | ').slice(0,900);
-print((await page.locator('body').innerText()).split('Everything that happened')[1].replace(/\n+/g,' | ').slice(0,900));
-for (const q of ['99.28','BTC bought','bought','BTC','coin','0.01','0.07']) { await f.fill(q); await page.waitForTimeout(2500); print(q,'::',await read()); if(['99.28','BTC','0.01'].includes(q)) await t.snap('c-'+q.replace(' ','_')); }
+const read = async () => (await f.evaluate(e=>{let n=e; for(let i=0;i<8;i++){n=n.parentElement; if(n.innerText.length>40 && /line|Nothing/i.test(n.innerText)) break;} return n.innerText})).replace(/\n+/g,' | ').slice(0,400);
+for (const q of ['0.0139','0.03','sold','1,557.5']) { await f.fill(q); await page.waitForTimeout(2500); print(q,'::',await read()); if(q==='0.0139') await t.snap('tiny'); }
 await f.fill('');
+await t.go('/');
+print(await t.long('SOL', 300));
