@@ -1,0 +1,9 @@
+print(Object.keys(kit.here.rooms));
+const api = await page.evaluate(async () => (await fetch('/api/onchain/chains')).status);
+print('chains', api);
+await t.go('/trade');
+await page.getByText(/^(ETH|Ethereum)$/).first().click().catch(e => print(e.message.slice(0,200)));
+await page.waitForTimeout(3000);
+print(page.url());
+print((await page.locator('body').innerText()).slice(0, 3000));
+await t.snap('eth-laptop');
