@@ -90,6 +90,8 @@ export type LiveRunCode =
   | 'quant.test_not_named'
   | 'quant.test_differs'
   | 'quant.test_unfinished'
+  | 'quant.test_broken'
+  | 'quant.test_on_made_up_prices'
   | 'quant.test_unread';
 
 export class LiveRunError extends Error {

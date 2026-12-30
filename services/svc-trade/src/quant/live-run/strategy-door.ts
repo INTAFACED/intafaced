@@ -26,7 +26,7 @@ import {
 import { OWN_MOVE_PREFIX, type UserVenueDoor, UserVenueDoorError } from '../../venue/user-venue-door.js';
 import type { StoredVenueAction } from '../../venue/prepared-action-store.js';
 import type { EverythingNow, EverythingOff } from './everything-off.js';
-import type { LabTests, NotNamed, TestStands } from './lab-tests.js';
+import type { LabTests, NotNamed, Tested, TestStands } from './lab-tests.js';
 import { ALERT_PATH, alertMessage, newAlertKey } from './alerts.js';
 import { LiveRunError, type LiveRunCode, type LiveRuns } from './live-runs.js';
 import { tradesOf } from './run-result.js';
@@ -98,6 +98,16 @@ const TEST_SAYS: Readonly<Record<Exclude<TestStands['is'], 'may_run'>, readonly 
     'nothing was traded in that test, so it says nothing about a run. Nothing was started',
     409,
   ],
+  broken: [
+    'quant.test_broken',
+    'the lab found that test broken: it knew prices from later, or gave another result the second time. Its result says nothing about a run. Nothing was started',
+    409,
+  ],
+  made_up_prices: [
+    'quant.test_on_made_up_prices',
+    'that test ran on made-up prices, so its result says nothing about a run. Test it on the real market first. Nothing was started',
+    409,
+  ],
   unread: ['quant.test_unread', 'the lab did not answer, so that test can’t be looked at. Nothing was started. Try again in a moment', 503],
 };
 
@@ -138,6 +148,20 @@ const heldOut = (open: readonly Held[] | null) =>
     stop: stop && { at: formatAmount(stop.at), loss: formatAmount(stop.loss) },
   }));
 
+/** The one verdict that needs no yes. */
+const NOTHING_AGAINST_IT = 'nothing_against_it';
+const testOut = (
+  { verdict, says, money, orderValue, takeProfitPercent }: Tested,
+  accepted: string | null,
+): NonNullable<Started['test']> => ({
+  verdict,
+  says,
+  needsYes: verdict !== NOTHING_AGAINST_IT && verdict !== accepted,
+  money: formatAmount(money),
+  orderValue: formatAmount(orderValue),
+  takeProfitPercent: takeProfitPercent && formatAmount(parseAmount(takeProfitPercent)),
+});
+
 /** The typed data exactly as the wallet has to sign it. */
 const toSign = (step: ToSign['step'], actionKey: string, { digest, typedData }: PreparedVenueAction): ToSign => ({
   step,
@@ -167,7 +191,11 @@ export class StrategyDoor {
     const { source } = input;
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
-    const strategy = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
+    const tested = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
+    const strategy = tested?.strategy ?? null;
+    const test = tested && testOut(tested, input.acceptsVerdict);
+    // What the lab holds against it is told first, and it takes a yes to just that. Until then nothing is signed, sent or stored.
+    if (test?.needsYes) return { run: run && (await this.get(principal, runId)), sign: null, test };
     if (run && strategy !== null) await signals.store.keepStrategy(run, strategy);
     if (signed) {
       await this.sign(principal, runId, signed);
@@ -179,14 +207,14 @@ export class StrategyDoor {
     const place = run
       ? { subAccount: run.subAccount }
       : await this.accountFor(principal, { venue, main, runId, money: parseAmount(input.money) });
-    if ('sign' in place) return { run: null, sign: place.sign };
+    if ('sign' in place) return { run: null, sign: place.sign, test };
     const { subAccount } = place;
     const { asked, view } = await this.begin(principal, { ...input, runId, owner, subAccount }, { region, venue });
     if (strategy !== null) await signals.store.keepStrategy({ userId: principal.userId, runId }, strategy);
     const waits = view.next && !view.next.signed ? view.next : null;
     if (waits) {
       const fee = await this.feeToAgree(principal, { venue, account: { ...main, subAccount }, runId, symbol: input.symbol });
-      if (fee) return { run: await this.get(principal, runId), sign: fee };
+      if (fee) return { run: await this.get(principal, runId), sign: fee, test };
     }
     // One that was signed and has no answer yet goes out once more as it is. It can only count once.
     if (view.next?.signed) await this.again(principal, view.next.actionKey);
@@ -195,14 +223,15 @@ export class StrategyDoor {
     return {
       run: await this.get(principal, runId),
       sign: next && toSign(next.actionKey.startsWith('algo:fund:') ? 'move_money' : 'let_it_trade', next.actionKey, next.prepared),
+      test,
     };
   }
 
-  /** The strategy as it was tested. Null: signals come from outside, and no test of it was named. */
+  /** What was tested. Null: signals come from outside, and no test of it was named. */
   private async mayTakeOver(
-    { testId, source, named, symbol, intervalMs, stopPercent }: Omit<StartInput, 'signed'>,
+    { testId, source, named, symbol, intervalMs, stopPercent }: Omit<StartInput, 'signed' | 'acceptsVerdict'>,
     forwarded: Readonly<Record<string, string>>,
-  ): Promise<unknown> {
+  ): Promise<Tested | null> {
     if (testId === null) {
       if (source === 'strategy') refuse('quant.live_request_invalid', 'a strategy of ours starts from a finished test of it', 400);
       return null;
@@ -230,7 +259,14 @@ export class StrategyDoor {
         `that test was made on ${tested.coin}, on candles of ${tested.intervalMs / 60_000} minutes, with a stop at ${tested.stopPercent}%. Test what you want to run first. Nothing was started`,
         409,
       );
-    return tested.strategy;
+    // With a strategy of ours the lab takes the profit there too. With alerts nobody here could.
+    if (source === 'alert' && tested.takeProfitPercent !== null)
+      refuse(
+        'quant.test_differs',
+        `that test took its profit at ${tested.takeProfitPercent}%, and a run on alerts knows no such target. Test it without one first. Nothing was started`,
+        409,
+      );
+    return tested;
   }
 
   private async sign(principal: Principal, runId: string, { actionKey, signature }: Signed): Promise<void> {
