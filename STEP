@@ -1,2 +1,2 @@
-await page.getByText('$50',{exact:true}).last().click(); await page.getByText('4 times',{exact:true}).click(); await page.waitForTimeout(2000);
-const x=(await page.locator('body').innerText()); const i=x.indexOf('From my wallet'); print(x.slice(i,i+2000)); await t.snap('gh-regular-50');
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(8000);
+const x=(await page.locator('body').innerText()); const i=x.indexOf('From my wallet'); print(x.slice(Math.max(0,i-200),i+2500)); await t.snap('gh-review');
