@@ -4546,6 +4546,16 @@ it('the laws met what they are about', () => {
   expect(met.asked).toBeGreaterThan(5);
 });
 
+it('DBG', async () => {
+  const out: unknown[] = [];
+  for (const [n, , d] of SCREENS.filter(([x]) => /^mac money|in danger$|that is open$/.test(x))) {
+    await show(<b />);
+    await show(d(plugOf()));
+    out.push(n + ' :: ' + [...pressable('').keys()].join(' ; ').slice(0, 700));
+  }
+  expect(out).toEqual(['none']);
+});
+
 it('writes down what was reached', async () => {
   const { writeFileSync } = await vi.importActual<typeof import('node:fs')>('node:fs');
   writeFileSync(process.env['REACH']!, JSON.stringify({ drawn: [...(globalThis as any).__drawn], called: [...(globalThis as any).__called] }));
