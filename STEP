@@ -1,6 +1,6 @@
 const ph = await open('phone'); const p = ph.page; p.setDefaultTimeout(6000);
-await p.goto(new URL('/activity', p.url()).href); await p.waitForTimeout(5000);
-let h = await p.locator('.activity').innerText().catch(e=>e.message.slice(0,100)); print('PHONE ACTIVITY: ' + h.slice(0,300).replace(/\n+/g,' | ')); await ph.snap('activity');
-await p.goto(new URL('/coin/ETH', p.url()).href); await p.waitForTimeout(5000);
-let s = await p.locator('body').innerText(); const k = s.search(/can.t be sold from here/); print('PHONE ETH: ' + s.slice(Math.max(0,k-250), k+100).replace(/\n+/g,' | ')); await ph.snap('eth');
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | ').slice(0,500));
+let s = await p.locator('body').innerText(); const k = s.indexOf('You own'); print('OWN: ' + s.slice(k, k+400).replace(/\n+/g,' | '));
+await p.getByRole('button', { name: 'Buy', exact: true }).last().click(); await p.waitForTimeout(2500);
+await p.getByText('From my wallet', {exact:true}).last().click().catch(e=>print(e.message.slice(0,150))); await p.waitForTimeout(2500);
+print((await p.locator('body').innerText()).slice(-700).replace(/\n+/g,' | '));
+await ph.snap('buy-ticket');
