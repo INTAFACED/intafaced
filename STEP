@@ -1,4 +1,10 @@
 const mask = (s) => String(s).replace(/0x[0-9a-fA-F]{3,}(\s*[…\.]+\s*[0-9a-fA-F]+)?/g, '0x…').replace(/\n+/g, ' | ');
-await page.waitForTimeout(8000);
-print('HERO', mask(await page.locator('.fo-hero').first().innerText()).slice(0, 600));
-print('SIDE', mask(await page.locator('main.fo .fo-side').first().innerText()).slice(0, 900));
+const t0 = Date.now(); let last = '';
+while (Date.now() - t0 < 150000) {
+  const s = mask(await page.locator('.fo-hero').first().innerText());
+  const short = (s.match(/\d+%/g)?.[0] ?? '') + ' ' + (s.match(/Certain already[^|]*\|?[^|]*/)?.[0] ?? '') + ' ' + (s.match(/Reading[^|]*|Working[^|]*|Waiting[^|]*|would have become[^|]*|Nobody can say[^|]*/)?.[0] ?? '');
+  if (short !== last) { last = short; print(((Date.now() - t0) / 1000).toFixed(0) + 's', short.slice(0, 500)); }
+  if (/would have become|Nobody can say/.test(s) && !/made-up/.test(s)) break;
+  await page.waitForTimeout(2000);
+}
+print(mask(await page.locator('.fo-hero').first().innerText()).slice(0, 1100));
