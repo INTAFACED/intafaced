@@ -1,4 +1,3 @@
-t = PHT; page = PH; await asks();
-await D().getByRole('button', { name: /^Everyday wallet/ }).last().click(tm); await S(1500); await b(/^Use 0x/).click(tm); await S(3500); await hold2(/^Hold to/); await watch(25, /Everyday wallet 0x/); await S(2500); print('NAME AGAIN', await asks(), count(), (await dlg(1500))[0].slice(0, 420));
-await D().getByRole('button', { name: /^Send back/ }).last().click(tm); await S(1500); await page.getByLabel(/How much/).last().fill('80', tm); await S(800); print('off', await b('Look at it once more').getAttribute('aria-disabled')); await b('Look at it once more').click(tm); await S(3500); print((await dlg(1800))[0].slice(100, 500));
-await hold2(/^Hold to/); await watch(25, /Protected money \$0/); await S(1500); print('END', await asks(), count()); await shot('protect-11'); print((await dlg(1500))[0].slice(0, 400));
+t = PHT; page = PH; await page.goto(kit.PUBLIC + '/coin/ETH', { waitUntil: 'domcontentloaded' }); await S(3500); await hook(); count();
+await page.getByRole('button', { name: /^Buy/ }).filter({ visible: true }).last().click(tm); await S(2000); await shot('order-1'); print((await btns()).slice(-25), (await say(600)));
+await page.getByText('From my wallet', { exact: true }).filter({ visible: true }).last().click(tm); await S(1500); await shot('order-2'); print((await btns()).slice(-25), (await say(700)));
