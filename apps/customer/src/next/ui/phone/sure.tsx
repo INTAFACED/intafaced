@@ -626,3 +626,5 @@ function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
     </div>
   );
 }
+declare const cash: (v: unknown) => string;
+export const plantFee = (w: { fee: string }) => cash(w.fee);

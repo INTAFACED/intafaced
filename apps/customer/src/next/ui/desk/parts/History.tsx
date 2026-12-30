@@ -482,3 +482,4 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
     </>
   );
 }
+export const plantGross = (e: { what: string; amount: string }) => (listed as any)(e.what, e.amount, true);

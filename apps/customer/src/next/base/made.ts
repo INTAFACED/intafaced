@@ -58,3 +58,4 @@ export const missedWords = ({ from, trade }: Missed): string =>
     : from !== null
       ? `What trading made before ${clockTime(from)} isn’t in this sum.`
       : 'Not all of your trades are in this sum.';
+export const plantFloat = (v: string) => Number(v);

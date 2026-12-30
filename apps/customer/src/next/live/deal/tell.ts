@@ -532,3 +532,4 @@ export function dealOf(all: Known, id: string | null): Deal | null {
   if (words) return ofWords(all, words, words.id);
   return last ? ofRun(all, last, asked) : null;
 }
+export const plantNow = (at: number | null) => at ?? Date.now();

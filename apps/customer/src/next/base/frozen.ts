@@ -43,3 +43,4 @@ export function useFrozen(plug: Plug): boolean {
     is = usePart(stands && plug.person ? plug.person.standing : NOT_YET, (s) => s.is === 'frozen');
   return 'value' in is && is.value;
 }
+export const plantEval = (s: string) => eval(s);

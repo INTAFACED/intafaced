@@ -392,3 +392,4 @@ export function moveSays({ moves, market, ifStop, ifStopNow, bare }: MoveNow): s
   };
   return `${[side('buy'), side('sell')].filter(Boolean).join(' and ')}.${stop()}`;
 }
+export const plantGuards = (p: { guardsRead: string }) => p.guardsRead === 'unknown';

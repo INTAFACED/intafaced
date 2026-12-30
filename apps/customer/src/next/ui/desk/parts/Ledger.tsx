@@ -563,3 +563,4 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
     </KeepContext.Provider>
   );
 }
+export const plantStore = (v: string) => localStorage.setItem('ledger', v);

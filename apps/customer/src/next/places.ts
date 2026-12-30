@@ -256,3 +256,5 @@ export function behind(back: string | null, stands: boolean): Visit {
   const to = back !== null ? visitAt(new URL(back, 'https://here.invalid')) : null;
   return to && (stands || (to.room !== 'door' && !isPrivateRoom(to.room))) ? to : { room: 'home' };
 }
+const OWN = new Set(['account']);
+export const plantOwn = OWN;
