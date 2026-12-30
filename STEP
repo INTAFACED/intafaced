@@ -1,11 +1,9 @@
-await kit.room('onchain');
 globalThis.side = () => kit.squash(t.page.locator('.side').last());
-globalThis.from = async (way) => { await t.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(t.page); await kit.wait(2500); await t.page.locator('.s-do button:visible', { hasText: way }).first().click(); await kit.wait(1200); await t.page.locator('.side .lens button:visible', { hasText: 'From my wallet' }).click(); await kit.wait(1000); };
+globalThis.from = async (way) => { await t.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(t.page); await kit.wait(2500); const o = t.page.locator('.s-do button:visible', { hasText: way }).first(); if (await o.count()) await o.click(); else await t.page.getByRole('tab', { name: way, exact: true }).first().click(); await kit.wait(1200); await t.page.locator('.side .lens button:visible', { hasText: 'From my wallet' }).click(); await kit.wait(1000); };
 globalThis.hold = async () => { await t.page.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1300 }); };
-await from('Buy');
-await t.page.getByRole('button', { name: 'Show that it’s your wallet' }).click(); await kit.wait(4000);
-await t.page.getByRole('button', { name: /^Put .* in it/ }).click(); await kit.wait(9000);
-await t.page.goto(kit.PUBLIC + '/coin/ETH'); await from('Buy');
-await t.page.locator('.side .big input:visible').fill('200'); await t.page.locator('.side .lens button:visible', { hasText: 'At a price' }).click(); await kit.wait(1200); print('form', await side());
-await t.page.locator('.side .form > .press:visible').click(); await t.page.getByText('The network takes').first().waitFor({ timeout: 20000 }); await kit.wait(700); print('at sure', await side()); await t.snap('at-sure');
-await hold(); await kit.wait(9000); print('at on', await side()); await t.snap('at-on');
+globalThis.toSure = async (name) => { await t.page.locator('.side .form > .press:visible').click(); await t.page.getByText('The network takes').first().waitFor({ timeout: 20000 }); await kit.wait(700); print(name, 'SURE', await side()); await t.snap(name + '-sure'); };
+await from('Buy'); print(await side());
+await t.page.locator('.side .big input:visible').fill('200'); await t.page.locator('.side .lens button:visible', { hasText: 'At a price' }).click(); await kit.wait(1200);
+await toSure('at'); await hold(); await kit.wait(9000); print('at ON', await side()); await t.snap('at-on');
+await from('Buy'); await t.page.locator('.side .big input:visible').fill('25'); await t.page.locator('.side .lens button:visible', { hasText: 'Regularly' }).click(); await kit.wait(1200);
+await toSure('week'); await hold(); await kit.wait(20000); print('week ON', await side()); await t.snap('week-on');
