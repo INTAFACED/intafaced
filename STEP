@@ -1,0 +1,16 @@
+const sleep = (p, ms) => p.waitForTimeout(ms);
+await t.out(200); globalThis.B = await kit.another(); await B.out(200);
+const stamp = Date.now().toString(36).slice(-5); globalThis.NA = 'ana_'+stamp; globalThis.NB = 'bee_'+stamp;
+for (const [p, name] of [[page, NA], [B.page, NB]]) {
+  await p.getByRole('button',{name:'Your account'}).first().click(); await sleep(p,2500);
+  await p.getByRole('button',{name:/the name others see/}).click(); await sleep(p,1500);
+  await p.getByRole('textbox',{name:'Others see'}).fill(name); await sleep(p,800); await p.getByRole('button',{name:'Take it'}).click(); await sleep(p,3000);
+}
+await B.page.getByRole('tab',{name:'Money'}).click(); await sleep(B.page,3000);
+await B.page.getByRole('button',{name:'Pay somebody',exact:true}).first().click(); await sleep(B.page,2000);
+await B.page.getByRole('textbox',{name:'They get $'}).fill('40');
+await B.page.getByRole('textbox',{name:'To'}).fill(NA); await sleep(B.page,3000);
+await B.page.getByRole('button',{name:new RegExp('@'+NA)}).first().click(); await sleep(B.page,2000);
+await B.page.getByRole('button',{name:/^Review/}).click(); await sleep(B.page,4000);
+await B.page.getByRole('button',{name:'Hold to pay'}).hover(); await B.page.mouse.down(); await sleep(B.page,2500); await B.page.mouse.up(); await sleep(B.page,30000);
+print('paid');
