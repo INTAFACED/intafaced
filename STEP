@@ -1,8 +1,18 @@
-const A = '0x' + '1'.repeat(40), B = '0x' + '2'.repeat(40);
-const clean = (s) => s.replaceAll(A,'ADDR1').replaceAll(B,'ADDR2').replace(/\s+/g,' ');
-for (const w of [`withdraw 999999 usdc from trading to ${A}`, 'withdraw 100 to', 'withdraw 100 0x123', `send 25 from spending to ${B}`, 'move 999999 from trading to wallet']) {
-  for (let i = 0; i < 4; i++) await page.keyboard.press('Escape');
-  await page.waitForTimeout(700);
-  print(`## desk ${clean(w)}`); print(clean(await t.ask(w)).slice(0,300));
-  print(await t.snap('desk2-' + clean(w).replace(/\W+/g,'-')));
-}
+print(await t.long('ETH', 100));
+let p = await home('phone'); await p.go('/home');
+let down = false; const socks = [];
+await p.page.routeWebSocket(/.*/, (ws) => { if (down) return ws.close(); const s = ws.connectToServer(); socks.push([ws, s]); });
+await p.page.goto(p.page.url()); await p.page.waitForTimeout(8000);
+print('phone fresh:', (await p.ask('eth at 1600')).slice(0,250));
+const h = [await p.holdBack('tickers', { fail: 503 }), await p.holdBack('market-states', { fail: 503 })];
+down = true; for (const [a, b] of socks) { await a.close().catch(()=>{}); await b.close().catch(()=>{}); }
+await p.page.waitForTimeout(90_000);
+const box = p.page.getByRole('combobox').filter({ visible: true }).last();
+await box.fill('eth at 1600 '); await p.page.waitForTimeout(1500);
+print('phone prices away:', (await p.page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).replace(/\s+/g,' ').slice(0,250));
+print(await p.snap('scenario-old'));
+down = false; for (const x of h) print(await x.letGo().catch(e => e.message));
+await p.go('/home');
+for (const w of ['withdraw 1,500', 'withdraw 1,500.25', 'withdraw 1,5']) { await p.go('/home'); print(w, '=>', (await p.ask(w)).slice(0,200)); }
+await p.go('/home');
+print(await t.close('ETH'));
