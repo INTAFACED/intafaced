@@ -1,5 +1,4 @@
-const b = globalThis.tb; await b.page.reload(); await b.page.waitForTimeout(4000);
-const m = (await b.page.locator('body').innerText()).match(/You are @(\S+)/); globalThis.bh = m?.[1]; print('B is', bh);
-if (!bh) print((await b.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
-const h = await toPeople('Ask'); await fillAsk(h.page, '7', bh, 'TEST lunch'); await h.snap('a-ask');
-print((await said(h.page)).match(/You ask for.{0,260}/)?.[0]);
+const h = await home('laptop'); // same page
+const pg = h.page; const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
+const hh = await toPeople('Ask'); await fillAsk(hh.page, '7', bh, 'TEST lunch');
+await pg.getByText('@' + bh).filter({ visible: true }).first().click(); await pg.waitForTimeout(2500); await hh.snap('a-ask2');
