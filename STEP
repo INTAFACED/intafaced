@@ -1,3 +1,4 @@
+t = await home('phone'); page = t.page;
 const form = () => page.evaluate(() => [...document.querySelectorAll('input')].filter(e=>e.getClientRects().length).map(e=>`[${e.getAttribute('aria-label')||e.labels?.[0]?.innerText||''}=${e.value}]`).join(' '));
 const box = page.locator('[aria-label="Search or say what to do"]:visible').first();
 for (const line of ['withdraw 100 to', 'withdraw', 'deposit 100', 'send 100']) {
