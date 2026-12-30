@@ -4,7 +4,9 @@ import { readBack } from '../format/read-back.js';
 import { need } from '../fx.js';
 import { Refusal } from '../refusal.js';
 import { readPine } from './pine.js';
-import { readWords } from './words.js';
+import { CoinNames } from './coins.js';
+import { offersFor, type Lacks, type Tried } from './offers.js';
+import { readOnce, readWords, type FromWords, type Word } from './words.js';
 
 export interface Draft {
   readonly strategy: Strategy;
@@ -85,12 +87,87 @@ export function draftFrom(request: DraftRequest, listed: readonly string[] = [])
   }
 }
 
+/** The same for a person who waits for an answer: words the lab cannot read are no dead end, and beside the "no" stands what it can read near them. */
+export function draftOrOffers(request: DraftRequest, listed: readonly string[]): Draft {
+  try {
+    return draftFrom(request, listed);
+  } catch (error) {
+    if (request.from === 'words' && error instanceof Refusal && /^lab\.(not_understood|incomplete|format_invalid)$/.test(error.code))
+      throw new Refusal(error.code, error.detail, { ...error.more, offers: offersNear(request, listed) });
+    throw error;
+  }
+}
+
+function offersNear(request: DraftRequest, listed: readonly string[]): ReturnType<typeof offersFor> {
+  const form = request.settings ?? {};
+  const names = new CoinNames(listed);
+  const tryOut = (words: readonly Word[]): Tried => {
+    const read = (usual: Settings): ReturnType<typeof readOnce> => readOnce(words, { ...usual, ...form }, names);
+    const [first, byDay] = [read(need(USUAL[0]).is), (): ReturnType<typeof readOnce> => read(DAYS.is)];
+    const days = first.needsDays && form.interval === undefined ? byDay() : null;
+    const isByDay = days !== null && days.problems.length === 0;
+    // Where days did not help, what stopped it then is what is really in the way.
+    const got = days ?? first;
+    if (got.problems.length > 0) return { stopped: got.stopped, why: got.problems[0]?.why ?? '' };
+    const said = { ...form, ...got.settings };
+    const isMissing: Record<Lacks, boolean> = {
+      entry: got.rules === null || (got.rules.enterLong === undefined && got.rules.enterShort === undefined),
+      coin: said.coin === undefined,
+      stop: said.stopPercent === undefined,
+    };
+    const lacks = (['entry', 'coin', 'stop'] as const).filter((what) => isMissing[what]);
+    if (lacks.length > 0) return { lacks };
+    try {
+      return { draft: fromRead(got, { form, isByDay }) };
+    } catch (error) {
+      if (error instanceof Refusal) return null;
+      throw error;
+    }
+  };
+  return offersFor({ text: request.text, form, names, listed, tryOut });
+}
+
+/** From words that were read to a draft, with what people leave out filled in. */
+function fromRead(
+  read: FromWords,
+  { form, isByDay, name }: { readonly form: Settings; readonly isByDay: boolean; readonly name?: string },
+): Draft {
+  if (read.rules === null)
+    throw new Refusal('lab.incomplete', 'it does not say when to buy or to sell short, as "buy when the 20 EMA crosses above the 50 EMA"');
+  const usual = missingFrom(read.settings, form).map((u) => (isByDay && u.key === DAYS.key ? DAYS : u));
+  const settings = settled(read.settings, Object.assign({}, form, ...usual.map((u) => u.is)));
+  return finish(strategyOf({ name: name ?? `${settings.coin} ${settings.interval} from words`, signal: read.rules, settings }), {
+    notes: [...read.notes, ...usual.map(({ why }) => ({ line: null, text: '', why }))],
+    notNamed: usual.map((u) => u.key),
+  });
+}
+const strategyOf = ({
+  name,
+  signal,
+  settings,
+}: {
+  readonly name: string;
+  readonly signal: unknown;
+  readonly settings: Settings;
+}): Strategy => {
+  const { coin, interval, size, stopPercent, takeProfitPercent } = settings;
+  return checkedStrategy({
+    format: FORMAT,
+    name,
+    coin,
+    interval,
+    signal,
+    size,
+    stopPercent,
+    ...(takeProfitPercent === undefined ? {} : { takeProfitPercent }),
+  });
+};
+
 function translated(request: DraftRequest, listed: readonly string[]): Draft {
   const form = request.settings ?? {};
   let signal: unknown;
   let settings: Settings;
   let notes: Problem[] = [];
-  let notNamed: readonly NotNamed[] = [];
   let name = request.name;
   if (request.from === 'format') {
     let value: unknown;
@@ -101,15 +178,21 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
     }
     return finish(checkedStrategy(value), {});
   }
+  if (request.from === 'words') {
+    const read = (usual: Settings): FromWords => readWords(request.text, { ...usual, ...form }, listed);
+    const first = read(need(USUAL[0]).is);
+    const byDay = first.needsDays && form.interval === undefined ? read(DAYS.is) : null;
+    const isByDay = byDay !== null && byDay.problems.length === 0;
+    // Where days did not help, what stopped it then is what is really in the way.
+    const got = byDay ?? first;
+    refuseFirst(got.problems);
+    return fromRead(got, { form, isByDay, name });
+  }
   if (request.from === 'code') {
     signal = { kind: 'code', language: 'javascript', source: request.text.replaceAll('\r\n', '\n'), inputs: [] };
     settings = settled({}, form);
   } else {
-    const inWords = (usual: Settings): ReturnType<typeof readWords> => readWords(request.text, { ...usual, ...form }, listed);
-    const first = request.from === 'pine' ? readPine(request.text) : inWords(need(USUAL[0]).is);
-    const byDay = 'needsDays' in first && first.needsDays && form.interval === undefined ? inWords(DAYS.is) : null;
-    const isByDay = byDay !== null && byDay.problems.length === 0;
-    const read = isByDay ? byDay : first;
+    const read = readPine(request.text);
     refuseFirst(read.problems);
     if (read.rules === null)
       throw new Refusal(
@@ -117,27 +200,12 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
         'it does not say when to buy or to sell short, as "buy when the 20 EMA crosses above the 50 EMA"',
       );
     signal = read.rules;
-    const usual = request.from === 'words' ? missingFrom(read.settings, form).map((u) => (isByDay && u.key === DAYS.key ? DAYS : u)) : [];
-    settings = settled(read.settings, Object.assign({}, form, ...usual.map((u) => u.is)));
-    notNamed = usual.map((u) => u.key);
-    notes = [...read.notes, ...usual.map(({ why }) => ({ line: null, text: '', why }))];
-    if (name === undefined && 'name' in read && typeof read.name === 'string') name = read.name;
+    settings = settled(read.settings, form);
+    notes = [...read.notes];
+    if (name === undefined && typeof read.name === 'string') name = read.name;
   }
   name ??= `${settings.coin} ${settings.interval} from ${request.from}`;
-  const { coin, interval, size, stopPercent, takeProfitPercent } = settings;
-  return finish(
-    checkedStrategy({
-      format: FORMAT,
-      name,
-      coin,
-      interval,
-      signal,
-      size,
-      stopPercent,
-      ...(takeProfitPercent === undefined ? {} : { takeProfitPercent }),
-    }),
-    { notes, notNamed },
-  );
+  return finish(strategyOf({ name, signal, settings }), { notes });
 }
 
 const finish = (strategy: Strategy, { notes = [], notNamed = [] }: { notes?: Problem[]; notNamed?: readonly NotNamed[] }): Draft => ({
