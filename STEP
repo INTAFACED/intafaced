@@ -1,4 +1,4 @@
-await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(3000);
-const m = page.locator('main').last(); const b = await m.innerText();
-print(new Date().toISOString(), page.url(), b.slice(0,1500));
-print(await t.snap('activity'));
+await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(3000);
+const d = page.getByRole('dialog').last();
+print(new Date().toISOString(), (await d.count()) ? (await d.innerText()).slice(0,1200) : (await page.locator('body').innerText()).slice(0,600));
+print(await t.snap('account'));
