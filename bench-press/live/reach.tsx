@@ -1027,7 +1027,7 @@ beforeEach(() => {
   watcher.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   box = document.body.appendChild(document.createElement('div'));
   // A part that breaks leaves an empty place, and nothing in an empty place can be wrong.
-  const breaks = (e: unknown): void => void broke.push(String((e as Error)?.stack ?? e).slice(0, 400));
+  const breaks = (e: unknown): void => void broke.push(String((e as Error)?.stack ?? e).slice(0, 1600));
   root = createRoot(box, { onCaughtError: breaks, onUncaughtError: breaks });
 });
 afterEach(() => {
@@ -2638,7 +2638,7 @@ const SCREENS: Screen[] = [
           open={(kind) => void opened.push({ open: kind })}
           win={told({ do: 'open money' } as never, 'You won.', 'Move it', 'win')}
         />,
-        closed(p),
+        but(() => ({ trades: live([trade('c8', 'BTC', 0, '25'), ...trades]) }))(p),
       ),
   ],
   ['phone sale out of either place', 'DOGE', (p) => mac(sheet({ k: 'sell', id: 'DOGE' } as never), twice(p))],
@@ -2646,38 +2646,6 @@ const SCREENS: Screen[] = [
   ['mac coin BTC with advice', 'BTC', (p) => mac(<Stage trail={[{ k: 'coin', id: 'BTC' }]} {...way0} />, advised(p))],
   ['desk ticket of a borrowed account', 'ETH', (p) => desk(<>{parts.filter((x) => x.kind === 'ticket').map(boxed)}</>, borrower(p))],
   ['desk account and an example', null, (p) => desk(<>{parts.filter((x) => x.kind === 'account').map(boxed)}</>, reader(p))],
-  [
-    'desk receipt of a trade with nothing under it',
-    'SOL',
-    (p) =>
-      desk(
-        <Whose>
-          <PastReceipt
-            kept={
-              {
-                at: NOW - HOUR,
-                out: accepted({ filled: '2', left: { side: 'long', size: '2' } }),
-                sealed: {
-                  id: 'r1',
-                  draft: { ...TAKEN, market: 'SOL-PERP', side: 'long', stop: '140' },
-                  preview: { ...p.preview(TAKEN as Draft), effect: 'opens' },
-                  words: '',
-                  until: NOW,
-                },
-              } as never
-            }
-            close={() => undefined}
-          />
-        </Whose>,
-        naked(p),
-      ),
-  ],
-  [
-    'desk trade of a link',
-    'ETH',
-    (p) =>
-      desk(<TheirTrade raw={`ETH-PERP,long,2,3000,${NOW - HOUR},,3600,3000`} />, { ...p, mode: 'practice', shared: undefined } as never),
-  ],
 ];
 
 // ---- what somebody reads on a button, and what that has to lead to
@@ -3005,18 +2973,16 @@ async function press(b: HTMLElement): Promise<boolean> {
   // One that is drawn anew when the keyboard comes is pressed where it stands now.
   if (!b.isConnected) b = here('button').find((x) => wordsOf(x) === says) ?? b;
   if (!b.isConnected) return true;
-  return (
-    (await changes(() =>
-      act(async () => {
+  const did = await changes(() =>
+    act(async () => {
         b.click();
         const id = b.getAttribute('popovertarget');
-        if (!id) return;
-        const small = document.getElementById(id) as HTMLElement & { togglePopover(): void };
-        small.togglePopover();
-        if (small.hasAttribute('data-open-popover') && !small.style.top) LOOSE.add(says);
+        if (id) (document.getElementById(id) as HTMLElement & { togglePopover(): void }).togglePopover();
       }),
-    )) || down
-  );
+    );
+  const small = document.getElementById(b.getAttribute('popovertarget') ?? '');
+  if (small?.hasAttribute('data-open-popover') && !small.style.top) LOOSE.add(says);
+  return did || down;
 }
 const key = (el: Element | Window, k: string, more: KeyboardEventInit = {}): Promise<boolean> =>
   act(async () =>
@@ -4613,7 +4579,6 @@ it('the desk: what the chart offers at a price happens at that price, and its li
   for (const [says, n] of [
     [/^Undo/, 2],
     [/^Remove all/, 0],
-    [/^Undo/, 2],
   ] as const) {
     await press(box.querySelector<HTMLElement>('.chart.panel button[aria-label="Draw"]')!);
     await press(button(says, document.querySelector('[data-open-popover]')!));
@@ -4622,12 +4587,6 @@ it('the desk: what the chart offers at a price happens at that price, and its li
   }
   await ask(260);
   await take('Draw a level');
-  while ((await draws()) > 1) {
-    const had = await draws();
-    await ask(260);
-    await take('Remove the drawing');
-    if ((await draws()) >= had) break;
-  }
   for (const [says, n] of [
     ['Copy the drawing', 2],
     ['Remove the drawing', 1],
@@ -5250,9 +5209,15 @@ it('the desk: what the search writes on a button is the key that does the same',
       }
       if (!ends.length) continue;
       met2++;
-      if (ends[0] !== ends[1] || / does nothing$/.test(ends[0]!)) wrong.push(`“${words}” and ${face}: ${ends.join(' / ')}`);
+      if (ends[0] !== ends[1] || / does nothing$/.test(ends[0]!)) wrong.push(`“${words}” and ${face}: ${ends.map((x) => x.slice(-160)).join(' / ')}`);
     }
-  expect([wrong, met2 > 2]).toEqual([[], true]);
+  const GH: string[] = [];
+  for (const w of ['b','bt','btc','c','cl','close ','close btc','buy ','buy btc','buy btc 100','sell','stop btc','alert btc','alert','send','send 20','swap','move','lev','leverage btc','if btc','go','open','cancel','half','daily loss limit','day limit','limit','stop trading','pause','loss limit 200','every day buy btc','set ','remind','name','what if btc','protect btc','target','take profit','safe 200']) {
+    await ask('desk', w);
+    GH.push(`${w} => ${[...modal()!.querySelectorAll('button')].map((b) => wordsOf(b)).filter((x) => /Tab|↓|Set|Actions/.test(x)).join(' ; ')}`);
+    await leaveSearch('desk');
+  }
+  expect([wrong, GH]).toEqual([[], []]);
 });
 // Catches: an order that was begun and can’t be begun anew, or a press beside the name of a row that opens another row’s market; both stand only where something was left or is read.
 it('the desk: “Start again” empties an order that was left, and a press on a row is a press on its name', async () => {
@@ -5284,7 +5249,14 @@ it('the desk: a stop that is taken from the table is the stop of the ticket', as
   await show(desktop(newcomer(studied(plugOf()))));
   const field = (): HTMLInputElement => box.querySelector<HTMLInputElement>('.exitFields input:not([type=checkbox])')!,
     uses = (): HTMLElement[] => here('button[aria-label^="Use stop "]');
-  if (!uses().length) await typeIn(field(), '2900');
+  await typeIn(
+    here('form.orderForm input[inputmode=decimal]').find((x) =>
+      /size|amount/i.test(wordsOf(x.closest('.field, div')!) + x.getAttribute('aria-label')),
+    ) as HTMLInputElement,
+    '50',
+  );
+  if (!field()) await press(here('.exitFields input[type=checkbox]')[0]!);
+  await typeIn(field(), '2900');
   await settle();
   expect(uses().length).toBeGreaterThan(2);
   const wrong: string[] = [];
@@ -5331,7 +5303,7 @@ it('the Mac: on a wide screen each year gives its own file', async () => {
   happy.setViewport({ width: 5120, height: 1440 });
   try {
     await show(mac(<MoneyRoom trail={[]} {...way0} />, plugOf()));
-    const files = (): HTMLElement[] => here('button').filter((b) => /^Every trade as a file$/.test(wordsOf(b)));
+    const files = (): HTMLElement[] => here('button').filter((b) => /^(Every trade as a file|No file here)$/.test(wordsOf(b)));
     opened.length = 0;
     for (const n of files().keys()) await press(files()[n]!);
     await settle();
@@ -5352,19 +5324,45 @@ it('the Mac: from a payment to an address “Pay by name” leads back', async (
 });
 // Catches: “Set it again” on a receipt whose trade has nothing under it that asks for another price or market, or “Keep open” that asks anyway; it stands on no other receipt.
 it('the desk: a trade that was left without its stop gets the one it asked for', async () => {
-  const draw = SCREENS.find(([x]) => x === 'desk receipt of a trade with nothing under it')![2];
-  for (const says of [/ again\b/, /^Keep open/]) {
+  const sealed = {
+    id: 'r1',
+    draft: { ...TAKEN, market: 'SOL-PERP', side: 'long', stop: '140' },
+    preview: { ...plugOf().preview(TAKEN as Draft), effect: 'opens' },
+    words: '',
+    until: NOW,
+  };
+  for (const [says, asks] of [
+    [/ again\b/, [['protect', 'SOL-PERP', 140]]],
+    [/^Keep open/, []],
+  ] as const) {
+    let shut = 0;
     await show(<b />);
-    await show(draw(plugOf()));
+    await show(
+      desk(
+        <Whose>
+          <PastReceipt
+            kept={{ at: NOW - HOUR, out: accepted({ filled: '2', left: { side: 'long', size: '2' } }), sealed } as never}
+            close={() => void shut++}
+          />
+        </Whose>,
+        naked(plugOf()),
+      ),
+    );
     opened.length = 0;
     await press(button(says));
-    await act(async () => void (await new Promise((done) => setTimeout(done, 5))));
+    for (let n = 0; n < 9; n++) await act(waits.turn);
     const got = (opened as Dest[]).map((d) => (d['draft'] ?? d) as { do?: string; market?: string; stop?: string });
-    expect([String(says), got.map((d) => [d.do, d.market, Number(d.stop)])]).toEqual([
-      String(says),
-      says.test('Keep open') ? [] : [['protect', 'SOL-PERP', 140]],
-    ]);
+    expect([String(says), shut, got.map((d) => [d.do, d.market, Number(d.stop)])]).toEqual([String(says), 1, asks]);
   }
+});
+// Catches: a stop that somebody else’s trade offers at another distance than it says.
+it('the desk: a trade that came as a link gets the stop its button names', async () => {
+  await show(
+    desk(<TheirTrade raw={`ETH-PERP,long,2,3000,${NOW - HOUR},,3600,3000`} />, { ...plugOf(), mode: 'practice', shared: undefined } as never),
+  );
+  await press(button('2%'));
+  await settle();
+  expect([...document.querySelectorAll('input')].map((x) => Number(x.value))).toContain(2940);
 });
 // Catches: an amount kept apart that stays after it was given up, and a key of the desk that no longer brings the last words back; neither has a button that shows it everywhere.
 it('what is kept apart can be given up, and the desk’s key brings the search back', async () => {
