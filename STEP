@@ -9,11 +9,6 @@ const h = await home('laptop'); const pg = h.page; await pg.unrouteAll({ behavio
 const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
 await zeroApp(pg); await failOwn(pg); await pg.goto(base + '/home'); await pg.waitForTimeout(9000);
 const box = pg.getByRole('combobox', { name: 'Search or say what to do' });
-await box.click(); await box.fill('sell ETH-USDC'); await pg.waitForTimeout(3000); await h.snap('sell-usdc');
-await pg.keyboard.press('Escape');
-await box.click(); await box.fill('sell 1 eth coin'); await pg.waitForTimeout(3000); await h.snap('sell-coin'); await pg.keyboard.press('Escape');
-const p = await home('phone'); await p.page.unrouteAll({ behavior: 'ignoreErrors' }); await zeroApp(p.page); await failOwn(p.page);
-await p.page.goto(base + '/home'); await p.page.waitForTimeout(9000);
-const c = p.page.getByRole('combobox').filter({ visible: true }).first(); await c.tap(); await p.page.waitForTimeout(500);
-const c2 = p.page.getByRole('combobox').filter({ visible: true }).first(); await c2.fill('how much eth do i have'); await p.page.waitForTimeout(3000); await p.snap('ask-phone');
-await pg.unrouteAll({ behavior: 'ignoreErrors' }); await p.page.unrouteAll({ behavior: 'ignoreErrors' });
+for (const [i, q] of ['what did i pay for my eth', 'how did my eth trades go'].entries()) { await box.click(); await box.fill(q); await pg.waitForTimeout(3000); await h.snap('paid-' + i); await pg.keyboard.press('Escape'); await pg.waitForTimeout(400); }
+await pg.unrouteAll({ behavior: 'ignoreErrors' });
+await t.close('BTC').then(print).catch((e) => print(e.message.split('\n')[0]));
