@@ -27,11 +27,15 @@ export const protectedAccountPlaceSchema = z.discriminatedUnion('state', [
 ]);
 export type ProtectedAccountPlace = z.infer<typeof protectedAccountPlaceSchema>;
 
-export const PROTOCOL_PROTECTED_ACCOUNT_WHERE = defineProcedure({
+const base = {
   service: 'svc-protocol',
   module: 'protocol',
   transport: 'trpc',
   access: { caller: 'scope', scope: 'protocol:read', module: 'protocol', plane: 'protocol', person: true },
+} as const;
+
+export const PROTOCOL_PROTECTED_ACCOUNT_WHERE = defineProcedure({
+  ...base,
   name: 'protocol.protectedAccount.where',
   kind: 'query',
   path: 'protectedAccount.where',
@@ -40,4 +44,56 @@ export const PROTOCOL_PROTECTED_ACCOUNT_WHERE = defineProcedure({
   /** Empty while it is switched off, which is what a blank setting means. */
   output: z.object({ places: z.array(protectedAccountPlaceSchema) }),
   samples: [{ verdict: 'accept' }],
+});
+
+/** So many accounts one person may follow: their own, and those they are a guardian or the heir of. */
+export const PROTECTED_ACCOUNTS_FOLLOWED = 20;
+const account = z.object({ chainId: z.number().int().positive(), account: address });
+const ACCOUNT = { chainId: 84_532, account: '0x00000000000000000000000000000000000a11ce' };
+const followed = z.object({ accounts: z.array(account) });
+
+/** The accounts this person is warned about: a payment that waits, a recovery, the heir, a long silence. */
+export const PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.followed',
+  kind: 'query',
+  path: 'protectedAccount.followed',
+  refusals: {},
+  input: NO_INPUT,
+  output: followed,
+  samples: [{ verdict: 'accept' }],
+});
+
+/** It gives no right over the account: everything it tells is public on the chain. Asked twice, it is followed once. */
+export const PROTOCOL_PROTECTED_ACCOUNT_FOLLOW = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.follow',
+  kind: 'mutation',
+  path: 'protectedAccount.follow',
+  refusals: {
+    'protocol.protected_account_unavailable': 'PRECONDITION_FAILED',
+    'protocol.protected_account_unknown': 'NOT_FOUND',
+    'protocol.protected_accounts_full': 'PRECONDITION_FAILED',
+  },
+  input: account,
+  output: followed,
+  samples: [
+    { verdict: 'accept', input: ACCOUNT },
+    { verdict: 'refuse', input: { ...ACCOUNT, account: '0x12' } },
+  ],
+});
+
+/** Ends the warnings, and says so in a last one: whoever holds only the sign-in can't switch them off in silence. */
+export const PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.unfollow',
+  kind: 'mutation',
+  path: 'protectedAccount.unfollow',
+  refusals: {},
+  input: account,
+  output: followed,
+  samples: [
+    { verdict: 'accept', input: ACCOUNT },
+    { verdict: 'refuse', input: { ...ACCOUNT, chainId: 0 } },
+  ],
 });

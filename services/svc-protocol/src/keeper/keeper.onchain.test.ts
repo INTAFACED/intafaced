@@ -15,6 +15,8 @@ import {
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { loadArtifact } from '../chain/artifacts.js';
 import { keeperPlaces, SAFE_CODE_HASHES } from './where.js';
+import { ProtectedAccountWarnings, watchedChain, type Warning } from './warnings.js';
+import { MemoryFollowStore } from './warnings.testkit.js';
 import {
   devChain,
   devChainReachable,
@@ -138,6 +140,18 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
 
   it('is back in its owner’s hands after a lost key, and a stolen daily key never spent more than the limit', async () => {
     const pay = (to: Address, amount: bigint) => call('pay', [safe, coin, to, amount]);
+    const said: Warning[] = [];
+    const warnings = new ProtectedAccountWarnings({
+      places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl }),
+      store: new MemoryFollowStore(),
+      open: () => watchedChain(rpcUrl),
+      publish: async (warning) => void said.push(warning),
+      onError: (err) => {
+        throw err;
+      },
+    });
+    await warnings.follow('11111111-1111-4111-8111-111111111111', chain.id, safe);
+
     // The thief has the daily key.
     expect(await send(daily, pay(thief, 61n))).toBe(false);
     expect(await send(daily, pay(thief, 60n))).toBe(true);
@@ -172,6 +186,10 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await send(fresh, call('take', [safe]))).toBe(false);
     await later(WAITS.recovery);
     expect(await send(fresh, call('take', [safe]))).toBe(true);
+
+    // Whoever follows the account was told of each step, and not of an ordinary payment.
+    await warnings.tick();
+    expect(said.map((one) => one.warning)).toEqual(['payment_asked', 'owner_named', 'owner_changed']);
 
     // Every old right is dead, and the new key works.
     for (const old of [theft, pay(thief, 1n), call('alive', [safe])]) expect(await send(owner, old)).toBe(false);

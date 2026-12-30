@@ -46,6 +46,8 @@ Nothing in `contracts/` is audited. Do not deploy to a chain holding real value 
 - `leave` hands the whole Safe over at the same address, so a person, or a later version, is never locked in.
 - A test deployment may use short waits. They are fixed when the contract is made and anybody can read them.
 
+Warnings (`src/keeper/warnings.ts`): a person follows their own account, or one they guard or inherit, with `protectedAccount.follow`. Every 20 seconds the service reads the contract's events and says what is under way: a payment above the limits, the end of the protection, another change, a new everyday key, a named or a new main key, the heir. A long silence is told at 50, 75 and 90 percent. Each word goes to svc-notify once (`protocolProtectedAccountWarned`) and can't be muted. Following gives no right over the account, and switching it off is itself told. The chain decides alone; when we are down, only the warnings are late.
+
 `test/forge/AccountKeeper*.t.sol` attack it in every role against Safe's own published code (`contracts/keeper/safe-1.4.1.json`), and `src/keeper/keeper.onchain.test.ts` does the lost-key story on a chain with real keys. `contracts/keeper/openzeppelin/` is OpenZeppelin 5.0.2, unchanged (MIT).
 
 ## Kill-switch
