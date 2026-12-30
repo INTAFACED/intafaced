@@ -1,5 +1,3 @@
 const lp = await open('laptop'); const p = lp.page; p.setDefaultTimeout(6000);
-await p.getByRole('button', { name: /Let it trade by itself/ }).click(); await p.waitForTimeout(5000);
-let s = await p.locator('body').innerText(); const k = s.search(/trade by itself|How much|Put /); print(s.slice(Math.max(0,k-100), k+900).replace(/\n+/g,' | '));
-print((await p.getByRole('button').filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>x.trim()).join(' || ').slice(0,500));
-await lp.snap('let-trade');
+await p.getByRole('button', { name: /I know this may be luck/ }).click(); await p.waitForTimeout(1500);
+const ins = p.locator('input:visible'); print(await ins.evaluateAll(a=>a.map((x,i)=>i+':'+(x.getAttribute('aria-label')||x.name||x.type)+'/'+x.placeholder+'/'+x.value)));
