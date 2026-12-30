@@ -1,9 +1,7 @@
-let p = await home('laptop'), pg = p.page;
-await pg.keyboard.press('Control+k'); await pg.waitForTimeout(600); await pg.keyboard.type('test an idea'); await pg.waitForTimeout(2000); await pg.keyboard.press('Enter'); await pg.waitForTimeout(6000);
-await pg.getByRole('textbox').first().fill('Buy BTC on the 1 minute chart when the close is above the 2 SMA, sell when the close is below the 2 SMA, stop at 4%');
-await pg.getByRole('button',{name:/Read it back/}).click(); await pg.waitForTimeout(8000);
-await pg.getByRole('button',{name:'Yes, test this'}).click(); await pg.waitForTimeout(40000);
+const pg = page;
+await pg.getByRole('button',{name:'Let it trade anyway'}).click(); await pg.waitForTimeout(4000);
 const b = (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-print(b.slice(0,400));
+print(b.slice(b.search(/Let it trade|luck|lost/i), b.search(/Let it trade|luck|lost/i)+900));
 print('BTN', (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
-await p.snap('g-lab-result');
+print('INPUTS', JSON.stringify(await pg.locator('input').evaluateAll(n=>n.map(x=>[x.getAttribute('aria-label')||x.labels?.[0]?.innerText, x.placeholder]))));
+await t.snap('g-let');
