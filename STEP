@@ -1,3 +1,3 @@
-await page.waitForTimeout(8000);
-let b=await page.locator('body').innerText(); const i=b.lastIndexOf('From its top'); print(b.slice(i,i+1500)); await t.snap('rule2');
-print(await page.locator('button:visible').evaluateAll(a=>a.slice(-6).map(e=>e.innerText.replace(/\n/g,' ').slice(0,50)+(e.disabled?' off':''))));
+await page.getByRole('button',{name:'What your wallet allows'}).last().click(); await page.waitForTimeout(5000);
+let b=await page.locator('body').innerText(); const i=b.lastIndexOf('From your wallet'); print(b.slice(i,i+1200)); await t.snap('allows2');
+print(await page.locator('button:visible').evaluateAll(a=>a.slice(-9).map(e=>e.innerText.replace(/\n/g,' ').slice(0,50)+(e.disabled?' off':''))));
