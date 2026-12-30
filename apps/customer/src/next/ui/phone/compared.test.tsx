@@ -262,26 +262,31 @@ it('closes the two again when the coin is caught and put back, and opens them th
   await act(async () => own.unmount());
 });
 
-/** The browser has a picture or has to fetch it again, by its file. What the page's own elements say of themselves follows from that. */
-const pictures = (has: () => boolean) => {
-    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (this: HTMLImageElement) {
-      return !this.isConnected || has();
-    });
-    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockImplementation(function (this: HTMLImageElement) {
-      return !this.isConnected || has() ? 32 : 0;
-    });
-    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(32);
-    const drew: string[] = [];
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      drawImage: (of: HTMLImageElement) => void drew.push(of.getAttribute('src')!),
-    } as never);
-    return drew;
-  },
-  arrives = (img: HTMLImageElement) => act(async () => void img.dispatchEvent(new Event('load')));
+/** A browser that fetches a picture again for every element of the page: each has its picture only after its own `load`. One that is held apart has it. */
+const fetchesAgain = () => {
+  const loaded = new WeakSet<EventTarget>(),
+    has = (img: HTMLImageElement) => !img.isConnected || loaded.has(img),
+    drew: string[] = [];
+  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (this: HTMLImageElement) {
+    return has(this);
+  });
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockImplementation(function (this: HTMLImageElement) {
+    return has(this) ? 32 : 0;
+  });
+  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(32);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage: (of: HTMLImageElement) => void drew.push(of.getAttribute('src')!),
+  } as never);
+  const arrives = (img: HTMLImageElement) => {
+    loaded.add(img);
+    return act(async () => void img.dispatchEvent(new Event('load')));
+  };
+  return { drew, arrives };
+};
 
 // Catches: a loaded logo turning into a letter on the way back, while the browser fetches it once more (#20291); only a browser that lets go of the file shows it.
 it('keeps the logo that had come when the two come back, also while the browser fetches it again', async () => {
-  const drew = pictures(() => false),
+  const { drew, arrives } = fetchesAgain(),
     other = () => box.querySelector<HTMLElement>('[data-other]')!,
     letter = () => other().querySelector('.letters')?.textContent ?? null;
   expect(letter()).toBe('B');
@@ -299,7 +304,7 @@ it('keeps the logo that had come when the two come back, also while the browser 
 
 // Catches: the coin before standing under the name of the next one (#20291), and nothing at all where a picture doesn't come.
 it('never shows the coin before under another name, and a letter where no picture comes', async () => {
-  const drew = pictures(() => false),
+  const { drew, arrives } = fetchesAgain(),
     at = document.body.appendChild(document.createElement('div')),
     own = createRoot(at),
     shows = (symbol: string) => act(async () => own.render(<Coin symbol={symbol} />)),
