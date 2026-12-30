@@ -159,7 +159,8 @@ export class TraderCopy {
       nowMs: this.deps.now().getTime(),
       held,
       says,
-      askedMs: this.unseen.get(r.runId) ?? 0,
+      // An answer that doesn't know all that is held is no silence: another process can have opened something since. The next look asks anew.
+      askedMs: this.unseen.get(r.runId) ?? last?.asOfMs ?? this.deps.now().getTime(),
       answered,
       markets: limits.markets.includes(EVERY_MARKET)
         ? markets.filter((one) => one.kind === 'perpetual').map((one) => one.symbol)

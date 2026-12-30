@@ -232,6 +232,24 @@ describe('a run that follows a trader', () => {
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'trader_unread' });
   });
 
+  // Catches: a copy that ends as "nobody could see them" a second after they were seen, because another process bought something the last answer of this
+  // one knows nothing about. That happens whenever a new version of the service starts beside the old one.
+  it('goes on when another process opened something since it asked last', async () => {
+    const { w, trader, looks, run } = await follows();
+    trader.holds('BTC', '0.03');
+    expect((await looks()).held).toEqual({ BTC: '0.03' });
+    trader.holds('ETH', '0.02');
+    w.wait(500);
+    await w.process().runs.tick();
+    w.wait(500);
+    await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).held).toEqual({ BTC: '0.03', ETH: '0.02' });
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+    trader.state.isSilent = true;
+    expect((await looks(98)).held).toEqual({ BTC: '0.03', ETH: '0.02' });
+    expect((await looks(6)).held).toEqual({});
+  });
+
   // Catches: a silence with nothing open that ends a copy.
   it('waits out a silence while it holds nothing', async () => {
     const { w, trader, looks, run } = await follows();
