@@ -1,3 +1,7 @@
-await page.goto(new URL('/home', page.url()).href); await new Promise(r => setTimeout(r, 4000));
-await t.long('BTC', 100, { limit: 40000, stop: false }).catch(e => print('rest', String(e).slice(0, 200)));
-await t.long('BTC', 100, { stop: false }).then(x => print('btc', String(x).slice(0, 120))).catch(e => print('btc', String(e).slice(0, 200)));
+await page.keyboard.press('Enter'); await new Promise(r => setTimeout(r, 1500));
+await t.long('ETH', 100, { stop: false }).then(x => print('eth', String(x).slice(0, 80))).catch(e => print('eth', String(e).slice(0, 200)));
+await page.keyboard.press('Enter'); await new Promise(r => setTimeout(r, 1500));
+await page.getByRole('button', { name: 'Open the desk' }).first().click({ timeout: 6000 }).catch(async () => { await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); });
+await new Promise(r => setTimeout(r, 6000));
+await t.snap('ca1');
+print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/Positions.{0,200}/)?.[0]);
