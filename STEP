@@ -1,8 +1,11 @@
+t = await home('phone'); const page2 = t.page;
+await page2.goto(new URL('/follow', page2.url()).href);
+const box = page2.getByLabel('A trader’s public address'); await box.waitFor({ timeout: 30000 });
+await box.fill('0x527089175e6a1e6309e1a4e69cd2067a69a708f0');
+const t0 = Date.now(); await page2.getByRole('button', { name: /^Look$/ }).click();
 const short = (s) => s.replace(/0x[0-9a-fA-F]{6,}/g, '0x…').replace(/\s+/g, ' ');
-for (let i = 0; i < 8; i++) {
-  const all = short(await page.locator('main, body').first().innerText());
-  const at = all.search(/Reading their trades|would have left|Nobody can say/);
-  if (i === 7 || !/You can leave/.test(all)) { print(all.slice(Math.max(0, at - 250), at + 500)); break; }
-  await page.waitForTimeout(4000);
+for (let i = 0; i < 11; i++) {
+  await page2.waitForTimeout(3000);
+  const all = short(await page2.locator('main, body').first().innerText());
+  if (i === 3 || i === 10 || (i > 1 && !/You can leave/.test(all))) { const at = all.search(/Reading their trades|would have left|Nobody can say/); print('+' + Math.round((Date.now() - t0) / 1000) + 's ' + all.slice(Math.max(0, at - 200), at + 500)); await t.snap('third-' + i); if (!/You can leave/.test(all)) break; }
 }
-await t.snap('second-later');
