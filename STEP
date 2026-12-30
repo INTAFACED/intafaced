@@ -1,10 +1,9 @@
-await page.keyboard.press('Escape');
 const ask = async () => { await page.keyboard.press('Control+k'); const box = page.getByRole('combobox',{name:'Search, trade or do anything'}); await box.fill('protected money'); await page.waitForTimeout(1500); const s=(await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,200); return {box,s}; };
 for (const fail of [503, 0]) {
-  const h = await t.holdBack('where', { fail });
+  const h = await t.holdBack('protectedAccount.where', { fail });
   await page.goto('https://app.local-test.invalid/trade/futures'); await page.waitForTimeout(3500);
   const {box,s} = await ask(); print(fail, s); print(await t.snap('prot-'+fail));
-  await box.press('Enter'); await page.waitForTimeout(1500); print('after Enter', page.url(), await page.getByRole('dialog').count(), (await page.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,100));
+  const before = page.url(); await box.press('Enter'); await page.waitForTimeout(1500); print('after Enter', before===page.url(), await page.getByRole('dialog').count(), (await page.getByRole('dialog').last().innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,100));
   await page.keyboard.press('Escape');
-  print(await h.letGo().catch(e=>e.message));
+  print(await h.letGo().catch(e=>e.message.slice(0,100)));
 }
