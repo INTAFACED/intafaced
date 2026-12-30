@@ -47,9 +47,18 @@ import {
   type Field,
 } from './words.ts';
 
+/** The button that was pressed is gone or can't be pressed any more, and the focus with it. So it goes to what came of the press. */
+const land = (to: HTMLElement | null): void => {
+  if (to && (document.activeElement ?? document.body) === document.body) to.focus({ preventScroll: true });
+};
 const Said = ({ alone, at }: { alone: Alone; at: string }): JSX.Element | null =>
   alone.said?.at === at ? (
-    <p className={alone.said.good ? 'alone-said' : 'alone-said warn'} role={alone.said.good ? 'status' : 'alert'}>
+    <p
+      ref={land}
+      tabIndex={-1}
+      className={alone.said.good ? 'alone-said' : 'alone-said warn'}
+      role={alone.said.good ? 'status' : 'alert'}
+    >
       {alone.said.words}
     </p>
   ) : null;
@@ -143,6 +152,8 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
   if (!form || !typed || !test.asRun) return null;
   return (
     <form
+      ref={land}
+      tabIndex={-1}
       className="alone-start"
       aria-label="Let it trade by itself"
       onSubmit={(e) => {
@@ -167,9 +178,16 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
           {FIELDS.map(([what, name]) => (
             <div key={what}>
               <fieldset disabled={busy || begun}>
-                <Amount name={name} value={typed[what]} unit="$" wrong={wrong[what] !== undefined} set={(v) => set(what, v)} />
+                <Amount
+                  name={name}
+                  about={`alone-about-${what}`}
+                  value={typed[what]}
+                  unit="$"
+                  wrong={wrong[what] !== undefined}
+                  set={(v) => set(what, v)}
+                />
               </fieldset>
-              <small className={wrong[what] ? 'warn' : ''} role={wrong[what] ? 'alert' : undefined}>
+              <small id={`alone-about-${what}`} className={wrong[what] ? 'warn' : ''} role={wrong[what] ? 'alert' : undefined}>
                 {wrong[what] ?? hints[what]}
               </small>
             </div>
@@ -315,7 +333,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
     until = dayOver(null, [run], Date.now());
   return (
     <div className="lab-answer">
-      <h2>
+      <h2 ref={land} tabIndex={-1}>
         {run.state === 'waiting' ? (
           'It waits for your wallet.'
         ) : isOver && run.began === null ? (
@@ -750,7 +768,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
   if (!now)
     return (
       <div className="lab-answer">
-        <h2 role="status">
+        <h2 role="status" ref={land} tabIndex={-1}>
           {busy ? 'Stopping everything…' : alone.now.is === 'loading' ? 'Looking…' : 'This can’t be checked right now.'}
         </h2>
         <p>{why}</p>
@@ -783,7 +801,9 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
   return (
     <div className="alone-all">
       <div className="lab-answer">
-        <h2 role="status">{busy ? 'Stopping everything…' : headOf(now, alone.list ?? [])}</h2>
+        <h2 role="status" ref={land} tabIndex={-1}>
+          {busy ? 'Stopping everything…' : headOf(now, alone.list ?? [])}
+        </h2>
         <p>
           {now.off
             ? 'Nothing of yours trades or pays by itself.'
