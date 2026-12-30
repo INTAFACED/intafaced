@@ -1,7 +1,7 @@
 const amt = page.getByRole('textbox', { name: /They get/ }), to = page.getByRole('textbox', { name: 'To' });
 const who = () => page.locator('.pay-who button, .pay-mac button').filter({ hasText: '@' + HB }).first();
-for (const i of [1,2]) {
-  await fresh(); await to.click(); await page.keyboard.type(HB); await t.draws(20); await who().click(); await t.draws(20);
-  print('chosen', await boxes(), await who().count());
-  await amt.click(); await page.keyboard.type('20'); print('just typed', await boxes()); await t.draws(30); print('later', await boxes());
+for (const how of ['click+insert', 'fill', 'fill']) {
+  await fresh(); await to.fill(HB); await t.draws(20); await who().click(); await t.draws(20);
+  if (how === 'fill') await amt.fill('20'); else { await amt.click(); await page.keyboard.insertText('20'); }
+  print(how, 'now', await boxes()); await t.draws(30); print(how, 'later', await boxes());
 }
