@@ -1,6 +1,6 @@
-const q = globalThis.q; await q.bringToFront(); await q.waitForTimeout(1500);
-await q.getByRole('button',{name:/Protect your money/}).first().click(); await q.waitForTimeout(3000);
-await q.getByRole('button',{name:'Make my main key'}).click(); await q.waitForTimeout(12000);
+const q = globalThis.q;
+await q.getByRole('button',{name:/Protect your money/}).first().dispatchEvent('click'); await q.waitForTimeout(3000);
+const mk = q.getByRole('button',{name:'Make my main key'});
+print({mk: await mk.count()});
+if (await mk.count()) { await mk.dispatchEvent('click'); await q.waitForTimeout(12000); }
 print((await q.locator('body').innerText()).replace(/\s+/g,' ').split('nobody can give it back').pop().slice(-700));
-await q.screenshot({path:'/tmp/w207/gh/q-key.png'});
-print(await q.locator('button:visible').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ').trim()).filter(Boolean).slice(-14).join(' | ')));
