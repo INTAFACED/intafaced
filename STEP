@@ -1,10 +1,9 @@
-await page.keyboard.press('Escape');
-print(await t.close('BTC'));
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=LIT-PERP').catch(async e => print('goto', String(e).slice(0,100)));
-await page.waitForTimeout(6000);
-const body = await page.locator('body').innerText();
-const mark = Number(body.match(/\nMark\n([\d.]+)/)[1]);
-const i = body.indexOf('Spread'); print('mark', mark, body.slice(i-120, i+120).replace(/\n/g,' '));
-const limit = Number((mark*1.0000).toFixed(4)), stop = Number((mark*0.95).toFixed(4));
-print('limit', limit, 'stop', stop);
-print(await t.long('LIT', 7700, { limit, stop, send: false }));
+const read = async () => { const d = page.getByRole('dialog').last(); return (await d.count()) ? (await d.innerText()).replace(/\s*\n\s*/g,' | ') : '(no receipt window)'; };
+await page.getByRole('dialog').last().getByRole('button', { name: /^Confirm/ }).click();
+let last = ''; const start = Date.now(); const s = () => Math.round((Date.now()-start)/1000);
+while (Date.now() - start < 420000) {
+  const r = await read(); const key = r.replace(/[\d,.]+/g,'#');
+  if (key !== last) { print(s()+'s', r); last = key; await t.snap('r-'+s()); }
+  if (/Trade filled|no receipt window/.test(r) && s() > 3) { await page.waitForTimeout(10000); print('after 10s', await read()); await t.snap('r-final'); break; }
+  await page.waitForTimeout(500);
+}
