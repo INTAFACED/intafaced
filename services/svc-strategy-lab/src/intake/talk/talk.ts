@@ -875,7 +875,7 @@ class Talk extends Phrases {
     );
     if (isOne !== null) return this.lastItem?.is === 'cond' ? this.made({ enter: true, long: (isOne[1] ?? '') === '' }) : null;
     const fade = this.take(
-      `${I}(?:fade|fading|trade (?:the opposite way|against it|the other way)|go the opposite way|go against it)${WORDS}`,
+      `${I}(?:fade|fading(?! (?:[.,;|)]|and|then|buy|sell|stop))|trade (?:the opposite way|against it|the other way)|go the opposite way|go against it)${WORDS}`,
     );
     if (fade !== null) return { ...this.made({ enter: true, long: null }), fades: true };
     const long = this.take(
@@ -1384,6 +1384,11 @@ class Builder {
         waits = item.when;
         if (waiting !== null) waiting = joined(waiting, item.cond);
         else waiting = item.cond;
+      } else if (target !== null && item.only && strong && target.conds.length > 0 && acts.some((a) => a.enter && a.conds.length > 0)) {
+        // "Long when A. Short when B. Only when C": a sentence of its own is about every way in.
+        for (const a of acts) if (a.enter && a.conds.length > 0) a.conds.push(joined(need(a.conds.pop()), item.cond));
+      } else if (target !== null && item.only && target.conds.length > 0 && !target.enter) {
+        target.conds.push(joined(need(target.conds.pop()), item.cond));
       } else if (target !== null && target.conds.length > 0) {
         if (!target.enter && !apart && !item.when && [item.cond, target.conds.at(-1)].every((c) => c?.is === 'compared' || c?.is === 'so'))
           this.fail('it is not clear whether one of these is enough to get out, or both have to be so. Say "and" or "or"');
@@ -1477,7 +1482,12 @@ class Builder {
   private enter(a: Act): void {
     const [given] = a.conds;
     if (given === undefined) {
-      if (this.t.items.filter((i) => i.is === 'act' && i.enter).length > 1) return;
+      const named = this.t.items.flatMap((i) => (i.is === 'act' && i.enter ? [i] : []));
+      // "Fade big moves: short when ..." names the idea first; behind a rule it is a word nobody understood.
+      const isTitle = a.fades === true && named.length > 1 && named[0]?.at === a.at;
+      const otherWay = named.every((i) => i.at === a.at || (i.long !== null && i.long === !a.long));
+      if (!isTitle && (a.fades === true || (a.long !== null && otherWay))) return this.fail(NO_ENTRY);
+      if (named.length > 1) return;
       return this.fail(NO_ENTRY);
     }
     const long = a.long ?? (a.fades ? this.against(given) : null);
@@ -1654,9 +1664,10 @@ class Builder {
         return { op: up ? '>=' : '<=', a: line.CLOSE, b: level };
       }
       case 'back': {
-        const entry = this.entries.get(as.long);
+        // "Long when it crosses above its 50 day, short when it crosses below": the other way of the same.
+        const entry = this.entries.get(as.enter ? !as.long : as.long);
         const cross = entry === undefined ? undefined : this.crossIn(entry);
-        if (as.enter || cross === undefined)
+        if (cross === undefined || (as.enter && (c.up === null || c.up === cross.up)))
           return this.fail('it is not clear what crosses back. Say it in full, as "when the 9 EMA crosses below the 21 EMA"');
         const up = c.up ?? !(cross.up ?? as.long);
         return this.compared({ ...cross, up, crosses: true }, as);
@@ -2310,6 +2321,17 @@ export function heldAgainst(s: string, { rules, settings, notes, assumed }: Said
     [rules.enterLong, rules.exitLong, rules.enterShort, rules.exitShort].some((rule) => rule !== undefined && isTwice(rule))
   )
     throw new Unclear('', 'it says the same thing twice, so one of the two is not understood');
+  // "Long when A, short when B, only when C": of both, or of the last one?
+  if (
+    rules.enterLong !== undefined &&
+    rules.enterShort !== undefined &&
+    s.split(/\bonly (?:if|when|while)\b/).length === 2 &&
+    /\b(?:buy|long)\b[^|]*\bshort\b[^.;|]*\bonly (?:if|when|while)\b(?![^|]*\b(?:buy|long|short)\b)/.test(s)
+  )
+    throw new Unclear(
+      '',
+      'it is not clear whether the last rule is about both ways in. Give it a sentence of its own, as "Only when the ADX is above 25."',
+    );
   // "Below the 50" beside averages is the average of 50 candles, and no price of 50.
   for (const [, n = ''] of s.matchAll(/\bthe (\d{1,3})(?= (?:[.,;|)]|and|or|then|stop|buy|sell|exit|close|on|with|for|line)(?: |$))/g))
     if (new RegExp(`"b":\\{"num":"${n}"\\}`).test(all) && !/\b(?:rsi|stochastic|adx|mfi|cci|williams|level)\b/.test(s))

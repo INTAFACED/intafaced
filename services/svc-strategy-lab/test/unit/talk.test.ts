@@ -305,7 +305,11 @@ describe('a sentence read wrongly is worse than one not read', () => {
     );
   });
   it.each([
-    'Buy BTC when RSI is below 30 and sell after RSI has been above 70 for 3 candles, stop 5%',
+    "Buy BTC when it's bullish, stop 5%",
+    'Buy BTC when RSI is below 30 and go short, stop 4%',
+    'Short BTC. Buy when RSI is below 30. Stop 4%',
+    'Long SOL when RSI crosses above 50, short when RSI crosses below 50, only when volume is above average, stop 3%',
+    'Buy BTC when momentum is positive, stop 5%',
     'Buy BTC when RSI is below 30 and sell 3 candles after RSI goes above 70, stop 5%',
     'Buy BTC when RSI is below 30, sell at the end of the week, stop 5%',
     'Buy BTC when price drops less than 5% in a day, stop 5%',
@@ -419,6 +423,25 @@ describe('what was not said is filled in openly, or asked for', () => {
     ],
     ['ADA 4h hull 55 turns green then long, turns red then short. Stop 4%', 'Sell short when the Hull average of 55 candles is below'],
     ['Buy BTC when the 20 bar mean volume is lower than current volume, stop 5%', 'over 20 candles is below the volume'],
+    ['Buy BTC when RSI is below 30 and sell after RSI has been above 70 for 3 candles, stop 5%', 'is above 70, 3 candles in a row'],
+    ['Buy BTC when the MACD histogram turns positive, sell when it turns negative, stop 5%', 'histogram (12, 26, 9) crosses below 0'],
+    ['Buy BTC when the MACD turns green, sell when it turns red, stop 5%', 'signal line (12, 26, 9). Stop'],
+    ['Buy TON when the Supertrend turns green, sell when it turns red, stop 6%', 'crosses below the supertrend line'],
+    ['Buy BTC when RSI is between 30 and 40 and rising, stop 4%', 'is above the RSI of the closing price over 14 candles 1 candle earlier'],
+    ['Buy BTC when there is a hammer at the 20 day low, stop 4%', 'the low is at or below the lowest low of the 20 candles before'],
+    ["Buy BTC if it hasn't dropped more than 5% this week, stop 5%", 'when not (the closing price is more than 5% below'],
+    ['Long SOL if price holds above 150 for 4 hours, stop 3%', 'is above 150, 4 candles in a row'],
+    ['Long when BTC crosses above its 50 day, short when it crosses below, stop 5%', 'Sell short when the closing price crosses below'],
+    [
+      'Buy SOL when RSI crosses above 50. Sell when RSI crosses below 40. Only when volume is above average. Stop 3%',
+      'crosses above 50) and (the volume',
+    ],
+    [
+      'Long SOL when RSI crosses above 50, short when RSI crosses below 50. Only trade when ADX is above 25. Stop 3%',
+      'crosses below 50) and (the ADX',
+    ],
+    ['Buy BTC when RSI turns up from below 30, stop 4%', '1 candle earlier and ('],
+    ['Buy BTC when MACD is over zero and fading, stop 4%', '26 candles) 1 candle earlier'],
     ['Opening range breakout: buy SOL when price crosses above 150, stop 5%, fees: 0.05% per side', 'crosses above 150'],
     ['Buy SOL when RSI crosses above 60, TrailingStop: 8%, stop 5%', 'more than 8% below the highest price since the entry'],
   ])('%s', (say, said) => expect(meaning(say)).toContain(said));

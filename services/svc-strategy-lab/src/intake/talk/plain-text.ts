@@ -512,7 +512,7 @@ export function plainText(text: string, names: CoinNames): string {
     .replace(/(?<!\btwice |\btimes |\d )\b(?:as|so) long as\b/g, 'while')
     .replace(
       /\b(?:holds?|holding)(?= (?:above|below|under|over(?= (?:the )?(?:\d|vwap))|beneath|underneath|higher than|lower than) )/g,
-      'is',
+      (word: string) => (word === 'holding' ? 'staying' : 'stays'),
     )
     .replace(
       /(?<=(?:above|below|over|under) \d+) (?:(?:coming |up )?(?:out of|from)) (?:the )?(?:oversold|overbought)(?: (?:territory|zone|area|levels?|conditions?))?/g,
@@ -539,6 +539,10 @@ export function plainText(text: string, names: CoinNames): string {
       'every $2 at $1 utc',
     )
     .replace(/\b(?:only )?(?:on |from )?(?:monday|mon) (?:to|through|thru|till|until|;) (?:friday|fri)(?: only)?\b/g, 'only on weekdays')
+    .replace(
+      /(?<=[.;,|] )(?:(?:i|and|but) )*only (?:trade|trades|trading|take trades|take the trade|take entries|take signals|take it|enter|do this|do it|get in)(?: (?:it|this|these))? (?=(?:if|when|while) )/g,
+      'only ',
+    )
     .replace(/\bonly only on weekdays\b/g, 'only on weekdays')
     // "At 80,000 or above" says from which side.
     .replace(
@@ -549,6 +553,14 @@ export function plainText(text: string, names: CoinNames): string {
     .replace(/(?<= |^)(?:oh|uh) (?:,? )?(?=and |add |buy |sell |with |, )/g, '')
     .replace(/\bi average(?= (?:open|buy|sell|short|go|long|close|when|if|,))/g, 'i mean')
     .replace(/(?<= )(?:im|i am) in(?= (?:until|till|[.,;|])| ?$)/g, 'i buy')
+    .replace(/\b(?:gets|takes|wins) (?:it|that|the line|the level) back\b/g, 'reclaims it')
+    .replace(/\btheres(?= )/g, 'there is')
+    .replace(/\btwice in a row\b/g, '2 times in a row')
+    .replace(/\b(?:it )?costs (?=(?:more|less|over|under) )/g, 'price is ')
+    .replace(
+      /\b(?:the |its )?((?:\d+ (?:day|candle|hour|week)|previous (?:day|week|candle)) (?:high|low)) (?:is|gets|has been) (?:broken|taken out|breached)\b/g,
+      'price breaks the $1',
+    )
     .replace(/\bfltr\b/g, 'filter')
     .replace(/\bsz(?= \d)/g, 'size')
     .replace(/\btrl\b/g, 'trailing')
