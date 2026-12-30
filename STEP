@@ -1,4 +1,4 @@
-const s=await open('phone'), p=s.page;
-await p.getByRole('button',{name:'Buy',exact:true}).last().click(); await p.waitForTimeout(2000);
-await p.getByText('From my wallet',{exact:true}).click(); await p.waitForTimeout(2000);
-print((await p.locator('[role=dialog]').last().innerText()).replace(/\n+/g,' / ').slice(-700)); await s.snap('p-buy');
+const s=await open('phone'), p=s.page, d=()=>p.locator('[role=dialog]').last(), body=async()=>(await d().innerText()).replace(/\n+/g,' / ').slice(0,900);
+const hold=async()=>{ const b=d().getByRole('button',{name:/^Hold to/}).first(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox(); await p.mouse.move(r.x+r.width/2,r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up(); };
+const type=async(v)=>{ const box=d().getByRole('textbox').first(); if(await box.count()) await box.fill(v); else { for(const c of v) await d().getByRole('button',{name:c,exact:true}).click(); } };
+await type('50'); await p.waitForTimeout(4000); print('FORM',await body()); await d().getByRole('button',{name:/^Review/}).click(); await p.waitForTimeout(8000); print('REVIEW',await body()); await s.snap('p-swap-review'); await hold(); await p.waitForTimeout(25000); print('AFTER',await body()); await s.snap('p-swap-done');
