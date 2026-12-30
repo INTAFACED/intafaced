@@ -591,6 +591,7 @@ describe('cancelling the rest of an order that filled in part', () => {
       const stop = x.resting(BTC).find((o) => o.waitsForEntry && o.trigger?.role === 'stop_loss')!;
 
       const stopAlone = await reviewed(tab, cancel(stop.venueClientOrderId!));
+      expect(stopAlone.preview.waitingExits).toEqual([stop.venueClientOrderId]);
       expect(stopAlone.words).toBe('Cancel your BTC stop at 46,000. Your waiting BTC buy at 47,000 then has no auto-sell.');
 
       const bothTogether = await reviewed(tab, {

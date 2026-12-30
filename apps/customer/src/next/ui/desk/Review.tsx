@@ -1677,6 +1677,23 @@ export function Review({
     if (!stands) return;
     let on = true,
       t: ReturnType<typeof setTimeout> | undefined;
+    // A timer may renew a price, but must never turn cancelling a waiting exit into removing live protection.
+    const waiting = stands.preview.waitingExits;
+    const retire = () => {
+      if (!on || lock.current) return;
+      on = false;
+      was.current = null;
+      setSealed({
+        refused: 'next.account_changed',
+        words: 'The order changed. Its exit may now cover an open position. Nothing was sent. Review it again.',
+      });
+    };
+    const check = () => {
+      const now = p.orders.read();
+      if (now.is === 'known' && now.value.some((order) => !order.waitsFor && waiting?.includes(order.id))) retire();
+    };
+    const unwatch = waiting?.length ? p.orders.watch(check) : undefined;
+    if (unwatch) check();
     const soon = () => {
       if (on) t = setTimeout(reread, SOON);
     };
@@ -1685,6 +1702,7 @@ export function Review({
       void p.review(meant.current.is, 'lasts').then((v) => {
         if (!on || lock.current) return;
         if ('refused' in v && v.again) return soon();
+        if (!('refused' in v) && waiting?.some((id) => !v.preview.waitingExits?.includes(id))) return retire();
         lasted.current = Date.now() - from;
         if (!('refused' in v)) was.current = { is: stands, until: Math.min(stands.until, Date.now() + READ_MS) };
         setSealed(v);
@@ -1693,6 +1711,7 @@ export function Review({
     const stop = renew(stands.until, reread, undefined, soonEnough(lasted.current));
     return () => {
       on = false;
+      unwatch?.();
       stop();
       clearTimeout(t);
     };
