@@ -1,3 +1,22 @@
 t = await home('laptop'); page = t.page;
-print(await t.long('ETH', 100, { stop: false }));
-print(await page.evaluate(() => Object.keys(localStorage).filter(k => /last-seen/.test(k)).map(k => k.replace(/next\..*\.last/, 'next.<u>.last'))));
+await page.addInitScript(() => { if (sessionStorage.getItem('wipe')) { sessionStorage.removeItem('wipe'); Object.keys(localStorage).filter(k => /last-seen/.test(k)).forEach(k => localStorage.removeItem(k)); } });
+const kept = () => page.evaluate(() => Object.keys(localStorage).filter(k => /last-seen/.test(k)).map(k => { const all = JSON.parse(localStorage.getItem(k)).all; return { positions: all.positions ? { n: all.positions.value.length, at: new Date(all.positions.at).toISOString().slice(11,19) } : null }; }));
+const seen = () => page.evaluate(() => (document.body.innerText.match(/[^\n]*(ETH|Reading your|from \d\d:\d\d|as of|of \d\d:\d\d|can.t be read)[^\n]*/g) || []).slice(0,8).join(' | '));
+await page.evaluate(() => sessionStorage.setItem('wipe', '1'));
+const t0 = Date.now(); const s = () => ((Date.now() - t0) / 1000).toFixed(1);
+await page.reload();
+await page.getByText(/0\.0628/).first().waitFor({ timeout: 25000 });
+const h = await t.holdBack('positions', { fail: 503 });
+print('loaded and reads fail from', s(), 's; kept:', await kept());
+let old = false;
+while (Date.now() - t0 < 27000) { const v = await seen(); if (/\d\d:\d\d|can.t be read/.test(v)) { old = true; break; } await page.waitForTimeout(500); }
+print('at', s(), 's old=', old, 'kept before leaving:', await kept(), 'screen:', await seen());
+await t.snap('t-grown-old');
+const h2 = await t.holdBack('positions');
+print('leaving at', s(), 's');
+await page.reload();
+await page.waitForTimeout(3000);
+print('back: kept', await kept());
+print('back screen:', await seen());
+await t.snap('t-back');
+globalThis.h = h; t.h1 = h; t.h2 = h2;
