@@ -333,18 +333,11 @@ export function built(s: Said, w: number, h: number, kinds: Kinds): Desk {
   let tree: Node | null = left;
   // A box that was asked for by name stands open: on a small screen it would hide behind a tab.
   for (const k of s.kinds) {
-    const id = Object.keys(boxes).find((x) => boxes[x]!.kind === k),
-      g = id && tree && groupOf(tree, id);
-    if (
-      tree &&
-      id &&
-      g &&
-      !['positions', 'orders'].includes(k) &&
-      g.on !== id &&
-      !['chart', 'ticket', 'book'].includes(boxes[g.on]!.kind) &&
-      !s.kinds.includes(boxes[g.on]!.kind)
-    )
-      tree = plant(tree, g.g, { ...g, on: id }, all);
+    if (['positions', 'orders'].includes(k)) continue;
+    const mine = tree ? groups(tree).filter((g) => g.tabs.some((t) => boxes[t]!.kind === k)) : [];
+    if (mine.some((g) => boxes[g.on]!.kind === k)) continue;
+    const g = mine.find(({ on }) => !['chart', 'ticket', 'book', ...s.kinds].includes(boxes[on]!.kind));
+    if (tree && g) tree = plant(tree, g.g, { ...g, on: g.tabs.find((t) => boxes[t]!.kind === k)! }, all);
   }
   if (tree && s.kinds.includes('book') && s.kinds.includes('trades') && !wide) {
     const g = groupOf(tree, 'book1');
@@ -375,12 +368,17 @@ export function built(s: Said, w: number, h: number, kinds: Kinds): Desk {
   if (s.charts.length) boxes['chart1'] = of(0);
   const more = s.kinds.filter((k) => !Object.values(base.boxes).some((b) => b.kind === k)).map((k) => `${k}1`);
   for (const id of more) boxes[id] = { kind: id.slice(0, -1), link: 1, market: null, chosen: undefined };
-  const know = knows(boxes, kinds);
-  const done = (t: Node): Desk =>
-    s.charts.length
+  // Beside them the positions keep room for rows: at their least only their head would stand there, and an open trade out of sight.
+  const list = kinds.get('positions'),
+    roomy: Kinds = list ? new Map([...kinds, ['positions', { ...list, least: { ...list.least, h: Math.max(150, list.least.h) } }]]) : kinds,
+    know = knows(boxes, roomy);
+  const done = (t: Node, kinds: Kinds): Desk => {
+    const know = knows(boxes, kinds);
+    return s.charts.length
       ? withCharts({ tree: settle(t, w, h, know), boxes }, s.charts.length, w, h, kinds, of)
       : { tree: settle(suit(tidy(t, know), w, h, boxes, kinds), w, h, know), boxes };
-  if (!more.length) return done(tree ?? base.tree);
+  };
+  if (!more.length) return done(tree ?? base.tree, kinds);
   let last: Node | null = null,
     best: { desk: Desk; score: number; open: number } | null = null;
   for (const t of joining(tree && settle(tree, w, h, all), more, boxes, w, h, know)) {
@@ -388,11 +386,11 @@ export function built(s: Said, w: number, h: number, kinds: Kinds): Desk {
     const seen = groups(t).filter((g) => more.includes(g.on));
     if (best && seen.length < best.open) break;
     if (!fits(t, w, h, know)) continue;
-    const desk = done(t);
+    const desk = done(t, roomy);
     // The charts may have sent them behind a tab again.
     if (!seen.every((g) => groupOf(desk.tree, g.on)?.on === g.on)) continue;
     // Of all ways the one whose smallest panel, list or chart has the most of the room it likes.
-    const at = stand(desk.tree, { x: 0, y: 0, w, h }, knows(desk.boxes, kinds)).groups,
+    const at = stand(desk.tree, { x: 0, y: 0, w, h }, knows(desk.boxes, roomy)).groups,
       score = Math.min(
         ...groups(desk.tree).flatMap((g) => {
           if (![...more, 'positions1'].includes(g.on) && desk.boxes[g.on]!.kind !== 'chart') return [];
@@ -404,7 +402,7 @@ export function built(s: Said, w: number, h: number, kinds: Kinds): Desk {
       );
     if (!best || score > best.score) best = { desk, score, open: seen.length };
   }
-  return best?.desk ?? done(last!);
+  return best?.desk ?? done(last!, kinds);
 }
 
 const listed = (all: readonly string[]): string => all.join(', ').replace(/, ([^,]*)$/, ' and $1');

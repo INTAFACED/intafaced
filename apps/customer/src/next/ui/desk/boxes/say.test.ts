@@ -71,6 +71,26 @@ it('keeps every panel of a long line, in sight where there is room, and readable
   }
 });
 
+// Catches: three panels that leave the positions their head alone, so that an open trade is out of sight; and "with history" with History closed.
+it('keeps rows of the positions in sight, and opens the history where the open orders stood', () => {
+  for (const [w, h] of [...SIZES.slice(1), [1710, 900], [2000, 1050]] as const) {
+    for (const line of [
+      'btc 1m 15m 4h with scanner, depth and trade flow',
+      'btc 1m with scanner and exposure',
+      'btc eth 5m with large trades',
+    ]) {
+      const d = built(read(line)!, w, h, kinds),
+        at = stand(d.tree, { x: 0, y: 0, w, h }, knows(d.boxes, kinds)).groups,
+        list = groups(d.tree).find((g) => g.on === 'positions1')!;
+      sound(d, w, h);
+      expect(at.get(list.g)!.h, `${line} at ${w}`).toBeGreaterThanOrEqual(150);
+    }
+    if (w < 1850) continue;
+    const shown = groups(built(read('btc 1m with history')!, w, h, kinds).tree).map((g) => g.on.replace(/\d+$/, ''));
+    expect(shown).toEqual(expect.arrayContaining(['positions', 'history']));
+  }
+});
+
 test('the desk that was said keeps its panels when the window goes to another width, and one undo brings the old one back', () => {
   let now: Read<unknown> = { is: 'known', value: null, at: 0 };
   const kept = { read: () => now, watch: () => () => undefined, set: (value: unknown) => void (now = { is: 'known', value, at: 1 }) },
