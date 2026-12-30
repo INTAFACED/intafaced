@@ -1,48 +1,6 @@
-// The exchange's own half-hour candles, read through the app, in the place where this machine keeps none.
-await page.setViewportSize({ width: 1710, height: 980 });
-await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`);
-await kit.settlePage(page);
-const ids = await page.evaluate(async () => {
-  const v = (await (await fetch('/api/v1/venue/tickers')).json()).value;
-  return Object.values(v).filter((x) => x.symbol.endsWith('-PERP')).sort((a, b) => Number(b.quoteVolume ?? 0) - Number(a.quoteVolume ?? 0)).slice(0, 45).map((x) => x.symbol);
-});
-globalThis.lines = null; let filling = null;
-const fill = async (route) => {
-  const out = {};
-  for (let i = 0; i < ids.length; i += 9)
-    await Promise.all(ids.slice(i, i + 9).map(async (id) => {
-      const headers = { ...route.request().headers() }; delete headers['if-none-match'];
-      const r = await route.fetch({ headers, url: `${kit.PUBLIC}/api/v1/venue/candles?symbol=${encodeURIComponent(id)}&interval=30m&limit=52` }).catch(() => null);
-      const v = r?.ok() ? (await r.json()).value : null; if (!v?.length) return;
-      const k = (n) => v.map((c) => c[n]);
-      out[id] = { readAt: new Date().toISOString(), openAt: k('openAt'), open: k('openPrice'), high: k('highPrice'), low: k('lowPrice'), close: k('closePrice'), volume: k('baseVolume') };
-    }));
-  globalThis.lines = out;
-};
-const patch = (body) => { const d = body?.result?.data; if (d && 'kept' in d) { d.kept = true; d.lines = lines; delete d.compact; d.asOf = new Date().toISOString(); } return body; };
-await page.route(/facts\.dayLines/, async (route) => {
-  const headers = { ...route.request().headers() }; delete headers['if-none-match'];
-  const r = await route.fetch({ headers }); const j = await r.json();
-  if (!lines) await (filling ??= fill(route));
-  if (j.answers) j.answers.forEach((a) => a.body && patch(a.body)); else patch(j);
-  await route.fulfill({ response: r, json: j });
-});
-await page.reload(); await kit.settlePage(page);
-await page.getByRole('button', { name: 'Desks', exact: true }).click();
-await page.locator('.floating:popover-open').getByRole('button', { name: /^Pro\b/ }).first().click();
-await page.locator('.box .head').getByText('Scanner', { exact: true }).first().click();
-const s = page.locator('.scanner').first(), pop = page.locator('.scanPop:popover-open');
-await s.locator('tbody tr').first().waitFor({ timeout: 15000 });
-await kit.wait(3500);
-print('markets with candles', ids.length, lines && Object.keys(lines).length);
-print((await kit.squash(s.locator('.scroll'))).slice(0, 500));
-await s.locator('.scanFace').click();
-await pop.getByRole('button', { name: 'Breakouts', exact: true }).click();
-await pop.getByLabel('Name of this scan').fill('Morning Breakouts');
-await kit.wait(300);
-print(await kit.squash(pop.locator('.asks')), await kit.squash(pop.locator('.scanSum')));
-await t.snap('real-pop');
-await pop.getByRole('button', { name: 'Save', exact: true }).click();
-print((await kit.squash(s.locator('.scroll'))).slice(0, 600));
+const s = page.locator('.scanner').first();
+print('lines', globalThis.lines && Object.keys(globalThis.lines).length);
 print(await kit.squash(s.locator('.whyLine')));
-await t.snap('real');
+const urls = []; const f = (r) => urls.push(decodeURIComponent(r.url()).slice(30, 110) + (/facts\.dayLines/.test(r.url()) ? ' HAS' : ''));
+page.on('request', f); await kit.wait(20000); page.off('request', f);
+print([...new Set(urls)].slice(0, 25).join('\n'));
