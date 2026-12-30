@@ -10,28 +10,23 @@ const account={venueId,owner:user,subAccount:null}, get=(route,params={})=>post(
 const own=async()=>{const [copy,book,money,fills,history]=await Promise.all([get('/account-copy'),kit.venueBook(user),kit.venueMoney(user),get('/fills',{since:new Date(0)}),get('/order-history')]);return {copy,book,money,fills,history}}
 const empty=s=>s.money===kit.units('10000')&&!s.copy.copy&&s.book.positions.length===0&&s.book.orders.length===0&&s.fills.length===0&&s.history.length===0
 const original=s=>empty(s)&&s.copy.stands===t.originRun
-stage='return'
-if(!original(await own())||!await visible(page.locator('.lookOnly')))return print('not looking')
-await page.keyboard.press('/')
-await wait(600)
-const inp=page.locator('input:focus')
-if(await inp.count()){
-await inp.fill('Back to your own account')
-await wait(500)
-const back=page.getByText('Back to your own account',{exact:true}).filter({visible:true})
-print({backCommand:await back.count()})
-if(await back.count()===1)await back.click({timeout:4000})
-else await page.keyboard.press('Escape')
-}
-await wait(1500)
-if(await btn(/Leave this account/).isVisible()) {await btn(/Leave this account/).click({timeout:4000});print('used Leave')}
-await wait(1800)
-print({returned:!await has(/Leave this one to trade again|Prices live, trades and orders read/)&&!await page.locator('.lookOnly').count(),original:original(await own()),account:new URL(page.url()).pathname==='/uc/account'})
-await page.reload({waitUntil:'domcontentloaded'});await wait(2500)
-print({originalReload:original(await own()),accountMenu:await btn(/First look/).count(),onOwn:!await btn(/Leave this account/).count()})
-if(!original(await own())||await btn(/Leave this account/).count())return
-stage='first look'
-await go('/uc/account')
-await btn(/^First look/).first().click({timeout:5000})
-print({copyIntro:await visible(page.locator('.ft-start')),suggestion:await visible(page.locator('.ft-alt button'),14000),copyHeading:await has(/Your trades, copied here/)})
+const copied=s=>s.copy.stands!==t.originRun&&s.copy.copy?.address===null&&s.copy.stands===t.copyRun
+const freeMarket=(s,coin)=>![...s.book.positions,...s.book.orders].some(p=>p.symbol===coin+'-PERP')
+stage='new practice copy'
+const offer=page.locator('.ft-start .ft-alt button')
+if(!original(await own())||!await visible(offer)||!await has(/Your trades, copied here/)||await btn(/Leave this account/).count())return print('not at fresh start')
+await offer.click({timeout:4000})
+const displayed=await visible(page.locator('.ft-source').filter({hasText:/Your copy/}),35000)
+await wait(1600)
+const s=await own()
+print({displayed,separate:s.copy.stands!==t.originRun,confirm:await btn(/^Copy it here/).count(),copied:!!s.copy.copy,failedFeed:await has(/didn’t answer|isn’t offered any more/),original:original(s)})
+if(!s.copy.copy||s.copy.stands===t.originRun)return
+t.copyRun=s.copy.stands
+t.copyDate=s.copy.copy.copiedAt
+print({anonymous:copied(s),noPriorFills:s.fills.length===0,noImportedRecord:s.copy.copy.past===null,openResultCaptured:s.copy.copy.openResult!==undefined,exposure:s.book.positions.length>0,positionsMatch:s.book.positions.length===s.copy.copy.positions,ordersMatch:s.book.orders.length===s.copy.copy.orders,untraded:!s.copy.traded,freeMarket:['ETH','SOL','BTC'].some(c=>freeMarket(s,c)),clear:await btn(/^Clear$/).count()})
+stage='reload copy'
+await page.reload({waitUntil:'domcontentloaded'})
+await wait(3300)
+const reload=await own()
+print({sameCopy:copied(reload)&&reload.copy.copy.copiedAt===t.copyDate,homeCopy:await has(/Your copy/),clear:await btn(/^Clear$/).count(),localFills:reload.fills.length})
 }catch(e){print({stoppedAt:stage,timeout:e.name==='TimeoutError'})}
