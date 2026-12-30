@@ -17,12 +17,38 @@ const onlyHere=s=>copied(s)&&s.copy.copy.copiedAt===t.copyDate&&s.copy.copy.past
 const guarded=async()=>onlyHere(await own())&&!await btn(/Leave this account/).count()
 const fillsFor=s=>s.fills.filter(f=>f.symbol===t.coin+'-PERP')
 const positionFor=s=>s.book.positions.find(f=>f.symbol===t.coin+'-PERP')
-stage='verify size'
+const yes=page.locator('dialog.review .confirmFoot').getByRole('button',{name:/^Confirm /i})
+const success=page.locator('dialog.review[aria-label=Receipt]')
+const submit=async close=>{
+const label=await yes.innerText({timeout:4000})
+const words=await page.locator('dialog.review').innerText()
+const rightSide=close?/close|sell/i.test(label):/long|buy/i.test(label)
+const market=words.includes(t.coin)
 const s=await own()
-const box=page.locator('dialog.review')
-const statement=await box.locator('.statement').allInnerTexts(), facts=await box.locator('.facts').allInnerTexts()
-const ticket=page.getByRole('form',{name:/^Order for /}).first()
-const size=await ticket.getByRole('textbox',{name:'Size'}).inputValue({timeout:1500}).catch(()=>null)
-const modest=words=>[...words.join(' ').matchAll(/\$([0-9,.]+)/g)].map(m=>Number(m[1].replace(/,/g,''))).filter(n=>n>=10&&n<50)
-print({newMarket:freeMarket(s,t.coin),noFill:!fillsFor(s).length,guarded:await guarded(),sizeForty:size==='40',smallUsd:modest(facts),statementUsd:modest(statement),correct:statement.join(' ').includes(t.coin),confirm:await btn(/^Confirm /).count(),expired:await has(/expired|Review again/i),coin:t.coin,market:await ticket.getByRole('button',{name:/^market$/i}).getAttribute('aria-pressed').catch(()=>null)})
+const asExpected=close?positionFor(s)?.side==='long'&&positionFor(s).size===t.mySize:freeMarket(s,t.coin)&&!fillsFor(s).length
+print({rightSide,market,asExpected})
+if(!rightSide||!market||!asExpected||!await guarded())return false
+stage=close?'send close':'send entry'
+await yes.click({timeout:3500})
+const receipt=await visible(success,12000)
+await wait(700)
+print({receipt,declined:await has(/Declined/)})
+return receipt
+}
+stage='new review'
+if(!await guarded()||fillsFor(await own()).length)return print('not ready')
+await go('/trade/futures?symbol='+t.coin+'-PERP')
+const review=await t.long(t.coin,40,{stop:false,send:false})
+const size=await page.locator('[data-label="Size"] input').first().inputValue({timeout:2500})
+const quote=await page.locator('[data-label="Size"]').first().innerText()
+print({requested:Number(size)===40,quote:/USD/.test(quote),ticker:review.includes(t.coin)})
+if(!review.includes(t.coin)||Number(size)!==40||!/USD/.test(quote))return
+await submit(false)
+const after=await own(), p=positionFor(after), f=fillsFor(after)
+print({filled:f.length,oneOrder:new Set(f.map(x=>x.venueClientOrderId)).size===1,local:onlyNew(after),matched:!!p&&p.side==='long'&&kit.units(p.size)===f.reduce((a,b)=>a+kit.units(b.amount),0n),ownOrder:after.copy.traded,distinct:onlyHere(after)})
+if(p&&f.length){t.mySize=p.size;t.entry=f.map(x=>x.fillId)}
+stage='home'
+await go('/home')
+await wait(2900)
+print({onCopy:await has(/Your copy/),ownLabel:await has(new RegExp('Opened by you:.*'+t.coin,'i')),history:await has(/Since this copy|Earlier history unavailable/),clears:await btn(/^Clear$/).count()})
 }catch(e){print({stoppedAt:stage,timeout:e.name==='TimeoutError'})}
