@@ -1,8 +1,6 @@
-let s=await b.page.locator('body').innerText(); const i=s.indexOf('Take $4.20'); print(s.slice(i-500, i+100));
-await b.page.getByRole('button',{name:/^Take \$4\.20/}).first().click();
-await kit.wait(1200); await b.ctx.setOffline(true);
-const seen=[]; const t0=Date.now();
-for(let k=0;k<22;k++){ s=await b.page.locator('body').innerText(); seen.push((s.match(/Being collected|Collected[^\n]*|You collected[^\n]*|No answer[^\n]*|not reach[^\n]*|connection[^\n]*/gi)||[]).join(',')); await kit.wait(1000);} 
-print('offline:', [...new Set(seen)].join(' / ')); await b.snap('collect-offline');
-await b.ctx.setOffline(false); const after=[]; for(let k=0;k<20;k++){ s=await b.page.locator('body').innerText(); after.push(k+'s:'+(s.match(/Being collected|Collected[^\n]*|You collected[^\n]*/g)||[]).join(',')); await kit.wait(1000);} 
-print(after.join(' | ')); await b.snap('collect-after'); const j=s.indexOf('Back\n'); print(s.slice(j, j+500)); print(s.slice(s.indexOf('All your money'), s.indexOf('All your money')+400));
+await b.page.goto('https://app.local-test.invalid/money'); await kit.wait(8000);
+let s=await b.page.locator('body').innerText(); print('B wallet:', (s.match(/Your wallet\n\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0]);
+await b.page.goto(link); await kit.wait(7000); s=await b.page.locator('body').innerText(); const i=s.search(/You collected/); print('reopened:', i<0?'(none)':s.slice(i-200, i+200)); await b.snap('link-again'); print('url', b.page.url().replace(/#.*/,'#…'));
+await kit.go(b.page,'/home'); await kit.go(b.page,'/money'); await kit.wait(4000); s=await b.page.locator('body').innerText(); print('next page mentions "You collected":', /You collected/.test(s), b.page.url().replace('https://app.local-test.invalid',''));
+await b.page.reload(); await kit.wait(6000); s=await b.page.locator('body').innerText(); print('after reload:', /You collected/.test(s), (s.match(/Your wallet\n\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0]);
+await page.bringToFront(); await t.go('/money'); await kit.wait(5000); s=await form(); print('A wallet:', (s.match(/Your wallet\n(?:−?\$[\d.,]+\n)?\$[\d.,]+\nDollars\n\$[\d.,]+/)||[''])[0]); print(s.slice(s.indexOf('Between you and others'), s.indexOf('Between you and others')+400));
