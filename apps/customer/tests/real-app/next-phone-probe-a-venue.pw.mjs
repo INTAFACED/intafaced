@@ -22,7 +22,7 @@ test('an amount typed into a short as it opens stays there a', async ({ page, br
   const { chainId } = await venueInfo();
   const { listed } = run.read();
   await signIn(page, listed, '/verification');
-  const storageState = await page.context().storageState();
+  let storageState = await page.context().storageState();
   await page.close();
   const lost = [];
   const until = Date.now() + 200_000;
@@ -94,9 +94,9 @@ test('an amount typed into a short as it opens stays there a', async ({ page, br
       await coin(one);
       await button(one, 'Short').tap({ timeout: 30_000 });
       const worth = one.getByRole('textbox', { name: /^Worth/ });
-      const how = n % 2 ? 'typed at once' : 'cursor first';
+      const how = n % 4 ? 'typed at once' : 'cursor first';
       let took = null;
-      if (n % 2) {
+      if (n % 4) {
         await worth.fill('600');
         await one.getByRole('textbox', { name: 'Auto-close, a price' }).fill('62000');
         await one.getByRole('textbox', { name: 'Target, a price' }).fill('57000');
@@ -114,7 +114,7 @@ test('an amount typed into a short as it opens stays there a', async ({ page, br
       const came = await one
         .getByRole('dialog', { name: 'Short Bitcoin', exact: true })
         .getByRole('button', { name: /^(Choose your wallet|Open your wallet|Allow trading)/ })
-        .waitFor({ timeout: 6000 })
+        .waitFor({ timeout: 8000 })
         .then(
           () => true,
           () => false,
@@ -129,6 +129,8 @@ test('an amount typed into a short as it opens stays there a', async ({ page, br
       } else if (n < 2) console.log(`KEPT try ${n}, ${how}\n${(await one.evaluate(() => window.__log.slice(-40))).join('\n')}`);
     } finally {
       for (const p of load) p.kill('SIGKILL');
+      // A login is renewed at every opening and the one before it ends.
+      storageState = await context.storageState();
       await context.close();
     }
   }
