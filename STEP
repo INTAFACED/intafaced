@@ -1,8 +1,4 @@
-const b = n => page.getByRole('button',{name:n,exact:true}).filter({visible:true}).first();
-await b('Let it trade anyway').click(); await page.waitForTimeout(2000);
-for (const [n,v] of [['It gets','200'],['One trade is worth','50'],['Stop after losing in a day','60'],['Stop after losing in all','80']]) await page.getByRole('textbox',{name:new RegExp(n)}).fill(v);
-for (const n of ['I know it lost money','I know one trade is too few']) if (await b(n).count()) await b(n).click();
-await page.waitForTimeout(1000);
-print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,40)+(e.disabled?' (off)':'')).filter(x=>/Let it|know|another|Start/.test(x)).join(' | ')));
-await b('Let it trade').click(); await page.waitForTimeout(12000);
-const y=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(y.slice(100,600));
+print('chart/legend', await page.locator('.alone-against svg, .alone-against .lab-key').count());
+await t.snap('nochart');
+await page.getByRole('button',{name:'Stop it',exact:true}).click(); await page.waitForTimeout(8000);
+const y=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(y.slice(100,500)); print(y.match(/It made no trade\.|It closed no trade\.|No trade yet\./g));
