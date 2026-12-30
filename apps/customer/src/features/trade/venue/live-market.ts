@@ -2,6 +2,7 @@ import { isRecord } from '@intafaced/contracts/guards';
 import { openLiveStream, type OpenSocket } from '../../../shared/live-socket';
 import { readArrived, watchLink } from '../../../data/feed-link';
 import { LinkedDepth } from '../depth';
+import { channelPace, selected } from './live-channels';
 
 export const LIVE_CANDLE_INTERVALS: readonly string[] = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '12h', '1d', '1w'];
 const LIVE_RECONNECT_MS = 2_000;
@@ -75,6 +76,7 @@ const wireOf = (c: LiveChannel): LiveChannel => {
 interface Sub {
   readonly channel: LiveChannel;
   readonly watchers: Set<LiveWatcher>;
+  request?: string;
   marketId: string | null;
   depth: LinkedDepth | null;
   last: LiveUpdate | null;
@@ -116,8 +118,10 @@ export function createLiveMarket(
   } = {},
 ): LiveMarket {
   const subs = new Map<string, Sub>();
-  const asks = new Map<string, string[]>();
-  const pendingSub = new Map<string, Sub>();
+  const asks = new Map<string, readonly Sub[]>();
+  // A watcher can outlive its seat. Shared reads keep polling until an actual stream update arrives.
+  const wired = new Set<Sub>();
+  const resync = new Set<Sub>();
   const pendingUnsub = new Map<string, Sub>();
   let flushQueued = false;
   const now = options.now ?? Date.now;
@@ -141,33 +145,40 @@ export function createLiveMarket(
       return;
     }
   };
-  const subscribe = (list: readonly Sub[]) => {
-    if (!send || list.length === 0) return;
-    const id = `live-${++op}`;
-    for (const s of list) s.marketId ??= marketOf(s.channel);
-    asks.set(
-      id,
-      list.map((s) => keyOf(s.channel)),
-    );
-    write({ op: 'subscribe', id, channels: list.map((s) => wireOf(s.channel)) });
-  };
+  const pace = channelPace(() => flushWire());
   const flushWire = () => {
     flushQueued = false;
-    if (!send) {
-      pendingSub.clear();
-      pendingUnsub.clear();
-      return;
+    pendingUnsub.clear();
+    if (!send) return;
+    const wanted = selected(subs.values());
+    const leaving = [...wired].filter((s) => !wanted.has(s));
+    const off = pace.take(leaving);
+    if (off.length) {
+      write({ op: 'unsubscribe', channels: off.map((s) => wireOf(s.channel)) });
+      for (const sub of off) {
+        wired.delete(sub);
+        sub.marketId = null;
+        sub.depth = null;
+        down(sub);
+      }
     }
-    if (pendingUnsub.size > 0) {
-      const channels = [...pendingUnsub.values()].map((s) => wireOf(s.channel));
-      pendingUnsub.clear();
-      write({ op: 'unsubscribe', channels });
+    for (const sub of resync) if (!wanted.has(sub) || !wired.has(sub)) resync.delete(sub);
+    const refresh = pace.take([...resync]);
+    if (refresh.length) {
+      for (const sub of refresh) resync.delete(sub);
+      write({ op: 'resync', id: 'live-resync', channels: refresh.map((s) => wireOf(s.channel)) });
     }
-    if (pendingSub.size > 0) {
-      const list = [...pendingSub.values()].filter((s) => subs.get(keyOf(s.channel)) === s);
-      pendingSub.clear();
-      subscribe(list);
+    if (off.length < leaving.length) return;
+    const list = pace.take([...wanted].filter((s) => !wired.has(s)));
+    if (!list.length) return;
+    const id = `live-${++op}`;
+    for (const s of list) {
+      wired.add(s);
+      s.request = id;
+      s.marketId = marketOf(s.channel);
     }
+    asks.set(id, list);
+    write({ op: 'subscribe', id, channels: list.map((s) => wireOf(s.channel)) });
   };
   const scheduleWire = () => {
     if (flushQueued) return;
@@ -205,13 +216,13 @@ export function createLiveMarket(
     }
     if (!isRecord(body)) return;
     if (body.op === 'ack' && typeof body.id === 'string' && Array.isArray(body.results)) {
-      const keys = asks.get(body.id);
+      const requested = asks.get(body.id);
       asks.delete(body.id);
-      if (!keys) return;
+      if (!requested) return;
       for (const result of body.results) {
         if (!isRecord(result) || typeof result.i !== 'number') continue;
-        const sub = subs.get(keys[result.i] ?? '');
-        if (!sub) continue;
+        const sub = requested[result.i];
+        if (!sub || sub.request !== body.id || !wired.has(sub)) continue;
         if (result.ok === true && sub.channel.ch === 'marks') sub.marketId = EVERY_MARKET;
         else if (result.ok === true && typeof result.market === 'string') {
           if (sub.channel.ch === 'book' && sub.depth?.marketId !== result.market) sub.depth = new LinkedDepth(result.market);
@@ -236,7 +247,8 @@ export function createLiveMarket(
         tell(sub, { ch: 'book', bids: read.bids, asks: read.asks, at: now() });
       } else if (verdict === 'gap' || verdict === 'invalid') {
         down(sub);
-        write({ op: 'resync', id: 'live-resync', channels: [wireOf(sub.channel)] });
+        resync.add(sub);
+        scheduleWire();
       }
       return;
     }
@@ -273,7 +285,9 @@ export function createLiveMarket(
   const lost = () => {
     send = null;
     asks.clear();
-    pendingSub.clear();
+    pace.reset();
+    wired.clear();
+    resync.clear();
     pendingUnsub.clear();
     for (const sub of subs.values()) {
       sub.marketId = null;
@@ -291,7 +305,7 @@ export function createLiveMarket(
         open: (_connection, sender) => {
           heard();
           send = sender;
-          subscribe([...subs.values()]);
+          flushWire();
         },
         message,
         error: lost,
@@ -310,8 +324,11 @@ export function createLiveMarket(
   const ask = () => {
     if (askedAt !== null) return;
     askedAt = now();
-    const [cheapest] = [...subs.values()].sort((a, b) => Number(b.channel.ch === 'trades') - Number(a.channel.ch === 'trades'));
-    if (cheapest) write({ op: 'resync', id: 'live-heard', channels: [wireOf(cheapest.channel)] });
+    const [cheapest] = [...wired].sort((a, b) => Number(b.channel.ch === 'trades') - Number(a.channel.ch === 'trades'));
+    if (cheapest) {
+      resync.add(cheapest);
+      flushWire();
+    }
   };
 
   const start = () => {
@@ -361,10 +378,7 @@ export function createLiveMarket(
         } else {
           sub = { channel, watchers: new Set(), marketId: null, depth: null, last: null };
           subs.set(key, sub);
-          if (send) {
-            pendingSub.set(key, sub);
-            scheduleWire();
-          }
+          if (send) scheduleWire();
         }
       }
       sub.watchers.add(watcher);
@@ -376,9 +390,7 @@ export function createLiveMarket(
         own.watchers.delete(watcher);
         if (own.watchers.size > 0 || subs.get(key) !== own) return;
         subs.delete(key);
-        if (pendingSub.delete(key)) {
-          // Never sent subscribe yet: skip unsubscribe too.
-        } else if (send) {
+        if (send) {
           pendingUnsub.set(key, own);
           scheduleWire();
         }
@@ -387,8 +399,7 @@ export function createLiveMarket(
           if (subs.size > 0) return;
           stop?.();
           stop = null;
-          send = null;
-          asks.clear();
+          lost();
         }, options.lingerMs ?? LIVE_LINGER_MS);
       };
     },
