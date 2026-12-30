@@ -1,2 +1,0 @@
-let y = ''; for (const end = Date.now() + 80000; Date.now() < end; await kit.wait(1000)) { y = await P.says(t).catch(() => ''); if (/Stopped, nothing left|Over/.test(y)) break; }
-print(Math.round((Date.now() - P.stopped) / 1000), 's:', y.slice(0, 200)); await t.snap('stopped');
