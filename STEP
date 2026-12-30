@@ -1,9 +1,11 @@
-await page.getByRole('button',{name:'Close'}).click();
-await page.getByText('Ethereum',{exact:true}).first().click(); await t.draws?.(20);
-print(page.url());
-await page.keyboard.press('Control+k'); await page.keyboard.type('test an idea'); await t.draws?.(10);
-print((await page.getByRole('option').allInnerTexts()).slice(0,4));
-await page.keyboard.press('Enter'); await t.draws?.(20);
-print(page.url()); const s=await page.locator('body').innerText(); print(s.match(/On [A-Za-z ]+, unless[^.]*\./)?.[0] ?? '-', await page.locator('textarea').first().inputValue());
-await page.locator('textarea').first().fill('Buy near when it falls 5% in a day'); 
-const s2=await page.locator('body').innerText(); print(s2.match(/On [A-Za-z ]+, unless[^.]*\./)?.[0] ?? '-');
+const read = async (text) => {
+  await page.locator('textarea').first().fill(text);
+  const t0 = Date.now();
+  const [r] = await Promise.all([page.waitForResponse(r=>/\/api\/lab\/v1\/drafts/.test(r.url()) && r.request().method()==='POST',{timeout:60000}), page.getByRole('button',{name:'Read it back to me'}).first().click()]);
+  const j = await r.json().catch(()=>null);
+  await page.getByRole('button',{name:'Reading it'}).waitFor({state:'detached',timeout:30000}).catch(()=>{});
+  print('ms', Date.now()-t0, r.status(), r.request().postData(), '->', j?.code ?? '', j?.error?.message ?? '', j?.strategy?.coin ?? '', 'earliest=', j?.earliest);
+  const s=await page.locator('body').innerText(); print(s.slice(s.indexOf('Your idea'), s.indexOf('Your idea')+500));
+};
+await read('Buy near when it falls 5% in a day, sell when it is up 3%, stop at 4%');
+await t.snap('near-asks-on-eth');
