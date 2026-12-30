@@ -1,8 +1,5 @@
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0, 1800));
-await t.snap('home');
-await page.getByRole('button', { name: /search/i }).first().click().catch(e=>print(e.message.slice(0,100)));
-await page.keyboard.type('ethereum'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print((await page.locator('body').innerText()).slice(0, 2500));
-await t.snap('eth');
+await page.getByRole('button', { name: /^Buy$/ }).filter({visible:true}).last().click(); await page.waitForTimeout(3000);
+await page.getByText('From my wallet').filter({visible:true}).first().click().catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).split('ETH perpetual')[1]?.slice(0, 1800) ?? (await page.locator('body').innerText()).slice(-2000));
+await t.snap('wallet-buy');
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\n/g,' ')).join(' | ').slice(0,1500));
