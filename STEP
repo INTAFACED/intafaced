@@ -1,13 +1,17 @@
-const block = () => { if (window.name !== 'block') return; for (const k of ['localStorage','sessionStorage']) Object.defineProperty(window, k, { configurable:true, get(){ throw new DOMException('blocked','SecurityError'); } }); };
-for (const size of ['laptop','phone']) {
-  const t2 = size === 'phone' ? await home('phone') : await open('laptop'); const p = t2.page;
-  await p.addInitScript(block);
-  const home0 = p.url(); const types = [];
-  const on = r => { if (['document','fetch','xhr','websocket'].includes(r.resourceType())) types.push(r.resourceType()+' '+r.method()+' '+new URL(r.url()).pathname); }; p.on('request', on);
-  await p.evaluate(() => { window.name = 'block'; history.replaceState(null,'','/trade/futures'); }); await p.reload(); await p.waitForTimeout(5000);
-  print(size, 'blocked', await p.locator('#stopped').innerText().then(s=>s.replace(/\n+/g,' | ')).catch(e=>e.message.slice(0,100)), types);
-  await t2.snap('blocked');
-  types.length = 0; await p.keyboard.press('Control+k'); await p.keyboard.type('zz'); await p.waitForTimeout(1000); print(size,'after ctrl k', types, await p.evaluate(()=>[document.activeElement.textContent, document.querySelectorAll('[role=combobox],dialog[open]').length, document.getElementById('root')?.childElementCount]));
-  await p.evaluate(() => { window.name = ''; }); await p.locator('#stopped button').click(); await p.waitForTimeout(8000);
-  print(size, 'retried', p.url(), await p.locator('#stopped').count(), (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,200)); await t2.snap('after-retry'); p.off('request', on);
-}
+const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+const origin = new URL(page.url()).origin;
+const bt = page.context().browser().browserType();
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nodata-'));
+fs.mkdirSync(path.join(dir, 'Default'));
+fs.writeFileSync(path.join(dir, 'Default', 'Preferences'), JSON.stringify({ profile: { default_content_setting_values: { cookies: 2 } } }));
+let ctx;
+try {
+  ctx = await bt.launchPersistentContext(dir, { channel: 'chromium', headless: true, ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, args: ['--host-resolver-rules=MAP app.local-test.invalid 127.0.0.1','--ignore-certificate-errors'] });
+  const p = ctx.pages()[0] ?? await ctx.newPage(); const reqs = [], errs = [];
+  p.on('request', r => { if (['document','fetch','xhr','websocket'].includes(r.resourceType())) reqs.push(r.method()+' '+new URL(r.url()).pathname); });
+  p.on('pageerror', e => errs.push(e.message.slice(0,150)));
+  await p.goto(origin + '/trade/futures'); await p.waitForTimeout(8000);
+  print('real block', await p.evaluate(() => { let l; try { window.localStorage.length; l='open'; } catch (e) { l=e.name; } return { storage:l, h: document.querySelector('#stopped h1')?.textContent ?? document.body.innerText.slice(0,200), focus: document.activeElement?.textContent?.slice(0,20), root: document.getElementById('root')?.childElementCount }; }), reqs, errs);
+} catch (e) { print('ERR', e.message.slice(0,600)); } finally { await ctx?.close(); }
+const ph = await home('phone');
+await ph.page.goto(origin + '/trade/futures'); await ph.page.waitForTimeout(6000); print('phone normal /trade/futures ->', ph.page.url());
