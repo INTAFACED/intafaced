@@ -1,7 +1,11 @@
-await page.keyboard.press('Escape');
-print(await t.long('SOL',300,{limit:140,stop:135}));
-print(await t.long('ETH',300,{limit:2800,stop:2700}));
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(()=>{}); await page.waitForTimeout(6000);
-await page.getByRole('tab',{name:/^Open orders/}).or(page.getByRole('button',{name:/^Open orders/})).first().click(); await page.waitForTimeout(1500);
-await t.snap('orders');
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/cancel/i.test(b.innerText+(b.getAttribute('aria-label')||''))).map(b=>b.getAttribute('aria-label')||b.innerText).join(' | ')));
+const dlg=async()=> (await page.locator('dialog[open]').allInnerTexts()).join('\n').slice(0,900);
+await page.getByRole('button',{name:'Cancel SOL stop'}).click(); await page.waitForTimeout(2500);
+print('=== review\n'+await dlg()); await t.snap('cancel-review');
+let sent=[]; page.on('request',r=>{ if(r.method()==='POST' && /order|exchange|submit|cancel/i.test(r.url())) sent.push(r.url().replace(/https?:\/\/[^/]+/,'')); });
+await kit.price('SOL',139.5);
+const t0=Date.now(); let d='';
+while(Date.now()-t0<60000){ d=await dlg(); if(/order changed|open position/i.test(d)&&!/Confirm/.test(d)) break; await page.waitForTimeout(1000); }
+print('after fill, '+Math.round((Date.now()-t0)/1000)+'s\n'+d); await t.snap('cancel-retired');
+print('buttons', await page.locator('dialog[open] button').allInnerTexts());
+await page.waitForTimeout(40000); print('after 40s more\n'+await dlg());
+print('posts', sent);
