@@ -1663,7 +1663,7 @@ const crowd = but((p) => {
   };
 });
 /** Who can look at an account of their own by its address. */
-const copier = but(() => ({ copy: partial({ now: live({ at: 'none' as const }) }) }));
+const copier = but(() => ({ copy: partial({ now: live({ at: 'none' as const }), read: async (x: object) => (calls.push(`read ${JSON.stringify(x)}`), null) }) }));
 /** Who isn't signed in and is offered the recorded trade, or has done it already. */
 const guest = (p: Plug, done = false): Plug => {
   sessionStorage.setItem('intafaced:switch:ten-minutes-offer', '1');
@@ -2156,7 +2156,7 @@ const STANDS: [RegExp, [RegExp, RegExp]][] = [
   [/from your wallet to spending$/, [/wallet/i, /spending/i]],
 ];
 /** A held button says so itself, “Last” puts in the last price, which can stand there already, and a button that tells what was done has done it. */
-const QUIET = /^(Copied|Hold |It is set|Press a key|Last$)/;
+const QUIET = /^(Copied|Paste$|Hold |It is set|Press a key|Last$)/;
 /** What the chart draws can’t be seen here: its zoom, its lines, and the colours and studies they are drawn with. A box's own menu changes how the boxes stand, and its market is not the desk's. On the
  * whole desk what is in a box is left out: each box is a screen of its own. */
 const DRAWN = '.swatches,.studies,.plot,[aria-label^="Zoom"],[aria-label$=" charts"],.boxMenu,.addGrid,.pick,.summit .boxHost';
@@ -2394,7 +2394,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
         f.getAttribute('role') !== 'combobox' &&
         !/search|filter|find|any other/i.test(`${f.getAttribute('aria-label')} ${f.placeholder}`)
       )
-        await typeIn(f, f.placeholder.startsWith('0x') ? '0x' + '3'.repeat(40) : '50');
+        await typeIn(f, /^0x|public address/i.test(f.placeholder) ? '0x' + '3'.repeat(40) : '50');
     wakes();
   };
   const count = (): [number, number, number] => [
@@ -3772,7 +3772,8 @@ const SPEAKERS: [string, Draw, () => string][] = [
 ];
 // Catches: the button of a one-sentence card that leads to another room, trade or price than the sentence is about, or a “Later” that doesn’t send it away; each product has its own code for the same fourteen presses.
 it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Later” sends it away', async (name, draw, where) => {
-  const plug = switched(teller()(plugOf())),
+  // The desk reads the rules as well, which nobody has here.
+  const plug = switched({ ...teller()(plugOf()), ...(name === 'phone' ? {} : { rest: undefined }) } as Plug),
     wrong: string[] = [],
     onDesk = name.startsWith('desk'),
     moment = name === 'desk ticket' ? 'before' : 'leave';
@@ -3829,6 +3830,7 @@ it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Late
   calls.length = 0;
   await hit('Allow alerts');
   const code = here('.one-line-pane input')[0] as HTMLInputElement;
+  if (!code) return expect([...wrong, 'nobody asks for the code']).toEqual([]);
   await typeIn(code, '123456');
   await hit('Confirm');
   await act(async () => code.form?.requestSubmit());
