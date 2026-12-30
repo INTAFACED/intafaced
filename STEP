@@ -1,1 +1,0 @@
-const b = await page.locator('body').innerText(); print((b.match(/What happened[\s\S]{0,200}/)||[])[0]);
