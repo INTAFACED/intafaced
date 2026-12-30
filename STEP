@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Let it trade by itself'}).click({timeout:8000}); await page.waitForTimeout(4000);
-await t.snap('start-form');
+await page.getByRole('button',{name:'I know this may be luck'}).click({timeout:8000}); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(4000);
+await t.snap('start-2');
 print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-16));
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').split('Let it trade').slice(1).join(' Let it trade ').slice(0,1200));
+print(await page.getByRole('textbox').evaluateAll(a=>a.map(x=>[x.ariaLabel||x.labels?.[0]?.innerText,x.value])));
