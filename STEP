@@ -1,4 +1,2 @@
-await page.getByRole('button',{name:/^Let it trade by itself/}).first().click({timeout:8000}); await t.draws(60);
-let s=(await page.locator('main').last().innerText()); 
-const i=s.search(/final check/i); print(i<0?'no mention of final check':s.slice(Math.max(0,i-400),i+400).replace(/\n+/g,' / '));
-await t.snap('lap-start-page');
+const d = page.getByRole('dialog'); print('dialogs', await d.count());
+print((await (await d.count()? d.last() : page.locator('main.lab, main').last()).innerText()).replace(/\n+/g,' / ').slice(0,900));
