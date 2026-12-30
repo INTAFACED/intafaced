@@ -79,11 +79,6 @@
       "dependsOn": ["^build"],
       "outputs": []
     },
-    "intafaced-answers#typecheck": {
-      "dependsOn": ["^build"],
-      "outputs": [],
-      "cache": false
-    },
     "lint": {
       "outputs": []
     },
@@ -127,10 +122,17 @@
     },
     "@intafaced/admin#typecheck": {
       "outputs": [],
-      "dependsOn": ["^build", "@intafaced/ledger-client#build", "@intafaced/service-kit#build", "@intafaced/telemetry#build"],
+      "dependsOn": [
+        "^build",
+        "@intafaced/ledger-client#build",
+        "@intafaced/onchain-desk-contract#build",
+        "@intafaced/service-kit#build",
+        "@intafaced/telemetry#build"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/ledger-client/**",
+        "$TURBO_ROOT$/packages/onchain-desk-contract/**",
         "$TURBO_ROOT$/packages/service-kit/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/services/svc-edge/**",
@@ -143,10 +145,17 @@
     },
     "@intafaced/admin#build": {
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
-      "dependsOn": ["^build", "@intafaced/ledger-client#build", "@intafaced/service-kit#build", "@intafaced/telemetry#build"],
+      "dependsOn": [
+        "^build",
+        "@intafaced/ledger-client#build",
+        "@intafaced/onchain-desk-contract#build",
+        "@intafaced/service-kit#build",
+        "@intafaced/telemetry#build"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/ledger-client/**",
+        "$TURBO_ROOT$/packages/onchain-desk-contract/**",
         "$TURBO_ROOT$/packages/service-kit/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/services/svc-edge/**",
@@ -227,7 +236,9 @@
         "$TURBO_ROOT$/services/svc-trader-record/**",
         "$TURBO_ROOT$/tooling/ci/test-results-reporter.*",
         "$TURBO_ROOT$/tooling/scripts/local-jobs.*",
+        "$TURBO_ROOT$/tooling/scripts/stand-in-owner-provider.*",
         "$TURBO_ROOT$/tooling/vitest/budget.*",
+        "$TURBO_ROOT$/tooling/vitest/seeds.*",
         "$TURBO_ROOT$/tooling/vitest/timed-shard.*",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
@@ -279,7 +290,9 @@
         "$TURBO_ROOT$/services/svc-trader-record/**",
         "$TURBO_ROOT$/tooling/ci/test-results-reporter.*",
         "$TURBO_ROOT$/tooling/scripts/local-jobs.*",
+        "$TURBO_ROOT$/tooling/scripts/stand-in-owner-provider.*",
         "$TURBO_ROOT$/tooling/vitest/budget.*",
+        "$TURBO_ROOT$/tooling/vitest/seeds.*",
         "$TURBO_ROOT$/tooling/vitest/timed-shard.*",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
@@ -295,6 +308,7 @@
         "@intafaced/events#build",
         "@intafaced/ledger-client#build",
         "@intafaced/market-data#build",
+        "@intafaced/onchain-desk-contract#build",
         "@intafaced/safe-regex#build",
         "@intafaced/service-kit#build",
         "@intafaced/telemetry#build",
@@ -309,6 +323,7 @@
         "$TURBO_ROOT$/packages/events/**",
         "$TURBO_ROOT$/packages/ledger-client/**",
         "$TURBO_ROOT$/packages/market-data/**",
+        "$TURBO_ROOT$/packages/onchain-desk-contract/**",
         "$TURBO_ROOT$/packages/safe-regex/**",
         "$TURBO_ROOT$/packages/service-kit/**",
         "$TURBO_ROOT$/packages/telemetry/**",
@@ -335,8 +350,11 @@
         "^build",
         "@intafaced/address-reader#build",
         "@intafaced/exchange-contract#build",
+        "@intafaced/follow-contract#build",
         "@intafaced/market-reader#build",
+        "@intafaced/onchain-desk-contract#build",
         "@intafaced/partner-desk-contract#build",
+        "@intafaced/personal-pay-contract#build",
         "@intafaced/venue-contracts#build",
         "@intafaced/venue-hyperliquid#build",
         "@intafaced/venue-practice#build",
@@ -346,8 +364,11 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/address-reader/**",
         "$TURBO_ROOT$/packages/exchange-contract/**",
+        "$TURBO_ROOT$/packages/follow-contract/**",
         "$TURBO_ROOT$/packages/market-reader/**",
+        "$TURBO_ROOT$/packages/onchain-desk-contract/**",
         "$TURBO_ROOT$/packages/partner-desk-contract/**",
+        "$TURBO_ROOT$/packages/personal-pay-contract/**",
         "$TURBO_ROOT$/packages/venue-contracts/**",
         "$TURBO_ROOT$/packages/venue-hyperliquid/**",
         "$TURBO_ROOT$/packages/venue-practice/**",
@@ -358,14 +379,39 @@
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
     },
+    "@intafaced/svc-onchain-desk#typecheck": {
+      "outputs": [],
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tooling/vitest/seeds.*",
+        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
+        "!$TURBO_ROOT$/**/*.tsbuildinfo"
+      ]
+    },
     "@intafaced/svc-partner-desk#build": {
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
-      "dependsOn": ["^build", "@intafaced/account-reader#build", "@intafaced/i18n#build", "@intafaced/ui#build"],
+      "dependsOn": [
+        "^build",
+        "@intafaced/account-reader#build",
+        "@intafaced/follow-contract#build",
+        "@intafaced/i18n#build",
+        "@intafaced/onchain-desk-contract#build",
+        "@intafaced/personal-pay-contract#build",
+        "@intafaced/personal-pay-vault#build",
+        "@intafaced/strategy-lab-contract#build",
+        "@intafaced/ui#build"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/customer/**",
         "$TURBO_ROOT$/packages/account-reader/**",
+        "$TURBO_ROOT$/packages/follow-contract/**",
         "$TURBO_ROOT$/packages/i18n/**",
+        "$TURBO_ROOT$/packages/onchain-desk-contract/**",
+        "$TURBO_ROOT$/packages/personal-pay-contract/**",
+        "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "$TURBO_ROOT$/packages/strategy-lab-contract/**",
         "$TURBO_ROOT$/packages/ui/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
@@ -376,7 +422,12 @@
       "dependsOn": [
         "^build",
         "@intafaced/account-reader#build",
+        "@intafaced/follow-contract#build",
         "@intafaced/i18n#build",
+        "@intafaced/onchain-desk-contract#build",
+        "@intafaced/personal-pay-contract#build",
+        "@intafaced/personal-pay-vault#build",
+        "@intafaced/strategy-lab-contract#build",
         "@intafaced/ui#build",
         "@intafaced/venue-contracts#build",
         "@intafaced/venue-hyperliquid#build",
@@ -386,7 +437,12 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/customer/**",
         "$TURBO_ROOT$/packages/account-reader/**",
+        "$TURBO_ROOT$/packages/follow-contract/**",
         "$TURBO_ROOT$/packages/i18n/**",
+        "$TURBO_ROOT$/packages/onchain-desk-contract/**",
+        "$TURBO_ROOT$/packages/personal-pay-contract/**",
+        "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "$TURBO_ROOT$/packages/strategy-lab-contract/**",
         "$TURBO_ROOT$/packages/ui/**",
         "$TURBO_ROOT$/packages/venue-contracts/**",
         "$TURBO_ROOT$/packages/venue-hyperliquid/**",
@@ -397,10 +453,17 @@
     },
     "@intafaced/svc-personal-pay#typecheck": {
       "outputs": [],
-      "dependsOn": ["^build", "@intafaced/events#build", "@intafaced/safe-regex#build", "@intafaced/telemetry#build"],
+      "dependsOn": [
+        "^build",
+        "@intafaced/events#build",
+        "@intafaced/onchain-desk-contract#build",
+        "@intafaced/safe-regex#build",
+        "@intafaced/telemetry#build"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/events/**",
+        "$TURBO_ROOT$/packages/onchain-desk-contract/**",
         "$TURBO_ROOT$/packages/safe-regex/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/services/svc-protocol/**",
@@ -410,10 +473,17 @@
     },
     "@intafaced/svc-personal-pay#build": {
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
-      "dependsOn": ["^build", "@intafaced/events#build", "@intafaced/safe-regex#build", "@intafaced/telemetry#build"],
+      "dependsOn": [
+        "^build",
+        "@intafaced/events#build",
+        "@intafaced/onchain-desk-contract#build",
+        "@intafaced/safe-regex#build",
+        "@intafaced/telemetry#build"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/events/**",
+        "$TURBO_ROOT$/packages/onchain-desk-contract/**",
         "$TURBO_ROOT$/packages/safe-regex/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/services/svc-protocol/**",
@@ -430,7 +500,6 @@
         "@intafaced/i18n#build",
         "@intafaced/ledger-client#build",
         "@intafaced/money-math#build",
-        "@intafaced/onchain-desk-contract#build",
         "@intafaced/personal-pay-contract#build",
         "@intafaced/personal-pay-vault#build",
         "@intafaced/strategy-lab-contract#build",
@@ -447,7 +516,6 @@
         "$TURBO_ROOT$/packages/i18n/**",
         "$TURBO_ROOT$/packages/ledger-client/**",
         "$TURBO_ROOT$/packages/money-math/**",
-        "$TURBO_ROOT$/packages/onchain-desk-contract/**",
         "$TURBO_ROOT$/packages/personal-pay-contract/**",
         "$TURBO_ROOT$/packages/personal-pay-vault/**",
         "$TURBO_ROOT$/packages/strategy-lab-contract/**",
@@ -455,6 +523,7 @@
         "$TURBO_ROOT$/packages/venue-contracts/**",
         "$TURBO_ROOT$/packages/venue-hyperliquid/**",
         "$TURBO_ROOT$/packages/venue-sim/**",
+        "$TURBO_ROOT$/tooling/vitest/seeds.*",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
@@ -476,6 +545,8 @@
         "@intafaced/account-reader#build",
         "@intafaced/i18n#build",
         "@intafaced/money-math#build",
+        "@intafaced/personal-pay-vault#build",
+        "@intafaced/strategy-lab-contract#build",
         "@intafaced/ui#build"
       ],
       "inputs": [
@@ -484,6 +555,8 @@
         "$TURBO_ROOT$/packages/account-reader/**",
         "$TURBO_ROOT$/packages/i18n/**",
         "$TURBO_ROOT$/packages/money-math/**",
+        "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "$TURBO_ROOT$/packages/strategy-lab-contract/**",
         "$TURBO_ROOT$/packages/ui/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
@@ -494,7 +567,12 @@
       "dependsOn": [
         "^build",
         "@intafaced/account-reader#build",
+        "@intafaced/follow-contract#build",
         "@intafaced/i18n#build",
+        "@intafaced/onchain-desk-contract#build",
+        "@intafaced/personal-pay-contract#build",
+        "@intafaced/personal-pay-vault#build",
+        "@intafaced/strategy-lab-contract#build",
         "@intafaced/ui#build",
         "@intafaced/venue-contracts#build",
         "@intafaced/venue-hyperliquid#build",
@@ -504,7 +582,12 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/customer/**",
         "$TURBO_ROOT$/packages/account-reader/**",
+        "$TURBO_ROOT$/packages/follow-contract/**",
         "$TURBO_ROOT$/packages/i18n/**",
+        "$TURBO_ROOT$/packages/onchain-desk-contract/**",
+        "$TURBO_ROOT$/packages/personal-pay-contract/**",
+        "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "$TURBO_ROOT$/packages/strategy-lab-contract/**",
         "$TURBO_ROOT$/packages/ui/**",
         "$TURBO_ROOT$/packages/venue-contracts/**",
         "$TURBO_ROOT$/packages/venue-hyperliquid/**",
@@ -529,10 +612,23 @@
     },
     "intafaced-answers#typecheck": {
       "outputs": [],
-      "dependsOn": ["^build", "@intafaced/ui#build"],
+      "dependsOn": [
+        "^build",
+        "@intafaced/follow-contract#build",
+        "@intafaced/onchain-desk-contract#build",
+        "@intafaced/personal-pay-contract#build",
+        "@intafaced/personal-pay-vault#build",
+        "@intafaced/strategy-lab-contract#build",
+        "@intafaced/ui#build"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/customer/**",
+        "$TURBO_ROOT$/packages/follow-contract/**",
+        "$TURBO_ROOT$/packages/onchain-desk-contract/**",
+        "$TURBO_ROOT$/packages/personal-pay-contract/**",
+        "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "$TURBO_ROOT$/packages/strategy-lab-contract/**",
         "$TURBO_ROOT$/packages/ui/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"

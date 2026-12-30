@@ -14,6 +14,10 @@
       "types": "./dist/production-posture.d.ts",
       "default": "./dist/production-posture.js"
     },
+    "./test-networks": {
+      "types": "./dist/test-networks.d.ts",
+      "default": "./dist/test-networks.js"
+    },
     "./env": {
       "types": "./dist/env.d.ts",
       "default": "./dist/env.js"

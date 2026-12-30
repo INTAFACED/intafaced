@@ -235,6 +235,29 @@ it('shows the card before it asks for a passkey that never opened here, and asks
   expect(asked).toHaveBeenCalled();
 });
 
+// Catches: a press that needs a signature and leads nowhere, because another wallet was chosen on this device and stays shut.
+it('shows the card when a signature is needed and no wallet is open, and goes on once ours was opened there', async () => {
+  Object.assign(at, { said: HAS_OURS, choice: 'io.metamask', address: '0x1111111111111111111111111111111111111111' });
+  const { pick, sign, use } = await import('./wallet');
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({
+    reason: 'not_connected',
+    message: 'Your wallet isn’t open here. Open it on the card, then press again.',
+  });
+  expect(await isPicking()).toMatchObject({ value: true });
+  const asked = vi.fn(async () => {
+    throw Object.assign(new Error('TEST'), { code: 4001 });
+  });
+  OURS.provider.request = asked;
+  await use(OURS as never);
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ status: 'rejected' });
+  expect(asked).toHaveBeenCalled();
+  // Nobody is signed in: there is no card to show.
+  pick(false);
+  Object.assign(at, { user: null, held: null });
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ message: 'No wallet is connected.' });
+  expect(await isPicking()).toMatchObject({ value: false });
+});
+
 // Catches: "Show my trades" that asks a visitor's wallet before the press, wants a signature from it, or takes it as the wallet of this tab.
 it('gets a visitor their own address and nothing else from a wallet', async () => {
   const address = `0x${'a'.repeat(40)}`,
