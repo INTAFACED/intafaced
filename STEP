@@ -1,5 +1,8 @@
 t = await home('phone'); page = t.page; page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/^Dollars for orders from your wallet/}).click(); await t.draws(10);
-await t.snap('56-dollars-phone');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,50)).filter(x=>/ETH|Stopped|allow|order|certain|wallet|away/i.test(x)).slice(0,10));
+if (!(await page.getByRole('tab',{name:'From my wallet'}).count())) await page.getByRole('button',{name:/^Order from your own wallet/}).click();
+await page.getByRole('tab',{name:'From my wallet'}).click(); await page.getByRole('tab',{name:'At a price',exact:true}).click();
+await page.getByRole('textbox',{name:/You pay/}).fill('100'); await page.getByRole('textbox',{name:/At or below/}).fill('1200'); await t.draws(5);
+await page.getByRole('button',{name:/^Review/}).last().click(); await t.draws(10);
+const h = page.getByRole('button',{name:/^Hold to/}).last(); const bb = await h.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(12000); await t.snap('57-placed-phone');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500).replace(/0x[0-9a-fA-F]{8,}/g,'0x..'));
