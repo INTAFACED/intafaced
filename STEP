@@ -1,7 +1,2 @@
-await page.setViewportSize({width:1140,height:800}); await page.waitForTimeout(1500);
-const plus=page.locator('.panel.ticket > .head button[data-rest]');
-const state=()=>page.evaluate(()=>{const h=document.querySelector('.panel.ticket > .head'),x=h.querySelector('.boxTabs');return `${h.innerText.replace(/\n/g,' ')} [tabs ${x.clientWidth}/${x.scrollWidth}] body: ${h.parentElement.innerText.replace(/\n/g,' ').slice(h.innerText.length,h.innerText.length+90)}`});
-for (const name of ['Order book','Trades','Order']) {
-  if(await plus.isVisible()){ await plus.click(); const item=page.locator('.panel.ticket [popover]:popover-open').getByText(name,{exact:true}); if(await item.count()) await item.click(); else { await page.keyboard.press('Escape'); await page.locator('.panel.ticket > .head [role=tab]',{hasText:new RegExp('^'+name+'$')}).click(); } }
-  await t.draws(20); await t.snap('tab-'+name.replace(' ','-')); print(name+': '+await state());
-}
+await page.locator('.panel.ticket > .head button[data-rest]').click(); await t.draws(15);
+print(await page.evaluate(()=>[...document.querySelectorAll(':popover-open')].map(p=>p.outerHTML.slice(0,900))));
