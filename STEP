@@ -1,7 +1,10 @@
-const seen=[]; const log=r=>{ if(!['xhr','fetch'].includes(r.resourceType())) return; seen.push(r.method()+' '+r.url().replace(/^https?:\/\/[^/]+/,h=>h.includes('localhost')?'':h).slice(0,140)+' '+(r.postData()||'').slice(0,200))};
-page.on('request',log);
-await page.getByRole('button',{name:'5m',exact:true}).first().click();
-await page.waitForTimeout(5000);
-page.off('request',log);
-print(seen.filter(s=>/candle|klines|interval|5m|history|ohlc|bars/i.test(s)).slice(0,10).join('\n') || seen.slice(0,15).join('\n'));
-await t.snap('5m-studies');
+globalThis.held = [];
+await page.route(/venue\/candles\?symbol=BTC-PERP&interval=15m/, async route => { await new Promise(r=>globalThis.held.push(r)); await route.continue().catch(()=>{}); });
+await page.getByRole('button',{name:'15m',exact:true}).first().click();
+await page.waitForTimeout(600);
+await t.snap('15m-held');
+await page.mouse.move(400,300); await page.waitForTimeout(600);
+await t.snap('15m-held-hover');
+await page.waitForTimeout(8000);
+await t.snap('15m-held-late');
+print('held', globalThis.held.length);
