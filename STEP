@@ -1,4 +1,2 @@
-await page.getByRole('tab',{name:'Regularly'}).click(); await page.waitForTimeout(500);
-await page.getByRole('textbox',{name:/You pay/}).fill('100'); await page.waitForTimeout(4000);
-const txt=await page.locator('[role=dialog]').last().innerText(); print(txt.replace(/\n+/g,' / ').slice(0,900));
-await t.snap('rep1');
+await t.snap('rep-missing');
+print((await page.locator('[role=dialog]').last().innerText()).replace(/\n+/g,' / ').slice(0,900));
