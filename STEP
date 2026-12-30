@@ -1,18 +1,16 @@
 globalThis.pay2 = async (amount) => {
   await t.go('/money'); await page.waitForTimeout(1200);
-  await page.getByRole('button',{name:/^Pay somebody/}).first().click();
-  await page.getByLabel('Their @handle').or(page.getByPlaceholder('Their @handle')).first().fill(bh);
-  await page.waitForTimeout(1500);
-  await page.getByRole('button',{name:new RegExp(bh)}).first().click({timeout:3000}).catch(()=>{});
-  await page.locator('input[inputmode="decimal"]:visible').first().fill(amount); await page.waitForTimeout(1500);
+  const to = page.getByRole('textbox',{name:'Their @handle'});
+  if (await to.count()) { await to.fill(bh); await page.waitForTimeout(1500); await page.getByRole('button',{name:new RegExp('^@?'+bh+'$')}).first().click({timeout:2000}).catch(()=>{}); }
+  await page.getByRole('textbox',{name:/They get/}).fill(amount); await page.waitForTimeout(1500);
   await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(2000);
 };
-globalThis.hold = async () => { const h = page.getByRole('button',{name:/^Hold to pay/}).first(); await h.scrollIntoViewIfNeeded(); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up(); };
 page.setDefaultTimeout(6000);
 await pay2('2');
 await page.route('**/v1/overview*', () => {});
 await hold(); await page.waitForTimeout(1500);
+let y = await page.locator('main, body').first().innerText(); print('first tab: ' + (y.match(/Being sent|Hold to pay/)||[''])[0]);
 const two = await t.ctx.newPage(); two.setDefaultTimeout(6000); globalThis.two = two;
 await two.goto(page.url()); await two.waitForTimeout(7000);
-let y = await two.locator('main, body').first().innerText();
+y = await two.locator('main, body').first().innerText();
 const i=y.search(/Between you and others/); print('SECOND TAB while first is at it: cut=' + /Nothing was sent|wasn’t sent/.test(y) + ' | ' + y.slice(i,i+350));
