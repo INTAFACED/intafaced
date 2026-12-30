@@ -1,0 +1,503 @@
+import type { Sql, TransactionSql } from 'postgres';
+import { z } from 'zod';
+import { claimRow } from '@intafaced/db';
+import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { raises, sameLimits, tighter, type Exposure, type LimitRefusal, type Reserved, type RunLimits } from './run-limits.js';
+import type { LiveOrderKind, LiveOrderState, LiveRunState } from './store.js';
+
+/** Raising a limit is a decision for tomorrow, not for the minute in which a run has just lost money. */
+export const RAISE_WAITS_MS = 24 * 60 * 60 * 1000;
+/** Figures older than this decide nothing: they are read again. */
+const FIGURES_LAST_MS = 3_000;
+
+export type Target = 'long' | 'short' | 'flat';
+
+export interface RunKey {
+  readonly userId: string;
+  readonly runId: string;
+}
+export interface PersonKey {
+  readonly userId: string;
+  readonly venueId: string;
+  readonly owner: string;
+}
+
+export interface SignalTerms extends RunKey {
+  readonly symbol: string;
+  readonly intervalMs: number;
+  /** What one trade is worth, in dollars. */
+  readonly orderValue: Amount;
+  readonly stopPercent: Amount;
+  readonly source: 'strategy' | 'alert';
+  readonly testId: string | null;
+  readonly baseline: Amount | null;
+  readonly failures: number;
+  readonly wantsFlat: boolean;
+  readonly createdAt: Date;
+}
+
+export interface LimitsNow {
+  readonly version: number;
+  readonly limits: RunLimits;
+  readonly waiting: { readonly limits: RunLimits; readonly effectiveAt: Date } | null;
+}
+
+export interface RunSignal {
+  readonly candle: Date;
+  readonly target: Target;
+  readonly receivedAt: Date;
+  readonly actedAt: Date | null;
+  readonly outcome: string | null;
+}
+
+export interface SignalOrder extends RunKey {
+  readonly seq: number;
+  readonly actionKey: string;
+  readonly kind: LiveOrderKind;
+  readonly symbol: string;
+  readonly side: 'buy' | 'sell';
+  readonly size: Amount;
+  readonly price: Amount;
+  readonly reduceOnly: boolean;
+  readonly state: LiveOrderState;
+  readonly stopPrice: Amount | null;
+  /** What it reserves of every loss limit until `settledAt`. Null: it only makes a position smaller. */
+  readonly lossAtStop: Amount | null;
+  readonly settledAt: Date | null;
+  readonly createdAt: Date;
+}
+export type NewOrder = Omit<SignalOrder, 'seq' | 'state' | 'settledAt'>;
+
+/** What an order is judged on. It counts only while nothing was let through, and no limit changed, since it was read. */
+export interface FiguresRead {
+  readonly revision: string;
+  readonly limitsVersion: number;
+  readonly at: Date;
+  readonly now: () => Date;
+  readonly judge: (reserved: Reserved) => LimitRefusal | null;
+}
+
+export type Admitted =
+  | { readonly is: 'admitted'; readonly order: SignalOrder }
+  | { readonly is: 'existing'; readonly order: SignalOrder }
+  /** Something was let through, or a limit changed, since the figures were read. They are read again. */
+  | { readonly is: 'stale' }
+  | { readonly is: 'not_running' }
+  | { readonly is: 'refused'; readonly refusal: LimitRefusal };
+
+const Money = z.string().transform((value) => parseAmount(value));
+const TermsRow = z.object({
+  user_id: z.string(),
+  run_id: z.string(),
+  symbol: z.string(),
+  interval_ms: z.coerce.number().int(),
+  order_value: Money,
+  stop_percent: Money,
+  source: z.enum(['strategy', 'alert']),
+  test_id: z.string().nullable(),
+  baseline: Money.nullable(),
+  failures: z.number().int(),
+  wants_flat: z.boolean(),
+  created_at: z.date(),
+});
+const LimitsRow = z.object({
+  version: z.number().int(),
+  max_order: Money,
+  max_open: Money,
+  max_leverage: Money,
+  daily_loss: Money,
+  total_loss: Money,
+  orders_per_minute: z.number().int(),
+  markets: z.array(z.string()),
+  effective_at: z.date(),
+});
+const SignalRow = z.object({
+  candle: z.date(),
+  target: z.enum(['long', 'short', 'flat']),
+  received_at: z.date(),
+  acted_at: z.date().nullable(),
+  outcome: z.string().nullable(),
+});
+const PersonRow = z.object({ revision: z.string(), reached_at: z.date().nullable() });
+const OrderRow = z.object({
+  user_id: z.string(),
+  run_id: z.string(),
+  seq: z.number().int(),
+  action_key: z.string(),
+  kind: z.enum(['strategy', 'manual', 'liquidate']),
+  symbol: z.string(),
+  side: z.enum(['buy', 'sell']),
+  size: Money,
+  price: Money,
+  reduce_only: z.boolean(),
+  state: z.enum(['admitted', 'accepted', 'refused', 'unknown']),
+  stop_price: Money.nullable(),
+  loss_at_stop: Money.nullable(),
+  settled_at: z.date().nullable(),
+  created_at: z.date(),
+});
+const RunRow = z.object({ state: z.string(), next_seq: z.number().int() });
+
+const termsOf = (r: z.infer<typeof TermsRow>): SignalTerms => ({
+  userId: r.user_id,
+  runId: r.run_id,
+  symbol: r.symbol,
+  intervalMs: r.interval_ms,
+  orderValue: r.order_value,
+  stopPercent: r.stop_percent,
+  source: r.source,
+  testId: r.test_id,
+  baseline: r.baseline,
+  failures: r.failures,
+  wantsFlat: r.wants_flat,
+  createdAt: r.created_at,
+});
+const limitsOf = (r: z.infer<typeof LimitsRow>): RunLimits => ({
+  maxOrder: r.max_order,
+  maxOpen: r.max_open,
+  maxLeverage: r.max_leverage,
+  dailyLoss: r.daily_loss,
+  totalLoss: r.total_loss,
+  ordersPerMinute: r.orders_per_minute,
+  markets: r.markets,
+});
+const signalOf = (r: z.infer<typeof SignalRow>): RunSignal => ({
+  candle: r.candle,
+  target: r.target,
+  receivedAt: r.received_at,
+  actedAt: r.acted_at,
+  outcome: r.outcome,
+});
+const orderOf = (r: z.infer<typeof OrderRow>): SignalOrder => ({
+  userId: r.user_id,
+  runId: r.run_id,
+  seq: r.seq,
+  actionKey: r.action_key,
+  kind: r.kind,
+  symbol: r.symbol,
+  side: r.side,
+  size: r.size,
+  price: r.price,
+  reduceOnly: r.reduce_only,
+  state: r.state,
+  stopPrice: r.stop_price,
+  lossAtStop: r.loss_at_stop,
+  settledAt: r.settled_at,
+  createdAt: r.created_at,
+});
+
+const exposureOf = (o: SignalOrder): Exposure => ({
+  symbol: o.symbol,
+  notional: notionalOf(o),
+  lossAtStop: o.lossAtStop ?? ZERO,
+});
+const SCALE = parseAmount('1');
+/** Rounded up, like every figure that uses room. */
+const notionalOf = ({ size, price }: Pick<SignalOrder, 'size' | 'price'>): Amount => (size * price + SCALE - 1n) / SCALE;
+
+type Db = Sql | TransactionSql;
+
+export class SignalStore {
+  constructor(private readonly sql: Sql) {}
+
+  /** What the person chose, and their limits. The same start again changes nothing; other terms under the same run are not taken. */
+  async begin(terms: Omit<SignalTerms, 'baseline' | 'failures' | 'wantsFlat'>, limits: RunLimits): Promise<'stored' | 'different'> {
+    const { userId, runId } = terms;
+    await this.sql.begin(async (tx) => {
+      const made = await tx`
+        INSERT INTO trade.quant_signal_runs (user_id, run_id, symbol, interval_ms, order_value, stop_percent, source, test_id, created_at)
+        VALUES (${userId}, ${runId}, ${terms.symbol}, ${terms.intervalMs}, ${formatAmount(terms.orderValue)}, ${formatAmount(terms.stopPercent)},
+          ${terms.source}, ${terms.testId}, ${terms.createdAt})
+        ON CONFLICT DO NOTHING RETURNING run_id`;
+      if (made.length > 0) await this.addLimits(tx, terms, { version: 1, limits, setAt: terms.createdAt, effectiveAt: terms.createdAt });
+    });
+    const [stored, first] = [await this.terms(terms), await this.versions(this.sql, terms)];
+    const same =
+      stored !== null &&
+      stored.symbol === terms.symbol &&
+      stored.intervalMs === terms.intervalMs &&
+      stored.orderValue === terms.orderValue &&
+      stored.stopPercent === terms.stopPercent &&
+      stored.source === terms.source &&
+      stored.testId === terms.testId &&
+      first[0] !== undefined &&
+      sameLimits(limitsOf(first[0]), limits);
+    return same ? 'stored' : 'different';
+  }
+
+  async terms({ userId, runId }: RunKey): Promise<SignalTerms | null> {
+    const rows = TermsRow.array().parse(
+      await this.sql`
+        SELECT user_id, run_id, symbol, interval_ms, order_value::text, stop_percent::text, source, test_id, baseline::text, failures, wants_flat, created_at
+        FROM trade.quant_signal_runs WHERE user_id = ${userId} AND run_id = ${runId}`,
+    );
+    return rows[0] ? termsOf(rows[0]) : null;
+  }
+
+  /** What its account had made before the run began. Written once. */
+  async noteBaseline({ userId, runId }: RunKey, baseline: Amount): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_signal_runs SET baseline = ${formatAmount(baseline)} WHERE user_id = ${userId} AND run_id = ${runId} AND baseline IS NULL`;
+  }
+
+  async noteFailures({ userId, runId }: RunKey, failures: number): Promise<void> {
+    await this.sql`UPDATE trade.quant_signal_runs SET failures = ${failures} WHERE user_id = ${userId} AND run_id = ${runId}`;
+  }
+
+  async wantFlat({ userId, runId }: RunKey, wants: boolean): Promise<void> {
+    await this.sql`UPDATE trade.quant_signal_runs SET wants_flat = ${wants} WHERE user_id = ${userId} AND run_id = ${runId}`;
+  }
+
+  /** Stopped runs that still have something to close. */
+  async closing(): Promise<readonly RunKey[]> {
+    const rows = await this.sql<{ user_id: string; run_id: string }[]>`
+      SELECT user_id, run_id FROM trade.quant_signal_runs WHERE wants_flat ORDER BY created_at`;
+    return rows.map((r) => ({ userId: r.user_id, runId: r.run_id }));
+  }
+
+  // The limits
+
+  private async versions(db: Db, { userId, runId }: RunKey) {
+    return LimitsRow.array().parse(
+      await db`
+        SELECT version, max_order::text, max_open::text, max_leverage::text, daily_loss::text, total_loss::text, orders_per_minute, markets, effective_at
+        FROM trade.quant_run_limits WHERE user_id = ${userId} AND run_id = ${runId} ORDER BY version`,
+    );
+  }
+
+  private async addLimits(
+    tx: Db,
+    { userId, runId }: RunKey,
+    { version, limits, setAt, effectiveAt }: { version: number; limits: RunLimits; setAt: Date; effectiveAt: Date },
+  ): Promise<void> {
+    await tx`
+      INSERT INTO trade.quant_run_limits
+        (user_id, run_id, version, max_order, max_open, max_leverage, daily_loss, total_loss, orders_per_minute, markets, set_at, effective_at)
+      VALUES (${userId}, ${runId}, ${version}, ${formatAmount(limits.maxOrder)}, ${formatAmount(limits.maxOpen)}, ${formatAmount(limits.maxLeverage)},
+        ${formatAmount(limits.dailyLoss)}, ${formatAmount(limits.totalLoss)}, ${limits.ordersPerMinute}, ${[...limits.markets]}, ${setAt}, ${effectiveAt})`;
+  }
+
+  private async limitsIn(db: Db, run: RunKey, now: Date): Promise<LimitsNow | null> {
+    const all = await this.versions(db, run);
+    const holds = all.findLast((v) => v.effective_at.getTime() <= now.getTime());
+    if (!holds) return null;
+    const waits = all.at(-1);
+    const waiting = waits && waits.version > holds.version ? { limits: limitsOf(waits), effectiveAt: waits.effective_at } : null;
+    return { version: holds.version, limits: limitsOf(holds), waiting };
+  }
+
+  async limits(run: RunKey, now: Date): Promise<LimitsNow | null> {
+    return this.limitsIn(this.sql, run, now);
+  }
+
+  /** Whatever is tighter holds at once. Whatever is looser holds in 24 hours, and a change in between ends it. */
+  async changeLimits(run: RunKey, to: RunLimits, now: Date): Promise<LimitsNow | null> {
+    return claimRow(this.sql, {
+      lock: (tx) => tx`SELECT run_id FROM trade.quant_signal_runs WHERE user_id = ${run.userId} AND run_id = ${run.runId} FOR UPDATE`,
+      decide: async (rows, tx) => {
+        const current = rows.length > 0 ? await this.limitsIn(tx, run, now) : null;
+        if (!current) return null;
+        const newest = (await this.versions(tx, run)).at(-1)?.version ?? current.version;
+        await this.addLimits(tx, run, { version: newest + 1, limits: tighter(current.limits, to), setAt: now, effectiveAt: now });
+        if (raises(current.limits, to))
+          await this.addLimits(tx, run, {
+            version: newest + 2,
+            limits: to,
+            setAt: now,
+            effectiveAt: new Date(now.getTime() + RAISE_WAITS_MS),
+          });
+        return this.limitsIn(tx, run, now);
+      },
+    });
+  }
+
+  // The signals
+
+  /** The first word about a candle counts. */
+  async putSignal(
+    { userId, runId }: RunKey,
+    { candle, target }: Pick<RunSignal, 'candle' | 'target'>,
+    now: Date,
+  ): Promise<'new' | 'same' | 'different'> {
+    const made = await this.sql`
+      INSERT INTO trade.quant_run_signals (user_id, run_id, candle, target, received_at)
+      VALUES (${userId}, ${runId}, ${candle}, ${target}, ${now}) ON CONFLICT DO NOTHING RETURNING candle`;
+    if (made.length > 0) return 'new';
+    const rows = await this.sql<{ target: string }[]>`
+      SELECT target FROM trade.quant_run_signals WHERE user_id = ${userId} AND run_id = ${runId} AND candle = ${candle}`;
+    return rows[0]?.target === target ? 'same' : 'different';
+  }
+
+  async latestSignal({ userId, runId }: RunKey): Promise<RunSignal | null> {
+    const rows = SignalRow.array().parse(
+      await this.sql`
+        SELECT candle, target, received_at, acted_at, outcome FROM trade.quant_run_signals
+        WHERE user_id = ${userId} AND run_id = ${runId} ORDER BY candle DESC LIMIT 1`,
+    );
+    return rows[0] ? signalOf(rows[0]) : null;
+  }
+
+  async signals({ userId, runId }: RunKey, most: number): Promise<readonly RunSignal[]> {
+    const rows = await this.sql`
+      SELECT candle, target, received_at, acted_at, outcome FROM trade.quant_run_signals
+      WHERE user_id = ${userId} AND run_id = ${runId} ORDER BY candle DESC LIMIT ${most}`;
+    return SignalRow.array().parse(rows).map(signalOf);
+  }
+
+  async acted({ userId, runId }: RunKey, candle: Date, { at, outcome }: { readonly at: Date; readonly outcome: string }): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_run_signals SET acted_at = ${at}, outcome = ${outcome}
+      WHERE user_id = ${userId} AND run_id = ${runId} AND candle = ${candle} AND acted_at IS NULL`;
+  }
+
+  // The person
+
+  async person({ userId, venueId, owner }: PersonKey): Promise<{ readonly revision: string; readonly reachedAt: Date | null }> {
+    await this.sql`
+      INSERT INTO trade.quant_run_people (user_id, venue_id, owner) VALUES (${userId}, ${venueId}, ${owner}) ON CONFLICT DO NOTHING`;
+    const rows = PersonRow.array().parse(
+      await this.sql`
+        SELECT revision::text, reached_at FROM trade.quant_run_people WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}`,
+    );
+    const row = rows[0];
+    if (!row) throw new Error('a person of a run was not stored');
+    return { revision: row.revision, reachedAt: row.reached_at };
+  }
+
+  async noteReached({ userId, venueId, owner }: PersonKey, at: Date): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_run_people SET reached_at = ${at} WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}`;
+  }
+
+  // The orders
+
+  /**
+   * One step: whatever is reserved is counted, the order is judged on it, and its own part is reserved, all while the person's row is held. The
+   * figures come from the exchange, so they are read before it. They count only while nothing was let through for this person since.
+   */
+  async admitOpening(order: NewOrder, person: PersonKey, read: FiguresRead): Promise<Admitted> {
+    const judged = async (tx: TransactionSql, { revision }: { readonly revision: string }): Promise<Admitted | null> => {
+      const now = read.now();
+      if (revision !== read.revision || now.getTime() - read.at.getTime() > FIGURES_LAST_MS) return { is: 'stale' };
+      if ((await this.limitsIn(tx, order, now))?.version !== read.limitsVersion) return { is: 'stale' };
+      const reserved = (await this.reservedIn(tx, person)).map((one) => ({ one, exposure: exposureOf(one) }));
+      const lately = await tx<{ n: string }[]>`
+        SELECT count(*)::text AS n FROM trade.quant_live_run_orders
+        WHERE user_id = ${order.userId} AND run_id = ${order.runId} AND NOT reduce_only AND created_at > ${new Date(now.getTime() - 60_000)}`;
+      const refusal = read.judge({
+        ofRun: reserved.filter(({ one }) => one.runId === order.runId).map(({ exposure }) => exposure),
+        ofPerson: reserved.reduce((sum, { exposure }) => add(sum, exposure.lossAtStop), ZERO),
+        lastMinute: Number(lately[0]?.n ?? 0),
+      });
+      return refusal && { is: 'refused', refusal };
+    };
+    return this.admitted(order, person, { states: ['running'], judged });
+  }
+
+  /** What only makes a position smaller passes every limit, also on a run that was stopped. */
+  async admitClosing(order: NewOrder, person: PersonKey): Promise<Admitted> {
+    return this.admitted(order, person, { states: ['running', 'stopped'], judged: async () => null });
+  }
+
+  private async admitted(
+    order: NewOrder,
+    person: PersonKey,
+    {
+      states,
+      judged,
+    }: {
+      readonly states: readonly LiveRunState[];
+      readonly judged: (tx: TransactionSql, person: { readonly revision: string }) => Promise<Admitted | null>;
+    },
+  ): Promise<Admitted> {
+    await this.person(person);
+    const { userId, runId } = order;
+    return claimRow<z.infer<typeof PersonRow>, Admitted>(this.sql, {
+      lock: (tx) => tx`
+        SELECT revision::text, reached_at FROM trade.quant_run_people
+        WHERE user_id = ${person.userId} AND venue_id = ${person.venueId} AND owner = ${person.owner} FOR UPDATE`,
+      decide: async (rows, tx) => {
+        const [held] = PersonRow.array().parse(rows);
+        if (!held) throw new Error('a person of a run was not stored');
+        const run = RunRow.array().parse(
+          await tx`SELECT state, next_seq FROM trade.quant_live_runs WHERE user_id = ${userId} AND run_id = ${runId} FOR UPDATE`,
+        )[0];
+        if (!run) throw new Error(`no live run ${runId}`);
+        const [existing] = await this.ordersWhere(tx, tx`o.user_id = ${userId} AND o.action_key = ${order.actionKey}`);
+        if (existing) return { is: 'existing', order: existing };
+        if (!states.some((state) => state === run.state)) return { is: 'not_running' };
+        const no = await judged(tx, held);
+        if (no) return no;
+        await tx`
+          INSERT INTO trade.quant_live_run_orders
+            (user_id, run_id, seq, action_key, kind, block, symbol, side, order_type, size, price, reduce_only, state, created_at, stop_price, loss_at_stop)
+          VALUES (${userId}, ${runId}, ${run.next_seq}, ${order.actionKey}, ${order.kind}, NULL, ${order.symbol}, ${order.side}, 'market',
+            ${formatAmount(order.size)}, ${formatAmount(order.price)}, ${order.reduceOnly}, 'admitted', ${order.createdAt},
+            ${order.stopPrice === null ? null : formatAmount(order.stopPrice)}, ${order.lossAtStop === null ? null : formatAmount(order.lossAtStop)})`;
+        await tx`UPDATE trade.quant_live_runs SET next_seq = next_seq + 1, updated_at = now() WHERE user_id = ${userId} AND run_id = ${runId}`;
+        await tx`
+          UPDATE trade.quant_run_people SET revision = revision + 1
+          WHERE user_id = ${person.userId} AND venue_id = ${person.venueId} AND owner = ${person.owner}`;
+        return { is: 'admitted', order: { ...order, seq: run.next_seq, state: 'admitted', settledAt: null } };
+      },
+    });
+  }
+
+  private async ordersWhere(db: Db, where: ReturnType<Sql>): Promise<readonly SignalOrder[]> {
+    const rows = await db`
+      SELECT o.user_id, o.run_id, o.seq, o.action_key, o.kind, o.symbol, o.side, o.size, o.price, o.reduce_only, o.state, o.stop_price::text,
+        o.loss_at_stop::text, o.settled_at, o.created_at
+      FROM trade.quant_live_run_orders o WHERE ${where} ORDER BY o.created_at, o.seq`;
+    return OrderRow.array().parse(rows).map(orderOf);
+  }
+
+  private async reservedIn(db: Db, { userId, venueId, owner }: PersonKey): Promise<readonly SignalOrder[]> {
+    return this.ordersWhere(
+      db,
+      db`o.user_id = ${userId} AND o.loss_at_stop IS NOT NULL AND o.settled_at IS NULL AND o.run_id IN (
+        SELECT run_id FROM trade.quant_live_runs WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner})`,
+    );
+  }
+
+  /** Every order of this person, on all their runs, that still reserves something. */
+  async reserved(person: PersonKey): Promise<readonly SignalOrder[]> {
+    return this.reservedIn(this.sql, person);
+  }
+
+  /** The orders of a run whose end nobody has read yet. */
+  async unsettled({ userId, runId }: RunKey): Promise<readonly SignalOrder[]> {
+    return this.ordersWhere(this.sql, this.sql`o.user_id = ${userId} AND o.run_id = ${runId} AND o.settled_at IS NULL`);
+  }
+
+  async order({ userId }: Pick<RunKey, 'userId'>, actionKey: string): Promise<SignalOrder | null> {
+    return (await this.ordersWhere(this.sql, this.sql`o.user_id = ${userId} AND o.action_key = ${actionKey}`))[0] ?? null;
+  }
+
+  async ordersOf({ userId, runId }: RunKey): Promise<readonly SignalOrder[]> {
+    return this.ordersWhere(this.sql, this.sql`o.user_id = ${userId} AND o.run_id = ${runId}`);
+  }
+
+  /** Nothing can change this order any more, and whatever it did stands on the account. Only now its part is free. */
+  async settle(
+    { userId, runId, seq }: Pick<SignalOrder, 'userId' | 'runId' | 'seq'>,
+    state: 'accepted' | 'refused',
+    at: Date,
+  ): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_live_run_orders SET state = ${state}, settled_at = ${at}
+      WHERE user_id = ${userId} AND run_id = ${runId} AND seq = ${seq} AND settled_at IS NULL`;
+  }
+
+  /** Taken back before it was signed. Whoever was about to sign it finds that out and stops. */
+  async callOff({ userId, runId, seq }: Pick<SignalOrder, 'userId' | 'runId' | 'seq'>): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_live_run_orders SET state = 'refused'
+      WHERE user_id = ${userId} AND run_id = ${runId} AND seq = ${seq} AND state = 'admitted'`;
+  }
+
+  async note({ userId, runId, seq }: Pick<SignalOrder, 'userId' | 'runId' | 'seq'>, state: 'accepted' | 'unknown'): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_live_run_orders SET state = ${state}
+      WHERE user_id = ${userId} AND run_id = ${runId} AND seq = ${seq} AND settled_at IS NULL`;
+  }
+}

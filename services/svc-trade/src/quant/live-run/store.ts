@@ -2,7 +2,17 @@ import { formatAmount, type Amount } from '@intafaced/ledger-client/money';
 
 export type LiveRunState = 'signing' | 'running' | 'unknown' | 'stopped' | 'flat' | 'ended' | 'abandoned';
 
-export type LiveRunEndReason = 'user_stop' | 'liquidated' | 'attempts_exhausted' | 'account_frozen';
+export type LiveRunEndReason =
+  | 'user_stop'
+  | 'liquidated'
+  | 'attempts_exhausted'
+  | 'account_frozen'
+  /** A run that trades on signals (`signal-runs.ts`): it reached a limit, stood without a stop, broke, or nobody ran it for too long. */
+  | 'daily_loss'
+  | 'total_loss'
+  | 'unprotected'
+  | 'strategy_failed'
+  | 'service_away';
 
 export type LiveRunPermission = 'signing' | 'active' | 'revoked';
 
