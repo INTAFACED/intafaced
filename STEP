@@ -1,7 +1,4 @@
-t = await home('laptop'); page = t.page;
-await t.go('/home');
-print(await t.ask('day limit 2'));
-await t.snap('limit-ask');
-await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-print((await page.getByRole('dialog').last().innerText().catch(()=>'(no dialog) '+'')).replace(/\s+/g,' ').slice(0,1200));
-await t.snap('limit-review');
+await page.getByRole('button',{name:/^Set it/}).click(); await page.waitForTimeout(5000);
+const body = async()=> (await page.locator('body').innerText()).replace(/\s+/g,' ');
+print((await body()).slice(0,900)); await t.snap('limit-set');
+print('book: '+await t.book());
