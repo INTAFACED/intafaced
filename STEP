@@ -1,9 +1,13 @@
-const seen = [];
-page.on('request', (r) => { if (r.method() === 'POST') seen.push(new URL(r.url()).pathname + ' ' + (r.postData() ?? '').slice(0, 160)); });
-print((await kit.squash(page.locator('.lab-mine'))).slice(0, 500));
-await page.locator('.lab-mine .lab-ideas button, .lab-mine .list button').filter({ hasText: 'RSI' }).last().click();
-await kit.wait(2500);
-print((await kit.squash(page.locator('.lab-hero'))).slice(0, 1500));
-await kit.wait(4000);
-print([...new Set(seen)].join('\n').slice(0, 1500));
-await t.snap('now');
+await page.getByRole('button', { name: 'Go on where you stopped' }).click();
+const f = page.locator('form.alone-start');
+print('BEFORE ' + (await kit.squash(f.locator('footer'))));
+await f.getByRole('button', { name: 'Go on', exact: true }).click();
+const t0 = Date.now(); let last = '', shot = false;
+while (Date.now() - t0 < 75000) {
+  const now = (await kit.vis(f)) ? 'FORM ' + (await kit.squash(f.locator('footer'))) + ' || ALERT: ' + (await kit.squash(f.getByRole('alert'))) : 'NO FORM ' + (await kit.squash(page.locator('.lab-hero'))).slice(0, 200);
+  if (now !== last) { print(Math.round((Date.now() - t0) / 1000) + 's ' + now); last = now; }
+  if (!shot && (await f.getByRole('alert').count())) { shot = true; await t.snap('said'); }
+  await kit.wait(500);
+}
+await f.locator('footer').scrollIntoViewIfNeeded().catch(() => {});
+await t.snap('later');
