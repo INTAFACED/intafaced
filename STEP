@@ -1,6 +1,1 @@
-const mine = async (ms) => { const s = Date.now(); let last = ''; while (Date.now() - s < ms) { const h = await txt('.lab-answer') + ' || ' + (await page.locator('.lab-top button').allInnerTexts()).join(';') + ' || ' + (await txt('.alone-said')); if (h !== last) print(((Date.now() - s) / 1000).toFixed(1) + 's ' + h); last = h; await page.waitForTimeout(150); } };
-globalThis.mine = mine;
-await page.getByRole('button', { name: 'Stop it, keep the trade' }).click(); await mine(16000);
-await t.snap('kept', { type: 'png' });
-print(await txt('.alone-list'));
-await page.keyboard.press("Control+k"); await page.waitForTimeout(400); await page.keyboard.type("stop everything"); await page.waitForTimeout(900); await page.keyboard.press("Enter"); await page.waitForTimeout(3000); print("--- all: " + await txt(".alone-all")); await t.snap("all-kept", { type: "png" }); print(errors.join("; "));
+print(await txt('main.lab'))
