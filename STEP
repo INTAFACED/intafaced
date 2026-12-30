@@ -1,5 +1,5 @@
 t = await home('phone'); page = t.page; page.setDefaultTimeout(8000);
-await page.getByRole('button',{name:/^Order from your own wallet/}).click(); await t.draws(10);
-await t.snap('55-wallet-phone');
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,50)).filter(x=>/ETH|Stopped|allow|order|certain/i.test(x)).slice(0,10));
-print((await page.getByRole('tab').allInnerTexts()).join(' · '));
+await page.getByRole('button',{name:/^Dollars for orders from your wallet/}).click(); await t.draws(10);
+await t.snap('56-dollars-phone');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ').slice(0,50)).filter(x=>/ETH|Stopped|allow|order|certain|wallet|away/i.test(x)).slice(0,10));
