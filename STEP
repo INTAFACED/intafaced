@@ -1,3 +1,10 @@
-await page.getByRole('button',{name:/Add \$100 or more to this account/}).click();
-await t.draws(5); print(await t.snap('begin-laptop'));
-print((await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,600));
+const box = page.getByRole('textbox',{name:/Another amount/i}).or(page.getByPlaceholder(/100 to/)).first();
+await box.fill('99'); await t.draws(3);
+const b = page.getByRole('button',{name:/^Add \$/}).last();
+print('99:', await b.innerText(), await b.isDisabled());
+await box.fill('100'); await t.draws(3);
+print('100:', await b.innerText(), await b.isDisabled());
+await b.click(); await page.waitForTimeout(3000); print(await t.snap('added-laptop'));
+await t.go('/activity').catch(async e=>{print(e.message.slice(0,200))});
+await page.waitForTimeout(3000); await t.draws(3);
+print(await t.snap('activity-laptop'));
