@@ -277,7 +277,10 @@ if (registration?.wallet)
       window.addEventListener(
         'focusin',
         (e) => {
-          if (e.target.matches(input) && !e.target.disabled && !e.target.readOnly) window.t.focus = now();
+          if (e.target.matches(input) && !e.target.disabled && !e.target.readOnly) {
+            window.t.focus ??= now();
+            window.t.lastFocus = now();
+          }
         },
         true,
       );
@@ -343,8 +346,19 @@ if (registration?.wallet)
       await page.waitForFunction(() => window.t.typed);
       assert.equal(await field.inputValue(), query[0]);
       const t = await page.evaluate(() => window.t);
-      assert.ok(t.trusted && t.focus);
-      report('input', label, 'Ctrl-K to focus', t.focus - t.open, 'to typed', t.typed - t.open, 'key to input', t.typed - t.key);
+      assert.ok(t.trusted && t.focus && t.focus <= t.typed);
+      report(
+        'input',
+        label,
+        'Ctrl-K to focus',
+        t.focus - t.open,
+        'to typed',
+        t.typed - t.open,
+        'key to input',
+        t.typed - t.key,
+        'last focus',
+        t.lastFocus - t.open,
+      );
       await page.keyboard.type(query.slice(1));
       assert.equal(await field.inputValue(), query);
     }
@@ -382,9 +396,9 @@ if (registration?.wallet)
       const typed = await selected();
       report('after replacement', typed.title, typed.id);
       assert.equal(typed.title, first.title);
+      await preview.waitFor();
       await key('Escape');
-      await page.waitForFunction(() => document.querySelector('.cmdPanel input[role=combobox]')?.value === '');
-      await key('Escape');
+      // On the desk, one plain Escape dismisses Search with a populated field.
       await cmd.waitFor({ state: 'hidden' });
       await preview.waitFor({ state: 'hidden' });
       assert.ok(await ticket.isVisible());
@@ -394,8 +408,18 @@ if (registration?.wallet)
       await page.keyboard.type('sol');
       await page.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor();
       const t = await page.evaluate(() => window.t);
-      report('immediate', 'Ctrl-K to focus', t.focus - t.open, 'to typed', t.typed - t.open, 'key to input', t.typed - t.key);
-      assert.ok(t.trusted && t.focus && t.typed);
+      report(
+        'immediate',
+        'Ctrl-K to focus',
+        t.focus - t.open,
+        'to typed',
+        t.typed - t.open,
+        'key to input',
+        t.typed - t.key,
+        'last focus',
+        t.lastFocus - t.open,
+      );
+      assert.ok(t.trusted && t.focus && t.typed && t.focus <= t.typed);
       assert.equal(await field.inputValue(), 'sol');
       await key('Shift+Escape');
       await cmd.waitFor({ state: 'hidden' });
