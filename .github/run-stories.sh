@@ -5,7 +5,7 @@ out=$RUNNER_TEMP/stories; mkdir -p "$out"; end=$(( $(date +%s) + MINUTES * 60 ))
 worker() {
   local round=0
   while [ "$(date +%s)" -lt "$end" ]; do
-    local seed=$(( MILLION * 1000000 + MACHINE * 20000 + $1 * 4000 + round * 400 ))
+    local seed=$(( MILLION * 1000000 + MACHINE * 100000 + $1 * 20000 + round * 400 ))
     local left=$(( (end - $(date +%s)) * 1000 ))
     RUNS=400 SEED=$seed GO_ON=1 MOST_MS=$left RUNS_LOG=$out/$seed.log ../../node_modules/.bin/vitest run --reporter=dot \
       src/quant/live-run/random-runs.pg.test.ts > "$out/$seed.out" 2>&1 && rm "$out/$seed.out"

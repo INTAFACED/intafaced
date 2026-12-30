@@ -5,7 +5,7 @@ import type { Dec, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
 import type { Rules } from '../../../plug/rest.ts';
-import { countOf, dollars, exact, figure, pct, shortDay, STEP, toneOf } from '../words.ts';
+import { countOf, dayAmong, dollars, exact, figure, pct, shortDay, STEP, toneOf } from '../words.ts';
 
 const DAY_MS = 86_400_000;
 
@@ -227,6 +227,8 @@ export function amountsOf(form: Form, test: LabTest, room: Room): AloneAsk | nul
 export interface Again {
   readonly stood: readonly Dec[];
   readonly stopped: { readonly n: number; readonly at: Time; readonly by: 'day' | 'total' } | null;
+  /** How a day of these trades is written. */
+  readonly dayOf: (at: Time) => string;
 }
 export function againWith(list: LabResult['list'], ask: { readonly each: Dec; readonly day: Dec; readonly total: Dec }): Again {
   const stood = ['0'] as Dec[];
@@ -244,15 +246,15 @@ export function againWith(list: LabResult['list'], ask: { readonly each: Dec; re
     const by = cmp(now, sub('0', ask.total)) <= 0 ? 'total' : cmp(lostToday, sub('0', ask.day)) <= 0 ? 'day' : null;
     if (by) stopped = { n: stood.length - 1, at: one.outAt, by };
   }
-  return { stood, stopped };
+  return { stood, stopped, dayOf: list.length ? dayAmong(list[0]!.outAt, list.at(-1)!.outAt) : shortDay };
 }
 /** What that comes to, in one sentence. It counts closed trades, so it says "about". */
-export function againWords({ stood, stopped }: Again): string {
+export function againWords({ stood, stopped, dayOf }: Again): string {
   const all = stood.length - 1,
     end = stood[stopped?.n ?? all]!,
     moved = (of: Dec): string => (madeZero(of) ? 'about even' : `about ${dollars(of, true)}`);
   return stopped
-    ? `With these limits its own test would have stopped on ${shortDay(stopped.at)}, after ${stopped.n} of ${countOf(all, 'trade')}, at ${moved(end)}.`
+    ? `With these limits its own test would have stopped on ${dayOf(stopped.at)}, after ${stopped.n} of ${countOf(all, 'trade')}, at ${moved(end)}.`
     : `With these limits its own test would have run to its end: ${countOf(all, 'trade')}, ${moved(end)}.`;
 }
 /** The form that belongs to something begun before, as it was typed then. */
