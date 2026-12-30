@@ -37,7 +37,7 @@ const EXIT = { stop_loss: 'stop', take_profit: 'target', liquidation: 'liquidati
 const HIT = { stop: 'Stop hit', target: 'Target hit', liquidation: 'Closed by the exchange' } as const;
 
 function about(kind: string): Message['about'] {
-  if (kind.startsWith('identity.')) return 'security';
+  if (/^(identity|protocol\.protected_account)\./.test(kind)) return 'security';
   if (/^(wallet|pay|p2p)\.|deposit|profit_lock/.test(kind)) return 'money';
   if (/alert/.test(kind)) return 'alert';
   if (/^(trade|quant)\./.test(kind)) return 'order';
