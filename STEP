@@ -1,5 +1,4 @@
-await page.locator('input:visible').last().fill('100', tm); await S(2500);
-await b(/^Review/).click(tm); await S(3500); print(await say(900, 'From my wallet')); await t.snap('review'); print(count());
-const t0 = Date.now(); await holdIt();
-for (let i = 0; i < 12; i++) { await S(2500); const s = await say(420); if (s !== globalThis.was) print(Date.now() - t0, s); globalThis.was = s; if (/Bought|Traded|Done/.test(s)) break; }
-print(count()); await t.snap('bought');
+await t.snap('has');
+await b(/I have its passkey here/).click(tm); 
+for (let i = 0; i < 5; i++) { await S(2500); const s = await say(420); if (s !== globalThis.was) print(s); globalThis.was = s; }
+print(count()); await t.snap('has2'); print(await kit.pressable(page));
