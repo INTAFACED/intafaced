@@ -1,7 +1,4 @@
-const go=async()=>{ await page.getByRole('button',{name:/^Review · long/}).click(); await page.waitForTimeout(3500); await page.getByRole('button',{name:/Confirm/}).click(); await page.waitForTimeout(8000); print(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,700)))); };
-await go(); await t.snap('receipt-market');
-await page.getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(1500);
-await page.mouse.click(1300,133); await page.keyboard.press('Control+A'); await page.keyboard.type('0.05'); await page.keyboard.press('Tab'); await page.waitForTimeout(800);
-await page.getByText('Auto-sell',{exact:true}).first().click(); await page.waitForTimeout(1500);
-await t.snap('add-ticket');
-await go(); await t.snap('receipt-partial');
+await page.getByRole('button',{name:/^Review · add to long/}).click(); await page.waitForTimeout(3500);
+print(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,700))));
+await page.getByRole('button',{name:/Confirm/}).click(); await page.waitForTimeout(8000); print(await page.getByRole('dialog').evaluateAll(a=>a.map(e=>e.innerText.slice(0,700))));
+await t.snap('receipt-partial');
