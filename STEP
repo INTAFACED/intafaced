@@ -1,6 +1,11 @@
 t = await open('laptop'); page = t.page;
-const openStop = async () => { await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(4000);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
-await page.keyboard.type('stop everything'); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(7000); return (await page.locator('main').last().innerText()).slice(0,400); };
-print('STOPPING', await openStop()); await t.snap('l-stop-stopping');
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/Test an idea/}).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/try · Final check|tries · Final check/}).first().click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'I know that is too little to go by'}).click(); await page.waitForTimeout(500);
+const boxes = page.locator('main').last().getByRole('textbox'); const n = await boxes.count(); const vals = ['100','40','20','50'];
+for (let i=0;i<4;i++) await boxes.nth(n-4+i).fill(vals[i]);
+await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(20000);
+print((await page.locator('main').last().innerText()).slice(0,400));
