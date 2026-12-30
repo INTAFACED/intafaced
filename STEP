@@ -1,9 +1,5 @@
-await page.goto('https://app.local-test.invalid/money'); await kit.wait(4000);
-print(await t.close('ETH'));
-await t.go('/money'); await kit.wait(1500);
-const free=(await page.locator('body').innerText()).match(/Can leave now\s*\$([\d,.]+)/)?.[1]; print('can leave', free);
-const amt=free.replace(/,/g,'');
-print((await t.out(Number(amt))).slice?.(0,300));
-await page.goto('https://app.local-test.invalid/uc/account'); await kit.wait(2000); 
+print((await t.out(19964)).slice(0,400));
+await kit.wait(2000);
+await page.goto('https://app.local-test.invalid/uc/account'); await kit.wait(3000); 
 await page.getByText('The money here').first().click(); await kit.wait(1500);
 print((await page.locator('.y-form').first().innerText()).replace(/\s+/g,' '));
