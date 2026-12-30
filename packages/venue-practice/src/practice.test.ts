@@ -1,3 +1,34 @@
+import { Session } from 'node:inspector';
+import { afterAll as profEnd, afterEach as profEach, beforeAll as profBegin } from 'vitest';
+const prof = new Session();
+const told: [number, string][] = [];
+profBegin(() => { prof.connect(); prof.post('Profiler.enable'); prof.post('Profiler.setSamplingInterval', { interval: 200 }); prof.post('Profiler.start'); });
+profEach(({ task }) => void told.push([performance.now() - (task.result?.startTime ? task.result.startTime - performance.timeOrigin : 0), task.name]));
+profEnd(() => {
+  prof.post('Profiler.stop', (_e, { profile }) => {
+    const self = new Map<string, number>();
+    const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+    profile.samples!.forEach((id, i) => {
+      const c = byId.get(id)!.callFrame;
+      const k = `${c.functionName || '?'} ${c.url.split('/').slice(-3).join('/')}:${c.lineNumber + 1}`;
+      self.set(k, (self.get(k) ?? 0) + profile.timeDeltas![i]! / 1000);
+    });
+    // inclusive, once per function on a stack
+    const parent = new Map<number, number>();
+    for (const n of profile.nodes) for (const ch of n.children ?? []) parent.set(ch, n.id);
+    const incl = new Map<string, number>();
+    profile.samples!.forEach((id, i) => {
+      const seen = new Set<string>();
+      for (let at: number | undefined = id; at !== undefined; at = parent.get(at)) {
+        const c = byId.get(at)!.callFrame;
+        seen.add(`${c.functionName || '?'} ${c.url.split('/').slice(-3).join('/')}:${c.lineNumber + 1}`);
+      }
+      for (const k of seen) incl.set(k, (incl.get(k) ?? 0) + profile.timeDeltas![i]! / 1000);
+    });
+    const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `PROF ${v.toFixed(0)} ${k}`).join('\n');
+    console.log(`PROF == self\n${top(self, 45)}\nPROF == incl\n${top(incl, 90)}\nPROF == tests\n${told.sort((a, b) => b[0] - a[0]).slice(0, 40).map(([ms, n]) => `PROF ${ms.toFixed(0)} ${n}`).join('\n')}`);
+  });
+});
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, vi } from 'vitest';
 import { add, div, mul, sub, ZERO } from '@intafaced/ledger-client/money';
