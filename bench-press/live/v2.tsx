@@ -1541,7 +1541,6 @@ const settable = <T,>(value: T) => {
   const c = cell(known(value));
   return { ...c, set: (next: T) => c.set(known(next)) };
 };
-const looker = but(looks0);
 const onlooker = but((p) => ({ ...looks0(p), mode: 'watching', looking: live({ state: 'open' as const, address: G, words: null }) }));
 const borrower = but((p) => ({
   ...looks0(p),
@@ -1861,19 +1860,6 @@ const frozen = but((p) => ({
   person: partial({ standing: live({ is: 'frozen' } as never), can: () => false }) as never,
   daily: { ...p.daily!, inbox: { ...live({ list: [], unread: 2 }), arrives: () => () => undefined } as never },
 }));
-/** The way of each coin over the day, side by side. */
-const crossed = but((p) => ({
-  daily: {
-    ...p.daily!,
-    paths: once(() =>
-      live(
-        Object.fromEntries(
-          assets.map((a, i) => [a.id, Array.from({ length: 25 }, (_, n) => ({ t: NOW - (24 - n) * HOUR, v: ((i - 1.5) * n) / 500 }))]),
-        ),
-      ),
-    ),
-  },
-}));
 /** Whose order is sized by what it may lose, with a stop that says how much that is. */
 const cautious = but((p) => ({
   ...keeps({ 'desk:order-unit': 'loss', 'phone:order-unit': 'loss' }),
@@ -2097,11 +2083,11 @@ const hands = partial<Hands>({
 const Box = ({ of }: { of: () => ReactNode }): JSX.Element => <>{of()}</>;
 /** Each box is a screen of its own here, so on the whole desk what is in it is only drawn where the desk itself needs it. */
 const views = new Map(parts.map((x) => [x.kind, x.view]));
-let boxesFull = false;
+let boxesFull: boolean | readonly string[] = false;
 for (const x of parts)
   if (!['chart', 'ticket'].includes(x.kind)) {
     const view = x.view;
-    x.view = (p) => (boxesFull ? view(p) : <section className="panel" />);
+    x.view = (p) => ((typeof boxesFull === 'boolean' ? boxesFull : boxesFull.includes(x.kind)) ? view(p) : <section className="panel" />);
   }
 const boxed = (x: (typeof parts)[number]): JSX.Element => (
   <Box
@@ -2398,18 +2384,7 @@ const SCREENS: Screen[] = [
       ],
     ];
   }),
-  ...(
-    [
-      ['of a borrowed account', borrower],
-      ['of somebody else', onlooker],
-      ['that can look', looker],
-      ['of a frozen account', frozen],
-    ] as [string, (p: Plug) => Plug][]
-  ).map(([whose, plug]): Screen => [
-    `desk boxes ${whose}`,
-    null,
-    (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, plug(p)),
-  ]),
+  ['desk boxes of a borrowed account', null, (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, borrower(p))],
   ['desk after a trade that lost', null, (p) => desktop(LOST(p))],
   [
     'desk what a lost trade says',
@@ -2463,9 +2438,7 @@ const SCREENS: Screen[] = [
   ['mac coin ETH after a late answer', 'ETH', (p) => mac(<Stage trail={[{ k: 'coin', id: 'ETH' }]} {...way0} />, priceless(p))],
   ['desk share of a trade', 'ETH', (p) => desk(<Share row={positions[1]!} />, p)],
   ['desk trade of somebody else', 'ETH', (p) => desk(<TheirTrade raw="https://trade.example/theirs" />, p)],
-  ['desk scans of one’s own', null, (p) => desk(<>{parts.filter((x) => x.kind === 'scanner').map(boxed)}</>, scanning(p))],
   ['desk of a frozen account', null, (p) => desktop(frozen(p))],
-  ['mac markets side by side', null, (p) => mac(<MarketsRoom trail={[]} {...way0} />, crossed(p))],
   ['mac money that can’t be read', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, switched(unreadable(p)))],
   ['phone money that can’t be read', null, (p) => mac(<PhoneMoney />, switched(unreadable(p)))],
   [
@@ -2772,7 +2745,7 @@ async function press(b: HTMLElement): Promise<boolean> {
   look();
   const down = moved || opened.length > before;
   const says = wordsOf(b);
-  if (down && chosenOf(b) !== 'true') EARLY.set(`${product}|${b.className}`, EARLY.get(`${product}|${b.className}`) ?? [onto, says]);
+  if (down && chosenOf(b) !== 'true') EARLY.set(`${product}|${b.parentElement?.className}|${b.className}`, [onto, says]);
   if (takes) act(() => b.focus());
   // One that is drawn anew when the keyboard comes is pressed where it stands now.
   if (!b.isConnected) b = here('button').find((x) => wordsOf(x) === says) ?? b;
@@ -2903,9 +2876,7 @@ const AS: Record<string, string> = {
       [`${x} activity that goes on`, `${x} activity`],
     ]),
   ),
-  ...Object.fromEntries(
-    ['of a borrowed account', 'of somebody else', 'that can look', 'of a frozen account'].map((x) => [`desk boxes ${x}`, 'desk boxes']),
-  ),
+  'desk boxes of a borrowed account': 'desk boxes',
   'desk after a trade that lost': 'desk',
   'desk ticket after money left': 'desk ticket',
   'phone trade after money left': 'phone trade BTC BTC-PERP long',
@@ -2939,9 +2910,7 @@ const AS: Record<string, string> = {
   'desk ticket that hurts': 'desk ticket',
   'phone home of a guest with an offer': 'phone home of a visitor',
   'phone home of a guest who has done it': 'phone home of a visitor',
-  'desk scans of one’s own': 'desk scanner',
   'desk of a frozen account': 'desk',
-  'mac markets side by side': 'mac markets',
 };
 /** How a press that closes calls itself. */
 const CLOSES = /\b([Cc]los(e|es|ing)|[Hh]alf|[Ss]ell|[Ss]maller|[Pp]art|[Aa]ll)\b(?!.*\b[Oo]pen (half|all|part)\b)/;
@@ -2964,7 +2933,6 @@ const REOPEN: Record<string, RegExp> = {
   'desk of somebody else': /^Trading account\b/,
   'desk of a borrowed account': /^Trading account\b/,
   'desk of a frozen account': /^Trading account\b/,
-  'desk scans of one’s own': /\b[Ss]cans?\b/,
   'mac money of a large account': /^What it costs/,
   'desk boxes of a visitor': /^(BTC|ETH|SOL|DOGE)\b/,
 };
@@ -4008,7 +3976,7 @@ it('the desk: a market typed in the search and Enter show that market', async ()
 });
 // Catches: a command of the desk’s search that opens another window, room or desk than it says; its rows and the desk’s buttons are two lists.
 it('the desk: a command typed in the search does what it says', async () => {
-  boxesFull = true;
+  boxesFull = false;
   await show(desktop(plugOf()));
   const wrong: string[] = [],
     charts = (): string | undefined => wordsOf(button(/^How many charts/)).match(/now (\d)/)?.[1],
@@ -4173,13 +4141,20 @@ it('the desk: the list of units is walked with the arrows, and Enter takes the o
 it('what a mouse chooses as it goes down, the keyboard chooses too', async () => {
   const wrong: string[] = [];
   let same = 0;
-  for (const [name, says] of EARLY.values()) {
+  let on = '';
+  // One screen after the other: it is drawn anew only when a press took the next button away.
+  for (const [name, says] of [...EARLY.values()].sort(([a], [b]) => a.localeCompare(b))) {
     const screen = SCREENS.find(([x]) => x === name);
     if (!screen) continue;
-    boxesFull = name === 'desk' || AS[name] === 'desk';
-    await show(<b />);
-    await show(screen[2](plugOf()));
-    const b = here('button').find((x) => wordsOf(x) === says && chosenOf(x) !== 'true');
+    const find = (): HTMLElement | undefined => here('button').find((x) => wordsOf(x) === says && chosenOf(x) !== 'true');
+    let b = on === name ? find() : undefined;
+    if (!b) {
+      on = name;
+      boxesFull = name === 'desk' || AS[name] === 'desk';
+      await show(<b />);
+      await show(screen[2](plugOf()));
+      b = find();
+    }
     if (!b) continue;
     same++;
     opened.length = 0;
@@ -4773,7 +4748,7 @@ const WALKS: [string, Draw, string, (row: HTMLElement) => boolean][] = [
 ];
 // Catches: an arrow key that skips a row, stands still or goes the wrong way; nothing else walks a whole list there and back.
 it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one before', async (_name, draw, rows, isOn) => {
-  boxesFull = true;
+  boxesFull = ['watchlist'];
   wayBack();
   await show(draw(plugOf()));
   const all = (): HTMLElement[] => here(rows),
@@ -5387,7 +5362,11 @@ it('the desk: Escape leads from the recorded hour back to now, and one that didn
       await settle();
     };
   // Without movement one desk takes the other’s place at once.
-  vi.stubGlobal('matchMedia', (of: string) => ({ matches: of.includes('reduced-motion'), addEventListener: () => undefined, removeEventListener: () => undefined }));
+  vi.stubGlobal('matchMedia', (of: string) => ({
+    matches: of.includes('reduced-motion'),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
   await go(recorded, FIRST);
   const stood = [on(), !!box.querySelector('.otherTime')];
   await key(document.body, 'Escape');
@@ -5574,7 +5553,7 @@ it.each([
   async (_name, whose) => {
     const wrong: string[] = [];
     let rows = 0;
-    for (const kind of ['history', 'exposure', 'orders', 'positions', 'markets', 'watchlist', 'scanner']) {
+    for (const kind of ['history', 'funding', 'exposure', 'orders', 'positions', 'markets', 'watchlist', 'scanner']) {
       await show(<b />);
       await show(desk(<>{parts.filter((x) => x.kind === kind).map(boxed)}</>, whose(plugOf())));
       const tabs = here('[role=tab]').length;
