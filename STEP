@@ -13,41 +13,34 @@ function run(label,zone,code=original,conf=config,cold=false){
  const t=Date.now()
  const r=spawnSync('node_modules/.bin/vitest',['run',file],{cwd:dir,env,encoding:'utf8',timeout:110000})
  const lines=(r.stdout+'\n'+r.stderr).replace(/\x1B\[[0-9;]*m/g,'').split('\n')
- print(label, r.status,Date.now()-t,lines.filter(l=>l.length<350).filter(l=>/PHASE|PROFILE|COUNTS|Tests +|Duration|FAIL|Error:|^\+.*(week|wrong|WEEK|[0-9])/.test(l)).slice(0,92).join('\n'))
+ print(label, r.status,Date.now()-t,lines.filter(l=>l.length<350).filter(l=>/PHASE|PROFILE|COUNTS|Tests +|Duration|FAIL|Error:|^\+.*(week|wrong|WEEK|[0-9])/.test(l)).slice(0,16).join('\n'))
  if(!lines.some(l=>l.includes('PHASE')))print(lines.slice(0,18).join('\n'))
 }
-const frames = code=>code.replace(/  vi.stubGlobal\('requestAnimationFrame'.*\n  vi.stubGlobal\('cancelAnimationFrame'.*\n/,`  let nextFrame = 0;
-  const frames = new Map<number, Map<number, FrameRequestCallback>>();
-  vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => {
-    const at = performance.now() + 250;
-    let batch = frames.get(at);
-    if (!batch) {
-      const pending = new Map<number, FrameRequestCallback>();
-      frames.set(at, (batch = pending));
-      setTimeout(() => {
-        pending.forEach((run) => run(performance.now()));
-        frames.delete(at);
-      }, 250);
+const fast=original.replace('function readFrom(box: Element) {',`function readFrom(box: Element | string[]) {`).replace(/  const flush = \(\): void => \{\n    const row = cell\?\.closest\('tr'\),[\s\S]*?    texts = \[\];/, `  // An answer consists only of text. Feed the same text nodes to the same reader without constructing a temporary DOM per question.
+  if (Array.isArray(box)) {
+    take(box, null);
+    return { said, lines };
+  }
+  // Read each table's headings and each row's symbol once per snapshot. Either may change on the next draw.
+  const headers = new Map<Element, NodeListOf<Element>>();
+  const rowNames = new Map<Element, string>();
+  const flush = (): void => {
+    const row = cell?.closest('tr');
+    const table = row && cell?.closest('table');
+    let under: string | null = null;
+    if (row && table) {
+      let heads = headers.get(table);
+      if (!heads) headers.set(table, (heads = table.querySelectorAll('thead th')));
+      const head = heads[[...row.children].indexOf(cell!)]?.textContent;
+      if (head) {
+        let name = rowNames.get(row);
+        if (name === undefined) rowNames.set(row, (name = /[A-Z]{3,}/.exec(row.textContent!)?.[0] ?? ''));
+        under = name + ' · ' + plain(head);
+      }
     }
-    batch.set(++nextFrame, draw);
-    return nextFrame;
-  });
-  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
-    for (const batch of frames.values()) if (batch.delete(id)) break;
-  });
-`)
-const resized = code=>code.replace("  vi.stubGlobal(\n    'ResizeObserver',",`  let notices: (() => void)[] = [];
-  const resize = (report: () => void) => {
-    if (!notices.length) setTimeout(() => {
-      const pending = notices;
-      notices = [];
-      for (const notify of pending) notify();
-    });
-    notices.push(report);
-  };
-  vi.stubGlobal(
-    'ResizeObserver',`).replace('void setTimeout(() => this.on','resize(() => this.on')
+    take(texts, under);
+    texts = [];`).replace("        box = document.createElement('div');","        texts: string[] = [];").replace("if (text) box.appendChild(document.createElement('p')).textContent = String(text);","if (text) texts.push(String(text));").replace('question}`, readFrom(box)','question}`, readFrom(texts)').replace('          const said = calledAs(one),','          if (one.disabled) continue;\n          const said = calledAs(one),').replace('if (one.disabled || pressed.has','if (pressed.has')
 
 try {
-run('frames','UTC',frames(original));run('resize','UTC',resized(frames(original)))
+run('base cold','UTC',original,config,true);run('fast cold','UTC',fast,config,true);run('fast warm','UTC',fast);run('base warm','UTC');run('wrong amount','UTC',fast.replace('You paid # in fees this week. → $13.18','You paid # in fees this week. → $13.19'))
 } finally {writeFileSync(path,original);writeFileSync(cfg,config)}
