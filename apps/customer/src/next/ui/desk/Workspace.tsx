@@ -113,10 +113,8 @@ export function DeskKeys() {
     const chord = shortcut(e),
       action = chord && Object.keys(keys).find((k) => keys[k] === chord);
     if (!action || (action !== 'Shortcuts' && (e.ctrlKey || e.altKey || e.metaKey))) return;
-    const id =
-      document.querySelector<HTMLElement>('.summit .chart:hover')?.dataset.market ??
-      document.querySelector<HTMLElement>('.summit .chart:focus-within')?.dataset.market ??
-      market;
+    // Keyboard focus chooses a chart. A resting pointer on another market must not retarget a trade.
+    const id = document.activeElement?.closest<HTMLElement>('.summit .chart')?.dataset.market ?? market;
     e.preventDefault();
     if (action === 'Close market') {
       start(id);
