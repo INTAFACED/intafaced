@@ -982,6 +982,7 @@ export function createPay(deps: PayDeps): Pay {
       ...(changed ? { saw: changed.sawChange } : {}),
       ...(canBePaid ? {} : { noWallet: true as const }),
       lastPaid: changed?.what === 'other_person' ? null : (before?.lastPaid ?? null),
+      ...(changed?.what !== 'other_person' && before?.lastGot ? { lastGot: before.lastGot } : {}),
     };
   }
 

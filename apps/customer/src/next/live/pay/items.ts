@@ -157,6 +157,7 @@ export function ofLink(l: Link, url: string | null): PayItem | null {
     amount: l.amount,
     note: (!elses && l.note) || null,
     at: time(l.createdAt),
+    ...(state === 'collected' && l.collectedAt ? { collectedAt: time(l.collectedAt) } : {}),
     state,
     final: l.final,
     waits: l.waitsFor,
@@ -232,19 +233,39 @@ export function unsignedOf(o: Overview, now: number): PayItem[] {
         ],
   );
 }
+/** When money went over by it, and which way. Null: none did, or nobody knows. A payment on its way counts, a link once it is collected. */
+function wentBy(x: PayItem): { at: number; way: PayItem['way'] } | null {
+  const went = (state: PayState): boolean => state === 'arrived' || state === 'on its way';
+  switch (x.kind) {
+    case 'payment':
+      return went(x.state) ? { at: x.at, way: x.way } : null;
+    // Whoever is asked is the one who pays.
+    case 'ask':
+      return went(x.state) ? { at: x.at, way: x.way === 'in' ? 'out' : 'in' } : null;
+    case 'link':
+      return x.state === 'collected' ? { at: x.collectedAt ?? x.at, way: x.way } : null;
+    case 'repeat': {
+      const times = (x.each ?? []).flatMap((e) => (went(e.state) ? [e.at] : []));
+      return times.length ? { at: Math.max(...times), way: x.way } : null;
+    }
+    case 'bill':
+      return null;
+  }
+}
 /** Everybody they had to do with, the last one first, by the name of today. `was` is of the last time only: whoever saw a new name once knows it. */
 export function peopleOf(items: readonly PayItem[]): Payee[] {
-  const all = new Map<string, Payee>();
-  for (const x of items.flatMap((one) => (one.parts ? [one, ...one.parts] : [one]))) {
-    if (!x.who) continue;
-    const key = x.who.handle.toLowerCase(),
-      known = all.get(key),
-      went = x.state === 'arrived' || x.state === 'on its way',
-      toThem = went && (x.kind === 'payment' ? x.way === 'out' : x.kind === 'ask' && x.way === 'in') ? x.at : null,
-      fromThem = went && (x.kind === 'payment' ? x.way === 'in' : x.kind === 'ask' && x.way === 'out') ? x.at : null,
-      { lastPaid, lastGot, ...who } = known ?? { ...x.who, lastPaid: null },
-      got = lastGot ?? fromThem;
-    all.set(key, { ...who, lastPaid: lastPaid ?? toThem, ...(got === null ? {} : { lastGot: got }) });
+  const all = new Map<string, Payee>(),
+    // A link that was made long ago may be collected today, and a repeat goes on after it was made.
+    met = items
+      .flatMap((one) => (one.parts ? [one, ...one.parts] : [one]))
+      .map((x) => ({ who: x.who, went: wentBy(x), at: x.at }))
+      .sort((a, b) => (b.went?.at ?? b.at) - (a.went?.at ?? a.at));
+  for (const { who: now, went } of met) {
+    if (!now) continue;
+    const key = now.handle.toLowerCase(),
+      { lastPaid, lastGot, ...who } = all.get(key) ?? { ...now, lastPaid: null },
+      got = lastGot ?? (went?.way === 'in' ? went.at : null);
+    all.set(key, { ...who, lastPaid: lastPaid ?? (went?.way === 'out' ? went.at : null), ...(got === null ? {} : { lastGot: got }) });
   }
   return [...all.values()];
 }

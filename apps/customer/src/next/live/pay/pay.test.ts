@@ -1146,6 +1146,69 @@ describe('what is said of it', () => {
     const [who] = peopleOf(its);
     expect(who).toMatchObject({ lastPaid: null, lastGot: Date.parse(share.createdAt) });
   });
+  // Catches: "not paid yet" beside somebody who collected a link, on both sides, and somebody paid today who stands under an older one.
+  it('counts a collected link as a payment between the two, from when it was collected', () => {
+    const day = (n: number) => new Date(NOW + n * 86_400_000).toISOString(),
+      theirs = links.find((l) => l.state === 'collected')!,
+      kim = theirs.collectedBy!,
+      nina = linkForMe.from,
+      out = { ...theirs, createdAt: day(-9), collectedAt: day(-1) },
+      into = {
+        ...linkForMe,
+        id: `${theirs.id.slice(0, -1)}1`,
+        state: 'collected' as const,
+        arrived: true,
+        collectedBy: { handle: 'sam', handleThen: null, me: true },
+        createdAt: day(-8),
+        collectedAt: day(-2),
+      },
+      between = { ...payment(4, 'arrived'), to: { ...nina, handle: 'lena' }, createdAt: day(-5) },
+      people = (of: Partial<Overview>) => peopleOf(itemsOf({ ...emptyOverview, ...of }, () => null));
+    expect(people({ links: [out, into], sent: [between] })).toEqual([
+      { handle: kim.handle, was: null, lastPaid: Date.parse(day(-1)) },
+      { handle: nina.handle, was: null, lastPaid: null, lastGot: Date.parse(day(-2)) },
+      { handle: 'lena', was: null, lastPaid: Date.parse(day(-5)) },
+    ]);
+    // One collected before the service kept the moment: the day it was made is the nearest that is known.
+    expect(people({ links: [{ ...out, collectedAt: null }] })).toMatchObject([{ lastPaid: Date.parse(day(-9)) }]);
+    // Not there yet, and nobody can say: neither is a payment.
+    for (const state of ['leaving', 'unclear'] as const)
+      expect(people({ links: [{ ...out, state, goes: 'to_collector', arrived: false, collectedAt: null }] })).toMatchObject([
+        { lastPaid: null },
+      ]);
+  });
+  // Catches: "not paid yet" beside somebody who is paid every week.
+  it('counts each time of a repeat that went, and none that is still to come', () => {
+    const one = repeats.find((r) => r.state === 'active'),
+      last = (state: 'arrived' | 'planned') =>
+        peopleOf(
+          itemsOf(
+            {
+              ...emptyOverview,
+              repeats: [
+                { ...one!, payments: one!.payments.map((p, i) => ({ ...p, payment: payment(70 + i, i < 2 ? state : 'planned') })) },
+              ],
+            },
+            () => null,
+          ),
+        );
+    expect(one!.payments.length).toBeGreaterThan(2);
+    expect(last('arrived')).toMatchObject([{ lastPaid: Date.parse(one!.payments[1]!.startsAt) }]);
+    expect(last('planned')).toMatchObject([{ lastPaid: null }]);
+  });
+  // Catches: "you never paid them" and nothing else beside somebody who paid them, once their whole name is typed.
+  it('says who paid them also for a name that is looked up', async () => {
+    const got = { ...payment(4, 'arrived'), from: linkForMe.from, to: { handle: 'sam', handleThen: null, me: true } },
+      { handle } = linkForMe.from,
+      s = stand(
+        (c) =>
+          c.path === `/v1/people/${handle}`
+            ? { ok: true, data: { found: true, person: linkForMe.from, canBePaid: true, changed: null } }
+            : null,
+        { ...emptyOverview, received: [got] },
+      );
+    expect(await s.pay.find(handle!)).toMatchObject({ handle, lastPaid: null, lastGot: Date.parse(got.createdAt) });
+  });
   it('offers only what the service says can be done', () => {
     expect(of(20)?.may).toEqual(['yes', 'no', 'no for good']);
     expect(of(22)?.may).toEqual(['take back']);
