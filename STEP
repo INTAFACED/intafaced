@@ -1,4 +1,4 @@
-await page.getByRole('textbox', { name: /In the link/ }).fill('60');
-await page.waitForTimeout(1500);
-await t.snap('link-60');
-print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].filter(e=>e.getBoundingClientRect().width && /In the link/.test(e.textContent)).map(e=>e.innerText.replace(/\s+/g,' '))));
+await page.getByRole('button', { name: /^Review/ }).last().click();
+await page.waitForTimeout(3000);
+await t.snap('link-review');
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(e=>e.getBoundingClientRect().width && e.getBoundingClientRect().x>960).map(e => e.textContent.trim().slice(0,60)+(e.disabled?' [off]':''))));
