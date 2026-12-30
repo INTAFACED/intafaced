@@ -1,1 +1,4 @@
-print(await one('Buy NEAR on the 15 minute chart when the 14 RSI is below 30, sell when it is above 55, stop 5%'));
+await p2.page.goto(new URL('/lab', page.url()).href); await p2.draws(30); await kit.wait(3000); await p2.draws(30);
+await p2.page.locator('textarea').first().fill('Buy NEAR on the daily chart when the 14 RSI is below 30, sell when it is above 55, stop 5%');
+await p2.page.getByRole('button', {name:/Read it back/}).first().click(); await p2.draws(10); await kit.wait(3000); await p2.draws(10);
+const a = await p2.page.locator('body').innerText(); print(a.slice(a.indexOf('Pine code'), a.indexOf('Bitcoin, day')).slice(0,1400)); await p2.snap('long-read');
