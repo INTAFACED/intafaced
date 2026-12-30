@@ -63,7 +63,10 @@ function wordsIn(from: Piece): string {
     if (it.type === 'Literal') text += typeof it.value === 'string' ? ` ${it.value}` : '';
     else if (it.type === 'JSXText') text += ` ${String(it.value)}`;
     else if (it.type === 'TemplateElement') text += `${cooked(it)}#`;
-    else if (it.type !== 'CallExpression' && it.type !== 'JSXAttribute') partsOf(it).forEach(walk);
+    // What a question compares with, such as 'known', stands on no page.
+    else if (it.type === 'ConditionalExpression') [one(it, 'consequent')!, one(it, 'alternate')!].forEach(walk);
+    else if (it.type === 'LogicalExpression' && it.operator === '&&') walk(one(it, 'right')!);
+    else if (!/^(CallExpression|JSXAttribute)$/.test(it.type) && !/^[=!]==?$/.test(String(it.operator))) partsOf(it).forEach(walk);
   };
   walk(from);
   text = flat(text);
@@ -94,6 +97,7 @@ const KIND = new Map(
     'a size': 'size filled baseSize quantity',
     'a share': 'share change24h move netPercent coinPercent distance rate winRate',
     leverage: 'leverage maxLeverage',
+    'a time': 'openedAt closedAt since until seen time date',
   }).flatMap(([kind, names]) => names.split(' ').map((name) => [name, kind] as const)),
 );
 /** Names that a figure has somewhere, and that far more often stand for something else. */
@@ -168,8 +172,14 @@ function read(code: string, file: string, figures: ReadonlySet<string>): Read {
       if (p.type === 'CallExpression' && p.callee !== child) {
         const name = nameOf(one(p, 'callee')),
           place = many(p, 'arguments').indexOf(child);
-        handed ||= `${name}#${place}`;
-        if (!by && RECKONS.has(name)) by = `${name}#${place}:`;
+        if (RECKONS.has(name)) by ||= `${name}#${place}:`;
+        else handed ||= `${name}#${place}`;
+      }
+      if (p.type === 'BinaryExpression' && p.operator === '+' && p.right === child) {
+        // 'Filled ' + units(size) + ' at ' + units(price): what stands just before it.
+        const before = one(p, 'left')!;
+        const text = wordsIn(before.type === 'BinaryExpression' ? one(before, 'right')! : before);
+        if (WORDS.test(text)) return found(`${text.slice(-40)}#`);
       }
       if (p.type === 'TemplateLiteral') {
         const k = many(p, 'expressions').indexOf(child),
@@ -247,6 +257,8 @@ function read(code: string, file: string, figures: ReadonlySet<string>): Read {
       mixed.push(`${at(it)} — ${gets}, written as ${wants}`);
     const summed = new Set(/^(add|sub|cmp|min|max)$/.test(name) ? kinds.filter((kind) => kind !== null) : []);
     if (summed.size > 1) mixed.push(`${at(it)} — ${[...summed].join(' with ')}`);
+    const [left, right] = given.map((each) => (each ? flat(code.slice(each.start, each.end)) : ''));
+    if (/^(sub|cmp|min|max|div)$/.test(name) && left && left === right) mixed.push(`${at(it)} — a figure with itself`);
     // With how many digits it is written, and which way it is rounded, is part of what stands there.
     const digits = given.flatMap((each) => {
       const how = bare(each);
