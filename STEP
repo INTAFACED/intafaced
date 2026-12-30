@@ -1,5 +1,12 @@
-await page.getByRole('button',{name:'Open the desk'}).click();
-await page.waitForSelector('.summit .chart', {timeout:30000});
-await page.waitForTimeout(1500);
-print(page.url(), await page.evaluate(() => [...document.querySelectorAll('.summit .chart')].map(c=>c.dataset.market)), await page.evaluate(()=>document.querySelector('[data-charts]')?.outerHTML.slice(0,700)));
-await t.snap('desk-open');
+const boxes = async () => page.evaluate(() => [...document.querySelectorAll('.summit .chart')].map(c=>{const r=c.querySelector('canvas[tabindex]').getBoundingClientRect(); return {m:c.dataset.market,x:r.x+r.width*0.35,y:r.y+r.height*0.25};}));
+const state = async () => page.evaluate(() => {
+  const d=[...document.querySelectorAll('.summit dialog[open], .summit :popover-open')].map(x=>x.innerText.replace(/\s+/g,' ').slice(0,200));
+  const tk=[...document.querySelectorAll('.summit .ticket')].map(x=>x.dataset.market+': '+x.innerText.replace(/\s+/g,' ').slice(0,110));
+  const a=document.activeElement;
+  return {desk:new URL(location.href).searchParams.get('symbol'), focus: a?.closest('.chart')?.dataset.market ?? (a===document.body?'body':a?.tagName+' '+(a?.getAttribute('aria-label')??a?.textContent??'').slice(0,30)), tickets:tk, dialogs:d, close:document.querySelector('footer .dangerAction')?.textContent};
+});
+const b = await boxes(); print(b);
+print(await state());
+await page.mouse.click(b[1].x, b[1].y);
+await page.waitForTimeout(500);
+print('after click on chart 2', await state());
