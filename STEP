@@ -1,5 +1,9 @@
 const t2 = await home('laptop'); const pg = t2.page;
 const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
-await pg.goto(base + '/home'); await pg.waitForTimeout(2000); await pg.goto(base + '/coin/ETH'); await pg.waitForTimeout(8000);
+let hits = 0; const calls = new Set();
+await pg.route(/\/api\/onchain\/v1\/wallets\/0x[0-9a-fA-F]{40}(\?.*)?$/, (r) => { hits++; return r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"unavailable","message":"TEST"}}' }); });
+pg.on('request', (r) => { if (/api|rpc|trpc/.test(r.url())) calls.add(r.method() + ' ' + new URL(r.url()).pathname.replace(/0x[0-9a-fA-F]+/g, 'W')); });
+await pg.goto(base + '/home'); await pg.waitForTimeout(8000); await t2.snap('unread-home');
+await pg.goto(base + '/coin/ETH'); await pg.waitForTimeout(8000);
 const back = pg.getByRole('button', { name: 'Ethereum', exact: true }).filter({ visible: true }); if (await back.count()) { await back.first().click(); await pg.waitForTimeout(1500); }
-await t2.snap('eth-main');
+await t2.snap('unread-eth'); print(hits, [...calls].join('\n'));
