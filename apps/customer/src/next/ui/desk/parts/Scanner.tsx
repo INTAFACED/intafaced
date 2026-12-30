@@ -106,13 +106,13 @@ const wayWords = (v: number): string => (v > 0.0005 ? 'up' : v < -0.0005 ? 'down
 interface Basis {
   span: Span;
   /** The full hour from which strength counts. */
-  from: number;
+  from: string;
   /** From when open interest counts. Null: it only just began. */
-  noted: number | null;
+  noted: string | null;
+  tradingHour: string;
 }
-function cellOf(row: Row, col: Sort, { span, from, noted }: Basis): ReactNode {
-  const m = row.m,
-    since = span === 24 ? 'in 24 hours' : `since ${clock(from)}`;
+function cellOf(row: Row, col: Sort, { span, from, noted, tradingHour }: Basis): ReactNode {
+  const m = row.m;
   switch (col) {
     case 'market':
       return null;
@@ -120,9 +120,10 @@ function cellOf(row: Row, col: Sort, { span, from, noted }: Basis): ReactNode {
       return price(row.mark, m);
     case 'day':
       return row.day === null ? <None why="The change of 24 hours can’t be read." /> : <Change v={row.day} title="Change in 24 hours" />;
-    case 'strength':
+    case 'strength': {
+      const since = span === 24 ? 'in 24 hours' : `since ${from}`;
       return row.strength === null ? (
-        <None why={`Its price ${span === 24 ? 'a day ago' : `at ${clock(from)}`} isn’t known.`} />
+        <None why={`Its price ${span === 24 ? 'a day ago' : `at ${from}`} isn’t known.`} />
       ) : (
         <Change
           v={row.strength}
@@ -130,13 +131,14 @@ function cellOf(row: Row, col: Sort, { span, from, noted }: Basis): ReactNode {
           title={`${pct(Math.abs(row.strength), 2, false)} ${row.strength < 0 ? 'behind' : 'ahead of'} bitcoin ${since}. It moved ${pct(row.move)} itself.`}
         />
       );
+    }
     case 'turnover':
       return row.turnover === null ? (
         <None why="Its trading by the hour isn’t known." />
       ) : (
         <span
           className={stands(row, col) ? 'far' : row.turnover < 1 ? 'low' : ''}
-          title={`${stands(row, col) ? 'Among the most extreme here. ' : ''}${clock(row.turnoverHour!)} to ${clock(row.turnoverHour! + 36e5)} traded ${times(row.turnover)} the average of the ${row.turnoverOf} hours before`}
+          title={`${stands(row, col) ? 'Among the most extreme here. ' : ''}${tradingHour} traded ${times(row.turnover)} the average of the ${row.turnoverOf} hours before`}
         >
           {times(row.turnover)}
         </span>
@@ -150,13 +152,13 @@ function cellOf(row: Row, col: Sort, { span, from, noted }: Basis): ReactNode {
             v={row.interest}
             plain
             out={stands(row, col)}
-            title={`Contracts open since ${clock(noted)}: ${pct(row.interest)}. The price went ${wayWords(row.interestPrice)} in that time: ${pct(row.interestPrice)}.`}
+            title={`Contracts open since ${noted}: ${pct(row.interest)}. The price went ${wayWords(row.interestPrice)} in that time: ${pct(row.interestPrice)}.`}
           />
           <i
             className={'with ' + tone(row.interestPrice, 'percent')}
             role="img"
             aria-label={`Price ${wayWords(row.interestPrice)}`}
-            title={`Price ${wayWords(row.interestPrice)} ${pct(row.interestPrice)} since ${clock(noted)}`}
+            title={`Price ${wayWords(row.interestPrice)} ${pct(row.interestPrice)} since ${noted}`}
           >
             {way(row.interestPrice)}
           </i>
@@ -251,6 +253,7 @@ const Line = memo(
     a.basis.span === b.basis.span &&
     a.basis.from === b.basis.from &&
     a.basis.noted === b.basis.noted &&
+    a.basis.tradingHour === b.basis.tradingHour &&
     same(a.row, b.row),
 );
 
@@ -387,15 +390,24 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
     if (scroll.current) scroll.current.scrollTop = 0;
   }, [asked]);
 
-  const from = sinceOf(look.at, span),
+  // Format each distinct time once per scan. A late market can still have an earlier completed hour.
+  const timesShown = new Map<number, string>();
+  const stamp = (at: number) => {
+    const known = timesShown.get(at);
+    if (known !== undefined) return known;
+    const text = clock(at);
+    timesShown.set(at, text);
+    return text;
+  };
+  const from = span === 24 ? '' : stamp(sinceOf(look.at, span)),
     noted = feed.interest.from(look.at, span),
-    basis: Basis = { span, from, noted },
+    interestStart = noted === null ? null : stamp(noted),
     btc = quotes ? moveOf(BTC, quotes, days ?? {}, look.at, span) : null,
     ahead = pool?.filter((row) => row.strength !== null && row.id !== BTC) ?? [],
     lead = ahead.filter((row) => row.strength! > 0).length,
     usual = useMemo(() => middleOf(pool?.map((row) => row.turnover) ?? []), [pool]),
     groups = useMemo(() => new Set(every?.map((row) => row.m.group)), [every]);
-  const since = span === 24 ? 'in 24 hours' : `since ${clock(from)}`;
+  const since = span === 24 ? 'in 24 hours' : `since ${from}`;
   const HEADS: Record<Sort, readonly [string, string]> = {
     market: ['Market', 'By name'],
     mark: ['Mark', 'Mark price'],
@@ -409,7 +421,7 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
       noted === null ? 'OI change' : `OI ${coversOf(look.at, noted, span)}`,
       noted === null
         ? 'Change of the contracts open. It is measured from now on, and shows after a minute'
-        : `Change of the contracts open since ${clock(noted)}, as noted while this desk was open. The arrow is the price in that time`,
+        : `Change of the contracts open since ${interestStart}, as noted while this desk was open. The arrow is the price in that time`,
     ],
     funding: ['Funding/yr', 'The funding rate of now, times a year. Above zero longs pay shorts'],
     volume: ['24h volume', 'Traded in 24 hours, in dollars'],
@@ -536,7 +548,12 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
                   key={row.id}
                   row={row}
                   cols={cols}
-                  basis={basis}
+                  basis={{
+                    span,
+                    from,
+                    noted: interestStart,
+                    tradingHour: row.turnoverHour === null ? '' : `${stamp(row.turnoverHour)} to ${stamp(row.turnoverHour + 36e5)}`,
+                  }}
                   active={row.id === market}
                   held={held.get(row.id)}
                   show={show}

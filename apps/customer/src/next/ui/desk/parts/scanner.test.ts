@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Plug, Quote } from '../../../plug';
+import * as desk from '../core';
 import { Engine, Shell } from '../core';
 import { Scanner, type ScannerChosen } from './Scanner';
 import { closeBefore, coversOf, HOUR, Interest, marked, rowsOf, sinceOf, sorted, turnoverOf } from './scanner-rules';
@@ -152,6 +153,54 @@ test('one look per three seconds however many prices come, and nothing after it 
   expect(quotes.all.size).toBe(0);
   expect(vi.getTimerCount()).toBe(0);
 });
+// Catches one clock lookup per cell during a price update, and a late market borrowing the other rows' hour.
+test('rows share the comparison clock but keep their own completed trading hour', async () => {
+  const ids = ['BTC-PERP', ...Array.from({ length: 20 }, (_, i) => 'M' + i + '-PERP')];
+  const plug = partial<Plug>({
+    mode: 'test',
+    markets: live(ids.map((id) => market(id))),
+    quotes: live(Object.fromEntries(ids.map((id) => [id, quote({})]))),
+    lately: live(Object.fromEntries(ids.map((id) => [id, bars(25, id === 'M0-PERP' ? top - HOUR : top)]))),
+    positions: live([]),
+    watchlist: live([]) as never,
+    who: live({ as: 'visitor', name: null }) as never,
+  });
+  const root = createRoot(document.getElementById('root')!);
+  const hour = desk.clock,
+    clock = vi.spyOn(desk, 'clock');
+  try {
+    await act(async () =>
+      root.render(
+        createElement(
+          Engine.Provider,
+          { value: plug },
+          createElement(
+            Shell.Provider,
+            { value: {} as never },
+            createElement(Scanner, {
+              id: 's',
+              market: 'BTC-PERP',
+              show: vi.fn(),
+              w: 980,
+              h: 480,
+              chosen: { span: 1 },
+              choose: vi.fn(),
+            }),
+          ),
+        ),
+      ),
+    );
+    const title = (id: string) => document.querySelector('[data-market="' + id + '"] [data-col="turnover"] span')?.getAttribute('title');
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(ids.length);
+    expect(title('M0-PERP')).toContain(hour(top - 2 * HOUR) + ' to ' + hour(top - HOUR));
+    expect(title('BTC-PERP')).toContain(hour(top - HOUR) + ' to ' + hour(top));
+    expect(clock.mock.calls.length).toBeLessThan(ids.length);
+  } finally {
+    clock.mockRestore();
+    await act(async () => root.unmount());
+  }
+});
+
 // Catches: a row that slides under the hand, so that the press opens another market than the one aimed at.
 test('a press shows that market, and the order stands still under the hand', async () => {
   const ids = ['BTC-PERP', 'A-PERP', 'B-PERP'];
