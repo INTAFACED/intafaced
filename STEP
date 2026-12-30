@@ -1,4 +1,11 @@
-const h=page.getByRole('button',{name:/^Hold to sell/}); const b=await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await page.mouse.up();
+await t.go('/money'); await t.go('/trade'); await t.draws(10);
+await page.getByRole('option',{name:/Bitcoin/}).first().click({force:true,timeout:3000}).catch(()=>print('row click skipped'));
+await new Promise(r=>setTimeout(r,1500));
+await page.getByRole('button',{name:'Close',exact:true}).first().click({timeout:5000});
+await new Promise(r=>setTimeout(r,3500));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/Allow|Agree|agree|Hold|fee/i.test(x)));
+await t.snap('close-rest-review');
+const h=page.getByRole('button',{name:/^Hold/}).last(); const b=await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await page.mouse.up();
 await new Promise(r=>setTimeout(r,6000));
-await t.snap('coin-sold');
+await t.snap('closed-rest');
 const x=await page.locator('body').innerText(); print(x.slice(x.lastIndexOf('Traded in 24h')).slice(0,500));
