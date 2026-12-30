@@ -123,7 +123,7 @@ describe('a node that leaves a trade out', () => {
     const first = await c.draftRepeat(terms);
     hide = true;
     await c.do(first.steps);
-    const placed = Number(await w.chain.client.getBlockNumber());
+    const placed = Number((await w.chain.client.getBlock()).number);
     await w.chain.client.mine({ blocks: 5 });
     await w.until('the server to pass it', async () => BigInt((await w.ok('GET', '/v1/desk')).countedTo) > placed, { mine: false });
     const view = await c.view();

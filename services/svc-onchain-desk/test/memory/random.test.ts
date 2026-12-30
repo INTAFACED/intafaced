@@ -207,10 +207,8 @@ class Run {
       await desk.scan();
       await desk.view(WALLET);
     }
-    const again = desk.repeat({
-      ...{ wallet: WALLET, sellPerPart: '50', parts: 1, everySeconds: 600, openForSeconds: 600, toleranceBps: 300 },
-      ...{ firstAt: chain.time + 60, leastPerPart: null },
-    });
+    const small = { wallet: WALLET, sellPerPart: '50', parts: 1, everySeconds: 600, openForSeconds: 600 };
+    const again = desk.repeat({ ...small, toleranceBps: 300, firstAt: chain.time + 60, leastPerPart: null });
     expect(await answer(again), 'an order while the last one is in a block that nobody shows').toBe('onchain_desk.still_counting');
     this.log.push('no node told of it for a while');
     await this.shown([hash]);
