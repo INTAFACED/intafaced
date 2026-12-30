@@ -30,9 +30,8 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-const p=g.ph.page; const e0=(await g.wal()).eth; const n0=(await g.rpc(6262,'eth_getTransactionCount',[user,'latest'])).result;
-await g.hold(p,/^Hold to/); let hit=await (async()=>{ for(let i=0;i<150;i++){ if((await g.wal()).eth!==e0) return i; await kit.wait(100);} return -1; })();
-print('first transaction seen after', hit, 'n', n0, (await g.rpc(6262,'eth_getTransactionCount',[user,'latest'])).result);
-await p.goto('https://app.local-test.invalid/uc/account',{waitUntil:'commit'}); await kit.wait(1500);
-const so=p.getByRole('button',{name:/^Sign out/}).filter({visible:true}).last(); await so.waitFor({timeout:15000}); await so.scrollIntoViewIfNeeded(); await so.tap(); await kit.wait(900); print('CONFIRM', await g.dlg(p,500)); await g.ph.snap('A19-confirm');
-print(await kit.pressable(p).then(x=>x.slice(-500)));
+const p=g.ph.page; await p.getByRole('button',{name:'Sign out',exact:true}).filter({visible:true}).last().tap(); await kit.wait(4000); print('OUT', p.url(), g.oneLine(await g.see(p),500)); await g.ph.snap('A20-out');
+// is anything of the person still on the signed-out screen, or on the money address?
+await p.goto('https://app.local-test.invalid/money'); await kit.wait(3500); print('OUT money', p.url(), g.oneLine(await g.see(p),500));
+print('chain while signed out', JSON.stringify(await g.wal()), (await g.rpc(6262,'eth_getTransactionCount',[user,'latest'])).result);
+print('laptop still in?', g.oneLine(await (async()=>{await t.go('/home'); await kit.wait(2000); return g.see(page)})(),400));
