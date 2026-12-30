@@ -1,3 +1,4 @@
-const P = ph.page;
-await P.getByRole('tab', {name:'Pay'}).first().click().catch(async()=>{ await P.getByRole('button', {name:'Pay'}).first().click(); }); await ph.draws(60); await kit.wait(2000);
-print((await P.locator('body').innerText()).slice(-900)); await ph.snap('pay-form');
+const P = ph.page; await ph.snap('pay-form2');
+await P.getByText('They get').first().click(); await P.keyboard.type('5.05');
+await P.getByRole('button', {name:/trader_74cf5a3dde37/}).last().click(); await ph.draws(60); await kit.wait(1500);
+print((await P.locator('body').innerText()).slice((await P.locator('body').innerText()).lastIndexOf('Pay\nAsk\nSplit'))); await ph.snap('pay-filled');
