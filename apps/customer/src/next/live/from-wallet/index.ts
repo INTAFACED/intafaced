@@ -1839,7 +1839,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   async function wayHome(): ReturnType<FromWallet['wayHome']> {
     const r = await ready();
     if ('refused' in r) return r;
-    return { name: 'way-home.txt', type: 'text/plain', text: wayHomeFile({ ...r, at: new Date() }) };
+    return { name: 'way-home.txt', type: 'text/plain', text: wayHomeFile({ ...r, at: Date.now() }) };
   }
   const endAll = (elsewhere: boolean) =>
     alone<{ ok: true } | Refused>(
