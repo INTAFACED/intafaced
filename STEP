@@ -1,10 +1,8 @@
-print(await (await fetch('http://127.0.0.1:17532/')).text());
 const h = (await globalThis.B.page.locator('body').innerText()).match(/@trader_\w+/)[0];
-await t.go('/money');
-await page.getByRole('button', { name: /Pay somebody/ }).first().click();
+await page.getByRole('button', { name: 'Choose a person' }).click();
 await t.draws(20);
 await page.getByPlaceholder('Their @handle').fill(h);
-await page.getByPlaceholder('0', { exact: true }).last().fill('10');
+await page.locator('input[placeholder="0"]:visible').last().fill('10');
 await t.draws(30);
 await t.snap('pay-byname');
 print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(-200));
