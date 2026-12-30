@@ -249,7 +249,7 @@ export class ProtectedAccountWarnings {
     await this.events({ rows, changed }, last, {
       logs: (from, to) => chain.logs(keeper, from, to),
       // An older node may not know any more how it was that long ago, and then they rather hear a word too many.
-      then: (account, block) =>
+      stood: (account, block) =>
         chain.account(keeper, account, block).catch((err: unknown) => {
           if (last - block < KEPT_BLOCKS) throw err;
           return null;
@@ -291,16 +291,16 @@ export class ProtectedAccountWarnings {
     last: bigint,
     {
       logs,
-      then,
+      stood,
     }: {
       readonly logs: (from: bigint, to: bigint) => Promise<readonly KeeperLog[]>;
-      readonly then: (account: Address, block: bigint) => Promise<AccountState | null>;
+      readonly stood: (account: Address, block: bigint) => Promise<AccountState | null>;
     },
   ) {
     /** As it was before that block and as it was after it. Somebody whom neither names has nothing to do with what happened in it. */
     const about = new Map<string, Promise<readonly (AccountState | null)[]>>();
     const around = (account: Address, block: bigint) => {
-      const known = about.get(`${account}:${block}`) ?? Promise.all([then(account, block - 1n), then(account, block)]);
+      const known = about.get(`${account}:${block}`) ?? Promise.all([stood(account, block - 1n), stood(account, block)]);
       about.set(`${account}:${block}`, known);
       return known;
     };
