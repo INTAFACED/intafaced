@@ -1,3 +1,5 @@
-globalThis.PR = print; for (const k of ['now', 'follow', 'go']) W[k] = eval('(' + W[k].toString().replace(/\bprint\(/g, 'globalThis.PR(') + ')');
-const { l, h } = W; await W.now('now'); print('mac at-price page', await W.said(l)); print('phone', await W.said(h));
-print(await W.api(h, '/v1/wallets/' + W.me));
+globalThis.PR = print; const { l, h } = W;
+await W.start(l, 'Buy'); await W.tap(l, 'Regularly'); await W.fill(l, /You pay/, '25'); await W.tap(l, /^4 times/); await kit.wait(1200); await l.snap('mac-weekly-form'); print('form', await W.said(l));
+await W.go(l, 'mac-weekly', /^Hold to buy/, 30); await W.now('weekly');
+await W.start(h, 'Buy'); await W.tap(h, 'At a price'); await W.fill(h, 'You pay', '300'); await W.fill(h, /At or below/, '2500'); await kit.wait(800); await W.go(h, 'phone-callback', /^Hold to buy/, 6);
+await W.tap(h, 'Stop it'); await W.follow(h, 'phone-calledback', 20); await W.now('called back');
