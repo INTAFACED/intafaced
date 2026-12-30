@@ -1,5 +1,8 @@
 t = await home('phone'); page = t.page;
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('WebAuthn.enable').catch(e=>print('enable', String(e.message).slice(0,100)));
+const r = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } }).catch(e=>({err:String(e.message).slice(0,200)}));
+print(r);
 await page.getByRole('button',{name:/Protect your money/}).first().click(); await page.waitForTimeout(2500);
-print(page.url().replace(/^https?:\/\/[^/]+/,''), (await page.locator('body').innerText()).slice(0,1200));
-const mk = page.getByRole('button',{name:'Make my main key'});
-if (await mk.count()) { await mk.click(); await page.waitForTimeout(6000); print('AFTER KEY', (await page.locator('body').innerText()).slice(0,1500)); }
+await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(8000);
+print('AFTER KEY', (await page.locator('body').innerText()).split('Protect your money').pop().slice(0,1500));
