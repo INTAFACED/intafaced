@@ -1,5 +1,4 @@
-const rpc=async(method,params)=>(await (await fetch('http://127.0.0.1:6262',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json());
-const b=(await rpc('eth_getBlockByNumber',['latest',false])).result;
-print('chain minus clock (s)', Number(b.timestamp)-Math.floor(Date.now()/1000));
-const d=page.locator('[role=dialog]').last();
-const x=page.getByRole('button',{name:/What my wallet allows|What your wallet allows/}); print(await x.count());
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(7000);
+await page.getByRole('button',{name:/What it allows/}).first().click(); await page.waitForTimeout(4000);
+await t.snap('l-allows');
+const tx=await page.locator('body').innerText(); const i=tx.indexOf('Can come back'); print(i<0?'NO come back section':tx.slice(i-300,i+700));
