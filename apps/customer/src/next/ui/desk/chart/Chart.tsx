@@ -54,7 +54,7 @@ import { boxOf, roomOf } from '../../../base/size';
 import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
 import { useFinish } from '../look/finish';
-import { keys } from '../../../base/keys.ts';
+import { composing, keys } from '../../../base/keys.ts';
 
 /** `step` is what a set-up or ⌘K may already say (`ChartChosen` in parts.ts). */
 export interface ChartChoice {
@@ -657,6 +657,15 @@ function Indicators({ chosen, set, m, small }: { chosen: ChartChoice; set: (p: P
     </Drop>
   );
 }
+/** Only the drawing controls share the canvas's history keys. A note still has its own text history. */
+function drawingKey(e: React.KeyboardEvent, stage: Stage | null) {
+  if (e.defaultPrevented || composing(e.nativeEvent) || e.altKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
+  if (!stage?.key(e)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  return true;
+}
+
 function Draw({
   tool,
   hold,
@@ -691,7 +700,7 @@ function Draw({
             </button>
           ))}
           <hr />
-          <button type="button" onClick={() => stage?.undo()}>
+          <button type="button" onClick={() => stage?.undo()} onKeyDown={(e) => drawingKey(e, stage)}>
             <Icon name="history" size={14} />
             Undo<small>{keys('mod Z')}</small>
           </button>
@@ -701,6 +710,7 @@ function Draw({
               onClick={() => {
                 stage?.dropAll();
                 close();
+                stage?.focus();
               }}
             >
               <Icon name="close" size={13} />
@@ -1463,6 +1473,11 @@ function AtPrice({
     close();
     f();
   };
+  const draw = (f: () => void) =>
+    go(() => {
+      f();
+      stage.focus();
+    });
   return (
     <div
       ref={ref}
@@ -1531,7 +1546,7 @@ function AtPrice({
           When the hour closes {below ? 'below' : 'above'}…
         </button>
       )}
-      <button role="menuitem" type="button" onClick={go(() => stage.level(p))}>
+      <button role="menuitem" type="button" onClick={draw(() => stage.level(p))}>
         <Glyph d="M3 12h18M8 12h.01" size={13} />
         Draw a level
       </button>
@@ -1561,10 +1576,10 @@ function AtPrice({
       {drawing && (
         <>
           <hr />
-          <button role="menuitem" type="button" onClick={go(() => stage.copy(drawing.id))}>
+          <button role="menuitem" type="button" onClick={draw(() => stage.copy(drawing.id))}>
             Copy the drawing
           </button>
-          <button role="menuitem" type="button" onClick={go(() => stage.drop(drawing.id))}>
+          <button role="menuitem" type="button" onClick={draw(() => stage.drop(drawing.id))}>
             Remove the drawing
           </button>
         </>
@@ -1588,7 +1603,15 @@ function Picked({ stage, drawings, write }: { stage: Stage; drawings: readonly D
     d = drawings.find((x) => x.id === id);
   if (!d) return null;
   return (
-    <div className="picked" role="toolbar" aria-label="Drawing">
+    <div
+      className="picked"
+      role="toolbar"
+      aria-label="Drawing"
+      onKeyDown={(e) => {
+        // Undo can take away the selected drawing and its entire toolbar.
+        if (drawingKey(e, stage)) stage.focus();
+      }}
+    >
       <span className="swatches">
         {INKS.map((i) => (
           <button
@@ -1610,7 +1633,15 @@ function Picked({ stage, drawings, write }: { stage: Stage; drawings: readonly D
         label={d.locked ? 'Unlock' : 'Lock'}
         click={() => stage.alter(d.id, { locked: !d.locked })}
       />
-      <Tool name="close" size={12} label="Remove" click={() => stage.drop(d.id)} />
+      <Tool
+        name="close"
+        size={12}
+        label="Remove"
+        click={() => {
+          stage.drop(d.id);
+          stage.focus();
+        }}
+      />
     </div>
   );
 }
@@ -1638,8 +1669,10 @@ function Note({ stage, d, done }: { stage: Stage; d: Drawing; done: () => void }
       onBlur={() => end(true)}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === 'Enter') end(true);
-        if (e.key === 'Escape') end(false);
+        if (!composing(e.nativeEvent) && (e.key === 'Enter' || e.key === 'Escape')) {
+          end(e.key === 'Enter');
+          stage.focus();
+        }
       }}
     />
   );
