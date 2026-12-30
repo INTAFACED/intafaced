@@ -1,4 +1,6 @@
 const main = () => page.getByRole('main').last();
-await main().getByRole('button',{name:'See its test'}).click(); await page.waitForTimeout(6000);
-await main().getByRole('button',{name:/Let it trade/}).first().click(); await page.waitForTimeout(5000);
-print((await main().innerText()).replace(/\n+/g,' | ').slice(300,900), (await main().getByRole('button').allInnerTexts()).slice(0,12));
+await main().getByRole('button',{name:'See how it does'}).click(); await page.waitForTimeout(5000);
+await main().getByRole('button',{name:'Stop it'}).click(); await page.waitForTimeout(3000);
+print((await main().getByRole('button').allInnerTexts()).slice(0,8));
+await main().getByRole('button',{name:/^(Stop and|Stop it|Yes|Stop, and)/}).first().click(); await page.waitForTimeout(20000);
+print((await main().innerText()).replace(/\n+/g,' | ').slice(0,600), (await main().getByRole('button').allInnerTexts()).slice(0,8));
