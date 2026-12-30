@@ -1,6 +1,5 @@
 const main = () => page.getByRole('main').last();
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(4000);
-await main().getByRole('button',{name:/On BTC · 1 try/}).first().click({timeout:8000}); await page.waitForTimeout(3000);
-await main().getByRole('button',{name:/Let it trade by itself|Go on/}).first().click({timeout:8000}); await page.waitForTimeout(3000);
-await main().getByRole('button',{name:'Take it back',exact:true}).click({timeout:8000}); await page.waitForTimeout(20000);
-const s=(await main().innerText()).replace(/\n+/g,' | '); print(s.match(/You have \$[\d,.]+ free/)?.[0], (await main().getByRole('button').allInnerTexts()).filter(x=>/go on|take it back|let it trade|bring/i.test(x)), await main().getByRole('alert').allInnerTexts(), await main().getByRole('status').allInnerTexts());
+await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
+const s=(await main().innerText()).replace(/\n+/g,' | '); print(s.slice(s.search(/What traded by itself|Waits for your wallet/), s.indexOf('Your ideas')));
+await main().getByRole('button',{name:/On BTC · Over/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
+print('OVER', (await main().innerText()).replace(/\n+/g,' | ').slice(0,300), (await main().getByRole('button').allInnerTexts()).slice(0,6));
