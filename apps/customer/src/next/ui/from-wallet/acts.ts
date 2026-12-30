@@ -106,7 +106,7 @@ export function useWalletAct() {
 }
 export const useWalletOrder = (id: string): WalletOrder | null | undefined => {
   const all = useKnown(usePlug().fromWallet?.items);
-  return all ? (all.find((x) => x.id === id) ?? null) : undefined;
+  return all ? (all.find((x) => x.id === id) ?? all.find((x) => x.was === id) ?? null) : undefined;
 };
 /** Where nothing of it can be shown. That nobody could read it is said, and never taken for none. */
 export function useNothingThere(): string {

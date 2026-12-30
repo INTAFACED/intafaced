@@ -1751,6 +1751,9 @@ describe('an order whose owner signs out before its last step', () => {
     // Ordering the same afresh names the one from before first.
     expect((await reviewed(back, ask)).open).toMatchObject([{ id: r.id }]);
     expect(await back.it.act(r.id, 'go on')).toEqual({ ok: true });
+    // It has a new number now. Whoever still has the page of the old one open sees this one there, and not that it is gone.
+    expect(card()).toMatchObject([{ was: r.id, do: ask.do }]);
+    expect(card()[0]!.id).not.toBe(r.id);
     expect(b.all()).toBe(1);
     expect(b.told.away.has(r.id)).toBe(true);
     expect(await back.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.gone' });

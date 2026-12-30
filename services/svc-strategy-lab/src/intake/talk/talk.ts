@@ -116,8 +116,9 @@ class Talk extends Phrases {
   private mark(): boolean {
     if (this.has('[.|;?!]')) this.items.push({ is: 'mark', strong: true });
     else if (this.has('[,:]')) this.items.push({ is: 'mark', strong: false });
-    else if (this.has('(?:and |so )?then|=')) this.items.push({ is: 'then' });
-    else return false;
+    else if (this.has('(?:and |so )?then|=')) {
+      this.items.push({ is: 'then' });
+    } else return false;
     return true;
   }
   protected override get behindOrder(): boolean {
@@ -166,7 +167,7 @@ class Talk extends Phrases {
   }
   private stops(): boolean {
     const PRE =
-      '(?:(?:with|and|or|use|using|put|set|place|keep|have|add|plus|but|a|an|the|my|its|hard|tight|fixed|initial|strict|maximum|max|high|mental|emergency|catastrophe|disaster|safety|simple|small|wide|also|just|always|then|of|for|give it|i|would|will|we|to|percent|at) )*';
+      '(?:(?:with|and|or|use|using|put|set|place|keep|have|add|like|maybe|plus|but|a|an|the|my|its|hard|tight|fixed|initial|strict|maximum|max|high|mental|emergency|catastrophe|disaster|safety|simple|small|wide|also|just|always|then|of|for|give it|i|would|will|we|to|percent|at) )*';
     const LOSS =
       '(?:stop loss|stopped out|stopped|stop|stops|invalidation|invalid|cut (?:my |the |our )?loss(?:es)?|cutting (?:my )?loss(?:es)?|cut|abort|bail(?: out)?|max loss|loss|get stopped(?: out)?|i lose|exit at a loss|limit loss|losing)';
     const MID =
@@ -683,6 +684,10 @@ class Talk extends Phrases {
   }
   private others(): boolean {
     if (this.hours()) return true;
+    if (this.has(COSTS_HEARD)) {
+      this.note(COSTS);
+      return true;
+    }
     if (this.asides()) return true;
     const side = this.take('side (?:: |= )?(both|long only|long|short only|short)(?= [.,;|])');
     if (side !== null) {
@@ -748,7 +753,7 @@ class Talk extends Phrases {
         '(?:(?:include|including|incl|with|assume|and|model|use|after|minus|take) )*(?:<n> % )?(?:taker |maker |trading |exchange |round trip )*(?:fees?|slippage|commissions?|costs?)(?: (?:and|or|are|is|of|:|=|included|incl|per|each|a|on|side|fill|order|trade|way|<n> %|bps|<n> bps|slippage|fees?|please|both sides))*',
       )
     ) {
-      this.note('The costs of a test are the lab’s own: the fee, the gap between buyer and seller, and slippage.');
+      this.note(COSTS);
       return true;
     }
     if (
@@ -1105,6 +1110,7 @@ class Talk extends Phrases {
       return true;
     }
     if (last !== undefined && !(last.is === 'mark' && last.strong)) return false;
+    if (this.title()) return true;
     const [clause = ''] = /^.*?(?= (?:[.;|?!]|, (?:so|but|say|lets|and so|then)) )/.exec(this.rest) ?? [];
     const opener = this.sees(STORY) ? '' : (new RegExp(`^${WONDER} `).exec(clause)?.[0] ?? null);
     if (clause === '' || opener === null) return false;
@@ -1128,6 +1134,18 @@ class Talk extends Phrases {
   private aside(words: string): void {
     this.note(`Taken as a remark that changes nothing: "${asWritten(words.replace(/coin_/g, ''))}".`);
     this.at += words.length + 1;
+  }
+  /** "Opening range breakout: buy when ...": the name of an idea, which is said behind it. */
+  private title(): boolean {
+    const [, name = ''] = /^((?:(?:\d+ (?:minute|hour|day) (?:chart )?|[a-z_]+ )){1,10}): /.exec(this.rest) ?? [];
+    if (name === '' || OPERATIVE.test(name) || NO_TITLE.test(name)) return false;
+    const behind = this.rest.slice(name.length);
+    const [side] = SIDES.exec(name) ?? [];
+    if (side !== undefined && !new RegExp(`\\b${side}\\b`).test(behind)) return false;
+    if (/squeeze/.test(name) && !/width|inside/.test(behind)) return false;
+    for (const [, frame] of name.matchAll(/(\d+ (?:minute|hour|day))/g)) this.isInterval(need(frame));
+    this.aside(name.trim());
+    return true;
   }
   private remark(): boolean {
     const last = this.lastItem;
@@ -1168,6 +1186,8 @@ class Talk extends Phrases {
 const OPERATIVE =
   /\b(?:when|whenever|if|once|unless|only|never|not|dont|stop|exit|target|until|while|after|before|above|below|over|under|crosses|cross|without|except|instead|divergence|every|each)\b/;
 const SIDES = /\b(?:buy|sell|long|short|bullish|bearish|cover)\b/;
+const NO_TITLE =
+  /\b(?:entry|enter|entries|filter|risk|size|sizing|side|max|min|maximum|minimum|timeframe|candle|coin\w*|no|cash|account|usd|leverage|then|and|or|profit|loss|hold|session|days?|weekend\w*|weekday\w*|condition\w*|trigger|signal|rule|rules|confirmation)\b/;
 const WONDER =
   '(?:(?:so|okay|hey|um|well|honestly|right|,|and|but|like) )*(?:(?:im|i am|i was|been|id like to|i want to|i want|want|can you|could you|can we|could we|lets|let us|help me|trying to|curious to|please|just|always) )*(?:figure out|find out|see|know|check|wonder|wondering|tell me|understand|curious|test) (?:if|whether|how|what|why)';
 /** How somebody begins to tell where an idea comes from. The idea itself comes after it. */
@@ -1365,6 +1385,8 @@ class Builder {
         if (waiting !== null) waiting = joined(waiting, item.cond);
         else waiting = item.cond;
       } else if (target !== null && target.conds.length > 0) {
+        if (!target.enter && !apart && !item.when && [item.cond, target.conds.at(-1)].every((c) => c?.is === 'compared' || c?.is === 'so'))
+          this.fail('it is not clear whether one of these is enough to get out, or both have to be so. Say "and" or "or"');
         const had = need(target.conds.pop());
         // "Sell at the band. If it is up 5%" are two ways out, and "Buy when A. Only if B" is one way in.
         target.conds.push(target.enter ? joined(had, item.cond) : either(had, item.cond));
@@ -1471,7 +1493,7 @@ class Builder {
   /** "The RSI falls below 45, then crosses back above 50": both at one close cannot be. */
   private inOrder(c: Cond): Cond {
     if (c.is !== 'all') return c;
-    const of = [...c.of];
+    const of = c.of.map((x, i) => c.of.slice(i + 1).reduce((first: Cond, next) => this.t.stays(first, next), x));
     for (let i = 0; i + 1 < of.length; i += 1)
       for (let j = i + 1; j < of.length; j += 1) {
         const [a, b] = [need(of[i]), need(of[j])];
@@ -1492,7 +1514,7 @@ class Builder {
         of.splice(i, 1, turned);
         return { is: 'all', of };
       }
-    return c;
+    return { is: 'all', of };
   }
   private set(long: boolean, cond: Cond): void {
     const e = this.t.always.reduce(line.and, this.expr(cond, { enter: true, long }));
@@ -1683,6 +1705,9 @@ class Builder {
       this.fail(`say from which side it comes, as "when it rises above ${level}" or "when it falls below ${level}"`);
     const up = c.up ?? usual;
     const [a, b] = [c.left.e, c.right.e];
+    // "Falls back below" a high it broke: that high as it was then. The one of today has the breakout itself in it.
+    if (c.again === true && !as.enter && c.right.side !== undefined && up !== c.right.side && isRolling(b))
+      return { op: up ? '>' : '<', a, b: { atEntry: b } };
     if (c.crosses) return { fn: up ? 'crossover' : 'crossunder', args: [a, b] };
     return { op: up ? (c.orEqual ? '>=' : '>') : c.orEqual ? '<=' : '<', a, b };
   }
@@ -2061,10 +2086,14 @@ function readOnce(
   }: { readonly names: CoinNames; readonly withStories: boolean; readonly isGist?: boolean | 'in their words' },
 ): Said {
   const notes: string[] = [];
-  const plain = plainText(text, names).replace(/(?<= )(\d+(?:\.\d+)?)(?: %)? or (\d+(?:\.\d+)?) %/g, (_, a: string, b: string) => {
-    notes.push(`"${a} or ${b}%" is read as ${a}%.`);
-    return `${a} %`;
-  });
+  const plain = plainText(text, names).replace(
+    // "Below -20 or 3% stop loss" are a level and a stop.
+    /(?<= )(?<!(?:below|above|under|over|minus|plus|to|<|>|<=|>=|=|rsi|ema|sma) )(\d+(?:\.\d+)?)(?: %)? or (\d+(?:\.\d+)?) %(?! (?:trailing|hard|fixed) )/g,
+    (_, a: string, b: string) => {
+      notes.push(`"${a} or ${b}%" is read as ${a}%.`);
+      return `${a} %`;
+    },
+  );
   const heard = `${withCoins(plain, names, notes)} | `;
   const s = isGist === false ? heard : gistOf(heard, isGist !== true);
   if (s === null) throw new Unclear('', 'the lab does not know these words here');
@@ -2163,6 +2192,8 @@ const NAMED: readonly (readonly [RegExp, RegExp])[] = [
 ];
 const eitherOf = (e: Expr): string[] =>
   'op' in e && e.op === 'or' && 'b' in e ? [...eitherOf(e.a), ...eitherOf(e.b)] : [JSON.stringify(e)];
+const isRolling = (e: Expr): boolean =>
+  'day' in e || ('of' in e && ('price' in e.of || 'day' in e.of || ('fn' in e.of && /^(?:highest|lowest)$/.test(e.of.fn))));
 const MONEY_FIRST = 'What the test starts with is set beside it, and not in the words.';
 /** Two times of a clock joined by an "and". */
 function isNever(e: Expr): boolean {
@@ -2187,6 +2218,12 @@ function isTwice(e: Expr): boolean {
   const [of, texts] = [all(e), new Set(all(e).map((x) => JSON.stringify(x)))];
   return texts.size < of.length || of.some(isTwice);
 }
+const COSTS = 'The costs of a test are the lab’s own: the fee, the gap between buyer and seller, and slippage.';
+/** "Account for 0.1% commission", "5 bps per side plus 2 bps slippage each way", "fees: 0.05% per side". */
+const COST = '(?:fees?|commissions?|slippage|costs?|spread)';
+const EACH = '(?: (?:per|each|every|a|both|round|side|sides|way|ways|trip|trade|order|fill))*';
+const COSTS_HEARD = `(?:(?:and|with|plus|,|include|including|incl|account for|deduct|subtract|after|minus|assume|assuming|use|taker|maker|trading|exchange) )*(?:${COST}(?: (?:of|is|are|at|:|=|about))* \\d[\\d.]* (?:%|bps?|basis points?)|\\d[\\d.]* (?:%|bps?|basis points?)${EACH} (?:(?:of|in|for|taker|maker|trading|exchange) )*${COST}|\\d[\\d.]* (?:bps?|basis points?)(?: (?:per|each) (?:side|way|trade|order)))${EACH}`;
+const COSTS_SAID = new RegExp(COSTS_HEARD, 'g');
 const PERIOD = 'The days it is tested on are chosen beside the test, and not in the words.';
 /** Every number somebody says stands in what was understood, as itself or as what it comes to: "5%" as 0.95, "2 day" as 48 candles of an hour. */
 function numbersHeld(s: string, understood: string): void {
@@ -2196,13 +2233,15 @@ function numbersHeld(s: string, understood: string): void {
   // The days of the test, what somebody owns, and the slow line of the stochastic change no rule. The first two stand beside the test.
   const told = s
     .replace(/\b20[12]\d\b(?:[-/. ]+\d\d?\b(?! ?%)){0,2}(?! usd)/g, '')
+    .replace(/\b(?:last|past|previous) \d+ years?\b/g, '')
     .replace(/\b(?:last|past|previous) \d+ (?:day|week|month|years?)\b/g, (span) => (understood.includes(PERIOD) ? '' : span))
     .replace(/\b\d[\d.]* usd (?=(?:\w+ )?account\b)/g, '')
     .replace(/\b(?:start|starting|started|begin|beginning|initial)(?: [a-z:=]+){0,3} \d[\d.]* usd\b/g, (start) =>
       understood.includes(MONEY_FIRST) ? '' : start,
     )
     .replace(/\b\d\d? ?(?:am|pm)\b/g, '')
-    .replace(/\bstochastic \( [^)]*\)/g, '');
+    .replace(/\bstochastic \( [^)]*\)/g, '')
+    .replace(understood.includes(COSTS) ? COSTS_SAID : /(?!)/g, '');
   for (const [, said = '', unit = ''] of told.matchAll(
     /(?<![\w.:/])(\d+(?:\.\d+)?)(?![\d.:/]*[:/]\d)(?: (minute|hour|day|week|month|am|pm|utc|%|percent))?/g,
   )) {

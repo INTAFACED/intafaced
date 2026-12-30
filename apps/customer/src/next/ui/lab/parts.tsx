@@ -1194,8 +1194,7 @@ export const Gone = ({ lab }: { lab: Lab }): JSX.Element | null =>
 function IdeaLine({ lab, one, on }: { lab: Lab; one: LabIdea; on: boolean }): JSX.Element {
   const rows = known(useLive(lab.part.tests(one.id))),
     last = rows?.find((r) => r.state === 'done') ?? null,
-    newest = rows?.[0],
-    words = (last ?? newest)?.name ?? one.name;
+    newest = rows?.[0];
   return (
     <button
       type="button"
@@ -1206,10 +1205,10 @@ function IdeaLine({ lab, one, on }: { lab: Lab; one: LabIdea; on: boolean }): JS
       <Face of={one.coin} />
       <span className="name">
         {/* The words of the result beside them. An idea may have begun with others. */}
-        <span>{words}</span>
+        <span>{(last ?? newest)?.name ?? one.name}</span>
         <small>
-          {onCoin(words, one.coin) ? `On ${one.coin} · ` : ''}
-          {countOf(one.tries.idea, 'try').replace('trys', 'tries')} · {KEPT[one.kept.state]}
+          {/* Its words may name the coin it was tried on first. */}
+          On {one.coin} · {countOf(one.tries.idea, 'try').replace('trys', 'tries')} · {KEPT[one.kept.state]}
         </small>
       </span>
       <span className="n">

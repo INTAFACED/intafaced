@@ -661,6 +661,9 @@ const RULES: readonly Rule[] = [
   (p) => {
     const usual = p.get('volume-average');
     if (usual === null || !p.only('volume', 'volume-average', 'times', 'up', 'break', 'cross', ...SIDES)) return null;
+    // "The average volume is lower than the current volume": the average stands first, so the side is that of the average.
+    const kinds = p.all.map(([kind]) => kind);
+    if (kinds.includes('volume') && kinds.indexOf('volume-average') < kinds.indexOf('volume')) return null;
     const side = sideOf(p) ?? (p.has('break') ? 'above' : null);
     const times = p.has('times') ? p.get('times') : [];
     if (side === null || times === null) return null;
@@ -1033,7 +1036,7 @@ class Gist {
   }
 
   read(s: string): string | null {
-    for (const sentence of s.split(/ ?(?:[.|;?!]|(?<= )then(?= )) ?/)) {
+    for (const sentence of s.split(/ ?(?:(?<!\d)\.|\.(?!\d)|[|;?!]|(?<= )then(?= )) ?/)) {
       const all = heardIn(sentence);
       let from = 0;
       let joint: Joint = 'end';
