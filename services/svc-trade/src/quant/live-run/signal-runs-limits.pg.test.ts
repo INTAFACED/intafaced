@@ -140,8 +140,8 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     expect(open).toHaveLength(1);
   });
 
-  // Catches: a day that is over for the person, and a strategy opens once more because the price came back.
-  it('opens nothing for the rest of the day once the person reached their limit, and lets its position keep its stop', async () => {
+  // Catches: a day that is over for the person while a strategy of theirs goes on losing, or opens once more because the price came back.
+  it('closes what it holds once the person reached their limit, leaves alone what they opened by hand, and nothing opens for the day', async () => {
     const w = world();
     const run = await w.start({ signal: { stopPercent: '5' } });
     await w.setPersonLimit('60');
@@ -151,15 +151,18 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     w.price(59_000);
     w.wait(31_000);
     await w.first.runs.tick();
-    expect(await w.look(run.subAccount)).toMatchObject({ positions: [{ side: 'long' }], stops: [{ side: 'sell' }] });
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'person_daily_loss' });
+    expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [] });
+    expect((await w.look(null)).positions).toEqual([{ side: 'long', size: '0.05' }]);
+    // One that they start later that day has nothing to close. It waits for the next day.
     w.price(60_400);
+    const later = await w.start();
     w.wait(29_000);
-    await w.signal(run, 'short');
-    await w.first.runs.tick();
-    await w.first.runs.tick();
-    expect(await outcome(w, run)).toBe('not opened: you reached your own limit of $60 for today');
-    expect((await w.look(run.subAccount)).positions).toEqual([]);
-    expect((await w.state(run))?.state).toBe('running');
+    await w.signal(later, 'short');
+    for (let look = 0; look < 2; look += 1) await w.first.runs.tick();
+    expect(await outcome(w, later)).toBe('not opened: you reached your own limit of $60 for today');
+    expect((await w.look(later.subAccount)).positions).toEqual([]);
+    expect((await w.state(later))?.state).toBe('running');
   });
 
   // Catches: a position whose stop is gone, and nobody notices.

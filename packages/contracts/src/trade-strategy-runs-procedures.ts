@@ -81,6 +81,7 @@ export const STRATEGY_RUN_ENDS = [
   'account_frozen',
   'daily_loss',
   'total_loss',
+  'person_daily_loss',
   'unprotected',
   'strategy_failed',
   'service_away',
