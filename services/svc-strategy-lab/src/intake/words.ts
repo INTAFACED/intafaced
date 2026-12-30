@@ -131,9 +131,10 @@ function split(text: string): Word[] {
         /\bcross(?:es)? (up|down) (?=(?:the |its )?(?:ema|sma|ma|\d))/g,
         (_, way: string) => `crosses ${way === 'up' ? 'above' : 'below'} `,
       )
-      .replace(/\b(?:bought|buying)\b/g, 'buy')
-      .replace(/\b(?:sold|selling)\b/g, 'sell')
-      .replace(/\bshorting\b/g, 'short')
+      // "Buying weakness on BTC: buy when ..." begins with a title, and not with an order.
+      .replace(/(?<!^\s*(?=\w+ing\b[^.?!:]*:.*\b(?:buy|sell|short|long)\b))\b(?:buying|selling|shorting)\b/g, (word) => word.slice(0, -3))
+      .replace(/\bbought\b/g, 'buy')
+      .replace(/\bsold\b/g, 'sell')
       .replace(/\bwas\b/g, 'is')
       .replace(/\bsells? off\b/g, 'falls')
       .replace(/\b(double|triple)s (?:compared (?:to|with)|versus|vs|against)\b/g, (_, by: string) =>
@@ -1211,7 +1212,7 @@ class Parser {
       found.length === 0 && !/^(above|below|over|under|up|down|to)$/.test(r.peek(3)) && r.take('it|they cross|crosses back');
     if (crossBack || (found.length === 0 && r.take('the? opposite|reverse'))) {
       // "On the opposite cross" speaks of what crossed, whatever else had to be so.
-      const isCross = crossBack || r.take('cross|crossing|crossover');
+      const isCross = crossBack || r.take('cross|crossing');
       if (!isCross) r.take('happens|occurs|signal');
       const [last, more] = isCross ? this.last.filter((c) => c.crosses) : this.last;
       if (last === undefined) return this.fail('there is nothing before this that it could be the opposite of');
