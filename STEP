@@ -1,7 +1,6 @@
 const p = PH.page;
-for (const [name, re] of [['link', /tickets/], ['repeat', /gym/]]) {
-  await p.getByRole('button',{name:re}).first().click(); await p.waitForTimeout(3000);
-  const txt = await p.evaluate(() => { const b = [...document.querySelectorAll('button[aria-label="Close this page"]')].at(-1); let e = b; while (e.parentElement && e.innerText.length < 60) e = e.parentElement; return e.innerText; });
-  print('===',name,txt); print(await PH.snap('phone-one-'+name));
-  await p.getByRole('button',{name:'Close this page'}).click(); await p.waitForTimeout(2000);
-}
+await p.getByRole('button',{name:/lunch/}).first().click(); await p.waitForTimeout(2500);
+await p.getByRole('button',{name:'Pay $12'}).click(); await p.waitForTimeout(5000);
+print((await p.locator('body').innerText()).match(/Pay @trader[\s\S]{0,500}/g)?.at(-1));
+print(await PH.snap('phone-finish'));
+print((await p.locator('button:visible').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>e.getAttribute('aria-label')||e.innerText.replace(/\s+/g,' ')))));
