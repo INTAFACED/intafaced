@@ -1,8 +1,7 @@
 page.setDefaultTimeout(20000);
 const ph = await open('phone'); const P=ph.page;
-const x = P.getByRole('button',{name:/^Close$|Dismiss/}); 
-await P.goto('https://app.local-test.invalid/coin/SOL'); await P.waitForTimeout(5000);
-let n=0; await P.route('**/api/v1/venue/submit', r=>{n++; return r.abort('connectionreset')});
-print((await ph.long('SOL', 100, {stop:false}).catch(e=>e.message)).slice(0,500));
-await P.waitForTimeout(6000); await P.unrouteAll({behavior:'ignoreErrors'}); await ph.snap('phone-unanswered');
-print('submits', n, (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600));
+await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(6000);
+const b=(await P.locator('body').innerText()).replace(/\n+/g,' | ');
+print('phone home still says:', /didn’t go through|never reached/.test(b), b.slice(0,300));
+await ph.snap('phone-home-after');
+print((await page.evaluate(()=>1)), kit.bookLine(await kit.venueBook(user)));
