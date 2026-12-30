@@ -1,5 +1,4 @@
-await page.goto('https://app.local-test.invalid/markets/ETH').catch(()=>{}); await page.waitForTimeout(6000); print(page.url());
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-const buys = page.getByRole('button',{name:'Buy',exact:true}); print('buys', await buys.count());
-if (await buys.count()) { await buys.first().click(); await page.waitForTimeout(3000); print((await page.locator('[role=dialog]').allInnerTexts()).join(' ').replace(/\n+/g,' | ').slice(0,900) || (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900)); }
-print(await t.snap('eth'));
+const d = page.locator('.veil').locator('..');
+print((await d.innerText()).replace(/\n+/g,' | ').slice(0,1500));
+print((await d.getByRole('button').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')||b.innerText.trim()).filter(Boolean))).join(' | ').slice(0,700));
+print((await d.getByRole('tab').allInnerTexts()).join(' | '));
