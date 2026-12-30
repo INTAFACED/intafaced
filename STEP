@@ -1,4 +1,4 @@
-await page.waitForTimeout(40000);
+await page.waitForTimeout(25000);
 const list = async () => { const s = await page.locator('body').innerText(); return s.slice(s.indexOf('Whom you looked at'), s.indexOf('What you get, on made')).replace(/\$1,000, 90 days, 10 s\n/g,''); };
 print(await list());
 for (const a of ['d6ef','20ce']) {
