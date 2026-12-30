@@ -1,5 +1,8 @@
 const p = await open('phone'); const pages = p.page.context().pages(); const np = pages[pages.length - 1]; np.setDefaultTimeout(5000);
-await np.getByRole('button', { name: 'Add', exact: true }).first().click(); await np.waitForTimeout(1500);
-const inputs = np.locator('input:visible');
-print(await inputs.evaluateAll(a => a.map(i => i.placeholder + '|' + (i.getAttribute('aria-label') || ''))));
-print((await np.locator('body').innerText()).slice(-500));
+const box = np.getByRole('textbox', { name: /^A friend/ });
+for (const d of ['a1', 'b2', 'c3']) {
+  await box.fill('0x' + '0'.repeat(36) + '00' + d);
+  await box.locator('xpath=following::button[normalize-space()="Add"][1]').click(); await np.waitForTimeout(1200);
+}
+const b = await np.locator('body').innerText(); print(b.slice(b.lastIndexOf('Protect your money')));
+print('look enabled', await np.getByRole('button', { name: 'Look at it once more' }).isEnabled());
