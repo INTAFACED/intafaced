@@ -1209,9 +1209,14 @@ class Story {
     const money = { ...ROOMY, money: '1000' };
     for (let times = r.whole(1, 4); times > 0; times -= 1) {
       this.hasDied = true;
-      this.death = new Death(r.whole(1, 14), r.one(['before', 'after'] as const)!);
+      // Its money was made ready by then, and nobody knows of the idea yet.
+      const isHalfway = r.is(0.5);
+      this.death = new Death(
+        isHalfway ? 'INSERT INTO trade.quant_live_runs ' : r.whole(1, 14),
+        isHalfway ? 'before' : r.one(['before', 'after'] as const)!,
+      );
       this.on = this.process({ death: this.death });
-      for (let signs = r.whole(1, 3); signs > 0; signs -= 1) {
+      for (let signs = isHalfway ? 3 : r.whole(1, 3); signs > 0; signs -= 1) {
         const came = this.runs[before];
         await (came ? this.goOn(came, false) : this.start(money));
       }
@@ -1334,6 +1339,11 @@ class Story {
     const run = await this.trader();
     if (!run || this.isFrozen) return;
     const way = () => this.r.one(['long', 'short'] as const)!;
+    // The exchange answers nobody while the freeze lasts. What it was asked for is over all the same.
+    if (this.r.is(0.4)) {
+      this.say('the exchange is away');
+      this.isAway = true;
+    }
     await this.freezes();
     if (this.r.is(0.8)) await this.hears(run, way());
     await this.tick(2);
@@ -1341,6 +1351,7 @@ class Story {
     await this.pass(this.r.whole(1, 30) * SECOND);
     await this.tick();
     await this.freezes();
+    this.isAway = false;
     await this.hears(run, way());
     await this.tick();
   }
