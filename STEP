@@ -1,8 +1,0 @@
-const ph=await home('phone'), p=ph.page;
-const box=p.getByRole('combobox').filter({visible:true}).last();
-await box.tap(); await p.keyboard.type('scanner',{delay:40}); await p.waitForTimeout(3000);
-print((await p.getByRole('option').allInnerTexts()).join(' || ').replace(/\n/g,' ').slice(0,300)||'(no options)');
-print((await p.locator('body').innerText()).slice(-350).replace(/\n/g,' '));
-await p.goto(kit.PUBLIC+'/trade/futures'); await p.waitForTimeout(5000);
-print(p.url(), await p.locator('section.scanner').count(), await p.getByRole('button',{name:'Add a box'}).count());
-await ph.snap('ph-desk');
