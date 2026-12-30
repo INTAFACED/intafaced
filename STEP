@@ -1,4 +1,0 @@
-const p = await home('phone'); await p.go('/money'); await page.waitForTimeout(3000);
-await p.page.getByRole('button',{name:'Activity',exact:true}).or(p.page.getByRole('link',{name:'Activity',exact:true})).last().click();
-await page.waitForTimeout(6000);
-print(p.page.url(), (await p.page.locator('body').innerText()).slice(0,700)); await p.snap('activity2');
