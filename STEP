@@ -1,25 +1,9 @@
-const context = page.context();
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
-await page.locator('.strip strong').waitFor({ timeout: 30000 });
-await kit.wait(12000);
-const say = async (when) => {
-  const text = async (css) => (await page.locator(css).filter({ visible: true }).allInnerTexts()).join(' ').replace(/\s+/g, ' ').trim();
-  const search = page.getByRole('dialog').filter({ visible: true }).last();
-  const lines = (await search.innerText().catch(() => 'no search')).split('\n').map((x) => x.trim()).filter((x) => /price|24 hours|\$/i.test(x));
-  print(`${when}: header "${await text('.strip strong')}" note "${await text('.strip .asOf')}" | foot "${await text('.foot .sayAll')}" | search ${JSON.stringify(lines.slice(0, 4))}`);
-};
-await page.keyboard.press('Control+k');
-await page.keyboard.type('BTC price', { delay: 40 });
-await kit.wait(2500);
-await say('online');
-await context.setOffline(true);
-const from = Date.now();
-for (const s of [5, 12, 28, 34, 42, 50, 62, 75, 95, 110]) {
-  await kit.wait(Math.max(0, from + s * 1000 - Date.now()));
-  await say(`offline ${s} s`);
-  if (s === 12 || s === 50 || s === 110) await t.snap(`offline-${s}`);
-}
-await context.setOffline(false);
-await kit.wait(9000);
-await say('online again');
-await t.snap('online-again');
+const names = {pro:'Linked charts, market breadth',execution:'Three timeframes, order flow',scan:'Compare markets and pick',portfolio:'Exposure, positions, orders and',trading:'Everything for one market',open:'Your positions as live charts',focus:'One large chart, the order',scalp:'Fast candles beside',frames:'One market from the day',majors:'Yours first, then',manage:'Positions and orders first',flow:'Book, tape and order between'};
+const q = () => page.evaluate(() => [...document.querySelectorAll('.boxTabs')].filter(x => x.clientWidth).map(row => { const m = row.querySelector('[data-rest]'); if (m.hidden) return row.scrollWidth > row.clientWidth + 1 ? { box: row.closest('[data-box]').dataset.box, over: row.scrollWidth - row.clientWidth } : null; const b = m.getBoundingClientRect(); return { box: row.closest('[data-box]').dataset.box, head: row.parentElement.offsetWidth, row: row.clientWidth, need: row.scrollWidth, on: row.querySelector('.active').innerText.replace(/\n/g,' '), n: m.innerText, cut: +(Math.max(0, b.right - row.getBoundingClientRect().right, row.getBoundingClientRect().left - b.left)).toFixed(1), named: (() => { const s = row.querySelector('.active > span'); return s.scrollWidth <= s.clientWidth; })(), hit: m.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) }; }).filter(Boolean));
+await t.go('/trade/futures'); await page.waitForTimeout(800);
+const pick = async (name) => { await page.locator('[data-desks]').click(); await page.waitForTimeout(150); await page.getByText(names[name]).first().click({ timeout: 4000 }); await page.waitForTimeout(400); };
+let rows = 0, bad = 0;
+for (const name of ["execution", "portfolio", "open", "scalp", "majors", "flow"]) { await page.setViewportSize({ width: 1140, height: 980 }); await pick(name);
+  for (const w of [1024, 1080, 1140, 1200, 1280, 1366, 1440, 1710]) { await page.setViewportSize({ width: w, height: 980 }); await page.waitForTimeout(550);
+    for (const r of await q()) { rows++; if (r.over || !r.hit || r.cut > 0.5 || !r.named) { bad++; print('BAD', name, w, JSON.stringify(r)); } } } }
+print('rows with a number', rows, 'bad', bad);
