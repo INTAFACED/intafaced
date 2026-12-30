@@ -1,7 +1,5 @@
 const t2 = await home('laptop'); const pg = t2.page;
 const base = pg.url().replace(/^(https?:\/\/[^/]+).*$/, '$1');
-const openSheet = async () => { await pg.goto(base + '/coin/ETH'); await pg.waitForTimeout(3000); await pg.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().click(); await pg.waitForTimeout(1500); await pg.getByText('From my wallet', { exact: true }).last().click(); await pg.waitForTimeout(2500); };
-await openSheet();
-const prove = pg.getByRole('button', { name: /Show that it’s your wallet/ });
-if (await prove.count()) { await prove.click(); await pg.waitForTimeout(8000); }
-await t2.snap('proved');
+await pg.goto(base + '/coin/ETH'); await pg.waitForTimeout(3000); await pg.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().click(); await pg.waitForTimeout(1500); await pg.getByText('From my wallet', { exact: true }).last().click(); await pg.waitForTimeout(2500);
+await pg.getByRole('button', { name: /Put .* in it/ }).click(); await pg.waitForTimeout(15000); await t2.snap('gifted');
+await pg.goto(base + '/coin/ETH'); await pg.waitForTimeout(8000); await t2.snap('eth-has');
