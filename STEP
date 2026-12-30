@@ -1,2 +1,5 @@
-await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(2500);
-await t.snap('pay2');
+await page.getByRole('button',{name:'By link'}).click(); await page.waitForTimeout(800);
+const amt = page.locator('input[placeholder="0"]:visible').first(); await amt.fill('5'); await page.waitForTimeout(1500);
+await t.snap('link5');
+print(globalThis.seenReq.splice(0).join('\n'));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.join(' | ').slice(-500)));
