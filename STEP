@@ -1,5 +1,0 @@
-const list = () => page.evaluate(() => Object.keys(localStorage).filter((k) => /^if\.next\.money/.test(k)).length);
-print('moves', await list());
-await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^if\.next\.money/.test(k)) { const j = JSON.parse(localStorage.getItem(k)); for (const f of ['at', 'sentAt', 'endedAt']) j[f] -= 20 * 60000; localStorage.setItem(k, JSON.stringify(j)); } });
-await page.reload(); await page.waitForTimeout(6000);
-print('moves after a load signed out, 20 minutes later', await list());
