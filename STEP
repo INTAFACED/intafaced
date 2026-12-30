@@ -1,6 +1,6 @@
-await page.getByRole('textbox',{name:/^With/}).fill(globalThis.bh);
-await page.waitForTimeout(2000);
-print(await right(new RegExp(globalThis.bh)));
-await page.getByRole('textbox',{name:/^For/}).fill('pizza');
-await page.waitForTimeout(1500);
-await t.snap('a-splitfilled');
+await page.getByRole('button',{name:/^Ask @.* for \$5/}).dblclick();
+await page.waitForTimeout(8000);
+await t.snap('a-splitsent');
+print((await kit.squash(page.locator('body'))).match(/Between you and others.{0,300}/)?.[0]);
+const b = globalThis.b; await b.go('/money'); await b.page.waitForTimeout(7000);
+print('B', (await kit.squash(b.page.locator('body'))).match(/Between you and others.{0,300}/)?.[0]);
