@@ -1,4 +1,3 @@
 t = await open('phone'); page = t.page;
 const list=async()=>print(await page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>(e.innerText||e.placeholder||e.value||'').replace(/\n/g,' ').slice(0,30)).join(' | ')));
-await page.getByRole('button',{name:/^Close/}).last().click().catch(()=>{}); await page.waitForTimeout(60000);
-let x=await page.locator('body').innerText(); print(x.slice(x.lastIndexOf('Buy ETH for $60, 12')-20).slice(0,700)); await t.snap('ph-repeat-later'); await list();
+let x=await page.locator('body').innerText(); print(x.slice(x.lastIndexOf('Buy ETH for $60, 12')-20).slice(0,200)); print(await page.evaluate(()=>new Date().toISOString()));
