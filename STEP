@@ -1,7 +1,4 @@
 const B = globalThis.B;
-await page.getByRole('button', {name:/^Ask @trader_ee72.* for \$5\.25/}).click(); await kit.wait(4000);
-await t.snap('a-asked');
-print('A:', await panel(page));
-await B.go('/home'); await B.go('/money'); await B.settle(); await tab(B.page); await kit.wait(3000);
-await B.snap('asked');
+await B.page.getByText('Answer', {exact:true}).first().click(); await kit.wait(5000);
+await B.snap('answer');
 print('B:', await panel(B.page));
