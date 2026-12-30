@@ -23,6 +23,7 @@ import {
   planAppData,
   planId,
   proofToSign,
+  removeCall,
   scheduleId,
   startCalls,
   throughAccount,
@@ -635,6 +636,57 @@ describe('sending', () => {
     expect(s.pay).not.toHaveBeenCalled();
     expect(known(s.goings.read())).toEqual([]);
   });
+  // Catches: “stopped”, and what the order was allowed to take stays, because a part of it was fetched while the wallet was asking.
+  it('lowers the permission of a stopped order afresh when a part was fetched meanwhile, and says so when it can’t', async () => {
+    const view = EXAMPLES.wallet.running,
+      plan = view.plans.find((p) => p.kind === 'repeat')!,
+      over: WalletView = {
+        ...view,
+        plans: view.plans.filter((p) => p !== plan),
+        balances: view.balances.map((b) => (b.token === USDC ? { ...b, neededForPlans: '0' } : b)),
+      },
+      lower = (before: bigint): Step => ({
+        ...approve(USDC, poller, 0n),
+        onlyIf: { to: USDC, data: allowance(USDC, poller), result: `0x${hex(before)}` },
+      }),
+      ends: Step = {
+        label: 'TEST end it',
+        to: desk.contracts.accounts,
+        data: throughAccount([removeCall(plan.id as Address)]),
+        value: '0',
+        onlyIf: null,
+      },
+      pressed = async (fresh: Step) => {
+        const s = stand({
+          view,
+          answer: (c) =>
+            c.path.endsWith('/stop')
+              ? { ok: true, data: { steps: [ends, lower(1_000_000_000n)] } }
+              : c.path.endsWith('/approval')
+                ? { ok: true, data: { steps: [fresh, approve(WETH, poller, 0n)] } }
+                : c.method === 'GET' && c.path === `/v1/wallets/${ME}`
+                  ? { ok: true, data: over }
+                  : null,
+        });
+        // The network has it at 900 by now: 100 of the 1,000 went to the part.
+        s.chain.there.add(`${USDC} ${approveCall(USDC as Address, poller as Address, 900_000_000n).callData}`);
+        const said = await s.it.act(plan.id, 'stop');
+        return { said, sent: s.pay.mock.calls.map((c) => [c[0].to, c[0].data]) };
+      };
+    expect(await pressed(lower(900_000_000n))).toEqual({
+      said: { ok: true },
+      sent: [
+        [ends.to, ends.data],
+        [USDC, lower(0n).data],
+      ],
+    });
+    // It never becomes right: nobody hears that all is done, and nothing else is signed.
+    for (const fresh of [lower(1_000_000_000n), approve(USDC, THEIRS, 0n)])
+      expect(await pressed(fresh)).toMatchObject({
+        said: { ok: true, words: expect.stringContaining('permission') },
+        sent: [[ends.to, ends.data]],
+      });
+  });
   // Catches: one person’s order or wallet shown to, or signed by, the next one on this device.
   it('stops where another person or wallet takes over, and shows them nothing', async () => {
     const s = stand(),
@@ -764,6 +816,22 @@ describe('what is said of it', () => {
     expect(notes[1]).toBe('TEST a third thing');
     expect(notes[2]).toContain('Another app');
     expect(notes[3]).toContain('0.25 ETH is put aside for an order that still runs');
+  });
+  // Catches: “all is right” for two orders that live on the same money, and money of a running order offered as free.
+  it('says when orders share too little money, and offers only what no order needs', () => {
+    const { running } = EXAMPLES.wallet,
+      of = (more: Partial<WalletView['balances'][number]>, plans = running.plans) => {
+        const s = stand({
+          view: { ...running, plans, balances: running.balances.map((b) => (b.token === USDC ? { ...b, ...more } : b)) },
+        });
+        return { notes: known(s.it.now.read()).notes ?? [], aside: known(s.it.aside.read()) };
+      },
+      short = { wallet: '50', neededForOrders: '900', neededForPlans: '1000', planApproval: 'short', orderApproval: 'short' } as const;
+    expect(of({}).notes).toEqual([]);
+    expect(of(short).notes).toEqual([expect.stringContaining('needs $1900 together, and your wallet holds $50')]);
+    const partly = of({ home: 'free', account: '150', free: '50' });
+    expect(partly.aside).toEqual([{ asset: 'USDC', amount: '50' }]);
+    expect(partly.notes).toEqual([expect.stringContaining('$100 is put aside for an order that still runs')]);
   });
   // Catches: the coin sold that a stop is there to protect, and nobody told that the stop sells nothing from then on.
   it('says before the press that something else waits for the same money', () => {

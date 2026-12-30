@@ -140,6 +140,10 @@ const NOT_THERE = no(
   'next.desk_differs',
   'This app doesn’t know the contracts that it was told to use here. Nothing was sent. Reload the page, and if it stays like this, don’t order from your wallet.',
 );
+const STAYS = {
+  ok: true,
+  words: 'It is stopped. A permission for it may still be there. Look at your permissions and set them right.',
+} as const;
 const DIFFERS = no('next.order_differs', 'What came back isn’t the order you typed. Nothing was signed.');
 const NO_NETWORK = no('next.no_network', 'Your wallet can’t reach the network this trades on. Nothing was sent.');
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
@@ -991,10 +995,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
 
   // ---- what can be done about it later
   /** Transactions that end, take back or lower something. None of them orders anything, so nothing has to be kept for them. */
-  async function run(r: Ready, steps: readonly Step[], act: Act): Promise<{ ok: true } | Refused> {
+  async function run(r: Ready, steps: readonly Step[], act: Act): Promise<{ ok: true; words?: string } | Refused> {
     const wrong = held(r, steps, act);
     if (wrong) return wrong;
-    for (const step of steps) {
+    for (const [i, step] of steps.entries()) {
       const sent = await sendStep(
         r.desk,
         r.wallet,
@@ -1002,11 +1006,37 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         () => {},
         () => changed(r),
       );
+      // The order itself is over by now. What is left is its permission.
+      if (sent.is !== 'done' && i > 0 && act.does === 'end' && !changed(r))
+        return sent.is === 'no' && sent.why.refused === 'next.order_old' ? lowers(r, act.plans) : STAYS;
       if (sent.is === 'no') return sent.why;
       if (sent.is === 'lost') return no('next.no_answer', 'Nobody can say yet whether that went through. Look here again in a moment.');
     }
     again();
     return { ok: true };
+  }
+  /**
+   * The permission isn't what it was when the end of an order was drafted, because a part was fetched meanwhile. So it is drafted anew, for the coin
+   * of that order alone, and held against what the page would show now.
+   */
+  async function lowers(r: Ready, plans: readonly { readonly sellToken: string }[]): Promise<{ ok: true; words?: string } | Refused> {
+    for (let n = 0; n < 3; n += 1) {
+      const d = await draftSteps(`/v1/wallets/${r.wallet}/approval`, { to: 'needed', ...after(r.wallet) }),
+        v = await sure(() => call(deskSchemas.wallet, 'GET', `/v1/wallets/${r.wallet}`));
+      if (changed(r)) return OTHER;
+      if ('refused' in d || !v.ok) break;
+      const steps = d.steps.filter((s) => plans.some((p) => same(p.sellToken, s.to))),
+        now = { ...r, view: v.data },
+        act = { does: 'allow', to: 'needed' } as const;
+      if (!refusedSteps(steps, act, now)) {
+        const sent = await run(now, steps, act);
+        if (!('refused' in sent)) return sent;
+        if (sent.refused !== 'next.order_old') break;
+      }
+      await wait(COUNTS_MS);
+    }
+    again();
+    return STAYS;
   }
   const draftSteps = async (path: string, body: object): Promise<{ steps: readonly Step[] } | Refused> => {
     const d = await sure(() => post(deskSchemas.steps, path, body));
