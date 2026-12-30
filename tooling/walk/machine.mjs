@@ -35,6 +35,8 @@ async function settings() {
     LOCAL_STACK_ROOMS: 'all',
     ...partSettings('all'),
     LOCAL_STACK_STRATEGY_RUNS: 'on',
+    // This branch alone: trading is a process that can be killed by itself.
+    LOCAL_STACK_HOST: 'off',
     BETA_PUSH_GATEWAY: 'off',
   };
   delete env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS;
