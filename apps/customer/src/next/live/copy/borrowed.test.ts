@@ -137,7 +137,11 @@ function person(as: 'visitor' | 'person' = 'person') {
     candles: () => mine,
     watchlist: mine,
     copy,
-    kept: (name: string, first: unknown) => ({ ...mine, set: (value: unknown) => void saved.set(name, value ?? first) }),
+    kept: (name: string, first: unknown) => ({
+      ...mine,
+      read: () => ({ ...mine.read(), value: saved.get(name) ?? mine.read().value }),
+      set: (value: unknown) => void saved.set(name, value ?? first),
+    }),
     ...Object.fromEntries(
       ['positions', 'orders', 'account', 'holdings', 'fills', 'trades', 'events', 'dangers', 'past'].map((k) => [k, mine]),
     ),
@@ -307,6 +311,13 @@ it('takes nothing of the person’s own account, and leaves what they keep about
   // how the desk is laid out is the person's, whoever's account stands on it
   desk.kept!('desk:boxes', null as unknown).set('wide');
   expect([...saved]).toEqual([['desk:boxes', 'wide']]);
+  // Only the named scan collection follows the person through read-only desks.
+  const scans = [{ id: '1', name: 'Morning', set: { floor: 1 } }];
+  desk.kept!('desk:scans', null as unknown).set(scans);
+  desk.kept!('desk:scans:receipt', null as unknown).set('theirs');
+  expect(saved.get('desk:scans')).toEqual(scans);
+  expect(saved.has('desk:scans:receipt')).toBe(false);
+  expect(lookOnly(plug, found, SIGNED_IN).kept!('desk:scans', null as unknown).read()).toMatchObject({ value: scans });
 });
 
 // Catches: "No matches" for the ten costly minutes on the desk, while Home offers them for this very account (seen on the beta).
