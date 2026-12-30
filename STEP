@@ -1,5 +1,5 @@
-const box = page.getByRole('textbox').filter({visible:true}).last();
-await box.fill('Buy BTC on the 1 minute chart when the 2 EMA crosses above the 3 EMA, sell when it crosses back below, stop at 5%');
-await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.waitForTimeout(12000);
-print((await page.locator('main, body').first().innerText()).replace(/\s+/g,' ').slice(0,900));
+print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim()).filter(Boolean).slice(8,40).join(' | ')));
+await page.getByRole('button',{name:/^Yes|Test it/}).filter({visible:true}).first().click();
+await page.waitForTimeout(15000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(100,1000));
+print(await page.getByRole('button').evaluateAll(b=>b.filter(e=>e.offsetParent).map(e=>e.innerText.trim()).filter(Boolean).slice(8,40).join(' | ')));
