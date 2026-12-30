@@ -1,1 +1,6 @@
-print(await page.evaluate(()=>{const f=document.querySelector('.workArea form.orderForm');return [...f.querySelectorAll('button,label,[role=tab],[role=radio]')].slice(0,12).map(b=>b.tagName+' '+(b.getAttribute('role')||'')+' '+(b.getAttribute('aria-label')||'')+' "'+b.textContent+'"')}));
+const fs_=()=>page.locator('.workArea form.orderForm');
+const vals=()=>page.evaluate(()=>[...document.querySelectorAll('.workArea form.orderForm')].map(f=>f.dataset.seat+': '+[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.offsetParent).map(i=>i.value).join(' / ')));
+for (const i of [0,1]) { await fs_().nth(i).locator('button',{hasText:/^limit$/}).click(); await page.waitForTimeout(500); }
+print(await vals());
+for (const i of [0,1]) print((await fs_().nth(i).innerText()).replace(/\n/g,' ').slice(0,400));
+await t.snap('limits');
