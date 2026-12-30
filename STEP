@@ -1,4 +1,4 @@
-const r = await page.waitForRequest((q) => /\/api\/lab\//.test(q.url()) && !!q.headers().authorization, { timeout: 20000 });
+const [r] = await Promise.all([page.waitForRequest((q) => /\/api\/lab\//.test(q.url()) && !!q.headers().authorization, { timeout: 30000 }), page.goto('https://app.local-test.invalid/lab')]);
 print(await page.evaluate(async (authorization) => {
   const call = async (path, body) => {
     const a = await fetch(`/api/lab/v1${path}`, { method: body ? 'POST' : 'GET', headers: { authorization, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -20,7 +20,17 @@ print(await page.evaluate(async (authorization) => {
   }
   return out;
 }, r.headers().authorization), new Date().toString());
-await new Promise((ok) => setTimeout(ok, 5000));
+await page.goto('https://app.local-test.invalid/lab');
+const line = page.locator('button.lab-idea').filter({ hasText: '1 try' }).first();
+await line.waitFor({ timeout: 20000 });
+await line.click();
+const coins = page.getByRole('group', { name: 'Try it on another coin' });
+await coins.waitFor({ timeout: 20000 });
+const one = coins.getByRole('button').first();
+print('pressing', await one.innerText());
+await one.click();
 const alert = page.locator('p.lab-no');
-print('laptop, the idea in words:', await alert.innerText({ timeout: 15000 }).catch(() => 'nothing yet'));
-await t.snap('words');
+await alert.waitFor({ timeout: 20000 });
+print('SCREEN SAYS:', await alert.innerText(), '| running tests: none');
+await alert.scrollIntoViewIfNeeded();
+await t.snap('coin-pressed');
