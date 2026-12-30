@@ -39,7 +39,7 @@ const WORDS: Readonly<Record<Named, string>> = {
   limited: 'Your own limits made it smaller.',
   money_unknown: 'Nobody could say what part of their money it was.',
   too_late: 'Your copy heard of it too late.',
-  closed_here: 'Your copy was out of it already.',
+  closed_here: 'Your copy held less of it than the trader, or nothing any more, and nothing was bought back.',
   missed: 'Nobody could see what they did for a moment, so your copy let go of it.',
   no_market: 'It can’t be traded here.',
 };

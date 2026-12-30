@@ -177,7 +177,11 @@ const copiedSchema = z.object({
   price: Money,
   grew: z.object({ before: Money, theirMoney: Money.nullable(), came: Money }).nullable(),
   want: Money.nullable(),
-  meant: Money,
+  // What an earlier version wrote down doesn't have it. Then nothing counts as lost until the trader's next trade.
+  meant: z
+    .string()
+    .default('0')
+    .transform((value) => parseAmount(value)),
   why: z.enum(['before_you', 'too_small', 'limited', 'money_unknown', 'too_late', 'closed_here', 'missed', 'no_market']).nullable(),
 });
 const liveSchema = z.object({
