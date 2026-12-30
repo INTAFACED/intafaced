@@ -4190,6 +4190,18 @@ it.each(SCREENS)(
     };
     boxesFull = _name === 'desk' || AS[_name] === 'desk';
     if (AS[_name]) {
+      // Run by itself it first looks at the screen it is a state of, which else came before it.
+      const first_: Screen[] = [];
+      for (let of = AS[_name]; of && !pressed.has(of); of = AS[of]) first_.unshift(...SCREENS.filter(([x]) => x === of));
+      for (const [name, about_, base] of first_) {
+        const full = boxesFull;
+        boxesFull = name === 'desk' || AS[name] === 'desk';
+        await show(base(plugOf()));
+        await pressAll(about_, name);
+        await show(<b />);
+        forget();
+        boxesFull = full;
+      }
       // Only what is new in this state is left to press.
       await show(draw(plugOf()));
       expect(await pressAll(page, _name, anew)).toEqual([]);
