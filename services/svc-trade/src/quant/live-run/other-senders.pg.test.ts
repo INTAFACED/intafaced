@@ -268,7 +268,7 @@ describe('what else opens something for a person, after a stop', () => {
     const parts = new VenueAlgoOrders({
       door: w.first.door,
       store,
-      agent: partial<ConstructorParameters<typeof VenueAlgoOrders>[0]['agent']>({}),
+      agent: partial<ConstructorParameters<typeof VenueAlgoOrders>[0]['agent']>({ orderOf: async () => null }),
       pauses: { snapshot: async () => NO_PAUSES, symbolPausedMs: async () => 0 },
       now: w.now,
     });
