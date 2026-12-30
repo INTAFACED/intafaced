@@ -2,4 +2,18 @@ if(kit.readStatus().sha!=='4eb9e7ce3ebf82137ba4bd222c1a3839d14320a5'||new URL(pa
 const nav=async path=>{await page.goto(kit.PUBLIC+path);await t.settle()};
 const range=page.getByLabel('How far back',{exact:true}).first();
 const choice=async()=>print('span',await range.evaluate(el=>[el.tagName,[...el.querySelectorAll('button,[role=tab],[role=radio]')].map(e=>[e.innerText,e.getAttribute('aria-pressed'),e.getAttribute('aria-selected'),e.getAttribute('aria-checked')])]).catch(()=>null));
-await page.setViewportSize({width:1710,height:980});await nav('/home');await kit.wait(3500);print(new URL(page.url()).pathname,(await kit.squash(page.locator('body'))).slice(0,410));print((await kit.pressable(page)).slice(0,735));if(await range.count())await choice();
+const skip=page.getByRole('button',{name:'Skip',exact:true});if(await skip.isVisible())await skip.click();await kit.wait(2000);await choice();
+const tabs=range.locator('[role=tab]');print('ranges',await tabs.allTextContents());await tabs.first().click({timeout:3000});await kit.wait(600);await choice();await page.reload();await t.settle();await kit.wait(3000);await choice();
+await page.setViewportSize({width:5120,height:1440});
+await page.addInitScript(()=>{
+const m=window.timings={},at=()=>Math.round(performance.now());
+const record=()=>{const b=[...document.querySelectorAll('.box[data-box]')],all=b.length;
+if(all&&!m.firstPanel)m.firstPanel=at(); if(all===30&&!m.full)m.full=at();
+const c=document.querySelector('canvas');if(c&&!m.canvas)m.canvas=at();
+const forms=document.querySelector('form.orderForm');if(forms&&!m.ticket)m.ticket=at();
+if(all===30&&!m.noLoading&&b.every(x=>!x.innerText.includes('Loading'))&&document.querySelectorAll('canvas').length>=24)m.noLoading=at();
+if(!m.noLoading&&at()<30000)setTimeout(record,120);
+};setTimeout(record,0);
+});
+await page.goto(kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions',{waitUntil:'domcontentloaded'});await kit.wait(13500);
+print(await page.evaluate(()=>({paint:performance.getEntriesByType('paint').map(x=>[x.name,Math.round(x.startTime)]),...window.timings,panels:document.querySelectorAll('.box[data-box]').length,loading:document.body.innerText.match(/.{0,16}Loading.{0,14}/g),slowJs:performance.getEntriesByType('resource').filter(x=>x.name.endsWith('.js')).sort((a,b)=>b.duration-a.duration).slice(0,4).map(x=>[new URL(x.name).pathname.split('/').pop(),Math.round(x.duration),x.transferSize])})));
