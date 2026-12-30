@@ -7908,7 +7908,7 @@ ui/glass/home.tsx
 ui/glass/if-asked.ts
   useAskedMove() → current.ask
 ui/glass/index.tsx
-  .leave → room
+  .leave → part | room
   =gated → value ×2
   =who → value
   leave=<ReplayRoom → room
@@ -9799,7 +9799,7 @@ ui/phone/home.tsx
   was=<Then → value
 ui/phone/index.tsx
   .have → have
-  .leave → room
+  .leave → part | room
   .part → part
   .room → room
   =at → out
