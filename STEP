@@ -1,2 +1,4 @@
-print((await page.locator('main.lab').innerText()).slice(0,900));
-await t.snap('lap-onlystop');
+await page.getByRole('group',{name:'Your stop'}).getByRole('button',{name:'5%',exact:true}).click();
+await t.draws?.(5); await page.waitForTimeout(3000);
+print((await page.locator('main.lab').innerText()).slice(0,1500));
+await t.snap('lap-after-stop');
