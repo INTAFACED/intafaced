@@ -1,14 +1,15 @@
 const read = async () => (await page.locator('body').innerText());
-const mark = Number((await read()).match(/Mark\n([\d,]+)/)[1].replace(/,/g,''));
-const limit = mark - 8, stop = Math.round(mark*0.97);
+const mark = Number((await read()).match(/\nMark\n([\d,]{4,})/)[1].replace(/,/g,''));
+const limit = mark - 6, stop = Math.round(mark*0.97);
 print('mark', mark, 'limit', limit, 'stop', stop);
 print(await t.long('BTC', 3000, { limit, stop }));
-const rcpt = async () => { const x = page.locator('section', { hasText: /Limit order placed|Trade filled|Partly filled|No fill confirmed/ }).last(); return (await x.innerText().catch(()=>'(no receipt)')).replace(/\s*\n\s*/g,' | '); };
+const rcpt = async () => { const b = await read(); const i = b.search(/Limit order placed|Trade filled|Partly filled|No fill confirmed/); return i < 0 ? '(no receipt)' : b.slice(Math.max(0,i-60), i+450).replace(/\s*\n\s*/g,' | '); };
 let last = '';
 const start = Date.now();
-while (Date.now() - start < 300000) {
+while (Date.now() - start < 360000) {
   const r = await rcpt();
-  if (r !== last) { print(Math.round((Date.now()-start)/1000)+'s', r.slice(0,700)); last = r; await t.snap('receipt-'+Math.round((Date.now()-start)/1000)); }
-  if (/Trade filled/.test(r)) break;
+  const k_ = r.replace(/[\d,.]+/g,'#');
+  if (k_ !== last) { print(Math.round((Date.now()-start)/1000)+'s', r); last = k_; await t.snap('receipt-'+Math.round((Date.now()-start)/1000)); }
+  if (/Trade filled/.test(r)) { await page.waitForTimeout(8000); print('after 8s', await rcpt()); await t.snap('receipt-final'); break; }
   await page.waitForTimeout(1000);
 }
