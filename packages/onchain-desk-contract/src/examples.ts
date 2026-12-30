@@ -1,4 +1,14 @@
-import type { DeskView, LinkedWallets, OrderTerms, OrderView, OutcomeView, PlanView, QuoteView, WalletView } from './schemas.js';
+import type {
+  ActingView,
+  DeskView,
+  LinkedWallets,
+  OrderTerms,
+  OrderView,
+  OutcomeView,
+  PlanView,
+  QuoteView,
+  WalletView,
+} from './schemas.js';
 
 /**
  * Answers as the service gives them, for the screen and its pictures. One person, one evening: ETH costs 2,000 dollars, a block comes every
@@ -318,6 +328,32 @@ const outcomes = {
   notCertain: { key: hash('9f'), outcome: 'not_certain', order: null },
 } satisfies Record<string, OutcomeView>;
 
+/** The switch that stops everything asks this. */
+const acting = {
+  on: {
+    isOff: false,
+    wallets: [
+      {
+        wallet: WALLET,
+        known: true,
+        runs: [{ id: weekly.id, kind: 'repeat' }],
+        stays: [
+          { id: stop.id, why: 'protects' },
+          { id: limit.uid, why: 'waits' },
+        ],
+        elsewhere: [],
+        settled: true,
+      },
+    ],
+  },
+  /** Just ended. The network could still take it back for some minutes. */
+  offNow: {
+    isOff: true,
+    wallets: [{ wallet: WALLET, known: true, runs: [], stays: [{ id: stop.id, why: 'protects' }], elsewhere: [], settled: false }],
+  },
+  unknown: { isOff: false, wallets: [{ wallet: WALLET, known: false, runs: [], stays: [], elsewhere: [], settled: false }] },
+} satisfies Record<string, ActingView>;
+
 export const EXAMPLES = {
   now: NOW,
   desk,
@@ -328,4 +364,5 @@ export const EXAMPLES = {
   orders: { limit, filled, filledNow, cancelling, cancelled, cancelledNow, expired, refused },
   plans: { weekly, weeklyMissed, weeklyEnded, weeklyEndedNow, stop, stopSold },
   outcomes,
+  acting,
 } as const;

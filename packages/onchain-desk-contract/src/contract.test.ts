@@ -3,7 +3,17 @@ import { z } from 'zod';
 import { procedureSchemaFiles } from '@intafaced/contracts/procedure';
 import { EXAMPLES } from './examples.js';
 import { ONCHAIN_DESK_PROCEDURES } from './procedure-registry.js';
-import { deskSchema, linkedSchema, orderSchema, outcomeSchema, planSchema, quoteSchema, termsSchema, walletSchema } from './schemas.js';
+import {
+  actingSchema,
+  deskSchema,
+  linkedSchema,
+  orderSchema,
+  outcomeSchema,
+  planSchema,
+  quoteSchema,
+  termsSchema,
+  walletSchema,
+} from './schemas.js';
 
 /** What others read of a call: the JSON that is written from its schema. */
 interface Exported {
@@ -12,7 +22,7 @@ interface Exported {
 
 // Catches: an amount as a number, or an unlimited approval, that one side of a call takes and the other refuses; the types don't see samples.
 it("every record's samples get the same verdict from its zod schema and from its JSON export", () => {
-  expect(ONCHAIN_DESK_PROCEDURES).toHaveLength(18);
+  expect(ONCHAIN_DESK_PROCEDURES).toHaveLength(20);
   const exported = Object.assign(
     {},
     ...Object.values(procedureSchemaFiles(ONCHAIN_DESK_PROCEDURES)).map((text) => JSON.parse(text).procedures),
@@ -42,6 +52,7 @@ it('every example is an answer that the service could give', () => {
     [walletSchema, Object.values(EXAMPLES.wallet)],
     [orderSchema, Object.values(EXAMPLES.orders)],
     [planSchema, Object.values(EXAMPLES.plans)],
+    [actingSchema, Object.values(EXAMPLES.acting)],
     [outcomeSchema, Object.values(EXAMPLES.outcomes)],
   ];
   for (const [schema, answers] of all) for (const answer of answers) expect(schema.parse(answer)).toEqual(answer);
