@@ -1140,9 +1140,11 @@ describe('sending', () => {
   });
   // Catches: the same thing bought twice, because the first answer got lost and the form was opened again.
   it('shows the one from before first when the same is ordered afresh', async () => {
-    const s = stand({ answer: (c) => (c.path.startsWith('/v1/orders') && c.path !== '/v1/orders/draft' ? LOST : null) });
+    const told = { begun: new Map(), away: new Set<string>() },
+      s = stand({ told, answer: (c) => (c.path.startsWith('/v1/orders') && c.path !== '/v1/orders/draft' ? LOST : null) });
     await s.it.send(await reviewed(s), []);
-    // An order's name comes out of its time, so any two digits it begins with have to become others.
+    // An order's name comes out of its time, so any two digits it begins with have to become others. The service was told the old name, and forgets it.
+    told.begun.clear();
     s.goings.set(known(s.goings.read()).map((g) => ({ ...g, id: g.id.replace(/^0x(..)/, (_, two) => (two === '66' ? '0x77' : '0x66')) })));
     const again = await reviewed(s, swap({ opened: 2 }));
     expect(again.open).toHaveLength(1);
