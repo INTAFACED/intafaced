@@ -30,6 +30,8 @@ export interface ReplayManagerDeps {
   readonly reads: ReplayAddressReads | null;
   readonly history: RealHistory;
   readonly bookOf: (id: string) => string | null;
+  /** What is looked up under this name nobody waits for. */
+  readonly nobody?: string;
 }
 
 interface KeptScenario {
@@ -77,6 +79,8 @@ interface SharedLookup {
   phase: string;
   readonly abort: AbortController;
   readonly waiters: Set<ScopeWaiter>;
+  /** Nobody waits for it, so everybody who waits for the exchange goes first. */
+  readonly isAhead?: boolean;
 }
 
 const KEPT_MS = 15 * 60_000;
@@ -255,7 +259,7 @@ export class ReplayManager {
       this.dropWaiter(existing, CANCELLED_REPLY, 'cancelled');
     }
 
-    let job = this.inFlight.get(targetAddress);
+    let job = this.lookedUp(targetAddress, scope);
     if (!job) {
       if (this.runningCount >= MAX_CONCURRENT && this.queue.length >= MAX_QUEUE) {
         return failNow(QUEUE_FULL_REPLY);
@@ -269,6 +273,7 @@ export class ReplayManager {
         phase: 'Waiting in line…',
         abort: new AbortController(),
         waiters: new Set(),
+        isAhead: scope === this.deps.nobody,
       };
       this.inFlight.set(targetAddress, job);
       this.queue.push(job);
@@ -524,7 +529,7 @@ export class ReplayManager {
       this.dropWaiter(existing, CANCELLED_REPLY, 'cancelled');
     }
 
-    let job = this.inFlight.get(targetAddress);
+    let job = this.lookedUp(targetAddress, scope);
     if (!job) {
       if (this.runningCount >= MAX_CONCURRENT && this.queue.length >= MAX_QUEUE) {
         return QUEUE_FULL_REPLY;
@@ -538,6 +543,7 @@ export class ReplayManager {
         phase: 'Waiting in line…',
         abort: new AbortController(),
         waiters: new Set(),
+        isAhead: scope === this.deps.nobody,
       };
       this.inFlight.set(targetAddress, job);
       this.queue.push(job);
@@ -655,6 +661,30 @@ export class ReplayManager {
     }
   }
 
+  /**
+   * This address, if it is being looked up already. Somebody who comes for what was looked up ahead doesn't wait behind everybody with it: it is asked
+   * again as theirs, and the prices that are there stay.
+   */
+  private lookedUp(targetAddress: string, scope: string): SharedLookup | undefined {
+    const job = this.inFlight.get(targetAddress);
+    if (!job?.isAhead || scope === this.deps.nobody) return job;
+    const theirs: SharedLookup = {
+      ...job,
+      state: 'waiting',
+      phase: 'Waiting in line…',
+      abort: new AbortController(),
+      waiters: new Set(job.waiters),
+      isAhead: false,
+    };
+    job.waiters.clear();
+    const at = this.queue.indexOf(job);
+    if (at !== -1) this.queue.splice(at, 1);
+    job.abort.abort();
+    this.inFlight.set(targetAddress, theirs);
+    this.queue.push(theirs);
+    return theirs;
+  }
+
   /** Nobody waits for this one, so it only starts while no other runs: a place always stays free for whoever does. */
   private renew(targetAddress: string): void {
     if (this.runningCount > 0 || this.inFlight.has(targetAddress)) return;
@@ -667,6 +697,7 @@ export class ReplayManager {
       phase: 'Checking account and recent results…',
       abort: new AbortController(),
       waiters: new Set(),
+      isAhead: true,
     };
     this.inFlight.set(targetAddress, job);
     this.runningCount += 1;
@@ -697,6 +728,7 @@ export class ReplayManager {
           rawAddress: job.targetAddress,
           shown: true,
           id: `tpl-${this.deps.now()}-${++this.seq}`,
+          turn: job.isAhead ? 'ahead' : 'replay',
           nowMs: this.deps.now(),
           listedCoins: this.deps.listedCoins(),
           reads,
