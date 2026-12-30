@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/^Buy$/}).nth(1).click();
+await page.getByRole('button',{name:/^EthereumETH/}).click();
 await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0, 2500));
+let b = await page.locator('body').innerText(); print(b.slice(0, 2500));
 await t.snap('buy-eth');
