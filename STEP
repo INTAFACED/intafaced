@@ -1,4 +1,0 @@
-await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
-print(await t.close('BTC').catch(e=>'ERR '+String(e).slice(0,500)));
-await page.waitForTimeout(2000);
-print(kit.bookLine(await kit.venueBook(user)));
