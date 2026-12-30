@@ -1,10 +1,13 @@
 const g = globalThis;
-await page.getByRole('button',{name:'A tenth',exact:true}).click(); await kit.wait(1500);
-print(g.oneLine(await g.see(page,'main.lab .lab-hero'),900));
-const t0=Date.now();
-await page.getByRole('button',{name:'Yes, test this'}).click();
-await page.locator('main.lab.answered').waitFor({timeout:60000}).catch(e=>print('no answered',kit.why(e)));
-for (let i=0;i<60;i++){ const s=await g.see(page,'main.lab .lab-hero'); if(/would have|never traded|trusted|failed/i.test(s)) break; await kit.wait(1000);} 
-print('ms',Date.now()-t0); await t.settle();
-print(g.oneLine(await g.see(page,'main.lab'),5000)); await t.snap('L02-answer'); await t.snap('L02-answer-full',{fullPage:true});
-print(await kit.pressable(page));
+print(await t.long('BTC', 1000, { stop: 47600 }));
+await kit.wait(1500); await t.settle(); await t.snap('L03-desk');
+print(g.oneLine(await g.see(page), 900));
+g.money = async (label, tt=t) => { const p=tt.page; const out={};
+  for (const r of ['/home','/money','/uc/account','/lab','/trade/futures']) { await tt.go(r); await tt.settle(); await kit.wait(700);
+    const s=await g.see(p); out[r]=s;
+    const rows=s.split('\n'); const hits=[]; rows.forEach((x,i)=>{ if(/^[+−-]?\$[\d,.]+/.test(x.trim())||/\$[\d,]+\.\d\d/.test(x)) hits.push((rows[i-1]||'').trim().slice(0,50)+' => '+x.trim().slice(0,110)); });
+    print('== '+label+' '+tt.size+' '+r+'\n   '+hits.slice(0,45).join('\n   ')); await tt.snap(label+r.replace(/\W/g,'-')); }
+  return out; };
+await g.money('L03');
+print(JSON.stringify(await kit.venueBook(user)).slice(0,1800));
+print('free usdc', String(await kit.venueMoney(user)));
