@@ -1,8 +1,9 @@
 const p = await open('phone'); const pg = p.page;
 const c = await pg.context().newCDPSession(pg); await c.send('WebAuthn.enable');
-await c.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
+const { authenticatorId } = await c.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } }).catch(e => ({ authenticatorId: e.message.slice(0, 120) }));
+const src = await pg.evaluate(() => typeof PublicKeyCredential);
+print('added', String(authenticatorId).slice(0, 80), src);
 const m = pg.getByRole('button', { name: 'Make my main key' });
-print('make buttons', await m.count());
-if (await m.count()) { await m.first().click(); await pg.waitForTimeout(9000); }
-const b = await pg.locator('body').innerText(); print(b.slice(b.lastIndexOf('Protect your money')).slice(0, 1600));
-await p.snap('phone-key2');
+if (await m.count()) { await m.first().click(); await pg.waitForTimeout(10000); }
+const b = await pg.locator('body').innerText(); print(b.slice(b.lastIndexOf('Protect your money')).slice(0, 1500));
+await p.snap('phone-key3');
