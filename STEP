@@ -1,6 +1,7 @@
 const main = async () => (await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ');
-await page.getByRole('button', { name: /Final check/ }).first().click(); await page.waitForTimeout(5000);
-let m = await main(); print(m.slice(m.indexOf('Kept back')-200, m.indexOf('Kept back')+700));
-await t.snap('lab-final-before');
-const press = page.getByRole('button', { name: /Open|Yes|Check|Look/ }).filter({ hasNotText: /Search/ });
-print(await press.allInnerTexts());
+await page.getByRole('button', { name: 'Open these days' }).click(); await page.waitForTimeout(15000);
+let m = await main(); print(m.slice(m.indexOf('Change the words')-100, m.indexOf('Change the words')+1500));
+await t.snap('lab-final-after');
+await page.getByRole('button', { name: 'Delete this idea' }).click(); await page.waitForTimeout(3000);
+m = await main(); const i=m.indexOf('Delete'); print('AFTER DELETE PRESS: '+m.slice(Math.max(0,i-400), i+600));
+print(await page.locator('button').allInnerTexts().then(a=>a.filter(x=>/delete|keep|yes|no/i.test(x))));
