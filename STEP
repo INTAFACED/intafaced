@@ -1,7 +1,5 @@
 const d = page.locator('[role=dialog]:visible').last();
-const part = async () => { const s=(await d.innerText()).replace(/\n+/g,' | '); const i=s.indexOf('3 months | – |'); return s.slice(i>=0?i+14:0).slice(0,1500); };
-const h = d.getByRole('button',{name:/Hold to buy/}); const b = await h.boundingBox();
-await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up(); await page.waitForTimeout(12000);
-print('after hold', (await page.locator('[role=dialog]:visible').count()) ? await part() : 'sheet closed');
-print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>/wallet|stop|cancel|allow|sign|done|close|see/i.test(x)));
-await t.snap('28-sent');
+const part = async () => { if(!(await page.locator('[role=dialog]:visible').count())) return 'sheet closed'; const s=(await d.innerText()).replace(/\n+/g,' | '); const i=s.indexOf('3 months | – |'); return s.slice(i>=0?i+14:0).slice(0,1500); };
+const t0=Date.now();
+await d.getByRole('button',{name:'Stop it'}).click(); await page.waitForTimeout(1500);
+print('1.5s', await part()); print(await d.getByRole('button').allInnerTexts()); await t.snap('29-stop');
