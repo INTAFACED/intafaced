@@ -1,9 +1,5 @@
-await page.getByText('Bitcoin', {exact:true}).first().click().catch(e=>print(e.message));
-await page.waitForTimeout(500);
-await t.go('/markets').catch(e=>print('go', e.message));
-await page.waitForTimeout(500);
-await page.keyboard.press('Control+k');
-await page.keyboard.type('from my wallet');
-await page.waitForTimeout(1500);
-await t.snap('search');
-print((await page.locator('body').innerText()).slice(0,1500));
+await page.getByText('Order from your own wallet').first().click();
+await page.waitForTimeout(3000);
+await t.snap('order-own');
+print((await page.locator('body').innerText()).slice(0,2500));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.join(' | ').replace(/\n/g,' ').slice(0,1500)));
