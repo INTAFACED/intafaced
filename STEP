@@ -1,9 +1,9 @@
 const p=await open('phone'); const pg=p.page;
-const cdp=await pg.context().newCDPSession(pg); await cdp.send('WebAuthn.enable');
-const tried=[];
-for (const transport of ['internal','usb']) { try{ await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport,hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}); tried.push(transport+' added'); break;}catch(e){tried.push(transport+': '+e.message.slice(0,80));} }
-globalThis.cdp2=cdp;
-print(tried.join(' | '));
+print(Object.keys(p).join(','));
+await globalThis.cdp2?.send('WebAuthn.disable').catch(()=>{});
+if(p.cdp){ await p.cdp.send('WebAuthn.disable'); await p.cdp.send('WebAuthn.enable');
+ await p.cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}); }
 await pg.getByRole('button',{name:'Make my main key'}).tap(); await pg.waitForTimeout(15000);
-await p.snap('p-key2');
-const s=pg.getByRole('dialog').last(); print((await s.innerText()).slice(0,1200).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…'));
+await p.snap('p-key3');
+const s=pg.getByRole('dialog').last(); print((await s.innerText()).slice(0,1500).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…'));
+print(JSON.stringify((await s.getByRole('button').allInnerTexts()).map(x=>x.slice(0,50))));
