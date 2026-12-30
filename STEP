@@ -1,0 +1,10 @@
+t = await home('phone');
+const p = t.page;
+globalThis.refused = 0;
+globalThis.isFollow = (url) => /protectedAccount\.follow(?!ed)/.test(decodeURIComponent(url.href));
+await p.context().route(isFollow, (r) => { globalThis.refused += 1; return r.abort(); });
+await p.goto(new URL('/account/protect', p.url()).href).catch(() => {});
+await t.settle();
+print(p.url());
+print((await p.locator('body').innerText()).slice(0, 900));
+print(await t.snap('protect-start'));
