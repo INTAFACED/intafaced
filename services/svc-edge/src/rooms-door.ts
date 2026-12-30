@@ -12,10 +12,30 @@ interface PageRoom {
   readonly asks: string;
 }
 
-/** `record=https://record.example.com|http://127.0.0.1:6230`, with a comma between two. Null: something in it can't be read. */
+/** The stack gives the app origin once, then named local readiness probes. Older installations give explicit page and probe pairs. */
 export function pageRooms(text: string | undefined): readonly PageRoom[] | null {
   const rooms: PageRoom[] = [];
-  for (const one of (text ?? '').split(',').map((part) => part.trim())) {
+  const parts = (text ?? '').split(',').map((part) => part.trim());
+  const origin = parts[0];
+  if (origin?.startsWith('https://')) {
+    if (
+      !/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+){2,}$/.test(origin) ||
+      !URL.canParse(origin) ||
+      new URL(origin).origin !== origin ||
+      parts.length < 2
+    )
+      return null;
+    const zone = origin.slice(origin.indexOf('.'));
+    for (const part of parts.slice(1)) {
+      const [, name, asks] = /^([a-z][a-z-]*)=(http:\/\/127\.0\.0\.1:[1-9]\d{0,4})$/.exec(part) ?? [];
+      if (!name || !asks || !URL.canParse(asks) || rooms.some((room) => room.name === name)) return null;
+      const page = `https://${name}${zone}`;
+      if (!URL.canParse(page) || new URL(page).origin !== page) return null;
+      rooms.push({ name, page, asks });
+    }
+    return rooms;
+  }
+  for (const one of parts) {
     if (one === '') continue;
     const [, name, page, asks] = /^([a-z][a-z-]*)=([^|]+)\|([^|]+)$/.exec(one) ?? [];
     if (!name || !page || !asks || rooms.some((room) => room.name === name)) return null;
