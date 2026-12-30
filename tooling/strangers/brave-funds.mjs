@@ -253,7 +253,8 @@ async function same() {
   await proof();
   assert.deepEqual(await Promise.all(users.map(read)), last);
 }
-async function fee(x, from) {
+let mismatches = 0;
+async function fee(x, from, before, after) {
   const end = BigInt(await rpc('eth_blockNumber'));
   const matches = [];
   for (let b = from + 1n; b <= end; b++) {
@@ -263,10 +264,45 @@ async function fee(x, from) {
   assert(matches.length === 1);
   const rec = await rpc('eth_getTransactionReceipt', [matches[0].hash]);
   assert(BigInt(rec.status) === 1n);
-  const cost = BigInt(rec.gasUsed) * BigInt(rec.effectiveGasPrice);
+  const tx = matches[0];
+  const block = await rpc('eth_getBlockByNumber', [rec.blockNumber, false]);
+  const numbers = (obj, names) => Object.fromEntries(names.filter((k) => obj[k] != null).map((k) => [k, String(BigInt(obj[k]))]));
+  const fields = [
+    'gasUsed',
+    'cumulativeGasUsed',
+    'effectiveGasPrice',
+    'stateGasUsed',
+    'stateGasPrice',
+    'l1Fee',
+    'operatorFeeScalar',
+    'operatorFeeConstant',
+    'blobGasUsed',
+    'blobGasPrice',
+  ];
+  const cost = BigInt(rec.gasUsed) * BigInt(rec.effectiveGasPrice) + BigInt(rec.l1Fee ?? 0);
+  assert(BigInt(tx.value) === 0n && tx.to.toLowerCase() === usd);
+  const debit = before - after;
+  assert(debit > 0n && debit < 10n ** 15n);
+  report(
+    x.tag,
+    'wallet debit detail',
+    JSON.stringify({
+      receipt: numbers(rec, fields),
+      fields: Object.keys(rec).filter((k) => /gas|fee/i.test(k)),
+      tx: numbers(tx, ['value', 'gas', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas', 'nonce', 'type']),
+      block: numbers(block, ['gasUsed', 'baseFeePerGas', 'stateGasUsed', 'blockAccessListSize', 'gasLimit']),
+      txCount: block.transactions.length,
+      debit: String(debit),
+      difference: String(debit - cost),
+    }),
+  );
+  if (debit !== cost) {
+    report('FAIL gas fee reconciliation', x.tag, 'difference wei', String(debit - cost));
+    mismatches++;
+  }
   assert(cost > 0n);
-  x.cost += cost;
-  report(x.tag, 'one successful wallet receipt, network fee wei', String(cost));
+  x.cost += debit;
+  report(x.tag, 'successful wallet receipt, gas calculation wei', String(cost));
 }
 // The isolated localhost stack always prefixes its TEST-only wording (local-stack-services/protocol.mjs).
 const region =
@@ -369,6 +405,7 @@ async function action(x, kind, amount, arrives, to, expected, nonces, fromTradin
   stage('ready');
   await until(() => on(hold));
   await same();
+  const before = last[users.indexOf(x)][2];
   const from = BigInt(await rpc('eth_blockNumber'));
   assert((await checkReview()) && (await on(hold)));
   report(id, 'review verified, arrives', arrives, 'fee', wallet ? 'network' : '1.00', 'Hold once');
@@ -378,7 +415,7 @@ async function action(x, kind, amount, arrives, to, expected, nonces, fromTradin
   await check(expected, nonces);
   if (wallet) {
     stage('network receipt');
-    await fee(x, from);
+    await fee(x, from, before, last[users.indexOf(x)][2]);
   }
   stage('dollar and gas conservation');
   for (const [i, u] of users.entries()) assert(last[i][2] + u.cost === initialGas);
@@ -523,6 +560,9 @@ try {
   step = 'post reload conservation';
   await same();
   assert(last.reduce((sum, [t, w]) => sum + t + w, 0n) === parseMoneyUnits('19998'));
+  report('Six confirmations and exact USD checks complete, gas mismatches', mismatches);
+  step = 'receipt gas versus wallet debit';
+  assert.equal(mismatches, 0);
   report('PASS six holds, $19998 after two fees, gas reconciled, no orders or positions');
 } catch (e) {
   report('FAIL', step, e.name, e.stack?.match(/brave-funds.mjs:\d+:\d+/g)?.slice(0, 4));
