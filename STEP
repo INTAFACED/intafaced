@@ -1,2 +1,4 @@
-try { P.chain('CONT'); } catch (e) { print(String(e).slice(0, 100)); }
-print(P.show(await P.bal()), '|', await P.says(t).catch((e) => String(e).slice(0, 200)));
+print(new Date().toISOString(), P.show(await P.bal()), '|', await P.says(t));
+const seen = []; const on = async (r) => { if (/people-pay/.test(r.url())) seen.push(`${r.request().method()} ${new URL(r.url()).pathname.replace(/[0-9a-f-]{36}/g, ':id')} ${r.status()} ${(await r.text().catch(() => '')).replace(/0x[0-9a-f]+/g, '0x').slice(0, 260)}`); };
+t.page.on('response', on); await kit.wait(14000); t.page.off('response', on); print(seen.join('\n'));
+print(await P.says(t)); await t.snap('why');
