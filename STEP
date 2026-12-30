@@ -1,9 +1,0 @@
-const fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process');
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('LOCAL_STACK_'))), NO_COLOR: '1', CI: '1', GITHUB_ACTIONS: '' };
-const f = 'apps/raycast/src/engine/agrees.test.ts', was = fs.readFileSync(f, 'utf8');
-fs.writeFileSync(f, was.replace("const says = (sum: string)", "console.log('SEE', JSON.stringify([cost(850, 'ETH'), cost(850, 'xyz:NVDA'), cost(4850, 'ETH'), cost(1000, null), cost(1000, 'cash:TSLA')], null, 1));\n    const says = (sum: string)"));
-const go = () => { const r = cp.spawnSync('pnpm', ['exec', 'vitest', 'run', 'src/engine/agrees.test.ts', '-t', 'on one balance'], { cwd: process.cwd() + '/apps/raycast', encoding: 'utf8', env }); return (/SEE[^\]]*\]/.exec(r.stdout + r.stderr) || [(r.stdout + r.stderr).slice(-1500)])[0]; };
-print('new', go());
-const t = 'apps/raycast/src/engine/tell.ts', old = fs.readFileSync(t, 'utf8');
-fs.writeFileSync(t, old.replace('backingEquity[market] = shared;', 'backingEquity[market] = equityRaw === null ? null : text(equityRaw);')); print('before', go());
-fs.writeFileSync(t, old); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('loans: 1n', 'loans: 0n')); print('new, no loan', go());
