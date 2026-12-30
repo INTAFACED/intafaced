@@ -15,6 +15,7 @@ import {
   type BuilderFeeShare,
 } from '@intafaced/venue-contracts';
 import { leaderPartSchema, type LeaderPartNote, type LeaderPartState } from '../partner-desk/desk-terms.js';
+import { assertMayMove } from './account-use.js';
 import { blockingHolder, holdsMarkets, MarketHeld, type MarketClaim, type MarketHolder } from './market-claim.js';
 import { assertNotSentAlready } from './same-order.js';
 import { nameOf, switchesOf, TurnedOff, type Decision } from './by-itself.js';
@@ -1068,6 +1069,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
             await locked`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_order:${userId}`}, 0))`;
           }
           if (mine.reviewedAt) assertNotSentAlready(mine, await this.signedAfter(locked, userId, mine.reviewedAt));
+          await assertMayMove(locked, mine, at);
           if (by) {
             // Shared by all who sign, and whoever turns something off waits for them (`noteStop`).
             await locked`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`trade.by_itself:${userId}`}, 0))`;
