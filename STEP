@@ -1,3 +1,9 @@
-await t.snap('now');
-const b = await page.locator('body').innerText();
-print(b.slice(-2500));
+print(await t.close('BTC'));
+const read = async () => (await page.locator('body').innerText());
+const mark = Number((await read()).match(/\nMark\n([\d,]{4,})/)[1].replace(/,/g,''));
+const limit = mark - 6, stop = Math.round(mark*0.97);
+print('mark', mark, 'limit', limit, 'stop', stop);
+print(await t.long('BTC', 3000, { limit, stop, send: false }));
+await t.snap('review');
+const d = page.getByRole('dialog').last();
+print(await d.getByRole('button').allInnerTexts());
