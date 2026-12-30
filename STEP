@@ -1,8 +1,4 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(800);
-const tabs = await page.getByRole('tab').or(page.getByRole('button', { name: /open orders|orders/i })).allInnerTexts();
-print(JSON.stringify(tabs));
-const tab = page.getByRole('tab', { name: /orders/i }).or(page.getByRole('button', { name: /^(open )?orders/i })).first();
-if (await tab.count()) { await tab.click(); await page.waitForTimeout(800); }
-print(JSON.stringify(await page.getByRole('row').allInnerTexts()));
-print(JSON.stringify(await page.getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') || b.textContent.trim()).filter((x) => /cancel|130|140|170/i.test(x)))));
-await t.snap('2-orders');
+await page.getByRole('button', { name: 'Cancel SOL target', exact: true }).click(); await page.waitForTimeout(1200);
+print((await page.locator('body').innerText()).match(/[^\n]*(then has no|Cancel your)[^\n]*/g)?.join(' | '));
+await t.snap('3-review-cancel');
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter((x) => /cancel|confirm|enter|hold/i.test(x))));
