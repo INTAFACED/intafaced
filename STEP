@@ -1,8 +1,6 @@
-await page.getByRole('button',{name:/^Buy$/}).first().click();
-await page.waitForTimeout(3000);
-const w=page.getByRole('button',{name:/From my wallet/}).or(page.getByRole('radio',{name:/From my wallet/})).or(page.getByRole('tab',{name:/From my wallet/}));
-print(await w.count());
-await w.first().click();
-await page.waitForTimeout(8000);
-print((await page.locator('body').innerText()).split('Buy\nLong\nShort').pop().slice(0,1800));
-await t.snap('wallet-buy');
+const sheet=page.locator('[role=dialog]').last();
+print(await page.locator('[role=dialog]').count());
+const main=page.locator('body');
+const txt=await main.innerText();
+const i=txt.indexOf('From my wallet'); print(txt.slice(i-200,i+1500));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).join(' | ').slice(-900));
