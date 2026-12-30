@@ -1,6 +1,4 @@
-await t.go('/home'); await page.waitForTimeout(2000);
-await page.getByRole('link',{name:/Test an idea/}).or(page.getByRole('button',{name:/Test an idea/})).first().click();
-await page.waitForTimeout(6000);
-print(page.url());
-print((await page.locator('main').first().innerText().catch(()=>page.locator('body').innerText())).slice(0,1800));
+await page.waitForTimeout(3000);
+print((await page.evaluate(()=>document.body.innerText)).slice(0,2500));
+print(await page.evaluate(()=>JSON.stringify([...document.querySelectorAll('textarea,input')].map(e=>e.placeholder||e.getAttribute('aria-label')))));
 await t.snap('lab');
