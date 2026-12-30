@@ -1,4 +1,13 @@
-await page.getByRole('button',{name:/^Set it/}).click(); await page.waitForTimeout(5000);
-const body = async()=> (await page.locator('body').innerText()).replace(/\s+/g,' ');
-print((await body()).slice(0,900)); await t.snap('limit-set');
-print('book: '+await t.book());
+await page.keyboard.press('Escape');
+print(await t.ask('day limit'));
+await t.snap('limit-after');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const reqs = []; 
+await page.goto('about:blank');
+page.on('request', r => reqs.push(r.url()));
+const t0 = Date.now(); const before = await t.book(); print('before: '+before);
+await kit.price('ETH', 2850);
+print('price moved at '+new Date().toISOString());
+let last = before;
+for (let i=0;i<30;i++) { await page.waitForTimeout(5000); const b = await t.book(); if (b!==last) { print(Math.round((Date.now()-t0)/1000)+'s: '+b); last=b; } if (!/buy 1\.48 SOL/.test(b)) break; }
+print('requests from the closed app: '+reqs.length);
