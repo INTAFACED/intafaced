@@ -1,18 +1,10 @@
 page.setDefaultTimeout(6000);
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP&layout=pro', page.url()).href);
-await page.waitForSelector('form.orderForm', { timeout: 30000 }); await page.waitForTimeout(2000);
-globalThis.form = page.locator('.workArea form.orderForm:visible').first();
-globalThis.see = async () => ({ form: await form.getAttribute('aria-label'), loss: await form.getAttribute('data-loss'), fields: await form.locator('[data-label] input:visible').evaluateAll((a) => a.map((x) => x.closest('[data-label]').dataset.label + '=' + x.value)), side: await form.locator('.side [aria-pressed=true]').textContent(), post: await form.getByLabel('Post only').isVisible().catch(() => false) && await form.getByLabel('Post only').isChecked(), kept: await form.locator('.keptDraft').count() ? await form.locator('.keptDraft').textContent() : null, action: await form.locator('.orderAction button').last().textContent() });
-globalThis.f = (l) => form.locator(`[data-label="${l}"] input`);
-globalThis.list = async (coin) => { await page.locator('.workArea .watch button.watchrow').filter({ hasText: new RegExp('^' + coin) }).first().click(); await page.waitForTimeout(400); };
-await form.getByRole('button', { name: 'limit' }).click();
-await form.getByRole('button', { name: 'Sell / Short' }).click();
-await f('Limit price').fill('61000'); await f('How much can you lose?').fill('37');
-await form.getByRole('button', { name: 'Details' }).click();
-await f('Auto-close price').fill('62500'); await form.getByLabel('Post only').check();
-print('typed', await see());
-globalThis.eth = async () => { const c = page.locator('.workArea .chart[data-market="ETH-PERP"] canvas:visible').first(); const b = await c.boundingBox(); await page.mouse.click(b.x + b.width * 0.4, b.y + b.height * 0.4); await page.waitForTimeout(700); };
-await eth(); print('asks', (await page.locator('dialog[open]').innerText()).replace(/\n+/g, ' | ')); await t.snap('asks');
-await page.keyboard.press('Escape'); await page.waitForTimeout(300); print('esc', await see());
-await eth(); await page.getByRole('button', { name: 'Change order to ETH' }).click(); await page.waitForTimeout(500); print('yes', await see());
-await list('BTC'); print('BTC back', await see()); await t.snap('back');
+for (let i = 0; i < 3 && /Allow/.test((await see()).action); i++) { await form.locator('.orderAction button').last().click(); await page.waitForTimeout(2500); }
+print('action', (await see()).action);
+globalThis.bookNow = async () => (await kit.venueBook(user).catch((e) => String(e)));
+const h = await t.holdBack('place', {}).catch((e) => String(e)); print('hold back', typeof h === 'string' ? h.slice(0, 300) : Object.keys(h));
+globalThis.h = h;
+await form.locator('.orderAction button').last().click(); await page.waitForTimeout(1800);
+print('review', (await page.locator('dialog[open]').innerText()).replace(/\n+/g, ' | ').slice(0, 900));
+print('buttons', await page.locator('dialog[open] button').allTextContents());
+await t.snap('review');
