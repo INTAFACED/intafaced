@@ -1,5 +1,19 @@
 const h = await home('phone'), pg = h.page; await kit.wait(2000);
-await pg.locator('label.say input').first().tap(); await pg.locator('label.say input').first().fill('compare btc eth'); await kit.wait(2500);
-await pg.getByRole('button',{name:'Open Ethereum'}).tap(); await kit.wait(3500);
-await h.snap('coin');
-print(await pg.evaluate(() => [...document.querySelectorAll('button')].filter(e=>e.getClientRects().length).map(b=>(b.textContent||'').trim().slice(0,25)+'|'+(b.getAttribute('aria-label')||'')+'|'+(b.closest('[class]')?.className||'').slice(0,20)).slice(-25)));
+const vis = (l) => l.isVisible().catch(()=>false);
+const state = () => pg.evaluate(() => {
+  const v=(e)=>e.getClientRects().length; const a=document.activeElement;
+  const heads=[...document.querySelectorAll('button.sh-x')].filter(v).map(b=>(b.closest('[class]').parentElement.parentElement.innerText||'').replace(/\s+/g,' ').slice(0,45));
+  return {path:location.pathname, q:document.querySelector('label.say input')?.value, focus:a===document.body?'body':a.tagName+':'+(a.textContent||a.getAttribute('aria-label')||'').replace(/\s+/g,' ').slice(0,30), answer:document.body.innerText.includes('did better'), x:heads.length, heads};
+});
+const cdp = await pg.context().newCDPSession(pg);
+const drag = async () => { const t0=(x,y)=>[{x,y}]; await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:t0(195,30)}); for(let y=60;y<=700;y+=40){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:t0(195,y)}); await kit.wait(16);} await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); };
+const closeBy = async (how) => { if (how==='back') await pg.goBack().catch(e=>print('goBack',String(e).slice(0,80))); else if (how==='esc') await pg.keyboard.press('Escape'); else if (how==='x') await pg.locator('button.sh-x:visible').last().tap(); else await drag(); await kit.wait(1800); };
+const ask = async () => { await pg.locator('label.say input').first().tap(); await pg.locator('label.say input').first().fill('compare btc eth'); await kit.wait(2000); };
+const run = async (coin, how, buy) => {
+  await ask(); await (coin==='ETH' ? pg.getByRole('button',{name:'Open Ethereum'}) : pg.locator('button[data-other]')).tap(); await kit.wait(2500);
+  print(coin, how, 'opened', (await state()).path);
+  if (buy) { await pg.getByRole('button',{name:'Buy',exact:true}).last().tap(); await kit.wait(2000); await buy(); }
+  await closeBy(how); print(coin, how, 'after close', await state());
+};
+for (const [c,how] of [['ETH','x'],['BTC','x'],['ETH','back'],['BTC','back']]) await run(c,how);
+await h.snap('returned');
