@@ -1,4 +1,7 @@
-await page.getByRole('tab',{name:/Open orders/}).click().catch(()=>page.getByText('Open orders').first().click());
-for (let i=0;i<30;i++){ await page.waitForTimeout(5000); const txt=await page.locator('body').innerText(); if (/Review|Ready|Send|Ask/i.test(txt.split('Open orders').slice(1).join(' ').slice(0,600))) break; }
-print(await t.snap('open-orders'));
-print((await page.locator('body').innerText()).split('Open orders').slice(1).join(' ').slice(0,700));
+const row = () => page.getByRole('row').filter({ hasText: 'Rises to' }).or(page.getByRole('row').filter({ hasText: 'Long BTC, 0.01' })).first();
+const first = await row().innerText();
+for (let i=0;i<50;i++){ await page.waitForTimeout(8000); const now = await row().innerText().catch(()=>'gone'); if (now.replace(/\s+/g,' ') !== first.replace(/\s+/g,' ')) break; }
+print((await row().innerText().catch(()=>'gone')).replace(/\s+/g,' '));
+print((await page.locator('body').innerText()).match(/BTC\n\d\d,\d{3}/)?.[0]);
+print((await page.getByRole('row').filter({ hasText: 'Long BTC' }).getByRole('button').allInnerTexts()));
+print(await t.snap('open-orders2'));
