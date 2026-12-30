@@ -446,8 +446,8 @@ it(
 `,
         );
     }
-    // Runs in which nothing trades prove nothing.
-    expect(trades).toBeGreaterThan(RUNS / 2);
+    // Runs in which nothing trades prove nothing. How often they do is chance: about 15 trades in ten runs, and once it was 3 (#20430).
+    if (RUNS >= 10) expect(trades).toBeGreaterThan(RUNS / 10);
   },
   RUNS * 60_000,
 );
