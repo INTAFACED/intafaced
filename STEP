@@ -1,6 +1,12 @@
 const pg = page;
 const body = async () => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-await pg.getByRole('button',{name:'Stop everything'}).click(); await pg.waitForTimeout(3000);
-print('BTN', (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,20).join(' | '));
-print((await body()).slice(0,900));
-await t.snap('g-stop-ask');
+await pg.getByRole('button',{name:'Stop everything'}).first().click(); await pg.waitForTimeout(8000);
+print((await body()).slice(0,700));
+await t.snap('g-off');
+let p = await home('phone');
+await p.page.goto(new URL('/lab', p.page.url()).href); await p.page.waitForTimeout(8000);
+print('PHONE', (await p.page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,100}(Stopped|Everything is off|trades by itself|What trades).{0,200}/)?.[0]);
+await p.page.getByRole('button',{name:/Stop everything|What trades without you/}).first().click().catch(e=>print('no button on phone lab'));
+await p.page.waitForTimeout(5000);
+print('PHONE2', (await p.page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,60}(Everything is off|trades by itself|Nothing trades|What trades).{0,200}/)?.[0]);
+await p.snap('g-phone-off');
