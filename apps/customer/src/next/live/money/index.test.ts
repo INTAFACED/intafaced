@@ -3550,6 +3550,34 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     expect(now.value!.by!.some((one) => one.asset === 'ETH')).toBe(false);
     expect(now.value!.note).toContain('Your wallet for orders counts here as it is now');
   });
+  // Catches: "Ethereum +0.5%" of the day about coins that came through a contract and went on to somebody an hour later (main, 31 Dec 2026).
+  it.each([
+    ['a part of it', '1', '2200'],
+    ['all of it', '0', null],
+  ])('counts no move from before it went out, for a coin that no list saw come and of which they sent %s', async (_what, lies, left) => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    w.tickers = { 'ETH-USDC': { mark: '2200', last: '2200', changePct: '10', change24h: '0.1' } };
+    alwaysAt('ETH-USDC', '2000');
+    w.answers.set('wallet', ok({ rows: [{ symbol: 'ETH', token: null, amount: lies }], unread: [] }));
+    const row = {
+      hash: '0xout',
+      id: 'wallet:0xout:0',
+      asset: 'ETH',
+      amount: '3',
+      at: Date.now() - 3_600_000,
+      network: 'Test',
+      failed: false,
+    };
+    const rows = [{ ...row, link: null, way: 'out', with: '0xBEN', sure: true }];
+    w.answers.set('passage', ok({ network: 'Test', chainId: 1, from: 0, coins: null, costs: [], rows }));
+    const { holdings, change } = await load('./then');
+    expect(value<{ asset: string; day: string | null }[]>(holdings).find((one) => one.asset === 'ETH')?.day ?? null).toBeNull();
+    const now = change('1W', 'everything').read() as { value: { coins: string; to: string; deposits: string; withdrawals: string } };
+    expect(now.value).toMatchObject({ coins: '0', to: String(1020.5 + Number(left ?? 0)) });
+    // Beside the 1,000 of their first day: what went out came in for the same, and wasn't theirs at the prices from before.
+    expect(now.value).toMatchObject({ deposits: '7000', withdrawals: '-6000' });
+  });
   it('names it when it can’t be read, also while its whole service is away', async () => {
     account('0xann', 'ann', '1000');
     const { on } = await orders({ missing: 'unread', why: '' });
