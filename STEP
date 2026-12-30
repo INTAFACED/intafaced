@@ -1,8 +1,7 @@
-const p = await open('phone'); 
-const pg = await p.ctx.newPage();
-const cdp = await p.ctx.newCDPSession(pg);
-await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,hasPrf:true,isUserVerified:true,automaticPresenceSimulation:true}});
-globalThis.__pg = pg; globalThis.__cdp = cdp;
-await pg.goto(new URL('/home',p.page.url()).href); await pg.waitForTimeout(12000);
-print((await pg.locator('body').innerText()).slice(0,600));
+const pg = globalThis.__pg;
+await pg.getByRole('button',{name:/^Protect your money/}).first().click(); await pg.waitForTimeout(5000);
+await pg.getByText('Make my main key',{exact:true}).last().click(); await pg.waitForTimeout(15000);
+const s = await pg.locator('body').innerText();
+print(s.slice(s.lastIndexOf('US Oil')));
+await pg.screenshot({path:'/tmp/x.webp'}).catch(()=>{});
+print(await pg.locator('button:visible, input:visible').evaluateAll(a=>a.slice(-20).map(e=>e.tagName+':'+(e.innerText||e.placeholder||e.ariaLabel||''))));
