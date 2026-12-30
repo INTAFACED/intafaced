@@ -1,9 +1,6 @@
-await page.getByRole('button', { name: /Confirm cancel all/ }).click(); await page.waitForTimeout(3500);
-await page.keyboard.press('Escape');
-await t.close('BTC').then(r => print(r)).catch(e => print(e.message));
-await page.getByRole('button', { name: 'Done' }).click().catch(()=>{});
-await t.short('BTC', 1000, { stop: 49500 }).then(r => print(r)).catch(e => print(e.message));
-await page.getByRole('button', { name: 'Done' }).click().catch(()=>{});
-print(await kit.clock ? 'clock' : '');
-let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Funding ·'), x.indexOf('Funding ·') + 60));
-print(await page.evaluate(() => new Date().toISOString()));
+await kit.clock('2026-12-30T01:01:00Z'); await page.waitForTimeout(8000);
+t = await home(); page = t.page;
+await page.goto(new URL('/trade/futures?layout=pro&place=positions', page.url()).href); await page.waitForTimeout(8000);
+await page.getByText('Funding', { exact: true }).locator('visible=true').first().click().catch(e => print(e.message.split('\n')[0])); await page.waitForTimeout(2000);
+let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Positions'), x.indexOf('Positions') + 500));
+await t.snap('funding');
