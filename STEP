@@ -1,0 +1,15 @@
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP');
+await page.getByRole('form', { name: 'Order for ETH-PERP', exact: true }).waitFor(); await kit.wait(2500);
+const face = () => kit.squash(page.getByRole('button', { name: 'Margin mode and leverage', exact: true }).first());
+const d = page.locator('dialog.review'), yes = d.locator('.confirmFoot').getByRole('button', { name: /^Confirm / });
+const typed = async (line) => {
+  await page.keyboard.press('Control+k'); const box = page.locator('input[role=combobox]').first(); await box.waitFor();
+  await box.fill(line); await kit.wait(1500);
+  const row = await kit.squash(page.locator('[role=option]').first()); await page.keyboard.press('Enter');
+  await yes.waitFor({ timeout: 25000 }); return row + ' || ' + (await kit.squash(d.locator('.statement')));
+};
+const away = async () => { await page.keyboard.press('Escape'); await kit.wait(800); };
+print('ticket', await face());
+print('typed', await typed('long eth $300 stop 2930')); await t.snap('typed-review'); await away();
+print('ticket review', await t.long('ETH', 300, { stop: 2930, send: false })); await away();
+print('typed, own leverage', await typed('long eth $300 5x stop 2930')); await away();
