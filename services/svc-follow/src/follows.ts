@@ -104,16 +104,21 @@ export class Follows {
   }
 
   /** Why nobody can follow this trader, whatever the past says. Null: somebody can. */
-  static cannot({ answer, soFar, readAt, terms }: Look): string | null {
+  static never({ answer, soFar, readAt }: Look): string | null {
     if (answer?.cannot && NEVER.has(answer.cannot)) return answer.says[0] ?? 'Nobody can follow this address.';
-    if (terms.atStart === 'join')
-      return 'This answer takes over what they hold already. A copy waits for their next trades, so ask for that first.';
-    if (terms.stop === undefined) return 'This answer counts without a stop. A copy always has one, so ask for that first.';
     const daysTo = (from: string, until: string): number => Math.max(1, (Date.parse(until) - Date.parse(from)) / 86_400_000);
     const isTooMany =
       (answer?.orders && answer.orders.sent + answer.orders.tooSmall > TRADES_A_DAY * daysTo(answer.from, answer.until)) ||
       (soFar && readAt && soFar.trades > TRADES_A_DAY * daysTo(soFar.from, readAt));
     return isTooMany ? 'They trade so often that a copy would always come too late. That can’t be followed.' : null;
+  }
+  /** Why nobody can follow them by this answer. Null: somebody can. */
+  static cannot(look: Look): string | null {
+    const never = Follows.never(look);
+    if (never !== null) return never;
+    if (look.terms.atStart === 'join')
+      return 'This answer takes over what they hold already. A copy waits for their next trades, so ask for that first.';
+    return look.terms.stop === undefined ? 'This answer counts without a stop. A copy always has one, so ask for that first.' : null;
   }
 
   /** The same `id` again changes nothing. `different`: it stands for another answer or person. */

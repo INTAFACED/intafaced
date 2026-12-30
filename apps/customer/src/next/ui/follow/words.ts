@@ -592,5 +592,7 @@ export function heldWords(funding: Dec, isAll = true): readonly [string, string]
   return [isAll ? name : `${name}, as far as known`, amount];
 }
 export const QUIET = 'This only reads what is public. Nothing here follows anybody or sends an order.';
+/** The same where somebody can be followed. */
+export const QUIET_FOLLOWS = 'This reads what is public. Only a copy that you say yes to trades, and only with practice money.';
 /** The whole answer as somebody passes it on, with what it can't say. The address stays out: whom they look at is their business. */
 export const toldWords = (a: FollowAnswer): string => [...a.says, ...(a.unknown[0] ? [a.unknown[0]] : [])].join('\n');
