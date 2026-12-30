@@ -22,12 +22,22 @@ globalThis.check = (list) => {
 };
 const req = page.waitForRequest(r => r.url().includes('/venue/candles'), { timeout: 90000 });
 await page.reload();
-const h = await (await req).allHeaders(); const headers = {}; for (const [k,v] of Object.entries(h)) if (!k.startsWith(':') && !/^(cookie|host|referer|user-agent|sec-|accept-encoding|content-length|connection|origin|if-none)/i.test(k)) headers[k] = v;
-print('header names', Object.keys(headers).join(','));
-const series = [['BTC-PERP','1m',240],['ETH-PERP','1m',240],['SOL-PERP','1m',720],['BTC-PERP','5m',240],['ETH-PERP','15m',240],['SOL-PERP','1h',240],['HYPE-PERP','1m',1000],['ZEC-PERP','1m',1200],['BTC-PERP','1m',60]];
-const out = []; const end = Date.now() + 200000; let n = 0;
-while (Date.now() < end) {
-  const rs = await page.evaluate(async ({series, headers}) => Promise.all(series.map(async ([s,iv,l]) => { const r = await fetch(`/api/v1/venue/candles?symbol=${s}&interval=${iv}&limit=${l}`, { headers, cache: 'no-store' }); return { k: `${s} ${iv} ${l}`, s: r.status, j: r.ok ? await r.json() : null }; })), {series, headers});
-  out.push(...rs); n++; await page.waitForTimeout(3000);
+const h = await (await req).allHeaders(); const headers = { accept: h.accept, authorization: h.authorization };
+const get = (q) => page.evaluate(async ({q, headers}) => { const r = await fetch(`/api/v1/venue/candles?${q}`, { headers, cache: 'no-store' }); return { s: r.status, j: await r.json().catch(()=>null) }; }, {q, headers});
+let mismatch = 0, compared = 0, fails = [];
+for (let n = 0; n < 25; n++) {
+  for (const [s, iv] of [['BTC-PERP','1m'],['HYPE-PERP','1m'],['SOL-PERP','5m']]) {
+    const now = await get(`symbol=${s}&interval=${iv}&limit=720`); if (now.s !== 200) { fails.push(now.s); continue; }
+    const v = now.j.value, cut = v[v.length - 300].openAt;
+    const back = await get(`symbol=${s}&interval=${iv}&limit=100&before=${Date.parse(cut)}`), since = await get(`symbol=${s}&interval=${iv}&limit=100&since=${Date.parse(cut)}`);
+    const again = await get(`symbol=${s}&interval=${iv}&limit=720`);
+    for (const r of [back, since, again]) {
+      if (r.s !== 200) { fails.push(r.s + ' ' + JSON.stringify(r.j).slice(0,120)); continue; }
+      const m = new Map(v.map(c => [c.openAt, JSON.stringify(c)]));
+      for (const c of r.j.value) if (m.has(c.openAt) && c.openAt < v.at(-2).openAt) { compared++; if (m.get(c.openAt) !== JSON.stringify(c)) mismatch++; }
+    }
+  }
 }
-print('rounds', n); print(check(out));
+print({ compared, mismatch, fails: fails.slice(0,3) });
+const marks = await page.locator('.boxes').innerText(); const b = await get('symbol=BTC-PERP&interval=1m&limit=2');
+print('BTC candle close', b.j.value.at(-1).closePrice, 'screen', marks.match(/BTC[\s\S]{0,12}/)?.[0]);
