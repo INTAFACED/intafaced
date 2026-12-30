@@ -1,13 +1,35 @@
+const cp = await import('node:child_process');
 globalThis.log = [];
-await page.getByRole('button', { name: 'Half of it' }).click();
-await page.waitForTimeout(1500);
-print('after choosing half: ' + (await page.locator('.lab-assumed').innerText()) + ' | ' + (await page.locator('.lab-back ol').innerText()));
-await t.snap('half', { type: 'png' });
+// The whole app anew: the words have to come back from the lab.
+await page.reload();
+await page.waitForTimeout(6000);
+print('ideas after a reload: ' + (await page.locator('.lab-ideas').innerText()));
+await page.locator('.lab-ideas .lab-idea').first().click();
+await page.getByRole('button', { name: 'Change the words' }).first().click();
+await page.waitForTimeout(500);
+print('words back: ' + (await page.locator('.lab-say textarea').inputValue()));
+// The service stops in the middle of a test.
+const find = () => cp.execSync("pgrep -af svc-strategy-lab | grep -v pgrep || true").toString();
+print(find());
+await page.locator('.lab-say textarea').fill("Buy BTC when it falls 4% in a day, sell when it's up 3%, stop at 4%");
+await page.keyboard.press('Enter');
+await page.getByRole('button', { name: 'Yes, test this' }).waitFor({ timeout: 30000 });
+let killed = '';
+const kill = (r) => {
+  if (killed || r.method() !== 'POST' || !/\/ideas\/[^/]+\/tests$/.test(new URL(r.url()).pathname)) return;
+  killed = cp.execSync("pkill -9 -f 'svc-strategy-lab/dist/index.js'; echo stopped").toString().trim() + ' ' + at();
+};
+page.on('request', kill);
 globalThis.t0 = Date.now();
 await page.getByRole('button', { name: 'Yes, test this' }).click();
-await page.locator('main.lab.answered .lab-answer:not(.waits)').waitFor({ timeout: 280000 });
-print('answer ' + at());
-await page.waitForTimeout(1800);
-await t.snap('dip', { type: 'png' });
-print((await page.locator('main.lab').innerText()).slice(0, 5200));
+await page.waitForTimeout(3500);
+print(killed + '; the page says: ' + (await page.locator('.lab-longer, .lab-asks, .lab-answer').first().innerText().catch(() => 'nothing')));
+await t.snap('stopped', { type: 'png' });
+for (let i = 0; i < 120 && !(await page.locator('main.lab.answered .lab-answer:not(.waits)').count()) && !(await page.locator('.lab-asks').count()); i++) {
+  await page.waitForTimeout(1000);
+  if (i === 12) await t.snap('stopped-later', { type: 'png' });
+}
+await page.waitForTimeout(1000);
+print('then ' + at() + ': ' + (await page.locator('.lab-asks, .lab-answer').first().innerText().catch(() => 'nothing')));
+await t.snap('after-stop', { type: 'png' });
 print(globalThis.log.join('\n'));
