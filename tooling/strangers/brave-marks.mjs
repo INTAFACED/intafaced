@@ -69,7 +69,7 @@ async function observe(page) {
   dev.on('Network.webSocketFrameError', (e) =>
     say('frame error', e.errorMessage.match(/ERR_[A-Z_]+|response code: \d+|connection establishment/i)?.[0] ?? 'other'),
   );
-  const stream = { frames: 0, sockets: 0, closed: new Set(), marks: [] };
+  const stream = { frames: 0, sockets: 0, closed: new Set(), marks: [], refused: 0, accepted: 0, largest: 0 };
   page.on('websocket', (ws) => {
     const url = new URL(ws.url());
     if (url.pathname !== '/ws/stream' || url.host !== new URL(page.url()).host) return;
@@ -84,6 +84,7 @@ async function observe(page) {
       sent++;
       try {
         const frame = JSON.parse(String(payload));
+        if (frame.channels) stream.largest = Math.max(stream.largest, frame.channels.length);
         if (frame.op === 'subscribe')
           say('subscribe', { socket, count: frame.channels?.length, marks: frame.channels?.some((c) => c.ch === 'marks') });
       } catch {
@@ -98,6 +99,11 @@ async function observe(page) {
         frame = JSON.parse(String(payload));
       } catch {
         return;
+      }
+      if (frame.op === 'error') stream.refused++;
+      if (frame.op === 'ack') {
+        stream.refused += frame.results.filter((r) => !r.ok).length;
+        stream.accepted += frame.results.filter((r) => r.ok).length;
       }
       if (frame.op === 'ack') say('ack', { socket, ok: frame.results?.filter((r) => r.ok).length, total: frame.results?.length });
       if (frame.op === 'error') say('service refusal', { socket, budget: /budget/.test(frame.message) });
@@ -142,7 +148,7 @@ async function answer(page) {
   };
 }
 
-export async function checkMarks(page, ask, venueUrl, load, failures) {
+export async function checkMarks(page, ask, venueUrl, load, failures, cycle) {
   assert.ok(['localhost', '127.0.0.1'].includes(new URL(venueUrl).hostname));
   const stream = await observe(page);
   await load(page);
@@ -289,6 +295,18 @@ export async function checkMarks(page, ask, venueUrl, load, failures) {
     await wait(5000);
     say('original after refocus', { last: stream.marks.at(-1), frames: stream.frames, book: await book(page) });
   }
+  const recovered = stream.marks.at(-1)?.socket;
+  if (stream.marks.at(-1)?.mark === '60100') {
+    // Give every watchlist time to fill, then churn the active panels. HTTP polling alone cannot pass.
+    await wait(12000);
+    await desk('60200', await move('60200'));
+    for (let i = 0; i < 3; i++) await cycle(page);
+    await wait(12000);
+    await desk('60500', await move('60500'));
+    check(stream.marks.at(-1)?.socket === recovered && !stream.closed.has(recovered), 'recovered stream survives workspace changes');
+  }
+  say('stream verdict', { refused: stream.refused, accepted: stream.accepted, largest: stream.largest, sockets: stream.sockets });
+  check(stream.refused === 0 && stream.accepted > 0 && stream.largest <= 32, 'accepted operations within practice limits');
   check((await page.evaluate(() => performance.timeOrigin)) === start, 'no reload');
   assert.equal((await ask('/open-orders')).length, 1);
   assert.equal((await ask('/order-history')).filter((h) => !h.order.trigger && !h.order.reduceOnly).length, 1);

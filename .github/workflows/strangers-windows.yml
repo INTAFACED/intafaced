@@ -29,7 +29,7 @@ concurrency:
 env:
   TURBO_TELEMETRY_DISABLED: 1
   # Build and run the same unmodified product revision on both machines. Only the probes come from the test branch.
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-pro-desk' && '2395cff11858ba98b0c809b7489ca364ecbfb456' || github.sha }}
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-pro-desk' && '6ed7aca2b1e77852231195507cd2b5eab0edb154' || github.sha }}
 
 jobs:
   build-practice-js:

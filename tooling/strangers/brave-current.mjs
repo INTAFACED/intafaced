@@ -454,7 +454,7 @@ async function firstTrade(page, ask, home, held, marks = false) {
     if (marks) {
       stage = 'visible prices';
       const { checkMarks } = await import('./brave-marks.mjs');
-      await checkMarks(page, ask, venueUrl, load, failures);
+      await checkMarks(page, ask, venueUrl, load, failures, cycle);
     }
     stage = 'close';
     await page.addInitScript(() => {
