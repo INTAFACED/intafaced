@@ -882,6 +882,7 @@ class Story {
     () => this.orderIsLate(),
     () => this.losesItsDay(),
     () => this.moneyIsLate(),
+    () => this.freezesWhileItTrades(),
   ];
 
   /** Each of them comes once before one comes again, in another order each time. */
@@ -1138,6 +1139,22 @@ class Story {
     if (next.key !== null && this.r.is(0.5)) await this.hears(next, 'long');
     if (this.r.is(0.8)) await this.arrive(late);
     await this.quiet();
+  }
+
+  /** They freeze their account while an idea trades, and lift it a while later. */
+  private async freezesWhileItTrades() {
+    const run = await this.trader();
+    if (!run || this.isFrozen) return;
+    const way = () => this.r.one(['long', 'short'] as const)!;
+    await this.freezes();
+    if (this.r.is(0.8)) await this.hears(run, way());
+    await this.tick(2);
+    this.froze = false;
+    await this.pass(this.r.whole(1, 30) * SECOND);
+    await this.tick();
+    await this.freezes();
+    await this.hears(run, way());
+    await this.tick();
   }
 
   /** The price jumps over its stop, so one trade loses more than it may on a day. Then the price comes back, and it is told to open. */
