@@ -1072,6 +1072,87 @@ test('the receipt calls no stop active that the price has reached', async () => 
   expect(said()).toContain('Auto-sellChecking');
   expect(said()).not.toContain('Active');
 });
+// Catches: "Set auto-sell" for good under an add whose stops cover everything, because the one look right after it failed (#20594).
+describe('a receipt whose first look for the stop failed', () => {
+  const more = { ...armed, orderId: 's2', covers: '0.001' };
+  const both = { size: '0.002', guards: [armed, more], guardsRead: 'known' } as const;
+  async function added(draft: Draft = { ...buy, stop: '49000' } as Draft) {
+    const records = cell<readonly OrderRecord[]>();
+    await show(draft, {
+      ...plug,
+      records,
+      send: async () => ({ result: 'accepted', filled: '0.001', price: '50000', orders: ['a', 's2'], protected: false }),
+    });
+    await pass(1000);
+    await press();
+    const sentAt = Date.now();
+    const fills = (filledAt = sentAt) =>
+      act(async () =>
+        records.set({
+          is: 'known',
+          at: Date.now(),
+          value: [
+            partial<OrderRecord>({
+              id: 'a',
+              market: 'BTC-PERP',
+              side: 'buy',
+              did: 'added',
+              size: '0.001',
+              price: '50000',
+              at: filledAt,
+            }),
+          ],
+        }),
+      );
+    return { records, fills };
+  }
+  test.each([
+    ['whose start is known', 1],
+    ['older than what was read', null],
+  ])('shows the stops of a position %s once they are read again', async (_, openedAt) => {
+    const { records, fills } = await added();
+    await act(async () => read('known', { size: '0.002', openedAt, guards: [], guardsRead: 'unknown' }));
+    await pass(6000);
+    expect(said()).toContain('Unknown');
+    expect(said()).not.toContain('Set auto-sell');
+    await fills();
+    await act(async () => read('known', { ...both, openedAt }));
+    expect(said()).toContain('49,000 · Active');
+    expect(said()).toContain('Open position0.002 BTC long');
+    expect(said()).not.toMatch(/Set auto-sell|Unconfirmed/);
+    // The list of fills goes away: what it proved stays.
+    await act(async () => records.set({ is: 'unknown', why: 'Offline' }));
+    expect(said()).toContain('49,000 · Active');
+  });
+  test('offers a stop only for the part that has none', async () => {
+    const { fills } = await added();
+    await pass(6000);
+    await fills();
+    await act(async () => read('known', { ...both, guards: [armed] }));
+    expect(said()).toContain('0.001 BTC uncovered');
+    expect(said()).toContain('Set auto-sell');
+    expect(said()).not.toContain('Active');
+  });
+  test('calls nothing active by a read from before the fill, and offers nothing while the stops cover it', async () => {
+    const { fills } = await added();
+    await pass(6000);
+    await act(async () => read('known', { guards: [armed], guardsRead: 'known' }));
+    expect(said()).toContain('Auto-sellUnconfirmed');
+    expect(said()).not.toMatch(/Active|Set auto-sell/);
+    await fills(Date.now() + 1);
+    expect(said()).not.toMatch(/Active|Set auto-sell/);
+  });
+  test('a changed stop is active once the account lists that very order, and not by the old one', async () => {
+    await added(stop);
+    await pass(6000);
+    await act(async () => read('known', { guards: [{ ...armed, trigger: '48000' }], guardsRead: 'known' }));
+    expect(said()).toContain('Auto-sellUnconfirmed');
+    expect(said()).not.toMatch(/Active|Set auto-sell/);
+    await act(async () => read('known', { guards: [more], guardsRead: 'known' }));
+    expect(said()).toContain('49,000 · Active');
+    expect(said()).not.toMatch(/Set auto-sell|Unconfirmed/);
+  });
+});
 // Catches a receipt falling back to the first answer when order history lags or goes offline.
 async function splitEntry() {
   const records = cell<readonly OrderRecord[]>();
