@@ -1,7 +1,5 @@
-t = await home('phone'); page = t.page; await t.go('/'); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: /account/i }).first().click();
-await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /Protect your money/ }).first().click();
-await page.waitForTimeout(5000);
-await t.snap('protect-phone');
-print((await page.locator('body').innerText()).slice(0, 3000));
+await page.getByRole('button', { name: 'Make my main key' }).click();
+await page.waitForTimeout(8000);
+await t.snap('protect-phone-key');
+const s = await page.locator('body').innerText();
+const i = s.lastIndexOf('Close my account'); print(s.slice(-2500));
