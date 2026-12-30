@@ -1,12 +1,3 @@
-for (const w of ['partner','payout','track record']) {
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
-  await page.keyboard.type(w); await page.waitForTimeout(5000);
-  await t.snap('s2-'+w.replace(' ','-'));
-  const pop = page.context().waitForEvent('page',{timeout:20000}).catch(e=>null);
-  await page.keyboard.press('Enter');
-  const p = await pop;
-  if (p) { await p.waitForLoadState('load',{timeout:30000}).catch(()=>{}); await p.waitForTimeout(4000); print(w,'->',p.url(), await p.title(), (await p.locator('body').innerText()).slice(0,250).replace(/\n/g,' | ')); await p.close(); }
-  else print(w,'-> no new tab', (await page.locator('body').innerText()).slice(0,300).replace(/\n/g,' | '));
-  await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-}
-print(await page.evaluate(async()=>await (await fetch('/api/rooms')).text()));
+t = await home('phone'); page = t.page; await page.waitForTimeout(3000);
+await t.snap('phone-home');
+print(await page.evaluate(()=>[innerWidth,innerHeight]), await page.evaluate(()=>[...document.querySelectorAll('button,input,[role=search]')].filter(e=>e.getClientRects().length).map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\n/g,' ').slice(0,30)).filter(Boolean).join(' | ')));
