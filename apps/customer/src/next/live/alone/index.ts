@@ -165,9 +165,11 @@ export function createAlone(deps: AloneDeps): AlonePart {
 
   async function begin(ask: AloneAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> {
     const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
-    if (user === null) return no('Sign in first.');
-    if (owner === null) return no('Open your wallet first.');
-    if (venue === null) return no('The exchange couldn’t be asked right now. Try again in a moment.');
+    // Something of it can stand from an earlier press, its money too. It goes on under the same number until our service says that it is over.
+    let begun = asks().some((one) => one.id === ask.id);
+    if (user === null) return no('Sign in first.', begun);
+    if (owner === null) return no('Open your wallet first.', begun);
+    if (venue === null) return no('The exchange couldn’t be asked right now. Try again in a moment.', begun);
     const changed = (): boolean => userId.read() !== user || address.read() !== owner;
     keep(ask);
     const call = (with_: Signature | null) =>
@@ -196,7 +198,6 @@ export function createAlone(deps: AloneDeps): AlonePart {
         signed: with_,
       });
     let signature: Signature | null = null,
-      begun = false,
       misses = 0;
     for (let round = 0; round < MOST_ROUNDS; round += 1) {
       const answer: Awaited<ReturnType<typeof call>> = await call(signature);
@@ -210,7 +211,10 @@ export function createAlone(deps: AloneDeps): AlonePart {
           if (changed()) return no(OTHER, begun);
           continue;
         }
-        if (answer.code === 'quant.run_not_signing' || answer.code === 'quant.live_run_reused') drop(ask.id);
+        if (answer.code === 'quant.run_not_signing' || answer.code === 'quant.live_run_reused') {
+          drop(ask.id);
+          return no(wordsOf(answer));
+        }
         return no(wordsOf(answer), begun);
       }
       misses = 0;
@@ -246,6 +250,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
       const by = await signed(sign.typedData, allowed, { owner, venue });
       if ('words' in by) return no(by.words, begun);
       if (changed()) return no(OTHER, begun);
+      begun = true;
       signature = { actionKey: sign.actionKey, signature: { digest: sign.digest, signature: by.signature, signedBy: owner } };
     }
     return { is: 'unanswered', words: SILENT };

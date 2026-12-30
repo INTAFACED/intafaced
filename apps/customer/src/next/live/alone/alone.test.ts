@@ -110,6 +110,9 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS) {
       wallets: walletWith(0) as unknown,
       answers: null as null | ((path: string, nth: number) => ApiResult<unknown> | undefined),
     },
+    /** What the wallet answers to its nth question, and whether the exchange can be asked. */
+    say = { sign: (_nth: number): SignResult | null => null, venue: true },
+    address = cell<string | null>(OWNER),
     rooms = cell<boolean | null>(true),
     acts = cell<Known<boolean>>(known(false)),
     asks = cell<Known<readonly AloneAsk[]>>(known([]));
@@ -132,11 +135,11 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS) {
     api: () =>
       partial<ReturnType<AloneDeps['api']>>({ call: call as never, scopedRest: async () => ({ ok: true, data: world.wallets as never }) }),
     userId: cell<string | null>(USER),
-    address: cell<string | null>(OWNER),
-    venue: () => ({ id: 'practice', chainId: 1337, fee: { to: FEE, mostBps: '2.5' } }),
+    address,
+    venue: () => (say.venue ? { id: 'practice', chainId: 1337, fee: { to: FEE, mostBps: '2.5' } } : null),
     sign: async (request: SignRequest): Promise<SignResult> => {
       signs.push(JSON.stringify(request));
-      return { status: 'signed', signature: '0xabcd' };
+      return say.sign(signs.length) ?? { status: 'signed', signature: '0xabcd' };
     },
     read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>): Store<Reading<T>> => {
       const it = cell<Reading<unknown>>({ data: null, failure: null, at: 0 });
@@ -161,7 +164,7 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS) {
     },
     wait: async () => undefined,
   });
-  return { alone, calls, signs, world, rooms };
+  return { alone, calls, signs, world, rooms, say, address };
 }
 const now = (one: ReturnType<typeof tradesOf>): AloneNow | null => {
   const k = one.alone.now.read();
@@ -244,6 +247,28 @@ it('makes one of it, however often an answer gets lost', async () => {
   expect(await silent.alone.start(ASK, () => undefined)).toMatchObject({ is: 'unanswered' });
   // What they said is kept, so the same press goes on with the same one.
   expect(silent.alone.begun('test-1')).toEqual(ASK);
+});
+
+// Catches: the money moved a second time, because "Go on" couldn't ask anybody for a moment and the press after it began with a number of its own.
+it('keeps what was begun until our service says that it is over', async () => {
+  const one = tradesOf();
+  // The last signature is the one they turn down.
+  one.say.sign = (nth) => (nth === 4 ? { status: 'rejected' } : null);
+  expect(await one.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun: true });
+  const goOn = () => one.alone.start(ASK, () => undefined);
+  one.address.set(null);
+  expect(await goOn()).toMatchObject({ is: 'no', begun: true });
+  one.address.set(OWNER);
+  one.say.venue = false;
+  expect(await goOn()).toMatchObject({ is: 'no', begun: true });
+  one.say.venue = true;
+  one.world.answers = () => ({ ok: false, reason: 'error', status: 503, message: '', code: 'quant.strategy_unavailable' });
+  expect(await goOn()).toMatchObject({ is: 'no', begun: true });
+  expect(one.alone.begun('test-1')).toEqual(ASK);
+  one.world.answers = null;
+  expect(await goOn()).toEqual({ is: 'trades', id: RUN });
+  expect(one.signs).toHaveLength(5);
+  expect(new Set(one.calls.map(({ input }) => input['runId']))).toEqual(new Set([RUN]));
 });
 
 // Catches: an idea that lost money and never starts although they said yes to that, or one that starts on a yes to something else the lab said before.
