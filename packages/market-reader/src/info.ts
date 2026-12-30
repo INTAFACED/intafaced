@@ -27,6 +27,8 @@ const REPLAY_WEIGHT = 720;
  * They have the ceiling of the replay lookups, which read forty markets ahead for some minutes after every start: below it nobody's months would begin.
  */
 const FOLLOW_WEIGHT = 300;
+/** While nobody has opened a chart or an account for two minutes. All turns together still stop at `MOST_WEIGHT.follow` for them. */
+const FOLLOW_ALONE_WEIGHT = 600;
 /**
  * What a full hour's funding may ask in a minute: six markets. On 26 Dec 2026 it went before everything with 180 of them, and no chart came
  * for four minutes. It may use the room above the charts, so a busy minute never stops it, and what it asks doesn't count among what makes
@@ -271,7 +273,7 @@ export class InfoLine {
     );
     if (turn === 'owed') return Math.max(lineWait, this.owedBudget.waitMs(weight, OWED_WEIGHT));
     if (turn === 'replay') return Math.max(lineWait, this.replayBudget.waitMs(weight, REPLAY_WEIGHT));
-    if (turn === 'follow') return Math.max(lineWait, this.followBudget.waitMs(weight, FOLLOW_WEIGHT));
+    if (turn === 'follow') return Math.max(lineWait, this.followBudget.waitMs(weight, this.shareOfFollow(now)));
     return turn === 'person' && this.shouldPacePerson(weight) ? Math.max(lineWait, this.nextPacedMs - now) : lineWait;
   }
 
@@ -283,6 +285,10 @@ export class InfoLine {
   /** Somebody who pastes an account needs most of a minute at once, so a trader's months wait until they have it. */
   private mostFollow(now: number): number {
     return now - this.accountMs < ACCOUNT_LEFT_MS ? FOLLOW_WEIGHT : MOST_WEIGHT.follow;
+  }
+
+  private shareOfFollow(now: number): number {
+    return now - Math.max(this.personMs, this.accountMs) < PEOPLE_LEFT_MS ? FOLLOW_WEIGHT : FOLLOW_ALONE_WEIGHT;
   }
 
   private bookGoes({ request, weight }: Waiting): boolean {
