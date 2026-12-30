@@ -2,13 +2,9 @@ const hex = () => '0x' + Array.from({ length: 40 }, () => '0123456789abcdef'[Mat
 for (const size of ['laptop', 'phone']) {
   const p = await home(size); const pg = p.page;
   await pg.goto(new URL('/follow', pg.url()).href); await pg.waitForTimeout(6000);
-  const box = pg.getByRole('textbox', { name: /public address/i }).first();
-  await box.fill(hex());
-  const t0 = Date.now();
+  await pg.getByRole('textbox', { name: /public address/i }).first().fill(hex());
   await pg.getByRole('button', { name: 'Look', exact: true }).first().click();
-  await pg.getByText('Nobody can say').first().waitFor({ timeout: 90000 });
-  print(size, `answer after ${Date.now() - t0}ms:`, (await pg.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').match(/.{0,100}Nobody can say.{0,400}/)?.[0]);
+  await pg.waitForTimeout(12000);
+  print(size, pg.url().replace(/0x\w+/,'0x..'), (await pg.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,700));
   await p.snap('follow-unused');
-  await box.fill('0x123').catch(()=>{}); await pg.getByRole('button', { name: 'Look', exact: true }).first().click().catch(()=>{}); await pg.waitForTimeout(1500);
-  print(size, 'short address:', (await pg.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').match(/.{0,120}(42|address).{0,120}/i)?.[0]);
 }
