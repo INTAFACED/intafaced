@@ -1,12 +1,14 @@
 await page.getByRole('button', { name: /^Done/ }).last().click();
-globalThis.cut = 0; globalThis.sent = 0;
-page.on('request', (r) => { if (/venue\/submit/.test(r.url()) && /"actionKey":"cancel/.test(r.postData() || '')) sent++; });
-await page.route('**/api/v1/venue/submit', (route) => { if (/"actionKey":"cancel/.test(route.request().postData() || '')) { cut++; return route.abort('connectionfailed'); } return route.continue(); });
+await page.unroute('**/api/v1/venue/submit');
+const c2 = await page.context().newCDPSession(page); globalThis.lost2 = [];
+await c2.send('Fetch.enable', { patterns: [{ urlPattern: '*api/v1/venue/submit*', requestStage: 'Response' }] });
+c2.on('Fetch.requestPaused', (e) => { if (/"actionKey":"cancel/.test(e.request.postData || '')) { lost2.push(e.responseStatusCode); return c2.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionFailed' }); } return c2.send('Fetch.continueResponse', { requestId: e.requestId }); });
 await page.getByRole('tab', { name: /^Open orders/ }).click();
 await page.getByRole('button', { name: 'Cancel BTC limit', exact: true }).click();
 await page.getByRole('button', { name: /^Confirm cancel order/ }).click();
 let last = '';
-for (let i = 0; i < 30; i++) { await page.waitForTimeout(1000); const x = (await page.locator('body').innerText()).split('\n').filter(Boolean); const k = x.findIndex((s) => /Unconfirmed|go through|Declined|Exchange answered/i.test(s)); const s = k < 0 ? '' : x.slice(k, k + 7).join(' / '); if (s !== last) { last = s; print(s); } if (/go through|Declined|Exchange answered/.test(s)) break; }
-await t.snap('v2-cancel-dropped');
+for (let i = 0; i < 30; i++) { await page.waitForTimeout(1000); const x = (await page.locator('body').innerText()).split('\n').filter(Boolean); const k = x.findIndex((s) => /Unconfirmed|go through|Declined|Exchange answered|Receipt/i.test(s)); const s = k < 0 ? '' : x.slice(k, k + 7).join(' / '); if (s !== last) { last = s; print(s); } if (/go through|Declined|Exchange answered|Cancellation accepted/.test(s)) break; }
+await t.snap('v2-cancel-reply-lost');
 await page.waitForTimeout(5000);
-print('cut', cut, 'cancel sends', sent, kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
+print('reply dropped after status', lost2, 'cancel sends total', sent, kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
+await c2.send('Fetch.disable');
