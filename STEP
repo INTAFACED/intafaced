@@ -1,8 +1,14 @@
 const p = await home('phone'); const P = p.page;
-await P.keyboard.press('Escape');
-await P.getByRole('button',{name:'Your account'}).click(); await P.waitForTimeout(5000);
-const w = P.getByText('Who may act for you'); print('count', await w.count());
-if (await w.count()) { await w.first().click(); await P.waitForTimeout(5000); }
-await p.snap('acting');
-print((await P.getByRole('button').allInnerTexts()).filter(x=>/freeze|got in/i.test(x)));
-print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
+await P.getByRole('button',{name:'Your account'}).click(); await P.waitForTimeout(4000);
+await P.getByText('Who may act for you').first().click(); await P.waitForTimeout(4000);
+await P.getByRole('button',{name:/Freeze everything/}).click(); await P.waitForTimeout(4000);
+print('ASKS', (await P.getByRole('button').allInnerTexts()).filter(x=>/freeze|yes|confirm/i.test(x)));
+const b = P.getByRole('button',{name:/^(Freeze|Freeze everything|Yes, freeze.*|Freeze it)( Enter)?$/}).last();
+await b.click(); await P.waitForTimeout(6000);
+await p.snap('frozen');
+print('AFTER', (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));
+const main = () => page.getByRole('main').last();
+print('LAPTOP', page.url().replace(/^.*?\/\/[^/]+/,''), (await main().innerText()).replace(/\n+/g,' | ').slice(0,200));
+await main().getByRole('button',{name:'Let it trade',exact:true}).click().catch(e=>print('no button '+e.message.slice(0,200))); await page.waitForTimeout(20000);
+const s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const k=s.search(/frozen/i); print('RESULT', s.slice(Math.max(0,k-500), k+500));
+await t.snap('frozen-start');
