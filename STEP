@@ -1,5 +1,6 @@
-await page.unrouteAll({behavior:'ignoreErrors'});
 const p = await home('phone');
-await p.page.waitForTimeout(3000);
-await p.snap('home');
-print(await p.page.getByRole('button').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText).trim().replace(/\s+/g,' ').slice(0,30)).slice(0,30).join(' | ')));
+await p.page.getByRole('button',{name:/^Bitcoin 4/}).first().click();
+await p.page.waitForTimeout(5000);
+print(p.page.url().replace(/https?:\/\/[^/]+/,''));
+print(await p.page.getByRole('button').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText).trim().replace(/\s+/g,' ').slice(0,30)).slice(0,40).join(' | ')));
+await p.snap('coin');
