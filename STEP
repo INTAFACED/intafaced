@@ -1,11 +1,7 @@
 t = await open('phone'); page = t.page;
-const pressed=()=>page.getByRole('button',{name:/^(All the money|Half|A quarter|A tenth)$/}).evaluateAll(e=>e.filter(b=>b.getAttribute('aria-pressed')==='true'||b.getAttribute('aria-checked')==='true'||/\bon\b/.test(b.className)).map(b=>b.innerText));
-await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.getByRole('button',{name:'A quarter'}).click(); await page.waitForTimeout(800);
-await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(3500);
-print('pressed', await pressed(), 'yes disabled', await page.getByRole('button',{name:'Yes, test this'}).isDisabled());
-await page.getByRole('button',{name:/buy bitcoin when it drops 5%/}).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'← What you wrote'}).click(); await page.waitForTimeout(800);
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(3000);
-print('after return pressed', await pressed(), (await page.locator('body').innerText()).split('\n').filter(l=>/Each trade uses|set aside/.test(l)));
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/quarter|Half|tenth|All the money/.test(b.innerText)).map(b=>b.innerText+' '+Math.round(b.getBoundingClientRect().height)+' '+b.outerHTML.slice(0,120))));
+await page.getByRole('button',{name:'← Home'}).click().catch(()=>{}); await page.waitForTimeout(500);
+await page.getByRole('button',{name:/Test an idea/}).first().click(); await page.waitForTimeout(800);
+await page.getByRole('button',{name:/On DOGE/}).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(3000);
+await t.snap('start-form');
+const x=await page.locator('body').innerText(); print(x.slice(0,2600));
