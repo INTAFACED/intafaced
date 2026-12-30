@@ -26,6 +26,7 @@ const ASK: AloneAsk = {
   each: '250',
   named: ['candle', 'size'],
   accepts: null,
+  bigger: false,
   limits: { open: '250', times: '0.7', day: '25', total: '100' },
 };
 const cell = <T>(first: T) => {
@@ -272,24 +273,56 @@ it('keeps what was begun until our service says that it is over', async () => {
 });
 
 // Catches: an idea that lost money and never starts although they said yes to that, or one that starts on a yes to something else the lab said before.
-it('starts what the lab holds something against only after a yes to just that', async () => {
+it('starts what needs a yes only after a yes to just that', async () => {
   const one = tradesOf(),
-    test = { verdict: 'lost_money', says: 'It lost money.', needsYes: true, money: '1000', orderValue: '250', takeProfitPercent: null };
+    test = {
+      verdict: 'lost_money',
+      says: 'It lost money.',
+      needsYes: true,
+      isSizeFar: true,
+      money: '1000',
+      orderValue: '50',
+      takeProfitPercent: null,
+    },
+    yes = { testId: 'test-1', verdict: 'lost_money', size: { money: '500', orderValue: '250' } };
   one.world.answers = (path) => {
-    const said = one.calls.at(-1)!.input['acceptsVerdict'];
-    return path === 'strategyRuns.start' && said !== 'lost_money' ? { ok: true, data: { run: null, sign: null, test } } : undefined;
+    const said = one.calls.at(-1)!.input['yes'];
+    return path === 'strategyRuns.start' && JSON.stringify(said) !== JSON.stringify(yes)
+      ? { ok: true, data: { run: null, sign: null, test } }
+      : undefined;
   };
-  for (const accepts of [null, 'maybe_luck'])
-    expect(await one.alone.start({ ...ASK, accepts }, () => undefined)).toEqual({
+  for (const said of [{}, { accepts: 'maybe_luck', bigger: true }, { accepts: 'lost_money' }, { bigger: true }])
+    expect(await one.alone.start({ ...ASK, ...said }, () => undefined)).toEqual({
       is: 'asks',
       verdict: 'lost_money',
       says: 'It lost money.',
+      big: true,
       begun: false,
     });
-  expect(one.calls).toHaveLength(2);
+  expect(one.calls.map(({ input }) => input['yes'])).toEqual([
+    null,
+    { ...yes, verdict: 'maybe_luck' },
+    { ...yes, size: null },
+    { ...yes, verdict: null },
+  ]);
   expect(one.signs).toEqual([]);
   expect(one.alone.begun('test-1')).toBeNull();
-  expect(await one.alone.start({ ...ASK, accepts: 'lost_money' }, () => undefined)).toEqual({ is: 'trades', id: RUN });
+  expect(await one.alone.start({ ...ASK, accepts: 'lost_money', bigger: true }, () => undefined)).toEqual({ is: 'trades', id: RUN });
+});
+
+// Catches: a page that gives up, or asks for one more signature, because the exchange hasn't said yet what became of the last one.
+it('asks again by itself while the exchange has not said yet what became of a signature', async () => {
+  const one = tradesOf();
+  let silent = 2;
+  one.world.answers = (path) => {
+    const { signed } = one.calls.at(-1)!.input as { signed: { actionKey: string } | null };
+    if (path !== 'strategyRuns.start' || signed === null || one.signs.length < 4 || silent === 0) return undefined;
+    silent -= 1;
+    return { ok: false, reason: 'error', status: 503, message: 'not yet', code: 'quant.live_plan_unavailable' };
+  };
+  expect(await one.alone.start(ASK, () => undefined)).toEqual({ is: 'trades', id: RUN });
+  expect(silent).toBe(0);
+  expect(one.signs).toHaveLength(4);
 });
 
 // Catches: a signature that moves more than they typed, another account's permission, or anything that a real exchange would take.

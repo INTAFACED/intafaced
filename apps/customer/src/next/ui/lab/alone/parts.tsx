@@ -25,6 +25,7 @@ import {
   holdingOf,
   keptOf,
   kindsOf,
+  bigWords,
   knowOf,
   lossOf,
   madeZero,
@@ -103,9 +104,10 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
 
 /** Nothing is filled in for them. What their amounts come to stands beside them while they type. */
 export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; test: LabTest; result: LabResult }): JSX.Element | null {
-  const { form, know, begun, room, wrong, means, ready, missing, set, candle, knows, go, at } = alone.form(
+  const { form, know, begun, room, wrong, means, far, wants, ready, missing, set, candle, bigger, knows, go, at } = alone.form(
       test,
       knowOf(result, known(lab.rows) ?? []),
+      result.start,
     ),
     busy = alone.busy === at,
     typed = form?.typed,
@@ -177,6 +179,18 @@ export function Start({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
                   onClick={() => lab.fresh(test.words ?? '', test.idea)}
                 >
                   Test another
+                </button>
+              </span>
+            </div>
+          ) : null}
+          {far && means ? (
+            <div className="alone-asks">
+              <span>
+                <Lit of={bigWords(means, { money: result.start, each: test.asRun.each })} />
+              </span>
+              <span className="picks">
+                <button type="button" aria-pressed={wants} disabled={busy} onClick={bigger}>
+                  I want them that large
                 </button>
               </span>
             </div>

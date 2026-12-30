@@ -7,11 +7,14 @@ import {
   againWords,
   askOf,
   besideWords,
+  bigWords,
   headOf,
+  isFar,
   keptOf,
   knowOf,
   laneOf,
   lossOf,
+  missingIn,
   whyNot,
   wrongIn,
   type Form,
@@ -39,6 +42,7 @@ const form = (money: string, each: string, day: string, total: string, agreed: P
   typed: { money, each, day, total },
   candle: false,
   knows: false,
+  bigger: null,
   ...agreed,
 });
 const RIGHT = ['500', '200', '20', '100'] as const;
@@ -92,6 +96,34 @@ describe('who may start', () => {
       expect(askOf(form(...RIGHT, { knows: true }), TEST, ROOM, know)).toMatchObject({ accepts: know!.verdict });
     }
     expect(knowOf(luck, [])?.verdict).toBe('maybe_luck');
+  });
+});
+describe('trades far larger than those of its test', () => {
+  // Catches: trades fifty times as large that start without a word, or a question about amounts that are close to the tested ones.
+  it('are asked about, in dollars and against the money', () => {
+    const tested = { money: '1000', each: '100' };
+    for (const [money, each, far] of [
+      ['1000', '100', false],
+      ['1000', '200', false],
+      ['2000', '200', false],
+      ['1000', '200.01', true],
+      ['400', '90', true],
+      ['5000', '5000', true],
+    ] as const)
+      expect([each, money, isFar({ money, each }, tested)]).toEqual([each, money, far]);
+    expect(isFar({ money: '5000', each: '5000' }, { money: '1000', each: null })).toBe(false);
+    expect(bigWords({ money: '5000', each: '5000' }, tested)).toBe(
+      'One trade would be $5,000.00 of $5,000.00. In its test it was $100 of $1,000, so the test says little about trades that large.',
+    );
+  });
+  // Catches: a yes to one size that goes along with another one.
+  it('are signed only with a yes to exactly these amounts', () => {
+    const at = (money: string, each: string, bigger: string | null) =>
+      askOf(form(money, each, '20', '100', { bigger }), TEST, ROOM, null)?.bigger;
+    expect(at('500', '200', null)).toBe(false);
+    expect(at('500', '200', '200/500')).toBe(true);
+    expect(at('500', '201', '200/500')).toBe(false);
+    expect(missingIn(form(...RIGHT), TEST, null, true)).toBe('Say that you want trades that large.');
   });
 });
 describe('its limits', () => {
