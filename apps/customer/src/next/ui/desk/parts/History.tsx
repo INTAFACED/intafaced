@@ -399,7 +399,7 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
           empty="No past orders"
           cols={['Market', 'Side', 'Type', 'Price', 'Filled', 'Size', 'Status', 'Time']}
           row={({ order: r, ended, words, at }) => (
-            <tr key={r.id + at}>
+            <tr key={r.id + at} data-order-ref={r.venueId ?? r.id}>
               <td>
                 <MarketLink id={r.market} />
               </td>
@@ -414,8 +414,11 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
               </td>
               <td data-own>{typeof r.filled === 'string' ? units(r.filled) : 'Unknown'}</td>
               <td data-own>{units(r.size)}</td>
-              <td title={words}>{ended}</td>
-              <td>
+              <td title={words || undefined}>
+                {ended}
+                {words && words.toLowerCase() !== ended.toLowerCase() ? <small className="muted"> · {words}</small> : null}
+              </td>
+              <td title={r.venueId ?? r.id}>
                 {day(at)} · {clock(at)}
               </td>
             </tr>

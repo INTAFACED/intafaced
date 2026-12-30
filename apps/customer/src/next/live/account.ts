@@ -31,6 +31,7 @@ import { HOLE, holed, isDollar } from './money/past';
 import { liesApart } from './orders/aside';
 import { firedOf, orderFill } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
+import { endedBy } from './orders/words';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
 import type { Risked } from './risk/margin';
@@ -549,8 +550,10 @@ export const leaveBps = (get: Get, market: string, resting = false): Scaled | nu
 export function orderOf(one: VenueOrder, at: number): Order {
   const market = one.type === 'market';
   const role = one.trigger && one.trigger.role in KINDS ? KINDS[one.trigger.role as keyof typeof KINDS] : null;
+  const id = orderId(one);
   return {
-    id: orderId(one),
+    id,
+    ...(one.venueOrderId && one.venueOrderId !== id ? { venueId: one.venueOrderId } : {}),
     ...(one.origin === 'liquidation' ? { liquidation: one.venueClientOrderId === null ? 'venue' : 'client' } : {}),
     market: one.symbol,
     side: one.side,
@@ -612,7 +615,8 @@ export const past: Live<readonly Past[]> = live(whose, (get) =>
     rows.flatMap(({ order, placedAt }): Past[] => {
       const ended = isVenueOrderStatus(order.status) ? ENDED[order.status] : null;
       const at = Date.parse(placedAt);
-      return ended ? [{ order: orderOf(order, at), ended, words: order.cancelReason ?? '', at }] : [];
+      const words = order.cancelReason ? (endedBy(order.cancelReason) ?? order.cancelReason) : '';
+      return ended ? [{ order: orderOf(order, at), ended, words, at }] : [];
     }),
   ),
 );

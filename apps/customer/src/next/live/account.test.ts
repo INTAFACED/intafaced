@@ -376,3 +376,24 @@ it('names the coin that a trade counts in where that is not USDC, and that nobod
   expect(told('xyz:TSLA-PERP', market({ known: false }))).toBeUndefined();
   expect([told('flx:OIL-PERP', undefined), told('BTC-PERP', undefined)]).toEqual([null, undefined]);
 });
+
+it('exposes distinct venue order references on open orders and translates cancel reasons in past orders', async () => {
+  const { orderOf, past } = await import('./account');
+  const open = orderOf(
+    waitingOrder({
+      symbol: 'SOL-PERP',
+      side: 'buy',
+      price: '140',
+      venueOrderId: '172ed2f2-1-1',
+      venueClientOrderId: '0x9c4cad2bc72729c8c3bf0e1716bb3493',
+    }),
+    1000,
+  );
+  expect(open).toMatchObject({ id: '0x9c4cad2bc72729c8c3bf0e1716bb3493', venueId: '172ed2f2-1-1' });
+  const sameId = orderOf(
+    waitingOrder({ symbol: 'SOL-PERP', side: 'buy', price: '140', venueOrderId: 'same-1', venueClientOrderId: 'same-1' }),
+    1000,
+  );
+  expect(sameId.venueId).toBeUndefined();
+  expect(past).toBeDefined();
+});

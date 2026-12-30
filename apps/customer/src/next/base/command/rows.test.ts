@@ -2469,3 +2469,66 @@ it('leaves a purchase that is asked for to its answer, and never makes an order 
   ids('buy ETH');
   expect(said.mock.calls.some(([line]) => /buy eth/i.test(line))).toBe(true);
 });
+
+it('finds an open order in Search by its venue or client order reference, with or without cancel verb, and shows waiting and ref in subtext', () => {
+  const first: Order = {
+    id: '0x9c4cad2bc72729c8c3bf0e1716bb3493',
+    venueId: '172ed2f2-1-1',
+    market: ETH.id,
+    side: 'buy',
+    kind: 'limit',
+    size: '2',
+    filled: '0',
+    price: '2950',
+    trigger: null,
+    closesOnly: false,
+    at: 1,
+    role: 'entry',
+  };
+  const stop: Order = {
+    id: '0x12d1e36c2b657b65ee01b524e03aa3be',
+    venueId: '172ed2f2-1-2',
+    market: ETH.id,
+    side: 'sell',
+    kind: 'stop',
+    size: '2',
+    filled: '0',
+    price: null,
+    trigger: '2850',
+    closesOnly: true,
+    at: 1,
+    role: 'stop',
+    waitsFor: first.id,
+  };
+  const second: Order = {
+    id: '0x74bce15001dc7da59c020bd73e7e84f6',
+    venueId: '172ed2f2-1-3',
+    market: ETH.id,
+    side: 'buy',
+    kind: 'limit',
+    size: '3',
+    filled: '0',
+    price: '2900',
+    trigger: null,
+    closesOnly: false,
+    at: 2,
+    role: 'entry',
+  };
+  const box = new Command(basePlug({ orders: live([first, stop, second]) }), { here: () => ETH.id, open: () => undefined });
+  const find = (q: string) => {
+    box.open();
+    box.type(q);
+    return box.read().rows.filter((r) => r.thing.is === 'order');
+  };
+
+  expect(find('172ed2f2-1-1').map((r) => [r.id, r.note])).toEqual([
+    ['order:0x9c4cad2bc72729c8c3bf0e1716bb3493', '2 at 2,950.0 · 172ed2f2-1-1'],
+  ]);
+  expect(find('cancel 172ed2f2-1-2').map((r) => [r.id, r.note])).toEqual([
+    ['order:0x12d1e36c2b657b65ee01b524e03aa3be', '2 at 2,850.0 · waiting · 172ed2f2-1-2'],
+  ]);
+  expect(find('0x74bce15001dc7da59c020bd73e7e84f6').map((r) => r.id)).toEqual(['order:0x74bce15001dc7da59c020bd73e7e84f6']);
+  expect(find('74bce150').map((r) => r.id)).toEqual(['order:0x74bce15001dc7da59c020bd73e7e84f6']);
+  // Short strings under 4 characters must not spuriously match hex references.
+  expect(find('74b')).toEqual([]);
+});

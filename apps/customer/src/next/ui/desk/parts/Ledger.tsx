@@ -222,8 +222,9 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
     watching = usePlug().mode === 'watching';
   const filled = typeof r.filled === 'string' ? r.filled : null;
   const partial = filled !== null && cmp(filled, '0') > 0 && cmp(filled, r.size) < 0;
+  const ref = r.venueId ?? r.id;
   return (
-    <tr className={market === r.market ? 'selected' : ''}>
+    <tr className={market === r.market ? 'selected' : ''} data-order-ref={ref || undefined}>
       <td>
         {selected != null && (
           <input
@@ -258,7 +259,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
         {partial && <small> / {units(r.size)}</small>}
       </td>
       <td>{r.closesOnly ? 'Yes' : 'No'}</td>
-      {watching && r.undated ? null : <td>{r.undated ? 'Unknown' : doneAt(r.at)}</td>}
+      {watching && r.undated ? null : <td title={ref || undefined}>{r.undated ? 'Unknown' : doneAt(r.at)}</td>}
       <td>
         {!watching && (
           <Tool name="close" label={'Cancel ' + base(r.market) + ' ' + r.kind} click={() => review({ do: 'cancel', orders: [r.id] })} />

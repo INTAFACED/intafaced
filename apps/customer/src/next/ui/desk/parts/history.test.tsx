@@ -583,3 +583,50 @@ test('distinguishes a market order without a limit from a missing price, and kee
     ['stop', '120.00'],
   ]);
 });
+
+test('shows plain cancellation reasons in History Orders without repeating the status label, and exposes order refs', async () => {
+  const row = (id: string, ended: Past['ended'], words: string, venueId?: string): Past => ({
+    order: {
+      id,
+      ...(venueId ? { venueId } : {}),
+      kind: 'stop',
+      market: 'SOL-PERP',
+      side: 'sell',
+      size: '2',
+      filled: '0',
+      price: null,
+      trigger: '135',
+      at: 1,
+      closesOnly: true,
+    },
+    at: 2,
+    ended,
+    words,
+  });
+  const plug = partial<Plug>({
+    who: IN,
+    past: known([
+      row('0x1111', 'cancelled', 'its entry ended before it filled', 'v-1-2'),
+      row('0x2222', 'cancelled', 'its trade was closed', 'v-1-4'),
+      row('0x3333', 'cancelled', ''),
+      row('0x4444', 'filled', 'Filled'),
+    ]),
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity orders />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const rows = [...document.querySelectorAll<HTMLTableRowElement>('tbody tr')];
+  expect(rows.map((r) => r.cells[6]?.textContent)).toEqual([
+    'cancelled · its entry ended before it filled',
+    'cancelled · its trade was closed',
+    'cancelled',
+    'filled',
+  ]);
+  expect(rows.map((r) => r.dataset.orderRef)).toEqual(['v-1-2', 'v-1-4', '0x3333', '0x4444']);
+});

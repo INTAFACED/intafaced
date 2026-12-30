@@ -1842,6 +1842,28 @@ export function createOrders(deps: OrdersDeps) {
   }
 
   /** One signed action can be several orders, and the exchange answers for each. Its "accepted" is only about the action. */
+  function goneCancelWords(refusals: readonly { readonly code: string; readonly detail: string }[], count: number): string {
+    const kindOfGone = (detail: string): 'filled' | 'cancelled' | 'expired' | 'unknown' => {
+      if (/\balready\s+filled\b/i.test(detail)) return 'filled';
+      if (/\balready\s+cancel(?:l)?ed\b/i.test(detail)) return 'cancelled';
+      if (/\balready\s+expired\b/i.test(detail)) return 'expired';
+      return 'unknown';
+    };
+    const kinds = refusals.map((one) => kindOfGone(one.detail));
+    const single = kinds.length > 0 && kinds.every((k) => k === kinds[0]) ? kinds[0]! : 'unknown';
+    const gone = refusals.length;
+    if (count === 1) {
+      if (single === 'filled') return 'That order already filled.';
+      if (single === 'cancelled') return 'That order was already cancelled.';
+      if (single === 'expired') return 'That order had already expired.';
+      return 'That order was gone already: filled or cancelled.';
+    }
+    if (single === 'filled') return `${gone} of ${count} orders already filled.`;
+    if (single === 'cancelled') return `${gone} of ${count} orders were already cancelled.`;
+    if (single === 'expired') return `${gone} of ${count} orders had already expired.`;
+    return `${gone} of ${count} orders were gone already: filled or cancelled.`;
+  }
+
   function eachOrder(step: Extract<Step, { do: 'act' }>, result: ActionResult, market: string): Sent {
     const sent = taken(result);
     const legs = result.kind === 'outcome' && result.outcome.accepted ? (result.outcome.legs ?? []) : [];
@@ -1849,7 +1871,8 @@ export function createOrders(deps: OrdersDeps) {
     if (step.intent.kind !== 'cancel_orders') return sent;
     const odd = legs.flatMap((leg) => (leg.accepted ? [] : [leg.refusal]));
     const stays = odd.filter((one) => !GONE.has(one.code));
-    const gone = odd.length - stays.length;
+    const goneRefusals = odd.filter((one) => GONE.has(one.code));
+    const gone = goneRefusals.length;
     if (stays.length === 0 && (gone === 0 || !(step.asked || step.mustCancel))) return sent;
     const count = step.gone.length;
     const why = stays[0]
@@ -1857,10 +1880,7 @@ export function createOrders(deps: OrdersDeps) {
           stays[0].code,
           `The exchange didn't cancel ${count === 1 ? 'that order' : `${stays.length} of ${count} orders`}, so ${stays.length === 1 ? 'it still rests' : 'they still rest'}: ${stays[0].detail}.`,
         )
-      : refusal(
-          'next.no_such_order',
-          `${count === 1 ? 'That order was' : `${gone} of ${count} orders were`} gone already: filled or cancelled.`,
-        );
+      : refusal('next.no_such_order', goneCancelWords(goneRefusals, count));
     // What has to go first didn't go, or there is nothing left that did.
     if (!step.asked || odd.length === count) return turnedDown(why);
     const done = `${count - odd.length} of ${count} orders ${count - odd.length === 1 ? 'is' : 'are'} cancelled.`;

@@ -287,6 +287,8 @@ export interface Order {
   /** A forced close identified by the venue alone, or also by a client order id. */
   liquidation?: 'venue' | 'client';
   id: string;
+  /** The exchange's own order reference, where it differs from `id`. */
+  venueId?: string;
   market: MarketId;
   side: 'buy' | 'sell';
   kind: 'limit' | 'market' | 'stop' | 'target';
