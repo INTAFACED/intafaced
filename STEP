@@ -1,5 +1,8 @@
-let y=await page.locator('main.lab').innerText(); print('BTC', y.slice(0,420)); print(y.match(/Counting your tries[\s\S]{0,150}/)?.[0]); print(y.match(/Too few trades to say anything\.[\s\S]{0,150}/)?.[0]); await t.snap('btc-phone');
-await page.getByRole('button',{name:/^DOGE/}).click(); await page.waitForTimeout(3000);
-let x=await page.locator('main.lab').innerText(); print('DOGE', x.slice(0,700));
-const more = page.getByRole('button',{name:/more checks passed/}); 
-print(x.match(/Money left behind each trade[\s\S]{0,200}/)?.[0]); print(x.match(/with its money used up[^\n]*/)?.[0]); await t.snap('doge-phone');
+t = await home('phone'); page = t.page;
+await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/−79\.1%/}).first().click(); await page.waitForTimeout(3500);
+const x=await page.locator('main.lab').innerText(); print('DOGE', x.slice(0,700)); await t.snap('doge');
+print(x.match(/Money left behind each trade[\s\S]{0,200}/)?.[0]); print(x.match(/with its money used up[^\n]*/)?.[0]);
+await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/\+123\.4%/}).first().click(); await page.waitForTimeout(3500);
+const y=await page.locator('main.lab').innerText(); print('BTC', y.slice(0,420)); print(y.match(/Counting your tries[\s\S]{0,150}/)?.[0]); print(y.match(/Too few trades to say anything\.[\s\S]{0,150}/)?.[0]); await t.snap('btc');
