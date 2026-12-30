@@ -17,7 +17,7 @@ import { useCollects } from './here.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
 import { PhoneAsks } from './lines.tsx';
-import { fullDay } from './words.ts';
+import { fullDay, openSays } from './words.ts';
 import { PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -358,6 +358,78 @@ test.each([
   expect(says()[0]).toMatch(/^Hold to pay/);
 });
 
+// Catches: "it didn't get through, try that one again" about a repeat whose payment is on its way or has just arrived.
+test.each([
+  ['on its way', '$20.00 to @test_ana is on its way already. It is what you pay them every week.'],
+  ['unsure', '$20.00 to @test_ana may be on its way. Nobody can say yet. It is what you pay them every week.'],
+  ['arrived', '$20.00 reached @test_ana just now. It is what you pay them every week.'],
+] as const)('a time of a repeat that is %s is told as what it is before the same person is paid again', (state, words) => {
+  const [now, week] = [Date.now(), 7 * 86_400_000];
+  expect(
+    openSays(
+      item({
+        kind: 'repeat',
+        way: 'out',
+        amount: '20',
+        note: null,
+        state: 'runs',
+        every: 'week',
+        each: [
+          { at: now - week, state: 'arrived' },
+          { at: now - 1000, state },
+          { at: now + week, state: 'planned' },
+        ],
+      }),
+    ),
+  ).toBe(words);
+});
+
+// Catches: 20 more to somebody who gets the same 20 every week by itself, and no word about it. And a press more for what is only good to know.
+test.each([
+  ['the phone', PhoneSurePay],
+  ['the Mac', GlassSurePay],
+] as const)(
+  'a repeat of the same amount to the same person is named before the press, which stays one press, on %s',
+  async (_face, Sure) => {
+    const draft = { do: 'pay', to: ana, amount: '20', opened: 1 } as const,
+      next = Date.now() + 3 * 86_400_000,
+      r = partial<PayReviewed>({
+        draft,
+        to: ana,
+        amount: '20',
+        note: null,
+        fee: '0',
+        have: null,
+        must: [],
+        open: [],
+        runs: [
+          item({
+            id: 'r1',
+            kind: 'repeat',
+            way: 'out',
+            amount: '20',
+            state: 'runs',
+            every: 'week',
+            each: [
+              { at: Date.now() - 4 * 86_400_000, state: 'arrived' },
+              { at: next, state: 'planned' },
+            ],
+          }),
+        ],
+        ends: Date.now() + 1e6,
+        asks: 0,
+        until: Date.now() + 60_000,
+      });
+    await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
+    await vi.waitFor(() =>
+      expect(box.textContent).toContain(
+        `You pay @test_ana $20.00 every week already, next on ${fullDay(next)}. This one goes on top of that.`,
+      ),
+    );
+    expect([...box.querySelectorAll('button')].map((b) => b.textContent ?? '')).toEqual([expect.stringMatching(/^Hold to pay/)]);
+  },
+);
+
 // Catches: "you opened it on another device" to somebody who only signed out and in, and "try it again" where nothing can be tried again.
 test.each([
   ['the phone', PhonePaid],
@@ -368,7 +440,7 @@ test.each([
     link = item({ ...loose, id: 'l2', kind: 'link', who: null, may: [] });
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="p1" at={0} />);
   expect(box.textContent).toMatch(
-    /opened here before you signed out, or on another device.* until .* Finish this one instead of a new one/,
+    /opened in another tab, on another device, or here before you signed out.* until .* Finish this one instead of a new one/,
   );
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="l2" at={0} />);
   expect(box.textContent).toMatch(/may still go out, until .* After that nothing leaves for it\./);

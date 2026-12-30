@@ -1,5 +1,5 @@
 import { mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { DAY_MS, HOUR_MS, type Bars, type Market, type Tape, type Terms } from '@intafaced/follow-sum';
+import { DAY_MS, HOUR_MS, untoldDays, type Bars, type Funding, type Fill, type Market, type Tape, type Terms } from '@intafaced/follow-sum';
 import type { AccountReading, BarReading, MarketReading } from './source.js';
 
 const MINUTE_MS = 60_000;
@@ -95,6 +95,58 @@ export function barsFor(reading: AccountReading, coins: readonly string[], { fro
   return wanted;
 }
 
+/** So many reads of the exchange's hourly rates one trader may cost. What they don't reach stays unknown. */
+const RATE_READS = 12;
+/** One read tells 500 hours. */
+const RATE_DAYS = 20;
+/** Holding a coin itself costs nothing, and neither does one side of a prediction. */
+const isHeldForFree = (coin: string): boolean => !coin.includes(':') && /[@/#+]/.test(coin);
+
+/** Which of the exchange's hourly rates stand in for what the trader's own payments don't tell. The stretches with the most such hours come first. */
+export function ratesFor(
+  { fills, open, funding }: Pick<AccountReading, 'fills' | 'open' | 'funding'>,
+  { fromMs, untilMs }: Span,
+): readonly { readonly coin: string; readonly startMs: number; readonly endMs: number }[] {
+  if (funding === null) return [];
+  const untold = untoldDays({ fills: fillsOf(fills), open: openOf(open), funding: fundingOf(funding) }, { fromMs, untilMs });
+  const reads: { coin: string; startMs: number; endMs: number; hours: number }[] = [];
+  for (const { coin, dayMs, hours } of untold) {
+    if (isHeldForFree(coin)) continue;
+    const last = reads.at(-1);
+    const isSame = last !== undefined && last.coin === coin && dayMs - last.startMs < RATE_DAYS * DAY_MS;
+    const read = isSame ? last : { coin, startMs: dayMs, endMs: 0, hours: 0 };
+    if (!isSame) reads.push(read);
+    // The payment of a full hour is written down some moments after it.
+    read.endMs = Math.min(dayMs + DAY_MS - 1, untilMs + PAID_WITHIN_MS);
+    read.hours += hours;
+  }
+  return reads
+    .sort((a, b) => b.hours - a.hours)
+    .slice(0, RATE_READS)
+    .map(({ coin, startMs, endMs }) => ({ coin, startMs, endMs }));
+}
+
+const fillsOf = (fills: AccountReading['fills']): Fill[] =>
+  fills.map((fill) => ({
+    ...fill,
+    price: parseAmount(fill.price),
+    size: parseAmount(fill.size),
+    before: parseAmount(fill.before),
+    // A fee in something else than dollars is only paid for a coin, and coins aren't followed.
+    fee: parseAmount(fill.fee ?? '0'),
+  }));
+const openOf = (open: AccountReading['open']): Tape['open'] => open.map(({ coin, size }) => ({ coin, size: parseAmount(size) }));
+const fundingOf = (funding: NonNullable<AccountReading['funding']>): Funding[] =>
+  funding.map((row) => ({ ...row, size: parseAmount(row.size), amount: parseAmount(row.amount) }));
+function ratesOf(rates: AccountReading['rates']): Map<string, Map<number, Amount>> {
+  const by = new Map<string, Map<number, Amount>>();
+  for (const { coin, atMs, rate } of rates) {
+    const hours = by.get(coin) ?? new Map<number, Amount>();
+    by.set(coin, hours.set(Math.round(atMs / HOUR_MS) * HOUR_MS, parseAmount(rate)));
+  }
+  return by;
+}
+
 /** What was read, as the sum takes it. `gapsUnknown`: markets without a live book just now, which get the widest gap of the others. */
 export function tapeOf(
   reading: AccountReading,
@@ -121,18 +173,12 @@ export function tapeOf(
   return {
     gapsUnknown: markets.filter(({ exchangeFeeBps, gapBps }) => exchangeFeeBps !== null && gapBps === null).length,
     tape: {
-      fills: reading.fills.map((fill) => ({
-        ...fill,
-        price: parseAmount(fill.price),
-        size: parseAmount(fill.size),
-        before: parseAmount(fill.before),
-        // A fee in something else than dollars is only paid for a coin, and coins aren't followed.
-        fee: parseAmount(fill.fee ?? '0'),
-      })),
+      fills: fillsOf(reading.fills),
       knownFromMs: reading.knownFromMs,
-      open: reading.open.map(({ coin, size }) => ({ coin, size: parseAmount(size) })),
+      open: openOf(reading.open),
       openAtMs: reading.openAtMs,
-      funding: reading.funding?.map((row) => ({ ...row, size: parseAmount(row.size), amount: parseAmount(row.amount) })) ?? null,
+      funding: reading.funding && fundingOf(reading.funding),
+      rates: ratesOf(reading.rates),
       worth: reading.worth.map(({ atMs, worth, made }) => ({ atMs, worth: parseAmount(worth), made: parseAmount(made) })),
       moves: reading.moves.map(({ atMs, worth }) => ({ atMs, worth: parseAmount(worth) })),
       markets: known,

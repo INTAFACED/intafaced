@@ -47,6 +47,7 @@ import type {
   PayOutcome,
   PayProblem,
   PayReviewed,
+  PayState,
 } from '../../plug/pay';
 import { cell } from '../cell';
 import type { Reading } from '../services';
@@ -106,12 +107,19 @@ export interface PayDeps {
   /** What was confirmed here and has no answer yet. */
   readonly waits: Keeps<readonly Waiting[]>;
   /** What was made in this browser. Of one that isn't here nobody can say whether it was confirmed on another device. */
-  readonly made: Keeps<readonly { readonly id: string; readonly ends: number }[]>;
+  readonly made: Keeps<readonly MadeHere[]>;
   /** The front door says that its service runs. */
   readonly runs: Store<boolean>;
   readonly wait?: (ms: number) => Promise<void>;
 }
-type Keeps<T> = { read(): Known<T>; watch(tell: () => void): () => void; set(next: T): void };
+/** `look`: takes what another tab of this browser has written since. */
+type Keeps<T> = { read(): Known<T>; watch(tell: () => void): () => void; set(next: T): void; look?(): void };
+export interface MadeHere {
+  readonly id: string;
+  readonly ends: number;
+  /** Since when a tab of this browser is about to send it: from the press until it is kept with its signature, or turned down. */
+  readonly pressed?: number;
+}
 type Kind = 'payments' | 'repeats' | 'links';
 /** Confirmed and sent, and nobody has said what became of it. Kept before it goes out, so that a reload in between still knows of it. */
 export interface Waiting {
@@ -218,8 +226,18 @@ export function createPay(deps: PayDeps): Pay {
 
   // ---- what was confirmed and has no answer
   const waiting = (get: Get): readonly Waiting[] => (get(userId) === null ? [] : (valueOf(get(deps.waits)) ?? []));
-  const keep = (w: Waiting): void => deps.waits.set([...(valueOf(deps.waits.read()) ?? []).filter((x) => x.id !== w.id), w]);
+  /** Each tab reads and writes the same two lists, so a page looks before it writes, and before it says that nothing is open. */
+  const lookInBrowser = (): void => {
+    deps.waits.look?.();
+    deps.made.look?.();
+  };
+  if (typeof window !== 'undefined') window.addEventListener('storage', lookInBrowser);
+  const keep = (w: Waiting): void => {
+    lookInBrowser();
+    deps.waits.set([...(valueOf(deps.waits.read()) ?? []).filter((x) => x.id !== w.id), w]);
+  };
   const drop = (id: string): void => {
+    lookInBrowser();
     const all = valueOf(deps.waits.read()) ?? [];
     if (all.some((x) => x.id === id)) deps.waits.set(all.filter((x) => x.id !== id));
   };
@@ -227,6 +245,7 @@ export function createPay(deps: PayDeps): Pay {
   const signedIn = (x: PayItem | null | undefined): x is PayItem => !!x && x.state !== 'asked';
   const isSettled = (x: PayItem): boolean => x.final || !['on its way', 'unsure', 'arrived'].includes(x.state);
   function settle(listed: readonly PayItem[]): void {
+    lookInBrowser();
     const all = valueOf(deps.waits.read()) ?? [],
       still = all.filter((w) => !listed.some((x) => x.id === w.id && signedIn(x) && isSettled(x)) && Date.now() < w.ends + SETTLES_MS);
     if (still.length < all.length) deps.waits.set(still);
@@ -250,7 +269,15 @@ export function createPay(deps: PayDeps): Pay {
   const hasIt = (o: Outcome): boolean => o.what !== null && o.answer !== 'not_paid';
   const became = perKey((key) => {
     const [, id] = key.split(' ') as [string, string];
-    return deps.read(`next-people-pay-one:${key}`, (signal) => outcomeOf(id, signal), ASKED_MS);
+    // What counts is whether it was asked long enough after the press, and the same answer again would tell no newer time. So that goes along.
+    return deps.read(
+      `next-people-pay-one:${key}`,
+      async (signal) => {
+        const asOf = new Date().toISOString();
+        return mapped(await outcomeOf(id, signal), (is) => ({ ...is, asOf }));
+      },
+      ASKED_MS,
+    );
   });
   const itemOfWaiting = (get: Get, w: Waiting): PayItem => {
     const one = get(became(`${whose(get)} ${w.id}`)),
@@ -312,33 +339,51 @@ export function createPay(deps: PayDeps): Pay {
       return more.length || gone.length ? [...gone, ...more, ...listed].sort((a, b) => b.at - a.at) : listed;
     });
   });
-  /** What was made elsewhere and isn't signed as far as the service knows. Nobody here can say whether it was confirmed there, so it may still come in. */
-  const loose = (o: Overview): PayItem[] => {
-    const here = new Set([...(valueOf(deps.made.read()) ?? []), ...(valueOf(deps.waits.read()) ?? [])].map((x) => x.id));
+  /** What was pressed in this page and isn't over. Its own review shows that one. */
+  const pressing = new Set<string>();
+  /**
+   * What was made elsewhere and isn't signed as far as the service knows. Nobody here can say whether it was confirmed there, so it may still come in.
+   * One that a tab of this browser is about to send counts as such too.
+   */
+  const loose = (o: Overview, isElse: (id: string) => boolean = () => true): PayItem[] => {
+    const goes = (x: MadeHere): boolean => x.pressed !== undefined && Date.now() - x.pressed < JUST_NOW_MS && isElse(x.id),
+      made = (valueOf(deps.made.read()) ?? []).filter((x) => !goes(x)),
+      here = new Set([...made, ...(valueOf(deps.waits.read()) ?? [])].map((x) => x.id));
     return unsignedOf(o, Date.now()).filter((x) => !here.has(x.id));
   };
   const elsewhere = live(whose, (get): Answer<readonly PayItem[]> => {
     get(deps.made);
     get(deps.waits);
-    return map(overview(get), loose);
+    return map(overview(get), (o) => loose(o, (id) => !pressing.has(id)));
   });
   /**
    * What is still open towards the same person, and the same amount that has just reached them: so that nobody pays them twice because an answer got lost,
    * here or on another device, or because they asked twice for the same money.
    */
-  const openTo = (who: Payee | null, { id: but, amount }: { id: string; amount: Dec }, now: Overview | null): readonly PayItem[] => {
-    if (!who) return [];
+  const openTo = (
+    who: Payee | null,
+    { id: but, amount }: { id: string; amount: Dec },
+    now: Overview | null,
+  ): { open: readonly PayItem[]; runs: readonly PayItem[] } => {
+    if (!who) return { open: [], runs: [] };
+    lookInBrowser();
     const same = (x: PayItem): boolean => x.id !== but && x.who?.handle.toLowerCase() === who.handle.toLowerCase(),
       all = valueOf(items.read()) ?? [],
       listed = now ? itemsOf(now, () => null) : [],
       // What this page knows comes first: it has what the service hasn't got.
       both = [...all, ...listed.filter((x) => !all.some((y) => y.id === x.id)), ...(now ? loose(now) : (valueOf(elsewhere.read()) ?? []))];
-    const justNow = (x: PayItem): boolean =>
-      x.state === 'arrived' && dec(x.amount) === dec(amount) && (!x.final || Date.now() - x.at < JUST_NOW_MS);
-    return both.filter(
-      (x) =>
-        same(x) && x.way === (x.kind === 'ask' ? 'in' : 'out') && (['on its way', 'unsure', 'not there'].includes(x.state) || justNow(x)),
-    );
+    const equal = (x: PayItem): boolean => dec(x.amount) === dec(amount),
+      justNow = (x: PayItem): boolean => x.state === 'arrived' && equal(x) && (!x.final || Date.now() - x.at < JUST_NOW_MS),
+      // One time of a repeat is a payment like any other while it goes out, and for a moment after it.
+      goesNow = ({ at, state }: { at: number; state: PayState }): boolean =>
+        state === 'on its way' || state === 'unsure' || (state === 'arrived' && Date.now() - at < JUST_NOW_MS),
+      theirs = both.filter((x) => same(x) && x.way === (x.kind === 'ask' ? 'in' : 'out')),
+      running = theirs.filter((x) => x.kind === 'repeat' && x.state === 'runs' && equal(x)),
+      going = running.filter((x) => x.each?.some(goesNow));
+    return {
+      open: theirs.filter((x) => ['on its way', 'unsure', 'not there'].includes(x.state) || justNow(x) || going.includes(x)),
+      runs: running.filter((x) => !going.includes(x)),
+    };
   };
   const people = live(whose, (get): Answer<readonly Payee[]> => map(overview(get), (o) => peopleOf(itemsOf(o, () => null))));
 
@@ -517,9 +562,10 @@ export function createPay(deps: PayDeps): Pay {
         ? is(repeatToSignSchema, made.repeat)
         : is(paymentToSignSchema, made.payment);
   }
-  const keepMade = (id: string, ends: number): void => {
-    const all = (valueOf(deps.made.read()) ?? []).filter((x) => x.id !== id && x.ends > Date.now());
-    deps.made.set([...all, { id, ends }]);
+  const keepMade = (one: MadeHere): void => {
+    lookInBrowser();
+    const all = (valueOf(deps.made.read()) ?? []).filter((x) => x.id !== one.id && x.ends > Date.now());
+    deps.made.set([...all, one]);
   };
   async function review(d: PayDraft): Promise<PayReviewed | Refused> {
     const user = userId.read(),
@@ -548,7 +594,7 @@ export function createPay(deps: PayDeps): Pay {
     const m = one.data,
       list = await reads;
     if (userId.read() !== user) return OTHER;
-    if (d.do !== 'answer') keepMade(m.id, m.ends);
+    if (d.do !== 'answer') keepMade({ id: m.id, ends: m.ends });
     const wrong =
       (await m.wrong({ from: address, chainId: stands.chainId, token: stands.token })) ??
       (asked
@@ -587,7 +633,7 @@ export function createPay(deps: PayDeps): Pay {
       fee: '0',
       have: most === null || after === null || after < ZERO ? null : { before: most, after: str(after) },
       must: mustOf(who),
-      open: openTo(who, m, list?.ok ? list.data : null),
+      ...openTo(who, m, list?.ok ? list.data : null),
       ...(m.times && total ? { times: m.times, total } : {}),
       ends: m.ends,
       asks: deps.asksThem() ? m.toSign.length : 0,
@@ -623,7 +669,11 @@ export function createPay(deps: PayDeps): Pay {
     const s = sealed.get(r);
     if (!s) return { result: 'refused', code: 'next.review_unknown', words: 'Review it again. Nothing was sent.' };
     if (s.going) return s.going;
-    s.going = go(r, s, agreed).finally(() => (s.going = null));
+    s.going = go(r, s, agreed).finally(() => {
+      s.going = null;
+      // By now it is kept with its signature, or it was turned down.
+      if (pressing.delete(r.id) && userId.read() === s.user) keepMade({ id: r.id, ends: r.ends });
+    });
     return s.going;
   }
   async function go(r: PayReviewed, s: Sealed, agreed: readonly string[]): Promise<PayOutcome> {
@@ -636,11 +686,14 @@ export function createPay(deps: PayDeps): Pay {
     if (r.open.length && !agreed.includes(PAY_ANYWAY))
       return refuse(no('next.one_is_open', 'Another payment to them is still open. Look at that one first. Nothing was sent.'));
     if (r.to) {
+      // Said before the look, so that of two tabs that are pressed together at least one sees the other.
+      pressing.add(r.id);
+      keepMade({ id: r.id, ends: r.ends, pressed: Date.now() });
       // The review is minutes old by now, and the same person can have been paid from another tab or device since.
       const now = await call(overviewSchema, 'GET', '/v1/overview');
       if (userId.read() !== s.user) return refuse(OTHER);
       if (!now.ok) return refuse(no('next.pay_away', 'We couldn’t look whether they were paid just now. Nothing was sent. Try it again.'));
-      if (openTo(r.to, r, now.data).some((x) => !r.open.some((y) => y.id === x.id))) {
+      if (openTo(r.to, r, now.data).open.some((x) => !r.open.some((y) => y.id === x.id))) {
         again();
         return refuse(
           no('next.one_is_open', `Another payment to @${r.to.handle} came up just now. Nothing was sent. Look at that one first.`),

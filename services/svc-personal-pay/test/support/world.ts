@@ -218,7 +218,7 @@ export class World {
   async ok<T>(
     who: Human,
     record: ProcedureRecord & { readonly output: z.ZodType<T> },
-    more: { at?: Record<string, string>; body?: unknown } = {},
+    more: { at?: Record<string, string>; body?: unknown; by?: string } = {},
   ): Promise<T> {
     const { status, json } = await this.ask(who, record, more);
     if (status !== 200) throw new Error(`${record.name} answered ${status}: ${JSON.stringify(json)}`);

@@ -18,7 +18,7 @@ import { isFromHere } from './past-door.js';
  */
 export interface TraderPastOptions {
   readonly addresses: Pick<AddressReader, 'fills' | 'fillsByTime' | 'funding' | 'moves' | 'record' | 'states' | 'role' | 'others'> | null;
-  readonly prices: Pick<MarketReader, 'pastCandles'>;
+  readonly prices: Pick<MarketReader, 'pastCandles' | 'pastFunding'>;
   readonly listed: () => readonly ListedCoin[];
   readonly book: (coin: string) => Promise<AsOf<VenueBook>>;
   readonly dexs: readonly string[];
@@ -31,6 +31,8 @@ const BODY_MOST = 4_096;
 const COINS_MOST = 100;
 /** The exchange keeps the newest 10,000 trades of an account and tells 2,000 at once. */
 const PAGES = 5;
+/** Whoever is known for a shorter time gets no answer (`LEAST_MS` in packages/follow-sum/src/answer.ts). */
+const LEAST_KNOWN_MS = 14 * DAY_MS;
 
 type Body = Readonly<Record<string, unknown>>;
 class Asked extends Error {}
@@ -64,6 +66,8 @@ async function tradesOf(
   const known = newest.fromMs;
   if (known === null || known <= startMs) return { knownFromMs: known, fills: newest.lines };
   const reach = Math.max(startMs, known - Math.floor(((endMs - known) * (PAGES - 1) * 3) / 4));
+  // Even with all of those pages it would be too short a time, and for a machine they take minutes in which others wait.
+  if (reach > startMs && endMs - reach < LEAST_KNOWN_MS) return { knownFromMs: known, fills: newest.lines };
   const older: RealFill[] = [];
   let from = reach;
   let isWhole = false;
@@ -215,11 +219,20 @@ async function bars({ prices }: TraderPastOptions, body: Body, signal: AbortSign
   return rows.map(({ openMs, open, high, low, close }) => [openMs, open, high, low, close]);
 }
 
+/** What a long paid to a short each hour, for everybody. One read: whoever wants more hours than it tells asks for a shorter time. */
+async function rates({ prices }: TraderPastOptions, body: Body, signal: AbortSignal): Promise<unknown> {
+  const coin = text(body, 'coin');
+  const { rows, isFull } = await prices.pastFunding({ coin, ...span(body), signal });
+  if (isFull) throw new Asked('that is longer than one read');
+  return rows.map(({ timeMs, rate }) => ({ coin, atMs: timeMs, rate }));
+}
+
 /** Answers what begins with `TRADER_PAST`. False: it is somebody else's. */
 export function traderPast(options: TraderPastOptions): (req: http.IncomingMessage, res: http.ServerResponse) => boolean {
   const does: Readonly<Record<string, (body: Body, signal: AbortSignal) => Promise<unknown>>> = {
     account: (body, signal) => account(options, body, signal),
     funding: (body, signal) => funding(options, body, signal),
+    rates: (body, signal) => rates(options, body, signal),
     markets: (body) => markets(options, body),
     bars: (body, signal) => bars(options, body, signal),
   };

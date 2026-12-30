@@ -16,6 +16,7 @@ import type { Deal } from './plug/deal.ts';
 import type { Done, MarketsPart } from './plug/markets.ts';
 import type { Drawn, Money, Sums, Where } from './plug/money.ts';
 import type { PersonHere } from './plug/person.ts';
+import type { Protected } from './plug/protected.ts';
 import type { Reading } from './plug/reading.ts';
 import type { Rest, Story } from './plug/rest.ts';
 
@@ -1388,6 +1389,8 @@ export interface Plug {
   person?: PersonHere;
   /** What the person has, what may leave and what is on its way: `plug/money.ts`. */
   money?: Money;
+  /** Money behind two keys at an address of its own: `plug/protected.ts`. Absent wherever it is switched off. */
+  protected?: Protected;
   /** A public account of the real exchange as their play money: `plug/copy.ts`. Absent where nothing can be copied. */
   copy?: CopyPart;
   /** Fresh dollars where the money isn't real, and the accounts from before: `plug/runs.ts`. Absent everywhere else. */

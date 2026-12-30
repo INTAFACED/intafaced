@@ -4,7 +4,7 @@ import { parseAmount as $ } from '@intafaced/ledger-client/money';
 import { expect, it } from 'vitest';
 import { Source, type AccountReading } from './source.js';
 import { gapsIn } from './store.js';
-import { barsFor, coinsOf, piecesOf } from './tape.js';
+import { barsFor, coinsOf, piecesOf, ratesFor } from './tape.js';
 
 const UNTIL = 500 * DAY_MS;
 const WINDOW = { fromMs: UNTIL - 90 * DAY_MS, untilMs: UNTIL };
@@ -26,6 +26,7 @@ const reading = (fills: AccountReading['fills'], open: AccountReading['open'] = 
   open,
   openAtMs: UNTIL,
   funding: [],
+  rates: [],
   worth: [],
   moves: [],
 });
@@ -129,4 +130,26 @@ it.each([0, 1, 13, 23])('every whole hour of the time lies in exactly one piece,
     expect(endMs).toBeGreaterThan(startMs);
   }
   expect(pieces.at(-1)?.endMs).toBeLessThan(untilMs + HOUR_MS);
+});
+
+// Catches: a trader with a hundred markets who costs a hundred more reads, and coins that cost nothing to hold asked for at all.
+it('asks for the rates of those days only which their own payments don’t tell, the most hours first and never too many', () => {
+  const held = [{ ...fill('BTC', 1, UNTIL - 60 * DAY_MS), size: '1' }];
+  const paid = (days: readonly number[]): AccountReading['funding'] =>
+    days.map((day) => ({ coin: 'BTC', size: '1', amount: '0', atMs: UNTIL - day * DAY_MS, hours: 24 }));
+  const told = Array.from({ length: 61 }, (_, day) => day);
+  const reads = (funding: AccountReading['funding'], fills = held) =>
+    ratesFor({ ...reading(fills, fills.map(({ coin }) => ({ coin, size: '1' }))), funding }, WINDOW); // prettier-ignore
+  expect(reads(paid(told))).toEqual([]);
+  expect(reads(null)).toEqual([]);
+  expect(reads(paid(told.filter((day) => day !== 30 && day !== 29 && day !== 5)))).toEqual([
+    { coin: 'BTC', startMs: UNTIL - 30 * DAY_MS, endMs: UNTIL - 28 * DAY_MS - 1 },
+    { coin: 'BTC', startMs: UNTIL - 5 * DAY_MS, endMs: UNTIL - 4 * DAY_MS - 1 },
+  ]);
+  for (const { startMs, endMs } of reads([])) expect(endMs - startMs).toBeLessThan(500 * HOUR_MS);
+  // The payment of the last hour comes some moments after it.
+  expect(Math.max(...reads([]).map(({ endMs }) => endMs))).toBeGreaterThan(UNTIL + 60_000);
+  expect(reads([], [{ ...held[0]!, coin: '@142' }, { ...held[0]!, coin: 'PURR/USDC' }])).toEqual([]); // prettier-ignore
+  const many = Array.from({ length: 40 }, (_, n) => fill(`C${n}`, 1, UNTIL - (n + 1) * DAY_MS));
+  expect(reads([], many)).toHaveLength(12);
 });

@@ -1,6 +1,7 @@
 /** What a refusal of the lab means for the person in front of it, in words they can act on. */
 import type { RefusalCode } from '@intafaced/strategy-lab-contract';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
+import { timeWords } from '../../base/locale';
 import type { LabNo } from '../../plug/lab';
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
@@ -35,7 +36,8 @@ const SAID: Readonly<Record<RefusalCode, string>> = {
   'lab.code_too_slow': 'The code takes too long to run. Make it simpler.',
   'lab.code_too_big': 'The code is too long. Paste less of it.',
   'lab.number_too_big': 'A number in it is too big to count with.',
-  'lab.busy': 'Another test of yours is still running. Wait for it, then try again.',
+  'lab.busy': 'Two of your tests are still running. Wait for one of them, then try again.',
+  'lab.hour_full': 'You’ve reached the limit for one hour, so nothing was tested. Try again later.',
   'lab.database_down': 'Your ideas can’t be read or saved at the moment. Try again in a minute.',
 };
 export const AWAY = 'Testing isn’t answering right now. Everything else works. Try again in a minute.';
@@ -56,6 +58,12 @@ const isCode = (code: string | undefined): code is RefusalCode => code !== undef
 
 export const wordsOf = (code: string | undefined): string | null => (isCode(code) ? SAID[code] : null);
 
+/** The time of day and not how long it takes: the sentence stays on the screen while the hour goes on. Rounded up, so that it is never too early. */
+const roomAgain = (seconds: number): string => {
+  const at = Math.ceil((Date.now() + seconds * 1000) / 60_000) * 60_000;
+  return `You’ve reached the limit for one hour, so nothing was tested. You can go on at ${timeWords(at, { hour: '2-digit', minute: '2-digit' })}.`;
+};
+
 /** Why a test that began has no result. A code that isn't about the idea is a fault of ours: the lab tests the same again when it is asked, and counts one try. */
 export function failedAs(code: string | undefined): { readonly words: string; readonly ours: boolean } {
   const words = wordsOf(code);
@@ -67,7 +75,7 @@ export function failedAs(code: string | undefined): { readonly words: string; re
 export function noOf(failure: Failure): LabNo {
   const { code, problems, offers } = failure;
   if (code === 'lab.sign_in' || failure.reason === 'unauthorized') return { ok: false, words: DOOR, door: true };
-  const words = wordsOf(code);
+  const words = code === 'lab.hour_full' && failure.waitSeconds !== undefined ? roomAgain(failure.waitSeconds) : wordsOf(code);
   if (!words) {
     if (failure.reason === 'uncertain') return { ok: false, words: LOST };
     const away = wentNowhere(failure) || failure.reason !== 'error' || (failure.status ?? 0) >= 500;

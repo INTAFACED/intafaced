@@ -50,12 +50,13 @@ const history = (all: readonly RealFill[], { newest, most, keeps = all.length }:
   return { asked, reads };
 };
 
+const PRICES: TraderPastOptions['prices'] = { pastCandles: async () => [], pastFunding: async () => ({ rows: [], isFull: false }) };
 let server: http.Server;
 afterEach(() => new Promise((done) => server.close(done)));
 async function door(options: Partial<TraderPastOptions>) {
   const past = traderPast({
     addresses: null,
-    prices: { pastCandles: async () => [] },
+    prices: PRICES,
     listed: () => [] as readonly ListedCoin[],
     book: () => Promise.reject(new Error('no book')),
     dexs: [],
@@ -168,6 +169,21 @@ it('says from when on the trades are known when the exchange has dropped the old
   expect(body.fills).toHaveLength(40);
 });
 
+// Catches: ten thousand trades of a machine read for minutes, with everybody else waiting, for an answer that nobody can say anything.
+it('asks for no older trades where even all of them would be too few days', async () => {
+  const asked = async (days: number) => {
+    // Ten trades reach over so many days, and the reader could go back three times as far.
+    const all = Array.from({ length: 200 }, (_, n) => fill(END - ((200 - n) * days * DAY) / 10 + 5, String(n)));
+    const told = history(all, { newest: 10, most: 1_000 });
+    const { body } = await (await door({ addresses: told.reads }))('account', question);
+    server.close();
+    return { pages: told.asked.length, trades: body.fills.length, days: Math.round((END - body.knownFromMs) / DAY) };
+  };
+  expect(await asked(3)).toEqual({ pages: 0, trades: 10, days: 3 });
+  // The control: a little slower, and two weeks can be known.
+  expect(await asked(4)).toMatchObject({ days: 16 });
+});
+
 // Catches: hours that are paid for twice or left out where one piece ends and the next begins, and trades that wait for them after all.
 it('tells what holding cost piece by piece, and the trades without waiting for it', async () => {
   const wanted: { fromMs: number; untilMs: number }[] = [];
@@ -211,9 +227,24 @@ it('no refusal names the address, and whoever asks for somebody outside this mac
 it('past prices go out in the small share of this reader, and without the bar that is still open', async () => {
   const asked: unknown[] = [];
   const bar = { openMs: END - DAY, open: '1', high: '3', low: '0.5', close: '2', volume: '9' };
-  const ask = await door({ prices: { pastCandles: async (q) => (asked.push(q), [bar]) } });
+  const ask = await door({ prices: { ...PRICES, pastCandles: async (q) => (asked.push(q), [bar]) } });
   expect((await ask('bars', { coin: 'BTC', interval: '1h', startMs: END - DAY, endMs: END })).body).toEqual([
     [END - DAY, '1', '3', '0.5', '2'],
   ]);
   expect(asked).toMatchObject([{ coin: 'BTC', interval: '1h', startMs: END - DAY, endMs: END - 1, turn: 'follow' }]);
+});
+
+// Catches: a page of rates cut off in the middle and told as if it were all, so that the hours behind it count as nothing.
+it('what a long paid a short each hour is told as the exchange wrote it down, and never a page that was cut off', async () => {
+  const asked: unknown[] = [];
+  const rows = [{ timeMs: END - 3_600_000, rate: '-0.0000077877', premium: null }];
+  const past = (isFull: boolean): Partial<TraderPastOptions> => ({
+    prices: { ...PRICES, pastFunding: async (q) => (asked.push(q), { rows, isFull }) },
+  });
+  const question = { coin: 'xyz:BOT', startMs: END - DAY, endMs: END };
+  const ask = await door(past(false));
+  expect((await ask('rates', question)).body).toEqual([{ coin: 'xyz:BOT', atMs: END - 3_600_000, rate: '-0.0000077877' }]);
+  expect(asked).toMatchObject([question]);
+  server.close();
+  expect((await (await door(past(true)))('rates', question)).status).toBe(400);
 });

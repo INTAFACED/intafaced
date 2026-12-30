@@ -81,6 +81,7 @@ export const STRATEGY_RUN_ENDS = [
   'account_frozen',
   'daily_loss',
   'total_loss',
+  'person_daily_loss',
   'unprotected',
   'strategy_failed',
   'service_away',
@@ -119,8 +120,28 @@ export const strategyRunSchema = z.object({
 });
 export type StrategyRun = z.infer<typeof strategyRunSchema>;
 
-/** `sign`: the next thing for their wallet. Null: nothing is left to sign. `run` is null until their account for it stands. */
-export const strategyRunStartedSchema = z.object({ run: strategyRunSchema.nullable(), sign: toSign.nullable() });
+/** What the lab says about the test that a run takes over, to show before anybody says yes. */
+const testBehind = z.object({
+  /** The lab's verdict by its name (`VERDICTS` of the lab), and its own sentence about it. */
+  verdict: z.string(),
+  says: z.string(),
+  /** Something speaks against it, such as a loss or luck, and `acceptsVerdict` didn't name it. Nothing was started, signed or stored. */
+  needsYes: z.boolean(),
+  /** What the test began with and what its first trade was worth, in dollars. They belong beside what the person chose for the run. */
+  money: amount,
+  orderValue: amount,
+  /** Where the test took its profit, checked at the close of a candle. A strategy of ours does the same while it runs. Null: no target. */
+  takeProfitPercent: amount.nullable(),
+});
+/**
+ * `sign`: the next thing for their wallet. Null: nothing is left to sign, or `test.needsYes`. `run` is null until their account for it stands.
+ * `test` is null once the run stands, and where no test is behind it.
+ */
+export const strategyRunStartedSchema = z.object({
+  run: strategyRunSchema.nullable(),
+  sign: toSign.nullable(),
+  test: testBehind.nullable(),
+});
 
 export const strategyRunsNowSchema = z.object({
   /** False: no strategy can be started here. What once ran can still be stopped. */
@@ -217,6 +238,9 @@ const refusals: Refusals = Object.freeze({
   /** The run is on another market, candle or stop than the test it says it takes over. */
   'quant.test_differs': 'CONFLICT',
   'quant.test_unfinished': 'CONFLICT',
+  /** The lab says that it knew prices from later, or didn't give the same result twice. No yes helps here. */
+  'quant.test_broken': 'CONFLICT',
+  'quant.test_on_made_up_prices': 'CONFLICT',
   'quant.test_unread': 'SERVICE_UNAVAILABLE',
   /** Anything else that the exchange or the door to it said no to. The words say what. */
   'quant.strategy_refused': 'BAD_REQUEST',
@@ -279,6 +303,8 @@ export const STRATEGY_RUNS_START = defineProcedure({
       .array(z.enum(['interval', 'size']))
       .max(2)
       .default([]),
+    /** The verdict of the lab that they were shown (`test.verdict` of an answer before) and said yes to. Null: they said yes to none. */
+    acceptsVerdict: z.string().max(40).nullable().default(null),
     limits: strategyRunLimitsSchema,
     signed: strategyRunSignedSchema.nullable().default(null),
   }),

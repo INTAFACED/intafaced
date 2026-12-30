@@ -12,6 +12,7 @@ import {
   coinsOf,
   PAID_WITHIN_MS,
   piecesOf,
+  ratesFor,
   tapeOf,
   type BarName,
   type WantedBars,
@@ -314,6 +315,25 @@ export class Looks {
     return rows;
   }
 
+  /** Where their own payments don't tell what an hour cost, the rate for everybody does. Undefined: the look was deleted meanwhile. */
+  private async rates(
+    look: Waiting,
+    { reading, ...span }: Pick<First, 'reading' | 'fromMs' | 'untilMs'>,
+  ): Promise<AccountReading['rates'] | undefined> {
+    const rows: AccountReading['rates'] = [];
+    for (const read of ratesFor(reading, span)) {
+      if (!(await this.options.store.isWanted(look.id))) return undefined;
+      this.asks += 1;
+      const got = await this.during(look, (signal) => this.options.source.rates(read, signal)).catch((error: unknown) => {
+        // A market of which the exchange tells no rates: those hours stay unknown, and the answer says so.
+        if (error instanceof SourceError && error.code === 'wrong') return [];
+        throw error;
+      });
+      rows.push(...got);
+    }
+    return rows;
+  }
+
   /** Null: the first part has settled it already, or nobody wants it any more. */
   private async reading(look: Waiting): Promise<Kept | null> {
     const { store, appFeeBps, clock = Date.now } = this.options;
@@ -331,7 +351,9 @@ export class Looks {
     const funding = await this.funding(look, { reading, fromMs, untilMs });
     // Nobody wants it any more.
     if (funding === undefined) return null;
-    const kept: Kept = { fromMs, untilMs, readAt: new Date(now), reading: { ...reading, funding } };
+    const rates = await this.rates(look, { reading: { ...reading, funding }, fromMs, untilMs });
+    if (rates === undefined) return null;
+    const kept: Kept = { fromMs, untilMs, readAt: new Date(now), reading: { ...reading, funding, rates } };
     await store.keep(look, kept);
     await store.progress(look.id, 40);
     return kept;

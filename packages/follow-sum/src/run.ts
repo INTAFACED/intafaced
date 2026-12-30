@@ -28,6 +28,7 @@ interface Coin {
   readonly heldNow: Amount;
   readonly hourly: ReadonlyMap<number, Funding>;
   readonly daily: ReadonlyMap<number, Funding>;
+  readonly rates: ReadonlyMap<number, Amount>;
   /** The trader's size over the hours of a day, by day. Worked out when a run first asks for it. */
   readonly heldOver: Map<number, HeldOver>;
 }
@@ -61,13 +62,13 @@ export function ready(tape: Tape): Ready {
   const coins = new Map<string, Coin>();
   for (const [coin, market] of tape.markets) {
     const paid = funding.get(coin) ?? [];
+    const theirs = { fills: fills.get(coin) ?? [], heldNow: tape.open.find((one) => one.coin === coin)?.size ?? ZERO };
     coins.set(coin, {
       market,
       prices: new Prices(tape.bars.get(coin) ?? []),
-      fills: fills.get(coin) ?? [],
-      heldNow: tape.open.find((one) => one.coin === coin)?.size ?? ZERO,
-      hourly: new Map(paid.filter(({ hours }) => hours === 1).map((row) => [hourOf(row.atMs), row])),
-      daily: new Map(paid.filter(({ hours }) => hours > 1).map((row) => [dayOf(row.atMs), row])),
+      ...theirs,
+      ...toldBy(paid, theirs),
+      rates: tape.rates.get(coin) ?? new Map(),
       heldOver: new Map(),
     });
   }
@@ -84,6 +85,63 @@ export function heldAt({ fills, heldNow }: Pick<Coin, 'fills' | 'heldNow'>, atMs
   }
   const [older, newer] = [fills[low - 1], fills[low]];
   return newer ? newer.before : older ? afterOf(older) : heldNow;
+}
+
+/**
+ * Which hour or which day each payment tells of. A line for a whole day is dated at its midnight, and when they held for one hour of that day only, it
+ * looks like the payment of midnight: then it is the only line of the day, and at midnight they held something else.
+ */
+function toldBy(paid: readonly Funding[], theirs: Pick<Coin, 'fills' | 'heldNow'>): Pick<Coin, 'hourly' | 'daily'> {
+  const lines = new Map<number, number>();
+  for (const { atMs } of paid) lines.set(dayOf(atMs), (lines.get(dayOf(atMs)) ?? 0) + 1);
+  const isDay = ({ atMs, hours, size }: Funding): boolean =>
+    hours > 1 || (atMs === dayOf(atMs) && lines.get(atMs) === 1 && heldAt(theirs, atMs) !== size);
+  return {
+    hourly: new Map(paid.filter((row) => !isDay(row)).map((row) => [hourOf(row.atMs), row])),
+    daily: new Map(paid.filter(isDay).map((row) => [dayOf(row.atMs), row])),
+  };
+}
+
+/** The trader's size over the hours of a day up to the end of the time. */
+function overDay(coin: Pick<Coin, 'fills' | 'heldNow'>, day: number, untilMs: number): HeldOver {
+  let [net, all] = [ZERO, ZERO];
+  // Payments fall on full hours, and the line of the last day tells only of those up to the end.
+  for (let hour = day; hour < day + DAY_MS && hour <= untilMs; hour += HOUR_MS) {
+    const size = heldAt(coin, hour);
+    net += size;
+    all += abs(size);
+  }
+  return { net, all };
+}
+/** Whoever was on both sides that day for nearly as long: what is left of the two payments says nothing about either of them. */
+const tellsNothing = ({ net, all }: HeldOver): boolean => net === ZERO || abs(net) * 2n < all;
+
+/**
+ * The days on which the trader's own payments don't tell what an hour of holding cost: a line is missing, or one line sums up a day on which they
+ * turned. Only for those the rate that the exchange wrote down for everybody is needed.
+ */
+export function untoldDays(
+  { fills, open, funding }: Pick<Tape, 'fills' | 'open'> & { readonly funding: readonly Funding[] },
+  { fromMs, untilMs }: Pick<Terms, 'fromMs' | 'untilMs'>,
+): { readonly coin: string; readonly dayMs: number; readonly hours: number }[] {
+  const untold: { coin: string; dayMs: number; hours: number }[] = [];
+  for (const coin of new Set([...fills, ...open].map((one) => one.coin))) {
+    const mine = fills.filter((fill) => fill.coin === coin);
+    const about = { fills: mine, heldNow: open.find((one) => one.coin === coin)?.size ?? ZERO };
+    const { hourly, daily } = toldBy(
+      funding.filter((row) => row.coin === coin),
+      about,
+    );
+    for (let dayMs = dayOf(fromMs); dayMs <= untilMs; dayMs += DAY_MS) {
+      const over = overDay(about, dayMs, untilMs);
+      if (over.all === ZERO) continue;
+      let hours = 0;
+      for (let hour = Math.max(dayMs, fromMs + HOUR_MS); hour < dayMs + DAY_MS && hour <= untilMs; hour += HOUR_MS)
+        if (heldAt(about, hour) !== ZERO && !hourly.has(hour) && !(daily.has(dayMs) && !tellsNothing(over))) hours += 1;
+      if (hours > 0) untold.push({ coin, dayMs, hours });
+    }
+  }
+  return untold;
 }
 
 /** What the exchange wants behind a position of this worth. Below it, for all of them together, it closes them by force. */
@@ -132,7 +190,7 @@ interface Mine {
   /** What the position brought up to now. */
   brought: Amount;
   /** The follower's size summed up over the hours of a day whose funding is told in one line, a short below zero. */
-  readonly days: Map<number, { size: Amount; hours: number }>;
+  readonly days: Map<number, { size: Amount; hours: number; byRate: Amount | null }>;
 }
 
 /** The prices of one position since the last look. `surely`: the worst one of a bar that lies wholly inside that time. */
@@ -440,28 +498,22 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
   const heldOver = (about: Coin, day: number): HeldOver => {
     const known = about.heldOver.get(day);
     if (known) return known;
-    let [net, all] = [ZERO, ZERO];
-    // Payments fall on full hours, and the line of the last day tells only of those up to the end.
-    for (let hour = day; hour < day + DAY_MS && hour <= untilMs; hour += HOUR_MS) {
-      const size = heldAt(about, hour);
-      net += size;
-      all += abs(size);
-    }
-    about.heldOver.set(day, { net, all });
-    return { net, all };
+    const over = overDay(about, day, untilMs);
+    about.heldOver.set(day, over);
+    return over;
   };
   const payDays = (beforeMs: number): void => {
     for (const one of mine.values())
-      for (const [day, { size, hours }] of one.days) {
+      for (const [day, { size, hours, byRate }] of one.days) {
         if (day >= beforeMs) continue;
         one.days.delete(day);
         const { about } = one;
         const row = about.daily.get(day);
-        const { net, all } = heldOver(about, day);
-        // Whoever was on both sides that day for nearly as long: what is left of the two payments says nothing about either of them.
-        if (!row || net === ZERO || abs(net) * 2n < all) fundingUnknown += hours;
+        const over = heldOver(about, day);
+        const isTold = row !== undefined && !tellsNothing(over);
+        const paid = isTold ? divFloor(row.amount * size, over.net) : byRate;
+        if (paid === null) fundingUnknown += hours;
         else {
-          const paid = divFloor(row.amount * size, net);
           lines.funding += paid;
           if (one.held !== ZERO) one.brought += paid;
         }
@@ -478,6 +530,11 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
     }
     return null;
   };
+  /** By the rate the exchange wrote down for everybody, at the price of that hour. */
+  const byRateOf = ({ about, held, price, pricedMs }: Mine, hourMs: number): Amount | null => {
+    const rate = about.rates.get(hourMs);
+    return rate === undefined || hourMs - pricedMs > QUIET_MS ? null : divFloor(-held * price * rate, SCALE * SCALE);
+  };
   const payHour = (hourMs: number): void => {
     for (const one of open) {
       const { about } = one;
@@ -485,16 +542,21 @@ export function run({ coins, fills, theirMoney }: Ready, terms: Terms, { counts 
       mark(one, hourMs);
       if (hourMs - one.pricedMs > QUIET_MS) hoursUnpriced += 1;
       const row = about.hourly.get(hourMs);
-      const late = row || about.daily.has(dayOf(hourMs)) ? null : payLate(one, hourMs);
+      const byRate = byRateOf(one, hourMs);
+      const late = row || byRate !== null || about.daily.has(dayOf(hourMs)) ? null : payLate(one, hourMs);
       if (row && row.size !== ZERO) {
         const paid = divFloor(row.amount * one.held, row.size);
         lines.funding += paid;
         one.brought += paid;
       } else if (about.daily.has(dayOf(hourMs))) {
-        const day = one.days.get(dayOf(hourMs)) ?? { size: ZERO, hours: 0 };
+        const day = one.days.get(dayOf(hourMs)) ?? { size: ZERO, hours: 0, byRate: ZERO };
         day.size += one.held;
         day.hours += 1;
+        day.byRate = day.byRate === null || byRate === null ? null : day.byRate + byRate;
         one.days.set(dayOf(hourMs), day);
+      } else if (byRate !== null) {
+        lines.funding += byRate;
+        one.brought += byRate;
       } else if (late !== null) {
         lines.funding += late;
         one.brought += late;

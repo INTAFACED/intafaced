@@ -698,10 +698,13 @@ live/fill-result.ts
   =gross → realisedPnl
   settledOf() → add#0:gross | add#1:amount
 live/from-wallet/index.ts
+  .about → about | buy.decimals | buy
+  .after → max#0:newest
   .all → ask
-  .amount → amount | sells | atLeast
+  .amount → amount | sell.decimals | sell | buy.decimals | buy
   .appData → desk.fee
   .ask → ask
+  .atLeast → buy.decimals | buy
   .buyToken → buy ×2
   .calls → value
   .coin → ask
@@ -711,8 +714,8 @@ live/from-wallet/index.ts
   .fee → fee.bps | value.fee | value | desk.fee ×2
   .gift → practice.gives | value ×2
   .gives → gives ×2 | ask.give | ask | give
-  .least → least ×2 | data.atLeast
-  .leastAmount → atLeast | buy.decimals | buy
+  .least → least ×3 | buy.decimals ×2 | buy ×2
+  .network → value
   .notes → value
   .price → ask.price | ask | amount ×4
   .repeats → value
@@ -727,17 +730,20 @@ live/from-wallet/index.ts
   .view → view.value | value
   .wallet → value
   .watch → add#0:tell
+  =about → decimals | about | buy.decimals | buy
   =at → price ×3
-  =atLeast → data.atLeast | buy.decimals | buy
   =d → stop
+  =fits → decimals ×3 | give
   =free → sub#1:needed
   =fromView → value ×2
   =fuelShort → fuel.amount ×2 | takes ×2 | takes.amount
   =give → give ×2
   =have → have
-  =least → buy.decimals ×3 | buy ×3
+  =least → least | buy.decimals ×3 | buy ×3
+  =leastPerPart → buy.decimals | buy
   =listed → value ×2
   =mark → coin
+  =missing → value
   =node → reach
   =now → value
   =open → min#0:REPEAT_OPEN
@@ -746,15 +752,12 @@ live/from-wallet/index.ts
   =q → sell ×2 | buy ×2
   =signature → order.typed | desk.chainId ×2 | typedData ×2 | value.chainId | value
   =units → give | sell.decimals | sell
-  =unread → value ×3
   =v → value ×2 | view.value
   =valueOf → value
   =within → min#0:REPEAT_BPS
   =works → add#0:id
   go() no#1 → stop
   go() → add#0:id
-  review() unitsOf#0 → sells | atLeast
-  review() unitsOf#1 → sell.decimals | sell | buy.decimals | buy
   sendStep() set#1 → max#0:block
   stillRight() → result
 live/from-wallet/items.ts
@@ -10893,8 +10896,8 @@ live/door/from-mail.ts → 1 | 0
 live/door/index.ts → 3 | 5
 live/door/mail-links.ts → 4 | 1
 live/door/words.ts → 0 | 16
-live/from-wallet/index.ts → 43 | 12
-live/from-wallet/items.ts → 5 | 1
+live/from-wallet/index.ts → 49 | 16
+live/from-wallet/items.ts → 4 | 1
 live/from-wallet/later.ts → 0 | 2
 live/from-wallet/notes.ts → 0 | 2
 live/from-wallet/steps.ts → 0 | 1

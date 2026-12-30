@@ -265,6 +265,8 @@ export const en = {
     'What you let it lose in one day is used up, or its next trade could have lost more than was left. What it held is being closed.',
   'notify.trade.strategy_run.ended.body_total_loss':
     'What you let it lose in total is used up, or its next trade could have lost more than was left. What it held is being closed.',
+  'notify.trade.strategy_run.ended.body_person_daily_loss':
+    'You reached your own loss limit for the day, so all your strategies stopped. What this one held is being closed. You can start it again once the new day begins.',
   'notify.trade.strategy_run.ended.body_unprotected':
     'Its position stood without a stop, so it is being closed. Look at the run to see what it made.',
   'notify.trade.strategy_run.ended.body_strategy_failed':

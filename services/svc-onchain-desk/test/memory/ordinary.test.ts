@@ -245,6 +245,23 @@ describe('7: money that waits', () => {
     expect(chain.settle(await uidOf(goesOn), ACCOUNT, goesOn.params, goesOn.schedule)).toBe(true);
   });
 
+  // Catches: the same, when no other draft came between: one order sells what waited, and another fetches just as much.
+  it('nor does an old draft take what an order fetched after another one sold what waited', async () => {
+    const sells = await placed('1800');
+    await desk.settle();
+    const fetches = await placed('1750');
+    chain.give(WETH, ACCOUNT, eth(1));
+    await desk.settle();
+    const old = (await desk.home(WALLET)).steps[0]!;
+    desk.setPrice(1_740);
+    chain.goTo(chain.time + 12);
+    expect(chain.settle(await uidOf(sells), ACCOUNT, sells.params, null)).toBe(true);
+    expect(chain.send(ACCOUNT, COW.poller.address, fundingCall(fetches.schedule)).ok).toBe(true);
+    expect(await chain.balance(WETH.address, ACCOUNT)).toBe(eth(1));
+    expect(chain.send(WALLET, old.to, old.data).ok).toBe(false);
+    expect(chain.settle(await uidOf(fetches), ACCOUNT, fetches.params, fetches.schedule)).toBe(true);
+  });
+
   it('is free only once the sale is final', async () => {
     const stop = await placed();
     chain.give(WETH, ACCOUNT, eth(0.5));

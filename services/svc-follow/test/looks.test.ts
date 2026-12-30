@@ -427,6 +427,32 @@ it('refuses a vault in plain words, and says it when the same person has other a
   }
 });
 
+// Catches: "nobody can say" and "not sure" about traders of whose payments the exchange dropped some, though it tells everybody what those hours cost.
+it('hours that their own payments don’t tell are read from the rates for everybody, and stay unknown only without those', async () => {
+  const [some, none] = [accountOf(911), accountOf(912)];
+  const own = holder();
+  const funding = (own.reading.funding ?? []).filter(({ atMs }, n) => atMs < NOW - 35 * 86_400_000 || n % 9 !== 0);
+  for (const address of [some, none]) pasts.set(address, { ...own, reading: { ...own.reading, funding } });
+  const { create, ready } = service();
+  const { answer } = await ready('anna', (await create('anna', some)).id);
+  const whole = EXAMPLES.holder.answer;
+  expect(answer?.unknown.filter(({ what }) => what === 'funding')).toEqual([]);
+  expect(answer).toMatchObject({ verdict: whole?.verdict, unsure: whole?.unsure });
+  expect(Number(answer?.paid?.funding)).toBeCloseTo(Number(whole?.paid?.funding), 2);
+  const asked = exchange.asked.filter((one) => one.startsWith('rates'));
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.length).toBeLessThanOrEqual(12);
+  // Another question about the same trader needs none of it again.
+  await ready('anna', (await create('anna', some, { money: '2000' })).id);
+  expect(exchange.asked.filter((one) => one.startsWith('rates'))).toEqual(asked);
+
+  exchange.tellsNo('rates');
+  const blind = await ready('anna', (await create('anna', none)).id);
+  expect(blind.state).toBe('ready');
+  expect(blind.answer?.unknown.find(({ what }) => what === 'funding')?.count).toBeGreaterThan(0);
+  expect(blind.answer?.unsure).toContain('funding');
+});
+
 // Catches: everybody behind a trader on a hundred markets waiting until all of those are read, half an hour or more.
 it('a trader on many markets is read in rounds, and those behind them go in between', async () => {
   const many = accountOf(904);

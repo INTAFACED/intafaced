@@ -26,16 +26,14 @@ export class PersonDayCounter extends DayCounter {
       throw new DayUnreadError('unread', 'an account was opened while the day was read');
     const elsewhere = others.reduce((sum, { result }) => add(sum, result), ZERO);
     const result = add(here.result, elsewhere);
-    const { resultAt } = here;
+    const { resultAt, lossAt: _lossAt, ...rest } = here;
     return {
-      ...here,
+      ...rest,
       result,
       loss: lossOf(result),
       asOf: new Date(Math.min(here.asOf.getTime(), ...others.map(({ asOf }) => asOf.getTime()))),
-      ...(resultAt && {
-        resultAt: (positions: readonly DayPosition[]) => add(resultAt(positions), elsewhere),
-        lossAt: (positions: readonly DayPosition[]) => lossOf(add(resultAt(positions), elsewhere)),
-      }),
+      // Positions of one account say nothing about what the others lose by then, so with others beside it nobody counts on from this one.
+      ...(resultAt && others.length === 0 && { resultAt, lossAt: (positions: readonly DayPosition[]) => lossOf(resultAt(positions)) }),
     };
   }
 }

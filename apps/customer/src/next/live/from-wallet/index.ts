@@ -5,7 +5,16 @@
  * an order's own number is its key, and a transaction with the same number goes into the network only once.
  */
 import type { CowOrderWire } from '@intafaced/onchain-desk-contract';
-import { desk as deskSchemas, type DeskView, type OrderTerms, type OrderView, type Step, type TypedData, type WalletView } from './schemas';
+import {
+  desk as deskSchemas,
+  type DeskView,
+  type QuoteView,
+  type OrderTerms,
+  type OrderView,
+  type Step,
+  type TypedData,
+  type WalletView,
+} from './schemas';
 import {
   cancellationToSign,
   isPlacedCall,
@@ -45,7 +54,7 @@ import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { notesOf } from './notes';
 import { asideOf, coinsOf, DOLLARS, itemsOf, networkOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
-import { agrees, ofUnits, permitsIn, refusedSteps, unitsOf } from './steps';
+import { agrees, lowering, ofUnits, permitsIn, refusedSteps, unitsOf } from './steps';
 import { AWAY, refusalOf } from './words';
 
 const PATH = 'onchain';
@@ -146,8 +155,27 @@ const STAYS = {
   ok: true,
   words: 'It is stopped. A permission for it may still be there. Look at your permissions and set them right.',
 } as const;
+/** Nothing is allowed that no order needs. */
+const TIGHT: readonly string[] = ['right', 'short', 'low'];
 const DIFFERS = no('next.order_differs', 'What came back isn’t the order you typed. Nothing was signed.');
 const NO_NETWORK = no('next.no_network', 'Your wallet can’t reach the network this trades on. Nothing was sent.');
+/** After a sign-out nothing here knows of an order that is still on its way. So until the network and the service both say that there is none, no second one goes out. */
+const CANT_TELL = no(
+  'next.unread',
+  'The network doesn’t answer right now, so nobody can say whether an order of yours is still on its way there. A second one waits until that is certain. Try it again in a minute.',
+);
+const ON_ITS_WAY = no(
+  'next.on_its_way',
+  'Your wallet still has a transaction on its way to the network. It may be the same order, so a second one waits until it is through. That usually takes less than a minute. Then look here again.',
+);
+const STILL_COUNTS = no(
+  'next.on_its_way',
+  'The newest blocks of the network are still being read, and an order of yours may be in them. A second one waits until they are, for about half a minute. Then look here again.',
+);
+const JUST_CAME = no(
+  'next.on_its_way',
+  'An order that you placed a moment ago has just arrived. It stands in your list now. Look at it first, and order again if you still want another one.',
+);
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
 const refuse = (x: Refused, item?: string): WalletOutcome => ({
   result: 'refused',
@@ -161,6 +189,8 @@ const upTo = (x: bigint, decimals: number): bigint => {
   return ((x + one - 1n) / one) * one;
 };
 const SCALE = 10n ** 18n;
+/** The least of what is likely, once it may slip so far. Rounded down, as the order holds it. */
+const slipped = (units: bigint, bps: number): bigint => (units * BigInt(10_000 - bps)) / 10_000n;
 const share = (bps: number): Dec => str((BigInt(bps) * SCALE) / 10_000n);
 
 export function createFromWallet(deps: FromWalletDeps): FromWallet {
@@ -408,7 +438,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (give !== null && free !== null && dec(is!.needed![from]!) && compare(give, dec(have!) ?? ZERO) <= 0 && compare(give, free) > 0)
       all.push({
         field: 'amount',
-        words: `What already waits in this wallet needs ${from === DOLLARS ? 'these dollars' : `this ${ask.coin}`} too. Whichever trades first takes ${from === DOLLARS ? 'them' : 'it'}, and the other one can’t trade any more.`,
+        words: `What already waits in this wallet needs ${from === DOLLARS ? 'these dollars' : `this ${ask.coin}`} too. Whichever trades first takes ${from === DOLLARS ? 'them' : 'it'}, and the other one waits until enough is back.`,
         weight: 'warns',
       });
     if (ask.do === 'at price' || ask.do === 'stop') {
@@ -490,6 +520,18 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const [coin, dollars] = [tokenOf(d, ask.coin), tokenOf(d, DOLLARS)];
     return coin && dollars ? (ask.side === 'buy' ? { sell: dollars, buy: coin } : { sell: coin, buy: dollars }) : null;
   };
+  /** What is likely for it, and the least of it, worked out here. Null: the answer is for something else, or its two figures don't fit each other. */
+  function likely(
+    q: QuoteView,
+    ask: WalletAsk,
+    { sell, buy }: NonNullable<ReturnType<typeof pairOf>>,
+  ): { about: bigint; least: bigint } | null {
+    const about = unitsOf(q.expected, buy.decimals);
+    if (about === null || !same(q.sellToken, sell.address) || !same(q.buyToken, buy.address)) return null;
+    const least = slipped(about, NOW_BPS);
+    const fits = unitsOf(q.sellAmount, sell.decimals) === unitsOf(ask.give, sell.decimals) && unitsOf(q.atLeast, buy.decimals) === least;
+    return fits && least > 0n ? { about, least } : null;
+  }
   async function quote(ask: WalletAsk): Promise<{ about: Dec; least: Dec } | Refused> {
     const r = ready();
     if ('refused' in r) return r;
@@ -497,10 +539,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!pair) return no('next.not_traded', 'This coin can’t be traded from your wallet.');
     const q = await quoteOf(r, ask, pair.sell.address, pair.buy.address);
     if (changed(r)) return OTHER;
-    return q.ok ? { about: q.data.expected, least: q.data.atLeast } : refusalOf(q);
+    if (!q.ok) return refusalOf(q);
+    const is = likely(q.data, ask, pair);
+    return is ? { about: ofUnits(is.about, pair.buy.decimals), least: ofUnits(is.least, pair.buy.decimals) } : DIFFERS;
   }
   async function review(ask: WalletAsk): Promise<WalletReviewed | Refused> {
-    const r = ready();
+    let r = ready();
     if ('refused' in r) return r;
     const stops = look(ask).find((p) => p.weight === 'stops');
     if (stops) return no('next.not_now', stops.words);
@@ -509,13 +553,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!pair) return no('next.not_traded', 'This coin can’t be traded from your wallet.');
     const units = unitsOf(ask.give, pair.sell.decimals);
     if (give === null || units === null || units <= 0n) return no('next.amount', 'Say how much.');
-    if ((ask.do === 'repeat' || ask.do === 'stop') && (await onItsWay(r)))
-      return no(
-        'next.on_its_way',
-        'Your wallet still has a transaction on its way to the network. It may be the same order. Look here again once it is through.',
-      );
+    const bySending = ask.do === 'repeat' || ask.do === 'stop',
+      newest = bySending ? await through(r) : null;
     if (changed(r)) return OTHER;
-    const base = { wallet: r.wallet, sellToken: pair.sell.address, buyToken: pair.buy.address, ...after(r.wallet) },
+    if (newest !== null && typeof newest !== 'number') return newest;
+    // Everything of this wallet up to the network's newest block has to be counted, or the service drafts nothing yet.
+    const known = newest === null ? after(r.wallet) : { after: Math.max(newest, lastBlock.get(r.wallet) ?? 0) };
+    const base = { wallet: r.wallet, sellToken: pair.sell.address, buyToken: pair.buy.address, ...known },
       from = Date.now();
     let about: Dec | null = null,
       network: Dec | null = null,
@@ -530,28 +574,33 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       act: Act;
     const sides = { sellToken: pair.sell.address as Hex, buyToken: pair.buy.address as Hex, receiver: r.wallet as Hex };
     if (ask.do === 'now' || ask.do === 'at price') {
-      let atLeast: Dec;
       if (ask.do === 'now') {
         const q = await quoteOf(r, ask, pair.sell.address, pair.buy.address);
         if (changed(r)) return OTHER;
         if (!q.ok) return refusalOf(q);
-        about = q.data.expected;
+        const is = likely(q.data, ask, pair);
+        if (!is) return DIFFERS;
+        about = ofUnits(is.about, pair.buy.decimals);
         network = q.data.networkCost;
-        atLeast = q.data.atLeast;
+        least = is.least;
         seconds = NOW_FOR;
       } else {
         const at = dec(ask.price);
         if (at === null || at <= 0n) return no('next.price', 'Say the price it waits for.');
         const exact = ask.side === 'buy' ? (give * SCALE + at - 1n) / at : (give * at + SCALE - 1n) / SCALE;
-        atLeast = str(upTo(exact, pair.buy.decimals));
+        least = upTo(exact, pair.buy.decimals) / 10n ** BigInt(18 - pair.buy.decimals);
         seconds = ask.days * DAY;
       }
       const d = await sure(() =>
-        post(deskSchemas.draft, '/v1/orders/draft', { ...base, sellAmount: ask.give, atLeast, validForSeconds: seconds }),
+        post(deskSchemas.draft, '/v1/orders/draft', {
+          ...base,
+          sellAmount: ask.give,
+          atLeast: ofUnits(least, pair.buy.decimals),
+          validForSeconds: seconds,
+        }),
       );
       if (changed(r)) return OTHER;
       if (!d.ok) return refusalOf(d);
-      least = unitsOf(atLeast, pair.buy.decimals) ?? 0n;
       act = { does: 'order', token: sides.sellToken, units };
       ({ uid: id, terms, steps } = d.data);
       const body = orderOf({
@@ -584,18 +633,20 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         }),
       );
       if (changed(r)) return OTHER;
-      if (!d.ok) return refusalOf(d);
+      if (!d.ok) return d.code === 'onchain_desk.still_counting' ? STILL_COUNTS : refusalOf(d);
       ({ planId: id, terms, steps } = d.data);
       total = units * BigInt(ask.times);
       seconds = every * (ask.times - 1) + open;
-      least = unitsOf(d.data.leastPerPart, pair.buy.decimals) ?? 0n;
+      const leastPerPart = unitsOf(d.data.leastPerPart, pair.buy.decimals) ?? 0n;
+      if (leastPerPart <= 0n) return DIFFERS;
+      least = leastPerPart * BigInt(ask.times);
       act = placesRepeat({
         id: id as Hex,
         fee: r.desk.fee,
         terms: {
           ...sides,
           sellPerPart: units,
-          leastPerPart: least,
+          leastPerPart,
           parts: ask.times,
           firstAt: d.data.firstAt,
           every,
@@ -607,7 +658,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (terms.endsAt !== d.data.firstAt + seconds - 1) return DIFFERS;
       each = {
         gives: ask.give,
-        least: d.data.leastPerPart,
+        least: ofUnits(leastPerPart, pair.buy.decimals),
         // The price is the one from the start of each hour, and it may have moved by as much again.
         within: share(within * 2),
         times: Array.from({ length: ask.times }, (_, i) => (d.data.firstAt + i * every) * 1000),
@@ -626,40 +677,61 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         }),
       );
       if (changed(r)) return OTHER;
-      if (!d.ok) return refusalOf(d);
+      if (!d.ok) return d.code === 'onchain_desk.still_counting' ? STILL_COUNTS : refusalOf(d);
       ({ planId: id, terms, steps } = d.data);
-      least = (((give * at) / SCALE) * BigInt(10_000 - STOP_BPS)) / 10_000n / 10n ** BigInt(18 - pair.buy.decimals);
+      least = slipped((give * at) / SCALE / 10n ** BigInt(18 - pair.buy.decimals), STOP_BPS);
       act = placesStop({
         id: id as Hex,
         fee: r.desk.fee,
         terms: {
           ...sides,
           sellAmount: units,
-          leastAmount: unitsOf(terms.atLeast, pair.buy.decimals) ?? 0n,
+          leastAmount: least,
           trigger: at,
           validTo: terms.endsAt,
         },
       });
     }
-    // The terms are what the service will hold to. They have to be the ones that were typed.
-    const [sells, brings] = [unitsOf(terms.sells, pair.sell.decimals), unitsOf(terms.atLeast, pair.buy.decimals)];
+    // One that came in while this was drafted is in no list that they have seen.
+    if (bySending) {
+      const now = await fresh(r);
+      if (changed(r)) return OTHER;
+      if (!now) return CANT_TELL;
+      const seen = new Set([...r.view.plans, ...(valueOf(items.read()) ?? [])].map((x) => x.id.toLowerCase()));
+      if (now.view.plans.some((p) => !seen.has(p.id.toLowerCase()))) {
+        again();
+        return JUST_CAME;
+      }
+      r = now;
+    }
+    // The least they get is worked out here, from what they typed or from what was likely, and it is what gets signed. The service has to say the same.
     if (
       !same(terms.sellToken, pair.sell.address) ||
       !same(terms.buyToken, pair.buy.address) ||
-      sells !== total ||
-      brings === null ||
-      // One smallest unit is what rounding may take.
-      brings + 1n < least ||
+      unitsOf(terms.sells, pair.sell.decimals) !== total ||
+      unitsOf(terms.atLeast, pair.buy.decimals) !== least ||
+      least <= 0n ||
       terms.feeBps !== r.desk.fee.bps ||
-      terms.endsAt * 1000 > from + (seconds + 900) * 1000
+      terms.endsAt * 1000 > from + (seconds + 900) * 1000 ||
+      // Nor is it over sooner than they typed, or before they have looked at it.
+      terms.endsAt * 1000 < from + Math.max(60, seconds - 900) * 1000
     )
       return DIFFERS;
-    const wrong = held(r, steps, act);
-    if (wrong) return wrong;
+    let wrong = refusedSteps(steps, act, r);
+    if (wrong && wrong.refused !== 'next.order_differs' && !bySending) {
+      // The page may be some seconds old, and an order of theirs has traded since. What goes out is still said here, to the last figure.
+      const now = await fresh(r);
+      if (changed(r)) return OTHER;
+      if (now) wrong = refusedSteps(steps, act, (r = now));
+    }
+    if (wrong) {
+      again();
+      return wrong;
+    }
     const costs = await costOf(r, steps);
     if (changed(r)) return OTHER;
-    const gives: Sum = { asset: ask.side === 'buy' ? DOLLARS : ask.coin, amount: terms.sells },
-      least_: Sum = { asset: ask.side === 'buy' ? ask.coin : DOLLARS, amount: terms.atLeast };
+    const gives: Sum = { asset: ask.side === 'buy' ? DOLLARS : ask.coin, amount: ofUnits(total, pair.sell.decimals) },
+      least_: Sum = { asset: ask.side === 'buy' ? ask.coin : DOLLARS, amount: ofUnits(least, pair.buy.decimals) };
     const fuelShort =
       steps.length > 0 &&
       costs.fuel &&
@@ -760,14 +832,28 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           () => null,
         );
   /**
-   * Whether the network holds a transaction of this wallet that is in no block yet. One that places an order is in no list until it is, and what this
-   * browser knew of it goes with a sign-out.
+   * The network's newest block, once no transaction of this wallet waits outside of the blocks. One that places an order is in no list until it is, and
+   * what this browser knew of it goes with a sign-out. So whatever can't be asked is a no: the wallet is even asked to go to that network, which it has
+   * to for this order anyway.
    */
-  async function onItsWay(r: Ready): Promise<boolean> {
-    const node = deps.node(r.wallet, r.desk.chainId);
-    if (!node) return false;
-    const [sent, used] = await Promise.all([count(node, r.wallet, 'pending'), count(node, r.wallet, 'latest')]);
-    return sent !== null && used !== null && sent > used;
+  async function through(r: Ready): Promise<number | Refused> {
+    let node = deps.node(r.wallet, r.desk.chainId);
+    if (!node) {
+      // On a page that has just been opened the wallet itself is still being read.
+      await wait(LOOK_MS);
+      node = deps.node(r.wallet, r.desk.chainId) ?? (await deps.reach(r.wallet, r.desk.chainId).catch(() => null));
+    }
+    if (!node) return CANT_TELL;
+    const asked = node;
+    for (let n = 0; n < 3; n += 1) {
+      if (n > 0) await wait(LOOK_MS);
+      // The block is asked for last: whatever was through before that is in it, or in one before it.
+      const [sent, used] = await Promise.all([count(asked, r.wallet, 'pending'), count(asked, r.wallet, 'latest')]),
+        block = await asked('eth_blockNumber', []).catch(() => null);
+      if (sent === null || used === null || typeof block !== 'string' || !/^0x[0-9a-f]{1,12}$/i.test(block)) continue;
+      return sent > used ? ON_ITS_WAY : parseInt(block, 16);
+    }
+    return CANT_TELL;
   }
   /** Sends one transaction and waits until it is in a block. `was`: what is known of it from before; `tell`: keeps what is learned, before it goes on. */
   async function sendStep(
@@ -1045,19 +1131,54 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     })();
     return { ok: true };
   }
+  /** The wallet as the service has it at this moment. Null: it can't be asked. */
+  const fresh = async (r: Ready): Promise<Ready | null> => {
+    const v = await sure(() => call(deskSchemas.wallet, 'GET', `/v1/wallets/${r.wallet}`));
+    return v.ok ? { ...r, view: v.data } : null;
+  };
   /**
-   * The permission isn't what it was when the end of an order was drafted, because a part was fetched meanwhile. So it is drafted anew, for the coin
-   * of that order alone, and held against what the page would show now.
+   * Ends this one for good. When a part was fetched between the page and the draft, both are read once more: whoever wants to stop something shouldn't
+   * have to press twice for that. What has to be in it stays the same.
    */
-  async function lowers(r: Ready, plans: readonly { readonly sellToken: string }[]): Promise<{ ok: true; words?: string } | Refused> {
+  async function ends(r: Ready, id: string): Promise<{ ok: true; words?: string } | Refused> {
+    let now = r;
+    for (let n = 0; ; n += 1) {
+      const plans = now.view.plans.filter((p) => p.id === id);
+      if (!plans.length) return GONE;
+      if (n > 0 && plans.every((p) => !p.canStop)) {
+        again();
+        return no('next.over', 'It has ended already. Nothing was sent.');
+      }
+      const d = await draftSteps(`/v1/plans/${id}/stop`, { wallet: r.wallet, ...after(r.wallet) });
+      if (changed(r)) return OTHER;
+      if ('refused' in d) return d;
+      const act = { does: 'end', plans } as const,
+        wrong = refusedSteps(d.steps, act, now);
+      if (!wrong || wrong.refused === 'next.order_differs' || n >= 2) return run(now, d.steps, act);
+      if (n > 0) await wait(COUNTS_MS);
+      const next = await fresh(r);
+      if (changed(r)) return OTHER;
+      if (!next) return run(now, d.steps, act);
+      now = next;
+    }
+  }
+  /**
+   * The permission isn't what it was when the end of an order was drafted, because a part was fetched meanwhile. So it is drafted anew and held against
+   * what the page would show now. It may only be lowered, only for the coin of that order, and never below what the others need.
+   */
+  async function lowers(r: Ready, plans: Extract<Act, { does: 'end' }>['plans']): Promise<{ ok: true; words?: string } | Refused> {
     for (let n = 0; n < 3; n += 1) {
       const d = await draftSteps(`/v1/wallets/${r.wallet}/approval`, { to: 'needed', ...after(r.wallet) }),
-        v = await sure(() => call(deskSchemas.wallet, 'GET', `/v1/wallets/${r.wallet}`));
+        now = await fresh(r);
       if (changed(r)) return OTHER;
-      if ('refused' in d || !v.ok) break;
-      const steps = d.steps.filter((s) => plans.some((p) => same(p.sellToken, s.to))),
-        now = { ...r, view: v.data },
-        act = { does: 'allow', to: 'needed' } as const;
+      if ('refused' in d || !now) break;
+      const coins = plans.map((p) => p.sellToken),
+        steps = lowering(d.steps, coins, r.desk),
+        act = { does: 'lower', plans } as const;
+      if (!steps.length && now.view.balances.every((b) => !coins.some((c) => same(c, b.token)) || TIGHT.includes(b.planApproval))) {
+        again();
+        return { ok: true };
+      }
       if (!refusedSteps(steps, act, now)) {
         const sent = await run(now, steps, act);
         if (!('refused' in sent)) return sent;
@@ -1091,11 +1212,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
     }
     if (x.do === 'repeat' || x.do === 'stop') {
-      const plans = r.view.plans.filter((p) => p.id === id);
-      if (!plans.length) return GONE;
-      const d = await draftSteps(`/v1/plans/${id}/stop`, { wallet: r.wallet, ...after(r.wallet) });
-      if (changed(r)) return OTHER;
-      return 'refused' in d ? d : run(r, d.steps, { does: 'end', plans });
+      return ends(r, id);
     }
     const c = await sure(() => post(deskSchemas.cancellation, `/v1/orders/${id}/cancellation`));
     if (changed(r)) return OTHER;

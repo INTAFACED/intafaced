@@ -163,7 +163,10 @@ export const orderSchema = z.object({
   /** Why it is refused, or what we are waiting for. */
   note: z.string().nullable(),
   fill: fillSchema.nullable(),
-  /** CoW was told to drop it, but a trader who has it already could still fill it. Only a transaction rules that out. */
+  /**
+   * CoW refused it or was told to drop it, but whoever has it already could still fill it: its signature is all it takes. So what it sells counts as
+   * needed until its time is over. Only a transaction rules it out before that.
+   */
   mayStillTrade: z.boolean(),
   /**
    * Its state is there for good: a trade, a cancelling on the chain or the end of its time stands in a final block. False while it can still trade,
@@ -181,8 +184,8 @@ export type OrderView = z.infer<typeof orderSchema>;
 export const outcomeSchema = z.object({
   key: hexSchema,
   /**
-   * `placed`: it is there, and a second try makes no second one. `not_placed`: it never came or was refused, and sending the same one again is
-   * safe. `not_certain`: it is on its way, or nobody can say yet. Ask again, and until then offer nothing that would send another one.
+   * `placed`: it is there, and a second try makes no second one. `not_placed`: it never came, or was refused and its time is over. Sending the
+   * same one again is safe. `not_certain`: it is on its way, or nobody can say yet. Ask again, and until then offer nothing that would send another one.
    */
   outcome: z.enum(['placed', 'not_placed', 'not_certain']),
   /** The signed order, as far as we have it. */
@@ -227,6 +230,9 @@ export const planSchema = z.object({
   endsAt: secondsSchema,
   /** The fee this order carries. It cannot be changed afterwards. Null if the order was made without us. */
   feeBps: bpsSchema.nullable(),
+  /** What it can still take out of the wallet, and out of the order account with that. Whoever ends another order leaves so much allowed for this one. */
+  stillTakes: chainAmountSchema,
+  stillUses: chainAmountSchema,
   state: planStateSchema,
   /** As with a signed order: it is over or stopped for good, and nothing the network does wakes it. Only with this is it over. */
   settled: z.boolean(),

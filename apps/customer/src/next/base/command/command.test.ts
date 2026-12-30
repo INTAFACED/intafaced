@@ -43,6 +43,38 @@ const plug = partial<Plug>({
 
 afterEach(() => vi.unstubAllGlobals());
 
+// Catches: “bid orders” silently preparing both sides, or the last direction winning over a conflicting one.
+it('only reviews orders on the named side and refuses conflicting moves', () => {
+  const preview = vi.fn(() => partial<ReturnType<Plug['preview']>>({ problems: [] }));
+  const box = new Command({ ...plug, preview }, { here: () => 'ETH-PERP', open: () => undefined });
+  box.open();
+  for (const [phrase, side] of [
+    ['buy orders', 'buy'],
+    ['bid orders', 'buy'],
+    ['bids', 'buy'],
+    ['bids limits', 'buy'],
+    ['sell orders', 'sell'],
+    ['sell limit orders', 'sell'],
+    ['ask orders', 'sell'],
+    ['offers', 'sell'],
+    ['orders', undefined],
+    ['bids and asks', undefined],
+  ] as const) {
+    box.type(`move all eth ${phrase} down 10`);
+    const draft = { do: 'move orders', market: 'ETH-PERP', ...(side ? { side } : {}), by: { in: 'price', amount: '-10' } };
+    expect(box.read().rows[0]?.acts?.find((a) => a.id === 'review')?.do, phrase).toEqual({ to: 'review', draft });
+  }
+  for (const line of ['move eth orders up down 10', 'eth bids down +10', 'buy eth down 10', 'sell eth up 10']) {
+    preview.mockClear();
+    box.type(line);
+    expect(
+      box.read().rows.some((r) => r.id === 'moves' && r.acts?.length),
+      line,
+    ).toBe(false);
+    expect(preview).not.toHaveBeenCalled();
+  }
+});
+
 // Catches: ⌘K keeping the trade of the line before under new words, so that Enter reviews a close for somebody who typed a stop (#17270);
 // a stop of 'entry' is a string like every price, so types let it through, and the reader's own tests never draw a row.
 it('shows the typed line first, and no older trade under a line that can’t be read', () => {
@@ -213,6 +245,24 @@ it('lists each market once before a letter is typed', () => {
     .groups.find((g) => g.title === 'Markets')
     ?.rows.map((r) => r.id);
   expect(listed).toEqual(['market:BTC-PERP', 'market:SOL-PERP', 'market:XRP-PERP']);
+});
+
+// Catches: undoing a watchlist change while editing the actions filter over an empty Search.
+it('leaves Undo to the action filter and keeps the last action for the empty search field', () => {
+  const mine = { ...plug };
+  const run = vi.fn();
+  const box = new Command(mine, { here: () => 'ETH-PERP', open: () => undefined });
+  did(mine, { words: 'watching ETH', undo: { words: 'watching ETH', do: { to: 'stay', run } } });
+  box.open();
+  box.menu();
+  box.menuType('price');
+  expect(box.read().menu?.text).toBe('price');
+  expect(box.key({ key: 'z', ctrlKey: true })).toBe(false);
+  expect(run).not.toHaveBeenCalled();
+  box.toggle();
+  expect(box.key({ key: 'z', metaKey: true })).toBe(true);
+  expect(run).toHaveBeenCalledTimes(1);
+  box.close();
 });
 
 // Catches: "undo" telling somebody that an order was cancelled when they only looked at the review and closed it, so that they place it a second time;
@@ -682,6 +732,60 @@ it('reads decimal commas and US thousands the same way in pasted ideas and amoun
     '1234.56',
     null,
   ]);
+});
+
+// Catches: a new line or an edit taking another shortcut’s name. Both lines can be valid trades with the same blanks but different sides or sizes.
+it('keeps a saved trade and row alias until their own actions change them', () => {
+  const box = new Command({ ...plug }, { here: () => null, open: () => undefined });
+  const save = (word: string, line: string) => {
+    box.type('save a word of your own');
+    box.run(box.read().rows.find((r) => r.id === 'step:word'));
+    box.answer('word', word);
+    box.answer('line', line);
+    box.submit();
+  };
+  const first = 'long eth risk 100 stop 1%',
+    other = 'short eth risk 500 stop 5%';
+  box.open();
+  save('quick', first);
+  const original = { word: 'quick', ...blanksOf(first, (t) => t === 'eth') };
+  expect(box.mine.word('quick')).toEqual(original);
+  save(' Quick ', other);
+  expect(box.read().ask).toMatchObject({ wrong: { field: 'word' }, values: { line: other } });
+  expect(box.mine.word('quick')).toEqual(original);
+  box.answer('line', 'long eth risk 500 stop 1%');
+  box.submit();
+  expect(box.read().ask?.wrong?.field).toBe('word');
+  expect(box.mine.word('quick')).toEqual(original);
+  box.back();
+
+  const alias = { word: 'coinrow', row: 'market:ETH-PERP', title: 'ETH' };
+  box.mine.keep(alias);
+  box.type('my words');
+  box.run(
+    box.read().rows.find((r) => r.id === 'word:quick'),
+    'edit',
+  );
+  box.answer('word', alias.word);
+  box.answer('line', other);
+  box.submit();
+  expect(box.read().ask?.wrong?.field).toBe('word');
+  expect(box.mine.word(alias.word)).toEqual(alias);
+  box.answer('word', 'quick');
+  box.submit();
+  expect(box.mine.word('quick')).toEqual({ word: 'quick', ...blanksOf(other, (t) => t === 'eth') });
+  expect(box.read().step).toBe('list');
+
+  box.type('my words');
+  box.run(
+    box.read().rows.find((r) => r.id === 'word:quick'),
+    'drop',
+  );
+  expect(box.mine.word('quick')).toBeUndefined();
+  save('quick', first);
+  box.type('undo');
+  expect(box.read().rows.some((r) => r.id === 'step:undo')).toBe(false);
+  expect(box.mine.word('quick')).toEqual(original);
 });
 
 // Catches: a private key, 12-word recovery phrase or email persisted to localStorage through command last-action or shortcut storage;

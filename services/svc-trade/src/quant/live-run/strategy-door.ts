@@ -26,7 +26,7 @@ import {
 import { OWN_MOVE_PREFIX, type UserVenueDoor, UserVenueDoorError } from '../../venue/user-venue-door.js';
 import type { StoredVenueAction } from '../../venue/prepared-action-store.js';
 import type { EverythingNow, EverythingOff } from './everything-off.js';
-import type { LabTests, NotNamed, TestStands } from './lab-tests.js';
+import type { LabTests, NotNamed, Tested, TestStands } from './lab-tests.js';
 import { ALERT_PATH, alertMessage, newAlertKey } from './alerts.js';
 import { LiveRunError, type LiveRunCode, type LiveRuns } from './live-runs.js';
 import { tradesOf } from './run-result.js';
@@ -98,11 +98,31 @@ const TEST_SAYS: Readonly<Record<Exclude<TestStands['is'], 'may_run'>, readonly 
     'nothing was traded in that test, so it says nothing about a run. Nothing was started',
     409,
   ],
+  broken: [
+    'quant.test_broken',
+    'the lab found that test broken: it knew prices from later, or gave another result the second time. Its result says nothing about a run. Nothing was started',
+    409,
+  ],
+  made_up_prices: [
+    'quant.test_on_made_up_prices',
+    'that test ran on made-up prices, so its result says nothing about a run. Test it on the real market first. Nothing was started',
+    409,
+  ],
   unread: ['quant.test_unread', 'the lab did not answer, so that test can’t be looked at. Nothing was started. Try again in a moment', 503],
 };
 
 const NOT_SAID: Readonly<Record<NotNamed, string>> = { interval: 'how long a candle is', size: 'what one trade is worth' };
 
+const NOT_TAKEN = [
+  'quant.run_not_signing',
+  'the exchange did not take what you signed for this start, so nothing of it trades. Start it again as a new one',
+  409,
+] as const;
+const NOT_ANSWERED = [
+  'quant.live_plan_unavailable',
+  'the exchange has not said yet whether it took what you signed. Ask again in a moment, there is nothing new to sign',
+  503,
+] as const;
 const STILL_USED = [
   'quant.signal_account_in_use',
   'a strategy still trades on that account or closes something. Stop it first',
@@ -127,6 +147,20 @@ const heldOut = (open: readonly Held[] | null) =>
     size: formatAmount(size),
     stop: stop && { at: formatAmount(stop.at), loss: formatAmount(stop.loss) },
   }));
+
+/** The one verdict that needs no yes. */
+const NOTHING_AGAINST_IT = 'nothing_against_it';
+const testOut = (
+  { verdict, says, money, orderValue, takeProfitPercent }: Tested,
+  accepted: string | null,
+): NonNullable<Started['test']> => ({
+  verdict,
+  says,
+  needsYes: verdict !== NOTHING_AGAINST_IT && verdict !== accepted,
+  money: formatAmount(money),
+  orderValue: formatAmount(orderValue),
+  takeProfitPercent: takeProfitPercent && formatAmount(parseAmount(takeProfitPercent)),
+});
 
 /** The typed data exactly as the wallet has to sign it. */
 const toSign = (step: ToSign['step'], actionKey: string, { digest, typedData }: PreparedVenueAction): ToSign => ({
@@ -157,7 +191,11 @@ export class StrategyDoor {
     const { source } = input;
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
-    const strategy = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
+    const tested = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
+    const strategy = tested?.strategy ?? null;
+    const test = tested && testOut(tested, input.acceptsVerdict);
+    // What the lab holds against it is told first, and it takes a yes to just that. Until then nothing is signed, sent or stored.
+    if (test?.needsYes) return { run: run && (await this.get(principal, runId)), sign: null, test };
     if (run && strategy !== null) await signals.store.keepStrategy(run, strategy);
     if (signed) {
       await this.sign(principal, runId, signed);
@@ -169,14 +207,14 @@ export class StrategyDoor {
     const place = run
       ? { subAccount: run.subAccount }
       : await this.accountFor(principal, { venue, main, runId, money: parseAmount(input.money) });
-    if ('sign' in place) return { run: null, sign: place.sign };
+    if ('sign' in place) return { run: null, sign: place.sign, test };
     const { subAccount } = place;
     const { asked, view } = await this.begin(principal, { ...input, runId, owner, subAccount }, { region, venue });
     if (strategy !== null) await signals.store.keepStrategy({ userId: principal.userId, runId }, strategy);
     const waits = view.next && !view.next.signed ? view.next : null;
     if (waits) {
       const fee = await this.feeToAgree(principal, { venue, account: { ...main, subAccount }, runId, symbol: input.symbol });
-      if (fee) return { run: await this.get(principal, runId), sign: fee };
+      if (fee) return { run: await this.get(principal, runId), sign: fee, test };
     }
     // One that was signed and has no answer yet goes out once more as it is. It can only count once.
     if (view.next?.signed) await this.again(principal, view.next.actionKey);
@@ -185,14 +223,15 @@ export class StrategyDoor {
     return {
       run: await this.get(principal, runId),
       sign: next && toSign(next.actionKey.startsWith('algo:fund:') ? 'move_money' : 'let_it_trade', next.actionKey, next.prepared),
+      test,
     };
   }
 
-  /** The strategy as it was tested. Null: signals come from outside, and no test of it was named. */
+  /** What was tested. Null: signals come from outside, and no test of it was named. */
   private async mayTakeOver(
-    { testId, source, named, symbol, intervalMs, stopPercent }: Omit<StartInput, 'signed'>,
+    { testId, source, named, symbol, intervalMs, stopPercent }: Omit<StartInput, 'signed' | 'acceptsVerdict'>,
     forwarded: Readonly<Record<string, string>>,
-  ): Promise<unknown> {
+  ): Promise<Tested | null> {
     if (testId === null) {
       if (source === 'strategy') refuse('quant.live_request_invalid', 'a strategy of ours starts from a finished test of it', 400);
       return null;
@@ -220,7 +259,14 @@ export class StrategyDoor {
         `that test was made on ${tested.coin}, on candles of ${tested.intervalMs / 60_000} minutes, with a stop at ${tested.stopPercent}%. Test what you want to run first. Nothing was started`,
         409,
       );
-    return tested.strategy;
+    // With a strategy of ours the lab takes the profit there too. With alerts nobody here could.
+    if (source === 'alert' && tested.takeProfitPercent !== null)
+      refuse(
+        'quant.test_differs',
+        `that test took its profit at ${tested.takeProfitPercent}%, and a run on alerts knows no such target. Test it without one first. Nothing was started`,
+        409,
+      );
+    return tested;
   }
 
   private async sign(principal: Principal, runId: string, { actionKey, signature }: Signed): Promise<void> {
@@ -247,6 +293,18 @@ export class StrategyDoor {
       await this.deps.door.submit(principal, actionKey, stored.signature, { liveRun: true });
   }
 
+  /** What the exchange said to something they signed. Without an answer the same signature goes out once more, and they are never asked for a second one. */
+  private async answerTo(
+    principal: Principal,
+    { businessKey, signature }: StoredVenueAction,
+  ): Promise<{ readonly is: 'taken' | 'refused' | 'open'; readonly venueRef: string | null }> {
+    const { door } = this.deps;
+    const answered = signature && (await door.submit(principal, businessKey, signature).catch(unlessOnItsWay));
+    if (!answered?.outcome.definite) return { is: 'open', venueRef: null };
+    const { outcome } = answered;
+    return outcome.accepted ? { is: 'taken', venueRef: outcome.venueRef ?? null } : { is: 'refused', venueRef: null };
+  }
+
   /** An account of theirs that no strategy uses and nothing is open on, or a new one to sign for. */
   private async accountFor(
     principal: Principal,
@@ -256,19 +314,23 @@ export class StrategyDoor {
       return refuse('quant.live_sub_account_unknown', `${venue.venue.displayName} has no accounts beside yours`, 422);
     const key = `${OPEN_ACCOUNT}${runId}`;
     const { door, signals } = this.deps;
-    let asked = await door.stored(principal, key);
-    if (asked?.signature && asked.lastOutcome?.definite !== true) {
-      await door.submit(principal, key, asked.signature);
-      asked = await door.stored(principal, key);
+    const name = `run ${runId.slice(0, 8)}`;
+    const asked = await door.stored(principal, key);
+    if (asked?.signature) {
+      const outcome = await this.answerTo(principal, asked);
+      if (outcome.is === 'taken' && outcome.venueRef) return { subAccount: outcome.venueRef.toLowerCase() };
+      if (outcome.is === 'refused') return refuse(...NOT_TAKEN);
+      // It went through, and only its answer got lost: then it stands in the exchange's own list under the name it was given.
+      const [listed, own] = await Promise.all([venue.subAccounts(main), door.ownSubAccounts(principal, main)]);
+      const opened = listed.value.find((one) => one.name.trim() === name && own.has(one.subAccount.toLowerCase()));
+      return opened ? { subAccount: opened.subAccount.toLowerCase() } : refuse(...NOT_ANSWERED);
     }
-    const outcome = asked?.lastOutcome;
-    if (outcome?.definite && outcome.accepted && outcome.venueRef) return { subAccount: outcome.venueRef.toLowerCase() };
     if (!asked) {
       const free = await this.freeAccount(principal, { venue, main, money });
       if (free) return { subAccount: free };
     }
     if (!signals) return refuse('quant.signal_runs_off', 'strategies are switched off here', 409);
-    const intent: VenueIntent = { kind: 'create_sub_account', name: `run ${runId.slice(0, 8)}`, subAccountKey: key };
+    const intent: VenueIntent = { kind: 'create_sub_account', name, subAccountKey: key };
     const { prepared } = await door.prepare(principal, {
       owner: main.owner,
       subAccount: null,
@@ -353,7 +415,14 @@ export class StrategyDoor {
     const { door, builder } = this.deps;
     const fee = builder === null ? null : await door.builderFeeFor(symbol, 'buy', 'perpetual');
     if (builder === null || !fee?.carries) return null;
-    if (compare((await venue.builderFeeApproval(account, builder)).value, fee.feeBps) >= 0) return null;
+    const isAgreed = async () => compare((await venue.builderFeeApproval(account, builder)).value, fee.feeBps) >= 0;
+    if (await isAgreed()) return null;
+    const asked = await door.stored(principal, `${AGREE_FEE}${runId}`);
+    if (asked?.signature) {
+      const { is } = await this.answerTo(principal, asked);
+      if (await isAgreed()) return null;
+      return is === 'refused' ? refuse(...NOT_TAKEN) : refuse(...NOT_ANSWERED);
+    }
     const { actionKey, prepared } = await door.prepare(principal, {
       owner: account.owner,
       subAccount: account.subAccount,
@@ -383,8 +452,9 @@ export class StrategyDoor {
   private async view(signals: SignalRuns, r: LiveRunRecord, all: readonly LiveRunRecord[]): Promise<RunOut | null> {
     const [terms, limits] = [await signals.store.terms(r), await signals.store.limits(r, this.deps.now())];
     if (!terms || !limits) return null;
-    // Whatever stands on an account now belongs to the newest run on it.
-    const isNewest = all.find((one) => one.subAccount === r.subAccount && one.venueId === r.venueId)?.runId === r.runId;
+    // Whatever stands on an account now belongs to the newest run on it. One that never began has nothing there, and hides nothing of another one.
+    const mayHold = (one: LiveRunRecord) => one.startedAt !== null || (one.runId === r.runId && r.state === 'signing');
+    const isNewest = all.find((one) => one.subAccount === r.subAccount && one.venueId === r.venueId && mayHold(one))?.runId === r.runId;
     const state = r.state === 'signing' ? 'waiting' : r.state === 'running' || r.state === 'unknown' ? 'running' : 'over';
     const unread = (what: string) => (error: unknown) => {
       process.stderr.write(
@@ -448,7 +518,7 @@ export class StrategyDoor {
     const from = r.startedAt ?? r.createdAt;
     // The account may have gone to a later run. What was traded until then is this one's.
     const later = all
-      .filter((one) => one.subAccount === r.subAccount && one.createdAt > r.createdAt)
+      .filter((one) => one.subAccount === r.subAccount && one.startedAt !== null && one.createdAt > r.createdAt)
       .toSorted((x, y) => +x.createdAt - +y.createdAt);
     const until = later[0]?.createdAt ?? null;
     const isMine = (at: Date) => at >= from && (until === null || at < until);
