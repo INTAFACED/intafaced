@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:'Yes, test this'}).click();
-await page.getByRole('button',{name:/trad/i}).filter({visible:true}).first().waitFor({timeout:60000}).catch(()=>{});
-await kit.wait(3000);
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).filter(x=>/trade|alone|itself|let|practice/i.test(x)).join(' | '));
-await t.snap('idea-result', {fullPage:true});
+await page.getByRole('button',{name:'Let it trade by itself'}).click(); await kit.wait(3000);
+const d = page.getByRole('dialog').last(); print(((await d.count())?await d.innerText():(await page.locator('body').innerText()).split('Let it trade')[1]??'').slice(0,1500));
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-8).join(' | '));
+await t.snap('start-sheet');
