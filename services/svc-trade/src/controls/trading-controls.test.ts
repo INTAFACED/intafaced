@@ -1,7 +1,7 @@
-import { tradeAdminUrl } from '../trade-database.testkit.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
+import { tradeAdminUrl } from '../trade-admin.testkit.js';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { Context, IdentityOperationDecision, IdentityOperationIntent, IdentityOperationDecisionPort } from '@intafaced/contracts';
 import { principalFor } from '../spot/testing.js';

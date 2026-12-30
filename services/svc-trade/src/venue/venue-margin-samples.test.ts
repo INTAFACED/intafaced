@@ -1,9 +1,9 @@
-import { tradeAdminUrl } from '../trade-database.testkit.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Sql } from 'postgres';
 import { describe, expect, it } from 'vitest';
+import { tradeAdminUrl } from '../trade-admin.testkit.js';
 import { createTestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { AsOf, UserVenueAccount, UserVenueAccountSummary } from '@intafaced/venue-contracts';
