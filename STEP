@@ -1,9 +1,10 @@
 page.setDefaultTimeout(20000);
-const ph = await home('phone'); const P=ph.page;
+const ph = await open('phone'); const P=ph.page;
 let n=0; await P.route('**/api/v1/venue/submit', r=>{n++; return r.abort('connectionreset')});
+print((await ph.long('SOL', 100, {stop:false, send:false}).catch(e=>e.message)).slice(0,100));
 const b = P.getByRole('button',{name:'Hold to long SOL'});
-await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox();
+const r=await b.boundingBox();
 const c=await P.context().newCDPSession(P); const pt={x:r.x+r.width/2,y:r.y+r.height/2};
 await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pt]}); await P.waitForTimeout(1700); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-await P.waitForTimeout(5000); await ph.snap('phone-unanswered');
-print('submits', n, (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));
+await P.waitForTimeout(2000); await ph.snap('phone-unanswered');
+print('submits', n, (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));
