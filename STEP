@@ -1,3 +1,13 @@
-const ok = await page.getByRole('button',{name:/trade by itself/i}).first().waitFor({timeout:100000}).then(()=>true,()=>false);
-print(ok ? 'READYNOW' : 'WAITING', (await page.locator('body').innerText()).slice(60, 3000));
+await page.getByRole('button',{name:'Let it trade anyway'}).click();
+const f = page.locator('form.alone-start'); await f.waitFor({timeout:15000});
+const asks = f.locator('.alone-asks .picks button');
+for (let i=0;i<await asks.count();i++){ const x=asks.nth(i); const w=await x.innerText(); print('pick',w); if(!/another/i.test(w)) await x.click(); }
+const ins = f.locator('.alone-fields input'); print('inputs', await ins.count());
+for (const [i,v] of ['500','100','25','50'].entries()) await ins.nth(i).fill(v);
+await page.waitForTimeout(1500);
+print(await f.innerText());
+await f.locator('button[type=submit]').click({timeout:8000});
+await page.waitForTimeout(45000);
+print('AFTER', (await page.locator('body').innerText()).slice(60,1800));
 print(await page.locator('button:visible').allInnerTexts());
+await t.snap('started');
