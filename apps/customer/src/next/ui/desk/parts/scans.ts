@@ -1,0 +1,298 @@
+/**
+ * Scans under a name. A scan is what was asked for and never what came of it: the markets, the time, the least volume and the conditions. Whoever opens
+ * one again gets the answer of now. A desk's panel holds its own copy, so a scan that is changed or removed moves no panel under somebody's hand.
+ */
+import { useMemo } from 'react';
+import { isRecord } from '@intafaced/contracts/guards';
+import type { Dec, Market, Plug } from '../../../plug';
+import { groups, ids, type Id } from '../boxes/layout';
+import type { Store } from '../boxes/store';
+import { compact, pct, usePlug, useStored, val } from '../core';
+import { SORTS, SPANS, type Row, type Sort, type Span } from './scanner';
+
+export const GROUPS: Record<Market['group'], string> = {
+  crypto: 'Crypto',
+  stock: 'Shares',
+  index: 'Indices',
+  metal: 'Metals',
+  commodity: 'Commodities',
+  currency: 'Currencies',
+};
+/** What must have been traded in 24 hours, in dollars: under it a single order makes an extreme. */
+export const FLOORS = [0, 1e6, 1e7, 1e8] as const;
+export type Floor = (typeof FLOORS)[number];
+export const FLOOR_WORDS = ['Any volume', '$1M+', '$10M+', '$100M+'] as const;
+export type Which = 'all' | 'list' | 'held' | Market['group'];
+const WHICH: readonly Which[] = ['all', 'list', 'held', ...(Object.keys(GROUPS) as Market['group'][])];
+
+/** Only what the scanner reads for every market. Open interest over time isn't here: it is noted only while this desk is open, so no scan can count on it. */
+export const METRICS = ['strength', 'turnover', 'range', 'day', 'funding', 'open'] as const;
+export type Metric = (typeof METRICS)[number];
+export interface Condition {
+  of: Metric;
+  way: 'least' | 'most';
+  /** As it is typed: 2 is 2%, 2× or $2M. */
+  than: number;
+}
+/** What a panel holds. Every part may be missing or, from another version, unknown. */
+export interface ScannerChosen {
+  span?: Span;
+  sort?: Sort;
+  up?: boolean;
+  which?: Which;
+  floor?: Floor;
+  when?: readonly Condition[];
+  /** The scan it was opened from. */
+  scan?: string;
+}
+export type Settled = Required<Omit<ScannerChosen, 'scan'>>;
+export interface Scan {
+  id: string;
+  name: string;
+  set: Settled;
+}
+
+const oneOf = <T>(all: readonly T[], v: unknown, first: T): T => (all.includes(v as T) ? (v as T) : first);
+export const MOST = 100_000;
+/** One for each figure, always in the same order. */
+function conditionsOf(raw: unknown): readonly Condition[] {
+  if (!Array.isArray(raw)) return [];
+  return METRICS.flatMap((of) => {
+    const one: unknown = raw.find((x) => isRecord(x) && x['of'] === of);
+    if (!isRecord(one) || typeof one['than'] !== 'number' || !(Math.abs(one['than']) <= MOST)) return [];
+    return one['way'] === 'least' || one['way'] === 'most' ? [{ of, way: one['way'], than: one['than'] }] : [];
+  });
+}
+export function settled(raw: unknown): Settled {
+  const x = isRecord(raw) ? raw : {};
+  return {
+    span: oneOf(SPANS, x['span'], 1),
+    sort: oneOf(SORTS, x['sort'], 'turnover'),
+    up: x['up'] === true,
+    which: oneOf(WHICH, x['which'], 'all'),
+    floor: oneOf(FLOORS, x['floor'], 1e6),
+    when: conditionsOf(x['when']),
+  };
+}
+export const alike = (a: Settled, b: Settled): boolean => JSON.stringify(settled(a)) === JSON.stringify(settled(b));
+/** What a panel holds once this scan is opened in it. */
+export const opened = (scan: Scan): ScannerChosen => ({ ...scan.set, scan: scan.id });
+
+// ---------------------------------------------------------------- does a market match, and why
+
+/** Said and compared alike: what reads "+2.00%" is at least 2%. */
+const round = (v: number, digits: number): number => Number(v.toFixed(digits));
+const num = (v: Dec | null): number | null => (v === null || !Number.isFinite(Number(v)) ? null : Number(v));
+interface How {
+  name(span: Span): string;
+  unit: '%' | '×' | '$M';
+  /** What stands there when somebody first asks for it. */
+  first: number;
+  read(row: Row): number | null;
+  show(row: Row): string;
+  /** Why it can be missing. */
+  missing: string;
+}
+const share = (v: number | null, digits: number): number | null => (v === null ? null : round(v * 100, digits));
+export const HOW: Record<Metric, How> = {
+  strength: {
+    name: (span) => `vs BTC ${span}h`,
+    unit: '%',
+    first: 2,
+    read: (row) => share(row.strength, 2),
+    show: (row) => pct(row.strength),
+    missing: 'its earlier price isn’t known',
+  },
+  turnover: {
+    name: () => 'Vol 1h',
+    unit: '×',
+    first: 2,
+    read: (row) => (row.turnover === null ? null : round(row.turnover, 1)),
+    show: (row) => row.turnover!.toFixed(1) + '×',
+    missing: 'its trading by the hour isn’t known',
+  },
+  range: {
+    name: () => '24h range',
+    unit: '%',
+    first: 90,
+    read: (row) => share(row.range, 0),
+    show: (row) => Math.round(row.range! * 100) + '%',
+    missing: 'its low and high of the day aren’t known',
+  },
+  day: {
+    name: () => '24h',
+    unit: '%',
+    first: 5,
+    read: (row) => share(num(row.day), 2),
+    show: (row) => pct(row.day),
+    missing: 'its change of 24 hours isn’t known',
+  },
+  funding: {
+    name: () => 'Funding/yr',
+    unit: '%',
+    first: 10,
+    read: (row) => share(row.funding, 1),
+    show: (row) => pct(row.funding, 1),
+    missing: 'its funding isn’t known',
+  },
+  open: {
+    name: () => 'Open interest',
+    unit: '$M',
+    first: 10,
+    read: (row) => {
+      const v = num(row.open);
+      return v === null ? null : round(v / 1e6, 2);
+    },
+    show: (row) => compact(row.open),
+    missing: 'its open interest isn’t known',
+  },
+};
+export const amountOf = ({ of, than }: Pick<Condition, 'of' | 'than'>): string => {
+  const { unit } = HOW[of],
+    v = String(than).replace('-', '−');
+  return unit === '$M' ? `$${v}M` : v + unit;
+};
+export const wantOf = (one: Condition): string => `at ${one.way} ${amountOf(one)}`;
+export const conditionWords = (one: Condition, span: Span): string => `${HOW[one.of].name(span)} ${wantOf(one)}`;
+
+export interface Reason {
+  of: Metric;
+  /** Null: not known, which is neither yes nor no. */
+  meets: boolean | null;
+  name: string;
+  /** What it is now. */
+  is: string;
+  want: string;
+}
+export function reasonsOf(row: Row, when: readonly Condition[], span: Span): Reason[] {
+  return when.map((one) => {
+    const how = HOW[one.of],
+      v = how.read(row);
+    return {
+      of: one.of,
+      meets: v === null ? null : one.way === 'least' ? v >= one.than : v <= one.than,
+      name: how.name(span),
+      is: v === null ? 'unknown' : how.show(row),
+      want: wantOf(one),
+    };
+  });
+}
+/** Yes only where every condition is known and met. One that isn't met settles it, whatever else is unknown. */
+export function matchOf(row: Row, when: readonly Condition[]): 'yes' | 'no' | 'unknown' {
+  let unknown = false;
+  for (const { of, way, than } of when) {
+    const v = HOW[of].read(row);
+    if (v === null) unknown = true;
+    else if (way === 'least' ? v < than : v > than) return 'no';
+  }
+  return unknown ? 'unknown' : 'yes';
+}
+/** The whole reason in one line, for a title and for whoever listens. */
+export function reasonWords(row: Row, when: readonly Condition[], span: Span): string {
+  const is = matchOf(row, when),
+    all = reasonsOf(row, when, span),
+    told = is === 'no' ? all.filter((one) => one.meets === false) : is === 'unknown' ? all.filter((one) => one.meets === null) : all;
+  return (
+    (is === 'yes' ? 'Matches: ' : is === 'no' ? 'Doesn’t match: ' : 'Can’t be checked: ') +
+    told.map((one) => (one.meets === null ? HOW[one.of].missing : `${one.name} ${one.is}, asked ${one.want}`)).join('; ')
+  );
+}
+
+// ---------------------------------------------------------------- where to begin
+
+const from = (name: string, set: ScannerChosen): { name: string; set: Settled } => ({ name, set: settled(set) });
+/** Somewhere to begin. Every figure can be changed, and nothing is kept until it is saved. */
+export const STARTS = [
+  from('Breakouts', {
+    span: 4,
+    sort: 'strength',
+    floor: 1e7,
+    when: [
+      { of: 'strength', way: 'least', than: 2 },
+      { of: 'turnover', way: 'least', than: 1.5 },
+      { of: 'range', way: 'least', than: 90 },
+    ],
+  }),
+  from('Breakdowns', {
+    span: 4,
+    sort: 'strength',
+    up: true,
+    floor: 1e7,
+    when: [
+      { of: 'strength', way: 'most', than: -2 },
+      { of: 'turnover', way: 'least', than: 1.5 },
+      { of: 'range', way: 'most', than: 10 },
+    ],
+  }),
+  from('Crowded longs', { span: 24, sort: 'funding', floor: 1e7, when: [{ of: 'funding', way: 'least', than: 30 }] }),
+] as const;
+
+// ---------------------------------------------------------------- what a person keeps
+
+const KEY = 'scans',
+  NONE: readonly Scan[] = [];
+export const NAME_LENGTH = 40;
+export const nameOf = (typed: string): string => typed.replace(/\s+/g, ' ').trim().slice(0, NAME_LENGTH);
+export const called = (all: readonly Scan[], name: string): Scan | undefined =>
+  all.find((one) => one.name.toLowerCase() === nameOf(name).toLowerCase());
+/** What was kept, by whatever version of the app: what can't be read is left out. */
+export function scansOf(raw: unknown): readonly Scan[] {
+  if (!Array.isArray(raw)) return NONE;
+  const seen = new Set<string>();
+  return raw.flatMap((one: unknown) => {
+    if (!isRecord(one) || typeof one['id'] !== 'string' || typeof one['name'] !== 'string') return [];
+    const name = nameOf(one['name']);
+    if (!name || seen.has(one['id'])) return [];
+    seen.add(one['id']);
+    return [{ id: one['id'], name, set: settled(one['set']) }];
+  });
+}
+/** Where this browser refused to keep the last change. What the page holds then counts, and not what still stands in the browser. */
+const loose = new WeakSet<Plug>();
+/** The scans of whoever is signed in, never those of the next one: they are kept beside the desks, under the person and not under one trading account. */
+export function useScans() {
+  const p = usePlug(),
+    [raw, set] = useStored<unknown>(KEY, NONE),
+    scans = useMemo(() => scansOf(raw), [raw]);
+  /** What stands in this browser now. Another tab may have saved one since this page read them. */
+  const newest = (): readonly Scan[] => (p.kept && !loose.has(p) ? scansOf(val(p.kept<unknown>('desk:' + KEY, NONE).read())) : scans);
+  return {
+    scans,
+    /** Takes in what another tab saved. */
+    refresh(): void {
+      const now = newest();
+      if (JSON.stringify(now) !== JSON.stringify(scans)) set(now);
+    },
+    /** False: this browser refused to keep it, and it holds only until the page is left. */
+    edit(change: (all: readonly Scan[]) => readonly Scan[]): boolean {
+      const next = scansOf(change(newest()));
+      set(next);
+      if (!p.kept) return true;
+      loose.delete(p);
+      if (JSON.stringify(newest()) === JSON.stringify(next)) return true;
+      loose.add(p);
+      return false;
+    },
+  };
+}
+export const withScan = (all: readonly Scan[], one: Scan): readonly Scan[] =>
+  all.some((x) => x.id === one.id) ? all.map((x) => (x.id === one.id ? one : x)) : [...all, one];
+
+/**
+ * For the search: opens a scan on the desk that stands, and gives back its panel. It takes the panel that already shows this scan, else a scanner in sight,
+ * else one behind a tab, else a new one. One step to undo. No market changes by it, so neither does the order that is being written.
+ */
+export function showScan(store: Pick<Store, 'read' | 'set1' | 'show' | 'fill' | 'add'>, scan: Scan): Id | null {
+  const { desk, full } = store.read(),
+    all = ids(desk.tree).filter((id) => desk.boxes[id]?.kind === 'scanner'),
+    front = new Set(groups(desk.tree).map((one) => one.on)),
+    id =
+      all.find((one) => (desk.boxes[one]!.chosen as ScannerChosen | undefined)?.scan === scan.id) ??
+      all.find((one) => front.has(one)) ??
+      all[0];
+  if (full && full !== id) store.fill(null);
+  if (!id) return store.add('scanner', { chosen: opened(scan) });
+  store.set1(id, { chosen: opened(scan) }, scan.name);
+  store.show(id);
+  return id;
+}

@@ -11,7 +11,7 @@ import {
 } from 'react';
 import type { Market, MarketId, Position } from '../../../plug';
 import { cmp } from '../../../base/dec';
-import { base, Buffered, called, clock, compact, Icon, pct, price, State, tone, useFeed, usePlug, val, type Numeric } from '../core';
+import { base, Buffered, called, clock, compact, Icon, pct, price, State, time, tone, useFeed, usePlug, val, type Numeric } from '../core';
 import { Head, Tabs } from '../look';
 import { pressRow, walk } from '../look/walk';
 import type { BoxProps } from '../parts';
@@ -25,7 +25,6 @@ import {
   OUT,
   rowsOf,
   sinceOf,
-  SORTS,
   sorted,
   SPANS,
   stands,
@@ -35,29 +34,26 @@ import {
   type Span,
 } from './scanner';
 import { scannerFeed } from './scanner-feed';
+import { ScanMenu, type Tally } from './ScanMenu';
+import {
+  conditionWords,
+  FLOOR_WORDS,
+  FLOORS,
+  GROUPS,
+  matchOf,
+  reasonsOf,
+  reasonWords,
+  settled,
+  wantOf,
+  type Condition,
+  type Floor,
+  type Metric,
+  type ScannerChosen,
+  type Which,
+} from './scans';
 import './scanner.css';
 
-const GROUPS: Record<Market['group'], string> = {
-  crypto: 'Crypto',
-  stock: 'Shares',
-  index: 'Indices',
-  metal: 'Metals',
-  commodity: 'Commodities',
-  currency: 'Currencies',
-};
-/** What must have been traded in 24 hours, in dollars: under it a single order makes an extreme. */
-const FLOORS = [0, 1e6, 1e7, 1e8] as const;
-const FLOOR_WORDS = ['Any volume', '$1M+', '$10M+', '$100M+'] as const;
-type Which = 'all' | 'list' | 'held' | Market['group'];
-export interface ScannerChosen {
-  span?: Span;
-  sort?: Sort;
-  up?: boolean;
-  which?: Which;
-  floor?: (typeof FLOORS)[number];
-}
-const oneOf = <T,>(all: readonly T[], v: unknown, first: T): T => (all.includes(v as T) ? (v as T) : first);
-const WHICH: readonly Which[] = ['all', 'list', 'held', ...(Object.keys(GROUPS) as Market['group'][])];
+export type { ScannerChosen } from './scans';
 
 /** `least`: the pixels it needs. `rank`: which columns go first when there is no room for all. */
 const COLUMNS: readonly { id: Sort; least: number; rank: number }[] = [
@@ -73,10 +69,12 @@ const COLUMNS: readonly { id: Sort; least: number; rank: number }[] = [
   { id: 'range', least: 84, rank: 8 },
   { id: 'out', least: 172, rank: 9 },
 ];
-function columnsFor(w: number): readonly Sort[] {
+/** What a condition asks about comes before the rest, right behind the name. */
+function columnsFor(w: number, asked: readonly Condition[]): readonly Sort[] {
   let room = w - 12;
-  const in_ = new Set<Sort>();
-  for (const one of [...COLUMNS].sort((a, b) => a.rank - b.rank)) {
+  const in_ = new Set<Sort>(),
+    rank = (one: (typeof COLUMNS)[number]): number => (one.rank && asked.some((x) => x.of === one.id) ? one.rank / 100 : one.rank);
+  for (const one of [...COLUMNS].sort((a, b) => rank(a) - rank(b))) {
     if ((room -= one.least) < 0 && in_.size) break;
     in_.add(one.id);
   }
@@ -209,19 +207,24 @@ interface LineProps {
   active: boolean;
   held: Position['side'] | undefined;
   show: (id: MarketId) => void;
+  when: readonly Condition[];
 }
 const same = (a: Row, b: Row): boolean => a === b || (Object.keys(a) as (keyof Row)[]).every((key) => Object.is(a[key], b[key]));
 const Line = memo(
-  function Line({ row, cols, basis, active, held, show }: LineProps) {
+  function Line({ row, cols, basis, active, held, show, when }: LineProps) {
+    // Under a hand a market that stopped matching keeps its place, and says so.
+    const gone = when.length > 0 && matchOf(row, when) !== 'yes';
     return (
-      <tr className={active ? 'selected' : ''} data-market={row.id}>
+      <tr className={(active ? 'selected' : '') + (gone ? ' gone' : '')} data-market={row.id}>
         {cols.map((col) => (
           <td key={col} data-col={col}>
             {col === 'market' ? (
               <button
                 data-goes={`coin ${row.id}`}
                 aria-current={active || undefined}
-                title={[called(row.id), row.m.name, held && `You are ${held}`].filter(Boolean).join(' · ')}
+                title={[called(row.id), row.m.name, held && `You are ${held}`, when.length > 0 && reasonWords(row, when, basis.span)]
+                  .filter(Boolean)
+                  .join(' · ')}
                 onClick={(e) => {
                   // Also after a press elsewhere in the row the arrows go on from here.
                   e.currentTarget.focus({ preventScroll: true });
@@ -230,6 +233,7 @@ const Line = memo(
               >
                 <b>{base(row.id)}</b>
                 {held && <small className={held === 'long' ? 'pos' : 'neg'}>{held === 'long' ? '▲' : '▼'}</small>}
+                {gone && <small>out</small>}
               </button>
             ) : (
               cellOf(row, col, basis)
@@ -244,11 +248,56 @@ const Line = memo(
     a.active === b.active &&
     a.held === b.held &&
     a.show === b.show &&
+    a.when === b.when &&
     a.basis.span === b.basis.span &&
     a.basis.from === b.basis.from &&
     a.basis.noted === b.basis.noted &&
     same(a.row, b.row),
 );
+
+/** Why the market one points at is in this scan, or why it isn't: the one on the desk while nobody points. */
+function Why({
+  row,
+  of,
+  when,
+  span,
+  tally,
+  at,
+}: {
+  row: Row | undefined;
+  of: string;
+  when: readonly Condition[];
+  span: Span;
+  tally: Tally;
+  at: number;
+}) {
+  const is = row && matchOf(row, when);
+  return (
+    <div className="whyLine">
+      <p title={row && reasonWords(row, when, span)}>
+        <b>{of}</b>
+        {!row ? (
+          <span>{'isn’t among the markets of this scan'}</span>
+        ) : (
+          <>
+            <span>{is === 'yes' ? 'matches' : is === 'no' ? 'doesn’t match' : 'can’t be checked'}</span>
+            {reasonsOf(row, when, span).map((one) => (
+              <span key={one.of} data-meets={one.meets === null ? 'unknown' : one.meets ? 'yes' : 'no'}>
+                <i role="img" aria-label={one.meets === null ? 'Unknown:' : one.meets ? 'Met:' : 'Not met:'}>
+                  {one.meets === null ? '?' : one.meets ? '✓' : '✕'}
+                </i>
+                {one.name} <b>{one.is}</b> <small>{one.want}</small>
+              </span>
+            ))}
+          </>
+        )}
+      </p>
+      <small title={`Checked at ${time(at)} with the prices of then`}>
+        {tally.match} of {tally.of} match{tally.unknown > 0 && ` · ${tally.unknown} unknown`}
+      </small>
+    </div>
+  );
+}
 
 /** Every future of the exchange, to sort by what is unusual about it. It follows no market and shows the pressed one in its link. */
 export function Scanner(props: BoxProps<ScannerChosen>) {
@@ -276,20 +325,15 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
     follow(kept);
     take(kept);
   }
-  const set = {
-    span: oneOf(SPANS, chosen?.span, 1),
-    sort: oneOf(SORTS, chosen?.sort, 'turnover'),
-    up: chosen?.up === true,
-    which: oneOf(WHICH, chosen?.which, 'all'),
-    floor: oneOf(FLOORS, chosen?.floor, 1e6),
+  const set = useMemo(() => settled(chosen), [chosen]),
+    scan = typeof chosen?.scan === 'string' ? chosen.scan : undefined;
+  const put = (next: ScannerChosen) => {
+    take(next);
+    choose(next);
   };
-  const change = (next: ScannerChosen) => {
-    const all = { ...set, ...next };
-    take(all);
-    choose(all);
-  };
-  const { span, sort, up, which, floor } = set;
-  const cols = useMemo(() => columnsFor(w), [w]);
+  const change = (next: ScannerChosen) => put({ ...set, ...(scan ? { scan } : {}), ...next });
+  const { span, sort, up, which, floor, when } = set;
+  const cols = useMemo(() => columnsFor(w, when), [w, when]);
 
   const markets = val(look.markets),
     quotes = val(look.quotes),
@@ -304,25 +348,37 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
     [markets, quotes, days, look.at, span, feed, exactListings],
   );
   const held = useMemo(() => new Map(positions?.map((one) => [one.market, one.side])), [positions]);
-  const rows = useMemo(() => {
+  // The markets that are looked through. What stands out, stands out among them, however few of them a scan then leaves.
+  const pool = useMemo(() => {
     if (!every) return undefined;
     const mine = which === 'list' ? new Set(list) : which === 'held' ? held : null;
     // Their own markets stand here however little they trade.
-    const shown = mine
-      ? every.filter((row) => mine.has(row.id))
-      : every.filter(
-          (row) => (which === 'all' || row.m.group === which) && (!floor || (row.volume !== null && cmp(row.volume, String(floor)) >= 0)),
-        );
-    return sorted(marked(shown), sort, up);
-  }, [every, which, floor, sort, up, list, held]);
+    return marked(
+      mine
+        ? every.filter((row) => mine.has(row.id))
+        : every.filter(
+            (row) => (which === 'all' || row.m.group === which) && (!floor || (row.volume !== null && cmp(row.volume, String(floor)) >= 0)),
+          ),
+    );
+  }, [every, which, floor, list, held]);
+  const rows = useMemo(
+    () => pool && sorted(when.length ? pool.filter((row) => matchOf(row, when) === 'yes') : pool, sort, up),
+    [pool, when, sort, up],
+  );
+  const tally = useMemo<Tally | null>(() => {
+    if (!pool || !rows) return null;
+    const each: Partial<Record<Metric, number>> = {};
+    for (const one of when) each[one.of] = pool.filter((row) => matchOf(row, [one]) === 'yes').length;
+    return { of: pool.length, match: rows.length, unknown: pool.filter((row) => matchOf(row, when) === 'unknown').length, each };
+  }, [pool, rows, when]);
 
   // Under a hand, and while the arrows walk through them, the places stay: a row that slides away takes the press that was meant for it.
   const [over, hold] = useState(false),
     [keyed, holdKeys] = useState(false),
     places = useRef<{ of: string; ids: readonly MarketId[] }>({ of: '', ids: [] }),
-    asked = [span, sort, up, which, floor].join(' '),
+    asked = JSON.stringify(set),
     holds = (over || keyed) && places.current.of === asked && !!places.current.ids.length;
-  const lines = rows && (holds ? heldTo(rows, places.current.ids) : rows);
+  const lines = rows && (holds ? heldTo(rows, places.current.ids, pool) : rows);
   useEffect(() => {
     if (lines) places.current = { of: asked, ids: lines.map((row) => row.id) };
   }, [lines, asked]);
@@ -339,9 +395,9 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
     noted = feed.interest.from(look.at, span),
     basis: Basis = { span, from, noted },
     btc = quotes ? moveOf(BTC, quotes, days ?? {}, look.at, span) : null,
-    ahead = rows?.filter((row) => row.strength !== null && row.id !== BTC) ?? [],
+    ahead = pool?.filter((row) => row.strength !== null && row.id !== BTC) ?? [],
     lead = ahead.filter((row) => row.strength! > 0).length,
-    usual = useMemo(() => middleOf(rows?.map((row) => row.turnover) ?? []), [rows]),
+    usual = useMemo(() => middleOf(pool?.map((row) => row.turnover) ?? []), [pool]),
     groups = useMemo(() => new Set(every?.map((row) => row.m.group)), [every]);
   const since = span === 24 ? 'in 24 hours' : `since ${clock(from)}`;
   const HEADS: Record<Sort, readonly [string, string]> = {
@@ -365,6 +421,12 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
     out: ['Stands out', 'What is among the most extreme 5% of the markets shown here'],
     open: ['Open interest', 'Value of all open contracts of now, in dollars'],
   };
+  // The market the pointer or the keyboard is on, else the one on the desk.
+  const [pointed, point] = useState<MarketId | null>(null),
+    why = when.length > 0 && tally ? (pointed ?? market) : null,
+    pointAt = (target: EventTarget) => {
+      if (when.length) point((target as Element).closest<HTMLElement>('tbody tr')?.dataset['market'] ?? null);
+    };
   const status = look.quotes.is === 'known' ? look.markets : look.quotes;
 
   return (
@@ -385,13 +447,13 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
           </select>
           <Icon name="down" size={11} />
         </span>
-        {which !== 'list' && which !== 'held' && (
+        {which !== 'list' && which !== 'held' && (w >= 620 || (!scan && !when.length)) && (
           <span className="pick">
             <select
               aria-label="Least volume in 24 hours"
               title="Least volume in 24 hours"
               value={floor}
-              onChange={(e) => change({ floor: Number(e.target.value) as (typeof FLOORS)[number] })}
+              onChange={(e) => change({ floor: Number(e.target.value) as Floor })}
             >
               {FLOORS.map((one, i) => (
                 <option key={one} value={one}>
@@ -402,6 +464,7 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
             <Icon name="down" size={11} />
           </span>
         )}
+        <ScanMenu set={set} scan={scan} tally={tally} narrow={w < 620} take={put} />
         <i className="grow" />
         {look.quotes.is === 'old' && <State of={look.quotes} />}
         {w >= 620 && waits && (
@@ -418,11 +481,11 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
           label="Compared over"
           items={SPANS.map((one) => `${one}h`)}
           value={`${span}h`}
-          onChange={(one) => change({ span: oneOf(SPANS, Number.parseInt(one, 10), span) })}
+          onChange={(one) => change({ span: SPANS.find((x) => `${x}h` === one) ?? span })}
         />
       </Head>
       <div
-        className="scroll"
+        className={'scroll' + (why ? ' asking' : '')}
         ref={scroll}
         onClick={pressRow}
         onKeyDown={(e) => {
@@ -433,8 +496,15 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
         onPointerLeave={() => {
           hold(false);
           holdKeys(false);
+          point(null);
         }}
-        onBlur={(e) => e.currentTarget.contains(e.relatedTarget) || holdKeys(false)}
+        onPointerOver={(e) => pointAt(e.target)}
+        onFocus={(e) => pointAt(e.target)}
+        onBlur={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget)) return;
+          holdKeys(false);
+          point(null);
+        }}
         onScroll={(e) => {
           const el = e.currentTarget;
           if (lines && limit < lines.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 240)
@@ -453,8 +523,8 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
                 {cols.map((col) => (
                   <th key={col} data-col={col} aria-sort={sort === col ? (up ? 'ascending' : 'descending') : undefined}>
                     <button
-                      title={HEADS[col][1]}
-                      className={sort === col ? 'active' : ''}
+                      title={[HEADS[col][1], ...when.filter((x) => x.of === col).map((x) => `This scan asks ${wantOf(x)}`)].join('. ')}
+                      className={(sort === col ? 'active' : '') + (when.some((x) => x.of === col) ? ' asked' : '')}
                       onClick={() => change(sort === col ? { up: !up } : { sort: col, up: col === 'market' })}
                     >
                       {HEADS[col][0]}
@@ -466,13 +536,29 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
             </thead>
             <tbody>
               {lines?.slice(0, limit).map((row) => (
-                <Line key={row.id} row={row} cols={cols} basis={basis} active={row.id === market} held={held.get(row.id)} show={show} />
+                <Line
+                  key={row.id}
+                  row={row}
+                  cols={cols}
+                  basis={basis}
+                  active={row.id === market}
+                  held={held.get(row.id)}
+                  show={show}
+                  when={when}
+                />
               ))}
             </tbody>
           </table>
           {lines?.length === 0 && (
             <div className="nothing">
-              {which === 'list' ? (
+              {tally && tally.of > 0 && when.length ? (
+                <div className="noMatch">
+                  {tally.unknown > 0
+                    ? `Nothing matches so far. ${tally.unknown} can’t be checked yet`
+                    : `None of ${tally.of} markets matches ${when.length === 1 ? 'this' : `all ${when.length}`} now`}
+                  <small>{when.map((one) => `${conditionWords(one, span)}: ${tally.each[one.of]}`).join(' · ')}</small>
+                </div>
+              ) : which === 'list' ? (
                 'No priced futures from your watchlist'
               ) : which === 'held' ? (
                 positions?.length === 0 ? (
@@ -491,6 +577,7 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
           )}
         </Buffered>
       </div>
+      {why && tally && <Why row={pool?.find((row) => row.id === why)} of={base(why)} when={when} span={span} tally={tally} at={look.at} />}
     </section>
   );
 }
