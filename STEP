@@ -1,6 +1,8 @@
-const jump = async (h) => { const now = await page.evaluate(() => Date.now()); await kit.clock(new Date(Math.max(Date.now(), now) + h*3600_000).toISOString()); await page.waitForTimeout(45000); };
-print(String(kit.clock).slice(0,500));
-await jump(3);
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(20000);
-let s = await page.locator('body').innerText(); let i = s.indexOf('From your wallet'); print('ONE', i, s.slice(i, i+900)); print(s.slice(0,400));
-await t.snap('gap-one');
+print(await page.evaluate(() => new Date().toISOString()));
+await page.getByRole('button', { name: /What it allows/ }).filter({visible:true}).first().click();
+await page.waitForTimeout(8000);
+let s = await page.locator('body').innerText(); print('PAGE', s.slice(s.lastIndexOf('On our own network')).slice(0,900));
+await page.getByRole('button', { name: /Sell .* if it falls/ }).filter({visible:true}).last().click();
+await page.waitForTimeout(6000);
+s = await page.locator('body').innerText(); print('STOP', s.slice(s.lastIndexOf('Sell 1.40')).slice(0,900));
+await t.snap('stop-gap-one');
