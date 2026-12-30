@@ -1,4 +1,4 @@
 const l = await open('laptop'); const pg = l.page;
-await pg.mouse.move(1262, 475); await pg.mouse.down(); await pg.mouse.move(1270, 440, { steps: 6 }); await pg.mouse.move(1310, 250, { steps: 10 }); await pg.waitForTimeout(400); await l.snap('drag'); await pg.mouse.up(); await pg.waitForTimeout(1500);
-print(await pg.evaluate(() => [...document.querySelectorAll('[role=tab]')].map(e => { const b = e.getBoundingClientRect(); return (e.closest('[data-box]')?.dataset.box || '-') + ':' + e.innerText.replace(/\s+/g, ' ').slice(0, 30) + ' @' + Math.round(b.x) + ',' + Math.round(b.y) + ' sel=' + e.getAttribute('aria-selected'); }).filter(s => /@1[12]\d\d,/.test(s))));
-await l.snap('tabbed');
+await pg.mouse.move(120, 474); await pg.mouse.down(); await pg.mouse.move(400, 440, { steps: 6 }); await pg.mouse.move(1285, 48, { steps: 14 }); await pg.waitForTimeout(500); await l.snap('drag2'); await pg.mouse.up(); await pg.waitForTimeout(1500);
+await l.snap('tabbed2');
+print(await pg.evaluate(() => [...document.querySelectorAll('[data-box^=ticket]')].map(e => { const b = e.getBoundingClientRect(); return e.dataset.box + ' ' + Math.round(b.x) + ',' + Math.round(b.y) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height); })));
