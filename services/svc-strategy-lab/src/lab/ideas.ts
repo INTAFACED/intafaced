@@ -16,7 +16,7 @@ import { candleOf, iso, need } from '../fx.js';
 import type { Tried } from '../engine/trust.js';
 import { draftOrOffers, type Draft } from '../intake/intake.js';
 import type { Coins } from '../market/coins.js';
-import { AT_ONCE_MS, inWords, sourceById, storeCandleSet, within, type History, type Look, type Span } from '../market/history.js';
+import { AT_ONCE_MS, inWordsBefore, sourceById, storeCandleSet, within, type History, type Look, type Span } from '../market/history.js';
 import { Refusal } from '../refusal.js';
 import type { Stretch } from '../market/venue.js';
 import { CodeProcess, roomForCode } from '../signal/code.js';
@@ -108,7 +108,9 @@ async function pastOf(
         ...(isYoung ? [`${coin} has been traded here since ${dayInWords(need(span.began))}. A test cannot begin before that.`] : []),
         ...(waitSeconds === 0
           ? []
-          : [`Not all past prices of ${coin} are here yet. The first test waits up to ${inWords(waitSeconds)} for them, and only once.`]),
+          : [
+              `Not all past prices of ${coin} are here yet. The first test usually waits ${inWordsBefore(waitSeconds)} for them, and only once.`,
+            ]),
       ],
       known: { earliest: dayOf(span.from), waitSeconds },
     };
