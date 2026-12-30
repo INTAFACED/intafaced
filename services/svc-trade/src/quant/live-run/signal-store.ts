@@ -198,6 +198,16 @@ const notionalOf = ({ size, price }: Pick<SignalOrder, 'size' | 'price'>): Amoun
 
 type Db = Sql | TransactionSql;
 
+export interface RunAccount {
+  readonly venueId: string;
+  readonly subAccount: string | null;
+}
+const nameOf = ({ venueId, subAccount }: RunAccount): string => `${venueId}:${subAccount ?? ''}`.toLowerCase();
+
+/** Of a run `s` with its record `r`: it trades, waits for a signature, or has something left to close or to hear about. */
+const mayStillSend = (db: Db) => db`(r.state IN ('signing', 'running', 'unknown') OR s.wants_flat OR EXISTS (
+  SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL))`;
+
 export class SignalStore {
   constructor(private readonly sql: Sql) {}
 
@@ -208,13 +218,13 @@ export class SignalStore {
   async begin(
     terms: Omit<SignalTerms, 'baseline' | 'wantsFlat'>,
     limits: RunLimits,
-    account: { readonly venueId: string; readonly subAccount: string | null },
+    account: RunAccount,
   ): Promise<'stored' | 'different' | 'in_use'> {
     const { userId, runId } = terms;
-    const holds = `${account.venueId}:${account.subAccount ?? ''}`.toLowerCase();
+    const holds = nameOf(account);
     if (!(await this.terms(terms))) {
       const isFree = await this.sql.begin(async (tx) => {
-        await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.signal_run:${holds}`}, 0))`;
+        await this.alone(tx, holds);
         await tx`
           UPDATE trade.quant_signal_runs s SET holds_account = NULL
           FROM trade.quant_live_runs r
@@ -223,7 +233,7 @@ export class SignalStore {
               SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL)`;
         const others = await tx`
           SELECT run_id FROM trade.quant_signal_runs WHERE holds_account = ${holds} AND NOT (user_id = ${userId} AND run_id = ${runId})`;
-        if (others.length > 0) return false;
+        if (others.length > 0 || (await this.movesMoney(tx, account))) return false;
         const made = await tx`
           INSERT INTO trade.quant_signal_runs
             (user_id, run_id, symbol, interval_ms, order_value, stop_percent, source, test_id, created_at, holds_account)
@@ -247,6 +257,52 @@ export class SignalStore {
       first[0] !== undefined &&
       sameLimits(limitsOf(first[0]), limits);
     return same ? 'stored' : 'different';
+  }
+
+  /** Whoever takes an account or takes money from it does so one after the other. */
+  private async alone(tx: TransactionSql, holds: string): Promise<void> {
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.signal_run:${holds}`}, 0))`;
+  }
+
+  private async movesMoney(db: Db, { venueId, subAccount }: RunAccount): Promise<boolean> {
+    const moves = await db`
+      SELECT s.run_id FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE r.venue_id = ${venueId} AND lower(r.sub_account) = lower(${subAccount ?? ''}) AND s.moves_money_since IS NOT NULL LIMIT 1`;
+    return moves.length > 0;
+  }
+
+  private async usesIt(db: Db, { venueId, subAccount }: RunAccount): Promise<boolean> {
+    const runs = await db`
+      SELECT s.run_id FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE r.venue_id = ${venueId} AND lower(r.sub_account) = lower(${subAccount ?? ''}) AND ${mayStillSend(db)} LIMIT 1`;
+    return runs.length > 0;
+  }
+
+  /** Whether a run trades on this account, waits for a signature or still closes something. */
+  async isInUse(account: RunAccount): Promise<boolean> {
+    return this.usesIt(this.sql, account);
+  }
+
+  /**
+   * Before money of a run that is over leaves its account. False: a run uses it. Until `moneyMoved` no other one gets it.
+   * `isKnown`: only what was signed before goes out again, so whoever took the account first can still let it go.
+   */
+  async moveMoney({ userId, runId }: RunKey, account: RunAccount, { at, isKnown }: { at: Date; isKnown: boolean }): Promise<boolean> {
+    return this.sql.begin(async (tx) => {
+      await this.alone(tx, nameOf(account));
+      if (await this.usesIt(tx, account)) return false;
+      await tx`
+        UPDATE trade.quant_signal_runs SET moves_money_since = CASE WHEN ${isKnown} THEN COALESCE(moves_money_since, ${at}) ELSE ${at} END
+        WHERE user_id = ${userId} AND run_id = ${runId}`;
+      return true;
+    });
+  }
+
+  /** `since`: a move that began later is somebody else's, and keeps the account. */
+  async moneyMoved({ userId, runId }: RunKey, since: Date): Promise<void> {
+    await this.sql`
+      UPDATE trade.quant_signal_runs SET moves_money_since = NULL
+      WHERE user_id = ${userId} AND run_id = ${runId} AND moves_money_since <= ${since}`;
   }
 
   async terms({ userId, runId }: RunKey): Promise<SignalTerms | null> {
@@ -315,13 +371,12 @@ export class SignalStore {
     return rows.map((r) => ({ userId: r.user_id, runId: r.run_id }));
   }
 
-  /** The accounts of a person on which a run trades, waits for a signature or still closes something. */
+  /** The accounts of a person on which a run trades, waits for a signature or still closes something, or whose money is on its way home. */
   async busyAccounts({ userId, venueId, owner }: PersonKey): Promise<ReadonlySet<string>> {
     const rows = await this.sql<{ sub_account: string }[]>`
       SELECT r.sub_account FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
       WHERE r.user_id = ${userId} AND r.venue_id = ${venueId} AND lower(r.owner) = lower(${owner})
-        AND (r.state IN ('signing', 'running', 'unknown') OR s.wants_flat OR EXISTS (
-          SELECT 1 FROM trade.quant_live_run_orders o WHERE o.user_id = s.user_id AND o.run_id = s.run_id AND o.settled_at IS NULL))`;
+        AND (${mayStillSend(this.sql)} OR s.moves_money_since IS NOT NULL)`;
     return new Set(rows.map((one) => one.sub_account.toLowerCase()));
   }
 

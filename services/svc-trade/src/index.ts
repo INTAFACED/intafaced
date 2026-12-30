@@ -583,8 +583,9 @@ const quantHalts = new StrategyHaltDesk({
   approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
   now: () => new Date(),
 });
+const strategiesMayTrade = env.TRADE_STRATEGY_RUNS === 'on';
 const strategyRuns =
-  userVenue && env.TRADE_STRATEGY_RUNS === 'on' && agentAccountValues.asset !== null
+  userVenue && agentAccountValues.asset !== null
     ? new SignalRuns({
         door: userVenue,
         runs: new SqlLiveRunStore(sql),
@@ -593,8 +594,9 @@ const strategyRuns =
         asset: agentAccountValues.asset,
         worstPriceBps: agentAccountValues.bounds.worstPriceBps,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
-        largestOrder: strategyOrderBound(env.TRADE_STRATEGY_MAX_ORDER_NOTIONAL),
+        largestOrder: strategiesMayTrade ? strategyOrderBound(env.TRADE_STRATEGY_MAX_ORDER_NOTIONAL) : null,
         asks: labWants(env.TRADE_LAB_URL),
+        isOn: strategiesMayTrade,
         now: () => new Date(),
       })
     : null;
@@ -915,7 +917,10 @@ registerTestAgeDoor(app, {
   },
   installRawBody: false,
 });
-registerAlertDoor(app, strategyRuns && { runs: new SqlLiveRunStore(sql), store: strategyRuns.store, now: () => new Date() });
+registerAlertDoor(
+  app,
+  strategiesMayTrade && strategyRuns ? { runs: new SqlLiveRunStore(sql), store: strategyRuns.store, now: () => new Date() } : null,
+);
 registerPrivateRest(app, {
   userVenueSlippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
   userVenueSpreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
