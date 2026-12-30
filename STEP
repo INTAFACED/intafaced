@@ -1,8 +1,14 @@
 const A='0x1111111111111111111111111111111111111111';
 const box = () => page.getByRole('combobox', { name: 'Search or say what to do' }).first();
-const panel = async () => (await page.locator('.palette.open').first().innerText()).replace(/\n+/g,' | ').slice(0,400);
-for (const line of ['withdraw 5 from trading to '+A, 'move 50000 from trading to wallet', 'move 5 from trading to wallet', 'send 50000 from trading to '+A]) {
-  await box().fill(line); await page.waitForTimeout(4000);
-  print('>> '+line.replace(A,'A')+'\n   '+(await panel()));
-}
-await box().fill('send from trading to '+A); await page.waitForTimeout(1500); await t.snap('no-amount');
+await box().fill('send 50000 from trading to '+A); await page.waitForTimeout(3000);
+const b = page.locator('.palette.open').getByRole('button', { name: 'Open', exact: true });
+print({n: await b.count(), disabled: await b.first().isDisabled().catch(()=>null)});
+if (await b.count()) await b.first().click({timeout:3000, force:true}).catch(e=>print('click: '+e.message.slice(0,100)));
+await page.waitForTimeout(1500);
+print('after Open: path='+await page.evaluate(()=>location.pathname)+' dialogs='+await page.getByRole('dialog').count()+' | '+(await page.locator('.palette.open').first().innerText().catch(()=>'closed')).replace(/\n+/g,' | ').slice(0,300));
+await t.snap('after-open');
+// Review of a ready one, never confirmed
+await box().fill('send 5 from trading to '+A).catch(async()=>{await page.keyboard.press('Control+k'); await box().fill('send 5 from trading to '+A);}); await page.waitForTimeout(3000);
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+await t.snap('review-home');
+print('REVIEW: '+(await page.locator('main, body').first().innerText()).replace(/\n+/g,' | ').slice(0,1500));
