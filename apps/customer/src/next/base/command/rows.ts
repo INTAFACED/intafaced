@@ -46,7 +46,7 @@ import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits,
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numbers.ts';
 import { inOurWords } from './our-words.ts';
-import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksWhatLeaves } from './question-words.ts';
+import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
 import { several } from './several.ts';
@@ -1068,6 +1068,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     return [];
   const question = accountQuestion(s, names, raw);
   if (question) return [{ title: 'Answer', rows: [question] }];
+  // A whole question about taxes finds what "tax file" finds: the desk has no page for it, only the file of each year.
+  if (s.plug.money?.years && soundsLikeQuestion(raw) && asksTaxes(raw))
+    return searchAll(s, `tax file ${/\b20\d\d\b/.exec(raw)?.[0] ?? ''}`.trim());
   const first = nothingYet(s, text);
   if (first) return [{ title: 'Answer', rows: [first] }];
   // Whoever has no account here gets one line for it: the account opens where they are.
