@@ -1,19 +1,36 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-globalThis.bali = async (pg) => { const c = await pg.context().newCDPSession(pg); await c.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Makassar' }); };
-await bali(page);
+await page.addInitScript(() => {
+  const real = window.fetch;
+  window.cut = 0;
+  window.starts = [];
+  window.fetch = async function (u, o) {
+    const url = String(u?.url ?? u), sent = String(o?.body ?? (u instanceof Request ? await u.clone().text() : ''));
+    if (/strategyRuns\.start/.test(url)) {
+      const key = /"actionKey":"([a-z:_-]+)/.exec(sent)?.[1] ?? 'none';
+      const isCut = window.cut > 0 && /fund/.test(key);
+      if (isCut) window.cut--;
+      window.starts.push(key + (isCut ? ' CUT' : ''));
+      if (isCut) throw new TypeError('Failed to fetch');
+    }
+    return real.call(window, u, o);
+  };
+});
 await page.goto(kit.PUBLIC + '/lab');
-await page.locator('.lab-say textarea').waitFor();
-await page.waitForTimeout(2500);
-print('TZ ' + (await page.evaluate(() => new Date().toString())));
-globalThis.ask = async (words) => {
-  await page.locator('.lab-say textarea').fill(words);
-  await page.keyboard.press('Enter');
-  await page.locator('.lab-asks, .lab-back').first().waitFor({ timeout: 60000 });
-  await page.waitForTimeout(700);
-  print('## ' + words);
-  for (const b of await page.locator('.lab-near button').all()) print((await b.innerText()).replace(/\n+/g, ' | '));
-};
-await ask('buy when mercury is in retrograde, stop 7%');
-await t.snap('n-offers', { type: 'png' });
-await ask('make me rich with doge');
-await ask('make me rich');
+globalThis.f = page.locator('.lab-say textarea');
+await f.waitFor();
+await page.waitForTimeout(2000);
+await f.fill("Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%");
+await page.keyboard.press('Enter');
+await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 60000 });
+await page.locator('main.lab.answered .lab-answer:not(.waits) h2').waitFor({ timeout: 400000 });
+await page.locator('.alone-offer button').first().click();
+globalThis.say = (n, v, pg = page) => pg.getByLabel(n, { exact: true }).fill(v);
+const hints = async () => (await page.locator('.alone-fields small').allInnerTexts()).join(' | ');
+print('EMPTY ' + (await hints()));
+await say('One trade is worth', '200'); await say('Stop after losing in a day', '20');
+await page.waitForTimeout(400);
+print('HALF ' + (await hints()));
+await say('Stop after losing in all', '100'); await say('It gets', '500');
+await page.waitForTimeout(800);
+print('FULL ' + (await page.locator('.alone-start').innerText()).replace(/\n+/g, ' | '));
+await page.mouse.move(5, 5);
+await t.snap('n-form', { type: 'png' });
