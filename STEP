@@ -1,1 +1,5 @@
-await t.draws(30); await t.snap('result2'); print((await page.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(0,3500));
+const p = await home('phone'); await p.page.goto(new URL('/lab', p.page.url()).href); await p.draws(60); await p.page.waitForTimeout(3000);
+await p.page.locator('textarea').fill("Buy ETH after three red candles, take 3%, cut it at 2%");
+await p.page.getByRole('button',{name:'Read it back to me'}).click(); await p.page.waitForTimeout(3500); await p.snap('lab-phone');
+print((await p.page.locator('main').last().innerText()).replace(/\n+/g,' / ').slice(0,800));
+print(await p.page.evaluate(()=>document.documentElement.scrollWidth+' of '+innerWidth));
