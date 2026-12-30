@@ -24,7 +24,8 @@ const failures = [];
 const paired = process.argv[3] === 'paired';
 const inspectCard = process.argv[3] === 'preview';
 const investigate = process.argv[3] === 'investigate';
-const endurance = process.argv[2] === 'soak' && process.argv[3] === 'endurance';
+const tracing = process.argv[2] === 'soak' && process.argv[3] === 'layout';
+const endurance = tracing || (process.argv[2] === 'soak' && process.argv[3] === 'endurance');
 const production = process.argv[2] === 'soak' && (endurance || process.argv[3] === 'production' || investigate || inspectCard);
 const trace = (e) => [
   e.name,
@@ -425,7 +426,10 @@ async function measureSearch(page, turn, native, label) {
   const input = 'dialog[open] .cmdPanel input[role=combobox]:focus';
   const query = turn % 2 ? 'eth' : 'sol';
   await page.evaluate(
-    ({ input, query, observeCard }) => {
+    ({ input, query, observeCard, instrument, capture }) => {
+      const stamp = (name) => {
+        if (capture) performance.mark('desk-probe-' + name);
+      };
       const m = (window.searchTrial = { keys: 0, inputs: 0, misdirected: 0, correctPrefix: true, trusted: true, query });
       const shown = (el) => {
         if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
@@ -439,7 +443,9 @@ async function measureSearch(page, turn, native, label) {
         m.lastFrame = performance.now();
         let exact = false;
         const sampleStart = performance.now();
+        if (el && m.focus == null) stamp('read');
         if (shown(el)) {
+          if (m.focus == null) stamp('visible');
           m.checkStart ??= sampleStart - m.open;
           m.focus ??= performance.now() - m.open;
           if (m.key && el.value.length) m.feedback ??= performance.now() - m.key;
@@ -491,6 +497,7 @@ async function measureSearch(page, turn, native, label) {
               const now = performance.now();
               m.first ??= now - m.key;
               if (m.prior) {
+                stamp('answer');
                 m.after = now - m.key;
                 m.afterLast = now - m.last;
                 m.card = symbol.textContent.trim();
@@ -506,7 +513,10 @@ async function measureSearch(page, turn, native, label) {
       window.addEventListener(
         'focusin',
         (e) => {
-          if (m.open && e.target.matches?.(input)) m.domFocus ??= performance.now() - m.open;
+          if (m.open && e.target.matches?.(input)) {
+            stamp('focus');
+            m.domFocus ??= performance.now() - m.open;
+          }
         },
         opts,
       );
@@ -516,6 +526,22 @@ async function measureSearch(page, turn, native, label) {
           if (e.ctrlKey && e.key.toLowerCase() === 'k') {
             m.open = e.timeStamp;
             m.openDispatch = performance.now() - m.open;
+            stamp('open');
+            if (instrument) {
+              m.scene = {
+                openAt: Date.now(),
+                frame: window.plotTrial.frames,
+                foreground: document.hasFocus() && !document.hidden,
+                pro: document.querySelector('.topbar .active')?.ariaLabel === 'Pro desk',
+                boxes: document.querySelectorAll('[data-box]').length,
+                nodes: document.getElementsByTagName('*').length,
+                area: document.querySelector('.workArea')?.getElementsByTagName('*').length,
+                plots: document.querySelectorAll('.plot').length,
+                canvases: document.getElementsByTagName('canvas').length,
+                inert: !!document.querySelector('.workArea')?.inert,
+                dialogs: document.querySelectorAll('dialog[open]').length,
+              };
+            }
             m.timings = [];
             m.prefixAt = [];
             m.released = [];
@@ -525,6 +551,7 @@ async function measureSearch(page, turn, native, label) {
           }
           if (!m.open || e.key.length !== 1 || e.ctrlKey) return;
           m.keys++;
+          stamp('letter');
           m.trusted &&= e.isTrusted;
           if (!e.target.matches?.(input)) m.misdirected++;
           m.key ??= e.timeStamp;
@@ -557,7 +584,7 @@ async function measureSearch(page, turn, native, label) {
         controller.abort();
       };
     },
-    { input, query, observeCard },
+    { input, query, observeCard, instrument: tracing, capture: label?.phase === 'trace' },
   );
   try {
     if (native) await nativeShortcut(page, query);
@@ -955,6 +982,286 @@ async function lifecycle(page, feed) {
   }
 }
 
+// Keep the trace in memory. Report timing, counts, fixed UI labels and public asset positions only.
+async function startLayoutTrace(page) {
+  const client = await page.context().newCDPSession(page);
+  const events = [];
+  const allowed =
+    /^(UpdateLayoutTree|Layout|Document::updateStyle|StyleRecalcInvalidationTracking|ScheduleStyleInvalidationTracking|LayoutInvalidationTracking|EventDispatch|desk-probe-[a-z]+)$/;
+  const position = (frame) => {
+    const name = frame.url?.match(/\/assets\/([\w.-]+\.js)$/)?.[1];
+    return [name ?? 'other', frame.lineNumber, frame.columnNumber];
+  };
+  client.on('Tracing.dataCollected', ({ value }) => {
+    for (const e of value) {
+      if (!allowed.test(e.name)) continue;
+      const d = e.args?.data ?? e.args?.beginData ?? {};
+      const source = d.stackTrace?.slice(0, 4).map(position);
+      const node = d.nodeName?.toLowerCase() ?? '';
+      const tag =
+        ['html', 'body', 'dialog', 'input', 'div', 'canvas', 'button', 'section', 'main', 'span', 'svg'].find(
+          (t) => node === t || node.startsWith(t + ' '),
+        ) ?? 'other';
+      const part = [
+        'workarea',
+        'summit',
+        'cmdpanel',
+        'besidechart',
+        'chartpreview',
+        'inkbody',
+        'inksearch',
+        'chart',
+        'boxes',
+        'plot',
+        'ticket',
+        'watchrow',
+      ].find((t) => node.includes(t));
+      const reason = [
+        'Attribute',
+        'PseudoClass',
+        'Dialog',
+        'Related style rule',
+        'Inline CSS style',
+        'Style attribute change',
+        'Animation',
+        'Inserted into layout tree',
+        'Added to layout',
+        'Style changed',
+        'Class',
+        'Style sheet change',
+        'Style rule change',
+        'Node inserted',
+        'Node removed',
+        'AncestorClass',
+        'Inheritance',
+        'Tree change',
+        'Viewport units',
+        'Focus',
+        'Sibling selector',
+      ].find((r) => r === d.reason);
+      const attr = [
+        'open',
+        'modal',
+        'inert',
+        'aria-hidden',
+        'class',
+        'style',
+        'hidden',
+        '-internal-dialog-in-top-layer',
+        ':focus-visible',
+        ':focus',
+        'focus',
+        'focus-visible',
+        ':focus-within',
+        'focus-within',
+        'aria-selected',
+        'aria-pressed',
+        'tabindex',
+        'disabled',
+        'value',
+      ].find((a) => a === d.extraData || a === d.changedAttribute || a === d.changedPseudo);
+      const count = e.args?.elementCount ?? d.dirtyObjects ?? 0;
+      const counters = e.args?.counters;
+      events.push({
+        name: e.name,
+        id: e.pid + '/' + e.tid,
+        ts: e.ts,
+        dur: e.dur ?? 0,
+        tag: part ?? tag,
+        reason,
+        attr,
+        source,
+        count,
+        styled: counters?.elementsStyled,
+        changed: counters?.stylesChanged,
+        unchanged: counters?.stylesUnchanged,
+        cache: counters?.matchedPropertyCacheHit,
+        type: ['keydown', 'keyup', 'input', 'beforeinput', 'focusin', 'focus'].includes(d.type) ? d.type : null,
+      });
+    }
+  });
+  await client.send('Tracing.start', {
+    categories:
+      '-*,devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.stack,disabled-by-default-devtools.timeline.invalidationTracking,blink.user_timing,blink',
+    transferMode: 'ReportEvents',
+  });
+  return async (turn) => {
+    const done = new Promise((resolve) => client.once('Tracing.tracingComplete', resolve));
+    await client.send('Tracing.end');
+    const info = await Promise.race([done, wait(10000).then(() => null)]);
+    await client.detach();
+    const anchor = events.find((e) => e.name === 'desk-probe-open');
+    if (!info || !anchor) {
+      report('trace missing', turn, events.length);
+      failures.push('trace ' + turn);
+      return;
+    }
+    const rel = (ts) => Math.round((ts - anchor.ts) / 100) / 10;
+    const ordered = events.filter((e) => e.id === anchor.id && e.ts >= anchor.ts - 1000).sort((a, b) => a.ts - b.ts);
+    const stamps = ordered.filter((e) => e.name.startsWith('desk-probe-')).map((e) => [e.name.slice(11), rel(e.ts)]);
+    const end = ordered.find((e) => e.name === 'desk-probe-answer')?.ts ?? anchor.ts + 1300000;
+    const relevant = ordered.filter((e) => e.ts <= end + 50000);
+    const changes = relevant.filter((e) => e.name.endsWith('InvalidationTracking'));
+    report(
+      'trace markers',
+      JSON.stringify({
+        turn,
+        stamps,
+        lost: info.dataLossOccurred ?? false,
+        invalidations: changes.length,
+        input: relevant
+          .filter((e) => e.name === 'EventDispatch' && e.type)
+          .map((e) => [e.type, rel(e.ts), rel(e.dur + anchor.ts)])
+          .slice(0, 20),
+      }),
+    );
+    let prev = anchor.ts - 1000;
+    for (const op of relevant.filter((e) => e.name === 'UpdateLayoutTree' || e.name === 'Layout')) {
+      const invalid = changes.filter((e) => e.ts >= prev && e.ts < op.ts);
+      prev = op.ts;
+      if (op.dur < 1500 && op.count < 200) continue;
+      const style = ordered.find((e) => e.name === 'Document::updateStyle' && e.ts >= op.ts && e.ts < op.ts + op.dur);
+      const byCause = new Map();
+      for (const e of invalid) {
+        const key = [e.name[0], e.tag, e.reason ?? '', e.attr ?? ''].join('/');
+        const row = byCause.get(key) ?? { n: 0, ms: rel(e.ts), source: e.source?.[0] };
+        row.n++;
+        byCause.set(key, row);
+      }
+      const top = Array.from(byCause.entries()).sort((a, b) => b[1].n - a[1].n);
+      const causes = top
+        .filter(([k], i) => i < 5 || /inert|aria-hidden|modal|Dialog|workarea|dialog|html|summit|besidechart/.test(k))
+        .slice(0, 16);
+      report(
+        'layout',
+        JSON.stringify({
+          turn,
+          kind: op.name,
+          at: rel(op.ts),
+          ms: rel(anchor.ts + op.dur),
+          count: op.count,
+          source: op.source,
+          styled: style?.styled,
+          changed: style?.changed,
+          unchanged: style?.unchanged,
+          cache: style?.cache,
+          causes,
+        }),
+      );
+    }
+    if (info.dataLossOccurred) failures.push('trace incomplete ' + turn);
+  };
+}
+
+async function isolateSearch(page, feed, attempt) {
+  await load(page);
+  await chart(page);
+  await wait(2500);
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  let turn = 0,
+    tick = 0;
+  const price = () => (++tick % 2 ? '60300' : '59900');
+  const run = async (phase, cycleFirst, idle, move, capture = false, group = false) => {
+    const id = ++turn;
+    if (cycleFirst) {
+      await cycle(page);
+      await chart(page);
+    }
+    if (group) await groups(page, id);
+    const before = await page.evaluate(() => ({ at: performance.now(), frames: window.plotTrial.frames }));
+    const stop = capture ? await startLayoutTrace(page) : null;
+    const prior = feed.marks;
+    await wait(idle);
+    const target = move ? price() : null;
+    const issued = Date.now();
+    const changing = target
+      ? mark(target).then(
+          () => Date.now() - issued,
+          () => -1,
+        )
+      : null;
+    try {
+      await measureSearch(page, id, false, { phase, cycleFirst, idle, move, group });
+    } finally {
+      if (stop) await stop(id);
+      const sent = await changing;
+      const state = await page.evaluate(
+        ({ before, origin }) => ({
+          ...window.searchTrial.scene,
+          gap: window.searchTrial.open - before.at,
+          frames: window.searchTrial.scene?.frame - before.frames,
+          sameDoc: performance.timeOrigin === origin,
+        }),
+        { before, origin },
+      );
+      report(
+        'trial state',
+        JSON.stringify({
+          id,
+          phase,
+          cycleFirst,
+          idle,
+          move,
+          group,
+          target,
+          issued,
+          sent,
+          marks: feed.marks - prior,
+          last: feed.lastBTC,
+          arrived: feed.lastAt,
+          ...state,
+        }),
+      );
+      if (!state.sameDoc || !state.foreground || !state.pro || state.boxes !== 30 || (move && (sent < 0 || feed.lastBTC !== target)))
+        failures.push('desk or mark ' + id);
+    }
+  };
+  for (let i = 0; i < 2; i++) await attempt('prime', () => run('prime', false, 350, false));
+  // Same five-minute interval and 30 s price timer as the endurance desk, once.
+  const epoch = Date.now();
+  let moves = 0,
+    misses = 0,
+    lastIssued = 0;
+  let tenth;
+  const due = new Promise((resolve) => {
+    tenth = resolve;
+  });
+  const timer = setInterval(() => {
+    moves++;
+    lastIssued = Date.now();
+    mark(price()).catch(() => misses++);
+    if (moves === 10) tenth();
+  }, 30000);
+  try {
+    await cycle(page);
+    await chart(page);
+    await groups(page, 1);
+    await due;
+    await attempt('five-minute', () => run('five-minute', false, 0, false));
+    report('timed moves', JSON.stringify({ moves, misses, lastIssued, elapsed: Date.now() - epoch }));
+    if (misses || moves !== 10) failures.push('moves');
+  } finally {
+    clearInterval(timer);
+  }
+  // Reopen immediately, close as soon as the price is confirmed, same as the rapid checks.
+  for (let i = 0; i < 4; i++) await attempt('rapid', () => run('diagnostic', false, 350, false));
+  // Cross workspace history, foreground delay and a simultaneous local mark change.
+  // Both symbols occur twice per cell. Reverse the order and swap neighbours to distribute time effects.
+  const order = [0, 7, 3, 4, 5, 2, 6, 1];
+  for (const row of [order, order.toReversed(), order.map((v) => v ^ 7), order.map((v) => v ^ 7).toReversed()]) {
+    for (const mask of row) await attempt('matrix ' + mask, () => run('matrix', !!(mask & 4), mask & 2 ? 5000 : 350, !!(mask & 1)));
+  }
+  for (const [cycleFirst, idle, move, group] of [
+    [false, 350, false, false],
+    [true, 5000, true, true],
+    [true, 5000, false, false],
+    [false, 350, true, false],
+  ]) {
+    await attempt('trace', () => run('trace', cycleFirst, idle, move, true, group));
+  }
+  report('feed final', JSON.stringify(feed));
+}
+
 async function session(page, minutes) {
   let errors = 0,
     frames = 0;
@@ -971,6 +1278,7 @@ async function session(page, minutes) {
       try {
         const { ch, data } = JSON.parse(String(payload));
         if (ch === 'marks' && data?.marks?.['BTC-PERP']) {
+          if (tracing) feed.lastAt = Date.now();
           feed.lastSocket = socket;
           feed.lastBTC = String(data.marks['BTC-PERP']).replace(/\.0+$/, '');
         }
@@ -1032,6 +1340,11 @@ async function session(page, minutes) {
       await page.keyboard.press('Escape').catch(() => {});
     }
   };
+  if (tracing) {
+    await isolateSearch(page, feed, attempt);
+    assert.equal(errors, 0);
+    return;
+  }
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
   for (const phase of ['first', 'warm']) {

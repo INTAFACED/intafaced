@@ -122,7 +122,7 @@ jobs:
     name: Real Windows Chrome (shard ${{ matrix.shard }})
     needs: [build-practice-js]
     runs-on: windows-latest
-    timeout-minutes: ${{ (matrix.shard == 'soak' || matrix.shard == 'visibility') && 160 || 30 }}
+    timeout-minutes: ${{ matrix.shard == 'soak' && 160 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -263,7 +263,7 @@ jobs:
           if (!$browser) { throw 'Brave executable missing' }
           Write-Host "Brave $($browser.VersionInfo.ProductVersion)"
           "WINDOWS_BRAVE=$($browser.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Two hours of visible Search, chart and stream checks on the Windows Brave TEST desk
+      - name: Isolate Search timing and trace layout on the Windows Brave TEST desk
         if: matrix.shard == 'visibility'
         shell: bash
         run: |
@@ -277,7 +277,7 @@ jobs:
           export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
           export TEST_STREAM_PORT="$ws_port"
           export CUSTOMER_WS_URL="http://127.0.0.1:43907"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-current.mjs soak endurance
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-current.mjs soak layout
       - name: Exercise the current Windows Brave desk
         if: matrix.shard == 'current' || matrix.shard == 'soak' || matrix.shard == 'keyboard' || matrix.shard == 'marks'
         env:
