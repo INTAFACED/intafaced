@@ -12,15 +12,15 @@ const face = () => s.locator('.scanFace').getAttribute('aria-label');
 const state = async (n) => print(n, '|', await face(), '| ticket', await ticket(), 'draft', await draft(), '| cursor', await at(), '| rows', await s.locator('tbody tr').count(), '| head', await q(s.locator('.head')));
 
 const shut = async () => { for (let i = 0; i < 4 && await field.count(); i++) { await page.keyboard.press('Escape'); await kit.wait(250); } };
-// removed in a second tab while Search shows it here
-const other = await page.context().newPage(); await other.goto(page.url()); await kit.settlePage(other);
-await search('scan btc'); print((await list()).join('\n'));
-await other.evaluate(() => { const k = Object.keys(localStorage).find((x) => /desk:scans$/.test(x)); localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).filter((x) => x.name !== 'BTC'))); });
-await other.close();
-await page.keyboard.press('Enter'); await kit.wait(300); print('says', await q(page.locator('.commandFoot [role=status]')), '|', (await list()).join(' // ')); await t.snap('gone');
-await shut(); await state('after a removed one');
-// no connection: what opens says how old it is, and nothing is made up
-await page.context().setOffline(true); await kit.wait(9000);
-await search('morning'); await page.keyboard.press('Enter'); await kit.wait(900); await state('offline');
-print('panel says', await q(s), '| why', await why().catch(() => '-')); await t.snap('offline');
-await page.context().setOffline(false); await kit.wait(4000); await state('back');
+
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`); await kit.settlePage(page);
+
+// somebody else on this browser
+await page.keyboard.press('Control+k'); await field.waitFor(); await field.fill('sign out'); await kit.wait(300); print((await list()).join('\n')); await page.keyboard.press('Enter');
+await kit.wait(500); print('asks', await q(page.locator('.commandAsk')).catch(() => '-')); await kit.wait(800); await page.locator('.commandAsk button', { hasText: 'Sign out' }).last().click();
+await kit.wait(4000); print('after', page.url().replace(/^https?:..[^/]+/, ''));
+const who2 = kit.freshTester(); await kit.signUp(t, who2);
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`); await kit.settlePage(page);
+for (const w of ['morning', 'scan btc', 'scan', '']) { await search(w); const l = await list(); print(JSON.stringify(w), 'theirs of before:', /Morning|\| Scan \|/.test(l.join('\n')), '|', l.slice(0, 4).join(' // ')); await shut(); }
+await page.keyboard.press('Control+.'); await kit.wait(500); print('again', await q(page.locator('.commandFoot [role=status]')).catch(() => 'closed')); await t.snap('second-person');
+print('kept for', await page.evaluate(() => Object.keys(localStorage).filter((k) => /desk:scans$/.test(k)).length), 'person(s)');
