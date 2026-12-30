@@ -1,5 +1,3 @@
-print(Object.keys(kit).join(' '));
-await btn(page,'Send to somebody').catch?.(()=>{});
-await page.getByRole('button',{name:'Send to somebody'}).first().click(); await t.draws?.(20);
-await page.waitForTimeout(1500); await t.snap('send');
-print((await page.locator('body').innerText()).slice(0,2500));
+const b = await kit.another(); globalThis.bee = b; print(b.who.handle);
+await t.go('/money'); await t.ask('pay @'+b.who.handle+' 30'); await page.waitForTimeout(2000); await t.snap('ask-pay');
+print((await page.locator('body').innerText()).slice(0,900));
