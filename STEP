@@ -1,10 +1,6 @@
+await page.keyboard.press('Escape'); await page.waitForTimeout(600);
 let x = await page.locator('body').innerText();
-print(x.slice(x.indexOf('Positions'), x.indexOf('Positions') + 450));
-print(x.slice(x.indexOf('Position at price'), x.indexOf('Position at price') + 60));
-print(x.slice(x.indexOf('At each level'), x.indexOf('At each level') + 200));
-await page.getByRole('button', { name: 'Edit exits' }).click(); await page.waitForTimeout(1500);
-const d = page.getByRole('dialog').last(); print('---EXITS', await d.innerText());
-await d.getByLabel('Auto-sell (stop loss)').fill('46900'); await page.waitForTimeout(800);
-await d.getByRole('button', { name: 'Review exits' }).click(); await page.waitForTimeout(1500);
-print('---REVIEW', await page.getByRole('dialog').last().innerText());
-await t.snap('review-after-add');
+print('BEFORE', x.slice(x.indexOf('At each level'), x.indexOf('At each level') + 200));
+await page.getByRole('button', { name: 'Limit', exact: true }).or(page.getByRole('tab', { name: 'Limit', exact: true })).first().click(); await page.waitForTimeout(600);
+const inputs = page.locator('input:visible');
+print(await inputs.evaluateAll(es => es.map(e => `${e.getAttribute('aria-label') || e.labels?.[0]?.innerText || e.placeholder}=${e.value}|${e.type}`)));
