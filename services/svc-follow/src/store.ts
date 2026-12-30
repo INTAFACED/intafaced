@@ -4,7 +4,7 @@ import { answerSchema, termsSchema, type FollowAnswer, type Look, type Terms } f
 import postgres from 'postgres';
 import { readingSchema, type AccountReading, type BarReading } from './source.js';
 import { DAY_MS } from '@intafaced/follow-sum';
-import { BAR_MS, type BarName, type Span } from './tape.js';
+import { BAR_MS, BARS_KEPT, type BarName, type Span } from './tape.js';
 
 export type Sql = postgres.Sql;
 export const openDatabase = (url: string, max: number): Sql =>
@@ -205,7 +205,11 @@ export class Store {
 
 /** One stretch and what is missing from it, joined to the stretch that is kept. */
 export function gapsIn(kept: Span | null, wanted: Span, bar: BarName): { readonly ask: readonly Span[]; readonly restart: boolean } {
-  if (kept === null || wanted.fromMs > kept.untilMs || wanted.untilMs < kept.fromMs) return { ask: [wanted], restart: true };
+  if (kept === null) return { ask: [wanted], restart: true };
+  // Hours between two stretches cost next to nothing, so they are read as well and the one that is there stays.
+  const between = Math.max(wanted.untilMs, kept.untilMs) - Math.min(wanted.fromMs, kept.fromMs);
+  const apart = wanted.fromMs > kept.untilMs || wanted.untilMs < kept.fromMs;
+  if (apart && (bar !== '1h' || between > BARS_KEPT * BAR_MS[bar])) return { ask: [wanted], restart: true };
   const ask: Span[] = [];
   if (wanted.fromMs < kept.fromMs) ask.push({ fromMs: wanted.fromMs, untilMs: kept.fromMs });
   if (wanted.untilMs > kept.untilMs) ask.push({ fromMs: kept.untilMs, untilMs: wanted.untilMs });

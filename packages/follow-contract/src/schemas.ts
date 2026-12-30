@@ -78,6 +78,7 @@ export const cannotNames = [
   'missing_trades',
   'no_prices',
   'too_few_followed',
+  'too_many_markets',
   'source_wrong',
 ] as const;
 

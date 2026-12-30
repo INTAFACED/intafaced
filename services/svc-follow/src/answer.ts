@@ -1,5 +1,6 @@
 import type { FollowAnswer, Terms } from '@intafaced/follow-contract';
 import { DAY_MS, FEW_CLOSED, HOUR_MS, type Answer, type Step, type Tape, type Terms as SumTerms } from '@intafaced/follow-sum';
+import { MARKETS_MOST } from './tape.js';
 import { abs, formatAmount, mul, parseAmount, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
 /** Hyperliquid takes no order below this, unless it closes a whole position (`MIN_ORDER_NOTIONAL` in packages/venue-practice). */
@@ -49,6 +50,7 @@ const CANNOT: Readonly<Record<NonNullable<FollowAnswer['cannot']>, string>> = {
   missing_trades: 'Too many of their trades are missing from what the exchange still tells.',
   no_prices: 'For too many of their trades the prices of that moment are gone.',
   too_few_followed: 'None of their trades could have been copied with this much money and these limits.',
+  too_many_markets: `They trade on more than ${MARKETS_MOST} markets. Without all of them the answer would be wrong, and reading them takes too long.`,
   source_wrong: 'What the exchange told of them doesn’t fit together.',
 };
 const TAKES: Readonly<Record<FollowAnswer['steps'][number]['step'], string>> = {
@@ -130,7 +132,7 @@ function says(got: Answer, { sum, terms }: Rests, steps: FollowAnswer['steps']):
     );
   else
     out.push(
-      `${start} ${dollars(follower.left)} after costs, and between ${dollars(between.least)} and ${dollars(between.most)} depending on what the price did in the ${terms.delaySeconds === 0 ? 'same moment' : seconds(terms.delaySeconds)} before your order${isGuess ? ' and on how much money they had when they traded, which nobody knows for sure' : ''}.`,
+      `${start} ${dollars(follower.left)} after costs, and between ${dollars(between.least)} and ${dollars(between.most)} depending on what the price did in the ${terms.delaySeconds === 0 ? 'same moment' : seconds(terms.delaySeconds).replace(/^1 /, '')} before your order${isGuess ? ' and on how much money they had when they traded, which nobody knows for sure' : ''}.`,
     );
   if (got.few) out.push(`That rests on only ${many(follower.closed, 'finished trade')}. It may just as well be luck.`);
   if (theyMade !== null)
@@ -254,7 +256,7 @@ function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['
     leftOut.trades > 0 && {
       what: 'markets_left_out',
       count: leftOut.trades,
-      words: `${many(leftOut.trades, 'trade')} on ${many(leftOut.coins, 'market')} are left out, because nobody can follow them here or because they hardly count: ${percent(leftOut.ofDollars === ZERO ? ZERO : (leftOut.dollars * SCALE) / leftOut.ofDollars)} of all they traded.`,
+      words: `${many(leftOut.trades, 'trade')} on ${many(leftOut.coins, 'market')} are left out, because nobody can follow them here or because they are too small to change the answer: ${percent(leftOut.ofDollars === ZERO ? ZERO : (leftOut.dollars * SCALE) / leftOut.ofDollars)} of all they traded.`,
     },
     got.fromMs > sum.fromMs && {
       what: 'history_cut',

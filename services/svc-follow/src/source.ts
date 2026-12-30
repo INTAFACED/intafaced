@@ -1,3 +1,4 @@
+import { request } from 'node:http';
 import { z } from 'zod';
 
 const amount = z.string().regex(/^-?\d+(\.\d+)?$/);
@@ -54,7 +55,10 @@ const LONGEST_MS = 20 * 60_000;
 
 /** The one place that asks for past trades and prices. It asks a program of ours on this machine and nobody else. */
 export class Source {
-  constructor(private readonly url: string) {}
+  constructor(
+    private readonly url: string,
+    private readonly longestMs = LONGEST_MS,
+  ) {}
 
   account(q: { readonly address: string; readonly startMs: number; readonly endMs: number }, signal: AbortSignal): Promise<AccountReading> {
     return this.ask({ name: 'account', body: q, how: readingSchema }, signal);
@@ -73,19 +77,13 @@ export class Source {
     { name, body, how }: { readonly name: string; readonly body: unknown; readonly how: S },
     signal: AbortSignal,
   ): Promise<z.output<S>> {
-    const res = await fetch(`${this.url}/trader-past/${name}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
+    const { status, text } = await post(`${this.url}/trader-past/${name}`, {
       body: JSON.stringify(body),
-      redirect: 'error',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(LONGEST_MS)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(this.longestMs)]),
     }).catch(() => {
       throw new SourceError('down', `${name} got no answer`);
     });
-    const text = await res.text().catch(() => {
-      throw new SourceError('down', `${name} broke off`);
-    });
-    if (!res.ok) throw new SourceError(res.status === 503 ? 'down' : 'wrong', `${name} answered HTTP ${res.status}`);
+    if (status !== 200) throw new SourceError(status === 503 ? 'down' : 'wrong', `${name} answered HTTP ${status}`);
     let raw: unknown;
     try {
       raw = JSON.parse(text);
@@ -96,4 +94,21 @@ export class Source {
     if (!read.success) throw new SourceError('wrong', `${name} has another shape at ${read.error.issues[0]?.path.join('.') ?? ''}`);
     return read.data;
   }
+}
+
+/** Not `fetch`: that one gives up by itself when no answer has begun after five minutes, and a trader's months take longer in a busy one. */
+function post(
+  url: string,
+  { body, signal }: { readonly body: string; readonly signal: AbortSignal },
+): Promise<{ readonly status: number; readonly text: string }> {
+  return new Promise((done, fail) => {
+    const req = request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, signal }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('error', fail);
+      res.on('end', () => done({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('error', fail);
+    req.end(body);
+  });
 }

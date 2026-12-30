@@ -4,18 +4,16 @@ import type { AccountReading, BarReading, MarketReading } from './source.js';
 
 const MINUTE_MS = 60_000;
 /** The exchange keeps so many bars of each length, some of them less because time goes on while they are read. */
-const BARS_KEPT = 4_900;
+export const BARS_KEPT = 4_900;
 export const BAR_MS = { '1m': MINUTE_MS, '5m': 5 * MINUTE_MS, '15m': 15 * MINUTE_MS, '1h': HOUR_MS } as const;
 export type BarName = keyof typeof BAR_MS;
 const FINE = ['1m', '5m', '15m'] as const;
 /** What the finer bars of one trader may ask for in all: about two minutes of this service's share. */
 const FINE_WEIGHT = 600;
-/**
- * Each market costs a read of its own the first time, so the many that hardly count are left out, and named: what lies beyond 990 of 1,000 of
- * the dollars traded, and beyond the 25 largest.
- */
-const MARKETS_MOST = 25;
-const MARKETS_PART = 990n;
+/** Each market costs a read of its own the first time: for more of them than this there is no answer, and none that leaves some out. */
+export const MARKETS_MOST = 100;
+/** What may be left out: markets on which they traded less than a hundredth of their money, all of them together. */
+const CRUMBS = 100n;
 
 export interface WantedBars {
   readonly coin: string;
@@ -28,35 +26,53 @@ export interface Span {
   readonly untilMs: number;
 }
 
-/** The markets of a trader in this time, the most traded first. Whoever joins what is held already needs those as well that they never touched since. */
-export function coinsOf(reading: AccountReading, { fromMs, untilMs, atStart }: Span & Pick<Terms, 'atStart'>): string[] {
+/**
+ * The markets of a trader in this time, the most traded first. Whoever joins what is held already needs those as well that they never touched since.
+ *
+ * A trade that was opened and closed can't bring or take more than was traded, so crumbs that are small beside the trader's own money can't change the
+ * answer. Small beside all they traded is no measure: whoever turns their money over a hundred times has it all in one hundredth of that.
+ */
+export function coinsOf(reading: AccountReading, { fromMs, untilMs, atStart, share }: Span & Pick<Terms, 'atStart' | 'share'>): string[] {
   const dollars = new Map<string, Amount>();
-  let all = ZERO;
-  for (const { coin, price, size, atMs } of reading.fills)
+  const held = new Set(reading.open.map(({ coin }) => coin));
+  for (const { coin, price, size, atMs, before } of reading.fills)
     if (atMs >= fromMs && atMs < untilMs) {
-      const worth = mul(parseAmount(price), parseAmount(size));
-      dollars.set(coin, (dollars.get(coin) ?? ZERO) + worth);
-      all += worth;
+      if (!dollars.has(coin) && parseAmount(before) !== ZERO) held.add(coin);
+      dollars.set(coin, (dollars.get(coin) ?? ZERO) + mul(parseAmount(price), parseAmount(size)));
     }
-  let before = ZERO;
-  const untouched = atStart === 'join' ? reading.open.map(({ coin }) => coin).filter((coin) => !dollars.has(coin)) : [];
+  const money = reading.worth.filter(({ atMs }) => atMs >= fromMs && atMs <= untilMs).map(({ worth }) => parseAmount(worth));
+  const least = money.reduce((a, b) => (a < b ? a : b), money[0] ?? ZERO);
+  let crumbs = ZERO;
   const traded = [...dollars]
-    .sort(([a, x], [b, y]) => (x > y ? -1 : x < y ? 1 : a < b ? -1 : 1))
-    .filter(([, worth]) => {
-      const counts = before * 1_000n < all * MARKETS_PART;
-      before += worth;
-      return counts;
+    .sort(([a, x], [b, y]) => (x > y ? 1 : x < y ? -1 : a < b ? 1 : -1))
+    .filter(([coin, worth]) => {
+      if (!held.has(coin)) crumbs += mul(worth, share, 'ceil');
+      return held.has(coin) || crumbs * CRUMBS > least;
     })
-    .map(([coin]) => coin);
-  return [...traded, ...untouched].slice(0, MARKETS_MOST);
+    .map(([coin]) => coin)
+    .reverse();
+  const untouched = atStart === 'join' ? reading.open.map(({ coin }) => coin).filter((coin) => !dollars.has(coin)) : [];
+  return [...traded, ...untouched];
+}
+
+/** From when to when they held something of it in this time, with room for whoever comes later. */
+function heldIn(reading: AccountReading, coin: string, { fromMs, untilMs }: Span): Span {
+  const inside = reading.fills.filter((fill) => fill.coin === coin && fill.atMs >= fromMs && fill.atMs < untilMs);
+  const [first, last] = [inside[0], inside.at(-1)];
+  if (!first || !last) return { fromMs: fromMs - 3 * HOUR_MS, untilMs };
+  const isOut = parseAmount(last.before) === (last.side === 'buy' ? -parseAmount(last.size) : parseAmount(last.size));
+  return {
+    fromMs: parseAmount(first.before) === ZERO ? Math.floor(first.atMs / HOUR_MS) * HOUR_MS - 3 * HOUR_MS : fromMs - 3 * HOUR_MS,
+    untilMs: isOut ? Math.min(untilMs, Math.ceil(last.atMs / HOUR_MS) * HOUR_MS + 3 * HOUR_MS) : untilMs,
+  };
 }
 
 /**
- * Which past prices the sum needs. Hours for every market over the whole time: they value what is held. Shorter bars tell the price some seconds after a
+ * Which past prices the sum needs. Hours for every market as long as something of it was held: they value it. Shorter bars tell the price some seconds after a
  * trade, and only for the stretch in which there were trades; the most traded markets come first, until the share is used up.
  */
 export function barsFor(reading: AccountReading, coins: readonly string[], { fromMs, untilMs }: Span): WantedBars[] {
-  const wanted: WantedBars[] = coins.map((coin) => ({ coin, bar: '1h', fromMs: fromMs - 3 * HOUR_MS, untilMs }));
+  const wanted: WantedBars[] = coins.map((coin) => ({ coin, bar: '1h', ...heldIn(reading, coin, { fromMs, untilMs }) }));
   let left = FINE_WEIGHT;
   for (const coin of coins) {
     const times = reading.fills.filter((fill) => fill.coin === coin).map(({ atMs }) => atMs);

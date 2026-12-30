@@ -1,18 +1,18 @@
-import type { Terms } from '@intafaced/follow-contract';
+import type { FollowAnswer, Terms } from '@intafaced/follow-contract';
 import { answer, DAY_MS, HOUR_MS } from '@intafaced/follow-sum';
 import type { Amount } from '@intafaced/ledger-client/money';
 import { answerOf, cannotAnswer, sumTerms } from './answer.js';
 import { SourceError, type BarReading, type MarketReading, type Source } from './source.js';
 import { gapsIn, type Kept, type Store, type Waiting } from './store.js';
-import { BAR_MS, barsFor, coinsOf, tapeOf, type BarName, type WantedBars } from './tape.js';
+import { BAR_MS, BARS_KEPT, MARKETS_MOST, barsFor, coinsOf, tapeOf, type BarName, type WantedBars } from './tape.js';
 
 /** Another question about the same trader is worked out from the same reading for so long. */
 export const FRESH_MS = 6 * HOUR_MS;
 export const DELAYS_MS = [0, 5_000, 30_000, 300_000];
 const TRIES = 5;
 const AGAIN_MS = 15_000;
-/** Everything the trades and the prices need fits in so many bars of one length. */
-const ONE_READ = 4_900;
+/** The exchange's books are opened for so many markets at once. */
+const BOOKS_AT_ONCE = 10;
 
 export interface LooksOptions {
   readonly store: Store;
@@ -112,11 +112,12 @@ export class Looks {
     const terms = sumTerms(look.terms, { untilMs, appFeeBps });
     if (reading.role !== 'account' || (reading.fills.length === 0 && reading.worth.length === 0)) {
       const cannot = reading.role === 'trading key' ? 'trading_key' : 'never_used';
-      return store.finish(look.id, { answer: cannotAnswer(cannot, look.terms, terms), readAt });
+      return this.done(look, { answer: cannotAnswer(cannot, look.terms, terms), readAt });
     }
     const coins = coinsOf(reading, terms);
     const markets = coins.length === 0 ? [] : await this.markets(coins);
     const followed = coins.filter((coin) => markets.some((one) => one.coin === coin && one.exchangeFeeBps !== null));
+    if (followed.length > MARKETS_MOST) return this.done(look, { answer: cannotAnswer('too_many_markets', look.terms, terms), readAt });
     const wanted = barsFor(reading, followed, terms);
     const bars = new Map<string, Map<BarName, readonly BarReading[]>>();
     for (const [at, one] of wanted.entries()) {
@@ -128,8 +129,12 @@ export class Looks {
     }
     const { tape, gapsUnknown } = tapeOf(reading, markets, bars);
     const got = await answer(tape, terms, { delaysMs: DELAYS_MS, pause });
-    await store.finish(look.id, { answer: answerOf(got, { tape, terms: look.terms, sum: terms, gapsUnknown }), readAt });
-    // Another question about the same trader that waited goes on at once.
+    await this.done(look, { answer: answerOf(got, { tape, terms: look.terms, sum: terms, gapsUnknown }), readAt });
+  }
+
+  /** Another question about the same trader that waited goes on at once. */
+  private async done(look: Waiting, end: { readonly answer: FollowAnswer; readonly readAt: Date }): Promise<void> {
+    await this.options.store.finish(look.id, end);
     this.wake();
   }
 
@@ -141,7 +146,9 @@ export class Looks {
       return known && atMs - known.atMs < FRESH_MS ? known.market : null;
     };
     const missing = coins.filter((coin) => fresh(coin) === null);
-    const read = missing.length === 0 ? [] : await source.markets(missing, this.stopped.signal);
+    const read: MarketReading[] = [];
+    for (let at = 0; at < missing.length; at += BOOKS_AT_ONCE)
+      read.push(...(await source.markets(missing.slice(at, at + BOOKS_AT_ONCE), this.stopped.signal)));
     // One without a live book just now is asked for again the next time.
     for (const market of read) if (market.gapBps !== null || market.exchangeFeeBps === null) this.known.set(market.coin, { atMs, market });
     return coins.flatMap((coin) => fresh(coin) ?? read.find((one) => one.coin === coin) ?? []);
@@ -172,7 +179,7 @@ export class Looks {
     let rows = restart || !kept ? [] : [...kept.rows];
     for (const span of ask) {
       const got = await source.bars(
-        { coin, interval: bar, startMs: Math.max(span.fromMs, span.untilMs - ONE_READ * BAR_MS[bar]), endMs: span.untilMs },
+        { coin, interval: bar, startMs: Math.max(span.fromMs, span.untilMs - BARS_KEPT * BAR_MS[bar]), endMs: span.untilMs },
         this.stopped.signal,
       );
       rows = [...rows, ...got];
