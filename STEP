@@ -1,3 +1,4 @@
-globalThis.q = await kit.sameAt('phone', p2, who2, { shotName: (x) => `second-phone-${x}.webp` });
-await q.page.goto('about:blank'); await q.page.goto(link2); await q.draws(90); await kit.wait(10000); await q.draws(60);
-let a = await q.page.locator('body').innerText(); print(a.slice(-400)); await q.snap('link-open');
+await q.page.getByRole('button', {name:/^Take \$7\.08/}).click(); await q.draws(60); await kit.wait(20000); await q.draws(60);
+print('TAKEN', await end(q,250)); await q.snap('link-taken'); await shut(q);
+let a = await q.page.locator('body').innerText(); print(a.match(/Your wallet\nOnly you\n\$[\d,.]+/)?.[0], a.slice(a.indexOf('Money you moved'), a.indexOf('Money you moved')+120));
+await kit.wait(3000); await ph.draws(60); const P = ph.page; print('SENDER', await end(ph,200)); await ph.snap('link-collected'); await shut();
