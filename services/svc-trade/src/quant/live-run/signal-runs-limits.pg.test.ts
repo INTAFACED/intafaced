@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { compare, formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/money';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
@@ -11,6 +11,13 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     const made = signalWorld(db.sql, over);
     worlds.push(made);
     return made;
+  };
+  /** So many minutes in which somebody looks at every run, as the service does. */
+  const looks = async (w: SignalWorld, minutes: number, runs = w.first.runs) => {
+    for (let look = 0; look < minutes; look += 1) {
+      w.wait(60_000);
+      await runs.tick();
+    }
   };
   beforeAll(async () => {
     db = await createTradeDatabase();
@@ -203,11 +210,44 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     const run = await w.start({ signal: { source } });
     await w.signal(run, 'long');
     await w.first.runs.tick();
-    w.wait(16 * 60_000);
-    await w.first.runs.tick();
-    await w.first.runs.tick();
+    await looks(w, 17);
     expect(await w.state(run)).toEqual(ends);
     expect((await w.look(run.subAccount)).positions).toHaveLength(left);
+  });
+
+  // Catches: a strategy that is ended for its silence, although nobody could ask it: its permission was gone, or the exchange was away.
+  it.each([
+    { what: 'its permission was gone', by: 'the same process' },
+    { what: 'its permission was gone', by: 'another process' },
+    { what: 'the exchange was away', by: 'the same process' },
+    { what: 'no process looked at it', by: 'another process' },
+  ])('counts no silence while $what, looked at by $by afterwards, and counts it again from then on', async ({ what, by }) => {
+    const w = world();
+    const run = await w.start();
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    const away = what === 'the exchange was away' ? vi.spyOn(w.venue, 'positions').mockRejectedValue(new Error('TEST: no answer')) : null;
+    const isGone = what === 'its permission was gone';
+    if (isGone) await w.first.live.move(run.userId, run.runId, ['running'], { permissionUntil: w.now() });
+    for (let look = 0; look < 5; look += 1) {
+      w.wait(5 * 60_000);
+      if (away || isGone) await w.first.runs.tick();
+    }
+    away?.mockRestore();
+    const r = (await w.first.live.find(run.userId, run.runId))!;
+    if (isGone) {
+      const prompt = await w.first.runs.renew(w.person, run.runId, null);
+      await w.first.runs.renew(w.person, run.runId, { actionKey: prompt!.actionKey, signature: await w.sign(prompt!.prepared) });
+      expect((await w.first.live.find(run.userId, run.runId))?.agentAddress).not.toBe(r.agentAddress);
+    }
+    w.wait(10_000);
+    const { runs } = by === 'another process' ? w.process() : w.first;
+    await runs.tick();
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+    expect((await w.look(run.subAccount)).positions).toHaveLength(1);
+    await looks(w, 17, runs);
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'strategy_failed' });
+    expect((await w.look(run.subAccount)).positions).toEqual([]);
   });
 
   // Catches: a run that wakes up after days and trades on as if nothing had been.
