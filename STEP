@@ -1,9 +1,3 @@
-const A = await open('laptop'); const pg = A.page;
-if (!await pg.getByPlaceholder('Their @handle').isVisible().catch(()=>false)) { await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await pg.waitForTimeout(2500); }
-const dlg = pg.locator('body');
-await pg.getByPlaceholder('Their @handle').fill(whoB.handle); await pg.waitForTimeout(500); await pg.keyboard.press('Enter'); await pg.waitForTimeout(3000);
-await pg.getByPlaceholder('Say what it is for').fill('lunch');
-const amt = pg.getByLabel('They get'); print('amt fields ' + await amt.count());
-if (await amt.count()) await amt.first().fill('5'); else { await pg.getByText('$0', { exact: true }).click(); await pg.keyboard.type('5'); }
-await pg.waitForTimeout(3000); await A.snap('pay-filled');
-print(await pg.evaluate(() => (document.querySelector('.m-form')?.closest('[role=dialog]') || document.body).innerText.replace(/\s+/g, ' ').match(/They get.{0,500}/)?.[0]));
+const pg = B.page; await kit.home(B, whoB);
+await pg.getByRole('button', { name: /^Money/ }).or(pg.getByRole('tab', { name: 'Money' })).first().click(); await pg.waitForTimeout(3000);
+await B.snap('b-money'); print((await pg.locator('body').innerText()).replace(/\s+/g, ' ').match(/.{0,200}(called|handle|@|your name|choose a name).{0,200}/i)?.[0] || (await pg.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1200));
