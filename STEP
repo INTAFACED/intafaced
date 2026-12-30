@@ -1,3 +1,10 @@
-await page.getByText('What your wallet allows').click({timeout:5000}); await page.waitForTimeout(4000);
-page.__money = async () => { const tx = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = tx.indexOf('From your wallet'); return i<0 ? tx.slice(0,900) : tx.slice(i, i+1400); };
-print(page.url()); print(await page.__money()); print(await t.snap('allows'));
+const two = await page.context().newPage(); await two.goto('https://app.local-test.invalid/home'); await two.waitForTimeout(2000);
+await two.evaluate(a => { navigator.locks.request(`if.next.money.${a}`, () => new Promise(r => { window.__free = r; })); }, user.toLowerCase());
+page.__two = two;
+print('held', await two.evaluate(async () => (await navigator.locks.query()).held.filter(l => l.name.startsWith('if.next.money.')).length));
+await page.bringToFront();
+const t0 = Date.now();
+await page.getByRole('button',{name:'Take everything away'}).click({timeout:5000});
+let last='';
+while (Date.now()-t0 < 30000) { const tx = await page.__money(); const s = tx.slice(tx.indexOf('Orders'), tx.indexOf('If we’re ever gone')); if (s!==last) { print(((Date.now()-t0)/1000).toFixed(1)+'s: '+s.slice(0,520)); last=s; } if (/permission is missing/i.test(s)) break; await page.waitForTimeout(1000); }
+print(await t.snap('away'));
