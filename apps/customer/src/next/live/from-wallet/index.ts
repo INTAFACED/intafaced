@@ -875,9 +875,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       node = deps.node(r.wallet, r.desk.chainId) ?? (await deps.reach(r.wallet, r.desk.chainId).catch(() => null));
     }
     if (!node) return CANT_TELL;
-    const asked = node;
+    let asked = node;
     for (let n = 0; n < 3; n += 1) {
       if (n > 0) await wait(LOOK_MS);
+      if (changed(r)) return OTHER;
+      // The one for the wallet we made may answer for this network only once the wallet has gone there.
+      if (n === 1) asked = (await deps.reach(r.wallet, r.desk.chainId).catch(() => null)) ?? asked;
       // The block is asked for last: whatever was through before that is in it, or in one before it.
       const [sent, used] = await Promise.all([count(asked, r.wallet, 'pending'), count(asked, r.wallet, 'latest')]),
         block = await asked('eth_blockNumber', []).catch(() => null);
