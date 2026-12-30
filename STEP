@@ -1,59 +1,34 @@
-const route='/trade/futures?from=film&layout=pro&place=positions'
-async function sample(tester,width,mode,trace=false){
+const tester=await kit.openTester()
+try{
  const p=tester.page
- await p.setViewportSize({width,height:width===1920?953:1290})
  await tester.draws(60)
- const errors=[]
- p.on('pageerror',e=>errors.push(e.name))
- const cdp=await p.context().newCDPSession(p)
- await cdp.send('Network.enable')
- if(mode==='cold')await cdp.send('Network.clearBrowserCache')
- await p.addInitScript(()=>{
-  if(window.readiness)return
-  const r=window.readiness={tasks:[]},now=()=>Math.round(performance.now())
-  new PerformanceObserver(l=>l.getEntries().forEach(e=>r.tasks.push([Math.round(e.startTime),Math.round(e.duration)]))).observe({type:'longtask',buffered:true})
-  const check=()=>{
-   const $=s=>document.querySelector(s),chart=$('[data-box=chart1]'),strip=$('[data-box=strip1] .strip'),ticket=$('[data-box=ticket1] input[inputmode=decimal]:enabled:not([readonly])')
-   if(chart)r.box??=now()
-   if(chart&&!$('#film-held,#desk-frame,#film-still')){
-    if(strip&&!strip.querySelector('.asOf')&&/\d/.test(strip.querySelector('strong[title]')?.textContent||'')) r.quote??=now()
-    if(/\d/.test(chart.querySelector('.ohlc b')?.textContent||'')&&Array.from(chart.querySelectorAll('canvas')).some(c=>Number.isFinite(c.candles?.price)&&c.width&&c.height)) r.chart??=now()
-    if(ticket&&!r.input&&!ticket.closest('[inert]')&&ticket.getClientRects().length){
-     ticket.focus({preventScroll:true})
-     if(document.activeElement===ticket) r.input=now()
-    }
-    if(r.input&&r.chart&&r.quote){r.done=now();return}
-   }
-   if(now()<7000)requestAnimationFrame(check)
-  }
-  requestAnimationFrame(check)
+ await p.setViewportSize({width:5120,height:1290})
+ let release
+ const gate=new Promise(r=>{release=r})
+ let requests=0
+ await p.route(/chart-candles\?.*interval=1m&/, async r=>{
+   requests++
+   await gate
+   await r.continue()
  })
- if(mode==='warm')await p.reload({waitUntil:'commit'})
- else await p.goto(kit.PUBLIC+route,{waitUntil:'commit'})
- await p.waitForFunction(()=>window.readiness?.done||performance.now()>7200,null,{timeout:15000})
- await p.waitForTimeout(400)
- const result=await p.evaluate(trace=>{
-  const list=performance.getEntriesByType('resource').map(e=>{
-   const url=new URL(e.name),path=url.pathname.split('/').pop()
-   const what=url.pathname.includes('together')?url.searchParams.getAll('ask').map(x=>x.split('?')[0].split('/').pop()).join(','):path
-   return [what.slice(0,60),Math.round(e.startTime),Math.round(e.responseEnd),url.searchParams.get('interval')||undefined]
-  }).filter(x=>/candle|ticker|market-state|auth.refresh|^start-|^boot-|^page-desk-[^-]+\.js|venue|^door-/.test(x[0]))
-  const {tasks,...r}=readiness
-  const boxes=document.querySelectorAll('[data-box]').length
-  return {...r,boxes,pro:document.querySelector('.topbar .active')?.ariaLabel,resources:trace?list.slice(0,26):undefined,tasks:trace?tasks.slice(0,10):undefined,dcl:Math.round(performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd)}
- },trace)
- if(result.input) {
-   await p.keyboard.type('2')
-   result.accepted=await p.evaluate(()=>document.activeElement?.value==='2')
-   await p.keyboard.press('Backspace')
- }
- print({width,mode,...result,errors})
- await cdp.detach()
-}
-print(kit.here.sha)
-for(const width of [1920,5120]){
- for(let i=0;i<3;i++){
-  const tester=await kit.openTester()
-  try{await sample(tester,width,'cold',i===0);await sample(tester,width,'warm',i===0)}finally{await tester.ctx.close()}
- }
-}
+ await p.goto(kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions',{waitUntil:'commit'})
+ await p.waitForFunction(()=>/\d/.test(document.querySelector('[data-box=strip1] .strip strong[title]')?.textContent||'')&&document.querySelector('[data-box=chart1] .pending'))
+ await p.waitForTimeout(600)
+ const audit=()=>p.evaluate(()=>({
+  boxes:document.querySelectorAll('[data-box]').length,
+  loaded:!!document.querySelector('[data-box=chart1] .ohlc b'),
+  status:document.querySelector('[data-box=chart1] .pending')?.textContent,
+  quote:!!document.querySelector('[data-box=strip1] .strip strong[title]'),
+  typed:document.querySelector('[data-box=ticket1] input[inputmode=decimal]')?.value==='2',
+  depth:!!document.querySelector('.byPrice'),
+  blocks:!!document.querySelector('.largeTrades'),
+ }))
+ await p.locator('[data-box=ticket1] input[inputmode=decimal]').first().fill('2')
+ const before=await audit()
+ print({before,requests})
+ release()
+ await p.waitForFunction(()=>/\d/.test(document.querySelector('[data-box=chart1] .ohlc b')?.textContent||''))
+ const after=await audit()
+ print({after,requests})
+ if(requests!==1||before.loaded||!before.status?.includes('Loading')||!after.loaded||!after.typed||!after.blocks||!after.depth||after.boxes!==30)throw Error('First chart failed')
+}finally{await tester.ctx.close()}
