@@ -1,9 +1,31 @@
-await page.unroute(/auth\/refresh|\/api\/lab\//); globalThis.loads = 0; globalThis.cut = [];
-await page.goto(kit.PUBLIC + '/lab'); await f.waitFor(); await page.waitForTimeout(2500);
-await f.fill('make me rich with doge'); await page.keyboard.press('Enter'); await page.locator('.lab-near button').first().waitFor({ timeout: 60000 });
-await room('signed in');
-globalThis.no = (r) => { globalThis.cut.push(new URL(r.request().url()).pathname); return r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'auth.session_expired', message: 'over', data: { code: 'UNAUTHORIZED', httpStatus: 401 } } }) }); };
-await page.route(/auth\.refresh|\/api\/lab\//, no);
-await page.locator('.lab-near button').first().click();
-for (let i = 0; i < 30; i++) { await page.waitForTimeout(500); if (await page.locator('.lab-go button', { hasText: 'Sign in' }).count()) break; }
-await room('ran out'); print([...new Set(cut)].join(' ')); await t.snap('ran-out', { type: 'png' });
+const v = await kit.openTester({ size: 'laptop' }); globalThis.v = v; const p = v.page; let loads = 0; p.on('domcontentloaded', () => loads++);
+const fl = (n) => p.getByLabel(n, { exact: true }).last(), say = p.locator('.lab-say textarea');
+const now = async (what) => { await p.waitForTimeout(1200); print(what + ': ' + new URL(p.url()).pathname + ', loads ' + loads + ', field "' + (await say.inputValue({ timeout: 6000 }).catch(() => 'no field')) + '", offers ' + (await p.locator('.lab-near button').count()) + ', button "' + (await p.locator('.lab-go button').first().innerText({ timeout: 1500 }).catch(() => 'none')) + '", ideas "' + (await p.locator('.lab-ideas .list').innerText({ timeout: 1500 }).catch(() => 'none')).replace(/\n+/g, ' ').slice(0, 60) + '"'); };
+const join = async () => {
+  const who = kit.freshTester();
+  await p.getByRole('button', { name: 'Create an account' }).click(); await p.waitForTimeout(800);
+  await fl('Email').fill(who.email); await p.getByRole('button', { name: 'Send me a code' }).last().click();
+  await fl('The 6 digits').fill(await v.mailedCode(who.email, 'signup-code'));
+  await fl('Full name, as on your papers').fill('TEST Walk Person'); await fl('Born: day month year').fill('01051990');
+  for (const l of ['Nationality', 'Country you live in']) await fl(l).selectOption('DE');
+  await p.getByRole('radio', { name: 'No', exact: true }).check(); await fl('Choose a password').fill(who.password);
+  await p.getByRole('button', { name: 'Open my account' }).click();
+  await p.waitForURL((u) => !/login|register/.test(u.pathname), { timeout: 30000 }).catch(() => print('still at the door'));
+};
+await p.goto(kit.PUBLIC + '/lab'); await say.waitFor(); await p.waitForTimeout(1500);
+await say.fill('Buy ETH when whales are buying, stop at 4%'); await p.locator('.lab-go button').first().click(); await p.waitForTimeout(2000);
+await join(); await now('1 the visitor signed up');
+await p.locator('.lab-go button').first().click(); await p.locator('.lab-near button').first().waitFor({ timeout: 60000 }); await p.locator('.lab-near button').first().click(); await p.locator('.lab-back').waitFor({ timeout: 60000 });
+await now('2 took an offer');
+const no = (r) => r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'auth.session_expired', message: 'over', data: { code: 'UNAUTHORIZED', httpStatus: 401 } } }) });
+await p.route(/auth\.refresh|\/api\/lab\//, no);
+await p.getByRole('button', { name: 'Back to my words' }).click(); await p.locator('.lab-go button').first().click();
+await p.locator('.lab-go button', { hasText: 'Sign in' }).waitFor({ timeout: 20000 }).catch(() => print('never became a visitor'));
+await now('3 the sign-in ran out');
+await p.unroute(/auth\.refresh|\/api\/lab\//); await v.context?.clearCookies?.(); await p.context().clearCookies();
+await p.locator('.lab-go button').first().click(); await p.waitForTimeout(2000);
+await join(); await now('4 somebody else signed up');
+await say.fill('Buy SOL when whales are buying, stop at 4%'); await p.locator('.lab-go button').first().click(); await p.locator('.lab-near button').first().waitFor({ timeout: 60000 });
+await p.locator('button', { hasText: 'Your account' }).first().click().catch(() => undefined); await p.waitForTimeout(500);
+const out = p.getByRole('button', { name: 'Sign out', exact: true }); print('sign out there: ' + (await out.count()));
+if (await out.count()) { await out.first().click(); await p.waitForTimeout(3000); await now('5 signed out by hand'); }
