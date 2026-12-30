@@ -1,10 +1,6 @@
-const p=await open('phone'); await p.page.getByRole('button',{name:'Close this page'}).click().catch(()=>{});
-await page.setViewportSize({width:2560,height:1440}); await page.reload(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Reverse',exact:true}).first().click();
-const go=page.getByRole('button',{name:/Confirm reverse position/}); await go.waitFor({timeout:15000}); await page.waitForTimeout(1000); await go.click();
-const r=page.locator('.receipt'); await r.waitFor({timeout:30000}); await page.waitForTimeout(5000);
-print((await r.innerText()).replace(/\n+/g,' | ')); await (await open('laptop')).snap('wide-reversal');
-await page.getByRole('button',{name:'Done'}).click().catch(()=>{});
-print(await t.close('BTC').catch(e=>e.message));
-await page.waitForTimeout(2000);
-print(await kit.venueBook(user).then(kit.bookLine).catch(e=>e.message));
+await page.setViewportSize({width:1440,height:900});
+await page.goto(new URL('/lab',page.url()).href); await page.waitForTimeout(4000);
+print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' | ').slice(0,900));
+print(await page.locator('textarea,input[type=text]').count());
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,40)));
+await t.snap('lab');
