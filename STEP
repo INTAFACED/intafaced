@@ -1,5 +1,5 @@
-await t.page.setViewportSize({width:1366,height:768});
-await t.page.goto('https://app.local-test.invalid/money'); await t.page.waitForTimeout(8000);
-print((await t.page.locator('main, body').first().innerText()).replace(/\n/g,' | ').slice(0,1500));
-await t.page.goto('https://app.local-test.invalid/home'); await t.page.waitForTimeout(7000);
-print((await t.page.locator('body').innerText()).replace(/\n/g,' | ').match(/Your money.{0,200}|What you own.{0,200}/g));
+print(await t.out(20));
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:/Pay somebody/}).or(page.getByRole('link',{name:/Pay somebody/})).first().click(); await page.waitForTimeout(3000);
+print(page.url()); print(await t.snap('pay'));
+print((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,900));
