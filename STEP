@@ -1,8 +1,5 @@
-await page.waitForTimeout(1500);
-await t.snap('coin');
-const b = page.getByRole('button', { name: 'Buy', exact: true });
-print(await b.count(), await b.first().isVisible());
-await b.first().click();
+const d = page.getByRole('dialog', { name: 'Solana' });
+await d.getByRole('button', { name: 'Buy', exact: true }).last().click();
 await page.waitForTimeout(1500);
 await t.snap('buy');
-print(await page.evaluate(() => [...document.querySelectorAll('input,button')].filter(e=>e.checkVisibility()).map(e=>e.tagName+':'+(e.innerText||e.getAttribute('aria-label')||e.placeholder||'').slice(0,40)).join(' | ')));
+print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog] input,[role=dialog] button')].filter(e=>e.checkVisibility()).map(e=>e.tagName+':'+(e.innerText||e.getAttribute('aria-label')||e.placeholder||'').slice(0,40)).join(' | ')));
