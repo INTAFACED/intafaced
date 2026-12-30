@@ -1,14 +1,8 @@
 const p=await open('phone'); const pg=p.page;
-let n=0;
-const h=async route=>{ const res=await route.fetch(); let body=await res.text();
- if(body.includes('"balances"')&&body.includes('"orders"')){ try{ const j=JSON.parse(body);
-   const walk=o=>{ if(!o||typeof o!=='object') return; if(Array.isArray(o.orders)&&Array.isArray(o.plans)){ const x=o.orders[0]; if(x){x.state='refused';x.mayStillTrade=true;x.settled=false;x.note='CoW refused it: InsufficientValidTo';x.fill=null;x.validTo=Math.floor(Date.now()/1000)+600; if(x.validUntil) x.validUntil=x.validTo;}
-       for(const s of o.plans) if(s.state==='active') s.note='This stop works again. From 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.'; n++; } else Object.values(o).forEach(walk); };
-   walk(j); body=JSON.stringify(j);}catch(e){} }
- await route.fulfill({response:res, body}); };
-await pg.route('**/onchain**', h); await pg.route('**/v1/wallet**', h); await pg.route('**/api/**', h);
+await pg.unrouteAll({behavior:'ignoreErrors'});
+const urls=[];
+const on=async r=>{try{const b=await r.text(); if(b.includes('"balances"')&&b.includes('"orders"')) urls.push(new URL(r.url()).pathname);}catch{}};
+pg.on('response',on);
 await pg.goto(new URL('/money', pg.url()).href); await pg.waitForTimeout(8000);
-await pg.getByRole('button',{name:/What it allows/}).first().tap(); await pg.waitForTimeout(4000);
-print('rewritten', n);
-await p.snap('p-mock-list');
-print((await pg.getByRole('dialog').last().innerText()).slice(0,900));
+pg.off('response',on);
+print(JSON.stringify([...new Set(urls)]));
