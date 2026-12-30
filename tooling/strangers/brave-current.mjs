@@ -274,13 +274,30 @@ async function session(page, minutes) {
   let errors = 0,
     frames = 0;
   page.on('pageerror', () => errors++);
-  page.on('websocket', (ws) => ws.on('framereceived', () => frames++));
+  const feed = { sockets: 0, closed: 0, errors: 0, book: 0, marks: 0, trades: 0, candles: 0 };
+  page.on('websocket', (ws) => {
+    const stream = new URL(ws.url());
+    if (stream.pathname !== '/ws/stream' || stream.host !== new URL(customerUrl).host) return;
+    feed.sockets++;
+    ws.on('close', () => feed.closed++);
+    ws.on('socketerror', () => feed.errors++);
+    ws.on('framereceived', ({ payload }) => {
+      frames++;
+      try {
+        const { ch, data } = JSON.parse(String(payload));
+        if (['book', 'marks', 'trades', 'candles'].includes(ch) && data?.type && data.type !== 'status') feed[ch]++;
+      } catch {
+        /* Count transport frames separately from usable market data. */
+      }
+    });
+  });
   await timing(page);
   await load(page);
   const from = Date.now();
   const end = from + minutes * 60000;
   let turns = 0,
-    priorFrames = 0;
+    priorFrames = 0,
+    priorUpdates = 0;
   for (;;) {
     try {
       await cycle(page);
@@ -299,9 +316,13 @@ async function session(page, minutes) {
       account: !!document.querySelector('.topbar [data-goes=account]'),
       stuck: !!document.querySelector('.topbar')?.closest('[inert]'),
     }));
+    const updates = feed.book + feed.marks + feed.trades + feed.candles;
+    report('stream', JSON.stringify(feed));
     report('session', ++turns, Math.floor((Date.now() - from) / 1000), 's', JSON.stringify({ ...sample, errors, frames }));
     if (sample.doc !== 'visible' || !sample.account || sample.stuck || sample.overflow || errors) failures.push('session view ' + turns);
     if (turns > 1 && frames === priorFrames) failures.push('session socket ' + turns);
+    if (turns > 1 && updates === priorUpdates) failures.push('no market updates ' + turns);
+    priorUpdates = updates;
     priorFrames = frames;
     if (Date.now() >= end) break;
     await wait(Math.max(0, Math.min(5 * 60000, end - Date.now())));
@@ -505,8 +526,10 @@ async function run(test, dimensions) {
           await page.bringToFront();
           assert.ok(parseMoneyUnits((await ask('/balances')).find((b) => b.asset.startsWith('USDC')).free) > 0n);
           if (test === 'soak') await session(page, 120);
-          else if (test === 'native') await foregroundMatrix(page);
-          else await firstTrade(page, ask, test === 'Home', test === 'held');
+          else if (test === 'native') {
+            await foregroundMatrix(page);
+            await session(page, 1);
+          } else await firstTrade(page, ask, test === 'Home', test === 'held');
         },
         context,
       );
