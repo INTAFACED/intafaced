@@ -485,8 +485,9 @@ describe('what is said of it', () => {
       may: [],
     });
     expect(of(w.ended, p.stopSold.id)).toMatchObject({ state: 'traded', final: false });
-    // Nobody said yet that the network can't take that back.
-    expect(of(w.ended, p.weeklyEnded.id)).toMatchObject({ state: 'stopping', final: false, may: [] });
+    // Both cancellations are in the same snapshot. Only one is in a final block.
+    expect(of(w.ended, p.weeklyEndedNow.id)).toMatchObject({ state: 'stopping', final: false, may: [] });
+    expect(of(w.ended, p.weeklyEnded.id)).toMatchObject({ state: 'stopped', final: true, may: [] });
     const end = { ...o.cancelled, mayStillTrade: false },
       ends = { ...w.ended, orders: [{ ...end, settled: false }], plans: [{ ...p.weeklyEnded, settled: false }] };
     expect(all(ends).map((x) => [x.state, x.final])).toEqual([
