@@ -1,6 +1,5 @@
-await page.getByRole('button', { name: 'Send to somebody' }).click();
-await t.draws(10);
-await t.snap('send');
-print((await page.locator('body').innerText()).slice(0, 2500));
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 2000));
-print((await page.getByRole('textbox').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder))).join(' | '));
+const cp = await import('node:child_process');
+print(cp.execSync("ps -eo pid,cmd | grep -iE 'anvil|personal-pay' | grep -v grep | cut -c1-220").toString());
+await t.ask('pay someone');
+await t.snap('ask-pay');
+print((await page.locator('body').innerText()).slice(0, 900));
