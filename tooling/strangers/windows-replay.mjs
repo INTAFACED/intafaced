@@ -72,12 +72,14 @@ async function exchangeQuery(venueUrl, endpoint, owner = null) {
   return { venueId, value: reply?.value };
 }
 
-async function preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath, profile, who, exercise) {
-  const ctx = await browser.newContext({
-    viewport: { width: profile.width, height: profile.height },
-    deviceScaleFactor: profile.deviceScaleFactor,
-    locale: profile.locale,
-  });
+export async function preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath, profile, who, exercise, persistent) {
+  const ctx =
+    persistent ??
+    (await browser.newContext({
+      viewport: { width: profile.width, height: profile.height },
+      deviceScaleFactor: profile.deviceScaleFactor,
+      locale: profile.locale,
+    }));
   const page = await ctx.newPage();
   let wallet = null;
   page.on('response', async (res) => {
@@ -258,6 +260,10 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
         ms: loadingMs,
         appMs: loadingMs,
       });
+    }
+    if (tape.strangerId === 104 && [11, 12, 13].includes(step.step)) {
+      const { stateOfReview } = await import('./brave-review.mjs');
+      console.log('[104] before', step.step, JSON.stringify(await stateOfReview(page)));
     }
     const t0 = Date.now();
     let scriptedMs = STEP_PAUSE_MS;

@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: strangers-windows-${{ github.ref_name }}
+  group: strangers-windows-${{ github.ref_name }}-${{ github.ref_name == 'strangers-windows/brave-pro-desk' && github.sha || 'latest' }}
   cancel-in-progress: true
 
 env:
@@ -40,10 +40,16 @@ jobs:
       - name: How many Windows machines
         id: shards
         env:
+          SOAK: ${{ contains(github.event.head_commit.message, '[soak]') }}
           WANTED: ${{ inputs.shards || '2' }}
         run: |
           if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
-          echo "list=[$(seq -s, 1 "$WANTED")]" >> "$GITHUB_OUTPUT"
+          lanes=$(seq -s, 1 "$WANTED")
+          if [[ "$GITHUB_REF_NAME" == strangers-windows/brave-pro-desk ]]; then
+            lanes+=',"current"'
+            if [[ "$SOAK" == true ]]; then lanes+=',"soak"'; fi
+          fi
+          echo "list=[$lanes]" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,7 +112,7 @@ jobs:
     name: Real Windows Chrome (shard ${{ matrix.shard }})
     needs: [build-practice-js]
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.shard == 'soak' && 160 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -229,7 +235,17 @@ jobs:
           if (!$browser) { throw 'Brave executable missing' }
           Write-Host "Brave $($browser.VersionInfo.ProductVersion)"
           "WINDOWS_BRAVE=$($browser.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Exercise the current Windows Brave desk
+        if: matrix.shard == 'current' || matrix.shard == 'soak'
+        env:
+          INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+          INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+        shell: bash
+        run: |
+          export LOCAL_STACK_STATE="$RUNNER_TEMP/strangers-win-state"
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-current.mjs "${{ matrix.shard }}"
       - name: Run Real Windows Chrome replay against local practice exchange
+        if: matrix.shard != 'current' && matrix.shard != 'soak'
         env:
           INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
           INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
@@ -240,10 +256,10 @@ jobs:
           # All of a machine's newcomers trade at the same time, as people do, on the one stack it starts.
           node tooling/strangers/windows-practice-stack.mjs \
             --run node tooling/strangers/windows-replay.mjs tooling/strangers/tapes "$RUNNER_TEMP/win-out" \
-            "${{ matrix.shard }}/${{ strategy.job-total }}" 6
+            "${{ matrix.shard }}/${{ inputs.shards || '2' }}" 6
           cat "$RUNNER_TEMP/win-out/windows-scoreboard.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Real Windows Chrome results and screenshots
-        if: always()
+        if: always() && matrix.shard != 'current' && matrix.shard != 'soak'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: strangers-windows-shard-${{ matrix.shard }}
