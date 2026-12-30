@@ -1,8 +1,3 @@
-page.setDefaultTimeout(5000);
-await page.getByRole('button',{name:/^Done/}).click();
-await page.waitForTimeout(2000);
-await t.snap('orders-after');
-const txt = await page.locator('body').innerText();
-print(txt.slice(txt.indexOf('Positions'), txt.indexOf('Positions')+400));
-print((await page.locator('body').innerText()).includes('Cancel all'));
-const user_ = user; const b = await kit.venueBook(user_).catch(e=>e.message); print(typeof b === 'string' ? b : kit.bookLine(b));
+await page.unroute(/\/venue\/submit(\?|$)/);
+print(await t.long('ETH', 100, { limit: 1400, stop: false }));
+print(page.url());
