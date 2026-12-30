@@ -391,14 +391,14 @@ it('says that the fee of buying a coin still held is in both figures, and only w
     apart = 'Fees and funding inside. Coins you own are counted by themselves.';
   const held = { day: '-0.05', bought: lot(now) };
   expect(foot(today, [dayAt(midnight, now)], held)).toBe(
-    'What you closed and sold, with funding and fees. What you still hold isn’t in it, but the fee of buying your AVAX is in both.',
+    'What you closed and sold, with funding and fees. The fee of buying your AVAX is in both figures.',
   );
   expect(foot(ever, [dayAt(midnight, now)], held)).toBe(
-    'Fees and funding inside. Coins you own are counted by themselves, but the fee of buying them is in both.',
+    'Fees and funding inside. Coins you own stand apart, but the fee of buying them is in both.',
   );
   // no figure of the coin stands beside a longer time
   expect(foot('what did i make on avax this month', [dayAt(midnight, now)], held)).toBe(
-    'What you closed and sold, with funding and fees. What you still hold isn’t in it, but the fee of buying your AVAX is.',
+    'What you closed and sold, with funding and fees, also the fee of buying the AVAX you still hold.',
   );
   // what was booked is of a trade, of a coin that is gone, or of a purchase before the one that is held
   expect(foot(today, [dayAt(midnight)], held)).toBe(plain);

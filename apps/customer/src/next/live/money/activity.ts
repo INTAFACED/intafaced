@@ -594,11 +594,10 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
     [ever, soFar] = [add(ever, dec(earned)!), add(soFar, dec(earned)!)];
     const markets = new Map<MarketId, Scaled>();
     const sales = new Set<MarketId>();
-    const buys = new Map<MarketId, Time>();
+    const buys = day.rows.filter(isPaidBuy);
     for (const one of day.rows) {
       if (one.market === null) continue;
       if (isSale(one)) sales.add(one.market);
-      else if (isPaidBuy(one)) buys.set(one.market, Math.max(one.at, buys.get(one.market) ?? one.at));
       markets.set(one.market, (markets.get(one.market) ?? ZERO) + one.closed + one.paid + one.cost);
     }
     return {
@@ -616,12 +615,12 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
       markets: [...markets]
         .filter(([, booked]) => booked !== ZERO)
         .map(([market, booked]) => {
-          const bought = buys.get(market);
+          const bought = buys.reduce<Time | null>((last, one) => (one.market === market && one.at > (last ?? 0) ? one.at : last), null);
           return {
             market,
             booked: str(booked),
             ...(sales.has(market) ? { sold: true as const } : {}),
-            ...(bought === undefined ? {} : { bought }),
+            ...(bought === null ? {} : { bought }),
           };
         }),
     };

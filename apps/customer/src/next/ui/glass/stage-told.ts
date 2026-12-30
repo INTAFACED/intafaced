@@ -345,9 +345,14 @@ const leverageTitle = (v: Dec, held: Dec): string => {
 const LISTED = 7 * DAY;
 /** Under every answer that adds up what was booked. */
 export const BOOKED = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.';
-/** The same where a coin still held was bought in that time. Its fee was booked then, and what the coin did counts from its price with that fee. */
+/**
+ * The same where a coin still held was bought in that time. Its fee was booked then, and what the coin did counts from its price with that fee. The
+ * laptop shows one line of this and cuts the rest, so each stays under a hundred signs.
+ */
 const bookedWith = (a: Asset, both: boolean): string =>
-  BOOKED.replace(/\.$/, `, but the fee of buying your ${a.symbol} is${both ? ' in both' : ''}.`);
+  both
+    ? `What you closed and sold, with funding and fees. The fee of buying your ${a.symbol} is in both figures.`
+    : `What you closed and sold, with funding and fees, also the fee of buying the ${a.symbol} you still hold.`;
 /** Coins sold in that time of which some weren't bought here: nobody knows what they cost, so what they made is in no sum. */
 const blindIn = (of: Booked): string[] => [...new Set(of.flatMap((d) => d.blind ?? []))];
 /** How many trades ended, and apart from that what closing brought: a part that was closed brings something while its trade goes on. */
@@ -624,9 +629,9 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...(bought.length ? bought : own),
     ],
     coin(a),
-    `Fees and funding inside. Coins you own are counted by themselves${
-      (bought.length ? feeOfHeld(of) : feeInDay(of)) ? ', but the fee of buying them is in both' : ''
-    }.`,
+    (bought.length ? feeOfHeld(of) : feeInDay(of))
+      ? 'Fees and funding inside. Coins you own stand apart, but the fee of buying them is in both.'
+      : 'Fees and funding inside. Coins you own are counted by themselves.',
   );
 }
 const sided = (x: { side: string }): string => (x.side === 'long' ? 'long' : 'short');
