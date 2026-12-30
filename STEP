@@ -1,13 +1,4 @@
-t = await home('phone'); page = t.page;
-await page.getByRole('button',{name:/Test an idea/}).first().click(); await page.waitForTimeout(1200);
-const look=async()=>(await page.locator('body').innerText()).split('\n').filter(l=>/None yet|on its way|On LINK|On AVAX|Not tested|Your ideas/.test(l));
-print('before', await look());
-await page.locator('textarea:visible').first().fill('Buy LINK when it falls 5% in a day, sell when it is up 3%, stop at 4%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Yes, test this/}).click(); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:/^(No|← New idea|← Home)$/}).first().click({timeout:1500}).catch(()=>{}); await page.waitForTimeout(800);
-if(!(await page.locator('textarea:visible').count())) await page.getByRole('button',{name:/Test an idea/}).first().click();
-await page.waitForTimeout(800); await t.snap('p-first-waiting');
-print('waiting', await look());
-await page.reload(); const t0=Date.now(), seen=[];
-while(Date.now()-t0<12000){ const s=(await look().catch(()=>[])).join(' | '); if(seen.at(-1)!==s){seen.push(s); print(((Date.now()-t0)/1000).toFixed(1),s); if(/on its way/.test(s)) await t.snap('p-first-reload'); } await page.waitForTimeout(250); }
+t = await open('phone'); page = t.page;
+await t.snap('p-now');
+print((await page.locator('body').innerText()).slice(0,900));
+print(await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/lab/i.test(k)).map(([k,v])=>v.match(/"name":"[^"]{0,30}/g))));
