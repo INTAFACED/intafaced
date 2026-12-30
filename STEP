@@ -1,5 +1,7 @@
-const hold = async (re) => { const b=page.getByRole('button',{name:re}).last(); await b.scrollIntoViewIfNeeded(); const bb=await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); };
-const tail = async (re) => { let b=await page.locator('body').innerText(); const i=b.lastIndexOf('From its top'); return b.slice(i>0?i:-2000).slice(0,2200) };
-await hold(/Hold to buy/);
-await page.waitForTimeout(15000);
-print(await tail()); await t.snap('now-placed');
+const tail = async () => { let b=await page.locator('body').innerText(); const i=b.lastIndexOf('From its top'); return b.slice(i>0?i:-2000).slice(0,2400) };
+await page.getByRole('button',{name:'Close',exact:true}).last().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^EthereumETH/}).first().click(); await page.waitForTimeout(2500);
+await page.getByText('From my wallet',{exact:true}).last().click(); await page.waitForTimeout(2500);
+await page.getByText('At a price',{exact:true}).last().click(); await page.waitForTimeout(2500);
+print(await tail()); await t.snap('lim-form');
+print(await page.locator('input:visible').evaluateAll(a=>a.map(e=>[e.value,e.placeholder,e.getAttribute('aria-label')])));
