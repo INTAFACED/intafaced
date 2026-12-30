@@ -1,24 +1,30 @@
 const { b, c, names } = P;
+P.choose = async (p, name) => {
+  const to = p.getByPlaceholder(/Their @handle|Add somebody/);
+  await to.fill('@' + name);
+  const hit = p.locator('.pay-found button', { hasText: '@' + name }).first();
+  await hit.waitFor({ timeout: 10000 }); await hit.click();
+};
+P.open = async (x, tab) => {
+  await x.go('/home'); await x.go('/money');
+  await x.page.getByRole('button', { name: /^Pay somebody/ }).first().click();
+  if (tab) await x.page.locator('.pay-ways').getByRole('tab', { name: tab, exact: true }).click();
+};
 P.pay = async (x, amount, name, { every } = {}) => {
   const p = x.page;
-  await x.go('/home'); await x.go('/money');
-  await p.getByRole('button', { name: /^Pay somebody/ }).first().click();
+  await P.open(x);
   await p.locator('.pay-mac input[data-main]').fill(amount);
-  const to = p.getByPlaceholder('Their @handle');
-  await to.fill('@' + name); await to.press('Enter');
-  await p.locator('.pay-one').waitFor({ timeout: 8000 });
+  await P.choose(p, name);
   if (every) await p.getByRole('button', { name: every, exact: true }).click();
   await p.locator('.pay-mac .m-go').click();
-  const hold = p.getByRole('button', { name: /^Hold to/ }).last();
-  await hold.waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: /^Hold to/ }).last().waitFor({ timeout: 15000 });
 };
+P.till = async (x, re, ms = 40000) => { let s = ''; for (const end = Date.now() + ms; Date.now() < end; await kit.wait(300)) { s = await P.says(x); if (re.test(s)) return s; } return 'NEVER ' + re + ': ' + s; };
 P.hold = async (x) => { const h = x.page.getByRole('button', { name: /^Hold to/ }).last(); for (let i = 0; i < 40 && (await h.getAttribute('aria-disabled')) === 'true'; i++) await kit.wait(250); await h.click({ delay: 1300 }); };
 P.says = async (x) => (await kit.squash(x.page.locator('.pay-mac'))).slice(0, 900);
-await Promise.all([b.go('/money'), c.go('/money')]);
 await P.pay(t, '20.25', names.b);
 await t.snap('2-review'); print(await P.says(t));
 const t0 = Date.now();
 await P.hold(t);
-for (let i = 0; i < 60; i++) { const s = await P.says(t); if (/Arrived/.test(s)) break; await kit.wait(500); }
-print((Date.now() - t0) + ' ms', await P.says(t));
+print(await P.till(t, /Arrived/), (Date.now() - t0) + ' ms');
 await t.snap('3-arrived');
