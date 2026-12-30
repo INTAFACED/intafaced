@@ -28,7 +28,7 @@ import { SignalRuns } from './signal-runs.js';
 import { SignalStore, type RunKey, type Target } from './signal-store.js';
 import { SqlLiveRunStore } from './sql-store.js';
 
-const BUILDER = '0x00000000000000000000000000000000000000b1';
+export const BUILDER = '0x00000000000000000000000000000000000000b1';
 const MINUTE = 60_000;
 
 const HALT = {
@@ -194,6 +194,7 @@ export function signalWorld(database: Sql, { at = '2026-12-30T12:00:00.000Z', st
       now,
       dailyLoss: new DailyLossGuard({ store: personLimits, now, days: strategyRuns ? new PersonDayCounter() : undefined }),
       strategyRuns,
+      wait: async (ms) => void (clock += ms),
     });
     const values = parseAgentAccountValues({
       TRADE_AGENT_ACCOUNT_CEILING: '500',

@@ -65,6 +65,10 @@ import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
 import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { SignalRuns } from './quant/live-run/signal-runs.js';
+import { EverythingOff } from './quant/live-run/everything-off.js';
+import { labTests } from './quant/live-run/lab-tests.js';
+import { otherSenders } from './quant/live-run/other-senders.js';
+import { StrategyDoor } from './quant/live-run/strategy-door.js';
 import { strategyOrderBound } from './quant/live-run/signal-start.js';
 import { SignalStore } from './quant/live-run/signal-store.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
@@ -654,6 +658,28 @@ const ownAgentsDoor: OwnAgentsDoor | null =
         },
       }
     : null;
+const strategyDoor =
+  userVenue && liveRuns
+    ? new StrategyDoor({
+        door: userVenue,
+        live: liveRuns,
+        runs: new SqlLiveRunStore(sql),
+        signals: strategyRuns,
+        everything: new EverythingOff({
+          runs: liveRuns,
+          others: otherSenders({
+            buys: recurringBuys && { store: new SqlRecurringStore(sql), door: recurringBuys },
+            parts: venueAlgo && { store: new SqlVenueAlgoStore(sql), door: venueAlgo },
+            plans: ownAgentsDoor && { store: ownAgentPlanStore, door: ownAgentsDoor.plans },
+            assistants: agentOrders,
+          }),
+        }),
+        lab: labTests(env.TRADE_LAB_URL),
+        builder: env.TRADE_USER_VENUE_BUILDER_ADDRESS.trim().toLowerCase() || null,
+        asset: agentAccountValues.asset,
+        now: () => new Date(),
+      })
+    : null;
 export const appRouter = createTradeRouter(
   trade,
   tradingControls,
@@ -752,6 +778,7 @@ export const appRouter = createTradeRouter(
         },
       }
     : null,
+  strategyDoor,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
