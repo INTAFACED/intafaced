@@ -1,3 +1,1 @@
-await page.getByRole('button',{name:/^Review/}).last().click();
-await page.waitForTimeout(6000);
-let b=await page.locator('body').innerText(); print(b.slice(b.lastIndexOf('From my wallet')-50)); await t.snap('now-review');
+let b=await page.locator('body').innerText(); print(b.slice(b.lastIndexOf('From my wallet')>0? b.lastIndexOf('From my wallet'):b.length-1800).slice(0,200)); print('----'); print(b.slice(-2200));
