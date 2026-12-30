@@ -1,3 +1,18 @@
-await page.waitForTimeout(1000);
-print((await page.locator('main, body').first().innerText()).replace(/0x[0-9a-fA-F]{6,}/g, '0x…').replace(/\s+/g, ' ').slice(0, 900));
-await t.snap('first-asked-later');
+const who = '0x0a26016918a1ad8e57b899ea9484ce0ac87d5255';
+await page.goto(new URL('/follow', page.url()).href);
+const box = page.getByLabel('A trader’s public address'); await box.waitFor({ timeout: 30000 });
+await box.fill(who);
+const t0 = Date.now(); await page.getByRole('button', { name: /^Look$/ }).click();
+const short = (s) => s.replace(/0x[0-9a-fA-F]{6,}/g, '0x…').replace(/\s+/g, ' ');
+let last = '';
+for (let i = 0; i < 14; i++) {
+  await page.waitForTimeout(3000);
+  const all = short(await page.locator('main, body').first().innerText());
+  const at = all.search(/Reading|Nobody can say|would have left|Waiting/);
+  const now = all.slice(Math.max(0, at - 250), at + 450);
+  const key = now.replace(/\d+:\d\d/g, '');
+  if (key !== last) { print(`+${Math.round((Date.now() - t0) / 1000)}s ${now}`); last = key; }
+  if (i === 2) await t.snap('second-10s');
+  if (!/Reading their trades|You can leave/.test(all) && i > 1) break;
+}
+await t.snap('second-end');
