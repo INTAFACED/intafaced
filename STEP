@@ -1,8 +1,5 @@
-const p = await open('laptop'); const pg = p.page;
-if (await pg.locator('[role=dialog]:visible').count()) { await pg.getByRole('button',{name:'Close'}).last().click(); await pg.waitForTimeout(1500); }
+const p = await home('phone'); const pg = p.page;
 await pg.goto(new URL('/money',pg.url()).href); await pg.waitForTimeout(9000);
 const s=(await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-const i=s.search(/From your wallet|What moved lately/i);
-print(new Date().toISOString(), s.slice(Math.max(0,s.indexOf('Your wallet')),s.indexOf('Your wallet')+1800));
-for (const k of ['not final','Stopped','Traded','Waits']) { let j=0,n=0; while((j=s.indexOf(k,j))>=0 && n<8){ print(k+':', s.slice(Math.max(0,j-90), j+60)); j+=k.length; n++; } }
-await p.snap('40-money');
+const i=s.indexOf('From your wallet'); print(new Date().toISOString(), i<0?s.slice(0,900):s.slice(i,i+700));
+await pg.getByText('From your wallet').first().scrollIntoViewIfNeeded().catch(()=>{}); await p.snap('41-phone-money');
