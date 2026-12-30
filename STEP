@@ -1,6 +1,6 @@
 page.setDefaultTimeout(8000);
-await page.getByText(/Bring \$21 from trading first/).first().click();
-await page.waitForTimeout(3000);
-await t.snap('05-bring');
-let y = await page.locator('main, body').first().innerText(); print(y.slice(0,900));
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.filter(s=>/hold|review|move|bring|confirm|withdraw/i.test(s))));
+await page.getByRole('button',{name:/^Review/}).first().click();
+await page.waitForTimeout(2500);
+await t.snap('06-review-move');
+let y = await page.locator('main, body').first().innerText(); const i=y.search(/Hold/); print(y.slice(Math.max(0,i-500), i+150));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.filter(s=>/hold|confirm|sign/i.test(s))));
