@@ -1,5 +1,8 @@
+await page.reload(); await page.waitForTimeout(9000);
 const head = () => page.evaluate(()=>[...new Set([...document.querySelectorAll('div,span,p')].filter(e=>e.offsetParent&&/^\s*O\s*[\d,.]+\s*H\s*[\d,.]+\s*L\s*[\d,.]+\s*C\s*[\d,.]+/.test(e.innerText||'')&&e.innerText.length<90).map(e=>e.innerText.replace(/\s+/g,' ').trim()))]);
-const send = (patch) => page.evaluate((patch)=>{ const m=JSON.parse(__base.s); m.data={...(__base.cur??m.data),...patch}; __base.cur=m.data; const e=new MessageEvent('message',{data:JSON.stringify(m)}); e.__mine=true; __base.ws.dispatchEvent(e); }, patch);
-print('before', await head()); await page.waitForTimeout(1500); print('still', await head());
-for (const o of ['48290','48270','48250']) { await send({o}); await page.waitForTimeout(1500); print('only open', o, await head()); }
-await t.snap('chart-3-open');
+const got = await page.evaluate(()=>{ const T=__tap; const x=[...T.seen].reverse().find(x=>/"market":"BTC-PERP","interval":"1h"/.test(x.s)); window.__base=x;
+  for (const s of T.socks) { const on=s.onmessage; s.onmessage=(e)=>{ if (e.__mine) on?.call(s,e); }; } T.frozen=true; return x?.s; });
+const send = (patch) => page.evaluate((patch)=>{ const m=JSON.parse(__base.s); m.data={...(__base.cur??m.data),...patch}; __base.cur=m.data; const e=new MessageEvent('message',{data:JSON.stringify(m)}); e.__mine=true; __base.ws.dispatchEvent(e); return __base.ws.readyState; }, patch);
+const b = JSON.parse(got).data, num=(s,d)=>String(Number(s)+d);
+const step = async (name, p) => { const rs = await send(p); await page.waitForTimeout(700); print(name, await head(), 'socket', rs); };
+await step('base', {}); await step('only open +35', {o:num(b.o,35)}); await t.snap('chart-3-open'); await step('only open -35', {o:num(b.o,-35)}); await step('only high +90', {h:num(b.h,90)}); await step('only low -90', {l:num(b.l,-90)});
