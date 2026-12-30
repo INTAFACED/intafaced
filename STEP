@@ -1,4 +1,6 @@
 const G = globalThis.__proof;
-print(await page.locator('.fo-field input').inputValue(), await page.locator('.fo-ask').innerText());
-print((await G.say(page, '.fo-hero')).slice(0, 500));
-print(JSON.stringify(await G.follow('/looks').catch((e) => String(e))).slice(0, 600));
+print(JSON.stringify(await G.ask('/api/rooms')).slice(0, 300));
+print((await fetch('http://127.0.0.1:4061/ready').then((r) => r.text())).slice(0, 300));
+print(await page.locator('.fo-ask').innerText().then((x) => x.slice(-120)));
+await page.reload(); await G.wait(6000);
+print(await page.locator('.fo-ask').innerText().then((x) => x.slice(-120)));
