@@ -4,6 +4,8 @@ import { hashSchema, strategySchema, testReplySchema, type RefusalCode, type Str
 import draft from '@intafaced/strategy-lab-contract/examples/draft-understood.json';
 import lost from '@intafaced/strategy-lab-contract/examples/test-lost-after-costs.json';
 import type { ApiResult } from '../../../shared/api';
+import { labLater } from '../lab-later';
+import { later } from '../later';
 import type { Reading } from '../services';
 import type { Answer, Store } from '../store';
 import { createLab, type LabDeps, type LabGoing } from '.';
@@ -288,6 +290,9 @@ it('names whose final check a test would cost, and takes it only after the yes t
   const givesUp = no.loses!.map(({ id }) => id);
   expect((await lab.confirm(await read(), { givesUp })).ok).toBe(true);
   expect(sent('/v1/ideas').at(-1)?.body).toMatchObject({ givesUp });
+  // The same yes on another coin, through the door the page presses.
+  await labLater(later(async () => lab)).also(TEST.testId, 'ETH', givesUp);
+  expect(sent('/markets').at(-1)?.body).toMatchObject({ coin: 'ETH', givesUp });
   // The page held the old result as one that never changes. What it is worth did.
   await vi.waitFor(() => expect(old.read()).toMatchObject({ value: { state: { result: { trust: { verdict: 'not_known' } } } } }));
   stop();
