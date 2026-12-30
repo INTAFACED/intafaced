@@ -1,3 +1,1 @@
-print(await pane()); await t.snap('bought2');
-await form('Buy', 'Regularly'); print((await pane()).slice(0, 200));
-await page.locator('input:visible').last().fill('50', tm); await S(1500); await b(/^Review/).click(tm); await S(3000); print((await pane()).slice(-420)); await t.snap('week-review'); await holdIt(); await done(28, /Next|first one|It repeats|runs/); print(count()); await t.snap('week');
+await b('Ethereum').click(tm); await S(1500); print(await kit.pressable(page).then((x) => x.slice(-700))); await t.snap('coin');
