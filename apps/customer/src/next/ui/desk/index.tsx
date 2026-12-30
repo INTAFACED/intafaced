@@ -137,6 +137,8 @@ const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Comm
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
 function SearchModal({ shut, first, reader }: { shut: () => void; first: string; reader: ReturnType<typeof useDeskReader> }) {
   const way = CommandsModal.useWay(true),
+    [startedWaiting] = useState(!way.is),
+    dismiss = useRef<(() => void) | null>(null),
     entry = useContext(DeskEntry),
     [words, type] = useState(first),
     [meant, mean] = useState(first),
@@ -170,7 +172,16 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
     } else opening.current = { text, at };
     type(text);
   }, [entry, first, reader]);
-  if (way.is) return createElement(way.is, { shut, props: { initial: words, opening, ...reader } });
+  if (way.is) {
+    const props = { initial: words, opening, ...reader };
+    if (!startedWaiting) return createElement(way.is, { shut, props });
+    // Keep the native dialog (and the lock on the desk) across the handoff. Only its contents change.
+    return (
+      <Window title="Search" kind="ink" close={() => (dismiss.current ?? shut)()}>
+        {createElement(way.is, { shut, props: { ...props, dismiss } })}
+      </Window>
+    );
+  }
   return (
     <Window title="Search" kind="ink" close={shut}>
       <div className="cmdPanel">

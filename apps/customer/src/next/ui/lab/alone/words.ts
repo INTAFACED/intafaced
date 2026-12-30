@@ -85,6 +85,8 @@ export interface Form {
   readonly candle: boolean;
   /** They said yes to what the lab holds against it. */
   readonly knows: boolean;
+  /** The amounts they want although its test traded far less (`sizeOf`). Any other amounts are asked about again. */
+  readonly bigger: string | null;
 }
 /** What the exchange and this person's account allow. Null: not known, and then the service says it. */
 export interface Room {
@@ -125,20 +127,38 @@ export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<F
   else if (total && day && cmp(total, day) < 0) wrong.total = 'At least what it may lose in a day.';
   return wrong;
 }
+/** How many times larger than in its test a trade may be before that is asked about, in dollars and against the money. The service counts the same. */
+const FAR = '2';
+export interface Tested {
+  readonly money: Dec;
+  readonly each: Dec | null;
+}
+export const sizeOf = ({ money, each }: Pick<AloneAsk, 'money' | 'each'>): string => `${each}/${money}`;
+export function isFar({ money, each }: Pick<AloneAsk, 'money' | 'each'>, tested: Tested): boolean {
+  if (tested.each === null) return false;
+  const most = mul(tested.each, FAR, 'floor');
+  return cmp(each, most) > 0 || cmp(mul(each, tested.money, 'ceil'), mul(most, money, 'floor')) > 0;
+}
+/** What that means for them, beside the yes to it. */
+export const bigWords = ({ money, each }: Pick<AloneAsk, 'money' | 'each'>, tested: Tested): string =>
+  `One trade would be ${exact(each, false)} of ${exact(money, false)}. ${
+    tested.each === null ? 'Its test traded far less' : `In its test it was ${dollars(tested.each)} of ${dollars(tested.money)}`
+  }, so the test says little about trades that large.`;
 /** What is still missing before it can be signed, in the order it stands on the page. Null: nothing. */
-export function missingIn(form: Form, test: LabTest, know: Know | null): string | null {
+export function missingIn(form: Form, test: LabTest, know: Know | null, asksSize = false): string | null {
   if (know && !form.knows) return 'Say yes to what its test found first.';
   const left = FIELDS.filter(([what]) => !form.typed[what].trim()).map(([what]) => MISSING[what]);
   if (left.length === FIELDS.length) return 'These four amounts are yours to say. Nothing is filled in for you.';
   if (left.length) return `Still missing: ${left.join(', ')}.`;
   if (test.asRun?.open.includes('candle') && !form.candle) return 'Say how often it looks at the price.';
+  if (asksSize) return 'Say that you want trades that large.';
   return null;
 }
 /** What would be signed. Null: something is missing or wrong, or wasn't agreed to yet. */
 export function askOf(form: Form, test: LabTest, room: Room, know: Know | null): AloneAsk | null {
   if ((know && !form.knows) || (test.asRun?.open.includes('candle') && !form.candle)) return null;
   const ask = amountsOf(form, test, room);
-  return ask && { ...ask, accepts: know?.verdict ?? null };
+  return ask && { ...ask, accepts: know?.verdict ?? null, bigger: form.bigger === sizeOf(ask) };
 }
 /** The amounts alone, as soon as they are right, so that what they come to stands there before the rest is agreed to. */
 export function amountsOf(form: Form, test: LabTest, room: Room): AloneAsk | null {
@@ -158,6 +178,7 @@ export function amountsOf(form: Form, test: LabTest, room: Room): AloneAsk | nul
     each,
     named: open,
     accepts: null,
+    bigger: false,
     // After it lost all it may, it still has to be allowed the trade it began with, so the leverage follows from the other amounts.
     limits: { open: each, times: round(div(each, sub(money, total), 'ceil'), 2, 'ceil'), day, total },
   };
@@ -201,6 +222,7 @@ export const formOf = (ask: AloneAsk): Form => ({
   typed: { money: ask.money, each: ask.each, day: ask.limits.day, total: ask.limits.total },
   candle: true,
   knows: true,
+  bigger: ask.bigger ? sizeOf(ask) : null,
 });
 
 export const SIGNS: readonly AloneStep[] = ['open_account', 'app_fee', 'move_money', 'let_it_trade'];

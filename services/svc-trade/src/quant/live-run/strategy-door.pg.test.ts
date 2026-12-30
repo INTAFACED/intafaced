@@ -167,6 +167,7 @@ describe('the door to strategies that trade by themselves', () => {
   };
   const TESTED = { coin: 'BTC', interval: '1m', stopPercent: '1.0', size: { percentOfMoney: '50' } };
   const STRATEGY = { strategyId: 's-1', notNamed: [] as string[], strategy: TESTED };
+  const yesTo = (verdict: string | null, testId = TEST_ID): NonNullable<Asked['yes']> => ({ testId, verdict, size: null });
   const lab = async (answer: unknown, { status = 200, strategy = STRATEGY }: { status?: number; strategy?: object } = {}) => {
     const seen: (string | undefined)[] = [];
     const server = http.createServer((req, res) => {
@@ -200,8 +201,8 @@ describe('the door to strategies that trade by themselves', () => {
     const { ask } = await lab(answer, { status });
     const caller = callerOf(w, { lab: ask });
     // A yes to the lab's word doesn't help either.
-    for (const acceptsVerdict of [null, 'broken'])
-      await expect(caller.start(asked(w, { testId: TEST_ID, source: 'strategy', acceptsVerdict }))).rejects.toMatchObject({ code });
+    for (const yes of [null, yesTo('broken')])
+      await expect(caller.start(asked(w, { testId: TEST_ID, source: 'strategy', yes }))).rejects.toMatchObject({ code });
     expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
   });
 
@@ -215,15 +216,60 @@ describe('the door to strategies that trade by themselves', () => {
       const start = asked(w, { testId: TEST_ID, source: 'strategy' });
       const name = verdict ?? 'not_known';
       // What it was tested with stands beside what they chose: half of $2,000, and here they take $1,000 as well.
-      const test = { verdict: name, says: 'TEST: it lost', needsYes: true, money: '2000', orderValue: '1000', takeProfitPercent: null };
-      for (const acceptsVerdict of [null, 'fragile'])
-        expect(await caller.start({ ...start, acceptsVerdict })).toEqual({ run: null, sign: null, test });
+      const its = { money: '2000', orderValue: '1000', takeProfitPercent: null };
+      const test = { verdict: name, says: 'TEST: it lost', needsYes: true, isSizeFar: false, ...its };
+      for (const yes of [null, yesTo('fragile'), yesTo(name, 'test-2'), { ...yesTo(name), verdict: null }])
+        expect(await caller.start({ ...start, yes })).toEqual({ run: null, sign: null, test });
       expect(await caller.list({})).toEqual({ runs: [] });
-      const yes = { ...start, acceptsVerdict: name };
+      const yes = { ...start, yes: yesTo(name) };
       expect(await caller.start(yes)).toMatchObject({ sign: { step: 'open_account' }, test: { ...test, needsYes: false } });
       expect((await begin(w, caller, yes)).run.state).toBe('running');
     },
   );
+
+  // Catches: trades fifty times as large as the tested ones that start without a word, and a yes to one size that lets another one through.
+  it.each([
+    { is: 'as large as in its test', money: '2000', orderValue: '1000', far: false },
+    { is: 'twice as large, with twice the money', money: '4000', orderValue: '2000', far: false },
+    { is: 'a little more than twice as large', money: '4010', orderValue: '2000.01', far: true },
+    { is: 'smaller, with far less money', money: '900', orderValue: '900.01', far: true },
+  ])('asks once more before trades that are $is: $far', async ({ money, orderValue, far }) => {
+    const w = world();
+    const { ask } = await lab(DONE);
+    const caller = callerOf(w, { lab: ask });
+    const start = asked(w, { testId: TEST_ID, source: 'strategy', money, orderValue });
+    const none = { ...start, limits: { ...start.limits, maxOrder: '5000', maxOpen: '5000' } };
+    if (!far) {
+      expect(await caller.start(none)).toMatchObject({ sign: { step: 'open_account' }, test: { needsYes: false, isSizeFar: false } });
+      return;
+    }
+    const size = { money, orderValue };
+    const open = { run: null, sign: null, test: { needsYes: true, isSizeFar: true, money: '2000', orderValue: '1000' } };
+    for (const yes of [
+      null,
+      yesTo('nothing_against_it'),
+      { ...yesTo(null), size: { ...size, orderValue: '1000' } },
+      { ...yesTo(null), size: { ...size, money: '2000' } },
+      { ...yesTo(null, 'test-2'), size },
+    ])
+      expect(await caller.start({ ...none, yes })).toMatchObject(open);
+    expect(await caller.start({ ...none, yes: { ...yesTo(null), size } })).toMatchObject({
+      sign: { step: 'open_account' },
+      test: { needsYes: false },
+    });
+  });
+
+  // Catches: a yes to the size that is taken for a yes to a loss as well, or the other way round.
+  it('asks for both where the test lost and the trades are far larger', async () => {
+    const w = world();
+    const { ask } = await lab({ ...DONE, trust: { ...DONE.trust, verdict: 'lost_money' } });
+    const caller = callerOf(w, { lab: ask });
+    const size = { money: '5000', orderValue: '5000' };
+    const start = asked(w, { testId: TEST_ID, source: 'strategy', ...size });
+    for (const yes of [yesTo('lost_money'), { ...yesTo(null), size }])
+      expect(await caller.start({ ...start, yes })).toMatchObject({ sign: null, test: { needsYes: true } });
+    expect(await caller.start({ ...start, yes: { ...yesTo('lost_money'), size } })).toMatchObject({ sign: { step: 'open_account' } });
+  });
 
   // Catches: a run that leaves out the target its test was made with.
   it('takes a test with a target over for a strategy of ours, and not for alerts, which know none', async () => {
@@ -232,7 +278,7 @@ describe('the door to strategies that trade by themselves', () => {
     const { ask } = await lab(DONE, { strategy });
     const caller = callerOf(w, { lab: ask });
     await expect(caller.start(asked(w, { testId: TEST_ID, source: 'alert' }))).rejects.toMatchObject({ code: 'CONFLICT' });
-    const start = asked(w, { testId: TEST_ID, source: 'strategy' });
+    const start = asked(w, { testId: TEST_ID, source: 'strategy', money: '2000', orderValue: '250' });
     expect((await caller.start(start)).test).toMatchObject({ orderValue: '250', takeProfitPercent: '2', needsYes: false });
     await begin(w, caller, start);
     // The lab is asked with all of it, the target included.
@@ -384,17 +430,24 @@ describe('the door to strategies that trade by themselves', () => {
       const caller = callerOf(w);
       const start = asked(w);
       let { sign } = await caller.start(start);
-      for (const next of ['app_fee', 'move_money']) {
+      for (const next of ['app_fee', 'move_money', 'let_it_trade', null]) {
+        let copies = 0;
         w.wire.submit = async (_prepared, forward) => {
+          copies += 1;
           if (arrives) await forward();
           return SILENCE;
         };
         const said = await caller.start(await signs(w, start, sign)).catch((error: unknown) => error);
-        // Where it arrived, the exchange's own list already says so.
-        expect(said).toMatchObject(arrives ? { sign: { step: next } } : { code: 'SERVICE_UNAVAILABLE' });
+        // Where it arrived, the exchange's own lists already say so.
+        const goneOn = next === null ? { run: { state: 'running' }, sign: null } : { sign: { step: next } };
+        expect(said).toMatchObject(arrives ? goneOn : { code: 'SERVICE_UNAVAILABLE' });
+        // The same press never sends its signature a second time.
+        if (next === 'let_it_trade' || next === null) expect(copies).toBe(1);
         w.wire.submit = null;
-        ({ sign } = await caller.start(start));
-        expect(sign?.step).toBe(next);
+        const after = await caller.start(start);
+        ({ sign } = after);
+        expect(sign?.step ?? null).toBe(next);
+        if (next === null) expect(after.run?.state).toBe('running');
       }
       expect((await w.venue.subAccounts(w.main)).value).toHaveLength(1);
       expect((await begin(w, caller, start)).run.state).toBe('running');

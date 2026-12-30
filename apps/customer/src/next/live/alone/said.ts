@@ -25,6 +25,8 @@ const SAID: Readonly<Record<string, string>> = {
   'trade.venue_unavailable': 'The exchange couldn’t be asked right now. Try again in a moment.',
 };
 export const SILENT = 'No answer came. Press again: it goes on where it was, and nothing happens twice.';
+/** The service's own word for it: the exchange hasn't said yet what became of a signature. The same call asks again. */
+export const UNSAID = 'quant.live_plan_unavailable';
 export const OTHER = 'Another account or wallet is open now. Nothing more was signed.';
 export const AWAY = 'This can’t be read right now, so nobody can say that nothing trades.';
 
