@@ -1,9 +1,4 @@
-const b = globalThis.b, p = b.page;
-await p.getByRole('button',{name:/^Ask @/}).dblclick();
-await p.waitForTimeout(8000);
-await b.snap('b-asked');
-await t.page.bringToFront().catch(()=>{});
-await form('Pay');
-await page.waitForTimeout(8000);
-print((await kit.squash(page.locator('body'))).match(/Between you and others.{0,300}/)?.[0]);
-await t.snap('a-asked');
+await right(/asks you/);
+await page.waitForTimeout(6000);
+await t.snap('a-answer');
+print(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent && x.getBoundingClientRect().x>1040).map(x=>x.innerText.replace(/\s+/g,' ').trim()).join(' | ')));
