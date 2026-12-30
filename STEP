@@ -1,3 +1,4 @@
-t=await home('phone'); page=t.page;
-const sent=await t.short('ETH',300,{stop:false}); print('phone sent', String(sent).replace(/\s+/g,' ').slice(0,300));
-const closed=await t.close('ETH'); print('phone closed', String(closed).replace(/\s+/g,' ').slice(0,300));
+t=await home('laptop'); page=t.page;
+const sent=await t.long('BTC',500,{stop:false}); await page.waitForTimeout(8000);
+print('later:', (await page.locator('dialog[open], [role=dialog]').last().innerText().catch(e=>'no receipt open')).replace(/\s+/g,' ').slice(0,300), (await page.locator('body').innerText()).match(/Auto-sell[^\n]{0,30}\n?[^\n]{0,30}/g)?.slice(0,4));
+await page.keyboard.press('Escape'); print(String(await t.close('BTC')).replace(/\s+/g,' ').slice(0,200));
