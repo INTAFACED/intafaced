@@ -1,15 +1,26 @@
 const state = () => page.evaluate(() => {
   const shown = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display !== 'none' : null; };
   const d = document.querySelector('.stage.dock'); const cs = d && getComputedStyle(d);
-  return { projecting: !!document.querySelector('.home[data-projecting]'), live: shown('.glass > .bar .who > span:first-child'), say: shown('.door-say'), dockEl: !!d, dockBox: d ? d.getBoundingClientRect().width : 0, dock: cs && `${cs.opacity} | ${cs.filter} | ${cs.pointerEvents}` };
+  const btns = d ? [...d.querySelectorAll('button,a,[role=tab],input')].filter((b) => b.getBoundingClientRect().width > 0) : [];
+  const hit = btns.filter((b) => { const r = b.getBoundingClientRect(); const x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return x && (b.contains(x) || x.contains(b) && x !== document.body && d.contains(x)); }).length;
+  return { projecting: !!document.querySelector('.home[data-projecting]'), ftB: !!document.querySelector('.ft-scale b'), lineIf: !!document.querySelector(".line[data-is='if']"), live: shown('.glass > .bar .who > span:first-child'), say: shown('.door-say'), dockW: d ? Math.round(d.getBoundingClientRect().width) : 0, dock: cs && `${cs.opacity} | ${cs.filter} | ${cs.pointerEvents}`, controls: btns.length, hittable: hit, wide: document.documentElement.scrollWidth > innerWidth };
 });
 const door = page.getByRole('button', { name: 'Open the desk' });
-print('now', await state()); await t.snap('after-ask');
-await door.hover(); await page.waitForTimeout(900);
-print('projected + hover desk', await state()); await t.snap('projected-hover');
-await page.mouse.move(700, 450);
-await page.getByRole('button', { name: 'Back to now' }).click(); await page.waitForTimeout(1200);
-print('back', await state()); await t.snap('back');
-await door.hover(); await page.waitForTimeout(900);
-print('back + hover desk', await state());
-await page.mouse.move(700, 450);
+const hoverDesk = async () => { await door.hover(); await page.waitForTimeout(800); const s = await state(); await page.mouse.move(innerWidth_ / 2, 400); await page.waitForTimeout(300); return s; };
+var innerWidth_ = 1440;
+for (const [w, h] of [[2720, 1500], [5120, 1440]]) {
+  innerWidth_ = w; await page.setViewportSize({ width: w, height: h }); await t.go('/money'); await t.go('/home'); await page.waitForTimeout(2500);
+  print(w, 'live', await state()); print(w, 'live hover', await hoverDesk()); await t.snap('wide-live-' + w);
+  const box = page.getByRole('combobox', { name: 'Search or say what to do' });
+  await box.click(); await box.fill('what if bitcoin falls 5%'); await page.waitForTimeout(2000);
+  print(w, 'projected', await state()); print(w, 'projected hover', await hoverDesk()); await t.snap('wide-proj-' + w);
+  await page.getByRole('button', { name: 'Back to now' }).click(); await page.waitForTimeout(1500);
+  print(w, 'back', await state()); print(w, 'back hover', await hoverDesk());
+}
+innerWidth_ = 1440; await page.setViewportSize({ width: 1440, height: 900 }); await t.go('/home'); await page.waitForTimeout(1500);
+// the two other ways the page looks ahead: hand on the price-move chart, and on the history line
+const chart = page.getByText(/^If (every price moves|only)/).first(); const c = await chart.boundingBox();
+await page.mouse.move(c.x + 60, c.y + 80); await page.mouse.down(); await page.mouse.move(c.x + 30, c.y + 80, { steps: 5 }); await page.waitForTimeout(800);
+print('drag on move chart', await state()); await t.snap('drag-move'); await page.mouse.up(); await page.waitForTimeout(500);
+print('after drag', await state());
+const back = page.getByRole('button', { name: 'Back to now' }); if (await back.count()) { await back.click(); await page.waitForTimeout(1000); print('after back', await state()); }
