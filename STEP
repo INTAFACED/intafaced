@@ -1,12 +1,10 @@
-const at = (p) => p.evaluate(() => { const e = document.activeElement; return `${e.tagName}${e.closest('.lab-ideas, .alone-list') ? ' in the list' : ''} "${(e.innerText || e.value || '').replace(/\s+/g, ' ').slice(0, 70)}" outline ${getComputedStyle(e).outlineStyle} scroll ${document.querySelector('.room')?.scrollTop ?? '-'}`; });
-const find = (p, name) => p.locator('main.lab').filter({ visible: true }).getByRole('button', { name, exact: typeof name === 'string' }).filter({ visible: true }).first();
-/** By keyboard, as somebody without a mouse does. */
-const key = async (p, name, ms = 1500) => { const b = find(p, name); await b.waitFor({ timeout: 20000 }); await b.focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(ms); print(`  ${name}  ->  ${await at(p)}`); };
-const answered = (p) => p.locator('main.lab .lab-answer h2 b').filter({ visible: true }).first().waitFor({ timeout: 60000 });
-const lab = async (p) => { await p.goto(new URL(p.url()).origin + '/lab'); await p.locator('.lab-say textarea').waitFor({ timeout: 20000 }); await p.waitForTimeout(1000); };
-const idea = async (p, i) => { const b = p.locator('main.lab .lab-ideas .lab-idea, main.lab.ph-x .lab-idea').filter({ visible: true }); const c = (await b.count()) ? b : p.locator('main.lab .lab-idea').filter({ visible: true }); await c.nth(i).focus(); const n = (await c.nth(i).innerText()).replace(/\s+/g, ' ').slice(0, 45); await p.keyboard.press('Enter'); await p.waitForTimeout(1200); print(`  idea ${i}: ${n}  ->  ${await at(p)}`); };
-await lab(page);
-await page.locator('.lab-say textarea').fill("Buy BTC when it falls 5% in a day, sell when it's up 3%, stop at 4%");
-await key(page, 'Read it back to me', 100); await key(page, 'Yes, test this', 100); await answered(page); await page.waitForTimeout(400); print('answer -> ' + await at(page));
-await key(page, 'ETH', 100); await page.locator('.lab-else .item').filter({ hasText: 'ETH' }).first().waitFor({ timeout: 45000 }); await page.waitForTimeout(1500); print('ETH came -> ' + await at(page)); await t.snap('other-coin');
-await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print('opened -> ' + await at(page));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+await t.long('BTC', 1000); await t.close('BTC'); print('AT', page.url().replace(/^https?:\/\/[^/]+/, ''));
+for (const q of ['how much tax do I owe', 'How much tax do I have to pay?', 'should I sell my btc before the tax year ends?', 'taxes']) {
+  await page.keyboard.press('Control+k');
+  const box = page.getByRole('combobox').filter({ visible: true }).last();
+  await box.fill(q); await pause(2500);
+  print('DESK', q, '=>', (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 420));
+  await t.snap('desk-' + q.replace(/\W+/g, '-'));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
