@@ -1,4 +1,4 @@
 page.setDefaultTimeout(6000);
-await page.getByRole('tab',{name:'Activity',exact:true}).click(); await t.draws(5);
-await t.snap('05-activity');
-print(page.url()); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200));
+await page.getByText('0.02055 at 48,411').first().click(); await t.draws(5);
+await t.snap('06-fee-split');
+const d = page.getByRole('dialog'); print(await d.count() ? (await d.allInnerTexts()).join(' ').replace(/\n+/g,' | ').slice(0,900) : (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));
