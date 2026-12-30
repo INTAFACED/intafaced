@@ -56,8 +56,6 @@ export function openingOf(prepared: PreparedVenueAction): Opening | null {
 }
 /** The person's own order that closes what an idea left behind. */
 const isTheirClose = (prepared: PreparedVenueAction) => keyOf(prepared).startsWith('run-close:');
-/** Whose permission to trade this is. */
-const permissionOf = (prepared: PreparedVenueAction) => /^algo:deploy:signals:([0-9a-f-]+)/.exec(keyOf(prepared))?.[1] ?? null;
 
 /** What may not leave from some moment on. */
 interface Ban {
@@ -371,10 +369,18 @@ export class RunsJudge {
     this.closes.push({ place, prepared });
   }
 
+  /** Whose permission to trade this is. The signed bytes don't say it, only the name they are stored under. */
+  private async permittedBy({ intent, digest }: PreparedVenueAction): Promise<string | null> {
+    if (intent.kind !== 'approve_agent') return null;
+    const [stored] = await this.of.sql<{ business_key: string }[]>`
+      SELECT business_key FROM trade.user_venue_actions WHERE user_id = ${this.of.world.userId} AND prepared ->> 'digest' = ${digest}`;
+    return /^algo:deploy:signals:([0-9a-f-]+)/.exec(stored?.business_key ?? '')?.[1] ?? null;
+  }
+
   /** Before something arrives. The answer says what to look at once it did. */
   async arrives(prepared: PreparedVenueAction): Promise<() => Promise<void>> {
     const place = prepared.account.subAccount?.toLowerCase() ?? null;
-    const permitted = permissionOf(prepared);
+    const permitted = await this.permittedBy(prepared);
     const holders = place && permitted ? await this.holders(place) : [];
     return async () => {
       const others = holders.filter((one) => one !== permitted);
@@ -428,9 +434,20 @@ export class RunsJudge {
 
   // At any quiet moment
 
+  async isSameTest(run: string, testId: string | null): Promise<boolean> {
+    const rows = await this.of.sql`
+      SELECT 1 FROM trade.quant_signal_runs WHERE user_id = ${this.of.world.userId} AND run_id = ${run} AND test_id = ${testId}`;
+    return rows.length === 1;
+  }
+
   /** What has to be so whenever nothing happens. */
   async stands(): Promise<void> {
     await this.looks();
+    const twice = await this.of.sql<{ test_id: string }[]>`
+      SELECT s.test_id FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE user_id = ${this.of.world.userId} AND s.test_id IS NOT NULL AND r.state IN ('signing', 'running', 'unknown')
+      GROUP BY s.test_id HAVING count(*) > 1`;
+    this.must(twice.length === 0, `${twice.map((one) => one.test_id.slice(0, 9)).join()} was started twice`);
     for (const one of await this.stored()) {
       if (one.end_reason === 'strategy_failed' && one.stopped_at)
         this.must(

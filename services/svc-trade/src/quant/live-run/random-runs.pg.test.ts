@@ -288,8 +288,9 @@ class Story {
     const [stops, asks] = [this.r.is(0.7), this.r.is(0.4)];
     if (run && stops) this.next.push(() => this.stop(run, 'close'));
     if (run && asks) this.next.push(() => this.back(run));
+    // One that is given more than lies on an account may take that one over.
     this.next.push(
-      () => this.startWhole(),
+      () => this.startWhole(this.r.is(0.6) ? { money: '2000' } : {}),
       () => this.arrive(prepared),
     );
   }
@@ -490,7 +491,7 @@ class Story {
       ...over,
     };
     const run: MyRun = {
-      asked: { ...asked, testId: asked.source === 'strategy' ? `test-${asked.runId}` : null },
+      asked: { ...asked, testId: asked.source === 'strategy' ? (asked.testId ?? `test-${asked.runId}`) : null },
       sign: null,
       key: null,
       over: null,
@@ -517,6 +518,16 @@ class Story {
     for (const answer of await Promise.all(isTwice ? [press(), press()] : [press()])) {
       if ('no' in answer) {
         if (answer.code === 'quant.run_not_signing') run.over ??= run.opened;
+        continue;
+      }
+      if (answer.is.run && answer.is.run.runId !== asked.runId) {
+        // They are shown the one of this test that stands already, and this one never was.
+        this.count('stands already');
+        this.must(
+          await this.judge.isSameTest(answer.is.run.runId, asked.testId ?? null),
+          `${short(asked.runId)} is answered with another test`,
+        );
+        run.over ??= 0;
         continue;
       }
       run.sign = answer.is.sign;
@@ -1093,7 +1104,10 @@ class Story {
   /** The same test, started in two tabs at the same moment: two ideas, and each gets its own account and only its own money. */
   private async twoTabs() {
     this.isBusy = true;
-    const same = { money: String(this.r.whole(1, 20) * 100), source: this.r.one(['alert', 'strategy'] as const)! };
+    const [source, orderValue] = [this.r.one(['alert', 'strategy'] as const)!, String(this.r.whole(1, 12) * 100)];
+    // One test that they start on two devices at once is one idea.
+    const testId = source === 'strategy' && this.r.is(0.7) ? `test-${this.r.id()}` : null;
+    const same = { money: String(this.r.whole(1, 20) * 100), orderValue, stopPercent: '3', source, testId };
     await Promise.all([this.startWhole(same), this.startWhole(same)]);
     this.isBusy = false;
   }
