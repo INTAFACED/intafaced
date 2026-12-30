@@ -1,3 +1,5 @@
-await page.getByText('Long $497').first().click(); await page.waitForTimeout(2000);
-await t.snap('p-coin');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-30));
+await page.getByRole('button',{name:/^Its own margin/}).click(); await page.waitForTimeout(2000);
+await t.snap('p-margin-empty');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(-14));
+print((await page.locator('body').innerText()).slice(-700));
+globalThis.st = null;
