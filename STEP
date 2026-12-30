@@ -1,2 +1,3 @@
-await t.snap('home-compare2');
-print(await page.locator('.side, [class*=side]').first().innerText().catch(()=>null));
+await page.getByRole('button',{name:/^Open Ethereum/}).click(); await page.waitForTimeout(2500);
+print(page.url()); await t.snap('home-coin');
+print(await page.evaluate(()=>[...document.querySelectorAll('.side button, .side input')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText||b.placeholder||'input').replace(/\n/g,' ').slice(0,40)).join(' | ')));
