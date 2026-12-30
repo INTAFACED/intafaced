@@ -1,14 +1,4 @@
-t = await home('phone'); page = t.page; await t.go('/'); await page.getByRole('button',{name:/Test an idea/}).locator('visible=true').first().click(); await page.waitForTimeout(2500);
-const SENTENCES = ["Buy BTC on the 1 hour chart when RSI crosses above 50. Hold it as long as RSI stays over 45, stop at 5%","Buy BTC Monday 00:00 to Wednesday 00:00, stop at 5%","Buy BTC at the end of the week, sell when it's up 3%, stop at 4%","Buy BTC on the 1 hour chart when the 20 EMA crosses above the 50 EMA, trail by 2% once it is up 5%, stop at 4%"];
-const read = async (s) => {
-  const box = page.locator('textarea:visible').first();
-  await box.fill('x'); await box.fill(s);
-  const btn = page.getByRole('button',{name:'Read it back to me'});
-  const resp = page.waitForResponse(r => r.request().method()==='POST' && /intake|read|lab|strategy/i.test(r.url()), { timeout: 12000 }).catch(()=>null);
-  if (await btn.isVisible().catch(()=>false)) await btn.click(); else await box.press('Enter');
-  await resp; await page.waitForTimeout(900);
-  const b = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-  let i = b.indexOf('Test an idea |'); let j = b.indexOf('day by day'); 
-  print('>> ' + s + '\n   ' + b.slice(i+14, j).replace('Your idea, in your own words or as Pine code | ','').replace(/ \| (3%|5%|10%|Another|%|Take this)(?= \|)/g,'').slice(0,700));
-};
-let n=0; for (const s of SENTENCES) { await read(s); await t.snap('lab-phone-'+(++n)); }
+const bs=(await page.getByRole('button').locator('visible=true').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean); print(bs);
+const yes = page.getByRole('button',{name:/yes|test it/i}).locator('visible=true').first(); await yes.click({timeout:10000});
+await page.waitForTimeout(20000); await t.snap('lab-result-phone');
+const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=b.indexOf('Test an idea |'); print(b.slice(i,i+1200));
