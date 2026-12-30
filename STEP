@@ -1,17 +1,15 @@
-log.length = 0;
 await page.unroute('**/api/v1/venue/submit');
-await page.reload(); await kit.settlePage(page); await page.waitForTimeout(15000);
-print('submits after reload, before any press', log.filter((l) => /venue\/submit/.test(l.u)).length);
-print('before 2nd cancel', kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
+await page.getByRole('button', { name: 'Done', exact: true }).last().click().catch(() => {});
+log.length = 0; globalThis.got = [];
+await page.route('**/api/v1/venue/submit', async (route) => {
+  if (!/"actionKey":"cancel/.test(route.request().postData() || '')) return route.continue();
+  try { const r = await route.fetch(); got.push(r.status() + ' ' + (await r.text()).slice(0, 120).replace(/0x[0-9a-fA-F]{20,}/g, '0x…')); } catch (e) { got.push('fetch failed ' + String(e.message).split('\n')[0].slice(0, 120)); }
+  return route.abort('connectionfailed');
+});
 await page.getByRole('tab', { name: /^Open orders/ }).click();
-await t.snap('after-reload-still-open');
-globalThis.lost = 0;
-await page.route('**/api/v1/venue/submit', async (route) => { if (/"actionKey":"cancel/.test(route.request().postData() || '')) { lost++; await route.fetch(); return route.abort('connectionfailed'); } return route.continue(); });
 await page.getByRole('button', { name: 'Cancel BTC limit', exact: true }).click();
 await page.getByRole('button', { name: /^Confirm cancel order/ }).click();
 print('pressed at', new Date().toISOString().slice(11,19));
 for (let i = 0; i < 40; i++) { await page.waitForTimeout(1000); const s = await page.locator('body').innerText(); if (/Exchange answered|go through|Receipt/.test(s)) break; }
 const l = (await page.locator('body').innerText()).split('\n').filter(Boolean); const k = l.findIndex((x) => /Unconfirmed|go through|Exchange answered|Receipt/.test(x)); print(l.slice(k, k + 10).join(' / '));
-await t.snap('cancel-reply-lost');
-await page.waitForTimeout(8000);
-print('cancel submits', lost, log.filter((x) => /venue\/submit/.test(x.u)).length, kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
+print(got, log.filter((x) => /venue\/submit/.test(x.u)).length, kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
