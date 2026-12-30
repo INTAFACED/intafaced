@@ -3,10 +3,9 @@ const state = async () => tk.evaluate(e=>({ f: [...e.querySelectorAll('input,sel
 const reduce = tk.getByRole('checkbox',{name:'Reduce only'});
 const unit = async (re) => { await tk.getByRole('combobox',{name:'Size in'}).click(); await page.getByRole('option',{name:re}).first().click(); await page.waitForTimeout(400); };
 const field = (l) => tk.locator(`[data-label="${l}"] input`);
-print(await t.long('BTC', 300, { stop: false }));
-await page.waitForTimeout(1500);
-await tk.getByRole('button',{name:'limit',exact:true}).click(); await field('Limit price').fill('41000'); await unit(/BTC/); await field('Size').fill('0.0123'); await reduce.check(); await field('Close').fill('30'); await page.waitForTimeout(500);
-print('G on', await state());
-const p2 = await page.context().newPage(); await p2.setViewportSize({width:1710,height:980});
-await p2.goto(page.url()); await p2.waitForTimeout(8000);
-print((await p2.getByRole('button',{name:/^Close/}).allInnerTexts()).join(' / '), (await p2.locator('.boxHost').filter({hasText:/Positions/}).first().innerText()).replace(/\n+/g,' ').slice(0,300));
+const p2 = page.context().pages().at(-1);
+await p2.getByRole('button',{name:'Close',exact:true}).first().click(); await p2.waitForTimeout(3000);
+const c = p2.getByRole('button',{name:/^(Confirm|Close position|Close \d|Close BTC)/}); print('confirm buttons', (await c.allInnerTexts()).join(' / '));
+if (await c.count()) { await c.first().click(); await p2.waitForTimeout(8000); }
+await page.bringToFront(); await page.waitForTimeout(4000);
+print('after other tab closed', await state()); print(await t.snap('other-closed'));
