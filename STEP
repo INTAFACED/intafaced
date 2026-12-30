@@ -2,8 +2,10 @@ var t=await home(); page=t.page; page.setDefaultTimeout(12000);
 var B=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
 await page.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{});
 var a=page.locator('textarea').filter({visible:true}).last(); await a.waitFor({timeout:25000});
-await a.fill("buy btc when the 5 minute candle closes above the last one, take profit 0.4%, stop 0.4%");
+await a.fill("Buy BTC when the 14 RSI is above 20. On the 1 minute chart. Stop at 0.4%. Take profit at 0.4%.");
 await page.getByRole('button',{name:/Read it back/}).last().click(); await kit.wait(5000);
-print((await B()).slice(0,2500));
-print(JSON.stringify(await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(0,1500));
-await t.snap('a1');
+print((await B()).slice(0,1800));
+var y=page.getByRole('button',{name:/^(Yes|Test it|That)/}).filter({visible:true}).first(); print(await y.innerText().catch(()=>'no yes'));
+await y.click().catch(e=>print('E '+e.message.slice(0,200)));
+for(var i=0;i<9;i++){await kit.wait(5000); if(await page.getByRole('button',{name:/Let it trade/}).filter({visible:true}).count()) break;}
+print((await B()).slice(0,3500)); await t.snap('a2');
