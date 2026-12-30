@@ -4694,7 +4694,7 @@ Chainlink @ phone worth → 0.4%
 Changed what you have by → $0.00 | −$147.25
 Close # of ETH → 25% | −$83.57
 Close # of your # SOL long at market, at no less than #. At the price  → 7.5 30 149.78 $82.17 150, 144.2
-Close # positions at market: ETH long # and SOL long #. At the prices  → 2 1.9 30 $10.26 1 47,800
+Close # positions at market: ETH long # and SOL long #. At the prices  → 2 1.9 30 $10.26 1 1.5 3,310 47,800
 Closed → −$51.48
 Closed, whole or in part @ asked how → −$51.00 | −$293.98 | −$61.60 | +$141.52
 Closed, whole or in part @ asked my → +$141.52 | +$140.00 | −$293.98 | +$486.50
