@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { LabResult, LabRow, LabTest, LabTrade } from '../../../plug/lab.ts';
 import type { AloneNow, AloneRun } from '../../../plug/alone.ts';
 import type { Rules } from '../../../plug/rest.ts';
+import { opensAt } from '../../../base/reviews.ts';
 import {
   againWith,
   againWords,
@@ -18,7 +19,6 @@ import {
   lossOf,
   madeOf,
   missingIn,
-  opensAt,
   picksFor,
   roomWords,
   whyNot,

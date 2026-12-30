@@ -3,10 +3,13 @@ import type { Rules } from '../../plug/rest.ts';
 import type { Facts } from '../../plug/lines.ts';
 import { isValidLine } from '../../base/one-line.ts';
 import { suggestDayLimit } from '../../base/day-limit.ts';
+import { opensAt } from '../../base/reviews.ts';
 import { day } from './day.ts';
 
 const NOW = Date.UTC(2026, 11, 26, 14, 0, 0);
 const TOMORROW = Date.UTC(2026, 11, 27, 0, 0, 0);
+/** The same moment as the machine's own clock says it. */
+const BEGINS = opensAt(TOMORROW, NOW);
 
 const makeRules = (over: Partial<Rules> = {}): Rules => ({
   dayLoss: { now: null, coming: null },
@@ -95,7 +98,7 @@ describe('day ("On a bad day")', () => {
     expect(line!.id).toBe('day:reached:2026-12-26');
     expect(line!.moment).toBe('day');
     expect(line!.urgency).toBe('day-limit');
-    expect(line!.words).toBe('Lost $300 today, the limit you set. No new trades until tomorrow.');
+    expect(line!.words).toBe(`Lost $300 today, the limit you set. No new trades until ${BEGINS}.`);
     expect(line!.button).toBe('Got it');
     expect(line!.press).toBeNull();
     expect(line!.stake).toBe('300');
@@ -207,6 +210,41 @@ describe('day ("On a bad day")', () => {
     expect(words('300.006', limit)).toBe('Lost $300.01 today, past the $300 limit you set. Closing still works.');
   });
 
+  // Catches: "No new trades until tomorrow" at 03:13 in Bali, where the day of the limit begins anew at 08:00 that same morning (#20757).
+  it('says when the day of the limit begins anew, on the reader’s clock', () => {
+    const at = (h: number, m: number, d = 26) => new Date(2026, 11, d, h, m).getTime();
+    const said = (now: number, until: number, lost: string, limit: Rules['dayLoss']['now'], met: Rules['met'] = null) =>
+      day(
+        baseFacts({
+          now,
+          rules: {
+            is: 'known',
+            at: now,
+            value: makeRules({
+              dayLoss: { now: limit, coming: null },
+              today: { lost, trades: null, until, since: until - 86_400_000 },
+              met,
+            }),
+          },
+        }),
+      );
+    const two = { most: '2', hard: true };
+    const past = 'Lost $4.24 since 08:00 yesterday, past the $2 limit you set.';
+    expect(said(at(3, 13), at(8, 0), '4.24', two)?.words).toBe(`${past} No new trades until 08:00.`);
+    expect(said(at(3, 13), at(8, 0), '2', two)?.words).toBe('Lost $2 since 08:00 yesterday, the limit you set. No new trades until 08:00.');
+    expect(said(at(20, 0), at(8, 0, 27), '4.24', two)?.words).toBe(
+      'Lost $4.24 since 08:00, past the $2 limit you set. No new trades until tomorrow 08:00.',
+    );
+    // It was reached, and the price came back.
+    const met = { rule: 'dayLoss', holds: true, words: '', until: at(8, 0) } as const;
+    expect(said(at(3, 13), at(8, 0), '1', two, met)?.words).toBe('Reached the $2 limit you set today. No new trades until 08:00.');
+    // One that only warns holds nothing up, so it names no time.
+    expect(said(at(3, 13), at(8, 0), '4.24', { most: '2', hard: false })?.words).toBe(`${past} Closing still works.`);
+    // The offer for the next day begins at that same moment.
+    expect(said(at(3, 13), at(8, 0), '900', null)?.button).toBe('Set $500 limit from 08:00');
+    expect(said(at(20, 0), at(8, 0, 27), '900', null)?.button).toBe('Set $500 limit from tomorrow 08:00');
+  });
+
   it('stays honest when today’s loss cannot be read under a hard daily limit', () => {
     const unread = day(
       baseFacts({
@@ -253,7 +291,7 @@ describe('day ("On a bad day")', () => {
     expect(line).toMatchObject({
       id: 'day:lost:2026-12-26',
       words: 'You’ve lost $1,234.56 today with no daily limit.',
-      button: 'Set $500 limit from tomorrow',
+      button: `Set $500 limit from ${BEGINS}`,
       press: { open: 'day-limit', most: '500', from: 'tomorrow' },
       stake: '1234.56',
       until: TOMORROW,
@@ -261,7 +299,7 @@ describe('day ("On a bad day")', () => {
     expect(isValidLine(line!, NOW)).toBe(true);
     // It speaks on every such day, also to somebody who once passed over the offer of a calmer one.
     expect(lost('499.99', { dayLimitOffered: true })).toBeNull();
-    expect(lost('500', { dayLimitOffered: true })?.button).toBe('Set $500 limit from tomorrow');
+    expect(lost('500', { dayLimitOffered: true })?.button).toBe(`Set $500 limit from ${BEGINS}`);
     // Nothing is left: the limit is measured by what there was.
     const gone = { is: 'known' as const, at: NOW, value: { equity: '0', free: '0', withdrawable: '0', marginUsed: '0', openProfit: '0' } };
     expect(lost('2000', { account: gone })).toMatchObject({
@@ -295,7 +333,7 @@ describe('day ("On a bad day")', () => {
     expect(offer('9000', '10000')).toBeNull();
     // 5% of $2,000 is passed already, 5% of $4,000 isn't.
     expect([offer('1000', '2000'), offer('3000', '4000'), offer(null, null)]).toEqual([
-      'Set $100 limit from tomorrow',
+      `Set $100 limit from ${BEGINS}`,
       'Set $200 limit',
       null,
     ]);

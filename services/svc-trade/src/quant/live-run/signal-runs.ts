@@ -326,10 +326,10 @@ export class SignalRuns {
 
   /**
    * What it made in all, also once its account went to a later run: whatever was made there until the first of those that traded is its own.
-   * Null: it never began.
+   * Null: it never began, also where it was stopped right before that.
    */
   async madeInAll(r: LiveRunRecord, later: readonly LiveRunRecord[]): Promise<Amount | null> {
-    const began = (await this.store.terms(r))?.baseline ?? null;
+    const began = r.startedAt === null ? null : ((await this.store.terms(r))?.baseline ?? null);
     if (began === null) return null;
     for (const one of later.toSorted((x, y) => +x.createdAt - +y.createdAt)) {
       const next = (await this.store.terms(one))?.baseline ?? null;

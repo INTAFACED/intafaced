@@ -125,7 +125,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
         follows.push({ ...input, by: user });
       }
       return {
-        accounts: [...(state ? [SAFE] : []), ...Object.keys(more)].map((account) => ({
+        accounts: [...(state && watches ? [SAFE] : []), ...Object.keys(more)].map((account) => ({
           chainId: CHAIN,
           account,
           keys: keys[account] ?? [],
@@ -894,9 +894,12 @@ describe('whose key and whose claim it is', () => {
       result: 'done',
       words: expect.stringContaining('warnings about it aren’t on yet') as string,
     });
+    // The page of the account takes the place of whatever said that (#20759), so the account says it too, until it is watched.
+    await vi.waitFor(async () => expect((await known(plug.accounts))[0]).toMatchObject({ key: 'main', unwarned: true }));
     watches = true;
     expect(await press({ do: 'alive', account: SAFE })).toMatchObject({ result: 'done' });
     expect(follows.at(-1)).toMatchObject({ account: SAFE, shown: { key: key.address } });
+    await vi.waitFor(async () => expect((await known(plug.accounts))[0]).not.toHaveProperty('unwarned'));
   });
   // Catches: an owner who hears nothing any more, because the account names no wallet of theirs and nobody told our service about their key.
   it('is shown to our service by whoever has the key, for the one who is signed in', async () => {

@@ -23,7 +23,7 @@ import { readNonce } from '../../../features/protocol/embedded-wallet/venue-depo
 import { peopleWalletSchema } from '@intafaced/personal-pay-contract';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { round } from '../../base/dec';
-import { closedWords } from '../../base/protected-said';
+import { closedWords, UNWARNED } from '../../base/protected-said';
 import type { Dec, Known, Live, Refused } from '../../plug';
 import type {
   Account,
@@ -223,6 +223,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     api = () => createProtectedAccountApi(deps.api()),
     sealed = new WeakMap<ProtectedReviewed, Sealed>(),
     paying = cell<readonly Paying[]>({ is: 'known', value: [], at: 0 }),
+    /** The new account of this moment. Null as its address: our service is still being told. Else it took it, whatever its last list says. */
+    newest = cell<{ readonly user: string; readonly account: string | null } | null>({ is: 'known', value: null, at: 0 }),
     goesOut = (one: Sealed, tx: string): void => {
       one.tx = tx;
       if (one.pays) paying.set({ is: 'known', value: [{ ...one.pays, tx }, ...(valueOf(paying.read()) ?? [])].slice(0, 8), at: 0 });
@@ -349,7 +351,12 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (!has(own)) return own;
     const follows = followed.value.accounts.filter((one) => one.chainId === chainId),
       addresses = [...new Map([...own.value, ...follows.map((one) => one.account), ...said(get)].map((one) => [low(one), one])).values()];
-    const network = networkLabel(chainId).name;
+    const network = networkLabel(chainId).name,
+      young = valueOf(get(newest)),
+      isUnwarned = ({ key, address }: Account): boolean =>
+        key === 'main' &&
+        !follows.some((x) => same(x.account, address)) &&
+        !(young?.user === user && (young.account === null || same(young.account, address)));
     return map(
       all(
         addresses.map((one) => map(look(get, user, chainId, one), (view) => ({ one, view }))),
@@ -359,7 +366,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         views.flatMap(({ one, view }) => {
           const keys = follows.find((x) => same(x.account, one))?.keys ?? [],
             account = accountOf({ chainId, account: one, network }, view, reads(get, chainId), mineNow(get, one, keys));
-          return account ? [{ account, view, keys }] : [];
+          return account ? [{ account: isUnwarned(account) ? { ...account, unwarned: true as const } : account, view, keys }] : [];
         }),
     );
   });
@@ -981,7 +988,6 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     take: 'The account is yours, and only what you just set counts.',
     inherit: 'You asked for it. If the owner stays silent, you can take it after the notice.',
   };
-  const UNWARNED = 'Our warnings about it aren’t on yet. They come on with the next thing your main key signs here, so do one soon.';
   const ASKED = 'Asked for. It counts after the wait, once you confirm it again.';
   const ANEW = 'It didn’t wait any more, so this asked for it anew. It counts after the wait, once you confirm it again.';
   const UNSEEN = 'It went through. What it did can’t be read right now: look here again in a moment.';
@@ -1082,7 +1088,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     for (let n = 0; n < 5 && !gone(); n += 1) {
       const now = await api().held(chainId, s.from),
         account = now.ok ? now.data.accounts[0] : undefined;
-      if (account && (await api().follow({ chainId, account, shown })).ok) return true;
+      if (account && (await api().follow({ chainId, account, shown })).ok) {
+        newest.set({ is: 'known', value: { user: s.user, account }, at: 0 });
+        return true;
+      }
       await wait(STEP_MS);
     }
     return gone();
@@ -1261,7 +1270,14 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     send(reviewed, step = () => undefined) {
       const s = sealed.get(reviewed);
       if (!s) return Promise.resolve(refuse(LATE));
-      s.going ??= deliver(reviewed, s, step).catch((): ProtectedOutcome => LOST);
+      if (s.going) return s.going;
+      const isNew = s.order.do === 'protect';
+      if (isNew) newest.set({ is: 'known', value: { user: s.user, account: null }, at: 0 });
+      s.going = deliver(reviewed, s, step)
+        .catch((): ProtectedOutcome => LOST)
+        .finally(() => {
+          if (isNew && valueOf(newest.read())?.account === null) newest.set({ is: 'known', value: null, at: 0 });
+        });
       return s.going;
     },
     async takesIn(address) {

@@ -1,3 +1,4 @@
+import { MARKETS, bellHours, bellRings, bellTimes } from '../../format/market-hours.js';
 import { INTERVAL_MS, MAX_LENGTH, type Expr, type Interval } from '@intafaced/strategy-lab-contract';
 import * as line from '../../format/indicators.js';
 import { need } from '../../fx.js';
@@ -178,6 +179,11 @@ function usualIn(s: string): Usual {
 /** Reads phrases from left to right. A phrase takes all its words or none of them. */
 const GREEN = line.above(line.CLOSE, line.price('open'));
 const RED = line.below(line.CLOSE, line.price('open'));
+const isExtremeOf = ({ left, right }: Compared): boolean =>
+  left.is !== 'price' &&
+  'fn' in right.e &&
+  /^(?:highest|lowest)$/.test(right.e.fn) &&
+  JSON.stringify(right.e).includes(JSON.stringify(left.e));
 /** The high of the day so far has this candle in it, so no close is ever above it: what a price breaks is the one of a candle earlier. */
 function beforeNow(e: Expr, which: 'high' | 'low'): Expr {
   if ('day' in e) return e.day === which && e.ago === 0 ? line.ago(e, 1) : e;
@@ -192,7 +198,16 @@ export class Phrases {
   readonly named = new Set<Interval>();
   speaksOfDays = false;
   /** What was compared last: "it crosses back", "and sell below". */
-  last: Compared | null = null;
+  get last(): Compared | null {
+    return this.lastOne;
+  }
+  set last(c: Compared | null) {
+    this.lastOne = c;
+    if (c?.left.is === 'price') this.lastOfPrice = c;
+  }
+  private lastOne: Compared | null = null;
+  /** The last line a price was held against: only a price "closes" anywhere. */
+  private lastOfPrice: Compared | null = null;
   readonly usual: Usual;
   /** So many minutes that did not fit into these candles. */
   finer: number | null = null;
@@ -235,12 +250,13 @@ export class Phrases {
     return got;
   }
   attempt<T>(work: () => T | null): T | null {
-    const { at, last, speaksOfDays } = this;
+    const { at, last, lastOfPrice, speaksOfDays } = this;
     const [notes, named] = [this.notes.length, [...this.named]];
     const got = work();
     if (got === null) {
       this.at = at;
       this.last = last;
+      this.lastOfPrice = lastOfPrice;
       this.speaksOfDays = speaksOfDays;
       this.notes.length = notes;
       this.named.clear();
@@ -739,6 +755,8 @@ export class Phrases {
       const today = this.take('(?:the |its )*(?:daily|day|todays|current day|current daily|that day|this days) (open|high|low)');
       if (today !== null) {
         const which = need(today[1]);
+        // On candles of a day it is the candle's own.
+        if (which === 'open' && this.interval === '1d') return { e: line.price('open'), is: 'price' };
         return {
           e: { day: which === 'open' ? 'open' : which === 'high' ? 'high' : 'low', ago: 0 },
           is: 'price',
@@ -1159,7 +1177,7 @@ export class Phrases {
         if (other === null) return null;
         return { is: 'all', of: [right, other].map((v) => this.keep({ left, right: v, up: isAbove, crosses })) };
       }
-      if (right === null) return this.comparedAgain(left, op, spoken);
+      if (right === null) return this.comparedAgain({ left, op, spoken, it, from: from0 });
       if (this.sees('%') && left.is !== 'percent') return null;
       this.timeframe();
       this.has(
@@ -1247,12 +1265,33 @@ export class Phrases {
     return next === null ? cond : { is: 'all', of: [cond, this.chain(next)] };
   }
   /** "... and sell when it goes back under": what it was compared with before. */
-  private comparedAgain(
-    left: Value,
-    op: Pick<Compared, 'up' | 'crosses' | 'orEqual'> & { readonly inside?: boolean },
-    spoken: Value | null,
-  ): Cond | null {
-    const { last } = this;
+  private comparedAgain({
+    left,
+    op,
+    spoken,
+    it,
+    from,
+  }: {
+    readonly left: Value;
+    readonly op: Pick<Compared, 'up' | 'crosses' | 'orEqual'> & { readonly inside?: boolean };
+    readonly spoken: Value | null;
+    readonly it: boolean;
+    readonly from: number;
+  }): Cond | null {
+    const other = this.lastOfPrice;
+    const isOtherLine = this.last !== null && this.last.left.is !== 'price' && other !== null && left.is === 'price';
+    // "Above the 20 EMA, only when ADX is above 25, sell when it closes below": below the average, for the ADX closes nowhere.
+    if (isOtherLine) {
+      const before = this.s.slice(0, from);
+      if (spoken === null && !it) return null;
+      if (
+        spoken !== PRICE ||
+        other.left.e !== line.CLOSE ||
+        /\b(?:rsi|adx|macd|cci|mfi|line) (?:\( \d+ \) )?clos(?:es?|ed|ing) /.test(before)
+      )
+        return this.fail('two lines are named before it, and it is not clear which of them is meant here. Say which');
+    }
+    const last = isOtherLine ? other : this.last;
     if (
       left.is === 'price' &&
       left.e !== line.CLOSE &&
@@ -1489,7 +1528,7 @@ export class Phrases {
       // "Falls 20% from its 30 day high" and "drops 5% below its average" are measured from a line.
       const from = this.attempt(() => {
         if (this.has('since (?:00:00(?: utc)?|midnight(?: utc)?|(?:the )?(?:daily |day )?open(?: of the day)?|the start of the day)'))
-          return { e: { day: 'open' as const, ago: 0 }, is: 'price' as const };
+          return { e: this.interval === '1d' ? line.price('open') : { day: 'open' as const, ago: 0 }, is: 'price' as const };
         if (!this.has('from|off|below|under|above|over')) return null;
         if (this.has('(?:wherever|whatever|where) (?:it|price) (?:gets|got|goes|went|peaks|peaked|tops)(?: (?:to|out|up to))*'))
           return 'top' as const;
@@ -2043,7 +2082,9 @@ export class Phrases {
   /** "RSI is at its lowest in 20 candles", "volume is the highest of the last 10 candles", "band width at a 50 candle low". */
   private ownExtreme(): Cond | null {
     return this.attempt(() => {
-      const v = this.value();
+      // "When RSI is the lowest in 50 candles, ... when it is the highest in 50 candles" is the RSI both times.
+      const before = this.last !== null && isExtremeOf(this.last) ? this.last.left : null;
+      const v = this.value() ?? (before !== null && this.has('it (?=is |at |hits |makes |reaches )') ? before : null);
       if (v === null || v.is === 'price' || 'num' in v.e) return null;
       const got =
         this.take(
@@ -2058,6 +2099,8 @@ export class Phrases {
       const [n, unit, which] = isFirst ? [need(got[1]), need(got[2]), need(got[3])] : [need(got[2]), need(got[3]), need(got[1])];
       const isHigh = which.startsWith('high');
       const all = line.over(isHigh ? 'highest' : 'lowest', v.e, this.length(n, unit));
+      // "... sell when it is above 55" speaks of the RSI again.
+      this.last = { left: v, right: { e: all, is: v.is }, up: isHigh, crosses: false };
       return { is: 'so', e: { op: isHigh ? '>=' : '<=', a: v.e, b: all } };
     });
   }
@@ -2319,6 +2362,18 @@ export class Phrases {
       this.lead(
         '(?:(?:on|every|each|at|by|in|the|it is|its|come|is|all|a|only|late|early|around|just|again|once a week|weekly) )+(?=(?:start|open|opening|beginning|close|end|first|last|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\\d|day|midnight|noon|\\d+(?:st|nd|rd|th)|month))',
       );
+      const bell = this.take('(?:(?:at|on|when|every|each|day|daily) )*(ny|london)_(open|close)(?= )');
+      if (bell !== null) {
+        const [market, when] = [bell[1] === 'ny' ? 'ny' : 'london', bell[2] === 'open' ? 'open' : 'close'] as const;
+        if ((bellTimes(market, when).winter * 60_000) % INTERVAL_MS[this.interval] !== 0) {
+          this.finer = 15;
+          return this.fail(`no candle of ${this.interval} ends when that market ${when}s`);
+        }
+        this.note(
+          `The stock market in ${MARKETS[market].name} ${when}s at ${bellHours(market, when)}. Nothing happens on weekends, and the lab does not know its holidays.`,
+        );
+        return { is: 'so', e: bellRings(market, when) };
+      }
       const clock = (of: 'minute' | 'weekday' | 'date', n: number): Expr => ({ op: '==', a: { clock: of }, b: line.num(n) });
       const at = (minute: number): Expr => {
         if ((minute * 60_000) % INTERVAL_MS[this.interval] !== 0) this.fail(`no candle of ${this.interval} ends at that time`);
@@ -2603,7 +2658,7 @@ export class Phrases {
     let best: { readonly end: number; readonly way: () => Cond | null } | null = null;
     let why: Unclear | null = null;
     for (const way of ways) {
-      const { last, speaksOfDays, slopeOf } = this;
+      const { last, lastOfPrice, speaksOfDays, slopeOf } = this;
       const [notes, named] = [this.notes.length, [...this.named]];
       let end = -1;
       try {
@@ -2616,6 +2671,7 @@ export class Phrases {
       }
       this.at = from;
       this.last = last;
+      this.lastOfPrice = lastOfPrice;
       this.slopeOf = slopeOf;
       this.speaksOfDays = speaksOfDays;
       this.notes.length = notes;

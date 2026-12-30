@@ -707,9 +707,9 @@ export class LiveRuns {
     return this.locked(r, async () => {
       const run = await this.run(principal.userId, runId);
       const { renewals } = this;
-      // One that was stopped trades no more. All a new permission is good for there is to close what its person told it to close.
-      const hasUse =
-        STOPPABLE.includes(run.state) || (run.state === 'stopped' && (await this.deps.signals?.store.terms(run))?.wantsFlat === true);
+      // One that was stopped trades no more. All a new permission is good for there is to close what its person told it to close, while that is open.
+      const closes = run.state === 'stopped' && (await this.deps.signals?.store.terms(run))?.wantsFlat === true;
+      const hasUse = STOPPABLE.includes(run.state) || (closes && (await (await this.venue()).positions(this.sub(run))).value.length > 0);
       if (!renewals || !hasUse || run.permission !== 'active')
         fail('quant.run_not_running', 'this run is over, so there is nothing to go on with', 409);
       return renewals.ask(principal, run, signed);

@@ -49,6 +49,14 @@ export function moment(at: Time, now: Time): string {
   if (at < midnight.getTime()) return time;
   return at < next.getTime() ? `tomorrow ${time}` : `in ${lasting(at - now)}`;
 }
+/**
+ * When the day of a person's own limit begins anew, on their own clock. It begins at 00:00 UTC, for most people at another hour than midnight and often
+ * on the very same day, so it always says which. Home and the lab both take it from here.
+ */
+export const opensAt = (until: Time, now: Time): string => {
+  const at = new Date(until);
+  return at.getHours() === 0 && at.getMinutes() === 0 ? 'midnight' : moment(until, now);
+};
 /** "19 h 6 min", never shorter than it is. */
 export function lasting(ms: number): string {
   const all = Math.max(1, Math.ceil(ms / MINUTE));

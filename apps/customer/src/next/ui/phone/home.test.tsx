@@ -239,6 +239,18 @@ test('a limit from tomorrow is shown and set as one from tomorrow', async () => 
   expect(before).toHaveBeenCalledWith(order);
   expect(set).toHaveBeenCalledExactlyOnceWith(order);
   expect(dismiss).toHaveBeenCalledWith(line);
+  // Where the day of a limit begins anew on this very day, the confirmation says the hour, as the line did.
+  const at = new Date();
+  at.setHours(3, 13, 0, 0);
+  vi.useFakeTimers({ now: at, toFake: ['Date'] });
+  try {
+    const until = new Date(at).setHours(8, 0, 0, 0);
+    act(() => lineNow.set(known({ ...line, button: 'Set $500 limit from 08:00', until })));
+    act(() => button('Set $500 limit from 08:00')!.click());
+    expect(button('Confirm $500 daily limit from 08:00')).toBeDefined();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 // Catches: the row that folds the smaller coins away saying "1 more coins" (#19346).
