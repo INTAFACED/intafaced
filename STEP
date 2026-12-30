@@ -2,15 +2,9 @@ const F = () => page.locator('form.orderForm').first();
 const state = async () => page.evaluate(()=>[...document.querySelectorAll('form.orderForm')].filter(f=>f.getClientRects().length).map(f=>{const tk=f.closest('.ticket');return {m:tk?.dataset.market, side:[...f.querySelectorAll('button')].filter(b=>/^(Buy|Sell)/.test(b.innerText)&&(b.getAttribute('aria-pressed')==='true'||b.className.match(/on|active|sel/))).map(b=>b.innerText)[0], inputs:[...f.querySelectorAll('input')].filter(x=>x.getClientRects().length).map(x=>x.type==='checkbox'?(x.checked?'☑':'☐'):x.value), review:[...f.querySelectorAll('button')].map(b=>b.innerText).find(x=>/^Review/.test(x))}}));
 const dialog = async () => page.evaluate(()=>[...document.querySelectorAll('dialog[open], [role=dialog], .later.over, .summit aside')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,500)));
 const pressAsk = async () => { await page.locator('button[aria-label^="Ask · Limit at"]:visible').filter({hasNot:page.locator('x')}).evaluateAll(()=>0); const btns = await page.locator('button[aria-label^="Ask · Limit at"]').all(); for (const b of btns) { const l = await b.getAttribute('aria-label'); const v = +l.split('at ')[1].replace(/,/g,''); if (v < 10000 && await b.isVisible()) { const i = btns.indexOf(b); await btns[i].click(); return l; } } return 'no eth ask'; };
-const told = async()=>page.evaluate(()=>(document.body.innerText.match(/(Choose the[^\n]*|Open the [A-Z]+ ticket[^\n]*)/g)||[]).join(' / ')||'-');
-const focus = async()=>page.evaluate(()=>{const a=document.activeElement; const forms=[...document.querySelectorAll('form.orderForm')]; const f=a.closest('form.orderForm'); return a.tagName+(f?' in ticket '+(forms.indexOf(f)+1)+' '+(a.value||''):'')});
-const second = page.locator('form.orderForm').nth(1);
-await second.locator('input:not([type=checkbox])').nth(1).fill('321'); await page.keyboard.press('Tab'); await page.waitForTimeout(800);
-const blur = async()=>{ await page.evaluate(()=>document.activeElement.blur()); };
-const show = async(l)=>print(l, '| msg:', await told(), '| focus:', await focus(), '|', (await state()).map(s=>s.side+' '+s.inputs.join(',')).join(' ; '));
-await show('start');
-for (const k of ['Shift+Q','5','9','b','s','Shift+B','Shift+S','Enter']) { await blur(); await page.mouse.click(400,892); await blur(); await page.keyboard.press(k); await page.waitForTimeout(900); await show(k); print('dialog',await dialog()); if ((await dialog()).length) await page.keyboard.press('Escape'); }
-await second.locator('input:not([type=checkbox])').nth(1).click(); await page.waitForTimeout(800); await show('clicked second size');
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.snap('second-enter'); await show('Enter in second'); print('dialog', await dialog());
-print(await page.evaluate(()=>(document.querySelector('.summit dialog[open], .later.over')?.innerText||'').slice(0,500)));
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000); await show('after esc'); print('dialog', await dialog());
+const forms = page.locator('form.orderForm');
+for (let n=0;n<2;n++){ const f=forms.nth(n); const c=f.locator('input[type=checkbox]').first(); if (await c.isChecked()) await c.click(); await page.waitForTimeout(500);
+ await f.locator('input:not([type=checkbox])').nth(1).fill(n?'3210':'2370'); await page.keyboard.press('Tab'); await page.waitForTimeout(800); }
+print(await state());
+await forms.nth(1).locator('input:not([type=checkbox])').nth(1).click(); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.snap('second-enter');
+print(await page.evaluate(()=>[...document.querySelectorAll('.summit dialog[open], .later.over, .summit [role=dialog]')].map(e=>e.innerText.replace(/\n+/g,' | ').slice(0,600))));
