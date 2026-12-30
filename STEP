@@ -1,6 +1,12 @@
 page.setDefaultTimeout(5000);
-await page.getByRole('option',{name:/Cancel all/}).first().click().catch(async()=>{ await page.keyboard.press('Enter'); });
-await page.waitForTimeout(1500);
-await t.snap('p-review');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/cancel|confirm|hold/i.test(x)).join(' | '));
-print((await page.getByRole('dialog').allInnerTexts()).join(' ').slice(0,500));
+const s = await page.context().newCDPSession(page); globalThis.__drop = [];
+await s.send('Fetch.enable', { patterns: [{ urlPattern: '*/submit*', requestStage: 'Response' }] });
+s.on('Fetch.requestPaused', async (e) => { if (!globalThis.__drop.length && e.request.method === 'POST') { globalThis.__drop.push('first answered ' + e.responseStatusCode + ', reply dropped'); await s.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'Failed' }).catch(()=>{}); } else { if (e.request.method === 'POST') globalThis.__drop.push('passed ' + e.responseStatusCode); await s.send('Fetch.continueRequest', { requestId: e.requestId }).catch(()=>{}); } });
+const c = page.getByRole('button',{name:/Confirm cancel all orders/});
+await c.click();
+await page.waitForTimeout(25000);
+await t.snap('p-receipt');
+print((await page.getByRole('dialog').allInnerTexts()).join(' '));
+print(globalThis.__drop);
+print(kit.bookLine(await kit.venueBook(user)));
+await s.send('Fetch.disable');
