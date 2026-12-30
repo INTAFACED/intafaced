@@ -1,16 +1,8 @@
 const st = async () => page.evaluate(()=>[...document.querySelectorAll('section.panel.ticket')].map(s=>({m:s.dataset.market, side:s.querySelector('.side [aria-pressed=true]')?.textContent, inputs:[...s.querySelectorAll('input')].filter(i=>i.type==='text'||i.inputMode).map(i=>i.value), kept:s.querySelector('.keptDraft')?.textContent??null})));
-const chart = page.getByRole('application',{name:/^ETH chart/}).first();
-await chart.focus(); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
-await page.waitForTimeout(1000);
-const d = page.getByRole('dialog',{name:/^Order is on/});
-print(await d.count() ? await d.innerText() : 'no question'); await t.snap('question');
-if (await d.count()) {
-  await d.getByRole('button',{name:/Change order to ETH/}).click(); await page.waitForTimeout(1500);
-  print('on ETH', await st()); await t.snap('eth');
-  const f = page.locator('section.panel.ticket');
-  await f.nth(1).getByRole('textbox',{name:'How much can you lose?'}).fill('55'); await page.waitForTimeout(500);
-  const wl = (c)=>page.getByRole('button',{name:new RegExp('^'+c+' [\\d,.]+ [+−]')}).first();
-  await wl('BTC').click(); await page.waitForTimeout(1500); print('BTC', await st());
-  await wl('ETH').click(); await page.waitForTimeout(1500); print('ETH again', await st()); await t.snap('eth-again');
-  await wl('BTC').click(); await page.waitForTimeout(1500); print('BTC again', await st());
-}
+await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
+await page.keyboard.type('buy ETH'); await page.waitForTimeout(1500);
+const dl = page.getByRole('dialog').last();
+print((await dl.innerText()).slice(0,500));
+await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+print('after key', await st()); await t.snap('key');
+print(await page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.innerText.trim()).filter(Boolean)));
