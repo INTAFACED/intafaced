@@ -1,1 +1,3 @@
-await S(9000); print((await say()).slice(0,900)); print(log.join('\n')); print(JSON.stringify(counts)); await t.snap('m2-weekly');
+globalThis.toStop=async(p)=>{ await toWallet(p); await p.getByText('Sell',{exact:true}).last().click(tm); await p.getByText('If it falls',{exact:true}).last().click(tm); await p.locator('input[placeholder="0"]:visible').last().fill('1',tm); await p.getByRole('button',{name:/^Review/}).last().click(tm); await p.getByRole('button',{name:/^Hold to/}).last().waitFor({timeout:12000}); await S(1800) };
+log.length=0; counts.length=0; globalThis.t1=Date.now(); await toStop(page); log.push((Date.now()-t1)+' review'); await holdIt(page); log.push((Date.now()-t1)+' held');
+for(let i=0;i<4;i++){ await S(900); print(Date.now()-t1, (await say()).slice(15,230)) } print(log.join('\n')); print(JSON.stringify(counts));
