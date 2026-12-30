@@ -4,6 +4,9 @@ const review = async (p, much) => { const box = p.getByRole('textbox',{name:'How
 const hold = async (p) => { await p.bringToFront(); const b = p.getByRole('button',{name:/^Hold/}).first(); await b.scrollIntoViewIfNeeded(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up(); };
 const said = async (p) => (await p.locator('body').innerText()).split('A day out of it').slice(1).join(' ').split('Friends\n')[0].replace(/\n+/g,' | ').slice(0,450);
 await room(page);
-print((await page.locator('body').innerText()).split('Protected money').slice(1).join(' ').slice(0,1400));
-print((await page.getByRole('button').and(page.locator(':not([inert] *)')).allInnerTexts()).slice(-16).map(x=>x.replace(/\s+/g,' ')));
-await t.snap('waiting');
+const p2 = page.context().pages()[1] ?? await page.context().newPage(); await p2.setViewportSize(page.viewportSize()); await p2.goto(page.url()); await p2.waitForTimeout(3000); await room(p2);
+const rv = async (p) => { await p.getByRole('button',{name:'It was me, do it now'}).click(); await p.getByRole('button',{name:/^Hold/}).first().waitFor(); return (await p.locator('body').innerText()).split('the wait is over').pop().split('Send in')[0].replace(/\n+/g,' | ').slice(0,500); };
+const top = async (p) => (await p.locator('body').innerText()).split('Protected money').slice(1).join(' ').split('Friends\n')[0].replace(/\n+/g,' | ').slice(0,600);
+print('A review', await rv(page)); print('B review', await rv(p2));
+await hold(page); await page.waitForTimeout(9000); print('A after', await top(page));
+if (await p2.getByRole('button',{name:/^Hold/}).count()) { await hold(p2); await p2.waitForTimeout(8000); print('B after', await top(p2)); } else print('B: no button left', await top(p2));
