@@ -1,0 +1,5 @@
+await t.settle?.(page).catch(()=>{});
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+await t.snap('home');
+print(Object.keys(t).join(' '));
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
