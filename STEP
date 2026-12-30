@@ -1,5 +1,0 @@
-t = await home('phone'); page = t.page; page.setDefaultTimeout(8000);
-if (!(await page.getByRole('button',{name:'Stop it',exact:true}).count())) { await page.getByRole('button',{name:/^Wallet orders/}).first().click(); await t.draws(5); await page.getByRole('button',{name:/Buy ETH for \$100 at/}).first().click(); await t.draws(5); }
-await page.getByRole('button',{name:'Stop it',exact:true}).click(); await page.waitForTimeout(12000);
-await t.snap('53-stopped-phone');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));
