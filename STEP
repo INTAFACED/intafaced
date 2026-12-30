@@ -1,9 +1,20 @@
-t = await home('laptop'); page = t.page;
-await t.go('/').catch(()=>{}); await page.waitForTimeout(1000);
-await page.getByRole('button', { name: 'Follow a trader' }).or(page.getByRole('link', { name: 'Follow a trader' })).first().click();
-await page.waitForTimeout(3000);
-const mask = (s) => s.replace(/0x[0-9a-fA-F]{3,}(\s*…\s*[0-9a-fA-F]+)?/g, '0x…').replace(/\n+/g, ' | ');
-print(mask(await page.locator('main').last().innerText()).slice(0, 900));
-const r = await page.request.post('https://api.hyperliquid.xyz/info', { data: { type: 'recentTrades', coin: 'HYPE' } });
-const rows = r.ok() ? await r.json() : [];
-print('public trades answer', r.status(), rows.length, 'distinct sides', new Set(rows.flatMap((x) => x.users ?? [])).size);
+page = (t = await home('laptop')).page;
+const mask = (s) => s.replace(/0x[0-9a-fA-F]{3,}(\s*[…\.]+\s*[0-9a-fA-F]+)?/g, '0x…').replace(/\n+/g, ' | ');
+const users = [];
+for (const coin of ['HYPE', 'SOL', 'ETH', 'kPEPE', 'ZEC']) {
+  const r = await page.request.post('https://api.hyperliquid.xyz/info', { data: { type: 'recentTrades', coin } });
+  if (r.ok()) for (const x of await r.json()) for (const u of x.users ?? []) if (!users.includes(u)) users.push(u);
+}
+print('public addresses found', users.length);
+globalThis.__u = users;
+const box = page.getByPlaceholder(/trader’s public address/);
+const hero = async () => mask(await page.locator('.fo-hero').first().innerText());
+const look = async (a) => { await box.fill(a); await box.press('Enter'); };
+const watch = async (label, secs, stopWhen) => { const t0 = Date.now(); let last = ''; while (Date.now() - t0 < secs * 1000) { const s = await hero(); const key = s.replace(/\d+:\d\d|\d+ ?(s|second|seconds|minute|minutes)\b/g, '#'); if (key !== last) { last = key; print(label, ((Date.now() - t0) / 1000).toFixed(1) + 's', s.slice(0, 520)); } if (stopWhen && stopWhen.test(s)) break; await page.waitForTimeout(700); } };
+await look(users[0]);
+await watch('A', 45, /Your \$|Nobody can say|can’t be/);
+await look(users[1]);
+await watch('B', 25, /Certain already[^]*Waiting|Your \$[\d,]+ would/);
+const made = '0x' + [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, '0')).join('');
+await look(made);
+await watch('C-never', 25, /never|Nothing|no trade/i);
