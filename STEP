@@ -7,4 +7,5 @@ Q.make = async () => { const p = h.page; await p.goto(kit.PUBLIC + '/money'); aw
   await p.getByRole('button', { name: /^Hold to make/ }).last().waitFor(); await kit.wait(800); await p.getByRole('button', { name: /^Hold to make/ }).last().click({ delay: 1300 });
   const c = p.getByRole('button', { name: /Copy/ }).last(); await c.waitFor({ timeout: 40000 }).catch(async () => print('no copy', await Q.top(h), await kit.pressable(p))); await c.tap(); await kit.wait(500);
   const u = await p.evaluate(() => navigator.clipboard.readText()).catch((e) => 'ERR ' + e.message); Q.urls.push(u); return /#pay=/.test(u); };
+print(await t.out(100)); await kit.wait(3000);
 for (let i = 0; i < 2; i++) print(i, await Q.make()); await h.snap('made'); print(await Q.top(h));
