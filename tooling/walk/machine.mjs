@@ -34,7 +34,6 @@ async function settings() {
     // Also those that wait before the beta may have them: here is where they pass.
     LOCAL_STACK_ROOMS: 'all',
     ...partSettings('all'),
-    LOCAL_STACK_STRATEGY_RUNS: 'on',
     BETA_PUSH_GATEWAY: 'off',
   };
   delete env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS;
