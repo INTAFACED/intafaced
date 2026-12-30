@@ -1,3 +1,2 @@
-await page.getByRole('button',{name:'Back',exact:true}).first().click(); await kit.wait(1500);
-await page.getByRole('button',{name:/every week Next.*\$5\.00/}).first().click(); await kit.wait(2500); print('REPEAT: ' + await globalThis.__room(page));
-print((await page.locator('button:visible').allInnerTexts()).filter(x=>/stop|back|hold/i.test(x)).join(' | ').replace(/\s+/g,' '));
+await page.getByRole('button',{name:'Stop',exact:true}).click(); await kit.wait(2000); print('ASKS: ' + await globalThis.__room(page));
+const all = (await page.locator('button:visible').allInnerTexts()).filter(x=>/stop|hold|keep/i.test(x)); print(all.join(' | ').replace(/\s+/g,' '));
