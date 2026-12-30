@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/^Desk$/}).or(page.getByRole('link',{name:/^Desk$/})).first().click();
+await page.getByRole('button',{name:'Open the desk'}).click();
 await page.waitForSelector('.summit .chart', {timeout:30000});
-print(page.url(), await page.evaluate(() => [...document.querySelectorAll('.summit .chart')].map(c=>c.dataset.market)), await page.evaluate(()=>document.querySelector('[data-charts]')?.outerHTML.slice(0,600)));
+await page.waitForTimeout(1500);
+print(page.url(), await page.evaluate(() => [...document.querySelectorAll('.summit .chart')].map(c=>c.dataset.market)), await page.evaluate(()=>document.querySelector('[data-charts]')?.outerHTML.slice(0,700)));
 await t.snap('desk-open');
