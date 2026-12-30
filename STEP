@@ -1,4 +1,5 @@
 t = await open('laptop'); page = t.page;
-await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(45000);
-await t.snap('l-lab4');
+await page.getByRole('button',{name:'Let it trade by itself'}).click(); await page.waitForTimeout(6000);
+await t.snap('l-lab5');
 print((await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,30));
+print((await page.locator('main').last().innerText()).slice(0,1200));
