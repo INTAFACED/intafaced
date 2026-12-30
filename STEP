@@ -1,7 +1,8 @@
-const p = await open('phone'); page = p.page; page.setDefaultTimeout(8000);
-const h = page.getByRole('button', { name: /Hold to protect/ });
-await h.scrollIntoViewIfNeeded();
-const b = await h.boundingBox();
-await page.mouse.move(b.x + b.width/2, b.y + b.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(40000);
-print((await page.locator('body').innerText()).slice(-1800));
+t = await home('laptop'); page = t.page;
+await t.go('/money'); await page.waitForTimeout(4000);
+const head = async () => (await page.locator('body').innerText());
+print('BEFORE', (await head()).slice(0, 900));
+print(await t.out(3500));
+await page.waitForTimeout(8000);
+await t.go('/money'); await page.waitForTimeout(5000);
+print('AFTER OUT', (await head()).slice(60, 1100));
