@@ -4932,7 +4932,7 @@ it('the Mac: Enter in every field of a form does what its button does', async ()
       return JSON.stringify([opened, calls]);
     };
     const led = await does(() => press(main()));
-    if (led === '[[],[]]') wrong.push(`“${wordsOf(main())}” does nothing`);
+    if (led === "[[],[]]") wrong.push(`${(main() as HTMLButtonElement).disabled} ${wordsOf(box.querySelector(".form")!)}`);
     for (const f of box.querySelectorAll<HTMLInputElement>('.form input')) {
       if (f.type !== 'text' || isAway(f)) continue;
       fields++;
