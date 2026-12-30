@@ -66,6 +66,8 @@ const standing = {
   name: z.string(),
   /** It may still open something. */
   trades: z.boolean(),
+  /** It is stopped, and an order that had left before that has no answer yet. So it still counts as trading: ask again until this is false. */
+  isOnItsWay: z.boolean(),
   /** What it holds is being closed, and that goes on until nothing is left. */
   isClosing: z.boolean(),
   /** Null: could not be read just now, which doesn't mean that nothing is open. */
@@ -131,7 +133,14 @@ export const strategyRunsNowSchema = z.object({
   tradesNothing: z.boolean(),
   runs: z.array(z.object({ ...standing, isCertain: z.boolean() })),
   others: z.array(
-    z.object({ kind: z.enum(['recurring_buy', 'order_in_parts', 'agent_plan', 'assistant']), id: z.string(), trades: z.boolean() }),
+    z.object({
+      kind: z.enum(['recurring_buy', 'order_in_parts', 'agent_plan', 'assistant', 'armed_entry']),
+      id: z.string(),
+      /** It may still open something. */
+      trades: z.boolean(),
+      /** Turned off, and what had left before that may still open something. */
+      isOnItsWay: z.boolean(),
+    }),
   ),
   /** Could not be read just now, so nobody knows whether something of these still acts. */
   unread: z.array(z.string()),

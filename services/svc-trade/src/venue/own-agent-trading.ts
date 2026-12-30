@@ -34,6 +34,7 @@ import {
 import type { AgentEventStore } from './own-agent-plan-store.js';
 import type { OwnAgentPolicy } from './own-agent-policy-client.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
+import { mayStillLand } from './may-still-land.js';
 import { assertNotSelfFrozen, freezePrincipal } from './self-freeze.js';
 import { AGENT_ORDER_PREFIX, UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 import { venueBoundPrice } from './venue-price.js';
@@ -713,6 +714,11 @@ export class OwnAgentTrading {
     if ((await this.deps.door.stored(principal, ownAgentOrderKey(agentId, orderId)))?.signature) return 'kept';
     await this.deps.store.refuse(principal.userId, orderId);
     return 'released';
+  }
+
+  /** Whether an order of an agent that was stopped may still do something. One that nobody signed yet is called back with the question. */
+  async mayStillLand(userId: string, agentId: string, orderId: string): Promise<boolean> {
+    return mayStillLand(this.deps.door, userId, ownAgentOrderKey(agentId, orderId));
   }
 
   async drew(userId: string, orderId: string): Promise<boolean> {

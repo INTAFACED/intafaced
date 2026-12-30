@@ -23,6 +23,7 @@ import {
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { assertPlaceEligible } from '../../spot/place-eligibility.js';
 import { agentAddressFor, agentKeyFor } from '../../venue/agent-key.js';
+import { mayStillLand } from '../../venue/may-still-land.js';
 import { agentValidUntil } from '../../venue/server-agent-keys.js';
 import { refusedWords } from '../../venue/door-refusal.js';
 import type { UserVenueDoor } from '../../venue/user-venue-door.js';
@@ -177,6 +178,8 @@ export interface RunNow {
   readonly state: LiveRunState;
   /** It may still open something. */
   readonly trades: boolean;
+  /** It was stopped, and an order that had left before that has no answer yet. */
+  readonly isOnItsWay: boolean;
   /** False: what was asked for could not be written down for it. Asked again, it is tried again. */
   readonly isCertain: boolean;
   /** What it holds is being closed, and that goes on until nothing is left. */
@@ -1169,8 +1172,11 @@ export class LiveRuns {
       isCertain = false;
       this.unsaid(runId, error);
     }
+    const isOver = !STOPPABLE.includes(now.state) && now.state !== 'signing';
     let open: RunNow['open'] = null;
     let isClosing = false;
+    // Asked before what is open: whatever has its answer by then is seen there.
+    const isOnItsWay = isOver && (await this.isOnItsWay(now));
     try {
       open = signals ? await signals.holds(now) : null;
       if (isSignals && now.state === 'stopped') {
@@ -1181,8 +1187,19 @@ export class LiveRuns {
       open = null;
       this.unsaid(runId, error);
     }
-    const isOver = !STOPPABLE.includes(now.state) && now.state !== 'signing';
-    return { runId, name: r.strategyName, state: now.state, trades: !isOver, isCertain, isClosing, open };
+    return { runId, name: r.strategyName, state: now.state, trades: !isOver || isOnItsWay, isOnItsWay, isCertain, isClosing, open };
+  }
+
+  /** Whether an opening of a run that is over had left before that, and may still fill. What can't be read may. */
+  async isOnItsWay({ userId, runId }: Pick<LiveRunRecord, 'userId' | 'runId'>): Promise<boolean> {
+    try {
+      const left = (await this.deps.store.orders(userId, runId)).filter((one) => !one.reduceOnly && one.state === 'unknown');
+      const may = await Promise.all(left.map((one) => mayStillLand(this.deps.door, userId, one.actionKey)));
+      return may.includes(true);
+    } catch (error) {
+      this.unsaid(runId, error);
+      return true;
+    }
   }
 
   private unsaid(runId: string, error: unknown): void {
