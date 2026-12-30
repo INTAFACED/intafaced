@@ -1,4 +1,5 @@
 page = PB; const st = () => PB.evaluate(() => { const e = [...document.querySelectorAll('.stage.sheet')].pop(); return (e?.getAttribute('aria-label') || '') + ': ' + (e ? e.innerText.replace(/\s+/g, ' ').replace(/^.*From its top –?/, '') : document.body.innerText.slice(0, 200)) + ' ' + [...document.querySelectorAll('[class*=wl-]')].slice(0, 1).map((x) => 'CARD ' + x.closest('[role=dialog],section,aside')?.innerText.slice(0, 300)).join(''); });
 const see = async (secs, re) => { const t0 = Date.now(); let was = ''; while (Date.now() - t0 < secs * 1000) { const s = await st(); if (s !== was) print(Date.now() - t0, s.slice(0, 460)); was = s; if (re?.test(s)) return true; await S(300); } return false; };
-const f = await PB.locator('.stage.sheet input:visible').first(); if ((await f.inputValue()) !== '0.02') await f.fill('0.02', tm); await S(1200); countB();
-await bB(/^Review/).click(tm); await S(2500); await holdItB(); await see(18, /Stop it|Take it back|Call it off|Cancel/); print(countB(), (await st()).slice(-300)); await shotB('b-limit');
+await PB.evaluate(() => sessionStorage.removeItem('open')); await PB.goto(kit.PUBLIC + '/coin/ETH', { waitUntil: 'domcontentloaded' }); await S(3500); countB();
+if (!(await bB('Stop it').isVisible().catch(() => false))) await bB(/Sell 0.02 ETH.*Waits/).click(tm);
+await bB('Stop it').click(tm); await S(200); await see(10, /connected|card/); print(countB()); await shotB('b-limit-notopen');
