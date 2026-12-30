@@ -1,0 +1,99 @@
+/** The protected money's own pages in the account: on the Mac a picture beside what to do, on the phone one sheet. */
+import { useState, type JSX } from 'react';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import type { Act } from '../../columns/trail.ts';
+import { Pane } from '../../glass/pool.tsx';
+import { Mark } from '../bits.tsx';
+import { choiceOf, linkOf } from './ends.ts';
+import { Ends } from './ends.tsx';
+import { Friend } from './friend.tsx';
+import { alarmed, Kept, State } from './money.tsx';
+import { DAILY, first, MANY, NotCovered, OnPhone, Setting, Trying } from './protect.tsx';
+import { DAYS, Rescue, Road, type Old } from './rescue.tsx';
+import './kept.css';
+
+const OLD: Readonly<Partial<Record<Act['do'], Old>>> = { 'key lost': 'lost', 'key taken': 'taken' };
+export const isKept = (act: Act | undefined): boolean => act?.do === 'protect' || act?.do === 'kept money' || (!!act && act.do in OLD);
+
+export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Act): void }): JSX.Element {
+  const part = usePlug().protected,
+    offer = useKnown(part?.offer) ?? null,
+    account = useKnown(part?.account) ?? null,
+    mine = useKnown(part?.mine) ?? null,
+    asked = useKnown(mine ? part?.asked(mine) : undefined) ?? null,
+    [choice, set] = useState(first),
+    old = OLD[act.do],
+    // Once it is there, setting it up is over, also when it was the phone that did it.
+    has = !old && !!account;
+  return (
+    <>
+      <Pane className="k-room" edge={20} label={old ? DAYS[old].title : has ? 'If something happens' : 'Protect your money'}>
+        {!offer ? (
+          <p className="y-say">The network can’t be read right now.</p>
+        ) : has && account ? (
+          <div className="k-try">
+            <div className="k-say">
+              <h1>{alarmed(account) ? 'Something waits. Was it you?' : 'Your money is protected'}</h1>
+              <p>
+                {alarmed(account)
+                  ? 'Beside this stands what it is and when it counts. Stop it there if it wasn’t you.'
+                  : 'This is how each bad day ends, with the friends and the limit you have now.'}
+              </p>
+            </div>
+            <Ends
+              of={{ dollarsADay: account.canTake, friends: account.guardians.length, need: account.need, overrule: account.overrule }}
+              waits={offer.waits}
+            />
+            <NotCovered />
+          </div>
+        ) : !old ? (
+          <Trying offer={offer} choice={choice} set={set} />
+        ) : account ? (
+          <Road old={old} account={account} offer={offer} asked={asked} hasKey={!!mine} />
+        ) : null}
+      </Pane>
+      <Pane className="y-hand" edge={20} label={old ? DAYS[old].head : has ? 'Protected money' : 'Your phone'}>
+        <div className="y-act">
+          <button type="button" className="y-back" onClick={shut}>
+            <Mark of="go" />
+            Your account
+          </button>
+          <h2>{old ? DAYS[old].head : has ? 'Protected money' : 'Your main key belongs on your phone'}</h2>
+          {old ? <Rescue old={old} /> : has ? <Kept phone={false} go={go} /> : <OnPhone link={linkOf('protect', choice)} />}
+        </div>
+      </Pane>
+    </>
+  );
+}
+export function KeptSheet({ act, go }: { act: Act; go(act: Act): void }): JSX.Element {
+  const part = usePlug().protected,
+    offer = useKnown(part?.offer) ?? null,
+    has = !!useKnown(part?.account),
+    old = OLD[act.do];
+  if (act.do === 'help friend') return <Friend id={act.id} phone />;
+  if (old) return <Rescue old={old} phone />;
+  if (!offer) return <p className="y-say">The network can’t be read right now.</p>;
+  if (has) return <Kept phone go={go} />;
+  const { dollarsADay, friends } = choiceOf(act.id, first(), DAILY, MANY);
+  return <Setting offer={offer} start={{ dollarsADay: dollarsADay ?? '500', friends, people: [] }} as="protect" phone />;
+}
+export { Friend, State };
+/** The two ways out, in the list of what to do when something is wrong. */
+export function KeptTrouble({ go }: { go(act: Act): void }): JSX.Element | null {
+  const part = usePlug().protected,
+    has = useKnown(part?.account);
+  if (useKnown(part?.here) !== true || !has) return null;
+  return (
+    <div className="y-doors">
+      {(['lost', 'taken'] as const).map((old) => (
+        <button key={old} type="button" className="press quiet" onClick={() => go({ do: old === 'lost' ? 'key lost' : 'key taken' })}>
+          <Mark of={old === 'lost' ? 'key' : 'alarm'} />
+          <span>
+            {DAYS[old].title}
+            <small>{DAYS[old].head}</small>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
