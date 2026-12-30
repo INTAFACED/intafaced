@@ -2,6 +2,7 @@
 import { expect, it, vi } from 'vitest';
 import { did } from '../base/command/did.ts';
 import { marginStore, pickIn } from '../base/ticket-terms.ts';
+import { aloneAsked } from '../base/alone-of.ts';
 import { around } from '../base/around.ts';
 import { FIRST } from '../base/recorded.ts';
 import type { Account, Live, Market, Plug, Position } from '../plug.ts';
@@ -406,3 +407,51 @@ it.each([false, true])(
     c.close();
   },
 );
+
+it.each([false, true])('shares Lab and Stop what trades by itself under availability and watching restrictions (phone: %s)', (phone) => {
+  let rooms: ReturnType<NonNullable<Plug['nextDoor']>['read']> = { is: 'known', value: [{ name: 'lab' }], at: 0 };
+  const lab = {} as NonNullable<Plug['lab']>,
+    alone = {} as NonNullable<Plug['alone']>,
+    before = aloneAsked.read();
+  const { c, visit, lead } = boxOf('person', phone, {
+    lab,
+    alone,
+    nextDoor: { read: () => rooms, watch: () => () => undefined },
+  });
+  c.type('strategy');
+  const labRow = c.read().rows[0];
+  expect(labRow).toMatchObject({ id: 'place:lab', title: 'Test an idea' });
+  expect(lead(labRow)).toBeNull();
+  c.run(labRow!);
+  expect(visit.mock.calls.at(-1)?.[0]).toEqual({ room: 'lab' });
+  expect(aloneAsked.read()).toBe(before);
+
+  // When lab isn't running, Test an idea disappears while Stop what trades by itself stays reachable.
+  rooms = { is: 'known', value: [], at: 0 };
+  c.open();
+  c.type('strategy');
+  expect(c.read().rows.some((r) => r.id === 'place:lab')).toBe(false);
+  c.type('stop everything');
+  const aloneRow = c.read().rows[0];
+  expect(aloneRow).toMatchObject({ id: 'place:alone', title: 'Stop what trades by itself' });
+  expect(lead(aloneRow)).toBeNull();
+  expect(aloneAsked.read()).toBe(before);
+  c.run(aloneRow!);
+  expect(aloneAsked.read()).toBe(before + 1);
+  expect(visit.mock.calls.at(-1)?.[0]).toEqual({ room: 'lab' });
+  c.close();
+
+  // Borrowed/watching plugs expose neither entry.
+  const watching = boxOf('person', phone, {
+    mode: 'watching',
+    borrowed: partial<NonNullable<Plug['borrowed']>>({ address: null }),
+    lab,
+    alone,
+    nextDoor: live([{ name: 'lab' }]),
+  });
+  watching.c.type('strategy');
+  expect(watching.c.read().rows.some((r) => r.id === 'place:lab')).toBe(false);
+  watching.c.type('stop everything');
+  expect(watching.c.read().rows.some((r) => r.id === 'place:alone')).toBe(false);
+  watching.c.close();
+});
