@@ -35,12 +35,4 @@ const reconcile = async () => { const st = await state(); let c = u('10000'), fe
   for (const x of st.fills) { const n = u(x.price) * u(x.amount) / D; const v = n * (x.role === 'maker' ? 15n : 45n) / 100000n / M * M; const b = u(x.builderFee); if (u(x.venueFee) !== v) print('FEE DIFFERS', drop(x), s(v)); c += (x.side === 'sell' ? n : -n) - v - b; fees += v + b; }
   const net = st.fills.reduce((n, x) => n + (x.side === 'buy' ? 1n : -1n) * u(x.amount), 0n);
   print('RECONCILE fills', st.fills.length, 'net size', s(net), 'fees', s(fees), 'by hand', s(c), 'exchange free', st.free, 'equity', st.summary.equity ?? st.summary.accountValue ?? '?', 'positions', st.positions.length, 'orders', st.orders.length, 'funding', st.funding.length); return st; };
-await esc(); await mark('150.02'); await kit.wait(400);
-print(await t.long('SOL', 3000, { limit: 140, stop: 135, leverage: 20 }));
-await page.getByRole('button', { name: 'Cancel SOL limit', exact: true }).filter({ visible: true }).first().click(); const yes = page.getByRole('dialog').getByRole('button', { name: /^Confirm/ }); await yes.waitFor({ timeout: 10000 });
-await page.evaluate(() => { window.__lost = []; window.__lose = true; }); const s0 = __sent.filter((x) => x === 'submit').length; await yes.click();
-for (let i = 0; i < 100 && !(await page.evaluate(() => window.__lost.length)); i++) await kit.wait(30);
-await page.evaluate(() => { window.__lose = false; }); print('lost', await page.evaluate(() => window.__lost)); let l = '';
-const keys = () => page.evaluate(() => Object.entries(localStorage).filter(([k, v]) => /hold|told|unanswer|SOL-PERP/i.test(k + v) && /since|reached/.test(v)).map(([k, v]) => k.replace(/0x[0-9a-f]+/gi, '0x') + ' ' + v.replace(/0x[0-9a-f]{8,}/gi, '0x').slice(0, 420)));
-for (let i = 0; i < 55; i++) { const x = JSON.stringify([await receipt(), await keys()]); if (x !== l) print(i, 's', x.slice(0, 1500)); l = x; await kit.wait(1000); }
-const st = await state(); print('orders', st.orders.length, 'submits', __sent.filter((x) => x === 'submit').length - s0); await t.snap('cancel-stuck');
+const st = await reconcile(); print('sent', __sent.length);
