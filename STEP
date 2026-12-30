@@ -1,10 +1,23 @@
 const mask = (s) => String(s).replace(/0x[0-9a-fA-F]{3,}(\s*[…\.]+\s*[0-9a-fA-F]+)?/g, '0x…').replace(/\n+/g, ' | ');
-const t0 = Date.now(); let last = '';
-while (Date.now() - t0 < 150000) {
-  const s = mask(await page.locator('.fo-hero').first().innerText());
-  const short = (s.match(/\d+%/g)?.[0] ?? '') + ' ' + (s.match(/Certain already[^|]*\|?[^|]*/)?.[0] ?? '') + ' ' + (s.match(/Reading[^|]*|Working[^|]*|Waiting[^|]*|would have become[^|]*|Nobody can say[^|]*/)?.[0] ?? '');
-  if (short !== last) { last = short; print(((Date.now() - t0) / 1000).toFixed(0) + 's', short.slice(0, 500)); }
-  if (/would have become|Nobody can say/.test(s) && !/made-up/.test(s)) break;
-  await page.waitForTimeout(2000);
+try {
+const users = [];
+for (const coin of ['SOL', 'kPEPE', 'ZEC', 'HYPE']) {
+  const r = await page.request.post('https://api.hyperliquid.xyz/info', { data: { type: 'recentTrades', coin } });
+  if (r.ok()) for (const x of await r.json()) for (const u of x.users ?? []) if (!users.includes(u)) users.push(u);
 }
-print(mask(await page.locator('.fo-hero').first().innerText()).slice(0, 1100));
+const box = page.getByPlaceholder(/trader’s public address/).first();
+const side = async () => mask(await page.locator('main.fo .fo-side').first().innerText()).split('What you get')[0];
+const hero = async () => mask(await page.locator('.fo-hero').first().innerText());
+const short = (s) => [s.match(/\d+%(?= \|? ?\d+:\d\d)/)?.[0], s.match(/Waiting for a turn|Reading their trades|Reading the prices[^|]*|Working out[^|]*|Nobody can say[^|]*|would have become[^|]*/)?.[0], s.match(/Certain already[^|]*\|?[^|]{0,200}/)?.[0], s.match(/ahead[^|]*|never[^|]*traded[^|]*|No trade[^|]*/i)?.[0]].filter(Boolean).join(' / ');
+const ask = async (label, a, secs) => {
+  await box.fill(a); await page.waitForTimeout(300); const t0 = Date.now(); await box.press('Enter'); let last = '';
+  await page.waitForTimeout(500);
+  while (Date.now() - t0 < secs * 1000) { const s = await hero(); const k = short(s); if (k !== last) { last = k; print(label, ((Date.now() - t0) / 1000).toFixed(1) + 's', k.slice(0, 420)); } if (/Certain already|Nobody can say|would have become|never/i.test(s) && !/made-up/.test(s)) break; await page.waitForTimeout(500); }
+  print(label, 'list:', (await side()).slice(0, 500));
+};
+print('before', await side(), short(await hero()));
+const made = '0x' + Array.from({ length: 40 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+await ask('NEVER', made, 40);
+print(mask(await page.locator('.fo-hero').first().innerText()).slice(0, 500));
+await ask('B', users[1], 60);
+} catch (e) { print('ERR', mask(e.message).slice(0, 400)); }
