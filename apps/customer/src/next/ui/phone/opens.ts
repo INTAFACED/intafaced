@@ -8,7 +8,8 @@ import type { Page } from '../columns/trail.ts';
 /** Pages only the phone has: closing a part of a trade, picked by share; selling a coin he owns, from the wallet or from trading. */
 export type Extra = { k: 'close'; id: string; market: MarketId; share?: string } | { k: 'sell'; id: string };
 export type Any = Page | Extra;
-export type Open = (page: Any | null, at?: number, fromId?: number) => void;
+/** `asked`: the words of the comparison the page was chosen from. */
+export type Open = (page: Any | null, at?: number, fromId?: number, asked?: string) => void;
 /** Whether the phone's form for a coin can hold what a sentence said of it. It counts dollars to pay and coins to sell: anything else would be left out in silence. */
 export const fills = (p: Page): boolean => p.k === 'swap' && !!(p.amount || p.at) && (!p.amount || isDec(p.amount));
 /** "Buy me some bitcoin": the coin is named and no number is, so its form opens and asks how much. A number it couldn't read would be left out in silence.

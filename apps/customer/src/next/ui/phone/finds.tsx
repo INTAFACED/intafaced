@@ -21,8 +21,9 @@ import { afterNextPicture, freeMoments } from '../../base/free.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { FIRST as RECORDED } from '../../base/recorded.ts';
 import type { MarketId, Plug } from '../../plug.ts';
-import { useKept } from '../columns/kept.ts';
+import { useKept, useOnLayout } from '../columns/kept.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
+import { nowhere } from '../columns/later.tsx';
 import { baseOf, coinOf, idOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
 import { question, usePriceCommand } from '../first/scenario.tsx';
 import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
@@ -35,6 +36,7 @@ import { turn } from '../glass/tuner-state.ts';
 import { useWould } from '../glass/would.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
 import { createRoomCommand } from '../room-command.ts';
+import type { Again } from './compared.ts';
 import { Answer, Ideas } from './dock-first.tsx';
 import type { Line, Search } from './dock-line.ts';
 import type { Room } from './dock-rooms.ts';
@@ -49,6 +51,7 @@ export interface FindsProps {
   covered: boolean;
   here: MarketId | null;
   room: Room;
+  again: Again | null;
   visit(r: Room): void;
   line: Line;
   field: RefObject<HTMLInputElement | null>;
@@ -64,6 +67,7 @@ export function Finds({
   covered,
   here,
   room,
+  again,
   visit,
   line,
   field,
@@ -183,7 +187,8 @@ export function Finds({
     field.current?.blur();
   };
   const goes = (to: Page): void => {
-    open(to, 99);
+    // Whoever chooses one of two goes back to the two of them.
+    open(to, 99, undefined, told?.also && to.k === 'coin' ? typed.text : undefined);
     leave();
   };
   const take = (r: Found | undefined): void => {
@@ -216,6 +221,24 @@ export function Finds({
       leave();
     } else cmd.c.run(r);
   };
+  const other = told?.also?.[1];
+  const takeOther = (): void => {
+    if (cmd.late.waits()) {
+      cmd.late.now();
+      return cmd.c.wait();
+    }
+    if (other) goes(other);
+  };
+  // Back from one of the two they stand on its button again, and never in the field: that would bring the keyboard up.
+  const stood = useRef(again);
+  useOnLayout([again, told, list], () => {
+    if (!again || stood.current === again || !told || !list) return;
+    stood.current = again;
+    if (nowhere())
+      list
+        .querySelector<HTMLElement>(other?.k === 'coin' && other.id === again.coin ? '[data-other]' : '.ans-go')
+        ?.focus({ preventScroll: true });
+  });
   const one = !!asking || !!told || move !== null || !!page || !!form,
     rows =
       !typed.open || !typed.text || asking
@@ -365,6 +388,7 @@ export function Finds({
           <p className="words">{form.note}</p>
         </Answer>
       ) : null}
+      {told?.also && other?.k === 'coin' ? <OtherRow word={told.also[0]} id={other.id} plug={plug} press={takeOther} /> : null}
       {rows.length ? (
         rows.map((r, i) => (
           <FoundRow
@@ -527,6 +551,28 @@ function RowFace({ r }: { r: Found }): JSX.Element {
                 : 'line'
       }
     />
+  );
+}
+/** The other one of two that were compared, with its price. */
+function OtherRow({ word, id, plug, press }: { word: string; id: string; plug: Plug; press(): void }): JSX.Element {
+  const a = known(plug.daily?.asset(id).read());
+  return (
+    <button type="button" className="fr" data-other onPointerDown={(e) => e.preventDefault()} onClick={press}>
+      <Face of={a?.symbol ?? id} share={a?.group === 'stock'} />
+      <span className="fn">
+        <b>{word}</b>
+      </span>
+      {a ? (
+        <span className="fp">
+          <b>
+            <Price id={a.main} />
+          </b>
+          <small>
+            <Moved id={a.main} />
+          </small>
+        </span>
+      ) : null}
+    </button>
   );
 }
 function FoundRow({

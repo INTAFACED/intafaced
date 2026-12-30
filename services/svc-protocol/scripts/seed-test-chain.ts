@@ -444,7 +444,7 @@ async function ensurePqFactory({ publicClient, walletClient }: Clients, out: str
 }
 
 /** LOCAL TEST waits of the protected account, in seconds, short enough to sit through. The rules between them are the contract's. */
-export const TEST_KEEPER_WAITS = { slow: 60n, recovery: 90n, silence: 120n, notice: 100n } as const;
+export const TEST_KEEPER_WAITS = { slow: 60n, recovery: 90n, appeal: 60n, overrule: 150n, silence: 120n, notice: 100n } as const;
 
 async function ensureAccountKeeper({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {
   const record = JSON.parse(readFileSync(out, 'utf8')) as { accountKeeper?: Address; accountKeeperCode?: Hex };
@@ -461,8 +461,7 @@ async function ensureAccountKeeper({ publicClient, walletClient }: Clients, out:
   >;
   const parts = [safe.factory, safe.singleton, safe.fallbackHandler];
   for (const part of parts) await publicClient.request({ method: 'anvil_setCode', params: [part.address, part.code] } as never);
-  const { slow, recovery, silence, notice } = TEST_KEEPER_WAITS;
-  const args = [...parts.map((part) => part.address), slow, recovery, silence, notice];
+  const args = [...parts.map((part) => part.address), TEST_KEEPER_WAITS];
   const hash = await walletClient.deployContract({ abi, bytecode, args });
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`AccountKeeper deploy failed: ${hash}`);

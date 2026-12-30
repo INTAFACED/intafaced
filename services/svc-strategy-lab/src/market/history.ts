@@ -13,7 +13,18 @@ const DAY = 86_400_000;
 const SETTLED_MS = 15 * 60_000;
 /** How long one question waits for a history that is being collected. The front door waits longer than this. */
 const COLLECTING_MS = 6_000;
+/** And so long one that needs no prices at all. */
+export const AT_ONCE_MS = 500;
 type Network = CandleSource['network'];
+
+/** What is there within this time, or null. The work goes on without whoever waited for it. */
+export async function within<T>(ms: number, work: Promise<T>): Promise<T | null> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
 
 /** Candles and funding as one test uses them, with where they came from. */
 export interface CandleSet {
@@ -91,15 +102,26 @@ export const inWords = (seconds: number): string =>
 
 /** One less than the exchange gives out at a time, so that each piece is one question. */
 const PAGE_HOURS = 499;
+/** Whoever waits asks again every few seconds. After this long without a question they have gone. */
+const PEOPLE_LEFT_MS = 20_000;
 /** So long an exchange that has no rate at all is not asked again. */
 const NONE_YET_MS = 600_000;
 
 export class History {
   /**
    * What takes long are the hourly funding rates, 500 at a time behind all live prices. So the time left is their hours times what an hour took
-   * lately, in milliseconds. To begin with: 5,000 hours took 246 seconds beside a whole busy stack (30 Dec 2026).
+   * lately. Not what the last page took: the exchange lets some pages through at once and then none for a minute, and the time said jumped
+   * between 11 seconds and 100 minutes (30 Dec 2026). To begin with: 5,000 hours took 250 seconds beside a whole busy stack.
    */
-  private msPerHour = 50;
+  private pace = { ms: 250_000, hours: 5_000 };
+  private get msPerHour(): number {
+    return this.pace.ms / this.pace.hours;
+  }
+  private paced(ms: number, hours: number): void {
+    const all = { ms: this.pace.ms + ms, hours: this.pace.hours + hours };
+    // What was long ago counts less and less.
+    this.pace = all.hours > 20_000 ? { ms: all.ms / 2, hours: all.hours / 2 } : all;
+  }
   /** Hours still to come, for each coin whose rates are being fetched, and since when the present question waits for its answer. */
   private readonly hoursLeft = new Map<string, { readonly hours: number; readonly since: number }>();
   /** One collection for each market at a time, shared by everybody who waits for it. */
@@ -107,6 +129,8 @@ export class History {
   /** The same for the question when a coin began. */
   private readonly beginning = new Map<string, Promise<number | null>>();
   private readonly noRates = new Map<string, number>();
+  /** When somebody last asked about a coin. What is read ahead is not in here. */
+  private readonly people = new Map<string, number>();
 
   constructor(
     private readonly sql: Sql,
@@ -120,8 +144,25 @@ export class History {
 
   /** The market as it is now, and so many seconds for all that is asked of the past with it. */
   async look(coin: string): Promise<Look> {
+    const look = await this.lookFor(coin);
+    this.people.set(coin, Date.now());
+    return look;
+  }
+  private async lookFor(coin: string): Promise<Look> {
     const now = await this.venue.market(coin);
     return { ...now, coin, until: Date.now() + COLLECTING_MS };
+  }
+  /**
+   * The exchange gives a few pages a minute for all of this together. So what is read for nobody stands aside before each page while somebody
+   * waits for another coin.
+   */
+  private async peopleFirst(coin: string): Promise<void> {
+    for (;;) {
+      const now = Date.now();
+      for (const [asked, at] of this.people) if (now - at > PEOPLE_LEFT_MS) this.people.delete(asked);
+      if (this.people.size === 0 || this.people.has(coin)) return;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
   }
 
   /**
@@ -130,11 +171,16 @@ export class History {
    * and no funding rate for them. A test on those days would show a profit nobody could have made.
    */
   async span(look: Look, interval: Interval): Promise<Span> {
-    const { network, coin, time: now } = look;
+    return this.spanFrom(look, interval, await this.began(look));
+  }
+  /** The first of those days as far as it is known now. An idea that then begins before the coin did is moved to where it began. */
+  async firstDay(look: Look, interval: Interval): Promise<number> {
+    return (await this.spanFrom(look, interval, await within(AT_ONCE_MS, this.began(look)))).from;
+  }
+  private async spanFrom({ network, coin, time: now }: Look, interval: Interval, began: number | null): Promise<Span> {
     const published = History.earliestDay(interval, now);
     const kept = await this.kept({ network, coin, interval });
     const first = kept !== null && kept.to >= published ? Math.min(published, Math.ceil(kept.from / DAY) * DAY) : published;
-    const began = await this.began(look);
     return { began, from: Math.max(first, Math.ceil((began ?? 0) / DAY) * DAY), to: Math.floor((now - SETTLED_MS) / DAY) * DAY };
   }
 
@@ -147,6 +193,7 @@ export class History {
     const going =
       this.beginning.get(key) ??
       (async () => {
+        await this.peopleFirst(coin);
         // The oldest page there is: the exchange gives out rates from the first one on.
         const [first] = (await this.venue.fundingPage(coin, 0, Date.now())).rates;
         if (first === undefined) {
@@ -172,12 +219,20 @@ export class History {
 
   /** All the whole days there are now, however long it takes. Nothing is given out: they are there when somebody asks. */
   async readAll(coin: string, interval: Interval): Promise<void> {
+    await this.untilThere(coin, async (look) => {
+      const { from, to } = await this.span(look, interval);
+      if (from < to) await this.read(look, interval, [from, to]);
+    });
+  }
+  /** When this coin began, for a coin that was listed since the days in `drizzle/` were written down. */
+  async readBeginning(coin: string): Promise<void> {
+    await this.untilThere(coin, async (look) => void (await this.began(look)));
+  }
+  private async untilThere(coin: string, work: (look: Look) => Promise<void>): Promise<void> {
     for (;;) {
-      const look = await this.look(coin);
+      const look = await this.lookFor(coin);
       try {
-        const { from, to } = await this.span(look, interval);
-        if (from < to) await this.read(look, interval, [from, to]);
-        return;
+        return await work(look);
       } catch (error) {
         // `read` has waited for some seconds by then, and the collecting goes on.
         if (!(error instanceof Refusal) || error.code !== 'lab.collecting') throw error;
@@ -326,6 +381,7 @@ export class History {
     for (const { a, b } of missing) {
       for (let at = a; at < b; at += VENUE_KEEPS * span) {
         const upTo = Math.min(b, at + VENUE_KEEPS * span);
+        await this.peopleFirst(coin);
         const rows = await this.venue.candles(coin, interval, { from: at, to: upTo });
         // One that lags or is late can leave candles out. A hole is said and never kept: whoever asks again has it read again.
         refuseHoles(rows, { from: at, to: upTo }, interval);
@@ -379,13 +435,14 @@ export class History {
     const had = await edge();
     /** One page, timed, with what is left after it. */
     const page = async (at: number, end: number, after: number) => {
+      await this.peopleFirst(coin);
       this.hoursLeft.set(coin, { hours: (end - at) / HOUR + after, since: Date.now() });
       const began = performance.now();
       const got = await this.venue.fundingPage(coin, at, end);
       const hours = ((got.next ?? end) - at) / HOUR;
       this.hoursLeft.set(coin, { hours: (end - at) / HOUR - hours + after, since: Date.now() });
       // A short page says little about the pace: it takes as long as a full one.
-      if (hours >= 100) this.msPerHour = (this.msPerHour + (performance.now() - began) / hours) / 2;
+      if (hours >= 100) this.paced(performance.now() - began, hours);
       return got;
     };
     // Before the known stretch: piece by piece, the newest first, and each is joined to it at once. So the stretch never has a hole, and years

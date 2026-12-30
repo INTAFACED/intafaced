@@ -9,6 +9,7 @@ import type {
   strategyRunsNowSchema,
   strategyRunStartedSchema,
   STRATEGY_RUNS_BRING_BACK,
+  STRATEGY_RUNS_NEW_ALERT_KEY,
   STRATEGY_RUNS_START,
 } from '@intafaced/contracts/trade-strategy-runs-procedures';
 import {
@@ -25,6 +26,7 @@ import {
 import { OWN_MOVE_PREFIX, type UserVenueDoor } from '../../venue/user-venue-door.js';
 import type { EverythingNow, EverythingOff } from './everything-off.js';
 import type { LabTests, NotNamed, TestStands } from './lab-tests.js';
+import { ALERT_PATH, alertMessage, newAlertKey } from './alerts.js';
 import { LiveRunError, type LiveRunCode, type LiveRuns } from './live-runs.js';
 import { tradesOf } from './run-result.js';
 import type { RunLimits } from './run-limits.js';
@@ -360,12 +362,13 @@ export class StrategyDoor {
       );
       return null;
     };
-    const [venue, open, figures, asked, events] = await Promise.all([
+    const [venue, open, figures, asked, events, alertKeySince] = await Promise.all([
       this.deps.door.venue(),
       isNewest ? signals.holds(r).catch(unread('holds')) : [],
       isNewest ? signals.figures(r).catch(unread('figures')) : null,
       signals.store.signals(r, LAST_SIGNALS),
       this.deps.runs.events(r.userId, r.runId),
+      signals.store.alertKeySince(r),
     ]);
     return {
       runId: r.runId,
@@ -381,6 +384,7 @@ export class StrategyDoor {
       stopPercent: formatAmount(terms.stopPercent),
       source: terms.source,
       testId: terms.testId,
+      alertKeySince: alertKeySince?.toISOString() ?? null,
       account: r.subAccount,
       limits: limitsOut(limits.limits),
       limitsWaiting: limits.waiting && { limits: limitsOut(limits.waiting.limits), from: limits.waiting.effectiveAt.toISOString() },
@@ -479,6 +483,27 @@ export class StrategyDoor {
     if (!(await signals.store.changeLimits(r, read.data, this.deps.now())))
       return refuse('quant.run_not_found', 'you have no such run', 404);
     return this.get(principal, runId);
+  }
+
+  /** The key is shown this once. Whoever lost the answer asks again, and the key they never saw is worth nothing from then on. */
+  async newAlertKey(principal: Principal, runId: string): Promise<z.input<(typeof STRATEGY_RUNS_NEW_ALERT_KEY)['output']>> {
+    const { signals, runs, now } = this.deps;
+    if (!signals) return refuse('quant.signal_runs_off', 'strategies are switched off here', 409);
+    const r = await runs.find(principal.userId, runId.toLowerCase());
+    const terms = r && (await signals.store.terms(r));
+    if (!r || !terms) return refuse('quant.run_not_found', 'you have no such run', 404);
+    if (terms.source !== 'alert') return refuse('quant.live_request_invalid', 'a strategy of ours decides for this run, not an alert', 400);
+    if (!['signing', 'running', 'unknown'].includes(r.state))
+      return refuse('quant.run_not_running', 'this run is over and takes no more alerts', 409);
+    const { key, sha256 } = newAlertKey();
+    await signals.store.setAlertKey(r, sha256, now());
+    return { key, path: ALERT_PATH, message: alertMessage(key) };
+  }
+
+  async endAlertKey(principal: Principal, runId: string): Promise<RunOut> {
+    const id = runId.toLowerCase();
+    await this.deps.signals?.store.endAlertKey({ userId: principal.userId, runId: id });
+    return this.get(principal, id);
   }
 
   async stop(principal: Principal, runId: string, positions: 'close' | 'keep'): Promise<RunOut> {

@@ -15,6 +15,8 @@ export class Market {
   private readonly server: http.Server;
   url = '';
   down = false;
+  /** It takes the question and never answers: every one, or those about funding rates, which stand behind all live prices. */
+  silent: 'no' | 'rates' | 'all' = 'no';
   /** Every answer takes this long. */
   slowMs = 0;
   /** And one about funding rates this much longer: it stands behind all live prices. */
@@ -41,6 +43,7 @@ export class Market {
       if (this.down) return void req.socket.destroy();
       const url = new URL(req.url ?? '/', 'http://here');
       this.asked.push(`${url.pathname.slice('/past/'.length)} ${url.searchParams.get('coin') ?? ''}`.trimEnd());
+      if (this.silent === 'all' || (this.silent === 'rates' && url.pathname === '/past/funding')) return;
       const answer = this.answer(url);
       setTimeout(
         () =>

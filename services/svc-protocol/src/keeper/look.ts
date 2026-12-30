@@ -50,6 +50,10 @@ const accountSchema = z.object({
   daily: maybe,
   guardians: z.array(address),
   threshold: z.number(),
+  overrule: z.number(),
+  turned: z.number(),
+  behind: z.number(),
+  frozenUntil: seconds,
   heir: maybe,
   silence: seconds,
   lastSeen: seconds,
@@ -57,7 +61,7 @@ const accountSchema = z.object({
   next: maybe,
   nextFrom: seconds,
   byGuardians: z.boolean(),
-  round: units,
+  claims: units,
 });
 const limitSchema = z.tuple([z.bigint(), z.bigint()]);
 const capSchema = z.tuple([z.bigint(), z.boolean()]);
@@ -73,8 +77,8 @@ const ASKS = {
     .tuple([address, address, address, units])
     .transform(([, token, payee, perDay]) => ({ what: 'cap' as const, token, payee, perDay })),
   setGuardians: z
-    .tuple([address, z.array(address), z.number()])
-    .transform(([, guardians, threshold]) => ({ what: 'guardians' as const, guardians, threshold })),
+    .tuple([address, z.array(address), z.number(), z.number()])
+    .transform(([, guardians, threshold, overrule]) => ({ what: 'guardians' as const, guardians, threshold, overrule })),
   setHeir: z.tuple([address, maybe, seconds]).transform(([, heir, silence]) => ({ what: 'heir' as const, heir, silence })),
   setOwner: z.tuple([address, address]).transform(([, owner]) => ({ what: 'owner' as const, owner })),
   leave: z.tuple([address, address]).transform(([, to]) => ({ what: 'leave' as const, to })),
@@ -95,16 +99,20 @@ export function askOf(call: Hex): ProtectedAccountAsk {
 const EVENTS = {
   Made: z.object({ owner: address }).transform((e) => ({ what: 'made' as const, ...e })),
   Asked: z.object({ from: seconds, call: hex }).transform(({ from, call }) => ({ what: 'asked' as const, from, asked: askOf(call) })),
-  Stopped: z.object({}).transform(() => ({ what: 'stopped' as const })),
+  Stopped: z.object({ until: seconds }).transform(({ until }) => ({ what: 'stopped' as const, until: until || null })),
   Paid: z.object({ token: address, to: address, amount: units, by: address }).transform((e) => ({ what: 'paid' as const, ...e })),
   LimitSet: z.object({ token: address, perDay: units, perPayee: units }).transform((e) => ({ what: 'limit' as const, ...e })),
   CapSet: z.object({ token: address, payee: address, perDay: units }).transform((e) => ({ what: 'cap' as const, ...e })),
   DailySet: z.object({ daily: maybe }).transform((e) => ({ what: 'daily' as const, ...e })),
-  GuardiansSet: z.object({ guardians: z.array(address), threshold: seconds }).transform((e) => ({ what: 'guardians' as const, ...e })),
+  GuardiansSet: z
+    .object({ guardians: z.array(address), threshold: seconds, overrule: seconds })
+    .transform((e) => ({ what: 'guardians' as const, ...e })),
   HeirSet: z.object({ heir: maybe, silence: seconds }).transform((e) => ({ what: 'heir' as const, ...e })),
   OwnerNamed: z
-    .object({ newOwner: address, from: seconds, byGuardians: z.boolean() })
+    .object({ newOwner: address, from: seconds, byGuardians: z.boolean(), overrules: z.boolean() })
     .transform(({ newOwner: owner, ...e }) => ({ what: 'named' as const, owner, ...e })),
+  Stood: z.object({ guardian: address }).transform((e) => ({ what: 'stood' as const, ...e })),
+  Cleared: z.object({}).transform(() => ({ what: 'cleared' as const })),
   HeirWaits: z.object({ heir: address, from: seconds }).transform((e) => ({ what: 'heir waits' as const, ...e })),
   OwnerChanged: z
     .object({ from: address, to: address })
@@ -123,21 +131,53 @@ export interface KeeperEvent {
 }
 const askedSchema = z.object({ id: hex, call: hex });
 
+/** What limits and caps the events have set so far, to tell a raise from what lowers one. */
+function limitsSoFar() {
+  const limits = new Map<Address, { perDay: bigint; perPayee: bigint }>();
+  const caps = new Map<string, bigint>();
+  const of = (token: Address) => limits.get(token) ?? { perDay: 0n, perPayee: 0n };
+  return {
+    clear: () => (limits.clear(), caps.clear()),
+    own: (token: string, payee: string) => caps.has(`${token}${payee}`),
+    /** Notes it, and says whether anything got less, and whether what every payee without a cap may get is another amount now. */
+    note(told: Extract<Told, { what: 'limit' | 'cap' }>) {
+      const was = of(told.token);
+      const perDay = BigInt(told.perDay);
+      if (told.what === 'cap') {
+        const before = caps.get(`${told.token}${told.payee}`) ?? was.perPayee;
+        caps.set(`${told.token}${told.payee}`, perDay);
+        return { lowers: perDay < before, payees: false };
+      }
+      const perPayee = BigInt(told.perPayee);
+      limits.set(told.token, { perDay, perPayee });
+      return { lowers: perDay < was.perDay || perPayee < was.perPayee, payees: perPayee !== was.perPayee };
+    },
+  };
+}
+
 /**
- * Which of the things that were asked for can still be carried out, as far as the events say. A recovery that starts, a stop and a new owner void all
- * of them. A limit or a cap that was set since voids what was asked on top of the one before. `readyAt` has the last word.
+ * Which of the things that were asked for can still be carried out, as far as the events say. A claim, a stop and a new owner void all of them. What
+ * lowers a limit or a cap voids every raise of that token that was asked for, and a raise voids those that were asked on top of the same one.
+ * `readyAt` has the last word.
  */
 export function stillAsked(events: readonly KeeperEvent[]): readonly KeeperEvent[] {
   let open: KeeperEvent[] = [];
+  const set = limitsSoFar();
   for (const one of events) {
     const { told } = one;
     if (told.what === 'stopped' || told.what === 'taken' || told.what === 'leave' || (told.what === 'named' && told.byGuardians)) open = [];
-    if (told.what === 'limit' || told.what === 'cap')
+    if (told.what === 'cleared') set.clear();
+    if (told.what === 'limit' || told.what === 'cap') {
+      const { lowers, payees } = set.note(told);
       open = open.filter(({ told: { ...was } }) => {
-        if (was.what !== 'asked' || was.asked.what !== told.what) return true;
-        if (was.asked.token !== told.token) return true;
-        return was.asked.what === 'cap' && told.what === 'cap' && was.asked.payee !== told.payee;
+        if (was.what !== 'asked' || (was.asked.what !== 'limit' && was.asked.what !== 'cap') || was.asked.token !== told.token) return true;
+        if (lowers) return false;
+        // Whoever has no cap of their own has the limit for each payee.
+        if (was.asked.what === 'cap')
+          return told.what === 'cap' ? was.asked.payee !== told.payee : !payees || set.own(told.token, was.asked.payee);
+        return told.what === 'cap';
       });
+    }
     if (told.what === 'asked') open.push(one);
   }
   // Asked for again after it ran out, it has one name and one time.
@@ -254,8 +294,10 @@ export function protectedAccountLook({ open, since }: LookDeps) {
     );
     if (raw.owner === zeroAddress) return { now, state: null, tokens: [], waiting: [], changes, whole };
 
-    const { heirFrom, next, nextFrom, byGuardians, ...state } = raw;
+    const { heirFrom, next, nextFrom, byGuardians, turned, behind, frozenUntil, claims, ...state } = raw;
     const until = nextFrom + OPEN;
+    const firm = state.guardians.filter((_, i) => (behind & ~turned & (1 << i)) !== 0).length;
+    const overrules = state.overrule > 0 && firm >= state.overrule;
     const waiting = (
       await Promise.all(
         stillAsked(all)
@@ -315,7 +357,10 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       state: {
         ...state,
         heirFrom: heirFrom === 0 ? null : heirFrom,
-        next: next && now <= until ? { owner: next, from: nextFrom, until, byGuardians } : null,
+        next: next && now <= until ? { owner: next, from: nextFrom, until, byGuardians, overrules: byGuardians && overrules } : null,
+        standing: state.guardians.filter((_, i) => (turned & (1 << i)) !== 0),
+        disputedUntil: now < frozenUntil ? frozenUntil : null,
+        claim: claims,
       },
       tokens,
       waiting,

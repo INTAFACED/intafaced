@@ -1,3 +1,4 @@
+import { visibleTickets } from '../ticket-target';
 import { madeInCents } from '../../../base/total.ts';
 import { whileItRests } from '../../../base/press';
 import { LossLine } from '../../columns/LossLine.tsx';
@@ -495,7 +496,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         <span className="direction">{m.kind !== 'spot' ? side : side === 'long' ? 'buy' : 'sell'}</span>
       </>
     );
-  const { popup, review, go: walk } = useShell(),
+  const { popup, review, go: walk, tell } = useShell(),
     guest = useGuest(),
     carried = useRef(t.heard?.instruction ?? null);
   const carryOut = useEffectEvent(() => {
@@ -516,6 +517,14 @@ function OrderTicket({ m, orderLine }: TicketProps) {
       t.targetTo(null);
       return;
     }
+    if (instruction.ticket && instruction.ticket !== form.current?.closest<HTMLElement>('[data-box]')?.dataset.box) return;
+    // A market change can bring a second ticket into view between the key and this layout effect.
+    const { matching } = visibleTickets(m.id);
+    if (matching.length > 1) {
+      if (matching[0] === form.current) tell(`Choose the ${called(m.id)} ticket you want to edit.`);
+      return;
+    }
+    if (matching.length && matching[0] !== form.current) return;
     if (action.startsWith('Size ')) t.setPct(div(action.slice(5, -1), '100', 'half-up'));
     else if (action === 'Focus size') focusSize(form.current);
     else {

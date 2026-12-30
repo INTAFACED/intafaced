@@ -1,3 +1,4 @@
+import { visibleTickets } from './ticket-target';
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
 // The line at the last trade is where you can try a different future and see what it would cost you.
@@ -715,13 +716,24 @@ function WorkspaceApp({
   );
   const prepare = useCallback(
     (intent: Intent) => {
+      // Do not publish a shortcut that could focus or edit two orders, even after one tab is hidden.
+      const { visible, matching } = visibleTickets(intent.market);
+      if (!intent.example && matching.length > 1) {
+        tell(`Choose the ${called(intent.market)} ticket you want to edit.`);
+        return;
+      }
+      if (!intent.example && intent.market === place.market && visible.length && !matching.length) {
+        tell(`Open the ${called(intent.market)} ticket to edit this order.`);
+        return;
+      }
+      const ticket = matching[0]?.closest<HTMLElement>('[data-box]')?.dataset.box;
       // "Buy at market" is said about a market that isn't in the ticket: that is a whole new order, and nothing of an older one there slips into it.
       if (!drafts.has(intent.market) && (intent.example || /^(Buy|Sell)/.test(intent.action))) drafts.drop(intent.market);
       setPlace({ page: 'desk', market: intent.market });
       limitTo(null);
-      instruct(intent);
+      instruct(ticket && !intent.example ? { ...intent, ticket } : intent);
     },
-    [drafts],
+    [drafts, tell, place.market],
   );
   /** The ticket takes this price, and with it the market the price is of. */
   const take = useCallback((price: string, market: string, side?: 'long' | 'short') => {
@@ -922,10 +934,13 @@ function WorkspaceApp({
         !(e.target instanceof Element && e.target.closest('button,a,summary,[role=button],[tabindex]')) &&
         !document.querySelector('.summit .waitReady')
       ) {
-        const order = [...document.querySelectorAll<HTMLFormElement>('.workArea form.orderForm')].find((f) => f.getClientRects().length);
-        if (order) {
+        // A detached ticket may come first. Page focus can identify a market, never one of two drafts for it.
+        const { visible, matching } = visibleTickets(place.market);
+        if (visible.length) {
           e.preventDefault();
-          order.requestSubmit();
+          if (matching.length === 1) matching[0]!.requestSubmit();
+          else if (matching.length) tell(`Choose the ${called(place.market)} ticket you want to review.`);
+          else tell(`Open the ${called(place.market)} ticket to review this order.`);
         }
         return;
       }
@@ -955,7 +970,7 @@ function WorkspaceApp({
     }
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [go, p, place, modal, popup, compared, recompare, under]);
+  }, [go, p, place, modal, popup, compared, recompare, under, tell]);
   // After the desk's own keys listen: whoever asked for the search before the desk stood gets it now, with every letter since.
   const entry = useContext(DeskEntry);
   useEffect(() => {

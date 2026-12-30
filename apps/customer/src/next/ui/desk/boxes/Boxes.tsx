@@ -20,7 +20,7 @@ import {
   type PointerEvent as Press,
   type KeyboardEvent as Key,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { base, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } from '../core';
 import type { ChartChoice } from '../chart';
 import { FrameContext, type Part } from '../parts';
@@ -159,7 +159,7 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
   useAskAtHand(p, () =>
     bench.store
       .soon(market)
-      .map((b) => p.candles(b.market, madeOf({ ...(partOf('chart')!.first as ChartChoice), ...(b.chosen as object) }.step))),
+      .map((b) => p.candles(b.market, madeOf({ ...(partOf('chart')!.first as ChartChoice), ...(b.chosen as object) }.step), 'chart')),
   );
   useEffect(() => bench.store.listen(), [bench]);
   useEffect(() => {
@@ -262,46 +262,88 @@ function Tab({ id, g }: { id: Id; g: Group }) {
     </button>
   );
 }
+// Measure the complete rows together. A hidden tab has no width, and moving one
+// button can change the space left for the other tabs and the overflow menu.
+interface TabMeasure {
+  row: HTMLElement;
+  more: HTMLElement;
+  tabs: HTMLElement[];
+  show(out: Id[]): void;
+}
+function fitRows(rows: Set<TabMeasure>) {
+  for (const { tabs, more } of rows) {
+    for (const t of tabs) if (t.hidden) t.hidden = false;
+    if (!more.hidden) more.hidden = true;
+  }
+  const crowded = [...rows].filter(({ row }) => row.scrollWidth > row.clientWidth + 1);
+  for (const { more } of crowded) more.hidden = false;
+  const hidden = new Map<TabMeasure, Id[]>();
+  for (const item of crowded) {
+    const { row, tabs, more } = item;
+    const gap = parseFloat(getComputedStyle(row).columnGap) || 0,
+      wide = new Map(tabs.map((t) => [t, t.offsetWidth + gap])),
+      front = tabs.find((t) => t.classList.contains('active'));
+    let room = row.clientWidth - more.offsetWidth - (front ? wide.get(front)! : 0),
+      full = false;
+    const out: Id[] = [];
+    for (const t of tabs) {
+      if (t === front) continue;
+      full ||= wide.get(t)! > room;
+      if (full) out.push(t.dataset.tab!);
+      else room -= wide.get(t)!;
+    }
+    hidden.set(item, out);
+  }
+  for (const [item, out] of hidden) for (const t of item.tabs) t.hidden = out.includes(t.dataset.tab!);
+  // The count and menu must agree with the buttons in this same picture.
+  flushSync(() => {
+    for (const row of rows) row.show(hidden.get(row) ?? []);
+  });
+}
+
+const tabEyes = new WeakMap<Window, ResizeObserver>();
+const measured = new WeakMap<Element, TabMeasure>();
+function watchRow(item: TabMeasure) {
+  const { row, tabs } = item,
+    win = row.ownerDocument.defaultView ?? window;
+  let eye = tabEyes.get(win);
+  if (!eye) {
+    eye = new win.ResizeObserver((entries) => {
+      const rows = new Set<TabMeasure>();
+      for (const entry of entries) {
+        const item = measured.get(entry.target);
+        if (item) rows.add(item);
+      }
+      fitRows(rows);
+    });
+    tabEyes.set(win, eye);
+  }
+  const parts = [row, row.parentElement!, ...tabs];
+  for (const el of parts) {
+    measured.set(el, item);
+    eye.observe(el);
+  }
+  return () => {
+    for (const el of parts) {
+      measured.delete(el);
+      eye.unobserve(el);
+    }
+  };
+}
+
 /** The tabs that can be read whole. The others stand in a menu that says how many they are. */
 function TabRow({ g }: { g: Group }) {
   const { store, hand } = useBench(),
     ref = useRef<HTMLDivElement>(null),
-    /** The tabs that were measured already. */
-    known = useRef<Group | null>(null),
     [rest, setRest] = useState<readonly Id[]>([]);
   useLayoutEffect(() => {
-    const row = ref.current!,
-      more = row.querySelector<HTMLElement>('[data-rest]')!,
-      tabs = [...row.querySelectorAll<HTMLElement>('[data-tab]')];
-    const measure = () => {
-      // Written only where it changes something: after a write the next box has the whole desk laid out again.
-      for (const t of tabs) if (t.hidden) t.hidden = false;
-      if (!more.hidden) more.hidden = true;
-      const out: Id[] = [];
-      if (row.scrollWidth > row.clientWidth + 1) {
-        more.hidden = false;
-        const gap = parseFloat(getComputedStyle(row).columnGap) || 0,
-          wide = new Map(tabs.map((t) => [t, t.offsetWidth + gap])),
-          front = tabs.find((t) => t.classList.contains('active'));
-        let room = row.clientWidth - more.offsetWidth - (front ? wide.get(front)! : 0),
-          full = false;
-        for (const t of tabs) {
-          if (t === front) continue;
-          full ||= wide.get(t)! > room;
-          if (full) out.push(t.dataset.tab!);
-          else room -= wide.get(t)!;
-        }
-        for (const t of tabs) t.hidden = out.includes(t.dataset.tab!);
-      }
-      setRest((was) => (was.join() === out.join() ? was : out));
-    };
-    // Asked here, the page is laid out in the middle of the press. A row that only comes back stands as it was left, and the observer looks at it
-    // again before the next picture, once everything is laid out anyway.
-    if (known.current !== g) measure();
-    known.current = g;
-    const eye = new (row.ownerDocument.defaultView ?? window).ResizeObserver(measure);
-    for (const el of [row, row.parentElement!, ...tabs]) eye.observe(el);
-    return () => eye.disconnect();
+    const row = ref.current!;
+    return watchRow({
+      row,
+      more: row.querySelector<HTMLElement>('[data-rest]')!,
+      tabs: [...row.querySelectorAll<HTMLElement>('[data-tab]')],
+      show: (out) => setRest((was) => (was.join() === out.join() ? was : out)),
+    });
   }, [g]);
   // Every tab's box draws a row of its own, so an arrow's keyboard goes over to the row that has just come up with the new tab.
   useLayoutEffect(() => {
@@ -311,8 +353,13 @@ function TabRow({ g }: { g: Group }) {
       meant = hand.tabTo === g.on;
     hand.tabTo = null;
     // A chart can come a moment later than its box. Whoever has gone on to something else by then stays there.
-    if (meant && (!at || at === row.ownerDocument.body || at.closest('[data-tab]')))
-      row.querySelector<HTMLElement>(`[data-tab="${g.on}"]`)?.focus();
+    if (meant && (!at || at === row.ownerDocument.body || at.closest('[data-tab]'))) {
+      const tab = row.querySelector<HTMLElement>(`[data-tab="${g.on}"]`);
+      if (tab) {
+        tab.hidden = false;
+        tab.focus();
+      }
+    }
   }, [g, hand]);
   return (
     <div className="boxTabs" ref={ref}>

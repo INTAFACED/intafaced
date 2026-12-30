@@ -137,6 +137,10 @@ const ENOUGH_TRIES = 5;
 
 const dollarsOf = (fills: Tape['fills']): Amount => fills.reduce((all, { size, price }) => all + mul(size, price), ZERO);
 
+/** From when on it counts: a time that reaches further back than the trades known is cut to what is known. */
+export const countedFrom = ({ knownFromMs }: Pick<Tape, 'knownFromMs'>, { fromMs, untilMs }: Pick<Terms, 'fromMs' | 'untilMs'>): number =>
+  Math.min(Math.max(fromMs, Math.ceil((knownFromMs ?? 0) / HOUR_MS) * HOUR_MS), untilMs);
+
 /**
  * The whole answer for one trader and one set of terms. Terms that reach further back than the trades known are cut to what is known. It walks
  * through the time some forty times, and `pause` is waited for between two of them, so a server can answer others meanwhile.
@@ -147,8 +151,7 @@ export async function answer(
   { delaysMs, pause }: { readonly delaysMs: readonly number[]; readonly pause?: () => Promise<void> },
 ): Promise<Answer> {
   const all = ready(tape);
-  const known = Math.ceil((tape.knownFromMs ?? 0) / HOUR_MS) * HOUR_MS;
-  const terms: Terms = { ...asked, fromMs: Math.min(Math.max(asked.fromMs, known), asked.untilMs) };
+  const terms: Terms = { ...asked, fromMs: countedFrom(tape, asked) };
   const { fromMs, untilMs, money } = terms;
   const go = async (counts: Counts, other: Partial<Terms> = AS_ASKED, theirs: MoneyAs = 'most'): Promise<Run> => {
     await pause?.();

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { overSafeLine } from '@intafaced/db';
-import { answerSchema, termsSchema, type FollowAnswer, type Look, type Terms } from '@intafaced/follow-contract';
+import { answerSchema, soFarSchema, termsSchema, type FollowAnswer, type Look, type SoFar, type Terms } from '@intafaced/follow-contract';
 import postgres from 'postgres';
 import { readingSchema, type AccountReading, type BarReading } from './source.js';
 import { DAY_MS } from '@intafaced/follow-sum';
@@ -20,6 +20,7 @@ interface LookRow {
   readonly quick: boolean;
   readonly why: string | null;
   readonly answer: unknown;
+  readonly so_far: unknown;
   readonly asked_at: Date;
   readonly read_at: Date | null;
 }
@@ -116,6 +117,9 @@ export class Store {
   async progress(id: string, percent: number): Promise<void> {
     await this.sql`UPDATE looks SET percent = ${percent} WHERE id = ${id} AND state = 'reading'`;
   }
+  async soFar(id: string, known: SoFar): Promise<void> {
+    await this.sql`UPDATE looks SET so_far = ${this.sql.json(plain(known))} WHERE id = ${id} AND state = 'reading'`;
+  }
   async tried(id: string): Promise<void> {
     await this.sql`UPDATE looks SET tries = tries + 1 WHERE id = ${id}`;
   }
@@ -180,6 +184,7 @@ export class Store {
           row_number() OVER (PARTITION BY person ORDER BY asked_at, id) AS turn FROM looks WHERE state = 'reading' AND quick = ${row.quick}) o WHERE o.id = ${row.id})`;
       before = n;
     }
+    const answer = row.answer === null ? null : answerSchema.parse({ ...LATER, ...Object(row.answer) });
     return {
       id: row.id,
       address: row.address,
@@ -198,8 +203,9 @@ export class Store {
                     : 'Reading the prices of that time.',
             }
           : null,
+      soFar: row.so_far !== null && (row.state === 'reading' || answer?.verdict === 'cannot') ? soFarSchema.parse(row.so_far) : null,
       why: row.why,
-      answer: row.answer === null ? null : answerSchema.parse({ ...LATER, ...Object(row.answer) }),
+      answer,
       askedAt: row.asked_at.toISOString(),
       readAt: row.read_at?.toISOString() ?? null,
     };
