@@ -1,5 +1,8 @@
-const focus=()=>page.evaluate(()=>{const e=document.activeElement,c=e?.closest('.summit .chart');return (c?c.dataset.market+' ':'')+e.tagName+' '+(e.getAttribute('aria-label')||e.innerText||'').slice(0,60)});
-await page.locator('[data-box=chart2] canvas[role=application]').click({position:{x:80,y:120}});
-await page.waitForTimeout(500);
-print('after click:',await focus());
-await t.snap('e-click');
+globalThis.focus=()=>page.evaluate(()=>{const e=document.activeElement,c=e?.closest('.summit .chart');return (c?c.dataset.market+' ':'')+e.tagName+' '+(e.getAttribute('aria-label')||'').slice(0,40)});
+await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+print('after Esc:',await focus());
+await page.locator('[data-box=chart2] canvas[role=application]').focus();
+print('focused:',await focus());
+await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
+await page.keyboard.type('alert 1700'); await page.waitForTimeout(700);
+await t.snap('f-alert');
