@@ -257,6 +257,7 @@ export class SignalRuns {
     terms: SignalTerms,
     at: { venue: UserVenue; open: readonly UserVenuePosition[]; hands: RunHands },
   ): Promise<void> {
+    if (terms.source === 'trader') this.copies.rests(r);
     // Of a trader nothing is asked meanwhile. What they opened is too old once it goes on, and what they closed is closed then.
     if (terms.source !== 'trader') {
       await this.store.turnAway(r, { at: this.deps.now(), outcome: 'not opened: its permission to trade has run out' });
