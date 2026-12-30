@@ -1,9 +1,9 @@
 page.setDefaultTimeout(20000);
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=NOSUCH-PERP'); await page.waitForTimeout(5000);
 const note = async()=> (await page.locator('.notice').allInnerTexts()).join(' | ');
-const blur = async()=> page.evaluate(()=>document.activeElement?.blur());
-const raise = async(key='Shift+Q')=>{ await blur(); await page.keyboard.press(key); await page.waitForTimeout(500); return note(); };
-const vals = async()=> page.locator('.orderForm').evaluateAll(fs=>fs.map(f=>[...f.querySelectorAll('input:not([type=checkbox])')].filter(i=>i.getClientRects().length).map(i=>(i.getAttribute('aria-label')||i.name||'?')+'='+i.value).join(', ')+' | '+[...f.querySelectorAll('[aria-pressed=true],[aria-selected=true]')].map(b=>b.innerText.trim()).join('/')));
-const a = await vals(); print(a);
-for (const k of ['Shift+Q','5','B','S','Shift+B','Shift+S','Enter']) await raise(k);
-const b = await vals(); print('unchanged by shortcuts:', JSON.stringify(a)===JSON.stringify(b), b, 'dialogs', await page.locator('dialog[open]').count());
-for (const i of [0,1]) { print(await raise()); await page.locator('.orderForm').nth(i).locator('input:visible').first().evaluate(e=>e.focus()); await page.waitForTimeout(400); print('after focus in ticket', i, JSON.stringify(await note()), await page.evaluate(()=>document.activeElement.getAttribute('aria-label')||document.activeElement.tagName)); }
+print('address notice:', JSON.stringify(await note()), await page.locator('.notice').evaluateAll(n=>n.map(x=>x.outerHTML.slice(0,300))));
+await page.getByText('Order book',{exact:true}).first().click(); await page.keyboard.press('x'); await page.waitForTimeout(3000);
+print('after click and key:', JSON.stringify(await note()));
+await t.snap('address-notice');
+print(await page.locator('.orderForm').count(), (await page.locator('.study.fits').allInnerTexts()).join().slice(0,1200));
+print(await page.locator('[aria-label="Order box"]').count());
