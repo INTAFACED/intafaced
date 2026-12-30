@@ -1,0 +1,5 @@
+await t.go('/markets/ETH-PERP').catch(async e=>print('go', String(e).slice(0,200)));
+await page.waitForTimeout(3000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print(await page.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,1500)));
+await t.snap('eth');
