@@ -24,7 +24,8 @@ const failures = [];
 const paired = process.argv[3] === 'paired';
 const inspectCard = process.argv[3] === 'preview';
 const investigate = process.argv[3] === 'investigate';
-const production = process.argv[2] === 'soak' && (process.argv[3] === 'production' || investigate || inspectCard);
+const endurance = process.argv[2] === 'soak' && process.argv[3] === 'endurance';
+const production = process.argv[2] === 'soak' && (endurance || process.argv[3] === 'production' || investigate || inspectCard);
 const trace = (e) => [
   e.name,
   e.stack
@@ -380,45 +381,47 @@ async function warmSearch(page) {
     await measureSearch(page, 2, false, { block, arm, phase: 'idle' });
     await wait(350);
     await measureSearch(page, 1, false, { block, arm, phase: 'immediate' });
-    if (start === 6) {
-      await wait(350);
-      await page.keyboard.press('Control+k');
-      await page.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor({ timeout: 5000 });
-      await page.keyboard.type('so');
-      await wait(125);
-      await page.keyboard.type('l');
-      await wait(1200);
-      const card = page.locator('dialog[open] .cmdPanel button.pricecard').filter({ has: page.locator('b small', { hasText: /^SOL$/ }) });
-      const clicked = await card.click({ timeout: 2000 }).then(
-        () => true,
-        () => false,
-      );
-      const selected =
-        clicked &&
-        (await page
-          .waitForFunction(
-            () =>
-              !document.querySelector('dialog[open] .cmdPanel') &&
-              document.querySelector('[data-box=chart1] .chart')?.dataset.market === 'SOL-PERP',
-            null,
-            { timeout: 4000 },
-          )
-          .then(
-            () => true,
-            () => false,
-          ));
-      report('open price', JSON.stringify({ block, arm, clicked, selected }));
-      if (!selected) failures.push(arm + ' click');
-      if (await page.locator('dialog[open] .cmdPanel').isVisible()) await page.keyboard.press('Escape');
-    }
+    if (start === 6) await openSettledPrice(page, block, arm);
     const account = await page.locator('.topbar [data-goes=account]').count();
     report('block-end', JSON.stringify({ block, arm, plots, errors, account, ...feed }));
     if (!account || errors || !Object.values(feed).some(Boolean)) failures.push('desk ' + block);
   }
 }
 
+async function openSettledPrice(page, block, arm) {
+  await wait(350);
+  await page.keyboard.press('Control+k');
+  await page.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor({ timeout: 5000 });
+  await page.keyboard.type('so');
+  await wait(125);
+  await page.keyboard.type('l');
+  await wait(1200);
+  const card = page.locator('dialog[open] .cmdPanel button.pricecard').filter({ has: page.locator('b small', { hasText: /^SOL$/ }) });
+  const clicked = await card.click({ timeout: 2000 }).then(
+    () => true,
+    () => false,
+  );
+  const selected =
+    clicked &&
+    (await page
+      .waitForFunction(
+        () =>
+          !document.querySelector('dialog[open] .cmdPanel') &&
+          document.querySelector('[data-box=chart1] .chart')?.dataset.market === 'SOL-PERP',
+        null,
+        { timeout: 4000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      ));
+  report('open price', JSON.stringify({ block, arm, clicked, selected }));
+  if (!selected) failures.push(arm + ' click');
+  if (await page.locator('dialog[open] .cmdPanel').isVisible()) await page.keyboard.press('Escape');
+}
+
 async function measureSearch(page, turn, native, label) {
-  const observeCard = inspectCard || label?.phase === 'persistence';
+  const observeCard = inspectCard || label?.phase === 'persistence' || (endurance && label?.phase !== 'diagnostic');
   const input = 'dialog[open] .cmdPanel input[role=combobox]:focus';
   const query = turn % 2 ? 'eth' : 'sol';
   await page.evaluate(
@@ -475,7 +478,14 @@ async function measureSearch(page, turn, native, label) {
               if (name !== m.transitions.at(-1)?.[0] && m.transitions.length < 10) m.transitions.push([name, performance.now() - m.key]);
               if (exact && !firstCard) firstCard = card;
               if (firstCard) m.sameCard = (m.sameCard ?? true) && firstCard === card;
+              if (preview === query.toUpperCase() && hasChart) {
+                m.previewAt ??= performance.now() - m.key;
+                m.previewFrames = (m.previewFrames ?? 0) + 1;
+                if (exact) m.bothFrames = (m.bothFrames ?? 0) + 1;
+              }
               m.latest = reason;
+              m.finalPreview = preview === query.toUpperCase() && hasChart;
+              m.observedThrough = performance.now() - m.key;
             }
             if (exact && !m.after) {
               const now = performance.now();
@@ -585,7 +595,8 @@ async function measureSearch(page, turn, native, label) {
         'persistence',
         JSON.stringify({ turn, ...label, preview, continuous, sameCard: sample.sameCard, last: sample.latest, actionable }),
       );
-      if (!actionable) failures.push(label.arm + ' actionability ' + turn);
+      if (endurance && (!sample.finalPreview || !(sample.bothFrames >= 2))) failures.push('settled preview ' + turn);
+      if (!actionable) failures.push((label.arm ?? label.phase) + ' actionability ' + turn);
       if (sample.latest === 'ok' && sample.sameCard !== true) failures.push('remounted ' + turn);
       if (sample.latest === 'ok' && turn % 6 === 0) {
         const week = page.locator('dialog[open] .cmdPanel .inkline .tabs button').filter({ hasText: /^1W$/ }).first();
@@ -634,9 +645,9 @@ async function measureSearch(page, turn, native, label) {
         () => !document.querySelector('.chartPreview') && !document.querySelector('dialog[open] .cmdPanel'),
       );
       report('escape', JSON.stringify({ turn, ...label, presses, restored }));
-      if (presses !== 1 || !restored) failures.push(label.arm + ' escape ' + turn);
+      if (presses !== 1 || !restored) failures.push((label.arm ?? label.phase) + ' escape ' + turn);
     }
-    if (paired || (production && (investigate || sample.focus > 100 || sample.after > 100 || label?.phase === 'diagnostic'))) {
+    if (paired || (production && (endurance || investigate || sample.focus > 100 || sample.after > 100 || label?.phase === 'diagnostic'))) {
       const frames = await page.evaluate(() =>
         window.slowFrames.filter((f) => f.at + f.duration >= window.searchTrial.open && f.at <= window.searchTrial.lastFrame),
       );
@@ -1146,6 +1157,7 @@ async function session(page, minutes) {
         await wait(350);
       }
     }
+    if (endurance) await attempt('settled SOL click', () => openSettledPrice(page, turns, 'endurance'));
   }
 }
 
@@ -1420,7 +1432,7 @@ else if (process.argv[2] === 'soak') {
       if (code !== 0) failures.push('return checks');
     }
     await run('soak', [5120, 1440, 1]);
-    if (production && !investigate && !inspectCard) {
+    if (production && !investigate && !inspectCard && !endurance) {
       for (const [mode, delay] of [
         ['ordinary', 0],
         ['freeze', 0],
