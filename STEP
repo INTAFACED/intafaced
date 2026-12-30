@@ -1,4 +1,4 @@
 t = await home('phone'); page = t.page;
-await page.getByRole('button',{name:/^Bitcoin/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^BTC1× Long/}).first().click(); await page.waitForTimeout(3000);
 print(page.url()); print(await t.snap('phone-btc'));
 print((await page.getByRole('button').allInnerTexts()).filter(Boolean).map(s=>s.replace(/\s+/g,' ')).slice(0,60).join(' / '));
