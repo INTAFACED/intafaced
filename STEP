@@ -1,5 +1,7 @@
 t = await open('phone'); page = t.page;
 const list=async()=>print(await page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(a=>a.filter(e=>!e.closest('[inert]')).map(e=>(e.innerText||e.placeholder||e.value||'').replace(/\n/g,' ').slice(0,30)).join(' | ')));
-t = await home('phone'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(12000);
-let x=await page.locator('body').innerText(); let i=x.indexOf('From your wallet'); print(x.slice(i,i+700)); await t.snap('ph-money2');
+await page.getByText('Markets',{exact:true}).last().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Ethereum ETH, \$/}).first().click(); 
+const seen=[]; for (const w of [2000,4000,10000,20000,30000]) { await page.waitForTimeout(w); const x=await page.locator('body').innerText(); seen.push([w, (x.match(/You have [^\n]*/)||['-'])[0], (x.match(/\nSell\n/)?'Sell':'no Sell')]); }
+print(seen); await t.snap('ph-coin-again');
+await page.getByRole('button',{name:'Close this page'}).last().click(); await page.waitForTimeout(2000);
