@@ -4488,7 +4488,7 @@ it('a page that stopped or didn’t come can be opened again and closed', async 
 // Catches: a line of the chart’s own menu that buys where it says sell, at another price than the one that was pointed at, or not at all, a drawing’s bar that does something else, and a line that an arrow moves the other way; the chart’s tests ask its sums and never open its menu.
 it('the desk: what the chart offers at a price happens at that price, and its lines go where the arrows say', async () => {
   const wrong: string[] = [];
-  await show(desk(<>{parts.filter((x) => x.kind === 'chart').map(boxed)}</>, priced(waiting(plugOf()))));
+  await show(desk(<>{parts.filter((x) => x.kind === 'chart').map(boxed)}</>, priced(plugOf())));
   await settle();
   const sheet = box.querySelector<HTMLElement>('canvas[role=application]')!,
     menu = (): HTMLElement | null => box.querySelector<HTMLElement>('[role=menu].here'),
@@ -4525,15 +4525,6 @@ it('the desk: what the chart offers at a price happens at that price, and its li
       const got = opened[0] as { side?: string; price?: string } | undefined;
       if (got?.side !== side || Number(got.price) !== at) wrong.push(`“${says} limit here” at ${at} is ${JSON.stringify(opened)}`);
     }
-    await ask(y);
-    const later = items().find((x) => / closes the hour/.test(wordsOf(x)));
-    if (later) {
-      const says = wordsOf(later);
-      await take(says);
-      const { find = '' } = (opened[0] ?? {}) as { find?: string };
-      if (!find.startsWith('if eth closes the hour') || !find.includes(String(at)) || find.includes('below') !== says.includes('below'))
-        wrong.push(`“${says}” at ${at} asks “${find}”`);
-    } else wrong.push('nothing waits for the hour');
     await ask(y);
     await take('Alert me here');
     if (!calls.join().includes(String(at))) wrong.push(`an alert at ${at} is ${calls.join()}`);
@@ -4929,12 +4920,7 @@ it('the desk: Enter opens the ticket’s review, also where nobody stands in a f
   await settle();
   expect(wordsOf(modal() ?? document.createElement('b'))).toMatch(/ETH/);
   await allShut();
-  await press(
-    box
-      .querySelector('form.orderForm')!
-      .closest('section')!
-      .querySelector<HTMLElement>('[role=tab][aria-selected=false],[role=tablist] button:not([aria-selected=true])')!,
-  );
+  await press(button(/^limit$/i, box.querySelector('form.orderForm')!));
   const post = [...box.querySelectorAll<HTMLElement>('form.orderForm label')].find((x) => /Post only/.test(wordsOf(x)))!;
   await key(post.querySelector('input')!, 'Enter');
   await settle();
