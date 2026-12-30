@@ -1,1 +1,2 @@
-await b('To an address').click(tm); await S(1500); await t.snap('addr'); print(await page.locator('input:visible, textarea:visible').evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || x.id || '') + '|' + x.placeholder + '|' + x.value))); print((await say(1200, 'People')).slice(0, 800));
+const inputs = page.locator('input:visible'); await inputs.nth(1).fill('0x000000000000000000000000000000000000bEEF', tm); await S(1200); await inputs.nth(2).fill('5', tm); await S(3000); print((await say(1200, 'People')).slice(0, 600)); print(await kit.pressable(page).then((x) => x.slice(-420)));
+await b(/^(Review|Look)/).click(tm); await S(2500); await t.snap('addr-review'); print((await say(1500, 'People')).slice(0, 900));
