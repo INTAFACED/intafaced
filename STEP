@@ -1,5 +1,5 @@
 const p = await home('phone'); const P = p.page;
 const box = P.getByRole('combobox',{name:'Search or say what to do'});
-await box.click(); await box.fill('freeze everything'); await P.waitForTimeout(4000);
-await p.snap('freeze-ask');
-print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,500)); print((await P.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,8));
+await box.click(); await box.fill('Am I safe?'); await box.press('Enter'); await P.waitForTimeout(5000);
+await p.snap('safe');
+print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900)); print((await P.getByRole('button').allInnerTexts()).filter(x=>/freeze|got in|lock/i.test(x)));
