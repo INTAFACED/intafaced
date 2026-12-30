@@ -374,6 +374,37 @@ describe('what was not said is filled in openly, or asked for', () => {
     expect(strategy).toMatchObject({ stopPercent: '4', takeProfitPercent: '8', size: { percentOfMoney: '50' } });
     expect(why('SOL: buy when the 20 ema crosses over the 50 ema, stop 1%, risk 2% per trade')).toContain('does not borrow');
   });
+  it.each([
+    ["Buy SOL when price breaks today's high, stop 5%", 'the high of the day so far (UTC) 1 candle earlier'],
+    ["Buy SOL when it touches today's low, stop 5%", 'the low of the day so far (UTC) 1 candle earlier'],
+    ['Buy SOL if price rises 3% from the low of the day, stop 5%', 'more than 3% above the low of the day so far'],
+    [
+      'Buy SOL when price breaks the 20 day high, exit when it falls back below, stop 5%',
+      'the highest high of the 20 candles before as it was',
+    ],
+    [
+      'Buy SOL when price breaks the high of the last 50 candles, sell when it closes back below that high, stop 5%',
+      'as it was at the entry',
+    ],
+    ["Buy SOL if yesterday's close was below its open, stop 5%", 'is below the opening price of the candle before'],
+    ['Buy SOL if yesterday closed below the 20 EMA and today closes above, stop 5%', 'over 20 candles 1 candle earlier) and (the closing'],
+    ['Buy SOL if price drops 5% in a day and then turns green, stop 5%', 'is more than 5% below where it was 24 candles earlier'],
+    ['Buy SOL at 50% retracement of the last 20 candles, stop 5%', '0.5 times (the highest of the high over 20 candles'],
+    ['Buy SOL if price is in the bottom 20% of its 30 day range, stop 5%', 'the lowest of the low over 30 candles + 0.2 times'],
+    ['Buy SOL when price closes below the 20 SMA two days in a row, stop 5%', 'over 20 candles, 2 candles in a row'],
+    ['Buy SOL when price breaks the 20 day high by 1%, stop 5%', 'more than 1% above the highest high of the 20 candles before'],
+    ['Buy SOL when price breaks the 20 day high on double volume, stop 5%', 'the volume is at or above 2 times'],
+    ['Buy SOL if price is above the 20, 50 and 200 EMA, stop 5%', 'average of the closing price over 200 candles'],
+    [
+      'Buy SOL if the previous candle closed below the 20 EMA and this one closes above it, stop 5%',
+      '1 candle earlier) and (the closing price is above',
+    ],
+  ])('%s', (say, said) => expect(meaning(say)).toContain(said));
+  it.each([
+    'Buy SOL if price drops 3% and then rises 1%, stop 5%',
+    'Buy SOL when RSI drops below 30 then up 5%, stop 3%',
+    'Buy SOL if price crosses above the 50 SMA 2 days in a row, stop 5%',
+  ])('one step after another is asked about: %s', (say) => expect(why(say)).not.toContain('it was read as'));
   it('where only the stop is missing, their own words with one are a tap away', () => {
     const more = (text: string): unknown => {
       try {

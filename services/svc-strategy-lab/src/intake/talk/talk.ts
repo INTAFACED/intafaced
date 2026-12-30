@@ -116,8 +116,9 @@ class Talk extends Phrases {
   private mark(): boolean {
     if (this.has('[.|;?!]')) this.items.push({ is: 'mark', strong: true });
     else if (this.has('[,:]')) this.items.push({ is: 'mark', strong: false });
-    else if (this.has('(?:and |so )?then|=')) this.items.push({ is: 'then' });
-    else return false;
+    else if (this.has('(?:and |so )?then|=')) {
+      this.items.push({ is: 'then' });
+    } else return false;
     return true;
   }
   protected override get behindOrder(): boolean {
@@ -1471,7 +1472,7 @@ class Builder {
   /** "The RSI falls below 45, then crosses back above 50": both at one close cannot be. */
   private inOrder(c: Cond): Cond {
     if (c.is !== 'all') return c;
-    const of = [...c.of];
+    const of = c.of.map((x, i) => c.of.slice(i + 1).reduce((first: Cond, next) => this.t.stays(first, next), x));
     for (let i = 0; i + 1 < of.length; i += 1)
       for (let j = i + 1; j < of.length; j += 1) {
         const [a, b] = [need(of[i]), need(of[j])];
@@ -1492,7 +1493,7 @@ class Builder {
         of.splice(i, 1, turned);
         return { is: 'all', of };
       }
-    return c;
+    return { is: 'all', of };
   }
   private set(long: boolean, cond: Cond): void {
     const e = this.t.always.reduce(line.and, this.expr(cond, { enter: true, long }));
@@ -1683,6 +1684,9 @@ class Builder {
       this.fail(`say from which side it comes, as "when it rises above ${level}" or "when it falls below ${level}"`);
     const up = c.up ?? usual;
     const [a, b] = [c.left.e, c.right.e];
+    // "Falls back below" a high it broke: that high as it was then. The one of today has the breakout itself in it.
+    if (c.again === true && !as.enter && c.right.side !== undefined && up !== c.right.side && isRolling(b))
+      return { op: up ? '>' : '<', a, b: { atEntry: b } };
     if (c.crosses) return { fn: up ? 'crossover' : 'crossunder', args: [a, b] };
     return { op: up ? (c.orEqual ? '>=' : '>') : c.orEqual ? '<=' : '<', a, b };
   }
@@ -2163,6 +2167,8 @@ const NAMED: readonly (readonly [RegExp, RegExp])[] = [
 ];
 const eitherOf = (e: Expr): string[] =>
   'op' in e && e.op === 'or' && 'b' in e ? [...eitherOf(e.a), ...eitherOf(e.b)] : [JSON.stringify(e)];
+const isRolling = (e: Expr): boolean =>
+  'day' in e || ('of' in e && ('price' in e.of || 'day' in e.of || ('fn' in e.of && /^(?:highest|lowest)$/.test(e.of.fn))));
 const MONEY_FIRST = 'What the test starts with is set beside it, and not in the words.';
 /** Two times of a clock joined by an "and". */
 function isNever(e: Expr): boolean {
