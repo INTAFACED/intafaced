@@ -46,7 +46,7 @@ G.check = async (why) => {
     const before = at.get(coin) ?? ZERO, after = mine.reduce((s, o) => (o.side === 'buy' ? add(s, a(o.size)) : sub(s, a(o.size))), before);
     if (mine.length && t1.hold !== null && !unsent.has(t1.id) && after !== a(t1.hold)) wrong.push(`${t1.id} ${coin}: holds ${f(after)} and was meant to hold ${t1.hold}`);
     at.set(coin, after); last.set(coin, t1);
-    if (mine.length) count.copied += 1; else if (t1.why === 'too_late') count.late += 1; else if (t1.why === 'too_small') count.small += 1; else if (t1.why === 'no_market') count.noMarket += 1; else if (unsent.has(t1.id)) count.unsent += 1; else if (t1.why) count.left += 1; else if (t1.hold !== null && a(t1.hold) !== before && Date.now() - Date.parse(t1.tradedAt) > 90_000) wrong.push(`${t1.id} ${coin} ${t1.side} ${t1.size}: not copied and no reason, held ${f(before)}, meant ${t1.hold}`);
+    if (mine.length) count.copied += 1; else if (t1.why === 'too_late') count.late += 1; else if (t1.why === 'too_small') count.small += 1; else if (t1.why === 'no_market') count.noMarket += 1; else if (unsent.has(t1.id)) count.unsent += 1; else if (t1.why) { count.left += 1; count[t1.why] = (count[t1.why] ?? 0) + 1; } else if (t1.hold !== null && a(t1.hold) !== before && Date.now() - Date.parse(t1.tradedAt) > 90_000) wrong.push(`${t1.id} ${coin} ${t1.side} ${t1.size}: not copied and no reason, held ${f(before)}, meant ${t1.hold}`);
   }
   for (const o of copied.orders) if (!o.id) at.set(o.market, o.side === 'buy' ? add(at.get(o.market) ?? ZERO, a(o.size)) : sub(at.get(o.market) ?? ZERO, a(o.size)));
   const real = new Map(held.map((p) => [p.symbol.replace('-PERP', ''), p.side === 'long' ? a(p.size) : sub(ZERO, a(p.size))]));
