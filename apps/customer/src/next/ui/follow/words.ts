@@ -420,6 +420,15 @@ export function wrongWords(text: string): string | null {
 }
 export const termsWords = (t: FollowTerms): string =>
   `${dollars(t.money)}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', their open trades joined' : ''}${t.size === 'theirs' ? ', as large as theirs' : ''}`;
+/** The same in a narrow row, where two looks at one trader have to differ at a glance. */
+export const rowTerms = ({ money, days, delaySeconds: s, atStart, size: large }: FollowTerms): string =>
+  [
+    dollars(money),
+    many(days, 'day'),
+    s === 0 ? 'at once' : s < 60 ? `${s} s` : `${s / 60} min`,
+    ...(atStart === 'join' ? ['joined'] : []),
+    ...(large === 'theirs' ? ['as large'] : []),
+  ].join(', ');
 export function rowWords(r: FollowRow): { readonly says: string; readonly tone: '' | 'up' | 'down' } {
   if (r.state === 'reading') return { says: r.percent ? `${r.percent}%` : 'Waiting', tone: '' };
   if (r.state === 'failed') return { says: 'Not read', tone: '' };

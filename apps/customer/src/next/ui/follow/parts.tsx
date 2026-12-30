@@ -23,6 +23,7 @@ import {
   partWords,
   QUIET,
   reasonsOf,
+  rowTerms,
   rowWords,
   shortDay,
   shortOf,
@@ -290,6 +291,7 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
       </h2>
       <p className="fo-lead">
         {verdictWords(a)} That is <b className="n">{partWords(a.between, a.money)}</b>.
+        {a.stoppedAt === null ? '' : ` Half your money was gone on ${shortDay(a.stoppedAt)}, and it ended there.`}
         {a.few && a.orders ? ` It rests on only ${many(a.orders.closed, 'finished trade')}, so it may just as well be luck.` : ''}
       </p>
       <p>
@@ -314,10 +316,7 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
           </button>
         ))}
       </p>
-      <small>
-        {apartWords(look.terms)}
-        {a.stoppedAt === null ? '' : ` Half your money was gone on ${shortDay(a.stoppedAt)}, and it ended there.`}
-      </small>
+      <small>{apartWords(look.terms)}</small>
     </div>
   );
 }
@@ -544,7 +543,7 @@ export function Looks({ follow: f }: { follow: Follow }): JSX.Element {
             <button type="button" className="item" aria-current={r.id === f.at ? 'true' : undefined} onClick={() => f.open(r.id)}>
               <span className="name">
                 <b className="n">{shortOf(r.address)}</b>
-                <small>{termsWords(r.terms)}</small>
+                <small>{rowTerms(r.terms)}</small>
               </span>
               <span className={`n ${tone}`}>
                 {says}
