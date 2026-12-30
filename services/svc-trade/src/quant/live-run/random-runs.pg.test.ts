@@ -1637,9 +1637,12 @@ class Story {
     if (r.is(0.5)) state.isSilent = true;
     else state.asOf ??= this.w.now();
     // It counts only while somebody looks, as often as the service does. Now and then the exchange is away for one look, and the count goes on after it.
-    // The first of these looks can still bring something new, and only the next one begins to count.
+    // The first question can still bring something new, and only the next one begins to count. While an order of its own has no answer it asks nothing.
     const trades = r.whole(4, 8);
-    for (let look = 0; look < 14; look += 1) {
+    const { questions } = run.follows.trader;
+    const before = questions.length;
+    let looks = 0;
+    for (let look = 0; looks < 14 && look < 24; look += 1) {
       // What they do meanwhile is heard of only with news that is too old to open anything.
       if (look === trades) this.theyHold(run, r.one(COINS)!, { dollars: r.one([-700, 700])!, lasts: 10 * MINUTE });
       if (r.is(0.15)) {
@@ -1652,6 +1655,7 @@ class Story {
       }
       await this.pass(27 * SECOND);
       await this.tick();
+      if (questions.length > before) looks += 1;
     }
     for (let look = 0; look < 3; look += 1) {
       await this.pass(3 * SECOND);
