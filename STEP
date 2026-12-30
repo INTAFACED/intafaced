@@ -1,1 +1,2 @@
-await page.mouse.click(1083, 95); await S(1500); await t.snap('s1'); print((await pane()).slice(0, 400)); await b('Buy').click(tm); await S(1500); await t.snap('s2'); print((await pane()).slice(0, 500));
+await page.mouse.click(1083, 95); await S(1500); await b('Sell').click(tm); await S(1500); await page.getByText('From my wallet', { exact: true }).filter({ visible: true }).last().click({ timeout: 3000 }).catch(() => {}); await S(1000); print((await pane()).slice(0, 400)); await b(/If it falls/).click(tm); await S(900); await t.snap('stop-form');
+print(await page.locator('input:visible').evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || '') + '|' + x.placeholder + '|' + x.value))); print((await pane()).slice(0, 600));
