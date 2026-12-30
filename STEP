@@ -1,12 +1,9 @@
-// Ana asks Bee and splits a bill. Bee takes a new name. Cee tries to take the one that Bee left. What does Ana read and what can she press?
 const old = P.names.bee, next = old + '_new';
-await P.form(t, { tab: 'Ask', amount: '7', to: ['bee'], note: 'Tickets' });
-print('asked:', await P.till(t, /You asked/)); await t.snap('names-asked');
-P.named = async (x, name) => { const p = x.page; await x.go('/home'); if (!(await p.getByRole('textbox').count()) || !(await p.getByText(/Others see you as/).count())) await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(700); const b = p.getByRole('button', { name: new RegExp('^(trader_|bee_|cee_)') }).first(); if (await b.count()) await b.click(); await kit.wait(800); const box = p.getByRole('textbox').last(); await box.fill(name); await box.press('Enter'); await kit.wait(2500); return (await kit.squash(p.locator('body'))).match(/.{0,80}(Others see you as|taken).{0,80}/)?.[0]; };
-print('bee takes a new name:', await P.named(P.all.bee, next));
-print('cee wants the old one:', await P.named(P.all.cee, old));
-await P.all.bee.go('/money'); await kit.wait(2000);
-await P.open(t, 'Ask'); print('ana now sees:', await P.says(t));
-await t.page.getByRole('button', { name: /^You asked/ }).first().click().catch(() => undefined); await kit.wait(1500); print('the ask:', await P.says(t)); await t.snap('names-after');
+P.named = async (x, was, name) => { const p = x.page; await x.go('/home'); await kit.wait(500); let b = p.getByRole('button', { name: was, exact: true }).first(); if (!(await b.count())) { await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(700); } await b.click(); await kit.wait(800); const box = p.getByRole('textbox').last(); await box.fill(name); await box.press('Enter'); await kit.wait(2500); return (await kit.squash(p.locator('body'))).match(/.{0,60}(Others see you as|taken|somebody else).{0,60}/i)?.[0]; };
+print('bee takes a new name:', await P.named(P.all.bee, old, next));
+print('cee wants the old one:', await P.named(P.all.cee, P.names.cee, old)); await P.all.cee.snap('names-taken');
+await P.all.bee.page.goto(new URL(t.page.url()).origin + '/money'); await kit.wait(2500);
+await t.go('/home'); await t.go('/money'); await kit.wait(1500);
+print('ana reads:', (await kit.squash(t.page.locator('body'))).match(/Pay somebody.{0,260}/)?.[0]); await t.snap('names-after');
 P.names.bee = next;
-await P.form(t, { tab: 'Ask', amount: '3', to: ['bee'], note: 'Tea' }); print('asked under the new name:', await P.till(t, /You asked/));
+await P.form(t, { tab: 'Ask', amount: '3', to: ['bee'], note: 'Tea' }); print('asked under the new name:', await P.till(t, /You asked/)); await t.snap('names-new');
