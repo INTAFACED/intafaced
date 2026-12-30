@@ -1,8 +1,6 @@
-t = await home('laptop'); page = t.page;
-await page.setViewportSize({ width: 1710, height: 980 });
-await page.getByRole('button', { name: 'Open the desk' }).click({ timeout: 5000 }).catch(()=>{});
-const seen = []; page.on('response', async r => { if (/candle/i.test(r.url())) { let j; try { j = await r.text(); } catch {} seen.push({ u: r.url().replace(location?.origin ?? '', ''), s: r.status(), b: j?.length, head: j?.slice(0,300) }); } });
-await page.reload(); await page.waitForTimeout(12000);
-print(page.url(), seen.length, seen.slice(0,4));
-print(await page.evaluate(() => [...document.querySelectorAll('.boxes button, .boxes [role=tab]')].map(b=>(b.getAttribute('aria-label')||b.innerText).trim().replace(/\s+/g,' ')).filter(Boolean).slice(0,80).join(' | ')));
-await t.snap('charts1710');
+const urls = []; const h = r => urls.push(r.url().replace(/^https:\/\/[^/]+/,'').slice(0,200)); page.on('request', h);
+await page.waitForTimeout(8000);
+await page.getByRole('button', { name: '1m', exact: true }).first().click(); await page.waitForTimeout(5000);
+page.off('request', h);
+print([...new Set(urls.map(u=>u.split('?')[0]))]);
+print(urls.filter(u=>/andle|bars|ohlc/i.test(decodeURIComponent(u))).slice(0,4));
