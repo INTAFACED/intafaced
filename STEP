@@ -1,7 +1,6 @@
-await page.getByText('From my wallet').click();
-await kit.wait(6000);
+await page.getByRole('button',{name:/^Show that it’s your wallet/}).click();
+await kit.wait(8000);
 const f = page.locator('form, .form').filter({hasText:'From my wallet'}).first();
 print((await f.innerText()).replace(/\s+/g,' ').slice(0,900));
-print('boxes', JSON.stringify(await f.getByRole('textbox').evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label')||x.labels?.[0]?.innerText, x.value]))));
 print('buttons', JSON.stringify(await f.getByRole('button').allInnerTexts()));
-await t.snap('fw-wallet');
+await t.snap('fw-shown');
