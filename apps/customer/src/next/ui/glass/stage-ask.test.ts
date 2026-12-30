@@ -100,6 +100,23 @@ it('keeps the amount and the address of a send that can’t go out yet, and says
   expect(first('withdraw $5')).toMatchObject({ page: { k: 'shift', from: 'trading', to: 'wallet', amount: '5' } });
 });
 
+// Catches: "withdraw 100 to" answered with "Say how much" over a form that holds the 100 (#20378), and "deposit 100" or "send 100" opening one without it.
+it('asks how much money moves only while no amount was typed', () => {
+  const mine: Plug = { ...plug([]), money: partial<Money>(nothing) };
+  const moves = (line: string) =>
+    formsOf(mine, line).flatMap((f) =>
+      f.page.k === 'shift' ? [[f.page.from, f.page.to, f.page.amount, /how much/i.test(`${f.note} ${f.verb}`)]] : [],
+    );
+  for (const line of ['withdraw 100 to', 'withdraw 100', 'withdraw $100', 'cash out 100 usdc'])
+    expect(moves(line), line).toEqual([['trading', 'wallet', '100', false]]);
+  for (const line of ['withdraw', 'withdraw to', 'withdraw 0.5 btc', 'withdraw all'])
+    expect(moves(line), line).toEqual([['trading', 'wallet', undefined, true]]);
+  expect(moves('deposit 100')).toEqual([['wallet', 'trading', '100', false]]);
+  expect(moves('deposit')).toEqual([['wallet', 'trading', undefined, true]]);
+  expect(moves('send 100')).toEqual([['trading', 'wallet', '100', false]]);
+  expect(moves('send')).toEqual([['trading', 'wallet', undefined, true]]);
+});
+
 // Catches: an unfinished instruction losing the place the person named when picking a recipient.
 it('leaves a named source to the command and still offers a plain recipient picker', () => {
   const mine: Plug = { ...plug([]), money: partial<Money>(nothing) };
