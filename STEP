@@ -1,8 +1,9 @@
-const L = await open('laptop'), p = L.page, d = p.getByRole('dialog').last();
-await d.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(3000);
-for (const c of await p.getByRole('dialog').last().getByRole('checkbox').all()) await c.check();
-const last = p.getByRole('dialog').last().getByRole('textbox', { name: /last four/ }); if (await last.count()) await last.fill(two.user.slice(-4));
-await p.waitForTimeout(1000);
-await p.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1300 }); await p.waitForTimeout(15000);
-await L.snap('g-paid-out');
-print((await p.getByRole('dialog').last().innerText().catch(()=>'-')).replace(/0x[0-9a-fA-F]{2,}(…[0-9a-fA-F]+)?/g,'0x…').replace(/\n+/g,' | ').slice(0,500));
+const L = await home('laptop'), p = L.page;
+await p.waitForTimeout(12000);
+await p.getByRole('tab', { name: 'Week' }).first().click(); await p.waitForTimeout(2500);
+await L.snap('g-l-line-week');
+await p.getByRole('tab', { name: 'Day' }).first().click(); await p.waitForTimeout(2500);
+await L.snap('g-l-line-day');
+await L.go('/money'); await p.waitForTimeout(4000);
+const m = await p.locator('body').innerText(); print(m.slice(m.indexOf('Month by month'), m.indexOf('For your taxes')).replace(/\n+/g,' | '));
+await L.snap('g-l-money-month');
