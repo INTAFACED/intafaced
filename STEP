@@ -1,10 +1,6 @@
 const ph=await home('phone'); const p=ph.page;
-await p.goto(kit.PUBLIC+'/coin/ETH'); await p.waitForTimeout(3500);
-await p.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().tap(); await p.waitForTimeout(2000);
 let d=p.getByRole('dialog').last();
-await d.getByRole('textbox',{name:'You pay'}).fill('100'); await p.waitForTimeout(2000);
-await d.getByRole('button',{name:'Review',exact:true}).tap(); await p.waitForTimeout(3500);
+await d.getByRole('button',{name:'Allow trading',exact:true}).tap(); await p.waitForTimeout(5000);
 d=p.getByRole('dialog').last();
-print((await d.innerText()).slice(-900));
-print((await d.getByRole('button').allInnerTexts()).slice(-6).join(' | '));
-await ph.snap('eth-review');
+print((await d.getByRole('button').allInnerTexts()).slice(-6).join(' | '), (await d.getByRole('textbox').first().inputValue().catch(()=>'')));
+await ph.snap('eth-allowed');
