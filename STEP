@@ -1,0 +1,10 @@
+print(await t.long('ETH', 500, { stop: false }));
+print(await t.long('BTC', 500, { stop: false }));
+await page.keyboard.press('Control+k');
+await page.waitForTimeout(500);
+await page.keyboard.type('2 charts');
+await page.waitForTimeout(700);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(2500);
+print(await page.evaluate(() => ({ url: location.href, charts: [...document.querySelectorAll('.summit .chart')].map((c) => c.dataset.market), foot: document.querySelector('.foot .dangerAction')?.textContent })));
+await t.snap('two-charts');
