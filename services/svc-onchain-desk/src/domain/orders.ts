@@ -9,6 +9,7 @@ import { cancellationDigest, cancellationToSign, orderAppData, orderDigest, orde
 import { invalidateCall } from '../cow/plan.js';
 import { Refusal, stillCounting, Unsure } from '../errors.js';
 import { toUnits, wire } from '../money.js';
+import { must } from '../must.js';
 import { stopPoint } from '../stop-point.js';
 import { transact, type Db } from '../store/db.js';
 import { orderViews } from '../store/views.js';
@@ -46,6 +47,42 @@ const mayTrade = async (
 export const needs = (orders: readonly { sell_token: Address; sell_units: string }[], token: Token): bigint =>
   orders.filter((o) => o.sell_token === lower(token.address)).reduce((sum, o) => sum + BigInt(o.sell_units), 0n);
 
+/**
+ * The signed orders of a wallet that are over without a trade, as far as we have read, and those that we turned down: their permission was given before we
+ * said no. `over`: when. `ruled_out`: the block in which its owner ended it on the chain.
+ */
+type Over = { uid: Hex; sell_token: Address; sell_units: string; over: bigint; ruled_out: bigint | null };
+const MOST_OVER = 60;
+const overWithoutTrade = async (db: Db, wallet: Address): Promise<Over[]> => db`
+  (SELECT o.uid, o.sell_token, o.sell_units::text AS sell_units, o.valid_to AS over, (SELECT max(i.block_number) FROM invalidated i WHERE i.uid = o.uid) AS ruled_out
+   FROM signed_orders o WHERE o.wallet = ${wallet} AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.uid = o.uid) ORDER BY o.created_at DESC LIMIT 500)
+  UNION ALL
+  SELECT t.uid, t.sell_token, t.sell_units::text, t.at_time - 1, NULL FROM turned_down t
+  WHERE t.wallet = ${wallet} AND NOT EXISTS (SELECT 1 FROM signed_orders o WHERE o.uid = t.uid)`;
+/** All that the newest of these leave, one after the other. */
+const sums = (of: readonly Over[]): bigint[] => {
+  const all = [0n];
+  for (const o of of.slice(0, MOST_OVER)) all.push(must(all.at(-1), 'a sum') + BigInt(o.sell_units));
+  return all;
+};
+/**
+ * Whether what CoW may take beyond our own orders can be for another app. Each order of ours has its permission set to just what all of them need. So what
+ * they leave is what the last of them that ended without a trade would have sold. Any other figure was set by somebody else, and isn't ours to lower.
+ */
+export async function mayBeOthers(
+  db: Db,
+  { wallet, token, now, cancelled, spare }: { wallet: Address; token: Token; now: bigint; cancelled: ReadonlySet<string>; spare: bigint },
+): Promise<boolean> {
+  if (spare <= 0n) return false;
+  const all = (await overWithoutTrade(db, wallet)).filter((o) => o.sell_token === lower(token.address));
+  // One that the contract calls ended, and that we have not read yet, is the newest.
+  const block = (o: Over): bigint => o.ruled_out ?? 1n << 62n;
+  const ruledOut = all.filter((o) => o.ruled_out !== null || cancelled.has(o.uid)).sort((a, b) => Number(block(b) - block(a)));
+  const ranOut = all.filter((o) => !ruledOut.includes(o) && o.over < now).sort((a, b) => Number(b.over - a.over));
+  const [one, other] = [sums(ruledOut), new Set(sums(ranOut))];
+  return !one.some((left) => other.has(spare - left));
+}
+
 /** What the person reads before they sign, and what the order then holds: both are made from the same numbers. */
 export const termsOf = (
   app: App,
@@ -66,7 +103,10 @@ export const termsOf = (
 export async function mayTradeAt(app: App, wallet: Address, head: Block) {
   const all = (await mayTrade(app.sql, wallet)).filter((o) => o.valid_to >= head.time);
   const filled = await Promise.all(all.map((o) => app.chain.filled(o.uid, head.hash)));
-  return all.filter((_, i) => filled[i]?.at === 'nothing');
+  return {
+    open: all.filter((_, i) => filled[i]?.at === 'nothing'),
+    cancelled: new Set<string>(all.filter((_, i) => filled[i]?.at === 'cancelled').map((o) => o.uid)),
+  };
 }
 
 const tooMany = () => new Refusal('onchain_desk.too_many_orders', `CoW allows ${MOST_OPEN} open orders for each wallet. Cancel one first.`);
@@ -102,7 +142,7 @@ export async function draftOrder(
   const balance = await app.chain.balance(sell.address, wallet, head.hash);
   if (balance < sellUnits)
     throw new Refusal('onchain_desk.insufficient_balance', `This wallet holds ${wire(sell, balance)} ${sell.symbol}.`);
-  const before = await mayTradeAt(app, wallet, head);
+  const { open: before, cancelled } = await mayTradeAt(app, wallet, head);
   if (before.filter((o) => o.open).length >= MOST_OPEN) throw tooMany();
 
   const order = orderOf({
@@ -114,11 +154,15 @@ export async function draftOrder(
     validTo: Number(time) + input.validForSeconds,
     appData: orderAppData(app.settings.fee).hash,
   });
-  const needed = needs(before, sell) + sellUnits;
   const steps: Step[] = [];
   const allowed = await app.chain.allowance(sell.address, { owner: wallet, spender: COW.vaultRelayer.address }, head.hash);
+  const [open, spare] = [needs(before, sell), allowed - needs(before, sell)];
+  const others = allowed < NO_LIMIT && (await mayBeOthers(app.sql, { wallet, token: sell, now: time, cancelled, spare }));
+  const needed = (others ? allowed : open) + sellUnits;
   if (allowed !== needed && allowed < NO_LIMIT) {
-    const label = `Allow CoW Protocol to take ${wire(sell, needed)} ${sell.symbol} for your orders that can trade, and no more`;
+    const label = others
+      ? `Allow CoW Protocol to take ${wire(sell, needed)} ${sell.symbol}: ${wire(sell, sellUnits)} for this order, on top of what it may take now`
+      : `Allow CoW Protocol to take ${wire(sell, needed)} ${sell.symbol} for your orders that can trade, and no more`;
     steps.push(permissionStep(sell.address, { wallet, spender: COW.vaultRelayer.address, now: allowed, units: needed, label }));
   }
   return {
@@ -173,6 +217,20 @@ async function whileAsked(app: App, uid: string, work: () => Promise<OrderView>)
   }
 }
 
+const MOST_TURNED_DOWN = 20;
+/** Its permission may be there already, and it is known by this that nobody but us asked for it. The order itself is kept nowhere. */
+async function turnedDown(
+  app: App,
+  { wallet, uid, token, units, time }: { wallet: Address; uid: Hex; token: Token; units: bigint; time: bigint },
+) {
+  await app.sql`
+    INSERT INTO turned_down (uid, wallet, sell_token, sell_units, at_time)
+    VALUES (${uid}, ${wallet}, ${lower(token.address)}, ${units.toString()}, ${time}) ON CONFLICT DO NOTHING`;
+  await app.sql`
+    DELETE FROM turned_down WHERE wallet = ${wallet}
+      AND uid NOT IN (SELECT uid FROM turned_down WHERE wallet = ${wallet} ORDER BY at_time DESC, uid LIMIT ${MOST_TURNED_DOWN})`;
+}
+
 async function takeOrder(
   app: App,
   { wallet, pair, order, signature, uid }: { wallet: Address; pair: Pair; order: CowOrderWire; signature: Hex; uid: Hex },
@@ -190,18 +248,21 @@ async function takeOrder(
   const left = order.validTo - Number(time);
   if (left < SHORTEST || left > LONGEST)
     throw new Refusal('onchain_desk.validity_refused', 'The order has run out, or lasts longer than a year. Start again.');
-  refuseOffMarket(app, {
-    pair,
-    market: await marketValue(app, { pair, sellUnits, block: head }),
-    units: buyUnits,
-    what: 'Your lowest price',
-  });
+  const market = await marketValue(app, { pair, sellUnits, block: head });
+  try {
+    refuseOffMarket(app, { pair, market, units: buyUnits, what: 'Your lowest price' });
+  } catch (err) {
+    await turnedDown(app, { wallet, uid, token: pair.sell, units: sellUnits, time });
+    throw err;
+  }
   const [balance, allowance] = await Promise.all([
     app.chain.balance(pair.sell.address, wallet),
     app.chain.allowance(pair.sell.address, { owner: wallet, spender: COW.vaultRelayer.address }),
   ]);
-  if (balance < sellUnits)
+  if (balance < sellUnits) {
+    await turnedDown(app, { wallet, uid, token: pair.sell, units: sellUnits, time });
     throw new Refusal('onchain_desk.insufficient_balance', `This wallet holds ${wire(pair.sell, balance)} ${pair.sell.symbol}.`);
+  }
   if (allowance < sellUnits)
     throw new Refusal(
       'onchain_desk.not_approved',

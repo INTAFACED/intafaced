@@ -248,7 +248,7 @@ export class MemoryDesk {
 
   async empty(): Promise<void> {
     await this
-      .sql`TRUNCATE plans, elsewhere, offers, schedules, fundings, fills, invalidated, doubtful_blocks, scan_cursor, scan_checkpoints, signed_orders, app_data CASCADE`;
+      .sql`TRUNCATE plans, elsewhere, offers, schedules, fundings, fills, invalidated, doubtful_blocks, scan_cursor, scan_checkpoints, signed_orders, turned_down, app_data CASCADE`;
     await scanOnce(this.app, 0n);
   }
   /** A round that fails is tried again in the next one, as the server does. */
@@ -407,6 +407,25 @@ export class MemoryDesk {
         ...one('plans', b.planApproval, b.allowedForPlans, b.neededForPlans),
       ];
     });
+  /** The same way down, where the rest may be another app's and the person says that it isn't needed. */
+  cuts = (view: WalletView): Step[] =>
+    view.balances.flatMap((b) => {
+      const token = TOKENS.find((t) => t.address === b.token)!;
+      const one = (of: 'orders' | 'plans', how: string, now: string, needed: string): Step[] => {
+        if (how !== 'shared') return [];
+        const units = parseUnits(needed, token.decimals);
+        const spender = of === 'orders' ? COW.vaultRelayer.address : COW.poller.address;
+        const wallet = view.wallet as Address;
+        const step = permissionStep(token.address, { wallet, spender, now: parseUnits(now, token.decimals), units, label: '' });
+        const wrong = wrongIn([step], { does: 'cut', token: token.address, of, units }, { wallet, view });
+        if (wrong) throw new Error(`the screen would refuse its own step as ${wrong}`);
+        return [step];
+      };
+      return [
+        ...one('orders', b.orderApproval, b.allowedForOrders, b.neededForOrders),
+        ...one('plans', b.planApproval, b.allowedForPlans, b.neededForPlans),
+      ];
+    });
   home = (wallet: Address, othersAreDone = false) =>
     this.opened(wallet, withdraw(this.app, wallet, { othersAreDone }), () => ({ does: 'bring home' }));
 
@@ -454,12 +473,8 @@ export class MemoryDesk {
   }
   /** The customer lets their own order account do these things. */
   asAccount = (wallet: Address, calls: readonly Call[]) => this.chain.send(wallet, COW.accounts.address, throughAccount(calls));
-  approve = (token: Token, wallet: Address, units: bigint) =>
-    this.chain.send(
-      wallet,
-      token.address,
-      encodeFunctionData({ abi: TOKEN_ABI, functionName: 'approve', args: [COW.poller.address, units] }),
-    );
+  approve = (token: Token, wallet: Address, units: bigint, spender: Address = COW.poller.address) =>
+    this.chain.send(wallet, token.address, encodeFunctionData({ abi: TOKEN_ABI, functionName: 'approve', args: [spender, units] }));
 }
 
 /** A named no is an answer. Anything else is a fault. */

@@ -261,6 +261,26 @@ describe('the door to strategies that trade by themselves', () => {
     });
   });
 
+  // Catches: a yes to small trades that starts larger ones, because they are still less than twice the tested ones.
+  it('takes a yes for the amounts that it names and for no others, also below twice the tested ones', async () => {
+    const w = world();
+    const { ask } = await lab({ ...DONE, trust: { ...DONE.trust, verdict: 'lost_money' } });
+    const caller = callerOf(w, { lab: ask });
+    const start = asked(w, { testId: TEST_ID, source: 'strategy', money: '3000', orderValue: '1500' });
+    const larger = { ...start, limits: { ...start.limits, maxOrder: '2000', maxOpen: '3000' } };
+    const yes = (money: string, orderValue: string) => ({ ...yesTo('lost_money'), size: { money, orderValue } });
+    for (const other of [yes('2000', '1500'), yes('3000', '1000'), yes('2000', '1000')])
+      expect(await caller.start({ ...larger, yes: other })).toMatchObject({
+        run: null,
+        sign: null,
+        test: { needsYes: true, isSizeFar: false },
+      });
+    expect(await caller.start({ ...larger, yes: yes('3000.00', '1500') })).toMatchObject({
+      sign: { step: 'open_account' },
+      test: { needsYes: false },
+    });
+  });
+
   // Catches: a yes to the size that is taken for a yes to a loss as well, or the other way round.
   it('asks for both where the test lost and the trades are far larger', async () => {
     const w = world();

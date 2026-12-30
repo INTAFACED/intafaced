@@ -522,7 +522,7 @@ describe('a press without an answer hears only its own', () => {
   const unknown = () => {
     expect(said()).toContain('Unconfirmed');
     expect(said()).toContain(waits);
-    expect(said()).not.toMatch(/Exchange answered|Declined|TEST other|no longer open/);
+    expect(said()).not.toMatch(/Exchange answered|Declined|go through|TEST other|no longer open/);
   };
 
   // Catches: "we are asking the exchange" for good on a cancel, long after the desk knew that it had arrived.
@@ -550,7 +550,8 @@ describe('a press without an answer hears only its own', () => {
       one('SOL-PERP', it.at + after, 'p1', 'TEST never came', false),
     );
     expect(said()).toContain('TEST never came');
-    expect(said()).not.toMatch(/TEST other|Exchange answered/);
+    expect(said(), 'nobody declined what never arrived').toContain('Didn’t go through');
+    expect(said()).not.toMatch(/TEST other|Exchange answered|Declined/);
   });
 
   test('a press that nobody named stays unknown, whatever is heard', async () => {

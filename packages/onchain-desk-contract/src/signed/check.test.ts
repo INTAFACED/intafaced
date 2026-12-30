@@ -479,6 +479,40 @@ describe('setting permissions right', () => {
     expect(wrong([allows(USDC.address, poller, usdc('8'), usdc('8'))], act, high)).toBe('changed');
   });
 
+  // Catches: an order of another app that lives on the same permission, dead because one of ours set it anew; or a sum on top that nobody allows now.
+  it('puts a new signed order on top of what another app may need, and leaves one without a limit alone', () => {
+    const act: Act = { does: 'order', token: USDC.address, units: usdc('100') };
+    const of = (allowed: string, how: 'shared' | 'high' | 'right', needed = '0'): WalletView => ({
+      ...running,
+      balances: running.balances.map((b) =>
+        b.token === USDC.address ? { ...b, allowedForOrders: allowed, neededForOrders: needed, orderApproval: how } : b,
+      ),
+    });
+    const sets = (units: string, before: string) => [allows(USDC.address, vaultRelayer, usdc(units), usdc(before))];
+    expect(wrong(sets('600', '500'), act, of('500', 'shared'))).toBeNull();
+    expect(wrong(sets('100', '500'), act, of('500', 'shared'))).toBe('changed');
+    expect(wrong([], act, of('500', 'shared'))).toBe('missing');
+    // The wallet allows less than the page was told. What would go on top of that isn't there.
+    expect(wrong(sets('600', '50'), act, of('500', 'shared'))).toBe('changed');
+    // What our own orders left is set right, as before.
+    expect(wrong(sets('100', '500'), act, of('500', 'high'))).toBeNull();
+    expect(wrong(sets('600', '500'), act, of('500', 'high'))).toBe('changed');
+    const boundless = of(String(1n << 255n), 'shared');
+    expect(wrong([], act, boundless)).toBeNull();
+    expect(wrong([allows(USDC.address, vaultRelayer, usdc('100'), 1n << 255n)], act, boundless)).toBe('other');
+  });
+  // Catches: the way down that goes up, or below what the orders on the page still take.
+  it('cuts a permission only to what the orders on the page take', () => {
+    const act: Act = { does: 'cut', token: USDC.address, of: 'plans', units: usdc('1100') };
+    const sets = (units: string, before = '1600') => [allows(USDC.address, poller, usdc(units), usdc(before))];
+    expect(wrong(sets('1100'), act, running)).toBeNull();
+    expect(wrong(sets('1100', '500'), act, running)).toBe('changed');
+    expect(wrong(sets('1000'), act, running)).toBe('changed');
+    expect(wrong(sets('1000'), { ...act, units: usdc('1000') }, running)).toBe('changed');
+    expect(wrong([], act, running)).toBe('missing');
+    expect(wrong([allows(USDC.address, vaultRelayer, usdc('1100'), usdc('1600'))], act, running)).toBe('other');
+  });
+
   // Catches: more allowed than the person read, for something else, or in place of a permission that isn't there any more.
   it('allows again only the one figure that was read, upwards, for the one contract', () => {
     // A weekly buy that can still take 1,100 dollars, and a signed order over 500.

@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import { cell } from '../../live/cell.ts';
 import type { Entry } from '../../base/desk-entry.ts';
-import type { Known, Market, Plug } from '../../plug.ts';
+import type { Exit, Known, Market, Plug, Position } from '../../plug.ts';
 import type { Money, MoneyPreview, Somebody } from '../../plug/money.ts';
 import type { House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
@@ -346,4 +346,50 @@ test('a letter is drawn once', async () => {
   type('t');
   expect(lines()).toEqual(['BTC', 'BTCX']);
   expect(draws - was).toBe(1);
+});
+
+// Catches: the form for one trade's stop standing above the page that stops everything, so that Enter moved that stop while the rest traded on.
+test('"stop everything" and Enter lead to what stops everything, also beside a trade with a stop', async () => {
+  const { aloneAsked } = await import('../../base/alone-of.ts'),
+    btc = { id: 'BTC', symbol: 'BTC', name: 'Bitcoin', group: 'crypto', main: 'BTC-PERP', future: 'BTC-PERP', markets: ['BTC-PERP'] };
+  Object.assign(plug, {
+    lab: {},
+    alone: {},
+    nextDoor: cell(known([{ name: 'lab' }])),
+    positions: cell(
+      known([
+        partial<Position>({
+          market: 'BTC-PERP',
+          side: 'long',
+          size: '0.01',
+          entry: '50000',
+          mark: '50000',
+          value: '500',
+          profit: '0',
+          leverage: '1',
+          stop: partial<Exit>({ orderId: 's', trigger: '47600', result: null, open: null }),
+          target: null,
+          guardsRead: 'known',
+          guards: [],
+        }),
+      ]),
+    ),
+    daily: {
+      assets: cell(known([btc])),
+      alerts: { ...cell(known({ list: [] })), ways: cell() },
+      lists: cell(),
+      inbox: cell(),
+      board: cell(),
+      find: () => [],
+      asset: () => cell(known(btc)),
+    },
+  });
+  type('stop everything');
+  await comes();
+  await passes(1000);
+  expect(lines()[0]).toContain('Stop what trades by itself');
+  expect(lines().filter((x) => x.includes('Stop what trades by itself'))).toHaveLength(1);
+  const before = aloneAsked.read();
+  key('Enter');
+  expect(aloneAsked.read()).toBe(before + 1);
 });
