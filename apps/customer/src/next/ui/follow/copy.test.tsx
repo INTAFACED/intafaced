@@ -10,7 +10,7 @@ import type { FollowLook, FollowPart, FollowRow } from '../../plug/follow.ts';
 import type { FollowCopies, FollowCopy } from '../../plug/follow-copy.ts';
 import { FollowPhone } from './phone.tsx';
 import { FollowRoom } from './index.tsx';
-import { notYet } from './copy-words.ts';
+import { copyNow, inCents, notYet, upTo } from './copy-words.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const live = <T,>(value: T): Live<T> => {
@@ -245,6 +245,42 @@ describe.each([
     const { says } = open(phone, [seen('a', 'holder')], { may: false });
     expect(says()).not.toContain('Follow them');
   });
+});
+
+// Catches: "$999.76 beside $999.47 is $0.28 more", and reasons that add up to $0.26.
+it('page, copy and reasons add up as they stand there', () => {
+  const b = inCents({
+    byPage: '999.478325921107417411',
+    byCopy: '999.761135999999999999',
+    reasons: [
+      { words: 'prices', amount: '0.285408497897054912' },
+      { words: 'fees', amount: '-0.00184' },
+      { words: 'parts', amount: '-0.000758419004472324' },
+    ],
+  });
+  expect(b).toEqual({ byPage: '999.47', byCopy: '999.76', reasons: [{ words: 'prices', amount: '0.29' }] });
+  const down = inCents({
+    byPage: '10.009',
+    byCopy: '9',
+    reasons: [
+      { words: 'a', amount: '-0.5045' },
+      { words: 'b', amount: '-0.5045' },
+    ],
+  });
+  expect(down.reasons.map(({ amount }) => amount)).toEqual(['-0.5', '-0.5']);
+});
+
+// Catches: "Your copy $999.81" beside "It lost $219.86", and nobody says that the comparison ends an hour earlier.
+it('says when the comparison lacks how the copy ended', () => {
+  expect(upTo({ from: NOW - 7_200_000, until: NOW }, null)).not.toContain('how it ended');
+  expect(upTo({ from: NOW - 7_200_000, until: NOW }, NOW + 60_000)).toContain('how it ended, is added after the next full hour');
+  expect(upTo({ from: NOW - 7_200_000, until: NOW }, NOW - 60_000)).not.toContain('how it ended');
+});
+
+// Catches: "can't be read right now" the moment somebody has begun, before anybody asked for them.
+it('one that was just begun says that it begins', () => {
+  expect(copyNow({ ...COPY, began: NOW, asOf: null }, NOW + 5_000)).toContain('It begins to follow them now.');
+  expect(copyNow({ ...COPY, began: NOW, asOf: null }, NOW + 60_000)).toContain('can’t be read right now');
 });
 
 // Catches: a yes to an answer about days that are long over.

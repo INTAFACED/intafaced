@@ -921,6 +921,16 @@
     color: var(--w1);
   }
 }
+/* Whole sentences: a reason that is cut off explains nothing. */
+:is(.glass, .ph) .fo-list.fo-why > div {
+  align-items: baseline;
+  padding-block: 4px;
+  line-height: 1.4;
+  white-space: normal;
+  & dd {
+    white-space: nowrap;
+  }
+}
 :is(.glass, .ph) .fo-lines {
   list-style: none;
   padding: 0 10px;

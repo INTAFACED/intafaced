@@ -348,7 +348,7 @@ export class Follows {
     const before = await this.row(sql, id);
     if (!before) return;
     const live = before.live ? readLive(before.live) : null;
-    const wanted = live && asksFor(live, now);
+    const wanted = live && asksFor(live);
     const trades = wanted ? await source.trades({ address, ...wanted }, signal) : null;
     await sql.begin(async (tx) => {
       const locked = await this.row(tx, id, true);

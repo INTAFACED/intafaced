@@ -106,7 +106,7 @@ export class AddressReader {
       clock: this.clock,
       slots: this.slots,
       money: (address) => this.money(address),
-      fills: (address, fromMs, isCheck) => this.fillsByTime(address, { fromMs }, { turn: isCheck ? 'follow' : 'person' }),
+      fills: (address, fromMs, isRoutine) => this.fillsByTime(address, { fromMs }, { turn: isRoutine ? 'follow' : 'person' }),
       moves: (address, fromMs) => this.marginMoves(address, fromMs, { turn: 'person' }),
       ...(options.note ? { note: options.note } : {}),
     });
