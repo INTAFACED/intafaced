@@ -386,7 +386,7 @@ export function Compared({ run, result, test, of }: { run: AloneRun; result: Alo
       </thead>
       <tbody>
         {row('A trade, on average', each(mine), each(its))}
-        {row('Made money', `${result.won} of ${mine.length}`, `${of.won} of ${of.trades}`)}
+        {row('Made money', mine.length ? `${result.won} of ${mine.length}` : '–', `${of.won} of ${of.trades}`)}
         {row('Best trade', best(mine), best(its))}
         {row('Worst trade', worst(mine), worst(its))}
         {row(`Trades in ${ms < 60_000 ? 'this time' : long(ms)}`, result.trades.length, paceOf(test, of.trades, ms))}

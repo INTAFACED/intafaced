@@ -179,7 +179,9 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
         <div className="list">{run ? <Limits run={run} /> : null}</div>
       </Pane>
       <Pane className="lab-every">
-        <Title more={result?.trades.length ? `${result.won} of ${result.won + result.lost} made money` : undefined}>Every trade</Title>
+        <Title more={result && result.won + result.lost > 0 ? `${result.won} of ${result.won + result.lost} made money` : undefined}>
+          Every trade
+        </Title>
         <div className="list">
           <RunTrades result={result} />
         </div>

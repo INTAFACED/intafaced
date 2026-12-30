@@ -186,7 +186,10 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <Part name={run.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}>
             <Limits run={run} />
           </Part>
-          <Part name="Every trade" more={result?.trades.length ? `${result.won} of ${result.won + result.lost} made money` : null}>
+          <Part
+            name="Every trade"
+            more={result && result.won + result.lost > 0 ? `${result.won} of ${result.won + result.lost} made money` : null}
+          >
             <RunTrades result={result} />
           </Part>
           <Part name="What it did">
