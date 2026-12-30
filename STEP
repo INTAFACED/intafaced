@@ -1,9 +1,6 @@
-const menu = () => page.locator('[role=dialog],[role=menu]');
-for (const [i,name] of ['Trade flow','Large trades','Volume by price'].entries()) {
-  if (i) { await page.getByRole('button',{name:'Add a box'}).click({timeout:5000}); await page.waitForTimeout(500); }
-  await menu().getByText(name,{exact:true}).click({timeout:5000}); await page.waitForTimeout(800);
-}
-await page.waitForTimeout(3000);
-const panels = await page.locator('section.panel.pulseBox').allInnerTexts();
-print(panels.map(p=>p.slice(0,600)).join('\n=====\n'));
-print(await t.snap('boxes'));
+const seen = {};
+const on = ws => ws.on('framereceived', f => { const s = String(f.payload); if (/trade/i.test(s) && !seen[ws.url()]) seen[ws.url()] = s.slice(0,700); });
+page.on('websocket', on);
+await page.reload(); await page.waitForTimeout(12000);
+page.off('websocket', on);
+print(seen);
