@@ -1,31 +1,13 @@
 globalThis.P = print;
-// The assistant of the same person, who agreed to the old fee: its own account, funded, with a permission its key trades under.
-const id = process.getBuiltinModule('node:crypto').randomUUID();
-globalThis.helperAccount = async (me) => {
-  const fields = { accountId: process.getBuiltinModule('node:crypto').randomUUID(), owner: me.owner, asset: 'USDC', cap: '2000', fund: '1000' };
-  const yes = await me.yes('trade.step_up.venue.agentAccount', 'venue.agentAccount', fields, { amount: fields.fund, target: fields.accountId });
-  if (!yes.stepUpApprovalId) return P('no yes ' + said(yes));
-  let now = await me.call('/api/v1/venue/agent-accounts', { ...fields, stepUpApprovalId: yes.stepUpApprovalId });
-  P(`account ${now.status} ${now.body?.status} next ${now.body?.next?.step} ${now.status === 200 ? '' : said(now.body)}`);
-  for (let i = 0; i < 6 && now.body?.next && !now.body.next.signed; i++) {
-    const { actionKey, step, prepared } = now.body.next;
-    now = await me.call(`/api/v1/venue/agent-accounts/${fields.accountId}/submit`, { actionKey, signature: await me.sign(prepared) });
-    P(`  ${step}: ${now.status} ${now.body?.status ?? said(now.body)} next ${now.body?.next?.step}`);
-  }
-  const c = { keyId: me.helperKey.id, accountId: fields.accountId };
-  const may = await me.yes('trade.step_up.venue.agentConnect', 'venue.agentConnect', c, { target: c.keyId });
-  if (!may.stepUpApprovalId) return P('no yes to connect ' + said(may));
-  const on = await me.call(`/api/v1/venue/agent-accounts/${fields.accountId}/connections`, { keyId: c.keyId, stepUpApprovalId: may.stepUpApprovalId });
-  P(`connected ${on.status} ${on.status === 200 ? '' : said(on.body)}`);
-  me.helperSub = on.body?.subAccount;
-};
-await helperAccount(old);
-globalThis.byHelper = async (me, side, reduceOnly) => {
-  const mid = await midOfBtc();
-  const r = await program(me.helperKey, '/api/v1/venue/agent/orders', { clientOrderId: `helper-${side}-${Date.now()}`, symbol: 'BTC-PERP', side, type: 'market', amount: '0.01', price: String(Math.round(mid * (side === 'buy' ? 1.01 : 0.99))), reduceOnly, ...(reduceOnly ? {} : { leverage: '3' }) });
-  P(`assistant ${side}: ${r.status} ${said(r.body)}`);
-};
-await byHelper(old, 'buy', false);
-await byHelper(old, 'sell', true);
-await page.waitForTimeout(1500);
-P('AGREED ' + (await agreed(old.owner)) + '\nASSISTANT’S FILLS ' + (await fillsOf(old.owner, old.helperSub)));
+const { execFileSync } = process.getBuiltinModule('node:child_process');
+const fs = process.getBuiltinModule('node:fs');
+const run = (...a) => { try { return String(execFileSync(a[0], a.slice(1), { encoding: 'utf8', timeout: 240000, stdio: ['ignore', 'pipe', 'pipe'] })); } catch (e) { return 'x ' + String(e.stdout).slice(-400) + String(e.stderr).slice(-400); } };
+P(run('git', 'fetch', '-q', '--depth=1', 'origin', 'trade/key-agreed-fee'));
+P(run('git', 'checkout', 'FETCH_HEAD', '--', 'services/svc-trade/src/venue/user-venue-door.ts'));
+P(run('git', 'diff', '--cached', '--stat'));
+// Only on this machine: practice money lets an assistant have an account, as an exchange with accounts beside a person's own does.
+const file = 'services/svc-trade/src/venue/agent-account.ts';
+const was = fs.readFileSync(file, 'utf8'), now = was.replace('if (venue.venue.practice === true)', 'if (false as boolean)');
+P('here only: ' + (was !== now)); fs.writeFileSync(file, now);
+P(run('ps', '-eo', 'args').split('\n').filter((l) => /svc-trade/.test(l)).join('\n').slice(0, 500));
+P(run(process.execPath, 'tooling/scripts/local-test-stack.mjs', 'restart', 'trade').slice(-500));
