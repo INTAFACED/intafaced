@@ -1,13 +1,2 @@
-const p = globalThis.__p, tp = globalThis.__tp;
-const sheet = async (pg) => { const i = await pg.locator('body').innerText(); const k = i.lastIndexOf('\nActivity'); return i.slice(k+9).replace(/\n+/g,' / ').slice(0,700); };
-const fill = async (pg, amt, every='Once') => { if (!(await pg.getByRole('textbox',{name:/They get/}).count())) { await pg.getByRole('button',{name:'Pay',exact:true}).click(); await kit.wait(1500); }
-  if (!(await pg.getByRole('button',{name:/Choose somebody else/}).count())) { await pg.getByRole('button',{name:/^T? ?@?trader_2d5afdc6ae4f$/}).last().click(); await kit.wait(800); }
-  await pg.getByRole('textbox',{name:/They get/}).fill(amt); await pg.getByRole('button',{name:every,exact:true}).click(); await kit.wait(800);
-  await pg.getByRole('button',{name:/^Review/}).click(); await kit.wait(4000); };
-const hold = async (pg) => { await pg.bringToFront(); const h = pg.getByRole('button',{name:/^Hold to pay/}); await h.scrollIntoViewIfNeeded(); await h.hover(); await pg.mouse.down(); await kit.wait(2300); await pg.mouse.up(); };
-Object.assign(globalThis, { __sheet: sheet, __fill: fill, __phold: hold });
-await fill(p, '9'); print('A: ' + await sheet(p)); await tp.snap('review-a');
-const q = await tp.ctx.newPage(); globalThis.__q = q; await q.goto(p.url()); await kit.wait(8000);
-await q.getByRole('tab',{name:'Money'}).or(q.getByRole('button',{name:'Money',exact:true})).or(q.getByRole('link',{name:'Money'})).first().click(); await kit.wait(2500);
-await fill(q, '9'); print('B: ' + await sheet(q));
-await hold(p); await kit.wait(300); await hold(q); await kit.wait(6000); print('B after: ' + await sheet(q)); await p.bringToFront(); await kit.wait(2000); print('A after: ' + await sheet(p));
+const p = globalThis.__p, q = globalThis.__q; await kit.wait(20000);
+for (const [n, pg] of [['A', p], ['B', q]]) { const i = await pg.locator('body').innerText(); print(n + ' wallet lines: ' + (i.match(/\$[\d,.]+ (in your wallet|in wallet)/g)||[]).join(' ; ')); const m = i.indexOf('Money you moved'); print(n + ' moved: ' + i.slice(m, m+420).replace(/\n+/g,' / ')); const w = i.indexOf('Where it lies'); print(n+' lies: '+i.slice(w, w+130).replace(/\n+/g,' / ')); }
