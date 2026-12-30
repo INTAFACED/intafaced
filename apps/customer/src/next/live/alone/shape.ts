@@ -2,9 +2,8 @@
 import type { STRATEGY_RUNS_LIST, STRATEGY_RUNS_NOW, STRATEGY_RUNS_RESULT } from '@intafaced/contracts/trade-strategy-runs-procedures';
 import type { ActingView } from '@intafaced/onchain-desk-contract';
 import type { z } from 'zod';
-import { compare, dec, ratio, str, times, ZERO } from '../../../data/decimal';
-import type { Dec } from '../../plug';
 import type { AloneActs, AloneNow, AloneResult, AloneRun, AloneTrade } from '../../plug/alone';
+import { tradePercent } from '../trade-percent';
 
 type RunView = z.output<(typeof STRATEGY_RUNS_LIST)['output']>['runs'][number];
 type NowView = z.output<(typeof STRATEGY_RUNS_NOW)['output']>;
@@ -34,22 +33,13 @@ export const runOf = (r: RunView): AloneRun => ({
   log: r.log.map((one) => ({ at: at(one.at), words: one.words })),
 });
 
-const HUNDRED = dec('100')!;
-/** What a trade made of what it was worth when it opened, in percent. */
-function percentOf(net: Dec | null, size: Dec, price: Dec): Dec | null {
-  const [n, s, p] = [dec(net), dec(size), dec(price)],
-    worth = s === null || p === null ? null : times(s, p);
-  if (n === null || worth === null || compare(worth, ZERO) <= 0) return null;
-  const part = ratio(times(n, HUNDRED), worth);
-  return part === null ? null : str(part);
-}
 const tradeOf = (t: ResultView['trades'][number]): AloneTrade => ({
   n: t.n,
   side: t.side,
   inAt: at(t.openedAt),
   outAt: atOf(t.closedAt),
   net: t.net,
-  percent: percentOf(t.net, t.size, t.openPrice),
+  percent: tradePercent(t.net, t.size, t.openPrice),
 });
 export const resultOf = (r: ResultView): AloneResult => ({
   money: r.money,

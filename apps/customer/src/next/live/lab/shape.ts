@@ -17,6 +17,7 @@ import type { z } from 'zod';
 import { chartValue } from '../../../shared/chart-value';
 import { dec, ratio, roundScaled, str, times } from '../../../data/decimal';
 import { utcDay } from '../../../shared/time';
+import { tradePercent } from '../trade-percent';
 import { apart, numbersOf } from './numbers';
 import { failedAs } from './said';
 import type {
@@ -168,6 +169,7 @@ const tradeOf = (one: TestReply['trades'][number]): LabTrade => ({
   entry: fig(one.openPrice),
   exit: fig(one.closePrice),
   net: fig(one.net),
+  percent: tradePercent(fig(one.net), fig(one.size), fig(one.openPrice)),
   ended: ENDED[one.exit],
 });
 /** What the coin's own percent makes of the money, to the cent. A half goes up, as the service's own cents do. */

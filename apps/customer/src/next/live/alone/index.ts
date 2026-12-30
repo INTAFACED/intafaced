@@ -248,10 +248,16 @@ export function createAlone(deps: AloneDeps): AlonePart {
   const start = (ask: AloneAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> => {
     const now =
       going.get(ask.id) ??
-      begin(ask, tell).finally(() => {
-        going.delete(ask.id);
-        refresh(ask.id);
-      });
+      begin(ask, tell)
+        .then((end) => {
+          // Nothing of it stands anywhere, so it is no longer something to go on with.
+          if (end.is === 'no' && !end.begun) drop(ask.id);
+          return end;
+        })
+        .finally(() => {
+          going.delete(ask.id);
+          refresh(ask.id);
+        });
     going.set(ask.id, now);
     return now;
   };
@@ -264,6 +270,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
         const answer = await ask();
         if (userId.read() !== user) return { ok: false, words: OTHER };
         if (answer.ok) return { ok: true };
+        // It was begun here and never came to stand there, so there is nothing to end but the form.
+        if (answer.code === 'quant.run_not_found' && asks().some((one) => one.id === id)) return { ok: true };
         if (!isLost(answer)) return { ok: false, words: wordsOf(answer) };
         if (ms !== null) await wait(ms);
       }

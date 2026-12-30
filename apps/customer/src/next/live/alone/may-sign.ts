@@ -63,7 +63,7 @@ export function wrongWith(typed: TypedData, allowed: Allowed, by: Signer): strin
     { EIP712Domain: _, ...own } = types as Record<string, readonly { name: string; type: string }[]>,
     declared = own['Action'] ?? [];
   if (domain.name !== PLAY && domain.name !== PLAY_ELSEWHERE)
-    return 'This isn’t play money, and ideas trade by themselves only with play money. Nothing was signed.';
+    return 'This would move real money, and ideas don’t trade by themselves with that. Nothing was signed.';
   if (
     primaryType !== 'Action' ||
     Object.keys(own).length !== 1 ||

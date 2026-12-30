@@ -1,0 +1,680 @@
+/** The pieces of an idea that trades by itself, shared by the desktop and the phone: the offer, the form, how it does, and what stops it. */
+import { useEffect, useState, type JSX, type ReactNode } from 'react';
+import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
+import { useLive } from '../../../base/use-live.ts';
+import { NOT_YET } from '../../../base/known.ts';
+import type { Dec, Plug } from '../../../plug.ts';
+import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
+import type { LabResult, LabTest } from '../../../plug/lab.ts';
+import { Face, long, many, when } from '../../columns/kit.tsx';
+import { known } from '../../columns/trail.ts';
+import { Amount, Lit, whyOf } from '../parts.tsx';
+import type { Lab } from '../state.ts';
+import { countOf, dollars, exact, pct, STEP, toneOf } from '../words.ts';
+import type { Alone } from './state.ts';
+import { Track } from './track.tsx';
+import {
+  besideWords,
+  closedOf,
+  didOf,
+  headOf,
+  kindsOf,
+  lossOf,
+  madeZero,
+  mayStop,
+  meanOf,
+  paceOf,
+  sentence,
+  signWords,
+  SIGNS,
+  STEP_MS,
+  testedOf,
+  whyNot,
+  type Field,
+} from './words.ts';
+
+const Said = ({ alone, at }: { alone: Alone; at: string }): JSX.Element | null =>
+  alone.said?.at === at ? (
+    <p className={alone.said.good ? 'alone-said' : 'alone-said warn'} role={alone.said.good ? 'status' : 'alert'}>
+      {alone.said.words}
+    </p>
+  ) : null;
+
+// ---------------------------------------------------------------- from a finished test
+
+/** The step after an answer. Where it can't be taken, the reason stands there and no button. */
+export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; test: LabTest; result: LabResult }): JSX.Element | null {
+  const may = known(alone.may),
+    run = alone.of(test.id),
+    no = whyNot(test, result, known(lab.rows) ?? []),
+    begun = alone.begun(test.id);
+  if (!alone.here) return null;
+  if (run && run.state === 'running')
+    return (
+      <div className="alone-offer">
+        <button type="button" className="press" onClick={() => alone.look({ is: 'run', id: run.id })}>
+          See how it does
+        </button>
+        <span>
+          <b>It trades by itself</b>
+          {run.began ? ` since ${when(run.began)}` : ''}
+          {run.made ? (
+            <>
+              , and {sign(run.made.total) < 0 ? 'lost' : 'made'}{' '}
+              <b className={toneOf(run.made.total)}>{exact(abs(run.made.total), false)}</b>
+            </>
+          ) : null}
+          .
+        </span>
+      </div>
+    );
+  if (no) return <p className="alone-offer no">{no}</p>;
+  if (alone.may.is === 'loading') return null;
+  if (!may) return <p className="alone-offer no">Whether it can trade by itself can’t be read right now.</p>;
+  if (!may.start && !begun) return <p className="alone-offer no">Ideas can’t trade by themselves here yet.</p>;
+  return (
+    <div className="alone-offer">
+      <button type="button" className="press" onClick={() => alone.open(test.id)}>
+        {begun ? 'Go on where you stopped' : 'Let it trade by itself'}
+      </button>
+      <span>
+        {begun
+          ? 'You began this and it isn’t trading yet.'
+          : lab.idea?.kept.state === 'closed' && test.kind === 'try'
+            ? 'You say how much it gets and when it must stop. The final check isn’t used yet: it would tell you more first.'
+            : 'You say how much it gets and when it must stop.'}
+      </span>
+    </div>
+  );
+}
+
+const FIELDS: readonly (readonly [Field, string])[] = [
+  ['money', 'It gets'],
+  ['each', 'One trade is worth'],
+  ['day', 'It stops when a day loses'],
+  ['total', 'It stops when it lost in all'],
+];
+/** Nothing is filled in for them. What their amounts come to stands beside them while they type. */
+export function Start({ alone, lab, test }: { alone: Alone; lab: Lab; test: LabTest }): JSX.Element | null {
+  const { form, begun, room, wrong, ready, set, candle, go, at } = alone.form(test),
+    busy = alone.busy === at,
+    typed = form?.typed,
+    left = test.asRun?.open ?? [],
+    one = ready ? lossOf(ready.each, test) : null,
+    now = busy ? SIGNS.indexOf(alone.step ?? 'open_account') : -1;
+  if (!form || !typed || !test.asRun) return null;
+  return (
+    <form
+      className="alone-start"
+      aria-label="Let it trade by itself"
+      onSubmit={(e) => {
+        e.preventDefault();
+        go();
+      }}
+    >
+      <section>
+        <h3>How much may it use?</h3>
+        <div className="alone-fields">
+          {FIELDS.map(([what, name]) => (
+            <div key={what}>
+              <fieldset disabled={busy || begun}>
+                <Amount name={name} value={typed[what]} unit="$" wrong={wrong[what] !== undefined} set={(v) => set(what, v)} />
+              </fieldset>
+              <small className={wrong[what] ? 'warn' : ''} role={wrong[what] ? 'alert' : undefined}>
+                {wrong[what] ??
+                  (what === 'money' && room.leaves !== null
+                    ? `You have ${exact(round(room.leaves, 2, 'floor'), false)} free.`
+                    : what === 'each' && left.includes('size')
+                      ? 'You never said this, so the test used a size of its own.'
+                      : what === 'day'
+                        ? 'Then it stops for good, not only for that day.'
+                        : '')}
+              </small>
+            </div>
+          ))}
+          {left.includes('candle') ? (
+            <div className="alone-candle">
+              <span>
+                You never said how often it looks at the price. It was tested on <b>every {STEP[test.step]}</b>.
+              </span>
+              <span className="picks">
+                <button type="button" aria-pressed={form.candle} disabled={busy || begun} onClick={candle}>
+                  Every {STEP[test.step]} is right
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || begun || test.words === null}
+                  onClick={() => lab.fresh(test.words ?? '', test.idea)}
+                >
+                  Test another
+                </button>
+              </span>
+            </div>
+          ) : null}
+        </div>
+      </section>
+      <section>
+        <h3>What that means</h3>
+        {ready && one ? (
+          <ul className="alone-means">
+            <li>
+              <Lit of={`It trades only ${test.coin}, with ${exact(ready.each, false)} at a time and one trade at a time.`} />
+            </li>
+            <li>
+              <Lit
+                of={`A trade that ends at its stop, ${pct(ready.stop, 1, false).replace('.0%', '%')} away, loses about ${exact(one, false)} with fees. ${stopsWords(ready.limits.total, one)}`}
+              />
+            </li>
+            <li>
+              <Lit
+                of={`After losing ${exact(ready.limits.day, false)} in a day or ${exact(ready.limits.total, false)} in all it closes what it holds and never trades again.`}
+              />
+            </li>
+            <li>
+              <Lit
+                of={`If the price jumps past a stop it can lose more than that, but never more than the ${exact(ready.money, false)} it got.`}
+              />
+            </li>
+          </ul>
+        ) : (
+          <p className="alone-empty">Fill in the amounts, and here stands what they come to before you sign.</p>
+        )}
+        <ol className="alone-signs" aria-label="What your wallet is asked for">
+          {SIGNS.map((step, i) => (
+            <li
+              key={step}
+              className={busy && i < now ? 'done' : busy && i === now ? 'on' : ''}
+              aria-current={busy && i === now ? 'step' : undefined}
+            >
+              {signWords(step, ready ? exact(ready.money, false) : null)}
+            </li>
+          ))}
+        </ol>
+      </section>
+      <footer>
+        <button type="submit" className="press" disabled={!ready || alone.busy !== null} aria-busy={busy}>
+          {busy ? (alone.step ? 'Waiting for your wallet' : 'Starting it') : begun ? 'Go on' : 'Let it trade'}
+        </button>
+        {begun ? (
+          <button type="button" className="press quiet" disabled={alone.busy !== null} onClick={() => alone.stop(form.id, true)}>
+            Take it back
+          </button>
+        ) : (
+          <button type="button" className="press quiet" disabled={busy} onClick={() => alone.look(null)}>
+            Not now
+          </button>
+        )}
+        <p>
+          {begun
+            ? 'What you signed already is done and is asked for only once. The amounts can’t change any more.'
+            : 'Your wallet signs these one after the other. Nothing trades before the last one.'}
+        </p>
+        <Said alone={alone} at={at} />
+        <Said alone={alone} at={`stop:${form.id}`} />
+      </footer>
+    </form>
+  );
+}
+/** How many stops in a row its limit survives: easier to picture than an amount. */
+function stopsWords(total: Dec, one: Dec): string {
+  const n = Number(round(div(total, one, 'floor'), 0, 'floor'));
+  return n >= 1000 ? '' : `${n === 1 ? 'One such loss uses' : `${n} in a row use`} up what it may lose in all.`;
+}
+
+// ---------------------------------------------------------------- one that trades
+
+export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | null }): JSX.Element {
+  const { made } = run,
+    on = result ? ` on ${dollars(result.money)}` : '',
+    isOver = run.state === 'over',
+    last = run.signals[0],
+    began = run.began ? ` since ${when(run.began)}` : '';
+  return (
+    <div className="lab-answer">
+      <h2>
+        {run.state === 'waiting' ? (
+          'It waits for your wallet.'
+        ) : !made ? (
+          'What it made can’t be read right now.'
+        ) : madeZero(made.total) ? (
+          isOver ? (
+            `It made nothing${on}.`
+          ) : (
+            `It has made nothing yet${on}.`
+          )
+        ) : (
+          <>
+            {isOver ? 'It' : 'It has'}{' '}
+            <b className={toneOf(made.total)}>
+              {sign(made.total) < 0 ? 'lost' : 'made'} {exact(abs(made.total), false)}
+            </b>
+            {on}.
+          </>
+        )}
+      </h2>
+      {isOver ? (
+        <p>
+          <b>It is over</b>
+          {run.ended ? ` since ${when(run.ended)}` : ''}. {run.why} {run.closing ? 'What it held is still being closed.' : ''}
+        </p>
+      ) : run.state === 'waiting' ? (
+        <p>It trades nothing before your last signature.</p>
+      ) : (
+        <p>
+          It trades by itself{began}, and looks at {run.coin} every {stepWords(run.candleMs)}.{' '}
+          {last ? `It looked last at ${when(last.at)}.` : 'It hasn’t looked for the first time yet.'}
+        </p>
+      )}
+    </div>
+  );
+}
+const stepWords = (ms: number): string => {
+  const step = (Object.keys(STEP_MS) as (keyof typeof STEP_MS)[]).find((one) => STEP_MS[one] === ms);
+  return step ? STEP[step] : long(ms);
+};
+/** Beside its test, from the first day. */
+export function Against({
+  result,
+  test,
+  phone = false,
+}: {
+  result: AloneResult | null;
+  test: LabResult | null;
+  phone?: boolean;
+}): JSX.Element {
+  if (!result || !test)
+    return <p className="words">{!result ? 'What it did can’t be read right now.' : 'Its test can’t be read right now.'}</p>;
+  const [run, its] = [closedOf(result), testedOf(test)],
+    says = besideWords(run, its);
+  return (
+    <div className="alone-against">
+      <p role="status">
+        <b className={says.tone}>{says.words}</b>
+      </p>
+      <Track run={run} test={its} phone={phone} />
+      <p className="lab-key" aria-hidden>
+        <span className="k-idea">
+          <b>What it did</b>
+        </span>
+        <span className="k-hold">The usual pace of its test</span>
+        <span className="k-lane">From the worst to the best stretch its test had</span>
+      </p>
+    </div>
+  );
+}
+export function Compared({ run, result, test, of }: { run: AloneRun; result: AloneResult; test: LabTest; of: LabResult }): JSX.Element {
+  const [mine, its] = [closedOf(result), testedOf(of)],
+    each = (all: readonly Dec[]): ReactNode => {
+      const mean = meanOf(all);
+      return mean === null ? '–' : <span className={toneOf(mean)}>{pct(mean, 2)}</span>;
+    },
+    worst = (all: readonly Dec[]): ReactNode =>
+      all.length
+        ? pct(
+            all.reduce((a, b) => min(a, b)),
+            2,
+          )
+        : '–',
+    best = (all: readonly Dec[]): ReactNode =>
+      all.length
+        ? pct(
+            all.reduce((a, b) => max(a, b)),
+            2,
+          )
+        : '–',
+    ms = Math.max(0, (run.ended ?? result.until) - (result.from ?? result.until)),
+    row = (name: string, a: ReactNode, b: ReactNode): JSX.Element => (
+      <tr key={name}>
+        <th scope="row">{name}</th>
+        <td>{a}</td>
+        <td>{b}</td>
+      </tr>
+    );
+  return (
+    <table className="lab-versus">
+      <thead>
+        <tr>
+          <th>
+            <span className="unseen">What is compared</span>
+          </th>
+          <th scope="col">Now</th>
+          <th scope="col">Its test</th>
+        </tr>
+      </thead>
+      <tbody>
+        {row('A trade, on average', each(mine), each(its))}
+        {row('Made money', `${result.won} of ${mine.length}`, `${of.won} of ${of.trades}`)}
+        {row('Best trade', best(mine), best(its))}
+        {row('Worst trade', worst(mine), worst(its))}
+        {row(`Trades in ${ms < 60_000 ? 'this time' : long(ms)}`, result.trades.length, paceOf(test, of.trades, ms))}
+      </tbody>
+    </table>
+  );
+}
+export function Holds({ run }: { run: AloneRun }): JSX.Element {
+  if (run.holds === null) return <p className="words warn">What it holds can’t be read right now. Something may be open.</p>;
+  if (!run.holds.length)
+    return <p className="words">{run.state === 'over' ? 'Nothing. All of it is closed.' : 'Nothing right now. It waits for its rule.'}</p>;
+  return (
+    <>
+      {run.holds.map((one) => (
+        <dl className="lab-facts" key={`${one.coin}${one.side}`}>
+          <dt>
+            {many(one.size)} {one.coin}
+          </dt>
+          <dd>{one.side === 'long' ? 'gains when it rises' : 'gains when it falls'}</dd>
+          <dt>{one.stop ? `Its stop, at ${many(one.stop.at)}` : 'Its stop'}</dt>
+          <dd className={one.stop ? '' : 'down'}>
+            {one.stop ? `about ${exact(abs(one.stop.loss), false)} from here` : 'None stands there'}
+          </dd>
+        </dl>
+      ))}
+    </>
+  );
+}
+/** What is used of each limit, drawn and said. */
+export function Limits({ run }: { run: AloneRun }): JSX.Element {
+  const lost = (of: Dec | undefined): Dec | null => (of === undefined ? null : sign(of) < 0 ? abs(of) : '0'),
+    line = (name: string, of: Dec | null, most: Dec): JSX.Element => {
+      const part =
+        of === null || isZero(most) ? 0 : Math.min(100, Number(round(mul(div(of, most, 'half-up'), '100', 'half-up'), 1, 'half-up')));
+      return (
+        <li key={name}>
+          <span>{name}</span>
+          <span className="n">
+            {of === null ? 'Not known' : exact(of, false)} <small>of {exact(most, false)}</small>
+          </span>
+          <i aria-hidden>
+            <s style={{ width: `${part}%` }} />
+          </i>
+        </li>
+      );
+    };
+  return (
+    <>
+      <ul className="alone-limits">
+        {line('Lost today', lost(run.made?.today), run.limits.day)}
+        {line('Lost in all', lost(run.made?.total), run.limits.total)}
+      </ul>
+      <p className="words dim">
+        {run.state === 'over' ? 'It had' : 'At either one it closes what it holds and stops for good. It has'} {exact(run.each, false)} for
+        each trade, and one trade at a time.
+      </p>
+    </>
+  );
+}
+const SHOWN = 40;
+export function Did({ run }: { run: AloneRun }): JSX.Element {
+  const all = didOf(run);
+  if (!all.length) return <p className="words">Nothing yet. It looks for the first time when a candle ends.</p>;
+  return (
+    <ul className="alone-did">
+      {all.slice(0, SHOWN).map((one, i) => (
+        <li key={`${one.at}${i}`} className={one.tone}>
+          <span className="n">{when(one.at)}</span>
+          <span>
+            <Lit of={one.words} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+export function LeftOut({ result }: { result: AloneResult | null }): JSX.Element {
+  if (!result) return <p className="words">This can’t be read right now.</p>;
+  if (!result.skipped.length) return <p className="words">Nothing. It took every trade its rule asked for.</p>;
+  return (
+    <ul className="alone-did">
+      {result.skipped.map((one) => (
+        <li key={one.why}>
+          <span className="n">{one.times}×</span>
+          <span>{sentence(one.why)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+export function RunTrades({ result }: { result: AloneResult | null }): JSX.Element {
+  if (!result?.trades.length) return <p className="words">{result ? 'No trade yet.' : 'This can’t be read right now.'}</p>;
+  return (
+    <table className="lab-trades">
+      <thead>
+        <tr>
+          <th scope="col">In</th>
+          <th scope="col">Held</th>
+          <th scope="col">Made</th>
+          <th scope="col">After fees</th>
+        </tr>
+      </thead>
+      <tbody>
+        {[...result.trades].reverse().map((one) => (
+          <tr key={one.n}>
+            <td>
+              {when(one.inAt)} {one.side === 'short' ? 'short' : ''}
+            </td>
+            <td>{one.outAt === null ? 'still open' : long(one.outAt - one.inAt)}</td>
+            <td>{one.percent === null ? '' : pct(one.percent, 2)}</td>
+            <td className={one.net ? toneOf(one.net) : ''}>{one.net ? exact(one.net) : ''}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+/** One press ends it. Where it holds something there are two of them, and each says what becomes of that. */
+export function StopIt({ alone, run }: { alone: Alone; run: AloneRun }): JSX.Element | null {
+  const busy = alone.busy === `stop:${run.id}`,
+    holds = run.holds === null || run.holds.length > 0,
+    back = `back:${run.id}`;
+  if (run.state === 'over') {
+    const stands = run.made && sign(round(run.made.worth, 2, 'floor')) > 0 ? round(run.made.worth, 2, 'floor') : null;
+    return run.closing || !stands || holds ? null : (
+      <button
+        type="button"
+        className="press"
+        disabled={alone.busy !== null}
+        aria-busy={alone.busy === back}
+        onClick={() => alone.bringBack(run.id)}
+      >
+        {alone.busy === back ? 'Waiting for your wallet' : `Bring its ${exact(stands, false)} back`}
+      </button>
+    );
+  }
+  return (
+    <>
+      <button type="button" className="press" disabled={alone.busy !== null} aria-busy={busy} onClick={() => alone.stop(run.id, true)}>
+        {busy ? 'Stopping it' : holds ? 'Stop it and close' : run.state === 'waiting' ? 'Take it back' : 'Stop it'}
+      </button>
+      {holds && !busy ? (
+        <button type="button" className="press quiet" disabled={alone.busy !== null} onClick={() => alone.stop(run.id, false)}>
+          Stop it, keep the trade
+        </button>
+      ) : null}
+    </>
+  );
+}
+export const RunSaid = ({ alone, run }: { alone: Alone; run: AloneRun }): JSX.Element => (
+  <>
+    <Said alone={alone} at={`stop:${run.id}`} />
+    <Said alone={alone} at={`back:${run.id}`} />
+  </>
+);
+
+// ---------------------------------------------------------------- all of it
+
+export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.Element {
+  return (
+    <button type="button" className="item lab-idea" onClick={() => alone.look({ is: 'run', id: run.id })}>
+      <Face of={run.coin} />
+      <span className="name">
+        <span>{run.name}</span>
+        <small>
+          {run.state === 'running'
+            ? run.began
+              ? `Trades by itself since ${when(run.began)}`
+              : 'Trades by itself'
+            : run.state === 'waiting'
+              ? 'Waits for your wallet'
+              : run.closing
+                ? 'Stopped, and still closing'
+                : `Over${run.ended ? ` since ${when(run.ended)}` : ''}`}
+        </small>
+      </span>
+      <span className="n">
+        {run.made ? (
+          <b className={toneOf(run.made.total)}>{exact(run.made.total)}</b>
+        ) : run.state === 'waiting' ? null : (
+          <small>Not known</small>
+        )}
+      </span>
+    </button>
+  );
+}
+/** Whether there is anything to show in the small list beside the field. */
+export const hasAlone = (alone: Alone): boolean => {
+  const now = known(alone.now);
+  return alone.here && ((alone.list?.length ?? 0) > 0 || (now !== null && now.acts.length > 0));
+};
+export function AloneList({ alone, most = 4, stops = true }: { alone: Alone; most?: number; stops?: boolean }): JSX.Element {
+  const all = alone.list ?? [],
+    on = all.filter((one) => one.state !== 'over' || one.closing),
+    shown = [...on, ...all.filter((one) => !on.includes(one))].slice(0, Math.max(on.length, most)),
+    now = known(alone.now),
+    others = now ? kindsOf(now).filter((one) => one.kind !== 'strategy') : [];
+  return (
+    <>
+      {shown.map((one) => (
+        <RunLine key={one.id} alone={alone} run={one} />
+      ))}
+      {others.length && stops ? <p className="words">Also: {others.map((one) => one.words).join(', ')}.</p> : null}
+      {now?.off || !stops ? null : (
+        <button type="button" className="item lab-words" onClick={() => alone.look({ is: 'all' })}>
+          Stop everything
+        </button>
+      )}
+    </>
+  );
+}
+
+const short = (wallet: string): string => `${wallet.slice(0, 6)}…${wallet.slice(-4)}`;
+/** One press stops what we can stop. What only a wallet can end stands under it, with its own button, and nothing here says "off" before both sides do. */
+export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.Element {
+  const now = known(alone.now),
+    why = whyOf(alone.now, 'Looking at everything that can trade for you.'),
+    pays =
+      known(useLive(plug.pay?.items ?? NOT_YET))?.filter((one) => one.kind === 'repeat' && one.way === 'out' && one.state === 'runs')
+        .length ?? 0,
+    [pressed, press] = useState(false),
+    busy = alone.busy === 'all';
+  useEffect(() => {
+    if (now?.off) press(false);
+  }, [now?.off]);
+  if (!now)
+    return (
+      <div className="lab-answer" role="status">
+        <h2>{alone.now.is === 'loading' ? 'Looking…' : 'This can’t be checked right now.'}</h2>
+        <p>{why}</p>
+      </div>
+    );
+  const kinds = kindsOf(now),
+    may = mayStop(now),
+    holds = alone.list?.some((one) => one.state === 'running' && (one.holds === null || one.holds.length > 0)) ?? true,
+    stays = [
+      ...(pays ? [`${countOf(pays, 'repeated payment')} to somebody. ${pays === 1 ? 'It ends' : 'They end'} where you pay people.`] : []),
+      ...now.stays.map((one) => `${one}.`),
+    ],
+    stopAll = (closes: boolean): void => {
+      press(true);
+      alone.stopAll(closes);
+    };
+  return (
+    <div className="alone-all">
+      <div className="lab-answer">
+        <h2 role="status">{busy ? 'Stopping everything…' : headOf(now)}</h2>
+        <p>
+          {now.off
+            ? 'Nothing of yours opens a trade by itself.'
+            : pressed && !busy && !may && now.wallets.length
+              ? 'What we can stop is stopped. The rest is in your own wallet, and only that wallet can end it.'
+              : now.unread.length
+                ? 'Something of yours may still trade where nothing could be read. We keep asking.'
+                : 'One press stops all that we can stop. It ends for good and doesn’t come back by itself.'}
+        </p>
+        {may ? (
+          <p className="picks">
+            <button type="button" className="press" disabled={alone.busy !== null} aria-busy={busy} onClick={() => stopAll(true)}>
+              {busy ? 'Stopping' : holds ? 'Stop everything and close' : 'Stop everything'}
+            </button>
+            {holds && !busy ? (
+              <button type="button" className="press quiet" disabled={alone.busy !== null} onClick={() => stopAll(false)}>
+                Stop everything, keep open trades
+              </button>
+            ) : null}
+          </p>
+        ) : null}
+        <Said alone={alone} at="all" />
+      </div>
+      {kinds.length || now.unread.length ? (
+        <ul className="alone-kinds">
+          {kinds.map((one) => (
+            <li key={one.kind}>
+              <b>{one.words}</b>
+              <span>{one.state}</span>
+            </li>
+          ))}
+          {now.unread.map((one) => (
+            <li key={one} className="unread">
+              <b>{one}</b>
+              <span>can’t be checked right now</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {now.wallets.map((one) => {
+        const own = one.count - one.elsewhere;
+        return (
+          <section key={one.wallet} className="alone-wallet">
+            <h3>Your wallet {short(one.wallet)}</h3>
+            <p>
+              {one.here
+                ? 'It buys by itself, straight at the exchange. Only a signature of this wallet ends that.'
+                : 'It buys by itself, and only a signature of that wallet ends it. Open that wallet here, then press again.'}
+            </p>
+            {one.here ? (
+              <p className="picks">
+                {own ? (
+                  <button
+                    type="button"
+                    className="press"
+                    disabled={alone.busy !== null}
+                    aria-busy={alone.busy === 'wallet'}
+                    onClick={() => alone.endWallet(false)}
+                  >
+                    {alone.busy === 'wallet' ? 'Waiting for your wallet' : `End ${own === 1 ? 'it' : `all ${own}`} with one signature`}
+                  </button>
+                ) : null}
+                {one.elsewhere ? (
+                  <button type="button" className="press quiet" disabled={alone.busy !== null} onClick={() => alone.endWallet(true)}>
+                    {own ? 'Also end' : 'End'} {countOf(one.elsewhere, 'order')} from other apps
+                  </button>
+                ) : null}
+              </p>
+            ) : null}
+            {one.elsewhere ? <p className="dim">One from another app may be a stop that protects you. Look there first.</p> : null}
+            {one.here ? <Said alone={alone} at="wallet" /> : null}
+          </section>
+        );
+      })}
+      {stays.length ? (
+        <section className="alone-stays">
+          <h3>What stays</h3>
+          <ul>
+            {stays.map((one) => (
+              <li key={one}>{one}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}

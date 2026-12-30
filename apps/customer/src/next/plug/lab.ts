@@ -89,6 +89,8 @@ export interface LabTrade {
   readonly exit: Dec;
   /** After its own costs. */
   readonly net: Dec;
+  /** The same in percent of what the trade was worth. Null: it can't be said. */
+  readonly percent: Dec | null;
   readonly ended: 'rule' | 'stop' | 'target' | 'turned' | 'end';
 }
 export type LabVerdict =
