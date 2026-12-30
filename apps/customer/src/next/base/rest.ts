@@ -104,26 +104,33 @@ export function restHidden(): void {
     resting.set(room, again);
   }
 }
-const ahead = new Set<(room: HTMLElement, size: number) => void>();
-/** Whoever puts something of a room in its place by hand, once it stands, does so here for one that is only laid out, at `size`. Returns what ends it. */
-export function whenLaidOut(f: (room: HTMLElement, size: number) => void): () => void {
+type Ahead = (room: HTMLElement, size: number) => (() => void) | void;
+const ahead = new Set<Ahead>();
+/**
+ * Whoever puts something of a room in its place by hand, once it stands, does so here for one that is only laid out, at `size`. What `f` returns is called
+ * when all of it has its place, so that it can be measured. Returns what ends it.
+ */
+export function whenLaidOut(f: Ahead): () => void {
   ahead.add(f);
   return () => void ahead.delete(f);
 }
 /**
  * A room that was built behind the other one and has never stood: it is styled and laid out once, as large as it will be, and rests. Otherwise the first way
- * there pays for all of that. It takes the page 30 to 100 ms at a stroke, so call it when nobody needs the page.
+ * there pays for all of that. It takes the page 30 to 100 ms at a stroke, so call it when nobody needs the page, and once more when the app has drawn what
+ * was measured.
  */
 export function layOutHidden(size: number): void {
   if (!able()) return;
+  const then: ((() => void) | void)[] = [];
   for (const room of roomsHere()) {
     if (!isHidden(room) || resting.has(room)) continue;
-    for (const f of ahead) f(room, size);
+    for (const f of ahead) then.push(f(room, size));
     for (const el of sized(room)) keepSize(el, size);
   }
   restHidden();
   // Asking where one of its parts is makes the browser find out for all of them. What it finds, it keeps.
   for (const room of resting.keys()) for (const el of sized(room)) el.firstElementChild?.getBoundingClientRect();
+  for (const f of then) f?.();
 }
 /** The room that comes stands again. Call it as soon as the app shows it. */
 export function wake(): void {

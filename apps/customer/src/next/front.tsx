@@ -387,7 +387,10 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   useEffect(() => {
     if (!deskBelow) return;
     const gone = new AbortController();
-    void freeMoments(gone.signal)().then(() => (gone.signal.aborted ? undefined : layOutHidden(sizeThen('desk', FIRST.desk))));
+    const free = freeMoments(gone.signal),
+      lay = () => (gone.signal.aborted ? undefined : layOutHidden(sizeThen('desk', FIRST.desk)));
+    // Its lists and charts learn how much room they have from the first time, and draw what fits. The second time lays that out.
+    void free().then(lay).then(free).then(lay);
     return () => gone.abort();
   }, [deskBelow]);
   const between = useRef<Way | null>(null);
