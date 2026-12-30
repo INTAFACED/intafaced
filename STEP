@@ -1,5 +1,5 @@
-print(page.url().replace(kit.PUBLIC,''));
-await page.getByRole('button',{name:'Markets',exact:true}).or(page.getByRole('link',{name:'Markets',exact:true})).first().click(); await t.settle();
-print(page.url().replace(kit.PUBLIC,''));
-await t.snap('04-markets');
-return (await page.locator('[aria-label*="ollow"], [aria-label*="atch"], [aria-label*="tar"]').evaluateAll(es=>es.slice(0,30).map(e=>e.tagName+' '+e.getAttribute('aria-label')+' '+e.getAttribute('aria-pressed'))));
+await page.locator('[role=dialog] button[aria-label=Close], button[aria-label=Close]').first().click({timeout:5000}).catch(e=>print(kit.why(e)));
+await page.keyboard.press('Escape');
+await t.settle();
+await t.snap('05-after-close');
+return await page.locator('[role=dialog]').allInnerTexts();
