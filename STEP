@@ -1,4 +1,4 @@
-await page.bringToFront(); await page.goto('https://app.local-test.invalid/money'); await kit.wait(4000);
+await page.getByRole('tab',{name:'People',exact:true}).click(); await kit.wait(800);
 await page.getByText('By link',{exact:true}).filter({visible:true}).first().click(); await kit.wait(500);
 await page.getByPlaceholder('0',{exact:true}).filter({visible:true}).first().fill('1.05');
 await page.getByRole('button',{name:/^Review/}).first().click(); await kit.wait(1500);
@@ -6,7 +6,7 @@ await hold(page,'Hold to make the link');
 await page.getByRole('button',{name:/^Copy the link/}).waitFor({timeout:45000}).catch(()=>print('not yet live'));
 await page.getByRole('button',{name:'Take back'}).click(); await kit.wait(12000);
 await t.snap('A-takenback-laptop');
-await page.goto('https://app.local-test.invalid/money'); await kit.wait(4000);
+await page.goto('https://app.local-test.invalid/money'); await kit.wait(5000);
 const body = await page.locator('body').innerText();
 print(body.match(/Pay somebody[\s\S]{0,100}/)?.[0]);
 print(body.match(/Between you and others[\s\S]{0,300}/)?.[0]);
