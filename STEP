@@ -1,0 +1,6 @@
+await t.go('/home').catch(e=>print(e.message));
+await t.draws?.(30).catch(()=>{});
+const d = page.getByRole('button',{name:/Follow a trader/}).or(page.getByRole('link',{name:/Follow a trader/}));
+print('laptop url', page.url(), 'doors', await d.count(), await page.getByText('Test an idea').count());
+if (await d.count()) await d.first().scrollIntoViewIfNeeded();
+print(await t.snap('home-laptop'));
