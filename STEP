@@ -1,10 +1,6 @@
-await form('Pay');
-await page.getByRole('textbox',{name:/^To/}).first().fill(globalThis.bh);
-await page.getByRole('textbox',{name:/They get|Amount/}).first().fill('2.03');
-await page.waitForTimeout(1500);
-await right(new RegExp(globalThis.bh));
-await page.getByRole('button',{name:'Every week',exact:true}).click();
-await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Review/}).click({timeout:8000});
-await page.waitForTimeout(6000);
-await t.snap('a-repeat-review');
+globalThis.hold = async (pg) => { const h = pg.getByRole('button',{name:/Hold to/}).last(); const box = await h.boundingBox({timeout:8000}); await pg.mouse.move(box.x+box.width/2, box.y+box.height/2); await pg.mouse.down(); await pg.waitForTimeout(3000); await pg.mouse.up(); };
+globalThis.signs=[];
+await hold(page);
+await page.waitForTimeout(25000);
+print(globalThis.signs);
+await t.snap('a-repeat-on');
