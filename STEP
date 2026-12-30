@@ -1,1 +1,4 @@
-const G = globalThis.__proof; const r = await G.trade('get', { runId: G.runId }, true); print(r.state, JSON.stringify(r.ended), JSON.stringify(r.permission), 'holds', JSON.stringify(await G.held()), 'fills', (await G.fills()).length, JSON.stringify(r.log.slice(0,2)));
+const G = globalThis.__proof; await page.reload(); await page.waitForSelector('main.fo'); await G.wait(6000);  G.out = print;
+const r = await G.trade('result', { runId: G.runId }, true); print(JSON.stringify(r.copied.funding), JSON.stringify(r.copied.orders.map((o)=>[o.market,o.side,o.size,o.price,o.fee,o.at])));
+print(JSON.stringify(await G.exchange('/account-summary', { account: G.of })));
+await G.sum(); print(await G.say(page,'.fo-copy')); await t.snap('r1-hour');
