@@ -41,6 +41,8 @@ const SAID: Readonly<Record<RefusalCode, string>> = {
 export const AWAY = 'Testing isn’t answering right now. Everything else works. Try again in a minute.';
 /** Asked and not answered: it may have been tested. The lab knows the same question again, so asking it once more is no second try. */
 export const LOST = 'The answer got lost on the way. Press again to get it. That doesn’t count as another try.';
+/** A delete nobody answered. Their list is read again, and it knows. */
+export const PERHAPS_GONE = 'The answer got lost on the way. If the idea isn’t in your list any more, it is deleted.';
 /** Its own first words are the best name an idea has: they find it again in the list. The lab keeps 80 letters of them. */
 export function nameOf(words: string): string {
   const all = words.trim().replace(/\s+/g, ' ');

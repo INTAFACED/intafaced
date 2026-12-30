@@ -107,7 +107,10 @@ export const draftOf = (d: DraftReply, rates: LabRates | null, days: Days | null
   coin: d.strategy.coin,
   step: d.strategy.interval,
   says: d.readBack,
-  notes: d.notes.map(remark),
+  // What was filled in is asked for by itself, so the lab's own sentence about it isn't said a second time.
+  notes: d.notes.filter((one) => !(d.notNamed?.length && one.line === null && one.why.startsWith('You named no '))).map(remark),
+  assumed: (d.notNamed ?? []).map((one) => (one === 'interval' ? 'step' : 'part')),
+  part: 'percentOfMoney' in d.strategy.size ? d.strategy.size.percentOfMoney : null,
   rates,
   money: START,
   from: days && at(days.from),
@@ -216,13 +219,15 @@ function resultOf(t: TestReply): LabResult | null {
     list: t.trades.map(tradeOf),
   };
 }
+/** What a person wrote for it, every letter. */
+export const textOf = ({ from, text }: Pick<StrategyReply, 'from' | 'text'>): string | null =>
+  from === 'words' || from === 'pine' ? (text ?? null) : null;
 export const isPretend = (data: CandleSource): boolean => data.network === 'pretend';
 export function testOf(
   t: TestReply,
-  of: Pick<StrategyReply, 'strategy' | 'readBack'>,
+  of: Pick<StrategyReply, 'strategy' | 'readBack' | 'from' | 'text'>,
   coin: string,
   /** What the idea was when somebody first said it in these words. */ first: StrategyReply | null,
-  /** What they typed, while this page still knows it. */ typed: string | undefined,
 ): LabTest {
   const result = t.state === 'done' ? resultOf(t) : null;
   return {
@@ -233,7 +238,8 @@ export function testOf(
     coin,
     step: of.strategy.interval,
     name: of.strategy.name,
-    words: typed ?? (first?.from === 'words' && !first.strategy.name.endsWith('…') ? first.strategy.name : null),
+    // A changed number came as rules, which nobody typed: then it is the words it was changed from.
+    words: textOf(of) ?? (first && textOf(first)),
     says: of.readBack,
     numbers: numbersOf(of.strategy),
     apart: (first && apart(of.strategy, first.strategy)) || [],

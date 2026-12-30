@@ -13,7 +13,7 @@ import { coinIn, isPine } from './words.ts';
 /** What a visitor typed before they went to sign in. It comes back into the field, once, and nothing begins by it. */
 let carried = '';
 
-export type Busy = 'read' | 'test' | 'final' | 'also' | null;
+export type Busy = 'read' | 'test' | 'final' | 'also' | 'forget' | null;
 const LOADING = { is: 'loading' } as const;
 const NO_TEST = still<LabTest>(LOADING);
 const NO_ROWS = still<readonly LabRow[]>(LOADING);
@@ -52,6 +52,9 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     [settings, setSettings] = useState<LabSettings>({}),
     [draft, setDraft] = useState<LabDraft | null>(null),
     [no, setNo] = useState<LabNo | null>(null),
+    /** What the lab said about an idea that was just deleted, until they do something else. */ [gone, setGone] = useState<string | null>(
+      null,
+    ),
     [busy, setBusy] = useState<Busy>(null),
     [at, setAt] = useState<string | null>(null),
     [beside, setBeside] = useState<string | null>(null),
@@ -71,6 +74,7 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
   const leave = (): void => {
     turn.current++;
     setBusy(null);
+    setGone(null);
   };
   useEffect(() => {
     here.current = true;
@@ -80,6 +84,7 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
   const pine = isPine(text),
     said = coinIn(text, coins),
     coin = said ?? settings.coin ?? looked;
+  const unfinished = known(useLive(lab.unfinished));
   const ideas = useLive(lab.ideas),
     test = useLive(useKept([lab, at], () => (at ? lab.test(at) : NO_TEST))),
     other = useLive(useKept([lab, beside], () => (beside ? lab.test(beside) : NO_TEST))),
@@ -126,15 +131,25 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     carried = text;
     door();
   }
-  function read(words = text): void {
+  function read(words = text, chosen = settings): void {
     if (!words.trim() || away) return;
     if (who?.as === 'visitor') return signIn();
     const named = coinIn(words, coins);
     void ask(
       'read',
-      () => lab.read({ text: words, by: isPine(words) ? 'pine' : 'words', settings: { ...settings, ...(named ? {} : { coin }) } }),
+      () => lab.read({ text: words, by: isPine(words) ? 'pine' : 'words', settings: { ...chosen, ...(named ? {} : { coin }) } }),
       setDraft,
     );
+  }
+  function fresh(words = '', of: string | null = null): void {
+    leave();
+    setText(words);
+    setChanges(of);
+    setSettings({});
+    setNo(null);
+    setDraft(null);
+    setBeside(null);
+    setAt(null);
   }
   return {
     part: lab,
@@ -165,6 +180,8 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
       stop.current?.abort();
       leave();
       setText(next);
+      // What they chose stood beside the old words. The new ones may say it themselves, and otherwise it is asked for again.
+      if (!isPine(next)) setSettings({});
       setDraft(null);
       setNo(null);
     },
@@ -217,16 +234,28 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void) {
     },
     compare: (id: string | null): void => setBeside(id),
     /** Back to the field: empty, or with the words of the idea they stand at. */
-    fresh(words = '', of: string | null = null): void {
-      leave();
-      setText(words);
-      setChanges(of);
-      setSettings({});
-      setNo(null);
-      setDraft(null);
-      setBeside(null);
-      setAt(null);
+    fresh,
+    /** What they left out of their sentence, chosen now. It is read again, and nothing is tested. */
+    choose(next: Partial<LabSettings>): void {
+      if (busy) return;
+      const all = { ...settings, ...next };
+      setSettings(all);
+      read(text, all);
     },
+    gone,
+    forget: (): void => {
+      if (idea)
+        void ask(
+          'forget',
+          () => lab.forget(idea.id),
+          ({ says }) => {
+            fresh();
+            setGone(says);
+          },
+        );
+    },
+    /** Said yes to and never tested. Not while it waits here, and not while its words stand in the field already. */
+    unfinished: unfinished && !waits && unfinished.words.trim() !== text.trim() ? unfinished : null,
   };
 }
 export type Lab = ReturnType<typeof useLab>;

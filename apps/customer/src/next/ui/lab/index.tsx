@@ -16,7 +16,9 @@ import {
   Elsewhere,
   Examples,
   Failed,
+  Forget,
   Go,
+  Gone,
   Hurts,
   Ideas,
   Kept,
@@ -84,6 +86,7 @@ function Asking({ lab }: { lab: Lab }): JSX.Element {
           ) : (
             <Go lab={lab} name={name} />
           )}
+          <Gone lab={lab} />
         </div>
       </Pane>
       {lab.draft || lab.no ? null : (
@@ -187,6 +190,7 @@ function Answered({ lab }: { lab: Lab }): JSX.Element {
         {t && t.kind === 'try' ? <Numbers lab={lab} test={t} /> : null}
         <div className="list">
           <Tries lab={lab} rows={rows} />
+          <Forget lab={lab} />
         </div>
       </Pane>
       <Pane className="lab-every">

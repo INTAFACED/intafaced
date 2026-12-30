@@ -13,6 +13,7 @@ export function labLater(lab: Later<LabPart>): LabPart {
   return {
     waits: lab.live((now) => now.waits),
     ideas: lab.live((now) => now.ideas),
+    unfinished: lab.live((now) => now.unfinished),
     tests: perKey((idea) => lab.live((now) => now.tests(idea))),
     test: perKey((id) => lab.live((now) => now.test(id))),
     elsewhere: perKey((id) => lab.live((now) => now.elsewhere(id))),
@@ -21,5 +22,6 @@ export function labLater(lab: Later<LabPart>): LabPart {
     again: (test, numbers) => ask((now) => now.again(test, numbers)),
     final: (test) => ask((now) => now.final(test)),
     also: (test, coin) => ask((now) => now.also(test, coin)),
+    forget: (idea) => ask((now) => now.forget(idea)),
   };
 }

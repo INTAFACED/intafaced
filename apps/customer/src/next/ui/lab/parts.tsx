@@ -248,6 +248,13 @@ const Elapsed = ({ since }: { since: Time }): JSX.Element => {
     </span>
   );
 };
+/** In whole minutes, so that who hears the page is told when it changes and not every second. */
+const Left = ({ until }: { until: Time | null }): JSX.Element => {
+  const s = until === null ? null : (until - useNow(5_000)) / 1000;
+  return (
+    <>{s === null ? 'takes a few minutes.' : s < 45 ? 'is nearly done.' : `takes about ${countOf(Math.ceil(s / 60), 'more minute')}.`}</>
+  );
+};
 /** The past of a coin comes once, and whoever asked first waits minutes for it. They see that it goes on, may leave, and lose nothing by it. */
 export function Longer({ wait, name, stop }: { wait: LabWait; name: string; stop?: () => void }): JSX.Element {
   return (
@@ -256,8 +263,8 @@ export function Longer({ wait, name, stop }: { wait: LabWait; name: string; stop
       <p role="status">
         {wait.for === 'past' ? (
           <>
-            <b>Fetching the past prices of {name}.</b> Nobody has tested on them yet, so this once it takes a few minutes. You can look
-            around the app meanwhile: the test goes on by itself, and its answer waits here.
+            <b>Fetching the past prices of {name}.</b> That happens only once, and <Left until={wait.until} /> You can look around the app
+            meanwhile: the test goes on by itself, and its answer waits here.
           </>
         ) : (
           <>
@@ -298,6 +305,54 @@ export function Go({ lab, name }: { lab: Lab; name: string }): JSX.Element {
         </span>
       )}
     </footer>
+  );
+}
+const SHARES: readonly (readonly [part: Dec, name: string])[] = [
+  ['100', 'All the money'],
+  ['50', 'Half of it'],
+  ['25', 'A quarter'],
+  ['10', 'A tenth'],
+];
+/** What they never said. The lab has to put something there, so it stands before the yes as a choice of theirs, and never as a surprise after it. */
+function Assumed({ draft, lab }: { draft: LabDraft; lab: Lab }): JSX.Element | null {
+  const shows = (what: 'step' | 'part'): boolean => draft.assumed.includes(what) || (!lab.pine && lab.settings[what] !== undefined),
+    row = <T extends string>(
+      name: string,
+      what: 'step' | 'part',
+      all: readonly (readonly [T, string])[],
+      on: string | null,
+    ): JSX.Element | null =>
+      shows(what) ? (
+        <div role="group" aria-label={name}>
+          <span>{name}</span>
+          <span className="picks">
+            {all.map(([value, says]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={on === value}
+                disabled={lab.busy !== null}
+                onClick={() => lab.choose({ [what]: value })}
+              >
+                {says}
+              </button>
+            ))}
+          </span>
+        </div>
+      ) : null,
+    left = draft.assumed.length;
+  if (!shows('step') && !shows('part')) return null;
+  return (
+    <section className="lab-assumed">
+      <h3>{left ? 'You didn’t say this, so the lab filled it in. Is it right?' : 'You chose this.'}</h3>
+      {row('Each trade uses', 'part', SHARES, draft.part)}
+      {row(
+        'It looks at the price every',
+        'step',
+        STEPS.map((step) => [step, STEP[step]] as const),
+        draft.step,
+      )}
+    </section>
   );
 }
 export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; foot?: ReactNode }): JSX.Element {
@@ -350,6 +405,7 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
         </dl>
         <p>The last stretch of these days stays closed, for one final check.</p>
       </section>
+      <Assumed draft={draft} lab={lab} />
       {draft.cannot ? (
         <p className="warn" role="alert">
           {draft.cannot}
@@ -837,9 +893,15 @@ export function Ideas({ lab, on }: { lab: Lab; on?: string | null }): JSX.Elemen
     why = whyOf(lab.ideas, 'Reading your ideas.');
   if (!all)
     return <p className="words">{lab.isVisitor ? 'Sign in, and every idea you test stays here with how often you tried it.' : why}</p>;
-  if (!all.length) return <p className="words">None yet. Every idea you test stays here, with how often you tried it.</p>;
+  if (!all.length)
+    return lab.unfinished ? (
+      <Unfinished lab={lab} />
+    ) : (
+      <p className="words">None yet. Every idea you test stays here, with how often you tried it.</p>
+    );
   return (
     <>
+      <Unfinished lab={lab} />
       {lab.goesOn === null ? null : (
         <p className="words" role="status">
           One more is on its way. It waits for the past prices of its coin, and then comes in here by itself.
@@ -851,6 +913,50 @@ export function Ideas({ lab, on }: { lab: Lab; on?: string | null }): JSX.Elemen
     </>
   );
 }
+/** The app was closed while the first prices came. The words go back into the field, and only another yes tests them. */
+const Unfinished = ({ lab }: { lab: Lab }): JSX.Element | null =>
+  lab.unfinished ? (
+    <button type="button" className="item lab-idea" onClick={() => lab.fresh(lab.unfinished!.words)}>
+      <Face of={lab.unfinished.coin} />
+      <span className="name">
+        {lab.unfinished.words}
+        <small>Not tested yet. Press to go on.</small>
+      </span>
+    </button>
+  ) : null;
+/** Deleting is asked once, because nothing brings it back. That the tries stay is said before, and the lab says it again after. */
+export function Forget({ lab }: { lab: Lab }): JSX.Element | null {
+  const [sure, set] = useState(false),
+    { idea } = lab;
+  useEffect(() => set(false), [idea?.id]);
+  if (!idea) return null;
+  const n = idea.tries.market;
+  return sure ? (
+    <div className="lab-forget" role="group" aria-label="Delete this idea">
+      <p>
+        <b>Delete this idea for good?</b> Your words, its tests and their results go. That you tried {n === 1 ? 'once' : `${n} times`} on{' '}
+        {idea.coin} stays, because otherwise luck would soon look like skill.
+      </p>
+      <button type="button" className="press" disabled={lab.busy !== null} aria-busy={lab.busy === 'forget'} onClick={lab.forget}>
+        {lab.busy === 'forget' ? 'Deleting' : 'Delete for good'}
+      </button>
+      <button type="button" className="press quiet" autoFocus onClick={() => set(false)}>
+        Keep it
+      </button>
+    </div>
+  ) : (
+    <button type="button" className="item lab-words" onClick={() => set(true)}>
+      Delete this idea
+    </button>
+  );
+}
+/** What is left of it, in the lab's own words. */
+export const Gone = ({ lab }: { lab: Lab }): JSX.Element | null =>
+  lab.gone ? (
+    <p className="lab-gone" role="status">
+      {lab.gone}
+    </p>
+  ) : null;
 function IdeaLine({ lab, one, on }: { lab: Lab; one: LabIdea; on: boolean }): JSX.Element {
   const rows = known(useLive(lab.part.tests(one.id))),
     last = rows?.find((r) => r.state === 'done') ?? null,

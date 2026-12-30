@@ -461,6 +461,51 @@
     }
   }
 }
+/* What they never said: bright enough that nobody says yes without seeing it. */
+:is(.glass, .ph) .lab-back .lab-assumed {
+  grid-column: 1 / -1;
+  gap: 8px;
+  padding: 11px 13px 12px;
+  border-radius: var(--r);
+  background: rgba(var(--t3), 0.05);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.3);
+  & > div {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    color: var(--w2);
+  }
+  & > div > span:first-child {
+    width: 168px;
+  }
+}
+:is(.glass, .ph) .lab-forget {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid var(--hair);
+  & p {
+    flex: 1 0 100%;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & b {
+    color: var(--w1);
+    font-weight: 590;
+  }
+  & .press {
+    width: auto;
+    height: 28px;
+    margin: 0;
+  }
+}
+:is(.glass, .ph) .lab-gone {
+  color: var(--w1);
+  max-width: 88ch;
+  text-wrap: pretty;
+}
 /* The first past of a coin takes minutes, so the wait has a place of its own and a clock that goes on. */
 :is(.glass, .ph) .lab-longer {
   grid-column: 1 / -1;
@@ -1063,6 +1108,27 @@
     & .press:first-child {
       flex: 1;
     }
+  }
+  & .lab-longer {
+    order: -1;
+    & .press {
+      height: 44px;
+    }
+  }
+  & .lab-assumed > div > span:first-child {
+    width: 100%;
+  }
+  & .lab-forget {
+    padding: 12px 16px;
+    & .press {
+      height: 44px;
+      flex: 1;
+      justify-content: center;
+    }
+  }
+  & .lab-gone {
+    padding: 0 6px;
+    line-height: 19px;
   }
   & .lab-said b {
     font-weight: 560;

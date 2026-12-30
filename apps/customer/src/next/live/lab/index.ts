@@ -5,6 +5,7 @@
 import {
   LAB_CONFIRM,
   LAB_CREATE_IDEA,
+  LAB_DELETE_IDEA,
   LAB_DRAFT,
   LAB_ELSEWHERE,
   LAB_FINAL,
@@ -26,11 +27,25 @@ import { sleep } from '@intafaced/contracts/sleep';
 import type { ZodType } from 'zod';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../../shared/api';
 import type { Live } from '../../plug';
-import type { LabAnswer, LabNo, LabPart, LabRates, LabStarted, LabTest, LabWait } from '../../plug/lab';
+import type { LabAnswer, LabNo, LabPart, LabRates, LabStarted, LabTest, LabUnfinished, LabWait } from '../../plug/lab';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { DOOR, nameOf, noOf, OTHER, readable, wordsOf } from './said';
-import { costsOf, daysFor, draftOf, elsewhereOf, ideaOf, ratesOf, rowsOf, settingsOf, START, testOf, unsetIn, type Days } from './shape';
+import { DOOR, nameOf, noOf, OTHER, PERHAPS_GONE, readable, wordsOf } from './said';
+import {
+  costsOf,
+  daysFor,
+  draftOf,
+  elsewhereOf,
+  ideaOf,
+  ratesOf,
+  rowsOf,
+  settingsOf,
+  START,
+  testOf,
+  textOf,
+  unsetIn,
+  type Days,
+} from './shape';
 import { changed, isSame } from './numbers';
 
 export interface LabDeps {
@@ -63,6 +78,8 @@ const ONE_ROW: ReadonlySet<Call> = new Set<Call>([LAB_TRY, LAB_FINAL, LAB_ELSEWH
 const STUMBLES: ReadonlySet<string | undefined> = new Set<RefusalCode>(['lab.source_down', 'lab.database_down']);
 const MOST_STUMBLES = 30;
 const MOST_LOST = 5;
+/** An idea whose test never began is offered again for this long. */
+const UNFINISHED_MS = 24 * 3_600_000;
 const SIGN_IN = { missing: 'unread', why: DOOR } as const;
 const STOPPED: LabNo = { ok: false, words: 'You stopped it, and nothing was tested.' };
 
@@ -72,8 +89,6 @@ interface Kept {
   readonly days: Days | null;
   readonly rates: LabRates | null;
   readonly mine: readonly IdeaReply[];
-  /** What they typed for it. */
-  readonly typed?: string;
   /** What was already done for it when an answer was lost on the way, so that a second press goes on from there. */
   strategy?: StrategyReply;
   idea?: IdeaReply;
@@ -123,7 +138,8 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
     };
     try {
       for (let asked = 0, stumbled = 0; why && asked < MOST_ASKED[why]; asked++) {
-        if ((mine as LabWait | null)?.for !== why) show({ since, for: why });
+        const left = !answer.ok && why === 'past' ? answer.waitSeconds : undefined;
+        show({ since, for: why, until: left === undefined ? null : Date.now() + left * 1000 });
         await sleep(AGAIN_MS);
         if (userId.read() !== user || stop?.aborted) break;
         const now = await once(record, ids, body);
@@ -211,8 +227,6 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
     return (has(list) && list.value.ideas.find((one) => one.ideaId === t.ideaId)?.coin) || strategy.coin;
   };
 
-  /** What somebody typed for a strategy they said yes to. The lab keeps only what it understood. */
-  const typed = new Map<string, string>();
   const test = perKey((id): Live<LabTest> =>
     live(
       (get) => `${whose(get)} ${id}`,
@@ -227,7 +241,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
         if (!of) return LOADING;
         const coin = coinOf(get, t, of.strategy);
         return {
-          value: testOf(t, of, coin, firstOf(list.value.strategies, of.strategy), typed.get(`${whose(get)} ${t.strategyId}`)),
+          value: testOf(t, of, coin, firstOf(list.value.strategies, of.strategy)),
           at: now.at,
           ...(now.late ? { late: true } : {}),
         };
@@ -241,7 +255,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
   const isOther = (user: string): boolean => userId.read() !== user;
   const door: LabNo = { ok: false, words: DOOR, door: true };
 
-  async function readIn(user: string, body: unknown, typedFor?: string): Promise<LabAnswer<Kept>> {
+  async function readIn(user: string, body: unknown): Promise<LabAnswer<Kept>> {
     const draft = await ask(LAB_DRAFT, {}, body);
     if (isOther(user)) return OTHER;
     if (!draft.ok) return noOf(draft);
@@ -256,7 +270,6 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       rates: ratesOf(market.data),
       mine: mine.data.ideas,
       days: daysFor(mine.data.ideas, market.data, coin, interval, Date.now()),
-      ...(typedFor ? { typed: typedFor } : {}),
     };
     drafts.set(draft.data.draftId, kept);
     return { ok: true, value: kept };
@@ -277,7 +290,6 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
     if (isOther(user)) return OTHER;
     if (!yes.ok) return noOf(yes);
     kept.strategy = yes.data;
-    if (kept.typed) typed.set(`${user} ${yes.data.strategyId}`, kept.typed);
     return { ok: true, value: yes.data };
   }
   async function send(
@@ -322,6 +334,20 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       (get) => ({ value: get(waits), at: Date.now() }),
     ),
     ideas: live(whose, (get) => map(ideas(get), (list) => list.ideas.map(ideaOf))),
+    unfinished: live(whose, (get) => {
+      const mine = ideas(get);
+      return map(strategies(get), ({ strategies: said }): LabUnfinished | null => {
+        const newest = said.reduce<StrategyReply | null>((a, b) => (a && a.confirmedAt >= b.confirmedAt ? a : b), null),
+          words = newest && textOf(newest);
+        // With an idea on the same coin and candles its prices were here, so nothing had to wait and nothing was left behind.
+        const isLeft =
+          has(mine) &&
+          !!newest &&
+          Date.now() - Date.parse(newest.confirmedAt) < UNFINISHED_MS &&
+          !mine.value.ideas.some((one) => one.coin === newest.strategy.coin && one.interval === newest.strategy.interval);
+        return isLeft && words ? { words, coin: newest.strategy.coin } : null;
+      });
+    }),
     tests: perKey((id) =>
       live(
         (get) => `${whose(get)} ${id}`,
@@ -351,7 +377,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       const said = settingsOf(settings),
         // Pine brings a name of its own.
         name = by === 'words' ? nameOf(text) : undefined;
-      const kept = await readIn(user, { from: by, text, ...(name ? { name } : {}), ...(said ? { settings: said } : {}) }, text.trim());
+      const kept = await readIn(user, { from: by, text, ...(name ? { name } : {}), ...(said ? { settings: said } : {}) });
       return kept.ok ? { ok: true, value: draftOf(kept.value.draft, kept.value.rates, kept.value.days, cannot(kept.value)) } : kept;
     },
     async confirm(id, how = {}) {
@@ -408,7 +434,7 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       const { t, of, idea } = was.value,
         next = changed(of.strategy, numbers);
       if (!next) return { ok: false, words: wordsOf('lab.format_invalid')! };
-      const kept = await readIn(user, { from: 'format', text: JSON.stringify(next) }, typed.get(`${user} ${of.strategyId}`));
+      const kept = await readIn(user, { from: 'format', text: JSON.stringify(next) });
       if (!kept.ok) return kept;
       // They said yes to these numbers by typing them. Anything else that came back is another idea, and would have to be read first.
       if (!isSame(kept.value.draft.strategy, next)) return { ok: false, words: wordsOf('lab.hash_wrong')! };
@@ -438,6 +464,16 @@ export function createLab({ api, userId, read, answered, again }: LabDeps): LabP
       if (made.data.state === 'running') pending.set(made.data.testId, { user, root: id });
       again(keyOf(user, 'markets', id));
       return began(user, made.data, coin);
+    },
+    async forget(id) {
+      const user = userId.read();
+      if (user === null) return door;
+      const gone = await ask(LAB_DELETE_IDEA, { ideaId: id }, {});
+      if (isOther(user)) return OTHER;
+      again(keyOf(user, 'ideas'), keyOf(user, 'strategies'));
+      if (!gone.ok) return gone.reason === 'uncertain' ? { ok: false, words: PERHAPS_GONE } : noOf(gone);
+      for (const [key, one] of over) if (one.ideaId === id) over.delete(key);
+      return { ok: true, value: { says: gone.data.says } };
     },
   };
 }

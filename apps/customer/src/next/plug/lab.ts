@@ -55,6 +55,10 @@ export interface LabDraft {
   readonly says: readonly string[];
   /** What it left out, or does otherwise than they may think. */
   readonly notes: readonly LabRemark[];
+  /** What they never said and the lab filled in, so the page asks for it before the yes. `part` is how much of the money goes into each trade. */
+  readonly assumed: readonly ('step' | 'part')[];
+  /** How much of the money goes into each trade, in percent. Null: it is an amount in dollars. */
+  readonly part: Dec | null;
   readonly rates: LabRates | null;
   /** What the test begins with. */
   readonly money: Dec;
@@ -157,7 +161,7 @@ export interface LabTest {
   readonly coin: LabCoin;
   readonly step: LabStep;
   readonly name: string;
-  /** What they typed, to change it. Null: only a piece of it is known any more, or it was code. */
+  /** What they typed or pasted, to change it. Null: it isn't known. */
   readonly words: string | null;
   readonly says: readonly string[];
   readonly numbers: readonly LabNumber[];
@@ -229,6 +233,13 @@ export interface LabStarted {
 export interface LabWait {
   readonly since: Time;
   readonly for: 'past' | 'lab';
+  /** Roughly when it is over. Null: nobody knows. */
+  readonly until: Time | null;
+}
+/** An idea somebody said yes to that was never tested, because the app was closed while the first prices of its coin were fetched. */
+export interface LabUnfinished {
+  readonly words: string;
+  readonly coin: LabCoin;
 }
 
 export interface LabPart {
@@ -236,6 +247,7 @@ export interface LabPart {
   readonly waits: Live<LabWait | null>;
   /** This person's own, the newest first. */
   readonly ideas: Live<readonly LabIdea[]>;
+  readonly unfinished: Live<LabUnfinished | null>;
   /** Every test of one idea, the newest first. */
   tests(idea: string): Live<readonly LabRow[]>;
   test(id: string): Live<LabTest>;
@@ -257,6 +269,8 @@ export interface LabPart {
   final(test: string): Promise<LabAnswer<LabStarted>>;
   /** What this test tested, on another market. */
   also(test: string, coin: LabCoin): Promise<LabAnswer<LabStarted>>;
+  /** Deletes an idea for good, with its words, tests and results. How often somebody tried stays, and the answer says so. */
+  forget(idea: string): Promise<LabAnswer<{ readonly says: string }>>;
   /** Lets it trade by itself. Absent until there is an engine for it, and then no screen offers it. */
   run?(test: string): Promise<LabAnswer<{ readonly id: string }>>;
 }

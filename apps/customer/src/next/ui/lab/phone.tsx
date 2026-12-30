@@ -15,7 +15,9 @@ import {
   Elsewhere,
   Examples,
   Failed,
+  Forget,
   Go,
+  Gone,
   Hurts,
   Ideas,
   Kept,
@@ -91,6 +93,11 @@ function Room({ plug, part, back, door }: { plug: Plug; part: LabPart; back: () 
     (document.activeElement as HTMLElement | null)?.blur();
     top.current?.querySelector('.lab-back, .lab-asks')?.scrollIntoView({ block: 'nearest' });
   }, [asked, lab.at]);
+  // A wait of minutes stands where they look, and not under what they have read.
+  const isLong = lab.waits !== null && !lab.at;
+  useEffect(() => {
+    if (isLong) top.current?.querySelector('.lab-longer')?.scrollIntoView({ block: 'center' });
+  }, [isLong]);
   return (
     <main className={`lab ${lab.at ? 'answered' : 'asking'}`} data-open ref={top}>
       {lab.at ? <Answered lab={lab} /> : <Asking lab={lab} back={back} />}
@@ -122,13 +129,14 @@ function Asking({ lab, back }: { lab: Lab; back: () => void }): JSX.Element {
         ) : (
           <Go lab={lab} name={name} />
         )}
+        <Gone lab={lab} />
       </Pane>
       {lab.draft || lab.no ? null : (
         <Part name="Or begin with one of these">
           <Examples lab={lab} most={3} />
         </Part>
       )}
-      {all?.length ? (
+      {all?.length || lab.unfinished ? (
         <Part name="Your ideas">
           <Ideas lab={lab} />
         </Part>
@@ -217,6 +225,7 @@ function Answered({ lab }: { lab: Lab }): JSX.Element {
               Change the words
             </button>
           )}
+          <Forget lab={lab} />
         </Part>
       ) : null}
       {t && r ? (
