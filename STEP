@@ -1,8 +1,6 @@
-const r = await call('GET', '/v1/looks'); print(Math.round((Date.now() - asked)/1000), 's', JSON.stringify(r.body.looks?.map((l) => [l.state, l.progress?.percent])));
-for (const [n, address] of people.entries()) {
-  const a0 = Date.now(); const s = await call('POST', '/v1/looks', { address }); const a1 = Date.now() - a0;
-  if (s.body.state !== 'ready') { print(n, s.body.state); continue; }
-  const b0 = Date.now(); const q = await call('POST', '/v1/looks', { address, terms: { money: '2500' } }); let x = q;
-  while (x.body.state === 'reading' && Date.now() - b0 < 20000) { await new Promise((d) => setTimeout(d, 150)); x = await call('GET', '/v1/looks/' + q.body.id); }
-  print(n, 'same', a1, 'ms | with $2,500', Date.now() - b0, 'ms', x.body.state, '|', s.body.answer.says.slice(0, 3).join(' '));
-}
+const post = async (b) => (await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).json();
+const p4 = await post({ type: 'portfolio', user: people[4] });
+const w = Object.fromEntries(p4); const from = Date.now() - 95 * 864e5;
+for (const k of ['allTime', 'month', 'perpAllTime']) { const v = w[k]; print(k, v.accountValueHistory.map(([t, x], i) => [Math.round((t - Date.now()) / 864e5 * 10) / 10, +x, +v.pnlHistory[i][1]]).filter(([d]) => d > -96).map((x) => x.join('/')).join(' ')); }
+const m = await post({ type: 'userNonFundingLedgerUpdates', user: people[4], startTime: Math.round(from) });
+print(m.length, m.slice(0, 60).map((x) => `${Math.round((x.time - Date.now()) / 864e5 * 10) / 10}:${x.delta.type}:${x.delta.usdc ?? x.delta.usdcValue ?? x.delta.amount}`).join(' '));
