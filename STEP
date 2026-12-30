@@ -1,7 +1,7 @@
-await kit.price('ETH',2430); await kit.wait(6000);
-const b=await kit.venueBook(user); print(JSON.stringify(b.positions).replace(/0x[0-9a-fA-F]+/g,'0x'), 'free', String(await kit.venueMoney(user)));
-await t.snap('after-liq');
-await page.goto('https://app.local-test.invalid/trade/futures'); await kit.wait(6000);
-await page.getByText('History',{exact:false}).first().click(); await kit.wait(2000);
-await t.snap('history-orders');
-for (const tab of ['Fills','Closed trades','Orders']) { const x=page.getByRole('button',{name:new RegExp('^'+tab)}).or(page.getByRole('tab',{name:new RegExp('^'+tab)})).first(); if(await x.count()){ await x.click(); await kit.wait(1500); await t.snap('history-'+tab.replace(' ','-')); print(tab,'shown'); } else print('no tab',tab); }
+await page.reload(); await kit.wait(7000);
+await t.snap('limit-reached');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,150}(limit|wait until|tomorrow).{0,150}/gi)?.slice(0,4));
+print('review disabled:', await page.getByRole('button',{name:/^Review · long/}).first().isDisabled().catch(e=>'?'));
+await page.goto('https://app.local-test.invalid/money/activity'); await kit.wait(6000);
+await t.snap('activity-liq');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1100));
