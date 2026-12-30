@@ -12,6 +12,8 @@ export class Teller {
   private running: Promise<void> | null = null;
   private timer: NodeJS.Timeout | null = null;
   private stopped = false;
+  /** Something was over while the last ones were being told. */
+  private isMore = false;
 
   constructor(
     private readonly options: {
@@ -25,13 +27,22 @@ export class Teller {
 
   /** Something is over, or the service has just started. */
   wake(): void {
-    if (this.stopped || this.running) return;
+    if (this.stopped) return;
+    if (this.running) {
+      this.isMore = true;
+      return;
+    }
+    this.isMore = false;
     this.running = this.work()
       .catch(() => {
         this.options.warn('a notice did not get away; it is tried again');
         this.later();
       })
-      .finally(() => (this.running = null));
+      .finally(() => {
+        this.running = null;
+        // It may have come after the table was found empty, and nobody else would tell it.
+        if (this.isMore) this.wake();
+      });
   }
 
   async stop(): Promise<void> {
@@ -51,11 +62,13 @@ export class Teller {
 
   private async work(): Promise<void> {
     const { store, bus } = this.options;
+    // The events are reached only when there is something to tell.
+    if (!(await store.toTell())) return;
+    const events = await bus();
+    // Reaching them can take a while, and somebody may open theirs or delete it meanwhile. So who is told is read only now.
     for (let one = await store.toTell(); one && !this.stopped; one = await store.toTell()) {
       const { id, person, state, askedAt } = one;
-      await (
-        await bus()
-      ).publish(
+      await events.publish(
         'followLookCompleted',
         { lookId: id, userId: person, outcome: state === 'ready' ? 'answered' : 'failed', askedAt: askedAt.toISOString() },
         { idempotencyKey: id },
