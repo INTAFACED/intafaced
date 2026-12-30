@@ -30,16 +30,6 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-// setup: the idea trades with $500, a trade by hand, an order from the own wallet
-await page.goto('https://app.local-test.invalid/lab'); await t.settle(); await kit.wait(1000);
-await page.getByRole('textbox').filter({visible:true}).first().fill("Buy ETH on the 1 minute chart when the 2 SMA crosses above the 3 SMA, sell when it crosses back below, stop at 1%");
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.getByRole('button',{name:'Yes, test this'}).waitFor(); if(await kit.vis(page.getByRole('button',{name:'A tenth',exact:true}))) { await page.getByRole('button',{name:'A tenth',exact:true}).click(); await kit.wait(2000);} await page.getByRole('button',{name:'Yes, test this'}).click();
-print('test done', await g.until(async()=>await kit.vis(page.getByRole('button',{name:/^Let it trade/}).first()),500));
-await page.getByRole('button',{name:/^Let it trade/}).first().click(); await kit.wait(1500); await page.getByRole('button',{name:/^I know/}).click();
-for (const [n,v] of [['It gets','500'],['One trade is worth','50'],['Stop after losing in a day','10'],['Stop after losing in all','20']]) await page.getByRole('textbox',{name:n,exact:true}).fill(v);
-await kit.wait(800); await page.getByRole('button',{name:'Let it trade',exact:true}).last().click(); await kit.wait(6000); print('LAB', g.oneLine(await g.see(page,'main.lab'),300));
-print(String(await t.long('BTC',1000,{stop:47600}).catch(e=>kit.why(e))).slice(-150));
-await g.ticket(t,'Buy','At a price').catch(e=>print(kit.why(e)));
-await page.getByRole('button',{name:/^Show that it’s your wallet/}).click(); await kit.wait(5000); const gi=page.getByRole('button',{name:/Put \$10,000 and 5 ETH/}); if(await gi.count()){ await gi.click(); await kit.wait(6000);} 
-await page.getByRole('textbox',{name:/You pay/}).fill('100'); await page.getByRole('textbox',{name:/At or below/}).fill('1500'); await kit.wait(1500); await page.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click(); await kit.wait(3500); await g.hold(page,/^Hold to/); await kit.wait(12000); print('ORDER', (await g.dlg(page,900)).slice(330,600)); 
-g.ph=await home('phone'); await kit.wait(2000);
+// the totals and the four questions, both faces
+g.four = async (label) => { for (const x of [t,g.ph]) { await g.money(label, x, ['/home','/money'],14); await x.go('/home'); for (const q of ['how much money do i have','what do i have open','what can i lose today','am i safe']) { print(x.size+' Q '+q+' -> '+g.oneLine(String(await x.ask(q).catch(kit.why)), 420)); await x.page.keyboard.press('Escape'); await x.page.keyboard.press('Escape'); } } };
+await g.four('s2');
