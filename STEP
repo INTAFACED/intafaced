@@ -1,2 +1,2 @@
-await hold(t); await kit.wait(15000); await t.draws(60);
-print((await tail(t,'',900)).replace(/https?:\/\/\S+/g,'[link]')); await t.snap('link-made');
+await page.getByRole('button', {name:/^Take back/}).first().click(); await t.draws(60); await kit.wait(20000); await t.draws(60);
+print(await tail(t,'',900)); const a = await page.locator('body').innerText(); print(a.split('All your money')[1]?.slice(0,200)); await t.snap('link-back');
