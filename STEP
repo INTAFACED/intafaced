@@ -101,25 +101,16 @@ const ledger = async (x) => { const since = '2026-12-01T00:00:00.000Z'; const pa
 const brief = (l) => ({ fills: l.fills.length, arrivals: l.arrivals.map((x) => [x.kind, x.asset, x.amount]), departures: l.departures.map((x) => [x.kind ?? x.status ?? '', x.asset ?? '', x.amount, x.fee ?? x.networkFee ?? '']) });
 globalThis.keep ??= {};
 const a=Object.assign(t,{user});
-const order=page.getByRole('form',{name:/Order for/}).first();
-print('visible',await order.locator('button:visible').allInnerTexts());
-print(await order.locator('.lossDetails').evaluateAll(es=>es.map(e=>[e.outerHTML.slice(0,170),e.getBoundingClientRect().width])));
-{
-await page.setViewportSize({width:1710,height:980});
 await go(a,'/trade/futures?from=film&layout=pro&place=positions');
 const order=page.getByRole('form',{name:/Order for/}).first();
-await order.waitFor({timeout:15000});await kit.wait(1600);
-const market=()=>order.getAttribute('aria-label');
-print('initial',await market());
-const bid=page.getByLabel('Bids',{exact:true}).getByRole('button');
-await bid.first().click({timeout:7000});
-await kit.wait(950);print("after bid",await market(),(await kit.squash(order)).slice(0,420),await order.locator("input[type=checkbox]").count());
-if (!(await order.getByText("Post only",{exact:true}).isVisible())) await order.locator("button.lossDetails").click({timeout:4000});
-const post=order.getByLabel('Post only',{exact:true});
-await order.getByText('Post only',{exact:true}).click({timeout:4500});
-const price=order.getByRole('textbox',{name:'Limit price',exact:true});
-const levels=[];
-for (let i of [1,2,0]){
-await bid.nth(i).click({timeout:3500});await kit.wait(150);levels.push(await price.inputValue());same('post only',await post.isChecked(),true)}
-same('different levels',new Set(levels).size,3);same('no open orders',(await book(a,'/open-orders')).length,0);
-}
+await order.waitFor({timeout:15000});await kit.wait(1000);
+await page.keyboard.press('Control+k');const input=page.getByRole('combobox').filter({visible:true}).last();await input.fill('eth btc 15m');await kit.wait(900);
+const top=(await page.getByRole('option').filter({visible:true}).first().innerText()).split('\n')[0];print('layout',top);if(!/^ETH BTC 15m/.test(top))throw Error('layout missing');
+await page.keyboard.press('Enter');await kit.wait(2400);
+const chart=coin=>page.locator('.chart[data-market="'+coin+'-PERP"] [role="application"]').first();
+await chart('BTC').focus({timeout:5000});await chart('ETH').hover({timeout:5000});
+print(await page.evaluate(()=>[document.activeElement.closest('.chart')?.dataset.market,document.querySelector('.chart:hover')?.dataset.market]));
+await page.keyboard.press('s');await kit.wait(1100);
+print('ticket',await order.getAttribute('aria-label'),(await kit.squash(order)).slice(-90));
+same('ticket target',await order.getAttribute('aria-label'),'Order for BTC-PERP');
+same('no open orders',(await book(a,'/open-orders')).length,0);
