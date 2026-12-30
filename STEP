@@ -1,3 +1,23 @@
-globalThis.P = print;
-await pp.evaluate(() => scrollTo(0, 0));
-await ph.snap('dead-end'); await scr();
+await t.go?.('/trade');
+const key = await page.evaluate(() => {
+  const keys = Object.keys(localStorage).filter((k) => /^intafaced\.next\.[^.]+\./.test(k) && !k.includes('.visitor.'));
+  const who = keys.map((k) => k.split('.')[2].split(':')[0]).find((w) => /^[0-9a-f-]{20,}$/i.test(w));
+  if (!who) return `none: ${keys.join(' ')}`;
+  const key = `intafaced.next.${who}.command`;
+  localStorage.setItem(key, JSON.stringify({ uses: {}, words: [], recent: ['split the dinner bill with zzold', 'long btc 500'] }));
+  return 'planted';
+});
+print(key);
+const offered = async () => {
+  await page.reload();
+  await page.waitForTimeout(8000);
+  await page.keyboard.press('Control+k');
+  const box = page.getByRole('combobox').filter({ visible: true }).last();
+  await box.waitFor();
+  await page.waitForTimeout(1000);
+  const said = [];
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowUp'); await page.waitForTimeout(300); said.push(await box.inputValue()); }
+  return said;
+};
+print('first load: ' + JSON.stringify(await offered()));
+print('second load: ' + JSON.stringify(await offered()));
