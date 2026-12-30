@@ -1,0 +1,15 @@
+await t.out(500);
+await page.waitForTimeout(1000);
+await page.goto(`${kit.PUBLIC}/coin/ETH`); await kit.settlePage(page);
+await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().click({timeout:6000});
+await page.getByText('From my wallet',{exact:true}).first().click({timeout:6000});
+await page.getByRole('button',{name:/^Show that it/}).click({timeout:8000});
+await page.getByRole('button',{name:/^Put .* in it$/}).click({timeout:12000});
+await page.waitForTimeout(5000);
+await page.getByRole('tab',{name:'At a price',exact:true}).click({timeout:5000});
+await page.getByRole('textbox',{name:/^You pay/}).fill('50');
+await page.getByRole('button',{name:'−10%',exact:true}).click({timeout:5000});
+await page.getByRole('button',{name:/^Review/}).click({timeout:8000});
+await page.getByRole('button',{name:/^Hold to buy/}).click({delay:1300,timeout:12000});
+await page.waitForTimeout(6000);
+print(await kit.squash(page.locator('.form').filter({visible:true}).last()));
