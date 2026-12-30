@@ -165,6 +165,53 @@ describe('7: money that waits', () => {
   });
 });
 
+// Catches: "stopped for good" while the network can still take the stopping back, and then the order sells after all.
+describe('an order that was stopped', () => {
+  it('is over only when that stands in a final block, and runs on when the network takes it back', async () => {
+    const stop = await placed();
+    await desk.pass(1_000, 60);
+    const ends = async () => {
+      for (const s of (await desk.end(WALLET, stop.id)).steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
+      await desk.settle();
+    };
+    expect((await desk.view(WALLET)).plans).toMatchObject([{ state: 'active', settled: false }]);
+    const before = chain.newest;
+    await ends();
+    expect((await desk.view(WALLET)).plans).toMatchObject([
+      { state: 'stopped', settled: false, note: expect.stringContaining('not in a final block yet') },
+    ]);
+    chain.rewind(before);
+    await desk.settle();
+    expect((await desk.view(WALLET)).plans).toMatchObject([{ state: 'active', settled: false }]);
+    await ends();
+    await desk.pass(1_000, 60);
+    expect((await desk.view(WALLET)).plans).toMatchObject([{ state: 'stopped', settled: true, note: null }]);
+  });
+
+  it('or that sold, or whose time ran out, is over only then as well', async () => {
+    const sold = await placed();
+    await desk.settle();
+    await placed('1700');
+    await desk.pass(1_000, 60);
+    chain.give(WETH, ACCOUNT, eth(1));
+    desk.setPrice(1_790);
+    expect(chain.settle(await uidOf(sold), ACCOUNT, sold.params, sold.schedule)).toBe(true);
+    desk.setPrice(2_000);
+    await desk.settle();
+    const of = async (id: Hex) => (await desk.view(WALLET)).plans.find((p) => p.id === id);
+    expect(await of(sold.id)).toMatchObject({ state: 'settling', settled: false });
+    await desk.pass(1_000, 60);
+    expect(await of(sold.id)).toMatchObject({ state: 'finished', settled: true });
+    const ran = (await desk.view(WALLET)).plans.find((p) => p.id !== sold.id)!;
+    expect(ran).toMatchObject({ state: 'active', settled: false });
+    chain.goTo(ran.endsAt + 5);
+    await desk.settle();
+    expect(await of(ran.id as Hex)).toMatchObject({ state: 'finished', settled: false });
+    await desk.pass(1_000, 60);
+    expect(await of(ran.id as Hex)).toMatchObject({ state: 'finished', settled: true });
+  });
+});
+
 describe('2: one of our nodes stands still for a quarter of an hour', () => {
   it('a stop whose price has fallen is offered in the first round, whichever node answers', async () => {
     for (let round = 0; round < 15; round++) {
