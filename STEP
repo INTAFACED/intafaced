@@ -1,4 +1,11 @@
-print(page.url());
-await t.long('BTC', 1000, { stop: false }).then(r => print(r)).catch(e => print(e.message));
-print(page.url());
-await t.snap('after-long');
+// position with a stop, then half closed
+await t.close('BTC', { half: true }).then(r => print(r)).catch(e => print(e.message));
+await t.snap('after-half');
+const txt = await page.locator('body').innerText();
+print(txt.slice(0, 200));
+print(txt.slice(txt.indexOf('Positions'), txt.indexOf('Positions') + 500));
+// open the history tab
+await page.getByText('History', { exact: true }).first().click(); await page.waitForTimeout(1500);
+const h = await page.locator('body').innerText();
+print(h.slice(h.indexOf('Positions'), h.indexOf('Positions') + 900));
+await page.getByText('Positions', { exact: false }).first().click();
