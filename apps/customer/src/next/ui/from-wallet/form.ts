@@ -190,6 +190,16 @@ export function useWalletForm(it: FromWallet, { coin, side, amount, price: first
   };
 }
 export type WalletForm = ReturnType<typeof useWalletForm>;
+/** "Base": said beside the amount in their wallet once that wallet also trades on a network which this amount doesn't count. Otherwise null. */
+export function useCountedOn(): string | null {
+  const plug = usePlug(),
+    it = plug.fromWallet,
+    here = useKnown(it?.here),
+    now = useKnown(it?.now),
+    on = useKnown(plug.money?.places)?.find((x) => x.where === 'wallet')?.on;
+  if (!here || !on?.length || !now?.network || on.includes(now.network) || !Object.values(now.have).some((x) => !isZero(x))) return null;
+  return on.length > 2 ? `${on.length} other networks` : on.join(' and ');
+}
 /** What the wallet has of it, for the line over the button. */
 export const haveWords = (now: WalletNow | null, asset: string, words: (x: Sum) => string): string | null => {
   const amount = now?.wallet === 'ready' ? now.have[asset] : undefined;

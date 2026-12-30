@@ -32,7 +32,6 @@ import {
   endsHow,
   factsOf,
   fullDay,
-  holds,
   isOver,
   meansOf,
   nameOf,
@@ -278,9 +277,10 @@ function WalletForm({
           </button>
         </Say>
       ) : null}
-      {f.least && f.give ? (
+      {f.now?.network || (f.least && f.give) ? (
         <div className="tells">
-          <Tell name="You get at least">{about(f.least)}</Tell>
+          {f.least && f.give ? <Tell name="You get at least">{about(f.least)}</Tell> : null}
+          {f.now?.network ? <Tell name="It trades on">{f.now.network}</Tell> : null}
         </div>
       ) : null}
     </Form>
@@ -462,7 +462,7 @@ export function GlassFromWallet(): JSX.Element | null {
   return (
     <Pane className="fw-between" label="From your wallet">
       <h2>From your wallet</h2>
-      {holds(p.now) ? <p className="fw-holds">{holds(p.now)}</p> : null}
+      {p.has ? <p className="fw-holds">{p.has}</p> : null}
       <div className="fw-list">
         <Orders of={going} />
         <button type="button" onClick={() => open('allows', { k: 'fromwallet' })}>
@@ -491,7 +491,7 @@ export function GlassWalletPlace(): JSX.Element {
           <Sign of="wallet" />
           <b>From your wallet</b>
         </p>
-        <Say>{holds(p.now) ?? WHY}</Say>
+        <Say>{p.has ?? WHY}</Say>
         {p.now?.notes?.map((words) => (
           <Say key={words} warn>
             {words}

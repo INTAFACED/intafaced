@@ -30,7 +30,6 @@ import {
   endsHow,
   factsOf,
   fullDay,
-  holds,
   isOver,
   meansOf,
   nameOf,
@@ -131,7 +130,8 @@ function WalletForm({
     }),
     buys = side === 'buy',
     unit = buys ? 'USDC' : a.symbol,
-    stops = f.trouble?.weight === 'stops';
+    stops = f.trouble?.weight === 'stops',
+    hasThere = haveWords(f.now, unit, thereIs);
   return (
     <>
       <div className="sh-body fw-form" data-way={f.way}>
@@ -248,7 +248,13 @@ function WalletForm({
         off={!f.ready}
         press={() => f.ask && open({ k: 'surewallet', ask: f.ask }, at)}
         step={f.step}
-        note={f.proves ? 'One signature. It is free and moves nothing.' : haveWords(f.now, unit, thereIs)}
+        note={
+          f.proves
+            ? 'One signature. It is free and moves nothing.'
+            : hasThere && f.now?.network
+              ? `${hasThere} on ${f.now.network}`
+              : hasThere
+        }
         answer={stops ? f.trouble!.words : f.gets ? <>You get about {about(f.gets)}</> : null}
       >
         Review
@@ -434,7 +440,7 @@ export function PhoneFromWallet(): JSX.Element | null {
   return (
     <Pane className="from-wallet" label="From your wallet">
       <Title to={{ k: 'fromwallet' }}>From your wallet</Title>
-      {holds(p.now) ? <p className="fw-holds">{holds(p.now)}</p> : null}
+      {p.has ? <p className="fw-holds">{p.has}</p> : null}
       {going.slice(0, 4).map((x) => (
         <WalletLine key={x.id} x={x} />
       ))}
@@ -465,7 +471,7 @@ export function PhoneWalletPlace(): JSX.Element {
         <Sign of="wallet" />
         <span>
           <b>From your wallet</b>
-          <small>{holds(p.now) ?? WHY}</small>
+          <small>{p.has ?? WHY}</small>
         </span>
       </div>
       {p.now?.notes?.map((words) => (

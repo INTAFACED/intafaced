@@ -61,6 +61,8 @@ export interface Place {
   keptBy: string;
   /** The person's own address there, when there is one. */
   address: string | null;
+  /** Of a wallet: the networks whose coins are counted here, by name. What it holds on another one isn't in `value`. */
+  on?: readonly string[];
   /** The sum of the `holdings` that lie here and have arrived, as they are written (`Holding.cents`). */
   value: Dec;
   mayLeave: Dec;

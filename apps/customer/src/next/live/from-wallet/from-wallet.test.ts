@@ -40,7 +40,7 @@ import type { Paid } from '../moves/sending/send';
 import type { Reading } from '../services';
 import { derive, type Store } from '../store';
 import { createFromWallet, type FromWalletDeps, type Going } from './index';
-import { itemsOf, permitsOf } from './items';
+import { itemsOf, networkOf, permitsOf } from './items';
 import { ofUnits, unitsOf } from './steps';
 
 const { desk, quote } = EXAMPLES,
@@ -342,6 +342,14 @@ describe('before anybody signs', () => {
   });
   // Catches: an order that can’t be paid, and a network fee spent on it.
   // Catches: "Body: Invalid input: expected undefined, received object" under the first press, so nobody could show that a wallet is theirs (seen on a walk).
+  // Catches: a public network named for coins that lie on one of our own, where nobody looking there finds them, and a wrong name for one nobody knows.
+  it('names the network that the amounts were counted on, and never one it isn’t sure of', () => {
+    const on = (some: Partial<typeof desk>) => networkOf({ ...desk, ...some });
+    expect(on({ practice: null })).toBe('Ethereum Sepolia');
+    expect(on({ practice: { gives: [] } })).toBe('our own network');
+    expect(on({ practice: null, chainId: 5 })).toBeNull();
+    expect(stand().it.now.read()).toMatchObject({ value: { network: on({}) } });
+  });
   it('proves the wallet and fetches practice coins with calls the service can read', async () => {
     const s = stand({
       answer: ({ path }) =>

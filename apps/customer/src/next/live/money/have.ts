@@ -203,11 +203,24 @@ export function haveOf(seen: Seen, now: number): Have {
     stuck: readonly Stuck[],
     read: Place['read'],
     at: number,
+    on?: readonly string[],
   ) => {
     const shown = stuck.filter((one) => positive(one.amount));
     const held = sumOf(shown.map((one) => dec(one.amount) ?? ZERO));
     const mayLeave = str(sub(value, held));
-    places.push({ where, name: NAMES[where], keptBy, address, value: str(value), mayLeave, stuck: shown, read, at, ...aside(where) });
+    places.push({
+      where,
+      name: NAMES[where],
+      keptBy,
+      address,
+      value: str(value),
+      mayLeave,
+      stuck: shown,
+      read,
+      at,
+      ...(on ? { on } : {}),
+      ...aside(where),
+    });
   };
   const UNSAID = 'We couldn’t read what may leave';
 
@@ -315,6 +328,7 @@ export function haveOf(seen: Seen, now: number): Have {
     [{ why: 'other', words: 'Waiting for the network’s fee', amount: str(stays), until: null, parts: dry }],
     read.length === 0 || (silent && inWallet === ZERO) ? 'unknown' : read.some((one) => has(one.coins) && one.coins.late) ? 'old' : 'known',
     ages.length > 0 ? Math.min(...ages) : now,
+    seen.wallet.map((one) => one.name),
   );
 
   // ---- Spending, where there is one

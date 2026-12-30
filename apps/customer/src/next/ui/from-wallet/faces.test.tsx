@@ -10,6 +10,7 @@ import { soon } from '../columns/home.tsx';
 import { needs, type Page } from '../columns/trail.ts';
 import { Opens } from '../phone/opens.ts';
 import { useSureWallet } from './acts.ts';
+import { useCountedOn } from './form.ts';
 import { GlassFromWallet, GlassSwap, GlassWalletOrder, SureWallet } from './glass.tsx';
 import { CoinWalletLines, PhoneFromWallet, PhoneSureWallet, PhoneSwap, PhoneWalletOrder } from './phone.tsx';
 
@@ -146,6 +147,37 @@ const hold = async (words: string): Promise<void> => {
   on.setPointerCapture = () => undefined;
   await act(async () => void on.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerId: 1 })));
 };
+
+// Catches: "Your wallet $0.00" beside "$10,000.00 in it": the same wallet on two networks, and nobody says so.
+test('each amount of the wallet says which network it was counted on, and that it isn’t in the total where it isn’t', async () => {
+  const Beside = (): JSX.Element => <p className="beside">{useCountedOn()}</p>,
+    plug = (on: readonly string[], network: string | null): Plug => ({
+      ...plugOf(wallet({ now: live({ ...now, network }), permits: live([{ asset: 'USDC', most: '50', needed: '50', for: 'orders' }]) })),
+      money: partial<NonNullable<Plug['money']>>({ places: live([{ where: 'wallet', on } as never]) }),
+    });
+  for (const face of [<GlassFromWallet key="mac" />, <PhoneFromWallet key="phone" />]) {
+    const both = (
+      <>
+        {face}
+        <Beside />
+      </>
+    );
+    await show(plug(['TEST One'], 'TEST Two'), both);
+    expect(box.textContent).toContain('On TEST Two: $100.00 and 1 ETH. It isn’t in the total of your money');
+    expect(box.querySelector('.beside')!.textContent).toBe('TEST One');
+    // The same network, or one that nobody can name: nothing is said of it.
+    await show(plug(['TEST One', 'TEST Two'], 'TEST Two'), both);
+    expect(box.textContent).toContain('On TEST Two: $100.00 and 1 ETH');
+    expect(box.textContent).not.toContain('isn’t in the total');
+    expect(box.querySelector('.beside')!.textContent).toBe('');
+    await show(plug(['TEST One'], null), both);
+    expect(box.textContent).toContain('$100.00 and 1 ETH in it');
+  }
+  await show(plug(['TEST One'], 'TEST Two'), <PhoneSwap id="ETH" way="buy" from="wallet" at={0} />);
+  expect(box.textContent).toContain('$100.00 in your wallet on TEST Two');
+  await show(plug(['TEST One'], 'TEST Two'), <GlassSwap id="ETH" way="buy" from="wallet" />);
+  expect(box.textContent).toContain('It trades onTEST Two');
+});
 
 // Catches: a choice that leads nowhere, for a coin the wallet can't trade or while its service is off, and an empty place in Money.
 test('the choice stands only where the wallet can trade that coin, and nothing of it stands anywhere without its service', async () => {

@@ -60,10 +60,20 @@ export const onlyThere = (amount: Dec, coin: string): string =>
   `You have ${many(amount, 6)} ${coin} in your own wallet, and none in trading.`;
 /** What there is of it. Dollars in cents, rounded down: never more than there are. */
 export const thereIs = (x: Sum): string => sum(x.asset === 'USDC' ? { ...x, amount: round(x.amount, 2, 'floor') } : x);
-/** What lies in the wallet that trades it. Null: nothing does, or nobody could read it. */
-export function holds(now: { wallet: string; have: Readonly<Record<string, Dec>> } | null | undefined): string | null {
+/**
+ * What lies in the wallet that trades it, and on which network. `counted`: the networks that their money is counted on. Where this one isn't among them,
+ * it says that too: nobody may look for these amounts in the total. Null: nothing lies there, or nobody could read it.
+ */
+export function holds(
+  now: { wallet: string; network?: string | null; have: Readonly<Record<string, Dec>> } | null | undefined,
+  counted?: readonly string[],
+): string | null {
   const all = now?.wallet === 'ready' ? Object.entries(now.have).filter(([, amount]) => cmp(amount, '0') > 0) : [];
-  return all.length ? `${all.map(([asset, amount]) => thereIs({ asset, amount })).join(' and ')} in it` : null;
+  if (!all.length) return null;
+  const has = all.map(([asset, amount]) => thereIs({ asset, amount })).join(' and ');
+  return now?.network
+    ? `On ${now.network}: ${has}${counted && !counted.includes(now.network) ? '. It isn’t in the total of your money' : ''}`
+    : `${has} in it`;
 }
 /** Somebody who looks into their wallet finds another name there, and the same coin beside it that pays the network. */
 export const calledThere = (coin: string, now: { calls?: Readonly<Record<string, string>> } | null | undefined): string | null => {

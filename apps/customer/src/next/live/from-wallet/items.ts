@@ -27,6 +27,10 @@ const EXPLORERS: Readonly<Record<number, string>> = { 11155111: 'https://sepolia
 export const proofOf = (desk: DeskView, transaction: string | null | undefined): string | null =>
   transaction && desk.practice === null && EXPLORERS[desk.chainId] ? `${EXPLORERS[desk.chainId]}/tx/${transaction}` : null;
 
+/** Where the orders trade, as it stands in "on …". On a network of our own nobody finds anything by the public one's name. */
+const NAMES: Readonly<Record<number, string>> = { 11155111: 'Ethereum Sepolia' };
+export const networkOf = (desk: DeskView): string | null => (desk.practice ? 'our own network' : (NAMES[desk.chainId] ?? null));
+
 const ORDER: Record<OrderView['state'], WalletState> = {
   stored: 'waits',
   open: 'waits',

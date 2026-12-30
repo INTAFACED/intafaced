@@ -44,7 +44,7 @@ import type { Node, Paid } from '../moves/sending/send';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { notesOf } from './notes';
-import { asideOf, coinsOf, DOLLARS, itemsOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
+import { asideOf, coinsOf, DOLLARS, itemsOf, networkOf, ofOrder, permitsOf, priceOf, same, sorted, tokenOf, coinOf } from './items';
 import { agrees, ofUnits, permitsIn, refusedSteps, unitsOf } from './steps';
 import { AWAY, refusalOf } from './words';
 
@@ -352,6 +352,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return {
       value: {
         coins: coinsOf(d.value),
+        network: networkOf(d.value),
         wallet: m.value.is,
         have,
         calls: Object.fromEntries(d.value.tokens.flatMap((t) => (coinOf(t.symbol) === t.symbol ? [] : [[coinOf(t.symbol), t.symbol]]))),
