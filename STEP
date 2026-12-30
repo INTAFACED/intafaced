@@ -1,4 +1,5 @@
 t = await home('phone'); page = t.page;
-await page.goto('https://app.local-test.invalid/coin/LIT'); await page.waitForTimeout(7000);
-const body = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(page.url(), body.slice(0,700));
-await t.snap('phone-lit');
+await t.go('/markets'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/BANANA/}).or(page.getByRole('link',{name:/BANANA/})).first().click(); await page.waitForTimeout(4000);
+print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
+await t.snap('phone-banana');
