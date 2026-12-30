@@ -1,5 +1,2 @@
-const body=async(n=700)=>{const d=await page.locator('dialog[open]').allInnerTexts(); return (d.length?d.join('\n'):await page.locator('.side').allInnerTexts().then(a=>a.join('\n'))).slice(0,n)};
-const f=page.getByPlaceholder('Search or say what to do').or(page.locator('input[aria-label="Search or say what to do"]')).first();
-await f.click(); await page.keyboard.type('which did better btc or eth this month',{delay:15}); await page.waitForTimeout(2500);
-print(page.url(), '\n=== compare\n', await body()); await t.snap('home-compare');
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/Bitcoin|Ethereum|BTC|ETH/.test(b.innerText)).map(b=>b.innerText.replace(/\n/g,' ').slice(0,40)).join(' | ')));
+await t.snap('home-compare2');
+print(await page.locator('.side, [class*=side]').first().innerText().catch(()=>null));
