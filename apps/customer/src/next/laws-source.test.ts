@@ -739,6 +739,7 @@ live/from-wallet/index.ts
   =fuelShort → fuel.amount ×2 | takes ×2 | takes.amount
   =give → give ×2
   =have → have
+  =it → done
   =least → least | buy.decimals ×3 | buy ×3
   =leastPerPart → buy.decimals | buy
   =listed → value ×2
@@ -753,18 +754,20 @@ live/from-wallet/index.ts
   =q → sell ×2 | buy ×2
   =raise → raise.to | decimals
   =signature → order.typed | desk.chainId ×2 | typedData ×2 | value.chainId | value
+  =since → ask ×2
   =token → gives
   =units → give | sell.decimals | sell
   =v → value ×3 | view.value
   =valueOf → value
   =within → min#0:REPEAT_BPS
   =works → add#0:id
-  alike() equal#0 → trigger
-  alike() equal#1 → give | price
+  alike() equal#0 → price | trigger
+  alike() equal#1 → give ×2 | price ×2
   alike() filter#0 → from ×2
-  alike() same#1 → sell | buy
+  alike() same#1 → sell ×2 | buy ×2
   go() no#1 → stop
   go() → add#0:id
+  readyNow() away#0 → value
   sendStep() set#1 → max#0:block
   stillRight() → result
 live/from-wallet/items.ts
@@ -10921,7 +10924,7 @@ live/door/from-mail.ts → 1 | 0
 live/door/index.ts → 3 | 5
 live/door/mail-links.ts → 4 | 1
 live/door/words.ts → 0 | 16
-live/from-wallet/index.ts → 51 | 18
+live/from-wallet/index.ts → 52 | 20
 live/from-wallet/items.ts → 4 | 1
 live/from-wallet/later.ts → 0 | 2
 live/from-wallet/notes.ts → 0 | 2
