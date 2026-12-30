@@ -1,6 +1,6 @@
 W.start = async (x, side) => { const p = x.page; await p.goto(kit.PUBLIC + '/coin/ETH'); await kit.settlePage(p); await kit.wait(2500);
   if (x === W.h) { await p.getByRole('button', { name: side, exact: true }).first().tap(); await kit.wait(1500); await p.getByRole('button', { name: 'From my wallet' }).tap(); }
-  else { await p.locator('.s-do button:visible', { hasText: side }).first().click(); await kit.wait(1500); await p.locator('.side .lens button:visible', { hasText: 'From my wallet' }).click(); }
+  else { const go = p.locator('.s-do button:visible', { hasText: side }).first(); if (await go.count()) await go.click(); else await p.getByRole('tab', { name: side, exact: true }).click(); await kit.wait(1500); await p.locator('.side .lens button:visible', { hasText: 'From my wallet' }).click(); }
   await kit.wait(1200); };
 W.said = async (x) => x === W.h ? W.top(x) : kit.squash(x.page.locator('.side').last()).catch(() => '(none)');
 W.tap = async (x, n) => { const b = x.page.getByRole('button', { name: n }).or(x.page.getByRole('tab', { name: n })).last(); return x === W.h ? b.tap() : b.click(); };
