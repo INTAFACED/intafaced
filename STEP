@@ -1,4 +1,4 @@
-const p = t.page;
+t = await open("phone"); const p = t.page;
 await p.getByRole('button', { name: /Protect your money/ }).last().click();
 await p.getByRole('button', { name: 'Make my main key' }).click();
 await p.getByLabel(/^A friend:/).waitFor({ timeout: 30000 });
