@@ -1,8 +1,7 @@
 t = await open('phone'); page = t.page;
-await page.mouse.move(195, 600); for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 300); await page.waitForTimeout(250); }
-await page.waitForTimeout(1500);
-await t.snap('coin-offline-slim');
-await page.getByRole('button', { name: 'Long', exact: true }).click();
-await page.waitForTimeout(2000);
-await t.snap('form-offline');
-print(await page.evaluate(() => JSON.stringify([document.querySelector('header.top .feed')?.innerText, [...document.querySelectorAll('.c-aged')].map(e => e.parentElement.className + ': ' + e.innerText)])));
+const read = () => page.evaluate(() => ({ at: new Date().toISOString().slice(11,19), room: document.querySelector('header.top .feed')?.innerText, notes: [...document.querySelectorAll('.c-aged')].map(e => e.parentElement.className + ': ' + e.innerText) }));
+const s = new Date().getSeconds(); if (s < 50) await page.waitForTimeout((50 - s) * 1000);
+let last = '', n = 0, bad = 0;
+for (let i = 0; i < 34; i++) { const r = await read(); n++; const times = new Set([r.room, ...r.notes].map(x => (x||'').match(/\d\d:\d\d/)?.[0])); if (times.size !== 1) bad++; const line = JSON.stringify([r.room, r.notes]); if (line !== last) { print(r.at, line, times.size); last = line; } await page.waitForTimeout(600); }
+print('samples', n, 'mismatched', bad);
+await t.snap('form-offline-after');
