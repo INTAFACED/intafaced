@@ -1,5 +1,5 @@
 var G = globalThis.__proof, part = G.part; G.out = print;
-var { createRequire } = process.getBuiltinModule('node:module'), fs = process.getBuiltinModule('node:fs');
+var { createRequire } = process.getBuiltinModule("node:module"), fs = process.getBuiltinModule("node:fs");
 G.money = await import(createRequire(process.cwd() + '/services/svc-trade/package.json').resolve('@intafaced/ledger-client/money'));
 const { parseAmount: a, formatAmount: f, add, sub, mul, ZERO } = G.money;
 /** The run's own page beside what the exchange itself has for the account, worked out from its fills. */
@@ -12,24 +12,22 @@ G.sum = async () => {
   G.out(JSON.stringify({ state: run.state, orders: copied.orders.length, exchangeFills: fills.length, byItsOrders: f(cash), worth: run.worth, exchange: summary.equity, page: beside.page, copy: beside.copy, apart: beside.copy && f(sub(a(beside.copy), a(beside.page))), reasons: f(why), each: beside.reasons.map((r) => r.amount), words: beside.words, until: beside.until }));
 };
 
-await part('hour', async () => {
-  await kit.clock(new Date(Date.now() + 66 * 60_000).toISOString()); await G.wait(3000); await page.reload(); await page.waitForSelector('.fo-copy');
-  for (let n = 0; n < 20; n += 1) { await G.wait(2000); if (await page.locator('.fo-two').count()) break; }
-  await G.sum(); print('BESIDE', (await G.box(page))); await t.snap('5-beside');
+await part('stop', async () => {
+  print('holds', JSON.stringify(await G.held())); await G.sum();
+  await G.press(page, 'Stop following'); await G.wait(700); print('ASKS', (await G.box(page)).slice(0, 700)); await t.snap('a1-stop-asks');
+  const at = Date.now(); await G.press(page, 'Yes, stop it'); let run, off = null;
+  for (let n = 0; n < 80; n += 1) { await G.wait(500); run = await G.trade('get', { runId: G.runId }, true); if (!off && run.state === 'over') off = Date.now() - at; if (run.state === 'over' && !Object.keys(await G.held()).length) break; }
+  print('STOPPED after', off, 'ms, nothing held after', Date.now() - at, 'ms', run.state, JSON.stringify(run.ended), JSON.stringify(await G.held())); await G.wait(3000);
+  await G.sum(); print('OVER', await G.box(page)); await t.snap('a2-stopped');
+  const n0 = (await G.fills()).length; await G.made('/make', { coin: 'BTC', side: 'buy', size: 1 }); await G.wait(12000); print('a trade of theirs after the stop: new fills', (await G.fills()).length - n0);
+  await G.p.reload(); await G.p.waitForSelector('main.fo'); await G.wait(4000); await ph.snap('pa-stopped');
 });
-await part('goes on', async () => {
-  const urls = new Set();
-  for (const dir of fs.readdirSync('/proc')) if (/^\d+$/.test(dir)) try { const m = /(?:^|\0)DATABASE_URL=([^\0]*trade[^\0]*)/.exec(fs.readFileSync(`/proc/${dir}/environ`, 'utf8')); if (m) urls.add(m[1]); } catch {}
-  let moved = 0;
-  for (const url of urls) { const sql = ((m) => m.default ?? m)(createRequire(process.cwd() + '/packages/db/package.json')('postgres'))(url, { max: 1, onnotice: () => {} });
-    try { moved += (await sql`UPDATE trade.quant_live_runs SET permission_until = now() + interval '9 days' WHERE run_id = ${G.runId}`).count; } catch (x) { print('sql', x.code); } await sql.end(); }
-  print('end of the permission set to 9 days from now, rows', moved);
-  await page.reload(); await page.waitForSelector('.fo-copy'); await G.wait(6000);
-  print('SOON OVER', (await G.box(page)).slice(0, 330)); await t.snap('6-soon');
-  const at = Date.now(); await G.press(page, 'Let it go on');
-  for (let n = 0; n < 60; n += 1) { await G.wait(500); if (!(await page.getByRole('button', { name: /^(Let it go on|Waiting for your wallet)$/ }).filter({ visible: true }).count())) break; }
-  print('GOES ON after', Date.now() - at, 'ms:', (await G.box(page)).slice(0, 330)); await t.snap('7-on');
-  print('permission', JSON.stringify((await G.trade('get', { runId: G.runId }, true)).permission));
-  await G.does('SOL', 'sell', 300);
+await part('back', async () => {
+  const mine = async () => (await G.exchange('/account-summary', { account: { ...G.of, subAccount: null } }).catch(async () => (await G.exchange('/account-summary', { account: { venueId: G.of.venueId, owner: user } })))).equity;
+  const [before, lies] = [await mine(), (await G.exchange('/account-summary', { account: G.of })).equity];
+  await page.locator('main.fo').getByRole('button', { name: /^Bring its .* back$/ }).first().click();
+  for (let n = 0; n < 60; n += 1) { await G.wait(500); if (!(await page.locator('main.fo').getByRole('button', { name: /^(Bring its|Waiting for)/ }).count())) break; }
+  const [after, left] = [await mine(), (await G.exchange('/account-summary', { account: G.of })).equity];
+  print('BACK', JSON.stringify({ before, lies, after, came: f(sub(a(after), a(before))), left })); print(await G.box(page)); await t.snap('a3-back');
 });
-print('PART 4 OVER');
+print('PART 2 OVER');
