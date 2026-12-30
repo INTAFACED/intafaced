@@ -51,8 +51,17 @@ export const NAME: Record<Where, string> = {
   wallet: 'Your wallet',
   spending: 'Spending',
   protected: 'Protected money',
+  ideas: 'Your ideas',
+  orders: 'Wallet for orders',
 };
-const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card', protected: 'shield' };
+const SIGN: Record<Where, string> = {
+  trading: 'chart',
+  wallet: 'wallet',
+  spending: 'card',
+  protected: 'shield',
+  ideas: 'find',
+  orders: 'clock',
+};
 const RANGES = [
   ['1D', 'Day'],
   ['1W', 'Week'],
@@ -225,6 +234,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
     today = useMadeInADay(trades ? 'place' : null, p?.value),
     done = useKnown(plug.trades) ?? [],
+    { leave } = useContext(HouseIs),
     { rows } = useCol();
   if (!p || !may)
     return (
@@ -299,6 +309,9 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {byName ? <Row id="pay" to={{ k: 'pay' }} face={<Sign of="person" />} name="Pay somebody by name" /> : null}
         {ways.some((w) => w.from === where && w.to === 'somebody') ? (
           <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name={byName ? 'Send to an address' : 'Send to somebody'} />
+        ) : null}
+        {where === 'ideas' && leave ? (
+          <Row id="ideas" press={() => leave({ room: 'lab' })} face={<Sign of="find" />} name="Open your ideas" />
         ) : null}
         <Part name="What lies here" a="amount" b="worth" c="24h" />
         {mine

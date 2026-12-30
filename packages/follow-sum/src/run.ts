@@ -19,7 +19,7 @@ export const DAY_MS = 86_400_000;
 const hourOf = (atMs: number): number => Math.round(atMs / HOUR_MS) * HOUR_MS;
 const dayOf = (atMs: number): number => Math.floor(atMs / DAY_MS) * DAY_MS;
 export const afterOf = ({ before, side, size }: Fill): Amount => (side === 'buy' ? before + size : before - size);
-const isTurn = (before: Amount, after: Amount): boolean => before !== ZERO && after !== ZERO && before > ZERO !== after > ZERO;
+export const isTurn = (before: Amount, after: Amount): boolean => before !== ZERO && after !== ZERO && before > ZERO !== after > ZERO;
 
 interface Coin {
   readonly market: Market;
@@ -203,8 +203,58 @@ function shareOf(line: Amount, theirs: ReadonlyMap<number, Amount>, mine: Readon
 export const keepOf = ({ steps }: Pick<Market, 'steps'>, worth: Amount): Amount =>
   steps.reduce((most, { keep, less }) => max(most, mul(abs(worth), keep, 'ceil') - less), ZERO);
 /** The most times their money somebody may hold in a position of this worth. */
-const mostTimes = ({ steps }: Pick<Market, 'steps'>, worth: Amount): Amount =>
+export const mostTimes = ({ steps }: Pick<Market, 'steps'>, worth: Amount): Amount =>
   steps.reduce<MarginStep | undefined>((found, step) => (step.from <= worth || !found ? step : found), undefined)?.mostLeverage ?? SCALE;
+
+/** What the exchange takes: whole lots, always the smaller one. */
+export const wholeLots = (size: Amount, { lotDecimals }: Pick<Market, 'lotDecimals'>): Amount => {
+  const lot = SCALE / 10n ** BigInt(lotDecimals);
+  return (size / lot) * lot;
+};
+
+const grows = (held: Amount, to: Amount): boolean => abs(to) > abs(held) || isTurn(held, to);
+/**
+ * What of a copied size may be held: the person's limits and the exchange's stop what is new, and never close what is there. An order below the
+ * smallest one isn't sent, unless it closes the whole position.
+ */
+export function sizeOf(
+  { held, to: copied, middle, market }: { readonly held: Amount; readonly to: Amount; readonly middle: Amount; readonly market: Market },
+  {
+    have: worth,
+    others,
+    terms,
+    counts,
+  }: {
+    readonly have: () => Amount;
+    /** Everything else they hold, each at the price of now. */
+    readonly others: readonly { readonly worth: Amount; readonly market: Market }[];
+    readonly terms: Pick<Terms, 'mostLeverage' | 'mostPerMarket' | 'smallestOrder'>;
+    readonly counts: Pick<Counts, 'limits' | 'small'>;
+  },
+): { readonly to: Amount; readonly isLimited: boolean; readonly isTooSmall: boolean } {
+  let [to, isLimited] = [copied, false];
+  if (counts.limits && grows(held, to)) {
+    const have = worth();
+    const all = others.reduce((sum, other) => sum + other.worth, ZERO);
+    // The exchange has a limit of its own for each market: what the others need of the money can't stand behind this one as well.
+    const bound = others.reduce((sum, other) => sum + div(other.worth, mostTimes(other.market, other.worth), 'ceil'), ZERO);
+    const theExchange = mul(max(ZERO, have - bound), mostTimes(market, mul(abs(to), middle, 'ceil')), 'floor');
+    const own = min(mul(terms.mostLeverage, have, 'floor') - all, mul(terms.mostPerMarket, have, 'floor'));
+    const room = max(ZERO, min(own, theExchange));
+    const at = middle > ZERO ? div(room, middle, 'floor') : ZERO;
+    const most = counts.small ? wholeLots(at, market) : at;
+    if (abs(to) > most) {
+      isLimited = true;
+      const size = held !== ZERO && !isTurn(held, to) ? max(most, abs(held)) : most;
+      to = to > ZERO ? size : -size;
+      if (to === held) return { to, isLimited, isTooSmall: false };
+    }
+  }
+  if (counts.small && to !== ZERO && mul(abs(to - held), middle) < terms.smallestOrder)
+    // The trader is on the other side now: what is left of the old one goes, however small the new one would be.
+    return { to: isTurn(held, to) ? ZERO : held, isLimited, isTooSmall: true };
+  return { to, isLimited, isTooSmall: false };
+}
 
 /** A market may be quiet for some hours: then it has no bar, and its last price still stands. After this long nobody knows it any more. */
 const QUIET_MS = 3 * HOUR_MS;
@@ -214,16 +264,16 @@ const CUTS = 1n << 20n;
 /** External: nobody pays more than 4 percent of a position for an hour of holding it (Hyperliquid's page on funding, read 30 Dec 2026). */
 const PAID_AT_MOST = SCALE / 25n;
 /** External: the exchange lets nobody hold more than so many times their money. */
-const LEVERAGE_MOST = 50n;
+export const LEVERAGE_MOST = 50n;
 /** What somebody holds for one of the trader's: `money / worth`. */
-interface Part {
+export interface Part {
   readonly money: bigint;
   readonly worth: bigint;
 }
 /** Of a position whose size nobody can work out. */
 const NOTHING: Part = { money: ZERO, worth: SCALE };
 /** The part of the whole once more came on top by another part. Both halves are cut alike when they grow too long, far behind the last digit of a size. */
-function joined(old: Part, more: Part, { before, after }: { readonly before: Amount; readonly after: Amount }): Part {
+export function joined(old: Part, more: Part, { before, after }: { readonly before: Amount; readonly after: Amount }): Part {
   const [had, came] = [abs(before), abs(after) - abs(before)];
   const [money, worth] = [had * old.money * more.worth + came * more.money * old.worth, old.worth * more.worth * abs(after)];
   const over = BigInt(Math.max(0, worth.toString(2).length - 512));
@@ -543,11 +593,7 @@ export function run(
     return { money: kept.money + div(abs(cost), mostTimes(market, abs(cost)), 'ceil'), cost: kept.cost + cost };
   };
 
-  const lotsOf = (size: Amount, { lotDecimals }: Market): Amount => {
-    if (!counts.small) return size;
-    const lot = SCALE / 10n ** BigInt(lotDecimals);
-    return (size / lot) * lot;
-  };
+  const lotsOf = (size: Amount, market: Market): Amount => (counts.small ? wholeLots(size, market) : size);
 
   /** Which part of the trader's position somebody takes who opens or adds now. Null: they have nothing left. */
   const partNow = (theirs: Amount, { atMs, like, middleFor }: Pick<Step, 'atMs' | 'like' | 'middleFor'>): Part | null => {
@@ -581,44 +627,27 @@ export function run(
         one.part = joined(one.part, one.adds, { before: like.before, after: theirs });
     }
     const { market } = about;
-    let to = one.part ? lotsOf((theirs * one.part.money) / one.part.worth, market) : ZERO;
+    const copied = one.part ? lotsOf((theirs * one.part.money) / one.part.worth, market) : ZERO;
+    const isKnown = one.part !== NOTHING;
     if (theirs === ZERO) one.part = null;
-    if (to === one.held) {
-      if (to === ZERO && theirs !== ZERO && one.part !== NOTHING) tooSmall += 1;
+    if (copied === one.held) {
+      if (copied === ZERO && theirs !== ZERO && isKnown) tooSmall += 1;
       return;
     }
-    const middle = middleFor(to > one.held ? 'buy' : 'sell');
-    const grows = abs(to) > abs(one.held) || isTurn(one.held, to);
-    if (counts.limits && grows) {
-      let others = ZERO;
-      for (const other of open) if (other !== one) others += mul(abs(other.held), mark(other, atMs), 'ceil');
-      const have = worthNow(atMs);
-      // The exchange has a limit of its own for each market: what the others need of the money can't stand behind this one as well.
-      let bound = ZERO;
-      for (const other of open)
-        if (other !== one) {
-          const worth = mul(abs(other.held), mark(other, atMs), 'ceil');
-          bound += div(worth, mostTimes(other.about.market, worth), 'ceil');
-        }
-      const theExchange = mul(max(ZERO, have - bound), mostTimes(market, mul(abs(to), middle, 'ceil')), 'floor');
-      const own = min(mul(terms.mostLeverage, have, 'floor') - others, mul(terms.mostPerMarket, have, 'floor'));
-      const room = max(ZERO, min(own, theExchange));
-      const most = middle > ZERO ? lotsOf(div(room, middle, 'floor'), market) : ZERO;
-      if (abs(to) > most) {
-        limited += 1;
-        const isSameSide = one.held !== ZERO && !isTurn(one.held, to);
-        // A limit stops what is new. It never closes what is there.
-        const size = isSameSide ? max(most, abs(one.held)) : most;
-        to = to > ZERO ? size : -size;
-        if (to === one.held) return;
-      }
-    }
-    if (counts.small && to !== ZERO && mul(abs(to - one.held), middle) < terms.smallestOrder) {
-      tooSmall += 1;
-      // The trader is on the other side now: what is left of the old one goes, however small the new one would be.
-      if (!isTurn(one.held, to)) return;
-      to = ZERO;
-    }
+    const middle = middleFor(copied > one.held ? 'buy' : 'sell');
+    const others = counts.limits && grows(one.held, copied) ? [...open].filter((other) => other !== one) : [];
+    const { to, isLimited, isTooSmall } = sizeOf(
+      { held: one.held, to: copied, middle, market },
+      {
+        have: () => worthNow(atMs),
+        others: others.map((other) => ({ worth: mul(abs(other.held), mark(other, atMs), 'ceil'), market: other.about.market })),
+        terms,
+        counts,
+      },
+    );
+    if (isLimited) limited += 1;
+    if (isTooSmall) tooSmall += 1;
+    if (to === one.held) return;
     trade(one, to, { market, middle, like, atMs });
   };
 

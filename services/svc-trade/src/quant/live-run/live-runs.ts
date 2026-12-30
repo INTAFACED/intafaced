@@ -23,13 +23,14 @@ import {
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { strategySwitch as switchOf, type Decision } from '../../venue/by-itself.js';
 import { assertPlaceEligible } from '../../spot/place-eligibility.js';
-import { agentAddressFor, agentKeyFor } from '../../venue/agent-key.js';
+import { agentAddressFor, agentKeyFor, runAgentId } from '../../venue/agent-key.js';
 import { mayStillLand } from '../../venue/may-still-land.js';
 import { agentValidUntil } from '../../venue/server-agent-keys.js';
 import { refusedWords } from '../../venue/door-refusal.js';
 import type { UserVenueDoor } from '../../venue/user-venue-door.js';
 import { AccountFreezeUnavailable, StrategySourceUnavailable, type AccountFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView, StrategyHaltRead } from './halts.js';
+import { holdsPermission, isPermissionEnding, RunPermissions, type PermissionAsked, type PermissionSigned } from './run-permission.js';
 import type { Held, RunHands, SignalRuns } from './signal-runs.js';
 import { signalStartOf, type SignalStart } from './signal-start.js';
 import {
@@ -470,7 +471,7 @@ export class LiveRuns {
     }
 
     const version = signal ? { name: signal.name, blocks: [] } : await this.orderBlocks(forwarded, { strategyId, strategyVersion });
-    const agentAddress = agentAddressFor(seed, principal.userId, `quant-live:${runId}`);
+    const agentAddress = agentAddressFor(seed, principal.userId, runAgentId(runId, 0));
     // Nothing about an account is read or kept before its wallet is known to be this person's.
     if (signal)
       await this.deps.door.assertOwnerConnected(principal, owner, {
@@ -537,6 +538,8 @@ export class LiveRuns {
       state: 'signing',
       endReason: null,
       permission: 'signing',
+      permissionUntil: null,
+      permissionNo: 0,
       restarts: 0,
       nextSeq: 1,
       strategyState: { ticks: 0 },
@@ -628,6 +631,7 @@ export class LiveRuns {
         const moved = await this.deps.store.move(r.userId, r.runId, ['signing'], {
           state: 'running',
           permission: 'active',
+          permissionUntil: await this.permissionEnds(principal, r, venue),
           startedAt: now,
           heartbeatAt: now,
         });
@@ -652,10 +656,7 @@ export class LiveRuns {
             );
           return { ...this.view(ended.run, null, await this.isTest()), funding: funded.funding };
         }
-        const validUntil =
-          stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
-            ? stored.prepared.intent.validUntil
-            : agentValidUntil(r.createdAt, venue.venue.agentValidityMaxMs);
+        const validUntil = await this.permissionEnds(principal, r, venue);
         const answer = await this.askPermission(principal, r, {
           agentName: isSignals ? SIGNAL_AGENT : `algo-${r.runId.slice(0, 8)}`,
           validUntil,
@@ -664,6 +665,33 @@ export class LiveRuns {
       }
     }
     return { ...this.view(r, next, await this.isTest()), funding: funded.funding };
+  }
+
+  /** When the permission it began with ends: as it was asked for. */
+  private async permissionEnds(principal: Principal, r: LiveRunRecord, venue: UserVenue): Promise<Date> {
+    const intent = (await this.deps.door.stored(principal, liveApproveKey(r.strategyId, r.runId)))?.prepared.intent;
+    const until = intent?.kind === 'approve_agent' ? intent.validUntil : null;
+    return until ?? agentValidUntil(r.createdAt, venue.venue.agentValidityMaxMs);
+  }
+
+  /** The same run goes on under its next permission, which replaces the one before it at the exchange. Its person signs it, and only near the end. */
+  async renew(principal: Principal, runId: string, signed: PermissionSigned | null): Promise<PermissionAsked | null> {
+    const r = await this.run(principal.userId, runId);
+    await this.assertNotFrozen(r, 'a new permission');
+    return this.locked(r, async () => {
+      const run = await this.run(principal.userId, runId);
+      const { renewals } = this;
+      if (!renewals || !STOPPABLE.includes(run.state) || run.permission !== 'active')
+        fail('quant.run_not_running', 'this run is over, so there is nothing to go on with', 409);
+      return renewals.ask(principal, run, signed);
+    });
+  }
+
+  private get renewals(): RunPermissions | null {
+    const { door, store, signals, now } = this.deps;
+    if (!signals) return null;
+    const addressOf = ({ userId, runId }: LiveRunRecord, no: number) => agentAddressFor(this.seed(), userId, runAgentId(runId, no));
+    return new RunPermissions({ door, store, now, agentName: SIGNAL_AGENT, addressOf, refuse: fail });
   }
 
   /** Asked for again under the same run, it is the same permission. */
@@ -828,7 +856,7 @@ export class LiveRuns {
   }
 
   private signerWithin(r: LiveRunRecord, venue: UserVenue, bounds: AgentDrainBounds) {
-    const key = agentKeyFor(this.seed(), r.userId, `quant-live:${r.runId}`);
+    const key = agentKeyFor(this.seed(), r.userId, runAgentId(r.runId, r.permissionNo));
     if (key.address.toLowerCase() !== r.agentAddress) throw new Error(`the key of run ${r.runId} does not derive to its address`);
     const marks = new Map<string, Amount | null>();
     const look: AgentCapMarks = (asset) => {
@@ -1229,8 +1257,9 @@ export class LiveRuns {
     } catch (error) {
       this.unsaid(runId, error);
     }
-    const isClosing = wantsFlat && (isOnItsWay || open === null || open.length > 0);
-    const [trades, needsThem] = [!isOver || isOnItsWay, isOver && now.permission === 'revoked' && (open?.length ?? 0) > 0];
+    const may = holdsPermission(now, this.deps.now());
+    const isClosing = wantsFlat && may && (isOnItsWay || open === null || open.length > 0);
+    const [trades, needsThem] = [!isOver || isOnItsWay, isOver && !may && (open?.length ?? 0) > 0];
     return { runId, name: r.strategyName, state: now.state, trades, isOnItsWay, isCertain, isClosing, open, needsThem };
   }
 
@@ -1421,7 +1450,7 @@ export class LiveRuns {
             if (this.heldFor.get(this.id(run)) === 'halted')
               await this.log(run, 'halt_lifted', 'The risk desk restored this strategy: the run trades again.');
             this.heldFor.delete(this.id(run));
-            if (await this.isSignals(run)) return this.deps.signals?.step(run, await this.hands(run, tier, true));
+            if (await this.isSignals(run)) return await this.stepSignals(run, tier, true);
             if (this.workers.has(this.id(run)) && run.state === 'running') return this.step(run, tier);
             return this.recover(run, tier);
           });
@@ -1435,6 +1464,12 @@ export class LiveRuns {
     } finally {
       this.ticking = false;
     }
+  }
+
+  /** A permission that its person signed counts from the moment the exchange has it, also when nobody asks about it again. */
+  private async stepSignals(r: LiveRunRecord, tier: Principal['tier'], mayOpen: boolean): Promise<void> {
+    const renewed = isPermissionEnding(r, this.deps.now()) ? await this.renewals?.taken(ownerPrincipal(r.userId, tier), r) : r;
+    await this.deps.signals?.step(renewed ?? r, await this.hands(renewed ?? r, tier, mayOpen));
   }
 
   private readonly signalRuns = new Map<string, boolean>();
@@ -1456,7 +1491,7 @@ export class LiveRuns {
     { kind, message }: { kind: string; message: string },
   ): Promise<void> {
     await this.held(r, kind, message);
-    if (this.deps.signals && (await this.isSignals(r))) await this.deps.signals.step(r, await this.hands(r, tier, false));
+    if (this.deps.signals && (await this.isSignals(r))) await this.stepSignals(r, tier, false);
   }
 
   private async hands(r: LiveRunRecord, tier: Principal['tier'], mayOpen: boolean): Promise<RunHands> {
@@ -1489,7 +1524,7 @@ export class LiveRuns {
         const run = await this.deps.store.find(key.userId, key.runId);
         if (!run || run.state !== 'stopped' || !freeze || !liveTier) return;
         if (await freeze.frozen(run.userId)) return;
-        await signals.step(run, await this.hands(run, await liveTier(run.userId), false));
+        await this.stepSignals(run, await liveTier(run.userId), false);
       }).catch((error: unknown) => {
         process.stderr.write(
           `${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.finish_failed', runId: key.runId, message: error instanceof Error ? error.message : String(error) })}\n`,

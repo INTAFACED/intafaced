@@ -689,6 +689,8 @@ say('rules', `next-journal:${ME}`, []);
 say('spending', 'next-money-spaces:ann', null);
 say('rules', 'next-money-pools:ann', null);
 say('spending', 'next-protected-where:ann', { places: [] }, true);
+say('spending', 'alone:ann:money', { runs: [] }, true);
+say('spending', 'next-next-door', []);
 say('moves', /^next-passage:/, { network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows: [], costs: [] });
 say('coins', /^next-wallet:/, {
   ok: true,

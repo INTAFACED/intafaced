@@ -270,6 +270,7 @@ const empty: WalletView = {
   countedTo: 411,
   countedHash: hash('4b'),
   late: false,
+  fuel: '1',
   balances: [dollars({}), ether({})],
   orders: [],
   plans: [],

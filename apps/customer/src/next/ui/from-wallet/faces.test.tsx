@@ -150,10 +150,15 @@ const hold = async (words: string): Promise<void> => {
 };
 
 // Catches: "Your wallet $0.00" beside "$10,000.00 in it": the same wallet on two networks, and nobody says so.
-test('each amount of the wallet says which network it was counted on, and that it isn’t in the total where it isn’t', async () => {
+test('each amount of the wallet says which network it was counted on, and what pays that network beside it', async () => {
   const Beside = (): JSX.Element => <p className="beside">{useCountedOn()}</p>,
     plug = (on: readonly string[], network: string | null): Plug => ({
-      ...plugOf(wallet({ now: live({ ...now, network }), permits: live([{ asset: 'USDC', most: '50', needed: '50', for: 'orders' }]) })),
+      ...plugOf(
+        wallet({
+          now: live({ ...now, network, fuel: '0.5' }),
+          permits: live([{ asset: 'USDC', most: '50', needed: '50', for: 'orders' }]),
+        }),
+      ),
       money: partial<NonNullable<Plug['money']>>({ places: live([{ where: 'wallet', on } as never]) }),
     });
   for (const face of [<GlassFromWallet key="mac" />, <PhoneFromWallet key="phone" />]) {
@@ -164,15 +169,16 @@ test('each amount of the wallet says which network it was counted on, and that i
       </>
     );
     await show(plug(['TEST One'], 'TEST Two'), both);
-    expect(box.textContent).toContain('On TEST Two: $100.00 and 1 ETH. It isn’t in the total of your money');
+    expect(box.textContent).toContain('On TEST Two: $100.00 and 1 ETH, and 0.5 ETH to pay the network');
+    // The total has it as a place of its own (`live/money/orders-wallet.ts`), so nothing may say that it doesn't.
+    expect(box.textContent).not.toContain('isn’t in the total');
     expect(box.querySelector('.beside')!.textContent).toBe('TEST One');
     // The same network, or one that nobody can name: nothing is said of it.
     await show(plug(['TEST One', 'TEST Two'], 'TEST Two'), both);
     expect(box.textContent).toContain('On TEST Two: $100.00 and 1 ETH');
-    expect(box.textContent).not.toContain('isn’t in the total');
     expect(box.querySelector('.beside')!.textContent).toBe('');
     await show(plug(['TEST One'], null), both);
-    expect(box.textContent).toContain('$100.00 and 1 ETH in it');
+    expect(box.textContent).toContain('$100.00 and 1 ETH, and 0.5 ETH to pay the network in it');
   }
   await show(plug(['TEST One'], 'TEST Two'), <PhoneSwap id="ETH" way="buy" from="wallet" at={0} />);
   expect(box.textContent).toContain('$100.00 in your wallet on TEST Two');

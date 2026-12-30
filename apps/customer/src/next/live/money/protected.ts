@@ -10,6 +10,7 @@ import { derive, has, type Answer, type Get, type Store } from '../store';
 import type { Coin } from './have';
 import type { Way } from './once';
 import { isDollar } from './past';
+import { createPlaceMemory } from './place-memory';
 
 /** Something this browser sends out of a protected account to the person's own wallet. */
 export interface Paying {
@@ -29,39 +30,17 @@ export const asksProtected = (one: Joined): void => void (joined = one);
 
 const low = (address: string | null): string => (address ?? '').toLowerCase();
 const NOTHING: Answer<null> = { value: null, at: 0 };
-/**
- * The addresses of the accounts this browser last knew of. Somebody without one must not wait for this read, nor hear that it failed. Null: it never knew.
- */
-const known = new Map<string, readonly string[]>();
-const nameOf = (user: string): string => `if.next.protected-at.${user}`;
-function lastKnown(user: string): readonly string[] | null {
-  const said = known.get(user);
-  if (said) return said;
-  try {
-    const all: unknown = JSON.parse(localStorage.getItem(nameOf(user)) ?? 'null');
-    return Array.isArray(all) ? all.filter((one): one is string => typeof one === 'string') : null;
-  } catch {
-    return null;
-  }
-}
-function keep(user: string, all: readonly string[]): void {
-  if (lastKnown(user)?.join() === all.join()) return;
-  known.set(user, all);
-  try {
-    localStorage.setItem(nameOf(user), JSON.stringify(all));
-  } catch {
-    // Known for as long as the page is open.
-  }
-}
+/** The addresses of the accounts this browser last knew of. Somebody without one must not wait for this read, nor hear that it failed. */
+const memory = createPlaceMemory('protected-at');
 
 /** Every protected account of theirs. Null: they have none. */
 const accounts = derive((get): Answer<readonly Account[] | null> => {
   const user = get(userId);
   if (!joined || user === null) return NOTHING;
   const now = get(joined.accounts);
-  if (!has(now)) return lastKnown(user)?.length === 0 ? NOTHING : now;
+  if (!has(now)) return memory.last(user)?.length === 0 ? NOTHING : now;
   const all = now.value ?? [];
-  keep(
+  memory.keep(
     user,
     all.map((one) => low(one.address)),
   );
@@ -132,7 +111,7 @@ const NO_MOVES: ProtectedMoves = { at: [], keys: [], paid: [] };
 export const protectedMoves: Store<ProtectedMoves> = derive((get) => {
   const [user, now] = [get(userId), proven(get)];
   if (user === null || now === null) return NO_MOVES;
-  if (!has(now)) return { ...NO_MOVES, at: lastKnown(user) ?? [] };
+  if (!has(now)) return { ...NO_MOVES, at: memory.last(user) ?? [] };
   return {
     at: now.value.map((one) => low(one.address)),
     keys: now.value.flatMap(({ key, owner: by }) => (key === 'main' || key === 'other' || key === null ? [low(by)] : [])),
@@ -148,7 +127,7 @@ export const protectedMoves: Store<ProtectedMoves> = derive((get) => {
 /** Whether it is still read where their protected money lies, and nobody knows it from before. */
 export const asksWhere = (get: Get): boolean => {
   const [user, now] = [get(userId), get(accounts)];
-  return !has(now) && now.missing === 'loading' && (user === null || lastKnown(user) === null);
+  return !has(now) && now.missing === 'loading' && (user === null || memory.last(user) === null);
 };
 
 /** So long after it left, the wallet it went to can still be read as it was before. */

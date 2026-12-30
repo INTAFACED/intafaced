@@ -307,7 +307,11 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
         }
         if (own === null) moves = null;
       }
-      if (one.kind === 'perp') futures = sub(futures, parts.fees);
+      if (one.kind === 'perp') {
+        futures = sub(futures, parts.fees);
+        // what an idea made is in no record of the exchange that this is counted with, so it stands in its own place
+        for (const leg of one.legs) if (!only || only.includes(leg.where)) futures = add(futures, leg.amount);
+      }
       since = {
         deposits: add(since.deposits, parts.deposits),
         withdrawals: add(since.withdrawals, parts.withdrawals),

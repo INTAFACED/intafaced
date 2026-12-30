@@ -1283,6 +1283,7 @@ const part_trade_strategy_runs_procedures: readonly ProcedureRecord[] = [
   m_trade_strategy_runs_procedures.STRATEGY_RUNS_NOW,
   m_trade_strategy_runs_procedures.STRATEGY_RUNS_STOP_ALL,
   m_trade_strategy_runs_procedures.STRATEGY_RUNS_BRING_BACK,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_RENEW,
 ];
 
 const part_trade_venue_action_procedures: readonly ProcedureRecord[] = [

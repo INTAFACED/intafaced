@@ -38,12 +38,15 @@ export function publicTestAgentApprovalKind(row: {
   if (allow?.[1] && agentAddressFor(PUBLIC_TEST_AGENT_KEY_SEED, row.userId, `allowance:${allow[1]}`) === addr) {
     return 'own-agent-allowance';
   }
-  const run = /^algo:deploy:[^:]+:([^:]+):approve$/.exec(row.businessKey);
-  if (run?.[1] && agentAddressFor(PUBLIC_TEST_AGENT_KEY_SEED, row.userId, `quant-live:${run[1]}`) === addr) {
+  const run = /^algo:deploy:[^:]+:([^:]+):approve(?::(\d+))?$/.exec(row.businessKey);
+  if (run?.[1] && agentAddressFor(PUBLIC_TEST_AGENT_KEY_SEED, row.userId, runAgentId(run[1], Number(run[2] ?? 0))) === addr) {
     return 'quant-live-run';
   }
   return null;
 }
+
+/** Whose key it is: a run's, and of its first permission or of a later one. An exchange takes no address twice, so each has its own. */
+export const runAgentId = (runId: string, no: number): string => `quant-live:${runId}${no === 0 ? '' : `:${no}`}`;
 
 export function agentKeyFor(seed: string, userId: string, accountId: string): PrivateKeyAccount {
   if (seed.trim() === '') throw new Error('agent key seed is blank');

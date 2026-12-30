@@ -57,6 +57,8 @@ async function run(userId: string, strategyId: string, state: LiveRunState) {
     state,
     endReason: over ? 'user_stop' : null,
     permission: 'active',
+    permissionUntil: null,
+    permissionNo: 0,
     restarts: 0,
     nextSeq: 1,
     strategyState: { ticks: 0 },

@@ -20,8 +20,8 @@ import { strategyRunsRouter } from './strategy-runs-router.js';
 
 /**
  * Random stories of one person with a few strategies, on a pretend exchange in memory. Everything they and the world can do happens in a random
- * order: a start with each of its signatures, stopping, bringing money back, alerts, trades and moves by hand, limits, a freeze, midnight, a process
- * that dies. Any answer of the exchange can be lost, late or a refusal. After every step the exchange is the judge of what happened and of what the
+ * order: a start with each of its signatures, stopping, bringing money back, alerts, trades and moves by hand, limits, a freeze, midnight, a permission
+ * that runs out after months and is given again, a process that dies. Any answer of the exchange can be lost, late or a refusal. After every step the exchange is the judge of what happened and of what the
  * service says about it. RUNS sets how many, SEED where to begin, and a story that fails says its own seed. With GO_ON it goes on after a fault, up to
  * MOST_MS, and RUNS_LOG gets what happened.
  */
@@ -76,6 +76,8 @@ interface MyRun {
   began: { readonly made: Amount; readonly at: number } | null;
   /** They stopped it, or everything, so that it closes. */
   closes: boolean;
+  /** What they were asked to sign last so that it goes on after its permission ends. */
+  renewal: Sign | null;
 }
 
 /** What was sent and has not arrived yet. */
@@ -103,6 +105,8 @@ class Story {
   private on: SignalWorld['first'];
   /** The money they moved by hand to or from an account of a strategy: from then on its amounts are their own. */
   private readonly byHand = new Set<string>();
+  /** In some stories months go by, and the permissions of what trades run out. */
+  private months: number;
   private readonly midnights = new Map<number, Amount>();
   private madeBefore = new Map<string, Amount>();
   private trouble = 0;
@@ -121,6 +125,7 @@ class Story {
   ) {
     this.w = signalWorld(sql, { at: r.is(0.5) ? '2026-12-30T23:40:00.000Z' : '2026-12-30T12:00:00.000Z' });
     this.on = this.w.first;
+    this.months = r.is(0.25) ? r.whole(12, STEPS - 8) : Infinity;
     this.unreliable();
     this.w.wire.submit = (prepared, forward) => this.sends(prepared, forward);
   }
@@ -258,6 +263,8 @@ class Story {
     const up = this.isUp;
     this.isUp = true;
     this.must(!(this.isFrozen && !this.froze), `${short(run)} opens while the account is frozen`);
+    const until = (await this.w.first.live.find(this.w.userId, run))?.permissionUntil;
+    this.must(!until || until > this.w.now(), `${short(run)} opens after its permission ran out`);
     const [entry, stop] = intent.orders;
     if (!entry?.price || !stop?.trigger) return this.must(false, `${short(run)} opens without a stop`);
     const away = compare(entry.price, stop.trigger.price) > 0 ? sub(entry.price, stop.trigger.price) : sub(stop.trigger.price, entry.price);
@@ -434,7 +441,7 @@ class Story {
         markets: ['BTC-PERP'],
       },
     };
-    const run: MyRun = { asked, sign: null, key: null, over: null, opened: 0, began: null, closes: false };
+    const run: MyRun = { asked, sign: null, key: null, over: null, opened: 0, began: null, closes: false, renewal: null };
     this.runs.push(run);
     this.count('started');
     await this.goOn(run, false);
@@ -562,6 +569,50 @@ class Story {
     await this.asks(`by hand: ${direction} ${subAccount.slice(0, 6)}`, () => this.w.press(intent, null, this.on));
   }
 
+  /** They let it go on: first they are asked for a signature, and then they give it. */
+  private async renews(run: MyRun, isTwice = false) {
+    const { runId } = run.asked;
+    const { caller } = this;
+    for (let signs = 0; signs < 2; signs += 1) {
+      const { renewal: sign } = run;
+      const signed = sign && { actionKey: sign.actionKey, signature: await this.hand(sign) };
+      const press = () =>
+        this.asks(`renew ${short(runId)}${sign ? `, signs ${sign.actionKey.slice(-2)}` : ''}`, () => caller.renew({ runId, signed }));
+      for (const answer of await Promise.all(isTwice ? [press(), press()] : [press()])) {
+        // What wasn't taken can't be signed again, so they ask for a new one.
+        run.renewal = 'no' in answer ? (answer.code === 'quant.live_request_invalid' ? null : run.renewal) : answer.is.sign;
+        if (!('no' in answer) && sign && !answer.is.sign) this.count('renewed');
+      }
+      if (run.renewal === null) return;
+    }
+  }
+  /** Months go by in one go, to the days before the first permissions end, or past that. */
+  private async monthsPass() {
+    this.months = Infinity;
+    const trades = () => this.runs.filter((one) => one.key !== null && one.over === null);
+    if (this.isFrozen) await this.freezes();
+    const { trouble } = this;
+    this.trouble = 0;
+    if (trades().length === 0) await this.startWhole();
+    if (this.r.is(0.6)) for (const one of trades()) await this.alert(one);
+    await this.tick();
+    this.trouble = trouble;
+    const days = this.r.one([77, 85, 89, 90, 91])!;
+    this.say(`${days} days go by`);
+    this.count('months');
+    await this.pass(days * DAY - this.r.whole(0, 30) * MINUTE);
+    this.w.price(this.mark);
+    // The service was there all the time.
+    await this.sql`UPDATE trade.quant_live_runs SET heartbeat_at = ${this.w.now()} WHERE user_id = ${this.w.userId} AND state = 'running'`;
+    for (const one of trades())
+      this.next.push(
+        () => this.alert(one),
+        () => this.renews(one, this.r.is(0.2)),
+        () => this.alert(one),
+        () => this.renews(one),
+      );
+  }
+
   private async limits(run: MyRun) {
     const { asked } = run;
     const limits = { ...asked.limits, dailyLoss: this.r.one(['5', '50', '150'])!, totalLoss: this.r.one(['20', '300', '300'])! };
@@ -589,7 +640,8 @@ class Story {
     if (now + ms < midnight) return this.w.wait(ms);
     this.w.wait(midnight - now);
     this.madeBefore = new Map();
-    for (const one of [null, ...(await this.places())]) this.madeBefore.set(one ?? '', await this.made(one));
+    for (const one of [null, ...(await this.really(() => this.places()))])
+      this.madeBefore.set(one ?? '', await this.really(() => this.made(one)));
     const isLost = this.r.is(0.25);
     if (!isLost) this.midnights.set(midnight, a(String(this.mark)));
     this.say(`midnight${isLost ? ', and nobody has its price' : ''}`);
@@ -661,6 +713,7 @@ class Story {
   private async step() {
     const { r } = this;
     this.froze = false;
+    if ((this.months -= 1) <= 0) await this.monthsPass();
     this.isUp = r.is(0.85);
     this.isBusy = r.is(0.2);
     if (!this.isUp) this.say('   (some looks at the exchange go unanswered)');
@@ -732,6 +785,8 @@ class Story {
     const { positions, stops, equity } = await this.w.look(place);
     const holders = await this.holders(place);
     this.must(holders.length <= 1, `${holders.map(short).join(' and ')} have the same account`);
+    const agents = (await this.w.venue.agents({ ...this.w.main, subAccount: place })).value;
+    this.must(agents.length <= 1, `${place.slice(0, 6)} has ${agents.length} permissions at the exchange`);
     for (const one of positions)
       this.must(
         stops.some((stop) => stop.side !== (one.side === 'long' ? 'buy' : 'sell') && stop.size === one.size),
@@ -786,6 +841,29 @@ class Story {
     await this.ends();
   }
 
+  /** What still trades goes on with a permission that the exchange knows, after one signature at most. */
+  private async goesOn() {
+    for (const run of this.runs) {
+      const said = await this.caller.get({ runId: run.asked.runId }).catch(() => null);
+      if (said?.state !== 'running') continue;
+      for (let tries = 0; tries < 4 && (await this.caller.get({ runId: said.runId })).permission?.mayRenew; tries += 1) {
+        await this.renews(run);
+        // One that never arrived can still come, until its signature runs out.
+        if (tries > 0) await this.pass(DAY);
+      }
+      await this.tick();
+      const { state, permission } = await this.caller.get({ runId: said.runId });
+      if (state !== 'running') continue;
+      this.must(permission?.isOver === false && !permission.mayRenew, `${short(said.runId)} can not go on`);
+      const { agentAddress } = (await this.w.first.live.find(this.w.userId, said.runId))!;
+      const agents = (await this.w.venue.agents({ ...this.w.main, subAccount: said.account })).value;
+      this.must(
+        agents.some((one) => one.address.toLowerCase() === agentAddress),
+        `${short(said.runId)} is said to trade, and the exchange knows nothing of its permission`,
+      );
+    }
+  }
+
   /** The exchange answers again. Everything can be turned off, closed and brought home, and nothing of it is left behind or comes twice. */
   private async ends() {
     const { r } = this;
@@ -797,6 +875,8 @@ class Story {
       if (r.is(0.5)) await this.arrive();
       else this.say(`never arrives: ${keyOf(this.late.pop()!.prepared)}`);
     }
+    await this.judge();
+    if (r.is(0.5)) await this.goesOn();
     await this.judge();
     let isOff = false;
     for (let look = 0; look < 12 && !isOff; look += 1) {
@@ -826,11 +906,13 @@ class Story {
     }
     await this.pass(2 * MINUTE);
     await this.tick(2);
-    for (const one of (await this.callerOn(this.w.first).list({})).runs)
+    for (const one of (await this.callerOn(this.w.first).list({})).runs) {
+      this.count(`over: ${one.ended?.why}`);
       for (const { outcome } of one.signals) {
         this.must(outcome !== null, `${short(one.runId)} is over and does not say what became of a signal`);
         this.count(`signal: ${outcome?.replace(/[0-9.]+/g, '#').slice(0, 80)}`);
       }
+    }
     for (const place of await this.places()) {
       if (this.runs.length === 0) break;
       const { positions, equity } = await this.w.look(place);

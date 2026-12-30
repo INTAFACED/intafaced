@@ -64,7 +64,14 @@ export const isSame = (one: Row, id: string): boolean =>
   one.move.id === id ||
   [one, one.first].some((part) => part && (part.listed === id || (part.tx !== null && id.toLowerCase().split(/[:/]/).includes(part.tx))));
 type State = Move['state'];
-const PLACE: Record<Where, string> = { trading: 'trading', wallet: 'your wallet', spending: 'Spending', protected: 'protected money' };
+const PLACE: Record<Where, string> = {
+  trading: 'trading',
+  wallet: 'your wallet',
+  spending: 'Spending',
+  protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
+};
 const BY_WALLET = 'Your wallet is sending it.';
 const ASKED: Record<Entry['kind'], string> = {
   withdraw: 'The exchange is being asked to send it.',

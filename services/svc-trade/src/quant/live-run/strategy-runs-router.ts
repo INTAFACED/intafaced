@@ -9,6 +9,7 @@ import {
   STRATEGY_RUNS_LIST,
   STRATEGY_RUNS_NEW_ALERT_KEY,
   STRATEGY_RUNS_NOW,
+  STRATEGY_RUNS_RENEW,
   STRATEGY_RUNS_RESULT,
   STRATEGY_RUNS_START,
   STRATEGY_RUNS_STOP,
@@ -68,6 +69,7 @@ export function strategyRunsRouter(door: StrategyDoor | null | undefined) {
       ({ ctx, input }) => on().stopEverything(ctx.principal, input.positions, forwardedPrincipalHeaders(ctx)),
       guards,
     ),
+    renew: mountRecord(STRATEGY_RUNS_RENEW, ({ ctx, input }) => on().renew(ctx.principal, input), guards),
     bringBack: mountRecord(STRATEGY_RUNS_BRING_BACK, ({ ctx, input }) => on().bringBack(ctx.principal, input), guards),
   });
 }

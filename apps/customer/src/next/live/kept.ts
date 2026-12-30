@@ -58,8 +58,11 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
   const person = who.person ?? who,
     forgets: ((now: string | null) => void)[] = [];
   person.watch(() => forgets.forEach((forget) => forget(person.read())));
-  /** `look`: takes what the browser has by now, because another tab may have written it a moment ago. Until then a page goes on with what it read first. */
-  return function kept<T>(name: string, first: T): Live<T> & { set(next: T): void; look(): void } {
+  /**
+   * `set` says whether the browser took it. If not it holds for this page alone. `look`: takes what the browser has by now, because another tab may have
+   * written it a moment ago. Until then a page goes on with what it read first.
+   */
+  return function kept<T>(name: string, first: T): Live<T> & { set(next: T): boolean; look(): void } {
     /** `of` null: a visitor's, which is nobody's. `has`: what the browser had when this page read or wrote it last. */
     const all = new Map<string, { readonly of: string | null; readonly is: Cell<T>; has: string | null }>();
     forgets.push((now) => all.forEach(({ of }, key) => of !== null && of !== now && all.delete(key)));
@@ -106,14 +109,15 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
       set(next) {
         const key = keyOf();
         const one = mine();
-        if (key === null || one === null) return;
+        if (key === null || one === null) return false;
         one.set({ is: 'known', value: next, at: Date.now() });
         try {
           const has = JSON.stringify(next);
           localStorage.setItem(key, has);
           all.get(key)!.has = has;
+          return true;
         } catch {
-          // it holds for this page
+          return false;
         }
       },
       look() {
