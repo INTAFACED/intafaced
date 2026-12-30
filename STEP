@@ -1,7 +1,30 @@
-await P.does(t, 'Take back'); print('5 back:', await P.till(t, /way back|Back with/i, 40000));
-for (let i = 0; i < 100; i++) { if ((await P.bal()).ana === P.first.ana - 20_250_000n + 7_400_000n + 75_000_000n - 5_000_000n) break; await kit.wait(500); }
-const now = await P.bal(), want = { ana: P.first.ana - 20_250_000n + 7_400_000n + 75_000_000n - 5_000_000n, bee: P.first.bee + 20_250_000n - 25_000_000n + 5_000_000n, cee: P.first.cee - 7_400_000n - 25_000_000n, dee: P.first.dee - 25_000_000n };
-print('end', P.show(now)); print('wanted', P.show(want), JSON.stringify(Object.keys(want).map((k) => now[k] === want[k])));
-await t.go('/home'); await t.go('/money'); await kit.wait(1500); await t.snap('end'); await t.go('/activity'); await kit.wait(1500); await t.snap('activity');
-
-await P.open(t); print('repeat state:', (await kit.squash(page.locator('main'))).slice(0,50)); await P.all.bee.go('/home'); await P.all.bee.go('/money'); await P.all.bee.snap('end');
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP',page.url()).href);
+const field = page.locator('form.orderForm:visible').first().locator('[data-label="Size"] input, [data-label="Risk $"] input, [data-label="How much can you lose?"] input').first();
+await page.locator('form.orderForm:visible').first().waitFor();
+await page.waitForTimeout(900);
+await field.fill('123',{timeout:30000});
+const layout=()=>page.locator('[data-box]').evaluateAll(boxes=>boxes.map(b=>b.dataset.box).join(','));
+const before=await layout();
+for(const key of ['Alt+w','Alt+d','Alt+ArrowLeft']){
+  await field.press(key);
+  if(await field.inputValue()!=='123'||!(await field.evaluate(e=>e===document.activeElement))||await layout()!==before)throw Error(key);
+}
+print('Size stayed 123, ticket focused, same boxes after Alt W, D and Left.');
+const chart=page.locator('canvas[aria-roledescription=chart]:visible').first();
+await chart.focus();
+const read=()=>chart.evaluate(el=>({size:document.documentElement.style.zoom,step:[...el.parentElement.querySelectorAll('canvas')].find(c=>c.candles)?.candles.step}));
+await page.waitForFunction(()=>[...document.activeElement.parentElement.querySelectorAll('canvas')].some(c=>c.candles),null,{timeout:15000});
+let last=await read();
+print(last);
+for(const key of ['=','+','-']){
+  await chart.press(key);
+  await page.waitForTimeout(500);
+  const now=await read();
+  print(key,now);
+  if(now.size!==last.size||!(key==='-'?now.step<last.step:now.step>last.step))throw Error('Zoom '+key);
+  last=now;
+}
+await chart.evaluate(e=>e.blur());
+await page.keyboard.press('-');
+if((await read()).size===last.size)throw Error('Page size still held after blur');
+print('Page size active after blur.');
