@@ -1,12 +1,11 @@
-let found=null, seen=new Set();
-for(let k=0;k<12 && !found;k++){
-  const names=(await page.getByRole('group',{name:'Try it on another coin'}).innerText()).split('\n').filter(x=>x&&!seen.has(x));
-  if(!names.length){ print('none left'); break; }
-  const c=names[0]; seen.add(c);
-  await page.getByRole('group',{name:'Try it on another coin'}).getByRole('button',{name:c,exact:true}).click();
-  let m=null;
-  for(let i=0;i<40;i++){ await page.waitForTimeout(4000); const x=await page.locator('.lab-other').innerText(); m=x.match(new RegExp('\\n'+c+'\\n[+−][\\d.]+%\\nheld [+−][\\d.]+%')); if(m) break; const no=await page.locator('.lab-hero .lab-no, .lab-other [role=alert]').allInnerTexts(); if(no.length){print(c,'refused',no.join(' '));break;} }
-  print(c, m?.[0]?.replace(/\n/g,' ') ?? 'no row');
-  if(m && /held −/.test(m[0])) found=c;
+const main=page.locator('main.lab');
+await page.getByRole('button',{name:'New idea'}).click(); await page.waitForTimeout(1500);
+const box=page.locator('textarea').first();
+for (const s of ["Buy HYPE when it falls 5% in a day, sell when it's up 3%", "Short SOL when the price rises 4% in a day"]) {
+  await box.fill(s); await page.getByRole('button',{name:'Read it back to me'}).click();
+  await page.getByRole('button',{name:/No, change the words/}).waitFor({timeout:30000}).catch(()=>{});
+  await page.waitForTimeout(1200);
+  print('=== '+s, await page.locator('.lab-hero').innerText().then(x=>x.split('With what')[0] + ' ||| ' + (x.split('Funding\nAs it was paid')[1]??'')));
+  await t.snap('nostop');
+  await page.getByRole('button',{name:/No, change the words/}).click().catch(()=>{}); await page.waitForTimeout(800);
 }
-if(found){ await page.locator('.lab-other button.item',{hasText:found}).first().click(); await page.waitForTimeout(4000); print((await page.locator('.lab-hero').innerText()).slice(0,500)); await page.getByRole('button',{name:/more checks passed/}).click().catch(()=>{}); print(await page.locator('.lab-luck').innerText()); await t.snap('holding-lost'); }
