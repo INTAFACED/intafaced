@@ -1,10 +1,3 @@
-const p = await open('phone'); const pg=p.page; const bp=globalThis.BP;
-const who = async()=>{ await pg.getByRole('button',{name:/trader_eb/}).last().click(); await kit.wait(500); };
-const amt = async(x)=>pg.getByPlaceholder('0',{exact:true}).first().fill(x);
-const body = async(x)=>kit.squash(x.page.locator('body'));
-await globalThis.ph('Split'); await amt('10.01'); await who(); await pg.getByPlaceholder('Dinner').fill('phone split'); await kit.wait(800); await p.snap('a-ph-split-filled'); print('SPLITFORM', await kit.within(5000, kit.pressable(pg),'x'));
-print('text', (await body(p)).match(/The whole bill.{0,200}/)?.[0]);
-await pg.getByRole('button',{name:/^Ask @/}).click(); await kit.wait(4000); await p.snap('a-ph-split-made'); print('made', (await body(p)).match(/.{0,60}of \$[\d.]+ is in.{0,200}/)?.[0]);
-await globalThis.fresh(bp); await bp.go('/home'); await kit.wait(5000); await bp.page.getByRole('button',{name:/asks you/}).filter({visible:true}).first().click(); await kit.wait(1500);
-await bp.page.getByRole('button',{name:/^Pay \$5/}).click(); await kit.wait(3500); await bp.snap('b-ph-split-review'); await globalThis.hold(bp); await kit.wait(22000);
-print('B', (await body(bp)).match(/asked you \$5.{0,80}/)?.[0]);
+const p = await open('phone'); const pg=p.page; const bp=globalThis.BP; const body = async(x)=>kit.squash(x.page.locator('body'));
+await bp.snap('b-ph-split-paid'); 
+await globalThis.fresh(p); await p.go('/money'); await kit.wait(8000); await p.snap('a-ph-money-split'); print('A', (await body(p)).match(/People To an address.{0,500}/)?.[0]);
