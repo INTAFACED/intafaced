@@ -216,7 +216,7 @@ beforeEach(() => {
     names: keeps({}),
     request: keeps(null),
     flights: keeps([]),
-    wait: () => new Promise((done) => setTimeout(done, 1)),
+    wait: () => new Promise((done) => setImmediate(done)),
   };
   plug = createProtected(deps);
 });
