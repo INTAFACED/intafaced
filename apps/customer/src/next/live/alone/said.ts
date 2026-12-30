@@ -11,7 +11,8 @@ const SAID: Readonly<Record<string, string>> = {
   'quant.live_run_reused': 'This was begun with other numbers already. Nothing more was started. Begin it again from its test.',
   'quant.live_request_invalid': 'One of these numbers can’t be used. Nothing was started. Look at them once more.',
   'quant.signal_order_bound': 'One trade can’t be that large here. Nothing was started.',
-  'quant.signal_account_in_use': 'Something is still open there or being closed. Try again when it is closed.',
+  'quant.signal_account_in_use':
+    'Something there is still open, is being closed, or has no answer from the exchange yet. Try again in a moment.',
   'quant.test_without_real_costs':
     'That test left out a cost that every real trade pays, so it says nothing about a real one. Test it again first.',
   'quant.test_without_trades': 'It never traded in its test, so nobody can say what it does with money. Nothing was started.',
