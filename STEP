@@ -1,4 +1,4 @@
-await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(3000);
+const size0=0;
 const size = page.viewportSize(); 
 const probe = () => page.evaluate(() => {
   const lines = document.body.innerText.split('\n');
@@ -9,15 +9,18 @@ const probe = () => page.evaluate(() => {
 let asked = 0; const hold = globalThis.HOLD ?? 3000;
 const count = (r) => { if (decodeURIComponent(r.url()).includes('tickers')) asked++; };
 page.on('request', count);
+const cdp = await page.context().newCDPSession(page);
+const setHidden = (h) => page.evaluate((h) => { const d = document, o = (value) => ({ configurable: true, value }); h ? Object.defineProperties(d, { hidden: o(true), visibilityState: o('hidden') }) : (delete d.hidden, delete d.visibilityState); d.dispatchEvent(new Event('visibilitychange')); if (!h) dispatchEvent(new Event('online')); }, h);
 print('before', await probe());
 // a short switch away
-await t.pause(); await page.waitForTimeout(3000); const a0 = asked; await t.resume(); await page.waitForTimeout(600);
+await setHidden(true); await page.waitForTimeout(3000); const a0 = asked; await setHidden(false); await page.waitForTimeout(600);
 print('short switch: ticker reads', asked - a0, await probe());
-await t.pause(); await page.waitForTimeout(66000);
+await setHidden(true); await cdp.send('Page.setWebLifecycleState', { state: 'frozen' }); await page.waitForTimeout(66000);
 const slow = async (route) => { if (decodeURIComponent(route.request().url()).includes('tickers')) await new Promise((r) => setTimeout(r, hold)); await route.fallback(); };
 await page.route('**/api/v1/**', slow);
+await cdp.send('Page.setWebLifecycleState', { state: 'active' });
 await page.evaluate(() => { window.__seen = []; const t0 = performance.now(); const tick = () => { const s = document.body.innerText; const lines = s.split('\n'); const i = lines.indexOf('Watchlist'); const btc = lines.slice(i).join('\n').match(/\nBTC\n([\d,.]+)/)?.[1]; const state = [...new Set(lines.filter((l) => /Prices of|Reconnect|Live prices|Offline/.test(l)))].join(' | '); const last = window.__seen.at(-1); if (!last || last.state !== state || last.btc !== btc) window.__seen.push({ ms: Math.round(performance.now() - t0), btc, state }); if (performance.now() - t0 < 12000) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
-const a1 = asked; await t.resume(); await page.waitForTimeout(500);
+const a1 = asked; await setHidden(false); await page.waitForTimeout(500);
 print('held, ticker reads asked', asked - a1, await probe()); await t.snap(`held-${size.width}`);
 await page.waitForTimeout(12000);
 print(await page.evaluate(() => window.__seen.slice(0, 14)));
