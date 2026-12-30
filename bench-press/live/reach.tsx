@@ -2294,8 +2294,8 @@ const DATE = /\b(\w+day|Today|(Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sep|Oct|Nov|D
 const kindOfRow = (k: string): string => rowKinds.get(k) ?? rowKinds.set(k, plainly(k.replace(/\|\d+$/, '').replace(DATE, ''))).get(k)!;
 /** What waits for something else than a word or an amount. */
 const ASLEEP = /^(Later weeks|Choose who gets it|(It|Your auto-sell) stands here|U Dollars|Hold to |–$)/;
-/** Of an account that is only looked at nothing can be changed. */
-const LOOKED = /somebody else$|borrowed/;
+/** Of an account that is frozen or only looked at nothing can be changed. */
+const LOOKED = /somebody else$|borrowed|frozen/;
 /** What was pressed on each screen. */
 const pressed = new Map<string, Set<string>>();
 /** The same screen in another state, as the bare column of a page is: what it has in common with the first was pressed there, and only what is new here is pressed. */
