@@ -1,14 +1,6 @@
-print(await t.out(100));
-const b = await kit.another(); globalThis.b=b; const p=b.page;
-const rnd = Math.random().toString(36).slice(2,7); globalThis.n1='walkfirst_'+rnd; globalThis.n2='walklater_'+rnd;
-globalThis.rename = async (name) => {
-  await b.go('/money'); await p.waitForTimeout(6000);
-  await p.getByRole('button',{name:'People',exact:true}).or(p.getByRole('tab',{name:'People'})).first().click(); await p.waitForTimeout(2500);
-  await p.getByRole('button',{name:'Choose a name'}).or(p.getByRole('link',{name:'Choose a name'})).first().click(); await p.waitForTimeout(4000);
-  let box = p.getByRole('textbox',{name:/name/i}).filter({visible:true});
-  if (!(await box.count())) { await p.getByRole('button',{name:/name others see|^Change$/}).last().click().catch(()=>{}); await p.waitForTimeout(2000); }
-  await b.snap('rename');
-  print(await p.getByRole('textbox').evaluateAll(x=>x.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder).join(' | ')));
-  print(await p.getByRole('button').evaluateAll(x=>x.filter(e=>e.offsetParent && e.getBoundingClientRect().x>1000).map(e=>e.innerText.replace(/\s+/g,' ')).join(' | ')));
-};
-await rename(n1);
+const b=globalThis.b, p=b.page;
+await p.getByRole('textbox',{name:'Others see'}).fill(n1);
+await p.waitForTimeout(2500);
+await p.getByRole('button',{name:'Take it'}).click(); await p.waitForTimeout(8000);
+await b.snap('named');
+const x=await kit.squash(p.locator('body')); print(x.includes(n1));
