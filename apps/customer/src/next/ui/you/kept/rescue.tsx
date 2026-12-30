@@ -40,8 +40,9 @@ export interface Where {
 }
 /** Friends named a key that isn't theirs: they were fooled, or it isn't known here that it is. Until it is, it is never taken for the person's own. */
 export const claimAgainst = ({ next }: Account): Account['next'] => (next?.by === 'guardians' && !next.yours ? next : null);
-/** Only so many friends overrule a claim that stands, whatever became of the old key. */
-export const wayOf = (old: Old, account: Account | null): Old => (account && claimAgainst(account) ? 'taken' : old);
+/** Only so many friends overrule a claim that stands, whatever became of the old key. Once theirs is in, it still goes by those numbers. */
+export const wayOf = (old: Old, account: Account | null): Old =>
+  account && (claimAgainst(account) || (account.next?.by === 'guardians' && account.next.overrules)) ? 'taken' : old;
 export function whereOf(said: Old, account: Account, offer: Offer, asked: Asked | null, hasKey: boolean): Where {
   const old = wayOf(said, account),
     against = claimAgainst(account),

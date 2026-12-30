@@ -102,6 +102,8 @@ interface MyRun {
   wants: Target | null;
   /** What its account had made when it began, and when that was. All that was made there since is its own, until its account goes to a later one. */
   began: { readonly made: Amount; readonly at: number } | null;
+  /** What stood on its account then. Null: something else went on in that moment. */
+  stood: Amount | null;
   /** They stopped it, or everything, so that it closes. */
   closes: boolean;
   /** What they were asked to sign last so that it goes on after its permission ends. */
@@ -473,13 +475,18 @@ class Story {
   }
 
   /** `until`: the step they are asked to sign next, and stop at. */
-  private async startWhole(over: Partial<Asked> = {}, until?: NonNullable<Started['sign']>['step']): Promise<MyRun> {
-    const run = await this.start(over);
+  private async startWhole(
+    over: Partial<Asked> = {},
+    until?: NonNullable<Started['sign']>['step'],
+    saw: readonly string[] = [],
+  ): Promise<MyRun> {
+    const run = await this.start(over, saw);
     for (let signs = 5; signs > 0 && run.over === null && run.key === null && (!until || run.sign?.step !== until); signs -= 1)
       await this.goOn(run, false);
     return run;
   }
-  private async start(over: Partial<Asked> = {}): Promise<MyRun> {
+  /** `saw`: the ones of the same test that they were shown, when they said that they want one more. */
+  private async start(over: Partial<Asked> = {}, saw: readonly string[] = []): Promise<MyRun> {
     const [money, each] = [this.r.whole(1, 20) * 100, this.r.whole(1, 12) * 100];
     const source: Source = this.r.is(0.35) ? 'strategy' : 'alert';
     const asked: Asked = {
@@ -502,6 +509,7 @@ class Story {
         ordersPerMinute: this.r.one([1, 2, 60, 60, 60])!,
         markets: ['BTC-PERP'],
       },
+      beside: [...saw],
       ...over,
     };
     const run: MyRun = {
@@ -511,12 +519,14 @@ class Story {
       over: null,
       opened: 0,
       began: null,
+      stood: null,
       closes: false,
       renewal: null,
       wants: null,
     };
     this.runs.push(run);
     this.judge.chosen.set(asked.runId, asked);
+    this.judge.saw.set(asked.runId, new Set(saw));
     this.count(`started: ${run.asked.source}`);
     await this.goOn(run, false);
     return run;
@@ -564,6 +574,7 @@ class Story {
     this.judge.began.set(run.asked.runId, run.began);
     if (this.byHand.has(account) || this.isBusy) return;
     const stands = await this.judge.equity(account);
+    run.stood = stands;
     this.must(
       compare(stands, a(run.asked.money)) <= 0,
       `${short(run.asked.runId)} was given ${formatAmount(stands)} and its person said ${run.asked.money}`,
@@ -610,13 +621,18 @@ class Story {
     await this.heardOfHome(runId, answer.is);
     if (answer.is.sign && this.r.is(0.7)) await this.sendsHome({ runId, sign: answer.is.sign }, this.r.is(0.1));
   }
-  private async sendsHome({ runId, sign }: Story['homes'][number], isTwice = false) {
+  private async sendsHome({ runId, sign }: Story['homes'][number], isTwice = false): Promise<boolean> {
     const signed = { actionKey: sign.actionKey, signature: await this.hand(sign) };
     const { caller } = this;
     const press = () =>
       this.asks(`bring back ${short(runId)}, signs ${sign.actionKey.slice(-6)}`, () => caller.bringBack({ runId, signed }));
-    for (const answer of await Promise.all(isTwice ? [press(), press()] : [press()]))
-      if (!('no' in answer)) await this.heardOfHome(runId, answer.is);
+    let isTaken = false;
+    for (const answer of await Promise.all(isTwice ? [press(), press()] : [press()])) {
+      if ('no' in answer) continue;
+      isTaken = true;
+      await this.heardOfHome(runId, answer.is);
+    }
+    return isTaken;
   }
   private async heardOfHome(runId: string, { amount, sign, closing }: Awaited<ReturnType<Caller['bringBack']>>) {
     if (sign) this.homes.push({ runId, sign });
@@ -767,6 +783,8 @@ class Story {
     await this.limitsThemselves(this.r.one(['20', '100', '300', '300'])!);
   }
   private async limitsThemselves(limit: string) {
+    // A looser one holds 24 hours later, so none makes room again on the day on which they reached theirs.
+    if (this.judge.isDayOver && (this.judge.limit === null || compare(a(limit), this.judge.limit) > 0)) return;
     // The desk only warns of some limits. Nobody is there to read that when an idea trades, so it holds an idea back like any other.
     const mode = this.r.one(['blocking', 'advisory'] as const)!;
     this.say(`their own limit for the day: ${limit}, ${mode}`);
@@ -788,6 +806,8 @@ class Story {
 
   /** The day turns at midnight, at the price of just that moment. */
   private async pass(ms: number) {
+    const missed = this.judge.missedMidnight;
+    if (missed !== null) await this.judge.midnight(missed, { isPriceKnown: false, isUnsure: true });
     const now = this.w.now().getTime();
     const midnight = Math.floor(now / DAY) * DAY + DAY;
     if (now + ms < midnight) return this.w.wait(ms);
@@ -850,7 +870,7 @@ class Story {
     if (roll <= 38) return this.back(past);
     if (roll <= 44) {
       const home = r.one(this.homes);
-      return home ? this.sendsHome(home, r.is(0.2)) : this.back(past);
+      return home ? void (await this.sendsHome(home, r.is(0.2))) : this.back(past);
     }
     if (roll <= 66) return this.alert(r.one(this.runs.filter((one) => one.key !== null && one.over === null)) ?? run);
     if (roll <= 72) return this.trades();
@@ -890,6 +910,8 @@ class Story {
     () => this.moneyIsLate(),
     () => this.freezesWhileItTrades(),
     () => this.startComesBack(),
+    () => this.stopsAtOnce(),
+    () => this.oneMoreOnTwoDevices(),
   ];
 
   /** Each of them comes once before one comes again, in another order each time. */
@@ -1158,6 +1180,8 @@ class Story {
     await this.tick(2);
     const others = async () => {
       if (r.is(0.2)) await this.stopAll('close');
+      // Its account is kept for it for a minute.
+      await this.pass(r.one([SECOND, 61 * SECOND, 61 * SECOND, 3 * MINUTE])!);
       const next = await this.startWhole(ROOMY);
       if (next.key === null || next.over !== null) return;
       await this.hears(next, r.one(['long', 'short'] as const)!);
@@ -1173,6 +1197,40 @@ class Story {
     await this.tick(2);
     for (const one of left) await this.stop(one, 'close');
     await this.quiet();
+  }
+
+  /** One is stopped before the service ever looked at it. The next one gets its account and trades there, and then they open the page of the first. */
+  private async stopsAtOnce() {
+    const { r } = this;
+    const first = await this.startWhole(ROOMY);
+    if (first.key === null) return;
+    await this.stop(first, r.one(['close', 'keep'] as const)!);
+    if (r.is(0.3)) await this.tick();
+    const next = await this.startWhole(ROOMY);
+    if (next.key === null) return;
+    await this.hears(next, r.one(['long', 'short'] as const)!);
+    await this.tick(2);
+    await this.price(r.one([-0.006, 0.006])!);
+    if (r.is(0.7)) await this.stop(next, 'close');
+    await this.tick(2);
+    await this.openPages([first, next]);
+  }
+
+  /** Two devices show the same one that trades. On both they say that they want one more, and that is one more. */
+  private async oneMoreOnTwoDevices() {
+    const testId = `test-${this.r.id()}`;
+    const same = { ...ROOMY, source: 'strategy' as const, testId };
+    const first = await this.startWhole(same);
+    if (first.key === null || first.over !== null) return;
+    if (this.r.is(0.5)) await this.hears(first, 'long');
+    const busy = this.isBusy;
+    this.isBusy = true;
+    const press = () => this.startWhole(same, undefined, [first.asked.runId]);
+    await Promise.all([press(), press()]);
+    this.isBusy = busy;
+    this.count('one more on two devices');
+    await this.hears(first, this.r.one(['long', 'short'] as const)!);
+    await this.tick(2);
   }
 
   /** They freeze their account while an idea trades, and lift it a while later. */
@@ -1217,11 +1275,14 @@ class Story {
     await this.stop(run, 'keep');
     const { runId } = run.asked;
     const { caller } = this;
+    const place = (await this.judge.stored()).find((one) => one.run_id === runId)?.place;
     const shown: Sign[] = [];
     for (let looks = r.whole(1, 3); looks > 0; looks -= 1) {
+      const mayWait = place !== undefined && (await this.judge.isCloseOnItsWay(place));
       const answer = await this.asks(`close ${short(runId)} themselves`, () => caller.bringBack({ runId, closes: true }));
       if (!('no' in answer) && answer.is.sign) shown.push(answer.is.sign);
-      else if ('no' in answer && !this.isShaky) this.must(false, `they can't close what ${short(runId)} holds: ${answer.no}`);
+      else if ('no' in answer && !this.isShaky && !(mayWait && answer.no.includes('still waiting for its answer')))
+        this.must(false, `they can't close what ${short(runId)} holds: ${answer.no}`);
       await this.pass(r.one([SECOND, 20 * SECOND])!);
       // At another price the order they were shown closes nothing any more, and they are shown another one.
       if (looks > 1 && r.is(0.5)) await this.price(r.one([-0.01, 0.01])!);
@@ -1342,7 +1403,47 @@ class Story {
         place,
         runs.filter((one) => one.account === place),
       );
+    if (this.r.is(0.15)) await this.openPages([this.r.one(this.runs)]);
     expect(this.judge.wrong).toEqual([]);
+  }
+
+  /** They open the page of some of them: what it began with, what it traded and what it made. */
+  private async openPages(which: readonly (MyRun | undefined)[]) {
+    const { caller } = this;
+    for (const mine of which) {
+      if (!mine?.began) continue;
+      const { runId } = mine.asked;
+      const answer = await this.asks(`open the page of ${short(runId)}`, () => caller.result({ runId }));
+      if ('no' in answer || this.isBusy) continue;
+      const place = (await this.judge.stored()).find((one) => one.run_id === runId)!.place;
+      const next = this.runs.filter(({ asked, began }) => asked.runId !== runId && began && began.at > mine.began!.at);
+      const stored = await this.judge.stored();
+      const after = next
+        .filter(({ asked }) => stored.some((one) => one.run_id === asked.runId && one.place === place))
+        .toSorted((x, y) => x.began!.at - y.began!.at)[0];
+      const { money, net } = answer.is;
+      const made = sub(after?.began?.made ?? (await this.judge.made(place)), mine.began.made);
+      this.must(near(a(net), made), `${short(runId)} made ${formatAmount(made)}, and its page says ${net}`);
+      if (mine.stood !== null && !this.byHand.has(place))
+        this.must(near(a(money), mine.stood), `${short(runId)} began with ${formatAmount(mine.stood)}, and its page says ${money}`);
+      if (after) this.judge.staysSo(runId, 'what its page says', `${money} and ${net}`);
+    }
+  }
+  /** Everybody looks at everything twice, each time in another order, and all of it adds up to what the exchange says. */
+  private async addsUp() {
+    const caller = this.callerOn(this.w.first);
+    for (const _time of [1, 2]) {
+      const order = this.runs.map((run) => ({ run, at: this.r.next() })).toSorted((x, y) => x.at - y.at);
+      const said = new Map<string, { run: string; made: Amount }[]>();
+      for (const { run } of order) {
+        if (this.r.is(0.5)) await this.openPages([run]);
+        const one = await caller.get({ runId: run.asked.runId }).catch(() => null);
+        if (!one) continue;
+        said.set(one.account, [...(said.get(one.account) ?? []), { run: one.runId, made: a(one.madeInAll ?? '0') }]);
+        await this.openPages([run]);
+      }
+      for (const [place, all] of said) await this.judge.parts(place, all);
+    }
   }
 
   /** Every dollar is somewhere, and each move that somebody signed was made at most once, and no other. */
@@ -1493,11 +1594,14 @@ class Story {
           this.must(false, `the money of ${short(run.asked.runId)} does not come home`);
           break;
         }
+        const isFree = tries > 0 && (await this.judge.isFree(run.asked.runId));
+        const isShut = () => this.must(!isFree, `nothing is on its way, and the money of ${short(run.asked.runId)} can't come home`);
         if ('no' in answer) {
+          isShut();
           await this.pass(tries === 0 ? 2 * MINUTE : DAY);
           await this.tick(2);
         } else {
-          await this.sendsHome({ runId: run.asked.runId, sign: answer.is.sign! });
+          if (!(await this.sendsHome({ runId: run.asked.runId, sign: answer.is.sign! }))) isShut();
           // A process that ended while it sent this keeps its place for a minute.
           if (this.log.at(-1)?.includes(NOT_YET)) await this.pass(2 * MINUTE);
         }
@@ -1520,6 +1624,7 @@ class Story {
       const isTheirs = (await this.callerOn(this.w.first).list({})).runs.some((one) => one.account === place);
       if (isTheirs) this.must(compare(equity, DUST) < 0, `${formatAmount(equity)} is still on ${place.slice(0, 6)}`);
     }
+    await this.addsUp();
     await this.judged();
   }
 }
