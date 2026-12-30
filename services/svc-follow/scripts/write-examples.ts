@@ -21,6 +21,7 @@ async function look(past: Past, n: number): Promise<Look> {
     bars.set(coin, lengths.set(bar, past.bars(coin, { barMs: BAR_MS[bar], startMs: fromMs, endMs: untilMs })));
   }
   const { tape, gapsUnknown } = tapeOf(past.reading, markets, bars);
+  const bitcoin = holder().bars('BTC', { barMs: BAR_MS['1h'], startMs: sum.fromMs - BAR_MS['1h'], endMs: UNTIL });
   const got = await answer(tape, sum, { delaysMs: DELAYS_MS });
   return {
     id: `00000000-0000-4000-8000-00000000000${n}`,
@@ -29,7 +30,7 @@ async function look(past: Past, n: number): Promise<Look> {
     state: 'ready',
     progress: null,
     why: null,
-    answer: answerOf(got, { tape, terms, sum, gapsUnknown }),
+    answer: answerOf(got, { tape, terms, sum, gapsUnknown, bitcoin }),
     askedAt: new Date(NOW).toISOString(),
     readAt: new Date(NOW).toISOString(),
   };

@@ -140,6 +140,8 @@ export const answerSchema = z.object({
     /** The same on the follower's money, in dollars. It is where `steps` begins. */
     onYourMoney: amount.nullable(),
   }),
+  /** What the same money would have become in Bitcoin, bought at the start and left alone, before costs. Null: its price of that time is gone. */
+  inBitcoin: amount.nullable(),
   /** From `money + trader.onYourMoney` down to `left`, to the last digit. Without `onYourMoney` there is no first step, and `began` says where it begins. */
   steps: z.array(z.object({ step: z.enum(stepNames), amount })),
   began: amount.nullable(),

@@ -1,5 +1,6 @@
 import type { FollowAnswer, Terms } from '@intafaced/follow-contract';
 import { DAY_MS, FEW_CLOSED, HOUR_MS, type Answer, type Step, type Tape, type Terms as SumTerms } from '@intafaced/follow-sum';
+import type { BarReading } from './source.js';
 import { MARKETS_MOST } from './tape.js';
 import { abs, formatAmount, mul, parseAmount, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
@@ -94,6 +95,7 @@ export function cannotAnswer(
     left: null,
     between: null,
     trader: { made: null, onYourMoney: null },
+    inBitcoin: null,
     steps: [],
     began: null,
     paid: null,
@@ -116,9 +118,20 @@ export interface Rests {
   readonly terms: Terms;
   readonly sum: SumTerms;
   readonly gapsUnknown: number;
+  /** Bitcoin's hours over the whole time, whether the trader traded it or not. */
+  readonly bitcoin: readonly BarReading[];
 }
 
-function says(got: Answer, { sum, terms }: Rests, steps: FollowAnswer['steps']): string[] {
+/** Bought at the start and left alone. */
+function inBitcoin({ fromMs, untilMs }: Answer, { sum, bitcoin }: Rests): Amount | null {
+  // The hour that ends at that moment. An older one would be the price of another day.
+  const at = (ms: number) => bitcoin.find(([openMs]) => openMs + HOUR_MS === ms)?.[4];
+  const [start, end] = [at(fromMs), at(untilMs)].map((price) => (price === undefined ? ZERO : parseAmount(price)));
+  return start && end ? (sum.money * end) / start : null;
+}
+
+function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): string[] {
+  const { sum, terms } = rests;
   const { follower, between, theyMade, starts, guessed } = got;
   const { money } = sum;
   // Named only where it changes the answer.
@@ -141,6 +154,8 @@ function says(got: Answer, { sum, terms }: Rests, steps: FollowAnswer['steps']):
         ? `They themselves made ${percent(theyMade)}, which is ${dollars(mul(money, theyMade, 'floor'))} on your money.`
         : `They themselves lost ${percent(-theyMade)}, which is ${dollars(-mul(money, theyMade, 'floor'))} on your money.`,
     );
+  const instead = inBitcoin(got, rests);
+  if (instead !== null) out.push(`The same money in Bitcoin, bought once and left alone, would have become ${dollars(instead)}.`);
   // What makes the two results differ the most, down and up. A cent of a hundred dollars explains nothing.
   const by = steps.map(({ step, amount }) => ({ step, amount: parseAmount(amount) })).sort((a, b) => (a.amount < b.amount ? -1 : 1));
   const [took, spared] = [by[0], by.at(-1)];
@@ -310,6 +325,7 @@ function unknown(got: Answer, { tape, sum, gapsUnknown }: Rests): FollowAnswer['
 /** The answer as it leaves the service. The sum decides, and here nothing is worked out but the first step and the words. */
 export function answerOf(got: Answer, rests: Rests): FollowAnswer {
   const { sum, terms } = rests;
+  const instead = inBitcoin(got, rests);
   if (got.cannot !== null) return { ...cannotAnswer(got.cannot, terms, got), unknown: unknown(got, rests) };
   const { follower, between, theyMade } = got;
   const theirs = theyMade === null ? null : mul(sum.money, theyMade, 'floor');
@@ -327,6 +343,7 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
     left: formatAmount(follower.left),
     between: { least: formatAmount(between.least), most: formatAmount(between.most) },
     trader: { made: theyMade === null ? null : formatAmount(theyMade), onYourMoney: theirs === null ? null : formatAmount(theirs) },
+    inBitcoin: instead === null ? null : formatAmount(instead),
     steps,
     began: formatAmount(theirs === null ? got.theirTrades : sum.money + theirs),
     paid: {

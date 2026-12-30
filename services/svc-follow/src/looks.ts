@@ -127,9 +127,10 @@ export class Looks {
       bars.set(one.coin, lengths.set(one.bar, await this.bars(one, look.quick)));
       await store.progress(look.id, 40 + Math.floor((55 * (at + 1)) / wanted.length));
     }
+    const bitcoin = await this.bars({ coin: 'BTC', bar: '1h', fromMs: terms.fromMs - 3 * HOUR_MS, untilMs: terms.untilMs }, look.quick);
     const { tape, gapsUnknown } = tapeOf(reading, markets, bars);
     const got = await answer(tape, terms, { delaysMs: DELAYS_MS, pause });
-    await this.done(look, { answer: answerOf(got, { tape, terms: look.terms, sum: terms, gapsUnknown }), readAt });
+    await this.done(look, { answer: answerOf(got, { tape, terms: look.terms, sum: terms, gapsUnknown, bitcoin }), readAt });
   }
 
   /** Another question about the same trader that waited goes on at once. */
