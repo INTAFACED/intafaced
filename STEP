@@ -1,11 +1,5 @@
-t = await home('phone'); page = t.page;
-await page.goto('https://app.local-test.invalid/coin/BANANA'); await page.waitForTimeout(5000);
-const body = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(body.slice(0,300));
-const m = body.match(/\$?(\d\.\d{2,4})/); const px = Number(m[1]); const limit=+(px*1.004).toFixed(3), stop=+(px*0.9).toFixed(3); print('px',px,'limit',limit);
-print(String(await t.long('BANANA', 6000, { limit, stop, leverage: 3 }).catch(e=>'ERR '+e.message.slice(0,500))).slice(0,500));
-await page.goto('about:blank'); await new Promise(s=>setTimeout(s,8000));
-const st = async () => { const b = await kit.venueBook(user); return b.orders.map(o=>`${o.side} ${o.trigger?('STOP@'+o.trigger.price+(o.waitsForEntry?' waiting':' live')):('limit@'+o.price)} ${o.remaining}/${o.amount}`).join(' ; ')+' | pos='+b.positions.map(p=>p.size); };
-print(await st());
-await page.goto('https://app.local-test.invalid/coin/BANANA'); await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await t.snap('phone-coin');
+print(page.url(), (await page.getByRole('dialog').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,700));
+await t.snap('phone-after');
+await page.goto('https://app.local-test.invalid/coin/BANANA'); await page.waitForTimeout(8000);
+print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+await t.snap('phone-coin2');
