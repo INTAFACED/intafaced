@@ -465,6 +465,7 @@ const fromWallet = fromWalletLater(
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
         goings,
+        alone: (address, work) => alone(navigator.locks, address, work, true),
         runs: walletRuns,
         price: (coin) => {
           const now = market.quotes.read();
