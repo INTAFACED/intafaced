@@ -1,7 +1,5 @@
 const l = await home('laptop'); const P = l.page;
+await P.goto(new URL('/trade/futures', P.url()).href); await P.waitForTimeout(5000);
 await P.getByText(/^Open orders/).first().click(); await P.waitForTimeout(1000);
-await P.getByRole('button',{name:'Cancel all'}).first().click(); await P.waitForTimeout(2000);
+await P.getByRole('button',{name:'Cancel all'}).first().click(); await P.waitForTimeout(2500);
 await l.snap('cancel-all');
-await P.keyboard.press('Enter'); await P.waitForTimeout(4000);
-await l.snap('cancelled');
-print(await l.long('SOL', 60000, { limit: 150.01, stop: 146.5, leverage: 10 }));
