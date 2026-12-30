@@ -611,6 +611,11 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           words: 'Why they trade. They haven’t agreed to anything and don’t know that somebody follows.',
         },
         {
+          what: 'depth',
+          count: null,
+          words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
+        },
+        {
           what: 'markets_left_out',
           count: 2,
           words:
@@ -1234,6 +1239,11 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           words: 'Why they trade. They haven’t agreed to anything and don’t know that somebody follows.',
         },
         {
+          what: 'depth',
+          count: null,
+          words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
+        },
+        {
           what: 'coarse_prices',
           count: 539,
           words: 'For 539 of 662 orders only the prices of each quarter of an hour or hour are left.',
@@ -1301,6 +1311,11 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           what: 'reasons',
           count: null,
           words: 'Why they trade. They haven’t agreed to anything and don’t know that somebody follows.',
+        },
+        {
+          what: 'depth',
+          count: null,
+          words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
         },
         {
           what: 'history_cut',

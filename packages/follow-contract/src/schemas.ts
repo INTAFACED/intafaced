@@ -99,6 +99,7 @@ export const unknownNames = [
   'other_accounts',
   'reasons',
   'future',
+  'depth',
   'markets_left_out',
   'history_cut',
   'missing_trades',
