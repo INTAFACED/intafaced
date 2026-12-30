@@ -1,36 +1,16 @@
-const [r] = await Promise.all([page.waitForRequest((q) => /\/api\/lab\//.test(q.url()) && !!q.headers().authorization, { timeout: 30000 }), page.goto('https://app.local-test.invalid/lab')]);
-print(await page.evaluate(async (authorization) => {
-  const call = async (path, body) => {
-    const a = await fetch(`/api/lab/v1${path}`, { method: body ? 'POST' : 'GET', headers: { authorization, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
-    return [a.status, await a.json()];
-  };
-  const out = [];
-  const idea = (i) => ({ name: `idea ${i}`, coin: 'BTC', interval: '4h', from: '2026-10-20', to: '2026-12-19', withoutHeldBack: true });
-  let first = await call('/ideas', idea(0));
-  for (let n = 0; first[0] === 503 && n < 15; n++) { await new Promise((ok) => setTimeout(ok, 2000)); first = await call('/ideas', idea(0)); }
-  out.push(['first', first[0], first[1].error?.message]);
-  if (first[0] !== 200) return out;
-  const { strategies } = (await call('/strategies'))[1];
-  const market = (await call('/markets/BTC'))[1];
-  const ran = await call(`/ideas/${first[1].ideaId}/tests`, { strategyId: strategies[0].strategyId, money: '1000', costs: { venueFeeBps: market.venueFeeBps, spreadBps: market.spreadBps, slippageBps: '1', delayMs: 2000 } });
-  out.push(['test', ran[0], ran[1].error?.message ?? ran[1].state]);
-  for (let i = 1; i < 25; i++) {
-    const a = await call('/ideas', idea(i));
-    if (a[0] !== 200) { out.push([`idea ${i} more`, a[0], a[1]]); break; }
-  }
-  return out;
-}, r.headers().authorization), new Date().toString());
-await page.goto('https://app.local-test.invalid/lab');
-const line = page.locator('button.lab-idea').filter({ hasText: '1 try' }).first();
+const p = await home('phone');
+await p.page.goto('https://app.local-test.invalid/lab');
+const line = p.page.locator('button.lab-idea').filter({ hasText: '1 try' }).first();
 await line.waitFor({ timeout: 20000 });
-await line.click();
-const coins = page.getByRole('group', { name: 'Try it on another coin' });
+await line.tap();
+const coins = p.page.getByRole('group', { name: 'Try it on another coin' });
 await coins.waitFor({ timeout: 20000 });
-const one = coins.getByRole('button').first();
-print('pressing', await one.innerText());
-await one.click();
-const alert = page.locator('p.lab-no');
+await coins.getByRole('button').first().tap();
+const alert = p.page.locator('p.lab-no');
 await alert.waitFor({ timeout: 20000 });
-print('SCREEN SAYS:', await alert.innerText(), '| running tests: none');
+await new Promise((ok) => setTimeout(ok, 800));
+const box = await alert.boundingBox();
+print('PHONE SAYS:', await alert.innerText(), JSON.stringify(box), JSON.stringify(p.page.viewportSize()));
+await p.snap('coin-pressed-as-is');
 await alert.scrollIntoViewIfNeeded();
-await t.snap('coin-pressed');
+await p.snap('coin-pressed');
