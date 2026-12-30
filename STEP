@@ -1,5 +1,5 @@
-t = await home('phone');
-await page.goto('/lab').catch(()=>{});
-await page.waitForTimeout(3000);
-print(page.url(), (await page.locator('body').innerText()).slice(0,1800));
-await t.snap('lab');
+await page.getByText('Buy the breakout').first().click();
+await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).slice(0,1500));
+print(await page.locator('button:visible').allInnerTexts());
+await t.snap('lab2');
