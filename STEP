@@ -1,8 +1,1 @@
-const other = await kit.another('laptop');
-const q = other.page; const h2 = {};
-q.on('request', async (r) => { if (!r.url().includes('/api/')) return; const h = await r.allHeaders().catch(() => ({})); if (h.authorization) h2.h = h.authorization; });
-await other.go('/money').catch(() => {}); await kit.wait(3000); await other.go('/home').catch(() => {}); await kit.wait(2000);
-const ask = (path) => q.evaluate(async ([path, h]) => { const r = await fetch('/api/follow' + path, { headers: { authorization: h } }); return { status: r.status, body: await r.json().catch(() => null) }; }, [path, h2.h]);
-print('signed in as somebody else', Boolean(h2.h) && h2.h !== auth.h);
-const mine = (await call('GET', '/v1/looks')).body.looks;
-print('first person has', mine.length, '| second sees', JSON.stringify((await ask('/v1/looks')).body), '| opens the first one’s look:', JSON.stringify(await ask('/v1/looks/' + mine[0].id)));
+print('still here');
