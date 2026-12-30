@@ -1,8 +1,9 @@
-await page.getByRole('tab', { name: 'SOL', exact: true }).click();
-await page.waitForTimeout(400);
-const box = page.getByRole('textbox', { name: /SOL|You/ }).last();
-await box.fill('8.18');
+await page.getByRole('button', { name: /^Review/ }).last().click();
 await page.waitForTimeout(1500);
-const list = () => page.evaluate(() => [...document.querySelectorAll('button')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\n/g,' ')).slice(-8).join(' | '));
+await t.snap('review');
+const list = () => page.evaluate(() => [...document.querySelectorAll('button')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\n/g,' ')).slice(-6).join(' | '));
 print(await list());
-await t.snap('filled');
+await page.getByRole('button', { name: /^(Buy|Confirm|Send)/ }).last().click();
+await page.waitForTimeout(4000);
+await t.snap('bought');
+print(await list());
