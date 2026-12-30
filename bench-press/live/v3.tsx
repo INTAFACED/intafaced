@@ -85,6 +85,8 @@ import './ui/desk/after/Away.tsx';
 
 // The app as people get it: React without the checks it has for whoever writes the app, which would take half of the time here.
 const waits = vi.hoisted(() => {
+  process.getBuiltinModule('node:v8').setFlagsFromString('--always-sparkplug');
+  process.getBuiltinModule('node:v8').setFlagsFromString('--maglev');
   process.env['NODE_ENV'] = 'production';
   const later = setImmediate,
     waits = { open: 0, turn: () => new Promise<void>((then) => void later(() => then())) };

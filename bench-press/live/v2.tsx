@@ -85,23 +85,19 @@ import './ui/desk/after/Away.tsx';
 
 // The app as people get it: React without the checks it has for whoever writes the app, which would take half of the time here.
 const waits = vi.hoisted(() => {
+  process.getBuiltinModule('node:v8').setFlagsFromString('--always-sparkplug');
   process.env['NODE_ENV'] = 'production';
   const later = setImmediate,
-    todo: (() => void)[] = [];
-  let soon = false;
-  const next = (): void => todo.shift()?.();
-  // What React puts off is done as soon as a law waits for it, and by itself when none does.
+    waits = { open: 0, turn: () => new Promise<void>((then) => void later(() => then())) };
+  // What React puts off is counted, so a law goes on exactly when all of it is done.
   globalThis.setImmediate = ((does: (...x: unknown[]) => void, ...x: unknown[]) => {
-    todo.push(() => does(...x));
-    if (!soon) {
-      soon = true;
-      later(() => {
-        soon = false;
-        for (let n = todo.length; n > 0; n--) next();
-      });
-    }
+    waits.open++;
+    return later(() => {
+      waits.open--;
+      does(...x);
+    });
   }) as typeof setImmediate;
-  return { todo, next, turn: () => new Promise<void>((then) => void later(() => then())) };
+  return waits;
 });
 // React checks and describes every element it makes for whoever writes the app. Here a million are made, and what is drawn is the same without that.
 vi.mock('react/jsx-dev-runtime', async () => {
@@ -141,10 +137,7 @@ function act(does: () => unknown): unknown {
   return got.then(async (is: unknown) => {
     // Whatever was promised comes first.
     await new Promise<void>((then) => process.nextTick(then));
-    while (waits.todo.length) {
-      waits.next();
-      await new Promise<void>((then) => process.nextTick(then));
-    }
+    while (waits.open) await waits.turn();
     return is;
   });
 }
@@ -2461,7 +2454,7 @@ async function changes(act: () => Promise<unknown>): Promise<boolean> {
 const settle = async (): Promise<void> => {
   await act(async () => void vi.advanceTimersByTime(400));
   // What the app fetches takes its turn, though it is here already.
-  for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(waits.turn);
+  for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(() => new Promise((then) => setImmediate(then)));
 };
 const show = async (el: JSX.Element): Promise<void> => {
   await act(async () => root.render(el));
