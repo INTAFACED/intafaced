@@ -1,4 +1,0 @@
-const fs = await import('node:fs');
-print('env', process.env.LOCAL_STACK_PROTECTED_ACCOUNT, fs.readFileSync('.walk/tooling/walk/machine.mjs', 'utf8').includes('PROTECTED_ACCOUNT'));
-const log = fs.readFileSync(process.env.LOCAL_STACK_STATE + '/logs/protocol.log', 'utf8'); print(log.slice(0, 700)); print(log.split('\n').filter((l) => /protected/.test(l)).slice(-3).join('\n'));
-for (const p of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) { try { const e = fs.readFileSync(`/proc/${p}/environ`, 'utf8'); const c = fs.readFileSync(`/proc/${p}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 140); if (/PROTOCOL_ACCOUNT_KEEPERS|host/.test(e + c) && /node/.test(c)) print(p, /PROTOCOL_ACCOUNT_KEEPERS/.test(e), c); } catch {} }
