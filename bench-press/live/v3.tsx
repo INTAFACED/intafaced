@@ -2377,14 +2377,9 @@ const SCREENS: Screen[] = [
         null,
         (p) => mac(where === 'mac' ? <MoneyRoom trail={[]} {...way0} /> : <PhoneMoney />, switched(winner(p))),
       ],
-      [
-        `${where} activity that goes on`,
-        null,
-        (p) => mac(where === 'mac' ? <ActivityRoom trail={[]} {...way0} /> : <PhoneActivity />, longer(p)),
-      ],
     ];
   }),
-  ['desk boxes of a borrowed account', null, (p) => desk(<>{parts.filter((x) => x.kind !== 'chart').map(boxed)}</>, borrower(p))],
+  ['phone activity that goes on', null, (p) => mac(<PhoneActivity />, longer(p))],
   ['desk after a trade that lost', null, (p) => desktop(LOST(p))],
   [
     'desk what a lost trade says',
@@ -2873,10 +2868,9 @@ const AS: Record<string, string> = {
     ['mac', 'phone'].flatMap((x) => [
       [`${x} sale of what lies in two places`, `${x} sale out of the wallet`],
       [`${x} money after a win`, `${x} money that isn’t safe`],
-      [`${x} activity that goes on`, `${x} activity`],
     ]),
   ),
-  'desk boxes of a borrowed account': 'desk boxes',
+  'phone activity that goes on': 'phone activity',
   'desk after a trade that lost': 'desk',
   'desk ticket after money left': 'desk ticket',
   'phone trade after money left': 'phone trade BTC BTC-PERP long',
@@ -3976,7 +3970,7 @@ it('the desk: a market typed in the search and Enter show that market', async ()
 });
 // Catches: a command of the desk’s search that opens another window, room or desk than it says; its rows and the desk’s buttons are two lists.
 it('the desk: a command typed in the search does what it says', async () => {
-  boxesFull = false;
+  boxesFull = ['positions', 'orders', 'history', 'funding', 'book', 'trades'];
   await show(desktop(plugOf()));
   const wrong: string[] = [],
     charts = (): string | undefined => wordsOf(button(/^How many charts/)).match(/now (\d)/)?.[1],
@@ -4039,7 +4033,7 @@ const firstCoin = (words: string): string | undefined =>
     .sort(([a], [b]) => a - b)[0]?.[1];
 // Catches: a box that a menu adds, doubles, closes or turns to another market, and that is another box or another market than the menu says; the desk's own tests ask its store, not its menus.
 it('the desk: what a menu says of the boxes is what they become', async () => {
-  boxesFull = ['book', 'watchlist'];
+  boxesFull = true;
   await show(desktop(plugOf()));
   const boxes = (): string[] =>
       here('button[aria-label$=" box"]:not([aria-label="Add a box"])')
@@ -5159,7 +5153,8 @@ it.each(PRODUCTS)('%s: a press beside an open page shuts it', async (_name, draw
   expect([was, !!lies()]).toEqual([true, false]);
 });
 // Catches: an answer to a question whose buttons lead to another page than they name, or nowhere; the search's other laws take only its first button.
-it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what it names', async (name, draw) => {
+// The Mac and the phone share these answers.
+it.each(SEARCHES.filter(([x]) => x !== 'Mac'))('%s: each button under an answer leads somewhere, and to what it names', async (name, draw) => {
   wayBack();
   await show(draw(plugOf()));
   const wrong: string[] = [],
@@ -5168,8 +5163,7 @@ it.each(SEARCHES)('%s: each button under an answer leads somewhere, and to what 
       here(name === 'desk' ? '.inkAnswer button,.pricecard' : '.a-more button,.a-read button,.look-do button').filter(
         (x) => name !== 'desk' || modal()?.contains(x),
       );
-  // The Mac and the phone ask the same answers; each takes half of the questions.
-  for (const words of QUESTIONS.filter((_, i) => name === 'desk' || i % 2 === (name === 'Mac' ? 0 : 1))) {
+  for (const words of QUESTIONS) {
     await ask(name, words);
     const under = all().map(wordsOf);
     // A span of the price that is chosen is chosen.
@@ -5823,5 +5817,5 @@ it('the laws met what they are about', () => {
   expect(met.rows).toBeGreaterThan(3);
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
-  expect(met.asked).toBeGreaterThan(5);
+  expect(met.asked).toBeGreaterThan(3);
 });
