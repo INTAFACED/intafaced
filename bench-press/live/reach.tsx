@@ -141,15 +141,22 @@ function act<T>(does: () => Promise<T>): Promise<T>;
 function act(does: () => void): void;
 function act(does: () => unknown): unknown {
   let got: unknown;
-  flushSync(() => void (got = does()));
+  timed('flush', () => flushSync(() => void (got = does())))();
   if (!(got instanceof Promise)) return undefined;
   return got.then(async (is: unknown) => {
     // Whatever was promised comes first.
     await new Promise<void>((then) => process.nextTick(then));
-    while (waits.open) await waits.turn();
+    const t0 = process.hrtime.bigint(); while (waits.open) { (TT['turn'] ??= [0, 0])[0]++; await waits.turn(); } (TT['turns'] ??= [0, 0])[1] += Number(process.hrtime.bigint() - t0) / 1e6;
     return is;
   });
 }
+const TT: Record<string, [number, number]> = {};
+const deep: string[] = [];
+const timed = <A extends unknown[], R>(name: string, f: (...a: A) => R): ((...a: A) => R) => (...a) => {
+  const t = process.hrtime.bigint();
+  deep.push(name);
+  try { return f(...a); } finally { deep.pop(); const d = Number(process.hrtime.bigint() - t) / 1e6; const e = (TT[name] ??= [0, 0]); e[0]++; if (!deep.includes(name)) e[1] += d; }
+};
 const NOW = Date.UTC(2026, 11, 24, 12),
   HOUR = 3_600_000;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -827,6 +834,7 @@ let watcher: MutationObserver,
   /** Goes up with every change on the page: what was looked up before it is looked up again. */
   looks = 0;
 const look = (): number => {
+  (TT['look'] ??= [0, 0])[0]++;
   if (watcher.takeRecords().length) {
     moved = true;
     looks++;
@@ -844,6 +852,28 @@ const seenAt = <K, V>(all: { get(k: K): [number, V] | undefined; set(k: K, v: [n
     return v;
   };
 };
+/** The test browser's own lists: asked through its public ones, each look at the page costs ten times as much, and there are fifty thousand. */
+const inside = (name: string): symbol => Object.getOwnPropertySymbols(document.body).find((x) => x.description === name)!,
+  [KIDS, NODES, DATA] = [inside('elementArray'), inside('nodeArray'), Object.getOwnPropertySymbols(document.createTextNode('')).find((x) => x.description === 'data')!];
+type Raw = Element & Record<symbol, never>;
+/** Every element of the page by its tag, in the order of the page, and all of them under “*”. */
+const tagged0 = seenAt(new WeakMap<Element, [number, Map<string, HTMLElement[]>]>(), (where: Element): Map<string, HTMLElement[]> => {
+  const all: HTMLElement[] = [],
+    by = new Map([['*', all]]),
+    walk = (el: Element): void => {
+      for (const x of (el as Raw)[KIDS!] as HTMLElement[]) {
+        all.push(x);
+        const tag = x.localName,
+          same = by.get(tag);
+        if (same) same.push(x);
+        else by.set(tag, [x]);
+        walk(x);
+      }
+    };
+  walk(where);
+  return by;
+});
+const tagged = timed('tagged', tagged0);
 /** The offer line isn’t switched on. Said outright, because the app else looks for it in the whole page at every draw. */
 const forget = (): void => {
   Object.assign(window, { innerWidth: 1024, innerHeight: 768 });
@@ -2205,10 +2235,15 @@ const SCREENS: Screen[] = [
 ];
 
 // ---- what somebody reads on a button, and what that has to lead to
-const wordsOf = seenAt(new WeakMap<Element, [number, string]>(), (el: Element): string => {
+const wordsOf = timed('wordsOf', (x: Element) => wordsOf0(x));
+const wordsOf0 = seenAt(new WeakMap<Element, [number, string]>(), (el: Element): string => {
   const out: string[] = [];
-  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  while (walk.nextNode()) out.push(walk.currentNode.textContent!.trim());
+  const walk = (at: Node): void => {
+    for (const x of (at as Raw)[NODES!] as Node[])
+      if (x.nodeType === 3) out.push(((x as Raw)[DATA!] as string).trim());
+      else if (x.nodeType === 1) walk(x);
+  };
+  walk(el);
   return [...out, el.getAttribute('aria-label') ?? '', el.getAttribute('title') ?? ''].filter(Boolean).join(' ').replace(/\s+/g, ' ');
 });
 type Thing = [kind: string, id: string, says: RegExp];
@@ -2273,7 +2308,8 @@ const thingsIn = (words: string): Record<string, string[]> => {
 };
 const KINDS = ['coin', 'order', 'move', 'line', 'place', 'paper', 'somebody'];
 /** For each kind what the nearest words around the button name, and for a coin after all of them what the page is about. Words of half a page name nothing. */
-function named(b: Element, page: string | null): Record<string, string[]> {
+const named = timed('named', named0);
+function named0(b: Element, page: string | null): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (let el: Element | null = b; el && el !== box.parentElement; el = el.parentElement) {
     const words = wordsOf(el);
@@ -2435,7 +2471,7 @@ const kindOf = (d: Dest): string => {
 };
 const chosenOf = (b: Element): string | null =>
   b.getAttribute('aria-selected') ?? b.getAttribute('aria-checked') ?? b.getAttribute('aria-pressed');
-const typed = (): string => [...box.querySelectorAll<HTMLInputElement>('input,textarea,select')].map((i) => i.value).join('|');
+const typed = (): string => (found(box, 'input,textarea,select') as HTMLInputElement[]).map((i) => i.value).join('|');
 /** Whether anything on the screen became something else through it. What stands in a field stands in its attribute too. */
 async function changes(act: () => Promise<unknown>): Promise<boolean> {
   look();
@@ -2483,14 +2519,14 @@ const key = (el: Element | Window, k: string, more: KeyboardEventInit = {}): Pro
     ),
   );
 
-const modal = (): Element | undefined => [...document.getElementsByTagName('dialog')].filter((x) => x.hasAttribute('open')).at(-1);
+const modal = (): Element | undefined => tagged(document.body).get('dialog')?.findLast((x) => x.hasAttribute('open'));
 /** Everything that can be pressed now. The same words twice are two buttons. */
-const pressable = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): Map<string, HTMLElement> => {
+const pressable0 = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): Map<string, HTMLElement> => {
   const met = new Map<string, number>(),
     all = new Map<string, HTMLElement>();
   // Under an open window nobody can press.
   const where = modal() ?? box;
-  for (const b of [...where.getElementsByTagName('button'), ...where.querySelectorAll<HTMLElement>('[role=button]:not(button)')]) {
+  for (const b of [...(tagged(where).get('button') ?? []), ...tagged(where).get('*')!.filter((x) => x.localName !== 'button' && x.getAttribute('role') === 'button')]) {
     if (isAway(b) || isDrawn(b)) continue;
     const words = nameOfButton(b),
       off = (b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true';
@@ -2502,6 +2538,7 @@ const pressable = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): 
   }
   return all;
 });
+const pressable = timed('pressable', (x: '') => pressable0(x));
 const nameOfButton = (b: Element): string => `${b.className}|${b.textContent}|${b.getAttribute('aria-label') ?? ''}`;
 /** What was ever seen waiting, and what was ever seen awake, on any screen in any state. */
 let product = '';
@@ -2705,12 +2742,12 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
   const next = async (): Promise<HTMLElement | undefined> => {
     for (let i = 0; i < 40; i++) {
       const now = pressable('');
-      for (const [k, b] of now) if (known.has(standsIn(k, b))) done.add(k);
+      for (const [k, b] of now) if (!done.has(k) && known.has(standsIn(k, b))) done.add(k);
       for (const k of now.keys()) if (last && !done.has(k) && !through.has(k)) through.set(k, last);
       // A long list is one list in the code: its first two lines say it for all.
       // What chooses or filters comes last: it can take away what still has to be pressed.
-      const k = [...[...now].filter(([, b]) => chosenOf(b) === null), ...[...now].filter(([, b]) => chosenOf(b) !== null)].find(([x]) => {
-        if (done.has(x)) return false;
+      const left = [...now].filter(([x]) => !done.has(x));
+      const k = [...left.filter(([, b]) => chosenOf(b) === null), ...left.filter(([, b]) => chosenOf(b) !== null)].find(([x]) => {
         const n = (like.get(kindOfRow(x)) ?? 0) + 1;
         if (n > 2) done.add(x);
         return n <= 2;
@@ -2948,23 +2985,38 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
 /** What the screen shows: its words, and which buttons take a press. */
 const shown = (): string[] => [
   box.textContent!,
-  ...[...box.querySelectorAll<HTMLElement>('button,[role=button]')].map(
+  ...found(box, 'button,[role=button]').map(
     (b) => `${wordsOf(b)}${b.matches(LIVE) ? '' : ' (waits)'} ${chosenOf(b) ?? ''}`,
   ),
 ];
 
 /** The browser's own search, asked a hundred thousand times here: words for a tag, a class and attributes are read directly, all others by the browser's way. */
 const PLAIN = /^([a-z]*)((?:\.[\w-]+)*)((?:\[[\w-]+(?:=(?:[\w-]+|"[^"]*"))?\])*)$/;
+const asked = new Map<string, { tag: string; is: (x: Element) => boolean } | null>();
+/** What one of these words asks for, or null for what only the browser reads. */
+const askedOf = (what: string): { tag: string; is: (x: Element) => boolean } | null => {
+  if (!asked.has(what)) {
+    const parts = what.split(',').map((one) => {
+      const [, tag, classes, more] = PLAIN.exec(one) ?? [];
+      if (more === undefined) return null;
+      const names = classes!.split('.').filter(Boolean),
+        has = [...more.matchAll(/\[([\w-]+)(?:="?([^"\]]*)"?)?\]/g)];
+      return {
+        tag: tag || '*',
+        is: (x: Element): boolean =>
+          (!tag || x.localName === tag) &&
+          names.every((n) => x.classList.contains(n)) &&
+          has.every(([, a, v]) => (v === undefined ? x.hasAttribute(a!) : x.getAttribute(a!) === v)),
+      };
+    });
+    asked.set(what, parts.includes(null) ? null : parts.length === 1 ? parts[0]! : { tag: '*', is: (x) => parts.some((one) => one!.is(x)) });
+  }
+  return asked.get(what)!;
+};
 const found = (where: Element | Document, what: string): HTMLElement[] => {
-  const [, tag, classes, more] = PLAIN.exec(what) ?? [];
-  if (more === undefined) return [...where.querySelectorAll<HTMLElement>(what)];
-  const names = classes!.split('.').filter(Boolean),
-    has = [...more.matchAll(/\[([\w-]+)(?:="?([^"\]]*)"?)?\]/g)];
-  return ([...where.getElementsByTagName(tag || '*')] as HTMLElement[]).filter(
-    (x) =>
-      names.every((n) => x.classList.contains(n)) &&
-      has.every(([, a, v]) => (v === undefined ? x.hasAttribute(a!) : x.getAttribute(a!) === v)),
-  );
+  const one = askedOf(what);
+  if (!one) return [...where.querySelectorAll<HTMLElement>(what)];
+  return (tagged(where instanceof Element ? where : document.body).get(one.tag) ?? []).filter(one.is);
 };
 const here = seenAt(new Map<string, [number, HTMLElement[]]>(), (what: string): HTMLElement[] =>
   found(box, what).filter((b) => !(b as HTMLButtonElement).disabled && b.getAttribute('aria-disabled') !== 'true' && !isAway(b)),
@@ -5099,6 +5151,10 @@ it('the laws met what they are about', () => {
   expect(met.points).toBeGreaterThan(3);
   expect(met.lines).toBeGreaterThan(30);
   expect(met.asked).toBeGreaterThan(5);
+});
+
+it('DBG', () => {
+  expect(Object.entries(TT).map(([k, [n, ms]]) => `${k} ${n} ${Math.round(ms)}ms`).concat('looks ' + looks)).toEqual(['none']);
 });
 
 beforeEach(({ task }) => void ((globalThis as any).__test = task.name));
