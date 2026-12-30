@@ -1,4 +1,1 @@
-const p = t.page; 
-await p.route(/\/api\/follow\/v1\/looks(\?.*)?$/, (r) => r.request().method() === 'GET' ? r.fulfill({ json: { looks: [] } }) : r.continue());
-await p.reload(); await kit.wait(6000); await p.addStyleTag({ content: '.fo-begun,.fo-days{pointer-events:none}' }); print(await txt(p, '.fo-hero h2')); await t.snap('pr-made');
-await p.unroute(/\/api\/follow\/v1\/looks(\?.*)?$/); await p.reload(); await kit.wait(4000); print(await txt(p, '.fo-looks'));
+const p=t.page; print(await txt(p,'.fo-looks')); print((await txt(p,'.fo-hero')).slice(0,300))
