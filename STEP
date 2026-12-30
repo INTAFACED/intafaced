@@ -1,3 +1,11 @@
-page.setDefaultTimeout(6000);
-await t.snap('21-readback2');
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = a.indexOf('This is what will be tested'); print(a.slice(i, i+1200));
+page.setDefaultTimeout(8000);
+await page.getByRole('button',{name:'All the money'}).click(); await t.draws(3);
+await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(15000);
+await page.getByRole('button',{name:'Let it trade by itself'}).click(); await t.draws(8);
+await page.getByLabel('It gets').fill('300');
+await page.getByLabel('One trade is worth').fill('300');
+await page.getByLabel('Stop after losing in a day').fill('30');
+await page.getByLabel('Stop after losing in all').fill('60');
+await page.getByText('I know this may be luck').click({timeout:4000}).catch(e=>print('no luck box'));
+await t.draws(3); await t.snap('22-second');
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(4,14));
