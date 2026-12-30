@@ -1,4 +1,8 @@
-await page.keyboard.press('Escape'); await t.draws(20); await page.waitForTimeout(1000);
-await page.locator('.panel.ticket > .head button[data-rest]').click(); await page.waitForTimeout(1500); await t.draws(30);
-print(await page.evaluate(()=>[...document.querySelectorAll(':popover-open')].map(p=>p.outerHTML.slice(0,900))));
-await t.snap('menu-again');
+const head='.panel.ticket > .head';
+const state=()=>page.evaluate(()=>{const h=document.querySelector('.panel.ticket > .head'),x=h.querySelector('.boxTabs');return `${h.innerText.replace(/\n/g,' ')} [tabs ${x.clientWidth}/${x.scrollWidth}] | ${h.parentElement.innerText.replace(/\n/g,' ').slice(h.innerText.length,h.innerText.length+70)}`});
+await page.locator(':popover-open button',{hasText:'Order book'}).click(); await page.waitForTimeout(1200); await t.draws(20); await t.snap('tab-book'); print(await state());
+for (const name of ['Trades','Order']) {
+  const tab=page.locator(head+' [role=tab]:visible',{hasText:new RegExp('^'+name+'$')});
+  if(await tab.count()) await tab.click(); else { await page.locator(head+' button[data-rest]').click(); await page.waitForTimeout(800); await t.draws(20); await page.locator(':popover-open button',{hasText:new RegExp('^'+name+'$')}).click(); }
+  await page.waitForTimeout(1200); await t.draws(20); await t.snap('tab-'+name); print(await state());
+}
