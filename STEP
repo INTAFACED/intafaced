@@ -1,3 +1,9 @@
-await page.keyboard.press('Escape');
-await page.keyboard.press('Control+K'); await page.waitForTimeout(600); await page.keyboard.type('alert me when sol crosses 121'); await page.waitForTimeout(1500);
-print(await page.locator('[role=dialog]:visible').last().innerText().then(x=>x.replace(/\n+/g,' | ').slice(0,600)));
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+print((await page.locator('[role=dialog]:visible, [role=status]:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').slice(0,300)));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(4000);
+const hits = () => page.evaluate(()=>[...document.body.innerText.split('\n')].filter(l=>/alert|rose|rang|reached|crossed|121/i.test(l)).slice(0,10));
+print('before', await hits());
+const start = Date.now(); await kit.price('SOL', 122);
+let seen=null; while (Date.now()-start < 40000) { const h = await hits(); if (h.some(l=>/rose|rang|reached|crossed|triggered|is at|went/i.test(l))) { seen = h; break; } await page.waitForTimeout(500); }
+print('after ms', Date.now()-start, seen ?? await hits());
+await t.snap('alert-rang');
