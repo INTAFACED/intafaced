@@ -457,6 +457,23 @@ async function firstTrade(page, ask, home, held, marks = false) {
       await checkMarks(page, ask, venueUrl, load, failures);
     }
     stage = 'close';
+    await page.addInitScript(() => {
+      let at;
+      new MutationObserver(() => {
+        if (!at && document.querySelector('#root .topbar button[aria-label=Scan]')) at = performance.now();
+      }).observe(document, { subtree: true, childList: true });
+      window.addEventListener(
+        'click',
+        (e) => {
+          if (!e.target.closest?.('.rowActions button')) return;
+          const delay = Math.round(e.timeStamp - at);
+          setTimeout(() => {
+            window.rowPress = { delay, prevented: e.defaultPrevented, trusted: e.isTrusted };
+          }, 0);
+        },
+        true,
+      );
+    });
     const f = await import('../../apps/customer/tests/real-app/next-front.mjs');
     await page.goto(pro);
     await f.expectFront(page, 'next');
@@ -468,6 +485,7 @@ async function firstTrade(page, ask, home, held, marks = false) {
     assert.equal(errors, 0);
     report('closed, flat', home ? 'Home' : 'desk');
   } catch (e) {
+    if (stage === 'close') report('last position row press', JSON.stringify(await page.evaluate(() => window.rowPress).catch(() => null)));
     report('failed', stage, 'submits', submits, 'errors', errors, JSON.stringify(await stateOfReview(page).catch(() => null)));
     throw e;
   }
@@ -558,8 +576,10 @@ const screens = [
   [1920, 953, 1],
 ];
 if (process.argv[2] === 'soak') await run('soak', screens[3]);
-else if (process.argv[2] === 'marks') await run('marks', screens[3]);
-else if (process.argv[2] === 'keyboard') {
+else if (process.argv[2] === 'marks') {
+  const { withLine } = await import('./brave-marks.mjs');
+  await withLine(() => run('marks', screens[3]));
+} else if (process.argv[2] === 'keyboard') {
   for (const screen of screens) await run('held', screen);
 } else {
   await run('native', screens[0]);

@@ -267,6 +267,10 @@ jobs:
           # Use the same runner-local stream service as the normal practice stack.
           ws_port=$(node --input-type=module -e 'import { STACK_PORTS } from "./tooling/scripts/local-test-facts.mjs"; console.log(STACK_PORTS.ws)')
           export CUSTOMER_WS_URL="http://127.0.0.1:$ws_port"
+          if [[ "${{ matrix.shard }}" == marks ]]; then
+            export TEST_STREAM_PORT="$ws_port"
+            export CUSTOMER_WS_URL="http://127.0.0.1:43907"
+          fi
           node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-current.mjs "${{ matrix.shard }}"
       - name: Run Real Windows Chrome replay against local practice exchange
         if: matrix.shard != 'current' && matrix.shard != 'soak' && matrix.shard != 'keyboard' && matrix.shard != 'marks'
