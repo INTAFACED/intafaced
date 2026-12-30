@@ -1,4 +1,0 @@
-t = PHT; page = PH; print(process.argv.slice(1));
-globalThis.addF = async (f, n) => { await page.getByRole('textbox', { name: /^A friend/ }).last().fill(f.address, tm); await page.getByRole('textbox', { name: 'What you call them' }).last().fill('Friend ' + n, tm); await D().getByRole('button', { name: 'Add', exact: true }).first().click(tm); await S(1300); };
-await addF(FR[0], 'One'); await addF(FR[1], 'Two'); print(await dlg(900));
-await b('Look at it once more').click(tm); await S(4000); print(await dlg(4000), await asks());
