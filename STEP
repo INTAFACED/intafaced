@@ -1,11 +1,5 @@
 const q = second.page;
-await q.getByRole('textbox', { name: /^Your password/ }).fill(second.who.password);
-const box = await q.getByRole('button', { name: /hold to freeze/i }).boundingBox();
-await q.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-await q.mouse.down(); await q.waitForTimeout(3500); await q.mouse.up();
-await q.waitForTimeout(4000);
-print('FROZEN ' + q.url() + ' ' + (await q.locator('body').innerText()).replace(/\n+/g, ' | ').slice(-500));
-await kit.signIn(second, second.who);
+if (await q.getByRole('button', { name: 'Go on', exact: true }).count()) { print((await q.locator('[role=dialog]').allInnerTexts()).join(' | ').slice(0,400)); await q.getByRole('button', { name: 'Go on', exact: true }).click(); await q.waitForTimeout(3000); }
 await q.goto(kit.PUBLIC + '/lab');
 await q.waitForTimeout(4000);
 print('LAB ' + (await q.locator('main').innerText()).replace(/\n+/g, ' | ').slice(0, 700));
