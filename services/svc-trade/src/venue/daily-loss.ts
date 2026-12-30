@@ -11,6 +11,7 @@ import {
   type UserVenueFill,
   type UserVenueFundingPayment,
   type UserVenuePosition,
+  type VenueCandle,
 } from '@intafaced/venue-contracts';
 
 export function dailyLossOf(fills: readonly FillResultInput[], asset: string): Amount | null {
@@ -134,6 +135,52 @@ const DAY_MS = 86_400_000;
 /** The candles that end where a day, or a copy, begins. */
 const STEP_MS = { '1m': MINUTE_MS, '1h': 60 * MINUTE_MS } as const;
 type Step = keyof typeof STEP_MS;
+type StartPrice = { readonly price: Amount; readonly until?: number };
+
+async function readStart(venue: UserVenue, symbol: string, { at, step }: { at: Date; step: Step }): Promise<StartPrice> {
+  if (!venue.candles) throw new DayStartUnread(symbol);
+  const first = await venue.candles(symbol, step, { limit: 1, openBefore: at });
+  const last = first.value.at(-1);
+  const width = STEP_MS[step];
+  const end = at.getTime();
+  if (last?.openAt.getTime() === end - width) return { price: last.closePrice };
+  // Give the venue a minute to publish the closing candle before believing a gap.
+  if (!venue.trades || (last && last.openAt.getTime() > end - width) || first.asOf.getTime() < end + MINUTE_MS)
+    throw new DayStartUnread(symbol);
+
+  const { value: trades } = await venue.trades(symbol, 10).catch((error: unknown) => {
+    if (error instanceof VenueRefusalError && error.refusal.code === 'not_offered') throw new DayStartUnread(symbol);
+    throw error;
+  });
+  const newest = Math.max(...trades.map((t) => t.tradedAt.getTime()));
+  if (!Number.isFinite(newest)) throw new DayStartUnread(symbol);
+  if (newest < end) {
+    const openBefore = new Date((Math.floor(newest / width) + 1) * width);
+    const candle = last ?? (await venue.candles(symbol, step, { limit: 1, openBefore })).value.at(-1);
+    if (!candle) throw new DayStartUnread(symbol);
+    const open = candle.openAt.getTime();
+    if (!(open <= newest && newest < open + width && open + width <= end)) throw new DayStartUnread(symbol);
+    if (!trades.some((t) => t.tradedAt.getTime() === newest && t.price === candle.closePrice)) throw new DayStartUnread(symbol);
+    // Both lists could be late. Check them again before trusting this close for the rest of the day.
+    return { price: candle.closePrice, until: Date.now() + 10 * MINUTE_MS };
+  }
+
+  // Only one answer spanning the boundary can tell us which candle really came last before it.
+  if (!last) throw new DayStartUnread(symbol);
+  const since = last.openAt;
+  const limit = Math.floor((Math.max(first.asOf.getTime(), newest) - since.getTime()) / width) + 1;
+  const wide = await venue.candles(symbol, step, { since, limit });
+  let before: VenueCandle | undefined;
+  let after = false;
+  for (const row of wide.value) {
+    if (row.openAt >= at) after = true;
+    else if (!before || row.openAt > before.openAt) before = row;
+  }
+  if (!after || !before || before.openAt < since) throw new DayStartUnread(symbol);
+  const closed = before.openAt.getTime() + width;
+  if (closed > end || trades.some((t) => t.tradedAt.getTime() >= closed && t.tradedAt < at)) throw new DayStartUnread(symbol);
+  return { price: before.closePrice };
+}
 
 /** Null: nobody can copy an account there. Only play money can be a copy, so no other venue is asked. */
 async function copyThere(venue: UserVenue, account: UserVenueAccount): Promise<AsOf<UserVenueAccountCopy> | null> {
@@ -155,8 +202,7 @@ function beginsAt(since: Date, copy: AccountCopyMade | null): { readonly from: D
 
 /** Counts an account's day from the venue's own record, and says from when (`from`). Throws `DayUnreadError`, or what the venue said, when any part of it is missing. */
 export class DayCounter {
-  /** The last price before a day began never changes again. */
-  private readonly starts = new Map<string, Amount>();
+  private readonly starts = new Map<string, StartPrice>();
 
   constructor(private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))) {}
 
@@ -213,12 +259,10 @@ export class DayCounter {
   private async priceAt(venue: UserVenue, symbol: string, { at, step }: { at: Date; step: Step }): Promise<Amount> {
     const day = `${at.getTime()}:${venue.venue.id}:`;
     const kept = this.starts.get(day + symbol);
-    if (kept !== undefined) return kept;
-    const last = (await venue.candles?.(symbol, step, { limit: 1, openBefore: at }))?.value.at(-1);
-    // An older one, or one that is still going on, is a price from another moment. It would count wrong for the whole day, so it isn't kept either.
-    if (last?.openAt.getTime() !== at.getTime() - STEP_MS[step]) throw new DayStartUnread(symbol);
+    if (kept && (kept.until === undefined || Date.now() < kept.until)) return kept.price;
+    const start = await readStart(venue, symbol, { at, step });
     for (const key of this.starts.keys()) if (Number(key.slice(0, key.indexOf(':'))) < at.getTime() - DAY_MS) this.starts.delete(key);
-    this.starts.set(day + symbol, last.closePrice);
-    return last.closePrice;
+    this.starts.set(day + symbol, start);
+    return start.price;
   }
 }
