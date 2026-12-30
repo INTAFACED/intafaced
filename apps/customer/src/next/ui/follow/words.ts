@@ -326,7 +326,10 @@ export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds'>)
   return rows;
 }
 /** What comes off a trader's result before it is yours, and why, for whoever waits or can't be told how much it was. */
-export const aheadTitle = (over: boolean): string => `What ${over ? 'would have come' : 'comes'} off their result before it is yours`;
+export const AHEAD = 'What comes off before it is yours';
+/** "1 Oct to 30 Dec 2026", and a single day by its name alone. */
+export const spanWords = ({ from, until }: Pick<FollowAnswer, 'from' | 'until'>): string =>
+  shortDay(from) === shortDay(until) ? day(until) : `${shortDay(from)} to ${day(until)}`;
 export function aheadOf(terms: FollowTerms): readonly { readonly step: FollowStep; readonly name: string; readonly why: string }[] {
   const names = STEP(terms),
     WHY: Readonly<Record<FollowStep, string>> = {

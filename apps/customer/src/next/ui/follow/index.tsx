@@ -28,7 +28,7 @@ import {
   Whose,
 } from './parts.tsx';
 import { useFollow, type Follow } from './state.ts';
-import { aheadTitle, factsOf } from './words.ts';
+import { AHEAD, factsOf } from './words.ts';
 import './follow.css';
 
 export interface FollowProps {
@@ -89,7 +89,7 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
         ) : s?.is === 'reading' ? (
           <>
             <Reading look={now} state={s} />
-            <Title>{aheadTitle(false)}</Title>
+            <Title>{AHEAD}</Title>
             <Ahead look={now} />
           </>
         ) : s?.is === 'failed' ? (
@@ -105,8 +105,8 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
             ) : (
               <>
                 {anyway ? <Anyway of={anyway} /> : null}
-                <Title>{aheadTitle(true)}</Title>
-                <Ahead look={now} over />
+                <Title>{AHEAD}</Title>
+                <Ahead look={now} />
               </>
             )}
           </>

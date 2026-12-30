@@ -619,10 +619,13 @@
   & s {
     position: absolute;
     inset-inline: 16%;
+    /* Neither won nor lost lies on the line itself. */
+    top: calc(var(--zero) - 1px);
     background: rgba(var(--t3), 0.5);
     opacity: 0.85;
   }
   & .up s {
+    top: auto;
     bottom: calc(100% - var(--zero));
     background: var(--up);
   }

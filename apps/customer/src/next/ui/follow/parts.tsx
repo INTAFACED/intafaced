@@ -5,14 +5,13 @@ import { useNow } from '../../base/use-live.ts';
 import type { FollowAnswer, FollowExample, FollowLook, FollowSoFar, FollowState } from '../../plug/follow.ts';
 import { moneyWrong, type Follow } from './state.ts';
 import {
+  AHEAD,
   aheadOf,
-  aheadTitle,
   apartWords,
   cannotWords,
   certainWords,
   clockOf,
   count,
-  day,
   dollars,
   headOf,
   heldWords,
@@ -27,6 +26,7 @@ import {
   rowWords,
   shortDay,
   shortOf,
+  spanWords,
   termsWords,
   theirsWords,
   toldWords,
@@ -195,7 +195,7 @@ export function Whose({ follow: f, look }: { follow: Follow; look: FollowLook })
       )}
       <span>
         {termsWords(look.terms)}
-        {answer ? `, ${shortDay(answer.from)} to ${day(answer.until)}` : ''}
+        {answer ? `, ${spanWords(answer)}` : ''}
       </span>
     </p>
   );
@@ -406,9 +406,9 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
     </div>
   );
 }
-export function Ahead({ look, over = false }: { look: FollowLook; over?: boolean }): JSX.Element {
+export function Ahead({ look }: { look: FollowLook }): JSX.Element {
   return (
-    <dl className="fo-ahead" aria-label={aheadTitle(over)}>
+    <dl className="fo-ahead" aria-label={AHEAD}>
       {aheadOf(look.terms).map((one) => (
         <div key={one.step}>
           <dt>{one.name}</dt>

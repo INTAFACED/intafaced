@@ -26,7 +26,7 @@ import {
   Whose,
 } from './parts.tsx';
 import { useFollow } from './state.ts';
-import { aheadTitle, factsOf } from './words.ts';
+import { AHEAD, factsOf } from './words.ts';
 import './follow.css';
 
 export interface FollowPhoneProps {
@@ -95,13 +95,13 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
         {now && !f.begins ? <Acts key={now.id} follow={f} look={now} /> : null}
       </Pane>
       {now && s?.is === 'reading' && !f.begins ? (
-        <Part name={aheadTitle(false)}>
+        <Part name={AHEAD}>
           <Ahead look={now} />
         </Part>
       ) : null}
       {a && !whole && now ? (
-        <Part name={aheadTitle(true)}>
-          <Ahead look={now} over />
+        <Part name={AHEAD}>
+          <Ahead look={now} />
         </Part>
       ) : null}
       {whole && now ? (
