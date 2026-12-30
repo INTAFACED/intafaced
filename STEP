@@ -101,6 +101,10 @@ const ledger = async (x) => { const since = '2026-12-01T00:00:00.000Z'; const pa
 const brief = (l) => ({ fills: l.fills.length, arrivals: l.arrivals.map((x) => [x.kind, x.asset, x.amount]), departures: l.departures.map((x) => [x.kind ?? x.status ?? '', x.asset ?? '', x.amount, x.fee ?? x.networkFee ?? '']) });
 globalThis.keep ??= {};
 const a=Object.assign(t,{user});
+const order=page.getByRole('form',{name:/Order for/}).first();
+print('visible',await order.locator('button:visible').allInnerTexts());
+print(await order.locator('.lossDetails').evaluateAll(es=>es.map(e=>[e.outerHTML.slice(0,170),e.getBoundingClientRect().width])));
+{
 await page.setViewportSize({width:1710,height:980});
 await go(a,'/trade/futures?from=film&layout=pro&place=positions');
 const order=page.getByRole('form',{name:/Order for/}).first();
@@ -110,7 +114,7 @@ print('initial',await market());
 const bid=page.getByLabel('Bids',{exact:true}).getByRole('button');
 await bid.first().click({timeout:7000});
 await kit.wait(950);print("after bid",await market(),(await kit.squash(order)).slice(0,420),await order.locator("input[type=checkbox]").count());
-if (!(await order.getByText("Post only",{exact:true}).isVisible())) await order.getByRole("button",{name:"Details",exact:true}).click({timeout:4000});
+if (!(await order.getByText("Post only",{exact:true}).isVisible())) await order.locator("button.lossDetails").click({timeout:4000});
 const post=order.getByLabel('Post only',{exact:true});
 await order.getByText('Post only',{exact:true}).click({timeout:4500});
 const price=order.getByRole('textbox',{name:'Limit price',exact:true});
@@ -118,3 +122,4 @@ const levels=[];
 for (let i of [1,2,0]){
 await bid.nth(i).click({timeout:3500});await kit.wait(150);levels.push(await price.inputValue());same('post only',await post.isChecked(),true)}
 same('different levels',new Set(levels).size,3);same('no open orders',(await book(a,'/open-orders')).length,0);
+}
