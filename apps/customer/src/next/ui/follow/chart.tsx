@@ -205,7 +205,11 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
             {line.hasBitcoin ? <span className="k-bitcoin">Bitcoin</span> : null}
             {line.fell ? <span className="k-fell">Deepest fall</span> : null}
             <span className="k-days">
-              {a.stoppedAt === null ? 'Each day below' : `Your loss limit ended it on ${shortDay(a.stoppedAt)}`}
+              {a.stoppedAt === null
+                ? 'Each day below'
+                : phone
+                  ? `Ended ${shortDay(a.stoppedAt)}`
+                  : `Your loss limit ended it on ${shortDay(a.stoppedAt)}`}
             </span>
           </>
         )}

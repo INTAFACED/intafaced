@@ -520,7 +520,7 @@
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
-  grid-template: repeat(4, minmax(min-content, 1fr)) / auto-flow minmax(0, 1fr);
+  grid: repeat(4, minmax(min-content, 1fr)) / auto-flow minmax(0, 1fr);
   gap: 0 28px;
   margin: 0 18px 8px;
   & > div {

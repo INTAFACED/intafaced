@@ -362,7 +362,7 @@ export function reach(rows: readonly WayRow[]): FollowRange {
 const USUAL = { least: 3, most: 10 };
 export const tookWords = (ms: number, before: number): string =>
   before > 0
-    ? `They are read one after the other, so this one can take ${count((before + 1) * USUAL.most)} minutes.`
+    ? `They are read one after the other, so this one takes up to ${count((before + 1) * USUAL.most)} minutes.`
     : ms > USUAL.most * 60_000
       ? 'It is taking longer than most.'
       : `It usually takes ${USUAL.least} to ${USUAL.most} minutes.`;
