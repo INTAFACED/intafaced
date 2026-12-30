@@ -1,12 +1,2 @@
-const main = async () => page.locator('main.fo').innerText();
-const rows = () => page.getByRole('button',{name:/^0x/}).count();
-if (await page.getByRole('button',{name:'Keep'}).count() === 0) await page.getByRole('button',{name:'Delete',exact:true}).click();
-const n = await rows(); await page.getByRole('button',{name:'Delete',exact:true}).click(); await page.waitForTimeout(3000);
-print('rows', n, '->', await rows(), ((await main()).match(/Deleted, with all[^\n]*/)||['no note'])[0]);
-await page.getByRole('button',{name:/One that gained, and so would you/}).click(); await page.waitForTimeout(2000); await t.snap('gain');
-t = await home('phone'); page = t.page;
-await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(5000);
-await t.snap('phone-answer'); print((await page.locator('body').innerText()).slice(0,900));
-await page.mouse.wheel(0,900); await page.waitForTimeout(800); await t.snap('phone-answer-2');
-await page.mouse.wheel(0,1500); await page.waitForTimeout(800); await t.snap('phone-answer-3');
-await page.mouse.wheel(0,3000); await page.waitForTimeout(800); await t.snap('phone-answer-4');
+t = await home('laptop'); page = t.page; await t.go('/money');
+print(await t.close('ETH'));
