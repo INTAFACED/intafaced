@@ -127,13 +127,14 @@ jobs:
           compression-level: 1
 
   target:
-    name: Search target in headed Brave at ${{ matrix.size }}
+    name: Search target in headed Brave at ${{ matrix.size }}, ${{ matrix.first }} first
     needs: [which, build-base, build-practice-js]
     if: ${{ !cancelled() && needs.build-practice-js.result == 'success' && needs.build-base.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
         size: ['1710', '5120']
+        first: [base, candidate]
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -298,12 +299,12 @@ jobs:
           test -n "$rows"
           export INTAFACED_SANCTIONS_REGIONS="$rows"
           export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-target.mjs ${{ matrix.size }}
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-target.mjs ${{ matrix.size }} ${{ matrix.first }}
       - name: Keep the pictures of the TEST desk
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: target-pictures-${{ matrix.size }}
+          name: target-pictures-${{ matrix.size }}-${{ matrix.first }}
           path: ${{ runner.temp }}/target-shots
           if-no-files-found: ignore
           retention-days: 3

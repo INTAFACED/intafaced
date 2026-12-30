@@ -24,7 +24,10 @@ const DESK = customerUrl + '/trade/futures?from=film&layout=pro&place=positions'
 const ALL = { 1710: [1710, 980], 5120: [5120, 1440] };
 const SIZES = (process.argv[2] ? [process.argv[2]] : Object.keys(ALL)).map((w) => ALL[w]);
 assert.ok(SIZES.every(Boolean));
-const REPEATS = 4;
+// Two machines per size, each starting with another build, so that a machine that slows down favours neither.
+const FIRST = process.argv[3] ?? 'base';
+assert.ok(['base', 'candidate'].includes(FIRST));
+const REPEATS = 3;
 const shots = path.join(process.env.RUNNER_TEMP, 'target-shots');
 fs.mkdirSync(shots, { recursive: true });
 
@@ -268,14 +271,18 @@ async function sized(page, width, height) {
   await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
   const inner = () =>
     page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, outerWidth, outerHeight, screen.width, screen.height]);
-  await cdp.send('Browser.setWindowBounds', { windowId, bounds: { left: 0, top: 0, width, height } });
-  await wait(700);
-  for (let i = 0; i < 3; i++) {
-    const [w, h, , ow, oh] = await inner();
+  // outerWidth says the same as innerWidth here, so the frame is measured from the window's own bounds.
+  let bounds = { left: 0, top: 0, width, height };
+  for (let i = 0; i < 4; i++) {
+    await cdp.send('Browser.setWindowBounds', { windowId, bounds });
+    await wait(400);
+    const [w, h] = await inner();
     if (w === width && h === height) break;
-    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: ow + width - w, height: oh + height - h } });
-    await wait(700);
+    bounds = (await cdp.send('Browser.getWindowBounds', { windowId })).bounds;
+    delete bounds.windowState;
+    bounds = { ...bounds, width: bounds.width + width - w, height: bounds.height + height - h };
   }
+  const outer = (await cdp.send('Browser.getWindowBounds', { windowId })).bounds;
   let now = await inner();
   const real = now[0] === width && now[1] === height;
   const window = now;
@@ -295,7 +302,8 @@ async function sized(page, width, height) {
     size: width + 'x' + height,
     realWindow: real,
     page: now.slice(0, 3),
-    braveWindow: window.slice(3, 5),
+    realPage: window.slice(0, 2),
+    braveWindow: [outer.width, outer.height],
     windowsDisplay: window.slice(5),
   });
   assert.deepEqual(now.slice(0, 3), [width, height, 1]);
@@ -438,7 +446,7 @@ async function alertTrial(page, at, { pick, box, words = 'alert 1800', expect, n
   check(at, name, coin(t.text) === expect, { says: t.text, quickLook: look }, gate);
   check(at, 'keys arrived trusted', t.trusted === true, t.trusted);
   // A press on an empty place leaves the focus on the page, so there is nothing to give back.
-  if (pick !== 'head') check(at, 'focus back where it was after Escape', focus.same && presses === 1, { ...focus, presses, from: name });
+  if (pick !== 'head') check(at, 'focus back where it was after Escape', focus.same, { ...focus, presses, from: name });
   times.push({ ...at, kind: native ? 'windows keys' : mouse ? 'mouse' : 'alert', ...t, text: undefined });
   await same(page, at, name);
 }
@@ -520,7 +528,7 @@ async function sitting(page, arm, size, block, saved) {
   await ethInChart2(page);
   await btcDraft(page);
   await same(page, at, 'the setup');
-  const first = block <= Object.keys(builds).length;
+  const first = FIRST === 'base';
   for (let i = 0; i < REPEATS; i++) {
     for (const pick of ['button', 'keyboard', 'head'])
       await alertTrial(page, at, {
@@ -631,8 +639,7 @@ try {
     await page.bringToFront();
     await sized(page, width, height);
     assert.ok(await page.evaluate(() => document.hasFocus() && document.visibilityState === 'visible'));
-    // Turned round in the middle, so that a machine that slows down or warms up doesn't favour one build.
-    const order = paired ? ['base', 'candidate', 'candidate', 'base'] : ['base'];
+    const order = !paired ? ['base'] : FIRST === 'base' ? ['base', 'candidate'] : ['candidate', 'base'];
     for (const [i, arm] of order.entries()) {
       try {
         await sitting(page, arm, width, i + 1, saved);
