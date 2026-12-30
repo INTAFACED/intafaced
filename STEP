@@ -1,6 +1,14 @@
-t = await home('laptop'); page = t.page; page.setDefaultTimeout(5000);
-await page.keyboard.press('Escape');
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('test an idea'); await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-print(page.url().replace(/^https?:\/\/[^/]+/,'')); const d = await page.locator('body').innerText(); print(d.slice(-900));
-print(await page.locator('textarea:visible, input:visible').evaluateAll(es=>es.map(e=>[e.tagName,e.getAttribute('aria-label'),e.placeholder])));
-await t.snap('lab-start');
+page = t.page; page.setDefaultTimeout(5000);
+globalThis.readIdea = async (pg, text, shot, tt) => {
+  await pg.goto(new URL('/lab', pg.url()).href); const a = pg.locator('textarea').first(); await a.waitFor({timeout:15000});
+  await a.fill(text); await pg.getByRole('button',{name:'Read it back to me'}).click(); await pg.waitForTimeout(3500);
+  const d = await pg.locator('body').innerText(); let i = d.lastIndexOf('Read it back to me'); if (i<0) i = d.indexOf(text.slice(0,20));
+  if (shot) await tt.snap(shot);
+  return d.slice(Math.max(0,i-200), i+1100).replace(/\n+/g,' · ');
+};
+const ideas = [
+ ['days', 'BTC 1h. price gets above its highest high in the last 7 days, long it, stop 5%'],
+ ['ema', 'BTC 1h. Buy when the price crosses above the 20 day EMA, stop 5%'],
+ ['sma', 'Buy BTC when the 200 SMA gets crossed by the 50 SMA, stop 5%'],
+];
+for (const [n, x] of ideas) print(n, '=>', await readIdea(page, x, 'lab-'+n, t));
