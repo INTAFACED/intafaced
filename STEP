@@ -1,21 +1,11 @@
+await page.setViewportSize({width:5120,height:1440}); await page.waitForTimeout(1500);
 const d = page.locator('dialog.window.ink');
-const one = () => page.evaluate(() => { const el = document.querySelector('[data-box=chart1] .boxHost>.chart'), b = el.closest('[data-box]'); const c = el.querySelector('canvas'); c.dataset.k ||= 'orig'; return { head: b.innerText.replace(/\n/g,' ').slice(0,110), canvas: c.dataset.k }; });
-const groups = () => page.evaluate(() => [...document.querySelectorAll('.boxes .box:not([hidden]) .boxHost>.chart')].map(el => el.closest('[data-box]').innerText.replace(/\n/g,' ').slice(0,6)));
-print(await groups());
-const rows = async (k) => { const sel = await d.evaluate(el => el.querySelector('[aria-selected=true]')?.innerText.replace(/\n/g,' ').slice(0,40)); const now = await one(); await page.waitForTimeout(700); const later = await one(); print(k, sel, '| at once:', now.head.slice(0,30), '| after:', later.head.slice(0,100), later.canvas); };
-for (let k=0;k<5;k++) await rows('at row '+k), await page.keyboard.press('ArrowUp');
-await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(700);
-print('sel', await d.evaluate(el => el.querySelector('[aria-selected=true]')?.innerText.slice(0,30)), (await one()).head);
-print(await t.snap('wide-preview'));
-for (let k=0;k<14;k++) await page.keyboard.press('ArrowDown'); await page.waitForTimeout(800);
-print('far down in view', await d.evaluate(el => { const s = el.querySelector('[aria-selected=true]'); const r=s.getBoundingClientRect(); let p=s.parentElement; while(p && !(p.scrollHeight>p.clientHeight+2 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p=p.parentElement; const b=(p??el).getBoundingClientRect(); return { text: s.innerText.slice(0,30), inView: r.top>=b.top-1 && r.bottom<=b.bottom+1, scrolled: p?.scrollTop }; }));
-await page.keyboard.press('Escape'); await page.waitForTimeout(900);
-if (await d.isVisible()) { await page.keyboard.press('Escape'); await page.waitForTimeout(900); }
-print('closed', !(await d.isVisible()), 'chart1 back:', (await one()).head, await one().then(x=>x.canvas));
-await page.keyboard.press('Control+k'); await d.waitFor({state:'visible'}); await page.waitForTimeout(900);
-const inp = () => d.locator('input').first().evaluate(e => ({ v: e.value, s: e.selectionStart, e: e.selectionEnd, focused: document.activeElement===e }));
-print('reopened', await inp(), (await one()).head.slice(0,60));
-print(await t.snap('wide-restored'));
-const rect = () => d.evaluate(el => { const r = el.getBoundingClientRect(), c = document.querySelector('[data-box=chart1] .boxHost').getBoundingClientRect(); return { dlg: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)], chart: [Math.round(c.left), Math.round(c.top), Math.round(c.right), Math.round(c.bottom)], win: [innerWidth, innerHeight], overlap: !(r.right<=c.left||r.left>=c.right||r.bottom<=c.top||r.top>=c.bottom), beside: el.classList.contains('besideChart') }; });
-for (const [w,h] of [[5120,1440],[3440,1440],[2560,1440],[2200,1500],[1366,768],[3840,1080],[5120,1440]]) { await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(1500); print(w+'x'+h, await rect()); if (w===1366) print(await t.snap('resize-small')); }
-await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+const seen = () => d.evaluate(el => { const s = el.querySelector('[aria-selected=true]'); const r=s.getBoundingClientRect(); let p=s.parentElement; while(p && p!==el && !/auto|scroll/.test(getComputedStyle(p).overflowY)) p=p.parentElement; const b=(p??el).getBoundingClientRect(), i = el.querySelector('input'); return { q: i.value, sel: [i.selectionStart,i.selectionEnd], focused: document.activeElement===i, row: s.innerText.replace(/\n/g,' ').slice(0,30), inView: r.top>=b.top-1 && r.bottom<=b.bottom+1, rowY: Math.round(r.top), list: [Math.round(b.top), Math.round(b.bottom)], scrolled: p?.scrollTop }; });
+for (let n=1;n<=3;n++) {
+  await page.keyboard.press('Control+k'); await d.waitFor({state:'visible'}); await page.waitForTimeout(900);
+  print('open', n, await seen());
+  if (n===1) { for (let k=0;k<6;k++) await page.keyboard.press('ArrowDown'); await page.waitForTimeout(600); print('after arrows', await seen()); }
+  if (n===2) print(await t.snap('wide-restored-2'));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(900);
+  if (await d.isVisible()) { print('still open after one Esc', n); await page.keyboard.press('Escape'); await page.waitForTimeout(900); }
+}
