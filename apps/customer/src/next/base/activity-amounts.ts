@@ -29,10 +29,13 @@ export const closesAll = (l: Line, trade: Trade): boolean => {
   const size = /^(\d+(?:\.\d+)?) at /.exec(l.more ?? '')?.[1];
   return size === undefined || cmp(size, trade.traded ?? trade.size) >= 0;
 };
+/** Its figure is the result of the whole trade, with the fees and the funding that lines before it tell of. */
+export const tellsWhole = (l: Line, trade: Trade | undefined, part: boolean): boolean =>
+  !!trade && !part && !starts(l) && closesAll(l, trade);
 /** The exchange's own figure for a fill leaves its fee out: a trade that lost by its fees would read as won. So a trade closed at once says its result, and a part of one what it did, fee and all. */
 export const madeBy = (l: Line, trade: Trade | undefined, part: boolean): Dec | null => {
   const ends = trade && !part && !starts(l);
-  return ends && closesAll(l, trade) ? trade.result : isPerp(l) || part || ends ? l.effect : l.amount;
+  return tellsWhole(l, trade, part) ? trade!.result : isPerp(l) || part || ends ? l.effect : l.amount;
 };
 /** It only made a trade larger, so it cost its fee and neither won nor lost. */
 export const onlyFee = (l: Line, trade: Trade | undefined, part: boolean): boolean =>

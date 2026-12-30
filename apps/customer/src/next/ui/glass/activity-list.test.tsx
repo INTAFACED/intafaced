@@ -532,3 +532,44 @@ test('a close the exchange forced says so before its trade is read', async () =>
   await choose('all', { all: reading([sold('own'), sold('forced', { liquidation: true })]) });
   expect([...box.querySelectorAll('[data-line] .name')].map((name) => name.textContent)).toEqual(['ETH sold', 'ETH sold · Liquidation']);
 });
+
+// Catches: a heading over what fits a search that says another figure than its only line.
+test.each([
+  ['8.34', partial<Line>({ words: 'ETH-PERP sold', more: '1 at 2000', effect: '-7.08', fee: '1.26', trade: 'eth' }), '-8.34', '−$8.34'],
+  [
+    '0.0353',
+    partial<Line>({ words: 'ETH-PERP bought', more: '1 at 2000', amount: '0', effect: '-0.0353', fee: '0.0353' }),
+    '-0.0353',
+    '$0.0353 fee',
+  ],
+] as const)('what fits %s says the figure of its only line', async (text, more, comesTo, says) => {
+  tall();
+  const at = midnight(Date.now()) + HOUR,
+    line = {
+      ...partial<Line>({ id: 'one', what: 'trade', market: 'ETH-PERP', asset: 'USDC', at, amount: '-5.82', state: 'done' }),
+      ...more,
+    },
+    trade = partial<Trade>({ id: 'eth', market: 'ETH-PERP', size: '1', openedAt: at - 48 * HOUR, closedAt: at, result: '-8.34' }),
+    // what the day booked is rounded another way, and is no reason to say another figure
+    day = partial<Day>({ at: midnight(at), booked: line.effect!, cents: '-0.03' }),
+    value = partial<Activity>({
+      lines: [line],
+      more: false,
+      gaps: [],
+      comesTo,
+      sums: partial<Activity['sums']>({ lines: 1, in: '0', out: '0', net: line.effect!, closed: '0', funding: '0', earned: line.effect! }),
+    }),
+    live = { ...still<Activity>({ is: 'known', value, at: 0 }), older: () => Promise.resolve(false) },
+    plug = partial<Plug>({ markets: still({ is: 'known', value: [], at: 0 }), money: partial<Money>({ activity: () => live }) });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <RoomIs.Provider value={{ look: { ...NOTHING, text }, put: () => {}, lamp }}>
+          <List days={new Map([[new Date(at).toDateString(), day]])} trades={[trade]} />
+        </RoomIs.Provider>
+      </HouseIs.Provider>,
+    ),
+  );
+  expect(box.querySelector('[data-line] .n')?.textContent).toBe(says);
+  expect(box.querySelector('.a-head b')?.textContent).toBe(`−${says.replace(/^−| fee$/g, '')}`);
+});
