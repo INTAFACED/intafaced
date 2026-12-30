@@ -1,6 +1,5 @@
 const p = await open('phone'); const pg = p.page;
-await pg.getByRole('button',{name:'Test it anyway'}).click({timeout:8000});
-await pg.locator('.lab-answer').first().waitFor({timeout:30000}).catch(()=>print('still testing'));
-await p.go('/lab'); await p.draws(30);
-let s=(await pg.locator('main').last().innerText()).replace(/\n+/g,' / '); print('LIST', s.slice(0,200), '...', s.slice(s.indexOf('Trading by itself'), s.indexOf('Trading by itself')+300), '...', s.slice(s.indexOf('Your ideas'), s.indexOf('Your ideas')+700));
-await p.snap('list-after');
+await pg.getByRole('button',{name:/^Buy ETH when it falls 5%.*Trades by itself/s}).first().click({timeout:8000}); await p.draws(60);
+let s=(await pg.locator('main').last().innerText()).replace(/\n+/g,' / '); const i=s.search(/final check|days you hadn|set aside/i); print(s.slice(0,500)); print(i<0?'no mention':s.slice(Math.max(0,i-200), i+300));
+await p.snap('trading-after');
+const stop = pg.getByRole('button',{name:'Stop it'}).first(); print('stop buttons', await stop.count());
