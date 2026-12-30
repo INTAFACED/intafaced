@@ -1,5 +1,6 @@
-const x = await open('laptop'); const pg = x.page; await pg.waitForTimeout(8000);
-const d = pg.getByRole('dialog').last(); let s=(await d.innerText()).replace(/\n+/g,' / '); print(s.match(/Auto-sell.{0,120}/)?.[0]);
-await d.getByRole('button',{name:/^Close$/}).first().click({timeout:6000}).catch(()=>print('no close button'));
+const x = await open('laptop'); const pg = x.page;
+await pg.getByRole('button',{name:/^BTC Long 1×/}).first().click({timeout:6000});
+const d = pg.getByRole('dialog').last(); await d.getByText('In at').waitFor({timeout:20000}); await x.draws(30);
+await d.getByRole('button',{name:'Close',exact:true}).nth(1).click({timeout:6000}).catch(async()=>{ await d.getByRole('button',{name:/^Close(?! half)\b/}).last().click({timeout:6000}); });
 await x.draws(60);
-s=(await pg.getByRole('dialog').last().innerText()).replace(/\n+/g,' / '); print(s.slice(0,1200)); await x.snap('close-review');
+print((await pg.getByRole('dialog').last().innerText()).replace(/\n+/g,' / ').slice(0,900)); await x.snap('close-review');
