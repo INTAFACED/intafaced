@@ -1,11 +1,18 @@
 globalThis.P = print;
-const { createHmac, createHash, randomUUID } = process.getBuiltinModule('node:crypto');
-const { STACK_PORTS } = await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs');
-globalThis.program = async (k, path, body, method = 'POST') => {
-  const text = body === undefined ? '' : JSON.stringify(body), at = String(Math.floor(Date.now() / 1000)), nonce = randomUUID();
-  const seal = createHmac('sha256', k.secret ?? '').update(['INTAFACED-REQ-V1', method, path, at, nonce, createHash('sha256').update(text).digest('hex')].join('\n')).digest('hex');
-  const r = await fetch(`http://127.0.0.1:${STACK_PORTS.edge}` + path, { method, headers: { authorization: 'Bearer ' + k.key, 'content-type': 'application/json', 'intafaced-version': '2026-11-20', 'x-intafaced-request-timestamp': at, 'x-intafaced-request-nonce': nonce, 'x-intafaced-request-signature': seal }, ...(text ? { body: text } : {}) });
-  return { status: r.status, body: await r.json().catch(() => null) };
+globalThis.midOfBtc = async () => { const b = await X('/book', { venueId: VEN, symbol: 'BTC-PERP', depth: 1 }); const s = JSON.stringify(b); const m = /"(?:bids|asks)":\[\{?[^\]]*?"price":"([\d.]+)"/.exec(s); return m ? Number(m[1]) : P('book ' + s.slice(0, 200)); };
+/** One order of a program: it prepares, the person's wallet signs, it sends. */
+globalThis.byKey = async (me, side, reduceOnly) => {
+  const mid = (await midOfBtc()) ?? 0;
+  const price = String(Math.round(mid * (side === 'buy' ? 1.02 : 0.98)));
+  const id = process.getBuiltinModule('node:crypto').randomUUID();
+  const intent = { kind: 'place_order', symbol: 'BTC-PERP', side, type: 'market', amount: '0.01', price, timeInForce: 'IOC', reduceOnly, clientOrderKey: `order:${me.owner}:program-${Date.now()}`, builderFee: null };
+  const made = await program(me.ownKey, '/api/v1/venue/prepare', { owner: me.owner, subAccount: null, signer: { role: 'owner', address: me.owner }, intent, slippageBps: 200 });
+  if (!made.body?.prepared) return P(`key ${side}: prepare ${made.status} ${said(made.body)}`);
+  P(`key ${side}: prepared, our fee in it ${said(made.body.prepared.intent.builderFee)}`);
+  const signature = await me.sign(made.body.prepared);
+  if (signature.no) return P('sign ' + said(signature));
+  const sent = await program(me.ownKey, '/api/v1/venue/submit', { actionKey: made.body.actionKey ?? intent.clientOrderKey, signature });
+  P(`key ${side}: sent ${sent.status} ${said(sent.body?.outcome ?? sent.body).slice(0, 400)}`);
 };
 await byKey(old, 'buy', false);
 await page.waitForTimeout(1500);
