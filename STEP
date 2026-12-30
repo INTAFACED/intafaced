@@ -12,7 +12,9 @@ g.hold = async (p, name) => { const h=p.getByRole('button',{name}).last(); await
 g.until = async (f, s=60) => { for(let i=0;i<s*2;i++){ if(await f()) return true; await g.kitt.wait(500);} return false; };
 g.dlg = async (p, n=1200) => g.oneLine(await p.locator('[role=dialog], dialog[open]').last().innerText().catch(e=>'(no dialog)'), n);
 g.payForm = async (tt, amount, name, note) => { const p=tt.page; if(!await p.getByRole('textbox',{name:'They get $'}).count()){ await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await g.kitt.wait(1200);} await p.getByRole('textbox',{name:'They get $'}).fill(String(amount)); await p.getByRole('textbox',{name:'To',exact:true}).fill('@'+name); await g.kitt.wait(2500); await p.getByRole('button',{name:new RegExp('@'+name)}).last().click(); if(note) await p.getByRole('textbox',{name:'For'}).fill(note); await g.kitt.wait(900); };
-await page.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click(); await kit.wait(3500); print('REVIEW', (await g.dlg(page,2200)).slice(330)); await t.snap('L31-review');
-print(await kit.pressable(page).then(x=>x.slice(-300)));
-const h=page.getByRole('button',{name:/^Hold to/}); if(await kit.vis(h.last())){ await g.hold(page,/^Hold to/); const t0=Date.now(); await kit.wait(1500); print('sent', (await g.dlg(page,1600)).slice(330));
- await g.until(async()=>(await g.wal()).usdc<10000,60); print('ms',Date.now()-t0, await g.wal()); await kit.wait(3000); print('after', (await g.dlg(page,1600)).slice(330)); await t.snap('L31-traded'); }
+await page.getByRole('button',{name:'Close',exact:true}).last().click().catch(()=>{});
+await g.money('L32',t,['/home','/money','/lab'],40);
+print('chain here', await g.wal(), 'pay chain', await g.usdc(user), await g.eth(user));
+print('ask', await t.ask('how much money do i have'), '||', await t.ask('how much eth do i have'));
+await page.keyboard.press('Escape');
+const s=await g.see(page); 
