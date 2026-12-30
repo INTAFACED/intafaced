@@ -30,9 +30,7 @@ g.usdc = async (who) => (await g.erc('0x000000000000000000000000000000000000d011
 g.eth = async (who,port=g.ports.chain.gate) => { const r=await g.rpc(port,'eth_getBalance',[who,'latest']); return r.result? (Number(BigInt(r.result)/10n**9n)/1e9).toFixed(9): JSON.stringify(r); };
 g.wal = async (w=user)=>({usdc:await g.erc('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',w,6), weth:await g.erc('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',w,18), eth:await g.eth(w,6262)});
 g.hold = async (p, name) => { const h=p.getByRole('button',{name}).filter({visible:true}).last(); for(const c of await p.locator('[role=dialog], dialog[open]').last().getByRole('checkbox').all().catch(()=>[])) await c.check().catch(()=>{}); await h.click({delay:1500}); };
-const p=g.ph.page;
-print('LAPTOP now', await g.dlg(page,400));
-await p.getByRole('button',{name:'Check it',exact:true}).click(); await kit.wait(5000); print('PHONE after Check it', await g.dlg(p,600)); print(await kit.pressable(p).then(x=>x.slice(0,300))); await g.ph.snap('A9-check');
-print('A', await g.usdc(user), 'B', await g.usdc(g.b.user));
-await g.hold(page,/^Hold to pay/).catch(e=>print('laptop hold', kit.why(e))); await kit.wait(7000); print('LAPTOP after hold', await g.dlg(page,500)); await t.snap('A9-laptop');
-print('PHONE then', await g.dlg(p,500)); print('A', await g.usdc(user), 'B', await g.usdc(g.b.user));
+const p=g.ph.page; print(await g.dlg(p,300)); await p.keyboard.press('Escape'); await kit.wait(500); await p.goto('https://app.local-test.invalid/home'); await g.ph.settle(); await kit.wait(1500);
+// split on the phone
+await p.getByRole('button',{name:'Pay',exact:true}).filter({visible:true}).first().tap(); await kit.wait(1200); await p.getByRole('tab',{name:/^Split/}).or(p.getByRole('button',{name:/^Split/})).filter({visible:true}).first().tap(); await kit.wait(1500);
+print('SPLIT', await g.dlg(p,600)); print(await kit.pressable(p).then(x=>x.slice(-700))); await g.ph.snap('A10-split');
