@@ -1,10 +1,9 @@
-await page.waitForTimeout(2000);
-const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const i = txt.indexOf('Order book'); const ask = Number(txt.slice(i).split('Total | ')[1].split(' | ')[0]);
-const limit = +(ask+0.0003).toFixed(4); print('ask',ask,'limit',limit);
-const r = await t.long('LIT', 24000, { limit, stop: 2.05, leverage: 3 }).catch(e=>'ERR '+e.message);
-print(r);
-await page.goto('about:blank');
-const t0=Date.now();
-const look = async () => { const b = await kit.venueBook(user); const e=b.orders.find(o=>o.side==='buy'); return `filled=${e?.filled} rem=${e?.remaining} ${e?.status} | stops=${b.orders.filter(o=>o.trigger).map(o=>`${o.remaining} ${o.trigger.state} waits=${o.waitsForEntry} reduce=${o.reduceOnly}`).join(' ; ')} | pos=${b.positions.map(p=>p.size)}`; };
-for (let i=0;i<20;i++){ print(((Date.now()-t0)/1000).toFixed(0)+'s '+await look()); await new Promise(s=>setTimeout(s,i<8?1000:6000)); }
+t = await home('laptop'); page = t.page;
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=LIT-PERP'); await page.waitForTimeout(4000);
+print(await t.close('LIT').catch(e=>'ERR '+e.message));
+print(await kit.venueBook(user).then(b=>kit.bookLine(b)));
+for (const c of ['BANANA','PURRDAT','MINIMAX','ZHIPU']) {
+  await page.goto(`https://app.local-test.invalid/trade/futures?symbol=${c}-PERP`); await page.waitForTimeout(5000);
+  const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+  const i = txt.indexOf('Order book'); print(c, i<0?'no book':txt.slice(i, i+420));
+}
