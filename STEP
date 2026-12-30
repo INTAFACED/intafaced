@@ -1,10 +1,7 @@
-const p = await home('phone'); const pg = p.page; const base = new URL(pg.url()).origin;
-const errs = []; pg.on('pageerror', e => errs.push(e.message));
-for (const layout of ['pro','scan']) {
-  await pg.goto(base + '/money');
-  await pg.goto(`${base}/trade/futures?from=film&layout=${layout}&place=positions`);
-  await pg.waitForTimeout(5000);
-  print(layout, pg.url(), pg.viewportSize(), (await pg.locator('body').innerText()).replace(/\s+/g,' ').slice(0,400));
-  await p.snap('phone-direct-'+layout);
-}
-print('errors', errs);
+const t2 = await home('laptop'); const pg = t2.page;
+await pg.setViewportSize({ width: 1366, height: 768 });
+await t.go('/pay');
+await pg.waitForTimeout(3000);
+print(pg.url(), (await pg.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
+print(await pg.evaluate(() => [...document.querySelectorAll('button,input,a')].filter(e=>e.getBoundingClientRect().width).map(e => e.tagName+':'+(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.textContent.trim()).slice(0,30)).join(' | ')));
+await t.snap('pay-1366');
