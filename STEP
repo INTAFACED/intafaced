@@ -1,0 +1,8 @@
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`); await kit.settlePage(page);
+print(JSON.stringify(await page.evaluate(async () => {
+  const out = [];
+  for (const u of ['/api/v1/venue/tickers', '/api/v1/venue/candles?symbol=BTC-PERP&interval=30m&limit=52', '/api/v1/venue/candles?symbol=BTC-PERP&interval=1h&limit=26', '/api/v1/venue/public-tickers']) {
+    const r = await fetch(u); out.push([u, r.status, (await r.text()).slice(0, 220)]);
+  }
+  return out;
+})));
