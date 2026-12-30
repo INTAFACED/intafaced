@@ -1,1 +1,0 @@
-const G = globalThis.__proof; const b=page.getByRole('button', { name: 'Your last copy' }).filter({ visible: true }); print('last button', await b.count(), await b.first().innerText().catch(()=>'')); print(await G.say(page,'.fo-copy')); print('left', JSON.stringify((await G.exchange('/account-summary', { account: G.of })).equity)); await t.snap('z-now');
