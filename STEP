@@ -1,6 +1,7 @@
-await page.keyboard.press('Escape'); await t.go('/home').catch(()=>{});
-await page.getByRole('button', { name: /Test an idea/ }).first().click(); await page.waitForTimeout(12000);
-print(page.url().replace(/https?:\/\/[^/]+/,''));
-await t.snap('l-lab');
-print((await page.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,1500));
-print(await page.evaluate(()=>[...document.querySelectorAll('input,textarea')].filter(e=>e.getClientRects().length).map(e=>`${e.getAttribute('aria-label')}/${e.placeholder}=${e.value}`).join(' | ')));
+const main = () => page.locator('main').last().innerText().then(s=>s.replace(/\s+/g,' '));
+await t.go('/lab').catch(()=>{});
+await page.getByRole('button', { name: /Follow the trend/ }).first().click(); await page.waitForTimeout(3000);
+print((await main()).slice(0,600));
+await page.getByRole('button', { name: 'Read it back to me' }).first().click().catch(e=>print('no read back')); await page.waitForTimeout(8000);
+print((await main()).slice(0,900));
+print(await page.evaluate(()=>[...document.querySelectorAll('main button')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\s+/g,' ')).join(' | ')));
