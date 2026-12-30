@@ -1,11 +1,4 @@
-await t.go('/money'); 
-await t.go('/activity').catch(e=>print(e.message.slice(0,200)));
-await page.waitForTimeout(2000);
-await t.snap('activity-room');
-print((await page.locator('main').last().innerText()).slice(0,700));
 const b=globalThis.__b;
-await b.bringToFront(); await b.reload(); await b.waitForTimeout(3000);
-if(!(await b.getByRole('button',{name:'Begin again with $10,000'}).count())){ await b.getByRole('button',{name:'Your account',exact:true}).click(); await b.waitForTimeout(1500); await b.getByRole('button',{name:/^The money here/}).click(); await b.waitForTimeout(1500);}
-print((await b.locator('body').innerText()).split('What happened').pop().slice(-1200));
-print((await b.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-6).join(' | '));
-await b.screenshot({path:'/tmp/claude-1000/walk-g/tabb.png'}).catch(e=>print(e.message));
+await b.getByRole('button',{name:'Begin again with $10,000'}).click(); await b.waitForTimeout(3000);
+print((await b.locator('body').innerText()).split('What happened').pop().slice(-1300));
+print((await b.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-8).join(' | '));
