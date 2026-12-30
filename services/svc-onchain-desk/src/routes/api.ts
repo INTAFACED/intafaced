@@ -6,6 +6,7 @@ import type { z } from 'zod';
 import type { App } from '../app.js';
 import { readCursor } from '../chain/scanner.js';
 import { CHAIN, TOKENS } from '../chain/network.js';
+import { away, begin } from '../domain/begun.js';
 import { quote } from '../domain/market.js';
 import { cancellation, cancelOrder, draftOrder, readOrder, submitOrder } from '../domain/orders.js';
 import { outcomeOf } from '../domain/outcomes.js';
@@ -37,6 +38,8 @@ const READS: readonly ProcedureRecord[] = [
   calls.PLAN_STOP,
   calls.WITHDRAW_DRAFT,
   calls.APPROVAL_DRAFT,
+  calls.ORDER_BEGIN,
+  calls.ORDER_PUT_AWAY,
 ];
 
 /** Checks something against its schema and keeps the type of that schema. */
@@ -143,5 +146,7 @@ export function registerApi(
   serve(calls.ACTING_END, async ({ who, params, input }) => endActing(app, await ownWallet(app, who.id, params('wallet')), input));
   serve(calls.APPROVAL_DRAFT, async ({ who, params, input }) => setApprovals(app, await ownWallet(app, who.id, params('wallet')), input));
   serve(calls.WITHDRAW_DRAFT, async ({ who, params, input }) => withdraw(app, await ownWallet(app, who.id, params('wallet')), input));
+  serve(calls.ORDER_BEGIN, async ({ who, params, input }) => begin(app, await ownWallet(app, who.id, params('wallet')), input));
+  serve(calls.ORDER_PUT_AWAY, async ({ who, params }) => away(app, await ownWallet(app, who.id, params('wallet')), params('id')));
   serve(calls.WALLET_READ, async ({ who, params }) => readWallet(app, await ownWallet(app, who.id, params('wallet'))));
 }

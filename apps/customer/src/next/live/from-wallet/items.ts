@@ -1,11 +1,11 @@
 /** What the service says of orders from a wallet, as the screens know it. */
-import type { DeskView, OrderView, PlanView, WalletView } from '@intafaced/onchain-desk-contract';
+import type { BegunView, DeskView, OrderView, PlanView, WalletView } from '@intafaced/onchain-desk-contract';
 import { endsWithHome, takenBy } from '@intafaced/onchain-desk-contract/signed';
 import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { parseUnits } from 'viem';
 import { add, compare, dec, ratio, roundScaled, str, ZERO } from '../../../data/decimal';
 import type { Dec } from '../../plug';
-import type { Permit, Put, Sum, WalletOrder, WalletState } from '../../plug/from-wallet';
+import type { Every, Permit, Put, Sum, WalletAsk, WalletOrder, WalletState } from '../../plug/from-wallet';
 import { COUNTING, ofOrderNote, ofPlanNote } from './notes';
 
 /** The app calls a coin by its own name: wrapped ETH is the ETH that a wallet can trade with. */
@@ -174,6 +174,61 @@ const RANK = (x: WalletOrder): number =>
         : ['traded', 'stopping'].includes(x.state)
           ? 3
           : 2;
+/** `allows`: its permission was given already. Nothing takes that back by itself. */
+export const halfWay = (allows: boolean): string =>
+  `It stopped before the end. Nothing was ordered, and your money is still in your wallet. Go on where it stopped, or put it away.${
+    allows
+      ? ' Your wallet already allows money to be taken for it. Once you put it away, take that back where you see what your wallet allows.'
+      : ''
+  }`;
+const TOO_OLD =
+  'It stopped before the end. Nothing was ordered, and your money is still in your wallet. Its price is from back then, so put it away and order it anew if you still want it.';
+const DAYS: Readonly<Record<number, Every>> = { 1: 'day', 7: 'week', 30: 'month' };
+/** What they asked for back then. Null: this app never asks for one like it. */
+export function askOf(desk: DeskView, b: BegunView): WalletAsk | null {
+  const [sell, buy] = [tokenAt(desk, b.sellToken), tokenAt(desk, b.buyToken)].map((t) => t && coinOf(t.symbol)),
+    [give, opened, days] = [b.sellAmount, b.beganAt * 1000, b.validForSeconds / 86_400];
+  if (!sell || !buy || (sell === DOLLARS) === (buy === DOLLARS)) return null;
+  const side = sell === DOLLARS ? 'buy' : 'sell',
+    coin = side === 'buy' ? buy : sell;
+  if (b.kind === 'swap') return { do: 'now', side, coin, give, opened };
+  if (b.kind === 'repeat') {
+    const every = DAYS[(b.everySeconds ?? 0) / 86_400];
+    return every && side === 'buy' ? { do: 'repeat', side, coin, give, every, times: b.parts, opened } : null;
+  }
+  if (b.price === null || !Number.isInteger(days)) return null;
+  if (b.kind === 'limit') return { do: 'at price', side, coin, give, price: b.price, days, opened };
+  return side === 'sell' ? { do: 'stop', side, coin, give, price: b.price, days, opened } : null;
+}
+/** One that was confirmed, and whose owner left before its last step. `[]`: it isn't one of this app's. */
+export function ofBegun(desk: DeskView, w: WalletView, b: BegunView): WalletOrder[] {
+  const ask = askOf(desk, b);
+  if (!ask) return [];
+  const each = dec(b.sellAmount) ?? ZERO,
+    of = w.balances.find((x) => same(x.token, b.sellToken)),
+    allows = (ask.do === 'repeat' || ask.do === 'stop' ? of?.planApproval : of?.orderApproval) === 'high';
+  return [
+    {
+      id: b.id,
+      do: ask.do,
+      side: ask.side,
+      coin: ask.coin,
+      gives: named(desk, b.sellToken, str(each * BigInt(b.parts))),
+      least: null,
+      price: 'price' in ask ? ask.price : null,
+      at: b.beganAt * 1000,
+      ends: b.endsAt * 1000,
+      state: b.placed ? 'getting ready' : b.placed === null ? 'unsure' : 'half way',
+      final: false,
+      words: b.placed !== false ? null : ask.do === 'now' ? TOO_OLD : halfWay(allows),
+      got: null,
+      may: b.placed !== false ? [] : ask.do === 'now' ? ['drop'] : ['go on', 'drop'],
+      stopping: ask.do === 'repeat' || ask.do === 'stop' ? 'transaction' : 'signature',
+      proof: null,
+      ...(ask.do === 'repeat' ? { times: { done: 0, all: b.parts, next: null, gives: b.sellAmount } } : {}),
+    },
+  ];
+}
 export const itemsOf = (desk: DeskView, w: WalletView, now: number): WalletOrder[] =>
   sorted([
     ...w.orders.map((o) => ({

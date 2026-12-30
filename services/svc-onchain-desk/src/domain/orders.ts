@@ -3,8 +3,10 @@ import { permissionStep } from '@intafaced/onchain-desk-contract/signed';
 import { hexOf } from '@intafaced/feature-kit';
 import { recoverAddress, size, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
-import { lower, type Block } from '../chain/chain.js';
+import { lower, type Header } from '../chain/chain.js';
 import { COW, type Token } from '../chain/network.js';
+import type { Read } from '../chain/reports.js';
+import { eventsOn, readCursor, wayUp } from '../chain/scanner.js';
 import { cancellationDigest, cancellationToSign, orderAppData, orderDigest, orderOf, orderToSign, orderUid } from '../cow/order.js';
 import { invalidateCall } from '../cow/plan.js';
 import { Refusal, stillCounting, Unsure } from '../errors.js';
@@ -12,6 +14,7 @@ import { toUnits, wire } from '../money.js';
 import { stopPoint } from '../stop-point.js';
 import { transact, type Db } from '../store/db.js';
 import { orderViews } from '../store/views.js';
+import { isAway, oneAtATime, putAway } from './begun.js';
 import { marketValue, pairOf, refuseOffMarket, type Pair } from './market.js';
 
 /** CoW's own limits: https://github.com/cowprotocol/services, `order_validation.rs`. */
@@ -47,38 +50,76 @@ export const needs = (orders: readonly { sell_token: Address; sell_units: string
   orders.filter((o) => o.sell_token === lower(token.address)).reduce((sum, o) => sum + BigInt(o.sell_units), 0n);
 
 /**
- * The signed orders of a wallet that ended without a trade, as far as we have read, and those that we turned down: their permission was given before we said
- * no. `ends`: the first second in which it can't trade any more, because its time is over or its owner ruled it out on the chain, whichever came first.
+ * The signed orders of a wallet that ended without a trade, as far as we have read. `ends`: the first second in which it can't trade any more, because its
+ * time is over or its owner ruled it out on the chain, whichever came first. `never`: it was never placed. We turned it down, or it was begun and never came,
+ * and its permission was given before that.
  */
-type Ended = { uid: Hex; sell_token: Address; sell_units: string; ends: bigint };
+type Ended = { uid: Hex; sell_token: Address; sell_units: string; ends: bigint; never: boolean };
 const MOST_ENDED = 60;
+/** Blocks that aren't counted yet and are read for this. After a longer absence it is taken for the newest. */
+const MOST_AHEAD = 100n;
+/** A permission is worked out so long before the order is begun, at most. */
+const REVIEWED = 900n;
 const endedWithoutTrade = async (db: Db, wallet: Address): Promise<Ended[]> => db`
-  (SELECT o.uid, o.sell_token, o.sell_units::text AS sell_units, LEAST(o.valid_to + 1, i.block_time) AS ends
+  (SELECT o.uid, o.sell_token, o.sell_units::text AS sell_units, LEAST(o.valid_to + 1, i.block_time) AS ends, false AS never
    FROM signed_orders o LEFT JOIN invalidated i ON i.uid = o.uid
    WHERE o.wallet = ${wallet} AND NOT EXISTS (SELECT 1 FROM fills f WHERE f.uid = o.uid) ORDER BY o.created_at DESC LIMIT 500)
   UNION ALL
-  SELECT t.uid, t.sell_token, t.sell_units::text, t.at_time FROM turned_down t
-  WHERE t.wallet = ${wallet} AND NOT EXISTS (SELECT 1 FROM signed_orders o WHERE o.uid = t.uid)`;
+  SELECT t.uid, t.sell_token, t.sell_units::text, t.at_time, true FROM turned_down t
+  WHERE t.wallet = ${wallet} AND NOT EXISTS (SELECT 1 FROM signed_orders o WHERE o.uid = t.uid)
+  UNION ALL
+  SELECT b.id, b.sell_token, b.sell_units::text, b.began_at, true FROM begun b
+  WHERE b.wallet = ${wallet} AND b.kind IN ('swap', 'limit') AND NOT EXISTS (SELECT 1 FROM signed_orders o WHERE o.uid = b.id)
+    AND NOT EXISTS (SELECT 1 FROM turned_down t WHERE t.uid = b.id)`;
+/** Orders that the contract calls ruled out, each with the time of the block in which that was done. */
+type RuledOut = ReadonlyMap<string, bigint>;
+/** `read`: what happened in the blocks after our copy. Where that isn't known, or says nothing of one, it is taken for the newest that ended. */
+export function ruledOut(uids: readonly string[], { read, now }: { read: Read | null; now: bigint }): RuledOut {
+  const at = new Map(uids.map((uid) => [uid, now]));
+  for (const e of read?.events ?? []) {
+    const known = e.kind === 'invalidated' ? at.get(e.uid) : undefined;
+    // Doing it once more changes nothing.
+    if (e.kind === 'invalidated' && known !== undefined && e.time < known) at.set(e.uid, e.time);
+  }
+  return at;
+}
+/** What happened between our copy and this block. Null: they aren't linked, or nobody can say. */
+async function readSince(app: App, head: Header): Promise<Read | null> {
+  const cursor = await readCursor(app.sql);
+  if (cursor === null || head.number < cursor.number || head.number - cursor.number > MOST_AHEAD) return null;
+  const way = await wayUp(app, cursor, head).catch(() => null);
+  return way && eventsOn(app, way.blocks).catch(() => null);
+}
+
 /**
  * Whether what CoW may take beyond our own orders can be for another app. Each order of ours has its permission set to just what all of them need. So what
- * they leave is what the last of them that ended without a trade would have sold. Any other figure was set by somebody else, and isn't ours to lower.
+ * they leave is what all would have sold that ended since the last permission: that of one which was placed, or of one that never was. Any other figure was
+ * set by somebody else, and isn't ours to lower.
  */
 export async function mayBeOthers(
   db: Db,
-  { wallet, token, now, cancelled, spare }: { wallet: Address; token: Token; now: bigint; cancelled: ReadonlySet<string>; spare: bigint },
+  { wallet, token, now, cancelled, spare }: { wallet: Address; token: Token; now: bigint; cancelled: RuledOut; spare: bigint },
 ): Promise<boolean> {
   if (spare <= 0n) return false;
   const ended = (await endedWithoutTrade(db, wallet))
-    // One that the contract calls ended, and that we have not read yet, is the newest.
-    .map((o) => (o.ends > now && cancelled.has(o.uid) ? { ...o, ends: now } : o))
+    .map((o) => (o.ends > now ? { ...o, ends: cancelled.get(o.uid) ?? o.ends } : o))
     .filter((o) => o.sell_token === lower(token.address) && o.ends <= now)
-    .sort((a, b) => Number(b.ends - a.ends));
-  let left = spare;
-  for (const o of ended.slice(0, MOST_ENDED)) {
-    left -= BigInt(o.sell_units);
-    if (left <= 0n) return left < 0n;
-  }
-  return true;
+    .sort((a, b) => Number(b.ends - a.ends))
+    .slice(0, MOST_ENDED);
+  const placed = ended.filter((o) => !o.never);
+  /** What the newest of them leave, one after the other, once all that ended after `all` are among them and none that ended before `least`. */
+  const leaves = (units: bigint, { all, least }: { all: bigint; least: bigint }): boolean => {
+    let sum = 0n;
+    if (sum === units && !placed.some((o) => o.ends > all)) return true;
+    for (const [i, o] of placed.entries()) {
+      if (o.ends < least || sum > units) return false;
+      sum += BigInt(o.sell_units);
+      if (sum === units && !((placed[i + 1]?.ends ?? 0n) > all)) return true;
+    }
+    return false;
+  };
+  if (leaves(spare, { all: now, least: 0n })) return false;
+  return !ended.some((o) => o.never && leaves(spare - BigInt(o.sell_units), { all: o.ends, least: o.ends - REVIEWED }));
 }
 
 /** What the person reads before they sign, and what the order then holds: both are made from the same numbers. */
@@ -98,12 +139,13 @@ export const termsOf = (
 });
 
 /** The orders that can still trade, as the contract says at this block. What we have counted may be a few blocks behind. */
-export async function mayTradeAt(app: App, wallet: Address, head: Block) {
+export async function mayTradeAt(app: App, wallet: Address, head: Header) {
   const all = (await mayTrade(app.sql, wallet)).filter((o) => o.valid_to >= head.time);
   const filled = await Promise.all(all.map((o) => app.chain.filled(o.uid, head.hash)));
+  const cancelled = all.filter((_, i) => filled[i]?.at === 'cancelled').map((o) => o.uid);
   return {
     open: all.filter((_, i) => filled[i]?.at === 'nothing'),
-    cancelled: new Set<string>(all.filter((_, i) => filled[i]?.at === 'cancelled').map((o) => o.uid)),
+    cancelled: ruledOut(cancelled, { read: cancelled.length > 0 ? await readSince(app, head) : null, now: head.time }),
   };
 }
 
@@ -143,15 +185,19 @@ export async function draftOrder(
   const { open: before, cancelled } = await mayTradeAt(app, wallet, head);
   if (before.filter((o) => o.open).length >= MOST_OPEN) throw tooMany();
 
-  const order = orderOf({
-    sellToken: sell.address,
-    buyToken: buy.address,
-    wallet,
-    sellUnits,
-    buyUnits,
-    validTo: Number(time) + input.validForSeconds,
-    appData: orderAppData(app.settings.fee).hash,
-  });
+  const endsAt = (validTo: number): CowOrderWire =>
+    orderOf({
+      sellToken: sell.address,
+      buyToken: buy.address,
+      wallet,
+      sellUnits,
+      buyUnits,
+      validTo,
+      appData: orderAppData(app.settings.fee).hash,
+    });
+  let order = endsAt(Number(time) + input.validForSeconds);
+  // The same order in the same block has the same number, and one that was put away is never taken. So this one lasts a second longer.
+  for (let n = 1; n <= MOST_OPEN && (await isAway(app.sql, wallet, orderUid(order, wallet))); n += 1) order = endsAt(order.validTo + 1);
   const steps: Step[] = [];
   const allowed = await app.chain.allowance(sell.address, { owner: wallet, spender: COW.vaultRelayer.address }, head.hash);
   const [open, spare] = [needs(before, sell), allowed - needs(before, sell)];
@@ -269,7 +315,8 @@ async function takeOrder(
 
   await transact(app.sql, async (tx) => {
     // One wallet at a time, or two orders sent at once could both be the tenth.
-    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`onchain_desk:${wallet}`}, 0))`;
+    await oneAtATime(tx, wallet);
+    if (await isAway(tx, wallet, uid)) throw putAway();
     // The same order may have come a moment ago, and then it is one of those that count.
     const [here] = await tx`SELECT 1 FROM signed_orders WHERE uid = ${uid}`;
     if (here) return;

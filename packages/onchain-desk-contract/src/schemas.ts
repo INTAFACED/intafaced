@@ -261,6 +261,34 @@ export type ElsewhereView = z.infer<typeof elsewhereSchema>;
 
 const approvalSchema = z.enum(['right', 'short', 'low', 'high', 'shared', 'unknown']);
 
+/**
+ * An order that somebody confirmed and that needs transactions of their own first. Kept from before the first of them until it is there, is put away or its
+ * time is over, so whoever signs out in between finds it again. It is what they asked for and no signature, so nothing can be ordered with it.
+ */
+export const beginSchema = z.object({
+  /** The number it would have: that of a signed order, or that of a repeated one or a stop. */
+  id: hexSchema,
+  kind: z.enum(['swap', 'limit', 'repeat', 'stop']),
+  sellToken: addressSchema,
+  buyToken: addressSchema,
+  /** Each time. */
+  sellAmount: amountSchema,
+  parts: z.number().int().min(1).max(1_000),
+  /** Null: it doesn't repeat. */
+  everySeconds: z.number().int().positive().nullable(),
+  /** The price as it was typed, in dollars for one coin. Null: it waits for none. */
+  price: amountSchema.nullable(),
+  /** So long it was to wait. For a repeated one: from its first time to the end of its last. */
+  validForSeconds: z.number().int().positive(),
+  endsAt: secondsSchema,
+});
+export const begunSchema = beginSchema.extend({
+  beganAt: secondsSchema,
+  /** It is in a block already and stands among the others in a moment. Null: nobody can say right now. */
+  placed: z.boolean().nullable(),
+});
+export type BegunView = z.infer<typeof begunSchema>;
+
 export const walletSchema = z.object({
   wallet: addressSchema,
   /** The customer's own order account. Only they control it. */
@@ -308,6 +336,8 @@ export const walletSchema = z.object({
   ),
   orders: z.array(orderSchema),
   plans: z.array(planSchema),
+  /** Confirmed, and neither here above nor put away. The newest first. */
+  begun: z.array(begunSchema).default([]),
   /** Money in the order account counts as in use while there is one of these. */
   elsewhere: z.array(elsewhereSchema),
   /** Things to know about the order account that belong to no single order. */

@@ -320,6 +320,7 @@ const empty: WalletView = {
   balances: [dollars({}), ether({})],
   orders: [],
   plans: [],
+  begun: [],
   elsewhere: [],
   notes: [],
   withoutUs: { end: [], home: [] },

@@ -39,7 +39,7 @@ const fillView = (row: FillRow, { sell, buy, final }: { sell: Token; buy: Token;
 
 type Says = 'traded' | 'cancelled' | 'nothing';
 /** So far behind the newest block an ordinary node has forgotten what the contracts knew at the last one of our copy. */
-const OLDEST_COPY = 900;
+export const OLDEST_COPY = 900;
 /**
  * What the contract says at the block of this answer, or at the newest one we have counted, about orders of which no report has reached us. It says more
  * only when one never did, or not yet. Then the chain is right, and the order is looked after at once instead of when its turn comes. One that isn't in the

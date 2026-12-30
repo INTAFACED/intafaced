@@ -142,6 +142,23 @@ function ratesOf(rates: AccountReading['rates']): Map<string, Map<number, Amount
 }
 
 const amountOrNull = (text: string | null): Amount | null => (text === null ? null : parseAmount(text));
+/** Null: it can't be followed here. `gap`: for one without a live book just now. */
+export function marketOf({ coin, lotDecimals, exchangeFeeBps, gapBps, margin, steps }: MarketReading, gap: Amount = ZERO): Market | null {
+  if (exchangeFeeBps === null || steps.length === 0) return null;
+  return {
+    coin,
+    lotDecimals,
+    exchangeFeeBps: parseAmount(exchangeFeeBps),
+    gapBps: gapBps === null ? gap : parseAmount(gapBps),
+    margin,
+    steps: steps.map(({ from, mostLeverage, keep, less }) => ({
+      from: parseAmount(from),
+      mostLeverage: parseAmount(mostLeverage),
+      keep: parseAmount(keep),
+      less: parseAmount(less),
+    })),
+  };
+}
 /** What was read, as the sum takes it. `gapsUnknown`: markets without a live book just now, which get the widest gap of the others. */
 export function tapeOf(
   reading: AccountReading,
@@ -151,21 +168,10 @@ export function tapeOf(
   const gaps = markets.flatMap(({ gapBps }) => (gapBps === null ? [] : [parseAmount(gapBps)]));
   const widest = gaps.reduce((a, b) => (a > b ? a : b), ZERO);
   const known = new Map<string, Market>();
-  for (const { coin, lotDecimals, exchangeFeeBps, gapBps, margin, steps } of markets)
-    if (exchangeFeeBps !== null && steps.length > 0)
-      known.set(coin, {
-        coin,
-        lotDecimals,
-        exchangeFeeBps: parseAmount(exchangeFeeBps),
-        gapBps: gapBps === null ? widest : parseAmount(gapBps),
-        margin,
-        steps: steps.map(({ from, mostLeverage, keep, less }) => ({
-          from: parseAmount(from),
-          mostLeverage: parseAmount(mostLeverage),
-          keep: parseAmount(keep),
-          less: parseAmount(less),
-        })),
-      });
+  for (const market of markets) {
+    const one = marketOf(market, widest);
+    if (one) known.set(market.coin, one);
+  }
   return {
     gapsUnknown: markets.filter(({ exchangeFeeBps, gapBps }) => exchangeFeeBps !== null && gapBps === null).length,
     tape: {

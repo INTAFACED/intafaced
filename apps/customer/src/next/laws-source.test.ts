@@ -705,7 +705,7 @@ live/from-wallet/index.ts
   .appData → desk.fee
   .ask → ask
   .atLeast → buy.decimals | buy
-  .buyToken → buy ×2
+  .buyToken → buy ×3
   .calls → value
   .coin → ask
   .coins → value
@@ -717,16 +717,17 @@ live/from-wallet/index.ts
   .least → least ×3 | buy.decimals ×2 | buy ×2
   .network → value
   .notes → value
-  .price → ask.price | ask | amount ×4
+  .price → ask.price | ask | amount ×4 | price
   .repeats → value
-  .sellAmount → give ×3
+  .sellAmount → give ×4
   .sellPerPart → give
-  .sellToken → sell ×2
+  .sellToken → sell ×3
   .side → ask
   .takes → takes
   .times → min#0:MOST_TIMES | min#1:limits.maxParts | min#1:value
   .to → to ×3
   .trigger → price
+  .validForSeconds → max·1
   .view → view.value | value
   .wallet → value
   .watch → add#0:tell
@@ -742,8 +743,10 @@ live/from-wallet/index.ts
   =give → give ×2
   =have → have
   =it → done
+  =itemOfGoing → done
   =least → least | buy.decimals ×3 | buy ×3
   =leastPerPart → buy.decimals | buy
+  =left → value ×3
   =listed → value ×2
   =mark → coin
   =missing → value
@@ -752,9 +755,11 @@ live/from-wallet/index.ts
   =open → min#0:REPEAT_OPEN
   =out → done
   =own → value
+  =pair → ask
   =plans → elsewhere
   =q → sell ×2 | buy ×2
   =raise → raise.to | decimals
+  =said → away
   =signature → order.typed | desk.chainId ×2 | typedData ×2 | value.chainId | value
   =token → gives
   =units → give | sell.decimals | sell
@@ -774,7 +779,7 @@ live/from-wallet/index.ts
 live/from-wallet/items.ts
   .at → from
   .next → from
-  .price → trigger
+  .price → trigger | price ×3
   =asideOf → free
   =ends → decimals
   =got → add#0:n
@@ -10932,12 +10937,12 @@ live/door/from-mail.ts → 1 | 0
 live/door/index.ts → 3 | 5
 live/door/mail-links.ts → 4 | 1
 live/door/words.ts → 0 | 16
-live/from-wallet/index.ts → 52 | 20
+live/from-wallet/index.ts → 54 | 21
 live/from-wallet/items.ts → 4 | 1
 live/from-wallet/later.ts → 0 | 2
 live/from-wallet/notes.ts → 0 | 2
 live/from-wallet/steps.ts → 0 | 3
-live/from-wallet/words.ts → 0 | 12
+live/from-wallet/words.ts → 0 | 13
 live/index.ts → 18 | 19
 live/lab-later.ts → 0 | 1
 live/lab/index.ts → 13 | 2

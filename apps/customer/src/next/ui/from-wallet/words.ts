@@ -373,6 +373,9 @@ export const endsToo = (all: readonly { ends?: readonly string[] }[], items: rea
       }
     : null;
 };
+/** Of an order that was put away, or never was. What was allowed for it may still be there, and this is where somebody looks for it. */
+export const GONE_NOW = 'This isn’t here any more. If your wallet still allows money for it, take that back below.';
+
 /** The rows of the page of one order. */
 export function orderFacts(x: WalletOrder): readonly (readonly [string, string])[] {
   const traded = x.state === 'traded',
@@ -388,7 +391,7 @@ export function orderFacts(x: WalletOrder): readonly (readonly [string, string])
       : [x.times ? 'All of them together' : nothing ? 'It was for' : traded ? 'It took' : 'It may take', short(x.gives)],
     ...(x.times?.next && !over ? ([['Next', moment(x.times.next)]] as const) : []),
     ...(x.least && !over && !x.got ? ([['You get at least', about(x.least)]] as const) : []),
-    ...(x.at ? ([['Ordered', moment(x.at)]] as const) : []),
+    ...(x.at ? ([[x.state === 'half way' ? 'Begun' : 'Ordered', moment(x.at)]] as const) : []),
     ...(over ? [] : ([['It ends by itself', moment(x.ends)]] as const)),
   ];
 }
