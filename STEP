@@ -1,2 +1,3 @@
-print((await page.locator('body').innerText()).slice(0,1200));
-await t.snap('move2'); print(page.url());
+await page.getByRole('button',{name:'$500',exact:true}).click(); await kit.wait(800);
+const b = await page.locator('button:visible').allInnerTexts(); print(b.map(s=>s.replace(/\s+/g,' ')).join(' | '));
+const i = (await page.locator('body').innerText()); print(i.slice(i.indexOf('Asks you for')-300, i.indexOf('Asks you for')+400));
