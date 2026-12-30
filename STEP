@@ -1,10 +1,12 @@
-const lab = page.locator('main.lab');
-await page.unroute('**/__test-wallet-provider/client/signtyped*'); page.removeAllListeners('request'); page.removeAllListeners('response');
-let s = await lab.innerText(); print(s.slice(s.indexOf('What it did\n19:'), s.indexOf('Every trade')));
-await page.getByRole('button',{name:'Stop it'}).first().click(); await page.waitForTimeout(8000);
-s = await lab.innerText(); print(s.split('\n').filter(x=>/over|went into|back|Stop/i.test(x)).slice(0,8));
-for (let i=0;i<2;i++){ const b = page.getByRole('button',{name:/Bring its .* back/}).first(); if (await b.count()) { await b.click(); await page.waitForTimeout(8000); } }
-await page.getByRole('button',{name:'Back'}).first().click().catch(()=>{}); await page.waitForTimeout(1500);
+await t.go('/lab').catch(()=>{}); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Buy BTC on the 1 hour chart when the 14 /}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'See its test'}).first().isVisible().catch(()=>{});
+let b = page.getByRole('button',{name:/Bring its .* back/});
+print(await b.count());
+if (await b.count()) { await b.first().click(); await page.waitForTimeout(8000); }
 await t.go('/money'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,1600));
-await t.snap('money');
+print((await page.locator('body').innerText()).slice(0,500));
+const box = page.getByRole('combobox',{name:'Search or say what to do'});
+await box.click(); await box.fill('day limit 5'); await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).slice(0,900));
+await t.snap('limit-line');
