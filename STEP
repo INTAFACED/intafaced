@@ -1,6 +1,0 @@
-t = await home('phone');
-const p = t.page;
-await p.reload(); await t.go('/money/activity');
-const line = p.locator('.told').first(); await line.waitFor(); await kit.wait(2000);
-print(JSON.stringify(await line.evaluate((row) => { const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (n.data.includes('Liquidation')) { const e = n.parentElement, was = [e.scrollWidth, e.clientWidth]; n.data = 'FARTCOIN bought · Liquidation'; return [was, e.scrollWidth, e.clientWidth]; } })));
-print(await t.snap('long-name'));
