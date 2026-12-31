@@ -1,16 +1,12 @@
 const p = await home('phone'), pg=p.page;
-const money = async()=>{ await pg.getByRole('button',{name:'Money',exact:true}).last().click().catch(async()=>{await pg.getByRole('tab',{name:'Money'}).click()}); await pg.waitForTimeout(3000); };
-globalThis.money2=money;
-await money();
+await globalThis.money2.call(null).catch?.(()=>{});
+await pg.getByRole('button',{name:'Money',exact:true}).last().click().catch(async()=>{await pg.getByRole('tab',{name:'Money'}).click()}); await pg.waitForTimeout(3000);
 await pg.getByRole('button',{name:'To an address'}).first().click(); await pg.waitForTimeout(2000);
-const d=pg.getByRole('dialog').last();
-if(await d.getByRole('button',{name:'New address'}).count()) await d.getByRole('button',{name:'New address'}).click();
-await d.getByRole('textbox',{name:'To',exact:true}).fill(globalThis.other);
-await d.getByRole('textbox',{name:/Amount/}).first().fill('5'); await pg.waitForTimeout(3500);
+await pg.getByRole('textbox',{name:'To',exact:true}).last().fill(globalThis.other); await pg.getByRole('button',{name:'Go on'}).click(); await pg.waitForTimeout(2500);
+const amt = pg.locator('input[inputmode="decimal"]:visible, input[aria-label*="mount"]:visible').last();
+await amt.fill('5').catch(async()=>{ await pg.getByRole('button',{name:'$20'}).click(); }); await pg.waitForTimeout(3500);
 await p.snap('p-send-stopped-form');
-const r=d.getByRole('button',{name:/^Review/});
-const pre=(await d.innerText()).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…').slice(0,900);
-if(await r.count() && await r.isEnabled()){ await r.click(); await pg.waitForTimeout(4000); }
-await p.snap('p-send-stopped');
-const h=pg.getByRole('button',{name:/^Hold/});
-return {pre, a:(await pg.getByRole('dialog').last().innerText()).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…').slice(0,900), hold: await h.count()? {t: await h.first().innerText(), en: await h.first().isEnabled()}: null};
+const d=pg.getByRole('dialog').last();
+const read=async()=>(await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…').slice(-1100);
+const bs=(await pg.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,40)).slice(-6);
+return {a:await read(), bs};
