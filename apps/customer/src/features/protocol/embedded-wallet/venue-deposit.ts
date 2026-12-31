@@ -2,10 +2,6 @@ import type { VenueDepositRoute } from '../venue-wallet/venue-account-api';
 import { toTokenUnits } from '../venue-wallet/venue-account-api';
 import { exactUnits, nativeCurrency } from '../wallet/transfer';
 
-import type { ChainReadMethod } from './provider-client';
-
-export type ChainRead = (method: Exclude<ChainReadMethod, 'eth_getTransactionReceipt'>, params: unknown[]) => Promise<unknown>;
-
 const word = (answer: unknown): bigint | null =>
   typeof answer === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(answer) ? BigInt(answer) : null;
 

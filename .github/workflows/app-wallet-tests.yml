@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [sender, stories, others, screens, app, service, random, types, form]
+        part: [sender, stories, others, screens, app, service, desk, random, types, form]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       TEST_DATABASE_URL: postgres://intafaced:intafaced@127.0.0.1:55439/intafaced_test
@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/node-modules
-      - run: pnpm turbo run build '--filter=@intafaced/customer^...' '--filter=@intafaced/svc-protocol^...' --output-logs=errors-only
+      - run: pnpm turbo run build '--filter=@intafaced/customer^...' '--filter=@intafaced/svc-protocol^...' '--filter=@intafaced/svc-onchain-desk^...' --output-logs=errors-only
       - if: matrix.part == 'sender'
         run: cd apps/customer && npx vitest run src/features/protocol/embedded-wallet --exclude '**/owner-stories.test.ts'
       - if: matrix.part == 'stories'
@@ -44,6 +44,8 @@ jobs:
         run: cd apps/customer && npx vitest run src/next/live/money src/next/live/pay src/next/live/you src/next/live/copy src/next/live/door src/next/base
       - if: matrix.part == 'service'
         run: cd services/svc-protocol && npx vitest run src/embedded-wallet src/wire-replay.test.ts src/keeper/hand-in.test.ts
+      - if: matrix.part == 'desk'
+        run: cd packages/onchain-desk-contract && npx vitest run --passWithNoTests && cd ../../services/svc-onchain-desk && npx vitest run
       - if: matrix.part == 'random'
         run: |
           docker run -d --name chain -p 8545:8545 --entrypoint anvil ghcr.io/foundry-rs/foundry:stable --host 0.0.0.0 && sleep 5
@@ -51,7 +53,7 @@ jobs:
           cd services/svc-protocol && npx vitest run src/keeper
       - if: matrix.part == 'types'
         run: |
-          for one in packages/contracts apps/customer services/svc-protocol; do (cd $one && npx tsc --noEmit -p . | grep -v "^ ") || true; done | tee /tmp/types
+          for one in packages/contracts packages/onchain-desk-contract apps/customer services/svc-protocol services/svc-onchain-desk; do (cd $one && npx tsc --noEmit -p . | grep -v "^ ") || true; done | tee /tmp/types
           ! grep -q "error TS" /tmp/types
       - if: matrix.part == 'form'
         run: |

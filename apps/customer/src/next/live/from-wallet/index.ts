@@ -157,6 +157,8 @@ export interface Going {
   readonly ruledOut?: number;
   /** The one that it goes on with, from before a sign-out or from another device. That one is put away before anything of this one goes out. */
   readonly instead?: string;
+  /** That one, as the network is asked for it. Another device may have had it in front of the wallet just as it was put away. */
+  readonly before?: { readonly to: string; readonly data: string };
   /** It went on with one, so a no in the wallet doesn't put it away: a permission may be there already. */
   readonly resumed?: true;
 }
@@ -249,15 +251,11 @@ const ENDS_MOVED = no(
   'next.order_old',
   'Other orders would end with this than the ones you just read. Nothing was sent. Look at them, and then press again.',
 );
-const ON_ITS_WAY = no(
-  'next.on_its_way',
-  'Nothing was ordered just now. Something from your wallet is still on its way to the network, and it may be this very order. Once it is there, you find it in Money, under “From your wallet”. Look again in a minute.',
-);
-/** An order that is only signed takes the place of nothing. So whoever has something out that never gets there needs to know what ends that. */
+/** Whoever has something out that never gets there needs to know what ends that. */
 const beforeIt = (isOurs: boolean): Refused =>
   no(
-    ON_ITS_WAY.refused,
-    `${ON_ITS_WAY.words} ${
+    'next.on_its_way',
+    `Nothing was ordered just now. Something from your wallet is still on its way to the network, and it may be this very order. Once it is there, you find it in Money, under “From your wallet”. Look again in a minute. ${
       isOurs
         ? 'If it still isn’t there after five minutes, send anything else from this wallet: that takes its place.'
         : 'If it never gets there, cancel it in your wallet.'
@@ -1259,7 +1257,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       const out = await stillLands(r.wallet, r.desk.chainId, bySending),
         block = await blockAt(asked, 'latest');
       if (out === null || block === null) continue;
-      return !out ? block : bySending ? ON_ITS_WAY : beforeIt(deps.quiet(r.wallet));
+      return out ? beforeIt(deps.quiet(r.wallet)) : block;
     }
     return CANT_TELL;
   }
@@ -1297,7 +1295,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     /** Why nothing more may go out. Null: it may. */
     gone: () => Refused | null,
     /** The same, asked of the service each time right before the wallet is: it alone knows what was done on another device. */
-    asks: () => Promise<Refused | null> = async () => null,
+    asks: (nonce: number, node: Node) => Promise<Refused | null> = async () => null,
   ): Promise<Sent> {
     const node = await deps.reach(wallet, desk.chainId);
     if (!node) return { is: 'no', why: NO_NETWORK };
@@ -1337,7 +1335,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       const nonce = now.nonce ?? (await deps.next(wallet, desk.chainId));
       if (nonce === null) return { is: 'no', why: unread };
       // Asked last, whatever this browser had kept of it: from here on only the wallet can still say no.
-      const why = gone() ?? (await asks()),
+      const why = gone() ?? (await asks(nonce, node)),
         over = gone() ?? why;
       if (over) return over === PUT_AWAY ? stops(over) : { is: 'no', why: over };
       if (!right) {
@@ -1453,9 +1451,11 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           validForSeconds:
             ask.do === 'now' ? NOW_FOR : ask.do === 'repeat' ? Math.max(1, Math.round((g.ends - g.at) / 1000)) : ask.days * DAY,
           endsAt: Math.floor(g.ends / 1000),
+          ...(g.instead === undefined ? {} : { instead: g.instead }),
         }),
       );
-    return said.ok ? null : said.code === 'onchain_desk.put_away' ? PUT_AWAY : refusalOf(said);
+    if (said.ok) return null;
+    return said.code === 'onchain_desk.put_away' ? PUT_AWAY : said.code === 'onchain_desk.order_is_there' ? JUST_CAME : refusalOf(said);
   }
   /** Put away in this page. What was read of the service a moment ago still names it. */
   const awayHere = new Set<string>();
@@ -1480,6 +1480,23 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       await wait(COUNTS_MS);
     }
   }
+  /**
+   * Whether the one that this goes on with is there after all, or can still get there beside what takes that number. The service put it away, and it can't
+   * take back what stood in front of another wallet by then. Null: nothing comes of it any more.
+   */
+  async function stillComes(
+    node: Node,
+    wallet: string,
+    chainId: number,
+    before: NonNullable<Going['before']>,
+    nonce: number,
+  ): Promise<Refused | null> {
+    const out = await deps.waits(wallet, chainId, nonce);
+    if (out !== false) return out === null ? CANT_TELL : beforeIt(deps.quiet(wallet));
+    // Asked last: whatever was out before that is in by now.
+    const there = await isPlaced(node, before);
+    return there === null ? CANT_TELL : there ? PUT_AWAY : null;
+  }
   /** Carries a confirmed order on from wherever it stands, and never makes another one. */
   async function carry(by: Who, first: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
     let g = keep(first);
@@ -1497,8 +1514,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       };
       const { instead } = g;
       if (instead !== undefined) {
-        // First the new one is kept, and then the old one is put away: whatever breaks in between, one of the two is found again.
-        const stays = (await begins(g, d)) ?? (left() ? OTHER : await putsAway(wallet, instead));
+        // In one step the new one is kept and the old one put away. So one of the two is always found again, and of two devices only one goes on.
+        const stays = await begins(g, d);
         if (stays) {
           if (left()) return refuse(OTHER);
           drop(g.id);
@@ -1508,6 +1525,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         }
         if (left()) return refuse(OTHER);
         const { instead: _, ...clean } = g;
+        awayHere.add(instead.toLowerCase());
         formerly.set(g.id.toLowerCase(), instead);
         g = keep(clean);
       }
@@ -1530,7 +1548,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
             if (turn === by.turn) g = !last && putAway() ? now : keep(now);
           },
           gone,
-          () => begins(g, d),
+          async (nonce, node) =>
+            (await begins(g, d)) ?? (last && g.before ? await stillComes(node, wallet, d.chainId, g.before, nonce) : null),
         );
         if (sent.is === 'lost') return nobodyKnows;
         if (sent.is === 'no') {
@@ -1651,11 +1670,11 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           nonce: null,
           hash: null,
           done: false,
-          ...(order === null && i === s.steps.length - 1 ? { placed: placedAt(s) } : {}),
+          ...(order === null && i === s.steps.length - 1 ? { placed: placedAt(s, s.id) } : {}),
         })),
         order,
         sentAt: null,
-        ...(instead === undefined ? {} : { instead, resumed: true as const }),
+        ...(instead === undefined ? {} : { instead, resumed: true as const, ...(order === null ? { before: placedAt(s, instead) } : {}) }),
       },
       s.desk,
       say,
@@ -1663,7 +1682,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (o.result === 'accepted') done.add(s.id);
     return o;
   }
-  const placedAt = ({ account, id }: Sealed) => {
+  const placedAt = ({ account }: Sealed, id: string) => {
     const { target, callData } = isPlacedCall(account.toLowerCase() as Hex, id as Hex);
     return { to: target, data: callData };
   };

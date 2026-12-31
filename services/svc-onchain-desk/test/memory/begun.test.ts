@@ -123,6 +123,32 @@ describe('an order that was begun and whose owner left before its last step', ()
     await away(desk.app, WALLET, uid);
   };
 
+  // Catches: two orders for one, because two devices went on with it at the same moment and each was told that it had put the old one away.
+  it('gives its place to one other alone', async () => {
+    const { is } = await limit();
+    const id = (n: number) => `0x${n.toString(16).padStart(112, '0')}`;
+    await begin(desk.app, WALLET, is);
+    const [one, two] = [1, 2].map((n) => ({ ...is, id: id(n), instead: is.id })) as [Begin, Begin];
+    const said = await Promise.allSettled([begin(desk.app, WALLET, one), begin(desk.app, WALLET, two)]);
+    expect(said.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    expect(said.find((x) => x.status === 'rejected')).toMatchObject({ reason: { code: 'onchain_desk.put_away' } });
+    const [has, hasnt] = said[0].status === 'fulfilled' ? [one, two] : [two, one];
+    // Asked again, because the answer was lost: each hears the same as before.
+    await begin(desk.app, WALLET, has);
+    await expect(begin(desk.app, WALLET, hasnt)).rejects.toMatchObject({ code: 'onchain_desk.put_away' });
+    expect(await listed()).toEqual([has.id]);
+    // Nobody takes the place of one that is there, that somebody else has, or that nobody knows.
+    await expect(begin(desk.app, OTHER, { ...is, id: id(3), instead: has.id })).rejects.toMatchObject({ code: 'onchain_desk.put_away' });
+    const { made, is: other } = await weekly();
+    await begin(desk.app, WALLET, other);
+    for (const step of made.steps) expect(chain.send(WALLET, step.to as Address, step.data as Address).ok).toBe(true);
+    await desk.settle();
+    await expect(begin(desk.app, WALLET, { ...other, id: id(4), instead: other.id })).rejects.toMatchObject({
+      code: 'onchain_desk.order_is_there',
+    });
+    expect(await listed()).toEqual([has.id]);
+  });
+
   // Catches: a permission that is called another app's and grows with every order that its owner left half way.
   it('leaves a permission that is known to be ours', async () => {
     const { made, is } = await limit();

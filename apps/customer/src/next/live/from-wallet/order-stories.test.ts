@@ -17,6 +17,7 @@ import {
   storyOf,
   turn,
   worldOf,
+  type Does,
   type Fault,
   type Load,
   type Sender,
@@ -123,10 +124,15 @@ async function plays(story: Story): Promise<Told> {
         void world.orders(page, ASKS[2]!, true).then((one) => void said.push(one ?? { ok: false, words: 'no answer' }));
         for (let k = 0; k < 40 && said.length === 0; k += 1) await clock.runs(15_000);
         last = said[0] ?? null;
-        // What is still open there is the thing that they are sent to.
-        if (!last?.ok)
-          for (let which = 0; which < 2; which += 1)
-            (await world.plays({ does: 'go on', tab: page === tabs[0] ? 0 : 2, which }), await clock.runs(45_000));
+        // They are sent to what is still open there. If that doesn't get them further, anything else that they send takes its place.
+        const tab = page === tabs[0] ? 0 : 2;
+        const goes = async (move: Does): Promise<void> => {
+          await world.plays(move);
+          await clock.runs(45_000);
+          for (let k = 0; k < 40 && page.run; k += 1) await clock.runs(15_000);
+        };
+        if (!last?.ok) for (const which of [0, 1]) await goes({ does: 'go on', tab, which });
+        if (!last?.ok && n > 0) await goes({ does: 'pay', tab, amount: '20' });
         await clock.runs(20_000);
       }
       if (!(last?.ok && !last.words))
