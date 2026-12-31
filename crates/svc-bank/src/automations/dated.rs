@@ -132,7 +132,7 @@ pub(super) fn dispatch(
         return Ok(None);
     };
     let posted = held
-        .pay_dated(request, now, early || reviewed.is_some())
+        .pay_dated(request, now, early, reviewed.is_some())
         .or_else(|err| {
             held.move_by_key(&request.key)
                 .filter(|m| {

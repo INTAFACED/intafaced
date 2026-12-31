@@ -284,6 +284,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
             <MissedPayment
               key={b.id + b.pause}
               bill={b}
+              account={b.bankRouted ? order?.payee : undefined}
               recipient={
                 b.bankRouted
                   ? order?.pause === b.pause && to

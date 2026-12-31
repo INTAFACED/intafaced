@@ -34,6 +34,7 @@ export async function edit(who: string, change: PaydayEdit): Promise<PaydayReply
     }
     const result = await api.read().call(BANK_PAY_YOURSELF_BILL, {
       action: change.action,
+      ...(change.account ? { account: change.account } : {}),
       ...(change.pause ? { pause: change.pause } : {}),
       id: change.id,
       name: change.name,

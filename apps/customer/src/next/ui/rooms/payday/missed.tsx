@@ -62,7 +62,17 @@ export function SkipWeek({ week, rule }: { week: PaydayPlan['moves'][number]; ru
   );
 }
 
-export function MissedPayment({ bill, recipient, refresh }: { bill: DueBill; recipient: string | null; refresh: () => Promise<void> }) {
+export function MissedPayment({
+  bill,
+  account,
+  recipient,
+  refresh,
+}: {
+  bill: DueBill;
+  account?: string | undefined;
+  recipient: string | null;
+  refresh: () => Promise<void>;
+}) {
   const [choice, ask] = useState<'release' | 'resume' | null>(null),
     act = useDecision();
   const { id, name, amount, dueAt, pause } = bill;
@@ -96,7 +106,7 @@ export function MissedPayment({ bill, recipient, refresh }: { bill: DueBill; rec
             onClick={() =>
               void act
                 .apply(
-                  { kind: 'bill', action: choice, id, name, amount, dueAt, pause },
+                  { kind: 'bill', action: choice, id, name, amount, dueAt, pause, ...(account ? { account } : {}) },
                   choice === 'resume'
                     ? 'Payment requested. Check the receipt before paying another way.'
                     : 'Release requested. Check Spending for the return.',

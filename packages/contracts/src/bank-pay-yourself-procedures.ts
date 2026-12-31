@@ -154,6 +154,7 @@ export const BANK_PAY_YOURSELF_BILL = defineProcedure({
     .object({
       action: z.enum(['reserve', 'cancel', 'resume', 'release']),
       pause: z.string().min(1).max(40).optional(),
+      account: z.string().min(1).max(36).optional(),
       id: z.string().min(1).max(36),
       name: z.string().min(1).max(60),
       amount: amountString,

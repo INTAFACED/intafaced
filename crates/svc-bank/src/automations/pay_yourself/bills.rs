@@ -341,17 +341,13 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
                     return Err(changed());
                 }
                 if action == "resume" {
+                    if b.routed && tx.query_opt("SELECT 1 FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id JOIN bank.dated_bills b ON b.id=o.id WHERE o.id=$1::text::uuid AND p.user_id=$2 AND p.payee::text=$3 AND b.payee=t.token AND b.amount=p.debit::numeric/100 AND o.due_ms=$4",&[&id,&user,&text(input,"account"),&due.0]).map_err(|e|pg(&e))?.is_none(){return Err(changed());}
+                    if !b.routed && !text(input, "account").is_empty() {
+                        return Err(changed());
+                    }
                     dated::may_send(d, user, amount)?;
                     let bank = d.t.custody.bank_for(user).ok_or_else(super::unset)?;
-                    let charged = bank.move_by_key(&b.key("reserve")).is_some_and(|m| {
-                        m.amount == amount
-                            && m.moved_at.0 > now.0 - DAY
-                            && crate::partner::door::way(&m.from, &m.to)
-                                == crate::partner::door::Way::Away
-                    });
-                    if !charged {
-                        bank.fits_now(user, amount, now)?;
-                    }
+                    bank.fits_review(user, id, amount, now)?;
                     b.reviewed = Some(now.0);
                 } else {
                     b.stage = "cancelling".into();

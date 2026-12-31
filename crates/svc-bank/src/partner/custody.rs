@@ -216,14 +216,23 @@ impl Held<'_> {
         &self,
         req: &MoveRequest,
         now: Instant,
-        charge_today: bool,
+        early: bool,
+        reviewed: bool,
     ) -> Result<Move, Refusal> {
-        if !charge_today {
+        if !early && !reviewed {
             return self.move_(req, now);
         }
         assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
-        self.leave(req, Allowance::DatedToday, now)
+        self.leave(
+            req,
+            if early {
+                Allowance::DatedToday
+            } else {
+                Allowance::ReviewedBill
+            },
+            now,
+        )
     }
 
     /// To a place of the owner's own outside the bank, a trading account for example: everything is asked but the day's allowance.
@@ -259,6 +268,32 @@ impl Held<'_> {
         let daily = super::fixed(super::DAILY_BILLS);
         let used = bank.left_lately(user, "USDC", Way::SetAside, now)?;
         super::sub(daily, used.min(daily))
+    }
+
+    /// The original reservation decides which allowance a missed payment returns to.
+    pub(crate) fn fits_review(
+        &self,
+        user: &str,
+        id: &str,
+        amount: service_kit::money::Amount,
+        now: Instant,
+    ) -> Result<(), Refusal> {
+        let held = self.partner.lock();
+        let main = AccountRef::main(user, "USDC");
+        let Some(m) = held.book.by_key(&format!("dated-bill:{id}:reserve")) else {
+            return held.within_today(&main, Way::Away, amount, now);
+        };
+        if m.from != main
+            || m.to.user_id != user
+            || m.amount != amount
+            || super::door::set_aside_for(&m.to) != Some(id)
+        {
+            return Err(super::partner_down());
+        }
+        if m.moved_at.0 > now.0.saturating_sub(super::NEW_PAYEE_WAIT_MS) {
+            return Ok(());
+        }
+        held.within_today(&main, way(&m.from, &m.to), amount, now)
     }
 
     /// The room for what goes within a day. The card and everything else that leaves share it.

@@ -2118,12 +2118,20 @@ fn changing_an_overdue_older_cap_keeps_the_first_friday_and_the_next() {
 
 #[test]
 fn a_missed_rent_stays_reserved_through_a_restart_until_its_owner_chooses() {
+    missed_rent("50", "80");
+}
+#[test]
+fn a_missed_large_rent_keeps_the_original_bill_allowance() {
+    missed_rent("1200", "1230");
+}
+fn missed_rent(amount: &str, balance: &str) {
     use svc_bank::transfers::ports::{MemoryIdentity, Pauses};
     let Some(db) = db() else { return };
     set_now("2026-11-17T10:00:00Z");
     let mut b = bill_bank(&db);
-    bill_funds(&b, "80");
-    call(&b, ADA, "payYourself.bill", RENT).ok();
+    let rent = RENT.replace(r#""50""#, &format!(r#""{amount}""#));
+    bill_funds(&b, balance);
+    call(&b, ADA, "payYourself.bill", &rent).ok();
     let due = at("2026-11-20T00:00:00Z").0;
     let history = MemoryIdentity::default();
     history.pauses.lock().unwrap().insert(
@@ -2145,12 +2153,20 @@ fn a_missed_rent_stays_reserved_through_a_restart_until_its_owner_chooses() {
     assert_eq!(field(&rent(&b), "pause"), Json::str((due + 1).to_string()));
     assert_eq!(field(&rent(&b), "stage"), Json::str("reserved"));
     assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
-    let review = RENT.replace(
+    let review = rent.replace(
         r#""reserve""#,
         &format!(r#""resume","pause":"{}""#, due + 1),
     );
     assert_ne!(call(&b, BOB, "payYourself.bill", &review).0, 200);
+    for changed in [
+        review.replace("Rent", "Other"),
+        review.replace(&format!(r#""{amount}""#), r#""55""#),
+        review.replace(r#""resume""#, r#""resume","account":"changed""#),
+    ] {
+        assert_ne!(call(&b, ADA, "payYourself.bill", &changed).0, 200);
+    }
     call(&b, ADA, "payYourself.bill", &review).ok();
+    assert_ne!(call(&b, ADA, "payYourself.bill", &review).0, 200);
     assert_ne!(
         call(
             &b,
