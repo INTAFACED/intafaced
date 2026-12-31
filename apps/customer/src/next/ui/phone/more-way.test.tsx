@@ -18,7 +18,7 @@ const Go = vi.hoisted(() => (name: string, to: () => void) => (
 vi.mock('./home.tsx', () => ({
   PhoneHome: function Home() {
     const { leave } = useContext(HouseIs)!;
-    return <div data-room="home">{Go('all', () => leave!({ room: 'more' }))}</div>;
+    return <div data-room="home">{Go('all', () => leave?.({ room: 'more' }))}</div>;
   },
 }));
 vi.mock('../rooms/phone.tsx', () => ({
@@ -29,8 +29,8 @@ vi.mock('../rooms/phone.tsx', () => ({
         {Go('card', () => to('card'))}
         {Go('limits', () => to('card/limits'))}
         {Go('list', () => to(''))}
-        {Go('follow', () => leave!({ room: 'follow' }))}
-        {Go('back', back!)}
+        {Go('follow', () => leave?.({ room: 'follow' }))}
+        {Go('back', () => back?.())}
       </div>
     );
   },
