@@ -3,7 +3,7 @@ import type { ApiClient } from '../../../../shared/api';
 import { transactionOf } from '../../../ui/glass/what-for.tsx';
 import { passedOf } from '../../money/lists.ts';
 import { OFF, wardSays } from '../../pay/limit-says.ts';
-import { createLimits, NOT_NOW, signedOf } from './index.ts';
+import { createLimits, NOT_NOW, sentOf, signedOf } from './index.ts';
 
 const AT = '2026-12-31T04:00:00.000Z',
   TX = `0x${'ab'.repeat(32)}`,
@@ -88,6 +88,18 @@ it('shows what the wallet signed and no part of the app promised: to whom, how m
     at = Date.parse(AT);
   expect(signedOf(one, at - 1)).toMatchObject({ kind: 'signed', payee: '0x2222…2222', amount: '700', state: 'on its way', until: at });
   expect(signedOf({ ...one, validFrom: AT }, at - 1)).toMatchObject({ state: 'later', from: at });
+});
+
+// Catches: a day that is used up while the page names nothing that uses it.
+it('shows what the wallet sent and the network hasn’t shown, also where nobody wrote down to whom', async () => {
+  const one = { id: 'sending/1', wallet: WALLET, to: `0x${'22'.repeat(20)}`, amount: '1000', askedAt: AT };
+  expect(sentOf(one)).toMatchObject({ kind: 'sent', payee: '0x2222…2222', amount: '1000', state: 'on its way', from: null });
+  expect(sentOf(one)).not.toHaveProperty('until');
+  expect(sentOf({ ...one, to: null }).payee).toBeNull();
+  const { engine, settle } = room({ '/v1/open': { ok: true, data: { ward, open: [], signed: [], sending: [one] } } });
+  engine.open.read();
+  await settle();
+  expect(engine.open.read()).toMatchObject({ value: [{ id: 'sending/1', kind: 'sent' }] });
 });
 
 // Catches: a payment to an address that is refused with another figure than the one that goes, or only once it has been signed.

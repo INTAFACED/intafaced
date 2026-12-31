@@ -19,6 +19,7 @@ import { alsoFor, keptOf, write, type Db, type PromiseRow } from './db.js';
 import { nameOf } from './network.js';
 import { proven, sawTime } from './network-state.js';
 import { allowed, dayLeft, leftOf, onePerson } from './payers.js';
+import { announcedFor } from './refunds.js';
 
 const WHY: Record<TakeNo, string> = {
   'money.not_enough': 'There isn’t enough in the wallet for this.',
@@ -28,7 +29,7 @@ const WHY: Record<TakeNo, string> = {
   'money.refund_unknown': 'What this gives back isn’t known here, or it would go to somebody who didn’t pay it.',
   'money.refund_early': 'What this gives back has only just arrived. It can be given back once the network can’t take it back any more.',
   'money.refund_too_much': 'That is more than was paid.',
-  'money.off': 'Payments from this wallet are turned off by its owner.',
+  'money.off': 'Payments from this wallet are turned off by its owner, or this was signed before they went again.',
   'money.frozen': 'They have frozen everything of theirs, so nothing leaves.',
   'money.over_day': 'That is more than may leave in a day.',
   'money.not_there': 'Savings go only into the contract that brings them back.',
@@ -40,7 +41,7 @@ const unseen = (why: string) => new Refusal('money.unseen', `Nobody can say righ
 const notFound = () => new Refusal('money.not_found', 'There is no such promise of yours.');
 
 /** One wallet, one thing at a time: two that ask at once can't both have the same dollar, whichever part of the app they come from. */
-const oneAtATime = (tx: Db, wallet: string) => tx`SELECT pg_advisory_xact_lock(hashtextextended(${`money:${wallet}`}, 0))`;
+export const oneAtATime = (tx: Db, wallet: string) => tx`SELECT pg_advisory_xact_lock(hashtextextended(${`money:${wallet}`}, 0))`;
 
 /**
  * What can still leave this wallet, or has left it for good in a block after `after`. That one is the last that is proven to lie under the block whose
@@ -58,16 +59,18 @@ interface Look extends Seen {
 }
 async function look(app: App, wallet: Address, numbers: readonly { readonly room: Room; readonly nonce: Hex }[]): Promise<Look> {
   try {
-    const [known, block] = await Promise.all([proven(app.sql), app.network.newest()]);
+    const known = await proven(app.sql);
     if (known === null) throw new Error('nobody has seen the network yet');
-    if (!(await app.network.under(known.final, block)))
-      throw new Error('a node shows a block that isn’t on the branch of the last final one');
-    const open = await openOf(app.sql, wallet, known.final.number);
-    const looked = new Map([...open, ...numbers].map(({ room, nonce }) => [nameOf({ room, wallet, nonce }), { room, wallet, nonce }]));
-    const [has, gone] = await Promise.all([app.network.has(wallet, block), app.network.taken([...looked.values()], block)]);
-    await sawTime(app.sql, known, block.time);
-    const now = known.newestTime > block.time ? known.newestTime : block.time;
-    return { has, block: block.number, time: block.time, now, after: known.final.number, looked: new Set(looked.keys()), gone };
+    return await app.network.asOfNewest(async (block) => {
+      if (!(await app.network.under(known.final, block)))
+        throw new Error('a node shows a block that isn’t on the branch of the last final one');
+      const open = await openOf(app.sql, wallet, known.final.number);
+      const looked = new Map([...open, ...numbers].map(({ room, nonce }) => [nameOf({ room, wallet, nonce }), { room, wallet, nonce }]));
+      const [has, gone] = await Promise.all([app.network.has(wallet, block), app.network.taken([...looked.values()], block)]);
+      await sawTime(app.sql, known, block.time);
+      const now = known.newestTime > block.time ? known.newestTime : block.time;
+      return { has, block: block.number, time: block.time, now, after: known.final.number, looked: new Set(looked.keys()), gone };
+    });
   } catch (err) {
     app.log.warn({ err }, 'a wallet could not be read');
     throw unseen('the network can’t be seen');
@@ -78,7 +81,7 @@ interface Owned {
   readonly owner: string | null;
   readonly held: boolean;
 }
-async function owned(db: Db, wallet: string): Promise<Owned> {
+export async function owned(db: Db, wallet: string): Promise<Owned> {
   const [[row], [held]] = await Promise.all([
     db<{ user_id: string }[]>`SELECT user_id FROM wallets WHERE wallet = ${wallet}`,
     db`SELECT 1 FROM held WHERE wallet = ${wallet} AND over_at IS NULL LIMIT 1`,
@@ -146,10 +149,11 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
         proven(tx),
         tx<Refused[]>`SELECT key, code FROM refused WHERE room = ${room} AND key IN ${tx(keys)}`,
       ]);
-      const [open, known, numbers] = await Promise.all([
+      const [open, known, numbers, announced] = await Promise.all([
         openOf(tx, wallet, seen.after),
         underKeys(tx),
         tx<PromiseRow[]>`SELECT * FROM promises WHERE wallet = ${wallet} AND nonce IN ${tx(nonces)}`,
+        announcedFor(tx, wallet, nonces),
       ]);
       const back = takes.flatMap(({ refunds }) => refunds ?? []);
       const paidBack =
@@ -176,6 +180,7 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
         known: kept(known),
         numbers: kept(numbers),
         refunded,
+        announced,
         seen: latest !== null && latest.newestTime > seen.now ? { ...seen, now: latest.newestTime } : seen,
         ward,
       });

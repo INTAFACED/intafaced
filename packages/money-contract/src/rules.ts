@@ -1,5 +1,5 @@
 import type { DayAnswer, DayLeft, Held, TakeNo } from './door.js';
-import type { MoneyPromise, Purse, Receipt, Room, Terms, Ward } from './schemas.js';
+import type { MoneyPromise, Purse, Receipt, Room, Take, Terms, Ward } from './schemas.js';
 import { toAmount, toInstant, toSeconds, toUnits } from './units.js';
 
 /** THE ONE PLACE THAT DECIDES whether a promise can be taken. No network, no database and no clock: whoever asks brings what they saw. */
@@ -19,6 +19,8 @@ export interface Kept {
   readonly letGo: boolean;
   /** The transfer, as long as its block stands. `units`: what really moved. */
   readonly fact: { readonly id: string; readonly at: bigint; readonly block: bigint; readonly units: bigint } | null;
+  /** The wallet signed its number for somebody else too, and the token took that one. So this never moves, and what did leave counts for the day. */
+  readonly instead: { readonly to: string; readonly units: bigint; readonly at: bigint } | null;
   readonly takenAt: string;
 }
 /** What the network showed at one block. */
@@ -130,6 +132,8 @@ export interface Counted {
   readonly at: number;
   readonly last: number;
   readonly units: bigint;
+  /** It has no end of its own: only the network ends it, and nobody knows when. It counts as if it went now, for as long as that is so. */
+  readonly hangs?: boolean;
 }
 /** Until when it counts: a day after the last moment at which it can have gone. There is no midnight: around one, twice the limit could leave in a minute. */
 const overAt = ({ last }: Counted): number => last + DAY_MS;
@@ -145,18 +149,65 @@ export const canGo = ({ validFrom, diesAt }: Pick<Terms, 'validFrom' | 'diesAt'>
   at: validFrom === null ? now : Math.max(now, Date.parse(validFrom) + 1_000),
   last: Date.parse(diesAt) - 1_000,
 });
-/** What left, or can, from the wallet and from Spending. What is final counts when it went, and everything else for as long as it can still go. What gives
- * money back doesn't count, and what goes into their own savings doesn't either: it is still theirs. */
-export function countedOf(kept: readonly Kept[], elsewhere: readonly Elsewhere[], now: number): Counted[] {
-  const wallet = kept
-    .filter((one) => !released(one) && one.terms.refunds === null && one.room !== 'save')
-    .map((one): Counted => {
-      if (one.end !== 'final' || one.fact === null) return { ...canGo(one.terms, now), units: most(one) };
-      const went = Math.min(now, Number(one.fact.at) * 1000);
-      return { at: went, last: went, units: one.fact.units };
-    });
-  return notOver([...wallet, ...beside(elsewhere, 'day')], now);
+
+/** Something that was signed under a number of a wallet, and that whoever has it can still hand in. */
+export interface Way extends Counted {
+  /** Null: it was asked for before anybody wrote that down. */
+  readonly to: string | null;
 }
+/** Money that somebody paid in a shop and that goes back to them, said before it is signed and proven by what came in. */
+export interface GoesBack {
+  readonly to: string;
+  readonly units: bigint;
+  /** In milliseconds. From then on the token doesn't take it. */
+  readonly diesAt: number;
+}
+/**
+ * ONE NUMBER OF A WALLET. However much was signed under it, and whoever keeps those signatures, the network takes it once. So this is what counts, whether
+ * a part of the app promised it, the wallet signed it for others to hand in, or the wallet sends it itself.
+ */
+export interface Numbered {
+  readonly ways: readonly Way[];
+  readonly back: GoesBack | null;
+  /** What really left under it, for good. Nothing else can any more. */
+  readonly went: { readonly to: string | null; readonly units: bigint; readonly at: number } | null;
+}
+export const NO_WAY: Numbered = { ways: [], back: null, went: null };
+/** No more than what was announced, to nobody else and not for longer. Whatever is signed beyond that under the same number is a payment. */
+export const onlyBack = (back: GoesBack | null, { to, units, last }: Pick<Way, 'to' | 'units' | 'last'>): boolean =>
+  back !== null && to === back.to && units <= back.units && last < back.diesAt;
+/** What one number counts: what left under it, or the dearest that still can, at any moment at which one of them can. Null: nothing. */
+export function countOf({ ways, back, went }: Numbered): Counted | null {
+  if (went !== null)
+    return back !== null && went.to === back.to && went.units <= back.units ? null : { at: went.at, last: went.at, units: went.units };
+  const all = ways.filter((way) => !onlyBack(back, way));
+  if (all.length === 0) return null;
+  return {
+    at: Math.min(...all.map(({ at }) => at)),
+    last: Math.max(...all.map(({ last }) => last)),
+    units: most({ signed: all.map(({ units }) => units) }),
+    ...(all.some(({ hangs }) => hangs) && { hangs: true }),
+  };
+}
+/** What a promise says about its number. Nothing about one that goes into their own savings: that has numbers of another contract, and is still theirs. */
+export function numberOf(one: Kept, now: number): Numbered {
+  if (one.room === 'save') return NO_WAY;
+  const gone = one.end === 'final' && one.fact !== null ? { to: one.terms.to, ...one.fact } : one.end === 'stopped' ? one.instead : null;
+  if (gone !== null) return { ...NO_WAY, went: { to: gone.to, units: gone.units, at: Math.min(now, Number(gone.at) * 1000) } };
+  if (released(one)) return NO_WAY;
+  const mine: Way = { ...canGo(one.terms, now), to: one.terms.to, units: most(one) };
+  // The network could still take that back.
+  return { ...NO_WAY, ways: one.instead === null ? [mine] : [mine, { at: now, last: now, to: one.instead.to, units: one.instead.units }] };
+}
+/** All that is known of one number, from everybody who knows something of it. */
+export const joined = (all: readonly Numbered[]): Numbered => ({
+  ways: all.flatMap(({ ways }) => ways),
+  back: all.find(({ back }) => back !== null)?.back ?? null,
+  went: all.find(({ went }) => went !== null)?.went ?? null,
+});
+/** What left, or can, from the wallet and from Spending. What is final counts when it went, and everything else for as long as it can still go. */
+export const countedOf = (numbers: readonly Numbered[], elsewhere: readonly Elsewhere[], now: number): Counted[] =>
+  notOver([...numbers.flatMap((one) => countOf(one) ?? []), ...beside(elsewhere, 'day')], now);
 export const billsOf = (elsewhere: readonly Elsewhere[], now: number): Counted[] => notOver(beside(elsewhere, 'bill'), now);
 /** The most that can go in the 24 hours that end at `at`. */
 export const usedBy = (counted: readonly Counted[], at: number): bigint =>
@@ -181,12 +232,19 @@ export interface Asking {
   /** When it can go. Left out: now, or never. */
   readonly goes?: Omit<Counted, 'units'>;
 }
-/** From when on so much more fits, if nothing else leaves until then. Null: never, it is more than a whole day. */
-function fitsFrom(limit: bigint, { counted, units, now }: Asking): string | null {
+/** Nobody can name the day on which it is over, so none is named. */
+const withoutEnd = (counted: readonly Counted[]): Counted[] => counted.map((one) => (one.hangs ? { ...one, last: Infinity } : one));
+const oversOf = (counted: readonly Counted[]): number[] =>
+  counted
+    .map(overAt)
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
+/** From when on so much more fits, if nothing else leaves until then. Null: nobody can say, or never, because it is more than a whole day. */
+function fitsFrom(limit: bigint, asking: Asking): string | null {
+  const [counted, { units, now }] = [withoutEnd(asking.counted), asking];
   if (units > limit) return null;
-  const fits = (at: number): boolean => usedAround(counted, at) + units <= limit;
-  // Once the last of them is over, all of it fits.
-  return new Date([now, ...counted.map(overAt)].find(fits) ?? now).toISOString();
+  const from = [now, ...oversOf(counted)].find((at) => usedAround(counted, at) + units <= limit);
+  return from === undefined ? null : new Date(from).toISOString();
 }
 
 /** Whether so much more may leave Spending. */
@@ -199,8 +257,9 @@ export function takeElsewhere(asking: Asking): DayAnswer {
   return { ok, limited: true, left: toAmount(after > 0n ? after : 0n), again: ok ? null : fitsFrom(limit, asking) };
 }
 /** What fits now, and how much more later. Whoever used more than their limit, because they lowered it since, waits until enough of it is a day old. */
-export function leftIn(limit: bigint | null, counted: readonly Counted[], now: number): DayLeft {
+export function leftIn(limit: bigint | null, all: readonly Counted[], now: number): DayLeft {
   if (limit === null) return { limited: false, left: null, frees: [] };
+  const counted = withoutEnd(all);
   const fits = (at: number): bigint => {
     const used = usedAround(counted, at);
     return used < limit ? limit - used : 0n;
@@ -208,7 +267,7 @@ export function leftIn(limit: bigint | null, counted: readonly Counted[], now: n
   const left = fits(now);
   const frees: { from: string; amount: string }[] = [];
   let most = left;
-  for (const from of counted.map(overAt)) {
+  for (const from of oversOf(counted)) {
     const then = fits(from);
     if (then <= most) continue;
     frees.push({ from: new Date(from).toISOString(), amount: toAmount(then - most) });
@@ -233,11 +292,48 @@ export const wardOf = (said: Said, counted: readonly Counted[], when: When): War
   };
 };
 
+/** What a shop says before the wallet signs that money goes back. `came`: the payment that brought it, by its payer and the number they paid it with. */
+export interface Announced {
+  readonly nonce: string;
+  readonly to: string;
+  readonly units: bigint;
+  readonly diesAt: bigint;
+  readonly came: { readonly from: string; readonly nonce: string };
+}
+/**
+ * Whether it is money that goes back: only to the wallet that paid, only from the one that was paid, and all of it together never more than what came.
+ * `before` stands under this number already, and `others` is what else gives back the same payment: what went, or can still go.
+ */
+export function goesBack(
+  asked: Announced & { readonly wallet: string },
+  known: {
+    readonly before: Announced | null;
+    /** What that number really brought, to whom. Null: nothing came with it. */
+    readonly came: { readonly to: string; readonly units: bigint } | null;
+    readonly others: readonly bigint[];
+  },
+): 'same' | 'fresh' | { readonly no: 'money.refund_unknown' | 'money.refund_too_much' } {
+  const { wallet, to, units, diesAt, came } = asked;
+  const { before } = known;
+  if (before !== null) {
+    const isSame =
+      before.to === to &&
+      before.units === units &&
+      before.diesAt === diesAt &&
+      before.came.from === came.from &&
+      before.came.nonce === came.nonce;
+    return isSame ? 'same' : { no: 'money.refund_unknown' };
+  }
+  if (known.came === null || known.came.to !== wallet || to !== came.from || to === wallet) return { no: 'money.refund_unknown' };
+  return sum(known.others) + units > known.came.units ? { no: 'money.refund_too_much' } : 'fresh';
+}
+
 /** What this part of the app was told for this key before. */
 export interface Refused {
   readonly key: string;
   readonly code: TakeNo;
 }
+type Asks = Terms & Pick<Take['takes'][number], 'signedAt'>;
 export interface Asked {
   readonly room: Room;
   readonly userId: string;
@@ -249,7 +345,7 @@ export interface Asked {
   /** They have frozen everything of theirs. */
   readonly frozen: boolean;
   readonly refused: readonly Refused[];
-  readonly takes: readonly Terms[];
+  readonly takes: readonly Asks[];
   /** Every promise of this wallet that isn't certain, or whose transfer is newer than the block of `seen`. */
   readonly open: readonly Kept[];
   /** Whatever stands under one of these keys in this part of the app already, over or not. */
@@ -259,8 +355,17 @@ export interface Asked {
   /** For each key that something here gives back: that payment, and all that was given back of it before. */
   readonly refunded: ReadonlyMap<string, { readonly paid: Kept; readonly back: readonly Kept[] }>;
   readonly seen: Seen;
+  /** What was said to go back under these numbers. `sure`: what it gives back came in for good. */
+  readonly announced: ReadonlyMap<string, GoesBack & { readonly sure: boolean }>;
   /** What the payer allows at all, and what of theirs counts at `now`. */
-  readonly ward: { readonly off: boolean; readonly day: bigint | null; readonly counted: readonly Counted[]; readonly now: number };
+  readonly ward: {
+    readonly off: boolean;
+    /** When they last let payments go again. */
+    readonly onSince: number | null;
+    readonly day: bigint | null;
+    readonly counted: readonly Counted[];
+    readonly now: number;
+  };
 }
 /** From the very wallet that was paid back to the very one that paid, each with the person it belongs to. */
 const givesBack = (back: { userId: string; wallet: string; terms: Terms }, paid: Kept): boolean =>
@@ -270,13 +375,14 @@ const givesBack = (back: { userId: string; wallet: string; terms: Terms }, paid:
   (paid.terms.toUser === null || paid.terms.toUser === back.userId) &&
   (back.terms.toUser === null || back.terms.toUser === paid.userId);
 /** `fresh`: the ones to write down. `lower`: those that stand already, and are for less from now on. */
-export function decide(asked: Asked): { readonly fresh: readonly Terms[]; readonly lower: readonly Terms[] } | { readonly no: TakeNo } {
-  const { room, userId, wallet, takes, open, known, numbers, refunded, seen, ward } = asked;
+export function decide(asked: Asked): { readonly fresh: readonly Asks[]; readonly lower: readonly Asks[] } | { readonly no: TakeNo } {
+  const { room, userId, wallet, takes, open, known, numbers, refunded, announced, seen, ward } = asked;
+  const wayOf = (terms: Terms): Way => ({ ...canGo(terms, ward.now), to: terms.to, units: toUnits(terms.amount) });
   if (asked.owner !== null && asked.owner !== userId) return { no: 'money.other_owner' };
   // Whoever heard a no has thrown the signature away. The same question that was on its way for longer finds the same answer.
   const before = asked.refused.find(({ key }) => !known.some((one) => one.terms.key === key));
   if (before !== undefined) return { no: before.code };
-  const [fresh, lower]: [Terms[], Terms[]] = [[], []];
+  const [fresh, lower]: [Asks[], Asks[]] = [[], []];
   let [stand, ended] = [false, false];
   const back = new Map<string, bigint>();
   for (const terms of takes) {
@@ -302,6 +408,8 @@ export function decide(asked: Asked): { readonly fresh: readonly Terms[]; readon
       if (all > of.paid.fact.units) return { no: 'money.refund_too_much' };
       back.set(terms.refunds, all);
     }
+    const goesBack = announced.get(terms.nonce);
+    if (goesBack && !goesBack.sure && onlyBack(goesBack, wayOf(terms))) return { no: 'money.refund_early' };
     fresh.push(terms);
   }
   // A no is about all of it, and whoever hears one throws every signature away. What still stands would then be kept free for nobody, so the answer says of
@@ -310,11 +418,15 @@ export function decide(asked: Asked): { readonly fresh: readonly Terms[]; readon
   if (fresh.length > 0 && asked.held) return { no: 'money.wallet_held' };
   if (fresh.length > 0 && asked.frozen) return { no: 'money.frozen' };
   if (fresh.length > 0 && ward.off) return { no: 'money.off' };
+  // Whoever let payments go again meant new ones, and nothing that was signed before and kept back.
+  const { onSince } = ward;
+  if (onSince !== null && fresh.some(({ signedAt }) => signedAt !== undefined && Date.parse(signedAt) <= onSince))
+    return { no: 'money.off' };
   // What gives money back goes only to whoever paid it, and never more than that, so no limit stands in its way.
-  const paying = room === 'save' ? [] : fresh.filter((terms) => terms.refunds === null);
+  const paying = room === 'save' ? [] : fresh.filter((terms) => !onlyBack(announced.get(terms.nonce) ?? null, wayOf(terms)));
   if (ward.day !== null) {
     const { day, counted } = ward;
-    const more = paying.map((terms) => ({ ...canGo(terms, ward.now), units: toUnits(terms.amount) }));
+    const more = paying.map(wayOf);
     const all = [...counted, ...more];
     if (more.some(({ at, last }) => usedAround(all, at, last) > day)) return { no: 'money.over_day' };
   }

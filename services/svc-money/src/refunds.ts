@@ -1,0 +1,102 @@
+import { lowerHex, Refusal } from '@intafaced/feature-kit';
+import { toSeconds, toUnits, type GivesBack } from '@intafaced/money-contract';
+import { goesBack, type GoesBack } from '@intafaced/money-contract/rules';
+import type { Address, Hex } from 'viem';
+import type { App } from './app.js';
+import type { Db } from './db.js';
+import { proven } from './network-state.js';
+import { onePerson } from './payers.js';
+import { oneAtATime, owned } from './promises.js';
+
+/** Money that somebody paid in a shop and that goes back to them. No limit on what the seller pays stands in its way, so nothing else may pass for it. */
+
+export interface RefundRow {
+  readonly wallet: Address;
+  readonly nonce: Hex;
+  readonly user_id: string;
+  readonly pay_to: Address;
+  readonly units: string;
+  readonly dies_at: bigint;
+  readonly came_from: Address;
+  readonly came_nonce: Hex;
+  readonly came_units: string;
+  readonly sure: boolean;
+  readonly went: string | null;
+  readonly went_at: bigint | null;
+}
+export const goesBackOf = (row: Pick<RefundRow, 'pay_to' | 'units' | 'dies_at'>): GoesBack => ({
+  to: row.pay_to,
+  units: BigInt(row.units),
+  diesAt: Number(row.dies_at) * 1000,
+});
+/** What was said to go back under these numbers of a wallet, and still can. */
+export async function announcedFor(db: Db, wallet: string, nonces: readonly string[]) {
+  const rows = await db<RefundRow[]>`SELECT * FROM refunds WHERE wallet = ${wallet} AND nonce IN ${db([...nonces])} AND over_at IS NULL`;
+  return new Map<string, GoesBack & { readonly sure: boolean }>(rows.map((row) => [row.nonce, { ...goesBackOf(row), sure: row.sure }]));
+}
+
+/** What the payment brought that this gives back, as the network shows it now. */
+async function cameWith(app: App, came: { from: Address; nonce: Hex }) {
+  try {
+    const known = await proven(app.sql);
+    if (known === null) throw new Error('nobody has seen the network yet');
+    return await app.network.asOfNewest(async (block) => {
+      if (!(await app.network.under(known.final, block)))
+        throw new Error('a node shows a block that isn’t on the branch of the last final one');
+      const brought = await app.network.brought(came, block);
+      // A node that is behind may not have seen it yet.
+      if (brought === null && block.time < known.newestTime) throw new Error('the node that answered is behind');
+      return brought && { ...brought, sure: brought.block.number <= known.final.number };
+    });
+  } catch (err) {
+    app.log.warn({ err }, 'what a payment brought could not be read');
+    throw new Refusal('money.unseen', 'Nobody can say right now, and nothing was written down: the network can’t be seen.');
+  }
+}
+const WHY = {
+  'money.refund_unknown': 'What this gives back isn’t known here, or it would go to somebody who didn’t pay it.',
+  'money.refund_too_much': 'That is more than was paid.',
+} as const;
+
+/** Asked before the wallet signs it. The network says what came in, and never whoever asks. */
+export async function givesBack(app: App, { userId, wallet, nonce, to, amount, diesAt, came: by }: GivesBack): Promise<{ ok: true }> {
+  const [asked, came] = [
+    { wallet, nonce, to, units: toUnits(amount), diesAt: toSeconds(diesAt), came: by },
+    { from: lowerHex(by.from), nonce: lowerHex(by.nonce) },
+  ];
+  const brought = await cameWith(app, came);
+  await app.sql.begin(async (tx) => {
+    await onePerson(tx, userId);
+    await oneAtATime(tx, wallet);
+    const [{ owner }, [before], others, [elsewhere]] = await Promise.all([
+      owned(tx, wallet),
+      tx<RefundRow[]>`SELECT * FROM refunds WHERE wallet = ${wallet} AND nonce = ${nonce}`,
+      tx<{ units: string }[]>`
+        SELECT COALESCE(went, units) AS units FROM refunds WHERE came_from = ${came.from} AND came_nonce = ${came.nonce} AND over_at IS NULL`,
+      // What a friend paid is no purchase, whoever says so.
+      tx`SELECT 1 FROM promises WHERE wallet = ${came.from} AND nonce = ${came.nonce} AND room <> 'get-paid'`,
+    ]);
+    const isTheirs = (owner === null || owner === userId) && elsewhere === undefined;
+    const is = goesBack(asked, {
+      before:
+        before === undefined
+          ? null
+          : {
+              nonce,
+              to: before.pay_to,
+              units: BigInt(before.units),
+              diesAt: before.dies_at,
+              came: { from: before.came_from, nonce: before.came_nonce },
+            },
+      came: isTheirs ? brought : null,
+      others: others.map(({ units }) => BigInt(units)),
+    });
+    if (typeof is === 'object') throw new Refusal(is.no, WHY[is.no]);
+    if (is === 'fresh' && brought !== null)
+      await tx`
+        INSERT INTO refunds (wallet, nonce, user_id, pay_to, units, dies_at, came_from, came_nonce, came_units, sure)
+        VALUES (${wallet}, ${nonce}, ${userId}, ${to}, ${asked.units.toString()}, ${asked.diesAt}, ${came.from}, ${came.nonce},
+          ${brought.units.toString()}, ${brought.sure})`;
+  });
+  return { ok: true };
+}
