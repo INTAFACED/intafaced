@@ -1,11 +1,7 @@
-const out = [];
-const p = globalThis.ph.page, squash = async (l) => (await kit.squash(l)).slice(0, 1800);
+const out = []; const p = globalThis.ph.page;
 const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1900)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
-await tried('phone', async () => {
-  const on = p.getByRole('button', { name: 'Go on' }); if (await on.count()) { await on.click(); await p.waitForTimeout(6000); }
-  await globalThis.ph.snap('w10-frozen'); return p.url() + ' ' + await squash(p.locator('.you').first());
-});
-await tried('scroll', async () => { await p.locator('.y-left-over').first().scrollIntoViewIfNeeded(); await p.mouse.move(200, 500); await p.mouse.wheel(0, 420); await p.waitForTimeout(1500); await globalThis.ph.snap('w10-below'); });
-await tried('open form', async () => { await p.getByRole('button', { name: /^Open it again/ }).first().click(); await p.waitForTimeout(5000); await globalThis.ph.snap('w10-open'); return await squash(p.locator('body')); });
-await tried('open form laptop', async () => { await page.getByRole('button', { name: /^Open it again/ }).first().click(); await page.waitForTimeout(3000); await t.snap('w10-open-laptop'); return (await kit.squash(page.locator('.y-hand').last())).slice(0, 900) + JSON.stringify(await kit.pressable(page)).slice(-400); });
+await tried('phone sheet', async () => { out.push((await kit.squash(p.getByRole('dialog').last())).slice(0, 900)); });
+await tried('open', async () => { await page.getByRole('button', { name: 'Open it', exact: true }).click(); await page.waitForTimeout(6000); await t.snap('w11-opened'); return (await kit.squash(page.locator('.y-hand').last())).slice(0, 700) + ' || ' + (await kit.squash(page.locator('.y-left-over'))).slice(0, 700); });
+await page.waitForTimeout(5000);
+await tried('page', async () => { await page.goto(new URL('/uc/account', page.url()).href); await page.waitForTimeout(6000); await t.snap('w11-after'); return (await kit.squash(page.locator('.you').first())).slice(0, 900); });
 return out.join('\n');
