@@ -1,8 +1,0 @@
-const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1300)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
-const d = page.locator('dialog.pd-sheet');
-await tried('review', async () => { await d.getByRole('button', { name: 'Review payday' }).click(); await page.waitForTimeout(3000); await t.snap('q4-review'); return (await d.innerText()).slice(100,600); });
-await tried('cancel', async () => { await d.getByRole('button', { name: 'Cancel bill' }).nth(1).click(); await page.waitForTimeout(400); await t.snap('q4-cancel'); await d.getByRole('button', { name: 'Back' }).last().click(); });
-await tried('skip', async () => { await d.getByRole('button', { name: 'Skip this week' }).click(); await page.waitForTimeout(400); await t.snap('q4-skip'); await d.getByRole('button', { name: 'Keep this week' }).click(); });
-await tried('phone', async () => { const ph = globalThis.ph ??= await home('phone'); await ph.go('/money'); await ph.page.waitForTimeout(4000); const s = ph.page.locator('.pd-inline > summary'); await s.scrollIntoViewIfNeeded(); await ph.page.waitForTimeout(500); await s.click(); await ph.page.waitForTimeout(3000); await ph.snap('q4-phone'); await ph.page.mouse.wheel(0, 560).catch(() => {}); await ph.page.evaluate(() => (document.querySelector('.pd-list') ?? document.body).scrollIntoView({ block: 'start' })); await ph.page.waitForTimeout(700); await ph.snap('q4-phone2'); });
-return out.join('\n');
