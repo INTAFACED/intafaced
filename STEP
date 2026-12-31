@@ -1,8 +1,5 @@
-const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByRole('button',{name:/Test an idea/}).filter({visible:true}).first().click({timeout:12000});
-await page.waitForTimeout(3000);
-const say = page.getByRole('textbox').filter({visible:true}).last();
-await say.fill('Buy BTC on the 1 minute chart when the 14 RSI is above 1, sell when it falls below 1, stop at 0.5%');
-await page.waitForTimeout(500);
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,60).join(' | '));
-await t.snap('s1');
+const body = async () => (await page.locator('main.lab').innerText()).replace(/\n+/g,' | ');
+const labels = async () => (await page.locator('main.lab').getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).join(' | ');
+await page.getByRole('button',{name:'Read it back to me'}).click({timeout:8000});
+await page.waitForTimeout(6000);
+print((await body()).slice(0,1500)); print('B: '+await labels()); await t.snap('s2');
