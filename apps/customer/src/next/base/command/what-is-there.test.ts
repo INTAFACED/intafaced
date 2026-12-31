@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import type { Known, Live, Market, Order, Plug, Position, Preview } from '../../plug.ts';
 import { marketsOf, type Seen } from './rows.ts';
 import { tradersWords } from './traders-words.ts';
-import { addsTo, changesOrder, orderLine } from './what-is-there.ts';
+import { addLine, addsTo, changesOrder, orderLine } from './what-is-there.ts';
 
 const partial = <T>(some: Partial<T>): T => some as T;
 const live = <T>(value: T): Live<T> => {
@@ -104,6 +104,7 @@ it.each([
   ['i lost too much, lock me out', 'done for today'],
   ['I’ve lost enough so stop me from trading today', 'done for today'],
   ['change my leverage on eth to 5x', 'leverage 5x eth'],
+  ['set leverage to 5x on eth', 'leverage 5x eth'],
   ['go cross', 'cross margin'],
   ['how is the market doing today?', 'what moved most today'],
 ])('“%s” is “%s”', (typed, means) => expect(tradersWords(typed)).toBe(means));
@@ -115,3 +116,12 @@ it.each([
   'move btc to isolated storage',
   'spread',
 ])('“%s” stays as it was typed', (typed) => expect(tradersWords(typed)).toBe(typed === 'spread' ? 'order book' : typed));
+// Catches: "double my position" with two open, or with none, that ends in a list of settings.
+it('asks which trade, or says that there is none', () => {
+  const line = (s: Seen, text: string) => addLine(s, marketsOf(s.plug), text);
+  expect(line(TWO, 'double my position')).toMatchObject({ off: 'Which trade?', next: ['double my eth', 'double my btc'] });
+  expect(line(TWO, 'add $500 to my trade')).toMatchObject({ next: ['add $500 to my eth long', 'add $500 to my btc short'] });
+  expect(line(LONG, 'add to my btc long')).toMatchObject({ off: 'You have no BTC trade open.' });
+  expect(line(seenOf([]), 'double my position')).toMatchObject({ off: 'You have no trade open.' });
+  expect(line(LONG, 'double my position')).toBeNull();
+});

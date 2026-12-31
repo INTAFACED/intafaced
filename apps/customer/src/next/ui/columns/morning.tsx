@@ -229,13 +229,7 @@ export function MorningPage({
             {state === 'busy' ? 'Setting it up…' : skipped && goes ? `Set the other ${goes}` : 'Set it up'}
           </button>
         )}
-        <p>
-          {state === 'set'
-            ? 'No order was sent.'
-            : at.parts.length && m.holds
-              ? m.holds
-              : 'Nothing is set before you press. It never sends an order.'}
-        </p>
+        <p>{state === 'set' ? 'No order was sent.' : at.parts.length && m.holds ? m.holds : 'Nothing is set yet. No order is sent.'}</p>
       </div>
     </div>
   );

@@ -52,6 +52,10 @@ const SAME: readonly (readonly [RegExp, string])[] = [
     new RegExp(String.raw`^(?:change|set|put|switch|turn|move) (?:my |the )?leverage (?:(?:on|for|of) ${COIN} )?(?:to |at )?(\d+) ?x$`),
     'leverage $2x $1',
   ],
+  [
+    new RegExp(String.raw`^(?:change|set|put|switch|turn|move) (?:my |the )?leverage (?:to |at )?(\d+) ?x (?:on|for|of) (?:my )?${COIN}$`),
+    'leverage $1x $2',
+  ],
   [new RegExp(String.raw`^(?:change|set|put|switch|turn|move) (?:my |the )?${COIN} leverage (?:to |at )?(\d+) ?x$`), 'leverage $2x $1'],
   [
     new RegExp(

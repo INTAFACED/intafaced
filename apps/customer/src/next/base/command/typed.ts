@@ -30,7 +30,7 @@ import { myNotes } from './my-notes.ts';
 import { myResults } from './my-results.ts';
 import { trailLine, watchLine } from './newer-lines.ts';
 import { targetsLine } from './several-targets.ts';
-import { orderLine } from './what-is-there.ts';
+import { addLine, orderLine } from './what-is-there.ts';
 import { realMoney } from './plain-questions.ts';
 import { priceWord, whichDollars } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
@@ -690,8 +690,10 @@ function mine(s: Seen, t: string): Said | null {
   const hit = MINE.find(([re]) => re.test(t));
   if (!hit) return null;
   const k = hit[1](s.plug),
-    v = val(k),
-    says = besideTheirs(s.plug) ? `Your own account · ${hit[2]}` : hit[2];
+    v = val(k);
+  // The figure of the last 24 hours can be missing where what their trades made today is known, and that answers it as well.
+  if (k?.is === 'unknown' && t !== 'change' && hit[2].startsWith('The last 24 hours')) return null;
+  const says = besideTheirs(s.plug) ? `Your own account · ${hit[2]}` : hit[2];
   return v === null || v === undefined
     ? { title: k?.is === 'loading' ? 'Loading' : 'Not known right now', note: says, from: k?.from }
     : {
@@ -1347,6 +1349,7 @@ export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   trailLine(s, names, text) ??
   targetsLine(s, names, text) ??
   orderLine(s, names, text) ??
+  addLine(s, names, text) ??
   watchLine(s, names, text) ??
   moveLine(s, names, text) ??
   waitLine(s, names, text) ??

@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { asksAhead, asksLeverage, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
+import { lostThing } from '../../base/command/room-names.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { Change, Live, Plug } from '../../plug';
@@ -347,7 +348,8 @@ function NoMatches({ asked, clear }: { asked: string; clear: () => void }) {
 
 export function Answer({ text, clear, takes }: { text: string; clear: () => void; takes?: Ref<Takes> | undefined }) {
   const p = usePlug(),
-    asked = inOurWords(text).trim();
+    asked = inOurWords(text).trim(),
+    gone = lostThing(text);
   // what was paid is read from these, and only while somebody watches them
   useFeed<unknown>(p.rest?.paid ?? NEVER);
   useFeed(p.events);
@@ -360,6 +362,8 @@ export function Answer({ text, clear, takes }: { text: string; clear: () => void
   useFeed<unknown>(p.trades ?? NEVER);
   // and what it is answered with comes after the page
   useFeed<unknown>(p.rest?.answers ?? NEVER);
+  // "Lost my debit card" is about the card, and no question about money that was lost.
+  if (gone) return <NoMatches asked={asked} clear={clear} />;
   const short = paidThen(p, asked),
     told = short ? short.told : answerOf(p, asked);
   const late = asked.length >= 6 && OWN.test(asked) ? notHere(p) : null,
