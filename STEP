@@ -1,3 +1,5 @@
-await page.getByRole('button', { name: /^Bring its .* back$/ }).click(); await page.waitForTimeout(12000);
-await t.snap('phone-brought');
-return (await page.locator('body').innerText()).slice(0, 500);
+t = await home('laptop'); await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('tab', { name: 'Add money' }).click(); await page.waitForTimeout(3000);
+await t.snap('addmoney');
+const a = (await page.locator('body').innerText());
+return a.slice(Math.max(0,a.indexOf('Add money') - 100), a.indexOf('Add money') + 1500) + '\n=====\n' + (a.match(/Month by month[\s\S]{0,700}/)?.[0] ?? 'no month') + '\n' + JSON.stringify(await kit.pressable(page)).slice(1200, 2600);
