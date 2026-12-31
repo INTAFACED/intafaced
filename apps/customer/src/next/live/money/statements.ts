@@ -1,6 +1,6 @@
 /** Prepare monthly statements when somebody opens them. The price history stays available to the desk independently. */
 import type { KeptMonths } from '@intafaced/contracts/trade-kept-months-procedures';
-import { ZERO } from '../../../data/decimal';
+import { dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
 import * as account from '../account';
@@ -10,7 +10,7 @@ import { listed } from './lists';
 import { keep, keptMonths } from './months-kept';
 import { keptAlone, monthsOf } from './months';
 import { spendingThen, withSpendingOf } from './months-spending';
-import type { Past } from './past';
+import { inCents, type Past } from './past';
 import { spending } from './reads';
 import { settled, whichOne } from './settled';
 import { answer, pastFor, usesSpending } from './then';
@@ -33,6 +33,17 @@ function standingNow(whose: string, corrected: Dec, value: readonly Statement[])
   standing = waits ? { ...last, other: corrected, since } : { whose, corrected, value, other: corrected, since };
   return standing.value;
 }
+/**
+ * The month that runs ends on what lies there now, also while the lists don't tell yet what moved: a payment leaves the balance some seconds before it
+ * stands in a list, and until then this page would end on another sum than "Everything you have".
+ */
+function endsOn(months: readonly Statement[], lies: Scaled | undefined): readonly Statement[] {
+  const [newest, ...over] = months;
+  if (!newest?.running || lies === undefined) return months;
+  const end = inCents(lies);
+  const unlisted = sub(end, dec(newest.end)!);
+  return unlisted === ZERO ? months : [{ ...newest, unlisted: str(unlisted), end: str(end) }, ...over];
+}
 const UNREAD: KeptMonths = { opening: null, months: [] };
 const COUNTED_ANEW = 'The months that are kept for you can’t be read right now, so these figures were counted anew.';
 const monthsNow = kept(({ past, months }: { past: Past; months: KeptMonths | null }) =>
@@ -49,7 +60,8 @@ const paper = live(account.whose, (get): Answer<readonly Statement[]> => {
       : { value: keptAlone(own.months, past.why).statements, at: Date.now() };
   const { statements: told, next, corrected } = monthsNow({ past: past.value, months: own?.months ?? null });
   const value = standingNow(`${whichOne(get)} ${own?.months?.months.at(-1)?.id ?? ''}`, corrected, told);
-  if (value !== told) return { ...past, value, late: true };
+  const lies = past.value.lies ?? past.value.moments.at(-1)?.worth;
+  if (value !== told) return { ...past, value: endsOn(value, lies), late: true };
   // whoever has a first month that is kept has months: an empty list would tell them that no money ever came
   if (told.length === 0 && own?.months?.opening)
     return { missing: 'unread', why: past.value.stopped ?? past.value.note ?? 'Some prices of that time are missing.' };
@@ -57,7 +69,7 @@ const paper = live(account.whose, (get): Answer<readonly Statement[]> => {
   if (told.length === 0 && (past.value.moments.at(-1)?.worth ?? ZERO) > ZERO)
     return { missing: 'unread', why: past.value.stopped ?? 'Your first month has only just begun.' };
   if (own?.months && next && !past.late && !past.value.partial) keep(own.whose, next);
-  return { ...past, value };
+  return { ...past, value: endsOn(value, lies) };
 });
 const whole = kept(withSpendingOf);
 /** The same with Spending in them. While the bank can't tell its past, the months stay as they are kept, and their note says what is missing. */

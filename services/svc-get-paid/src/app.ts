@@ -8,6 +8,7 @@ import type { Head, Network } from './network.js';
 import type { Directory, People, WhoOf } from './people.js';
 import type { Practice } from './practice.js';
 import type { Promises } from './promises.js';
+import type { Trading } from './trading.js';
 
 export interface App {
   readonly sql: Sql;
@@ -25,6 +26,8 @@ export interface App {
   readonly chats: ReadonlyMap<Chat, ChatAdapter>;
   /** What every part of the app has promised out of the wallets it gave people. Null: nobody is asked, and this service counts its own. */
   readonly promises: Promises | null;
+  /** What leaders made with the wallets they trade with. Null: nobody reads the exchange here. */
+  readonly trading: Trading | null;
   /** Null: the money is real enough not to be given away. */
   readonly practice: Practice | null;
   /** The newest blocks, and when we saw them. */

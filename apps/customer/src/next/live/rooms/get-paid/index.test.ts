@@ -14,7 +14,7 @@ const ME = `0x${'1'.repeat(40)}`,
   IDS = ['6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11', '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a12'] as const,
   DAY = 86_400_000;
 const network = { name: 'Base Sepolia', chainId: 84532, token: TOKEN, coin: 'USDC' };
-const leader = { handle: 'maya', since: '2026-12-01T00:00:00.000Z', wallet: LEADER, record: null };
+const leader = { handle: 'maya', since: '2026-12-01T00:00:00.000Z', wallet: LEADER, trading: null };
 const iso = (ms: number): string => new Date(ms).toISOString();
 const seconds = (ms: number): number => Math.floor(ms / 1000);
 
@@ -345,4 +345,22 @@ it.each([
   expect(said).toMatchObject({ done: { title: 'The floor', says: 'You are in.' } });
   expect(asked.map((a) => a.path)).toEqual(['/v1/open/practice/chat', page, '/v1/open/practice/chat']);
   expect(asked[1]?.body).toEqual(back);
+});
+
+// Catches: a trading wallet that signs a word for somebody else's page, or one that says less than it does.
+it('a trading wallet signs its own address and its leader’s name, and only then stands on their page', async () => {
+  const mine = { state: 'none', leader: 'maya', address: null, says: null, minutesLeft: null, shown: null } as const,
+    fields: Partial<Morning> = { network, trading: mine },
+    morning = fields as Morning;
+  const { part, asked, signed } = room(() => ok({ ...mine, state: 'reading', address: ME }), { morning });
+  expect(await part.showTrading()).toMatchObject({ done: { state: 'reading' } });
+  const [is] = signed;
+  expect(is?.kind === 'typedData' ? is.typedData : null).toMatchObject({
+    primaryType: 'ShowTrading',
+    message: { wallet: ME, leader: '@maya', what: expect.stringContaining('This moves no money.') },
+  });
+  expect(asked).toEqual([{ path: '/v1/trading', body: { wallet: ME, at: expect.any(Number), signature: '0x11' } }]);
+  const no = room(() => ok(mine), { morning, signs: { status: 'rejected' } as SignResult });
+  expect(await no.part.showTrading()).toMatchObject({ refused: 'next.wallet_rejected' });
+  expect(no.asked).toEqual([]);
 });

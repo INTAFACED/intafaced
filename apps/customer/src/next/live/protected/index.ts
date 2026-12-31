@@ -1627,6 +1627,21 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       refresh();
       return true;
     },
+    async drop(address) {
+      const at = place.read(),
+        user = userId.read(),
+        list = every.read();
+      if (user === null) return OTHER;
+      if (!has(at) || !at.value || !has(list)) return UNREAD;
+      const account = oneOf(list.value, address)?.account;
+      if (!account) return no('protected.none', 'There is no protected account here.');
+      const gone = await api().unfollow({ chainId: at.value.chainId, account: account.address });
+      if (userId.read() !== user) return OTHER;
+      if (!gone.ok) return refusalOf(gone);
+      deps.theirs.set((valueOf(deps.theirs.read()) ?? []).filter((one) => !same(one, account.address)));
+      refresh();
+      return true;
+    },
     async help(address, name) {
       const at = place.read(),
         to = readAddress(address),

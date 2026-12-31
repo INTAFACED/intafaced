@@ -47,6 +47,7 @@ import {
   useCol,
   useDoor,
   useKnown,
+  useDraftMarket,
   useMarket,
   useOpen,
   usePlug,
@@ -444,8 +445,9 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
     sent = useRef<string | null>(null);
   const market = 'market' in draft && draft.market ? draft.market : null,
     held = (useKnown(plug.positions) ?? []).find((x) => x.market === market)?.stop,
-    m = useMarket(market),
-    b = market ? baseOf(plug, market) : '',
+    about = useDraftMarket(draft),
+    m = useMarket(about),
+    b = about ? baseOf(plug, about) : '',
     none = notYet(draft),
     {
       r,
@@ -788,8 +790,9 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
     { rows } = useCol(),
     /** When it was sent, also where this page is opened again. */ [at] = useState(since ?? Date.now()),
     market = 'market' in draft && draft.market ? draft.market : null,
-    m = useMarket(market),
-    b = market ? baseOf(plug, market) : '',
+    about = useDraftMarket(draft),
+    m = useMarket(about),
+    b = about ? baseOf(plug, about) : '',
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
     safeEnabled = oneLineOn() && Boolean(plug.safeMoney),
     safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);

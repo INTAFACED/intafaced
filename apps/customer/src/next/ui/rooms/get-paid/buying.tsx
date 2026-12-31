@@ -27,6 +27,7 @@ import { Letter, Sum } from '../family.tsx';
 import { Bring } from '../pay/bring.tsx';
 import '../pay/pay.css';
 import { No, useGo, useHere } from './kit.tsx';
+import { Trades } from './trading.tsx';
 
 /** So many months are signed at once unless somebody picks more. */
 const AT_FIRST = 3,
@@ -119,6 +120,7 @@ function Buy({ page, invite, first, alone }: { page: Page; invite: string | unde
             ))}
           </dl>
         ) : null}
+        {leader.trading ? <Trades trading={leader.trading} /> : null}
         {shut ? (
           <p className="rk-note">
             <b>{shut[0]}.</b> {shut[1]}

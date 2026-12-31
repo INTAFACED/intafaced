@@ -127,7 +127,9 @@ export function ofOrderNote(o: OrderView, v: WalletView | null): Said {
       if (lack) return lack;
       if (o.note === null) return NOTHING;
       if (o.state === 'stored' && FROZEN.test(o.note))
-        return { words: 'You froze everything, so it waits with us and trades nothing. You can still cancel it.' };
+        return {
+          words: 'You froze everything, so we hand it to nobody. If it got out before that, it can still trade. You can cancel it.',
+        };
       return o.state === 'stored'
         ? {
             words:

@@ -19,6 +19,11 @@ const WHY =
   ONE =
     /^(?:how (?:is|does|did|do|good is|well does) (?:my )?(.+?) setups?(?: (?:do|doing|perform|performing|work|working|going))?|(?:win rate|results?|pnl|profit) (?:on|for|of|with)(?: my| the)? (.+?)(?: setups?)?|(.+?) setups?(?: (?:results?|pnl|win rate|performance))?)$/;
 
+/** Whoever wants to write one is told where. */
+const WRITES = /^(?:add|write|make|take|leave|new)(?: (?:an?|my|the|new|trade|trading))* notes?$/,
+  /** They ask about a setup by its name, and about nothing else that is called one. */
+  BY_NAME = /^how .* setups?\b/;
+
 const few = (r: TradeResults): string | null => (r.count < FEW ? 'too few trades to say much' : null),
   tally = (r: TradeResults): string => `${r.won} of ${r.count} won`,
   said = (parts: readonly (string | null | false)[]): string => parts.filter(Boolean).join(' · ');
@@ -29,6 +34,13 @@ const begins = (words: string): string => (words.length > 140 ? `${words.slice(0
 export function myNotes(s: Seen, names: Shelf, t: string) {
   const { plug } = s;
   if (!plug.notes || val(plug.who.read())?.as !== 'person') return null;
+  // The desk has a place of its own for it, and opens that.
+  if (WRITES.test(t) && !s.host.says?.(t))
+    return {
+      title: 'A note stands beside its trade',
+      note: 'Open the trade and write why you took it',
+      more: [{ id: 'past', title: 'See your trades and notes', do: room(s, 'activity') }],
+    };
   const one = ONE.exec(t),
     why = WHY.exec(t);
   if (!one && !why) return null;
@@ -41,7 +53,22 @@ export function myNotes(s: Seen, names: Shelf, t: string) {
     all = feed && val(feed.read());
   const called = noted && one ? noted.setups.find((x) => setupKey(x) === setupKey(one[1] ?? one[2] ?? one[3] ?? '')) : undefined;
   // "Win rate on sol" and "volume setup" are about other things unless a setup of theirs is called that.
-  if (one && !called && !why) return null;
+  if (one && !called && !why) {
+    if (!BY_NAME.test(t)) return null;
+    if (!noted) return { title: now.is === 'loading' ? 'Loading' : 'Not known right now', note: 'Your setups', from, more };
+    const name = (one[1] ?? '').trim();
+    return {
+      title: noted.setups.length ? `No setup called “${name}”` : 'No note yet',
+      note: said([
+        whose,
+        noted.setups.length
+          ? `Yours: ${noted.setups.slice(0, 4).join(', ')}`
+          : `Write why you take a trade beside it, with a name such as ${name.charAt(0).toUpperCase()}${name.slice(1)}`,
+      ]),
+      from,
+      more,
+    };
+  }
   if (called) {
     if (!noted || !all) return { title: now.is === 'loading' ? 'Loading' : 'Not known right now', note: 'Your setups', from, more };
     const trades = withSetups(all, noted);

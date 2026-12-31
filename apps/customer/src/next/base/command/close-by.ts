@@ -178,6 +178,7 @@ export function closeBy(s: Seen, typed: string): Group[] {
                 : rows.length
                   ? 'Closest to that'
                   : 'I don’t know that yet. You can',
+          says: true,
           rows: all,
         },
       ]
