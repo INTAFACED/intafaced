@@ -1,4 +1,10 @@
-await page.goto('https://app.local-test.invalid/trade/futures?layout=pro&place=positions');
-await page.waitForSelector('.summit .chart canvas',{timeout:40000}); await page.waitForTimeout(2500);
-print(await page.evaluate(()=>[...document.querySelectorAll('[data-box]')].map(b=>{const c=b.querySelector('.chart');return [b.dataset.box, c?c.dataset.market:b.textContent.slice(0,30), Math.round(b.getBoundingClientRect().x), Math.round(b.getBoundingClientRect().y), Math.round(b.getBoundingClientRect().width)]})));
-await t.snap('desk');
+const st=async(w)=>print(w, await page.evaluate(()=>{const a=document.activeElement;return {focusIn:a?.closest('[data-box]')?.dataset.box??null, el:(a?.tagName||'')+' '+(a?.getAttribute('aria-label')||a?.textContent||'').slice(0,30), ring:[...document.querySelectorAll('[data-here]')].map(x=>x.dataset.box), big:[...document.querySelectorAll('[data-box]')].map(b=>[b.dataset.box,Math.round(b.getBoundingClientRect().width)]).filter(x=>x[1]>1100)}}));
+await page.locator('[data-box=chart1] canvas[tabindex]').first().focus();
+await page.keyboard.press('Control+k'); await page.waitForTimeout(700);
+await page.keyboard.type('add scanner'); await page.waitForTimeout(700); await t.snap('search-add');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await st('after add');
+await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(300); await st('shift-tab');
+for(let i=0;i<6;i++){ const f=await page.evaluate(()=>document.activeElement?.closest('[data-box]')?.dataset.box); if(f&&!f.startsWith('scan'))break; await page.keyboard.press('Shift+Tab'); }
+await page.waitForTimeout(400); await st('left scanner'); await t.snap('moved');
+await page.keyboard.press('Alt+Enter'); await page.waitForTimeout(1000); await st('alt-enter'); await t.snap('expanded');
