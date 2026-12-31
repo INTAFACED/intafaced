@@ -7,7 +7,7 @@ import type { LabPart } from '../../../plug/lab.ts';
 import type { Connector, TestIdea } from '../../../plug/rooms/ai.ts';
 import { HouseIs, day, hour, useKnown, usePlug } from '../../columns/kit.tsx';
 import { signWords } from '../../lab/alone/words.ts';
-import { dollars, pct } from '../../lab/words.ts';
+import { exact, pct } from '../../lab/words.ts';
 import { short } from '../../pay/words.ts';
 import { useOne } from '../family.tsx';
 import { Bad } from './idea.tsx';
@@ -169,7 +169,7 @@ export function AsksToRun({
               <span>
                 {x.kind === 'final' ? 'The last' : 'The first'} {dayWords(x.kind === 'final' ? daysOf(idea).closed : daysOf(idea).open)}
               </span>
-              <b className={x.net.startsWith('-') ? 'down' : undefined}>{dollars(x.net, true)}</b>
+              <b className={x.net.startsWith('-') ? 'down' : undefined}>{exact(x.net)}</b>
               <small>
                 {x.trades} {x.trades === 1 ? 'trade' : 'trades'}, fell {pct(x.fallPercent.replace('-', ''), 1, false)} at most
                 {x.net.startsWith('-') ? '. It lost money, so we would leave it off.' : isBad(x) ? '. This result may not hold up.' : ''}

@@ -356,7 +356,7 @@ function Tested({
       ) : end?.state.is === 'failed' ? (
         <Bad words={end.state.words} />
       ) : null}
-      {sure ? (
+      {sure && !tests.last ? (
         <p className="rk-note">You can open them once. After that no test of this idea has days left that nobody has looked at.</p>
       ) : null}
       <div className="ai-presses">

@@ -521,7 +521,7 @@ export function Against({
         <b className={says.tone}>{says.words}</b>
       </p>
       {none ? <p className="words dim">{none}</p> : null}
-      {run.length || (its.length && !none) ? (
+      {run.length || (its.length && !none && !isOver) ? (
         <>
           <Track run={madeWith(result)} test={its} each={each} phone={phone} />
           <p className="lab-key" aria-hidden>

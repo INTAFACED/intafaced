@@ -530,3 +530,7 @@
 .rm .lab-kept {
   padding: 2px 0 0 10px;
 }
+/* Nothing to draw: the words alone, without the room a picture would take. */
+.glass .ai-main > .alone-against:not(:has(.alone-track)) {
+  flex: none;
+}
