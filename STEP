@@ -1,4 +1,4 @@
 await page.getByRole('button',{name:/Order from your own wallet/}).click();
-await t.draws(30).catch(()=>{}); await page.waitForTimeout(4000);
+await page.waitForTimeout(4000);
 await t.snap('wallet-order');
 return JSON.stringify(await kit.pressable(page));
