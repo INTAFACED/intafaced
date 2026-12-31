@@ -1,7 +1,5 @@
-await page.getByRole('button',{name:'Done'}).click().catch(()=>{});
-const row=async()=>{const all=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=all.indexOf('Stop / target'); return all.slice(i, i+220);};
-await kit.price('BTC', 63000); await page.waitForTimeout(9000);
-const up=await row(); await t.snap('09-price-63000');
-await kit.price('BTC', 62500); await page.waitForTimeout(9000);
-const back=await row(); await t.snap('10-price-62500');
-return {up, back, book: await kit.venueBook?.length};
+await page.getByText('61,740 trails 2%').first().click();
+await page.waitForTimeout(1500);
+await t.snap('11-exits-window');
+const d=page.locator('dialog[open], [role=dialog]').last();
+return {win:(await d.innerText().catch(()=> 'none')).replace(/\n+/g,' | ').slice(0,1500)};
