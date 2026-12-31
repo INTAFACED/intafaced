@@ -1,6 +1,8 @@
-const h = page.getByRole('button',{name:/Hold to move/});
-const bb = await h.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-for (let i=0;i<30;i++){ await page.waitForTimeout(1000); const x=(await page.locator('body').innerText()); if (/Your wallet sent it\s*\n?\s*\d\d:\d\d/.test(x)) break; }
-await t.snap('l-sent');
-print('sent at', new Date().toISOString(), page.url());
-await page.goto('about:blank');
+print('back at', new Date().toISOString());
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
+const rows = (await page.locator('body').innerText()); print(rows.slice(rows.indexOf('What moved lately'), rows.indexOf('What moved lately')+260).replace(/\n+/g,' / '));
+await page.getByRole('button',{name:/Moved to tradingFrom your wallet \$111/}).first().click(); await page.waitForTimeout(4000);
+await t.snap('l-late-receipt');
+const x = await page.locator('body').innerText(); const i = x.indexOf('Back'); print(x.slice(i, i+500).replace(/\n+/g,' / '));
+await t.go('/activity'); await page.waitForTimeout(5000); await t.snap('l-late-activity');
+const y = await page.locator('body').innerText(); print('ACTIVITY', y.slice(0,1500).replace(/\n+/g,' / '));
