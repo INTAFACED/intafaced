@@ -1,8 +1,15 @@
 const out={};
-out.l = await t.long('ZEC',100).then(x=>'filled').catch(e=>e.message.slice(0,200));
-await page.getByRole('button',{name:/Done/}).click().catch(()=>{});
 await t.go('/home').catch(()=>{}); await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(5000);
-await page.getByRole('tab',{name:/^Positions/}).or(page.getByRole('button',{name:/^Positions/})).first().click(); await page.waitForTimeout(5000);
-out.zec = await page.locator('[aria-label^="Add a note, ZEC"], [aria-label^="Note, ZEC"]').evaluateAll(els=>els.map(e=>e.getAttribute('aria-label')));
-await t.snap('s6-third-trade');
+await page.getByRole('tab',{name:/^Positions/}).or(page.getByRole('button',{name:/^Positions/})).first().click(); await page.waitForTimeout(3000);
+await page.locator('[aria-label^="Note, ZEC"]').first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Clear'}).click();
+out.btn = await page.locator('.noteFoot button.primary').innerText();
+await page.locator('.noteFoot button.primary').click(); await page.waitForTimeout(3000);
+out.after = await page.locator('[aria-label^="Add a note, ZEC"], [aria-label^="Note, ZEC"]').evaluateAll(els=>els.map(e=>e.getAttribute('aria-label')));
+// laptop order form while the trade is open
+await t.go('/home').catch(()=>{}); await page.getByRole('button',{name:'Markets'}).click(); await page.waitForTimeout(2000);
+await page.getByText('Zcash').first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Long',exact:true}).click(); await page.waitForTimeout(1500);
+out.open = await page.getByRole('button',{name:/Write why you|Change the note/}).innerText();
+out.close = await t.close('ZEC').then(x=>'closed').catch(e=>e.message.slice(0,200));
 return out;
