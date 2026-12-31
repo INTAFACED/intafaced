@@ -1,6 +1,6 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { isZero, sub } from '../../../base/dec.ts';
+import { cmp, isZero, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -9,7 +9,7 @@ import { useComing, useLack } from '../../pay/acts.ts';
 import { at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
 import { receiptLine } from './received-invoice.ts';
-import { Letter, Sum, canUse, useAsked, fromMinor } from '../family.tsx';
+import { Letter, Sum, afterSays, canUse, useAsked, fromMinor } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { Bring, useSource } from './bring.tsx';
@@ -41,12 +41,20 @@ export function Can(): JSX.Element {
 export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
   const { pay, spend } = usePlug(),
     now = useKnown(pay?.now),
-    besides = useKnown(spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null;
+    besides = useKnown(spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
+    { leave } = useContext(HouseIs),
+    /** Only where it is what holds them back. */
+    today = now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
   return (
     <div className="py-can" aria-live="polite">
       <h2>You can send now</h2>
-      <Sum>{now ? canUse(now.most) : '…'}</Sum>
+      <Sum>{now ? canUse(today ? today.left : now.most) : '…'}</Sum>
       <p className="rk-note">{after ?? canSay(now, besides)}</p>
+      {today ? (
+        <button type="button" className="m-copy py-add" onClick={() => leave?.({ room: 'more', part: 'limits' })}>
+          Your limit for a day
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -494,8 +502,10 @@ export function Bill({
             <p className={now.lacks ? 'rk-warn' : 'rk-note'}>
               {now.has === null ? 'How much this card can spend can’t be read yet.' : `This card can spend ${canUse(now.has)} now.`}
               {now.why ? ` ${now.why}` : ''}
-              {now.spending !== null && now.spending !== now.has ? ` Spending has ${canUse(now.spending)}.` : ''}
-              {now.ready ? ' Pay from Spending, with no fee.' : ''}
+              {now.spending !== null && (now.ready || now.spending !== now.has)
+                ? ` Spending has ${now.ready && amount ? afterSays(now.spending, amount).words : canUse(now.spending)}.`
+                : ''}
+              {now.ready ? ' No fee.' : ''}
             </p>
           ) : null}
           {now.bad ? (

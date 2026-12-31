@@ -26,7 +26,17 @@ PEM
 for k in 1 2 3; do docker run -d -p 127.0.0.1:854$k:8545 ghcr.io/foundry-rs/foundry:v1.5.1 "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent" >/dev/null; done
 for k in 1 2 3; do timeout 60 bash -c "until curl -sf -X POST -H 'content-type: application/json' --data '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}' http://127.0.0.1:854$k; do sleep 0.2; done" >/dev/null; done
 cd services/svc-protocol
-export REQUIRE_EVM_CHAIN=1 EVERYDAY=test LOST=1 TRACE=1
-[ "$MACHINE" = 1 ] && { i=1; for S in 44042021 44051066 43022005; do SEED=$S RUNS=1 BEHIND=1 FROZEN=1 PROTOCOL_RPC_URL=http://127.0.0.1:854$i STORY=$O/$i.log timeout 200 pnpm exec vitest run src/keeper/random.test.ts -t "seed $S: a frozen" > $O/$i.txt 2>&1; i=$((i+1)); done; }
+export REQUIRE_EVM_CHAIN=1 EVERYDAY=test LOST=1
+B=${BASE:-45000000}
+one() { SEED=$1 RUNS=$RU BEHIND=$BE FROZEN=$FR PROTOCOL_RPC_URL=http://127.0.0.1:854$2 STORY=$O/$3.log timeout $5 pnpm exec vitest run src/keeper/random.test.ts -t "$4" > $O/$3.txt 2>&1; }
+RU=1 BE=1 FR=1; W='gives nothing away'
+if [ "$MACHINE" = 1 ]; then timeout 400 pnpm exec tsc --noEmit -p . > $O/tsc.log 2>&1; fi
+if [ "$MACHINE" -le 3 ]; then for k in 1 2 3; do FR=100 one $((B + MACHINE * 10000 + k * 1000)) $k $k "$W" 1200 & done; wait; fi
+if [ "$MACHINE" = 4 ]; then for k in 1 2 3; do RU=40 one $((B + 40000 + k * 1000)) $k $k 'only what somebody confirmed' 1300 & done; wait; fi
+if [ "$MACHINE" = 5 ]; then i=1; for P in 'signed out' 'old tickets' 'wallet asks nobody'; do PLANT="$P" FR=40 one $((B + 10000 + i * 1000)) $i $i "$W" 1200 & i=$((i+1)); done; wait; fi
+if [ "$MACHINE" = 6 ]; then W6=../../tooling/scripts/local-test-wallet-provider.mjs; cp $W6 /tmp/w6
+  sed -i 's/ || used.has(all)) return/) return/' $W6; cmp -s $W6 /tmp/w6 && echo "nothing planted" > $O/no1; FR=60 one $((B + 11000)) 1 1 "$W" 600
+  cp /tmp/w6 $W6; sed -i 's/ || hash !== payloadHash(action, payload))/)/' $W6; cmp -s $W6 /tmp/w6 && echo "nothing planted" > $O/no2; FR=60 one $((B + 11000)) 2 2 "$W" 600
+  cp /tmp/w6 $W6; fi
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

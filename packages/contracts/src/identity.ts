@@ -329,6 +329,11 @@ export const sessionOwnershipSchema = z.object({
   revoked: z.boolean(),
 });
 export type SessionOwnership = z.infer<typeof sessionOwnershipSchema>;
+/** One sign-in, from the moment somebody signed in until it ends. It stays the same one while its tokens are renewed. */
+export const signInStateSchema = z
+  .object({ userId: z.string().guid(), isOpen: z.boolean(), since: z.string().datetime({ offset: true }) })
+  .strict();
+export type SignInState = z.infer<typeof signInStateSchema>;
 
 export const ANTI_PHISHING_CODE_PATTERN = /^[A-Za-z0-9]{4,20}$/;
 export const ANTI_PHISHING_STEP_UP_SCOPE = 'identity.step_up.anti_phishing_set' as const;

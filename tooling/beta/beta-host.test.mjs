@@ -426,8 +426,8 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
   assert.equal(beta.PROTOCOL_WALLET_NODE_URLS, undefined, 'no node without the live test network');
   assert.equal(
     stackSettings(betaPaths('/home/x')).LOCAL_STACK_PROTECTED_ACCOUNT,
-    'on',
-    'the protected account is switched on for the beta',
+    undefined,
+    'nobody switched the protected account on for the beta',
   );
   // Catches: the switch opening the contract and nobody having the coins for its fee, or the coins without the contract.
   const beside = { LOCAL_STACK_PUBLIC_ORIGIN: 'https://beta.intafaced.com' };

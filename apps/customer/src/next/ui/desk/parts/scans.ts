@@ -270,7 +270,7 @@ export function sourceHours(row: Row, of: Metric): string {
   const end = row.closedAt;
   if (end === null) return '';
   const start = of === 'btc4h' ? end - 4 * HOUR : of === 'volumeChange' ? end - 2 * HOUR : of === 'rsi' ? row.rsiFrom : null;
-  if (start === null) return '';
+  if (start === null) return of === 'rsi' && row.rsi !== null ? `a week of closes to ${clock(end)}` : '';
   return of === 'volumeChange'
     ? `${clock(end - HOUR)}–${clock(end)} vs ${clock(start)}–${clock(end - HOUR)}`
     : `closes ${clock(start)}–${clock(end)}`;

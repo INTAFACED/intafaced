@@ -271,6 +271,9 @@ const EVERY_ROOM = [
       // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
       MONEY_DAY_MOST: '1000',
       MONEY_BILLS_MOST: '5000',
+      // Where svc-notify hears that money came, or that somebody loosened a limit.
+      NATS_URL: `nats://127.0.0.1:${stack.nats}`,
+      NATS_STREAM_PREFIX: 'LOCAL_TEST',
     },
     hears: { MONEY_ROOMS: { 'people-pay': 'people-pay', save: 'savings' } },
   },
@@ -482,8 +485,7 @@ export const PARTS = Object.freeze([
     // The contract is put on that chain by `ensureAccountKeeper` in services/svc-protocol/scripts/seed-test-chain.ts, with waits of one to three
     // minutes, so that a whole bad day fits into ten. The page says that they are shorter than for real.
     switch: 'LOCAL_STACK_PROTECTED_ACCOUNT',
-    // On the beta with test money since its repairs were checked (project-state decision PR #5925).
-    // Only a wallet that we made with somebody begins here. Our service refuses one that they brought, and the room says that it comes later.
+    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
   },
   {
     name: 'ideas-alone',

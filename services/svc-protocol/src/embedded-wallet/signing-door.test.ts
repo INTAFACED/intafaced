@@ -6,7 +6,7 @@ import { registerSigningDoor, SIGNING_PATH } from './signing-door.js';
 const SECRET = 'a-secret-of-this-test-and-of-nothing-else';
 const ANNA = '44444444-4444-4444-8444-444444444444';
 const act = { is: 'transaction', chainId: 84_532, from: `0x${'4'.repeat(40)}`, to: `0x${'5'.repeat(40)}`, value: '0x0', data: '0x1234' };
-const call = { userId: ANNA, ticketAt: 1_700_000_000_000, act };
+const call = { userId: ANNA, ticket: { at: 1_700_000_000_000, sessionId: '5e551011-0000-4000-8000-000000000001' }, act };
 const staysHere = vi.fn(async (): Promise<'frozen' | null> => null);
 const door = (secret: string | undefined) => {
   const app = Fastify();
@@ -32,9 +32,9 @@ it('says to the wallet of a test stack whether something stays here', async () =
   expect(await ask(open, call)).toEqual({ held: null });
   staysHere.mockResolvedValueOnce('frozen');
   expect(await ask(open, call)).toEqual({ held: 'frozen' });
-  expect(staysHere).toHaveBeenLastCalledWith(ANNA, act, new Date(call.ticketAt));
+  expect(staysHere).toHaveBeenLastCalledWith(ANNA, act, { ...call.ticket, at: new Date(call.ticket.at) });
   for (const other of [{ is: 'message' }, { is: 'key' }, { is: 'typed', primaryType: 'Permit', types: { Permit: [] } }]) {
-    expect(await ask(open, { ...call, ticketAt: null, act: other })).toEqual({ held: null });
+    expect(await ask(open, { ...call, ticket: null, act: other })).toEqual({ held: null });
     expect(staysHere).toHaveBeenLastCalledWith(ANNA, other, null);
   }
 });
@@ -47,6 +47,8 @@ it('says nothing to anybody else, and never a yes where it can’t say', async (
   expect(await ask(open, call, 'local-test-stack', { ...call, userId: 'somebody else' })).toBe(401);
   expect(await ask(open, { ...call, act: { ...act, from: 'nobody' } })).toBe(400);
   expect(await ask(open, { ...call, act: { is: 'something new' } })).toBe(400);
+  expect(await ask(open, { userId: ANNA, act })).toBe(400);
+  expect(await ask(open, { ...call, ticket: { at: 1 } })).toBe(400);
   expect(await ask(shut, call)).toBe(401);
   expect(staysHere).not.toHaveBeenCalled();
   staysHere.mockRejectedValueOnce(new Error('the network is away'));
