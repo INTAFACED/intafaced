@@ -1,3 +1,9 @@
-const r = await t.out(1000);
-await page.waitForTimeout(15000);
-return JSON.stringify(r).slice(0,400);
+await t.go('/money');
+await page.getByRole('button', { name: /^Savings/ }).first().click();
+await page.waitForTimeout(8000);
+await t.snap('savings2');
+const before = (await page.locator('body').innerText()).slice(-900);
+await page.getByRole('button', { name: 'Switch on' }).first().click();
+await page.waitForTimeout(8000);
+await t.snap('savings3');
+return before + '\n=====\n' + (await page.locator('body').innerText()).slice(-1500);
