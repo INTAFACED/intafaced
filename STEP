@@ -1,9 +1,12 @@
-await t.snap('three-in-book');
+await page.getByRole('button',{name:/Confirm cancel order/}).click();
+await page.waitForTimeout(4000);
+const d = page.getByRole('button',{name:'Dismiss'}); if (await d.count()) await d.first().click();
+await page.waitForTimeout(1000);
 await page.locator('.ownRow .ownHere').first().click();
 await page.waitForTimeout(800);
-await t.snap('three-listed');
 const lines = await page.locator('.ownPop .ownLine').allInnerTexts();
-await page.locator('.ownPop .ownLine').nth(1).locator('button').last().click();
-await page.waitForTimeout(1500);
-await t.snap('cancel-one-review');
-return JSON.stringify(lines) + '\n---\n' + await kit.pressable(page).then(s=>s.slice(0,200)) + '\n' + (await page.locator('[role=dialog]').allInnerTexts()).join(' | ').slice(0,700);
+await t.snap('after-one-cancel');
+await page.keyboard.press('Escape');
+const book = page.locator('.panel').filter({hasText:'Order book'}).first();
+const head = await book.evaluate(e=>[...e.querySelectorAll('button,select')].map(b=>b.tagName+' '+(b.getAttribute('aria-label')||b.innerText)).slice(0,12).join(' ; '));
+return JSON.stringify(lines)+'\n'+head;
