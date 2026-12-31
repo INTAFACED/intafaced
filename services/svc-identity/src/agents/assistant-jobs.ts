@@ -164,7 +164,7 @@ export class AssistantJobs {
     // Trading can report the final position after the owner disconnected and
     // erased the review. Only a run event for this exact owner and job counts.
     await this.sql`UPDATE assistant_jobs SET run_stopped=${this.sql.json(stopped)} WHERE user_id=${userId} AND id=${runId}
-      AND (reviewed_test IS NOT NULL OR ended_at IS NOT NULL OR start_refused IS NOT NULL)
+      AND (reviewed_test IS NOT NULL OR ended_at IS NOT NULL)
       AND (run_stopped IS NULL OR (
         run_stopped->>'reason'=${reason} AND run_stopped->>'at'=${stopped.at}
         AND coalesce(run_stopped#>>'{exposure,state}','unknown') <> 'closed'
@@ -368,7 +368,7 @@ export class AssistantJobs {
         return { ok: true, job: { ...job, reviewedTest: testId, refused: undefined } };
       }
       if (input.action === 'start_refused') {
-        // Nothing of that start stands, so the yes it was for is used up: the next one is given anew, to figures read anew.
+        // The yes stands as it was: another device of theirs may be starting that very run. The next yes clears the reason.
         if (!this.canStart) return unavailable;
         const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
         if (!row) return unavailable;
@@ -377,8 +377,8 @@ export class AssistantJobs {
         if (job.state !== 'open' || job.stopped || job.ownerSawStart || job.reviewedTest !== input.testId)
           return { ok: false, reason: 'changed' };
         const refused = { at: new Date(now).toISOString(), words: input.words };
-        await tx`UPDATE assistant_jobs SET reviewed_test=NULL,start_refused=${tx.json(refused)} WHERE id=${job.id}`;
-        return { ok: true, job: { ...job, reviewedTest: undefined, refused } };
+        await tx`UPDATE assistant_jobs SET start_refused=${tx.json(refused)} WHERE id=${job.id}`;
+        return { ok: true, job: { ...job, refused } };
       }
       if (input.action !== 'pair') {
         await endAccess(tx, userId, input.action === 'end' ? { kind: 'assistant', id: input.id } : { kind: 'assistant' });

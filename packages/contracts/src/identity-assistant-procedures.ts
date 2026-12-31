@@ -109,7 +109,10 @@ export const assistantJob = z.strictObject({
   /** Read by the owner in the app. Never included in a connector reply. */
   checked: checks.optional(),
   reviewedTest: assistantReview.shape.testId.optional(),
-  /** The last yes to a run was turned down before anything of it stood. Read by the owner in the app, never by the connector. */
+  /**
+   * Why the start after the last yes was turned down, as the page that pressed heard it. It says nothing of whether a run stands: another device may
+   * have begun one, and only the list of runs knows. Read by the owner in the app, never by the connector.
+   */
   refused: refusedStart.optional(),
   stopped: z
     .strictObject({

@@ -94,7 +94,7 @@ type Props = Pick<ScreenProps<Connector>, 'plug' | 'engine' | 'to'> & {
 function Job({ plug, engine, to, room, inbox, job, refused }: Props): JSX.Element {
   const { lab, alone } = plug,
     tests = useTests(job),
-    { idea, limits, payment, asks, shut, again } = whatOf(room, job, tests.first);
+    { idea, limits, payment, asks, shut, again, refused: turnedDown } = whatOf(room, job, tests.first);
   return (
     <div className={idea ? 'ai' : 'ai calm'}>
       <Pane className="ai-main" label={idea ? 'Its idea' : 'What to tell it'}>
@@ -125,6 +125,7 @@ function Job({ plug, engine, to, room, inbox, job, refused }: Props): JSX.Elemen
             <div className="ai-pad">
               <AsksToRun
                 {...{ job, inbox, lab, alone, idea, limits, again, hold }}
+                refused={turnedDown}
                 testId={tests.first}
                 key={`${tests.first} ${tests.last}`}
               />

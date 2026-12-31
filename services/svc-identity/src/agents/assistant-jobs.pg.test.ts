@@ -468,13 +468,11 @@ if (await postgresAvailable(url)) {
     expect(await local.review(a.id, id)).toEqual(selected);
     expect((await local.decide(a.id, no)).ok).toBe(true);
     const turnedDown = (await local.list(a.id)).jobs.find((j) => j.id === id);
-    expect(turnedDown).toMatchObject({ state: 'open', refused: { words } });
-    expect(turnedDown?.reviewedTest).toBeUndefined();
-    // The yes is used up, the assistant learns nothing of the reason, and a second word about it changes nothing.
-    expect(await local.reviewNow(a.id, id)).toBeNull();
+    expect(turnedDown).toMatchObject({ state: 'open', reviewedTest: review.testId, refused: { words } });
+    // Another device may be starting that very run, so the yes still holds. The assistant learns nothing of the reason.
+    expect(await local.reviewNow(a.id, id)).toEqual(selected);
     expect(JSON.stringify(await local.ask(proof({ tool: 'status' })))).not.toContain('can spare');
-    expect((await local.decide(a.id, { ...no, words: 'Something else.' })).ok).toBe(false);
-    // The next yes starts anew, and the old reason is gone with it.
+    // With the next yes the old reason is gone.
     expect((await local.decide(a.id, confirmed, checked)).ok).toBe(true);
     expect((await local.list(a.id)).jobs.find((j) => j.id === id)?.refused).toBeUndefined();
     const endedAt = new Date().toISOString();

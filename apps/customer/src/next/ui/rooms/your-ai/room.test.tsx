@@ -175,7 +175,9 @@ function trading() {
         <Runs room={room} job={one} lab={lab} phone={false} />
         <Stops entry={room.entry} alone={room.alone} />
         <output>{room.run}</output>
-        {what.asks ? <AsksToRun {...{ inbox, lab, alone, idea, limits, hold }} job={one} testId="first" again={what.again} /> : null}
+        {what.asks ? (
+          <AsksToRun {...{ inbox, lab, alone, idea, limits, hold }} job={one} testId="first" again={what.again} refused={what.refused} />
+        ) : null}
       </>
     );
   };
@@ -225,16 +227,16 @@ it('shows both figures anew, and lets a loss trade only after a second press', a
 
 // Catches: "Whether it trades can't be read" for good, on every device, about a start that was turned down before anything moved (#21631).
 it('says on every device that a refused start didn’t begin, and why', async () => {
-  const { list, start, decide, open } = trading(),
+  const { list, runs, start, decide, open } = trading(),
     words = 'Your open trades can spare up to 2239.85 USDC.',
     at = '2026-12-31T06:00:00.000Z',
     laptop = open();
   start.mockResolvedValue({ is: 'no', words, begun: false });
-  // The service, as it answers: the yes is kept, and the refusal uses it up.
+  // The service, as it answers: the yes stays, and the refusal stands beside it.
   decide.mockImplementation(async (input) => {
     if (input.action === 'review_run') list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first' }] });
     if (input.action === 'start_refused')
-      list.now({ enabled: true, canStart: true, jobs: [{ ...job, refused: { at, words: input.words } }] });
+      list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first', refused: { at, words: input.words } }] });
     return { ok: true, job: input.action === 'review_run' ? { ...job, reviewedTest: 'first' } : job };
   });
   await laptop.draw();
@@ -250,6 +252,11 @@ it('says on every device that a refused start didn’t begin, and why', async ()
   }
   expect(phone.says()).toContain('It didn’t start');
   expect(phone.names()).toContain('Check it before it trades');
+  // Another device had begun it all the same: its run leads, and the refusal of this one says nothing about it.
+  await act(async () => runs.now([ran({ state: 'waiting', worth: '200', began: null })]));
+  expect(phone.host.querySelector('output')?.textContent).toBe('waiting');
+  expect(phone.says()).not.toContain('It didn’t start');
+  expect(phone.says()).toContain('$200');
 });
 it('says nothing of a refusal where something of the start stands, or nobody knows', async () => {
   for (const answer of [
