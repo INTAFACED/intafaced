@@ -1,9 +1,6 @@
-await page.getByRole('button', { name: /Your account/ }).first().click();
-await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Open it', exact: true }).click();
+await page.waitForTimeout(7000);
 let s = await page.locator('body').innerText();
-const moved = s.slice(s.indexOf('Sign-ins and changes'), s.indexOf('Sign-ins and changes')+300);
-await page.getByRole('button', { name: /^Open it again/ }).first().click();
-await page.waitForTimeout(2000);
-s = await page.locator('body').innerText();
-const a = s.lastIndexOf('Open it again');
-return moved + '\n=====\n' + s.slice(Math.max(0,a-600), a+500) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(-500);
+await t.snap('opened-again');
+const a = s.indexOf('What happened');
+return (await page.getByRole('button', { name: /Your account/ }).first().innerText()) + '\n' + s.slice(-600) + '\nfrozen still: ' + /Everything is frozen\n/.test(s);
