@@ -1,6 +1,6 @@
-await page.getByRole('button',{name:'Back'}).first().click(); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Add money',exact:true}).first().click(); await page.waitForTimeout(3000);
-await t.snap('l-add');
-const boxes = page.locator('input:visible'); 
-for (let i=0;i<await boxes.count();i++) print(i, await boxes.nth(i).getAttribute('aria-label'), await boxes.nth(i).inputValue(), await boxes.nth(i).getAttribute('placeholder'));
-print((await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
+await page.getByRole('tab',{name:'Add money'}).click(); await page.waitForTimeout(1500);
+const panel = page.getByRole('tabpanel').last();
+await page.getByRole('textbox',{name:/Amount/}).last().fill('111'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(3000);
+await t.snap('l-review-in');
+print((await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).filter(s=>/Hold|Back|Move|Add|Sign|Confirm/i.test(s)).join(' | '));
