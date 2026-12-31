@@ -1,9 +1,2 @@
-const pg = p.page;
-for (const [l,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await pg.getByRole('textbox',{name:l,exact:true}).fill(v);
-globalThis.n=0;
-await pg.route('**/signtyped', r => { globalThis.n++; if (globalThis.n>=3) return r.fulfill({status:400, contentType:'application/json', body:JSON.stringify({error:{code:4001,message:'User rejected the request.'}})}); return r.fallback(); });
-await pg.getByRole('button',{name:'Let it trade',exact:true}).click();
-const t0=Date.now(); const reads=[];
-for (const at of [8,20,45,80]) { await pg.waitForTimeout(at*1000-(Date.now()-t0)); const x = await pg.locator('body').innerText(); const k=x.indexOf('What your wallet'); reads.push(at+'s: '+x.slice(k, k+600).replace(/\n+/g,' / ')); }
-await p.snap('rejected-80s');
-return 'signs='+globalThis.n+'\n'+reads.join('\n');
+const pg=p.page; await p.snap('after-2signs');
+return (await pg.locator('body').innerText()).slice(0,2000) + '\n---\n' + (await pg.locator('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,500);
