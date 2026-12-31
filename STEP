@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(3000);
-await page.getByText('ETH', { exact: true }).first().click(); await page.waitForTimeout(1500);
-const a = await t.ask('move my order to 47000'); await t.draws(20); await t.snap('w-desk-move');
+await page.keyboard.press('Escape');
+const ph = await home('phone'); await ph.draws(30);
+const a = await ph.ask('move my buy order to 47000'); await ph.draws(20); await ph.snap('w-ph-move');
 return a;
