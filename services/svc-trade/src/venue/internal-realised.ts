@@ -27,7 +27,7 @@ export interface RealisedRead {
   readonly accounts: readonly { readonly owner: string; readonly realised: string; readonly asOf: string }[];
 }
 
-export interface RealisedVenue extends Pick<UserVenue, 'fundingPayments'> {
+export interface RealisedVenue extends Pick<UserVenue, 'fundingPayments' | 'practiceEarnings'> {
   readonly venue: { readonly id: string };
   markets(scope: null): Promise<{ readonly value: readonly { readonly symbol: string; readonly quoteAsset: string }[] }>;
   fills(
@@ -49,29 +49,36 @@ export async function readRealised(
   const venue = await deps.venue();
   const venueId = venue.venue.id;
   if (net && venueId !== PRACTICE_VENUE_ID) throw new Error('Practice accounts only');
-  const accounts = (await deps.store.ownerSignedAccounts(userId, venueId)).filter((a) => a.subAccount === null);
+  const signed = await deps.store.ownerSignedAccounts(userId, venueId);
+  const accounts = net
+    ? [...new Set(signed.map((a) => a.owner.toLowerCase()))].map((owner) => ({ owner }))
+    : signed.filter((a) => a.subAccount === null);
+  if (net && !accounts.length) throw new Error('The week is still being read');
   const quoteOf = new Map<string, string>();
-  if (accounts.length > 0) for (const m of (await venue.markets(null)).value) quoteOf.set(m.symbol, m.quoteAsset);
+  if (!net && accounts.length > 0) for (const m of (await venue.markets(null)).value) quoteOf.set(m.symbol, m.quoteAsset);
   let total: Amount = ZERO;
   let oldest: Date | null = null;
   const lines: { owner: string; realised: string; asOf: string }[] = [];
   for (const { owner } of accounts) {
-    const read = await venue.fills({ venueId, owner, subAccount: null }, since);
+    const account = { venueId, owner, subAccount: null };
     let realised: Amount = ZERO;
+    let asOf: Date;
     if (net) {
-      const funding = await venue.fundingPayments?.({ venueId, owner, subAccount: null }, since);
-      const result = settledNet(read, funding, { quoteOf, asset, from: since, until });
-      if (!oldest || result.asOf < oldest) oldest = result.asOf;
+      const result = await settledNet(venue, account, since, until, asset);
+      asOf = result.asOf;
       realised = result.profit;
-    } else
+    } else {
+      const read = await venue.fills(account, since);
+      asOf = read.asOf;
       for (const f of read.value) {
         if (f.realisedPnl === null || f.filledAt < since || f.filledAt >= until) continue;
         if (quoteOf.get(f.symbol) !== asset) continue;
         realised = add(realised, f.realisedPnl);
       }
+    }
     total = add(total, realised);
-    if (!oldest || read.asOf < oldest) oldest = read.asOf;
-    lines.push({ owner: owner.toLowerCase(), realised: formatAmount(realised), asOf: read.asOf.toISOString() });
+    if (!oldest || asOf < oldest) oldest = asOf;
+    lines.push({ owner: owner.toLowerCase(), realised: formatAmount(realised), asOf: asOf.toISOString() });
   }
   lines.sort((a, b) => a.owner.localeCompare(b.owner));
   return {
