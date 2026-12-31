@@ -1,6 +1,2 @@
-await page.getByRole('button',{name:'Their link'}).nth(2).click(); await kit.wait(800);
-globalThis.tom=await page.evaluate(()=>navigator.clipboard.readText()).catch((e)=>'none '+e.message); print('COPIED',/for=/.test(tom)); 
-print('SAID',(await page.locator('body').innerText()).match(/Copied.{0,80}/)?.[0]); await t.snap('their-link');
-globalThis.b=await kit.another(); const p=b.page; const u=new URL(tom); 
-await p.goto(new URL(u.pathname+u.search, page.url()).href); await p.waitForLoadState('domcontentloaded'); await kit.wait(5000);
-print('CLEAN',!/for=/.test(p.url())); print('PAY',(await p.locator('body').innerText()).slice(0,1800)); print(await kit.pressable(p)); await b.snap('pay-invited');
+const p=b.page; await p.getByRole('button',{name:/Use a wallet made here/}).click(); await kit.wait(5000);
+print('SEEN',(await p.locator('body').innerText()).slice(0,2200)); print(await kit.pressable(p)); await b.snap('invited-day');
