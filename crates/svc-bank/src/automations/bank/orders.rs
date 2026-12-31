@@ -255,6 +255,8 @@ impl Order {
                 self.save(d, "reserved")?;
             }
             if decision != Decision::Ready {
+                #[cfg(debug_assertions)]
+                eprintln!("bank order needs review or updated pause history");
                 return self.save(d, &self.stage.clone());
             }
             // Never rebuild a past dispatch by taking from Spending a second time.
@@ -466,10 +468,28 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
         let (order, ask) = with_lock(d.store(), "bank-pay", plan, || {
             let mut order = load()?;
             if order != before || !checks.observed.current() {
+                #[cfg(debug_assertions)]
+                eprintln!(
+                    "bank order recheck: changed={}, expired={}, waited={:?}",
+                    order != before,
+                    !checks.observed.current(),
+                    started.elapsed()
+                );
                 return Ok((order, false));
             }
             let held = custody.bank_for(user).ok_or_else(unavailable)?;
             if let Err(e) = order.prepare(d, &checks, allowed, &held) {
+                #[cfg(debug_assertions)]
+                eprintln!(
+                    "bank order prepare: {}, expired={}, waited={:?}",
+                    match &e {
+                        Refusal::Bank(b) => b.row.code,
+                        Refusal::Trpc(_) => "service",
+                        Refusal::Other(_) => "storage",
+                    },
+                    !checks.observed.current(),
+                    started.elapsed()
+                );
                 if over_the_day(&e) && order.stage == "cancelled" {
                     return Err(e);
                 }
