@@ -1,4 +1,6 @@
 t = await home('phone'); page = t.page;
+const lab = page.getByRole('button', { name: /^Test an idea/ });
+if (await lab.isVisible().catch(()=>false)) { await lab.click(); await page.waitForTimeout(4000); }
 await page.getByRole('button', { name: /^Buy BTC on the 1 hour chart when the 20/ }).last().click();
 await page.waitForTimeout(3000);
 await page.getByRole('button', { name: /^Let it trade by itself/ }).click();
