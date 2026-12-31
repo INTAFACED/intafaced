@@ -1,0 +1,10 @@
+t=await home('phone'); let p=t.page??page; await t.go('/my/get-paid'); await kit.wait(2500);
+const box=p.getByLabel('What you sell, and for how much'); await box.click(); await box.fill('Morning calls 50 a month'); await kit.wait(500);
+await p.getByRole('button',{name:'Make the link'}).click(); await p.waitForURL(/link-/,{timeout:20000}); await kit.wait(1500);
+await p.getByRole('button',{name:'Connect Discord'}).click(); await kit.wait(3000);
+await p.getByRole('button',{name:'Add the bot'}).scrollIntoViewIfNeeded(); await t.snap('p-connect'); await p.getByRole('button',{name:'Add the bot'}).click(); await kit.wait(3500);
+print('CHAT',(await p.locator('.gp-chat').innerText())); await t.snap('p-added');
+await p.getByRole('button',{name:'Take the bot out'}).click(); await kit.wait(1500); await p.locator('.gp-chat').getByRole('button',{name:'Back',exact:true}).click(); await kit.wait(9000);
+print('OUT',(await p.locator('body').innerText()).slice(300,1100)); await t.snap('p-trouble');
+globalThis.link=await p.getByRole('link',{name:'See what they see'}).getAttribute('href');
+await p.getByRole('button',{name:'Add the bot'}).click(); await kit.wait(3500); print('CHAT2',(await p.locator('.gp-chat').innerText()));
