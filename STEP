@@ -1,19 +1,14 @@
 globalThis.P = print;
 {
-/** Our test chain throws out what cannot pay for the next block; a real one keeps it in the queue. So what hangs is put back. */
-globalThis.keepsHanging = async (a) => { const c = await ask('txpool_content'); const m = Object.entries({...c.pending, ...c.queued}).find(([k])=>k.toLowerCase()===a.toLowerCase()); if(!m) return P('nothing hangs for', a.slice(0,8)); const raws=[]; for (const t of Object.values(m[1])) raws.push([t.hash, await ask('eth_getRawTransactionByHash',[t.hash])]); clearInterval(globalThis.again); let said=0; const put = async () => { for (const [h,r] of raws) await ask('eth_sendRawTransaction',[r]).catch(e=>{ const x=String(e?.message??e).slice(0,120); if(!/already|known|imported/i.test(x) && said++<3) P('put back:', x); }); }; globalThis.again = setInterval(()=>void put(), 250); await put(); P('kept hanging', raws.map(x=>x[0].slice(0,10)), 'pending number', Number(await ask('eth_getTransactionCount',[a,'pending']))); };
-globalThis.letGo = () => clearInterval(globalThis.again);
+P('heir', HEIR.address.slice(0,8), await txs(HEIR.address), 'gas', await gwei());
 
 }
 {
-/** What the page says while "Stop it" is carried through, second by second, and what the network has. */
-globalThis.stopWatch = async (t, tag, name='Stop it') => { const p = t.page; await mine(p); const b = p.getByRole('button',{name}).first(); if (!(await b.count())) return P('no button', name, await say(p,500)); await b.click(); await p.waitForTimeout(6500); const h = p.getByRole('button',{name:/^Hold to stop/}); P('LOOK', (await say(p,3000)).match(/It counts at once[^/]*/)?.[0], 'holds', await h.count()); await h.last().focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); let last=''; const t0 = Date.now(); while (Date.now()-t0 < 45000) { const s = await p.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert],.k-say,.k-no,.k-step')].map(x=>x.innerText).filter(Boolean).join(' | ')); const q = JSON.stringify(await pool()); const now = s.slice(0,400)+' '+q; if (now!==last) { P(((Date.now()-t0)/1000).toFixed(0)+'s', now); last = now; } await p.waitForTimeout(500); } await t.snap(tag); P('END', (await say(p,1500)).slice(0,1500), await txs(t.address)); };
-
-}
-{
-P('gas', await gwei(), Number(await ask('eth_getTransactionCount',[O.address,'pending']))); await stopWatch(O,'gift2');
-/* now as a node answers that still holds it: the next number is one higher */
-await O.page.route(/protocol|wallet/i, async (r) => { const b = r.request().postData() ?? ''; if (!/eth_getTransactionCount/.test(b) || !/pending/.test(b)) return r.fallback(); const x = await r.fetch(); const t = (await x.text()); P('number asked', t.slice(0,160)); return r.fulfill({ response: x, body: t.replace(/"0x2"/g,'"0x3"') }); });
-await stopWatch(O,'gift3'); P('main', await eth(await ownerOf()), JSON.stringify(await pool())); await O.page.unroute(/protocol|wallet/i); await calm();
+globalThis.txs = async (a=HEIR.address) => [Number(await ask('eth_getTransactionCount',[a,'latest'])), Number(await ask('eth_blockNumber')), await usd(safe)];
+globalThis.pool = async () => { const c = await ask('txpool_content'); return Object.entries({...c.pending, ...c.queued}).flatMap(([a,m]) => Object.entries(m).map(([n,t]) => [a.slice(0,8), Number(n), t.input.slice(0,10), Number(BigInt(t.maxFeePerGas ?? t.gasPrice))/1e9])).filter(x=>!x[0].startsWith('0xd31c')); };
+const r = O.page; await mine(r); await row(r,'Heir').click(); await r.waitForTimeout(1500); await r.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__links.push(x); }; }); await box(r).locator('button').first().click(); await r.waitForTimeout(1500); const l = (await r.evaluate(()=>window.__links)).at(-1).match(/https?:\S+/)[0];
+const h = HEIR.page; await h.goto(l); await h.waitForTimeout(7000); await h.locator('.k-set, [role=dialog]').last().locator('input').last().fill('Dad'); await h.waitForTimeout(800); await h.getByRole('button',{name:'Keep it here'}).last().click(); await h.waitForTimeout(7000);
+for (let i=0;i<20 && !(await h.getByRole('button',{name:'Ask for the account'}).count());i++) { await h.waitForTimeout(8000); if (i%3===2) { await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(6000);} }
+await h.getByRole('button',{name:'Ask for the account'}).click(); await h.waitForTimeout(7000); await hold(h, h, /Hold to ask for it/); await h.waitForTimeout(14000); globalThis.tS = Date.now(); print('ASKED', await fs(HEIR,400));
 
 }
