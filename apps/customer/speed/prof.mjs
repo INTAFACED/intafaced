@@ -1,8 +1,9 @@
-// inclusive and self time per function under the press handler
-import fs from 'node:fs';
-const n=Number(process.argv[2]),files=process.argv.slice(3),inc=new Map,self=new Map;
-for(const f of files){const p=JSON.parse(fs.readFileSync(f)),by=new Map(p.nodes.map(x=>[x.id,x])),par=new Map;for(const x of p.nodes)for(const c of x.children??[])par.set(c,x.id);
-const name=x=>`${x.callFrame.functionName||'(anon)'} ${x.callFrame.url.split('/').at(-1).replace(/-[\w-]{8}\.js/,'')}:${x.callFrame.lineNumber+1}`;
-p.samples.forEach((id,i)=>{const d=(p.timeDeltas[i+1]??0)/1000/files.length;const path=[];for(let c=id;c;c=par.get(c))path.push(name(by.get(c)));if(!path.some(x=>/^go desk-way|^go .*:/.test(x)))return;self.set(path[0],(self.get(path[0])??0)+d);for(const q of new Set(path))inc.set(q,(inc.get(q)??0)+d);});}
-const top=(m,t)=>{console.log('--',t);[...m].sort((a,b)=>b[1]-a[1]).slice(0,n).forEach(([k,v])=>console.log(v.toFixed(1).padStart(7),k));};
-top(inc,'inclusive');top(self,'self');
+// Throwaway: what the press does, as a tree with the places in our source.
+import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
+const [dist, least, ...files] = process.argv.slice(2), root = process.cwd(), at = fs.readdirSync(`${root}/node_modules/.pnpm`).find((n) => n.startsWith('@jridgewell+trace-mapping@'));
+const { TraceMap, originalPositionFor } = createRequire(`${root}/node_modules/.pnpm/${at}/node_modules/@jridgewell/trace-mapping/package.json`)('@jridgewell/trace-mapping');
+const maps = new Map, where = (f) => { const n = f.url.split('/').at(-1); if (!n.endsWith('.js')) return f.functionName || '(anon)'; if (!maps.has(n)) { const p = path.join(dist, 'assets', n + '.map'); maps.set(n, fs.existsSync(p) ? new TraceMap(fs.readFileSync(p, 'utf8')) : null); } const m = maps.get(n), o = m && originalPositionFor(m, { line: f.lineNumber + 1, column: f.columnNumber }); return `${f.functionName || '·'} ${o?.source ? o.source.split('/').slice(-2).join('/') + ':' + o.line : n.slice(0, 20) + ':' + (f.lineNumber + 1)}`; };
+const top = { k: 'root', ms: 0, self: 0, c: new Map }, skip = /react-dom|scheduler/;
+for (const f of files) { const p = JSON.parse(fs.readFileSync(f)), by = new Map(p.nodes.map((x) => [x.id, x])), par = new Map; for (const x of p.nodes) for (const c of x.children ?? []) par.set(c, x.id); const name = new Map(p.nodes.map((x) => [x.id, where(x.callFrame)]));
+  p.samples.forEach((id, i) => { const d = (p.timeDeltas[i + 1] ?? 0) / 1000 / files.length; let s = []; for (let c = id; c; c = par.get(c)) s.push(name.get(c)); s.reverse(); const g = s.findIndex((x) => /^go next\/desk-way/.test(x)); if (g < 0) return; s = s.slice(g).filter((x, j, a) => !skip.test(x) || /^(commitHook|flushPassive|flushLayout|flushMutation|renderRootSync|recursivelyTraverseDis)/.test(x) && x !== a[j - 1]); let o = top; o.ms += d; for (const k of s) { if (!o.c.has(k)) o.c.set(k, { k, ms: 0, self: 0, c: new Map }); o = o.c.get(k); o.ms += d; } o.self += d; }); }
+const say = (o, n) => { for (const x of [...o.c.values()].sort((a, b) => b.ms - a.ms)) if (x.ms >= Number(least) && n < 26) { console.log(`TREE ${x.ms.toFixed(1).padStart(5)} ${x.self.toFixed(1).padStart(4)} ${' '.repeat(n)}${x.k}`); say(x, n + 1); } }; say(top, 0);
