@@ -5,6 +5,7 @@ import type { Act } from '../../columns/trail.ts';
 import type { Account, Offer } from '../../../plug/protected.ts';
 import { Press } from '../bits.tsx';
 import { addressIn, long } from './ends.ts';
+import { FindKey } from './main-key.tsx';
 import { Warnings } from './money.tsx';
 import { Order } from './order.tsx';
 import { ByItself } from './protect.tsx';
@@ -18,16 +19,24 @@ export function HandOver({ id, phone, go }: { id: string | undefined; phone: boo
     to = addressIn(id);
   if (!to) return <p className="y-say">This link isn’t whole. Copy it again on your new phone.</p>;
   if (!offer || !accounts.length)
-    return <p className="y-say">There is no protected account here. Open this on the phone that holds your main key.</p>;
+    return (
+      <div className="k-set">
+        <p className="y-say">There is no protected account here. Open this on the phone that holds your main key.</p>
+        <FindKey account={null} />
+      </div>
+    );
   return (
     <div className="k-set">
       {held.length ? (
         held.map((one) => <One key={one.address} account={one} many={accounts.length > 1} to={to} offer={offer} phone={phone} />)
       ) : (
-        <p className="y-say">
-          The account listens to a main key that isn’t on this device. Have you just handed it over? Then this phone has no say any more. If
-          not, open the link on the phone that holds the main key.
-        </p>
+        <>
+          <p className="y-say">
+            The account listens to a main key that isn’t on this device, or this browser forgot it. Have you just handed it over? Then this
+            phone has no say any more. If not, open the link on the phone that holds the main key.
+          </p>
+          <FindKey account={null} />
+        </>
       )}
       <Press quiet press={() => go({ do: 'kept money', ...(accounts[0] ? { id: accounts[0].address } : {}) })}>
         See your protected money

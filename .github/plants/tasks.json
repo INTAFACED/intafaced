@@ -1,5 +1,54 @@
 [
   {
+    "id": "short-real",
+    "from": 91946,
+    "stories": 1,
+    "env": {
+      "WALLET": "real",
+      "KIND": "false nothing sent",
+      "SHRINK": "20000"
+    }
+  },
+  {
+    "id": "short-C1",
+    "from": 1,
+    "stories": 400,
+    "edits": [
+      [
+        "owner-transaction.testkit.ts",
+        "row.is !== 'closed' && isIts(row.press) &&",
+        "row.is !== 'closed' && (row.is === 'open' ? isIts(row.press) : row.press.id === press.id) &&"
+      ]
+    ],
+    "env": {
+      "WALLET": "real",
+      "KIND": "false nothing sent",
+      "SHRINK": "20000"
+    }
+  },
+  {
+    "id": "short-C2",
+    "from": 1,
+    "stories": 400,
+    "edits": [
+      [
+        "owner-transaction.testkit.ts",
+        "closes((one) => one.id === press.id || (press.call !== null && isIts(one)));",
+        "closes((one) => one.id === press.id);"
+      ],
+      [
+        "owner-transaction.testkit.ts",
+        "row.is !== 'closed' && isIts(row.press) &&",
+        "(row.is === 'handed in' || (row.is === 'open' && press.call === null)) && isIts(row.press) &&"
+      ]
+    ],
+    "env": {
+      "WALLET": "real",
+      "KIND": "false nothing sent",
+      "SHRINK": "20000"
+    }
+  },
+  {
     "id": "none-real",
     "from": 90001,
     "stories": 200,
@@ -373,16 +422,6 @@
     "stories": 400,
     "env": {
       "SURVEY": "1"
-    }
-  },
-  {
-    "id": "short-real",
-    "from": 91946,
-    "stories": 1,
-    "env": {
-      "WALLET": "real",
-      "KIND": "false nothing sent",
-      "SHRINK": "20000"
     }
   },
   {
@@ -1035,6 +1074,41 @@
     "stories": 400,
     "edits": [
       ["owner-transaction.testkit.ts", "if (known) return known.is !== 'closed';", "if (known && known.is !== 'closed') return true;"]
+    ],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "C1",
+    "from": 1,
+    "stories": 400,
+    "edits": [
+      [
+        "owner-transaction.testkit.ts",
+        "row.is !== 'closed' && isIts(row.press) &&",
+        "row.is !== 'closed' && (row.is === 'open' ? isIts(row.press) : row.press.id === press.id) &&"
+      ]
+    ],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "C2",
+    "from": 1,
+    "stories": 400,
+    "edits": [
+      [
+        "owner-transaction.testkit.ts",
+        "closes((one) => one.id === press.id || (press.call !== null && isIts(one)));",
+        "closes((one) => one.id === press.id);"
+      ],
+      [
+        "owner-transaction.testkit.ts",
+        "row.is !== 'closed' && isIts(row.press) &&",
+        "(row.is === 'handed in' || (row.is === 'open' && press.call === null)) && isIts(row.press) &&"
+      ]
     ],
     "env": {
       "SURVEY": "1"
