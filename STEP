@@ -1,4 +1,8 @@
-await page.getByRole('button',{name:'See how it does'}).click({timeout:10000}); await page.waitForTimeout(10000);
-let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await t.snap('g-traded2');
-return await page.evaluate(()=>new Date().toISOString()) + ' ### ' + s.slice(s.indexOf('Desk')+4, s.indexOf('Desk')+500) + ' ... ' + (/What it did \| \d[\s\S]{0,500}/.exec(s)??[''])[0] + ' ... ' + (/Every trade[\s\S]{0,500}/.exec(s)??[''])[0];
+const p = await home('phone'); const pg = p.page;
+await pg.getByRole('button',{name:/Test an idea/}).first().click({timeout:10000}); await pg.waitForTimeout(5000);
+await pg.locator('button:visible').filter({hasText:/It trades by itself|5 minute chart/}).first().click({timeout:10000}); await pg.waitForTimeout(6000);
+const see = pg.getByRole('button',{name:'See how it does'}); if (await see.count()) { await see.click(); await pg.waitForTimeout(8000); }
+await pg.locator('button:visible').filter({hasText:/^Stop it and close/}).first().click({timeout:10000}); await pg.waitForTimeout(30000);
+await p.snap('g-phone-stopped');
+let s=(await pg.locator('body').innerText()).replace(/\n+/g,' | ');
+return s.slice(s.indexOf('See its test'), s.indexOf('See its test')+400) + ' ... ' + (/What it did \| \d[\s\S]{0,300}/.exec(s)??[''])[0];
