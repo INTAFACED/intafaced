@@ -1,2 +1,1 @@
-const j = await page.evaluate(async () => { const all = performance.getEntriesByType('resource').map((x) => x.name).filter((x) => /strategyRuns/.test(x)); const u = all.at(-1); const r = u ? await fetch(u, { credentials: 'include' }) : null; return [u?.slice(0, 200), r ? (await r.text()).slice(0, 2500) : null]; });
-print(JSON.stringify(j));
+await t.go('/lab'); await page.waitForTimeout(5000); await t.snap('r5-lab'); print((await page.locator('main:visible').last().innerText()).slice(0, 900));
