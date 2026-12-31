@@ -1,4 +1,6 @@
-const sale = page.url().replace('/my/till/pay/','/my/till/sale/');
-let b; try { b = await kit.another('laptop'); } catch(e) { return 'another: '+e.message.slice(0,500); }
-globalThis.b = b;
-return JSON.stringify(Object.keys(b||{}))+' '+sale+' '+(b.page?b.page.url():'');
+const b=globalThis.b; if(!b) return 'gone';
+let o; try{ o = await b.out(100); }catch(e){o='out failed '+e.message.slice(0,300)}
+await b.page.waitForTimeout(12000);
+const pay = 'https://app.local-test.invalid/my/till/pay/aIqjaqxQeDA3Bfz1';
+await b.page.goto(pay); await b.page.waitForTimeout(8000); await b.snap('b-buyer');
+return JSON.stringify(o)+'\n'+(await b.page.locator('body').innerText()).slice(90,900);
