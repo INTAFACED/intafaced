@@ -46,7 +46,11 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
         {member ? <Members offer={o} /> : null}
         {came.length > 0 || !member ? (
           <Box title="What came in since yesterday" className="gr-list">
-            {came.length === 0 ? <p className="rk-note">Nobody has paid yet. It stands here seconds after somebody does.</p> : null}
+            {came.length > 0 ? null : o.got === '0' ? (
+              <p className="rk-note">Nobody has paid yet. It stands here seconds after somebody does.</p>
+            ) : (
+              <p className="rk-note">Nothing since yesterday. {sum(o.got)} came before that.</p>
+            )}
             {came.map((c) => (
               <CameRow key={c.id} came={c} press={() => to(`paid-${c.code}.${c.id}`)} />
             ))}
@@ -116,6 +120,8 @@ function People({ offer }: { offer: Offer }): JSX.Element {
 function Members({ offer }: { offer: Offer }): JSX.Element {
   const { engine, Box } = useHere(),
     now = useLive(engine.members(offer.id)),
+    { busy, no, run } = useGo(),
+    [sure, ask] = useState<string | null>(null),
     all = known(now);
   return (
     <Box
@@ -136,10 +142,35 @@ function Members({ offer }: { offer: Offer }): JSX.Element {
               <b className={over ? 'dim' : ''}>{m.name}</b>
               <small>{memberSays(m, offer.every)}</small>
             </span>
-            {m.invite === null ? null : <Copy of={engine.urlOf(offer.code, m.invite)} words="Their link" />}
+            {m.invite !== null ? (
+              <Copy of={engine.urlOf(offer.code, m.invite)} words="Their link" />
+            ) : m.brought && !over && !m.payments.some((p) => p.state === 'arrived' || p.state === 'paid') ? (
+              <button type="button" className="m-copy" disabled={busy} onClick={() => ask(m.id)}>
+                Not them?
+              </button>
+            ) : null}
+            {sure === m.id ? (
+              <span className="gr-sure">
+                <small>
+                  Somebody else signed with the link of {m.name}? A new link puts them out, and {m.name} comes by it.
+                </small>
+                <button type="button" className="m-copy" onClick={() => ask(null)}>
+                  Leave it
+                </button>
+                <button
+                  type="button"
+                  className="m-copy"
+                  disabled={busy}
+                  onClick={() => void run(() => engine.inviteAgain(offer.id, m.id)).then(() => ask(null))}
+                >
+                  {busy ? 'One moment' : 'New link'}
+                </button>
+              </span>
+            ) : null}
           </div>
         );
       })}
+      <No words={no} />
     </Box>
   );
 }
@@ -226,8 +257,8 @@ function broughtBy(text: string): { people: { name: string; paidUntil: number }[
   for (const line of text.split('\n').map((l) => l.trim())) {
     if (line === '') continue;
     const [, name = '', year, month, day] = /^(.+?)[\s,;]+(\d{4})-(\d{2})-(\d{2})$/.exec(line) ?? [],
-      // Until that day is over, where the leader lives.
-      until = new Date(Number(year), Number(month) - 1, Number(day) + 1).getTime();
+      // Until that day is over, where the leader lives. Its last second, so that it reads as the day they typed.
+      until = new Date(Number(year), Number(month) - 1, Number(day) + 1).getTime() - 1000;
     if (name === '' || !Number.isFinite(until) || new Date(until - DAY / 2).getDate() !== Number(day)) return { people, bad: line };
     people.push({ name, paidUntil: until });
   }
@@ -244,7 +275,8 @@ function Bring({ offer }: { offer: Offer }): JSX.Element {
       <Box title="Members you have already">
         <div className="gr-in">
           <p className="rk-note">
-            Bring them along. They are in until the day they paid you for, and pay here from then on, once they said yes.
+            Bring them along. Each gets a link of their own. Once they have signed they are in until the day they paid you for, and pay here
+            from then on.
           </p>
           <button type="button" className="press quiet" onClick={() => open(true)}>
             Bring them

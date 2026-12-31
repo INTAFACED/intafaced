@@ -74,18 +74,30 @@ export interface GetPaidPart {
   connect(chat: Chat, opened: number): Promise<Done<Group>>;
   /** Members who have paid elsewhere until a day. They are in at once, and charged from then on once they said yes. */
   bring(offer: string, people: readonly { readonly name: string; readonly paidUntil: number }[]): Promise<Done<readonly Member[]>>;
-  /** `payment`: `Came.id`. Never more than `Came.left`. */
-  giveBack(payment: Came, amount: Dec, opened: number): Promise<Done<Back>>;
+  /** Somebody else came by the link that was meant for this member. They are out, and the right one gets a new link. Not once it was paid for. */
+  inviteAgain(offer: string, member: string): Promise<Done<readonly Member[]>>;
+  /** Never more than `Came.left`. The same amount of what was left goes back once, on however many devices it is pressed. */
+  giveBack(payment: Came, amount: Dec): Promise<Done<Back>>;
 
   // ---- whoever buys
-  /** `months`: so many are signed now, one payment for each. Nothing but the first leaves the wallet before its day. */
-  buy(page: Page, how: { readonly months: number; readonly opened: number; readonly invite?: string }): Promise<Done<Purchase>>;
+  /** The place that their leader keeps for them, with the day of its first payment. Nothing is signed, and nobody is in by it. */
+  place(page: Page, how: { readonly opened: number; readonly invite: string }): Promise<Done<Purchase>>;
+  /**
+   * `months`: so many are signed now, one payment for each. Nothing but the first leaves the wallet before its day. `begins`: with `invite`, the day of
+   * the first payment as it stood on the screen, in milliseconds. If it is another one by now, nothing is signed.
+   */
+  buy(
+    page: Page,
+    how: { readonly months: number; readonly opened: number } & ({ readonly invite?: undefined } | { readonly invite: string; readonly begins: number }),
+  ): Promise<Done<Purchase>>;
   /** Signs more months, or the lower price. */
   renew(purchase: Purchase, months: number): Promise<Done<Purchase>>;
   /** From the press on nothing more is sent. Whoever then signs it too has it from the network itself. */
   stop(purchase: Purchase): Promise<Done<Purchase | null>>;
   /** After they left the group: they stay a member all the same. */
   stay(purchase: Purchase): Promise<Done<Purchase>>;
+  /** Another account of the chat gets in, while nobody is in with this place. */
+  newDoor(purchase: Purchase): Promise<Done<Purchase>>;
 
   // ---- where the money isn't real
   readonly practice: {
