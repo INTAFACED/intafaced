@@ -5,9 +5,6 @@ const room = async (pg) => { await pg.goto('https://app.local-test.invalid/uc/ac
   if (!(await pg.getByRole('button',{name:'Send in',exact:true}).count())) { await pg.locator('button:not([inert] *):not([inert])').filter({hasText:/Nothing is protected yet|Protect your money|Protected money|Something waits/}).filter({visible:true}).last().click(); await pg.waitForTimeout(8000); } };
 const words = async (pg) => (await kit.pressable(pg)).slice(0,1100) + ' || ' + (await pg.locator('.k-set:visible').allInnerTexts()).join(' | ').replace(/\n+/g,' / ').slice(0,1300);
 const o = globalThis.o, pg = o.page;
-await o.snap('o-warning');
-await live(pg,'My main key is on this device').click(); await pg.waitForTimeout(12000);
-await o.snap('o-found');
-const before = await words(pg);
-const stop = pg.getByRole('button',{name:'Stop it'}).filter({visible:true});
-return 'stopButtons=' + await stop.count() + ' ' + before;
+await live(pg,'Stop it').click({delay:2500}); await pg.waitForTimeout(12000);
+await o.snap('o-stopped');
+return await words(pg);
