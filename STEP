@@ -1,6 +1,10 @@
-const got=[];
-const h = async r => { try{ const u=r.url(); if(!/\/(api|trpc|v1|auth|bank|identity)/.test(u)) return; const tx=await r.text(); if(/payIn|"userId"|partnerHolds|payYourself|"held"/i.test(u+tx)) got.push({p:new URL(u).pathname.slice(0,80), s:r.status(), t:tx.replace(/"(accessToken|token|refreshToken)":"[^"]+"/g,'"x":""').slice(0,500)}); }catch{} };
-page.on('response',h);
+let into=null;
+page.on('response', async r=>{ if(r.url().includes('payYourself.summary')){ try{ into=(await r.json()).result.data.payIn.address }catch{} } });
 await page.reload(); await page.waitForTimeout(9000);
-page.off('response',h);
-return got.slice(0,8);
+if(!into) return 'no pay-in';
+globalThis.into=into;
+await t.go('/'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'To an address'}).click(); await page.waitForTimeout(2000);
+await t.snap('b-toaddress');
+return {to:await page.locator('input:visible, textarea:visible').evaluateAll(a=>a.map(x=>(x.getAttribute('aria-label')||x.labels?.[0]?.innerText||x.placeholder||x.name))), a:(await page.locator('body').innerText()).split('Add money\nPay').pop().slice(-1200)};
