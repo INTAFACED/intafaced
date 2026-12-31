@@ -1,4 +1,4 @@
 globalThis.P = print;
 {
-const p = O.page; await mine(p); await back(p, '400'); await mine(p); await back(p, '0.01'); await O.snap('11-cent-over'); await mine(p); print('NOW', await say(p, 500)); globalThis.creds = (await O.keep()).credentials;
+const p = O.page; await mine(p); await row(p,'A day out of it').click(); await p.waitForTimeout(2500); print('DAY', (await box(p).innerText().catch(()=>say(p,1200))).replace(/\n+/g,' / ')); print(await k(p).locator('button').allInnerTexts());
 }
