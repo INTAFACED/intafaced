@@ -1,3 +1,4 @@
+import { parseScaledDecimal } from '@intafaced/contracts/compact-decimals';
 import type { Purchase } from './purchase.js';
 import { Setting } from './past.js';
 
@@ -72,10 +73,9 @@ export class Somebody {
 }
 /** Exact, or it isn't dollars and cents. */
 export function centsOf(text: unknown): bigint {
-  const [, sign, whole, part = ''] = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(text)) ?? [];
-  if (whole === undefined || /[1-9]/.test(part.slice(2))) throw new Error(`${String(text)} isn’t an amount in dollars and cents`);
-  const cents = BigInt(whole) * 100n + BigInt(part.slice(0, 2).padEnd(2, '0'));
-  return sign === '-' ? -cents : cents;
+  const cents = parseScaledDecimal(String(text), 2);
+  if (cents === null) throw new Error(`${String(text)} isn’t an amount in dollars and cents`);
+  return cents;
 }
 export const dollars = (cents: bigint): string => {
   const plus = cents < 0n ? -cents : cents;

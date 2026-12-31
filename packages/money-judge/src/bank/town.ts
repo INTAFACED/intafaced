@@ -2,10 +2,12 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isRecord } from '@intafaced/contracts/guards';
 import { freePort } from '@intafaced/feature-test-kit';
+import { z } from 'zod';
 import { Station } from '../power.js';
 import { identity, ledger, network, TOKEN, type Identity } from './around.js';
-import { asPerson, asService, asShop, door, keys, yes, type Door, type Keys, type Said } from './wires.js';
+import { asPerson, asService, asShop, at, door, keys, parsed, type Door, type Keys, type Said } from './wires.js';
 
 export interface TownOptions {
   /** A checkout with the bank already built: the one that is judged, with its own issuer and its own loop. */
@@ -18,15 +20,16 @@ export interface TownOptions {
   /** Of this day alone. */
   readonly folder: string;
 }
-export interface Notice {
-  readonly id: string;
-  readonly is: 'ask' | 'advice' | 'cleared' | 'released' | 'refund' | 'dispute' | 'won' | 'lost';
-  readonly card: string;
-  readonly minor: string;
-  readonly ask?: string | null;
-  readonly approved?: boolean;
-  readonly last?: boolean;
-}
+const NOTICE = z.object({
+  id: z.string(),
+  is: z.enum(['ask', 'advice', 'cleared', 'released', 'refund', 'dispute', 'won', 'lost']),
+  card: z.string(),
+  minor: z.string(),
+  ask: z.string().nullish(),
+  approved: z.boolean().optional(),
+  last: z.boolean().optional(),
+});
+export type Notice = Readonly<z.infer<typeof NOTICE>>;
 /** What happens to one notice between the issuer and the bank. */
 export type Post = 'goes' | 'is lost' | 'its answer is lost' | 'comes twice';
 export interface Listens {
@@ -37,6 +40,8 @@ export interface Listens {
   /** Whether the answer to something that the bank asks the issuer gets back to it. */
   isHeard(): boolean;
 }
+/** What an app sends, and whether it only looks something up. */
+export type Asks = Readonly<Record<string, unknown>> & { readonly reads?: boolean };
 export interface Answer {
   readonly status: number;
   /** What it says when it says yes. */
@@ -55,16 +60,6 @@ interface KeptLoop {
   }): Promise<void>;
 }
 const HTTP_MS = 20_000;
-const isObject = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null;
-export const at = (value: unknown, ...path: readonly string[]): unknown =>
-  path.reduce<unknown>((now, key) => (isObject(now) ? now[key] : undefined), value);
-const parsed = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-};
 
 /** The real bank and the real test issuer with everything they ask around them. Each of the two is a process that can go at any moment. */
 export class BankTown {
@@ -80,8 +75,13 @@ export class BankTown {
 
   private constructor(
     private readonly options: TownOptions,
-    private readonly keys: Keys,
-    private readonly doors: { readonly identity: Identity; readonly post: Door; readonly issuer: Door; readonly rest: readonly Door[] },
+    private readonly doors: {
+      readonly keys: Keys;
+      readonly identity: Identity;
+      readonly post: Door;
+      readonly issuer: Door;
+      readonly rest: readonly Door[];
+    },
     ports: { readonly issuer: number; readonly env: Readonly<Record<string, string>> },
   ) {
     this.issuerPort = ports.issuer;
@@ -109,12 +109,13 @@ export class BankTown {
     let town: BankTown | null = null;
     // Between the issuer and the bank, in both directions: whatever they tell each other can be lost, late or come twice.
     const post = await door(async ({ path, body, request }) => {
-      const notice = parsed(body) as Notice;
+      const notice = NOTICE.parse(parsed(body));
       const how = listens.post(notice);
-      if (how === 'is lost' || town === null || !town.bank.on) return null;
+      const bank = town?.bank;
+      if (how === 'is lost' || !bank?.on) return null;
       const send = async (): Promise<Said | null> => {
         const told = listens.sent(notice);
-        const said = await reach(`${town!.bank.url}${path}`, {
+        const said = await reach(`${bank.url}${path}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'issuer-signature': String(request.headers['issuer-signature']) },
           body,
@@ -133,9 +134,8 @@ export class BankTown {
       });
       return listens.isHeard() ? said : null;
     });
-    const values = (at(parsed(readFileSync(join(options.root, 'tooling/profiles/test-owner-values/bank.json'), 'utf8')), 'values') ??
-      {}) as Readonly<Record<string, { readonly value: string }>>;
-    const value = (name: string): Record<string, string> => ({ [name]: values[name]?.value ?? '' });
+    const values = parsed(readFileSync(join(options.root, 'tooling/profiles/test-owner-values/bank.json'), 'utf8'));
+    const value = (name: string): Record<string, string> => ({ [name]: String(at(values, 'values', name, 'value') ?? '') });
     const env = {
       APP_ENV: 'test',
       NODE_ENV: 'test',
@@ -173,7 +173,11 @@ export class BankTown {
       RAIL_ISSUER_URL: toIssuer.url,
       RAIL_ISSUER_SECRET_FILE: secret,
     };
-    town = new BankTown(options, secrets, { identity: who, post, issuer: toIssuer, rest: [books, chain] }, { issuer: issuerPort, env });
+    town = new BankTown(
+      options,
+      { keys: secrets, identity: who, post, issuer: toIssuer, rest: [books, chain] },
+      { issuer: issuerPort, env },
+    );
     return town;
   }
   get identity(): Identity {
@@ -232,20 +236,24 @@ export class BankTown {
     const body = JSON.stringify(notice);
     return reach(`http://127.0.0.1:${this.issuerPort}/events`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...asShop(this.keys, body) },
+      headers: { 'content-type': 'application/json', ...asShop(this.doors.keys, body) },
       body,
     });
   }
 
   // ---- the bank
   /** What somebody's app asks. Null: no answer. */
-  async app(user: string, path: string, input: unknown, reads = false): Promise<Answer | null> {
+  async app(user: string, path: string, { reads = false, ...input }: Asks): Promise<Answer | null> {
     if (!this.bank.on) return null;
     const said = await reach(
       `${this.bank.url}/trpc/${path}${reads ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`,
       reads
-        ? { method: 'GET', headers: asPerson(this.keys, user) }
-        : { method: 'POST', headers: { ...asPerson(this.keys, user), 'content-type': 'application/json' }, body: JSON.stringify(input) },
+        ? { method: 'GET', headers: asPerson(this.doors.keys, user) }
+        : {
+            method: 'POST',
+            headers: { ...asPerson(this.doors.keys, user), 'content-type': 'application/json' },
+            body: JSON.stringify(input),
+          },
     );
     if (said === null) return null;
     const json = parsed(said.text);
@@ -261,20 +269,23 @@ export class BankTown {
       body: JSON.stringify({ account: { venueId: 'test-partner-bank', owner, subAccount: null } }),
     });
     const rows = said?.status === 200 ? at(parsed(said.text), 'value') : null;
-    return Array.isArray(rows) ? (rows as readonly Readonly<Record<string, unknown>>[]) : null;
+    return Array.isArray(rows) ? rows.filter(isRecord) : null;
   }
   private readonly tool = async (route: string, what: unknown): Promise<{ status: number; json: unknown }> => {
     const body = JSON.stringify(what);
     const said = await reach(`${this.bank.url}/test-partner${route}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...asService(this.keys, 'svc-ops', body) },
+      headers: { 'content-type': 'application/json', ...asService(this.doors.keys, 'svc-ops', body) },
       body,
     });
     if (said === null) throw new Error('the bank gave no answer');
     return { status: said.status, json: parsed(said.text) };
   };
   private async loop(): Promise<KeptLoop> {
-    return (this.kept ??= (await import(pathToFileURL(join(this.options.root, 'tooling/beta/active-account-kept.mjs')).href)) as KeptLoop);
+    // What is imported at run time has no type: this one is written down where the beta uses it.
+    const loop: KeptLoop = this.kept ?? (await import(pathToFileURL(join(this.options.root, 'tooling/beta/active-account-kept.mjs')).href));
+    this.kept = loop;
+    return loop;
   }
   /** Somebody whose account the beta's own loop looks after. */
   async remembers(user: string, wallet: string, spending: bigint): Promise<void> {
@@ -295,7 +306,7 @@ export class BankTown {
         pause: (ms) => new Promise((done) => setTimeout(done, Math.min(ms, 600))),
       });
       const kept = parsed(readFileSync(join(this.options.folder, 'active-account-kept.json'), 'utf8'));
-      const isBack = isObject(kept) && Object.values(kept).every((one) => at(one, 'bank') === `start ${start}`);
+      const isBack = isRecord(kept) && Object.values(kept).every((one) => at(one, 'bank') === `start ${start}`);
       if (isBack && this.bank.on && this.bank.starts === start) this.whole = start;
       return isBack ? null : 'not everybody has got back what lay there';
     } catch (err) {
@@ -327,4 +338,3 @@ async function reach(url: string, init: RequestInit): Promise<Said | null> {
 /** Everything that has to lie in that checkout. */
 export const isBuilt = (root: string, program: string): boolean =>
   existsSync(program) && existsSync(join(root, 'packages/pretend-rails/src/issuer.mjs'));
-export { yes };

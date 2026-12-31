@@ -24,7 +24,9 @@ export class Setting<T> {
     return this.all.filter((one) => one.from <= to && one.until >= from).map((one) => one.is);
   }
   get now(): T {
-    return this.all.at(-1)!.is;
+    const last = this.all.at(-1);
+    if (last === undefined) throw new Error('a setting always has something');
+    return last.is;
   }
   /** Only one is possible from here on. */
   get isSure(): boolean {

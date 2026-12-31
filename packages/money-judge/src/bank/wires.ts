@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { isRecord } from '@intafaced/contracts/guards';
 
 /** What our services sign for each other, and what the test issuer signs. The keys are made for one day and thrown away. */
 export const keys = () => ({ edge: randomBytes(32).toString('hex'), inside: randomBytes(32).toString('hex'), issuer: randomBytes(32) });
@@ -13,6 +14,7 @@ export function asPerson({ edge }: Keys, user: string): Record<string, string> {
   const said = JSON.stringify({
     sub: user,
     scopes: ['bank:read', 'bank:write'],
+    // oxlint-disable-next-line garden/no-made-up-principal -- it signs for the made people of one day, with a key that only that day's bank knows
     tier: 'full',
     mfa: true,
     sid: '99999999-9999-4999-8999-999999999999',
@@ -69,3 +71,12 @@ export async function door(answers: Answers): Promise<Door> {
   };
 }
 export const yes = (what: unknown): Said => ({ status: 200, text: JSON.stringify(what) });
+export const at = (value: unknown, ...path: readonly string[]): unknown =>
+  path.reduce<unknown>((now, key) => (isRecord(now) ? now[key] : undefined), value);
+export const parsed = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
