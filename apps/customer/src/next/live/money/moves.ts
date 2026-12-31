@@ -67,6 +67,7 @@ const step = (words: string, at: Time | null, state?: MoveStep['state']): MoveSt
 });
 
 export function moveOf(one: Moved, now: Time): Move {
+  if (one.row && 'spent' in one.row) return one.row.spent;
   const { from, to } = ends(one);
   const [left, landing, spending] = [
     one.row && 'left' in one.row ? one.row.left : null,

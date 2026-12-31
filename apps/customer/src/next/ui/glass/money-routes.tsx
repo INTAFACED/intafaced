@@ -100,7 +100,7 @@ const state = (m: Move): string =>
           ? left(m.expected - Date.now())
           : 'on its way';
 function told(m: Move): [string, string] {
-  const to = m.to.where === 'somebody' ? ((m.to as { name: string | null }).name ?? 'somebody') : NAMES[m.to.where];
+  const to = ('name' in m.to && m.to.name) || (m.to.where === 'somebody' ? 'somebody' : NAMES[m.to.where]);
   return [
     sumIn(m.asset, carried(m)),
     m.needs
