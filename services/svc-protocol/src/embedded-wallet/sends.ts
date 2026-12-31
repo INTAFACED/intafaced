@@ -131,7 +131,7 @@ export class PostgresSendStore implements SendStore {
     });
   }
 
-  async handIn({ wallet, chainId }: Of, id: string, one: HandedIn) {
+  async handIn({ wallet, chainId }: Of, id: string, one: HandedIn): Promise<'handed in' | 'closed'> {
     let is: 'handed in' | 'closed' = 'closed';
     await this.inTurn({ wallet, chainId }, async (sql) => {
       const again = await sql`
