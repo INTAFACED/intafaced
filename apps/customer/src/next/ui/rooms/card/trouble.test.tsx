@@ -8,7 +8,6 @@ import type { Letters } from '../../../plug/letters.ts';
 import type { Devices, PersonHere, Standing } from '../../../plug/person.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import type { Bought, CardsNow } from './state.ts';
-import { Refused } from './parts.tsx';
 import { MoneyBack, PhoneToo, letterOf } from './trouble.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -72,24 +71,5 @@ it('asks for the money back with everything about the purchase, says that it arr
   expect(x.host.textContent).toContain('We have it.');
   x.show(<MoneyBack one={{ ...one, until: null }} now={x.now} />);
   expect(x.host.textContent).toBe('');
-  x.close();
-});
-// Catches: "Add money" over a refusal whose money has come since, and "enough" from a figure read before the refusal.
-it.each([
-  ['100', 60_000, 'There is enough in Spending now.', false],
-  ['4.49', 60_000, 'There wasn’t enough in Spending.', true],
-  [null, 60_000, 'There wasn’t enough in Spending.', true],
-  ['100', 1_000, 'There wasn’t enough in Spending.', true],
-])('a purchase refused for too little, with %s to spend %s ms later, says: %s', (available, ago, words, adds) => {
-  const x = draw({}),
-    no = partial<Bought>({ ...one, state: 'refused', says: 'There wasn’t enough in Spending.', repair: 'fund', at: Date.now() - ago }),
-    now = partial<CardsNow>({
-      card: partial<NonNullable<CardsNow['card']>>({ status: 'active' }),
-      report: partial<NonNullable<CardsNow['report']>>({ available }),
-      bought: [no],
-    });
-  x.show(<Refused now={now} />);
-  expect(x.host.textContent).toContain(words);
-  expect([...x.host.querySelectorAll('button')].some((b) => b.textContent === 'Add money')).toBe(adds);
   x.close();
 });

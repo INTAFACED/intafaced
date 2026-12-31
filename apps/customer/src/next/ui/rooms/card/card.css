@@ -546,6 +546,10 @@
     }
   }
 }
+.ph .rm .cd-back-form {
+  /* What stands at the foot of the phone never lies over its buttons. */
+  scroll-margin-bottom: 132px;
+}
 .ph .rm .cd-back-form > div > :is(.press, .m-copy) {
   --bh: 40px;
   --bf: 14px;
