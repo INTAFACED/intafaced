@@ -1,3 +1,0 @@
-const mk = async () => page.evaluate(async () => { const q = await fetch('/v1/records', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': 'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk' }, body: JSON.stringify({ address: '0x' + 'ab13'.repeat(10) }) }); return (await q.json()).id; });
-const id = await mk(); print(id, await page.evaluate(() => fetch('/v1/pace').then((x) => x.text())));
-for (let i = 0; i < 9; i++) { await kit.wait(20000); print(await page.evaluate((x) => fetch('/v1/records/' + x).then((y) => y.json()).then((j) => JSON.stringify([j.state, j.progress, j.failure])), id)); }
