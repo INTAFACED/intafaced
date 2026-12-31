@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { TypedDataDefinition } from 'viem';
 import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { AuthError, type Principal } from '@intafaced/auth';
+import { AuthError, refuseKeys, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
 import {
   VenueRefusalError,
@@ -654,6 +654,8 @@ export class VenueSpotConditionals implements AgentUse {
       return { restsOn: 'venue', actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused };
     }
 
+    // From here on nobody signs any more: our engine sends the order with the permission they gave it once.
+    refuseKeys(principal);
     assertTradingLevel(principal, 'place_order');
     if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
       throw new SpotConditionalError('trade.spot_agent_unapproved', 'your account is frozen, so no conditional order can be placed', 409);
@@ -864,6 +866,7 @@ export class VenueSpotConditionals implements AgentUse {
   }
 
   async cancel(principal: Principal, id: string): Promise<SpotConditionalView> {
+    refuseKeys(principal);
     for (let attempt = 0; attempt < MOVED_ON_RETRIES; attempt += 1) {
       const row = await this.deps.store.get(principal.userId, id);
       if (!row) throw new SpotConditionalError('trade.spot_conditional_unknown', 'no conditional order with that id on your account', 404);
@@ -898,6 +901,7 @@ export class VenueSpotConditionals implements AgentUse {
   }
 
   async modify(principal: Principal, id: string, req: { triggerPrice?: unknown; limitPrice?: unknown }): Promise<SpotConditionalView> {
+    refuseKeys(principal);
     const row = await this.deps.store.get(principal.userId, id);
     if (!row) throw new SpotConditionalError('trade.spot_conditional_unknown', 'no conditional order with that id on your account', 404);
     if (row.kind === 'oto') bad('a linked close has no stop to modify; cancel it instead');

@@ -710,10 +710,11 @@ export function usePlan(m: Market, seat: Seat = '') {
         : !selected && m.kind === 'perp' && standing.is !== 'known'
           ? 'Waiting for open trades'
           : null;
-  // Our service places nothing new for a frozen account, and allows no browser to trade. A close at the market goes on: the wallet signs it itself.
+  // Our service places nothing new for a frozen account, and allows no browser to trade. A close at the market goes on: the wallet signs it itself,
+  // so it waits for no other permission and for no answer about one.
   const stopped = !frozen ? null : !selected || m.kind !== 'perp' ? FROZEN_NEW : kind === 'limit' ? FROZEN_LIMIT : null,
     asked = val(who),
-    bare = frozen && asked?.next?.allows,
+    bare = frozen && asked?.as === 'person' && !asked.next?.wallet && !asked.noWalletYet,
     step = bare ? undefined : asked?.next;
   const barred = stopped ?? (bare ? undefined : asked?.blocked);
   const blocked =

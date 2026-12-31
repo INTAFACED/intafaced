@@ -223,7 +223,13 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     await approveAgent();
     const before = await balances();
     const body = twap({ triggerPrice: '200', limitPrice: '210' });
+    // Catches: a program's key that buys with the permission the person gave our engine.
+    const program = { ...person, kid: 'key-1' } as Principal;
+    const no = { code: 'scope.interactive_only' };
+    await expect(algo.create(program, body, 'DE')).rejects.toMatchObject(no);
+    expect(store.rows.size).toBe(0);
     const made = await algo.create(person, body, 'DE');
+    await expect(algo.amend(program, made.id, { triggerPrice: a('190') })).rejects.toMatchObject(no);
     expect(made).toMatchObject({
       kind: 'twap',
       side: 'buy',
@@ -249,7 +255,7 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     expect(await algo.tick()).toEqual({ sent: 0 });
     expect(await algo.get(person, made.id)).toMatchObject({ awaitingTrigger: true, childrenEmitted: 0, state: 'live', status: 'active' });
 
-    expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelled', state: 'canceled', childrenEmitted: 0 });
+    expect(await algo.cancel(program, made.id)).toMatchObject({ status: 'cancelled', state: 'canceled', childrenEmitted: 0 });
     expect(await refusedWith(algo.amend(person, made.id, { totalQty: a('1') }))).toEqual({ code: 'trade.algo_bad_state' });
     expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelled' });
     expect(await algo.tick()).toEqual({ sent: 0 });

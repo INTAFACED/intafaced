@@ -23,8 +23,11 @@ export interface Paid {
   readonly title: string;
   /** What the one who is paid was called then. Null: whoever opens the link. */
   readonly payee: string | null;
-  /** `signed`: the wallet signed it for somebody else to hand in, and no part of the app says what it is for. */
-  readonly kind: 'person' | 'link' | 'purchase' | 'membership' | 'refund' | 'saving' | 'signed';
+  /**
+   * `signed`: the wallet signed it for somebody else to hand in, and no part of the app says what it is for. `sent`: the wallet was let send it itself, and
+   * the network has shown nothing of it. It can have been turned down on its way.
+   */
+  readonly kind: 'person' | 'link' | 'purchase' | 'membership' | 'refund' | 'saving' | 'signed' | 'sent';
   readonly amount: Dec;
   /** `on its way`: signed, and the network shows nothing of it. `later`: it can't be taken before `from`. `over`: it never left, and can't any more. */
   readonly state: 'later' | 'on its way' | 'arrived' | 'over';

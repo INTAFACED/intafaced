@@ -71,8 +71,12 @@ export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why'
   };
   return say[state];
 }
-/** What the next one does on its day. While nobody has agreed to it, it isn't said to go. */
-export function nextSays({ payments }: { readonly payments: readonly Pick<Payment, 'state' | 'why' | 'final'>[] }): string {
+/** What the next one does on its day. While nobody has agreed to it, or it costs less than they signed, it isn't said to go. */
+export function nextSays({
+  asks,
+  payments,
+}: Pick<Purchase, 'asks'> & { readonly payments: readonly Pick<Payment, 'state' | 'why' | 'final'>[] }): string {
+  if (asks === 'cheaper') return 'Goes once you have signed the lower price';
   const waits = payments.find(isUnchecked);
   return waits ? paymentSays(waits) : 'Goes by itself';
 }

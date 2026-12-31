@@ -102,16 +102,20 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
   };
 }
 
-/** Given up before it left, because it was due in a freeze. */
-const KEPT = { state: 'stopped', why: 'frozen' } as const;
+/** Why something to give back was given up before it left. It is given back anew, or not at all. */
+const GIVEN_UP: ReadonlyMap<string | null, { readonly why: 'frozen' | null; readonly words: string }> = new Map([
+  ['money.frozen', { why: 'frozen', words: 'your account was frozen' }],
+  ['money.off', { why: null, words: 'you had stopped payments from your wallet' }],
+]);
+const givenUp = (b: PaymentRow) => (b.dead_at !== null && b.signature === null && b.seen === null ? GIVEN_UP.get(b.no_code) : undefined);
 /** Money that goes back waits until the payment itself is there for good. Otherwise the network could take the one back and keep the other. */
 export async function backOf(app: App, b: PaymentRow, pay: PaymentRow): Promise<Back> {
   const [who] = await app.sql<{ name: string }[]>`SELECT name FROM members WHERE id = ${b.member_id}`;
   // svc-money has to see for itself that the payment is there for good, a moment after we do.
   const waits = pay.outcome !== 'paid' || (b.asks && b.problem === null);
-  const isKept = b.no_code === 'money.frozen' && b.dead_at !== null && b.signature === null && b.seen === null;
-  const said = isKept
-    ? KEPT
+  const kept = givenUp(b);
+  const said = kept
+    ? { state: 'stopped' as const, why: kept.why }
     : stateOfPayment(payingOf(b), {
         verdict: {
           held: new Map(waits ? [[b.id, 'final' as const]] : []),
@@ -603,10 +607,11 @@ function needsOf(
   for (const { w, p, back, coming } of lines) {
     // One that they only looked at says nothing about what became of the others.
     const last = w.backs.filter((b) => b.back_of === p.id && (b.signature !== null || b.dead_at !== null)).at(-1);
-    if (last?.no_code === 'money.frozen' && last.dead_at !== null && last.signature === null && back + coming < cameUnits(p))
+    const kept = last && givenUp(last);
+    if (kept && back + coming < cameUnits(p))
       needs.push({
         what: 'back',
-        words: `$${toAmount(BigInt(last.units))} didn’t go back to ${w.member.name}, because your account was frozen. Give it back again if you still want to.`,
+        words: `$${toAmount(BigInt(last.units))} didn’t go back to ${w.member.name}, because ${kept.words}. Give it back again if you still want to.`,
         payment: p.id,
         group: null,
       });

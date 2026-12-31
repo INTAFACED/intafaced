@@ -23,15 +23,20 @@ const SCREENS: Screens = {
 };
 
 export function Rooms(props: RoomsProps): JSX.Element {
-  const { room, inside } = useStands(SCREENS, props, (say, press) => (
-    <Pane className="rm-words">
+  const {
+    room,
+    inside,
+    shut = false,
+  } = useStands(SCREENS, props, (say, title) => (
+    <Pane className="rm-words" label={title}>
+      <Title>{title}</Title>
       <p className="words">{say}</p>
-      {press}
     </Pane>
   ));
   return (
-    <main className={`rm${room ? '' : ' rm-all'}`} data-room={room?.name}>
-      {room ? inside : <Everything {...props} />}
+    <main className={`rm${room && !shut ? '' : ' rm-all'}`} data-room={room?.name}>
+      {inside}
+      {room && !shut ? null : <Everything {...props} />}
     </main>
   );
 }
