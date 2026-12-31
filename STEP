@@ -1,4 +1,1 @@
-await PG.keyboard.press('Escape'); await kit.wait(500); await PG.keyboard.press('Control+k'); await kit.wait(700); await PG.keyboard.press('Control+a'); await PG.keyboard.type('day limit 1.5'); await kit.wait(1500);
-const box=async()=>(await PG.locator('[role=dialog]').filter({visible:true}).allInnerTexts()).map((x)=>x.replace(/\s+/g,' ').slice(0,1100));
-await PG.keyboard.press('Enter'); await kit.wait(1500); print('REVIEW', await box()); await t.snap('own-limit-review');
-const b=PG.getByRole('button',{name:/^(Hold to )?Set it/}).filter({visible:true}); if(await b.count()) await b.last().click({delay:1500}); await kit.wait(3500); print('SET', new Date().toISOString(), await box()); await t.snap('own-limit-set');
+await PG.keyboard.press('Escape'); const s0=Date.now(); let x='',f=0; while(Date.now()-s0<35000){ x=await B(); if(/It is over/.test(x)) { if(++f>3) break; } await kit.wait(1200);} print(new Date().toISOString(), PG.url(), x.slice(40,2700)); await t.snap('own-limit-run');
