@@ -192,6 +192,37 @@ const alike = (a: Desks, b: Desks): boolean => same(a.all, b.all) && same(a.gone
 /** A look at what a scan found is never kept. */
 const own = (d: Desks): Desks => (d.all.some((s) => s.research) ? { ...d, all: d.all.filter((s) => !s.research) } : d);
 
+/**
+ * What this window shows of `d`: the desks as they are kept, without the panels that stand in a window of their own here. `like`: the desks as they stood
+ * here so far. One that is the same as before stays exactly as it was.
+ */
+function bare(s: Store, d: Desks, like: Desks): Desks {
+  const whole = s.whole(like);
+  if (whole === like) return d;
+  const all = d.all.map((one) => {
+    const [here, full] = [find(like.all, one.id), find(whole.all, one.id)];
+    if (!here || !full || here === full) return one;
+    const at: SetUp['at'] = { ...one.at };
+    for (const w of Object.keys(full.at) as Width[]) {
+      const [h, f, now] = [here.at[w], full.at[w]!, one.at[w]];
+      if (h === f || !now) continue;
+      if (same(now, f)) {
+        if (h) at[w] = h;
+        else delete at[w];
+        continue;
+      }
+      for (const id of Object.keys(f.boxes)) if (!now.boxes[id] && h && !h.boxes[id]) s.forget(id);
+      const out = Object.keys(now.boxes).filter((id) => f.boxes[id] && h && !h.boxes[id]),
+        tree = out.length ? without(now.tree, out, knows(now.boxes, s.kinds)) : null;
+      if (!tree) continue;
+      s.pair(one.id, w, tree, now.tree);
+      at[w] = { tree, boxes: Object.fromEntries(Object.entries(now.boxes).filter(([id]) => !out.includes(id))) };
+    }
+    return { ...one, at };
+  });
+  return { ...d, all };
+}
+
 type By = Readonly<Record<string, number>>;
 /** How long a tab makes sure that the others know a change of its own. */
 const SURE_MS = 30_000;
@@ -275,7 +306,8 @@ export function keep(s: Store, next: Desks, byHand: boolean): Desks {
     was = s.seen,
     { setUp, width, desk, desks: old, area } = s.read(),
     stands = next.on === old.on ? next.on : null,
-    mine = own(next),
+    whole = s.whole(next),
+    mine = own(whole),
     ready = (id: string): Desk | null => {
       const one = find(old.all, id);
       return one?.made ? asKept(deskAt({ ...one, at: {}, before: {} }, area.w, area.h, s.kinds)) : null;
@@ -286,7 +318,7 @@ export function keep(s: Store, next: Desks, byHand: boolean): Desks {
   const front = s.front ?? s.left ?? next.on,
     on = find(next.all, front)?.research?.from ?? front,
     file = { ...out, on: find(out.all, on) ? on : out.on },
-    view = shown(file, next, stands);
+    view = shown(file, whole, stands);
   s.unjoined = false;
   s.seen = own(view);
   page.n += 1;
@@ -296,13 +328,13 @@ export function keep(s: Store, next: Desks, byHand: boolean): Desks {
   ];
   write(s, page, file, by);
   for (const other of s.rooms.desks) if (other !== s) follow(other, was, mine, file);
-  return view;
+  return bare(s, view, next);
 }
 /** Another window of this page changed something: the same here, and what it found of another tab. */
 function follow(s: Store, was: Desks, mine: Desks, file: Desks): void {
   const { desks } = s.read(),
     here = (d: Desks): Desks => shown(file, carry(was, mine, d), desks.on),
-    next = here(desks),
+    next = bare(s, here(s.whole(desks)), desks),
     seen = own(here(s.seen));
   rebase(s, s.seen, seen);
   s.seen = seen;
