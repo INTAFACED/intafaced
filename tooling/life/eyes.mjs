@@ -15,7 +15,10 @@ export async function moneySays(p) {
   const body = await text(page.locator('body'));
   const wallet = amount(body, 'Your wallet Only you have the key');
   const dollars = amount(body, 'Your wallet Only you have the key \\$[\\d,.]+ Dollars') ?? 0n;
+  const at = body.indexOf('Your wallet Only you have the key');
   return {
+    // Its own words, for whoever has to find out why no amount stands there.
+    row: at < 0 ? 'no wallet on the page' : body.slice(at, at + 160),
     all: amount(body, 'Everything you have'),
     trading: amount(body, 'Trading Kept by INTAFACED(?:, [−+]\\$[\\d,.]+ in 24h)?'),
     wallet: dollars,
@@ -43,6 +46,7 @@ export async function appKnows(p, s, { seconds = 12 } = {}) {
       ['what is kept back', a.kept, parts['Spending, set aside'] + (dust ? parts.trading : 0n)],
       ['everything they have', a.all, own + (a.coins ?? 0n)],
     ];
+    if (a.wallet !== parts.wallet && a.coins === null) tells.push([`the wallet has no amount beside it (“${a.row}”)`, null, parts.wallet]);
     if (a.canSpend !== null) tells.push(['what they can spend', a.canSpend, parts.wallet + free]);
     wrong = tells
       .filter(([, app, is]) => !near(app, is))
