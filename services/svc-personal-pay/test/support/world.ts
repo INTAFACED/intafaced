@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
 import { connect, createServer as createLine } from 'node:net';
@@ -57,8 +57,6 @@ async function itsOwn(url: string, services: number): Promise<string> {
   return Object.assign(new URL(url), { username: 'svc_personal_pay', password: 'test' }).href;
 }
 
-const SECRET = 'TEST-what-our-own-services-know-us-by';
-
 /** A real Postgres, a real chain, the real service, and stand-ins for who people are, which believe the front door and nobody else. */
 export class World {
   readonly door = pretendFrontDoor();
@@ -68,7 +66,7 @@ export class World {
   /** Whose account is frozen, by their id, as svc-identity knows it. */
   readonly frozen = new Set<string>();
   /** What it knows our services by. A copy that was started before svc-money stood beside it still has the first one. */
-  private readonly secrets = [SECRET];
+  private readonly secrets: string[] = [];
   /** It doesn't say whether an account is frozen. */
   freezeSilent = false;
   /** Runs once it has made up its mind and before anybody hears it. */
@@ -108,6 +106,7 @@ export class World {
     chmodSync(keyFile, 0o600);
     const people = createServer();
     const at = `http://127.0.0.1:${peoplePort}`;
+    const word = randomBytes(32).toString('hex');
     const world = new World(chain, server, database, people, dir, {
       APP_ENV: 'test',
       NODE_ENV: 'test',
@@ -121,11 +120,12 @@ export class World {
       PERSONAL_PAY_POLL_MS: '40',
       PERSONAL_PAY_RETRY_SECONDS: '1',
       IDENTITY_URL: at,
-      INTERNAL_SERVICE_SECRET: SECRET,
+      INTERNAL_SERVICE_SECRET: word,
       INTERNAL_SERVICE_BODY_BIND: 'require',
       PROTOCOL_URL: at,
     });
     Object.assign(world.env, world.door.settings);
+    world.secrets.push(word);
     world.answerForPeople();
     await new Promise<void>((ready) => people.listen(peoplePort, '127.0.0.1', ready));
     // Every test here holds with the other parts of the app beside it as well: `BESIDE_MONEY=1`.
