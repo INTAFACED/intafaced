@@ -3,6 +3,7 @@ import { practiceRunner, savingsPlace } from '@intafaced/savings-pool';
 import { encodeFunctionData, erc20Abi, parseAbi, type Address, type Hex } from 'viem';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { loadArtifact } from '../chain/artifacts.js';
+import { whileFrozen } from '../keeper/while-frozen.js';
 import type { Act, Transaction } from './while-paused.js';
 import { leavesFromSetting, testSpending, whatLeaves } from './what-leaves.js';
 
@@ -16,7 +17,12 @@ const ELSEWHERE = { chainId: 421_614, token: OTHER_COIN, to: `0x${'08'.repeat(20
 const [SAVINGS, RUNNER] = [`0x${'5a'.repeat(20)}`, `0x${'a5'.repeat(20)}`] as const;
 const own = { trading: [{ ...dollars, to: TRADING }, ELSEWHERE], spending: testSpending, savings: { at: SAVINGS, runner: RUNNER } };
 const KEEPER = `0x${'6e'.repeat(20)}` as const;
-const pays = (act: Act) => whatLeaves({ door: { ask }, dollars, own, keeperOn: () => KEEPER })(ME, act);
+/** The list that a freeze goes by, on a network where the limit is 100 a day and 50 for one address. */
+const readContract = vi.fn();
+const never = async () => Promise.reject(new Error('nobody asks this'));
+const { protects } = whileFrozen({ freeze: { frozen: never }, peopleOf: never });
+const tightens = ({ data }: { data: string }) => protects({ client: { readContract } as never, keeper: KEEPER }, data as Hex);
+const pays = (act: Act) => whatLeaves({ door: { ask }, dollars, own, keeperOn: () => KEEPER, tightens })(ME, act);
 const typed = (
   primaryType: string,
   message: Readonly<Record<string, unknown>> = {},
@@ -321,13 +327,7 @@ it('holds what protected money pays somebody else while payments are stopped, an
   const [account, ZERO] = [`0x${'5a'.repeat(20)}`, `0x${'0'.repeat(40)}`];
   const keeper = (functionName: string, args: readonly unknown[]) =>
     goes({ to: KEEPER, data: encodeFunctionData({ abi, functionName, args }) });
-  const theirs = (to: string): readonly Act[] => [
-    keeper('setOwner', [account, to]),
-    keeper('setHeir', [account, to, 0]),
-    keeper('setGuardians', [account, [MINE, to], 1, 1]),
-  ];
   const out = (to: string): readonly Act[] => [
-    ...theirs(to),
     keeper('pay', [account, DOLLARS, to, 5n]),
     keeper('paySlowly', [account, DOLLARS, to, 5n]),
     keeper('leave', [account, to]),
@@ -344,18 +344,58 @@ it('holds what protected money pays somebody else while payments are stopped, an
   ask.mockClear().mockRejectedValue(new Error('no answer'));
   for (const act of [
     ...out(MINE),
-    ...theirs(ZERO),
-    keeper('setGuardians', [account, [], 0, 0]),
     keeper('pay', [account, DOLLARS, TRADING, 5n]),
     keeper('stop', [account, 0n, [], []]),
     keeper('alive', [account]),
-    keeper('accept', [account]),
     keeper('setDaily', [account, ZERO]),
     keeper('recover', [account, SHOP, false, 0n, [], []]),
     keeper('inherit', [account]),
   ])
     expect(await pays(act)).toBeNull();
   expect(ask).not.toHaveBeenCalled();
+});
+
+// Catches: payments that are stopped, and somebody else who has the whole account two weeks later.
+it('holds whatever loosens protected money while payments are stopped, and never what tightens it', async () => {
+  const { abi } = loadArtifact('AccountKeeper');
+  const account = `0x${'5a'.repeat(20)}`;
+  const keeper = (functionName: string, args: readonly unknown[]) =>
+    goes({ to: KEEPER, data: encodeFunctionData({ abi, functionName, args }) });
+  const limit = (perDay: bigint, perPayee: bigint) => keeper('setLimit', [account, DOLLARS, { perDay, perPayee }]);
+  const cap = (perDay: bigint) => keeper('setCap', [account, DOLLARS, SHOP, perDay]);
+  const reads = async ({ functionName }: { functionName: string }) => (functionName === 'limitOf' ? [100n, 50n] : [30n, true]);
+  readContract.mockReset().mockImplementation(reads);
+  const looser = [
+    keeper('setOwner', [account, SHOP]),
+    keeper('setOwner', [account, MINE]),
+    keeper('setDaily', [account, SHOP]),
+    keeper('setGuardians', [account, [SHOP], 1, 1]),
+    keeper('setHeir', [account, SHOP, 60]),
+    keeper('accept', [account]),
+    limit(101n, 50n),
+    limit(100n, 51n),
+    cap(31n),
+    goes({ to: KEEPER, data: '0x12345678' }),
+  ];
+  for (const act of looser) {
+    ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
+    expect([act, await pays(act)]).toEqual([act, 'off']);
+    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
+    ask.mockRejectedValueOnce(new Error('no answer'));
+    expect(await pays(act)).toBe('limit unanswered');
+    // The rules of the account itself hold it otherwise.
+    expect(await pays(act)).toBeNull();
+  }
+  ask.mockClear().mockRejectedValue(new Error('no answer'));
+  for (const act of [limit(100n, 50n), limit(0n, 0n), cap(30n), cap(0n)]) expect([act, await pays(act)]).toEqual([act, null]);
+  expect(ask).not.toHaveBeenCalled();
+  // Nobody can compare it, so it counts as one that rises.
+  readContract.mockRejectedValue(new Error('no answer'));
+  expect(await pays(limit(0n, 0n))).toBe('limit unanswered');
+  const nobodySays = whatLeaves({ door: { ask }, dollars, own, keeperOn: () => KEEPER, tightens: never });
+  expect(await nobodySays(ME, limit(0n, 0n))).toBe('limit unanswered');
+  // With the network away a stop goes all the same.
+  expect(await pays(keeper('stop', [account, 0n, [], []]))).toBeNull();
 });
 
 it('makes the address of somebody’s Spending as the bank’s own test does', () => {

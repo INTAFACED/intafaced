@@ -19,7 +19,6 @@ interface Place {
 export interface OwnAccounts {
   /** The key by which that account is theirs, once they have known of it for a day. Null: it isn't, or not yet. */
   keyOf(at: Place): Promise<string | null>;
-  isNoted(at: Place, key: string): Promise<boolean>;
   /** Only for an account that is on their list, and only after they were told. Noted already: it stays as old as it was. */
   note(at: Place, key: string): Promise<void>;
 }
@@ -32,12 +31,6 @@ export const postgresOwnAccounts = (sql: Sql): OwnAccounts => ({
       WHERE user_id = ${userId}::uuid AND chain_id = ${chainId} AND lower(account) = ${account.toLowerCase()}
         AND own_since <= now() - make_interval(hours => ${OWN_AFTER_HOURS})`;
     return row?.own_key ?? null;
-  },
-  async isNoted({ userId, chainId, account }, key) {
-    const [row] = await sql`
-      SELECT 1 FROM protocol.followed_accounts
-      WHERE user_id = ${userId}::uuid AND chain_id = ${chainId} AND lower(account) = ${account.toLowerCase()} AND own_key = ${key.toLowerCase()}`;
-    return row !== undefined;
   },
   async note({ userId, chainId, account }, key) {
     await sql`

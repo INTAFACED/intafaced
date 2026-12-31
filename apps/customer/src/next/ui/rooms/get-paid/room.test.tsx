@@ -20,7 +20,7 @@ import type {
 } from '../../../plug/rooms/get-paid.ts';
 import { monthOf } from './month.tsx';
 import { Room } from './room.tsx';
-import { byDay, EXAMPLE } from './says.ts';
+import { byDay, EXAMPLE, keepSays, leavesSays } from './says.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -310,6 +310,19 @@ it('the days ahead are put together by day, and whoever goes stands under them',
   expect(host.textContent).toContain('$149.99');
   expect(host.textContent).toContain('Leaves on');
   close();
+});
+// Catches: a seller who has given money back and spends those dollars before they leave, because nobody told them that they still lie there.
+it('says that what goes back stays in the wallet until the payment is certain, and to keep it there', () => {
+  const came = { left: '50', final: false };
+  expect(leavesSays(came, '50')).toBe('It leaves your wallet once this payment is certain. Keep it there until then.');
+  expect(leavesSays(came, '20')).toBe(
+    '$30 of it stays with you. The rest leaves your wallet once this payment is certain. Keep it there until then.',
+  );
+  expect(leavesSays({ ...came, final: true }, '20')).toBe('$30 of it stays with you. The rest leaves your wallet at once.');
+  const signed = { wallet: '0x42', backComing: '20', final: false };
+  expect(keepSays(signed)).toBe('It leaves once this payment is certain, in a few minutes. Keep $20 in your wallet until then.');
+  expect(keepSays({ ...signed, final: true })).toBe('It is about to leave. Keep $20 in your wallet until then.');
+  expect([keepSays({ ...signed, backComing: '0' }), keepSays({ ...signed, wallet: null })]).toEqual([null, null]);
 });
 // Catches: a made-up link offered to be sent out while there is a real one, or a link that takes nobody any more.
 it('shows the newest link that takes somebody, ready to be scanned and copied, and never one client’s invoice', () => {

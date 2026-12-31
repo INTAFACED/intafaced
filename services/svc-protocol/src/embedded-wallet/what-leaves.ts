@@ -46,19 +46,18 @@ interface Payment {
  * `lets anybody fetch`: dollars, and somebody we don't know. How much and when would be theirs to choose, and the network shows it under no number of this
  * wallet, so no limit could count it. Nothing in the app asks for one.
  */
-type Pays = Payment | 'lets fetch' | 'lets anybody fetch';
+type Pays = Payment | 'lets fetch' | 'lets anybody fetch' | Setting;
+/** What the contract for protected accounts is told and pays nobody there. */
+interface Setting {
+  readonly setsAt: number;
+  readonly data: string;
+}
 
 /** All by which protected money goes to an address. Without a limit there, or past it, each waits first. */
 const OUT_OF_PROTECTED = parseAbi([
   'function pay(address account, address token, address to, uint256 units)',
   'function paySlowly(address account, address token, address to, uint256 units)',
   'function leave(address account, address to)',
-]);
-/** By these an account that this wallet owns can be somebody else's later. */
-const GIVEN_AWAY = parseAbi([
-  'function setOwner(address account, address newOwner)',
-  'function setHeir(address account, address heir, uint32 silence)',
-  'function setGuardians(address account, address[] guardians, uint8 threshold, uint8 overrule)',
 ]);
 const RIGHTS = parseAbi([
   'function approve(address spender, uint256 units)',
@@ -91,15 +90,8 @@ function paidByTransaction({ chainId, from, to, value, data, nonce }: Transactio
   const own = value === '0x' ? 0n : BigInt(value);
   if (own > 0n) return { ...pays, to: to.toLowerCase(), coin: { chainId, token: null }, amount: own };
   if (to.toLowerCase() === keeper?.toLowerCase()) {
-    const given = decoded(GIVEN_AWAY, data);
-    if (given !== null) {
-      const named = [given.args[1]].flat().map((one) => one.toLowerCase());
-      const other = named.find((one) => one !== wallet && one !== zeroAddress);
-      return other === undefined ? null : { ...pays, to: other, coin: null, amount: 0n, uncounted: true };
-    }
     const out = decoded(OUT_OF_PROTECTED, data);
-    // Whatever protects it, and all else that is set there, pays nobody, so for that nobody is asked and nothing waits.
-    if (out === null) return null;
+    if (out === null) return { setsAt: chainId, data };
     const [token, who] = out.functionName === 'leave' ? [null, out.args[1]] : [out.args[1].toLowerCase(), out.args[2]];
     return { ...pays, to: who.toLowerCase(), coin: token === null ? null : { chainId, token }, amount: 0n, uncounted: true };
   }
@@ -220,8 +212,10 @@ export function whatLeaves(deps: {
   readonly keeperOn?: (chainId: number) => string | undefined;
   /** Whether a protected account is this person's own. Left out, and also when nobody can say: it isn't. */
   readonly ownAccount?: (userId: string, at: { readonly chainId: number; readonly to: string }) => Promise<boolean>;
+  /** Whether a call to that contract takes nothing out and loosens nothing: the same list that a freeze goes by. Left out, and when nobody can say: it does. */
+  readonly tightens?: (call: { readonly chainId: number; readonly data: string }) => Promise<boolean>;
 }) {
-  const { door, dollars, own, keeperOn, ownAccount } = deps;
+  const { door, dollars, own, keeperOn, ownAccount, tightens } = deps;
   const isDollars = (coin: Payment['coin']) =>
     coin === 'usd' || (coin !== null && dollars !== null && coin.chainId === dollars.chainId && coin.token === dollars.token);
   const known: Known = { isDollars, savings: own.savings };
@@ -250,13 +244,19 @@ export function whatLeaves(deps: {
     if (amount === null) throw new Error('only dollars are counted by their signature');
     return { ...by, wallet, to, amount };
   };
+  /** Another owner, friends or heir, another wallet for every day and a higher limit let somebody else at the money later, so "off" holds those too. */
+  const asksNobody = async (userId: string, pays: Pays): Promise<boolean> => {
+    if (typeof pays === 'string') return false;
+    if ('setsAt' in pays) return !!(await tightens?.({ chainId: pays.setsAt, data: pays.data }).catch(() => false));
+    return staysTheirs(userId, pays);
+  };
   return async (userId: string, act: Act): Promise<Stopped | null> => {
     if (door === null) return null;
     try {
       const pays = paidBy(act);
-      if (pays === null || (typeof pays === 'object' && staysTheirs(userId, pays))) return null;
+      if (pays === null || (await asksNobody(userId, pays))) return null;
       // What goes into their own protected account counts for nothing, and waits while payments are stopped.
-      const isUncounted = typeof pays === 'string' || pays.uncounted || (await protects(userId, pays));
+      const isUncounted = typeof pays === 'string' || 'setsAt' in pays || pays.uncounted || (await protects(userId, pays));
       const { no } = await door.ask({ userId: userId.toLowerCase(), send: isUncounted ? null : sendOf(pays) });
       if (no === null) return pays === 'lets anybody fetch' ? 'over day' : null;
       return no === 'over_day' ? 'over day' : no;

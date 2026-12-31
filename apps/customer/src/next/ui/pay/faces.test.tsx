@@ -3,6 +3,8 @@
 import { act, Fragment, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { repeats } from '@intafaced/personal-pay-contract/examples';
+import { ofRepeat } from '../../live/pay/items.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
 import type { Money, Move } from '../../plug/money.ts';
 import type { Me } from '../../plug/person.ts';
@@ -18,7 +20,7 @@ import { useGlassStand } from '../glass/way-back.ts';
 import type { Visit } from '../../base/house.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
-import { PhoneAsks } from './lines.tsx';
+import { PayLine, PhoneAsks } from './lines.tsx';
 import { fullDay, meansOf, openSays } from './words.ts';
 import { GoOnPaying, PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
 
@@ -46,6 +48,9 @@ const partial = <T,>(some: Partial<T>): T => some as T,
     proof: null,
     ...some,
   });
+
+/** As the service says it: its first time was paid, and the other two were stopped. */
+const stoppedAfterOne = ofRepeat(repeats.find((r) => r.state === 'stopped')!)!;
 
 let box: HTMLElement, root: Root, opened: (Page | null)[];
 beforeEach(() => {
@@ -684,6 +689,20 @@ test.each([
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="l2" at={0} />);
   expect(box.textContent).toMatch(/may still go out, until .* After that nothing leaves for it\./);
   expect(box.textContent).not.toMatch(/try it again|Finish/);
+});
+
+// Catches: "nothing was taken" over a repeat whose first time had arrived, on its own page and in the lists.
+test.each([
+  ['the phone', PhonePaid, () => <PayLine x={stoppedAfterOne} />],
+  ['the Mac', GlassPaid, () => <BetweenYou />],
+] as const)('a repeat stopped after one of its times says what went out, on %s', async (_face, Paid, List) => {
+  const plug = plugOf(payOf({ items: live([stoppedAfterOne]) }));
+  for (const face of [<Paid key="page" id={stoppedAfterOne.id} at={0} />, <List key="list" />]) {
+    await show(plug, face);
+    expect(box.textContent).toContain('Stopped, 1 of 3 went out: $10.00');
+    // Each time that was stopped still says it of itself on the page, and nothing says it of all of them.
+    expect(box.textContent!.split('Stopped, nothing was taken')).toHaveLength(face.key === 'page' ? 3 : 1);
+  }
 });
 
 // Catches: the same 20 paid twice, because they asked twice and the first one was there at once. And "First: Now" over days that begin another time.
