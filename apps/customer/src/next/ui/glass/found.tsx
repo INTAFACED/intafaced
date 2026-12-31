@@ -33,6 +33,7 @@ import {
   tone,
   useAsset,
   useKnown,
+  useDraftMarket,
   useMarket,
   usePlug,
   waitingOrder,
@@ -1144,12 +1145,13 @@ function CoinLook({
 function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Element {
   const plug = usePlug(),
     market = 'market' in draft && draft.market ? draft.market : null,
-    m = useMarket(market ?? undefined);
-  useLive(plug.quote(market ?? ''));
+    about = useDraftMarket(draft),
+    m = useMarket(about);
+  useLive(plug.quote(about ?? ''));
   useLive(plug.account);
   const v = plug.preview(draft),
     trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
-    b = market ? baseOf(plug, market) : '',
+    b = about ? baseOf(plug, about) : '',
     stop = stopOf(v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
@@ -1159,7 +1161,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
   return (
     <div className="coin-look">
       <header>
-        {market ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
+        {about ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <h4>{title}</h4>
       </header>
       {trouble ? <p className="warn">{plain(trouble.words)}</p> : null}

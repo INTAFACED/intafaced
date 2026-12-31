@@ -12,6 +12,7 @@ import { alsoNow } from '../also.ts';
 import { behindEach } from '../aside.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
 import { askNoStopButton, stopAction } from '../stop-words.ts';
+import { asksRealTrades } from './desk-things.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { inOurWords } from './our-words.ts';
@@ -19,7 +20,7 @@ import { lostThing } from './room-names.ts';
 import { answer } from './typed.ts';
 import { besideNames, besideOf, type BesideNow } from './beside.ts';
 import { room, sendMoney } from './deeds.ts';
-import { asksTaxes } from './question-words.ts';
+import { asksMarkets, asksTaxes } from './question-words.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 import { besideTheirs, lookedAtAnswer } from './looked-at.ts';
@@ -493,6 +494,8 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
   if (!questionsOn(s.plug) || !text.trim() || lostThing(text)) return null;
   // The year's own figures answer it, and say that what is owed isn't worked out here.
   if (s.plug.money?.years && soundsLikeQuestion(text) && asksTaxes(text)) return null;
+  // The whole market is no account, and what was really made elsewhere is read from an address: both have an answer of their own.
+  if (asksMarkets(text) || (s.plug.real && asksRealTrades(text))) return null;
   const primary = questionOf(text);
   const unknown: Question = { intent: 'unknown', de: primary?.de ?? false, when: 'week' };
   if (s.spoken?.()) {

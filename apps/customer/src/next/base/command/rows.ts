@@ -214,6 +214,7 @@ export interface Row {
 }
 export interface Group {
   title: string;
+  /** The title answers what was typed ("That is on the desk, on a computer"), so it stands there also where a list has no headings. */ says?: true;
   rows: readonly Row[];
 }
 
