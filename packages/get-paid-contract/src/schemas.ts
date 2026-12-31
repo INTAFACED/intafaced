@@ -197,7 +197,11 @@ export const purchaseSchema = z.object({
 export type Purchase = z.infer<typeof purchaseSchema>;
 export const purchaseToSignSchema = z.object({ purchase: purchaseSchema, toSign: z.array(toSignSchema) });
 export const wordsSchema = z.object({ toSign: z.array(toSignSchema) });
-export const signaturesSchema = z.array(signedSchema).min(1).max(MOST_MONTHS);
+/** Whoever signs the next months before the last ones are over holds both, and takes back or signs anew all of them at once. */
+export const signaturesSchema = z
+  .array(signedSchema)
+  .min(1)
+  .max(2 * MOST_MONTHS);
 
 /** A member as their leader sees them. Never a wallet's balance, and never what they do elsewhere. */
 export const memberSchema = z.object({

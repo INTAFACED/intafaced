@@ -100,6 +100,40 @@ describe('a member', () => {
     await until('the first week', () => w.balance(maya), { good: (has) => has === usd(50) });
   });
 
+  it('an invitation can be opened again before it is signed, and next months signed early are all stopped at once', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week' });
+    const paidUntil = new Date((Number(w.app.head?.time) + 2 * 86_400) * 1000).toISOString();
+    const { members } = await w.ok(maya, call.MEMBERS_BRING, {
+      params: { id: offer.id },
+      body: { people: [{ name: '@tom', paidUntil }] },
+    });
+    const tom = await w.stranger(5_000);
+    const invite = members[0]?.invite ?? '';
+    const looks = randomUUID();
+    const { purchase } = await w.ok(tom, call.OPEN_BUYS_CREATE, {
+      params: { code: offer.code },
+      body: { id: looks, wallet: tom.wallet.address, invite },
+    });
+    expect([purchase.state, purchase.can]).toEqual(['to_sign', ['sign']]);
+    const id = await w.buy(tom, offer.code, { invite });
+    await w.join(tom, id);
+    await w.until('them to be in', tom, id, (p) => p.state === 'on' && p.seat?.state === 'in');
+    // Week after week, until only the last of the twelve is left.
+    await w.wait(2n * 86_400n + 60n);
+    for (let n = 1; n < call.MOST_MONTHS; n++) {
+      await w.until(`week ${n}`, tom, id, (p) => p.payments[n - 1]?.state !== 'sending' && p.payments[n - 1]?.transaction !== null);
+      if (n < call.MOST_MONTHS - 1) await w.wait(7n * 86_400n);
+    }
+    expect((await w.read(tom, id)).asks).toBe('again');
+    const more = await w.ok(tom, call.OPEN_BUY_WORDS, { params: { id }, body: {} });
+    await w.sign(tom, id, more.toSign);
+    const { toSign } = await w.ok(tom, call.OPEN_BUY_STOP, { params: { id }, body: {} });
+    expect(toSign).toHaveLength(call.MOST_MONTHS + 1);
+    const done = await w.ok(tom, call.OPEN_BUY_STOP_SIGN, { params: { id }, body: await w.signed(tom.wallet, toSign) });
+    expect(done.next).toBeNull();
+  });
+
   it('whoever is short can take the lower price for this very week', async () => {
     const maya = await w.person('maya');
     const { offer } = await w.club(maya, { every: 'week' });

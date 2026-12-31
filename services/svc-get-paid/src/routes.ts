@@ -2,6 +2,7 @@ import { lowerHex, Refusal, writtenCalls, type Serve } from '@intafaced/feature-
 import * as call from '@intafaced/get-paid-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from './app.js';
+import type { Example } from './example.js';
 import * as backs from './backs.js';
 import * as buys from './buys.js';
 import * as offers from './offers.js';
@@ -18,7 +19,7 @@ const LONGEST_MS = 366 * DAY_MS;
  * What isn't somebody's own is not found, whatever it is. A refusal is only for what is certain: whoever reads that nothing was sent pays again. What
  * broke in the middle is `get_paid.internal`, and then the purchase itself says what became of it.
  */
-export function registerRoutes(server: FastifyInstance, app: App): void {
+export function registerRoutes(server: FastifyInstance, app: App, example: Pick<Example, 'looked'>): void {
   const { who } = app;
   const written = writtenCalls(server, 'get_paid');
   const turn = inTurn();
@@ -67,6 +68,7 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
   serve(call.PAGE_READ, async ({ params }) => {
     const [offer] = await app.sql<OfferRow[]>`SELECT * FROM offers WHERE code = ${codeOf(params)}`;
     if (!offer) throw offers.notFound();
+    example.looked(offer);
     const [group] = offer.group_id === null ? [] : await app.sql<GroupRow[]>`SELECT * FROM groups WHERE id = ${offer.group_id}`;
     return pageOf(app, offer, { group: group ?? null, shut: await buys.shutNow(app, app.sql, offer) });
   });

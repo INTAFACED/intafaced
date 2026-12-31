@@ -61,6 +61,12 @@ const FRESH_MS = 20_000;
 export class People {
   private readonly at = new Map<string, number>();
   constructor(private readonly app: Pick<App, 'sql' | 'directory' | 'log'>) {}
+  /** Somebody made up, whom nobody has to be asked about. */
+  async stand({ user_id, handle, wallet }: Row): Promise<void> {
+    await this.app
+      .sql`INSERT INTO people (user_id, handle, wallet) VALUES (${user_id}, ${handle}, ${wallet}) ON CONFLICT (user_id) DO NOTHING`;
+    this.at.set(user_id, Infinity);
+  }
   async me(who: Who): Promise<Row> {
     const { app, at } = this;
     const [known] = await app.sql<Row[]>`SELECT user_id, handle, wallet FROM people WHERE user_id = ${who.id}`;

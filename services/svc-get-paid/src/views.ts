@@ -11,6 +11,7 @@ import {
   isGone,
   isIn,
   isNearEnd,
+  isUnsigned,
   payingOf,
   toSignOf,
   verdictOn,
@@ -175,11 +176,13 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
       const verdict = verdictOn(app, w);
       const seat = await seatOf(app, w, verdict);
       const { next } = verdict;
-      const running = verdict.state !== 'over' && verdict.state !== 'to_sign' && member.stop_asked_at === null && offer.state !== 'ended';
+      // Whoever was brought is in already, and has still to sign for the time after the day they have paid for.
+      const state = verdict.state !== 'over' && isUnsigned(w) ? 'to_sign' : verdict.state;
+      const running = state !== 'over' && state !== 'to_sign' && member.stop_asked_at === null && offer.state !== 'ended';
       const cheaper = running && toSignOf(w).some((p) => p.signature !== null);
       const again = running && now !== null && isNearEnd(w, now);
       const can: Purchase['can'] = [];
-      if (verdict.state === 'to_sign') can.push('sign');
+      if (state === 'to_sign') can.push('sign');
       if (running) can.push('stop');
       if (cheaper || again) can.push('renew');
       if (running && member.seat === 'left') can.push('stay');
@@ -191,7 +194,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
         leader: leader(offer),
         amount: toAmount(BigInt(offer.units)),
         every: offer.every,
-        state: verdict.state,
+        state,
         paidUntil: isoOr(verdict.paidUntil),
         outAt: verdict.state === 'short' || verdict.state === 'ends' ? isoOr(verdict.inUntil) : null,
         next:

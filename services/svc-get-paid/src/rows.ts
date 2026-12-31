@@ -170,6 +170,9 @@ export function caseOf({ member, offer, group, payments, backs }: Whole, now: bi
     now,
   };
 }
+/** Somebody looked at what to sign and signed nothing of it, so they have bought nothing. */
+export const isUnsigned = ({ payments }: Pick<Whole, 'payments'>): boolean =>
+  payments.every((p) => p.signature === null && p.seen === null && p.outcome !== 'paid');
 /** Nothing has become of it yet, and nobody has stopped it. */
 const isIdle = (p: PaymentRow): boolean => p.stop_asked_at === null && p.dead_at === null && p.outcome === null && p.seen === null;
 /** Signed for more than it costs now. Also when it was tried already: it has one number, so whichever of the two the network takes, it takes no other. */
