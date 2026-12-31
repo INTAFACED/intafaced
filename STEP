@@ -1,8 +1,2 @@
-const back=page.getByRole('button',{name:'Back'}); if(await back.count()) await back.first().click().catch(()=>{});
-await t.go('/money'); await page.waitForTimeout(3000);
-print('out:', await t.out(500)); await page.waitForTimeout(15000);
-const u=await page.evaluate(()=>Date.now()); const to=new Date(u+11*60000).toISOString();
-print('clock', to, await kit.clock(to).catch(e=>String(e).slice(0,200)));
-await page.waitForTimeout(20000);
-await t.go('/home'); await t.go('/money'); await page.waitForTimeout(5000);
-await t.snap('refilled'); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400));
+await page.reload(); await page.waitForTimeout(25000);
+await t.snap('refilled-2'); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,450));
