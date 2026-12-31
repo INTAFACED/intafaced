@@ -1,6 +1,6 @@
 const p = t.page;
-await p.getByRole('textbox',{name:/Sell if it falls to/}).fill('50'); await p.waitForTimeout(1000);
-await t.snap('autosell-filled');
-await p.getByRole('button',{name:/^Allow stops/}).click(); await p.waitForTimeout(6000);
-await t.snap('allowed');
-print(await kit.pressable(p).then(x=>x.slice(x.indexOf('tab "Year"'))));
+await p.getByRole('button',{name:'Close'}).first().click(); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(3000);
+await t.snap('account');
+print(await kit.pressable(p).then(x=>x.slice(-2500)));
+print((await p.locator('body').innerText()).match(/[^\n]*(auto-sell|targets|stops)[^\n]*/gi));
