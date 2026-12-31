@@ -323,7 +323,7 @@ export class World {
     const url = new URL(`${this.url}${record.transport === 'http' ? record.path : ''}`);
     const kind = 'application/json';
     const legacySecret = this.env.INTERNAL_SERVICE_SECRET ?? '';
-    const sign = service === null ? null : serviceCallSigner({ service, audience: 'svc-get-paid', legacySecret });
+    const sign = service === null ? null : serviceCallSigner({ service, audience: 'svc-get-paid', legacySecret, s2s: undefined });
     const answer = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': kind, ...sign?.(text, { method: 'POST', url, contentType: kind }) },
