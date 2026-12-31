@@ -1,19 +1,7 @@
-const IDEAS = ["Buy SOL when price breaks today's high, stop 5%", "Buy SOL when price breaks the 20 day high, exit when it falls back below, stop 5%", "Buy SOL when its 14 day RSI crosses above 30, stop 4%"];
-t = await home('phone');
-await t.page.getByRole('button', { name: /^(← )?Home$/ }).first().click().catch(() => {}); await t.page.waitForTimeout(500);
-await t.page.getByRole('button', { name: /Test an idea/ }).or(t.page.getByRole('link', { name: /Test an idea/ })).first().click(); await t.page.waitForTimeout(1500);
-const p = t.page; p.setDefaultTimeout(5000); const m = () => p.locator("main").last();
-const read = async (say) => {
-  const no = m().getByRole('button', { name: /No, change the words|Change the words/ }); if (await no.count()) { await no.first().click(); await p.waitForTimeout(250); }
-  await m().locator('textarea').fill(say); await m().getByRole('button', { name: 'Read it back to me' }).click();
-  await p.waitForFunction(() => /Yes, test this|did not|don’t|can’t|cannot|could not|not clear|does not/i.test(document.querySelector('main:last-of-type')?.innerText ?? document.body.innerText), null, { timeout: 4000 }).catch(() => {});
-  await p.waitForTimeout(300);
-  const all = await m().innerText(); const cut = all.split(/\nThe last stretch|\nEvery trade|Each trade uses/)[0];
-  print('## ' + say + ' >> ' + cut.replace(/\n+/g, ' | ').replace(/^Test an idea \| Your idea, in your own words or as Pine code \| (This is what will be tested. Is it what you meant\? \| )?/, '').split(' | Or begin')[0].slice(0, 600));
-};
-for (const s of IDEAS) await read(s).catch((e) => print('## ' + s + ' ERR ' + e.message.slice(0, 200)));
-print(await t.snap('lab-phone'));
-t = await home(); await t.page.setViewportSize({ width: 5120, height: 1440 }); await t.page.waitForTimeout(600);
-if (!(await t.page.locator('textarea').count())) { const no = t.page.getByRole('button', { name: /No, change the words|Change the words/ }); if (await no.count()) await no.first().click(); }
-await t.page.locator('textarea').first().fill('Buy SOL if price is in the bottom 20% of its 30 day range, stop 5%'); await t.page.getByRole('button', { name: 'Read it back to me' }).click(); await t.page.waitForTimeout(2500);
+t = await home(); await t.page.setViewportSize({ width: 5120, height: 1440 });
+await t.page.getByRole('button', { name: /Test an idea/ }).first().click(); await t.page.waitForTimeout(1500);
+const no = t.page.getByRole('button', { name: /No, change the words|Change the words/ }); if (await no.count() && await no.first().isVisible()) await no.first().click();
+const box = t.page.locator('textarea:visible').first(); await box.fill('Buy SOL if price is in the bottom 20% of its 30 day range, stop 5%'); await t.page.getByRole('button', { name: 'Read it back to me' }).click(); await t.page.waitForTimeout(2500);
 print(await t.snap('lab-wide')); await t.page.setViewportSize({ width: 1440, height: 900 });
+t = await home('phone');
+print((await t.page.locator('main:visible').last().innerText()).replace(/\n+/g, ' | ').slice(0, 500)); print(await t.snap('lab-phone-now'));
