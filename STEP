@@ -16,13 +16,6 @@ const tryIt = async (name, open) => {
 };
 const hit = (n, o={}) => page.locator('.summit').getByRole('button',{name:n, ...o}).first().click({timeout:4000});
 page.setDefaultTimeout(5000);
-const ctx = await page.context().browser().newContext({viewport:{width:1440,height:900},ignoreHTTPSErrors:true});
-const g = await ctx.newPage();
-await g.goto(new URL('/trade/futures', page.url()).href); await g.waitForTimeout(7000);
-for (const [w,h] of [[1440,900],[2560,1440]]) {
-  await g.setViewportSize({width:w,height:h}); await g.waitForTimeout(700);
-  print('guest '+w+': '+(await g.evaluate(()=>[...document.querySelectorAll('.summit button')].filter(b=>b.offsetParent).filter(b=>b.matches('.primary,.cta')||['',"::before","::after"].some(x=>{const s=getComputedStyle(b,x||undefined);return s.backdropFilter!=='none'||/gradient/.test(s.backgroundImage)})).map(b=>b.className+'|'+b.textContent.slice(0,40)+'|'+getComputedStyle(b).backdropFilter+'|'+getComputedStyle(b,'::before').content+'|'+getComputedStyle(b).backgroundColor).join(' ;; '))));
-  print('IMG'+w+' '+(await g.screenshot({type:'jpeg',quality:40})).length);
-}
-print(g.url()+' '+(await g.evaluate(()=>document.body.innerText.slice(0,300))));
-await ctx.close();
+await tryIt('shared-trade', async () => { await hit('Edit exits',{exact:true}); await hit('Share this trade'); await page.waitForTimeout(700); await hit('Look at it'); await page.waitForTimeout(1200); });
+await tryIt('order-ask', async () => { await page.setViewportSize({width:1440,height:900}); await page.locator('.summit .orderForm input').first().fill('300'); await page.locator('.summit .watchrow',{hasText:'ETH'}).first().click(); });
+await tryIt('margin', async () => { await hit('Reverse'); });
