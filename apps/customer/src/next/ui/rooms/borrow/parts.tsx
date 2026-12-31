@@ -73,7 +73,8 @@ export function There({ now, old }: { now: BorrowNow; old: number | null }): JSX
         </div>
       </dl>
       {sells ? <p className="bo-sells">{sells}</p> : null}
-      <p className="rk-note">{rateSays(now)}</p>
+      {/* Unknown, it is what stops a new loan, and stands there. */}
+      {now.yearly === null ? null : <p className="rk-note">{rateSays(now)}</p>}
       {old === null ? null : <p className="rk-warn">No new answer since {when(old)}. We keep asking.</p>}
     </div>
   );
@@ -153,7 +154,7 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
                   : `Up to ${cash(round(coin.room, 2, 'floor'))}. That is ${share(now.most)} of what your ${coin.coin} is worth.`
               : takesSays(now, coin, amount)))}
       </p>
-      {sign(now.owed) > 0 ? null : <p className="rk-note">{rateSays(now)}</p>}
+      {sign(now.owed) > 0 || now.yearly === null ? null : <p className="rk-note">{rateSays(now)}</p>}
       <div className="sv-do">
         <button type="submit" className="press" disabled={!ready || busy}>
           {is.busy === 'borrow' ? 'Borrowing…' : ready ? `Borrow ${brief(amount)}` : 'Borrow'}
