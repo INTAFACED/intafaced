@@ -536,6 +536,34 @@ export class VenueAlgoOrders {
     ).length;
   }
 
+  /** A replay of a signed exit cannot take back a later spread, or touch another wallet. */
+  async stopSpreads({
+    userId,
+    account,
+    symbol,
+    at,
+  }: {
+    userId: string;
+    account: UserVenueAccount;
+    symbol: string;
+    at: Date;
+  }): Promise<void> {
+    // A strategy can exit the same market in its own account without ending a personal order.
+    if (account.subAccount !== null || account.venueId !== PRACTICE_VENUE_ID) return;
+    for (const row of await this.deps.store.listForUser(userId)) {
+      if (
+        row.spreadBps === undefined ||
+        row.venueId !== PRACTICE_VENUE_ID ||
+        row.owner.toLowerCase() !== account.owner.toLowerCase() ||
+        row.symbol !== symbol ||
+        row.createdAt > at ||
+        !LIVE_VENUE_ALGO_STATUSES.includes(row.status)
+      )
+        continue;
+      await this.cancelRow(row, 'position_closed');
+    }
+  }
+
   async cancelForOwner(userId: string, owner: string, reason: string): Promise<void> {
     const o = owner.toLowerCase();
     for (const row of await this.deps.store.listForUser(userId)) {
@@ -568,6 +596,9 @@ export class VenueAlgoOrders {
       if (updated) return this.turnedOff(updated);
       row = await this.deps.store.get(initial.userId, initial.id);
     }
+    if (row?.status === 'cancelling') await this.turnedOff(row);
+    if (row && (row.status === 'active' || row.status === 'sending'))
+      throw new TradeError('The spread may still be running.', 'trade.algo_bad_state');
   }
 
   private async turnedOff(row: VenueAlgoOrder): Promise<void> {
@@ -658,6 +689,7 @@ export class VenueAlgoOrders {
       timeInForce: 'IOC',
       reduceOnly: false,
       clientOrderKey: venueAlgoKey(claimed, index),
+      ...(claimed.spreadBps === undefined ? {} : { practiceSpreadSinceMs: claimed.createdAt.getTime() }),
       ...(claimed.stop
         ? {
             practiceSpreadStop: {

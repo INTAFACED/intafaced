@@ -1056,16 +1056,12 @@ export function createNotifyRouter(
         async ({ ctx, input }) => {
           if (!alerts) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'alert.price_unavailable' });
           try {
-            const row = await alerts.create({
+            const row = await alerts.createWait({
               userId: ctx.principal.userId,
-              kind: 'price',
               marketId: input.symbol,
-              marketKind: 'venue',
-              direction: input.direction,
-              condition: input.direction === 'above' ? 'greater_than' : 'less_than',
-              targetPrice: input.targetPrice,
-              ...(input.expiresAt ? { expiresAt: new Date(input.expiresAt) } : {}),
               wait: input.wait,
+              ...(input.expiresAt ? { expiresAt: new Date(input.expiresAt) } : {}),
+              ...(input.watch ? { watch: input.watch } : { direction: input.direction ?? 'above', targetPrice: input.targetPrice ?? '' }),
             });
             return { alert: priceAlertToWire(row) };
           } catch (err) {

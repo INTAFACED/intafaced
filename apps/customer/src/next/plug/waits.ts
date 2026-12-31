@@ -3,11 +3,29 @@
  * watches, also while no page is open, and then it asks. It gives control; a stop protects. What it waited for is read from the market's own candles, also
  * for the time nobody looked, and is always said with its moment.
  */
+import type { Watch } from '@intafaced/contracts/alert-watch';
 import type { Dec, Draft, Live, MarketId, Preview, Refused, Setting, Time } from '../plug.ts';
 
 export type CandleStep = '5m' | '15m' | '1h' | '4h' | '1d';
-/** `touch`: the price gets there. `close`: a candle of that length ends beyond the price; while it is still open nothing happens. */
-export type When = { is: 'touch'; way: 'up' | 'down'; price: Dec } | { is: 'close'; step: CandleStep; way: 'up' | 'down'; price: Dec };
+/**
+ * `touch`: the price gets there. `close`: a candle of that length ends beyond the price; while it is still open nothing happens. `watch`: something else
+ * than one price, as an alert follows it: an indicator, funding, open interest. Nobody knows at which price that will be.
+ */
+export type When =
+  | PriceWhen
+  | {
+      is: 'watch';
+      watch: Watch;
+      /** "RSI 14 goes below 30 on the 1h close" */ says: string;
+      /** "RSI 14 went below 30" */ past: string;
+      /** "RSI 14 below 30", as the alerts call it. */ name: string;
+    };
+export type PriceWhen = { is: 'touch'; way: 'up' | 'down'; price: Dec } | { is: 'close'; step: CandleStep; way: 'up' | 'down'; price: Dec };
+/** Percent of the price the order goes in at: "2" is 2 %. */
+export interface Away {
+  stop?: Dec;
+  target?: Dec;
+}
 
 export interface WaitAsk {
   /** As it was typed. */
@@ -16,6 +34,10 @@ export interface WaitAsk {
   when: When;
   /** What to do then, already fixed: a stop "2 %" away is a price here. Null: only tell me. */
   draft: Draft | null;
+  /** Of a `watch`: a stop or target that was typed as a distance. In `draft` it stands as it would be at the price now, and it is worked out again at that moment. */
+  away?: Away;
+  /** Of a message without an order: every time, not only once. */
+  again?: true;
 }
 export interface Wait extends WaitAsk {
   id: string;
@@ -58,12 +80,15 @@ export interface WaitLook {
   problem: string | null;
   /** Whole lines to go on with. */
   next: readonly string[];
-  until: Time;
+  /** Null: it has no end, as a message without an order. */
+  until: Time | null;
   closes: Time | null;
 }
 export interface Waits extends Live<readonly Wait[]> {
   /** Null: this line is no waiting order. */
   look(text: string, here: MarketId | null): WaitLook | null;
+  /** The same, with the condition chosen by mouse: `act` is only what to do then, "buy $500 stop 2%". Null: this market isn’t here. */
+  lookAt(watch: Watch, act: string, market: MarketId): WaitLook | null;
   make(ask: WaitAsk, mode?: 'ask' | 'send'): Promise<{ id: string } | Refused>;
   change(id: string, to: { price?: Dec; mode?: 'ask' | 'send' }): Promise<{ id: string } | Refused>;
   /**

@@ -1897,17 +1897,41 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return order;
   }
 
+  private singleOrder(tx: AccountChange, intent: PlaceUserOrderIntent): UserVenueOrder {
+    const { symbol, practiceSpreadSinceMs: since } = intent;
+    const held = tx.state.positions.get(symbol);
+    const before = held?.size ?? ZERO;
+    const previous = held?.beforePieces ?? [];
+    if (since !== undefined) {
+      if (!Number.isSafeInteger(since) || since <= (tx.state.spreadClosedThrough?.get(symbol) ?? -1))
+        return this.refuse('venue_rejected', 'That trade has closed. Its spread has ended.');
+      const order = intent.practiceSpreadStop
+        ? this.spreadPiece(tx, intent, intent.practiceSpreadStop)
+        : this.placeOrderDirect(tx, intent).order;
+      const after = tx.state.positions.get(symbol);
+      if (after && order.filled > ZERO && before !== ZERO && before > ZERO === after.size > ZERO && abs(after.size) > abs(before))
+        after.beforePieces = [...previous, abs(before)];
+      return order;
+    }
+    if (intent.practiceSpreadStop) return this.spreadPiece(tx, intent, intent.practiceSpreadStop);
+    if (intent.practiceCloseSpread === true && intent.reduceOnly && intent.type === 'market' && !intent.trigger && !intent.closesEntryKey) {
+      // Only an explicitly signed whole close may include intervening spread fills.
+      // The original price limit and reduce-only cap still apply. No second order.
+      const amount = previous.includes(intent.amount) ? abs(before) : intent.amount;
+      const order = this.placeOrderDirect(tx, { ...intent, amount }).order;
+      (tx.state.spreadClosedThrough ??= new Map()).set(symbol, tx.now.getTime());
+      return order;
+    }
+    return this.placeOrderDirect(tx, intent).order;
+  }
+
   private act(tx: AccountChange, intent: VenueIntent, nonce: string): VenueSubmitOutcome {
     this.checkIntent(tx.state, intent, true);
     if (!SETS_ONLY.has(intent.kind)) tx.state.used = true;
     const seen = (order: UserVenueOrder): UserVenueOrder => this.shown(order, this.holdsIn(tx.state));
     switch (intent.kind) {
       case 'place_order':
-        return this.accepted(
-          seen(
-            intent.practiceSpreadStop ? this.spreadPiece(tx, intent, intent.practiceSpreadStop) : this.placeOrderDirect(tx, intent).order,
-          ),
-        );
+        return this.accepted(seen(this.singleOrder(tx, intent)));
       case 'place_orders': {
         // An entry that is refused leaves its stop and target nothing to belong to: the whole is refused.
         const group = entryWithExitsOf(intent.orders);

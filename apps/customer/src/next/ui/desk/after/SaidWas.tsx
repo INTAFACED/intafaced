@@ -3,7 +3,7 @@ import type { SaidAndWas, Trade } from '../../../plug';
 import { add, abs, cmp, isZero, round, sub } from '../../../base/dec';
 import { AGAIN, useAgainWith } from '../../../base/again';
 import { cash, makes, tone, usePlug, useShell } from '../core';
-import { replay } from '../chart';
+import { replay, type Played } from '../chart';
 import { Picture } from './Picture';
 
 const ENDED: Record<Trade['ended'], string> = {
@@ -67,7 +67,7 @@ export function SaidWas({ trade: t }: { trade: Trade }) {
 /** Shows the trade on the chart it happened on, from its first fill to its last. */
 export function usePlayed() {
   const { popup, go } = useShell();
-  return (t: Trade) => {
+  return (t: Played) => {
     popup(null);
     go('desk', t.market);
     replay.set(t);

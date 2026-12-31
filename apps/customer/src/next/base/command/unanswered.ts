@@ -68,8 +68,13 @@ export function leftUnanswered(): void {
   seen.add(one.said);
   window.dispatchEvent(new CustomEvent(UNANSWERED, { detail: one.said }));
 }
+/** When this line first stood without an answer. The box reads the same line anew with every price, and would otherwise wait for ever. */
+let since = { said: '', at: 0 };
 export function unanswered(typed: string, names: readonly string[]): void {
   answered();
-  const said = withoutPrivate(typed, names);
-  if (said) waits = { said, timer: setTimeout(leftUnanswered, SETTLED) };
+  const said = withoutPrivate(typed, names),
+    now = Date.now();
+  if (!said) return;
+  if (since.said !== said) since = { said, at: now };
+  waits = { said, timer: setTimeout(leftUnanswered, Math.max(0, since.at + SETTLED - now)) };
 }

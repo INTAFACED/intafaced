@@ -898,7 +898,7 @@ export async function subscribeNotificationEvents(
 
   pendingAttachments.push(
     attach(bus, 'venueOrderFilled', venueOrderFilled.subject, 'notify-venue-order-filled', async (payload) => {
-      const { exit, result, fee, asset, stillOpen, orderKey, fills } = payload;
+      const { exit, result, fee, asset, stillOpen, orderKey, fills, spread } = payload;
       const what = exit ? (`venue_exit.${exit.as}` as const) : 'venue_fill';
       const titleSuffix =
         exit?.as === 'stop_loss'
@@ -925,8 +925,8 @@ export async function subscribeNotificationEvents(
         await notify.create({
           userId: payload.userId,
           kind: 'trade.fill',
-          titleKey: `notify.trade.${what}.${titleSuffix}`,
-          bodyKey: outcome ? `notify.trade.venue_fill.body_${ending}` : 'notify.trade.fill.body',
+          titleKey: spread ? `notify.trade.spread_fill.title${spread.last ? '_done' : ''}` : `notify.trade.${what}.${titleSuffix}`,
+          bodyKey: spread ? 'notify.trade.spread_fill.body' : outcome ? `notify.trade.venue_fill.body_${ending}` : 'notify.trade.fill.body',
           params: {
             symbol: payload.symbol,
             marketId: payload.symbol,
@@ -936,6 +936,7 @@ export async function subscribeNotificationEvents(
             ...(exit ? { exit: exit.as } : {}),
             ...(exit?.trigger ? { trigger: exit.trigger } : {}),
             ...outcome,
+            ...(spread ? { ofTotal: spread.total, ...(spread.last ? { done: true } : {}) } : {}),
             ...(orderKey && fills
               ? {
                   order: orderKey,
@@ -953,6 +954,8 @@ export async function subscribeNotificationEvents(
           severity: 'info',
           sourceSubject: venueOrderFilled.subject,
           sourceIdempotencyKey: payload.fillKey,
+          // A piece every half minute for hours: a phone hears of the first one, and of the end.
+          firstOnly: spread !== undefined && !spread.last,
         }),
       );
     }),
