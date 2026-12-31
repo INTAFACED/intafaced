@@ -1,6 +1,1 @@
-const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1300)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
-await tried('press', async () => { await page.locator('.because button').nth(1).click(); await page.waitForTimeout(2500); await t.snap('w3-pressed'); });
-await tried('form', async () => { await t.go('/home'); await t.go('/money'); await page.waitForTimeout(3000); await page.locator('.v-may').first().click(); await page.waitForTimeout(1500); await page.keyboard.type('9800'); await page.waitForTimeout(2500); await t.snap('w4-form'); });
-await tried('phone form', async () => { const p = globalThis.ph.page; await p.getByRole('button', { name: 'Withdraw' }).first().click(); await p.waitForTimeout(2500); const f = p.locator('input').last(); await f.click().catch(() => {}); await p.keyboard.type('9800'); await p.waitForTimeout(2500); await globalThis.ph.snap('w4-form'); });
-return out.join('\n');
+print("me", await page.evaluate(()=>location.href))
