@@ -1,8 +1,27 @@
-const sent = [];
-page.on('request', (r) => { if (/practiceRuns/.test(r.url())) sent.push(r.method() + ' ' + r.url().split('?')[0].split('/').pop()); });
-await page.getByRole('button', { name: 'Add $10,000', exact: true }).click();
-await page.waitForTimeout(3500);
-print(sent.filter((x) => x.startsWith('POST')));
-print(await page.locator('[role=status], [role=alert]').allInnerTexts());
-print((await page.locator('body').innerText()).match(/You have \$[\d,.]+ here|\$[\d,]+ added[^\n]*/g));
-await t.snap('added');
+const charts = async () => page.evaluate(() => [...document.querySelectorAll('.desk.boxes [data-menu^="chart"]')].map((m) => m.dataset.menu).sort()
+  .map((id) => id + '=' + (document.querySelector('.desk.boxes [data-pick="' + id + '"] b')?.textContent ?? '?')).join(' '));
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await t.settle();
+await page.locator('[data-menu="chart3"]').waitFor({ timeout: 30000 });
+await page.waitForTimeout(4000);
+const first = await charts();
+print('before: ' + first);
+await t.snap('1-before');
+let wrong = 0;
+for (const id of ['chart2', 'chart3']) {
+  const was = await charts();
+  await page.locator('.desk.boxes [data-menu="' + id + '"]').click();
+  const [win] = await Promise.all([page.waitForEvent('popup', { timeout: 15000 }), page.getByRole('button', { name: /^Own window/ }).filter({ visible: true }).last().click()]);
+  await page.waitForFunction((x) => !document.querySelector('.desk.boxes [data-menu="' + x + '"]'), id, { timeout: 15000, polling: 100 });
+  await page.waitForTimeout(1500);
+  print(id + ' out, on the desk: ' + (await charts()) + ' | in its window: ' + (await win.title()));
+  await t.snap('2-' + id + '-out');
+  await win.evaluate(() => window.close()).catch(() => {});
+  await page.waitForFunction((x) => !!document.querySelector('.desk.boxes [data-menu="' + x + '"]'), id, { timeout: 15000, polling: 100 });
+  await page.waitForTimeout(1500);
+  const now = await charts();
+  print(id + ' home: ' + now + (now === was ? '  SAME AS BEFORE' : '  CHANGED'));
+  if (now !== was) wrong++;
+  await t.snap('3-' + id + '-home');
+}
+print(wrong ? 'RESULT: markets changed ' + wrong + ' of 2 times' : 'RESULT: both small charts kept their markets, 2 of 2');
