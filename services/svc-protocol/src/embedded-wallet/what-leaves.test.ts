@@ -1,7 +1,20 @@
 import type { LeavesDoor } from '@intafaced/money-contract';
 import { practiceRunner, savingsPlace } from '@intafaced/savings-pool';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { withdrawalAssetOf } from '@intafaced/venue-contracts';
+import {
+  ACCOUNTS_ABI,
+  approve,
+  balanceCheck,
+  homeCall,
+  invalidateCall,
+  removeCall,
+  removeManyCall,
+  revokeCall,
+  startCalls,
+  throughAccount,
+  transferCall,
+} from '@intafaced/onchain-desk-contract/signed';
+import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import { TestVenueSimulator } from '@intafaced/venue-sim';
 import { encodeFunctionData, erc20Abi, parseAbi, type Address, type Hex } from 'viem';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -100,7 +113,12 @@ it('asks before it signs something that lets others fetch a coin, and counts not
     typed('Permit', {}, theirs),
     typed('PermitWitnessTransferFrom', {}, theirs),
     typed('Order', { sellToken: OTHER_COIN, receiver: SHOP.toUpperCase().replace('0X', '0x') }),
+    // A swap: whoever wrote it says for how little it goes.
+    typed('Order', { receiver: MINE }),
+    typed('Order', { receiver: `0x${'0'.repeat(40)}` }),
+    typed('Order'),
     // Their own savings: our contract puts dollars there and nowhere else, and svc-money hears of each time.
+    typed('SavingsPlan', { runner: RUNNER, pool: SHOP }),
     typed('Permit', { spender: SAVINGS }),
     right(encodeFunctionData({ abi, functionName: 'approve', args: [SAVINGS, 1n] }), {}),
     right(encodeFunctionData({ abi, functionName: 'approve', args: [SHOP, 1n] }), { chainId: 1 }),
@@ -114,15 +132,7 @@ it('asks before it signs something that lets others fetch a coin, and counts not
     expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
   }
   ask.mockClear();
-  for (const act of [
-    typed('Order', { receiver: MINE }),
-    typed('Order', { receiver: `0x${'0'.repeat(40)}` }),
-    typed('Order'),
-    typed('Agent'),
-    typed('SavingsPlan', { runner: RUNNER, pool: SHOP }),
-    right(encodeFunctionData({ abi, functionName: 'approve', args: [KEEPER, 1n] }), {}),
-  ])
-    expect(await pays(act)).toBeNull();
+  expect(await pays(right(encodeFunctionData({ abi, functionName: 'approve', args: [KEEPER, 1n] }), {}))).toBeNull();
   expect(ask).not.toHaveBeenCalled();
 });
 
@@ -266,10 +276,15 @@ it.each<[string, (to: string) => Act, string | null]>([
   ask.mockRejectedValueOnce(new Error('no answer'));
   expect(await pays(to(SHOP))).toBe('limit unanswered');
   ask.mockClear();
-  // Into their own wallet, or their own Spending: still theirs.
+  // Into their own wallet: still theirs.
   expect(await pays(to(MINE.toUpperCase().replace('0X', '0x')))).toBeNull();
-  if (amount !== null) expect(await pays(to(testSpending(ME)))).toBeNull();
   expect(ask).not.toHaveBeenCalled();
+  // Into their own Spending no limit counts it. The card and the bank pay others out of that, so it waits while payments are stopped.
+  if (amount === null) return;
+  expect(await pays(to(testSpending(ME)))).toBeNull();
+  expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
+  ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
+  expect(await pays(to(testSpending(ME)))).toBe('off');
 });
 
 // Catches: a limit that reads the numbers of the practice exchange as days far ahead, because a test made them up instead of asking the exchange.
@@ -327,36 +342,152 @@ it('reads only what is signed, whatever stands beside it', async () => {
   }
 });
 
+/** Every kind that an exchange knows, so that a new one has to be put here before anybody can use it. */
+const KINDS: Readonly<Record<VenueIntent['kind'], 'within' | 'waits' | 'counts'>> = {
+  place_order: 'within',
+  place_orders: 'within',
+  amend_order: 'within',
+  replace_order: 'within',
+  move_trigger: 'within',
+  cancel_order: 'within',
+  cancel_orders: 'within',
+  schedule_cancel: 'within',
+  update_leverage: 'within',
+  update_isolated_margin: 'within',
+  market_margin_transfer: 'within',
+  spot_perps_transfer: 'within',
+  set_account_mode: 'within',
+  set_position_mode: 'within',
+  create_sub_account: 'within',
+  sub_account_transfer: 'within',
+  move_position: 'within',
+  approve_agent: 'within',
+  revoke_agent: 'within',
+  approve_builder_fee: 'within',
+  staking_transfer: 'within',
+  staking_delegate: 'within',
+  borrow: 'within',
+  repay: 'within',
+  // Somebody else trades with it.
+  vault_transfer: 'waits',
+  withdraw: 'counts',
+  usd_send: 'counts',
+};
+// Catches: somebody who can't get out of a trade because nobody answers about payments, and a kind that nobody thought about.
 it('asks nobody about what the exchange moves within trading', async () => {
   for (const act of [
     exchange('UsdClassTransfer', { amount: '5', toPerp: true, nonce: 1 }),
     exchange('ApproveAgent', { agentAddress: SHOP, nonce: 1 }),
     exchange('SendAsset', { destination: `0x20${'0'.repeat(38)}`, token: 'USDC:0x01', amount: '5', nonce: 1 }),
-    practice('place_order', { destination: SHOP }),
+    typed('Agent', { source: 'b' }, { name: 'Exchange', chainId: 1337 }),
+    practice('vault_transfer', { direction: 'withdraw', vault: SHOP, amount: '5' }),
   ])
     expect(await pays(act)).toBeNull();
   expect(ask).not.toHaveBeenCalled();
+  for (const [kind, is] of Object.entries(KINDS)) {
+    ask.mockClear();
+    expect(await pays(practice(kind, { direction: 'deposit', destination: SHOP, amount: '5' }))).toBeNull();
+    expect([kind, ask.mock.calls.map(([{ send }]) => (send === null ? 'waits' : 'counts'))]).toEqual([kind, is === 'within' ? [] : [is]]);
+  }
+});
+
+// Catches: "Stop now" that holds only the ways somebody thought of.
+it('signs nothing that it doesn’t know while payments are stopped', async () => {
+  const swap = encodeFunctionData({ abi: parseAbi(['function swap(uint256)']), args: [1n] });
+  const INTAFACED = { name: 'INTAFACED Get paid', chainId: 84_532, verifyingContract: DOLLARS };
+  const theirs = [
+    { is: 'key' },
+    goes({ to: SHOP, data: swap }),
+    goes({ to: SHOP, data: '0x1234' }),
+    typed('Approve', { spender: SHOP }),
+    typed('SecondApproval', { firm: SHOP }, INTAFACED),
+    typed('Agent', { source: 'b' }, { name: 'Somebody', chainId: 1337 }),
+    typed('WalletProof', { wallet: MINE }, { name: 'Somebody' }),
+    typed('Recover', { owner: SHOP }, { chainId: 84_532, verifyingContract: SHOP }),
+    practice('something new', {}),
+    practice('', {}),
+    typed('constructor'),
+  ] satisfies Act[];
+  for (const act of theirs) {
+    ask.mockClear().mockResolvedValueOnce({ no: 'off', left: null, again: null });
+    expect([act, await pays(act)]).toEqual([act, 'off']);
+    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
+    ask.mockRejectedValueOnce(new Error('no answer'));
+    expect(await pays(act)).toBe('limit unanswered');
+    // It isn't a payment that anybody could count.
+    expect(await pays(act)).toBeNull();
+  }
+  // This hands the whole trading account to somebody, so no limit could count it.
+  for (const name of ['ConvertToMultiSigUser', 'SomethingNew']) {
+    expect(await pays(exchange(name, { signers: SHOP, nonce: 1 }))).toBe('over day');
+    ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
+    expect(await pays(exchange(name, { signers: SHOP, nonce: 1 }))).toBe('off');
+  }
+  ask.mockClear();
+  for (const act of [
+    goes({ to: SHOP }),
+    typed('WalletProof', { wallet: MINE }, INTAFACED),
+    typed('OpenPurchase', { wallet: MINE }, INTAFACED),
+    typed('ShowTrading', { wallet: MINE }, INTAFACED),
+    typed('Recover', { owner: SHOP }, { chainId: 84_532, verifyingContract: KEEPER.toUpperCase().replace('0X', '0x') }),
+    typed('StandWithOwner', { safe: SHOP }, { chainId: 84_532, verifyingContract: KEEPER }),
+  ])
+    expect([act, await pays(act)]).toEqual([act, null]);
+  expect(ask).not.toHaveBeenCalled();
+});
+
+// Catches: an order from the wallet that nobody can end any more, or coins that nobody brings home, because payments are stopped or nobody answers.
+it('ends orders and brings home what is left of them at any time, and starts none while payments are stopped', async () => {
+  ask.mockRejectedValue(new Error('no answer'));
+  const [id, uid] = [`0x${'1d'.repeat(32)}`, `0x${'1e'.repeat(56)}`] as const;
+  const params = { handler: SHOP, salt: id, staticInput: '0x' } as const;
+  const at = { epoch: 3n, wallet: MINE, account: TRADING };
+  const home = [
+    homeCall(at),
+    balanceCheck(SHOP, { token: DOLLARS, account: TRADING, units: 5n }),
+    transferCall(DOLLARS, { to: MINE, units: 5n }),
+  ];
+  const ends = [removeCall(id), removeManyCall, revokeCall(params, at), approve(DOLLARS, SHOP, 0n), ...home];
+  const through = (calls: Parameters<typeof throughAccount>[0], more: Partial<Transaction> = {}) =>
+    goes({ to: SHOP, data: throughAccount(calls), ...more });
+  for (const act of [through(ends), ...ends.map((one) => through([one])), goes({ to: SHOP, data: invalidateCall(uid).callData })])
+    expect([act, await pays(act)]).toEqual([act, null]);
+  expect(ask).not.toHaveBeenCalled();
+  const starts = startCalls({ ...at, params, sellToken: DOLLARS, allow: 5n });
+  const others = [...starts, transferCall(DOLLARS, { to: SHOP, units: 5n }), { target: SHOP, callData: throughAccount([]) }];
+  for (const one of others) {
+    expect([one, await pays(through([removeCall(id), one]))]).toEqual([one, 'limit unanswered']);
+    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
+  }
+  // Told to act as another contract, or with coins beside it, nobody knows what it does.
+  const hook = { target: SHOP, value: 0n, callData: removeCall(id).callData, allowFailure: false, isDelegateCall: false };
+  const told = (more: Partial<typeof hook>) =>
+    goes({ to: SHOP, data: encodeFunctionData({ abi: ACCOUNTS_ABI, functionName: 'executeOwnHooks', args: [[{ ...hook, ...more }]] }) });
+  expect([await pays(told({})), await pays(told({ isDelegateCall: true })), await pays(told({ value: 1n }))]).toEqual([
+    null,
+    'limit unanswered',
+    'limit unanswered',
+  ]);
 });
 
 // Catches: somebody who can't put money behind a trade that is about to be closed, because of a limit on what they pay or because it doesn't answer.
 it('asks nobody about money that stays their own, nor about what pays nobody', async () => {
   ask.mockRejectedValue(new Error('no answer'));
-  const swap = encodeFunctionData({ abi: parseAbi(['function swap(uint256)']), args: [1n] });
   const permit2 = parseAbi(['function approve(address, address, uint160, uint48)']);
   for (const act of [
     goes({ data: transfer(TRADING, 5_000_000_000n) }),
     goes({ data: `${transfer(TRADING, 5_000_000_000n)}00000001` }),
     goes({ chainId: 421_614, to: OTHER_COIN, data: transfer(ELSEWHERE.to, 5_000_000_000n) }),
-    goes({ data: transfer(testSpending(ME), 5_000_000_000n) }),
     goes({ data: transfer(SHOP, 0n) }),
     // They take back what somebody was allowed to fetch.
     goes({ data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [SHOP, 0n] }) }),
     goes({ to: SHOP, data: encodeFunctionData({ abi: permit2, functionName: 'approve', args: [DOLLARS, SHOP, 0n, 0] }) }),
-    goes({ to: SHOP, data: swap }),
     ...[0, 31, 33, 64, 600].map((bytes) => ({ is: 'message', bytes }) as const),
-    { is: 'key' },
   ] as const)
     expect(await pays(act)).toBeNull();
+  // Their own Spending is no payment, and waits while payments are stopped.
+  expect(await pays(goes({ data: transfer(testSpending(ME), 5n) }))).toBe('limit unanswered');
+  expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
   // Somebody else's Spending is somebody else.
   expect(await pays(goes({ data: transfer(testSpending(ME.replace(/4/g, '5')), 5n) }))).toBe('limit unanswered');
   // Trading takes in this coin on this network, and what else goes to that address is gone.

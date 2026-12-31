@@ -235,12 +235,12 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
       {head(offSince === null ? 'Stop new payments' : 'New payments are stopped')}
       <p className="rk-note">
         {offSince === null
-          ? 'Nobody can send money from your wallet in this app, not even you, until you turn it back on. What you signed before still goes.'
-          : `Since ${said(offSince, Date.now())}. Nobody can send money from your wallet in this app. What you signed before still goes.`}
+          ? 'Nobody can send or swap money from your wallet in this app, not even you, until you turn it back on. What you signed before still goes.'
+          : `Since ${said(offSince, Date.now())}. Nobody can send or swap money from your wallet in this app. What you signed before still goes.`}
       </p>
       <p className="rk-note">
-        Nor can they send any from trading. Your card goes on, and so does trading itself: freezing your account stops them too. A wallet
-        you brought yourself can still pay a seller.
+        Nor can they send any from trading, move any into Spending or take the key of your wallet. Your card goes on with what is in
+        Spending, and so does trading itself: freezing your account stops them too. A wallet you brought yourself can still pay a seller.
       </p>
       <button
         type="button"

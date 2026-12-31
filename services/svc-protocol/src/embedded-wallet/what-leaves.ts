@@ -44,6 +44,7 @@ interface Payment {
 }
 /**
  * Somebody else can fetch money with it, now or later. `lets fetch`: whoever that is counts it, or it is a coin that nobody counts, so only "off" holds it.
+ * That is also said of whatever nobody here knows: while payments are stopped only what is known to take nothing away is signed.
  * `lets anybody fetch`: dollars, and somebody we don't know. How much and when would be theirs to choose, and the network shows it under no number of this
  * wallet, so no limit could count it. The same goes for what another contract pays somebody else at this person's word. Nothing in the app asks for one.
  */
@@ -75,6 +76,20 @@ const RIGHTS = parseAbi([
   'function setApprovalForAll(address spender, bool all)',
   // External: Permit2, https://docs.uniswap.org/contracts/permit2/reference/allowance-transfer
   'function approve(address token, address spender, uint160 units, uint48 until)',
+]);
+/**
+ * Orders from the wallet lie in its own order account, and these only end them or bring home what is left. External: CoW Protocol,
+ * https://docs.cow.fi/cow-protocol/reference/contracts/periphery/composable-cow; the last one is our own check of an amount.
+ */
+const ORDERS = parseAbi([
+  'struct Hook { address target; uint256 value; bytes callData; bool allowFailure; bool isDelegateCall; }',
+  'struct Proof { uint256 location; bytes data; }',
+  'function executeOwnHooks(Hook[] hooks)',
+  'function invalidateOrder(bytes uid)',
+  'function remove(bytes32 order)',
+  'function setRoot(bytes32 root, Proof proof)',
+  'function revokeFromShed(address handler, address funder, address owner, bytes32 salt, uint96 epoch)',
+  'function requireBalance(address token, address account, uint256 units)',
 ]);
 /** Read as the network does, which knows no capital letters. Null: it isn't one of these. */
 function decoded<const Known extends Abi>(abi: Known, data: string) {
@@ -133,6 +148,21 @@ function paidByAnother(mine: Mine, data: string, known: Known): Pays | null {
   return savings === null || savings.args[1].toLowerCase() === mine.wallet ? null : 'lets anybody fetch';
 }
 
+/** One thing that the wallet's order account is told: it ends an order, takes a right back, or pays this wallet. */
+function endsOne(wallet: string, data: string): boolean {
+  const call = decoded(ORDERS, data);
+  if (call?.functionName === 'setRoot') return BigInt(call.args[0]) === 0n;
+  if (call !== null) return call.functionName !== 'executeOwnHooks';
+  const coin = decoded(erc20Abi, data);
+  if (coin?.functionName === 'approve') return coin.args[1] === 0n;
+  return coin?.functionName === 'transfer' && coin.args[0].toLowerCase() === wallet;
+}
+function endsOrders(wallet: string, data: string): boolean {
+  const call = decoded(ORDERS, data);
+  if (call?.functionName !== 'executeOwnHooks') return call?.functionName === 'invalidateOrder';
+  return call.args[0].every((one) => one.value === 0n && !one.isDelegateCall && endsOne(wallet, one.callData));
+}
+
 function paidByTransaction({ chainId, from, to, value, data, nonce }: Transaction, keeper: string | undefined, known: Known): Pays | null {
   const wallet = from.toLowerCase();
   const pays = { wallet, by: { from: 'wallet', nonce } } as const;
@@ -157,7 +187,8 @@ function paidByTransaction({ chainId, from, to, value, data, nonce }: Transactio
     return units === 0n && right.functionName === 'approve' && known.isDollars(coin) ? null : fetches(known, coin, who);
   }
   const call = decoded(erc20Abi, data);
-  if (call?.functionName !== 'transfer' && call?.functionName !== 'transferFrom') return null;
+  if (call?.functionName !== 'transfer' && call?.functionName !== 'transferFrom')
+    return data === '0x' || endsOrders(wallet, data) ? null : 'lets fetch';
   const [who, units] = call.functionName === 'transfer' ? call.args : [call.args[1], call.args[2]];
   return units === 0n ? null : { ...pays, to: who.toLowerCase(), coin: { chainId, token: to.toLowerCase() }, amount: units };
 }
@@ -169,6 +200,26 @@ const HANDED_IN = /^(Transfer|Receive)WithAuthorization$/;
 const LAST = 253_402_300_799n;
 /** External: https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint: what leaves an account there, each with its person's own signature. */
 const FROM_EXCHANGE = /^HyperliquidTransaction:(Withdraw|SendToEvmWithData|UsdSend|SpotSend|SendAsset)$/;
+/** Trading itself: who trades there and at what fee, and dollars that lie elsewhere in the same account. Neither takes anything out. */
+const WITHIN_EXCHANGE = /^HyperliquidTransaction:(UsdClassTransfer|ApproveAgent|ApproveBuilderFee|UserSetAbstraction)$/;
+/** The same in the words of ours for practice (`VenueIntent` in packages/venue-contracts). A trade has to be closed at any time, so nobody is asked about these. */
+const WITHIN_PRACTICE: ReadonlySet<string> = new Set([
+  ...['place_order', 'place_orders', 'amend_order', 'replace_order', 'move_trigger', 'cancel_order', 'cancel_orders', 'schedule_cancel'],
+  ...[
+    'update_leverage',
+    'update_isolated_margin',
+    'market_margin_transfer',
+    'spot_perps_transfer',
+    'set_account_mode',
+    'set_position_mode',
+  ],
+  ...['create_sub_account', 'sub_account_transfer', 'move_position', 'approve_agent', 'revoke_agent', 'approve_builder_fee'],
+  ...['staking_transfer', 'staking_delegate', 'borrow', 'repay'],
+]);
+/** Words of ours that move no money: whose wallet it is, and what somebody wants to show or see. */
+const SAYS_ONLY = /^(WalletProof|OpenPurchase|ShowTrading)$/;
+/** What a friend signs for somebody else's protected account. */
+const HELPS = /^(Recover|StandWithOwner)$/;
 /** What goes to one of these, one for each coin, comes to whoever sent it, on the exchange's own network. */
 const COMES_BACK = /^0x20{31}[0-9a-f]{8}$/;
 /**
@@ -219,7 +270,10 @@ function coinOf({ domain }: Typed, dollars: Dollars | null): Dollars | null {
   }
 }
 
-function paidBySignature(act: Typed, dollars: Dollars | null, known: Known): Pays | null {
+function paidBySignature(
+  act: Typed,
+  { dollars, keeper, known }: { dollars: Dollars | null; keeper: string | undefined; known: Known },
+): Pays | null {
   const { primaryType, from } = act;
   const message = signedOf(act);
   const wallet = from.toLowerCase();
@@ -249,12 +303,13 @@ function paidBySignature(act: Typed, dollars: Dollars | null, known: Known): Pay
     return paidBySafe({ wallet, chainId: Number(whole(act.domain.chainId)) }, told, known);
   }
   // It lets our contract put dollars where the plan says. Only our own runner keeps to the savings that somebody chose here.
-  if (primaryType === 'SavingsPlan') return text(message.runner).toLowerCase() === known.savings?.runner ? null : 'lets anybody fetch';
-  // A swap whose other coin goes to somebody else.
+  if (primaryType === 'SavingsPlan')
+    return text(message.runner).toLowerCase() === known.savings?.runner ? 'lets fetch' : 'lets anybody fetch';
+  // A swap. For how little it goes is up to whoever wrote it, so "off" holds it also when the other coin comes back to this wallet.
   if (primaryType === 'Order') {
     const to = text(message.receiver).toLowerCase();
     const isOthers = /^0x[0-9a-f]{40}$/.test(to) && to !== zeroAddress && to !== wallet;
-    return !isOthers ? null : fetches(known, known.named(text(message.sellToken)), to);
+    return !isOthers ? 'lets fetch' : fetches(known, known.named(text(message.sellToken)), to);
   }
   const pays = (at: keyof typeof takenBy, nonce: unknown, what: { coin: unknown; to: unknown; amount: unknown }): Payment => ({
     wallet,
@@ -268,17 +323,26 @@ function paidBySignature(act: Typed, dollars: Dollars | null, known: Known): Pay
     const to = destination ?? destinationRecipient;
     return COMES_BACK.test(text(to).toLowerCase()) ? null : pays('exchange', time ?? nonce, { coin: token, to, amount });
   }
+  // Whatever else is told an exchange of its own user can hand the whole account to somebody.
+  if (primaryType.startsWith('HyperliquidTransaction:')) return WITHIN_EXCHANGE.test(primaryType) ? null : 'lets anybody fetch';
+  const [app, there] = [text(act.domain.name), text(act.domain.verifyingContract).toLowerCase()];
+  // Its orders. They are signed as one number, so nobody here can read them.
+  if (primaryType === 'Agent') return app === 'Exchange' ? null : 'lets fetch';
+  if (SAYS_ONLY.test(primaryType)) return app.startsWith('INTAFACED ') ? null : 'lets fetch';
+  if (HELPS.test(primaryType)) return keeper !== undefined && there === keeper.toLowerCase() ? null : 'lets fetch';
   // Practice says it in its own words (`buildTypedData` in packages/venue-sim).
-  if (primaryType !== 'Action' || !/^(withdraw|usd_send)$/.test(text(message.kind))) return null;
-  const { destination: to, asset: coin = null, amount } = said(text(message.payload));
-  return pays('practice', message.nonce, { coin, to, amount });
+  const kind = primaryType === 'Action' ? text(message.kind) : '';
+  const { destination: to, asset: coin = null, amount, direction } = said(text(message.payload));
+  if (kind === 'withdraw' || kind === 'usd_send') return pays('practice', message.nonce, { coin, to, amount });
+  // Out of what somebody else trades for them it comes back to their own account.
+  return WITHIN_PRACTICE.has(kind) || (kind === 'vault_transfer' && direction === 'withdraw') ? null : 'lets fetch';
 }
 
 /**
  * Asked of svc-money right before a wallet that we made signs. Decided by what is signed: a plain transfer to an address, a payment that others hand in,
- * what trading pays out to somebody else, and whatever lets others fetch money. Trading itself and swaps from one coin into another are no payments, and a
- * freeze holds those too. Whatever sends the network's own coin is one, also a swap out of it: anybody can write a few bytes beside a payment. `door`
- * null: nobody counts anything here.
+ * what trading pays out to somebody else, and whatever lets others fetch money. While payments are stopped nothing else is signed than what is known to
+ * take nothing away: trading itself, taking something back, and money that comes home. A freeze holds trading too. Whatever sends the network's own coin
+ * is a payment, also a swap out of it: anybody can write a few bytes beside a payment. `door` null: nobody counts anything here.
  */
 export function whatLeaves(deps: {
   readonly door: LeavesDoor | null;
@@ -299,10 +363,12 @@ export function whatLeaves(deps: {
   const known: Known = { isDollars, named, savings: own.savings && dollars && { ...own.savings, ...dollars } };
   const staysTheirs = (userId: string, { by, wallet, to, coin, uncounted }: Payment): boolean =>
     ((by.from === 'trading' || uncounted === true) && to === wallet) ||
-    ((coin === 'usd' || isSame(dollars, coin)) && to === own.spending?.(userId)) ||
     (coin !== null &&
       coin !== 'usd' &&
       own.trading.some((one) => one.chainId === coin.chainId && one.token === coin.token && one.to === to));
+  /** No limit counts it, and a card or the bank pays others out of it, so "off" holds it. */
+  const intoSpending = (userId: string, { to, coin }: Payment): boolean =>
+    (coin === 'usd' || isSame(dollars, coin)) && to === own.spending?.(userId);
   /** Out of the wallet alone: only there it is certain on which network it arrives. */
   const protects = async (userId: string, { by, to, coin }: Payment): Promise<boolean> =>
     by.from === 'wallet' &&
@@ -312,9 +378,11 @@ export function whatLeaves(deps: {
     !!(await ownAccount?.(userId, { chainId: coin.chainId, to }));
   const paidBy = (act: Act): Pays | null => {
     if (act.is === 'transaction') return paidByTransaction(act, keeperOn?.(act.chainId), known);
-    if (act.is === 'typed') return paidBySignature(act, dollars, known);
+    if (act.is === 'typed') return paidBySignature(act, { dollars, keeper: keeperOn?.(Number(act.domain.chainId)), known });
+    // Whoever has the key has all of it.
+    if (act.is === 'key') return 'lets fetch';
     // As long as the short form of something else: a Safe takes that for its owner's word, and nobody can read here what it says.
-    return act.is === 'message' && act.bytes === 32 ? 'lets anybody fetch' : null;
+    return act.bytes === 32 ? 'lets anybody fetch' : null;
   };
   const sendOf = ({ wallet, by, to, coin, amount: units }: Payment): Leaves['send'] => {
     const amount = !isDollars(coin) ? null : typeof units === 'bigint' ? toAmount(units) : units;
@@ -336,8 +404,9 @@ export function whatLeaves(deps: {
     try {
       const pays = paidBy(act);
       if (pays === null || (await asksNobody(userId, pays))) return null;
-      // What goes into their own protected account counts for nothing, and waits while payments are stopped.
-      const isUncounted = typeof pays === 'string' || 'setsAt' in pays || pays.uncounted || (await protects(userId, pays));
+      // What goes into their own protected account or their Spending counts for nothing, and waits while payments are stopped.
+      const isUncounted =
+        typeof pays === 'string' || 'setsAt' in pays || pays.uncounted || intoSpending(userId, pays) || (await protects(userId, pays));
       const { no } = await door.ask({ userId: userId.toLowerCase(), send: isUncounted ? null : sendOf(pays) });
       if (no === null) return pays === 'lets anybody fetch' ? 'over day' : null;
       return no === 'over_day' ? 'over day' : no;

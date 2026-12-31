@@ -140,6 +140,18 @@ describe('from trading into Spending', () => {
     for (const from of ['wallet', 'trading'] as const) expect(await tab.review(pays(from))).not.toHaveProperty('refused');
   });
 
+  // Catches: a page that lets somebody go all the way to the wallet with a move that it doesn't sign while payments are stopped.
+  it('says at the review that nothing goes into Spending while payments are stopped, and lets them put money behind a trade', async () => {
+    const w = world({ wallet: '300' });
+    const tab = w.tab();
+    w.state.stopped = 'You stopped payments.';
+    for (const draft of [go('wallet', 'spending'), go('trading', 'spending')])
+      expect(await tab.review(draft)).toEqual({ refused: 'next.limit', words: 'You stopped payments.' });
+    expect([w.state.prompts, w.kept().length]).toEqual([0, 0]);
+    for (const draft of [go('wallet', 'trading'), go('trading', 'wallet'), go('spending', 'wallet')])
+      expect(await tab.review(draft)).not.toMatchObject({ refused: 'next.limit' });
+  });
+
   it('finds a lost answer again and pays nothing twice', async () => {
     const w = start();
     Object.assign(w.state, { outOn: 84_532, submit: 'cut after' });
