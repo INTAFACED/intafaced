@@ -1,3 +1,9 @@
-const {execSync}=await import('node:child_process');
+const {execSync}=await import('node:child_process');const fs=await import('node:fs');
 const sh=(c,ms=500000)=>{try{return execSync(c,{encoding:'utf8',timeout:ms,maxBuffer:1e8,stdio:['ignore','pipe','pipe']})}catch(e){return 'FAIL '+(e.stdout||'').slice(-1500)+(e.stderr||'').slice(-1500)}};
-print(process.cwd());print(sh('git log -1 --format=%H; git status --short | head -5; nproc; free -g | head -2; ls apps/customer/dist | head'));
+const D=process.cwd()+'/apps/customer';
+const list=(dist)=>{const html=fs.readFileSync(dist+'/index.html','utf8');const boot=/boot-[^"]+\.js/.exec(html)[0];const src=fs.readFileSync(dist+'/assets/'+boot,'utf8');const m=[...src.matchAll(/assets\/[\w.~-]+\.js/g)].map(x=>x[0]);const pre=[...html.matchAll(/assets\/[\w.~-]+\.js/g)].map(x=>x[0]);const o={};for(const f of new Set([...pre,...m]))o[f.replace('assets/','').replace(/-[\w-]{8}\.js$/,'')]=fs.statSync(dist+'/'+f).size;return o;};
+t.lists=t.lists||{};t.lists.mine=list(D+'/dist');
+print(sh(`cd ${D} && node -e "import('./deployment/first-files.mjs').then(m=>{const n=m.firstFiles();for(const k in n)console.log(k,JSON.stringify(n[k]))})"`));
+print(fs.readFileSync(D+'/deployment/first-files.json','utf8').slice(0,600));
+print(JSON.stringify(t.lists.mine));
+print(sh('git remote -v; git fetch -q --depth 1 origin main && git log -1 --format=%H FETCH_HEAD; git log -3 --format="%h %s"'));
