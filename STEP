@@ -1,5 +1,0 @@
-const got=[];const P=ph.page;const on=async(r)=>{const u=r.url();if(!/overview/i.test(u)||!r.ok())return;const j=await r.json().catch(()=>null);const x=Array.isArray(j)?j[0]:j;const o=x?.result?.data??x;if(o?.savings!==undefined)got.push(['S',o.asOf?.block,o.asOf?.at.slice(14,19),'free',o.free,'can',o.savings?.canLeaveNow,'moves',o.moves.slice(0,1).map(m=>m.way+m.state+m.amount).join()].join(' '));else if(o?.standing)got.push(['P',o.standing.asOf?.slice(14,19),'freeAt',o.freeAt?.slice(14,19),'free',o.free,'held',o.held].join(' '));};
-P.on('response',on);
-await page.goto('/money');await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/^Pay somebody/}).first().click();await page.waitForTimeout(1200);await page.getByRole('button',{name:'By link',exact:true}).last().click();await page.waitForTimeout(600);
-await page.locator('input[data-main]').first().fill('70');await page.waitForTimeout(800);await page.getByRole('button',{name:/^Review/}).click();const h=page.getByRole('button',{name:/^Hold/}).last();await h.waitFor();got.push('HOLD');await h.click({delay:1800});await page.waitForTimeout(25000);P.off('response',on);print(got.join('\n'));
