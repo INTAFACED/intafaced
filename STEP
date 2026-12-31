@@ -1,5 +1,7 @@
 const p = await open('phone'); 
-const cdp = await p.ctx.newCDPSession(p.page); await cdp.send('WebAuthn.enable');
-try { await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}); print('added'); } catch(e) { print(e.message) }
-await p.page.getByRole('button',{name:'Make my main key'}).click({timeout:8000}); await p.page.waitForTimeout(20000);
-return (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700);
+const pg = await p.ctx.newPage(); const cdp = await p.ctx.newCDPSession(pg); await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}});
+p.k = pg;
+await pg.goto(p.page.url()); await pg.waitForTimeout(6000);
+await pg.getByRole('button',{name:/^Protect your money/}).click({timeout:8000}); await pg.getByRole('button',{name:'Make my main key'}).click({timeout:10000}); await pg.waitForTimeout(15000);
+return pg.url().replace(/^https?:\/\/[^/]+/,'') + ' ' + (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
