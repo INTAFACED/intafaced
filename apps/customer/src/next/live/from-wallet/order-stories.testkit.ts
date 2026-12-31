@@ -1005,9 +1005,29 @@ export interface Load {
   readonly sender: () => Promise<Sender>;
   /** Our service's own code for a made wallet, and how the page asks it. Null: a stand-in plays it. */
   readonly real: {
-    readonly wallets: typeof import('../../../../../../services/svc-protocol/src/embedded-wallet/real-wallet.testkit').realWallets;
+    readonly wallets: (of: ServiceStory) => RealService;
     readonly door: (api: { call(of: { path: string }, input: unknown): Promise<unknown> }, forget: () => void) => Door;
   } | null;
+}
+/** The last word before the wallet of somebody signs: null, or why it stays. */
+type LastWord = (user: string, act: never, ticket: { at: Date; sessionId: string } | null) => Promise<string | null>;
+/** What our service needs of a story to answer in it: `real-wallet.testkit.ts` of svc-protocol. */
+interface ServiceStory {
+  readonly people: readonly { readonly user: string; readonly address: string; readonly test: boolean }[];
+  readonly chainId: number;
+  readonly node: (method: string, params: unknown[]) => Promise<unknown>;
+  readonly now: () => number;
+  readonly pauses: { paused(user: string): Promise<{ now: boolean; changedAt: Date | null }> };
+  readonly signIns: { signInOf(session: string): Promise<{ userId: string; isOpen: boolean; since: string } | null> };
+  readonly plant: (stays: LastWord) => LastWord;
+}
+interface RealService {
+  readonly ask: (
+    who: { user: string; sid: string },
+    what: 'send',
+    input: unknown,
+  ) => Promise<{ ok: true; data: unknown } | { ok: false; reason: string; message: string; code?: string; sent?: false }>;
+  readonly staysHere: LastWord;
 }
 interface TestCode {
   readonly provider: (how: Record<string, unknown>) => {
@@ -1017,8 +1037,7 @@ interface TestCode {
   };
   readonly client: (deps: Record<string, unknown>) => { sendTransaction: unknown };
   /** What our service answers to a wallet that is about to sign, or null where it can't be asked yet. */
-  readonly paused:
-    ((deps: object) => (user: string, act: never, ticket: { at: Date; sessionId: string } | null) => Promise<string | null>) | null;
+  readonly paused: ((deps: object) => LastWord) | null;
 }
 /** The account is frozen now and then, at any moment. PLANT names a mistake in how the wallet asks. */
 const FREEZES = process.env['FREEZES'] === '1';

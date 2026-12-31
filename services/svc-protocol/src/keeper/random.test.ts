@@ -372,7 +372,11 @@ class Story {
       if (this.at.everyday !== 'test') continue;
       const stays: Stays = ({ userId, ticket, act }) =>
         real.staysHere(userId, z.custom<Act>().parse(act), ticket && { at: new Date(ticket.at), sessionId: ticket.sessionId });
-      one.test = new TestWallet(one, { code: own, stays, chainId: chain.id });
+      // The provider keeps no key of its own here: whatever it opens is this person's wallet.
+      const keyOf = ({ wallet: { address, signTransaction, signMessage, signTypedData } }: Person) => ({
+        privateKeyToAccount: () => ({ address, signTransaction, signMessage, signTypedData }),
+      });
+      one.test = new TestWallet(one, { code: own, stays, chainId: chain.id, keyOf });
     }
   }
   private say(what: string): void {
@@ -1852,7 +1856,7 @@ const realFetch = globalThis.fetch;
 const tester = () => createTestClient({ mode: 'anvil', chain, transport: http(rpcUrl, { fetchFn: realFetch }) });
 
 describe.skipIf(!reachable)('random stories of protected money', () => {
-  let at: ConstructorParameters<typeof Story>[1];
+  let at: Omit<ConstructorParameters<typeof Story>[1], 'everyday'>;
   // The other tests share this chain, and it goes back to where it was.
   const realNow = Date.now;
   let before: Hex;

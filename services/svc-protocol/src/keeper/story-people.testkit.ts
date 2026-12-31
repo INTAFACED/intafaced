@@ -283,7 +283,12 @@ export class TestWallet {
   private provider: TestProvider;
   constructor(
     private readonly of: Person,
-    private readonly how: { readonly code: OwnCode; readonly stays: Stays; readonly chainId: number },
+    private readonly how: {
+      readonly code: OwnCode;
+      readonly stays: Stays;
+      readonly chainId: number;
+      readonly keyOf: (of: Person) => object;
+    },
   ) {
     this.provider = this.starts(null);
   }
@@ -293,13 +298,12 @@ export class TestWallet {
   }
   private starts(before: ReturnType<TestProvider['snapshot']> | null): TestProvider {
     const { of } = this;
-    const { code, stays, chainId } = this.how;
+    const { code, stays, chainId, keyOf } = this.how;
     const wallet = { walletId: TestWallet.id, ownerRef: of.user, privateKey: 'its own', passkeys: [], exportedAt: null };
-    const { address, signTransaction, signMessage, signTypedData } = of.wallet;
     return code.createTestWalletProvider({
       origins: [],
       noPasskey: true,
-      accounts: { privateKeyToAccount: () => ({ address, signTransaction, signMessage, signTypedData }), keccak256 },
+      accounts: { ...keyOf(of), keccak256 },
       staysHere: async (asked: Parameters<Stays>[0]) => stays(z.custom<Parameters<Stays>[0]>().parse(JSON.parse(JSON.stringify(asked)))),
       saved: { ...JSON.parse(JSON.stringify(before ?? {})), wallets: [wallet] },
       rpc: async (method: string) => {
