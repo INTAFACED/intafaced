@@ -26,7 +26,8 @@ pub(crate) fn goes_now() -> String {
 }
 fn select() -> String {
     let immediate = goes_now();
-    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{immediate},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text
+    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{immediate},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text,
+        (SELECT to_char(i.invoice_due_day,'YYYY-MM-DD') FROM bank.received_invoices i WHERE i.plan=o.plan)
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -61,6 +62,7 @@ struct Order {
     arrived: Option<i64>,
     reviewed: Option<i64>,
     repeated_from: Option<String>,
+    invoice_due_day: Option<String>,
 }
 fn over_the_day(e: &Refusal) -> bool {
     matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
@@ -91,6 +93,7 @@ impl Order {
             arrived: r.get(20),
             reviewed: r.get(21),
             repeated_from: r.get(22),
+            invoice_due_day: r.get(23),
         }
     }
     fn amount(&self) -> Amount {
@@ -131,6 +134,7 @@ impl Order {
             for (key, value) in [
                 ("billLabel", self.label.clone()),
                 ("repeatedFrom", self.repeated_from.clone()),
+                ("invoiceDueDay", self.invoice_due_day.clone()),
                 ("leftMs", self.left.map(|t| t.to_string())),
                 ("arrivedMs", self.arrived.map(|t| t.to_string())),
             ] {

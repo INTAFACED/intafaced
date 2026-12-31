@@ -311,6 +311,10 @@ impl TestPartner {
         done
     }
 
+    pub(crate) fn shares_its_day(&self) -> bool {
+        self.day.is_some()
+    }
+
     /// The smaller of the bank's own room and the shared one. Without an answer nobody knows it.
     pub(crate) fn smaller_room(&self, user: &str, own: Amount) -> Result<Amount, Refusal> {
         let Some(day) = &self.day else {

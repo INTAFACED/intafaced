@@ -36,15 +36,16 @@ const SENTENCE = new Set(
 );
 const WALLET_WORDS = 11;
 function withoutWalletWords(text) {
-  const parts = text.split(/(\s+)/),
+  // Between two words may stand a space, or a comma, a line or a dot with or without one.
+  const parts = text.split(/(\s+|(?<=\p{L})["'”’]*[,;|.·•>][,;|.·•>\s"'“‘]*(?=[\p{L}\d]))/u),
     out = [...parts];
   let run = [];
   const end = () => {
-    if (run.length >= WALLET_WORDS) run.forEach((at, n) => (out[at] = n ? '' : '(words taken out)'));
+    if (run.length >= WALLET_WORDS) out.fill('', run[0], run.at(-1) + 1)[run[0]] = '(words taken out)';
     run = [];
   };
   parts.forEach((part, at) => {
-    if (/^\s*$/.test(part) || /^\d{1,2}[.):]?$/.test(part)) return;
+    if (/^[^\p{L}\p{N}]*$/u.test(part) || /^\d{1,2}[.):]?$/.test(part)) return;
     const word = part
       .toLowerCase()
       .replace(/^\d{1,2}[.):]/, '')
@@ -55,25 +56,78 @@ function withoutWalletWords(text) {
   end();
   return out.join('').replace(/\s+/g, ' ').trim();
 }
+
+/** What a login opens with. The first kind is followed by the thing itself; the second also means a mark on the chart, an order's code or a key to press. */
+const LOGIN = String.raw`passwords?|passwor[dt]|pwd|kennwort|passcode|passphrase|cvc|cvv|otp|pin[ -]?(?:number|nummer|code)|(?:seed|recovery|secret|wallet)[ -](?:phrase|words)|seed|mnemonic|(?:recovery|backup|security|verification|confirmation|authenticator|2fa|two-factor|one-time|login|sms|unlock)[ -](?:code|key|pin)s?|(?:sicherheits|bestätigungs|wiederherstellungs)code`,
+  MAYBE = 'private key|api key|secret|pin|code|key';
+const NAMED = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:(${LOGIN})|${MAYBE})(?![\p{L}\p{N}])`, 'giu');
+/** "4821 is my pin". */
+const TURNED = new RegExp(String.raw`(\S+)(\s+(?:is|was|ist|war)\s+(?:my|mein)\s+(?:${LOGIN}|${MAYBE}))(?![\p{L}\p{N}])`, 'giu');
+/** Between the name and the thing: "is", ":", "is now", "for the app is". */
+const IS = String.raw`(?:\s+(?:is|was|isn['’]?t|wasn['’]?t|ist|war)(?![\p{L}\p{N}])(?:\s+(?:now|still|just|jetzt)(?![\p{L}\p{N}]))?\s*[:=]*|\s*[:=]+)[\s"'“”‘’„(]*`,
+  SAID = new RegExp(IS, 'iuy'),
+  SAID_FOR = new RegExp(String.raw`\s+(?:for|to|of|on|für|zu)(?:\s+[\p{L}\p{N}'’.-]+){1,4}?${IS}`, 'iuy'),
+  SAID_TO = /\s+(?:to|zu|auf)[\s"'“”‘’„(]+/iuy,
+  BESIDE = /[\s"'“”‘’„(,/-]+/uy,
+  CHANGED = /(?:chang|set|reset|switch|änder)\p{L}*\s+(?:(?:my|the|mein|das)\s+)?$/iu;
+/** Words that say how a login is doing, and so are not the login. */
+const STATE =
+  'a an the and or but so because then than that this it its they i we you he she my your our what why where when how which who if as at by for from in into of off on to too with without after before again always never ever every time times only even also not no yes is are was were be been has have had does did do can could will would should may must out up down back here there everything nothing something anything wrong right correct incorrect invalid valid missing empty blank gone lost stuck broken old new same different long short weak strong hidden visible shown required needed accepted refused rejected declined expired sent received saved forgotten changed reset resets cut asked working moving jumping loading failing late slow hard safari chrome iphone android nicht falsch richtig weg leer und oder aber abgelehnt';
+/** Words that go on after the bare name of a login: "the password field". */
+const GOES_ON =
+  "field fields box input page screen form row button link label hint icon text line list manager prompt dialog window step rules rule length strength change help reminder recovery protection settings setting problem issue thing mail email message says said shows showed show asks fails failed fail works worked work breaks broke keeps kept round looks looked goes went came comes arrived arrives disappears disappeared vanished jumps jumped flickers stays stayed stopped stops doesn't doesn’t didn't didn’t isn't isn’t wasn't wasn’t won't won’t can't can’t doesnt didnt isnt s number code codes please feld seite geht fehlt funktioniert kommt kam wird wurde";
+const STATES = new Set(STATE.split(' ')),
+  GOING_ON = new Set(`${STATE} ${GOES_ON}`.split(' '));
+const bare = (word) => word.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+/** Takes out what somebody names as their login, code or key. A word that only says how it is doing stays, and with it the sentence. */
+export function withoutLogins(text) {
+  let out = '',
+    from = 0;
+  for (const m of text.matchAll(NAMED)) {
+    if (m.index < from) continue;
+    const login = Boolean(m[1]),
+      after = m.index + m[0].length,
+      tail = (re) => ((re.lastIndex = after), re.exec(text)?.[0]),
+      said = tail(SAID) ?? (login ? tail(SAID_FOR) : undefined) ?? (CHANGED.test(text.slice(from, m.index)) ? tail(SAID_TO) : undefined),
+      gap = said ?? tail(BESIDE);
+    if (gap === undefined) continue;
+    const start = after + gap.length,
+      words = [...text.slice(start).matchAll(/\S+/g)],
+      plain = (at, set) => !words[at] || !bare(words[at][0]) || set.has(bare(words[at][0]));
+    if (!words.length) continue;
+    const first = words[0][0];
+    if (said !== undefined) {
+      // "is wrong again" says how it is. "is correct horse" is the thing itself, and after a colon it always is.
+      if (!/[:=]/.test(said) && plain(0, STATES) && (plain(1, GOING_ON) || /[.,;!?]$/.test(first))) continue;
+    } else if (login ? plain(0, GOING_ON) : !/\d/.test(first) && !/\p{Lu}{4}|\p{Lu}{2,}-\p{Lu}{2,}/u.test(first)) continue;
+    // It may stand in several pieces. An amount and the next ordinary word end it.
+    let last = 0;
+    while (
+      words[last + 1] &&
+      !/[.;!?]$/.test(words[last][0]) &&
+      !/^[$€£¥]|\d[.,]\d/.test(words[last + 1][0]) &&
+      (login ? !plain(last + 1, GOING_ON) : /^\d+$/.test(bare(words[last + 1][0])) && /\d/.test(words[last][0]))
+    )
+      last++;
+    out += `${text.slice(from, start)}(taken out)`;
+    from = start + words[last].index + words[last][0].length;
+  }
+  return (out + text.slice(from)).replace(TURNED, (all, word, rest) => (GOING_ON.has(bare(word)) ? all : `(taken out)${rest}`));
+}
 /** Somebody's own words without what may never be written down: a login, a card, a link, an address, a key. A price of six figures stays. */
-export function cleaned(text) {
-  return withoutWalletWords(
-    String(text ?? '')
-      .normalize('NFKC')
-      .replace(/[\p{Cc}\p{Cf}]+/gu, ' ')
-      .replace(/\b(?:https?|wss?|ethereum|bitcoin|solana):\S+/giu, '(link)')
-      .replace(/[^\s@<>"'`]+@[^\s@<>"'`]+/g, '(address)')
-      .replace(/(?<![\w.])(?:[\w-]+\.)+[a-z]{2,}\/\S*/giu, '(link)')
-      .replace(/\b0x[0-9a-f]{6,}\b/gi, '(address)')
-      .replace(
-        /\b((?:my |the )?(?:password|passwort|passcode|passphrase|pin|code|cvc|cvv|otp|secret|private key|api key)\s*(?:is|was|ist|war|:|=)\s*)\S+/giu,
-        '$1(taken out)',
-      )
-      .replace(/\b(password|passwort|passcode|pin|code|cvc|cvv|otp|secret|key)\s+(?=\S*\d)\S+/giu, '$1 (taken out)')
-      .replace(/(?<![\d.,])\d(?:[ -]?\d){8,}(?![\d.,]*\d)/g, '(number)')
-      .replace(/(?=[A-Za-z+/_=-]*\d)(?=[\d+/_=-]*[A-Za-z])[A-Za-z0-9+/_=-]{16,}/g, '(secret)')
-      .replace(/[A-Za-z0-9+/_=-]{28,}/g, '(secret)'),
-  ).slice(0, WORDS_MOST);
+export function cleaned(said) {
+  const text = String(said ?? '')
+    .normalize('NFKC')
+    .replace(/[\p{Cc}\p{Cf}]+/gu, ' ')
+    .replace(/\b(?:https?|wss?|ethereum|bitcoin|solana):\S+/giu, '(link)')
+    .replace(/[^\s@<>"'`]+@[^\s@<>"'`]+/g, '(address)')
+    .replace(/(?<![\w.])(?:[\w-]+\.)+[a-z]{2,}\/\S*/giu, '(link)')
+    .replace(/\b0x[0-9a-f]{6,}\b/gi, '(address)');
+  return withoutLogins(withoutWalletWords(text))
+    .replace(/(?<![\d.,])\d(?:[ -]?\d){8,}(?![\d.,]*\d)/g, '(number)')
+    .replace(/(?=[A-Za-z+/_=-]*\d)(?=[\d+/_=-]*[A-Za-z])[A-Za-z0-9+/_=-]{16,}/g, '(secret)')
+    .replace(/[A-Za-z0-9+/_=-]{28,}/g, '(secret)')
+    .slice(0, WORDS_MOST);
 }
 const PLACE = /^\/[a-z/]{0,40}(?:\?[a-z]+=[\w:/ -]{1,24}(?:&[a-z]+=[\w:/ -]{1,24}){0,7})?$/i;
 /** What the page sent, as it may be kept. Null: it isn't a sentence. */

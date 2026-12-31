@@ -4,7 +4,7 @@ import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import { Chain } from './chain/chain.js';
 import { CHAIN } from './chain/network.js';
-import { askDoubtful, follows, matchTrades, readCursor, scanOnce, writeOffer } from './chain/scanner.js';
+import { askDoubtful, follows, matchTrades, readCursor, scanOnce, timeTrades, writeOffer } from './chain/scanner.js';
 import { OrderBook } from './cow/order-book.js';
 import { readTerms } from './cow/plan.js';
 import { heldFor } from './domain/freeze.js';
@@ -138,6 +138,7 @@ const loops = [
     await scanOnce(app, startBlock);
     await askDoubtful(app);
     await matchTrades(app);
+    await timeTrades(app);
   }),
   loop('place', () => placeOnce(app)),
 ];

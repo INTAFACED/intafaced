@@ -11,7 +11,7 @@ import {
   linkForMe,
   links,
 } from '@intafaced/personal-pay-contract/examples';
-import type { Link, Outcome, Overview, ToSign } from '@intafaced/personal-pay-contract';
+import type { Link, Outcome, Overview, Payment, ToSign } from '@intafaced/personal-pay-contract';
 import {
   claimTypedData,
   depositTypedData,
@@ -504,6 +504,26 @@ describe('paying somebody', () => {
     await vi.waitFor(() => expect(left(s)).toEqual([r.id]));
   });
 
+  // Catches: somebody who signs, and only then hears that it is more than may leave in a day.
+  it('says before anybody signs what the limit of a day still lets go, and when more of it fits', async () => {
+    const s = stand(),
+      from = new Date(Date.now() + 90 * 60_000).toISOString(),
+      day = { limited: true, left: '300', frees: [{ from, amount: '700' }] };
+    s.list.set({ ...emptyOverview, held: '0', free: '5000', day });
+    const words = (amount: string) => s.pay.look(draft({ amount })).map((x) => x.words);
+    expect(words('300')).toEqual([]);
+    expect(words('300.01')).toEqual([expect.stringMatching(/^Your limit lets \$300\.00 go now, and \$700\.00 more from .*\d\d:\d\d\.$/)]);
+    // What isn't in the wallet comes first.
+    expect(words('5000.01')).toEqual(['Your wallet has $5,000.00.']);
+    s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, left: '0' } });
+    expect(words('1')).toEqual([expect.stringMatching(/^Your limit lets nothing more go now\. It lets \$700\.00 from /)]);
+    for (const none of [{ limited: false, left: null, frees: [] }, null, undefined]) {
+      s.list.set({ ...emptyOverview, held: '0', free: '5000', day: none });
+      expect(words('5000')).toEqual([]);
+      expect(known(s.pay.now.read()).today).toBeUndefined();
+    }
+  });
+
   // Catches: a payment taken off twice, or not at all, because the wallet and what is signed away were read at two moments (#20440).
   it('has one figure for what can be paid with, and takes off what was confirmed a moment ago', async () => {
     const s = stand((c) => (c.path.endsWith('/sign') || c.path.startsWith('/v1/outcomes/') ? LOST : null)),
@@ -667,6 +687,105 @@ describe('paying somebody', () => {
     s.one.set({ ok: true, data: outcomes.unsigned });
     s.waits.set(known(s.waits.read()).map((w) => ({ ...w, sentAt: w.sentAt - 60_000 })));
     expect(it()).toMatchObject({ state: 'not there', may: ['again', 'no', 'no for good'] });
+  });
+
+  describe('what a freeze kept back', () => {
+    const kept = payment(30, 'to_sign', { heldBack: true, can: ['sign'], amount: '20' }),
+      before: Waiting = {
+        kind: 'payments',
+        id: kept.id,
+        at: kept.id,
+        who: kept.to.handle,
+        amount: '20',
+        note: null,
+        sentAt: NOW - 60_000,
+        ends: NOW + 1e8,
+        signatures: [{ id: kept.id, signature: `0x${'22'.repeat(65)}` }],
+        made: null,
+      },
+      held = (waits: Waiting[], sign: (n: number) => ApiResult<unknown> | null = () => null) =>
+        stand(
+          (c, n) =>
+            c.path === `/v1/payments/${kept.id}/words`
+              ? { ok: true, data: { payment: kept, paidTo, toSign: [word('20')] } }
+              : c.path.endsWith('/sign')
+                ? sign(n)
+                : null,
+          { ...emptyOverview, sent: [kept] },
+          keptOf<readonly Waiting[]>(waits),
+        ),
+      its = (s: ReturnType<typeof stand>) => known(s.pay.items.read()).find((x) => x.id === kept.id),
+      answer: PayDraft = { do: 'answer', item: kept.id };
+    // Catches: the signature from before the freeze sent in the name of a new yes, and a payment that can't be paid because the old one is still written down.
+    it('stands in the list, and goes only with a new signature that says so', async () => {
+      const s = held([{ ...before, heard: true }]);
+      expect(its(s)).toMatchObject({ state: 'not paid', may: ['finish'] });
+      const r = await reviewed(s, answer);
+      expect(signs(s)).toEqual([]);
+      expect(await s.pay.send(r, [])).toMatchObject({ result: 'accepted' });
+      expect(s.sign).toHaveBeenCalledTimes(1);
+      expect(signs(s).map((c) => c.body)).toEqual([{ signatures: [{ id: toSign(1).id, signature: SIG }], payNow: true }]);
+    });
+    // Catches: money kept for this very payment counted as missing, so it can't be paid or takes savings along for nothing.
+    it('needs nothing beside what the wallet already keeps for it, savings least of all', async () => {
+      const at = (more: Partial<Payment>, waits: Waiting[] = []) => {
+        const s = held(waits);
+        s.list.set({ ...emptyOverview, held: '20', free: '0', sent: [{ ...kept, ...more }] });
+        s.saves.set(true);
+        s.saved.set({ ...savingsNow.on, asOf: { block: '1', at: new Date().toISOString() }, free: '0' });
+        return s;
+      };
+      const s = at({ setAside: true }, [{ ...before, heard: true }]);
+      const r = await reviewed(s, answer);
+      expect(r).toMatchObject({ have: { before: '20', after: '0' } });
+      expect(r).not.toHaveProperty('saved');
+      expect(await s.pay.send(r, [])).toMatchObject({ result: 'accepted' });
+      expect(s.calls.find((c) => c.path.endsWith('/words'))?.body).not.toHaveProperty('savingsFirst');
+      expect(s.calls.some((c) => c.path === '/v1/fills')).toBe(false);
+      // One that nothing is kept for needs them, as any other does.
+      const bare = at({});
+      await bare.pay.review(answer);
+      expect(bare.calls.find((c) => c.path.endsWith('/words'))?.body).toMatchObject({ savingsFirst: true });
+    });
+    it('pressed twice is one, and without an answer it is that very yes which is asked for again', async () => {
+      const s = held([], () => LOST),
+        r = await reviewed(s, answer);
+      await Promise.all([s.pay.send(r, []), s.pay.send(r, [])]);
+      // Nobody knows yet whether it came in, so it isn't offered as unpaid.
+      expect(its(s)?.state).toBe('unsure');
+      await s.pay.send(r, []);
+      expect(s.sign).toHaveBeenCalledTimes(1);
+      expect(new Set(signs(s).map((c) => JSON.stringify(c))).size).toBe(1);
+      expect(signs(s)[0]!.body).toMatchObject({ payNow: true });
+    });
+    // Catches: one time of a repeat, paid by itself, taken off their money twice and "On its way" for good, because it stands in no list any more.
+    it('a time of a repeat is taken off once after it was paid, and says that it arrived', async () => {
+      const run = repeats.find((r) => r.state === 'active')!,
+        { time, startsAt } = run.payments[0]!,
+        listed = (free: string, more: Partial<Payment>): Overview => ({
+          ...emptyOverview,
+          free,
+          repeats: [
+            {
+              ...run,
+              payments: [
+                { time, startsAt, payment: { ...kept, heldBack: undefined, repeatId: run.id, startsAt, ...more } },
+                ...run.payments.slice(1),
+              ],
+            },
+          ],
+        }),
+        s = held([]);
+      s.list.set(listed('100', { heldBack: true }));
+      await s.pay.send(await reviewed(s, answer), []);
+      expect(known(s.pay.now.read()).most).toBe('80');
+      s.list.set(listed('80', { state: 'sending', can: ['stop'], paidLate: true }));
+      expect(known(s.pay.now.read()).most).toBe('80');
+      expect(its(s)?.state).toBe('on its way');
+      s.list.set(listed('80', { state: 'arrived', final: true, can: [], paidLate: true }));
+      expect(known(s.pay.now.read()).most).toBe('80');
+      expect(its(s)).toMatchObject({ state: 'arrived', at: Date.parse(startsAt) });
+    });
   });
 
   it('signs nothing that is another amount, token, network or wallet than what was read', async () => {
@@ -1358,14 +1477,19 @@ describe('what is said of it', () => {
     expect(last('arrived')).toMatchObject([{ lastPaid: Date.parse(one!.payments[1]!.startsAt) }]);
     expect(last('planned')).toMatchObject([{ lastPaid: null }]);
   });
-  // Catches: the time of a repeat that a frozen account keeps back shown as on its way, or counted as paid.
-  it('says of the very time of a repeat that it is kept back', () => {
+  // Catches: the time of a repeat that a freeze kept back shown as on its way or counted as paid, with nothing to pay it by.
+  it('says of the very time of a repeat that it is kept back, and lets them pay that one', () => {
     const one = repeats.find((r) => r.state === 'active')!,
-      kept = payment(80, 'sending', { waitsFor: 'frozen' }),
+      startsAt = one.payments[0]!.startsAt,
+      kept = payment(80, 'to_sign', { heldBack: true, startsAt, can: ['sign'], note: 'Coffee' }),
       payments = one.payments.map((p, i) => ({ ...p, payment: i === 0 ? kept : payment(81 + i, 'planned') })),
       its = itemsOf({ ...emptyOverview, repeats: [{ ...one, payments }] }, () => null);
-    expect(its[0]).toMatchObject({ state: 'runs', waits: 'frozen' });
-    expect(its[0]!.each!.slice(0, 2)).toMatchObject([{ state: 'on its way', waits: 'frozen' }, { state: 'planned' }]);
+    expect(its.map(({ id, state, may }) => [id, state, may])).toEqual([
+      [one.id, 'runs', expect.anything()],
+      [kept.id, 'not paid', ['finish']],
+    ]);
+    expect(its[1]).toMatchObject({ heldBack: true, at: Date.parse(startsAt) });
+    expect(its[0]!.each!.slice(0, 2)).toMatchObject([{ state: 'not paid', heldBack: true }, { state: 'planned' }]);
     expect(peopleOf(its)).toMatchObject([{ lastPaid: null }]);
   });
   // Catches: "you never paid them" and nothing else beside somebody who paid them, once their whole name is typed.

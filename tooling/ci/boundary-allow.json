@@ -60,6 +60,12 @@
       "reason": "a test tool that no service loads: it plays random days against a bank it started itself, on an empty database of its own, and turns that bank's clock a day on"
     },
     {
+      "rule": "B-sql",
+      "file": "packages/money-judge/src/bank/wallets.ts",
+      "detail": "queries money.*",
+      "reason": "a test tool that no service loads: it turns the clock of a svc-money that it started itself, on an empty database of its own, a day on"
+    },
+    {
       "rule": "B-reads",
       "file": "packages/money-judge/src/bank/town.ts",
       "detail": "reads svc-bank from disk",

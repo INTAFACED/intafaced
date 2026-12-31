@@ -39,7 +39,7 @@ const actsOf = (can: Payment['can']): PayAct[] => can.flatMap((one) => (one === 
 export function ofPayment(p: Payment): PayItem | null {
   const asked = p.kind === 'ask' || p.kind === 'share';
   // An ask that somebody is about to pay is still an ask: until it is signed nothing has happened.
-  if (p.state === 'to_sign' && !asked) return null;
+  if (p.state === 'to_sign' && !asked && !p.heldBack) return null;
   // Whoever is asked is the one who pays, so the request goes the other way than the money.
   const fromMe = p.from.me,
     way = asked ? (fromMe ? 'in' : 'out') : fromMe ? 'out' : 'in';
@@ -51,13 +51,15 @@ export function ofPayment(p: Payment): PayItem | null {
     ...onceOf(fromMe ? p.to : p.from),
     amount: p.amount,
     note: p.note || p.bill?.title || null,
-    at: time(p.createdAt),
-    state: p.state === 'to_sign' ? 'asked' : PAYMENT[p.state],
+    at: time(((p.heldBack || p.paidLate) && p.startsAt) || p.createdAt),
+    state: p.state !== 'to_sign' ? PAYMENT[p.state] : asked ? 'asked' : 'not paid',
     final: p.final,
     waits: p.waitsFor,
+    ...(p.heldBack ? { heldBack: true as const } : {}),
+    ...(p.setAside ? { setAside: true as const } : {}),
     ends: time(p.payBefore),
     // Its words were asked for and nobody signed: it can still be paid.
-    may: [...(asked && fromMe && p.can.includes('sign') && !p.can.includes('pay') ? (['yes'] as const) : []), ...actsOf(p.can)],
+    may: [...(fromMe && p.can.includes('sign') && !p.can.includes('pay') ? ([asked ? 'yes' : 'finish'] as const) : []), ...actsOf(p.can)],
     ...(p.reminders ? { reminded: { times: p.reminders.count, next: p.reminders.nextAt === null ? null : time(p.reminders.nextAt) } } : {}),
     proof: p.transaction?.url ?? null,
   };
@@ -100,9 +102,16 @@ const REPEAT: Record<Exclude<Repeat['state'], 'to_sign'>, PayState> = {
 export function ofRepeat(r: Repeat): PayItem | null {
   if (r.state === 'to_sign') return null;
   const each = r.payments.flatMap(({ startsAt, payment }) =>
-    payment.state === 'to_sign'
+    payment.state === 'to_sign' && !payment.heldBack
       ? []
-      : [{ at: time(startsAt), state: PAYMENT[payment.state], ...(payment.waitsFor === 'frozen' ? { waits: payment.waitsFor } : {}) }],
+      : [
+          {
+            at: time(startsAt),
+            state: payment.state === 'to_sign' ? ('not paid' as const) : PAYMENT[payment.state],
+            ...(payment.waitsFor === 'frozen' ? { waits: payment.waitsFor } : {}),
+            ...(payment.heldBack ? { heldBack: true as const } : {}),
+          },
+        ],
   );
   return {
     id: r.id,
@@ -163,6 +172,7 @@ export function ofLink(l: Link, url: string | null): PayItem | null {
     state,
     final: l.final,
     waits: l.waitsFor,
+    ...(l.heldBack ? { heldBack: true as const } : {}),
     ends: time(l.openUntil),
     may: l.can.includes('take_back') ? ['take back'] : [],
     proof: elses ? null : (l.transaction?.url ?? null),
@@ -186,7 +196,11 @@ export function itemsOf(o: Overview, urlOf: (link: Link) => string | null): PayI
   const billed = new Set(o.bills.flatMap((b) => b.shares.map((s) => s.id))),
     repeated = new Set(o.repeats.map((r) => r.id));
   o.bills.forEach((b) => add(ofBill(b)));
-  o.repeats.forEach((r) => add(ofRepeat(r)));
+  o.repeats.forEach((r) => {
+    add(ofRepeat(r));
+    // What a freeze kept back is theirs to pay now, by itself, and is found by itself once they did.
+    for (const { payment } of r.payments) if ((payment.heldBack && !payment.final) || payment.paidLate) add(ofPayment(payment));
+  });
   o.links.forEach((l) => add(ofLink(l, urlOf(l))));
   const settles = minutesOf(o.standing.settlesIn);
   for (const p of [...o.toAnswer, ...o.sent, ...o.received, ...o.asked])
@@ -198,7 +212,9 @@ const LINK_SIGNS_MS = 3_600_000;
 /** Payments that were made and that the service has no signature for. If somebody confirmed one elsewhere, it can still come in until `ends`. */
 export function unsignedOf(o: Overview, now: number): PayItem[] {
   const single = o.sent.flatMap((p) =>
-      p.state === 'to_sign' && p.kind === 'send' && p.from.me ? [{ ...p, kind: 'payment' as const, ends: time(p.payBefore) }] : [],
+      p.state === 'to_sign' && p.kind === 'send' && p.from.me && !p.heldBack
+        ? [{ ...p, kind: 'payment' as const, ends: time(p.payBefore) }]
+        : [],
     ),
     each = o.repeats.flatMap((r) =>
       r.state === 'to_sign' && r.from.me

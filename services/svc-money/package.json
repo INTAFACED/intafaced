@@ -16,6 +16,7 @@
     "@intafaced/config": "workspace:*",
     "@intafaced/contracts": "workspace:*",
     "@intafaced/db": "workspace:*",
+    "@intafaced/events": "workspace:*",
     "@intafaced/feature-kit": "workspace:*",
     "@intafaced/money-contract": "workspace:*",
     "@intafaced/savings-pool": "workspace:*",

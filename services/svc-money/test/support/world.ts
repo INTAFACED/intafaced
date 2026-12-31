@@ -13,7 +13,9 @@ import {
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import {
   dayDoor,
+  leavesDoor,
   MONEY_DAY,
+  MONEY_FOR,
   MONEY_OFF,
   MONEY_ON,
   MONEY_OPEN,
@@ -23,6 +25,7 @@ import {
   toSeconds,
   toUnits,
   type DayDoor,
+  type LeavesDoor,
   type MoneyDoor,
   type Receipt,
   type Room,
@@ -31,7 +34,7 @@ import {
 import type { MoneyWorld, Payer } from '@intafaced/money-contract/laws';
 import { anyMix, CALM, Provider, Usdc, USDC_ABI, World, type ProviderOptions } from '@intafaced/pretend-chain';
 import postgres from 'postgres';
-import { encodeFunctionData, type Address } from 'viem';
+import { encodeFunctionData, erc20Abi, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { readSettings } from '../../src/env.js';
 import { build, type Running } from '../../src/server.js';
@@ -179,6 +182,13 @@ export class Service implements MoneyWorld {
     moneyDoor({ url, service: SERVICE[room], secret: this.secret, timeoutMs });
 
   spending = (): DayDoor => dayDoor({ url: this.url, secret: this.secret, timeoutMs: 20_000 });
+  /** What a wallet asks before it signs a payment of its own. */
+  leaves = (): LeavesDoor => leavesDoor({ url: this.url, secret: this.secret, timeoutMs: 20_000 });
+  /** A plain transfer that the wallet itself sends. */
+  transfer(wallet: string, to: string, amount: string): void {
+    const data = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [hexOf(to), toUnits(amount)] });
+    this.network.send({ from: hexOf(wallet), to: USD, data });
+  }
   someone = (): string => {
     const name = `p${this.people.size}`;
     const id = this.front.account(name);
@@ -193,6 +203,12 @@ export class Service implements MoneyWorld {
     const fetcher: typeof fetch = (to, init) => fetch(to, init?.method === 'POST' ? { ...init, body: init.body ?? '{}' } : init);
     const at = { baseUrl: this.url, sign, errorOf, fetcher };
     return {
+      whatFor: (transaction) =>
+        callHttpRecord(MONEY_FOR, {
+          ...at,
+          input: undefined,
+          fetcher: (to, init) => fetch(`${String(to)}?transaction=${transaction}`, init),
+        }),
       receipts: async () => {
         const all: Receipt[] = [];
         for (let next: string | null = null; ;) {

@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { asksAhead, asksLeverage, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
+import { lostThing } from '../../base/command/room-names.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { Change, Live, Plug } from '../../plug';
@@ -35,6 +36,7 @@ const NONE: Live<null> = still({ is: 'known', value: null, at: 0 });
 const NEVER: Live<never> = { read: () => LOADING, watch: () => () => undefined };
 /** Asked about everybody, the account would answer another question. */
 const OWN = /\b(i|my|me|mine|we|our)\b/i;
+const OF_ALL = /^(?:how|what|why|is|are|did)\b.*\b(?:markets?|crypto|stocks|indices|metals)\b/i;
 const COSTS = /\b(fees?|funding)\b/i;
 /** What Home answers about one coin without telling what it made so far: what it will do, and what can be lost on it. */
 const COMING = /\b(will|gonna|going to|(can|could|might|would) (i|my [\w-]+( \w+)?) (still |\w+ly )?lose)\b/i;
@@ -102,6 +104,37 @@ function Safe({ asked, clear }: { asked: string; clear: () => void }) {
   ])
     useFeed<unknown>(feed);
   // A price in it says of when it is once nothing arrives any more.
+  useAge(p.quotes);
+  if (!home) return <div className="pending">Searching…</div>;
+  const told = home === 'missing' ? null : home.toldOf(p, asked);
+  return told ? <Said told={told} /> : <NoMatches asked={asked} clear={clear} />;
+}
+
+/** "Why is ETH down?", "How is the market today?": what Home answers to a question that nothing here on the desk does. */
+function FromHome({ asked, clear }: { asked: string; clear: () => void }) {
+  const p = usePlug(),
+    // What everybody pays is no figure of this account's.
+    asks = soundsLikeQuestion(asked) && !COSTS.test(asked);
+  // Of an account somebody only looks at, Home's answer would be about their own.
+  return asks && (!OWN.test(asked) || (val(p.who.read())?.as === 'person' && !borrowedNow(p))) ? (
+    <Borrows asked={asked} clear={clear} />
+  ) : (
+    <NoMatches asked={asked} clear={clear} />
+  );
+}
+function Borrows({ asked, clear }: { asked: string; clear: () => void }) {
+  const p = usePlug(),
+    home = useHome();
+  for (const feed of [
+    p.positions,
+    p.orders,
+    p.holdings,
+    p.markets,
+    p.daily?.board ?? NEVER,
+    p.daily?.assets ?? NEVER,
+    p.money?.trades ?? NEVER,
+  ])
+    useFeed<unknown>(feed);
   useAge(p.quotes);
   if (!home) return <div className="pending">Searching…</div>;
   const told = home === 'missing' ? null : home.toldOf(p, asked);
@@ -347,7 +380,8 @@ function NoMatches({ asked, clear }: { asked: string; clear: () => void }) {
 
 export function Answer({ text, clear, takes }: { text: string; clear: () => void; takes?: Ref<Takes> | undefined }) {
   const p = usePlug(),
-    asked = inOurWords(text).trim();
+    asked = inOurWords(text).trim(),
+    gone = lostThing(text);
   // what was paid is read from these, and only while somebody watches them
   useFeed<unknown>(p.rest?.paid ?? NEVER);
   useFeed(p.events);
@@ -360,6 +394,8 @@ export function Answer({ text, clear, takes }: { text: string; clear: () => void
   useFeed<unknown>(p.trades ?? NEVER);
   // and what it is answered with comes after the page
   useFeed<unknown>(p.rest?.answers ?? NEVER);
+  // "Lost my debit card" is about the card, and no question about money that was lost.
+  if (gone) return <NoMatches asked={asked} clear={clear} />;
   const short = paidThen(p, asked),
     told = short ? short.told : answerOf(p, asked);
   const late = asked.length >= 6 && OWN.test(asked) ? notHere(p) : null,
@@ -371,6 +407,8 @@ export function Answer({ text, clear, takes }: { text: string; clear: () => void
   }
   // One trade was asked for, and the account's own answer would be the sum of all of them in that coin.
   if (!ahead && (lastNamed(p, asked) || dealNamed(p, asked))) return <MyTrades asked={asked} clear={clear} />;
+  // "Is the market up today" says "up today", and is about nobody's own money.
+  if (OF_ALL.test(asked) && !OWN.test(asked)) return <FromHome asked={asked} clear={clear} />;
   if (told) return told.ended ? <Week asked={asked} told={told} when={told.ended.when} /> : <Mine told={told} />;
   const costs = val(p.who.read())?.as === 'person' && COSTS.test(asked) && OWN.test(asked) && !namedIn(p, asked).length,
     none = short && !short.told ? short : (late ?? (costs ? notPaid(p, asked) : null));
@@ -398,6 +436,6 @@ export function Answer({ text, clear, takes }: { text: string; clear: () => void
   return asksMissed(asked) && val(p.who.read())?.as === 'person' && p.mode !== 'watching' ? (
     <Missed asked={asked} clear={clear} />
   ) : (
-    <NoMatches asked={asked} clear={clear} />
+    <FromHome asked={asked} clear={clear} />
   );
 }

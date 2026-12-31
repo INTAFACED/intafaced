@@ -2,7 +2,8 @@
 import { useState, type JSX } from 'react';
 import type { Dec, Preview } from '../../plug.ts';
 import { plainly } from '../../base/command/numbers.ts';
-import { cmp, isDec, round } from '../../base/dec.ts';
+import { cmp, isDec } from '../../base/dec.ts';
+import { leftWords } from '../../base/targets.ts';
 import type { Targets } from '../../base/use-targets.ts';
 import { makes } from './cents.ts';
 import { tone } from './kit.tsx';
@@ -35,7 +36,7 @@ function Typed({ value, set, name, here }: { value: string; set: (to: string) =>
 }
 const same = (a: Dec, b: string): boolean => isDec(b) && cmp(a, b) === 0;
 export function TargetList({ targets, parts, here }: { targets: Targets; parts: Preview['targets']; here?: () => void }): JSX.Element {
-  const left = targets.left;
+  const left = leftWords(targets.left);
   return (
     <div className="targetList">
       {targets.fields.map(({ at, percent }, i) => {
@@ -63,7 +64,7 @@ export function TargetList({ targets, parts, here }: { targets: Targets; parts: 
           </div>
         );
       })}
-      {cmp(left, '0') > 0 ? <small className="targetRest">{round(left, 2, 'half-up')}% has no target.</small> : null}
+      {left ? <small className="targetRest">{left} has no target.</small> : null}
     </div>
   );
 }

@@ -1,6 +1,7 @@
-import type { Pause, PauseReader } from '@intafaced/feature-kit';
+import type { Pause, PauseReader, SignInReader } from '@intafaced/feature-kit';
 import type { Held } from '../keeper/while-frozen.js';
 import type { NotWith } from '../keeper/which-wallet.js';
+import type { Stopped } from './what-leaves.js';
 
 export interface Transaction {
   readonly chainId: number;
@@ -8,15 +9,33 @@ export interface Transaction {
   readonly to: string;
   readonly value: string;
   readonly data: string;
+  /** Its number among the wallet's own. */
+  readonly nonce: number;
 }
 /** What a wallet that we made is asked to do. `key`: its key is taken out, or somebody else's passkey opens it from now on. */
 export type Act =
   | ({ readonly is: 'transaction' } & Transaction)
-  | { readonly is: 'typed'; readonly primaryType: string; readonly types: Readonly<Record<string, unknown>> }
+  | {
+      readonly is: 'typed';
+      readonly from: string;
+      readonly primaryType: string;
+      readonly types: Readonly<Record<string, unknown>>;
+      readonly message: Readonly<Record<string, unknown>>;
+    }
   | { readonly is: 'message' }
   | { readonly is: 'key' };
-/** `old ticket`: it was given out before the account was paused, or before it came back. */
-export type StaysHere = Held | NotWith | 'old ticket';
+/** What somebody who is signed in was given instead of a passkey: when, and in which session. */
+export interface Ticket {
+  readonly at: Date;
+  readonly sessionId: string;
+}
+/**
+ * `old ticket`: it was given out before the account was paused, or before it came back. `signed out`: whoever it was given to has signed out since, there or
+ * everywhere. `sign in again`: this one thing goes only right after a sign-in.
+ */
+export type StaysHere = Held | NotWith | Stopped | 'old ticket' | 'signed out' | 'sign in again';
+/** So long after signing in the key can be taken out. */
+export const FRESH_MS = 10 * 60_000;
 
 /** These only take back what was promised before. Each with exactly its fields, since those are what the signature says. */
 const TAKES_BACK: Readonly<Record<string, string>> = {
@@ -49,20 +68,32 @@ function takesBack(act: Act): boolean {
  */
 export function whilePaused(deps: {
   readonly pauses: PauseReader;
+  readonly signIns: SignInReader;
+  readonly now?: () => number;
   /** The contract for protected accounts on that network. It has a rule of its own for what goes there. */
   readonly keeperOn: (chainId: number) => string | undefined;
   readonly keptBack: (userId: string, call: { chainId: number; from: string; data: string }) => Promise<Held | NotWith | null>;
+  /** What its person has said about payments, and their limit for a day. Asked last, because the answer counts it. */
+  readonly pays: (userId: string, act: Act) => Promise<Stopped | null>;
 }) {
   const toKeeper = (act: Transaction): boolean =>
     isNothing(act.value) && act.to.toLowerCase() === deps.keeperOn(act.chainId)?.toLowerCase();
 
-  /** Null: it may be signed. `ticketAt`: when the ticket that asks was given out. Null: a passkey asks. */
-  return async (userId: string, act: Act, ticketAt: Date | null): Promise<StaysHere | null> => {
-    const known: Pause | null = await deps.pauses.paused(userId).catch(() => null);
-    if (known !== null && ticketAt !== null && known.changedAt !== null && ticketAt <= known.changedAt) return 'old ticket';
+  /** Null: it may be signed. `ticket` null: a passkey asks. */
+  return async (userId: string, act: Act, ticket: Ticket | null): Promise<StaysHere | null> => {
+    const [known, signIn] = await Promise.all([
+      deps.pauses.paused(userId).catch((): Pause | null => null),
+      ticket && deps.signIns.signInOf(ticket.sessionId).catch(() => 'unanswered' as const),
+    ]);
+    if (ticket !== null) {
+      if (known !== null && known.changedAt !== null && ticket.at <= known.changedAt) return 'old ticket';
+      if (signIn !== 'unanswered' && (!signIn?.isOpen || signIn.userId !== userId)) return 'signed out';
+    }
     if (act.is === 'transaction' && toKeeper(act)) return deps.keptBack(userId, act);
     if (takesBack(act)) return null;
-    if (known === null) return 'unanswered';
-    return known.now ? 'frozen' : null;
+    if (known === null || signIn === 'unanswered') return 'unanswered';
+    if (known.now) return 'frozen';
+    const isFresh = signIn !== null && (deps.now ?? Date.now)() - Date.parse(signIn.since) <= FRESH_MS;
+    return act.is === 'key' && !isFresh ? 'sign in again' : deps.pays(userId, act);
   };
 }

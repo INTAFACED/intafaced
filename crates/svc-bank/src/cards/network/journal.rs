@@ -116,6 +116,9 @@ pub(crate) use retire::run as recover;
 // A saved hold needs an account decision taken *after* its posting. Leave
 // the card lock to get it. On return only the same pending event can use it.
 // Another delivery may already have finished the event in the meantime.
+// Several shops can ask one card at once, and each turn then finishes somebody
+// else's event first. So turns end by the clock, not after a few of them.
+const TURNS: std::time::Duration = std::time::Duration::from_secs(2);
 fn ordered(
     d: &Deps<'_>,
     id: &str,
@@ -125,7 +128,10 @@ fn ordered(
 ) -> Result<bool, Refusal> {
     let mut prior = crate::cards::read_card(d, id)?;
     let mut confirming: Option<String> = None;
-    for _ in 0..4 {
+    let started = std::time::Instant::now();
+    let mut turns = 0_u32;
+    while turns < 4 || started.elapsed() < TURNS {
+        turns = turns.saturating_add(1);
         let mut pending = None;
         let ready = d.with_card_lock(&prior, |local| {
             let card = crate::cards::read_card(local, id)?;

@@ -26,6 +26,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.APPROVAL_DRAFT,
   m_procedures.WITHDRAW_DRAFT,
   m_procedures.WALLET_READ,
+  m_procedures.WALLET_TRADES,
 ];
 
 /** Every call recorded in this package. */

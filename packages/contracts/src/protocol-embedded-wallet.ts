@@ -53,8 +53,6 @@ export const protocolEmbeddedWalletRecordSchema = z.object({
   createdAt: z.string(),
   test: z.boolean(),
   holdsKey: z.literal(false),
-  /** What the owner's page shows the TEST provider instead of a passkey. Only beside `noPasskey`. */
-  signerTicket: z.string().max(300).optional(),
 });
 export type ProtocolEmbeddedWalletRecord = z.infer<typeof protocolEmbeddedWalletRecordSchema>;
 
@@ -83,6 +81,17 @@ export const protocolEmbeddedWalletCreateOutputSchema = z.object({
 });
 
 export const protocolEmbeddedWalletBackedUpOutputSchema = z.object({ backedUpAt: z.string().nullable() });
+
+export const EMBEDDED_WALLET_ACTS = ['sign', 'signtyped', 'sendtx', 'export', 'recovery'] as const;
+export type EmbeddedWalletAct = (typeof EMBEDDED_WALLET_ACTS)[number];
+/** A ticket is for one act alone: `hash` is the SHA-256 of `JSON.stringify([act, payload ?? null])`, exactly as the provider gets it. */
+export const protocolEmbeddedWalletTicketInputSchema = z.object({
+  act: z.enum(EMBEDDED_WALLET_ACTS),
+  hash: base64url.length(43),
+});
+export type ProtocolEmbeddedWalletTicketInput = z.infer<typeof protocolEmbeddedWalletTicketInputSchema>;
+/** Null: this person has no wallet that takes one, or its provider doesn't answer. */
+export const protocolEmbeddedWalletTicketOutputSchema = z.object({ ticket: z.string().max(400).nullable() });
 
 export const embeddedWalletKey = (personId: string) => `wallet:embedded:${personId}`;
 

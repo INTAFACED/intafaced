@@ -55,20 +55,26 @@ export class SqlTradeNotesStore implements TradeNotesStore {
     return this.sql.begin(async (tx) => {
       // Two devices that write at once stand in a line, also where there is no row yet that could be locked.
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade_notes:${userId}:${account}`}, 0))`;
-      const [row] = Row.array().parse(
-        await tx`
-        SELECT trade_id, market, setup, words, written_at FROM trade.trade_notes
-        WHERE user_id = ${userId} AND account = ${account} AND trade_id = ${asked.trade}
-        FOR UPDATE`,
-      );
-      const stands = row ? noteOf(row) : null;
+      const standing = async (trade: string): Promise<TradeNote | null> => {
+        const [row] = Row.array().parse(
+          await tx`
+          SELECT trade_id, market, setup, words, written_at FROM trade.trade_notes
+          WHERE user_id = ${userId} AND account = ${account} AND trade_id = ${trade}
+          FOR UPDATE`,
+        );
+        return row ? noteOf(row) : null;
+      };
+      const named = await standing(asked.trade);
+      // Once it is written it keeps its name, whatever is changed in it.
+      const trade = named ? asked.trade : waitsFrom(asked, now);
+      const stands = named ?? (trade === asked.trade ? null : await standing(trade));
       const empty = asked.setup === null && asked.words === '';
       // Asked for again after a lost answer: it stands as it was asked.
       if (stands ? stands.setup === asked.setup && stands.words === asked.words : empty) return stands;
       if ((stands?.at ?? null) !== (asked.was === null ? null : new Date(asked.was).toISOString()))
         throw new TradeNoteError('This note was changed somewhere else', 'trade.note_changed');
       if (empty) {
-        await tx`DELETE FROM trade.trade_notes WHERE user_id = ${userId} AND account = ${account} AND trade_id = ${asked.trade}`;
+        await tx`DELETE FROM trade.trade_notes WHERE user_id = ${userId} AND account = ${account} AND trade_id = ${trade}`;
         return null;
       }
       if (!stands) {
@@ -81,7 +87,7 @@ export class SqlTradeNotesStore implements TradeNotesStore {
       const [saved] = Row.array().parse(
         await tx`
         INSERT INTO trade.trade_notes (user_id, account, trade_id, market, setup, words, written_at)
-        VALUES (${userId}, ${account}, ${asked.trade}, ${asked.market}, ${asked.setup}, ${asked.words}, ${now})
+        VALUES (${userId}, ${account}, ${trade}, ${asked.market}, ${asked.setup}, ${asked.words}, ${now})
         ON CONFLICT (user_id, account, trade_id) DO UPDATE SET
           setup = EXCLUDED.setup,
           words = EXCLUDED.words,
@@ -94,6 +100,14 @@ export class SqlTradeNotesStore implements TradeNotesStore {
     });
   }
 }
+
+/**
+ * A note from before its trade waits from the moment it is first written, by this service's clock: the exchange says when a trade opened, and a device whose
+ * clock is minutes off would give the note to another trade.
+ */
+const WAITS = 'next:';
+const waitsFrom = ({ trade, market }: NoteAsked, now: Date): string =>
+  trade.startsWith(WAITS) ? `${WAITS}${market}:${now.getTime()}` : trade;
 
 const refusalOf: RefusalOf = (err) =>
   err instanceof TradeNoteError

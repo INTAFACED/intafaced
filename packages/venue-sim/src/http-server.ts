@@ -956,6 +956,8 @@ async function route(
       });
     case '/own-moves':
       return sim.ownMoves(account(body));
+    case '/loan':
+      throw new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail: `${sim.venue.displayName} lends nothing` });
     case '/builder-fee-approval':
       return sim.builderFeeApproval(account(body), str(body, 'builder'));
     case '/fee-status':

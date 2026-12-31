@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { it, expect, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
-import type { Money, MoneyPreview, MoneyReviewed } from '../../../plug/money.ts';
+import type { Money, MoneyPreview, MoneyReviewed, Move } from '../../../plug/money.ts';
 import type { Plug } from '../../../plug.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
@@ -103,12 +103,26 @@ it('reviews only what can leave now and never grows a signed amount as the limit
   });
   const review = vi.fn(async () => signed);
   const send = vi.fn(async () => ({ result: 'accepted' as const, move: 'one' }));
-  const draw = async (most: string) => {
+  const move = (state: Move['state'], words: string) =>
+    partial<Move>({
+      id: 'one',
+      state,
+      payday: 'week1',
+      from: { where: 'trading' },
+      to: { where: 'spending' },
+      amount: '23.05',
+      arrives: '22.05',
+      startedAt: Date.now(),
+      endedAt: state === 'arrived' ? Date.now() : null,
+      now: { where: 'on its way', words },
+      problem: null,
+    });
+  const draw = async (most: string, moves: readonly Move[] = [], week = plan) => {
     const plug = Object.assign(
       partial<Plug>({
         mode: 'practice',
-        money: partial<Money>({ review, send }),
-        payPlan: still({ is: 'known', value: plan, at: Date.now() }),
+        money: partial<Money>({ review, send, moves: still({ is: 'known', value: moves, at: Date.now() }) }),
+        payPlan: still({ is: 'known', value: week, at: Date.now() }),
         editPayday: vi.fn(),
       }),
       {
@@ -128,6 +142,13 @@ it('reviews only what can leave now and never grows a signed amount as the limit
   };
   const press = async (words: string) => act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
   try {
+    // Catches: another move into Spending that takes the payday's place, its amount and its button.
+    const other = move('moving', 'About a minute');
+    delete other.payday;
+    await draw('23.05', [other]);
+    expect(el.textContent).not.toContain('On its way to Spending');
+    expect(el.textContent).not.toContain('About a minute');
+    expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toContain('Review payday');
     await draw('23.05');
     expect(el.textContent).toContain('Pay from a');
     await press('Review payday');
@@ -142,6 +163,18 @@ it('reviews only what can leave now and never grows a signed amount as the limit
     await press('Move to Spending');
     expect(send).toHaveBeenCalledWith(signed);
     expect(send).toHaveBeenCalledTimes(1);
+    // Catches: "check Money" as the last word after a yes, a second line about the same move, and its end lost with the week it came from.
+    await draw('51', [move('moving', 'About a minute')]);
+    expect(el.textContent).toContain('On its way to Spending');
+    expect(el.textContent).not.toContain('once you say yes');
+    expect(el.textContent).toContain('About a minute');
+    expect(el.textContent).not.toContain('This week’s payday');
+    expect(el.textContent).not.toContain('Whether it is in Spending yet');
+    await draw('51', [move('arrived', 'It is in Spending.')], { ...plan, moves: [] });
+    expect(el.textContent).toContain('In Spending now');
+    expect(el.textContent).toContain('22.05');
+    await draw('51', [{ ...move('arrived', 'It is in Spending.'), startedAt: 1, endedAt: 2 }], { ...plan, moves: [] });
+    expect(el.textContent).not.toContain('In Spending now');
   } finally {
     act(() => root.unmount());
     el.remove();

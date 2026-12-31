@@ -54,7 +54,17 @@ const positions = live([
   }),
 ]);
 const orders = live([
-  partial<Order>({ id: 'order-one', market: 'BTC-PERP', side: 'buy', kind: 'limit', size: '1', filled: '0', price: '90', trigger: null }),
+  partial<Order>({
+    id: 'order-one',
+    market: 'BTC-PERP',
+    side: 'buy',
+    kind: 'limit',
+    size: '1',
+    filled: '0',
+    price: '90',
+    trigger: null,
+    role: 'entry',
+  }),
 ]);
 const account = live(partial<Account>({ equity: '10000', free: '8000', everything: '12000', openProfit: '20', marginUsed: '200' }));
 /** Two won and one lost: 60 and 20 against 40. */
@@ -99,6 +109,7 @@ const CHANGE = live(
 export const plug = partial<Plug>({
   mode: 'test',
   trails: live(true),
+  manyTargets: live(true),
   who: person,
   markets,
   quotes,
@@ -175,6 +186,12 @@ export const plug = partial<Plug>({
     results: () => live(partial({ fees: '-3', funding: '1' })) as never,
   }),
   daily: partial<MarketsPart>({
+    board: live(
+      partial({
+        rows: { ETH: partial({ day: '0.02', counts: true }) as never },
+        groups: [{ group: 'crypto', count: 3, rose: 2, fell: 1, middle: '0.02', volume: '1' }],
+      }),
+    ) as never,
     assets: live([]),
     asset: () => live(null) as never,
     find: () => [],

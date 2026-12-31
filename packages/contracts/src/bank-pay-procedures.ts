@@ -20,6 +20,7 @@ const order = price.extend({
   id,
   plan: id,
   dueMs: z.string(),
+  invoiceDueDay: z.iso.date().optional(),
   repeatedFrom: id.optional(),
   billLabel: z.string().optional(),
   leftMs: z.string().optional(),
@@ -115,6 +116,7 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
       .string()
       .regex(/^[A-Z0-9][A-Z0-9_./-]{0,47}$/)
       .optional(),
+    invoiceDueDay: z.iso.date().optional(),
     previousPayment: id.optional(),
     previousInvoice: z.union([id, z.literal('first')]).optional(),
     billLabel: z.string().min(1).max(60).optional(),

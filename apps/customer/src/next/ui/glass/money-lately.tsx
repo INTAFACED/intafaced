@@ -138,9 +138,10 @@ export function Lately(): JSX.Element {
   );
 }
 /** What every month did. `each`: side by side, as many as there is room for. `taxes`: a door to the years, where they have no card of their own. */
-export function Months({ each, taxes }: { each?: boolean; taxes?: boolean }): JSX.Element {
+export function Months({ each, taxes, ahead }: { each?: boolean; taxes?: boolean; ahead?: boolean }): JSX.Element {
   const plug = usePlug(),
-    all = useKnown(plug.money?.statements) ?? [],
+    statements = ahead ? plug.money?.preparedStatements : plug.money?.statements,
+    all = useKnown(statements) ?? [],
     [id, pick] = useState<string | null>(null),
     s = all.find((x) => x.id === id) ?? all[0],
     [box, { w, h }] = useSize<HTMLDivElement>();
@@ -177,7 +178,7 @@ export function Months({ each, taxes }: { each?: boolean; taxes?: boolean }): JS
           <Month key={s.id} s={s} low={h > 0 && h < LOW} taxes={!!taxes} />
         ) : (
           <>
-            <Why what="Your months" of={[plug.money?.statements]} none="Your first month begins when money comes in." />
+            <Why what="Your months" of={[statements]} none="Your first month begins when money comes in." />
             {taxes ? (
               <div className="mo-foot">
                 <ToTaxes />

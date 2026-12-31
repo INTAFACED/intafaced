@@ -7,7 +7,7 @@ import type { Known, Live, Plug } from '../../plug.ts';
 import type { Money, Move } from '../../plug/money.ts';
 import type { Me } from '../../plug/person.ts';
 import type { AskDraft, Pay, PayCame, Payee, PayItem, PayOutcome, PayReviewed } from '../../plug/pay.ts';
-import { HouseIs, type House } from '../columns/kit.tsx';
+import { ColIs, HouseIs, type House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { formsOf } from '../glass/stage-ask.ts';
@@ -20,7 +20,7 @@ import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
 import { PhoneAsks } from './lines.tsx';
 import { fullDay, meansOf, openSays } from './words.ts';
-import { PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
+import { GoOnPaying, PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -926,4 +926,64 @@ test('says their own name where people pay each other, and offers to choose one 
     await show(of('test_mia', false), face);
     expect(box.textContent).toContain('Nobody finds you by your name now');
   }
+});
+
+// Catches: "Your wallet has $0, and this needs $10" over a payment whose $10 the wallet keeps for it.
+test('what the wallet keeps for a payment is enough for that one', async () => {
+  const review = partial<PayReviewed>({
+    id: 'a1',
+    draft: { do: 'answer', item: 'a1' },
+    to: ana,
+    amount: '18.50',
+    fee: '0',
+    have: { before: '18.50', after: '0' },
+    must: [],
+    open: [],
+    runs: [],
+    asks: 0,
+    until: Date.now() + 60_000,
+  });
+  for (const [setAside, words] of [
+    [true, null],
+    [undefined, /Your wallet has \$0/],
+  ] as const) {
+    const plug = plugOf(
+      payOf({
+        now: live({ most: '0', off: null, links: true }),
+        items: live([
+          item({ heldBack: true, may: ['finish'], state: 'not paid', kind: 'payment', way: 'out', ...(setAside ? { setAside } : {}) }),
+        ]),
+        review: async () => review,
+      }),
+    );
+    for (const face of [
+      <PhoneSurePay key="p" draft={{ do: 'answer', item: 'a1' }} at={0} />,
+      <GlassSurePay key="g" draft={{ do: 'answer', item: 'a1' }} />,
+    ]) {
+      await show(plug, face);
+      await act(async () => undefined);
+      if (words) expect(box.textContent).toMatch(words);
+      else expect(box.textContent).not.toMatch(/Your wallet has/);
+    }
+  }
+});
+// Catches: money that was brought over for a payment, and nothing that says how to get back to it.
+test.each([
+  ['surepay', 'arrived', 'Go on with your payment'],
+  ['pay', 'moving', 'Back to your payment'],
+  ['place', 'arrived', null],
+] as const)('under a move opened from %s that has %s stands the way back: %s', async (from, state, words) => {
+  const plug = plugOf(undefined);
+  await show(
+    { ...plug, money: partial<Money>({ moves: live([partial<Move>({ id: 'm', state })]) }) },
+    <ColIs.Provider value={{ lane: 'sheet', at: 2, pick: null, span: 1, rows: 34, next: null, from }}>
+      <GoOnPaying id="m" at={2} />
+    </ColIs.Provider>,
+  );
+  if (words === null) {
+    expect(box.querySelector('button')).toBeNull();
+    return;
+  }
+  await press(words);
+  expect(opened).toEqual([null]);
 });

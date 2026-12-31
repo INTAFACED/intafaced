@@ -1,10 +1,11 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { messageOf } from '@intafaced/feature-kit';
-import type { Chat } from '@intafaced/get-paid-contract';
+import { messageOf, Refusal } from '@intafaced/feature-kit';
+import type { Arrived, Chat } from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
 import { nowOf, staleSeconds } from './app.js';
 import { transact } from './db.js';
-import { Busy, ChatNo, type ChatAdapter, type Heard, type Place, type Where } from './chat/types.js';
+import { oneAtATime } from './purse.js';
+import { Busy, ChatNo, type Arrival, type ChatAdapter, type Heard, type Place, type Where } from './chat/types.js';
 import type { SeatIs } from './judge.js';
 import { isUnsigned, verdictOn, wholes, type GroupRow, type MemberRow, type Whole } from './rows.js';
 import { mayStillLand, settle } from './settle.js';
@@ -62,15 +63,18 @@ export class Doorman {
   private async heard(chat: Chat, adapter: ChatAdapter, one: Heard): Promise<void> {
     const { sql } = this.app;
     if (one.is === 'other') return;
-    if (one.is === 'code') return this.code(chat, adapter, one);
+    if (one.is === 'code') {
+      const words = await this.code(chat, adapter, one);
+      return words === null ? undefined : adapter.tell(one.account, words);
+    }
     if (one.is === 'ours') {
       const [group] = await sql<GroupRow[]>`SELECT * FROM groups WHERE chat = ${chat} AND chat_id = ${one.place.id}`;
       if (group) return this.check(group, adapter, true);
       // A channel can't be told a code. It belongs to whoever let us in, if they had opened us with one of their own before.
       const [waits] = await sql<GroupRow[]>`
         SELECT * FROM groups WHERE chat = ${chat} AND chat_id IS NULL AND leader_account = ${one.by} ORDER BY created_at DESC LIMIT 1`;
-      if (waits) await this.take(waits, adapter, one.place);
-      return;
+      const words = waits ? await this.take(waits, adapter, one.place) : null;
+      return words === null ? undefined : adapter.tell(one.by, words);
     }
     const [group] = await sql<GroupRow[]>`SELECT * FROM groups WHERE chat = ${chat} AND chat_id = ${one.place}`;
     if (!group) return;
@@ -91,28 +95,70 @@ export class Doorman {
     for (const { id } of theirs) this.wake(id);
   }
 
-  /** Somebody opened us with a code. It is a leader's or a member's, and whoever has it is them. */
-  private async code(chat: Chat, adapter: ChatAdapter, one: Extract<Heard, { is: 'code' }>): Promise<void> {
+  /**
+   * Somebody said yes to us in a chat that sends people back to a page. `owner`: whoever is signed in there. A group is only ever theirs to give, so
+   * nobody can bind a stranger's server to a link of their own by handing them ours.
+   */
+  async arrive(chat: Chat, { code, state, owner }: { code: string; state: string; owner: string | null }): Promise<Arrived> {
+    const { sql } = this.app;
+    const adapter = this.app.chats.get(chat);
+    if (!adapter?.comes) throw new Refusal('get_paid.chat_unset', 'This chat can’t be used here yet.');
+    const [group] = await sql<GroupRow[]>`
+      SELECT g.* FROM groups g WHERE g.chat = ${chat} AND ${
+        owner === null
+          ? sql`g.id = (SELECT o.group_id FROM offers o JOIN members m ON m.offer_id = o.id WHERE m.door = ${state})`
+          : sql`g.code = ${state} AND g.owner = ${owner}`
+      }`;
+    if (!group) throw new Refusal('get_paid.not_found', 'This way in leads nowhere. Open it again from your page.');
+    let says: string | null;
+    try {
+      const they = await adapter.comes(code, owner !== null);
+      says = await this.code(chat, adapter, { is: 'code', at: 0, code: state, ...they, place: owner === null ? null : they.place });
+    } catch (err) {
+      if (err instanceof Refusal) throw err;
+      this.app.log.warn({ err: messageOf(err), chat }, 'somebody came back from the chat and could not be seen to');
+      if (err instanceof ChatNo)
+        throw new Refusal('get_paid.over', 'That took too long, or it was opened twice. Open it again from your page.');
+      throw new Refusal('get_paid.chat_unseen', 'The chat doesn’t answer right now. Try again in a moment.');
+    }
+    const [now] = await sql<GroupRow[]>`SELECT * FROM groups WHERE id = ${group.id}`;
+    const [offer] =
+      owner === null
+        ? await sql<{ code: string }[]>`SELECT o.code FROM offers o JOIN members m ON m.offer_id = o.id WHERE m.door = ${state}`
+        : [];
+    return {
+      says: says ?? 'Somebody else has opened this already.',
+      link: now?.link ?? null,
+      code: offer?.code ?? null,
+      group: owner === null ? null : group.given,
+    };
+  }
+
+  /** Somebody opened us with a code. It is a leader's or a member's, and whoever has it is them. What they are told, if anything. */
+  private async code(
+    chat: Chat,
+    adapter: ChatAdapter,
+    one: Extract<Heard, { is: 'code' }> & Partial<Pick<Arrival, 'enter'>>,
+  ): Promise<string | null> {
     const { sql } = this.app;
     const [group] = await sql<GroupRow[]>`SELECT * FROM groups WHERE chat = ${chat} AND code = ${one.code}`;
     if (group) {
       // Everybody in a group can read the code once it was sent there, so it works for the first one only.
       const [mine] =
         await sql`UPDATE groups SET leader_account = ${one.account} WHERE id = ${group.id} AND coalesce(leader_account, ${one.account}) = ${one.account} RETURNING id`;
-      if (!mine) return;
+      if (!mine) return null;
       if (group.chat_id === null && one.place !== null) return this.take({ ...group, leader_account: one.account }, adapter, one.place);
       if (group.chat_id === null)
-        return adapter.tell(
-          one.account,
-          'Got you. Now add me to your group or channel as an admin who can invite and ban. I take it from there.',
-        );
-      return adapter.tell(one.account, `I’m at the door of ${group.title ?? 'your group'}.`);
+        return 'Got you. Now add me to your group or channel as an admin who can invite and ban. I take it from there.';
+      // They let us in once more, after we were out of it.
+      if (one.place?.id === group.chat_id) await this.check(group, adapter, true);
+      return `I’m at the door of ${group.title ?? 'your group'}.`;
     }
-    if (one.place !== null) return;
+    if (one.place !== null) return null;
     const [member] = await sql<
       MemberRow[]
     >`SELECT m.* FROM members m JOIN offers o ON o.id = m.offer_id JOIN groups g ON g.id = o.group_id WHERE m.door = ${one.code} AND g.chat = ${chat}`;
-    if (!member) return adapter.tell(one.account, 'I don’t know this link. Open it again from the page where you joined.');
+    if (!member) return 'I don’t know this link. Open it again from the page where you joined.';
     // One person has one place, however many wallets they have. A second one would only be charged beside the first.
     const theirs = await wholes(
       sql,
@@ -120,50 +166,58 @@ export class Doorman {
       50,
     );
     if (theirs.some((w) => w.member.stop_asked_at === null && w.member.buyer !== null && verdictOn(this.app, w).mayBeIn))
-      return adapter.tell(
-        one.account,
-        'You have a place here already. This second one isn’t charged. Stop the first one if you want this one instead.',
-      );
+      return 'You have a place here already. This second one isn’t charged. Stop the first one if you want this one instead.';
     const [w] = await wholes(sql, sql`m.id = ${member.id}`, 1);
-    if (!w?.group || w.group.link === null || nowOf(this.app) === null)
-      return adapter.tell(one.account, 'The door can’t be opened right now. Try again in a minute.');
+    if (!w?.group || w.group.link === null || w.group.chat_id === null || nowOf(this.app) === null)
+      return 'The door can’t be opened right now. Try again in a minute.';
     // Before anything is written down: whoever may not be in leaves nothing here that would count for the one who may.
     if (!verdictOn(this.app, w).mayBeIn)
-      return adapter.tell(
-        one.account,
-        isUnsigned(w)
-          ? 'Say yes first, on the page you got this from. Then open me again.'
-          : 'Your place here has ended. You can join again on the page where you joined.',
-      );
+      return isUnsigned(w)
+        ? 'Say yes first, on the page you got this from. Then open me again.'
+        : 'Your place here has ended. You can join again on the page where you joined.';
     // A place is one person's, from the first account on that opened its door. Another one of theirs gets a new door, on the page where they joined.
     const [mine] = await sql<{ id: string }[]>`
       UPDATE members SET account = ${one.account}, name = CASE WHEN user_id IS NULL AND NOT brought THEN ${one.name} ELSE name END
       WHERE id = ${member.id} AND door = ${one.code} AND (account IS NULL OR account = ${one.account}) RETURNING id`;
     if (!mine)
-      return adapter.tell(
-        one.account,
-        'Somebody has opened this door already. If it was you with another account, get a new door on the page where you joined.',
-      );
+      return 'Somebody has opened this door already. If it was you with another account, get a new door on the page where you joined.';
+    if (one.enter) {
+      if (w.member.seat === 'refused') return PUT_OUT;
+      const place = { id: w.group.chat_id, role: w.group.role_id };
+      const how = await one.enter(place);
+      if (how === 'full') return 'You are in as many servers as the chat allows. Leave one of them, then open this again.';
+      if (how === 'banned') {
+        await sql`UPDATE members SET seat = 'refused' WHERE id = ${member.id}`;
+        return PUT_OUT;
+      }
+      // They may have left and come back by themselves before anybody noticed.
+      const again = how === 'came' || (await adapter.look(place, one.account, w.member.seen_in_at)) === 'out';
+      // Coming in is asking to come in, also for somebody who left before. The doorman opens the rooms in its next round.
+      await sql`UPDATE members SET seat = 'asked', chat_asked_at = NULL WHERE id = ${member.id} AND seat <> 'refused' AND (seat <> 'in' OR ${again})`;
+    }
     this.wake(member.id);
-    return adapter.tell(one.account, `This is the way in: ${w.group.link}\nAsk to join, and I open.`);
+    return one.enter
+      ? `You’re in ${w.group.title ?? 'the group'}. The rooms for members open now.`
+      : `This is the way in: ${w.group.link}\nAsk to join, and I open.`;
   }
 
-  /** The group is this leader's from now on, if they run it themselves. */
-  private async take(group: GroupRow, adapter: ChatAdapter, place: { id: string; title: string }): Promise<void> {
+  /** The group is this leader's from now on, if they run it themselves. What they are told. */
+  private async take(group: GroupRow, adapter: ChatAdapter, place: { id: string; title: string }): Promise<string | null> {
     const { sql } = this.app;
     const account = group.leader_account;
     const at: Place = { id: place.id, role: group.role_id };
-    if (account === null || (await adapter.look(at, account)) !== 'admin') {
-      if (account !== null) await adapter.tell(account, 'Only somebody who runs the group can let me in there.');
-      return;
+    if (account === null || (await adapter.look(at, account, null)) !== 'admin') {
+      return account === null ? null : 'Only somebody who runs the group can let me in there.';
     }
     const done = await sql<GroupRow[]>`
       UPDATE groups SET chat_id = ${place.id}, title = ${place.title} WHERE id = ${group.id} AND chat_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.chat = ${group.chat} AND g.chat_id = ${place.id}) RETURNING *`;
     const [mine] = done;
-    if (!mine) return adapter.tell(account, 'I’m at the door of this group already, for somebody else’s link.');
+    if (!mine) return 'I’m at the door of this group already, for somebody else’s link.';
     await this.check(mine, adapter);
-    await adapter.tell(account, `I’m at the door of ${place.title}. Whoever joins on your page gets in, and I see to who has to leave.`);
+    return adapter.prepare
+      ? `I’m at the door of ${place.title}. Whoever joins on your page gets the role that opens your rooms, for as long as they pay.`
+      : `I’m at the door of ${place.title}. Whoever joins on your page gets in, and I see to who has to leave.`;
   }
 
   /**
@@ -178,11 +232,24 @@ export class Doorman {
       if (err instanceof ChatNo) return 'The bot can’t see the group any more. Add it again.';
       throw err;
     });
+    if (trouble === null && adapter.prepare) await this.prepared(group, (role) => adapter.prepare?.({ ...place, role }));
     // A link of before may have been taken away with the rights, so there is a new one whenever we are back.
     const link = trouble === null ? (group.trouble === null && group.link !== null ? group.link : await adapter.link(place)) : group.link;
     await transact(sql, async (tx) => {
       await tx`UPDATE groups SET trouble = ${trouble}, link = ${link}, checked_at = now() WHERE id = ${group.id}`;
       if (wasAway) await tx`UPDATE members m SET chat_asked_at = NULL FROM offers o WHERE o.id = m.offer_id AND o.group_id = ${group.id}`;
+    });
+  }
+
+  /** What opens the rooms, made once however many ask for it. If somebody has taken it away, everybody who was in gets the new one. */
+  private async prepared({ id }: GroupRow, make: (role: string | null) => Promise<string> | undefined): Promise<void> {
+    await transact(this.app.sql, async (tx) => {
+      await oneAtATime(tx, `rooms:${id}`);
+      const [before] = await tx<{ role_id: string | null }[]>`SELECT role_id FROM groups WHERE id = ${id}`;
+      const role = await make(before?.role_id ?? null);
+      if (role === undefined || role === before?.role_id) return;
+      await tx`UPDATE groups SET role_id = ${role} WHERE id = ${id}`;
+      await tx`UPDATE members m SET seat = 'asked', chat_asked_at = NULL FROM offers o WHERE o.id = m.offer_id AND o.group_id = ${id} AND m.seat = 'in'`;
     });
   }
 
@@ -252,7 +319,7 @@ export class Doorman {
     const { sql } = this.app;
     // Only if nothing else has changed it meanwhile: whoever asked to come in a moment ago is looked at once more.
     await sql`
-      UPDATE members SET chat_asked_at = now() ${member.seat === seat ? sql`` : sql`, seat = ${seat}, seat_at = ${nowOf(this.app)}`}
+      UPDATE members SET chat_asked_at = now() ${seat === 'in' ? sql`, seen_in_at = now()` : sql``} ${member.seat === seat ? sql`` : sql`, seat = ${seat}, seat_at = ${nowOf(this.app)}`}
       WHERE id = ${member.id} AND seat = ${member.seat}`;
   }
 
@@ -267,22 +334,24 @@ export class Doorman {
     const mayBeIn = (await settle(app, w)).mayBeIn;
     if (mayBeIn ? !isDue && member.seat !== 'asked' : !isDue && member.seat !== 'in' && member.seat !== 'asked') return;
     if (mayBeIn) {
-      let where = await adapter.look(place, account);
-      if (where === 'out' && (member.seat === 'asked' || member.seat === 'none' || member.seat === 'out')) {
+      let where = await adapter.look(place, account, member.seen_in_at);
+      if ((where === 'out' || where === 'bare') && (member.seat === 'asked' || member.seat === 'none' || member.seat === 'out')) {
         await adapter.letIn(place, account);
-        where = await adapter.look(place, account);
+        where = await adapter.look(place, account, member.seen_in_at);
       }
-      await this.seat(member, seatFrom(where, member.seat));
+      // Nobody's place changes by it. The group gets a new one, and with it everybody who was in.
+      if (where === 'unmade') return this.check(group, adapter);
+      await this.seat(member, seatFrom(where, member.seat, adapter));
       return;
     }
     // What we have sent may be in the next block. Whoever has paid is never put out for it.
     if (mayStillLand(w, now, app.settings.GET_PAID_RETRY_SECONDS)) return;
     const others = await wholes(app.sql, app.sql`o.group_id = ${group.id} AND m.account = ${account} AND m.id <> ${member.id}`, 50);
     const stays = others.some((o) => verdictOn(app, o).mayBeIn);
-    const where = await adapter.look(place, account);
+    const where = await adapter.look(place, account, member.seen_in_at);
     if (where === 'in' && !stays) {
       await adapter.takeOut(place, account);
-      if ((await adapter.look(place, account)) === 'in') throw new Error('somebody is still in after they were taken out');
+      if ((await adapter.look(place, account, null)) === 'in') throw new Error('somebody is still in after they were taken out');
       if (member.stop_asked_at === null && offer.state !== 'ended')
         await adapter.tell(
           account,
@@ -294,8 +363,13 @@ export class Doorman {
 }
 
 /** `left`: they were in, may stay, and went by themselves. */
-function seatFrom(where: Where, before: SeatIs): SeatIs {
+function seatFrom(where: Exclude<Where, 'unmade'>, before: SeatIs, adapter: ChatAdapter): SeatIs {
   if (where === 'in' || where === 'admin') return 'in';
   if (where === 'banned') return 'refused';
-  return before === 'in' || before === 'left' ? 'left' : before === 'refused' ? 'out' : before;
+  // Nobody can take the role off themselves. Whoever runs the server did.
+  if (where === 'bare') return before === 'in' ? 'refused' : before;
+  // A ban that was lifted lets them ask again. A role that was taken comes back only from whoever took it, also when they leave and come again.
+  if (before === 'refused') return adapter.prepare ? 'refused' : 'out';
+  return before === 'in' ? 'left' : before;
 }
+const PUT_OUT = 'Whoever runs this group has put you out, so only they can let you in again.';

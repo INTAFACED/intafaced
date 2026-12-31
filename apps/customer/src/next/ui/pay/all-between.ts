@@ -3,8 +3,8 @@ import { useKnown } from '../columns/kit.tsx';
 import type { Pay, PayItem } from '../../plug/pay.ts';
 import { goesOn, needsMe } from './words.ts';
 
-/** It may have gone out, and nobody can say. Whoever doesn't see it pays a second time. */
-const isOpen = (x: PayItem): boolean => x.state === 'not there' || x.state === 'unsure';
+/** It may have gone out, and nobody can say, or a freeze kept it back. Whoever doesn't see it pays a second time, or never. */
+const isOpen = (x: PayItem): boolean => ['not there', 'unsure', 'not paid'].includes(x.state);
 export interface Between {
   /** It asks for an answer. */ needs: readonly PayItem[];
   /** Nobody can say yet whether it went. */ unsure: readonly PayItem[];

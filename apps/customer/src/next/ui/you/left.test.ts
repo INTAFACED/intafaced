@@ -55,16 +55,39 @@ const known = <T>(value: T): { is: 'known'; value: T; at: number } => ({ is: 'kn
   });
 
 describe('what a freeze leaves', () => {
+  // Catches: rent for a friend that never went, and that nobody hears of on the page that says what a freeze left behind.
+  it('asks about a payment that fell due meanwhile, frozen or open again, and about no other', () => {
+    const kept = known([
+      paid({ id: 'due', heldBack: true, state: 'not paid', may: ['finish'] }),
+      paid({ id: 'asked', heldBack: true, kind: 'ask', way: 'in', state: 'asked', note: null, may: ['yes'] }),
+      paid({ id: 'paid since', heldBack: true, state: 'arrived', final: true }),
+      paid({ id: 'too late', heldBack: true, state: 'never left', final: true }),
+      paid({ id: 'an ask like any other', kind: 'ask', way: 'in', state: 'asked' }),
+    ]);
+    for (const [frozen, now] of [
+      [true, 'Once your account is open, pay it or leave it.'],
+      [false, 'Pay it now or leave it.'],
+    ] as const) {
+      const { decide, runs, waits } = leftOf({ paid: kept }, frozen);
+      expect([decide.map((x) => x.id), runs, waits]).toEqual([['paid due', 'paid asked'], [], []]);
+      expect(decide[0]).toMatchObject({
+        name: '$40 to @maya · Dinner',
+        more: `Not paid: your account was frozen. ${now} Nothing happens by itself.`,
+        at: { room: 'more', part: 'pay' },
+      });
+    }
+  });
   // Catches: the same rent twice, once as a bill that waits and once as money on its way, and one that only the moves know left out.
   it('names a bill and a card purchase once, and keeps what only the moves know', () => {
     const move = (id: string, words: string): Move =>
         ({ id, kind: 'send', words, state: 'moving', canStop: false, now: { words: 'It waits.' } }) as Move,
       moves = known([
         move('spent:bill:b1', 'Set aside for Rent'),
-        move('spent:card:k9:c1', 'Payment to Corner Cafe'),
+        // As the bank names them: the purchase by the shop's own number, and by a count of its own among what the card approved.
+        move('spent:card:18738b18-dbb7-4f15-8710-6d0dd7111ae4:shop-1', 'Payment to Corner Cafe'),
         move('spent:bill:b2', 'Set aside for Power'),
       ]),
-      card = known([{ id: 'c1', to: 'Corner Cafe', amount: '11.7', since: '2026-12-31T08:00:00Z' }]);
+      card = known([{ id: '1', to: 'Corner Cafe', amount: '11.7', since: '2026-12-31T08:00:00Z' }]);
     expect(names(leftOf({ moves, card, bills: bills(bill({})) }, true))).toEqual({
       runs: ['$11.70 at Corner Cafe', 'Set aside for Power'],
       decide: [],

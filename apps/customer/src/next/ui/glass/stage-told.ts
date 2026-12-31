@@ -30,6 +30,7 @@ import type { Also } from '../../plug/also.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Line as ActivityLine } from '../../plug/money.ts';
 import type { Asked } from './asked.tsx';
+import { wordIn } from '../../base/command/terms.ts';
 import { asksTradeCost, tradeCostSize } from '../../base/command/our-words.ts';
 import { booked, costs as estimatedCost, gets, sumDigits } from '../columns/cents.ts';
 import { feeAhead } from '../columns/outcome.ts';
@@ -222,50 +223,10 @@ function howTo(plug: Plug, t: string): Asked | null {
 }
 
 // ---------------------------------------------------------------- words of the trade
-const WORDS: readonly (readonly [RegExp, string, string])[] = [
-  [
-    /\b(leverage|margin|cross|isolated)\b/,
-    'Leverage',
-    'You trade with more than you put in. At 5 times, a price that moves 1% moves what you put in by 5%, up or down. What you put in is called margin.',
-  ],
-  [
-    /\bfunding\b/,
-    'Funding',
-    'Longs and shorts pay each other a little every hour, so that this market stays near the real price. When most are long, longs pay shorts, and the other way round.',
-  ],
-  [
-    /\bliquidat/,
-    'Liquidation',
-    'If a trade loses so much that your money no longer covers it, the exchange closes it by force. An auto-sell or auto-close that comes earlier keeps that from happening.',
-  ],
-  [
-    /\b(stop(s|[- ]?loss)?|auto[- ]?(?:sell|close)s?)\b/,
-    'Auto-sell / auto-close (stop loss)',
-    'It ends your trade by itself when the price gets there, so that a loss stays small (auto-sell on a long or coin, auto-close on a short). In a fast market the price you get can be a little worse.',
-  ],
-  [/\b(target|take ?profit)s?\b/, 'A target', 'It ends your trade by itself when the price gets there, and you keep what it made.'],
-  [/\blimit( order)?s?\b/, 'A limit order', 'It waits until the price is as good as you said, or better. It may never be filled.'],
-  [/\bmarket orders?\b/, 'A market order', 'It buys or sells at once, at the best price there is now.'],
-  [
-    /\bslippage\b/,
-    'Slippage',
-    'The difference between the price you saw and the price you got, because it moved while your order went out.',
-  ],
-  [/\bspread\b/, 'The spread', 'The gap between the best buyer and the best seller. You pay about half of it each time.'],
-  [/\b(short|shorting)\b/, 'A short', 'It earns when the price falls and loses when it rises. You don’t need to own the coin.'],
-  [/\blong\b/, 'A long', 'It earns when the price rises and loses when it falls. You own the trade, not the coin.'],
-  [/\b(pnl|p&l)\b/, 'Profit and loss', 'What a trade makes or loses. Open means it can still change, closed means it is booked.'],
-  [
-    /\b(perp|perps|perpetuals?|futures?)\b/,
-    'Perps',
-    'Trades on a price that never run out. You own the trade, not the coin, and you can go long or short.',
-  ],
-  [/\bspot\b/, 'Spot', 'Buying the coin itself. It is yours, without leverage. It can have an auto-sell and a target too.'],
-];
 const wordIs = (t: string): Asked | null => {
   if (!/^(what('?s| is| are| does)|whats|explain|define|meaning of|how (do|does|is))\b/.test(t) || /\b(i|my|me)\b/.test(t)) return null;
-  const w = WORDS.find(([re]) => re.test(t));
-  return w ? read(w[1], [w[2]], null, 'The same for everybody.') : null;
+  const w = wordIn(t);
+  return w ? read(w.title, [w.note], null, 'The same for everybody.') : null;
 };
 
 // ---------------------------------------------------------------- his own figures
@@ -2316,7 +2277,7 @@ export function toldOf(plug: Plug, text: string): Asked | null {
   if (how) return how;
   if (!/^(open|which|what|worst|best) /.test(t) && formsOf(plug, t).length) return null;
   if (/\bmore than (i have|i own|my (money|account|balance))\b/.test(t))
-    return read(WORDS[2]![1], [WORDS[2]![2]], ['See what is at risk', { k: 'next' }]);
+    return read('Liquidation', [wordIn('liquidation')!.note], ['See what is at risk', { k: 'next' }]);
   const all = namedIn(plug, text),
     a = all[0];
   return (

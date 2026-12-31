@@ -38,6 +38,7 @@ export interface PersonRow {
   readonly wallet: Address;
   readonly pool: Address;
   readonly over_since: Date | null;
+  readonly held_at: Date | null;
   readonly day: 'calm' | 'dry';
   readonly to_do: 'month' | 'loss' | null;
   readonly made: boolean;
@@ -74,6 +75,8 @@ export interface MoveRow {
   readonly everything: boolean;
   readonly because: 'level' | 'payment' | 'off';
   readonly units: string;
+  /** What has to come out at least. */
+  readonly least: string;
   readonly run: Hex;
   readonly before: bigint;
   readonly created_at: Date;
@@ -82,6 +85,8 @@ export interface MoveRow {
   readonly sent_tx: Hex | null;
   readonly problem: string | null;
   readonly over: 'pool_short' | 'ran_out' | 'wallet_off' | 'frozen' | null;
+  /** The network has had it, and could still take it. It isn't sent again. */
+  readonly gave_up: 'pool_short' | 'ran_out' | 'frozen' | null;
   readonly fee_wei: string | null;
   /** From `runs`: what became of it. Null: nothing yet. */
   readonly run_units: string | null;

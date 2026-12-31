@@ -363,14 +363,18 @@ describe('the door to strategies that trade by themselves', () => {
     let step = await next.start(start);
     while (step.sign && step.sign.step !== 'let_it_trade') step = await next.start({ ...start, signed: await signed(w, step.sign) });
     if (!step.sign) throw new Error('expected the last signature request');
+    // The room reads worth from the run list, including after a reload before the last signature.
+    const funded = { runId: id, state: 'waiting', worth: '2000', open: [] };
+    expect(step.run).toMatchObject(funded);
+    expect((await next.list({})).runs).toMatchObject([funded]);
     const pressed = { ...start, signed: await signed(w, step.sign) };
     expect(formatAmount((await w.look(null)).equity)).toBe('8000');
     active = false;
     await expect(next.start(pressed)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    expect((await next.list({})).runs).toMatchObject([{ runId: id, state: 'waiting' }]);
+    expect((await next.list({})).runs).toMatchObject([funded]);
     active = 'over';
     await expect(next.start(pressed)).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringMatching(/^this job is over/) });
-    expect((await next.list({})).runs).toMatchObject([{ runId: id, state: 'over', trades: false }]);
+    expect((await next.list({})).runs).toMatchObject([{ runId: id, state: 'over', trades: false, worth: '2000' }]);
     const home = await next.bringBack({ runId: id, signed: null, closes: false });
     if (!home.sign) throw new Error('expected its money to come home');
     await next.bringBack({ runId: id, signed: await signed(w, home.sign), closes: false });

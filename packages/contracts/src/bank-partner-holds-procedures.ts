@@ -16,6 +16,8 @@ export const BANK_PARTNER_HOLDS = defineProcedure({
     z.object({
       held: z.literal(true),
       label: z.string(),
+      /** What may still leave to others within 24 hours. `everything`: what leaves the wallet counts too. Null or left out: nobody can say. */
+      day: z.object({ left: z.string(), everything: z.boolean() }).nullable().optional(),
       reported: z.boolean(),
       asOf: z.string().nullable(),
       balances: z.array(

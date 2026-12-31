@@ -69,6 +69,7 @@ export interface Spending {
   readonly stays?: boolean;
   /** What of the coins the person set aside for a bill, or paid with by card before the shop collected it. No partner keeps that back. */
   readonly aside?: readonly Aside[];
+  readonly day?: Place['day'];
 }
 export interface Aside {
   readonly id: string;
@@ -278,6 +279,7 @@ export function haveOf(seen: Seen, now: number): Have {
     at: number,
     on?: readonly string[],
     because?: readonly Because[],
+    day?: Place['day'],
   ) => {
     const shown = stuck.filter((one) => positive(one.amount));
     const held = sumOf(shown.map((one) => dec(one.amount) ?? ZERO));
@@ -294,6 +296,7 @@ export function haveOf(seen: Seen, now: number): Have {
       at,
       ...(on ? { on } : {}),
       ...(because?.length ? { because } : {}),
+      ...(day ? { day } : {}),
       ...aside(where),
     });
   };
@@ -364,7 +367,18 @@ export function haveOf(seen: Seen, now: number): Have {
       own.stays ? undefined : own.because,
     );
   } else {
-    if (seen.trading.missing === 'unread') gap('trading', 'trading', 'Your trading account couldn’t be read');
+    if (seen.trading.missing === 'unread')
+      if (seen.trading.unconnected)
+        gaps.push({
+          id: 'trading',
+          where: 'trading',
+          words: 'This wallet isn’t connected for trading, so its trading account can’t be seen here',
+          asset: null,
+          amount: null,
+          since: now,
+          unconnected: true,
+        });
+      else gap('trading', 'trading', 'Your trading account couldn’t be read');
     place('trading', keeper, seen.address, ZERO, [], 'unknown', now);
   }
 
@@ -442,6 +456,9 @@ export function haveOf(seen: Seen, now: number): Have {
         stuck.why === 'other' && !own.stays ? setAside(own.aside ?? [], stuck, (coin) => worth('spending', coin).value) : [stuck],
         late ? 'old' : 'known',
         at,
+        undefined,
+        undefined,
+        own.day,
       );
     } else {
       if (seen.spending.missing === 'unread') gap('spending', 'spending', 'Spending couldn’t be read');

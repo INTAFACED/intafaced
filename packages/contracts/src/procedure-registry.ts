@@ -107,6 +107,7 @@ import * as m_notify_inbox_policy from './notify-inbox-policy.js';
 import * as m_notify_notify_procedures from './notify-notify-procedures.js';
 import * as m_notify_procedures from './notify-procedures.js';
 import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconciliation-alert-feed-procedures.js';
+import * as m_notify_scan_procedures from './notify-scan-procedures.js';
 import * as m_notify_status_page_procedures from './notify-status-page-procedures.js';
 import * as m_notify_telegram_procedures from './notify-telegram-procedures.js';
 import * as m_ops_alerts_procedures from './ops-alerts-procedures.js';
@@ -149,6 +150,7 @@ import * as m_trade_daily_loss_procedures from './trade-daily-loss-procedures.js
 import * as m_trade_day_lines_procedures from './trade-day-lines-procedures.js';
 import * as m_trade_desk_snapshot from './trade-desk-snapshot.js';
 import * as m_trade_entry_exits_procedures from './trade-entry-exits-procedures.js';
+import * as m_trade_hourly_rsi_procedures from './trade-hourly-rsi-procedures.js';
 import * as m_trade_journal_procedures from './trade-journal-procedures.js';
 import * as m_trade_kept_months_procedures from './trade-kept-months-procedures.js';
 import * as m_trade_limit_procedures from './trade-limit-procedures.js';
@@ -860,6 +862,13 @@ const part_notify_reconciliation_alert_feed_procedures: readonly ProcedureRecord
   m_notify_reconciliation_alert_feed_procedures.NOTIFY_RECONCILIATION_ALERT_FEED_LIST,
 ];
 
+const part_notify_scan_procedures: readonly ProcedureRecord[] = [
+  m_notify_scan_procedures.NOTIFY_WATCHED_SCANS,
+  m_notify_scan_procedures.NOTIFY_WATCH_SCAN,
+  m_notify_scan_procedures.NOTIFY_SET_SCAN_ACTIVE,
+  m_notify_scan_procedures.NOTIFY_REMOVE_SCAN,
+];
+
 const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_DEFINITION,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_MAINTENANCE_WINDOWS,
@@ -997,6 +1006,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_STATUS,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_READ,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_CREATE,
+  m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_TICKET,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_SPEND,
@@ -1183,9 +1193,10 @@ const part_trade_account_copy_procedures: readonly ProcedureRecord[] = [
   m_trade_account_copy_procedures.ACCOUNT_LOOK_READ,
   m_trade_account_copy_procedures.ACCOUNT_COPY_BEFORE,
   m_trade_account_copy_procedures.ACCOUNT_LOOK_BEFORE,
-  m_trade_account_trades_procedures.ACCOUNT_LOOK_TRADES,
   m_trade_account_copy_procedures.ACCOUNT_LOOK_BOOKS,
 ];
+
+const part_trade_account_trades_procedures: readonly ProcedureRecord[] = [m_trade_account_trades_procedures.ACCOUNT_LOOK_TRADES];
 
 const part_trade_admin_procedures: readonly ProcedureRecord[] = [
   m_trade_admin_procedures.TRADE_ADMIN_AGENT_DESK_CONNECTIONS,
@@ -1225,6 +1236,8 @@ const part_trade_day_lines_procedures: readonly ProcedureRecord[] = [m_trade_day
 const part_trade_desk_snapshot: readonly ProcedureRecord[] = [m_trade_desk_snapshot.TRADE_DESK_SNAPSHOT];
 
 const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [m_trade_entry_exits_procedures.ENTRY_EXITS_LIST];
+
+const part_trade_hourly_rsi_procedures: readonly ProcedureRecord[] = [m_trade_hourly_rsi_procedures.TRADE_HOURLY_RSI];
 
 const part_trade_journal_procedures: readonly ProcedureRecord[] = [
   m_trade_journal_procedures.TRADE_JOURNAL_CLOSED_TRADES,
@@ -1468,6 +1481,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_notify_procedures,
   ...part_notify_procedures,
   ...part_notify_reconciliation_alert_feed_procedures,
+  ...part_notify_scan_procedures,
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
   ...part_ops_alerts_procedures,
@@ -1501,6 +1515,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_tax_procedures,
   ...part_trade_account_controls_procedures,
   ...part_trade_account_copy_procedures,
+  ...part_trade_account_trades_procedures,
   ...part_trade_admin_procedures,
   ...part_trade_builder_mode_procedures,
   ...part_trade_coin_facts_procedures,
@@ -1509,6 +1524,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_day_lines_procedures,
   ...part_trade_desk_snapshot,
   ...part_trade_entry_exits_procedures,
+  ...part_trade_hourly_rsi_procedures,
   ...part_trade_journal_procedures,
   ...part_trade_kept_months_procedures,
   ...part_trade_limit_procedures,

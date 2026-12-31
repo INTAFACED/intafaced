@@ -7325,7 +7325,7 @@ phone markets › Week → 0 0 0 0 0 1 0
 phone money → 2 2 2 0 0 0 0
 phone money › # to tradingShould arrive at ~ → 0 0 0 0 0 0 2
 phone money › # to ~When it arrives isn’t known → 0 0 0 0 0 0 2
-phone money › Pay yourselfWould rent be covered? › → 0 0 0 0 0 2 0
+phone money › Pay yourselfWhat your wins can pay for › → 0 0 0 0 0 2 0
 phone money › Public address → 0 0 0 0 0 2 0
 phone money › What it is made of → 0 0 0 0 0 2 0
 phone money › field 1 → 0 0 0 0 0 2 0
@@ -7908,8 +7908,9 @@ beforeAll(async () => {
       }
       if (!turn.length) break;
       await act(async () => turn.forEach(({ one }) => one.click()));
-      // A page behind a press may still be on its way, and how long that takes is the machine's: nobody looks before it is there.
-      for (let i = 0; i < 5 && turn.some(({ box }) => box.textContent!.includes('Opening…')); i++)
+      // A page behind a press, or the answer to it, may still be on its way, and how long that takes is the machine's: nobody looks before it is there, or
+      // the next press would be taken for what this one did.
+      for (let i = 0; i < 5 && (i === 0 || turn.some(({ box }) => box.textContent!.includes('Opening…'))); i++)
         await act(async () => vi.dynamicImportSettled());
       for (const { name, box, said, id, was } of turn)
         // What does nothing here does nothing on the next page either.

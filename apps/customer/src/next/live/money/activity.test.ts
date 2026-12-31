@@ -3,7 +3,6 @@ import { dec, str, sumOf } from '../../../data/decimal';
 import type { VenueFill } from '../../../features/trade/venue-api';
 import type { Trade } from '../../plug';
 import {
-  activityFile,
   activityOf,
   coinsSold,
   daysOf,
@@ -14,11 +13,10 @@ import {
   sumsOf,
   uncounted,
   understood,
-  tradesFile,
-  yearFile,
   yearsOf,
   type Row,
 } from './activity';
+import { activityFile, tradesFile, yearFile } from './files';
 import { ago, cost, DAY, fill, hash, month, moved, none, NOW, passed, past, price, soldOut } from './month.testkit';
 import { movedOf, namedIn, type Left } from './moved';
 import { changeOf } from './past';

@@ -706,7 +706,9 @@ it('can always take back a start that began in Your AI', async () => {
     />
   );
   await show(<Asked />);
-  expect(box.textContent).toContain('Continue in Your AI to keep the end time and limits you chose.');
+  expect(box.textContent).toContain(
+    'You chose the limits and end time in Your AI. If you can’t continue there, you can take it back here.',
+  );
   expect(buttons()).toEqual(['Take it back']);
   await act(async () => box.querySelector('button')!.click());
   expect(stopped).toEqual(['job']);

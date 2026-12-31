@@ -152,11 +152,17 @@ describe('the beta leaves the passkey out', () => {
     const { sent, noPasskey } = provider();
     const d = { ...real(), noPasskey };
     expect(await caller(d).embeddedWallet.status()).toMatchObject({ provider: { id: 'test', test: true, noPasskey: true }, wallet: null });
-    expect(await caller(d).embeddedWallet.create({})).toMatchObject({ created: true, wallet: { test: true, signerTicket: TICKET } });
-    expect(sent.at(-1)).toEqual({ path: '/server/tickets', body: { walletId: 'w-1', ownerRef: ALICE } });
-    expect(await caller(d).embeddedWallet.status()).toMatchObject({ wallet: { address: ADDRESS, signerTicket: TICKET } });
+    expect(await caller(d).embeddedWallet.create({})).toMatchObject({ created: true, wallet: { test: true } });
+    expect(await caller(d).embeddedWallet.status()).toMatchObject({ wallet: { address: ADDRESS } });
+    expect(sent.map((one) => one.path)).toEqual(['/server/wallets']);
+    const act = { act: 'sign', hash: 'h'.repeat(43) } as const;
+    expect(await caller(d).embeddedWallet.ticket(act)).toEqual({ ticket: TICKET });
+    const { sessionId, ...of } = sent.at(-1)!.body;
+    expect([sent.at(-1)!.path, of]).toEqual(['/server/tickets', { ...act, walletId: 'w-1', ownerRef: ALICE }]);
+    expect(sessionId).toMatch(/^[0-9a-f-]{36}$/);
     const asked = sent.length;
     expect((await caller(d, signedIn(BOB)).embeddedWallet.status()).wallet).toBeNull();
+    expect(await caller(d, signedIn(BOB)).embeddedWallet.ticket(act)).toEqual({ ticket: null });
     expect(sent).toHaveLength(asked);
   });
 
@@ -175,7 +181,7 @@ describe('the beta leaves the passkey out', () => {
     const status = await caller(d).embeddedWallet.status();
     expect(status.provider).toMatchObject({ id: 'turnkey', test: false });
     expect(status.provider).not.toHaveProperty('noPasskey');
-    expect(status.wallet).not.toHaveProperty('signerTicket');
+    expect(await caller(d).embeddedWallet.ticket({ act: 'sign', hash: 'h'.repeat(43) })).toEqual({ ticket: null });
     expect(sent).toEqual([]);
   });
 
@@ -196,23 +202,23 @@ describe('the beta leaves the passkey out', () => {
     d.store.rows.set(first.idempotencyKey, first);
     const before = await caller(d).embeddedWallet.status();
     expect(before).toMatchObject({ provider: { id: 'turnkey' }, wallet: { address: FIRST }, second: 'offered' });
-    expect(before.wallet).not.toHaveProperty('signerTicket');
     // nobody asked for one: the answer is the wallet they have, and nothing is made
     expect(await caller(d).embeddedWallet.create({})).toMatchObject({ created: false, wallet: { address: FIRST } });
     expect(sent).toEqual([]);
 
     const made = await caller(d).embeddedWallet.create({ second: true });
-    expect(made).toMatchObject({ created: true, wallet: { address: ADDRESS, provider: 'test', test: true, signerTicket: TICKET } });
+    expect(made).toMatchObject({ created: true, wallet: { address: ADDRESS, provider: 'test', test: true } });
     expect(await caller(d).embeddedWallet.create({ second: true })).toMatchObject({ created: false, wallet: { address: ADDRESS } });
     const after = await caller(d).embeddedWallet.status();
     expect(after).toMatchObject({
       provider: { id: 'test', noPasskey: true },
-      wallet: { address: ADDRESS, signerTicket: TICKET },
+      wallet: { address: ADDRESS },
       first: { provider: { id: 'turnkey', test: false }, wallet: { address: FIRST, provider: 'turnkey' } },
     });
     expect(after).not.toHaveProperty('second');
     // the first can never be signed for without its passkey
-    expect(after.first!.wallet).not.toHaveProperty('signerTicket');
+    expect(await caller(d).embeddedWallet.ticket({ act: 'sign', hash: 'h'.repeat(43) })).toEqual({ ticket: TICKET });
+    expect(sent.at(-1)!.body).toMatchObject({ walletId: 'w-1' });
     expect(after.first!.provider).not.toHaveProperty('noPasskey');
     expect(d.store.rows.get(first.idempotencyKey)).toEqual(first);
     // somebody else sees neither, and where the beta's shortcut is off there is only the first
@@ -231,7 +237,7 @@ describe('the beta leaves the passkey out', () => {
     expect(calls).toEqual([]);
     expect(d.store.rows.size).toBe(0);
     await caller(d).embeddedWallet.create({ passkey: PASSKEY });
-    expect((await caller(d).embeddedWallet.status()).wallet).not.toHaveProperty('signerTicket');
+    expect(await caller(d).embeddedWallet.ticket({ act: 'sign', hash: 'h'.repeat(43) })).toEqual({ ticket: null });
   });
 });
 

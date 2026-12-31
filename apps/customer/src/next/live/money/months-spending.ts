@@ -13,9 +13,9 @@ import { api } from '../services';
 import type { Leg, Moved } from './moved';
 import { inCents, isDollar } from './past';
 import { mine } from './reads';
+import { WITHOUT_SPENDING } from './months-shared';
 
-/** Said while the bank can't tell what lay in Spending: then it stays a place outside. */
-export const WITHOUT_SPENDING = 'Spending isn’t in here. What you moved there is still yours, though it counts as gone out on this page.';
+export { WITHOUT_SPENDING };
 /** The same, as months were kept with it before. */
 const SAID_BEFORE = 'Spending isn’t in here: what you move there counts as gone out.';
 /** The rest of a note, once Spending is counted. */
