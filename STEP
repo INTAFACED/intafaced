@@ -1,5 +1,2 @@
-await page.keyboard.press('Escape');
-const a = await t.long('BTC', 1000, { limit: 40000, stop: false });
-await t.go('/'); await t.draws(30);
-await t.snap('w-home');
+const a = await t.ask('move my buy order to 47500'); await t.draws(20); await t.snap('w-home-move');
 return a;
