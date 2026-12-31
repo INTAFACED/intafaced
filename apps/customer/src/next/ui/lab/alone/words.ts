@@ -1,5 +1,5 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
-import { abs, add, cmp, div, inUnits, isDec, isZero, mul, plain, round, sign, sub } from '../../../base/dec.ts';
+import { abs, add, cmp, div, inUnits, isDec, isZero, max, mul, plain, round, sign, sub } from '../../../base/dec.ts';
 import { centsTo } from '../../../base/total.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
@@ -308,13 +308,56 @@ export const formOf = (ask: AloneAsk): Form => ({
 });
 
 export const SIGNS: readonly AloneStep[] = ['open_account', 'app_fee', 'move_money', 'let_it_trade'];
-export const signWords = (step: AloneStep, money: string | null): string =>
+/** What lay in the account of an idea before it, and what went in for it, in the cents that are written. The two come to what it starts with. */
+export interface Goes {
+  readonly there: Dec;
+  readonly more: Dec;
+}
+/** The exchange moves nothing smaller than this. */
+const LEAST_MOVE = '0.000001';
+/** `there` is cut toward less, as every amount that somebody has. Null: more would lie there than it starts with, so one of the two is wrong. */
+export function goesOf(money: Dec, there: Dec): Goes | null {
+  if (sign(there) < 0 || cmp(there, money) > 0) return null;
+  const all = round(money, 2, 'half-up'),
+    lies = cmp(sub(money, there), LEAST_MOVE) < 0 ? all : round(there, 2, 'floor');
+  return { there: lies, more: sub(all, lies) };
+}
+/** What goes in, as far as anybody can say before the service was asked: it takes the fullest free account that holds no more than this. Null: nobody can. */
+export function goesNext(money: Dec, free: readonly (Dec | null)[] | null): Goes | null {
+  if (free === null || free.includes(null)) return null;
+  const fits = (free as readonly Dec[]).filter((one) => sign(one) >= 0 && cmp(one, money) <= 0);
+  return goesOf(
+    money,
+    fits.reduce((a, b) => max(a, b), '0'),
+  );
+}
+const MOVED = /^Your wallet moved ([\d.]+) /;
+/** What a wallet moved into the account of an idea, as our service noted it. Null: nothing yet, or its note is no longer among the last ones. */
+export const movedOf = (log: AloneRun['log']): Dec | null => log.map((one) => MOVED.exec(one.words)?.[1]).find((one) => one) ?? null;
+/** The same for one that was begun: its account is known, and what lies there. */
+export function goesOn(money: Dec, run: Pick<AloneRun, 'log' | 'worth'>): Goes | null {
+  const moved = movedOf(run.log),
+    there = moved ? sub(money, moved) : run.worth;
+  return there === null ? null : goesOf(money, there);
+}
+/** `goes`: null while nobody can say how much of it lies there already. Then no amount is said to move. */
+const goesWords = (money: string, goes: Goes | null): string =>
+  goes === null
+    ? `Whatever that account lacks of ${money} goes in`
+    : isZero(goes.there)
+      ? `${money} goes into that account`
+      : isZero(goes.more)
+        ? `${money} is in that account already, so nothing more goes in`
+        : `${exact(goes.there, false)} is in that account from an earlier idea, and ${exact(goes.more, false)} more goes in`;
+export const signWords = (step: AloneStep, money: string | null, goes?: Goes | null): string =>
   step === 'open_account'
     ? 'An account of its own, apart from your money'
     : step === 'app_fee'
       ? 'Our fee on its trades, as on yours'
       : step === 'move_money'
-        ? `${money ?? 'Its money'} goes into that account`
+        ? money === null || goes === undefined
+          ? `${money ?? 'Its money'} goes into that account`
+          : goesWords(money, goes)
         : 'It may trade there for 90 days at most, and can never take money out';
 
 // ---------------------------------------------------------------- how it does
@@ -441,7 +484,7 @@ export const sentence = (of: string): string => {
   return said ? `${said[0]!.toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? '' : '.'}` : '';
 };
 /** What the service writes for itself, in words for a person. Null: it says nothing to them, or the signals say it better. */
-function logWords(of: string): string | null {
+function logWords(of: string, money: Dec | null): string | null {
   if (/^(Candle of|Deployed version|Reconciler read|Restarted )/.test(of)) return null;
   if (of.startsWith('Agent permission signed')) return 'You signed the last step, and it began.';
   if (/^(Nothing of this run is open|The venue shows no position)/.test(of)) return 'It holds nothing any more.';
@@ -451,10 +494,24 @@ function logWords(of: string): string | null {
   if (of.startsWith('The venue refused the funding move')) return 'The exchange didn’t take its money, so it never began.';
   const away = /^No heartbeat for (\d+) s/.exec(of);
   if (away) return `It gave no sign for ${away[1]} seconds, so the exchange was asked what stands there.`;
-  const moved = /^Your wallet moved ([\d.]+) /.exec(of);
-  return moved ? `${exact(moved[1]!, false)} went into its account.` : of;
+  const moved = MOVED.exec(of)?.[1];
+  if (!moved) return of;
+  const goes = money === null ? null : goesOf(money, sub(money, moved));
+  return goes === null || isZero(goes.there)
+    ? `${exact(moved, false)} went into its account.`
+    : `${exact(goes.there, false)} was in its account from an earlier idea, and ${exact(goes.more, false)} more went in.`;
 }
-export function didOf(run: Pick<AloneRun, 'signals' | 'log'>): readonly Did[] {
+/** Everything it starts with lay there, so nothing was moved and nothing was noted. Said only where the notes go back to its beginning. */
+const allThere = ({ log, began }: Pick<AloneRun, 'log' | 'began'>, money: Dec | null): readonly Did[] =>
+  money !== null &&
+  sign(money) > 0 &&
+  began !== null &&
+  movedOf(log) === null &&
+  log.some((one) => one.words.startsWith('Deployed version'))
+    ? [{ at: began, tone: '', words: `${exact(money, false)} was in its account from an earlier idea, so nothing more went in.` }]
+    : [];
+/** `money`: what it started with. Null: not known, and then only what moved is said. */
+export function didOf(run: Pick<AloneRun, 'signals' | 'log' | 'began'>, money: Dec | null = null): readonly Did[] {
   const all: (Did & { quiet?: true })[] = [
     ...run.signals.map((one): Did & { quiet?: true } => {
       const { at, became, wants } = one;
@@ -470,9 +527,10 @@ export function didOf(run: Pick<AloneRun, 'signals' | 'log'>): readonly Did[] {
       return { at, tone: 'skip', words: `Left out a trade on ${SIDE[wants]}. ${sentence(became)}` };
     }),
     ...run.log.flatMap((one): Did[] => {
-      const words = logWords(one.words);
+      const words = logWords(one.words, money);
       return words ? [{ at: one.at, tone: '', words }] : [];
     }),
+    ...allThere(run, money),
   ].sort((a, b) => b.at - a.at);
   const rows: Did[] = [];
   let quiet: { at: Time; n: number } | null = null;

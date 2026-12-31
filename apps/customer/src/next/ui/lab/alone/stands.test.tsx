@@ -8,7 +8,7 @@ import type { Known, Plug, Who } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
 import type { Lab } from '../state.ts';
-import { AloneList, Everything, Limits, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
+import { AloneList, Did, Everything, Limits, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
 import { useAlone } from './state.ts';
 import { copyHead } from '../../follow/copy-words.ts';
 import { abs, add, cmp, neg, sign, sub } from '../../../base/dec.ts';
@@ -495,6 +495,59 @@ it('starts another one beside one that stands only after a press that says so', 
   await show(<Form runs={[first]} />);
   await act(async () => submit().click());
   expect(asked.map((one) => one.beside)).toEqual([['first']]);
+});
+
+// Catches: "$500.00 goes into that account" while the wallet is asked for $1.60, and a page that never says where the rest came from.
+it('says what lies in the account it takes over, before the start, while it is signed and on its page', async () => {
+  const line = (): string => box.querySelectorAll('.alone-signs li')[2]!.textContent!,
+    left: AloneRun = { ...RUN, id: 'old', worth: '498.4', made: null };
+  let set!: (what: 'money' | 'each' | 'day' | 'total', value: string) => void,
+    tell!: (now: 'move_money', goesIn: string) => void,
+    list: Known<readonly AloneRun[]> = known([left]),
+    begun: AloneAsk | null = null;
+  const heard = new Set<() => void>(),
+    plug = (free: Known<readonly (string | null)[]>): Plug =>
+      plugWith({
+        free: still(free),
+        begun: () => begun,
+        start: (ask, step) => ((begun = ask), (tell = step), new Promise<AloneStarted>(() => {})),
+        runs: { read: () => list, watch: (one) => (heard.add(one), () => void heard.delete(one)) },
+      });
+  function Form({ plug: one }: { plug: Plug }): JSX.Element {
+    const alone = useAlone(one);
+    set = alone.form(TEST, null, '1000').set;
+    return (
+      <>
+        <button type="button" id="open" onClick={() => alone.open('t')} />
+        <Start alone={alone} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} />
+      </>
+    );
+  }
+  const lies = plug(known(['498.4']));
+  await show(<Form plug={lies} />);
+  await act(async () => box.querySelector<HTMLButtonElement>('#open')!.click());
+  for (const [what, value] of Object.entries({ money: '500', each: '100', day: '20', total: '100' }))
+    await act(async () => set(what as Parameters<typeof set>[0], value));
+  const both = '$498.40 is in that account from an earlier idea, and $1.60 more goes in';
+  expect(line()).toBe(both);
+  await show(<Form plug={plug({ is: 'unknown', why: 'x' })} />);
+  expect(line()).toBe('Whatever that account lacks of $500.00 goes in');
+  await show(<Form plug={plug(known([]))} />);
+  expect(line()).toBe('$500.00 goes into that account');
+  // It said that all of it goes in. Then the service took over an account after all, and the wallet is asked for less.
+  await act(async () => box.querySelector<HTMLButtonElement>('button[type=submit]')!.click());
+  await act(async () => tell('move_money', '1.6'));
+  expect(line()).toBe(both);
+  // After a reload nothing of that press is left, and the list says what lies there.
+  await act(async () => root.unmount());
+  root = createRoot(box);
+  list = known([{ ...RUN, id: begun!.id, state: 'waiting', worth: '498.4', made: null, began: null }]);
+  await show(<Form plug={plug({ is: 'loading' })} />);
+  await act(async () => box.querySelector<HTMLButtonElement>('#open')!.click());
+  expect(line()).toBe(both);
+  const words = 'Your wallet moved 1.6 USDC into the sub-account; the venue lists the move.';
+  await show(<Did run={{ ...RUN, log: [{ at: 1, words }] }} money="500" />);
+  expect(box.textContent).toContain('$498.40 was in its account from an earlier idea, and $1.60 more went in.');
 });
 
 const Listed = ({ runs }: { runs: readonly AloneRun[] }): JSX.Element => (
