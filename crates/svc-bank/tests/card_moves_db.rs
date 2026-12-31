@@ -395,7 +395,10 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     let linked = |kind: &str, id: &str, amount: &str, ref_id: &str| {
         event(kind, id, amount, true).replace(r#""ask":"A""#, &format!(r#""ask":"{ref_id}""#))
     };
+    // The operator can stop new holds while old ones continue to settle.
+    k.db.client().execute("INSERT INTO bank.partner_stops(partner_id, stopped_kinds,revision,reason,approved_by) VALUES('test-partner',ARRAY['card_hold'],1,'Review new requests','approver-2') ON CONFLICT(partner_id) DO UPDATE SET stopped_kinds=EXCLUDED.stopped_kinds",&[]).unwrap();
     assert_eq!(local(&linked("released", "cancel", "1", "F")).status, 200);
+    k.db.client().execute("UPDATE bank.partner_stops SET stopped_kinds=ARRAY[]::text[] WHERE partner_id='test-partner'",&[]).unwrap();
     assert_eq!(
         local(&event("ask", "again", "1", false)).body,
         r#"{"approved":true}"#
@@ -720,10 +723,10 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     let second = uuid();
     let make = |with_card: bool| {
         let mut v = request("1299", with_card);
-        if let Json::Object(fields) = &mut v {
-            if let Some((_, value)) = fields.iter_mut().find(|(key, _)| key == "id") {
-                *value = Json::str(&second)
-            }
+        if let Json::Object(fields) = &mut v
+            && let Some((_, value)) = fields.iter_mut().find(|(key, _)| key == "id")
+        {
+            *value = Json::str(&second)
         }
         v
     };

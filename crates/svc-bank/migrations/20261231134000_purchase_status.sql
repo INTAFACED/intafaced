@@ -10,7 +10,7 @@ CREATE VIEW bank.purchase_status AS
  FROM bank.card_notices WHERE done ORDER BY card_id,purchase,seq DESC;
 
 CREATE VIEW bank.till_status AS
- SELECT b.*, now() >= b.expires_at AS expired,
+ SELECT b.*, now() >= b.expires_at AS expired, coalesce(s.held,0) AS open_hold,
    CASE
      WHEN s.excess>0 OR s.standby>0 OR s.disputed>0 THEN 'review'
      WHEN s.charged>0 AND s.charged=s.returned THEN 'refunded'

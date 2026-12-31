@@ -60,6 +60,21 @@ pub(crate) fn run(d: &Deps<'_>, issuer: &Receiver) -> Result<(), Refusal> {
         let user: &str = row.get(1);
         let card: &str = row.get(2);
         let attempt: &str = row.get(3);
+        // A delayed answer may cross the bill's five-minute window. Release
+        // the remaining reservation instead of collecting after that window.
+        let expired = with(d.store(), |c| {
+            c.query_opt("SELECT minor::text FROM bank.till_status WHERE id=$1::text::uuid AND attempt=$2::text::uuid AND expired AND open_hold>0 AND may_present",&[&id,&attempt]).map_err(|e|pg(&e))
+        })?;
+        if let Some(r) = expired {
+            issuer.send(Json::obj([
+                ("is", Json::str("released")),
+                ("id", Json::str(format!("void-{attempt}"))),
+                ("ask", Json::str(format!("bill-{attempt}"))),
+                ("card", Json::str(card)),
+                ("minor", Json::str(r.get::<_, String>(0))),
+                ("currency", Json::str("USD")),
+            ]));
+        }
         if eligible(d, id, attempt)? {
             let bill = Bill::read(d, id, user)?;
             if bill.attempt.as_deref() == Some(attempt) && !bill.expired {
@@ -67,7 +82,7 @@ pub(crate) fn run(d: &Deps<'_>, issuer: &Receiver) -> Result<(), Refusal> {
             }
         }
         with(d.store(), |c| {
-            c.execute("UPDATE bank.test_bills b SET next_try=NULL FROM bank.till_status s WHERE s.id=b.id AND b.id=$1::text::uuid AND b.attempt=$2::text::uuid AND (s.expired OR NOT s.may_present)",&[&id,&attempt]).map_err(|e|pg(&e))
+            c.execute("UPDATE bank.test_bills b SET next_try=NULL FROM bank.till_status s WHERE s.id=b.id AND b.id=$1::text::uuid AND b.attempt=$2::text::uuid AND ((s.expired AND s.open_hold=0) OR NOT s.may_present)",&[&id,&attempt]).map_err(|e|pg(&e))
         })?;
     }
     Ok(())
