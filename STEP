@@ -1,8 +1,6 @@
-await kit.price('ETH', 3000);
 const origin = new URL(page.url()).origin; const ph = await open('phone'); const pp = ph.page; await pp.goto(origin + '/'); await pp.waitForTimeout(6000);
 const text = async () => (await pp.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
-for (const [n, line] of [['a', 'if eth rises to 3100, buy $500 stop 2%'], ['b', 'if eth rsi goes below 30 on 1h, buy $500 stop 2%'], ['c', 'tell me when eth rsi is below 30 on 1h']]) {
-  await pp.goto(origin + '/'); await pp.waitForTimeout(4000);
-  await pp.getByRole('combobox', { name: 'Search or say what to do' }).click({ timeout: 8000 });
-  await pp.waitForTimeout(800); await pp.keyboard.type(line, { delay: 12 }); await pp.waitForTimeout(4000); await ph.snap('type-' + n); print(n + ': ' + (await text()).slice(0, 600));
-}
+await pp.getByRole('combobox', { name: 'Search or say what to do' }).click({ timeout: 8000 }); await pp.waitForTimeout(800);
+await pp.keyboard.type('if eth rsi goes below 30 on 1h, buy $500 stop 2%', { delay: 12 }); await pp.waitForTimeout(3500); await pp.keyboard.press('Enter'); await pp.waitForTimeout(3500); await ph.snap('set'); print('SET: ' + (await text()).slice(-400));
+await pp.goto(origin + '/trade/futures?symbol=ETH-PERP'); await pp.waitForTimeout(6000); print('COIN: ' + (await pp.locator('.risk[data-wait]').allInnerTexts()).join('|').replace(/\s+/g, ' '));
+await pp.getByRole('button', { name: 'Tell me at a price' }).first().click(); await pp.waitForTimeout(3000); await ph.snap('form'); print('FORM: ' + (await text()).slice(-600));
