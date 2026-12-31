@@ -17,12 +17,6 @@ const audit=async(p,flag)=>{
  print(flag,'money',m.slice(0,183),'wallet',v.slice(0,126),'card',c.slice(0,160),h.slice(0,120),'pay',q.slice(0,174),r.split('At a shop').at(-1).slice(0,102),'activity',a)
 }
 
-const books=async flag=>{
- const {tool}=await import(process.cwd()+'/tooling/life/world.mjs')
- const counts=async p=>{const {free,beside}=(await tool('/standing',{owner:p.id})).body;return {free,beside}}
- print(flag,'buyer',await counts(W.buyer),'shop',await counts(W.shop))
-}
-
 const invoice=async (who,account,cost,ref)=>{
  await go(B,'/my/pay')
  await tap(B,/^Pay an invoice/)
@@ -39,10 +33,37 @@ const invoice=async (who,account,cost,ref)=>{
 }
 const orders=async()=>print('bank orders',(await W.buyer.read('bankPay.orders')).map(({stage,debit,minor,currency,billLabel,reference})=>[stage,debit,minor,currency,billLabel,reference]))
 
+const books=async flag=>{
+ const {tool}=await import(process.cwd()+'/tooling/life/world.mjs')
+ const counts=async p=>{const {free,beside}=(await tool('/standing',{owner:p.id})).body;return {free,beside}}
+ print(flag,'buyer',await counts(W.buyer),'shop',await counts(W.shop))
+}
+
 
 await orders()
-await invoice('Test Return','00000002','GBP 8.01','S-102')
-await orders();await books('second payment');await audit(B,'Second payment')
-await orders()
+await go(B,'/money');await wait(1700)
+t.step='Payday';await B.locator('.pd-start:visible').first().click({timeout:9500})
+const plan=B.locator('.pd-plan:visible').first()
+await plan.waitFor({timeout:14000})
+const form=plan.locator('details').filter({hasText:'Set aside a bill'}).first();
+if(!await form.evaluate(e=>e.open))await form.locator('summary').click();
+await form.getByLabel('Recipient name').waitFor({timeout:14000})
+const zone=await form.getByText(/Due time/).first().innerText()
+const offset=zone.includes('UTC+8')?480:zone.includes('UTC')?0:await B.evaluate(()=>-new Date().getTimezoneOffset())
+const due=new Date(Date.now()+155000+offset*60000).toISOString()
+for(const [name,v] of [['Bill name','Rent'],['Recipient name','Test Apartment'],['Account or IBAN','0000000001'],['Bank code','000000000'],['Amount with currency','USD 17.82'],['Due date',due.slice(0,10)],[/Due time/,due.slice(11,16)]])await form.getByLabel(name).fill(v,{timeout:6000})
+await form.getByText('Review bill',{exact:true}).click({timeout:7000})
+const hold=form.locator('.hold');await hold.waitFor({timeout:14000})
+const words=await form.innerText()
+print('Rent review',safe(words).slice(-390))
+if(!words.includes('Test Apartment')||!words.includes('$17.82')||!words.includes('shared with cards'))throw Error('Read the review')
+await hold.scrollIntoViewIfNeeded();await hold.press('Enter',{delay:1800})
+await form.getByText('Another bill').waitFor({timeout:18000})
+await orders();await books('Rent reserved')
+await audit(B,'Rent reserved')
+await go(B,'/my/card')
+print('metal',await btn(B,/^Metal card/).innerText({timeout:3000}))
+await tap(B,'Freeze');await wait(2600)
+await books('Frozen');await audit(B,'Frozen')
 
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
