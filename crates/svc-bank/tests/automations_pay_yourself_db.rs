@@ -1319,3 +1319,103 @@ fn an_answer_lost_with_the_phone_can_finish_only_for_the_proved_withdrawal_and_w
         "bank.pay_yourself_conflict"
     );
 }
+
+fn settled(b: &Bank, key: &str, nonce: &str, amount: &str) {
+    *b.trade.1.lock().unwrap() = Some((
+        ADA.into(),
+        key.into(),
+        pay_yourself::realised::Withdrawal {
+            owner: OWNER.into(),
+            destination: pay_in::address(ADA),
+            nonce: nonce.into(),
+            amount: amt(amount),
+            tx_hash: format!("0x{}", "ac".repeat(32)),
+        },
+    ));
+}
+
+#[test]
+fn the_early_receipt_and_the_next_clock_tick_keep_the_same_payday_amount() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    b.trade.answers(realised("200", &[(OWNER, "200")]));
+    set_now("2026-11-20T00:00:01Z");
+    b.door
+        .automations_deps(clock(), pay_yourself::run_weekly)
+        .unwrap();
+    let first = moves(&db, ADA);
+    assert_eq!(first[0].3, "51.00");
+    let key = &first[0].0;
+    assert_eq!(
+        record(&b, ADA, key, OWNER, "197", "51").code(),
+        "bank.pay_yourself_conflict"
+    );
+    assert_eq!(moves(&db, ADA), first);
+    settled(&b, key, "197", "23.05");
+    assert_eq!(
+        record(&b, ADA, key, OWNER, "197", "51").code(),
+        "bank.pay_yourself_conflict"
+    );
+    assert_eq!(record(&b, ADA, key, OWNER, "197", "23.05").code(), "ok");
+    b.door
+        .automations_deps(clock(), pay_yourself::run_weekly)
+        .unwrap();
+    assert_eq!(
+        moves(&db, ADA),
+        vec![(key.clone(), "rule".into(), "sent".into(), "23.05".into())]
+    );
+}
+
+#[test]
+fn the_same_manual_move_is_confirmed_once_at_its_own_spending_address() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    let key = "pay-yourself:manual:receipt-a";
+    set_now("2026-11-17T10:00:00Z");
+    settled(&b, key, "73", "24.5");
+    b.trade.1.lock().unwrap().as_mut().unwrap().2.destination = pay_in::address(BOB);
+    assert_eq!(
+        record(&b, ADA, key, OWNER, "73", "24.5").code(),
+        "bank.pay_yourself_conflict"
+    );
+    assert!(moves(&db, ADA).is_empty());
+    settled(&b, key, "73", "24.5");
+    assert_eq!(record(&b, ADA, key, OWNER, "73", "24.5").code(), "ok");
+    assert_eq!(record(&b, ADA, key, OWNER, "73", "24.5").code(), "ok");
+    assert_eq!(moves(&db, ADA).len(), 1);
+}
+
+#[test]
+fn a_clock_that_returns_late_reads_each_friday_in_order() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    set_now("2026-12-04T00:00:01Z");
+    b.trade.answers(realised("-20", &[(OWNER, "-20")]));
+    for end in [
+        "2026-11-20T00:00:00Z",
+        "2026-11-27T00:00:00Z",
+        "2026-12-04T00:00:00Z",
+    ] {
+        b.door
+            .automations_deps(clock(), pay_yourself::run_weekly)
+            .unwrap();
+        assert_eq!(b.trade.asked().last().unwrap().2, Some(at(end)));
+    }
+    assert!(moves(&db, ADA).is_empty());
+}
