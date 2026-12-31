@@ -1,8 +1,5 @@
-const name = 'Buy BTC on the 1 minute';
-await page.getByRole('button',{name:'See its test'}).click(); await page.waitForTimeout(5000);
-print(await page.getByRole('button').allInnerTexts());
-const open = page.getByRole('button',{name:/Let it trade|See how it trades|It trades/}).first();
-if (await open.count()) { await open.click(); await page.waitForTimeout(3000); }
-const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=b.search(/already trades|What its test found/i); print(b.slice(Math.max(0,i-200), i+900));
-print(await page.getByRole('button').allInnerTexts());
-await t.snap('second-form-laptop');
+await t.go('/'); await page.waitForTimeout(6000);
+const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print(b.slice(0,1500));
+print(await page.getByRole('button',{name:/idea|running|trades|stop/i}).allInnerTexts());
+await page.getByRole('combobox').first().fill('stop everything'); await page.waitForTimeout(2000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
