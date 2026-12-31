@@ -59,8 +59,10 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmFinal, setConfirmFinal] = useState(false);
-  const [first, setFirst] = useState(view.job.reviewedTest ?? '');
-  const [last, setLast] = useState('');
+  const [localFirst, setFirst] = useState('');
+  const [localLast, setLast] = useState('');
+  const first = view.job.checked?.[0]?.testId ?? view.job.results?.[0]?.testId ?? view.job.reviewedTest ?? localFirst;
+  const last = view.job.checked?.[1]?.testId ?? view.job.results?.[1]?.testId ?? localLast;
   const days = idea.days * 86_400_000;
   async function step(work: () => Promise<void>) {
     if (busy) return;
@@ -120,7 +122,7 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
             </>
           ) : null}
           {last ? <TestResult lab={lab} id={last} /> : null}
-          {limits && view.canStart ? <ReviewRun {...view} lab={lab} idea={idea} limits={limits} testId={first} /> : null}
+          {limits && view.canStart ? <ReviewRun key={first + last} {...view} lab={lab} idea={idea} limits={limits} testId={first} /> : null}
         </>
       ) : draft ? (
         <>

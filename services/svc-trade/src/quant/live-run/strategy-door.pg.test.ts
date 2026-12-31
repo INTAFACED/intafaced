@@ -232,6 +232,19 @@ describe('the door to strategies that trade by themselves', () => {
       active && userId === w.userId && job === id
         ? {
             testId: TEST_ID,
+            checks: [
+              {
+                testId: TEST_ID,
+                kind: 'try',
+                from: '2026-10-02T00:00:00.000Z',
+                to: '2026-12-04T00:00:00.000Z',
+                net: '40',
+                trades: 12,
+                realCosts: true,
+                fallPercent: '3',
+                verdict: 'nothing_against_it',
+              },
+            ],
             idea: {
               tool: 'test',
               market: 'BTC',

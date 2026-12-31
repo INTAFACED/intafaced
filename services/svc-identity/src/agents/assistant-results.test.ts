@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { it, expect } from 'vitest';
-import { readResult } from './assistant-results.js';
+import { readResult, readChecks } from './assistant-results.js';
 
 it('returns only the matching real Lab numbers, never the strategy name or outside instructions', async () => {
   const testId = randomUUID(),
@@ -43,7 +43,11 @@ it('returns only the matching real Lab numbers, never the strategy name or outsi
   };
   const send: typeof fetch = async (url) =>
     Response.json(String(url).endsWith('strategies') ? { strategies: [{ strategyId, strategy }] } : report);
-  const read = () => readResult({ base: 'https://lab.example.test', headers: { 'x-test': 'owner' }, testId, idea }, send);
+  const read = () =>
+    readResult(
+      { base: 'https://lab.example.test', headers: { 'x-test': 'owner' }, testId, idea, now: Date.parse('2026-12-31T09:00:00.000Z') },
+      send,
+    );
   expect(await read()).toEqual({
     testId,
     kind: 'try',
@@ -70,6 +74,42 @@ it('returns only the matching real Lab numbers, never the strategy name or outsi
   report.from = from;
   report.to = to;
   expect(await read()).toMatchObject({ testId });
+  const ideaId = randomUUID();
+  const finalId = randomUUID();
+  const startedAt = '2026-12-31T08:30:00.000Z';
+  const first = { ...report, ideaId };
+  const final = {
+    ...first,
+    kind: 'final',
+    testId: finalId,
+    from: to,
+    to: '2026-12-31T00:00:00.000Z',
+    trust: { realCosts: true, verdict: 'failed_held_back' },
+    money: { ...report.money, net: '-85' },
+  };
+  const tests = [final, first].map(({ testId, kind, strategyId, state }) => ({ testId, kind, strategyId, state, startedAt }));
+  const lab: typeof fetch = async (url) =>
+    String(url).endsWith('/strategies')
+      ? send(url)
+      : Response.json(String(url).endsWith('/tests') ? { tests } : String(url).endsWith(finalId) ? final : first);
+  const verify = () =>
+    readChecks(
+      {
+        base: 'https://lab.example.test',
+        headers: { 'x-test': 'owner' },
+        idea,
+        testId,
+        now: Date.parse('2026-12-31T09:00:00Z'),
+        since: Date.parse('2026-12-31T08:00:00Z'),
+      },
+      lab,
+    );
+  expect(await verify()).toMatchObject([{ testId }, { testId: finalId, net: '-85', verdict: 'failed_held_back' }]);
+  tests[1]!.startedAt = '2026-12-31T07:00:00.000Z';
+  expect(await verify()).toBeNull();
+  tests[1]!.startedAt = startedAt;
+  final.trust.realCosts = false;
+  expect(await verify()).toBeNull();
   strategy.signal.enterLong.fn = 'crossunder';
   expect(await read()).toBeNull();
   strategy.signal.enterLong.fn = 'crossover';
@@ -116,7 +156,11 @@ it('only accepts the one-minute hold rule for its own day, size and comparison',
   };
   const send: typeof fetch = async (url) =>
     Response.json(String(url).endsWith('strategies') ? { strategies: [{ strategyId, strategy }] } : report);
-  const read = () => readResult({ base: 'https://lab.example.test', headers: { 'x-test': 'owner' }, testId, idea }, send);
+  const read = () =>
+    readResult(
+      { base: 'https://lab.example.test', headers: { 'x-test': 'owner' }, testId, idea, now: Date.parse('2026-12-31T09:00:00.000Z') },
+      send,
+    );
   expect(await read()).toMatchObject({ testId, net: '-1.36', trades: 2 });
   enterLong.op = '<';
   expect(await read()).toBeNull();
