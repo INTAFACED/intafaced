@@ -67,6 +67,7 @@ export class Practice {
       ]);
     } else if (!person.made) {
       // Made before our books began, so what happened in it isn't in them. Then everything is counted from the start.
+      this.app.log.warn('WHY deletes counted');
       await sql`DELETE FROM counted`;
     }
     const ask = { address: at, abi: PRACTICE_POOL_ABI } as const;
