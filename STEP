@@ -1,5 +1,9 @@
-const who = kit.freshTester(); globalThis.B = { who };
-const b = await kit.openTester({ shotName: (x) => `second-${x}.webp` });
-await kit.signUp(b, who); B.t = b; B.user = (await kit.getFunded(b)).address.toLowerCase();
-await kit.allowTrading(b); await kit.home(b, who);
-print('in');
+const b = B.t, p = b.page; const S = kit.wait;
+B.hold = async (q, n) => { const x = await q.getByRole('button', { name: n }).last().boundingBox(); await q.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await q.mouse.down(); await q.waitForTimeout(3000); await q.mouse.up(); };
+B.pk = (q) => q.evaluate(() => { window.__pk = []; for (const k of ['create', 'get']) { const real = navigator.credentials[k].bind(navigator.credentials); navigator.credentials[k] = async (o) => { const r = await real(o); window.__pk.push(k); return r; }; } });
+await B.pk(p); print(JSON.stringify(await b.out(200))); print(JSON.stringify(await b.back(30))); print('passkeys ' + await p.evaluate(() => window.__pk.join()));
+await p.goto('https://app.local-test.invalid/uc/account'); await S(3500);
+await p.getByRole('button', { name: /^Freeze everything/ }).first().click(); await S(1200);
+await p.locator('input[type=password]:visible').last().fill(B.who.password); await S(600);
+await B.hold(p, /Hold to freeze/); await S(5000); await b.snap('d-frozen');
+print(p.url() + ' ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(-500));
