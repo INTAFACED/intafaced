@@ -1,7 +1,12 @@
-await page.goto(page.url().replace(/(\.invalid)\/.*$/,'$1/lab')); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Stop everything',exact:true}).first().click(); await page.waitForTimeout(4000);
-const txt = async (p) => { const x=await p.locator('body').innerText(); const i=x.search(/thing still trades|Everything is off|things still/); return x.slice(Math.max(0,i-10), i+600); };
-print(await txt(page)); await t.snap('all-before');
-await page.getByRole('button',{name:'Stop everything, keep open trades'}).click(); await page.waitForTimeout(8000);
-print('AFTER KEEP', await txt(page)); await t.snap('kept');
-print(kit.bookLine(await kit.venueBook(user)));
+const ph = await open('phone'); const p = ph.page;
+await p.goto(p.url().replace(/(\.invalid)\/.*$/,'$1/lab')); await p.waitForTimeout(6000);
+await p.getByText('What trades without you').first().click(); await p.waitForTimeout(5000);
+const txt = async (pg) => { const x=await pg.locator('body').innerText(); const i=x.search(/Everything is off|thing still|Stopped|Nothing trades|trade is|Not everything/); return x.slice(Math.max(0,i), i+450).replace(/\n+/g,' / '); };
+print('phone', await txt(p)); await ph.snap('phone-kept');
+const acts=[]; for (const [n,pg] of [['laptop',page],['phone',p]]) pg.on('request', r=>{ if (r.method()==='POST') { const u=r.url().replace(/.*\/trpc\//,'').slice(0,60); if (/strateg|venue/i.test(u)) acts.push(`${n} ${Date.now()%100000} ${u}`); } });
+const b1 = page.getByRole('button',{name:'Close what you kept'}), b2 = p.getByRole('button',{name:'Close what you kept'});
+print('buttons', await b1.count(), await b2.count());
+await Promise.all([b1.first().click(), b2.first().click()]);
+for (let i=0;i<8;i++){ await page.waitForTimeout(2500); print(i, 'L:', await txt(page), '\n  P:', await txt(p)); }
+print(acts.join('\n'));
+await t.snap('closed'); await ph.snap('phone-closed');
