@@ -1,4 +1,5 @@
 /** What a freeze leaves, once for the laptop and the phone: before the press what no freeze can stop, and afterwards the whole answer. */
+import { dayDate, clockTime } from '../../../shared/time.ts';
 import { Fragment, useCallback, useContext, useEffect, useState, type JSX } from 'react';
 import type { Known, Plug } from '../../plug.ts';
 import { still, NOT_YET } from '../../base/known.ts';
@@ -159,7 +160,13 @@ function PayOrNot({ of: { bill, to, later }, again }: { of: Missed; again: () =>
     void one.run(action, async () => {
       const answer = await plug.editPayday?.({ ...bill, action });
       if (typeof answer === 'object' && 'retryAt' in answer)
-        throw new Error('Nothing sent. Try again at ' + new Date(answer.retryAt).toLocaleString() + ' or put the money back.');
+        throw new Error(
+          'Nothing sent. Try again at ' +
+            dayDate(answer.retryAt) +
+            ', ' +
+            clockTime(answer.retryAt, undefined, { seconds: true }) +
+            ' or put the money back.',
+        );
       if (answer === 'day') throw new Error('That is more than today’s limit leaves. Try again tomorrow, or take the money back.');
       if (answer !== true) throw new Error('No sure answer came. Look at this bill again before you pay it another way.');
       tell(action === 'release' ? 'Going back to Spending' : later ? 'It goes out after its waiting day' : 'Being paid');

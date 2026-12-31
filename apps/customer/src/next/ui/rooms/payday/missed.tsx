@@ -1,3 +1,4 @@
+import { dayDate, clockTime } from '../../../../shared/time.ts';
 import { useRef, useState } from 'react';
 import type { DueBill, PaydayPlan, PaydayEdit } from '../../../plug/payday.ts';
 import { usePlug } from '../../columns/kit.tsx';
@@ -19,7 +20,13 @@ function useDecision() {
       return;
     }
     if (typeof answer === 'object' && 'retryAt' in answer)
-      tell('Nothing sent. Try again at ' + new Date(answer.retryAt).toLocaleString() + ' or put the money back.');
+      tell(
+        'Nothing sent. Try again at ' +
+          dayDate(answer.retryAt) +
+          ', ' +
+          clockTime(answer.retryAt, undefined, { seconds: true }) +
+          ' or put the money back.',
+      );
     else tell(answer === 'day' ? 'This exceeds today’s limit. Review it again later or return the money to Spending.' : failure);
     active.current = false;
     wait(false);
