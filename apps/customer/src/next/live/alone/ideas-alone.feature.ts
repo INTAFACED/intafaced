@@ -11,7 +11,7 @@ export default {
     '“Off” is said only when every service says so.',
   ],
   note: 'After a stop a trade can stay open: read now.stays.',
-  reads: ['idea', 'balance', 'permission'],
+  reads: ['idea', 'balance', 'permission', 'spendable'],
   changes: ['idea', 'balance', 'position'],
   code: [
     'apps/customer/src/next/live/alone/index.ts#createAlone',
