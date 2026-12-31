@@ -1,0 +1,16 @@
+t = await home('laptop'); const q = t.page; const vis = (l) => l.filter({ visible: true }).first();
+const FRIEND = '0x' + 'ab'.repeat(19) + '01';
+const text = async (n) => (await q.evaluate(() => document.body.innerText.replace(/\n+/g, ' | '))).slice(-n);
+await t.go('/'); await vis(q.getByText('Everything you can do')).click(); await kit.wait(2500); await vis(q.getByText('What can leave')).click(); await kit.wait(4000);
+await vis(q.getByText('$250', { exact: true })).click(); await kit.wait(400); await vis(q.getByRole('button', { name: '$250 a day' })).click(); await kit.wait(2500);
+print('ROOM ' + (await q.evaluate(() => document.body.innerText.replace(/^[\s\S]*?Desk\n/, '').replace(/\n+/g, ' | ').slice(0, 1200)))); await t.snap('trade-room-laptop');
+await t.go('/money'); await kit.wait(1500); await vis(q.getByRole('button', { name: /^Pay somebody/ })).click(); await kit.wait(1500);
+await q.locator('.pay-out').filter({ visible: true }).first().click(); await kit.wait(2000);
+await vis(q.getByPlaceholder('0x…')).fill(FRIEND); await kit.wait(500);
+const from = q.getByRole('button', { name: 'Trading', exact: true }).filter({ visible: true }).last(); await from.click(); await kit.wait(1500);
+for (const much of ['300', '60']) {
+  await q.getByPlaceholder('0', { exact: true }).filter({ visible: true }).last().fill(much); await kit.wait(3000);
+  const go = vis(q.locator('button.m-go')); print('GO ' + (await go.innerText())); await go.click(); await kit.wait(6000);
+  print(`${much}: ` + (await text(900))); await t.snap(`trade-${much}-laptop`);
+  if (much === '300') { await vis(q.getByRole('button', { name: 'Back' })).click(); await kit.wait(1200); }
+}
