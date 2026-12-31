@@ -1,10 +1,5 @@
 const p = t.page;
-const text = async () => (await p.locator('.k-set').first().innerText().catch(()=>'none'));
-await p.goto('https://app.local-test.invalid/uc/account?kept=protect');
-await p.waitForTimeout(4000);
-await p.getByRole('button', { name: 'Make my main key' }).click();
-await p.waitForTimeout(4000);
-print((await text()).slice(0,900));
+print((await p.locator('.k-set').first().innerText()).slice(0,900));
 print(await p.locator('.k-set input').evaluateAll((all)=>all.map((x)=>x.placeholder+'|'+x.getAttribute('aria-label'))));
 print(await p.locator('.k-set button').evaluateAll((all)=>all.map((x)=>x.textContent)));
-await t.snap('phone-form');
+await t.snap('phone-form', { full: true });
