@@ -111,7 +111,7 @@ function markets(trades: readonly RealTrade[]): Finding | null {
   // Beside what the other one moved, some are nothing to speak of.
   const [low, high] = [abs(worst.results.total), abs(best.results.total)];
   const [more, less] = cmp(low, high) >= 0 ? [worst, best] : [best, worst];
-  if (cmp(mul(abs(less.results.total), '100'), abs(more.results.total)) < 0)
+  if (cmp(mul(abs(less.results.total), '100', 'half-up'), abs(more.results.total)) < 0)
     return { id: 'markets', parts: [...say(more), { words: '.' }] };
   const joined = up(worst.results.total) === up(best.results.total) ? ' and ' : ', ';
   return { id: 'markets', parts: [...say(worst), { words: joined }, ...say(best), { words: '.' }] };
