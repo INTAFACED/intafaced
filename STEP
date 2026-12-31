@@ -1,5 +1,4 @@
-await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'Account',exact:true}).click();
-await page.waitForTimeout(1500);
-await t.snap('account-menu');
-return (await kit.pressable(page)).slice(0,700) + ' || kit.phone=' + JSON.stringify(await kit.phone());
+await t.snap('account');
+const s = await page.locator('body').innerText();
+const all = await kit.pressable(page);
+return { url: page.url(), phoneWords: s.split('\n').filter(l=>/phone|notif|message|alert/i.test(l)), tail: all.slice(700,2600) };
