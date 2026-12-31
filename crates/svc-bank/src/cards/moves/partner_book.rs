@@ -225,6 +225,15 @@ impl Book<'_> {
             key,
             body(&[("op", "hold"), ("userId", user_id), ("assetId", asset_id), ("amount", amount)]),
             |book| {
+                // A restored open hold can outlive the in-memory reply cache.
+                if let Some(h) = book.holds.get(key) {
+                    if h.user_id != user_id || h.asset_id != asset_id || h.amount != amount_of(amount)? {
+                        return Err(key_conflict(key));
+                    }
+                    let hold = h.report();
+                    let figures = self.figures_of(book, user_id, asset_id, credited);
+                    return Ok(Kept::Hold(HoldAnswer::Approved { hold, figures }));
+                }
                 let mode = self.mode()?;
                 let Some((spendable, _)) = book.spendable(
                     self.holds.terms,
