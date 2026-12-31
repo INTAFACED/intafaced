@@ -1,5 +1,6 @@
-const h = page.getByRole('button',{name:'Hold to buy'});
-await h.hover(); await page.mouse.down(); await t.draws(100); await page.waitForTimeout(2500); await page.mouse.up();
-for (let i=0;i<5;i++){ await page.waitForTimeout(8000);
-const c = await page.locator('body').innerText(); const k=c.lastIndexOf('Traded in 24h'); print('--- '+i); print(c.slice(k+25).replace(/\n+/g,' · ').slice(0,900)); }
-await t.snap('repeat-placed');
+t = await home('phone'); globalThis.__p = 1;
+await t.draws(60);
+print((await t.page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,900));
+print((await t.page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | ').slice(0,900));
+print((await t.page.getByRole('tab').allInnerTexts()).join(' | '));
+await t.snap('home');
