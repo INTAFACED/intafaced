@@ -1,8 +1,5 @@
 page.setDefaultTimeout(8000);
 const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByRole('button', { name: 'I know that is too little to go by' }).click();
-const box = (n) => page.getByRole('textbox', { name: n }).first();
-await box(/It gets/).fill('1000'); await box(/One trade is worth/).fill('500'); await box(/in a day/).fill('100'); await box(/in all/).fill('200'); await page.waitForTimeout(3000);
-await t.snap('l-start-filled');
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(10000);
+await page.getByRole('button', { name: 'Every hour is right' }).click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(15000);
 await t.snap('l-trading'); let y = await read(); print(y.slice(y.indexOf('Buy BTC') - 80).slice(0,500));
