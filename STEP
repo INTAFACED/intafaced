@@ -1,7 +1,6 @@
-const f = page.locator('form').last();
-await f.getByRole('textbox').nth(2).fill('2.8');
-await f.getByRole('button',{name:'I know it lost money'}).click(); await page.waitForTimeout(800);
-const more = f.getByRole('button',{name:/larger|that large|want/i}); if (await more.count()) print('extra: '+(await more.allInnerTexts()).join('|'));
-await f.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:5000});
-await page.locator('main.lab.trading').waitFor({timeout:50000}).catch(()=>print('not trading yet'));
-print((await page.locator('main.lab').innerText()).replace(/\n+/g,' | ').slice(0,900)); await t.snap('a4');
+await page.goto('https://app.local-test.invalid/coin/BTC'); await page.waitForTimeout(7000);
+const line = page.getByRole('button',{name:/Trades by itself/}).first();
+await line.waitFor({timeout:15000}).catch(()=>print('NO LINE'));
+print(page.url()); if (await line.isVisible()) { print((await line.innerText()).replace(/\n+/g,' | ')); await line.scrollIntoViewIfNeeded(); }
+await t.snap('b1-coin');
+if (await line.isVisible()) { await line.click(); await page.waitForTimeout(3500); print(page.url()+' '+(await page.locator('main.lab').innerText()).replace(/\n+/g,' | ').slice(0,500)); await t.snap('b1-opened'); }
