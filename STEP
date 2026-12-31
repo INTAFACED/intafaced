@@ -1,23 +1,23 @@
 const ph = await home('phone'); const p = ph.page;
-await p.getByRole('button',{name:/^BTC.*Long/}).first().click(); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:/Set a target/}).first().click(); await p.waitForTimeout(2000);
-const out={};
-const x = p.getByRole('button',{name:/Take off target/});
-while (await x.count()) { await x.last().click(); await p.waitForTimeout(400); }
-const vals = () => p.locator('input:visible').evaluateAll(xs=>xs.map(x=>x.value).slice(1));
-const say = async () => (await p.locator('body').innerText()).match(/[^\n]*(has no target|same price)[^\n]*/g);
+await ph.close('BTC').catch(e=>e.message);
+await home('phone');
+await p.getByRole('button',{name:/^Bitcoin/}).first().click(); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:'Long',exact:true}).last().click(); await p.waitForTimeout(2000);
+await p.locator('input[aria-label="Worth"]:visible').fill('2993'); await p.waitForTimeout(600);
+await p.getByRole('button',{name:'8%',exact:true}).last().click().catch(()=>{}); await p.waitForTimeout(500);
+await p.getByRole('textbox',{name:/Target, a price/}).click().catch(()=>{}); await p.waitForTimeout(800);
 const add = () => p.getByRole('button',{name:'+ Another target'}).last();
-await add().click(); await p.waitForTimeout(700);
-await add().click(); await p.waitForTimeout(900); out.three={v:await vals(), say: await say()};
-await p.getByRole('button',{name:'Take off target 2'}).click(); await p.waitForTimeout(900); out.removed={v:await vals(), say: await say()};
-await add().click(); await p.waitForTimeout(900); out.back={v:await vals(), say: await say(), review: await p.getByRole('button',{name:'Review'}).last().getAttribute('aria-disabled')};
-await ph.snap('phone-clash-2');
-const inp = p.locator('input:visible');
-await inp.nth(5).fill('70000'); await inp.nth(5).press('Tab'); await p.waitForTimeout(1500); out.moved={v:await vals(), say: await say()};
-await p.getByRole('button',{name:'Review'}).last().click(); await p.waitForTimeout(2500);
-out.rv = (await p.locator('body').innerText()).match(/Look once[\s\S]{0,600}/)?.[0];
-await ph.snap('phone-targets-review');
-const k=p.getByRole('button',{name:/^Hold to/}); const bb=await k.boundingBox(); await p.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await p.mouse.down(); await p.waitForTimeout(2000); await p.mouse.up();
-await p.waitForTimeout(5000);
-out.book = await kit.venueBook(ph.user).then(b=>kit.bookLine(b)).catch(e=>e.message);
+const out={hasAdd: await add().count()};
+if (out.hasAdd) {
+  const vals = () => p.locator('input:visible').evaluateAll(xs=>xs.map(x=>[x.getAttribute('aria-label'),x.value]).filter(a=>/Target/.test(a[0]||'')).map(a=>a[1]));
+  const say = async () => (await p.locator('body').innerText()).match(/[^\n]*(has no target|same price)[^\n]*/g);
+  await add().click(); await p.waitForTimeout(700); await add().click(); await p.waitForTimeout(900); out.three={v:await vals(), say: await say()};
+  const set = async (i,v) => { const f=p.getByRole('textbox',{name:'Target '+i+', how much it closes'}); await f.fill(v); await f.press('Tab'); };
+  await set(1,'45.5'); await set(2,'33.333'); await set(3,'21.167'); await p.waitForTimeout(600); out.typed={v:await vals(), say: await say()};
+  await p.getByRole('button',{name:'Take off target 1'}).click(); await p.waitForTimeout(700); out.removed={v:await vals(), say: await say()};
+  await add().click(); await p.waitForTimeout(900); out.back={v:await vals(), say: await say()};
+  await ph.snap('phone-newform-targets');
+  await p.getByRole('button',{name:'Review'}).last().click(); await p.waitForTimeout(2500);
+  out.rv = (await p.locator('body').innerText()).match(/Look once[\s\S]{0,900}/)?.[0];
+}
 return out;
