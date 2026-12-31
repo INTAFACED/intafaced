@@ -54,8 +54,8 @@ import { BoxesAhead } from './base/boxes-ahead';
 import { freeMoments, thinLine } from './base/free';
 import { askNow } from './base/ask-ahead';
 import { askPublic, publicRead } from './base/figures';
-import { lendFold, RESULT } from './base/fold-desk';
-import { openWay, type Way } from './desk-way';
+import { lendFold, RESULT, whenDeskHere } from './base/fold-desk';
+import type { Way } from './desk-way';
 import { filmBehind } from './enter/film-behind';
 import { onceSomebodyElse, pictureGone } from './base/film-picture';
 import { seatAgain, takeFromFilm, type FromFilm } from './enter/from-film';
@@ -399,12 +399,15 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   }, [deskBelow]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
-    const it = openWay(),
-      lent = lendFold((change, there) => it.go('out', change, there));
-    between.current = it;
+    const stop = whenDeskHere((way) => {
+      between.current = way;
+    });
+    const lent = lendFold((change, there) => between.current?.go('out', change, there) ?? false);
     return () => {
+      stop();
       lent();
-      it.close();
+      between.current?.close();
+      between.current = null;
     };
   }, []);
   const ahead = useCallback((room: Visit['room']): void => {

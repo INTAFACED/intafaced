@@ -73,14 +73,13 @@ function deskAsItIs(): { letGo(): void } {
   return { letGo: () => void (desk && !desk.matches(RESTING) && dropSize(desk)) };
 }
 
-export function openWay(): Way {
+export function openWay(hand = { x: -1, y: -1 }): Way {
   let run: Run | null = null,
     raf = 0,
     switching = false,
     leaves: ReturnType<typeof deskAsItIs> | null = null,
     pressed = { at: -ONE_PRESS, x: -1, y: -1 };
-  const been = { in: false, out: false },
-    hand = { x: -1, y: -1 };
+  const been = { in: false, out: false };
   const canvas = document.createElement('canvas'),
     over = document.createElement('div');
   over.hidden = true;
