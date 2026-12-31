@@ -1,5 +1,9 @@
+await page.getByRole('button', { name: 'Sign in' }).or(page.getByRole('link', { name: 'Sign in' })).last().click();
+await t.draws(10);
+await page.getByRole('button', { name: /passkey/i }).first().click();
+await t.draws(30);
 await page.goto('https://app.local-test.invalid/my/savings');
-await t.draws(25);
+await t.draws(30);
 await t.snap('savings-frozen-off');
 const btn = page.getByRole('button', { name: /^(Switch on|Switch it on again|Change it)$/ });
 const state = (await btn.count()) ? { name: await btn.first().innerText(), disabled: await btn.first().isDisabled() } : 'no switch button';
