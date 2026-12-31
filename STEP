@@ -1,3 +1,4 @@
-await page.locator('[data-add]').first().click(); await page.waitForTimeout(800);
-print((await page.locator('[role=menu],[role=dialog],[popover]').filter({visible:true}).allInnerTexts()).join(' | ').slice(0,600));
-await t.snap('addmenu');
+const items = page.getByRole('menuitem'); print((await items.allInnerTexts()).map(s=>s.split('\n')[0]).join(', '));
+await items.filter({hasText:/^Order(\n|$)/}).filter({hasNotText:'book'}).first().click(); await page.waitForTimeout(1500);
+print('forms', await page.locator('form.orderForm:visible').count());
+await t.snap('two');
