@@ -27,6 +27,7 @@ import { fills, overviews as savingsNow } from '@intafaced/savings-contract/exam
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
+import { STOPPED } from '../../base/stopped.ts';
 import type { Known } from '../../plug';
 import type { PayDraft, PayItem, PayReviewed } from '../../plug/pay';
 import { cell } from '../cell';
@@ -650,11 +651,26 @@ describe('paying somebody', () => {
     expect(words('5000.01')).toEqual(['Your wallet has $5,000.00.']);
     s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, left: '0' } });
     expect(words('1')).toEqual([expect.stringMatching(/^Your limit lets nothing more go now\. It lets \$700\.00 from /)]);
+    // Catches: "$9,014.90 of it can leave now" in Money beside that sentence: every screen says it in the same words.
+    expect(known(s.pay.now.read()).keeps).toEqual({ left: '0', words: words('1')[0] });
     for (const none of [{ limited: false, left: null, frees: [] }, null, undefined]) {
       s.list.set({ ...emptyOverview, held: '0', free: '5000', day: none });
       expect(words('5000')).toEqual([]);
       expect(known(s.pay.now.read()).today).toBeUndefined();
     }
+  });
+
+  // Catches: "Your limit lets $600 go from tomorrow" to somebody who stopped payments, or a no about the amount before it.
+  it('says before any amount that they stopped payments, and nothing of a limit', () => {
+    const s = stand(),
+      frees = [{ from: new Date(Date.now() + 90 * 60_000).toISOString(), amount: '700' }];
+    s.list.set({ ...emptyOverview, held: '0', free: '50', day: { limited: true, left: '0', frees, off: true } });
+    for (const amount of ['1', '5000'])
+      expect(s.pay.look(draft({ amount }))).toEqual([{ field: 'account', words: STOPPED, weight: 'stops' }]);
+    expect(known(s.pay.now.read())).toMatchObject({ stopped: true, keeps: { left: '0', words: STOPPED } });
+    expect(known(s.pay.now.read()).today).toBeUndefined();
+    s.list.set({ ...emptyOverview, held: '0', free: '50', day: { limited: true, left: '100', frees: [], off: false } });
+    expect(s.pay.look(draft({ amount: '1' }))).toEqual([]);
   });
 
   // Catches: a payment taken off twice, or not at all, because the wallet and what is signed away were read at two moments (#20440).

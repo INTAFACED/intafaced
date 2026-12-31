@@ -88,6 +88,8 @@ export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' 
     const one = await ask(path, schema, { method: 'POST', body });
     // Whatever came of it, the page shows what the service has now, and not what was pressed.
     again(openKey(user));
+    // The form that pays says too whether payments go: `keyOf` in live/pay.
+    again(`next-people-pay:${user}`);
     if (one.ok) return true;
     return {
       refused: one.code ?? `next.${one.reason}`,

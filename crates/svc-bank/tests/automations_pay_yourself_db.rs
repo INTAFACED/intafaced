@@ -9,6 +9,8 @@
 
 #[path = "automations_pay_yourself_db/bank.rs"]
 mod bank_receipts;
+#[path = "automations_pay_yourself_db/bill_wait.rs"]
+mod bill_wait;
 #[path = "automations_pay_yourself_db/friday.rs"]
 mod friday;
 #[path = "automations_pay_yourself_db/monthly.rs"]
@@ -1313,7 +1315,15 @@ fn dated_bill_rechecks_extra_controls_before_reserving_and_paying() {
     );
     assert_eq!(partner_usdc(&b, ADA), Some(amt("100")));
     b = as_sender(b, RecipientStatus::Active, KycCapabilityState::Active);
-    let saved = call(&b, ADA, "payYourself.bill", RENT).ok();
+    let mut saved = call(&b, ADA, "payYourself.bill", RENT).ok();
+    // The entire reservation is unchanged. Only the due-time check is new.
+    assert_eq!(saved.get("wait"), None);
+    if let Json::Object(fields) = &mut saved {
+        fields.push((
+            "wait".into(),
+            Json::obj([("reason", Json::str("checking"))]),
+        ));
+    }
     b.door = b.door.with_transfers(locked());
     set_now("2026-11-20T00:00:01Z");
     tick_bills(&b);
@@ -1389,6 +1399,13 @@ fn a_bill_no_day_has_room_for_is_refused_and_one_that_waits_for_tomorrow_says_so
     .ok();
     assert_eq!(field(&second, "stage"), Json::str("waiting"));
     assert_eq!(field(&second, "why"), Json::str("day"));
+    let wait = field(&second, "wait");
+    assert_eq!(field(&wait, "reason"), Json::str("day"));
+    assert_eq!(field(&wait, "limit"), Json::str("5000"));
+    assert_eq!(
+        field(&wait, "fromMs"),
+        Json::str(at("2026-11-18T10:00:00Z").0.to_string())
+    );
 
     // Midnight gives no new room. A day after the first one went in, the second does.
     let rows = |at: &str| {
@@ -1627,6 +1644,10 @@ fn rent_survives_a_losing_week_a_new_phone_a_bank_outage_a_restart_and_a_lost_re
     set_now("2026-11-20T00:00:01Z");
     tick_bills(&b);
     assert_eq!(field(&rent(&b), "stage"), Json::str("checking"));
+    assert_eq!(
+        field(&field(&rent(&b), "wait"), "reason"),
+        Json::str("bank")
+    );
     assert_eq!(field(&rent(&b), "receipt"), Json::Null);
     sw.down = false;
     "lost".clone_into(&mut sw.next_reply);
@@ -1816,7 +1837,15 @@ fn a_bill_rechecks_the_sender_and_permission_when_reserving_and_again_on_the_day
         assert_eq!(partner_usdc(&b, ADA), Some(amt("80")));
     }
     b = as_sender(b, RecipientStatus::Active, KycCapabilityState::Active);
-    let saved = call(&b, ADA, "payYourself.bill", RENT).ok();
+    let mut saved = call(&b, ADA, "payYourself.bill", RENT).ok();
+    // The entire reservation is unchanged. Only the due-time check is new.
+    assert_eq!(saved.get("wait"), None);
+    if let Json::Object(fields) = &mut saved {
+        fields.push((
+            "wait".into(),
+            Json::obj([("reason", Json::str("checking"))]),
+        ));
+    }
     assert_eq!(field(&saved, "stage"), Json::str("reserved"));
     set_now("2026-11-20T00:00:01Z");
     b = as_sender(b, RecipientStatus::Frozen, KycCapabilityState::Active);
