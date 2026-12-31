@@ -31,27 +31,74 @@ async function member() {
 }
 
 describe('whoever has frozen everything', () => {
-  it('isn’t charged for the next week, and is once they have thawed it while its time lasts', async () => {
+  // Catches: a week that somebody else signed for them, and that leaves by itself in the second their account is open again.
+  it('isn’t charged for a week that fell due then, also not once it is open again, and pays it with one press while they are still in', async () => {
     const { maya, sam, offer, id } = await member();
     w.frozen.add(sam.id);
     await w.wait(WEEK + 60n);
-    const now = await w.until('it to be paused', sam, id, (p) => p.payments[1]?.why === 'paused');
-    expect([now.state, now.payments[1]?.state]).toEqual(['paused', 'held']);
-    await w.rounds(5);
-    expect(await paid(sam, maya)).toBe(1);
+    const now = await w.until('it to be kept back', sam, id, (p) => p.asks === 'skipped');
+    expect([now.state, now.payments[1]?.state, now.payments[1]?.why, now.can.includes('renew')]).toEqual([
+      'short',
+      'to_sign',
+      'frozen',
+      true,
+    ]);
     // Their leader sees that it hasn't come, and not what they did with their account.
     const { members } = await w.ok(maya, call.MEMBERS_READ, { params: { id: offer.id } });
     expect(members[0]?.payments[1]).toMatchObject({ state: 'held', why: null });
     expect(JSON.stringify([members, await w.ok(maya, call.MORNING_READ)])).not.toMatch(/paused|frozen/i);
+    const { toSign } = await w.ok(sam, call.BUY_WORDS, { params: { id }, body: {} });
+    const again = { params: { id }, body: await w.signed(sam.wallet, toSign.slice(0, 1)) };
+    expect(await w.no(sam, call.BUY_SIGN, { ...again, body: { ...again.body, payNow: true } })).toBe('409 get_paid.frozen');
     w.frozen.clear();
+    await w.rounds(6);
+    expect(await paid(sam, maya)).toBe(1);
+    // The same signature fits, and an old press that comes late isn't a yes to paying it now.
+    expect(await w.no(sam, call.BUY_SIGN, again)).toBe('409 get_paid.held_back');
+    const yes = { ...again, body: { ...again.body, payNow: true } };
+    await w.ok(sam, call.BUY_SIGN, yes);
     await until('it to go', () => paid(sam, maya), { good: (n) => n === 2 });
+    expect((await w.ok(sam, call.BUY_SIGN, yes)).asks).toBeNull();
+    await w.until('them to be a member as before', sam, id, (p) => p.state === 'on' && p.seat?.state === 'in');
+    await w.rounds(3);
+    expect(await paid(sam, maya)).toBe(2);
+  });
+
+  // Catches: a freeze that nobody asked about while it lasted, and that changed nothing for what was due then.
+  it('isn’t charged for what fell due in a freeze that is over before anybody asks, and is for what comes after it', async () => {
+    const { maya, sam, id } = await member();
+    w.silent = true;
+    w.frozen.add(sam.id);
+    await w.wait(WEEK + 60n);
+    await w.until('nobody to say anything', sam, id, (p) => p.payments[1]?.why === 'paused');
+    w.frozen.clear();
+    w.silent = false;
+    await w.until('it to be kept back', sam, id, (p) => p.asks === 'skipped');
+    expect(await paid(sam, maya)).toBe(1);
+  });
+
+  it('buys it again where nothing of it was paid yet', async () => {
+    const [maya, sam] = await Promise.all([w.person('maya'), w.person('sam', 500)]);
+    const { offer } = await w.club(maya, { every: 'week' });
+    const id = await w.buy(sam, offer.code);
+    w.frozen.add(sam.id);
+    await w.join(sam, id);
+    const now = await w.until('it to be over', sam, id, (p) => p.state === 'over');
+    expect(now.payments[0]).toMatchObject({ state: 'stopping', why: 'frozen' });
+    w.frozen.clear();
+    await w.rounds(4);
+    expect(await paid(sam, maya)).toBe(0);
+    const next = await w.buy(sam, offer.code);
+    await w.join(sam, next);
+    await w.until('the first week', sam, next, (p) => p.state === 'on');
+    expect(await paid(sam, maya)).toBe(1);
   });
 
   it('is never charged later for a week whose time was over before they thawed it', async () => {
     const { maya, sam, id } = await member();
     w.frozen.add(sam.id);
     await w.wait(WEEK + 60n);
-    await w.until('it to be paused', sam, id, (p) => p.payments[1]?.why === 'paused');
+    await w.until('it to be kept back', sam, id, (p) => p.payments[1]?.why === 'frozen');
     await w.wait(86_400n);
     await w.until('them to be out', sam, id, (p) => p.state === 'over' && p.seat?.state === 'out');
     w.frozen.clear();
@@ -60,7 +107,7 @@ describe('whoever has frozen everything', () => {
     expect(await paid(sam, maya)).toBe(1);
   });
 
-  it('gives nothing back until they have thawed it, is paid all the same, and signs nothing new away', async () => {
+  it('gives nothing back by itself, is paid all the same, signs nothing new away, and gives it back anew afterwards', async () => {
     const [maya, sam] = await Promise.all([w.person('maya'), w.stranger(200)]);
     const offer = await w.offer(maya);
     const id = await w.buy(sam, offer.code);
@@ -74,15 +121,24 @@ describe('whoever has frozen everything', () => {
     const body = await w.signed(maya.wallet, later.toSign);
     expect(await w.no(maya, call.BACK_SIGN, { params: { id: second.body.id }, body })).toBe('409 get_paid.frozen');
     await w.finish();
-    await until('it to be paused', () => w.ok(maya, call.BACKS_CREATE, first), { good: ({ back: b }) => b.why === 'paused' });
+    await until('it to be given up', () => w.ok(maya, call.BACKS_CREATE, first), {
+      good: ({ back: b, toSign }) => b.state === 'stopped' && b.why === 'frozen' && toSign.length === 0,
+    });
     const other = await w.stranger(50);
     const its = await w.buy(other, offer.code);
     await w.until('somebody else’s payment', other, its, (p) => p.state === 'on');
     await w.rounds(5);
     expect(await w.chain.transfers(maya.wallet.address, sam.wallet.address)).toEqual([]);
     w.frozen.clear();
+    await w.rounds(5);
+    expect(await w.chain.transfers(maya.wallet.address, sam.wallet.address)).toEqual([]);
+    const { needs } = await w.ok(maya, call.MORNING_READ);
+    expect(needs).toEqual([expect.objectContaining({ what: 'back', payment, words: expect.stringContaining('$20 didn’t go back to') })]);
+    const anew = back('20');
+    const { toSign } = await w.ok(maya, call.BACKS_CREATE, anew);
+    await w.ok(maya, call.BACK_SIGN, { params: { id: anew.body.id }, body: await w.signed(maya.wallet, toSign) });
     await until('it to go back', () => w.balance(sam), { good: (has) => has === usd(170) });
-    expect(await w.chain.transfers(maya.wallet.address, sam.wallet.address)).toEqual([usd(20)]);
+    expect((await w.ok(maya, call.MORNING_READ)).needs).toEqual([]);
   });
 
   // Catches: a lower price that somebody said yes to and that nobody has written down, and an old yes that is called wrong once the price has fallen.

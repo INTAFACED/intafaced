@@ -72,6 +72,7 @@ function live(seed: number): readonly Taken[] {
       willing: true,
       wasSent: false,
       excused: false,
+      skipped: false,
       seen: null,
       outcome: null,
     })),
@@ -114,6 +115,11 @@ function live(seed: number): readonly Taken[] {
       else if (chance(0.3)) w.payments = w.payments.map((p) => ({ ...p, asks: false }));
       else if (chance(0.05)) w.payments = w.payments.map((p) => (p.asks ? { ...p, asks: false, signed: false } : p));
     }
+    // Their account is frozen for a while, and whatever was due by then waits for a new yes. Some of them give it.
+    if (seed % 7 === 0 && chance(0.1))
+      w.payments = w.payments.map((p) =>
+        p.signed && !p.asks && p.validAfter < w.now && p.seen === null && p.outcome === null ? { ...p, skipped: true } : p,
+      );
     const it: Case = { ...w, kind: 'member', seatAt: null, freeUntil, waitsUntil: funded ? null : waitsUntil, grace, trust };
     const v = judge(it);
     if (it.waitsUntil !== null && !w.payments.some(landed)) {
@@ -151,6 +157,10 @@ function live(seed: number): readonly Taken[] {
       must(!group || (w.seat === 'in' && w.door === true && w.seatSeen), `${says}: charged outside`);
       must(!paid.some((c) => c.from < p.covers!.until && p.covers!.from < c.until), `${says}: the same month twice`);
     }
+    for (const p of w.payments)
+      if (p.skipped && p.seen === null && p.outcome === null)
+        must(!v.send.has(p.id) && !v.excuses.has(p.id), `seed ${seed}, payment ${p.id}: goes after a freeze`);
+    if (chance(0.3)) w.payments = w.payments.map((p) => (p.skipped && !p.dead && !v.dies.has(p.id) ? { ...p, skipped: false } : p));
     // While the network can't be seen, nothing is sent, nothing dies and nobody is judged.
     const blind = judge({ ...it, now: null });
     must(blind.send.size + blind.dies.size === 0 && !blind.mayBeIn && blind.state === 'unclear', `seed ${seed}: judged blind`);
@@ -200,6 +210,7 @@ const PAY: Paying = {
   willing: true,
   wasSent: false,
   excused: false,
+  skipped: false,
   seen: null,
   outcome: null,
 };
