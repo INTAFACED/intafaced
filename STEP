@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:/Add bill/}).first().click().catch(e=>e.message);
-await page.waitForTimeout(2500);
-await t.snap('addbill');
-return { url: page.url(), a: (await page.locator('body').innerText()).slice(-1500), inputs: await page.locator('input,select').evaluateAll(n=>n.map(i=>[i.tagName,i.type,i.name,i.getAttribute('aria-label'),i.placeholder,i.value])) };
+const calls=[]; page.on('response', async r=>{ if(/bank\.(automations|payday|plan|yourself|dated)|payYourself|pay_yourself|weekly/i.test(r.url())) calls.push([r.url().replace(/\?.*/,''), r.status(), (await r.text().catch(()=>'')).slice(0,300)]); });
+await t.go('/home'); await t.go('/money');
+await page.getByRole('button',{name:/Pay yourself/}).first().click().catch(()=>{});
+await page.waitForTimeout(4000);
+await t.snap('payday-open');
+return {calls, dlg: (await page.getByRole('dialog').first().innerText().catch(e=>e.message)).slice(0,800)};
