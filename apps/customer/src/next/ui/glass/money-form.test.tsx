@@ -543,6 +543,7 @@ test('the shares of all the money add up to 100.0%, and what isn’t counted has
         markets: live([]),
         holdings: live([]),
         account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+        positions: live([]),
       });
       act(() =>
         root.render(
