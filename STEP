@@ -1,10 +1,5 @@
-if (await page.getByRole('button', { name: 'Open the desk' }).first().isVisible().catch(() => false)) { await page.getByRole('button', { name: 'Open the desk' }).first().click(); await page.waitForTimeout(5000); }
-await page.getByLabel(/^Size in/).first().click(); await page.waitForTimeout(500);
-print((await page.evaluate(() => [...document.querySelectorAll('[role=option]')].map((o) => o.innerText.trim()).join(' | '))).slice(0, 400));
-await page.getByRole('option', { name: /USD|dollar|Value/i }).first().click({ timeout: 5000 });
-await page.waitForTimeout(600);
-const sp = page.getByLabel('Spread over time').first(); await sp.check({ timeout: 6000 });
-await page.waitForTimeout(1500);
-const size = page.locator('input').filter({ visible: true });
-print((await page.evaluate(() => [...document.querySelectorAll('input')].map((i, n) => n + ':' + (i.getAttribute('aria-label') || i.placeholder || i.closest('label')?.innerText || i.type) + '=' + i.value).join(' | '))).slice(0, 900));
-await t.snap('spread2');
+const inputs = page.locator('input');
+await inputs.nth(0).fill('1000'); await page.getByLabel('Minutes').first().fill('5'); await page.waitForTimeout(1500);
+const rev = page.getByRole('button', { name: /^Review/ }).first(); print(await rev.innerText()); await rev.click(); await page.waitForTimeout(2500);
+const d = page.locator('dialog[open], [role=dialog]').last(); print((await d.innerText().catch(() => 'no dialog')).slice(0, 900)); await t.snap('review');
+print((await d.getByRole('button').allInnerTexts()).join(' | '));
