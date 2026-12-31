@@ -1,1 +1,0 @@
-console.log((await page.evaluate(() => document.body.innerText)).slice(0,1500));
