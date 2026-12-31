@@ -1,2 +1,8 @@
-print(new Date().toISOString()); const l = await home();
-for (const at of ['/results','/trade/journal','/money/pnl','/taxes']) { await l.page.goto(new URL(at, l.page.url()).href); await l.page.waitForTimeout(9000); const s = await globalThis.__txt(l.page); print(at, l.page.url(), (s.match(/.{60}[Rr]eading.{60}/g) ?? []).join(' || '), s.slice(60, 700)); }
+const l = await home(), p = await home('phone'); let i = 0;
+await l.page.goto(new URL('/home', l.page.url()).href);
+for (; i < 40; i++) { await l.page.waitForTimeout(6000); if (/Dollars for orders from your wallet \$9,986/.test(await globalThis.__txt(l.page))) break; }
+await l.page.waitForTimeout(4000); print(i*6, new Date().toISOString());
+await p.page.goto(new URL('/home', p.page.url()).href); await p.page.waitForTimeout(8000);
+for (const [o,n] of [[l,'laptop'],[p,'phone']]) { print(n, 'while:', (await o.page.locator('.while').first().innerText()).replace(/\s+/g,' ')); await o.snap('7-'+n+'-home'); }
+await l.page.locator('.while').getByText(/ETH/).first().click(); await l.page.waitForTimeout(6000);
+print('line:', l.page.url(), (await globalThis.__txt(l.page)).slice(0, 1200)); await l.snap('7-laptop-line');
