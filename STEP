@@ -1,13 +1,1 @@
-const L = globalThis.laptop, P = globalThis.phonePage;
-const look = L.getByRole('button',{name:'Look at the group'});
-const n = await look.count();
-await t.snap('ai-group-before-laptop');
-if (n) { await look.click(); await L.waitForTimeout(8000); }
-await t.snap('ai-group-laptop');
-const words = (await L.locator('.ai-asks').innerText().catch(()=>(''))), path1 = new URL(L.url()).pathname;
-await P.goto(new URL('/my/ai', P.url()).href); await P.waitForTimeout(8000);
-const look2 = P.getByRole('button',{name:'Look at the group'});
-const m = await look2.count();
-if (m) { await look2.click(); await P.waitForTimeout(8000); }
-await globalThis.phone.snap('ai-group-phone');
-return { n, words, path1, m, phone: (await P.locator('.ai-asks').innerText().catch(()=>(''))) };
+const P = globalThis.phonePage; await globalThis.phone.snap('ai-group-phone'); return { path: new URL(P.url()).pathname, body: (await P.locator('body').innerText()).slice(0,1400) };
