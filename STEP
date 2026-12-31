@@ -1,12 +1,8 @@
-const inputs = page.locator('input:visible');
-await inputs.nth(0).fill('50000'); await page.waitForTimeout(800);
-await page.evaluate(() => { window.__t = {}; window.__o?.disconnect(); const o = new MutationObserver(() => { const x = document.body.innerText; if (!window.__t.placed && /Placed: |Bought: /.test(x)) window.__t.placed = performance.now(); }); o.observe(document.body,{subtree:true,childList:true,characterData:true}); window.__o=o; });
-const n=[]; page.on('request', r => { if (r.method()==='POST' && /venue\/submit/.test(r.url())) n.push(1); });
-const pre = (await page.locator('body').innerText()).match(/Open orders\n?\s*\d+/)?.[0];
-const start = await page.evaluate(()=>performance.now());
-await page.mouse.click(1074, 604);
-await page.waitForTimeout(7000);
-const tt = await page.evaluate(()=>window.__t);
-await t.snap('desk-oneclick-book');
-const b = await page.locator('body').innerText();
-return {pre, placedMs: tt.placed && Math.round(tt.placed-start), submits:n.length, line: b.match(/[^\n]*(Placed|Bought)[^\n]*(\n[^\n]*){0,2}/)?.[0], count: b.match(/Open orders\n?\s*\d+/)?.[0], take: await page.getByRole('button',{name:'Take it back'}).count()};
+const out={};
+await page.getByRole('button',{name:'Take it back'}).first().click(); await page.waitForTimeout(3500);
+out.afterTake = (await page.locator('body').innerText()).match(/Open orders\n?\s*\d+/)?.[0];
+out.line = (await page.locator('body').innerText()).match(/[^\n]*(back|Cancelled)[^\n]*/i)?.[0];
+// the key beside a price in the chart
+await page.mouse.move(500, 420); await page.waitForTimeout(1200);
+await t.snap('desk-chart-hover');
+return out;
