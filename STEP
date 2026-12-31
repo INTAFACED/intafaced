@@ -1,11 +1,4 @@
 const out = [], main = async (n = 900) => (await page.locator('main.rm').last().innerText()).replace(/\n+/g, ' | ').slice(0, n);
-await page.locator('details.ai-back summary').click(); await page.waitForTimeout(1500); await t.snap('v3-test');
-out.push('page: ' + (await main(1300)));
-out.push('bars ' + await page.locator('.ai-main svg').count());
-await page.getByRole('button', { name: /Show|Let/ }).first().click({ timeout: 6000 }).catch((e) => out.push('no share press'));
-await page.waitForTimeout(3000); out.push('status → ' + (await globalThis.call('status')).replace(/"pairing":"[^"]*",/, '').slice(0, 900));
-const s = globalThis.second = await kit.another('phone', 'second'); await s.go('/my/pay'); await s.page.waitForTimeout(3500);
-globalThis.her = /@([a-z0-9_]{3,32})/.exec(await s.page.locator('main.rm').last().innerText())?.[1];
-out.push('pay → ' + (await globalThis.call('prepare_payment', { handle: globalThis.her, amount: '8', asset: 'USDC', note: 'lunch' })).slice(0, 60));
-await page.waitForTimeout(5000); await t.snap('v3-asks'); out.push('asks: ' + (await main(3000)).split('It asks').slice(1).join('It asks').slice(0, 260));
+await page.getByRole('button', { name: 'Go on in Pay' }).click(); await page.waitForTimeout(6000); await t.snap('v4-pay');
+out.push(new URL(page.url()).pathname.replace(/[0-9a-f-]{36}/, '<job>')); out.push(await main(1100));
 return out.join('\n');
