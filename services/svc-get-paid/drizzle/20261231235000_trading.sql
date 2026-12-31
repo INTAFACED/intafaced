@@ -12,6 +12,7 @@ CREATE TABLE get_paid.trading (
   shown jsonb,
   -- Why there is nothing new to show. Null: it is being read, or it was read.
   says text,
+  minutes_left int,
   look_at timestamptz NOT NULL DEFAULT now(),
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK ((asked_id IS NULL) = (asked_key IS NULL)),

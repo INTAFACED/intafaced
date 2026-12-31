@@ -237,7 +237,7 @@ function useWays({ offers, practice, trading }: Morning): Record<'till' | 'examp
     trading: trading ? (
       <button type="button" className="gr-row gr-way" onClick={() => to('trading')}>
         <i className="rk-dot" aria-hidden>
-          <Sign of="line" />
+          <Sign of="chart" />
         </i>
         <span>
           <b>{trading.state === 'none' ? 'Show how you trade' : 'How you trade'}</b>

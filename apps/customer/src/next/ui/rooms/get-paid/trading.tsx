@@ -57,14 +57,21 @@ export function TradingPage({ trading }: { trading: MyTrading }): JSX.Element {
         ) : null}
         {state === 'reading' ? (
           <p className="rk-note">
-            Reading everything that {shortOf(trading.address ?? '')} ever traded. That takes minutes, and longer with many trades. You can
-            leave this page.
+            Reading everything that {shortOf(trading.address ?? '')} ever traded.{' '}
+            {trading.minutesLeft === null
+              ? 'A short history takes about half an hour, a long one some hours.'
+              : `About ${trading.minutesLeft === 1 ? 'a minute' : `${trading.minutesLeft} minutes`} left.`}{' '}
+            You can leave this page.
           </p>
         ) : null}
         {shown ? <Trades trading={shown} /> : null}
         {says && state !== 'none' ? (
           <p className="rk-note">
-            {shown ? 'The newest one couldn’t be checked, so this one stands a little longer. ' : 'Nothing of it is shown. '}
+            {state === 'reading'
+              ? ''
+              : shown
+                ? 'The newest one couldn’t be checked, so this one stands a little longer. '
+                : 'Nothing of it is shown. '}
             {says}
           </p>
         ) : null}

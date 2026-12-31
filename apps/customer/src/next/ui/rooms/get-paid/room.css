@@ -521,6 +521,9 @@
   display: grid;
   gap: 4px;
   justify-items: start;
+  & > a.m-copy {
+    padding-inline: 0;
+  }
   & > b {
     font-weight: 560;
     color: var(--w1);

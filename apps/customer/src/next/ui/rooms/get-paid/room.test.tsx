@@ -457,6 +457,7 @@ const trading: MyTrading = {
   leader: 'maya',
   address: `0x${'1'.repeat(40)}`,
   says: null,
+  minutesLeft: null,
   shown: {
     address: `0x${'1'.repeat(40)}`,
     from: '2026-08-08T09:14:00.000Z',

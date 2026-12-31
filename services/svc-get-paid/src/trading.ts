@@ -31,6 +31,7 @@ interface Row {
   readonly asked_key: string | null;
   readonly shown: unknown;
   readonly says: string | null;
+  readonly minutes_left: number | null;
 }
 
 const CENT = SCALE / 100n;
@@ -140,13 +141,14 @@ export class Trading {
     const [row] = await sql<Row[]>`SELECT * FROM trading WHERE user_id = ${user}`;
     const [me] = await sql<{ handle: string | null }[]>`SELECT handle FROM people WHERE user_id = ${user}`;
     const leader = me?.handle ?? null;
-    if (!row) return { state: 'none', leader, address: null, says: null, shown: null };
+    if (!row) return { state: 'none', leader, address: null, says: null, minutesLeft: null, shown: null };
     const shown = this.fresh(row.shown);
     return {
-      state: shown !== null ? 'shown' : row.says === null || row.asked_id !== null ? 'reading' : 'failed',
+      state: shown !== null ? 'shown' : row.says === null || row.request_key !== null ? 'reading' : 'failed',
       leader,
       address: row.address,
       says: row.says,
+      minutesLeft: row.minutes_left,
       shown,
     };
   }
@@ -203,7 +205,7 @@ export class Trading {
       if (err instanceof No && err.status === 404 && row.asked_id !== null) return this.anew(row, { says: null, inMs: 0 });
       log.info({ err: messageOf(err) }, 'a trading record has to wait');
       // It limits how many are made in an hour, and the others may be waiting for the same exchange.
-      await this.later(row, err instanceof No ? 60_000 : 10_000);
+      await this.later(row, err instanceof No ? 60_000 : 10_000, { says: 'We can’t read the exchange right now. We keep trying.' });
     }
   }
   private async begin(row: Row, key: string): Promise<void> {
@@ -221,13 +223,13 @@ export class Trading {
   private async look(row: Row, key: string, id: string): Promise<void> {
     const { sql, settings } = this.parts;
     const now = await this.ask(RECORD_READ, { id });
-    if (now.state === 'reading') return this.later(row, settings.GET_PAID_POLL_MS * 5);
+    if (now.state === 'reading') return this.later(row, settings.GET_PAID_POLL_MS * 5, { minutes: now.progress.minutesLeft });
     if (now.state === 'failed' || now.result === null) {
       const code = now.failure?.code ?? 'trader_record.internal';
       return this.anew(row, { says: now.failure?.says ?? 'It could not be read.', inMs: FOR_TODAY.has(code) ? DAY_MS : HOUR_MS });
     }
     const shown = shownOf({ id, address: row.address, result: now.result });
-    if (shown === null) return this.anew(row, { says: now.result.says, inMs: DAY_MS });
+    if (shown === null) return this.anew(row, { says: now.result.says.replace(/^NOT SIGNED\. /, ''), inMs: DAY_MS });
     await sql.begin(async (tx) => {
       const [was] = await tx<{ shown_id: string | null; shown_key: string | null }[]>`
         SELECT shown_id, shown_key FROM trading WHERE user_id = ${row.user_id} AND request_key = ${key} FOR UPDATE`;
@@ -235,18 +237,23 @@ export class Trading {
       if (was.shown_id !== null && was.shown_key !== null) await this.drop(tx, was.shown_id, was.shown_key);
       await tx`
         UPDATE trading SET shown = ${tx.json({ ...shown })}, shown_id = asked_id, shown_key = asked_key, asked_id = NULL, asked_key = NULL,
-          request_key = NULL, says = NULL, look_at = now() + ${EVERY_DAYS} * interval '1 day' WHERE user_id = ${row.user_id}`;
+          request_key = NULL, says = NULL, minutes_left = NULL, look_at = now() + ${EVERY_DAYS} * interval '1 day' WHERE user_id = ${row.user_id}`;
     });
   }
-  private async later({ user_id, address }: Row, ms: number): Promise<void> {
-    await this.parts
-      .sql`UPDATE trading SET look_at = now() + ${ms} * interval '1 millisecond' WHERE user_id = ${user_id} AND address = ${address}`;
+  private async later(
+    { user_id, address }: Row,
+    ms: number,
+    { says = null, minutes = null }: { says?: string | null; minutes?: number | null },
+  ): Promise<void> {
+    await this.parts.sql`
+      UPDATE trading SET look_at = now() + ${ms} * interval '1 millisecond', says = ${says}, minutes_left = ${minutes}
+      WHERE user_id = ${user_id} AND address = ${address}`;
   }
   /** Nothing came of this one. What was shown before stays until it is too old. */
   private async anew(row: Row, { says, inMs }: { says: string | null; inMs: number }): Promise<void> {
     await this.parts.sql.begin(async (tx) => {
       const [was] = await tx`
-        UPDATE trading SET asked_id = NULL, asked_key = NULL, request_key = NULL, says = ${says}, look_at = now() + ${inMs} * interval '1 millisecond'
+        UPDATE trading SET asked_id = NULL, asked_key = NULL, request_key = NULL, says = ${says}, minutes_left = NULL, look_at = now() + ${inMs} * interval '1 millisecond'
         WHERE user_id = ${row.user_id} AND request_key = ${row.request_key} RETURNING 1`;
       if (was && row.asked_id !== null && row.asked_key !== null) await this.drop(tx, row.asked_id, row.asked_key);
     });

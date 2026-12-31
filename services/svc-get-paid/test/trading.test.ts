@@ -39,7 +39,7 @@ it('a leader signs with the wallet they trade with, and its whole result stands 
   const [maya, wallet] = [await w.person('maya'), trader()];
   const offer = await w.offer(maya);
   expect([await mine(maya), await seen(offer.code)]).toEqual([
-    { state: 'none', leader: 'maya', address: null, says: null, shown: null },
+    { state: 'none', leader: 'maya', address: null, says: null, minutesLeft: null, shown: null },
     null,
   ]);
   expect(await show(maya, wallet)).toMatchObject({ state: 'reading', address: low(wallet), shown: null });
@@ -103,7 +103,10 @@ it('it is read again after a week, and what is too old or can’t be checked any
     good: (n) => n === 1,
   });
   // The next one can't be confirmed. The last good one stays for the days it is still true for, and not longer.
-  records.says.set(low(wallet), records.result('9999', { signable: false, completeness: 'no_match', says: 'Something is missing.' }));
+  records.says.set(
+    low(wallet),
+    records.result('9999', { signable: false, completeness: 'no_match', says: 'NOT SIGNED. Something is missing.' }),
+  );
   await again(cleo);
   await until('it to say why', () => mine(cleo), { good: (t) => t?.says === 'Something is missing.' });
   expect((await seen(offer.code))?.made).toBe('-20');
@@ -142,7 +145,7 @@ it('a lost answer, a full service and one that takes it off in the middle leave 
   await until('it to wait', () => w.app.sql`SELECT 1 FROM trading WHERE user_id = ${finn.id} AND look_at > now()`, {
     good: (r) => r.length === 1,
   });
-  expect(await mine(finn)).toMatchObject({ state: 'reading' });
+  expect(await mine(finn)).toMatchObject({ state: 'reading', says: 'We can’t read the exchange right now. We keep trying.' });
   records.refuses = null;
   records.says.set(low(wallet), records.result('0.009'));
   await again(finn);
