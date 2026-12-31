@@ -200,7 +200,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     if (verdict === 'twin')
       throw new EmbeddedWalletRefusedError(
         WALLET_SEND_TWICE,
-        'The same thing can still go in under another number. This one doesn’t go in.',
+        'The same thing can still go in under another number, or has just gone in again. This one doesn’t go in.',
       );
     if (verdict !== 'handed in') throw closedAlready();
     if (isThere || (await known())) return { hash };

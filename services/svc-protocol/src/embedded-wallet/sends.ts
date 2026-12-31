@@ -7,6 +7,8 @@
  * can still take the first. A stop and a sign of life for protected money ask nobody. They need no open press, and nothing pushes them out.
  *
  * What went in is kept as it was signed for a day, so one that the network lost can go in again. It is the very same one, so it can't go through twice.
+ * Whoever sent it was told until then that it is still on its way. So for a few minutes the same thing isn't taken under another number, also when it has just
+ * gone through: that press is still meant for the first one.
  */
 import { blockAt, DEEP, isUnder, landed, quantityOf } from '@intafaced/contracts/in-a-block';
 import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
@@ -39,10 +41,12 @@ export interface Signed {
 }
 export interface HandedIn extends Signed {
   readonly agoMs: number;
+  /** So long ago our service put it in again by itself. Null: it never did. */
+  readonly againMs: number | null;
 }
 /** As it was signed. Only our node gets it: no answer to a page has it, and no log. */
 export type Whole = Signed & { readonly raw: Hex };
-/** `twin`: the same thing can still go in under another number. `gave way`: something urgent has its number. In both cases nothing is written. */
+/** `twin`: the same thing can still go in under another number, or has just gone in again. `gave way`: something urgent has its number. In both cases nothing is written. */
 export type Verdict = 'handed in' | 'closed' | 'twin' | 'gave way';
 /** Whether that number is over: what went in with it is in a block, or never can be any more. */
 export type Over = (nonce: number) => boolean;
@@ -73,6 +77,8 @@ export const AGAIN_MS = 86_400_000;
 export const OPEN_MS = 10 * 60_000;
 /** So long nothing else takes the number of a stop. The pages wait as long for one without an answer. */
 const URGENT_MS = 5 * 60_000;
+/** So long after our service put one in again, the same thing under another number waits, wherever the first one is by then. The page says how long. */
+export const JUST_AGAIN_MS = 5 * 60_000;
 
 /** `all`: every one of this wallet with this number, and every one that does the same, the newest first. Null: nothing speaks against it. */
 export function judge(all: readonly HandedIn[], one: Signed, over: Over): 'twin' | 'gave way' | null {
@@ -81,7 +87,9 @@ export function judge(all: readonly HandedIn[], one: Signed, over: Over): 'twin'
   const since = at < 0 ? all.filter(({ agoMs }) => agoMs < URGENT_MS) : all.slice(0, at);
   if (since.some(({ urgent, nonce }) => urgent && nonce === one.nonce)) return 'gave way';
   // The very same one was judged when it came the first time.
-  return at < 0 && all.some(({ call, nonce }) => call === one.call && nonce !== one.nonce && !over(nonce)) ? 'twin' : null;
+  if (at >= 0) return null;
+  const isAsked = ({ nonce, againMs }: HandedIn): boolean => !over(nonce) || (againMs !== null && againMs < JUST_AGAIN_MS);
+  return all.some((it) => it.call === one.call && it.nonce !== one.nonce && isAsked(it)) ? 'twin' : null;
 }
 /**
  * Which numbers are over for whatever does the same as `one`. One that went in is no reason to refuse the same thing a second time: that is what they ask for
@@ -136,7 +144,7 @@ export function signedOf(signed: TransactionSerialized & Hex, chainId: number, u
 
 interface Kept extends Closing {
   readonly openedAt: number;
-  one: (Whole & { readonly at: number }) | null;
+  one: (Whole & { readonly at: number; againAt?: number }) | null;
   tries: number;
   isClosed: boolean;
 }
@@ -199,6 +207,7 @@ export class MemorySendStore implements SendStore {
         maxPriorityFeePerGas: one.maxPriorityFeePerGas,
         urgent: one.urgent,
         agoMs: Math.max(0, this.now() - one.at),
+        againMs: one.againAt === undefined ? null : Math.max(0, this.now() - one.againAt),
       }));
   }
   async kept(of: Of, from: number) {
@@ -216,8 +225,9 @@ export class MemorySendStore implements SendStore {
   }
   async again(of: Of, hash: Hex) {
     const row = this.of(of).find((one) => one.one?.hash === hash);
-    if (!row || !(await this.kept(of, 0)).some((one) => one.hash === hash)) return false;
+    if (!row?.one || !(await this.kept(of, 0)).some((one) => one.hash === hash)) return false;
     row.tries += 1;
+    row.one.againAt = this.now();
     return true;
   }
 }
@@ -232,6 +242,7 @@ const Row = z.object({
   max_priority_fee_per_gas: z.string(),
   urgent: z.boolean(),
   ago_ms: z.coerce.number().int(),
+  again_ms: z.coerce.number().int().nullable(),
 });
 const handedInOf = (row: z.infer<typeof Row>): HandedIn => ({
   hash: row.hash,
@@ -242,6 +253,7 @@ const handedInOf = (row: z.infer<typeof Row>): HandedIn => ({
   maxPriorityFeePerGas: BigInt(row.max_priority_fee_per_gas),
   urgent: row.urgent,
   agoMs: row.ago_ms,
+  againMs: row.again_ms,
 });
 
 export class PostgresSendStore implements SendStore {
@@ -317,7 +329,7 @@ export class PostgresSendStore implements SendStore {
       of,
       (sql, wallet) => sql`
         UPDATE protocol.wallet_sends
-        SET hash = NULL, recipient = NULL, max_fee_per_gas = NULL, max_priority_fee_per_gas = NULL, handed_in_at = NULL, tries = 0,
+        SET hash = NULL, recipient = NULL, max_fee_per_gas = NULL, max_priority_fee_per_gas = NULL, handed_in_at = NULL, again_at = NULL, tries = 0,
           urgent = false, raw = NULL, closed_at = clock_timestamp()
         WHERE wallet = ${wallet} AND chain_id = ${of.chainId} AND hash = ${hash} AND tries = 1`,
     );
@@ -359,7 +371,8 @@ export class PostgresSendStore implements SendStore {
   async kept({ wallet, chainId }: Of, from: number) {
     const rows = await this.sql`
       SELECT hash, nonce, call, recipient, max_fee_per_gas, max_priority_fee_per_gas, urgent, raw,
-        greatest(0, floor(extract(epoch FROM clock_timestamp() - handed_in_at) * 1000))::bigint AS ago_ms
+        greatest(0, floor(extract(epoch FROM clock_timestamp() - handed_in_at) * 1000))::bigint AS ago_ms,
+        CASE WHEN again_at IS NOT NULL THEN greatest(0, floor(extract(epoch FROM clock_timestamp() - again_at) * 1000))::bigint END AS again_ms
       FROM protocol.wallet_sends one
       WHERE wallet = ${wallet.toLowerCase()} AND chain_id = ${chainId} AND nonce >= ${from} AND ${this.isLast(this.sql)}
       ORDER BY nonce`;
@@ -372,7 +385,7 @@ export class PostgresSendStore implements SendStore {
   async again(of: Of, hash: Hex) {
     return this.inTurn(of, async (sql, wallet) => {
       const { count } = await sql`
-        UPDATE protocol.wallet_sends one SET tries = tries + 1
+        UPDATE protocol.wallet_sends one SET tries = tries + 1, again_at = clock_timestamp()
         WHERE wallet = ${wallet} AND chain_id = ${of.chainId} AND hash = ${hash} AND ${this.isLast(sql)}`;
       return count === 1;
     });
@@ -382,7 +395,8 @@ export class PostgresSendStore implements SendStore {
     const rows = Row.array().parse(
       await by`
         SELECT hash, nonce, call, recipient, max_fee_per_gas, max_priority_fee_per_gas, urgent,
-          greatest(0, floor(extract(epoch FROM clock_timestamp() - handed_in_at) * 1000))::bigint AS ago_ms
+          greatest(0, floor(extract(epoch FROM clock_timestamp() - handed_in_at) * 1000))::bigint AS ago_ms,
+          CASE WHEN again_at IS NOT NULL THEN greatest(0, floor(extract(epoch FROM clock_timestamp() - again_at) * 1000))::bigint END AS again_ms
         FROM protocol.wallet_sends
         WHERE wallet = ${wallet.toLowerCase()} AND chain_id = ${chainId} AND hash IS NOT NULL AND (${those})
         ORDER BY handed_in_at DESC, nonce DESC`,
