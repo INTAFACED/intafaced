@@ -2318,6 +2318,7 @@ const TRUE_NOW = `
 #h volume @ desk whole → $913M
 #… SOL → 11.528809 | 46.116238 | 47.306902 | 46.829974
 % free → 10% | 25% | 50%
+%, one month would need at least @ phone money → $3,200
 , # in fees @ glass home → $1.00
 , # in fees @ glass money → $1.00
 , # of equity from now if it fills at the auto-sell. → 4.6%
@@ -3821,6 +3822,7 @@ fell in ~. Median move @ glass markets → +1.8% | $1.46B | +2.0%
 for a loss of about → $39.56 | $61.72 | $61.01 | $60.93 | $59.23 | $59.32 | $1.18 | $1.16
 from now, at # @ glass sure → 47,100 | 55,500 | 158.00 | 140.00
 from now, at # @ glass trade → 47,100 | 55,500
+gained @ phone money → $17.72
 held ~ → +$83.94 | −$66.22
 in #h @ glass coin → 6.25 | 0.0321
 in #h @ glass home → +$498.77 | +3.65% | 0.0321 | $60.00 | $13,290.67 | $1.20
@@ -6471,7 +6473,9 @@ const TRUE_PART = `
 #d @ desk history → $6.27
 , # of equity from now if it fills at the auto-sell. From its entry it → 4.4% $280.59
 , or press on the chart → 40
+, paydays would have added @ phone money → $0
 , since you got in → −$306.00 | −$272.00 | −$762.85 | −$307.50 | −$58.00
+. Another @ phone money → $96.78
 A calm day: none of # moves twice as far as usual @ glass markets → 2
 After reserve → $7,432.10
 Alert → 8.7%
@@ -6634,6 +6638,7 @@ at least @ desk whole → 2.0%
 best → +$138
 checking… → $0.00 | 14 | −$64.53 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 15 | +$80.05 | 16 | −$334.08
 fell in ~. Median move @ glass markets → +2.0%
+gained @ phone money → $404.82
 in #h @ glass money → $1.20
 of what you trade with → −$137.93
 on the SOL you sold, fees inside → −$42.42
@@ -6641,6 +6646,7 @@ only you hold it → $717.17
 perpetual @ glass markets → 50,250 | +2.53%
 rose and @ glass markets → 1
 worst → −$116
+would have been @ phone money → $800
 `;
 const TWICE = `
 column worth: at the end → $0.00
