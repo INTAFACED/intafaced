@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:'$100',exact:true}).click(); await page.waitForTimeout(3000); await t.snap('c-limit100');
-return words('What can leave', 700) ;
+await page.getByRole('button',{name:/\$100 a day/}).click(); await page.waitForTimeout(4000); await t.snap('c-limit100b');
+return words('What can leave', 500) ;
