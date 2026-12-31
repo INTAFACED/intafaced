@@ -293,6 +293,16 @@ const volumeOverTime = (text: string): string =>
     /\b(volume [^.;|,]{0,40}?)(?:the |its )?average (?:volume )?(?:of|over|from|in|for|during) (?:the )?(?:last|past|previous) (\w+)[ -](candle|bar|hour|day|week)s?\b/gi,
     '$1its $2 $3 average',
   );
+/** "Less than 1% away from its average", "2% or less off the high": near it, on either side. */
+const PERCENT = String.raw`(\d+(?:\.\d+)?|half a|one|two|three|four|five) ?(?:%|percent)`;
+const A_LINE = String.raw`(?=(?:the|its|a|an|that|yesterday'?s?|today'?s)\b)`;
+const NO_STOP = String.raw`(?<!\b(?:stops?|sl|risk|loss|target|tp|profit)\b[^.;,|]*)`;
+const LESS_FROM = new RegExp(
+  String.raw`${NO_STOP}\b(?:less than|under|at most|no more than|not more than|no further than) ${PERCENT} (?:away )?(?:from|off) ${A_LINE}`,
+  'gi',
+);
+const FROM_OR_LESS = new RegExp(String.raw`${NO_STOP}(?<!\bwithin )\b${PERCENT} or (?:less|closer) (?:away )?(?:from|off) ${A_LINE}`, 'gi');
+const nearIt = (text: string): string => text.replace(LESS_FROM, 'within $1% of ').replace(FROM_OR_LESS, 'within $1% of ');
 /** "Volume triples in an hour": against the hour before it. */
 const volumeGrows = (text: string): string =>
   text.replace(
@@ -320,10 +330,29 @@ const datesInFigures = (text: string): string =>
     : text;
 /** The same thing in words that both readers know. */
 export const sameThing = (text: string): string =>
-  volumeGrows(
-    volumeOverTime(datesInFigures(putsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text)))))))))),
+  nearIt(
+    volumeGrows(
+      volumeOverTime(
+        datesInFigures(putsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text))))))))),
+      ),
+    ),
   )
     .replace(/(?<!\$)\bnear protocol\b/gi, '$$NEAR')
+    // "Stop 4% or when it closes under the 50 EMA": a second way out, and no second thing to wait for before buying.
+    .replace(
+      /\b((?:stop(?: ?loss)?|sl|tp|take profit|profit target|target)(?: (?:at|of|is|:))* ?\d[\d.]* ?(?:%|percent)),? or (?:else )?(?:when|if|once|as soon as) /gi,
+      '$1, exit when ',
+    )
+    .replace(
+      /\b((?:stop(?: ?loss)?|sl|tp|take profit|profit target|target)(?: (?:at|of|is|:))* ?\d[\d.]* ?(?:%|percent)),? or (?:else )?(?:on |at )?a (?:daily |candle )?close (?=under |below |above |over |beneath )/gi,
+      '$1, exit when it closes ',
+    )
+    // "The RSI is 30 or less" takes in the 30 itself.
+    .replace(/\b(is|hits|reaches|=) ?(\d{1,2}(?:\.\d+)?),? (?:or|and) (?:less|lower|below|under|smaller)\b(?! than)/gi, 'is at or below $2')
+    .replace(
+      /\b(is|hits|reaches|=) ?(\d{1,2}(?:\.\d+)?),? (?:or|and) (?:more|higher|above|over|greater|up)\b(?! than)/gi,
+      'is at or above $2',
+    )
     // "Sell at plus 2%" is the target.
     .replace(
       /\b(?:sell|exit|out|get out|close|cover)(?: it)? at plus (?=\d[\d.]* ?(?:%|percent)(?! ?(?:\/|or\b|and\b)))/gi,

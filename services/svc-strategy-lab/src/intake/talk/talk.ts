@@ -10,7 +10,7 @@ import { ZONES, ZONE_NAMES } from '../../format/local-time.js';
 import { need } from '../../fx.js';
 import type { CoinNames } from '../coins.js';
 import { spelled } from '../spelling.js';
-import { asWritten, plainText } from './plain-text.js';
+import { IS_AT, asWritten, plainText } from './plain-text.js';
 import { Doubt, Phrases, Unclear, share, type Asking, type Cond, type Value } from './phrases.js';
 import { FILLER, SIGNIFICANT, claims, speaksOfOthers } from './harmless.js';
 
@@ -2233,6 +2233,7 @@ function readOnce(
     )
   )
     throw new Doubt('0%', 'a move of 0% is no move. Say by how much');
+  askedAtOnce(heard);
   // "Buy when it crosses above 9 or below the": the end was never said.
   const [, cut] = /(?:^| )((?:\S+ )?(?:and|or|when|if|the|an|than|of|but|unless|until)) (?:[.|])/.exec(s) ?? [];
   if (cut !== undefined) throw new Doubt(cut, 'a sentence stops in the middle. Say it to the end');
@@ -2410,6 +2411,65 @@ function heldFromTheEntry(rules: Rules): Rules | null {
   const [exitLong, exitShort] = [way(rules.enterLong, rules.exitLong), way(rules.enterShort, rules.exitShort)];
   if (!isHeld) return null;
   return { ...rules, ...(exitLong === undefined ? {} : { exitLong }), ...(exitShort === undefined ? {} : { exitShort }) };
+}
+/** "5% away from the 50 EMA" can be on either side of it. */
+const AWAY_FROM = new RegExp(
+  String.raw`(?<!\b(?:stops?|loss|target|profit|most|within|trail|trailing)\b[^.;,|]*)(?:\b\d[\d.]* (?:%|atr) away from|${IS_AT} \d[\d.]* (?:%|atr) (?:from|off)) (?:(?:the|its|a|an|\d+|candle|day|hour|week|simple|exponential|moving) )*(?:average|ema|sma|ma|vwap|middle|open|close|supertrend)\b`,
+);
+/** "It is just above the 50 EMA", "way under it": how far makes the difference, and no number says it. */
+const HOW_FAR =
+  /(?<!\b(?:stops?|loss|target|profit)\b[^.;,|]*)\b(?:is|its|trades|sits|stays|was|be) (?:(?:only|still|now|already) )*(?:(just barely|just|barely|right|a little(?: bit)?|a bit|slightly)|(?:well|way|far|much|a lot|miles)) (above|below|under|over|higher than|lower than) (?!\$?\d)/;
+/** "Every second Friday", "this Friday". */
+const NOT_EACH =
+  /\b(?:(?:every|each) (?:second|third|fourth|other|2nd|3rd|4th) (?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|day|week|month|hour)|(?:this|next|coming) (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/;
+/** "2% or less below its high". */
+const OR_LESS =
+  /(?<!\b(?:stops?|loss|target|profit|risk|trail|trailing)\b[^.;,|]*)\b\d[\d.]* % or (?:less|closer) (?:away|below|above|under|over|off|from|lower|higher)\b|\b(?:when|once|if)(?: \w+){0,3} (?:less than|at most|no more than|not more than) \d[\d.]* % (?:up|down|in profit|in the green|profit|gain)\b/;
+/** "Buy an hour after the RSI falls below 30", and not "an hour after the New York open". */
+const WAITS_AFTER =
+  /(?<!\b(?:sell(?! (?:\S+ )?short)|exit|out|cover|close|leave|hold|held|sold|stop|profit|target)\b[^.;|,]*)\b(?:a|an|one|\d+) (?:candle|minute|hour|day|week) after (?:when )?(?:it|price|(?:the |its )?(?:price|rsi|macd|\d+ (?:day |hour |candle )?(?:ema|sma|ma|average)|stochastic|volume|histogram)|a (?:drop|fall|rise|pump|dump|red|green|new)) /;
+/** "Buy when the RSI is below 30, stop 4% if it closes under the 50 EMA": it belongs to buying or to getting out. */
+const STOP_IF =
+  /\b(?:when|if|whenever|once|each time|every time)\b[^.;|]*\b(?:stop|stop loss)(?: (?:at|of|is|:))* \d[\d.]* % (?:if|when|once|whenever) (?![^.;|,]*\b(?:buy|sell|exit|short|long|out|cover|close|leave|get|go)\b)/;
+const UP_TO_MONEY = /\b(?:with|for|of|use|using|spend|spending|invest|put|buy) up to \d[\d.]* usd\b/;
+/** What cannot be read one way, whatever else stands in the sentence. */
+function askedAtOnce(heard: string): void {
+  const [waits] = WAITS_AFTER.exec(heard) ?? [];
+  if (waits !== undefined)
+    throw new Doubt(
+      waits,
+      'the lab acts as soon as a rule is so, and does not wait from there. It counts time from when you got in, or in a row up to now',
+    );
+  const [whose] = STOP_IF.exec(heard) ?? [];
+  if (whose !== undefined)
+    throw new Doubt(whose, 'say what that rule is for: "sell when ..." if you get out then, or put it beside the rule to buy with "and"');
+  const [upTo] = UP_TO_MONEY.exec(heard) ?? [];
+  if (upTo !== undefined) throw new Doubt(upTo, 'say one amount, as "with 500 dollars". Every trade uses the same');
+  const [aside] = AWAY_FROM.exec(heard) ?? [];
+  if (aside !== undefined)
+    throw new Doubt(aside, 'say on which side of it, as "5% below the 50 EMA", or how near, as "within 1% of the 50 EMA"');
+  const [orLess] = OR_LESS.exec(heard) ?? [];
+  if (orLess !== undefined)
+    throw new Doubt(
+      orLess,
+      / (?:up|down|in profit|in the green|profit|gain)$/.test(orLess)
+        ? 'that is so at almost every moment. Say how far it has to go, as "up 5%"'
+        : 'the lab does not know this kind of nearness. Say "within 2% of the 50 EMA"',
+    );
+  const [bare, isClose, side = 'above'] = HOW_FAR.exec(heard) ?? [];
+  if (bare !== undefined)
+    throw new Doubt(
+      bare,
+      isClose === undefined
+        ? `say how far, as "5% ${side} the 50 EMA"`
+        : `say how near, as "${side} the 50 EMA and within 1% of the 50 EMA". Without it any distance counts`,
+    );
+  const [notEach] = NOT_EACH.exec(heard) ?? [];
+  if (notEach !== undefined)
+    throw new Doubt(
+      notEach,
+      'the lab knows a day that comes back every week, as "every Friday at 9:00 UTC", and not one of them or every second one',
+    );
 }
 /** "Buy each time it drops another 5%". */
 const ANOTHER = /\b(?:falls|drops|dips|rises|gains|climbs|loses|pumps|dumps|goes up|goes down) (?:by )?(?:another|a further) \d[\d.]* %/;

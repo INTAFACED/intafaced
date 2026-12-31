@@ -772,6 +772,85 @@ describe("yesterday's price in the way out", () => {
   });
 });
 
+describe('how far, and on which side', () => {
+  const buy = (rule: string): string => `buy btc when it is ${rule}, sell 8% higher, stop 4%`;
+  it.each([
+    'less than 1% away from its 50 day average',
+    'no more than 1% away from the 50 day average',
+    'under 1% from its 50 day average',
+    '1% or less away from its 50 day average',
+    'within 1% of its 50 day average',
+  ])('near is near, on either side: %s', (rule) => {
+    expect(said(buy(rule))).toContain('without its sign is at or below 0.01 times the simple average of the closing price over 50 candles');
+  });
+  it.each([
+    ['5% away from its 7 day low', 'more than 5% above the lowest low of the 7 candles before'],
+    ['more than 5% off its 7 day low', 'more than 5% above the lowest low of the 7 candles before'],
+    ['5% away from its 7 day high', 'more than 5% below the highest high of the 7 candles before'],
+    ['5% off its 30 day high', 'more than 5% below the highest high of the 30 candles before'],
+    ['down 5% from the open', 'more than 5% below the open of the day so far'],
+  ])('%s', (rule, what) => {
+    expect(said(buy(rule))).toContain(what);
+  });
+  it.each([
+    ['5% away from the 50 ema', 'on which side of it'],
+    ['more than 5% away from the 50 ema', 'on which side of it'],
+    ['2% or less below its 30 day high', 'this kind of nearness'],
+    ['just above the 50 ema', 'how near'],
+    ['only just above the 50 ema', 'how near'],
+    ['a bit under the 50 ema', 'how near'],
+    ['way under the 50 ema', 'how far'],
+    ['much lower than the 50 ema', 'how far'],
+  ])('is asked about: %s', (rule, why) => {
+    expect(refusal(buy(rule)).message).toContain(why);
+  });
+  it.each(['every second friday', 'every other friday', 'this friday', 'next friday'])('%s is not every Friday', (day) => {
+    expect(refusal(`buy btc ${day} at 9:00 utc, sell 3% higher, stop 4%`).message).toContain('a day that comes back every week');
+  });
+  it('keeps the number itself in "30 or less"', () => {
+    expect(said('buy btc when the rsi is 30 or less, sell when the rsi is 70 or more, stop 4%')).toMatch(
+      /is at or below 30\..*is at or above 70\./,
+    );
+  });
+});
+
+describe('a second way out, and what waits', () => {
+  const EMA = 'the exponential average of the closing price over 50 candles';
+  it.each([
+    'stop 4% or when it closes under the 50 ema, tp 5%',
+    'stop 4%, or if it closes under the 50 ema, tp 5%',
+    'stop 4% or a close under the 50 ema, tp 5%',
+    'tp 5% or if it closes under the 50 ema, stop 4%',
+  ])('belongs to selling: %s', (ends) => {
+    const text = said(`buy btc when rsi is below 30, ${ends}`);
+    expect(text).toContain('Buy (go long) when the RSI of the closing price over 14 candles is below 30.');
+    expect(text).toContain(`Leave the long position when the closing price is below ${EMA}.`);
+    expect(text).toContain('Stop: 4% from');
+    expect(text).toContain('first close that is 5% or more');
+  });
+  it('belongs to covering a short', () => {
+    expect(said('short btc when rsi is over 70, stop 4% or if it closes above the 50 ema, tp 5%')).toContain(
+      `Leave the short position when the closing price is above ${EMA}.`,
+    );
+  });
+  it.each(['with a 4% stop when rsi is below 30, tp 5%', 'stop 4% when rsi is below 30, tp 5%'])(
+    'leaves the rule to buy alone: %s',
+    (rest) => {
+      expect(said(`buy btc ${rest}`)).toContain('Buy (go long) when the RSI of the closing price over 14 candles is below 30.');
+    },
+  );
+  it.each([
+    ['buy btc when rsi is below 30, stop 4% if it closes under the 50 ema, tp 5%', 'what that rule is for'],
+    ['buy btc one hour after the rsi falls below 30, tp 5%, stop 4%', 'does not wait from there'],
+    ['one hour after the rsi falls below 30 buy btc, tp 5%, stop 4%', 'does not wait from there'],
+    ['sell btc short one hour after the rsi rises above 70, tp 5%, stop 4%', 'does not wait from there'],
+    ['buy btc when rsi is below 30, sell when it is less than 5% up, stop 4%', 'almost every moment'],
+    ['buy btc with up to 500 dollars when rsi is below 30, tp 5%, stop 4%', 'say one amount'],
+  ])('asks: %s', (text, why) => {
+    expect(refusal(text).message).toContain(why);
+  });
+});
+
 describe('what rises or falls for days', () => {
   it.each([
     [

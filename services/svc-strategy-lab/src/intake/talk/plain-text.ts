@@ -207,6 +207,9 @@ const inARowOf = (_: string, ...[, n = '', unit = '']: string[]): string =>
 const PLACES = ZONE_NAMES.map((name) => ZONES[name].said).join('|');
 /** Not behind the name of a line: "the 20 EMA has been rising for 5 candles" is no rising price. */
 const NO_LINE = String.raw`(?<!\b(?:ema|sma|ma|average|vwap|rsi|macd|histogram|line|band|volume|atr|adx|mfi|cci|obv|stochastic|funding|slope)(?: (?!(?:and|or|but|when|if|while) )[^\s.;|,]+){0,3} )`;
+const TO_THE = '(?=(?:(?:the|its|a|an|last|recent|previous|\\d+|candle|day|hour|week|month|all time) )*';
+/** Where the price is, and not where it goes: "it is 5%", "trades more than 5%". */
+export const IS_AT = String.raw`\b(?:is|its|trades|sits|be|gets|was|at)(?: (?:more than|over|at least|about|around|now|already|like))*`;
 const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   // "Buy SOL Monday 8am": on Monday at 8am.
   [
@@ -457,6 +460,10 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   // "Gains more than 2% in the first hour of the day", "in the first 4 hours".
   [/(\d %) (?:in|within|during) the first hour(?: of (?:the|each|every) day)?(?= |$)/g, '$1 in 1 hour at 01:00 utc'],
   [/(\d %) (?:in|within|during) the first ([2-9]) hour(?: of (?:the|each|every) day)?(?= |$)/g, '$1 in $2 hour at 0$2:00 utc'],
+  // "5% away from its 7 day high" is under it, and "5% off its low" is over it.
+  [new RegExp(String.raw`(\d (?:%|atr)) away from ${TO_THE}(?:high|top|peak|highest|ath)\b)`, 'g'), '$1 below '],
+  [new RegExp(String.raw`(\d (?:%|atr)) away from ${TO_THE}(?:low|bottom|lowest|atl)\b)`, 'g'), '$1 above '],
+  [new RegExp(String.raw`(${IS_AT} \d[\d.]* (?:%|atr)) (?:from|off) ${TO_THE}(?:low|bottom|lowest|atl)\b)`, 'g'), '$1 above '],
   // "Wait for BNB to drop 3% below yesterday's close, then buy": one rule, and it buys when that is so.
   [
     /(^|[.|] )(?:(?:i|lets|just) )*wait for (\uE000?[a-z]\w*) to (drop|fall|dip|rise|climb|jump|pump|dump|get|close|trade) ((?:(?!(?:and|or|then|before|after) )[^\s.;|,]\S* )+?)(?:, )?(?:and )?then (buy|short|go long|go short|sell short)(?: it)?(?= [.,;|]| and |$)/g,

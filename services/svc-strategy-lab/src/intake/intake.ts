@@ -361,12 +361,11 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
       got.settings.interval === undefined &&
       (talk.said.assumed ?? '1h') !== '1h';
     if (talk !== null && 'said' in talk && (!isRead || isOnOther || !isSame(talk.said, got, form))) return fromTalk(talk.said, form, name);
+    const hour = got.problems.length === 0 ? null : hourWithoutPlace(request.text);
+    if (hour !== null) refuseFirst([{ line: null, text: hour, why: WHICH_HOUR }]);
+    // A doubt knows what is not clear. What the first one stumbled over is only where it stopped.
     const isBlank = got.problems.length > 0 && got.problems.every((p) => p.why.includes(UNKNOWN));
-    if (
-      talk !== null &&
-      'why' in talk &&
-      ((talk.doubts && got.problems.length === 0) || (isBlank && !talk.why.includes(UNKNOWN) && !talk.why.startsWith(NO_ENTRY)))
-    )
+    if (talk !== null && 'why' in talk && (talk.doubts || (isBlank && !talk.why.includes(UNKNOWN) && !talk.why.startsWith(NO_ENTRY))))
       refuseFirst([{ line: null, text: talk.words, why: talk.why }]);
     // The first one read it, and what it read does not hold against the words.
     if (!isRead && got.problems.length === 0 && got.rules !== null)
@@ -386,8 +385,6 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
       got.problems.every((p) => /^risk/i.test(p.text))
     )
       refuseFirst([{ line: null, text: '', why: talk.why }]);
-    const hour = got.problems.length === 0 ? null : hourWithoutPlace(request.text);
-    if (hour !== null) refuseFirst([{ line: null, text: hour, why: WHICH_HOUR }]);
     refuseFirst(got.problems);
     return fromRead(got, { form, isByDay, name });
   }
