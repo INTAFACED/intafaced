@@ -3,7 +3,7 @@ import type { AssistantInbox, AssistantJob, AssistantProposal } from '../../plug
 import type { LabPart } from '../../plug/lab.ts';
 import type { AloneStarted } from '../../plug/alone.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
-import { usePlug } from '../columns/kit.tsx';
+import { useKnown, usePlug } from '../columns/kit.tsx';
 import { Hold } from '../glass/hold.tsx';
 import { Press } from './bits.tsx';
 
@@ -19,6 +19,7 @@ type Props = {
 
 export function ReviewRun({ job, inbox, lab, testId, idea, limits, phone }: Props) {
   const { alone } = usePlug();
+  const run = useKnown(alone?.runs)?.find((r) => r.id === job.id);
   const now = useNow(1000);
   const test = useLive(lab.test(testId));
   const [busy, setBusy] = useState(false);
@@ -31,10 +32,11 @@ export function ReviewRun({ job, inbox, lab, testId, idea, limits, phone }: Prop
   const ended = Date.parse(limits.until) <= now;
   const wrong = t.id !== testId || t.coin !== idea.market || t.step !== idea.interval || !t.asRun || t.asRun.open.length > 0 || t.madeUp;
   if (wrong) return <p className="y-wrong">This test can’t stand for the proposal. Review the original in Lab.</p>;
-  if (started)
+  if (run?.state === 'over') return <p role="status">The run ended. Check remaining positions and orders in Lab.</p>;
+  if (started || run?.state === 'running' || job.ownerSawStart)
     return (
       <p role="status" className="y-say">
-        Running with the limits you chose. Check positions and stop it in Lab.
+        This version started. Check its current state and stop it in Lab.
       </p>
     );
   async function start() {
@@ -64,8 +66,10 @@ export function ReviewRun({ job, inbox, lab, testId, idea, limits, phone }: Prop
         () => setMessage('Check the request in your wallet.'),
       );
       setMessage('');
-      if (answer.is === 'trades') setStarted(true);
-      else if (answer.is === 'asks') setWarning(answer);
+      if (answer.is === 'trades') {
+        setStarted(true);
+        await inbox.decide({ action: 'progress', id: job.id, stage: 'owner_saw_start' });
+      } else if (answer.is === 'asks') setWarning(answer);
       else setMessage(answer.words);
     } catch {
       setMessage('No confirmed answer. Check your runs in Lab before trying again.');

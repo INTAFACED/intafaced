@@ -113,7 +113,10 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
     setDraft(r.draft);
   }
   async function begin(d: LabDraft) {
+    const accepted = await view.inbox.decide({ action: 'progress', id: view.job.id, stage: 'waiting_for_lab' });
+    if (!accepted.ok) return setError('Check the connection before asking Lab.');
     const r = await lab.confirm(d.id, { days: { from: d.until - days, until: d.until } });
+    await view.inbox.decide({ action: 'progress', id: view.job.id, stage: r.ok ? 'awaiting_share' : 'needs_owner' });
     if (r.ok) setFirst(r.value.test);
     else setError(r.words);
   }
