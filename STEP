@@ -1,9 +1,8 @@
-const b0 = page.getByRole('button',{name:/Confirm cancel all/});
-if (await b0.count()) await b0.first().click(); else { await page.getByRole('button',{name:'Cancel all'}).first().click(); await page.getByRole('button',{name:/Confirm cancel all/}).first().click(); }
-await page.waitForTimeout(4000);
+const out={};
+out.close = await t.close('BTC');
+await page.waitForTimeout(2000);
 const d = page.getByRole('button',{name:'Done'}); if (await d.count()) await d.first().click();
-const b = await page.locator('body').innerText();
-const count = b.match(/Positions\n?\s*\d+\n?Open orders\n?\s*\d+/)?.[0];
-await page.mouse.move(500, 420); await page.waitForTimeout(1200);
-await t.snap('desk-chart-hover');
-return {count};
+t = await home('phone');
+await page.waitForTimeout(3000);
+await t.snap('phone-home');
+return {out, txt:(await page.locator('body').innerText()).slice(0,900), url: page.url()};
