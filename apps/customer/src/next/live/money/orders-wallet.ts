@@ -34,7 +34,11 @@ export interface InOrders {
 const FUEL = 'ETH';
 /** The name of the network where this person's wallet last had something of its own. Empty: nothing lay on a network of its own. */
 const memory = createPlaceMemory('orders-at');
-const AWAY = { missing: 'unread', why: 'Your wallet for orders can’t be read right now.' } as const;
+/** Only its owner's keys move it, so nothing that is wrong with our service touches it. Whoever finds it missing from their total has to read that. */
+const STAYS = 'Its money is still in your wallet, and it shows here again by itself';
+const AWAY = { missing: 'unread', why: `Our service for it doesn’t answer right now. ${STAYS}` } as const;
+/** It answers, and tells no amount before it has caught up (`balances` in its contract). */
+const BEHIND = { missing: 'unread', why: `Our service for it was away and is still reading what happened since. ${STAYS}` } as const;
 /** `counted`: the networks whose coins stand in the total already. Null: nothing lies there that isn't counted. */
 export function inOrders(get: Get, counted: readonly number[]): Answer<InOrders> | null {
   const [user, { address }] = [get(userId), get(owner)];
@@ -50,14 +54,14 @@ export function inOrders(get: Get, counted: readonly number[]): Answer<InOrders>
   if (!runs.value) return known?.length ? AWAY : null;
   const now = get(joined.now);
   if (!has(now)) return now.missing === 'loading' ? LOADING : AWAY;
-  const { wallet, chainId, network, have, reading, fuel: told } = now.value;
+  const { wallet, chainId, network, have, reading, late, fuel: told } = now.value;
   const none = () => (memory.keep(user, []), null);
   if (wallet !== 'ready' || chainId === undefined) return none();
   if (reading) return LOADING;
   const [put, isCounted] = [get(joined.aside), counted.includes(chainId)];
   const fuel = isCounted ? null : told !== undefined ? { ...now, value: told } : get(joined.fuel(`${address} ${chainId}`));
   const reads = [now, ...(has(put) ? [put] : []), ...(fuel && has(fuel) ? [fuel] : [])];
-  if (!isCounted && Object.keys(have).length === 0) return AWAY;
+  if (!isCounted && Object.keys(have).length === 0) return late ? BEHIND : AWAY;
   if (fuel && !has(fuel) && fuel.missing === 'loading') return LOADING;
   const all = new Map<string, Scaled>();
   const lies = (asset: string, amount: Dec) => void all.set(asset, add(all.get(asset) ?? ZERO, dec(amount) ?? ZERO));

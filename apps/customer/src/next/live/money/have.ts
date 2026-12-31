@@ -496,7 +496,8 @@ export function haveOf(seen: Seen, now: number): Have {
       const stuck: Stuck = { why: 'other', words: `On ${own.on}, for orders from your wallet`, amount: str(value), until: null };
       place('orders', 'Only you', own.address, value, [stuck], late ? 'old' : 'known', at, [own.on]);
     } else {
-      if (seen.orders.missing === 'unread') gap('orders', 'orders', 'Your wallet for orders couldn’t be read');
+      // why, and that its money is safe: without that it looks as if a freeze, or whatever they did last, took it
+      if (seen.orders.missing === 'unread') gap('orders', 'orders', `Your wallet for orders couldn’t be read. ${seen.orders.why}`);
       place('orders', 'Only you', null, ZERO, [], 'unknown', now);
     }
   }
