@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft, Position, Reviewed } from '../../plug';
-import { aged, asRead, coverage, sameReduction } from './protection';
+import { aged, asRead, coverage } from './protection';
+import { sameReduction } from './reduction';
 
 // Holding Close or Half on a position's row sends that close without the review. This is the gate
 // it passes: whatever it lets through can only make the position on that row smaller, by no more than the row said. TEST figures.
