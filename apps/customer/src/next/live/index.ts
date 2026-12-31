@@ -639,7 +639,7 @@ const settled: NonNullable<AlonePart['settled']> = {
     if (!names.includes(name)) settledIdeas.set([...names, name].slice(-200));
   },
 };
-const also = createAlso({ alone: byItself, fromWallet, pay });
+const also = createAlso({ alone: byItself, fromWallet, pay, rooms: nextDoor });
 const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
 
 const FUEL_MS = 15_000;
