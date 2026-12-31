@@ -1,4 +1,13 @@
-await t.ask('test an idea'); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
-await t.snap('laptop-lab');
-return {url: page.url(), s: (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,2000)};
+await page.goto(new URL('/my/ai', page.url()).href); await page.waitForTimeout(8000);
+await page.getByRole('button', {name: 'Disconnect', exact:true}).click(); await page.waitForTimeout(3000);
+const c = page.getByRole('button', {name: 'Disconnect only'}); if (await c.count()) { await c.click(); }
+await page.waitForTimeout(6000);
+await page.reload(); await page.waitForTimeout(8000);
+await t.snap('laptop-before-both');
+const tail = async(x)=>{const s=(await x.locator('body').innerText()).replace(/\n+/g,' / '); const i=s.indexOf('Before'); return i<0?null:s.slice(i,i+400)};
+const p = globalThis.p, pg = p.page; await pg.reload(); await pg.waitForTimeout(9000);
+await p.snap('phone-before');
+const phoneList = await tail(pg);
+await pg.getByRole('button', {name: /Buy BTC on the 1 hour/}).last().click(); await pg.waitForTimeout(4000);
+await p.snap('phone-before-open');
+return {laptop: await tail(page), phoneList, phoneOpen: (await pg.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,400)};
