@@ -132,6 +132,29 @@ export class Promises {
     return all.map(({ pay_id, ...p }): Asked => ({ ...p, pay: pay_id === null ? null : (of.get(pay_id) ?? null) })).filter(isPromised);
   }
 
+  /**
+   * Said before anybody signs what goes back, so that it isn't counted as money that they pay. svc-money looks itself at what came. Where it doesn't see
+   * that, the same payment counts like any other, and their limit decides.
+   */
+  async goesBack(back: PaymentRow, pay: PaymentRow): Promise<void> {
+    const { from_wallet: wallet, to_wallet: to, nonce } = back;
+    if (wallet === null || to === null || pay.from_wallet === null) return;
+    const came = { from: pay.from_wallet, nonce: pay.nonce };
+    const what = {
+      userId: back.owner,
+      wallet,
+      nonce,
+      to,
+      amount: toAmount(BigInt(back.units)),
+      diesAt: toInstant(back.valid_before),
+      came,
+    };
+    const said = await this.sure(() => this.parts.door.givesBack(what)).catch((err: unknown) => {
+      throw err instanceof MoneyUnanswered ? unseen() : err;
+    });
+    if (!said.ok) this.parts.log.warn({ code: said.code }, 'what goes back counts as a payment');
+  }
+
   /** Somebody else's wallet turned out to be one of ours, so svc-money hears of what was signed from it. */
   tellSoon(): void {
     this.tellsAgain = true;
