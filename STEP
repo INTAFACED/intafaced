@@ -1,6 +1,0 @@
-t.rows=async(p)=>p((await page.locator('body').innerText()).split('\n').filter(l=>/aside|Held for|keeps|Kept back|can spend/i.test(l)).join(' | ')||'(none)');
-await t.rows(print);
-await t.w.me.write('payYourself.bill',{action:'reserve',...t.w.ids.rent,id:(await import('node:crypto')).randomUUID(),name:'Garden',amount:'45.5'});
-await t.w.me.write('payYourself.bill',{action:'reserve',...t.w.ids.rent,id:(await import('node:crypto')).randomUUID(),name:'Phone',amount:'30'});
-await page.waitForTimeout(14000);await t.rows(print);await t.both('/money');
-await page.goto('/money');await page.waitForTimeout(6000);await page.getByRole('button',{name:/^Pay somebody/}).first().click();await page.waitForTimeout(6000);await t.rows(print);print(page.url());print(await t.snap('d-pay'));
