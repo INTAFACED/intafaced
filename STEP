@@ -1,6 +1,16 @@
-const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1300)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
-const p = globalThis.ph.page; const body = await p.locator('body').innerText(); const me = /trader_[a-f0-9]{8,}/.exec(body)?.[0]; out.push('me ' + me);
-out.push(page.url());
-if (me) await tried('in', async () => { await page.goto(new URL('/login?redirect=/uc/account', page.url()).href); await page.waitForTimeout(5000); await page.getByLabel('Email, phone or handle').first().fill(me); await page.getByRole('button', { name: 'Passkey', exact: true }).click(); await page.waitForTimeout(6000); const on = page.getByRole('button', { name: /^(Go on|Continue)/ }); if (await on.count()) await on.first().click(); await page.waitForTimeout(9000); await t.snap('b-frozen'); return (await kit.squash(page.locator('.y-left-over').first())).slice(0, 1200); });
-return out.join('\n');
+// The digits in a name are no amount, before it is known whether somebody can be paid by name.
+const lines = ['pay @trader_783165a38938 0.5 every day', 'pay @trader_783165a38938 0.5', 'send to @trader_783165a38938', 'send €20 to @ana9', 'send 20 to ana'];
+for (const size of ['laptop', 'phone']) {
+  const w = await open(size);
+  const h = await w.holdBack('overview');
+  await w.page.goto(new URL('/money', w.page.url()).href);
+  await kit.settlePage?.(w.page);
+  let i = 0;
+  for (const line of lines) {
+    print(`${size} HELD "${line}" => ${await w.ask(line)}`);
+    if (i++ < 2) print(await w.snap(`held-${i}`));
+    if (size === 'laptop') await w.page.keyboard.press('Escape');
+  }
+  print(`${size} held ${h.times()} times; asked: ${JSON.stringify(h.asked ?? null)}`);
+  await h.letGo();
+}
