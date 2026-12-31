@@ -11,6 +11,8 @@ import { calledOf, same, short } from './said.ts';
 /** Read, and nothing of worth is in it. */
 export const isEmpty = ({ inside }: Account): boolean => inside !== null && cmp(inside, '0.01') < 0;
 export const comesHere = (account: Account): boolean => account.key === 'next' && account.next?.by === 'main key';
+/** Their friends named the new main key that this browser holds. */
+export const friendsBring = (account: Account): boolean => account.key === 'next' && account.next?.by === 'guardians';
 export const alarmed = (account: Account): boolean =>
   account.key !== 'next' && (!!account.next || account.waiting.length > 0 || !!account.heir?.opens);
 export const requestFor = (all: readonly Request[] | null, account: Account | null): Request | null =>
