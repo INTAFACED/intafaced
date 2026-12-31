@@ -6,7 +6,7 @@ import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { useAsked, useOne } from '../family.tsx';
-import { readInvoice, receiptLine } from '../pay/received-invoice.ts';
+import { readInvoice, receiptLine, recentPayment } from '../pay/received-invoice.ts';
 import { billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillSeed } from './named-bill.ts';
 
 export const billTime = (n: number) => dayDate(n) + ', ' + clockTime(n);
@@ -108,11 +108,16 @@ export function BillAccount({
     act = useOne();
   const disabled = blocked || !!act.busy;
   const reading = namedReview(home, label, fields, time, !!source.trim(), Date.now(), shownZone());
+  const [repeat, allowRepeat] = useState('');
+  const similar = checked ? recentPayment(home.orders, checked.plan, checked.due) : undefined;
+  const repeatKey = checked && similar ? checked.plan.id + '/' + similar.id : '';
+  const needsRepeat = !!similar && repeat !== repeatKey;
   const past = pastAccounts(home);
   const current = pending ? (home.orders.find((o) => o.id === pending.plan.id) ?? receipt) : null;
   const send = (job: Review) =>
     void act.run('schedule', async () => {
-      if (disabled || (job.changed && !confirmed)) return;
+      if (disabled || (!pending && needsRepeat) || (job.changed && !confirmed)) return;
+      if (!pending && similar) job = { ...job, plan: { ...job.plan, previousPayment: similar.id } };
       if (!pending && !(await billStillFits(bank, job))) {
         review(null);
         consent(false);
@@ -221,7 +226,13 @@ export function BillAccount({
         >
           Change bill
         </button>
-        <Hold thumb off={disabled || (checked.changed && !confirmed)} go={() => send(checked)}>
+        {similar ? (
+          <label role="alert">
+            <input type="checkbox" checked={!needsRepeat} onChange={(e) => allowRepeat(e.target.checked ? repeatKey : '')} />
+            You already arranged ${checked.debit} for {checked.destination.name} at {billTime(Number(similar.dueMs))}. Set aside another?
+          </label>
+        ) : null}
+        <Hold thumb off={disabled || needsRepeat || (checked.changed && !confirmed)} go={() => send(checked)}>
           Hold to set aside
         </Hold>
         {act.bad ? <p role="alert">{act.bad}</p> : null}

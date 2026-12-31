@@ -133,5 +133,9 @@ describe('money that comes back for a payment', () => {
     expect(savings.canCome(overviews.unseen)).toBeNull();
     const old = { block: '1', at: new Date(Date.now() - 120_000).toISOString() };
     expect(savings.canCome({ ...overviews.on, asOf: old })).toBeNull();
+    // Catches: "nothing can come" and "nobody can say" told alike, so that $0 stood where nobody had read it.
+    expect(savings.canCome({ ...overviews.on, savings: { ...overviews.on.savings!, canLeaveNow: '0', why: 'lent_out' } })).toBe('0');
+    expect(savings.canCome({ ...overviews.on, wallet: false, savings: null, asOf: null })).toBe('0');
+    expect(savings.canCome(null)).toBeNull();
   });
 });

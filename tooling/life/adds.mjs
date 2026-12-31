@@ -73,7 +73,8 @@ export function adds(out, life) {
     'paid into their account': life.banked ?? 0n,
     gifts: some(book, (m) => m.kind === 'fund' && m.to_user === id, money),
   };
-  const left = net.filter((x) => x.from === me && x.to !== route && !pool.includes(x.to));
+  const went = net.filter((x) => x.from === me);
+  const left = went.map((x) => ({ ...x, home: x.to === route || pool.includes(x.to) }));
   const total = (o) => Object.values(o).reduce((a, b) => a + b, 0n);
   return {
     off: total(parts) - total(came_in),
@@ -99,7 +100,8 @@ export const unexplained = (rows, { book, parts }, id) => {
 };
 /**
  * What the money service doesn't know as the network does, in words, empty when it does: every payment that left the wallet has one receipt with its amount,
- * no receipt names one that never left, and what counts against the day is what was agreed to, each payment once.
+ * no receipt names one that never left, and what counts against the day is what was agreed to, each payment once. What only goes `home`, to their own savings
+ * or Spending, may have a receipt and never counts.
  */
 export const unpromised = (receipts, ward, left) => {
   const wrong = [];
@@ -107,6 +109,7 @@ export const unpromised = (receipts, ward, left) => {
   const facts = receipts.filter((r) => r.fact);
   for (const x of left) {
     const its = facts.filter((r) => at(r.fact.id) === `${x.tx}:${x.log}`);
+    if (x.home && !its.length) continue;
     if (its.length !== 1) wrong.push(`${said(x.amount)} left the wallet and has ${its.length || 'no'} receipt${its.length > 1 ? 's' : ''}`);
     else if (cents(its[0].fact.amount) !== x.amount)
       wrong.push(`${said(x.amount)} left the wallet, and its receipt says ${its[0].fact.amount}`);
@@ -114,8 +117,9 @@ export const unpromised = (receipts, ward, left) => {
   for (const r of facts)
     if (!left.some((x) => at(r.fact.id) === `${x.tx}:${x.log}`))
       wrong.push(`a receipt over ${r.fact.amount} names a transfer that never left the wallet`);
+  const goesHome = (r) => r.room === 'savings' || (r.fact && left.some((x) => x.home && at(r.fact.id) === `${x.tx}:${x.log}`));
   const agreed = all(
-    receipts.filter((r) => r.state !== 'released' && !r.isRefund),
+    receipts.filter((r) => r.state !== 'released' && !r.isRefund && !goesHome(r)),
     (r) => cents(r.fact?.amount ?? r.amount),
   );
   if (cents(ward.used) !== agreed) wrong.push(`${ward.used} counts against the day, and ${said(agreed)} was agreed to`);

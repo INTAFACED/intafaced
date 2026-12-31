@@ -8,12 +8,12 @@ import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
-import { Letter, Sum, brief, canUse, useAsked } from '../family.tsx';
+import { Letter, Sum, canUse, useAsked } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { Bring, useSource } from './bring.tsx';
 import { Camera } from './camera.tsx';
-import { splitSays, billSays, codeSays, canBePaid, cantPay, isSent, meantBy, opensAs, useBill, type Meant } from './state.ts';
+import { shopSays, splitSays, billSays, codeSays, canBePaid, cantPay, isSent, meantBy, opensAs, useBill, type Meant } from './state.ts';
 
 /** What a press in this room can begin. */
 export interface Begins {
@@ -76,11 +76,11 @@ const canSay = (now: PayNow | null, besides: Dec | null): string =>
     : (now.off ??
       (now.most === null
         ? 'Your wallet can’t be read right now. We keep asking.'
-        : now.saved
+        : now.saved !== undefined
           ? splitSays({
               bills: null,
               parts: [
-                { pocket: 'wallet', amount: now.most === null ? null : sub(now.most, now.saved) },
+                { pocket: 'wallet', amount: sub(now.most, now.saved ?? '0') },
                 { pocket: 'savings', amount: now.saved },
               ],
             })
@@ -367,7 +367,12 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
       useCallback(() => engine.card.tillReady(), [engine]),
       30_000,
     ),
-    card = cards.is?.find((x) => x.status !== 'closed') ?? null;
+    card = cards.is?.find((x) => x.status !== 'closed') ?? null,
+    id = card?.status === 'active' ? card.id : null,
+    report = useAsked(
+      useCallback(async () => (id ? engine.card.report(id) : undefined), [engine, id]),
+      id ? 3000 : null,
+    );
   return (
     <button type="button" className="py-shop" onClick={() => leave?.({ room: 'more', part: 'card' })}>
       <Plate engine={engine.card} card={card ?? undefined} name={card ? card.purpose?.trim() || 'Everyday' : undefined} />
@@ -375,9 +380,11 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
         <b>At a shop</b>
         <small>
           {card
-            ? card.status === 'active'
-              ? `Your card pays up to ${brief(card.perAuthorizationLimit)} at once.`
-              : 'Your card is frozen.'
+            ? cards.lost !== null || report.lost !== null
+              ? 'Your card can’t be read right now.'
+              : id && !report.is
+                ? 'Reading your card'
+                : shopSays(card, report.is)
             : cards.is
               ? makes.is === true
                 ? 'Your card lies ready. One press makes it yours.'

@@ -2,10 +2,10 @@
 import { coinName } from '@intafaced/contracts/coin-name';
 import { add, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
-import type { VenuePosition } from '../../../features/trade/venue-api';
+import type { VenueAccountSummary, VenuePosition } from '../../../features/trade/venue-api';
 import { coinFullName } from '../../../shared/coin-names';
 import type { Account, Dec, Holding, Known, Live, Quote, Time } from '../../plug';
-import type { Gap, Place, Where } from '../../plug/money';
+import type { Because, Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
 import { quotes } from '../market';
 import { its } from '../moves/sending/own';
@@ -58,6 +58,10 @@ export function otherSide(
   return { all: other?.total ?? '0', free: other?.free ?? '0' };
 }
 
+/** Why less may leave than lies free, in the exchange's own sentences. */
+export const becauseOf = (now: Pick<VenueAccountSummary, 'heldBack'>): Because[] =>
+  (now.heldBack ?? []).map(({ what, symbol, words }) => ({ what, market: symbol, words }));
+
 function trading(get: Get): Answer<Trading> {
   const [open, vaults, { up }] = [account.openOrders(get), account.vaults(get), get(venueStatus)];
   return all([account.summary(get), account.balances(get), account.heldPositions(get)], (now, rows, held): Trading => {
@@ -99,6 +103,7 @@ function trading(get: Get): Answer<Trading> {
           }
         : {}),
       leaves: account.withdrawable(get, now),
+      because: becauseOf(now),
       ...(other ? { forCoins: other.all } : {}),
       stays: stays(up),
       apart: has(vaults) ? vaults.value.filter((one) => positive(one.amount)) : vaults.missing === 'loading' ? [] : null,

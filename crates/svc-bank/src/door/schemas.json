@@ -4217,6 +4217,7 @@
         ["cadence", 499],
         ["source", 503],
         ["reference", 505],
+        ["previousPayment", 480],
         ["previousInvoice", 505],
         ["billLabel", 507]
       ]

@@ -518,6 +518,9 @@ impl Held<'_> {
         self.partner.lock().open_currency(user_id, asset_id, now)
     }
 
+    pub(crate) fn paid_early(&self, key: &str) -> bool {
+        self.partner.lock().book.early_payments.contains(key)
+    }
     pub fn move_by_key(&self, key: &str) -> Option<Move> {
         self.partner.lock().book.by_key(key).cloned()
     }

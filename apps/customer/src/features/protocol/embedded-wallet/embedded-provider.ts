@@ -43,6 +43,8 @@ function failureError(failure: ClientFailure, nothingSent = false): ProviderRpcE
         INTERNAL,
         'An earlier transaction from this wallet got no answer and may already be on the chain. Nothing more was sent.',
       );
+    case 'twice':
+      return new ProviderRpcError(INTERNAL, 'You sent exactly this before, and it went out or still can. Nothing more was sent.');
     case 'chain':
       return new ProviderRpcError(INTERNAL, 'The chain refused this transaction before it was sent. Nothing was sent.');
     case 'spent':

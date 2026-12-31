@@ -144,6 +144,7 @@ const HEARD_MS = 3_000;
 export type Standing = Whole & { readonly at?: number | null; readonly summary?: VenueAccountSummary | null };
 
 export interface OrdersDeps {
+  readonly spreads?: Live<readonly import('../../plug').Spread[]>;
   /** Asked for each time: a renewed sign-in has a client of its own. */
   readonly api: () => ApiClient;
   readonly venue: () => VenueApi;
@@ -1086,6 +1087,23 @@ export function createOrders(deps: OrdersDeps) {
     each: readonly Ready[],
     { preview, words, wide, turned }: { preview: Preview; words: string; wide: boolean; turned?: readonly Turned[] },
   ): Reviewed {
+    if (draft.do === 'flip' || draft.do === 'close all' || (draft.do === 'close' && draft.kind === 'market')) {
+      const schedules = deps.spreads?.read();
+      if (schedules && 'value' in schedules) {
+        const whole = draft.do === 'flip' || dec(draft.share ?? '1') === SCALE;
+        for (const s of schedules.value) {
+          if (
+            (s.status !== 'active' && s.status !== 'sending') ||
+            !each.some(({ made }) => made.owner === s.owner && made.plan.market === s.symbol)
+          )
+            continue;
+          const unfilledQuantity = shown(str(sub(dec(s.totalQty)!, dec(s.filled)!)));
+          words += whole
+            ? ` This also stops your spread. ${unfilledQuantity} ${coinOf(s.symbol)} won’t be ${s.side === 'buy' ? 'bought' : 'sold'} unless already on its way. Any such fill closes too.`
+            : ` Your ${coinOf(s.symbol)} spread continues after this partial close.`;
+        }
+      }
+    }
     const changed = lastReviews.since(draft, each, turned);
     const from = each.reduce<number | null>(
       (first, one) => (one.from !== null && (first === null || one.from < first) ? one.from : first),
@@ -1743,8 +1761,9 @@ export function createOrders(deps: OrdersDeps) {
     // What was asked for is the order. If that one was refused, what went before it is told, and never called an accepted order.
     const failedAll = main === null || (!!stopped && !ordered && steps.some((step) => step.do === 'order'));
     // A press for several markets leaves nothing to look at: every close has looked itself, and the screen reads it all again. So did one that saw
-    // that nothing is open any more, and then the page has begun to read as well. Another wallet's account says nothing about this press.
-    const looks = failedAll || reads || emptied || acting().owner !== mine.owner ? null : look(market);
+    // that nothing is open any more, and then the page has begun to read as well. Another wallet's account says nothing about this press. And whoever pressed
+    // without a review hears the exchange's own answer the moment it is there.
+    const looks = failedAll || reads || emptied || way.atOnce || acting().owner !== mine.owner ? null : look(market);
     if (looks)
       await within(
         looks.catch(() => null),

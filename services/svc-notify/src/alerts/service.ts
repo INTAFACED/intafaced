@@ -3,7 +3,7 @@ import type { CreateResult, NotifyService } from '../notify-service.js';
 import { acceptAlertMark, outOfAppRequiredRefusal } from './accepted-mark.js';
 import type { Watch } from '@intafaced/contracts/alert-watch';
 import { wrongWithWatch, type Where } from '@intafaced/conditions';
-import { WAIT_ANSWERED, WAIT_MOVED, type AlertWait } from '@intafaced/contracts/alert-wait';
+import { WAIT_ANSWERED, WAIT_MOVED, type AlertWait, type WaitDraft } from '@intafaced/contracts/alert-wait';
 import { compareDecimalStrings, isValidPositivePrice } from './decimal.js';
 import { evaluatePriceAlert, evaluateWhaleAlert } from './evaluate.js';
 import { AlertQuotaReachedError, AlertValidationError, assertAlertPriceSource, type AlertStore, type WaitSaid } from './store.js';
@@ -20,6 +20,7 @@ import {
   EXTRA_CONDITIONS,
   isCrossingCondition,
   NOTIFY_PRICE_SOURCE_UNAVAILABLE,
+  type AlertDirection,
   type AlertPriceSide,
   type AlertPriceSource,
   type AlertEdit,
@@ -53,8 +54,18 @@ import {
   type PositionReader,
   type WaitingAlert,
   type WaitMessage,
+  type WaitVerdict,
 } from './waits.js';
-import { CandleShelf, judgeWatch, priceText, WATCH_RANG, watchMessage, type WatchingAlert, type WatchReader } from './watches.js';
+import {
+  CandleShelf,
+  judgeWatch,
+  judgeWatchedWait,
+  priceText,
+  WATCH_RANG,
+  watchMessage,
+  type WatchingAlert,
+  type WatchReader,
+} from './watches.js';
 import { createDarkWhaleMarkSource } from './whale-mark.js';
 import {
   checkWebhookUrl,
@@ -568,7 +579,7 @@ export class AlertService {
 
   /** An alert on a study, a drawn line or what the market says. It keeps the price of the moment it was set, and can't be set without one. */
   async createWatch(
-    input: Pick<CreatePriceAlertInput, 'userId' | 'marketId' | 'frequency' | 'message' | 'expiresAt'> & { readonly watch: Watch },
+    input: Pick<CreatePriceAlertInput, 'userId' | 'marketId' | 'frequency' | 'message' | 'expiresAt' | 'wait'> & { readonly watch: Watch },
     now: Date = new Date(),
   ): Promise<PriceAlert> {
     this.assertWatch(input.watch);
@@ -582,6 +593,19 @@ export class AlertService {
         direction: directionOfCondition(condition),
         targetPrice: await this.priceNow(input.marketId, now),
       },
+      now,
+    );
+  }
+  /** An order that waits for a price, or for a condition as an alert may follow it. Either way it only asks once it happened. */
+  createWait(
+    input: Pick<CreatePriceAlertInput, 'userId' | 'marketId' | 'expiresAt'> & { readonly wait: WaitDraft } & (
+        { readonly watch: Watch } | { readonly direction: AlertDirection; readonly targetPrice: string }
+      ),
+    now: Date = new Date(),
+  ): Promise<PriceAlert> {
+    if ('watch' in input) return this.createWatch(input, now);
+    return this.create(
+      { ...input, kind: 'price', marketKind: 'venue', condition: input.direction === 'above' ? 'greater_than' : 'less_than' },
       now,
     );
   }
@@ -935,11 +959,13 @@ export class AlertService {
     const groups = [...byMarket.values()];
     /** What is judged as it happens: each look that could tell is written down, so that the list can say when nobody watched. */
     const looked: string[] = [];
+    const here = [...byMarket.values()].flat().some(isWaiting) ? await this.venueMarks.exchange() : null;
     const work = async (): Promise<void> => {
       for (let group = groups.shift(); group; group = groups.shift())
         for (const alert of group) {
-          if (alert.expiresAt && alert.expiresAt <= at) continue;
-          const outcome = await this.applyWatch(alert, at);
+          // A waiting order is judged up to its end, also after it.
+          if (!isWaiting(alert) && alert.expiresAt && alert.expiresAt <= at) continue;
+          const outcome = isWaiting(alert) ? await this.applyWatchedWait(alert, at, here) : await this.applyWatch(alert, at);
           count[outcome] += 1;
           if (outcome !== 'unread' && alert.watch.on === 'touch') looked.push(alert.id);
         }
@@ -974,6 +1000,28 @@ export class AlertService {
       at: verdict.at,
       ...(repeating ? { goesOn: verdict } : {}),
     });
+  }
+
+  /** An order that waits for a condition: judged like an alert on it, and then asked like any order that waited. */
+  private async applyWatchedWait(
+    alert: WatchingAlert & WaitingAlert,
+    at: Date,
+    here: Exchange | null,
+  ): Promise<'fired' | 'held' | 'unread'> {
+    const { watching } = this;
+    if (!watching) return 'unread';
+    const { outcome } = await this.applyWait(alert, {
+      at,
+      here,
+      judge: async () => {
+        const reader = { ...watching, ...(here ? { venueId: here.id } : {}) };
+        const verdict = await judgeWatchedWait(alert, reader, { now: at, watchingSince: this.watchingSince });
+        if (verdict.kind === 'hold' && verdict.where !== null && verdict.where !== alert.lastSide)
+          await this.store.setLastSide(alert.userId, alert.id, verdict.where);
+        return verdict;
+      },
+    });
+    return outcome.kind === 'fire' ? 'fired' : outcome.kind === 'hold' ? 'held' : 'unread';
   }
 
   /** `goesOn`: it rings every time, and this is where it stands now. */
@@ -1031,7 +1079,9 @@ export class AlertService {
     const here = actives.some(isWaiting) ? await this.venueMarks.exchange() : null;
     for (const alert of actives) {
       if (isWaiting(alert)) {
-        results.push({ alertId: alert.id, userId: alert.userId, ...(await this.applyWait(alert, { mark: quote, at, candles, here })) });
+        const own = pricesOf(here, { mark: quote, candles }),
+          judge = () => judgeWait(alert, { now: at, watchingSince: this.watchingSince, ...own });
+        results.push({ alertId: alert.id, userId: alert.userId, ...(await this.applyWait(alert, { at, here, judge, mark: own.mark })) });
         continue;
       }
       const route = quoteRoute(alert);
@@ -1148,16 +1198,20 @@ export class AlertService {
    */
   private async applyWait(
     alert: WaitingAlert,
-    look: { readonly mark: MarkQuote; readonly at: Date; readonly candles: CandleReader; readonly here: Exchange | null },
+    look: {
+      readonly at: Date;
+      readonly here: Exchange | null;
+      readonly judge: () => Promise<WaitVerdict>;
+      readonly mark?: MarkQuote;
+    },
   ): Promise<{ outcome: AlertEvalOutcome; notificationId: string | null }> {
-    const { at, here } = look;
+    const { at, here, judge, mark } = look;
     // The next pass ends it. Until then no price here says anything about it.
     if (here === null || isElsewhere(alert.wait, here))
       return {
         outcome: { kind: 'refuse', code: 'alert.price_unavailable', detail: 'not the exchange it was written on' },
         notificationId: null,
       };
-    const { mark, candles } = pricesOf(here, look);
     const key = onceKey(alert);
     const told =
       typeof this.notify.findBySource === 'function' ? await this.notify.findBySource(alert.userId, WAIT_READY.sourceSubject, key) : null;
@@ -1166,14 +1220,14 @@ export class AlertService {
     if (told && fired) {
       message = { titleKey: told.titleKey, bodyKey: told.bodyKey, params: told.params };
     } else {
-      const verdict = await judgeWait(alert, { now: at, mark, candles, watchingSince: this.watchingSince });
+      const verdict = await judge();
       if (verdict.kind === 'unread')
         return { outcome: { kind: 'refuse', code: 'alert.price_unavailable', detail: verdict.detail }, notificationId: null };
       if (verdict.kind === 'hold') {
         const last = alert.checkedAt?.getTime() ?? -Infinity;
         if (verdict.judgedTo && verdict.judgedTo.getTime() - last >= ALERT_CHECK_KEPT_EVERY_MS)
           await this.store.judgedTo(alert.id, verdict.judgedTo);
-        return { outcome: stillWaiting(mark), notificationId: null };
+        return { outcome: stillWaiting(mark ?? null, alert.targetPrice), notificationId: null };
       }
       if (verdict.kind === 'ended') {
         if (verdict.unread)
@@ -1289,9 +1343,9 @@ export class AlertService {
 }
 
 /** A close is judged by its candle, so a missing live price does not end the wait; the sweep still counts that it had none. */
-const stillWaiting = (mark: MarkQuote): AlertEvalOutcome =>
-  mark.kind === 'ok'
-    ? { kind: 'hold', markPrice: mark.price }
+const stillWaiting = (mark: MarkQuote | null, written: string): AlertEvalOutcome =>
+  mark === null || mark.kind === 'ok'
+    ? { kind: 'hold', markPrice: mark?.price ?? written }
     : { kind: 'refuse', code: 'alert.price_unavailable', detail: mark.detail ?? mark.reason };
 
 /** Several orders that wait for the same candle read it once per look. */
