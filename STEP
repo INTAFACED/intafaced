@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/^Positionlong/}).click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Position Long/}).click(); await page.waitForTimeout(2000);
 print(await page.locator('summary').allInnerTexts());
 await page.locator('summary', {hasText:'Margin and leverage'}).click();
 await page.getByLabel('Margin mode', {exact:true}).selectOption('isolated');
