@@ -56,7 +56,16 @@ const BUY = {
   /** They have this already. `id` of it is in their list. */
   'get_paid.have_it': 'CONFLICT',
 } as const;
-const SIGN = { ...INPUT, ...NOT_FOUND, ...NETWORK, ...SIGNATURE, ...OVER, 'get_paid.not_enough': 'CONFLICT' } as const;
+const SIGN = {
+  ...INPUT,
+  ...NOT_FOUND,
+  ...NETWORK,
+  ...SIGNATURE,
+  ...OVER,
+  'get_paid.not_enough': 'CONFLICT',
+  /** The same wallet signed another one of these a moment ago. */
+  'get_paid.have_it': 'CONFLICT',
+} as const;
 const STOP = { ...INPUT, ...NOT_FOUND, ...SIGNATURE, ...OVER } as const;
 const CHAT = { 'get_paid.chat_unset': 'SERVICE_UNAVAILABLE', 'get_paid.chat_unseen': 'SERVICE_UNAVAILABLE' } as const;
 

@@ -174,7 +174,8 @@ describe('a place in a group', () => {
     await w.wait(7n * 86_400n + 60n);
     const late = await w.until('it to be short', sam, id, (p) => p.state === 'short');
     expect([late.seat?.state, late.payments[1]?.why]).toEqual(['in', 'money']);
-    expect((await morning(maya)).short.map((s) => s.name)).toEqual(['@sam']);
+    // What they typed is a claim. Who they are at the door of the chat is what their leader sees from then on.
+    expect((await morning(maya)).short.map((s) => s.name)).toEqual([expect.stringMatching(/^@guest_\d+$/)]);
     await w.wait(86_400n);
     await w.until('them to be out', sam, id, (p) => p.state === 'over' && p.seat?.state === 'out');
     await w.chain.mint(sam.wallet.address, usd(500));

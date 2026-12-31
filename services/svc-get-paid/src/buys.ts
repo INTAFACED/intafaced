@@ -11,7 +11,7 @@ import { HOUR, monthsFrom } from './months.js';
 import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
 import { walletOf, type Buyer, type Who } from './people.js';
-import { oneAtATime, seenNow, withMoney } from './purse.js';
+import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import { caseOf, isNearEnd, termsOf, toSignOf, wholes, type MemberRow, type OfferRow, type PaymentRow, type Whole } from './rows.js';
 import { purchaseOf, shutOf } from './views.js';
 
@@ -82,6 +82,7 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
     return madeBefore(row, hash);
   };
   if (!(await known(app.sql))) {
+    await keepUp(app);
     const { time } = seenNow(app);
     await withMoney(app, wallet, async (tx, enough) => {
       if (await known(tx)) return;
@@ -94,7 +95,7 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
         SELECT count(*)::int AS n FROM members m WHERE m.wallet = ${wallet} AND m.created_at > now() - interval '1 hour'
           AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.signature IS NOT NULL)`;
       if (n >= MOST_UNSIGNED) throw new Refusal('get_paid.too_many', 'You opened this very often. Try again in an hour.');
-      await notTwice(app, tx, offer, wallet);
+      await notTwice(app, tx, { offer, wallet });
       await enough(BigInt(offer.units));
       const member = await seated(tx, { offer, buyer, asked: { ...asked, wallet }, hash });
       if (offer.kind === 'member') {
@@ -112,8 +113,8 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
   return words(app, buyer, asked.id);
 }
 /** One wallet has one running membership of one offer, and one payment for a thing on its way at a time. A second thing after the first is a second purchase. */
-async function notTwice(app: App, tx: Db, offer: OfferRow, wallet: Address): Promise<void> {
-  for (const w of await wholes(tx, tx`m.offer_id = ${offer.id} AND m.wallet = ${wallet} AND m.buyer IS NOT NULL`)) {
+async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: OfferRow; wallet: Address; but?: string }): Promise<void> {
+  for (const w of await wholes(tx, tx`m.offer_id = ${offer.id} AND m.wallet = ${wallet} AND m.buyer IS NOT NULL AND m.id::text <> ${but ?? ''}`)) {
     const { state } = judge(caseOf(w, seenNow(app).time));
     if (offer.kind === 'member' ? state !== 'over' && state !== 'to_sign' : state === 'going')
       throw new Refusal('get_paid.have_it', offer.kind === 'member' ? 'This wallet is a member already.' : 'Your payment for this is on its way.');
@@ -189,19 +190,31 @@ export async function fitting(
   );
   return good;
 }
+/**
+ * Whoever doesn't want to sign a whole year signs the first months of it, without a gap: a month in between that nobody signed would put them out. When
+ * the last signed one is near, they are asked for the next ones.
+ */
+function fromTheFirst(rows: readonly PaymentRow[], signatures: readonly Signed[]): readonly PaymentRow[] {
+  const given = new Set(signatures.map((s) => s.id));
+  const count = rows.findIndex((r) => !given.has(r.id));
+  const [wanted, rest] = count === -1 ? [rows, []] : [rows.slice(0, count), rows.slice(count)];
+  if (wanted.length === 0 || rest.some((r) => given.has(r.id))) throw new Refusal('get_paid.signatures_missing', 'Something isn’t signed yet. Nothing was sent.');
+  return wanted;
+}
 /** Written down first and sent afterwards, so an answer that got lost changes nothing. */
 export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
   const before = await whole(app, buyer, id);
   const rows = toSignOf(before);
   // Signed already: the same press again.
   if (rows.length === 0) return purchaseOf(app, before);
+  await keepUp(app);
   const { time } = seenNow(app);
   if (!member(before)) throw over('This one is over. Nothing was signed away.');
   const [first] = rows;
   const wallet = before.member.wallet;
   if (!first || wallet === null) throw notFound();
   if (before.payments[0]?.signature === null && first.valid_before <= time) throw over('This took too long. Open the link again.');
-  const good = await fitting(rows, signatures, (p) => app.network.payData(termsOf(p)));
+  const good = await fitting(fromTheFirst(rows, signatures), signatures, (p) => app.network.payData(termsOf(p)));
   await withMoney(app, wallet, async (tx, enough) => {
     await oneAtATime(tx, `offer:${before.offer.id}`);
     const [now] = await wholes(tx, tx`m.id = ${before.member.id}`, 1);
@@ -215,7 +228,7 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
     if (isNew) {
       const shut = await shutNow(app, tx, now.offer);
       if (shut !== null) throw new Refusal('get_paid.over', SHUT[shut]);
-      await notTwice(app, tx, now.offer, wallet);
+      await notTwice(app, tx, { offer: now.offer, wallet, but: now.member.id });
     }
     await enough(sumOf(left.filter((p) => p.valid_after < time && now.payments.some((q) => q.id === p.id && q.signature === null)).map((p) => BigInt(p.units))));
     for (const p of left) {

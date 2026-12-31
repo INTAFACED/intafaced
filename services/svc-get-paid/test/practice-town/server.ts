@@ -52,7 +52,7 @@ const peopleAsk = z.object({ code: z.string(), count: z.number().int().min(1).ma
 function meOf(account: string): User {
   const known = telegram.keep().users.find((u) => u.id === accounts.get(account));
   if (known) return known;
-  const user = telegram.user('you');
+  const user = telegram.user(`guest_${telegram.keep().users.length + 1}`);
   accounts.set(account, user.id);
   return user;
 }

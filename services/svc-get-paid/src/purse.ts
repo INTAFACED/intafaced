@@ -7,6 +7,19 @@ import { transact, type Db } from './db.js';
 import type { Head } from './network.js';
 
 const LONGEST_MS = 8_000;
+const STILL_SECONDS = 3;
+/** On the practice network time stands still while nothing happens, and whoever buys now begins now. So it is brought to the clock first. */
+export async function keepUp(app: App): Promise<void> {
+  if (app.practice === null) return;
+  const now = () => BigInt(Math.floor(Date.now() / 1000) - STILL_SECONDS);
+  if (app.head !== null && app.head.time >= now()) return;
+  const wanted = now();
+  await app.network.makeBlock().catch(() => undefined);
+  for (const end = Date.now() + LONGEST_MS; app.head === null || app.head.time < wanted; ) {
+    if (Date.now() > end) throw unseen();
+    await sleep(Math.min(app.settings.GET_PAID_POLL_MS, 100));
+  }
+}
 const unseen = () => new Refusal('get_paid.network_unseen', 'We can’t see the network right now. Nothing was sent. Try again in a moment.');
 export function seenNow(app: App): Head {
   if (!sees(app) || app.head === null) throw unseen();
