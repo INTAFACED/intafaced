@@ -25,7 +25,7 @@ const BY = [
   ['Market', 'Coin'],
 ] as const satisfies readonly (readonly [GroupBy, string])[];
 /** So many rows at once. The rest comes with one press. */
-const ROWS = 6;
+const ROWS = 4;
 const Sum = ({ of }: { of: Dec | null }): JSX.Element => <span className={tone(of)}>{of === null ? '–' : cash(of, true)}</span>;
 
 export function Results(): JSX.Element | null {
@@ -56,7 +56,7 @@ export function Results(): JSX.Element | null {
     whole: !!plug.money?.trades,
   });
   return (
-    <Pane label="Your results">
+    <Pane className="results" label="Your results">
       <Title>Your results</Title>
       <div className="filter">
         <Lens<Period> of={TIMES} on={period} set={during} label="Closed in" />

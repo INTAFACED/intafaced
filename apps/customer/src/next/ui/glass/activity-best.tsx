@@ -2,9 +2,9 @@
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec, Plug, Trade } from '../../plug.ts';
 import { largestFirst } from '../../base/all-of-it.ts';
-import { factorSaid, fewSaid } from '../../base/results-said.ts';
+import { counted, factorSaid } from '../../base/results-said.ts';
 import { withSetups } from '../../base/trade-notes.ts';
-import { NO_SETUP, tradeResults } from '../../base/trade-results.ts';
+import { FEW, NO_SETUP, tradeResults } from '../../base/trade-results.ts';
 import { useNoted } from '../../base/use-note.ts';
 import { add, isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
@@ -254,7 +254,7 @@ export function Lead({
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
     results = useMemo(() => tradeResults(ended), [ended]),
     { won } = results,
-    few = left.length ? null : fewSaid(ended.length),
+    few = !left.length && ended.length && ended.length < FEW ? `${counted(ended.length, 'trade')}: too few to judge` : null,
     // figures of the last visit say so once, by the time in the headline's name, and not each by itself
     label = left.length ? ' counted' : '',
     parts = !!sums && closedParts(sums),
@@ -275,7 +275,7 @@ export function Lead({
           {whole}
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
-        {missing ? <span>{feeNotice(missing)}</span> : null}
+        {missing ? <span>{feeNotice(missing)}</span> : few ? <span className="a-fewer">{few}</span> : null}
       </div>
       {missing || !days.length ? (
         <div className="a-course" aria-hidden />
@@ -319,7 +319,6 @@ export function Lead({
             {fact('Profit factor', factorSaid(results))}
           </>
         ) : null}
-        {few ? <p className="a-fewer">{few}</p> : null}
       </div>
     </Pane>
   );
