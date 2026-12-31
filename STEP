@@ -1,6 +1,28 @@
-const read=async()=>(await page.getByRole('dialog').first().innerText().catch(()=>'closed')).replace(/\n+/g,' ').slice(0,400);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.type('scan Green now'); await page.waitForTimeout(1800); await page.keyboard.press('Control+Enter'); await page.waitForTimeout(2000);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.type('scan Green now'); await page.waitForTimeout(1800); print('after stop', await read());
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.type('btc leaders charts and notify'); await page.waitForTimeout(2500); print('leaders now', await read());
-print(await kit.venueMoney(user).then(String));
+// The page with protected money switched off, as our service says it then, and with a network that gives no answer. Then as it is here: open.
+let seen = 0;
+const at = '/uc/account?kept=protect';
+for (const size of ['laptop', 'phone']) {
+  const s = await open(size);
+  for (const [name, places, words] of [
+    ['off', [], /isn’t switched on here yet/],
+    ['no-answer', [{ state: 'unread', chainId: 84532 }], /gives no answer right now/],
+    ['open', null, /Make my main key|Open your everyday wallet here first|can’t send yet|Go on with your phone/],
+  ]) {
+    await s.page.unroute(/protectedAccount\.where/).catch(() => undefined);
+    if (places)
+      await s.page.route(/protectedAccount\.where/, async (route) => {
+        const url = new URL(route.request().url()), names = decodeURIComponent(url.pathname.split('/trpc/')[1]).split(','),
+          put = { result: { data: { places } } };
+        if (seen++ < 2) print('asked', url.pathname, url.search.slice(0, 60));
+        if (names.length > 1) { print('more than one in a call'); return route.continue(); }
+        const got = await route.fetch().catch((e) => { print('no answer to copy', String(e).slice(0, 200)); return null; });
+        if (got && seen < 3) print('as it is', got.status(), (await got.text()).slice(0, 200));
+        await route.fulfill({ status: 200, contentType: 'application/json', headers: got?.headers()['access-control-allow-origin'] ? { 'access-control-allow-origin': got.headers()['access-control-allow-origin'], 'access-control-allow-credentials': 'true' } : {}, body: JSON.stringify(url.searchParams.has('batch') ? [put] : put) });
+      });
+    await s.go(at);
+    const found = await s.page.getByText(words).filter({ visible: true }).first().waitFor({ timeout: 25000 }).then(() => true, () => false);
+    const text = await s.page.locator('body').innerText();
+    print(size, name, found ? 'FOUND' : 'MISSING', text.match(/[^\n]*(switched on here yet|gives no answer|Make my main key|everyday wallet|Go on with your phone|can’t be read|can’t be done here)[^\n]*/)?.[0] ?? text.slice(-300));
+    print(await s.snap(`${name}-${size}`));
+  }
+}
