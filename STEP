@@ -1,0 +1,29 @@
+const p = t.page;
+await p.goto(new URL('/trade/futures?symbol=BTC-PERP', p.url()).href);
+const box = p.locator('.scanner').first();
+await p.waitForFunction(() => /\d/.test(document.querySelector('.scanner td[data-col="interest"]')?.textContent ?? ''), null, { timeout: 60000 });
+const span = async (s) => { await box.getByRole('button', { name: s, exact: true }).or(box.getByRole('tab', { name: s, exact: true })).or(box.getByRole('radio', { name: s, exact: true })).first().click(); await p.waitForTimeout(300); };
+await span('4h');
+await box.getByRole('button', { name: /^Scans?/ }).first().click();
+const ask = p.getByRole('group', { name: 'OI 4h', exact: true });
+await ask.locator('select').selectOption('least');
+await ask.locator('input').fill('0.01');
+await p.waitForTimeout(3500);
+print('fresh, 4h: ' + (await p.locator('.scanSum').first().innerText()));
+await p.screenshot({ path: `${kit.here.out}/scan-fresh.png` });
+await p.keyboard.press('Escape');
+await kit.clock(new Date(Date.now() + 5 * 3600e3).toISOString());
+await p.waitForTimeout(45000);
+await p.goto(new URL('/trade/futures?symbol=BTC-PERP', p.url()).href);
+await p.waitForFunction(() => /\d/.test(document.querySelector('.scanner td[data-col="interest"]')?.textContent ?? ''), null, { timeout: 60000 });
+await p.waitForTimeout(4000);
+for (const s of ['4h', '24h']) {
+  await span(s);
+  await box.getByRole('button', { name: /^Scans?/ }).first().click();
+  await p.waitForTimeout(500);
+  print(`5 hours on, ${s}: ${(await p.locator('.scanSum').first().innerText())}`);
+  await p.screenshot({ path: `${kit.here.out}/scan-${s}.png` });
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(300);
+  print(`  first rows: ${(await box.locator('tr[data-market]').evaluateAll((r) => r.slice(0, 4).map((x) => x.dataset.market + ' ' + (x.querySelector('td[data-col="interest"]')?.innerText ?? '').replace(/\s+/g, ' '))) ).join(', ')}`);
+}
