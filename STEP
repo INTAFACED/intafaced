@@ -1,5 +1,10 @@
-const page = t.page;
+const ph = await home('phone');
+const page = ph.page;
 const vis = (v) => page.evaluate((v) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); }, v);
-await vis('hidden'); await page.waitForTimeout(3000); await vis('visible');
-await page.getByRole('option',{name: /^Solana/}).first().click();
-await page.waitForTimeout(3000); print('after SOL', page.url().split('/').slice(3).join('/'), (await page.locator('body').innerText()).slice(0,400).replace(/\n/g,' | ')); await t.snap('coin-sol');
+for (const c of ['Ethereum','Solana']) {
+  await page.getByRole('tab',{name:'Markets'}).first().click(); await page.waitForTimeout(2000);
+  if (!/\/trade$/.test(page.url())) { await page.getByRole('tab',{name:'Markets'}).first().click(); await page.waitForTimeout(1500); }
+  await vis('hidden'); await page.waitForTimeout(3000); await vis('visible');
+  await page.getByRole('button',{name: new RegExp('^'+c)}).first().click();
+  await page.waitForTimeout(3000); print('after', c, page.url().split('/').slice(3).join('/'), (await page.locator('body').innerText()).slice(0,300).replace(/\n/g,' | ')); await ph.snap('coin-'+c);
+}
