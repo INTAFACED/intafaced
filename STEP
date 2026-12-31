@@ -9,13 +9,12 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='cbbe7e79'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-life.begun=10000000000n; const tr=async(w,f)=>{try{const r=await f();lap('--',w,show(r).slice(0,900));return r}catch(e){lap('--',w,'REFUSED',e.message.slice(0,400))}};
-const {createRequire}=process.getBuiltinModule('module'); const req=createRequire(process.cwd()+'/services/svc-get-paid/package.json'); const {generatePrivateKey,privateKeyToAccount}=req('viem/accounts'); const {randomBytes}=process.getBuiltinModule('crypto');
-const B=globalThis.buyer??={w:privateKeyToAccount(generatePrivateKey()),key:randomBytes(32).toString('base64url')}; const code=offer.code;
-const open=async(path,body)=>{const r=await W.answered('http://127.0.0.1:'+W.PORTS.edge+'/api/get-paid/v1/open'+path,{method:body?'POST':'GET',headers:{'content-type':'application/json','x-get-paid-key':B.key},...(body&&{body:JSON.stringify(body)})}); if(r.status!==200) throw new Error(path.replace(/[0-9a-f-]{30,}/,':id')+' '+r.status+': '+r.text.slice(0,300)); return r.body;};
-await tr('page',()=>open('/pages/'+code)); if(!B.id) await tr('dollars',()=>open('/practice/dollars',{wallet:B.w.address,amount:'40'}));
-const id=B.id??=S.randomUUID(); const b=await tr('buy',()=>open('/pages/'+code+'/buys',{id,wallet:B.w.address,name:'@mika'}));
-if(b){ const signatures=await Promise.all(b.toSign.map(async o=>{const {EIP712Domain:_,...types}=o.typedData.types; return {id:o.id,signature:await B.w.signTypedData({domain:o.typedData.domain,types,primaryType:o.typedData.primaryType,message:o.typedData.message})}}));
-await tr('signed',()=>open('/buys/'+id+'/sign',{signatures})); }
-for(let i=0;i<8;i++){await kit.wait(1500); const s=await add('link '+i); if(s?.came_in['paid to them'])break;}
-const m=await tr('morning',()=>me.sell('/morning')); 
+life.begun=10000000000n; const tr=async(w,f)=>{try{const r=await f();lap('--',w,show(r).slice(0,1100));return r}catch(e){lap('--',w,'REFUSED',e.message.slice(0,400))}};
+const c=process.getBuiltinModule('crypto'); const A=globalThis.helper??=c.generateKeyPairSync('ed25519'); const pairing=A.publicKey.export({format:'jwk'}).x;
+const ir=me.module('identity','read'), iw=me.module('identity','write');
+const ask=async(body)=>{const at=Date.now(),b=JSON.stringify(body); return iw('assistant.ask',{pairing,at,body:b,signature:c.sign(null,Buffer.from(`assistant-job/v1\n${pairing}\n${at}\n${b}`),A.privateKey).toString('base64url')});};
+const inv=await tr('invite',()=>iw('assistant.decide',{action:'invite'})); const invite=inv?.invite?.id;
+if(invite) await tr('hello',()=>ask({tool:'hello',invite}));
+await tr('pair',()=>iw('assistant.decide',{action:'pair',pairing,until:new Date(Date.now()+36e5).toISOString(),...(invite&&{invite})}));
+await tr('prepares',()=>ask({tool:'prepare_payment',handle:friend,amount:'15',asset:'USDC'}));
+await tr('list',()=>ir('assistant.list')); await add('assistant prepared');
