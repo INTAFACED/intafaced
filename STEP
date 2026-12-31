@@ -1,5 +1,4 @@
 page.setDefaultTimeout(5000);
-await page.getByRole('button', { name: 'From your wallet', exact: true }).click(); await page.waitForTimeout(4000);
-let y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-list2'); print('list:', y.slice(y.lastIndexOf('On our own network')).slice(0,330));
-await page.reload(); await page.waitForTimeout(8000);
-y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-list3'); print('after reload:', y.slice(y.lastIndexOf('On our own network')).slice(0,330));
+await page.getByRole('button', { name: /^Sell 1 ETH if it falls/ }).click(); await page.waitForTimeout(5000);
+await t.snap('l-uncertain');
+let y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(y.slice(y.lastIndexOf('From your wallet')).slice(0,600));
