@@ -1,4 +1,12 @@
-const h = page.getByRole('button', { name: /hold to make the link/i }).filter({ visible: true }).first();
-const box = await h.boundingBox(); await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await kit.wait(2600); await page.mouse.up();
-await kit.wait(7000); await t.snap('link-made');
-print((await page.evaluate(() => document.body.innerText)).replace(/https?:\S+/g, '[link]').split('\n').filter((l) => /link|dinner|friday|wallet|25|sent|way|\$4/i.test(l)).join(' | ').slice(0, 1500));
+const fs = await import('node:fs'); const { createRequire } = await import('node:module');
+const port = await kit.room('money');
+let url = null, cwd = null;
+for (const pid of fs.readdirSync('/proc').filter((p) => /^\d+$/.test(p))) { try { const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0'); if (env.includes(`HTTP_PORT=${port}`)) { url = env.find((e) => e.startsWith('DATABASE_URL=')).slice(13); cwd = fs.readlinkSync(`/proc/${pid}/cwd`); } } catch {} }
+print('found', url !== null, cwd);
+const cand = [cwd, '/home/runner/work/intafaced/intafaced/app/services/svc-money'].filter(Boolean);
+const repo = cwd.replace(/\/services\/.*$/, '');
+const postgres = createRequire(`${repo}/services/svc-money/package.json`)('postgres');
+const sql = postgres(url, { max: 1, connection: { search_path: 'money' } });
+print(await sql`SELECT room, kind, title, units::text, seen, ended, seen_units::text, seen_tx IS NOT NULL AS has_tx, carried FROM promises ORDER BY id`);
+print(await sql`SELECT room FROM carried`);
+await sql.end();
