@@ -1,4 +1,4 @@
 globalThis.P = print;
 {
-const p=O.page; await mine(p); print('SEEN', await say(p,300)); await k(p).getByRole('button',{name:'Stop it'}).first().click(); await p.waitForTimeout(7000); print('STOP LOOK', await say(p,700)); await O.snap('z13-stop-look'); await hold(p, k(p), /^Hold/); await p.waitForTimeout(9000); print('PRESSED', await say(p,400), 'pool', await pool(), await ask('eth_blockNumber')); await O.snap('z14-stop-pressed');
+const p=O.page; await ask('evm_setIntervalMining',[4]); await p.waitForTimeout(12000); print('PAGE', await say(p,300)); await mine(p); print('STOPPED', await say(p,420), 'pool', await pool()); await O.snap('z15-stopped'); await row(p,'Friends').click(); await p.waitForTimeout(1500); print('friends', (await bx(p,900)));
 }
