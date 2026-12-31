@@ -207,8 +207,15 @@
     opacity: 0;
   }
   & .ledger .rowActions .noteIcon[data-has] {
-    color: var(--accent);
+    color: var(--fg);
     opacity: 1;
+  }
+  & .ledger .rowActions .noteIcon > b {
+    display: block;
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 550;
   }
   & tr:is(:hover, :focus-within) .noteIcon {
     opacity: 1;

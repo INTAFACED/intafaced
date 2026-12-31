@@ -10,7 +10,7 @@ const Panel = later<{ about: About; title: string; close: () => void }>(
   () => import('./NotePanel').then((m) => m.NotePanel),
   (p) => p.close,
 );
-/** `icon`: in a row of small buttons. There the note is only marked, and its words are its title. */
+/** `icon`: in a row of small buttons. There the setup stands, or a mark, and the words are its title. */
 export function Note({ of, icon }: { of: { market: MarketId; side: Side; openedAt: Time | null }; icon?: boolean }) {
   const p = usePlug(),
     [open, set] = useState(false),
@@ -34,7 +34,17 @@ export function Note({ of, icon }: { of: { market: MarketId; side: Side; openedA
           set(true);
         }}
       >
-        {icon ? <Icon name="list" size={12} /> : note ? <NoteSays setup={note.setup} words={note.words} /> : 'Note'}
+        {icon ? (
+          note?.setup ? (
+            <b>{note.setup}</b>
+          ) : (
+            <Icon name="list" size={12} />
+          )
+        ) : note ? (
+          <NoteSays setup={note.setup} words={note.words} />
+        ) : (
+          'Note'
+        )}
       </button>
       {open && <Panel about={of} title={`Note · ${name}`} close={() => set(false)} />}
     </>
