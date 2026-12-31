@@ -1,5 +1,7 @@
-await page.getByRole('button', { name: /^Test an idea/ }).first().click();
+await page.getByRole('button', { name: /Lost money|Buy BTC on the 1 minute chart/ }).last().click();
 await page.waitForTimeout(9000);
-await t.snap('lab-idea');
-const read = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(60, 2000) + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ') + ' @ ' + new URL(page.url()).pathname;
-return await read();
+const off = page.getByText('Continue in Your AI to keep').first();
+if (await off.count()) await off.scrollIntoViewIfNeeded();
+await t.snap('lab-test');
+const m = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+return m.slice(m.indexOf('Test an idea |')).slice(0, 2200) + '\nBUTTONS ' + (await page.locator('main button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,40)).filter(Boolean).slice(-14).join(' / ') + ' @ ' + new URL(page.url()).pathname + '\nTake it back count ' + await page.getByRole('button', { name: 'Take it back' }).count();
