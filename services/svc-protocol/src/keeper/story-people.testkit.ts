@@ -6,7 +6,6 @@ import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { getAddress, keccak256, type Address, type Hex } from 'viem';
 import type { PrivateKeyAccount } from 'viem/accounts';
 import { z } from 'zod';
-import { DEV_CHAIN_ID } from '../../scripts/dev-chain.js';
 import { createProtectedAccountRouter, type ProtectedAccounts } from './router.js';
 import type { Numbers, StoryNet } from './story-net.testkit.js';
 import type { Recovery, Vouch, VouchStore } from './vouch.js';
@@ -342,7 +341,7 @@ export class Tab {
       ...app.asksOver(() => (method, params) => this.node(method, params)),
       // Nobody here is on another network of the same name: `key-stays.test.ts` has those.
       made: () => false,
-      on: box(DEV_CHAIN_ID),
+      on: box(31_337),
       node: () => (method: string, params: unknown[]) => this.node(method, params),
       reach: async () => (method: string, params: unknown[]) => this.node(method, params),
       alone: (owner: string, work: () => Promise<unknown>) => app.alone(line, owner, work, true),
