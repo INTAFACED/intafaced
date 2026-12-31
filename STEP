@@ -1,8 +1,0 @@
-t = await home('laptop');
-await t.go('/activity').catch(()=>{});
-await t.go('/money');
-const P = t.page ?? page;
-for (let i=0;i<30;i++){ const x=await P.locator('.m-total').innerText().catch(()=>''); if(/\$499\.00\n\nIn your/.test(x) || /You can spend\n\$[1-9]/.test(x)) break; await P.waitForTimeout(1000); }
-await P.waitForTimeout(1500);
-await t.snap('money2');
-print(await P.locator('.m-total').innerText());
