@@ -1,0 +1,10 @@
+await page.goto(new URL('/lab', page.url()).href);
+const lab = page.locator('main.lab'), press = (n) => lab.getByRole('button', { name: n }).first();
+const field = lab.locator('textarea').first();
+await field.waitFor({ timeout: 30000 });
+await field.fill('Buy BTC on the 1 minute chart when it closes above 1, use a tenth of the money, stop at 0.1%');
+await lab.locator('button.press').first().click();
+await press('Yes, test this').click({ timeout: 20000 });
+const offer = page.locator('.alone-offer');
+await offer.first().waitFor({ timeout: 50000 }).catch(() => {});
+print(await offer.allInnerTexts());
