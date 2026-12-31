@@ -1,19 +1,8 @@
 await page.context().unrouteAll({behavior:'ignoreErrors'});
-let shape=null, n=0;
-await page.context().route(u=>/strategyRuns\.list/.test(u.href), async route=>{
-  try { const r=await route.fetch(); const j=await r.json(); const walk=o=>{ if(Array.isArray(o)) o.forEach(walk); else if(o && typeof o==='object'){ if('holds' in o){ shape ??= Object.keys(o); o.holds=null; n++; } Object.values(o).forEach(walk);} }; walk(j); return route.fulfill({response:r, json:j}); } catch { return route.abort(); }
-});
+let real=null, url=null;
+const on = async r => { if (/strategyRuns\.list/.test(r.url()) && r.status()===200 && !real) { try { let j=await r.json(); if (/together/.test(new URL(r.url()).pathname)) { const i=new URL(r.url()).searchParams.getAll('ask').findIndex(a=>/strategyRuns\.list/.test(a)); j=j.answers[i].body; } real=JSON.stringify(j); url=new URL(r.url()).pathname; } catch {} } };
+page.on('response', on);
 await page.goto(new URL('/home', page.url()).href);
-await page.waitForTimeout(16000);
-const out={n, shape};
-out.home=(await page.locator('body').innerText()).match(/[^\n]*(falls|idea|Ideas|read|known|had at|Waiting|exchange)[^\n]*/g);
-await t.snap('noholds-home');
-const box = page.getByRole('combobox',{name:'Search or say what to do'});
-for (const q of ['what if everything falls 10%','what if ETH falls 10%','am I safe']) {
-  await box.click(); await box.fill(q); await page.waitForTimeout(5000);
-  await t.snap('noholds-ask-'+q.replace(/[^a-z0-9]+/gi,'-'));
-  out[q]=(await page.locator('body').innerText()).match(/[^\n]*(falls|idea|Ideas|read|known|Reading|Waiting|Yes|No,)[^\n]*/g);
-  await box.fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
-  const b=page.getByRole('button',{name:'Back to now'}); if (await b.count()) await b.click();
-}
-return out;
+await page.waitForTimeout(14000);
+page.off('response', on);
+return {url, real: real && real.slice(0,2500)};
