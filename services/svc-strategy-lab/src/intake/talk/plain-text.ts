@@ -130,7 +130,7 @@ const SAME: readonly (readonly [string, string])[] = [
   ['bying', 'buying'],
   ['gose|goess|goes', 'goes'],
   [
-    '(?:its|it is|it s)(?= (?:back|at|up|down|above|below|over|under|plus|minus|in|been|not|still|already|more|less|higher|lower|cheaper|around|near|now|trading|going|red|green|oversold|overbought|gone|dropped|dropping|falling|rising|really|like|just|far|way|about|deeply|super|very|closed|closing|touching|on|out|off|within|between|outside|inside|\\d+(?:\\.\\d+)? (?:%|std|standard|stdevs?|sigma|deviations?|atrs?)))',
+    '(?:its|it is|it s)(?= (?:back|at|up|down|above|below|over|under|plus|minus|in|been|not|still|already|more|less|(?:higher|lower)(?! (?:bb|band|bollinger|low|high))|cheaper|around|near|now|trading|going|red|green|oversold|overbought|gone|dropped|dropping|falling|rising|really|like|just|far|way|about|deeply|super|very|closed|closing|touching|on|out|off|within|between|outside|inside|\\d+(?:\\.\\d+)? (?:%|std|standard|stdevs?|sigma|deviations?|atrs?)))',
     'it is',
   ],
   ['its|it s', 'its'],
@@ -855,7 +855,10 @@ export function plainText(text: string, names: CoinNames): string {
     .replace(/(^|[^\d\w.%)]|[^\d.%)] ) ?- ?(?=\d+(?:\.\d+)? ?(?:%|usd))/g, '$1 minus ')
     .replace(/((?:below|above|under|over|than|at|to|hits|reaches|[<>=]) ?)-(?=\d)/g, '$1 minus ')
     .replace(/\+ ?(?=\d+(?:\.\d+)? ?(?:%|usd))/g, ' plus ')
-    .replace(/(?<=\b(?:out|exit|sell|close|cover|sold|or) (?:at )?)\+ ?(?=\d)/g, ' plus ')
+    .replace(
+      /(?<=\b(?:out|exit|sell|close|cover|sold|or|dump|bail|leave|unload)(?: it| them| all| everything| out)? (?:at )?)\+ ?(?=\d)/g,
+      ' plus ',
+    )
     .replace(/((?:above|over|at|to|than|below|under|reaches|hits|[<>=]) ?)\+ ?(?=\d)/g, '$1 ')
     .replace(/\+/g, ' and ')
     // Every length of time in one form.
@@ -1098,7 +1101,7 @@ export function plainText(text: string, names: CoinNames): string {
     )
     // "Unless it already hit +12% first" is a target.
     .replace(
-      /\bunless (?:it |price )?(?:has |had |is )?(?:already )?(?:hits?|reaches|reached|makes|made|gains?|gained|up) (?:plus )?(\d+(?:\.\d+)?) %(?: (?:first|before|by then|earlier|already))*/g,
+      /(?<=\b(?:hold|holding|sell|exit|close|cover|out|keep)\b[^.;|]*)\bunless (?:it |price )?(?:has |had |is )?(?:already )?(?:hits?|reaches|reached|makes|made|gains?|gained|up) (?:plus )?(\d+(?:\.\d+)?) %(?! (?:today|on the|in |within|over|this|since))(?: (?:first|before|by then|earlier|already))*/g,
       ', take profit at $1 %',
     )
     // "Stop at the 10 candle high or 5% max, whichever is tighter".
