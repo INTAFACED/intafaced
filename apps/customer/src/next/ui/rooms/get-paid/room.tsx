@@ -13,7 +13,7 @@ import { OfferPage } from './offer.tsx';
 import { Receipt } from './receipt.tsx';
 import { Buying, Mine } from './buying.tsx';
 import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
-import { arrives, byDay, EXAMPLE, isExample, stateOf, timeOf } from './says.ts';
+import { arrives, partsSay, byDay, EXAMPLE, isExample, stateOf, timeOf } from './says.ts';
 import './room.css';
 
 export function Room({ at, ...here }: Here & Pick<ScreenProps, 'at'>): JSX.Element {
@@ -149,19 +149,19 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
   );
 }
 function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
-  const { arrived, coming } = morning;
+  const { arrived, parts, coming } = morning,
+    says =
+      arrived === null
+        ? 'The network can’t be read right now, so there is no sum. Nothing is lost.'
+        : late
+          ? 'This is from a moment ago. We keep asking.'
+          : [coming ? arrives(coming) : null, members(morning)].filter(Boolean).join(' ') || (parts?.got === '0' ? 'Nothing yet.' : '');
   return (
     <div className="gr-sum" aria-live="polite">
-      <h2>Arrived since yesterday</h2>
+      <h2>{parts !== null && parts.back !== '0' ? 'Kept since yesterday' : 'Arrived since yesterday'}</h2>
       <Sum>{arrived === null ? '–' : sum(arrived)}</Sum>
-      <p className="rk-note">
-        {arrived === null
-          ? 'The network can’t be read right now, so there is no sum. Nothing is lost.'
-          : late
-            ? 'This is from a moment ago. We keep asking.'
-            : [coming ? arrives(coming) : null, members(morning)].filter(Boolean).join(' ') ||
-              (arrived === '0' ? 'Nothing yet.' : 'In your wallet already.')}
-      </p>
+      {parts !== null && parts.got !== '0' ? <p className="rk-note">{partsSay(parts)}</p> : null}
+      {says === '' ? null : <p className="rk-note">{says}</p>}
     </div>
   );
 }

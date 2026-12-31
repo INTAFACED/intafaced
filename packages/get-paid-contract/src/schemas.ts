@@ -393,6 +393,8 @@ export const morningSchema = z.object({
   asOf: instantSchema.nullable(),
   /** What came since then, without what went back of it. */
   arrived: sumSchema.nullable(),
+  /** The same sum taken apart: `got` less `back` is `arrived`, and so is `wallet` with `spending`, where money that was paid by card lies. */
+  parts: z.object({ got: sumSchema, back: sumSchema, wallet: sumSchema, spending: sumSchema }).nullable(),
   coming: z.object({ amount: sumSchema, count: z.number().int(), certainIn: z.number().int().nullable() }).nullable(),
   /** The newest of them. `more`: so many others came too, and `arrived` counts them. */
   came: z.array(cameSchema),

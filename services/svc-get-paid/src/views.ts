@@ -413,6 +413,16 @@ export function aheadOf(judged: readonly { w: Whole; v: Verdict }[], now: bigint
 const MOST_CAME = 300,
   MOST_BUYS = 200,
   MOST_READ = 5_000;
+/** What came, what of it was given back, and where the rest lies. */
+function partsOf(lines: readonly Line[]) {
+  const kept = (how: PaymentRow['how']) => sumOf(lines.filter(({ p }) => p.how === how).map(({ p, back }) => cameUnits(p) - back));
+  return {
+    got: sumOf(lines.map(({ p }) => cameUnits(p))),
+    back: sumOf(lines.map(({ back }) => back)),
+    wallet: kept('wallet'),
+    spending: kept('card'),
+  };
+}
 /** Everything in it is read from the same rows, so the sum on top is always the sum of its lines. */
 export async function morningOf(app: App, me: string, since: Date): Promise<Morning> {
   const { sql } = app;
@@ -442,11 +452,18 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
   const views = await offerViews(app, offers, mine);
   const members = judged.filter(({ w, v }) => w.offer.kind === 'member' && v.state !== 'to_sign' && v.state !== 'unclear');
   const running = members.filter(({ v }) => v.state !== 'over');
+  // What went back again isn't theirs, so it isn't in it. A sum that misses somebody would be wrong, so then there is none.
+  const parts = now === null || mine.length >= MOST_READ ? null : partsOf(lines);
   return {
     since: since.toISOString(),
     asOf: app.head === null ? null : iso(app.head.time),
-    // What went back again isn't theirs, so it isn't in it. A sum that misses somebody would be wrong, so then there is none.
-    arrived: now === null || mine.length >= MOST_READ ? null : toAmount(sumOf(lines.map(({ p, back }) => cameUnits(p) - back))),
+    arrived: parts && toAmount(parts.wallet + parts.spending),
+    parts: parts && {
+      got: toAmount(parts.got),
+      back: toAmount(parts.back),
+      wallet: toAmount(parts.wallet),
+      spending: toAmount(parts.spending),
+    },
     coming:
       now === null
         ? null

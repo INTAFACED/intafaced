@@ -18,6 +18,18 @@ export function arrives({ amount, count, certainIn }: NonNullable<Morning['comin
   ].filter(Boolean);
   return said.length > 0 ? said.join(' ') : null;
 }
+/** What came, what of it was given back, and where the rest lies: a card pays into Spending, everything else into the wallet. */
+export function partsSay({ got, back, wallet, spending }: NonNullable<Morning['parts']>): string {
+  const places = [wallet === '0' ? null : `${sum(wallet)} in your wallet`, spending === '0' ? null : `${sum(spending)} in Spending`].filter(
+    Boolean,
+  );
+  return [
+    back === '0' ? null : `${sum(got)} came in, and ${got === back ? 'all of it' : sum(back)} was given back.`,
+    places.length > 0 ? `${places.join(', ')}.` : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
 /** By the days of wherever this person is. */
 export function byDay({ days }: Pick<Ahead, 'days'>): { day: string; amount: string; count: number }[] {
   const by = new Map<string, { day: string; amount: string; count: number }>();

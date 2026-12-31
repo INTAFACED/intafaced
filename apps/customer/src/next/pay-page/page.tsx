@@ -571,8 +571,8 @@ function stepsOf(page: Sold, { bought, months, place, invited }: StepsProps): re
         },
       ]
     : [];
-  // Stopped: nothing comes after it any more.
-  if (bought?.state === 'ends') return [signed, ...joins, paid];
+  // Stopped: nothing comes after it any more, and what hadn't come by then doesn't either.
+  if (bought?.state === 'ends') return [signed, ...joins, ...(arrived ? [paid] : [])];
   return [
     signed,
     ...joins,

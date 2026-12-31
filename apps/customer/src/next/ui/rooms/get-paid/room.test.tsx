@@ -65,6 +65,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
           short: [],
           more: 0,
           arrived: '0',
+          parts: { got: '0', back: '0', wallet: '0', spending: '0' },
           coming: null,
           ahead: null,
           practice: true,
@@ -167,6 +168,26 @@ it('a leader makes a new link for a member when somebody else signed with the ol
   expect(inviteAgain).toHaveBeenCalledWith('o1', 'm1');
   close();
 });
+// Catches: money that was given back, still told as theirs, and money from a card told to lie in the wallet.
+it('the sum on top is what they kept, and says what was given back and where the rest lies', () => {
+  const head = (parts: NonNullable<Morning['parts']>, arrived: string) => {
+    const { host, close } = draw('', 'maya', {
+      arrived,
+      parts,
+      came: [partial<Came>({ id: 'c1', code: CODE, from: 'Paid by card', amount: '1' })],
+    });
+    const said = host.querySelector('.gr-sum')?.textContent;
+    close();
+    return said;
+  };
+  expect(head({ got: '12.35', back: '12.35', wallet: '0', spending: '0' }, '0')).toBe(
+    'Kept since yesterday$0$12.35 came in, and all of it was given back.',
+  );
+  expect(head({ got: '42.5', back: '22.5', wallet: '15', spending: '5' }, '20')).toBe(
+    'Kept since yesterday$20$42.50 came in, and $22.50 was given back. $15 in your wallet, $5 in Spending.',
+  );
+  expect(head({ got: '8', back: '0', wallet: '0', spending: '8' }, '8')).toBe('Arrived since yesterday$8$8 in Spending.');
+});
 // Catches: a day that a leader typed, told back to them and to their member as the day after it.
 it('whoever is brought along has paid until the day that was typed', async () => {
   const offer = partial<Offer>({
@@ -188,7 +209,8 @@ it('whoever is brought along has paid until the day that was typed', async () =>
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(box, '@tom 2027-01-14');
     box?.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await press('Bring 1 member');
+  expect(host.textContent).toContain('Bring 1 member');
+  await act(async () => host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   const until = new Date(bring.mock.calls[0]?.[1][0]?.paidUntil ?? 0);
   expect([until.getFullYear(), until.getMonth(), until.getDate(), until.getHours()]).toEqual([2027, 0, 14, 23]);
   close();

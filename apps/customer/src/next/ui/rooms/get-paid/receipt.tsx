@@ -12,14 +12,16 @@ import { timeOf } from './says.ts';
 /** Only money that nothing can take back, and of which nothing went back, is offered for trading. What was paid by card isn't in the wallet at all. */
 export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing' | 'wallet'>): boolean =>
   c.wallet !== null && c.final && c.back === '0' && c.backComing === '0';
-const whereIs = ({ wallet, final, stray, from }: Came): string =>
+const whereIs = ({ wallet, final, stray, from, back, backComing, left }: Came): string =>
   stray
     ? `${from} sent this by themselves and never said yes to it here, so it bought nothing. If you don’t know what it is for, give it back.`
-    : wallet === null
-      ? 'Paid by card.'
-      : final
-        ? 'In your wallet, for good.'
-        : 'In your wallet. It is certain in a few minutes.';
+    : back !== '0' || backComing !== '0'
+      ? `${sum(left)} of it stays in ${wallet === null ? 'Spending' : 'your wallet'}.`
+      : wallet === null
+        ? 'Paid by card, and in Spending.'
+        : final
+          ? 'In your wallet, for good.'
+          : 'In your wallet. It is certain in a few minutes.';
 
 export function Receipt({ code, id }: { code: string; id: string }): JSX.Element {
   const { engine, Box, to, trade } = useHere(),
