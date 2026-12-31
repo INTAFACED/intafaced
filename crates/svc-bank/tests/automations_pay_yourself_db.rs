@@ -172,6 +172,23 @@ fn realised(amount: &str, accounts: &[(&str, &str)]) -> Read {
 }
 
 impl RealisedSource for Trade {
+    fn weekly_enabled(&self) -> bool {
+        true
+    }
+    fn net(
+        &self,
+        user_id: &str,
+        asset: &str,
+        since: Instant,
+        until: Instant,
+    ) -> Result<Read, Refusal> {
+        let mut answer = self.realised(user_id, asset, since, Some(until))?;
+        if let Read::Realised(r) = &mut answer {
+            r.venue_id = "intafaced-practice".to_owned();
+            r.as_of = until;
+        }
+        Ok(answer)
+    }
     fn realised(
         &self,
         user_id: &str,
@@ -796,4 +813,69 @@ fn a_week_with_no_profit_prepares_nothing_and_a_failed_read_leaves_the_rule_due_
         json::parse(r#"{"prepared":0,"nothing":1,"unread":0}"#).unwrap()
     );
     assert_eq!(db.count("SELECT count(*) FROM bank.pay_yourself_moves"), 0);
+}
+
+#[test]
+fn net_rule_remembers_its_high_across_a_loss_recovery_and_restart() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    let plan = call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    assert_eq!(field(&plan, "earnings"), Json::str("share"));
+    let due = |b: &Bank, day: &str, amount: &str| {
+        set_now(day);
+        b.trade.answers(realised(amount, &[(OWNER, amount)]));
+        assert_eq!(run_due(b, Some("svc-bank"), r#"{"limit":10}"#).0, 200);
+    };
+    due(&b, "2026-11-20T00:00:01Z", "200");
+    due(&b, "2026-11-20T00:01:00Z", "200");
+    let first = moves(&db, ADA);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].3, "51.00");
+    assert_eq!(
+        record(&b, ADA, &first[0].0, OTHER_OWNER, "1", "51").code(),
+        "bank.pay_yourself_conflict"
+    );
+    assert_eq!(record(&b, ADA, &first[0].0, OWNER, "1", "51").code(), "ok");
+    drop(b);
+    let again = bank(&db, true);
+    due(&again, "2026-11-27T00:00:01Z", "50");
+    due(&again, "2026-12-04T00:00:01Z", "200");
+    assert_eq!(moves(&db, ADA).len(), 1);
+    due(&again, "2026-12-11T00:00:01Z", "240");
+    let last = moves(&db, ADA);
+    assert_eq!(last.len(), 2);
+    assert_eq!(last[1].3, "11.00");
+    assert!(moves(&db, BOB).is_empty());
+}
+
+#[test]
+fn changing_to_net_excludes_manual_payments_from_before_the_new_rule() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-12T10:00:00Z");
+    set_rule(&b, ADA, "friday", "100").ok();
+    b.trade.answers(realised("-1", &[(OWNER, "-1")]));
+    set_now("2026-11-13T00:01:00Z");
+    assert_eq!(run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).0, 200);
+    set_now("2026-11-16T10:00:00Z");
+    record(&b, ADA, "pay-yourself:manual:older", OWNER, "1", "50").ok();
+    set_now("2026-11-18T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    set_now("2026-11-20T00:01:00Z");
+    b.trade.answers(realised("40", &[(OWNER, "40")]));
+    assert_eq!(run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).0, 200);
+    assert_eq!(moves(&db, ADA)[1].3, "11.00");
 }

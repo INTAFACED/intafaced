@@ -22,12 +22,26 @@ fn pay_in_wired(env: &BankEnv) -> bool {
         && set("BANK_TEST_PAY_IN_TOKEN")
 }
 
+pub fn weekly_enabled(env: &BankEnv) -> bool {
+    let raw = |k: &str| env.raw.get(k).map(String::as_str);
+    matches!(raw("APP_ENV"), Some("dev" | "test"))
+        && raw("BANK_TEST_PARTNER") == Some("test")
+        && raw("BANK_WEEKLY_PAYDAY") == Some("on")
+}
 pub fn timers(env: &BankEnv) -> Vec<Timer> {
-    vec![Timer {
+    let mut timers = vec![Timer {
         name: "TEST pay-in chain poll",
         slice: Slice::Partner,
         every: pay_in_wired(env).then_some(Duration::from_secs(1)),
-    }]
+    }];
+    if weekly_enabled(env) {
+        timers.push(Timer {
+            name: "Weekly earnings",
+            slice: Slice::Automations,
+            every: Some(Duration::from_secs(30)),
+        });
+    }
+    timers
 }
 
 pub fn every(

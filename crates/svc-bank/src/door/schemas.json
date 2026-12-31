@@ -2071,7 +2071,8 @@
       "t": "object",
       "shape": [
         ["weekday", 247],
-        ["cap", 27]
+        ["cap", 27],
+        ["earnings", 470]
       ],
       "catchall": "strict"
     },
@@ -3912,6 +3913,14 @@
         ["payIn", 394]
       ],
       "catchall": "strict"
+    },
+    {
+      "t": "optional",
+      "in": 471
+    },
+    {
+      "t": "enum",
+      "values": ["fixed", "share", "paused"]
     }
   ],
   "inputs": {
