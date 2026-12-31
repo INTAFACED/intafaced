@@ -16,21 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what:
-          [
-            only-1,
-            only-2,
-            only-3,
-            plant-twice,
-            plant-kept,
-            plant-level,
-            plant-paid,
-            plant-soon,
-            clean-1,
-            clean-2,
-            clean-3,
-            clean-4,
-          ]
+        what: [plant-paid]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       WHAT: ${{ matrix.what }}

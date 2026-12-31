@@ -12,4 +12,6 @@ const PLANTS = {
 const [file, what] = PLANTS[process.argv[2]];
 const text = readFileSync(SRC + file, 'utf8');
 if (!what.test(text)) throw new Error(`${file}: not there`);
-writeFileSync(SRC + file, text.replace(what, ''));
+const without = text.replace(what, '');
+// The amount as it was asked, whether it was paid or not.
+writeFileSync(SRC + file, process.argv[2] === 'paid' ? without.replace(/const needs = [^\n]*/, 'const needs = need;') : without);
