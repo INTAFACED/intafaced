@@ -1,9 +1,0 @@
-const body = () => page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '));
-t = await home('laptop'); await goAi(t, page); await page.waitForTimeout(8000);
-const seen = [];
-for (const name of ['BTC, 12 and 26', 'Buy BTC on the 1 hour', 'SOL, 10 and 30', 'Buy SOL on the 1 hour']) {
-  const b = page.locator('button:visible', { hasText: name });
-  if (await b.count()) { await b.first().click(); await page.waitForTimeout(6000); const s = await body(); seen.push([name, s.match(/Lost today \| [^|]+\| Lost in all \| [^|]+/)?.[0], s.match(/It is over since[^|]*/)?.[0]]); }
-}
-await page.locator('button:visible', { hasText: 'Connect your assistant' }).count().then(n => seen.push(['connectButton', n]));
-return seen;
