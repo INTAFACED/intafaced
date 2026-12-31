@@ -1,8 +1,11 @@
 t = await home('phone');
 const p = t.page;
-const make = p.getByRole('button',{name:'Make my main key'});
-if (!(await make.isVisible())) { await p.getByText('Protect your money').first().click(); await p.waitForTimeout(3000); }
-await make.click();
+const cdp = await p.context().newCDPSession(p);
+await cdp.send('WebAuthn.enable');
+const a = await cdp.send('WebAuthn.addVirtualAuthenticator', {options:{protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true}}).catch(e=>({err:e.message}));
+print(a.err || 'added');
+await p.getByText('Protect your money').first().click(); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:'Make my main key'}).click();
 await p.waitForTimeout(8000);
 await t.snap('g-key');
 const s = (await p.locator('body').innerText()); print(s.slice(s.lastIndexOf('Protect your money')));
