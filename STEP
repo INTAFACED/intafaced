@@ -1,4 +1,4 @@
 const p = t4.page;
-await p.getByRole('dialog').getByRole('button',{name:/^Protect your money/}).click(); await p.waitForTimeout(9000);
-await t4.snap('protect');
+await p.getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(12000);
+await t4.snap('key');
 return { txt:(await p.getByRole('dialog').last().innerText().catch(()=>p.locator('body').innerText())).slice(0,2500), press:(await kit.pressable(p)).slice(0,1500) };
