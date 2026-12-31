@@ -945,6 +945,7 @@ const spend = later(() =>
     createSpend({
       mine: safeMoneyUser,
       pay: pay.now,
+      signs: pay.here,
       plan: payPlan,
       have: money.have,
       ways: liveMoney.ways,
