@@ -62,14 +62,15 @@ export function columns(list: readonly Candle[]): Columns {
   const n = list.length,
     make = () => new Float64Array(n);
   const out: Columns = { n, t: make(), o: make(), h: make(), l: make(), c: make(), v: make() };
-  for (let i = 0; i < n; i++) {
-    const b = list[i] as Candle;
+  let i = 0;
+  for (const b of list) {
     out.t[i] = b.t;
     out.o[i] = b.o;
     out.h[i] = b.h;
     out.l[i] = b.l;
     out.c[i] = b.c;
     out.v[i] = b.v;
+    i += 1;
   }
   return out;
 }
@@ -78,7 +79,9 @@ export function columns(list: readonly Candle[]): Columns {
 
 const NONE = Number.NaN;
 const blank = (n: number): Line => new Float64Array(n).fill(NONE);
-const at = (x: Line, i: number): number => x[i] as number;
+const at = (x: Line, i: number): number => x[i] ?? NONE;
+/** What the person set, in the order the study names its numbers. */
+const arg = (set: readonly number[], i: number): number => set[i] ?? NONE;
 function each(n: number, f: (i: number) => number): Line {
   const out = new Float64Array(n);
   for (let i = 0; i < n; i++) out[i] = f(i);
@@ -175,10 +178,10 @@ function extreme(x: Line, len: number, sign: 1 | -1): Line {
       begun = i + 1;
       continue;
     }
-    while (line.length > head && at(x, line[line.length - 1] as number) * sign <= v * sign) line.pop();
+    while (line.length > head && at(x, line[line.length - 1] ?? NONE) * sign <= v * sign) line.pop();
     line.push(i);
-    if ((line[head] as number) <= i - len) head++;
-    if (i - begun >= len - 1) out[i] = at(x, line[head] as number);
+    if ((line[head] ?? NONE) <= i - len) head++;
+    if (i - begun >= len - 1) out[i] = at(x, line[head] ?? NONE);
   }
   return out;
 }
@@ -350,7 +353,7 @@ export const STUDIES: readonly Study[] = [
     on: 'price',
     inputs: [len(20)],
     traces: [{ name: 'MA', ink: SAND }],
-    run: (c, p) => [sma(c.c, p[0]!)],
+    run: (c, p) => [sma(c.c, arg(p, 0))],
   },
   {
     id: 'ema',
@@ -360,7 +363,7 @@ export const STUDIES: readonly Study[] = [
     on: 'price',
     inputs: [len(21)],
     traces: [{ name: 'EMA', ink: SKY }],
-    run: (c, p) => [ema(c.c, p[0]!)],
+    run: (c, p) => [ema(c.c, arg(p, 0))],
   },
   {
     id: 'wma',
@@ -370,7 +373,7 @@ export const STUDIES: readonly Study[] = [
     on: 'price',
     inputs: [len(20)],
     traces: [{ name: 'WMA', ink: SEA }],
-    run: (c, p) => [wma(c.c, p[0]!)],
+    run: (c, p) => [wma(c.c, arg(p, 0))],
   },
   {
     id: 'hma',
@@ -380,7 +383,7 @@ export const STUDIES: readonly Study[] = [
     on: 'price',
     inputs: [len(9)],
     traces: [{ name: 'HMA', ink: ROSE }],
-    run: (c, p) => [hma(c.c, p[0]!)],
+    run: (c, p) => [hma(c.c, arg(p, 0))],
   },
   {
     id: 'vwap',
@@ -390,7 +393,7 @@ export const STUDIES: readonly Study[] = [
     on: 'price',
     inputs: [{ name: 'Days', first: 1, min: 1, max: 30 }],
     traces: [{ name: 'VWAP', ink: LILAC }],
-    run: (c, p) => [vwap(c, p[0]!)],
+    run: (c, p) => [vwap(c, arg(p, 0))],
   },
   {
     id: 'bb',
@@ -404,9 +407,9 @@ export const STUDIES: readonly Study[] = [
       { name: 'Lower', ink: SKY },
     ],
     run: (c, p) => {
-      const mid = sma(c.c, p[0]!),
-        far = deviation(c.c, p[0]!);
-      return [each(c.n, (i) => at(mid, i) + p[1]! * at(far, i)), mid, each(c.n, (i) => at(mid, i) - p[1]! * at(far, i))];
+      const mid = sma(c.c, arg(p, 0)),
+        far = deviation(c.c, arg(p, 0));
+      return [each(c.n, (i) => at(mid, i) + arg(p, 1) * at(far, i)), mid, each(c.n, (i) => at(mid, i) - arg(p, 1) * at(far, i))];
     },
   },
   {
@@ -421,9 +424,9 @@ export const STUDIES: readonly Study[] = [
       { name: 'Lower', ink: SEA },
     ],
     run: (c, p) => {
-      const mid = ema(c.c, p[0]!),
-        far = atr(c, p[2]!);
-      return [each(c.n, (i) => at(mid, i) + p[1]! * at(far, i)), mid, each(c.n, (i) => at(mid, i) - p[1]! * at(far, i))];
+      const mid = ema(c.c, arg(p, 0)),
+        far = atr(c, arg(p, 2));
+      return [each(c.n, (i) => at(mid, i) + arg(p, 1) * at(far, i)), mid, each(c.n, (i) => at(mid, i) - arg(p, 1) * at(far, i))];
     },
   },
   {
@@ -439,8 +442,8 @@ export const STUDIES: readonly Study[] = [
       { name: 'Lower', ink: SKY },
     ],
     run: (c, p) => {
-      const hi = highest(c.h, p[0]!),
-        lo = lowest(c.l, p[0]!);
+      const hi = highest(c.h, arg(p, 0)),
+        lo = lowest(c.l, arg(p, 0));
       return [hi, each(c.n, (i) => (at(hi, i) + at(lo, i)) / 2), lo];
     },
   },
@@ -451,7 +454,7 @@ export const STUDIES: readonly Study[] = [
     on: 'price',
     inputs: [len(10), width(3)],
     traces: [{ name: 'Supertrend', ink: PALE, as: 'flip' }],
-    run: (c, p) => [supertrend(c, p[0]!, p[1]!)],
+    run: (c, p) => [supertrend(c, arg(p, 0), arg(p, 1))],
   },
   {
     id: 'sar',
@@ -464,7 +467,7 @@ export const STUDIES: readonly Study[] = [
       { name: 'Most', first: 0.2, min: 0.01, max: 1, step: 0.05 },
     ],
     traces: [{ name: 'SAR', ink: PALE, as: 'dots' }],
-    run: (c, p) => [sar(c, p[0]!, p[1]!)],
+    run: (c, p) => [sar(c, arg(p, 0), arg(p, 1))],
   },
   {
     id: 'ichi',
@@ -475,9 +478,9 @@ export const STUDIES: readonly Study[] = [
     traces: [
       { name: 'Turning', ink: SKY },
       { name: 'Base', ink: ROSE },
-      { name: 'Cloud A', ink: SEA, to: 3, ahead: (p) => p[1]! - 1 },
-      { name: 'Cloud B', ink: SAND, ahead: (p) => p[1]! - 1 },
-      { name: 'Lagging', ink: PALE, ahead: (p) => 1 - p[1]! },
+      { name: 'Cloud A', ink: SEA, to: 3, ahead: (p) => arg(p, 1) - 1 },
+      { name: 'Cloud B', ink: SAND, ahead: (p) => arg(p, 1) - 1 },
+      { name: 'Lagging', ink: PALE, ahead: (p) => 1 - arg(p, 1) },
     ],
     run: (c, p) => {
       const mid = (n: number) => {
@@ -485,9 +488,9 @@ export const STUDIES: readonly Study[] = [
           lo = lowest(c.l, n);
         return each(c.n, (i) => (at(hi, i) + at(lo, i)) / 2);
       };
-      const turning = mid(p[0]!),
-        base = mid(p[1]!);
-      return [turning, base, each(c.n, (i) => (at(turning, i) + at(base, i)) / 2), mid(p[2]!), c.c];
+      const turning = mid(arg(p, 0)),
+        base = mid(arg(p, 1));
+      return [turning, base, each(c.n, (i) => (at(turning, i) + at(base, i)) / 2), mid(arg(p, 2)), c.c];
     },
   },
   {
@@ -499,7 +502,7 @@ export const STUDIES: readonly Study[] = [
     traces: [{ name: 'RSI', ink: LILAC }],
     marks: [30, 70],
     range: [0, 100],
-    run: (c, p) => [rsi(c.c, p[0]!)],
+    run: (c, p) => [rsi(c.c, arg(p, 0))],
   },
   {
     id: 'macd',
@@ -515,10 +518,10 @@ export const STUDIES: readonly Study[] = [
     ],
     marks: [0],
     run: (c, p) => {
-      const fast = ema(c.c, p[0]!),
-        slow = ema(c.c, p[1]!),
+      const fast = ema(c.c, arg(p, 0)),
+        slow = ema(c.c, arg(p, 1)),
         line = each(c.n, (i) => at(fast, i) - at(slow, i)),
-        signal = ema(line, p[2]!);
+        signal = ema(line, arg(p, 2));
       return [each(c.n, (i) => at(line, i) - at(signal, i)), line, signal];
     },
   },
@@ -535,8 +538,8 @@ export const STUDIES: readonly Study[] = [
     marks: [20, 80],
     range: [0, 100],
     run: (c, p) => {
-      const k = sma(within(c.c, highest(c.h, p[0]!), lowest(c.l, p[0]!)), p[1]!);
-      return [k, sma(k, p[2]!)];
+      const k = sma(within(c.c, highest(c.h, arg(p, 0)), lowest(c.l, arg(p, 0))), arg(p, 1));
+      return [k, sma(k, arg(p, 2))];
     },
   },
   {
@@ -552,9 +555,9 @@ export const STUDIES: readonly Study[] = [
     marks: [20, 80],
     range: [0, 100],
     run: (c, p) => {
-      const r = rsi(c.c, p[0]!),
-        k = sma(within(r, highest(r, p[1]!), lowest(r, p[1]!)), p[2]!);
-      return [k, sma(k, p[3]!)];
+      const r = rsi(c.c, arg(p, 0)),
+        k = sma(within(r, highest(r, arg(p, 1)), lowest(r, arg(p, 1))), arg(p, 2));
+      return [k, sma(k, arg(p, 3))];
     },
   },
   {
@@ -565,7 +568,7 @@ export const STUDIES: readonly Study[] = [
     on: 'lane',
     inputs: [len(14)],
     traces: [{ name: 'ATR', ink: ROSE }],
-    run: (c, p) => [atr(c, p[0]!)],
+    run: (c, p) => [atr(c, arg(p, 0))],
   },
   {
     id: 'adx',
@@ -580,7 +583,7 @@ export const STUDIES: readonly Study[] = [
       { name: '−DI', ink: ROSE },
     ],
     marks: [25],
-    run: (c, p) => adx(c, p[0]!),
+    run: (c, p) => adx(c, arg(p, 0)),
   },
   {
     id: 'cci',
@@ -590,7 +593,7 @@ export const STUDIES: readonly Study[] = [
     inputs: [len(20)],
     traces: [{ name: 'CCI', ink: SEA }],
     marks: [-100, 100],
-    run: (c, p) => [cci(c, p[0]!)],
+    run: (c, p) => [cci(c, arg(p, 0))],
   },
   {
     id: 'mfi',
@@ -601,7 +604,7 @@ export const STUDIES: readonly Study[] = [
     traces: [{ name: 'MFI', ink: SEA }],
     marks: [20, 80],
     range: [0, 100],
-    run: (c, p) => [mfi(c, p[0]!)],
+    run: (c, p) => [mfi(c, arg(p, 0))],
   },
   {
     id: 'wr',
@@ -612,7 +615,7 @@ export const STUDIES: readonly Study[] = [
     traces: [{ name: '%R', ink: LILAC }],
     marks: [-80, -20],
     range: [-100, 0],
-    run: (c, p) => [within(c.c, highest(c.h, p[0]!), lowest(c.l, p[0]!)).map((v) => v - 100)],
+    run: (c, p) => [within(c.c, highest(c.h, arg(p, 0)), lowest(c.l, arg(p, 0))).map((v) => v - 100)],
   },
   {
     id: 'roc',
@@ -623,7 +626,7 @@ export const STUDIES: readonly Study[] = [
     inputs: [len(9)],
     traces: [{ name: 'ROC', ink: SKY }],
     marks: [0],
-    run: (c, p) => [each(c.n, (i) => (i < p[0]! ? NONE : 100 * (at(c.c, i) / at(c.c, i - p[0]!) - 1)))],
+    run: (c, p) => [each(c.n, (i) => (i < arg(p, 0) ? NONE : 100 * (at(c.c, i) / at(c.c, i - arg(p, 0)) - 1)))],
   },
   {
     id: 'obv',

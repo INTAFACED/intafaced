@@ -29,10 +29,13 @@ export function wrongWith(side: WatchSide): string | null {
   const study = studyOf(side.id);
   if (!study) return 'no such study';
   if (DEPENDS_ON_START.has(side.id)) return 'it depends on where the chart begins';
-  if (side.line >= study.traces.length) return 'no such line';
-  if ((study.traces[side.line]!.ahead?.(side.set) ?? 0) !== 0) return 'it is drawn beside its own candle';
+  const trace = study.traces[side.line];
+  if (!trace) return 'no such line';
+  if ((trace.ahead?.(side.set) ?? 0) !== 0) return 'it is drawn beside its own candle';
   if (side.set.length !== study.inputs.length) return 'not the numbers it takes';
-  if (study.inputs.some((input, i) => !(side.set[i]! >= input.min && side.set[i]! <= input.max))) return 'not the numbers it takes';
+  const outside = (value: number | undefined, { min, max }: { min: number; max: number }): boolean =>
+    value === undefined || !(value >= min && value <= max);
+  if (study.inputs.some((input, i) => outside(side.set[i], input))) return 'not the numbers it takes';
   if (study.inputs.some((input, i) => !input.step && !Number.isInteger(side.set[i]))) return 'not the numbers it takes';
   return null;
 }
@@ -41,7 +44,7 @@ export function wrongWith(side: WatchSide): string | null {
 export function candlesFor({ what, than }: Watch, frameMs: number): number {
   const of = (side: WatchSide): number => {
     if (side.is !== 'study') return 2;
-    if (side.id === 'vwap') return Math.ceil((side.set[0]! * DAY) / frameMs) + 2;
+    if (side.id === 'vwap') return Math.ceil(((side.set[0] ?? 1) * DAY) / frameMs) + 2;
     return Math.max(LEAST, MEMORY * side.set.reduce((sum, one) => sum + one, 0));
   };
   return Math.max(of(what), of(than));
@@ -65,7 +68,7 @@ export function valuesOf(side: WatchSide, c: Columns): Line {
     case 'line':
       return lineOf(side, c);
     case 'study':
-      return wrongWith(side) === null ? (studyOf(side.id)!.run(c, side.set)[side.line] ?? flat(c.n, Number.NaN)) : flat(c.n, Number.NaN);
+      return (wrongWith(side) === null ? studyOf(side.id)?.run(c, side.set)[side.line] : undefined) ?? flat(c.n, Number.NaN);
     case 'fact':
       return flat(c.n, Number.NaN);
   }
@@ -83,7 +86,7 @@ export function readings(watch: Watch, candles: readonly Candle[]): readonly See
   const c = columns(candles),
     what = valuesOf(watch.what, c),
     than = valuesOf(watch.than, c);
-  return candles.map((one, i) => ({ t: one.t, what: what[i]!, than: than[i]!, price: one.c }));
+  return candles.map((one, i) => ({ t: one.t, what: what[i] ?? Number.NaN, than: than[i] ?? Number.NaN, price: one.c }));
 }
 
 export type Verdict =
@@ -96,15 +99,15 @@ export type Verdict =
  * `candles` holds finished ones only.
  */
 export function atClose(watch: Watch, candles: readonly Candle[], since: number): Verdict {
-  const all = readings(watch, candles);
-  let last: Verdict = { is: 'unknown' };
-  for (let i = 1; i < all.length; i++) {
-    const seen = all[i]!,
-      before = all[i - 1]!,
-      where = whereOf(seen.what, seen.than);
-    if (seen.t < since) continue;
+  let last: Verdict = { is: 'unknown' },
+    before: Seen | null = null;
+  for (const seen of readings(watch, candles)) {
+    const was = before;
+    before = seen;
+    if (!was || seen.t < since) continue;
+    const where = whereOf(seen.what, seen.than);
     if (where === null) return { is: 'unknown' };
-    if (rings(watch.way, whereOf(before.what, before.than), where)) return { is: 'rings', seen, where };
+    if (rings(watch.way, whereOf(was.what, was.than), where)) return { is: 'rings', seen, where };
     last = { is: 'quiet', where, seen };
   }
   return last;

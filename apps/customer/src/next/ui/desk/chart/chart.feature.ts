@@ -14,7 +14,7 @@ export default {
   panels: ['chart'],
   code: [
     'apps/customer/src/next/ui/desk/chart/Chart.tsx',
-    'apps/customer/src/next/ui/desk/chart/studies.ts#STUDIES',
+    'packages/conditions/src/studies.ts#STUDIES',
     'apps/customer/src/next/ui/desk/chart/drawings.ts',
     'apps/customer/src/next/ui/desk/chart/marks.ts',
     'apps/customer/src/next/ui/phone/candles.tsx',

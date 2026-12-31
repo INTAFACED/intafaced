@@ -10,8 +10,8 @@ function plain(value: number): string {
     digits = far >= 1000 ? 1 : far >= 1 ? 2 : far === 0 ? 0 : Math.min(12, 3 - Math.floor(Math.log10(far)));
   const text = value.toFixed(digits),
     cut = text.includes('.') ? text.replace(/\.?0+$/, '') : text,
-    [whole, rest] = cut.replace('-', '').split('.');
-  return `${value < 0 && Number(cut) !== 0 ? '−' : ''}${whole!.replace(/\B(?=(\d{3})+$)/g, ',')}${rest ? `.${rest}` : ''}`;
+    [whole = '', rest] = cut.replace('-', '').split('.');
+  return `${value < 0 && Number(cut) !== 0 ? '−' : ''}${whole.replace(/\B(?=(\d{3})+$)/g, ',')}${rest ? `.${rest}` : ''}`;
 }
 const percent = (share: number): string => `${plain(Number((share * 100).toPrecision(6)))}%`;
 function dollars(value: number): string {
@@ -39,7 +39,8 @@ export function sideName(side: WatchSide): string {
       const study = studyOf(side.id);
       if (!study) return side.id;
       const name = [study.short, ...side.set].join(' ');
-      return study.traces.length > 1 && study.traces[side.line]!.name !== study.short ? `${name} ${study.traces[side.line]!.name}` : name;
+      const line = study.traces[side.line]?.name;
+      return study.traces.length > 1 && line !== undefined && line !== study.short ? `${name} ${line}` : name;
     }
   }
 }

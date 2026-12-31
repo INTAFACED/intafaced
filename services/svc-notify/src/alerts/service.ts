@@ -67,6 +67,7 @@ import {
   type WebhookDelivery,
 } from './webhook.js';
 import type { DeliveryRecord } from '../channel-store.js';
+import type { Notification } from '../store.js';
 import {
   AlertKindUnpublishedError,
   AlertPortfolioUnpublishedError,
