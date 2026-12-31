@@ -1,4 +1,4 @@
-await t.go('/money'); await t.draws(30);
-await page.getByRole('tab',{name:'Add money'}).or(page.getByRole('button',{name:'Add money',exact:true})).first().click(); await t.draws(60);
-await t.snap('add-money');
-print((await page.locator('aside, [class*=rail], main').last().innerText().catch(()=>'' )).slice(0,1500));
+const got = [];
+page.on('response', async r => { if (/payYourself\.summary|partner\.holds|partnerHolds/i.test(r.url())) { try { got.push(r.status()+' '+r.url().split('/api/')[1].slice(0,60)+' '+(await r.text()).replace(/0x[0-9a-fA-F]{6,}/g,'0x…').slice(0,900)); } catch {} } });
+await page.reload(); await t.draws(150);
+print([...new Set(got)].slice(0,3).join('\n'));
