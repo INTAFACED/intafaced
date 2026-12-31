@@ -151,6 +151,8 @@ export interface Terms {
   /** What the trader holds already at the start: `leave` it until they are out of it, or `join` at that hour's price. */
   readonly atStart: 'leave' | 'join';
   readonly appFeeBps: Amount;
+  /** By so much worse than the price each order that answers a trade of theirs comes in. Left out: by nothing. */
+  readonly worseBps?: Amount;
 }
 
 /**

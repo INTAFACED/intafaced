@@ -50,7 +50,7 @@ jobs:
           ! grep -q "error TS" /tmp/types
       - if: matrix.part == 'form'
         run: |
-          git fetch -q --depth=1 origin wallet/app-wallet-sends
+          git fetch -q --depth=1 origin main
           git diff --name-only --diff-filter=AM FETCH_HEAD HEAD -- '*.ts' '*.tsx' '*.mjs' '*.mts' > /tmp/those
           xargs npx prettier --check < /tmp/those
           xargs npx --no-install oxlint < /tmp/those
