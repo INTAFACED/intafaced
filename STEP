@@ -1,6 +1,2 @@
-t = await home('phone');
-await page.goto(new URL('/uc/account?kept=protect', page.url()).href);
-await page.waitForTimeout(5000);
-await t.snap('gh-kept-phone-start');
 const main = await page.locator('body').innerText();
-return { text: main.slice(0, 600), press: (await kit.pressable(page)).slice(0, 1500) };
+return { text: main.slice(1000, 3000), vp: page.viewportSize() };
