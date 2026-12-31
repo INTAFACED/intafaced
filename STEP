@@ -1,15 +1,12 @@
 await t.go('/home').catch(()=>{}); await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(5000);
 await page.getByRole('tab',{name:/^History/}).or(page.getByRole('button',{name:/^History/})).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('tab',{name:'Results'}).or(page.getByRole('button',{name:'Results'})).first().click(); await page.waitForTimeout(2500);
-const res = page.locator('.results').first();
-const read = async()=> (await res.innerText()).replace(/\s+/g,' ').replace(/(\d+ trades: fewer.*?next)/,'').slice(0,700);
-const out = {};
-for (const p of ['Today','7d','30d','This month','This year','All']) { await page.locator('.resultsPick').getByText(p,{exact:true}).click(); await page.waitForTimeout(500); out[p]=(await read()).match(/Result \S+ Win rate \S+ \d+ of \d+/)?.[0]; }
-for (const by of ['Market','Setup','Side','Closed by','Time held','Weekday','Hour opened']) { await page.locator('.resultsPick select[aria-label="Compare by"]').selectOption(by); await page.waitForTimeout(500); out[by]=(await res.locator('table').innerText()).replace(/\s+/g,' ').replace(/^.*?Result /,''); if(by==='Setup') await t.snap('r4-by-setup'); }
-await page.locator('.resultsPick select[aria-label="Setup"]').selectOption('Breakout').catch(e=>out.se=e.message.slice(0,200));
-await page.waitForTimeout(700); out.onlyBreakout=await read(); await t.snap('r5-breakout');
-await page.locator('.resultsPick select[aria-label="Setup"]').selectOption('').catch(()=>{});
-await page.locator('.resultsPick select[aria-label="Side"]').selectOption('long'); await page.waitForTimeout(500); out.long=(await read()).slice(0,100);
-await page.locator('.resultsPick select[aria-label="Side"]').selectOption(''); await page.locator('.resultsPick select[aria-label="Market"]').selectOption({label: (await page.locator('.resultsPick select[aria-label="Market"]').locator('option').allInnerTexts()).find(x=>/SOL|Solana/.test(x))}); await page.waitForTimeout(500); out.sol=(await read()).slice(0,100);
-await page.locator('.resultsPick select[aria-label="Market"]').selectOption('');
-return out;
+await page.getByRole('tab',{name:'Closed trades'}).or(page.getByRole('button',{name:'Closed trades'})).first().click(); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:'Add a note, XRP long'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('textbox',{name:'Setup'}).fill('  breakout ');
+await page.getByRole('textbox',{name:'Why this trade'}).fill('Written after it closed.');
+await page.getByRole('button',{name:'Save',exact:true}).click(); await page.waitForTimeout(3000);
+await t.snap('r6-closed-noted');
+await page.getByRole('tab',{name:'Results'}).or(page.getByRole('button',{name:'Results'})).first().click(); await page.waitForTimeout(2000);
+await page.locator('.resultsPick select[aria-label="Compare by"]').selectOption('Setup'); await page.waitForTimeout(700);
+await t.snap('r7-setup-merged');
+return (await page.locator('.results table').innerText()).replace(/\s+/g,' ');
