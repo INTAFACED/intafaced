@@ -20,6 +20,7 @@ import {
   purchaseSchema,
   purchaseToSignSchema,
   signaturesSchema,
+  signatureSchema,
   titleSchema,
   wordsSchema,
 } from './schemas.js';
@@ -310,6 +311,43 @@ export const OPEN_BUYS_CREATE = defineProcedure({
   samples: [
     { verdict: 'accept', input: { id: ID, wallet: WALLET } },
     { verdict: 'refuse', input: { id: ID } },
+  ],
+});
+
+/**
+ * Opens what a wallet bought in another browser. The wallet signs `findData`, so only its owner can, and from then on the purchase belongs to the
+ * browser that asked. What was bought with an account of ours opens there.
+ */
+export const OPEN_BUY_FIND = defineProcedure({
+  ...base,
+  name: 'get_paid.open.buys.find',
+  method: 'POST',
+  path: '/v1/open/pages/:code/find',
+  params: byCode,
+  access: open,
+  refusals: { 'get_paid.key_missing': 'UNAUTHORIZED', ...INPUT, ...NOT_FOUND, ...OVER, 'get_paid.signature_wrong': 'BAD_REQUEST' },
+  input: z.object({ wallet: addressSchema, at: z.number().int().positive(), signature: signatureSchema }).strict(),
+  output: purchaseSchema,
+  samples: [
+    { verdict: 'accept', input: { wallet: WALLET, at: 1_798_700_000, signature: SIGNED } },
+    { verdict: 'refuse', input: { wallet: WALLET, at: 1_798_700_000 } },
+  ],
+});
+
+/** A new key for a purchase. The old one, and every link with it, opens nothing from then on. Only its hash comes here, as with the first one. */
+export const OPEN_BUY_REKEY = defineProcedure({
+  ...base,
+  name: 'get_paid.open.buys.rekey',
+  method: 'POST',
+  path: '/v1/open/buys/:id/key',
+  params: byId,
+  access: open,
+  refusals: { 'get_paid.key_missing': 'UNAUTHORIZED', ...INPUT, ...NOT_FOUND },
+  input: z.object({ browser: z.string().regex(/^[0-9a-f]{64}$/) }).strict(),
+  output: purchaseSchema,
+  samples: [
+    { verdict: 'accept', input: { browser: '1f'.repeat(32) } },
+    { verdict: 'refuse', input: { browser: 'the key itself' } },
   ],
 });
 
