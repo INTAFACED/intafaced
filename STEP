@@ -1,9 +1,7 @@
 const out=await (async()=>{
 const m=ph.page;
-await m.getByRole('button',{name:'The other way: your wallet to trading'}).click(); await ph.draws(90); await ph.snap('frozen-phone-move-w2t');
-const a=(await m.locator('body').innerText()).slice(-260);
 await m.getByRole('button',{name:'Close this page'}).click(); await ph.draws(60);
-await m.getByRole('button',{name:/trader_e19c3aa87f58$/}).first().click(); await ph.draws(90); await ph.snap('frozen-phone-person');
-return a + '\n====\n' + (await m.locator('body').innerText()).slice(-600) + '\n' + (await kit.pressable(m)).slice(0,900)
+await m.getByRole('button',{name:'To an address'}).click(); await ph.draws(90); await ph.snap('frozen-phone-address');
+return (await m.locator('body').innerText()).slice(-500) + '\n' + (await kit.pressable(m)).slice(0,900)
 
 })(); throw new Error("SAY "+String(out))
