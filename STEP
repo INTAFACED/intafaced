@@ -1,7 +1,6 @@
 const out = [];
-out.push('venue free: ' + String(await kit.venueMoney(user)));
-await t.go('/money'); await page.waitForTimeout(3000); await t.snap('f4-money');
-out.push('money: ' + (await kit.squash(page.locator('main').last())).slice(0, 1200));
-const r = page.waitForResponse((x) => /withdraw|balances|account/i.test(x.url()) && x.ok(), { timeout: 20000 }).catch(() => null);
-await page.reload(); const x = await r; out.push('answer: ' + (x ? x.url().split('?')[0] + ' ' + (await x.text()).slice(0, 900).replaceAll(user, 'U') : 'none'));
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(6000); await t.snap('f5-money');
+out.push('money: ' + (await kit.squash(page.locator('main, .room').last())).slice(0, 1500));
+await page.goto(new URL('/money/withdraw', page.url()).href); await page.waitForTimeout(5000); await t.snap('f5-withdraw');
+out.push('withdraw: ' + (await kit.squash(page.locator('body'))).slice(0, 1500));
 return out.join('\n');
