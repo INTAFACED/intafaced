@@ -13,7 +13,7 @@ import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
-import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
+import { asksHow, asksTradeCost, inOurWords, asksRealMoney, asksRealPrices } from '../../base/command/our-words.ts';
 import { asksLeverage, asksNoPast, asksPastWithdrawal, asksTaxes, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
@@ -404,6 +404,9 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
     };
   // The rows say that it isn't here. An answer to half of the words would be one to another question.
   if (notYet(text) || asksWatch(text) || trails(text)) return null;
+  // One line says what this money is, on every screen the same.
+  if (row && (asksHow(text) || /^(?:close|exit) (?:my |the )?(?:trade|position)[.!]?$/i.test(text.trim()))) return null;
+  if (row?.id === 'answer' && (asksRealMoney(text) || asksRealPrices(text))) return null;
   // "Can I afford another 1000 on btc" is a trade that isn't made yet: its line asks where it ends, and then says what it leaves.
   const shelf = marketsOf(plug);
   if (row?.thing.is === 'line' && ordinary(text, (w) => shelf.calls.has(w) || shelf.said.has(w))) return null;
@@ -458,6 +461,8 @@ export const understood = (rows: readonly Row[]): boolean =>
   rows.some((r) => {
     if (r.moneyRoute) return true;
     if (!r.off) return r.typed || r.thing.is === 'line';
+    // A coin can't be bought with its stop. The line asks which of the two it should be, and no form stands in its place that leaves the stop out.
+    if (r.thing.is === 'line' && r.off.startsWith('A coin gets its stop') && r.thing.said.next.length) return true;
     return (
       r.thing.is === 'line' &&
       r.thing.said.problems.some((p) => p.reading) &&

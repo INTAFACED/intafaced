@@ -53,6 +53,7 @@ import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asks
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
 import { closeBy } from './close-by.ts';
+import { feltRow } from './felt.ts';
 import { notYet } from './not-yet.ts';
 import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
@@ -705,6 +706,13 @@ const wants = (names: Shelf, text: string): string => wished(text, (w) => names.
 function lineRow(s: Seen, text: string, names: Shelf): Row | null {
   // A stop that follows and an alert on an indicator have a row of their own.
   if ((trails(text) && !newWithTrail(text)) || asksWatch(text)) return null;
+  // "Close my account" is about the account, also of whoever has one trade open.
+  if (
+    /^(?:please )?(?:close|delete|end|remove|stop|exit|freeze|lock|cancel) (?:my |the |this )?(?:whole )?(?:account|profile)\b/i.test(
+      text.trim(),
+    )
+  )
+    return null;
   const ownWords = ordinary(text, (w) => names.calls.has(w) || names.said.has(w));
   // A question beyond the vocabulary can still be an old price lookup, but never a trade.
   if (questionsOn(s.plug) && soundsLikeQuestion(text) && !ownWords) return null;
@@ -1089,6 +1097,9 @@ function scansCalled(s: Seen, text: string, atMost: Tier): Hit[] {
     .sort((a, b) => a.tier - b.tier || b.weight - a.weight);
 }
 export function find(s: Seen, words: string): readonly Group[] {
+  // Somebody tells us something: no word of it may become an order.
+  const felt = feltRow(s, words);
+  if (felt) return [{ title: 'To us', rows: [felt] }];
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
   if (notYet(words)) return closeBy(s, words);
   const text = words.trim(),
