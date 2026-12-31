@@ -59,6 +59,7 @@ import type { Mark } from '../columns/chart.tsx';
 import { buysWith } from '../../base/free-in.ts';
 import { placesOf, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
+import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
   Away,
@@ -742,7 +743,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     v: Preview | null = waiting && !access ? null : preview,
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
-    trouble = worst(v?.problems),
+    trouble = useTrouble(v?.problems, !less),
     wallet = useStep('wallet'),
     door = useDoor(),
     asked = useStepOf(waiting || access ? preview?.problems.find((p) => p.field === 'account' && p.weight === 'stops') : trouble),
@@ -1248,9 +1249,9 @@ export function SwapForm({
   const s = ask && plug.daily ? plug.daily.swap(ask) : null,
     hidden = useSyncExternalStore(veil.watch, veil.on),
     swapPreview = s?.draft ? plug.preview(s.draft) : null,
-    trouble = worst(s?.problems),
+    trouble = useTrouble(s?.problems, buys),
     asks = useStepOf(trouble),
-    ready = !!s?.draft,
+    ready = !!s?.draft && trouble?.weight !== 'stops',
     hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     swapSizingPx = limit ?? (buys ? (swapPreview?.worst ?? swapPreview?.price ?? mark ?? null) : (swapPreview?.price ?? mark ?? null)),
     swapSums = shownOpenSums(swapPreview),

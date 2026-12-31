@@ -5,6 +5,10 @@ import { freeMoments } from './free.ts';
 import { NOT_YET } from './known.ts';
 import { usePart } from './use-live.ts';
 
+/** Our service places nothing new for a frozen account, and allows no browser to trade. */
+export const FROZEN_NEW = 'Your account is frozen, so no new order can be sent. You can open it again in your account.',
+  FROZEN_HERE = 'Your account is frozen, so trading can’t be allowed in this browser. You can open it again in your account.';
+
 /** Without an answer about the account the signs are asked for all the same after this long, however busy the page is. */
 const STANDS_MS = 3_000;
 /** Where a page has stood once, a sign that is drawn anew, as in the next room, waits for nothing. */
@@ -42,4 +46,11 @@ export function useFrozen(plug: Plug): boolean {
   const stands = useStands(plug),
     is = usePart(stands && plug.person ? plug.person.standing : NOT_YET, (s) => s.is === 'frozen');
   return 'value' in is && is.value;
+}
+
+/** The same for the first figure of a room about paying, which waits for it: null until somebody has said, since a freeze makes that figure nothing. */
+export function useFreeze(plug: Plug): boolean | null {
+  const person = plug.person,
+    is = usePart(person?.standing ?? NOT_YET, (s) => s.is === 'frozen');
+  return person && is.is === 'loading' ? null : 'value' in is && is.value;
 }

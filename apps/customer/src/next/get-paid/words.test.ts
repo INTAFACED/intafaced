@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { nextSays, paymentSays, sum, times } from './words.ts';
+import type { Purchase } from '@intafaced/get-paid-contract';
+import { nextSays, paymentSays, standing, sum, times } from './words.ts';
 
 // Catches: an amount that reads as another one. What is below a cent is written out and never rounded.
 it.each([
@@ -24,4 +25,33 @@ it('a later month says that it is still being checked until somebody has agreed 
   expect(paymentSays(agreed)).toBe('Signed for that day');
   const next = (one: typeof later | typeof agreed) => nextSays({ payments: [one] });
   expect([next(later), next(agreed)]).toEqual([paymentSays(later), 'Goes by itself']);
+});
+
+// Catches: somebody who signed more than it costs now, waits for a payment that never goes, and is put out.
+it('a lower price that has to be signed first is what somebody reads, before its day and on it', () => {
+  const at = '2099-01-08T05:00:00.000Z';
+  const one: Purchase = {
+    id: 'a',
+    code: 'abcdefghijkl',
+    title: 'Alpha',
+    kind: 'member',
+    leader: { handle: 'maya', since: at, wallet: `0x${'2'.repeat(40)}`, trading: null },
+    amount: '30',
+    every: 'month',
+    state: 'on',
+    paidUntil: at,
+    outAt: null,
+    next: { at, amount: '30', soon: false },
+    asks: 'cheaper',
+    off: '0',
+    seat: { chat: 'telegram', title: 'Alpha', state: 'in', door: null },
+    payments: [],
+    address: null,
+    can: ['renew'],
+    createdAt: at,
+  };
+  expect(standing(one)).toMatch(/^You’re a member\. It costs less now, \$30\. Sign the lower price before /);
+  const due = { ...one, state: 'short' as const, next: null, outAt: at };
+  expect(standing(due)).toMatch(/^It costs less now, \$30\. Nothing goes until you have signed the lower price\. You stay in until /);
+  expect(standing({ ...due, asks: null })).toContain('isn’t paid yet');
 });

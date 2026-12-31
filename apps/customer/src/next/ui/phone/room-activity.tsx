@@ -1,9 +1,10 @@
 import { useOpens } from './opens.ts';
+import { CashDay } from '../columns/cash-day-later.tsx';
 import { Win } from '../rooms/payday/win.tsx';
 /** Phone Activity room: daily PnL bars and chronological journal. */
 import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, startTransition, useEffect, useMemo, useState, type JSX } from 'react';
-import { byForce, dayResult } from '../../base/activity-amounts.ts';
+import { MADE_BY_TRADING, byForce, dayResult, isBesideCash } from '../../base/activity-amounts.ts';
 import { isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded, tradeHistory } from '../../base/ended.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -189,7 +190,12 @@ export function ActivityRoom(): JSX.Element {
       ) : null}
       {days?.some((d) => !d.missingFees && Number(d.booked)) ? <Bars days={days} on={on} pick={pick} /> : null}
       <Results />
-      {!one && (what === 'all' || what === 'money') ? <Win open={(id) => open({ k: 'move', id }, -1)} /> : null}
+      {!one && (what === 'all' || what === 'money') ? (
+        <>
+          <CashDay />
+          <Win open={(id) => open({ k: 'move', id }, -1)} />
+        </>
+      ) : null}
       {plug.real && !plug.borrowed ? <Real real={plug.real} /> : null}
       {asks ? <AsksTrading className="further" /> : null}
       <div className="filter">
@@ -223,7 +229,10 @@ export function ActivityRoom(): JSX.Element {
                 booked?.missingFees ? (
                   <span>Fee unknown</span>
                 ) : sum && !isZero(sum) ? (
-                  <span className={tone(sum)}>{cash(sum, true)}</span>
+                  <>
+                    {isBesideCash(d.rows.flatMap((r) => r.of)) ? `${MADE_BY_TRADING} ` : null}
+                    <span className={tone(sum)}>{cash(sum, true)}</span>
+                  </>
                 ) : null
               }
             >

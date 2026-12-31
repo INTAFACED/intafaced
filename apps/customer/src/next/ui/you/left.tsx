@@ -164,7 +164,15 @@ function StopOne({ how, again }: { how: Stop; again: () => void }): JSX.Element 
   );
 }
 /** Pay it now or take the money back. Either is asked once more, because the first moves money and the second ends the bill. */
-function PayOrNot({ of: { bill, to, later }, again }: { of: Missed; again: () => void }): JSX.Element {
+function PayOrNot({
+  of: { bill, to, later },
+  again,
+  answered,
+}: {
+  of: Missed;
+  again: () => void;
+  answered?: ((words: string) => void) | undefined;
+}): JSX.Element {
   const plug = usePlug(),
     [sure, ask] = useState<'resume' | 'release' | null>(null),
     [done, tell] = useState(''),
@@ -182,7 +190,9 @@ function PayOrNot({ of: { bill, to, later }, again }: { of: Missed; again: () =>
         );
       if (answer === 'day') throw new Error('That is more than today’s limit leaves. Try again tomorrow, or take the money back.');
       if (answer !== true) throw new Error('No sure answer came. Look at this bill again before you pay it another way.');
-      tell(action === 'release' ? 'Going back to Spending' : later ? 'It goes out after its waiting day' : 'Being paid');
+      const words = action === 'release' ? 'Going back to Spending' : later ? 'It goes out after its waiting day' : 'Being paid';
+      tell(words);
+      answered?.(words);
       again();
     });
   if (done)
@@ -223,8 +233,11 @@ const Lines = ({
   under,
   again,
   stops = again,
+  answered,
   phone = false,
 }: {
+  /** What came of a yes or a no, for as long as they stay: the line itself is gone once the bank has it. */
+  answered?: ((one: LeftLine, words: string) => void) | undefined;
   /** The same for one that can only be stopped, not paid. */ stops?: (() => void) | undefined;
   title: string;
   of: readonly LeftLine[];
@@ -247,7 +260,7 @@ const Lines = ({
               {...(one.stop && stops
                 ? { end: <StopOne how={one.stop} again={stops} /> }
                 : one.missed && again
-                  ? { end: <PayOrNot of={one.missed} again={again} /> }
+                  ? { end: <PayOrNot of={one.missed} again={again} answered={answered && ((words) => answered(one, words))} /> }
                   : leave && { press: () => leave(one.at), end: <Mark of="go" /> })}
             />
             {one.off ? (
@@ -290,11 +303,19 @@ export function CantStop(): JSX.Element | null {
 /** The answer to a freeze. It stands there as long as the account is frozen, and afterwards only for what they still have to decide. */
 export function WhatIsLeft({ frozen, phone = false }: { frozen: boolean; phone?: boolean }): JSX.Element | null {
   const left = useLeft(frozen ? 'frozen' : 'after'),
-    asks = left.decide.length;
+    asks = left.decide.length,
+    [answers, keep] = useState<readonly LeftLine[]>([]),
+    decided = answers.filter((x) => !left.decide.some((one) => one.id === x.id));
   if (!frozen)
-    return asks ? (
+    return asks || decided.length ? (
       <div className="y-left-over" role="status">
-        <Lines title={asks === 1 ? 'You decide this' : 'You decide these'} of={left.decide} again={left.again} />
+        <Lines
+          title={asks === 1 ? 'You decide this' : 'You decide these'}
+          of={left.decide}
+          again={left.again}
+          answered={({ id, face, name, at }, more) => keep((all) => [...all.filter((x) => x.id !== id), { id, face, name, at, more }])}
+        />
+        <Lines title="Decided" of={decided} />
       </div>
     ) : null;
   const words = listed(left.stopped);

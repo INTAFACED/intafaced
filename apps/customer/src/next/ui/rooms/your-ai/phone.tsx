@@ -1,12 +1,13 @@
 /** Your AI on the phone: what its idea did comes first, what it asks for right under it, and the rest below. */
-import type { JSX, ReactNode } from 'react';
+import { useState, type JSX, type ReactNode } from 'react';
 import type { Connector } from '../../../plug/rooms/ai.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { Limits } from '../../lab/alone/parts.tsx';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { AsksToPay, AsksToRun, CantStart, whenOf, type HoldTo } from './ask.tsx';
-import { Connect } from './connect.tsx';
+import { AsksToPay, AsksToRun, CantStart, type HoldTo } from './ask.tsx';
+import { Connect, Unwanted, type Refused } from './connect.tsx';
+import { Example } from './first.tsx';
 import { Idea, useTests } from './idea.tsx';
 import {
   Accounts,
@@ -46,15 +47,21 @@ const Part = ({ name, children }: { name: string; children: ReactNode }): JSX.El
 export function YourAIPhone(props: ScreenProps<Connector>): JSX.Element {
   const signedIn = useSignedIn(props.plug);
   return signedIn === false ? (
-    <Pane className="ai-main" label="Your AI">
-      <Outside door={props.door} />
-    </Pane>
+    <div className="aip">
+      <Pane className="ai-main" label="Your AI">
+        <Outside door={props.door} />
+      </Pane>
+      <Part name="What you could ask it">
+        <Example phone />
+      </Part>
+    </div>
   ) : (
     <Yours {...props} />
   );
 }
 function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
   const room = useRoom(plug, at),
+    [refused, refuse] = useState<Refused | null>(null),
     { inbox, job } = room,
     words = said(room);
   if (words || !inbox || !job)
@@ -68,7 +75,7 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
               {words}
             </p>
           ) : (
-            <Connect inbox={inbox} engine={engine} phone done={() => to('')} />
+            <Connect inbox={inbox} engine={engine} phone refuse={refuse} done={() => to('')} />
           )}
           {at === NEW ? null : <Why />}
         </Pane>
@@ -77,9 +84,12 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
             <Others room={room} to={to} />
           </Part>
         ) : null}
+        <Part name="What you could ask it">
+          <Example phone />
+        </Part>
       </div>
     );
-  return <Job key={job.id} plug={plug} engine={engine} to={to} room={room} inbox={inbox} job={job} />;
+  return <Job key={job.id} plug={plug} engine={engine} to={to} room={room} inbox={inbox} job={job} refused={refused} />;
 }
 function Job({
   plug,
@@ -88,10 +98,12 @@ function Job({
   room,
   inbox,
   job,
+  refused,
 }: Pick<ScreenProps<Connector>, 'plug' | 'engine' | 'to'> & {
   room: Room;
   inbox: NonNullable<Room['inbox']>;
   job: NonNullable<Room['job']>;
+  refused: Refused | null;
 }): JSX.Element {
   const { lab, alone } = plug,
     tests = useTests(job),
@@ -99,6 +111,7 @@ function Job({
   return (
     <div className="aip">
       <Pane className="ai-main" label="Its idea">
+        <Unwanted job={job} refused={refused} now={room.now} />
         <Accounts room={room} />
         {lab ? <Runs room={room} job={job} lab={lab} phone /> : null}
         <Stops alone={room.alone} entry={room.entry} />
@@ -112,7 +125,7 @@ function Job({
       </Pane>
       {room.entry ? (
         <Part name={room.entry.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}>
-          <Limits run={room.entry} {...(limits ? { ends: whenOf(limits.until) } : {})} />
+          <Limits run={room.entry} />
         </Part>
       ) : null}
       {idea && limits && asks && lab && alone ? (

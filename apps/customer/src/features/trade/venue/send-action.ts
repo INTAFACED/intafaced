@@ -23,8 +23,10 @@ import { isLeave, type LeaveToSend, type SendMemory } from './send-memory';
 import { orderSettled } from './account-moves';
 import { reconcileCanceledOrders } from './shared-read';
 import {
+  byItself,
   chooseSigner,
   NOT_WHAT_WAS_ASKED,
+  SESSION_SIGNED_KINDS,
   signedKindOf,
   signerOfSignature,
   whenConnected,
@@ -203,6 +205,15 @@ const approvalOf = (intent: VenueIntent | SentOrder | null): ExpectedOwnerAction
   intent?.kind === 'approve_builder_fee' && 'builder' in intent
     ? { kind: intent.kind, builder: intent.builder, maxFeeBps: intent.maxFeeBps }
     : undefined;
+/** Whether what the wallet is handed is the reviewed close or cancel and nothing more (`closesByWallet`). Null: the part that knows couldn't be loaded. */
+const isAsReviewed = async (typedData: unknown, intent: VenueIntent | SentOrder, { on, owner }: Acting): Promise<boolean | null> => {
+  const part = await import('../../protocol/embedded-wallet/own-close').catch(() => null);
+  if (!part) return null;
+  if (!on || !owner || !byItself(intent)) return false;
+  const context = { owner, ...on };
+  if (intent.kind === 'cancel_orders') return part.isOwnTakeBack(typedData, intent.orders, context);
+  return intent.kind === 'place_order' && 'price' in intent && part.isOwnClose(typedData, intent, context);
+};
 
 /**
  * What the exchange shows an order under. Of several sent as one, that is the first one that isn't an exit. A cancel names the order it
@@ -277,6 +288,11 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     }
     if (expects && !(now.on && matchesOwnerActionTypedData(p.typedData, expects, { owner: now.owner ?? '', ...now.on })))
       return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: say('Not what was asked'), beforeWallet: true };
+    if (intent && SESSION_SIGNED_KINDS.has(intent.kind) && now.session()?.tradesSignedBy === 'session_key') {
+      const is = await isAsReviewed(p.typedData, intent, now);
+      if (is === null) return { kind: 'refused', code: PREPARE_UNREAD, message: say('Prepare unread'), beforeWallet: true };
+      if (!is) return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: say('Not what was asked'), beforeWallet: true };
+    }
     const signed = await now.sign({
       kind: 'typedData',
       typedData: walletTypedData(p.typedData),
@@ -370,7 +386,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       if (!owner) return { kind: 'wallet_failed', message: say('Signer not on venue network') };
       const refusal = now.refusal?.(intent);
       if (refusal) return refusal;
-      const choice = chooseSigner(signedKindOf(intent), owner, now.session(), signers.get(key));
+      const choice = chooseSigner(signedKindOf(intent), owner, now.session(), signers.get(key), intent);
       if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: say('Session needed'), beforeWallet: true };
       const signer = choice.signer;
       const leave = await memory.before({ intent, key, whole: opts.whole, venueId: opts.venueId });

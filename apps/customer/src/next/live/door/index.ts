@@ -56,6 +56,8 @@ export interface DoorDeps {
   look(): Promise<void>;
   /** The wallet of whoever came in with one click. `made`: the account is new, so it waits a little for its wallet. */
   wallet(): Promise<void>;
+  /** Whether a freeze signed this device out, just now or before this page started again. */
+  endedByFreeze(): boolean;
   /** What the link that opened this page brought along. Asking takes it out of the address. */
   fromMail(): FromMail | null;
 }
@@ -126,6 +128,11 @@ export function createDoor(deps: DoorDeps): AtDoor {
     sent = null;
     keep(null);
     stand({ at: 'name', invite: invite(), back, ...(said ? { said } : {}), ...(good ? { good } : {}) });
+  };
+  /** Nobody is let in by themselves here: whoever holds the device now has to show who they are. */
+  const toNameAfterFreeze = (): void => {
+    toName();
+    stand({ at: 'name', invite: invite(), back, ended: 'freeze' });
   };
   const toCode = (one: Waiting): void => {
     sent = one;
@@ -529,6 +536,10 @@ export function createDoor(deps: DoorDeps): AtDoor {
       return done('');
     }
     if (deps.signedIn()) return at === 'in' ? done('You are in.') : isIn();
+    if ((at === 'outside' || at === 'in') && deps.endedByFreeze()) {
+      toNameAfterFreeze();
+      return done('');
+    }
     if (at === 'code' && sent && (sent.fresh ?? false) !== fresh) toName();
     if (here().at !== 'outside' && here().at !== 'in') return done('');
     forget();
@@ -588,7 +599,10 @@ export function createDoor(deps: DoorDeps): AtDoor {
   let running: Promise<Answer> | null = null;
   // Who was let in and is out again finds the door as it was at first, never still "in".
   deps.watch(() => {
-    if (here().at === 'in' && !deps.signedIn()) stand({ at: 'outside', invite: null });
+    if (deps.signedIn()) return;
+    const { at } = here();
+    if ((at === 'in' || at === 'outside' || at === 'name') && deps.endedByFreeze()) toNameAfterFreeze();
+    else if (at === 'in') stand({ at: 'outside', invite: null });
   });
   const removal = cell<string | null>();
   return {

@@ -223,7 +223,11 @@ fn locked<T>(
         }
         if held.len() == ordered.len() {
             let result = conn.lend(|| body(waited)).map_err(|e| Refusal::Other(e.0));
-            release(&mut conn, &held, key)?;
+            if release(&mut conn, &held, key).is_err() {
+                // release discarded the session. A failure first encountered
+                // during cleanup cannot change the outcome of a finished write.
+                eprintln!("bank discarded a session during lock cleanup");
+            }
             return result?;
         }
         // A different service process has this key. Never sleep while

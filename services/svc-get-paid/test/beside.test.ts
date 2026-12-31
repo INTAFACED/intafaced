@@ -2,8 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { createServer, request, type Server } from 'node:http';
 import * as call from '@intafaced/get-paid-contract';
 import { freePort } from '@intafaced/feature-test-kit';
+import { hexOf } from '@intafaced/feature-kit';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { termsOf, type PaymentRow } from '../src/rows.js';
 import type { Money } from './support/money.js';
+import { USD } from './support/chain.js';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
 
 /** Get paid and another part of the app that pays from the same wallets, with svc-money between them, whose answers get lost and which goes away. */
@@ -285,18 +288,77 @@ it('while svc-money is away our own people sign nothing new, strangers buy as be
   expect(await w.balance(maya)).toBe(usd(12));
 });
 
-// Catches: an account whose wallet is used on the open page, where nobody would know that another part of the app has promised its money.
-it('the wallet of an account promises on the open page too', async () => {
+// Catches: money that leaves the wallet of an account while nothing of it stands in that account, where its owner could stop it.
+it('the wallet of an account pays from the account alone, and what it had signed before stands there too', async () => {
   const maya = await w.person('maya');
   const offer = await w.offer(maya, { amount: '6' });
   const lea = await w.person('lea', 10);
   const outside: Stranger = { ...(await w.stranger()), wallet: lea.wallet };
-  expect(await friend(lea, '5')).toMatchObject({ ok: true });
-  await expect(w.buy(outside, offer.code)).rejects.toThrow('get_paid.not_enough');
-  await w.chain.mint(lea.wallet.address, usd(1));
-  const id = await w.buy(outside, offer.code);
-  expect(await friend(lea, '0.000001')).toEqual({ ok: false, code: 'money.not_enough' });
-  await w.until('it to arrive', outside, id, (p) => p.state === 'on');
+  await expect(w.buy(outside, offer.code)).rejects.toThrow('get_paid.account_wallet');
+  expect((await purse(lea)).promised).toBe('0');
+  await w.until('it to arrive', lea, await w.buy(lea, offer.code), (p) => p.state === 'on');
+
+  // Signed while nobody knew whose the wallet is.
+  const { offer: club } = await w.club(maya, { every: 'week', amount: '5' });
+  const sam = await w.stranger(20);
+  const id = await w.buy(sam, club.code);
+  await w.join(sam, id);
+  await w.until('the first week', sam, id, (p) => p.state === 'on');
+  const kim: Human = { ...(await w.person('kim')), wallet: sam.wallet };
+  w.people.set(kim.id, kim);
+  expect((await w.ok(kim, call.MORNING_READ)).buys).toEqual([]);
+  await w.wait(7n * 86_400n + 60n);
+  await w.until('the second week', sam, id, (p) => p.payments[1]?.state === 'arrived');
+  expect((await w.ok(kim, call.MORNING_READ)).buys.map((b) => b.id)).toEqual([id]);
+  expect((await w.ok(kim, call.MOVED_READ)).moved.map((m) => m.did)).toEqual(['bought', 'bought']);
+  await until('what it signed to be promised', () => purse(kim), { good: (p) => p.later.length > 0 });
+  const { toSign } = await w.ok(kim, call.BUY_STOP, { params: { id }, body: {} });
+  expect(toSign.length).toBeGreaterThan(0);
+  expect((await w.read(sam, id)).state).toBe('ends');
+});
+
+const limit = async (who: Human, day: string) => {
+  const headers = { ...w.door.says(who.key), 'content-type': 'application/json' };
+  expect((await fetch(`${money.url}/v1/day`, { method: 'POST', headers, body: JSON.stringify({ day }) })).status).toBe(200);
+};
+/** Signs at 80 while nobody hears the question, and then for 40, because the price has fallen. */
+const cheaper = async (handle: string, day: string, first: 'lost' | 'gone') => {
+  const maya = await w.person('maya');
+  const { offer } = await w.club(maya, { every: 'week', amount: '80' });
+  const who = await w.person(handle, 200);
+  await limit(who, day);
+  const press = await signs(who, await opened(who, offer.code));
+  press.body.signatures.splice(1);
+  takes = first;
+  expect((await w.ok(who, call.BUY_SIGN, press)).state).toBe('paused');
+  // Not from the wallet's own key a second time: what it signed for 80 is good at the token as long as its time lasts.
+  const [row] = await w.app.sql<PaymentRow[]>`SELECT * FROM payments WHERE id = ${press.body.signatures[0]?.id ?? ''}`;
+  if (row === undefined) throw new Error('nothing was signed');
+  const dear = w.app.network.payCall(termsOf(row), hexOf(press.body.signatures[0]?.signature ?? ''));
+  await w.ok(maya, call.OFFER_CHANGE, { params: { id: offer.id }, body: { amount: '40' } });
+  takes = 'heard';
+  const words = await w.ok(who, call.BUY_WORDS, { params: { id: press.params.id }, body: {} });
+  const id = press.params.id;
+  await w.ok(who, call.BUY_SIGN, await signs(who, { id, toSign: words.toSign.slice(0, 1) }));
+  return { maya, who, id, dear };
+};
+// Catches: a no to the old price that throws away what was signed at the new one, and an old signature that nobody was asked for.
+it('the price falls while a question is open: the new one is asked by itself, and the old one is never forgotten', async () => {
+  const { maya, who, id } = await cheaper('ivy', '60', 'gone');
+  const now = await w.until('a yes to the lower one', who, id, (p) => p.state === 'door');
+  expect([now.amount, now.payments[0]?.amount, (await purse(who)).promised]).toEqual(['40', '40', '40']);
+  await w.join(who, id);
+  await w.until('the first week', who, id, (p) => p.state === 'on');
+  expect(await w.balance(maya)).toBe(usd(40));
+  // Where both fit, both are counted: either of them can still arrive.
+  for (const first of ['gone', 'lost'] as const) {
+    const both = await cheaper(`jon_${first}`, '100', first);
+    await w.until('a yes to both', both.who, both.id, (p) => p.state === 'door');
+    expect((await purse(both.who)).promised).toBe('80');
+    await w.chain.stranger(USD, both.dear);
+    await w.until('the old one to arrive', both.who, both.id, (p) => p.payments[0]?.state === 'arrived');
+    expect(await w.balance(both.maya)).toBe(usd(80));
+  }
 });
 
 // Catches: what was signed while nobody was asked, and that svc-money then gives away again.

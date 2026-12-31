@@ -145,6 +145,8 @@ export const dayLeftSchema = z.object({
   left: sumSchema.nullable(),
   /** When more fits again, the first one first, and how much more than before. */
   frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
+  /** Their owner stopped payments from the wallet, so none of `left` goes out of it. Left out: they didn’t. */
+  off: z.boolean().optional(),
 });
 export const purseSchema = z.object({
   asOf: secondSchema.nullable(),
@@ -162,10 +164,15 @@ export type Purse = z.infer<typeof purseSchema>;
 
 /** Something that a wallet is about to sign, and that pays somebody or lets them fetch: a transaction with its own number, an order to the exchange to pay
  * out, or a signature that others hand in. */
+/** Which coin, on which network. Two that are both dollars are two coins: what became of a number of the one says nothing about the other. */
+const coinSchema = z.object({ chainId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), token: walletSchema }).strict();
+export type Coin = z.infer<typeof coinSchema>;
+const numberSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 /** A payment that others hand in (EIP-3009). Under its number the token takes one from this wallet, once and between these two seconds. */
 const signatureSchema = z
   .object({
     from: z.literal('signature'),
+    coin: coinSchema,
     wallet: walletSchema,
     nonce: nonceSchema,
     to: walletSchema,
@@ -181,16 +188,34 @@ export const leavesSchema = z
     userId: userSchema,
     send: z
       .object({
-        /** What it is paid out of. */
-        from: z.enum(['wallet', 'trading']),
+        from: z.literal('wallet'),
+        /** Null: it is no dollars, so nothing of it is counted. */
+        coin: coinSchema.nullable(),
         wallet: walletSchema,
-        /** Its number among the wallet's own, or the one that the exchange takes only once. */
-        nonce: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+        /** Its number among the wallet's own. */
+        nonce: numberSchema,
         to: walletSchema,
         /** In dollars. Null: it is another coin. */
         amount: payAmountSchema.nullable(),
       })
       .strict()
+      .refine(({ coin, amount }) => (coin === null) === (amount === null), 'dollars have an amount and a coin, and nothing else has either')
+      .or(
+        z
+          .object({
+            from: z.literal('trading'),
+            wallet: walletSchema,
+            /** The exchange takes it only once. */
+            nonce: numberSchema,
+            to: walletSchema,
+            amount: payAmountSchema.nullable(),
+            /** From when until when the exchange would take it. Each has its own rule, so whoever knows which one it is says it. */
+            validFrom: secondSchema.nullable(),
+            diesAt: secondSchema,
+          })
+          .strict()
+          .refine(inOrder, 'it ends before it begins'),
+      )
       .or(signatureSchema)
       .nullable(),
   })
@@ -221,7 +246,7 @@ export const wardSchema = z.object({
   day: sumSchema.nullable(),
   /** The app's own, which nobody gets above. */
   most: sumSchema.nullable(),
-  /** What was agreed to in the last 24 hours, and what of earlier has begun in them. */
+  /** What went in the last 24 hours together with what can still go beside it: what `left` is short of the limit by. */
   used: sumSchema,
   /** So much can still be agreed to now, and not a cent more. What is agreed to for tonight is kept free. Null: there is no limit. */
   left: sumSchema.nullable(),
@@ -236,10 +261,26 @@ export const elsewhereSchema = z
   .object({ userId: userSchema, key: z.string().min(1).max(200).regex(ONE_LINE), asset: z.literal('USDC'), amount: payAmountSchema })
   .strict();
 export type Left = z.infer<typeof elsewhereSchema>;
+/** What the wallet signed for others to hand in, and no part of the app promised as it was signed. So nobody can say what it is for. */
+export const signedAloneSchema = z.object({
+  id: z.string().min(1),
+  wallet: walletSchema,
+  to: walletSchema,
+  /** The highest that can go with it. */
+  amount: payAmountSchema,
+  /** It can go from then on. Null: at once. */
+  validFrom: secondSchema.nullable(),
+  /** From then on it can't go any more. */
+  diesAt: secondSchema,
+  signedAt: z.string().datetime(),
+});
+export type SignedAlone = z.infer<typeof signedAloneSchema>;
 export const openSchema = z.object({
   ward: wardSchema,
-  /** Everything that can still leave the wallet, today or on a later day, or that the network could still take back. */
+  /** Everything promised that can still leave the wallet, today or on a later day, or that the network could still take back. */
   open: z.array(receiptSchema),
+  /** Everything else that can. Left out by a service from before it could say this. */
+  signed: z.array(signedAloneSchema).default([]),
 });
 export type OpenPayments = z.infer<typeof openSchema>;
 export const receiptsSchema = z.object({

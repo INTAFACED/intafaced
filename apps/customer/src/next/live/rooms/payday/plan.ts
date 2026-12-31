@@ -5,8 +5,34 @@ import {
   BANK_PAY_YOURSELF_RECORD,
 } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { reloadVenueReads } from '../../../../features/trade/venue/shared-read';
-import type { PaydayEdit, PaydayReply } from '../../../plug/payday.ts';
+import { cmp } from '../../../base/dec.ts';
+import type { BillEstimate, DueBill, PaydayEdit, PaydayReply } from '../../../plug/payday.ts';
 import { api, userId } from '../../services';
+
+export async function previewBill(
+  who: string,
+  { id, name, amount, dueAt }: Pick<DueBill, 'id' | 'name' | 'amount' | 'dueAt'>,
+): Promise<BillEstimate | null> {
+  if (userId.read() !== who) return null;
+  const answer = await api.read().call(BANK_PAY_YOURSELF_BILL, { action: 'preview', id, name, amount, dueAt });
+  if (userId.read() !== who) return null;
+  if (!answer.ok) {
+    if (answer.code === 'bank.extra_controls_pending') return { id, dueAt, refused: 'controls' };
+    if (answer.code === 'bank.personal_transfer_daily_limit_exceeded') return { id, dueAt, refused: 'day' };
+    if (answer.code === 'bank.account_frozen_self') return { id, dueAt, refused: 'frozen' };
+    if (answer.code === 'bank.security_locked') return { id, dueAt, refused: 'locked' };
+    if (answer.code === 'bank.validation_failed') return { id, dueAt, refused: 'date' };
+    return null;
+  }
+  const row = answer.data;
+  return row?.stage === 'waiting' &&
+    row.id === id &&
+    row.name === name &&
+    cmp(row.amount, amount) === 0 &&
+    Date.parse(row.dueAt) === Date.parse(dueAt)
+    ? row
+    : null;
+}
 
 export async function edit(who: string, change: PaydayEdit): Promise<PaydayReply> {
   if (userId.read() !== who) return false;

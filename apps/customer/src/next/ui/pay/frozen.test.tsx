@@ -15,13 +15,13 @@ import type { PayAsked } from './form.ts';
 const partial = <T,>(one: Partial<T>): T => one as T,
   known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: Date.now() });
 const LIMIT = 'Your limit lets $100.00 go now.';
-const plugOf = (is: Standing['is']): Plug =>
+const plugOf = (is: Standing['is'], stopped = false): Plug =>
   partial<Plug>({
     account: still(known(partial<Account>({}))),
     positions: still(known([])),
     person: partial<NonNullable<Plug['person']>>({ standing: still(known(partial<Standing>({ is }))) }),
     pay: partial<NonNullable<Plug['pay']>>({
-      now: still(known(partial<PayNow>({ most: '500', off: null, today: { left: '100', more: null } }))),
+      now: still(known(partial<PayNow>({ most: '500', off: null, today: { left: '100', more: null }, ...(stopped ? { stopped } : {}) }))),
       people: still(known([])),
       items: still(known([])),
       look: () => [{ field: 'amount', words: LIMIT, weight: 'stops' }],
@@ -29,10 +29,11 @@ const plugOf = (is: Standing['is']): Plug =>
   });
 let root: Root,
   time = 0;
-const says = async (is: Standing['is'], what: JSX.Element): Promise<string> => {
+const leave = vi.fn();
+const says = async (is: Standing['is'], what: JSX.Element, stopped = false): Promise<string> => {
   await act(async () =>
     root.render(
-      <HouseIs key={++time} value={partial<ComponentProps<typeof HouseIs>['value']>({ plug: plugOf(is) })}>
+      <HouseIs key={++time} value={partial<ComponentProps<typeof HouseIs>['value']>({ plug: plugOf(is, stopped), leave })}>
         <Opens value={vi.fn()}>{what}</Opens>
       </HouseIs>,
     ),
@@ -72,4 +73,24 @@ it.each(forms)('the form on the %s says the limit while the account is open', as
   const words = await says('open', form(asked));
   expect(words).toContain(LIMIT);
   expect(words).not.toContain('frozen');
+});
+
+// Catches: somebody who stopped payments fills the whole form in and holds to pay, or reads that their limit lets some of it go tomorrow.
+it.each(forms)('the form on the %s says first that payments are stopped, and its button leads to where they go again', async (_, form) => {
+  for (const a of [asked, { way: 'pay' } as const]) {
+    leave.mockClear();
+    const words = await says('open', form(a), true);
+    expect(words).toContain('You stopped payments, so nothing goes out.');
+    expect(words.indexOf('You stopped payments')).toBeLessThan(words.indexOf('They get'));
+    expect(words).not.toMatch(/limit|\$500|tomorrow/);
+    const button = [...document.querySelectorAll('button')].find((one) => one.textContent?.startsWith('Let them go again'));
+    await act(async () => void button!.click());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(leave).toHaveBeenCalledExactlyOnceWith({ room: 'more', part: 'limits' });
+  }
+  // Asking somebody for money still goes, and a freeze is said before this.
+  expect(await says('open', form({ ...asked, way: 'ask' }), true)).not.toContain('You stopped payments');
+  const frozen = await says('frozen', form(asked), true);
+  expect(frozen).toContain('Your account is frozen');
+  expect(frozen).not.toContain('Let them go again');
 });

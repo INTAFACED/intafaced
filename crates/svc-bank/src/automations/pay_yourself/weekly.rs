@@ -57,33 +57,33 @@ fn start_of(r: &Rule) -> super::Instant {
 }
 
 /// Only offer wallets in the same complete, person-scoped snapshot used by the weekly check.
-pub(super) fn wallets(d: &Deps<'_>, r: &Rule) -> Vec<String> {
-    let Some(source) =
+pub(super) fn wallets(d: &Deps<'_>, r: &Rule) -> Option<Vec<String>> {
+    let source =
         d.w.pay_yourself
             .realised
             .as_ref()
-            .filter(|s| s.weekly_enabled())
-    else {
-        return vec![];
-    };
+            .filter(|s| s.weekly_enabled())?;
     let start = start_of(r);
     let end = super::Instant(d.now().0.min(r.next_run_at.0));
     if end.0 <= start.0 || r.earnings == "paused" {
-        return vec![];
+        return None;
     }
     let Ok(Read::Realised(read)) = source.net(&r.user_id, &r.asset_id, start, end) else {
-        return vec![];
+        return None;
     };
     if read.venue_id != "intafaced-practice"
         || read.as_of.0 < end.0
-        || source_wallet(&read.accounts, read.realised, None).is_none()
+        || (!read.accounts.is_empty() || read.realised != Amount::ZERO)
+            && source_wallet(&read.accounts, read.realised, None).is_none()
     {
-        return vec![];
+        return None;
     }
-    read.accounts
-        .into_iter()
-        .map(|(wallet, _)| wallet)
-        .collect()
+    Some(
+        read.accounts
+            .into_iter()
+            .map(|(wallet, _)| wallet)
+            .collect(),
+    )
 }
 
 pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Refusal> {
@@ -103,10 +103,15 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
         return Ok(());
     };
     let net = read.realised;
-    let Some(owner) = source_wallet(&read.accounts, net, r.earning_owner.as_deref()) else {
+    let owner = source_wallet(&read.accounts, net, r.earning_owner.as_deref());
+    // An empty, complete reading can advance a week without choosing a wallet.
+    // Never forget an owner or accept a positive total without its breakdown.
+    if owner.is_none()
+        && !(read.accounts.is_empty() && net == Amount::ZERO && r.earning_owner.is_none())
+    {
         out.unread += 1;
         return Ok(());
-    };
+    }
     if read.venue_id != "intafaced-practice" || read.as_of.0 < end.0 {
         out.unread += 1;
         return Ok(());
@@ -144,10 +149,10 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
         if offer {
             let id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
             let key = format!("pay-yourself:rule:{}:{}", r.id, end.0);
-            tx.execute(&format!("INSERT INTO bank.pay_yourself_moves (id,user_id,move_key,source,rule_id,asset_id,amount,status,owner,window_from,window_to,prepared_at) VALUES ($1::text::uuid,$2,$3,'rule',$4::text::uuid,$5,$6::text::numeric,'prepared',$7,{},{},{})",at("$8"),at("$9"),at("$10")),&[&id,&r.user_id,&key,&r.id,&r.asset_id,&format_amount(amount),owner,&start.0,&end.0,&now.0]).map_err(|e|pg(&e))?;
+            tx.execute(&format!("INSERT INTO bank.pay_yourself_moves (id,user_id,move_key,source,rule_id,asset_id,amount,status,owner,window_from,window_to,prepared_at) VALUES ($1::text::uuid,$2,$3,'rule',$4::text::uuid,$5,$6::text::numeric,'prepared',$7,{},{},{})",at("$8"),at("$9"),at("$10")),&[&id,&r.user_id,&key,&r.id,&r.asset_id,&format_amount(amount),&owner,&start.0,&end.0,&now.0]).map_err(|e|pg(&e))?;
         }
         let high = if offer { net } else { high };
-        tx.execute(&format!("UPDATE bank.pay_yourself_rules SET counted_from=COALESCE(counted_from,{}),rewarded_high=$2::text::numeric, earning_owner=$3,last_run_at={},next_run_at={} WHERE id=$1::text::uuid",at("$6"),at("$4"),at("$5")),&[&r.id,&format_amount(high),owner,&end.0,&next_weekday(r.weekday,end).0,&start.0]).map_err(|e|pg(&e))?;
+        tx.execute(&format!("UPDATE bank.pay_yourself_rules SET retry_at=NULL,counted_from=COALESCE(counted_from,{}),rewarded_high=$2::text::numeric, earning_owner=$3,last_run_at={},next_run_at={} WHERE id=$1::text::uuid",at("$6"),at("$4"),at("$5")),&[&r.id,&format_amount(high),&owner,&end.0,&next_weekday(r.weekday,end).0,&start.0]).map_err(|e|pg(&e))?;
         Ok(offer)
     })?;
     if prepared {

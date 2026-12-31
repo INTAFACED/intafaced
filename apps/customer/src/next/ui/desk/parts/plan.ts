@@ -10,7 +10,7 @@ import { useMargins } from '../margins';
 import { coverage } from '../protection';
 import { useCallback, useRef, useEffect, useEffectEvent, useInsertionEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Quote, Side, Size, Trail } from '../../../plug';
-import { useFrozen } from '../../../base/frozen';
+import { FROZEN_HERE, FROZEN_NEW, useFrozen } from '../../../base/frozen';
 import { freeAt, freeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { whenLaidOut } from '../../../base/rest';
@@ -121,8 +121,6 @@ type TicketDraft = Typed & { readonly opening?: Opening };
 /** The desk can still hold the last click after a new account or tab has replaced the ticket that answered it. */
 const answeredPrices = new WeakSet<object>();
 
-const FROZEN = 'Your account is frozen, so no new order can be sent. You can open it again in your account.',
-  FROZEN_HERE = 'Your account is frozen, so trading can’t be allowed in this browser. You can open it again in your account.';
 /** `seat`: which ticket this is. What a hand puts here is never read by another ticket of the same market. */
 export function usePlan(m: Market, seat: Seat = '') {
   const p = usePlug(),
@@ -714,7 +712,7 @@ export function usePlan(m: Market, seat: Seat = '') {
           : null;
   // Our service places nothing new for a frozen account, and allows no browser to trade. A close it still takes, where this browser may trade already.
   const step = val(who)?.next,
-    stopped = !frozen ? null : !selected ? FROZEN : step?.allows ? FROZEN_HERE : null;
+    stopped = !frozen ? null : !selected ? FROZEN_NEW : step?.allows ? FROZEN_HERE : null;
   const barred = stopped ?? val(who)?.blocked;
   const blocked =
     !online && !selected

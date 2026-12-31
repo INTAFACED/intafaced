@@ -137,6 +137,13 @@ export function leftOver({ inHand, fromPayday, enRoute, halted }: Money, bills: 
   }
   if (asked.length)
     return { sum: after, words: '', under: [`in Spending, while ${named(asked)} ${asked.length === 1 ? 'is' : 'are'} being checked`] };
+  // "To spend" is what nobody can do with it during a freeze.
+  if (halted)
+    return {
+      sum: after,
+      words: '',
+      under: [`in Spending${isZero(need) ? '' : `, without ${named(waits)}`}. Frozen until you open your account`],
+    };
   return {
     sum: after,
     words: '',

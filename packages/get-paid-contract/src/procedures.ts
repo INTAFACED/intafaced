@@ -25,6 +25,7 @@ import {
   purchaseSchema,
   purchaseToSignSchema,
   refSchema,
+  movedSchema,
   saleSchema,
   signaturesSchema,
   signatureSchema,
@@ -75,11 +76,15 @@ const SIGN = {
   'get_paid.not_enough': 'CONFLICT',
   /** The same wallet signed another one of these a moment ago. */
   'get_paid.have_it': 'CONFLICT',
+  /** An address that a page made has to be nobody's wallet here. */
+  'get_paid.no_exchange': 'CONFLICT',
 } as const;
 /** They stopped payments from the wallet that the app gave them, or no more can leave it in a day. */
 const WARD = { 'get_paid.wallet_off': 'CONFLICT', 'get_paid.over_day': 'CONFLICT' } as const;
 /** Whoever froze everything of theirs signs nothing new away. `account_unseen`: nobody can say right now whether they have, so nothing is signed either. */
 const FREEZE = { 'get_paid.frozen': 'CONFLICT', 'get_paid.account_unseen': 'SERVICE_UNAVAILABLE' } as const;
+/** The wallet that the app gave somebody pays from their account, where they see it and can stop it. */
+const ACCOUNT = { 'get_paid.account_wallet': 'CONFLICT' } as const;
 const STOP = { ...INPUT, ...NOT_FOUND, ...SIGNATURE, ...OVER } as const;
 const CHAT = { 'get_paid.chat_unset': 'SERVICE_UNAVAILABLE', 'get_paid.chat_unseen': 'SERVICE_UNAVAILABLE' } as const;
 
@@ -224,6 +229,16 @@ export const SALE_READ = defineProcedure({
   access: signedIn,
   refusals: { ...WHO, ...NOT_FOUND },
   output: saleSchema,
+});
+/** What their newest transactions were, sold and bought, however long ago. */
+export const MOVED_READ = defineProcedure({
+  ...base,
+  name: 'get_paid.moved.read',
+  method: 'GET',
+  path: '/v1/moved',
+  access: signedIn,
+  refusals: WHO,
+  output: z.object({ moved: z.array(movedSchema) }),
 });
 export const MEMBERS_READ = defineProcedure({
   ...base,
@@ -469,7 +484,7 @@ const SIGNING = { method: 'POST', input: signatures, output: purchaseSchema, sam
 const [signMine, signTheirs] = both(
   { name: 'sign', path: '/sign' },
   { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN, ...FREEZE, ...WARD } },
-  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN, ...FREEZE, ...WARD } },
+  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN, ...FREEZE, ...WARD, ...ACCOUNT } },
 );
 export const BUY_SIGN = defineProcedure(signMine);
 export const OPEN_BUY_SIGN = defineProcedure(signTheirs);

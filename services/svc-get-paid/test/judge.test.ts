@@ -103,7 +103,11 @@ function live(seed: number): readonly Taken[] {
     if (!funded && waitsUntil !== null && w.has >= PRICE && w.now < waitsUntil && !w.stopAsked && w.offer !== 'ended' && chance(0.5)) {
       funded = true;
       const late = w.now - START;
-      w.payments = w.payments.map((p) => ({ ...p, covers: { from: p.covers!.from + late, until: p.covers!.until + late } }));
+      // The later ones move with it, as `rows.ts` reads them.
+      w.payments = w.payments.map((p, i) => {
+        const covers = { from: p.covers!.from + late, until: p.covers!.until + late };
+        return i === 0 ? { ...p, covers } : { ...p, covers, validAfter: covers.from - 1n, validBefore: covers.from + grace };
+      });
     }
     if (asks) {
       if (step === 0) w.payments = w.payments.map((p) => ({ ...p, asks: p.signed }));
@@ -140,6 +144,7 @@ function live(seed: number): readonly Taken[] {
       const says = `seed ${seed}, step ${step}, payment ${id}`;
       must(p.signed && !p.dead && !p.stopAsked && p.seen === null && p.outcome === null, says);
       must(p.validAfter < w.now && w.now < p.validBefore, says);
+      must(p.n === 1 || p.covers!.from <= w.now, `${says}: before the time it is for`);
       must(!p.asks, `${says}: nobody has agreed to it`);
       must(p.units <= w.units, `${says}: more than it costs`);
       must(v.mayBeIn && !v.dies.has(id) && !v.held.has(id), says);
@@ -218,6 +223,20 @@ it('a payment that is dead is never sent again, however much money comes', () =>
   expect([...judge(CASE).send]).toEqual(['1']);
   const v = judge({ ...CASE, payments: [{ ...PAY, dead: true }] });
   expect([v.send.size, v.mayBeIn, v.state]).toEqual([0, false, 'over']);
+});
+// Catches: somebody who is in already and is told to open the chat, and who is out some days later without a word about the price.
+it('signed for more than it costs now, it waits for the lower price and not for the door', () => {
+  const free = { ...CASE, freeUntil: START + 86_400n, now: START + 86_460n };
+  const [due] = monthsFrom(START + 86_400n, 'week', { count: 1, first: false });
+  const pay = { ...PAY, covers: { from: due!.from, until: due!.until }, validAfter: due!.validAfter, validBefore: due!.validBefore };
+  const cheaper = { ...free, units: PRICE / 2n, payments: [pay] };
+  const v = judge(cheaper);
+  expect([v.state, v.held.get('1'), v.mayBeIn]).toEqual(['short', 'price', true]);
+  expect(judge({ ...cheaper, seat: 'none' }).state).toBe('short');
+  expect(judge({ ...cheaper, payments: [{ ...pay, units: PRICE / 2n }] }).state).toBe('going');
+  // Not in yet, and the chat that can't say whether they are.
+  expect(judge({ ...free, payments: [pay], seat: 'none' }).state).toBe('door');
+  expect(judge({ ...free, payments: [pay], seatSeen: false }).state).toBe('paused');
 });
 it.each(['once', 'member'] as const)(
   '%s: what had arrived before they said stop isn’t sent again once the network takes it back',

@@ -571,7 +571,9 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       // For another day it counts on that day: one that is too much alone is refused today, and so are two that are too much together.
       const month = (amount: string, days = 9) =>
         terms(world, amount, { validFrom: later(world, days * DAY), diesAt: later(world, (days + 1) * DAY) });
-      assert.ok((await ask(shop, month('50'), month('50', 10))).ok);
+      assert.ok((await ask(shop, month('50'), month('50', 12))).ok);
+      // The first can go late on its day and this one early on the next.
+      assert.deepEqual(await ask(shop, month('0.000001', 10)), tooMuch);
       assert.deepEqual(await ask(shop, month('50.000001')), tooMuch);
       assert.deepEqual(await ask(shop, month('0.000001')), tooMuch);
       // Less holds at once, more a day later, and asking again doesn't begin the day anew.
@@ -590,17 +592,47 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       await world.give(mine, '1000');
       await payer.day('50');
       const ask = async (door: MoneyDoor, ...takes: Terms[]) => (await door.take({ userId: me, wallet: mine, takes })).ok;
+      const HOUR = 3_600;
       const at = (seconds: number, amount = '50') =>
-        terms(world, amount, { validFrom: later(world, seconds), diesAt: later(world, seconds + DAY) });
+        terms(world, amount, { validFrom: later(world, seconds), diesAt: later(world, seconds + HOUR) });
       // In a minute, tonight, tomorrow: whichever begins first, no two of them fit into one day.
       assert.ok(await ask(shop, at(65)));
-      for (const seconds of [65, 66, 3_600, DAY - 60, 0]) assert.ok(!(await ask(people, at(seconds))), String(seconds));
+      for (const seconds of [65, 66, HOUR, DAY - 60, 0]) assert.ok(!(await ask(people, at(seconds))), String(seconds));
       assert.ok(!(await ask(people, at(0, '1'))));
-      // One a day fits for as long as they like, and what lies between two of them never does.
-      assert.ok(await ask(shop, at(65 + DAY), at(65 + 2 * DAY), at(65 + 4 * DAY)));
-      assert.ok(!(await ask(shop, at(65 + 3 * DAY - 10, '1'))));
-      assert.ok(!(await ask(shop, at(65 + 3 * DAY + 10, '1'))));
-      assert.ok(await ask(shop, at(65 + 3 * DAY)));
+      // The next may begin once the last can be a day old, and what lies between two of them never fits.
+      const next = DAY + HOUR;
+      assert.ok(!(await ask(shop, at(65 + next - 10, '1'))));
+      assert.ok(await ask(shop, at(65 + next), at(65 + 2 * next), at(65 + 4 * next)));
+      assert.ok(!(await ask(shop, at(65 + 3 * next - 10, '1'))));
+      assert.ok(!(await ask(shop, at(65 + 3 * next + 10, '1'))));
+      assert.ok(await ask(shop, at(65 + 3 * next)));
+    },
+  ],
+  [
+    'payments that wait for days can all go in one minute, so no more of them are agreed to than may leave in a day',
+    async (world) => {
+      const [people, me, mine] = [world.door('people-pay'), world.someone(), world.wallet()];
+      const payer = world.payer(me);
+      await world.give(mine, '1000');
+      await payer.day('100');
+      const waits = (from: number, amount = '100') =>
+        terms(world, amount, { validFrom: later(world, from * DAY), diesAt: later(world, from * DAY + 3 * DAY) });
+      const ask = async (...takes: Terms[]) => (await people.take({ userId: me, wallet: mine, takes })).ok;
+      // Several that begin on different days, together and one after another.
+      assert.equal(await ask(waits(1), waits(3)), false);
+      const first = waits(1);
+      assert.ok(await ask(first));
+      for (const day of [0, 2, 3, 4]) assert.equal(await ask(waits(day, '1')), false, String(day));
+      assert.ok(await ask(waits(5)));
+      // The first goes at the end of its days. From then on it is known when it went, and that is what counts.
+      await world.pass(4 * DAY - 7_200);
+      await world.pay(mine, first);
+      await world.pass(LONG);
+      assert.deepEqual(
+        (await payer.open()).open.map(({ validFrom }) => validFrom === first.validFrom),
+        [false],
+      );
+      assert.equal(await ask(terms(world, '1')), false);
     },
   ],
   [
@@ -616,14 +648,15 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
     },
   ],
   [
-    'one a day needs the money for one day, and may each be as much as leaves in a day',
+    'one a day needs the money for one day, and may each be half of what leaves in a day: one can go late, and the next early',
     async (world) => {
       const [people, me, mine] = [world.door('people-pay'), world.someone(), world.wallet()];
       await world.give(mine, '10');
-      await world.payer(me).day('10');
-      const all = [0, 1, 2].map((day) =>
-        terms(world, '10', { validFrom: later(world, day * DAY - 1), diesAt: later(world, (day + 1) * DAY) }),
-      );
+      await world.payer(me).day('20');
+      const daily = (amount: string) => (day: number) =>
+        terms(world, amount, { validFrom: later(world, day * DAY - 1), diesAt: later(world, (day + 1) * DAY) });
+      const [all, dearer] = [[0, 1, 2].map(daily('10')), [0, 1, 2].map(daily('10.01'))];
+      assert.deepEqual(await people.take({ userId: me, wallet: mine, takes: dearer }), { ok: false, code: 'money.over_day' });
       // They look at it before they sign.
       await world.pass(5);
       const said = await people.take({ userId: me, wallet: mine, takes: all });
