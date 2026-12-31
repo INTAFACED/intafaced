@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { partial } from '@intafaced/service-kit/testing';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
 import type { BankHome, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
@@ -18,6 +17,7 @@ vi.mock('../../glass/hold.tsx', () => ({
   ),
 }));
 
+const partial = <T,>(some: Partial<T>): T => some as T;
 /** A house where nothing is known of the account yet. */
 const bare = partial<House['plug']>({ account: still({ is: 'loading' }), positions: still({ is: 'loading' }) });
 const directory: BankHome['directory'] = [
