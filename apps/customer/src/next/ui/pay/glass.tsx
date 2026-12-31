@@ -199,7 +199,7 @@ export function GlassPay({
           : (f.now?.off ??
             (f.now?.most === null ? (
               'What you can pay with couldn’t be read right now.'
-            ) : f.now && lack === null ? (
+            ) : f.now && lack === null && !f.stopped ? (
               <span className="has">{holds(f.now)}</span>
             ) : (
               ''

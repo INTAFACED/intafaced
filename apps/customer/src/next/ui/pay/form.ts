@@ -1,13 +1,14 @@
 /** Paying somebody, asking for money and sharing a bill are one form: an amount, who, and what for. What it holds and what it comes to. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cmp, isDec, neg } from '../../base/dec.ts';
+import { useFrozen } from '../../base/frozen.ts';
 import type { Dec, Refused, Time } from '../../plug.ts';
 import type { AskDraft, Every, Payee, PayDraft, PayProblem } from '../../plug/pay.ts';
 import { useOn } from '../columns/kept.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { PayWay } from '../../base/pay-said.ts';
 import { inWholeCents, sameFor, sharesOf, type Shares } from './shares.ts';
-import { at, keyOf, short, sum } from './words.ts';
+import { FROZEN, at, keyOf, short, sum } from './words.ts';
 
 export interface PayAsked {
   way?: PayWay;
@@ -57,7 +58,9 @@ export const MOST_TIMES = 12;
 const FIRST_TIMES: Record<Every, number> = { day: 7, week: 4, month: 12 };
 
 export function usePayForm(asked: PayAsked) {
-  const pay = usePlug().pay!,
+  const plug = usePlug(),
+    pay = plug.pay!,
+    isFrozen = useFrozen(plug),
     now = useKnown(pay.now),
     listed = useKnown(pay.people),
     people = listed ?? [];
@@ -216,18 +219,20 @@ export function usePayForm(asked: PayAsked) {
     stops = (field: PayProblem['field'], words: string): PayProblem => ({ field, words, weight: 'stops' }),
     zero = request?.from.find((x) => cmp(x.amount, '0') <= 0);
   /** The first thing that is in the way, in words. What is only not filled in yet is said by the button. */
-  const bad: PayProblem | undefined =
-    typed && !amount
-      ? stops('amount', partly(typed))
-      : shares && cmp(shares.left, '0') < 0
-        ? stops('amount', `The shares come to ${sum(neg(shares.left))} more than the bill.`)
-        : shares && cmp(shares.left, '0') > 0
-          ? stops('amount', `${sum(shares.left)} of the bill is nobody’s yet.`)
-          : zero
-            ? stops('to', `${at(zero.who)} would be asked for nothing. Take them out, or give them a share.`)
-            : way === 'pay' && !link && to?.noWallet
-              ? stops('to', `${at(to)} has no wallet yet, so nothing can arrive.`)
-              : (problems.find((p) => p.weight === 'stops') ?? problems[0]);
+  const stopped = way === 'pay' && isFrozen,
+    bad: PayProblem | undefined = stopped
+      ? stops('account', FROZEN)
+      : typed && !amount
+        ? stops('amount', partly(typed))
+        : shares && cmp(shares.left, '0') < 0
+          ? stops('amount', `The shares come to ${sum(neg(shares.left))} more than the bill.`)
+          : shares && cmp(shares.left, '0') > 0
+            ? stops('amount', `${sum(shares.left)} of the bill is nobody’s yet.`)
+            : zero
+              ? stops('to', `${at(zero.who)} would be asked for nothing. Take them out, or give them a share.`)
+              : way === 'pay' && !link && to?.noWallet
+                ? stops('to', `${at(to)} has no wallet yet, so nothing can arrive.`)
+                : (problems.find((p) => p.weight === 'stops') ?? problems[0]);
   /** What is still to be filled in, as the button says it. Null: all of it is. */
   const missing =
     hunted.length > 0
@@ -315,8 +320,10 @@ export function usePayForm(asked: PayAsked) {
     draft: draft && bad?.weight !== 'stops' && !hunted.length ? draft : null,
     request: request && bad?.weight !== 'stops' ? request : null,
     bad,
+    /** Nothing goes out now, so nothing says how much could. */
+    stopped,
     /** What it would take from the wallet, where nothing but the amount can be in its way. */
-    short: draft && !problems.some((p) => p.field !== 'amount' && p.weight === 'stops') && !to?.noWallet ? amount : null,
+    short: draft && !stopped && !problems.some((p) => p.field !== 'amount' && p.weight === 'stops') && !to?.noWallet ? amount : null,
     missing,
     /** What a press on the button does, in words. */
     does:

@@ -7,6 +7,8 @@ import { exact } from '../columns/cents.ts';
 
 /** The service won't ask or pay under a name that is somebody else's than the last time, until that was seen. */
 export const NAME_CHANGED = 'personal_pay.name_changed';
+/** While the account is frozen: instead of what there is, and of what their limit still lets go. */
+export const FROZEN = 'Your account is frozen, so nothing goes out.';
 export const at = (p: Pick<Payee, 'handle'> | null): string => (p ? `@${p.handle}` : 'Somebody');
 /** Whom it is with. Somebody else can have their name by now, and then the name alone would be the wrong person. */
 export const withOf = (x: Pick<PayItem, 'who' | 'once'>): string => (!x.who && x.once ? `the former @${x.once}` : at(x.who));
