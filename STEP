@@ -1,4 +1,13 @@
-await page.getByRole('button',{name:'Make the link'}).click();
-await page.waitForTimeout(4000);
-await t.snap('link');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,2000) + '\n---\n' + await kit.pressable(page) + '\n' + (await page.locator('a[href*="/pay/"]').evaluateAll(a=>a.map(x=>x.getAttribute('href')))).join(' ')
+const out=[];
+for (const name of [/Weekly calls 15 a week/, /One hour with me 120/]) {
+  await t.go('/money'); await t.go('/money/get-paid').catch(()=>{});
+  await page.getByRole('button',{name:'← Get paid'}).click().catch(()=>{});
+  if (!(await page.getByRole('button',{name}).count())) { await page.goto('https://app.local-test.invalid/my/get-paid'); await page.waitForTimeout(3000); }
+  if (!(await page.getByRole('button',{name}).count())) { await t.snap('gp-back'); out.push('no button '+name+'\n'+(await page.locator('body').innerText()).slice(0,1500)+'\n'+await kit.pressable(page)); continue; }
+  await page.getByRole('button',{name}).first().click();
+  await page.waitForTimeout(1500);
+  await page.getByRole('button',{name:'Make the link'}).click();
+  await page.waitForTimeout(4000);
+  out.push(...await page.locator('a[href*="/pay/"]').evaluateAll(a=>a.map(x=>x.getAttribute('href'))));
+}
+return out.join('\n')
