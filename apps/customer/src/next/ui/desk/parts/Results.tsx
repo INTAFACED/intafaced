@@ -1,9 +1,9 @@
 /** What the closed trades came to, for a time, a market and a side: the sums above, and under them the same sums side by side. */
 import { useMemo } from 'react';
-import { dayDate } from '../../../base/shared';
-import { age, money } from '../../../base/format';
+import { age } from '../../../base/format';
+import { counted, factorSaid, resultsNotes } from '../../../base/results-said';
 import { withSetups } from '../../../base/trade-notes';
-import { FEW, GROUPS, NO_SETUP, PERIODS, closedIn, groupsOf, periodStart, tradeResults } from '../../../base/trade-results';
+import { GROUPS, NO_SETUP, PERIODS, closedIn, groupsOf, periodStart, tradeResults } from '../../../base/trade-results';
 import type { Closed, GroupBy, Period, TradeGroup, TradeResults } from '../../../base/trade-results';
 import type { Known, Live, MarketId, Side } from '../../../plug';
 import { NOT_YET } from '../../../base/known';
@@ -20,8 +20,6 @@ const FIRST: View = { period: '30d', by: 'Market' };
 /** What is said of trades that ended and stand in no sum. */
 type Untold = Live<readonly { market: MarketId; at: number }[]>;
 
-const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
-const factor = (r: TradeResults): string => (r.profitFactor === null ? (r.won ? 'No losses' : '–') : money(r.profitFactor));
 const average = (of: string | null): string => (of === null ? '–' : cash(of, true));
 
 /** `since`: where nothing older is read, and why. `note`: what this account's results leave out. */
@@ -130,15 +128,14 @@ export function Results({
               {sums.count ? <Sums of={sums} funded={!note} /> : null}
               <Notes
                 count={sums.count}
-                nothing={all.length ? `No ${side ? `${side} ` : ''}trade closed in this selection` : 'No closed trades yet'}
+                all={all}
                 from={from}
                 market={market}
                 side={side}
                 untold={own ? p.money?.untold : undefined}
                 cut={own ? p.money?.cut : undefined}
-                oldest={all.reduce((first, one) => Math.min(first, one.closedAt), Infinity)}
-                since={since ?? (own && !p.money?.trades ? 'Only trades that began in the last 7 days are read here' : undefined)}
-                note={note}
+                whole={!own || !!p.money?.trades}
+                more={[since, note]}
               />
               {sums.count && by === 'Setup' && !setups.length ? (
                 <p className="resultsNotes muted">
@@ -167,7 +164,7 @@ function Sums({ of: r, funded }: { of: TradeResults; /** Their funding is in it.
     ['Average trade', average(r.average), tone(r.average), 'What one trade brought on average'],
     ['Average win', average(r.averageWin), tone(r.averageWin), counted(r.won, 'trade')],
     ['Average loss', average(r.averageLoss), tone(r.averageLoss), counted(r.lost, 'trade')],
-    ['Profit factor', factor(r), '', 'What the winners made for each dollar the losers lost. Above 1 it earns money.'],
+    ['Profit factor', factorSaid(r), '', 'What the winners made for each dollar the losers lost. Above 1 it earns money.'],
     ['Best', average(r.best), tone(r.best)],
     ['Worst', average(r.worst), tone(r.worst)],
     ['Deepest fall', cash(r.drawdown, true), tone(r.drawdown), 'The furthest these results fell from their highest point, trade by trade'],
@@ -204,41 +201,24 @@ const read = <T,>(of: Known<T>): T | null => (of.is === 'known' ? of.value : nul
 /** Everything a reader has to know before believing the sums: how few they are, and what stands in none of them. */
 function Notes({
   count,
-  nothing,
-  from,
-  market,
-  side,
   untold,
   cut,
-  oldest,
-  since,
-  note,
+  more,
+  ...of
 }: {
   count: number;
-  nothing: string;
+  all: readonly Closed[];
   from: number;
   market: MarketId | null;
   side: Side | null;
   untold: Untold | undefined;
   cut: Live<boolean> | undefined;
-  oldest: number;
-  since: string | undefined;
-  note: string | undefined;
+  whole: boolean;
+  more: readonly (string | undefined)[];
 }) {
   const left = useFeed(untold ?? NOT_YET),
-    older = useFeed(cut ?? NOT_YET),
-    missing = read(left)?.filter((one) => one.at >= from && (!market || one.market === market)).length ?? 0;
-  const says = [
-    count ? null : nothing,
-    count && count < FEW ? `${counted(count, 'trade')}: fewer than ${FEW} say little about the next one` : null,
-    missing
-      ? `${counted(missing, 'more trade')}${side ? ', long or short,' : ''} closed and can’t be counted: the exchange doesn’t list all of it`
-      : null,
-    untold && !read(left) ? 'Whether trades are missing here isn’t known yet' : null,
-    read(older) && oldest > from ? `The exchange lists no trade before ${dayDate(oldest)}` : null,
-    since,
-    note,
-  ].filter(Boolean);
+    older = useFeed(cut ?? NOT_YET);
+  const says = [...resultsNotes({ ...of, of: { count }, untold: untold && read(left), cut: !!read(older) }), ...more.filter(Boolean)];
   return says.length ? <p className="resultsNotes muted">{says.join(' · ')}</p> : null;
 }
 
@@ -270,7 +250,7 @@ function Groups({ of, by }: { of: readonly TradeGroup[]; by: GroupBy }) {
             <td className={tone(r.averageWin)}>{average(r.averageWin)}</td>
             <td className={tone(r.averageLoss)}>{average(r.averageLoss)}</td>
             <td className={tone(r.average)}>{average(r.average)}</td>
-            <td>{factor(r)}</td>
+            <td>{factorSaid(r)}</td>
             <td className={tone(r.total)}>{cash(r.total, true)}</td>
           </tr>
         ))}

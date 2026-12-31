@@ -23,6 +23,7 @@ import { Lens } from '../glass/parts.tsx';
 import { saidOf } from './add.tsx';
 import { Line, Title, fit, isShare } from './home.tsx';
 import { Pane } from './pool.tsx';
+import { Results } from './results.tsx';
 import { Lead } from './room-lead.tsx';
 import { useOn } from '../columns/kept.ts';
 import { withKept } from '../columns/with-kept.ts';
@@ -180,6 +181,7 @@ export function ActivityRoom(): JSX.Element {
         </p>
       ) : null}
       {days?.some((d) => !d.missingFees && Number(d.booked)) ? <Bars days={days} on={on} pick={pick} /> : null}
+      <Results />
       {asks ? <AsksTrading className="further" /> : null}
       <div className="filter">
         <Lens<NonNullable<ActivityAsk['what']>>

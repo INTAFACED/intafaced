@@ -59,7 +59,7 @@ export function withRest(lines: readonly Dec[], whole: Dec, exact: Dec): { lines
   return { lines: each, rest: isZero(rest) ? null : rest };
 }
 /** Keep the cents of a single trade where a group of trades can take the rounding in the same direction. */
-export function groupedCents(groups: readonly { sum: Dec; all: readonly unknown[] }[], whole: Dec, exact: Dec) {
+export function groupedCents(groups: readonly { sum: Dec; all: { readonly length: number } }[], whole: Dec, exact: Dec) {
   const sums = groups.map((g) => g.sum);
   const rounded = sums.map((x) => round(x, 2, 'half-up'));
   const left = sub(whole, add('0', ...rounded));

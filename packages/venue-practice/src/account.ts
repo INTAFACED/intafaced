@@ -50,6 +50,8 @@ export interface PlacedOrder {
   parent: { readonly cloid: string; live: boolean } | null;
   /** On an entry signed with protection for each fill. Older entries keep their original handover. */
   protectEachFill?: true;
+  /** On a target signed for a part of its entry: how much of that part it still has to close. It never grows into the other targets' parts. */
+  part?: Amount;
   /** The entry this order closes a filled part of. Unlike an exit with a parent it never waits. */
   readonly closes?: string;
   /** On an entry: what the orders that belong to it have closed so far. */
