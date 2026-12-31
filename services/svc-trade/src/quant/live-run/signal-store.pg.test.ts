@@ -251,14 +251,35 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
   // Catches: room that is given back before anybody has read what became of the order, or that is never given back.
   it('keeps the room of an order until its end is read', async () => {
     const person = newPerson();
-    const run = await newRun(person);
+    const [run, other] = [await newRun(person), await newRun(person)];
     const limit = a('100');
     const one = await ask(first, opening(run, '1', '95'), person, { limit });
     if (one.is !== 'admitted') throw new Error(one.is);
     expect(await first.mayLeave(one.order)).toBe(true);
-    expect((await ask(first, opening(run, '2', '10'), person, { limit })).is).toBe('refused');
+    expect((await ask(first, opening(other, '2', '10'), person, { limit })).is).toBe('refused');
     await first.settle(one.order, 'refused', T0);
-    expect((await ask(first, opening(run, '2', '10'), person, { limit })).is).toBe('admitted');
+    expect((await ask(first, opening(other, '2', '10'), person, { limit })).is).toBe('admitted');
+  });
+
+  // Catches: a second opening of one run while nobody knows what became of the first, so that both arrive.
+  it('lets one opening of a run be on its way, however many processes ask, until its answer is read', async () => {
+    const person = newPerson();
+    const run = await newRun(person);
+    for (let round = 0; round < 25; round++) {
+      const asks = [first, second].map((store, at) => ask(store, opening(run, `${round}.${at}`, '1'), person));
+      const answers = await Promise.all(asks);
+      const through = answers.find((one) => one.is === 'admitted');
+      if (through?.is !== 'admitted') throw new Error(JSON.stringify(answers.map((one) => one.is)));
+      expect(answers.filter((one) => one.is === 'admitted')).toHaveLength(1);
+      expect((await ask(second, opening(run, `${round}.more`, '1'), person)).is).toBe('waits');
+      expect(await first.mayLeave(through.order)).toBe(true);
+      // It has left, and its answer is still out.
+      expect((await ask(second, opening(run, `${round}.more`, '1'), person)).is).toBe('waits');
+      await first.settle(through.order, round % 2 ? 'accepted' : 'refused', T0);
+    }
+    expect((await ask(second, opening(run, 'last', '1'), person)).is).toBe('admitted');
+    // Another run of theirs has its own.
+    expect((await ask(second, opening(await newRun(person), 'other', '1'), person)).is).toBe('admitted');
   });
 
   // Catches: an order that ends between the look at the account and the decision: its loss is in neither the figures nor the reservations.
@@ -281,6 +302,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
       if (one.is !== 'admitted') throw new Error(one.is);
       const [left, back] = await Promise.all([first.mayLeave(one.order), second.callOff(one.order)]);
       expect(left).toBe(!back);
+      await first.settle(one.order, 'refused', T0);
     }
   });
 
@@ -305,13 +327,14 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
   // Catches: an opening that was let through before the stop and leaves after it, or a close that the stop holds back.
   it('turns away with the stop every opening that has not left, and none of the closes', async () => {
     const person = newPerson();
-    const run = await newRun(person);
-    const [waits, left] = [await ask(first, opening(run, '1', '1'), person), await ask(first, opening(run, '2', '1'), person)];
+    const [run, slow] = [await newRun(person), await newRun(person)];
+    const [waits, left] = [await ask(first, opening(slow, '1', '1'), person), await ask(first, opening(run, '2', '1'), person)];
     const close = await first.admitClosing(closing(run, '3'), person);
     if (waits.is !== 'admitted' || left.is !== 'admitted' || close.is !== 'admitted') throw new Error('nothing was let through');
     expect(await second.mayLeave(left.order)).toBe(true);
-    await first.stop(run, { reason: 'user_stop', at: T0, wantsFlat: true });
+    for (const one of [run, slow]) await first.stop(one, { reason: 'user_stop', at: T0, wantsFlat: true });
     expect((await first.unsettled(run)).map((one) => one.seq)).toEqual([left.order.seq, close.order.seq]);
+    expect(await first.unsettled(slow)).toEqual([]);
     expect(await first.reserved(person)).toHaveLength(1);
     expect(await second.mayLeave(waits.order)).toBe(false);
     expect(await second.mayLeave(close.order)).toBe(true);
@@ -338,9 +361,15 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
   it('counts the orders of the last minute, without the closes', async () => {
     const person = newPerson();
     const run = await newRun(person, { limits: { ...LIMITS, ordersPerMinute: 2 } });
-    await first.admitClosing(closing(run, '0'), person);
-    expect((await ask(first, opening(run, '1', '1'), person)).is).toBe('admitted');
-    expect((await ask(first, opening(run, '2', '1'), person)).is).toBe('admitted');
+    for (const asks of [
+      () => first.admitClosing(closing(run, '0'), person),
+      () => ask(first, opening(run, '1', '1'), person),
+      () => ask(first, opening(run, '2', '1'), person),
+    ]) {
+      const one = await asks();
+      if (one.is !== 'admitted') throw new Error(one.is);
+      await first.settle(one.order, 'accepted', T0);
+    }
     expect(await ask(first, opening(run, '3', '1'), person)).toMatchObject({ is: 'refused', refusal: { limit: 'pace' } });
     expect((await ask(first, opening(run, '3', '1'), person, { now: after(60_000), readAt: after(60_000) })).is).toBe('admitted');
   });

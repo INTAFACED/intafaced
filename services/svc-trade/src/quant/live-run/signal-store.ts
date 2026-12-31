@@ -93,6 +93,8 @@ export type Admitted =
   | { readonly is: 'overtaken' }
   /** Something was let through, or a limit changed, since the figures were read. They are read again. */
   | { readonly is: 'stale' }
+  /** An order of this run has no answer yet, so nobody knows what it holds. It is looked at again once there is one. */
+  | { readonly is: 'waits' }
   | { readonly is: 'not_running' }
   | { readonly is: 'refused'; readonly refusal: LimitRefusal };
 
@@ -699,6 +701,10 @@ export class SignalStore {
       const [active] = await tx`SELECT 1 FROM trade.quant_signal_runs
         WHERE user_id=${order.userId} AND run_id=${order.runId} AND (ends_at IS NULL OR ends_at > clock_timestamp())`;
       if (!active) return { is: 'not_running' };
+      // Asked under the lock on the run, so that of two processes only one ever has an order on its way.
+      const [onItsWay] = await tx`SELECT 1 FROM trade.quant_live_run_orders
+        WHERE user_id = ${order.userId} AND run_id = ${order.runId} AND settled_at IS NULL LIMIT 1`;
+      if (onItsWay) return { is: 'waits' };
       if (revision !== read.revision || now.getTime() - read.at.getTime() > FIGURES_LAST_MS) return { is: 'stale' };
       if ((await this.limitsIn(tx, order, now))?.version !== read.limitsVersion) return { is: 'stale' };
       if (!read.isStill({ rule: await limitHeldBy(tx, person), reachedAt: reached_at })) return { is: 'stale' };
