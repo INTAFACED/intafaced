@@ -1,11 +1,11 @@
 import { useState, type JSX } from 'react';
+import { utcDay as utc } from '../../../shared/time.ts';
 import type { AssistantInbox, AssistantJob, AssistantProposal } from '../../plug/person.ts';
 import type { LabPart, LabDraft } from '../../plug/lab.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { day, hour, useKnown, usePlug } from '../columns/kit.tsx';
 import { Press } from './bits.tsx';
 
-const utc = (at: number) => new Date(at).toISOString().slice(0, 10);
 const when = (iso: string) => day(Date.parse(iso)) + ' at ' + hour(Date.parse(iso));
 const refusal = {
   unavailable: 'Couldn’t confirm that change. Check the list before trying again.',
