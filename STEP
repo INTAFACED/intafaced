@@ -1,11 +1,9 @@
-const watch=res=>{try{const u=new URL(res.url());if(u.pathname.includes('/api/get-paid'))print('get paid',res.status(),u.pathname.includes('/pages/'));}catch{}};
-page.on('response',watch);
-const offer=t.offer;
-print('offer code shape',offer.code.length,/^[A-Za-z0-9_-]{12,40}$/.test(offer.code));
-const current=await t.me.sell('/open/pages/'+offer.code);
-if(current.amount==='8'){const changed=await t.friend.sell('/offers/'+offer.id,{amount:'9'});print('price',changed.amount);}
-await page.reload();const look=page.getByRole('button',{name:'Look at the group'});await look.click({timeout:19000});await page.waitForTimeout(7000);
-const body=await page.locator('body').innerText();
-print('on review, group opened, changed notice, direct payment',page.url().includes('/my/ai'),page.url().includes(offer.code),body.includes('what your assistant wrote down'),body.includes('Go on in Pay'));
-page.off('response',watch);
-await t.snap('04-changed-price');
+const idea=JSON.parse(await globalThis.call('test',{market:'BTC',interval:'1m',days:2,rule:'sma_above_hold',fast:2,slow:3,money:'500',order:'50',stopPercent:'2'}));
+print('one-minute test proposed',idea.ok,idea.reason);
+if(!idea.ok)return;
+t.until=new Date(Date.now()+9*60000).toISOString();
+const run=JSON.parse(await globalThis.call('prepare_run',{maxOpen:'100',maxLeverage:'2',dailyLoss:'10',totalLoss:'25',ordersPerMinute:4,until:t.until}));
+print('run proposal',run.ok,run.reason,t.until);
+const test=page.getByRole('button',{name:/^Test the first/});
+try{await test.click({timeout:22000});await page.getByText(/After costs this would have/).first().waitFor({timeout:50000});await t.snap('05-test');print((await page.locator('.ai-answer').innerText()).slice(0,194));}
+catch{print('stopped before run',(await page.locator('.ai-main').innerText()).slice(-460))}
