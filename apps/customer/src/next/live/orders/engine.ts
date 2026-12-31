@@ -19,6 +19,7 @@ import {
   type ActionResult,
   type Asked,
   type Box,
+  EXIT_LEG_NAMES,
   type ExitLeg,
   type Held,
   type HoldBook,
@@ -2050,10 +2051,10 @@ export function createOrders(deps: OrdersDeps) {
       key: withExits?.intent.actionKey ?? intent.clientOrderKey,
     });
     // Written down with it: an answer that never comes can't say either that the exchange took the order and turned its stop down.
-    const legs = (withExits?.exits ?? []).map(({ kind, trigger, id }): Asked => ({
+    const legs = (withExits?.exits ?? []).map(({ kind, trigger, amount, id }): Asked => ({
       kind: kind === 'stop_loss' ? 'stop' : 'target',
       trigger,
-      covers: intent.amount,
+      covers: amount,
       id,
     }));
     let stopped = note.stops();
@@ -2128,17 +2129,16 @@ export function createOrders(deps: OrdersDeps) {
     if (exits.is === 'nothing') return turnedDown(NOT_FILLED);
     if (exits.is === 'unread') return { is: 'unanswered' };
     const waits = exits.is === 'waiting' || (exits.is === 'missing' && exits.waits);
-    const stands = (kind: ExitLeg[0]) => (exits.is === 'missing' ? !exits.missing.includes(kind) : exits.set.includes(kind));
+    const stands = ({ id }: { readonly id: string }) => exits.is !== 'missing' || !exits.gone.includes(id);
     const lines = withExits.exits.map((one) => {
       const name = `${named(one.kind)} at ${shown(one.trigger)}`;
-      if (!stands(one.kind)) return part(`The exchange turned down the ${name}.`, 'refused');
+      if (!stands(one)) return part(`The exchange turned down the ${name}.`, 'refused');
       return part(waits ? `The ${name} starts with the first part that fills.` : `The ${name} stands.`, 'done');
     });
-    const ids = [withExits.entryId, ...withExits.exits.filter((one) => stands(one.kind)).map((one) => one.id)];
+    const ids = [withExits.entryId, ...withExits.exits.filter(stands).map((one) => one.id)];
     const answered = { ...entry, filled: exits.filled, ids };
     const stop = withExits.exits.find((one) => one.kind === 'stop_loss');
-    if (!stop || stands('stop_loss'))
-      return { ...answered, protected: stop !== undefined && !waits, parts: [part(words, 'done'), ...lines] };
+    if (!stop || stands(stop)) return { ...answered, protected: stop !== undefined && !waits, parts: [part(words, 'done'), ...lines] };
     // Taking it back, or setting its stop after all, is for the wallet that placed it.
     const away = note.elsewhere();
     if (away)
@@ -2317,7 +2317,9 @@ export function createOrders(deps: OrdersDeps) {
     const lines: string[] = [];
     for (const { kind, trigger } of came) {
       // One that was set on its own after the first was turned down guards it just as well.
-      const those = held.asked.filter((one) => one.kind === kind && (came.includes(one) || own.some(({ id }) => id === one.id)));
+      const those = held.asked.filter(
+        (one) => one.kind === kind && one.trigger === trigger && (came.includes(one) || own.some(({ id }) => id === one.id)),
+      );
       const found = await Promise.all(those.map((one) => by(one.id)));
       if (found.some((one) => one !== null && one !== 'unread' && exitStands(one))) continue;
       if (!settled && found.some((one) => one === null || one === 'unread')) return null;
@@ -2337,7 +2339,7 @@ export function createOrders(deps: OrdersDeps) {
   }
   const legIds = (key: string): string[] => {
     const on = status()?.venue.id;
-    return on ? (['stop_loss', 'take_profit'] as const).map((kind) => venueClientOrderId(on, `${key}:${kind}`)) : [];
+    return on ? EXIT_LEG_NAMES.map((name) => venueClientOrderId(on, `${key}:${name}`)) : [];
   };
   /** What was signed together with an order goes by that order's own name. Everything else that was asked for has one of its own. */
   const cameWith = ({ sent, asked }: Held): Asked[] => {

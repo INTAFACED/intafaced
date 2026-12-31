@@ -16,6 +16,8 @@ import { NOT_YET } from '../../../base/known';
 import { whenLaidOut } from '../../../base/rest';
 import { beginReview } from '../../../base/warm-review';
 import { startsAt, stopFor } from '../../../base/their-stop';
+import { ONE_TARGET } from '../../../base/targets';
+import { useTargets } from '../../../base/use-targets';
 import { NO_TRAILS, trailIn, trailStart, trailTo } from '../../../base/trail';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
@@ -131,6 +133,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     account = useFeed(p.account),
     who = useFeed(p.who),
     trails = val(useFeed(p.trails ?? NO_TRAILS)) === true,
+    severalTargets = val(useFeed(p.manyTargets ?? ONE_TARGET)) === true,
     holds = useFeed(p.holds),
     frozen = useFrozen(p);
   const quote = val(q),
@@ -375,11 +378,26 @@ export function usePlan(m: Market, seat: Seat = '') {
     }
   };
   const pullStop = useCallback((to: Dec) => pulls.current(to), []);
+  const targets = useTargets({
+    offered: severalTargets && targetEnabled && m.kind === 'perp' && !ladder && when == null,
+    side,
+    from: starts,
+    step: (x) => m.priceStep(x),
+    first: was?.targets,
+    one: targetTo,
+  });
+  const pullsTarget = useRef<(to: Dec) => void>(() => {});
+  pullsTarget.current = (to) => {
+    enableTarget(true);
+    if (targets.fields.length > 0) targets.pull(to);
+    else targetTo(to);
+  };
+  const pullTarget = useCallback((to: Dec) => pullsTarget.current(to), []);
   const targetValue = targetEnabled ? (target ?? (pos?.side === side ? coverage(pos, 'target').trigger : null) ?? '') : '';
   // The position took its target with it: the ticket doesn't go on asking for one.
   const theirs = !!pos && pos.side === side && coverage(pos, 'target').full;
   const letGo = useEffectEvent(() => {
-    if (!theirs && target === null) enableTarget(false);
+    if (!theirs && target === null && targets.fields.length === 0) enableTarget(false);
   });
   // Only when the position's own target goes, never while one is typed.
   useEffect(() => letGo(), [theirs]);
@@ -393,6 +411,7 @@ export function usePlan(m: Market, seat: Seat = '') {
       stopTo(null);
       trailBy(undefined);
       targetTo(null);
+      targets.clear();
       enableTarget(!!pos && pos.side === v && coverage(pos, 'target').full);
       // What was typed for a purchase would sell at once: then both ends start again. Ends that can wait on the new side stay as they were typed.
       const meets = v === 'long' ? quote?.ask : quote?.bid,
@@ -468,6 +487,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     // A share of what is free, or a loss, can't be compared with it.
     if (smaller && d.do === 'open') sentBeside(p, smaller.next, d, d.size.in === 'base' && mark ? mul(d.size.amount, mark, 'floor') : null);
   });
+  const noTargets = useEffectEvent(() => targets.clear());
   const emptied = useEmptied(m.id, seat),
     processed = useRef(emptied);
   useEffect(() => {
@@ -482,6 +502,7 @@ export function usePlan(m: Market, seat: Seat = '') {
       stopTo(null);
       trailBy(undefined);
       targetTo(null);
+      noTargets();
       triggers(null);
       lastsFor('rests');
       expires('');
@@ -525,22 +546,33 @@ export function usePlan(m: Market, seat: Seat = '') {
                   ? byLoss && stop === null
                     ? NO_RANGE
                     : 'Enter a stop price'
-                  : !selected && targetValue && !valid(targetValue)
-                    ? 'Enter a target price'
-                    : timed && !(until > Date.now())
-                      ? 'Choose a future expiry'
-                      : !selected && unit === 'base' && cmp(toStep(sizeValue, m.sizeStep, 'floor'), sizeValue) !== 0
-                        ? 'Size · Use steps of ' + m.sizeStep
-                        : ((ladder
-                            ? (stepProblem('From', from) ?? stepProblem('To', to))
-                            : kind === 'limit'
-                              ? stepProblem('Limit', ref)
-                              : null) ??
-                          (!selected
-                            ? (stepProblem('Trigger', when) ??
-                              (protect && !trail ? stepProblem('Stop', stopValue) : null) ??
-                              (targetEnabled ? stepProblem('Target', targetValue) : null))
-                            : null));
+                  : !selected && targets.fields.some((one) => !valid(one.at))
+                    ? 'Enter a price for each target'
+                    : !selected && targets.fields.some((one) => !valid(one.percent))
+                      ? 'Enter how much each target closes'
+                      : !selected && !targets.draft && targetValue && !valid(targetValue)
+                        ? 'Enter a target price'
+                        : timed && !(until > Date.now())
+                          ? 'Choose a future expiry'
+                          : !selected && unit === 'base' && cmp(toStep(sizeValue, m.sizeStep, 'floor'), sizeValue) !== 0
+                            ? 'Size · Use steps of ' + m.sizeStep
+                            : ((ladder
+                                ? (stepProblem('From', from) ?? stepProblem('To', to))
+                                : kind === 'limit'
+                                  ? stepProblem('Limit', ref)
+                                  : null) ??
+                              (!selected
+                                ? (stepProblem('Trigger', when) ??
+                                  (protect && !trail ? stepProblem('Stop', stopValue) : null) ??
+                                  (targets.draft
+                                    ? targets.fields.reduce<string | null>(
+                                        (was, one, i) => was ?? stepProblem(`Target ${i + 1}`, one.at),
+                                        null,
+                                      )
+                                    : targetEnabled
+                                      ? stepProblem('Target', targetValue)
+                                      : null))
+                                : null));
   const order = { market: m.id, kind, ...(kind === 'limit' ? { price: ref } : {}) };
   // It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
   useFeed(byLoss && !selected ? p.book(m.id) : NOT_YET);
@@ -560,6 +592,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     stop: trailAt ?? (protect ? stopValue : 'none'),
     ...(trail ? { trail } : {}),
     target: targetValue || 'none',
+    ...targets.draft,
     ...(!byLoss && protected0 === false && m.kind === 'perp' ? { cover: 'no' } : {}),
   });
   const asks = (size: Size): Draft =>
@@ -590,7 +623,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     byHand =
       sided ||
       kind !== options.kind ||
-      !!(size || limit || stop || trail0 !== undefined || target || from0 || to0) ||
+      !!(size || limit || stop || trail0 !== undefined || target || targets.fields.length > 0 || from0 || to0) ||
       (target !== null && targetEnabled !== theirTarget) ||
       when != null ||
       lasts !== 'rests' ||
@@ -609,6 +642,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     ...(trail0 !== undefined && { trail: trail0 }),
     target,
     targetEnabled,
+    ...(targets.fields.length > 0 && { targets: targets.fields }),
     when,
     lasts,
     expiry,
@@ -645,6 +679,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     stopTo(null);
     trailBy(undefined);
     targetTo(null);
+    targets.clear();
     enableTarget(theirTarget);
     triggers(null);
     lastsFor('rests');
@@ -783,7 +818,13 @@ export function usePlan(m: Market, seat: Seat = '') {
     targetValue,
     targetTo,
     targetEnabled,
-    enableTarget,
+    /** Several of them, in the place of the one field. */
+    targets,
+    enableTarget: (on: boolean) => {
+      enableTarget(on);
+      if (!on) targets.clear();
+    },
+    pullTarget,
     ways,
     when,
     waitFor,

@@ -103,6 +103,12 @@ export async function wrongWith(raw: Hex, chainId: number, keeper: Address): Pro
   }
 }
 
+/** Whose key signed it, and what it asks of the contract. */
+export async function signedCall(raw: Hex): Promise<{ from: Address; data: Hex }> {
+  if (!isSigned(raw)) throw new Error('not a signed transaction');
+  return { from: await recoverTransactionAddress({ serializedTransaction: raw }), data: parseTransaction(raw).data ?? '0x' };
+}
+
 /**
  * What a node says about the transaction itself, by which it can't be on its way: nobody pays its fee, or its figures are wrong. Every other answer says
  * nothing about where it is. A node that is busy may have passed it on, one that is behind knows neither it nor its number, and `nonce too low` is also
@@ -115,8 +121,15 @@ function neverWent(err: unknown): boolean {
   return NEVER_WENT.some((one) => said instanceof one);
 }
 
-/** Hands it to the network. The same one twice goes in once, and both times this says so. It throws while nobody can say whether it went. */
-export async function handIn(client: KeeperClient, raw: Hex): Promise<{ hash: Hex } | { refused: string }> {
+/**
+ * Hands it to the network. The same one twice goes in once, and both times this says so. It throws while nobody can say whether it went. `mayGo` is asked
+ * in the last moment, and only for one that the network doesn't know yet: nobody can take back one that is there.
+ */
+export async function handIn<H = never>(
+  client: KeeperClient,
+  raw: Hex,
+  mayGo: () => Promise<H | null> = () => Promise.resolve(null),
+): Promise<{ hash: Hex } | { refused: string } | { held: H }> {
   const hash = keccak256(raw);
   const known = () =>
     client.getTransaction({ hash }).then(
@@ -124,6 +137,8 @@ export async function handIn(client: KeeperClient, raw: Hex): Promise<{ hash: He
       () => false,
     );
   if (await known()) return { hash };
+  const held = await mayGo();
+  if (held !== null) return { held };
   try {
     return { hash: await client.sendRawTransaction({ serializedTransaction: raw }) };
   } catch (err) {

@@ -27,6 +27,7 @@ import {
   useStep,
   type Step,
 } from '../columns/kit.tsx';
+import { Affords } from '../columns/afford.tsx';
 import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
 import { isOut } from '../columns/can.ts';
@@ -183,6 +184,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           take={state === 'read' ? cutTo : undefined}
         />
       ) : null}
+      <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} className="f-say" />
       {v ? (
         <div className="facts">
           {v.size && draft.do !== 'cancel' && (draft.do !== 'protect' || m?.kind === 'spot')

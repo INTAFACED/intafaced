@@ -14,6 +14,8 @@ export function billsForReview(existing: Known<readonly Bill[]>, plan: Known<Pay
     const same = value.findIndex(
       (b) => b.dueAt === dueAt && b.name === bill.name && cmp(b.amount, bill.amount) === 0 && !b.id.startsWith('dated:'),
     );
+    // A release or receipt check never adds a new payment to cover. Keep any separate reminder.
+    if (same === -1 && (bill.stage === 'checking' || bill.stage === 'cancelling')) continue;
     const row = {
       id: 'dated:' + bill.id,
       name: bill.name,

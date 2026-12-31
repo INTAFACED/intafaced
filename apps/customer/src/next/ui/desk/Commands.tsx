@@ -58,7 +58,7 @@ import { scanPlaces, showScan, useScans, type Scan } from './parts/scans';
 import { type ChartChoice, chartPart, Spark, STUDIES, useBars } from './chart';
 import { RowView } from './CommandRow';
 import { useBeside, useDeskWords } from './boxes/words';
-import { WaitCard } from './waits';
+import { WaitCard } from './waits/cards';
 import mark from './mark.svg';
 import { cap } from '../../base/keys.ts';
 
@@ -99,6 +99,7 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
   );
 }
 
+import { Affords } from '../columns/afford.tsx';
 import { AGAIN, useDeskReader, useLook } from './look-up';
 import { useOneClick } from './one-click';
 import './commands.css';
@@ -172,7 +173,11 @@ function Effect({ draft }: { draft: Draft }) {
       )}
       {v.fee != null && <Pair name="Fee">{costs(v.fee)}</Pair>}
       <Pair name="Available after">{cash(shownOpenSums(v).freeAfter)}</Pair>
-      {problem && <span className="warn">{dollars(problem.words)}</span>}
+      {problem ? (
+        <span className="warn">{dollars(problem.words)}</span>
+      ) : (
+        <Affords plug={p} draft={asMeant(draft)} v={v} className="afford" />
+      )}
     </div>
   );
 }

@@ -31,7 +31,7 @@ export function reviewedFirst({ draft: d, preview: v, side, quote, now, sets }: 
   if (d.do !== 'open' && d.do !== 'close') return 'says';
   if (d.do === 'open') {
     // Several targets, a stop that follows, a trigger and an end in time: each has more to say than the one line beside the key.
-    if (d.when !== undefined || typeof d.lasts === 'object' || d.lasts === 'now or never' || d.trail || v.cover?.trail || 'targets' in d)
+    if (d.when !== undefined || typeof d.lasts === 'object' || d.lasts === 'now or never' || d.trail || v.cover?.trail || d.targets)
       return 'several';
   } else if (d.stopTo !== undefined || d.targetTo !== undefined || d.orders === 'cancel') return 'several';
   if (d.kind !== 'limit') return 'market';
