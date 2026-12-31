@@ -2,6 +2,7 @@
 //! their original identities, under the same locks as funding, before any money is free.
 use super::{Out, not_yet, own_move_key, plus};
 use crate::automations::own_moves::partner_chain_out_account;
+use crate::cards::network::backing;
 use crate::cards::reads::{self, CardHoldBook, Hold, book_id};
 use crate::errors::Refusal;
 use crate::partner::{AccountRef, Book, CardStep, Funding, State, pay_in::ASSET};
@@ -22,7 +23,7 @@ pub(super) fn save(book: &Book, holds: &CardHoldBook, user: &str, orders: &Out) 
                 .then(|| Json::Array(vec![Json::str(id), dollars(*value)]))
         })
         .collect();
-    let cards = holds
+    let mut cards: Vec<_> = holds
         .holds
         .iter()
         .filter(|(_, h)| {
@@ -38,6 +39,15 @@ pub(super) fn save(book: &Book, holds: &CardHoldBook, user: &str, orders: &Out) 
             ])
         })
         .collect();
+    for (key, open) in backing::open(book, user, ASSET) {
+        cards.push(Json::Array(vec![
+            Json::str(key),
+            dollars(open),
+            dollars(Amount::ZERO),
+            Json::int(0),
+            Json::str("issuer"),
+        ]));
+    }
     let outgoing = orders
         .opening
         .iter()
@@ -121,7 +131,8 @@ pub(super) fn restore(
         let key = text(key)?;
         let open = amount(open)?;
         let captured = amount(captured)?;
-        if !key.starts_with("card.partner.hold:")
+        if !(key.starts_with("card.partner.hold:")
+            || backing::valid_key(key) && text(mode)? == "issuer" && captured.is_zero())
             || open.is_zero()
             || holds.holds.contains_key(key)
             || state.book.by_key(key).is_some()
@@ -209,6 +220,11 @@ pub(super) fn restore(
     }
     for (key, h) in cards {
         state.card_move(key, CardStep::Hold, user, ASSET, h.open(), now)?;
+        if backing::valid_key(key) {
+            // Already counted in the partner's book. Ordinary card expiry
+            // cannot settle it. Only an issuer notice changes this hold.
+            continue;
+        }
         let b = holds
             .books
             .entry(book_id(user, ASSET))
@@ -237,6 +253,115 @@ mod tests {
     use crate::cards::reads::CardFunds;
     use crate::partner::{TestPartner, card_holds_account};
     use service_kit::json;
+
+    #[test]
+    fn issuer_reservations_need_their_own_backing_even_after_restart() {
+        let orders = Out {
+            sent: Amount::ZERO,
+            opening: Vec::new(),
+        };
+        let now = Instant(10);
+        let p = TestPartner::new().unwrap();
+        let mut state = p.lock();
+        state
+            .fund(
+                "a",
+                &Funding {
+                    fund_id: "a".into(),
+                    asset_id: ASSET.into(),
+                    amount: Amount::whole(50),
+                },
+                now,
+            )
+            .unwrap();
+        for purchase in ["dinner", "train"] {
+            state
+                .card_move(
+                    &backing::hold_key(purchase),
+                    CardStep::Hold,
+                    "a",
+                    ASSET,
+                    Amount::whole(10),
+                    now,
+                )
+                .unwrap();
+        }
+        state
+            .card_move(
+                "card.partner.notice:dinner:first:card_capture",
+                CardStep::Capture,
+                "a",
+                ASSET,
+                Amount::whole(3),
+                now,
+            )
+            .unwrap();
+        let saved = save(&state.book, &CardHoldBook::default(), "a", &orders);
+        let mut saved = saved;
+        if let Json::Object(ref mut fields) = saved {
+            fields.push(("amount".into(), Json::str("47")));
+            fields.push(("sent".into(), Json::str("0")));
+        }
+        let restarted = TestPartner::new().unwrap();
+        let mut state = restarted.lock();
+        let mut holds = CardHoldBook::default();
+        assert!(!backing::covers(
+            &state.book,
+            "a",
+            ASSET,
+            "dinner",
+            Amount::whole(7)
+        ));
+        restore(&mut state, &mut holds, "a", &saved, &orders, now).unwrap();
+        assert!(holds.holds.is_empty());
+        assert_eq!(state.card_available("a", ASSET), Some(Amount::whole(30)));
+        assert!(!backing::covers(
+            &state.book,
+            "a",
+            ASSET,
+            "dinner",
+            Amount::whole(10)
+        ));
+        assert!(!backing::covers(
+            &state.book,
+            "b",
+            ASSET,
+            "dinner",
+            Amount::whole(7)
+        ));
+        assert!(backing::covers(
+            &state.book,
+            "a",
+            ASSET,
+            "dinner",
+            Amount::whole(7)
+        ));
+        state
+            .card_move(
+                "card.partner.notice:dinner:end:card_release",
+                CardStep::Release,
+                "a",
+                ASSET,
+                Amount::whole(7),
+                now,
+            )
+            .unwrap();
+        assert!(!backing::covers(
+            &state.book,
+            "a",
+            ASSET,
+            "dinner",
+            Amount::whole(7)
+        ));
+        assert_eq!(state.card_available("a", ASSET), Some(Amount::whole(37)));
+        assert!(backing::covers(
+            &state.book,
+            "a",
+            ASSET,
+            "train",
+            Amount::whole(10)
+        ));
+    }
 
     #[test]
     fn reservations_survive_two_starts_then_expire_or_settle_exactly_once() {
