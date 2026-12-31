@@ -1,4 +1,6 @@
-await t.go('/money'); await page.waitForTimeout(4000);
 await t.snap('money-laptop');
-console.log((await page.locator('main').innerText()).slice(0,2500));
-console.log('LINKS', JSON.stringify(await page.locator('a[href]').evaluateAll(a=>[...new Set(a.map(x=>x.getAttribute('href')))])));
+await page.getByRole('button',{name:/^Savings Dollars that wait/}).click(); await page.waitForTimeout(5000);
+await t.snap('savings-laptop');
+console.log(page.url());
+console.log((await page.locator('main').last().innerText()).slice(0,2500));
+console.log(JSON.stringify(await page.locator('main').last().locator('button,input,[role=switch]').evaluateAll(a=>a.map(x=>(x.innerText||x.getAttribute('aria-label')||x.name||x.type)+(x.disabled?' (off)':'')))));
