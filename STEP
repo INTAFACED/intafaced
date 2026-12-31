@@ -1,1 +1,2 @@
-await page.reload();await page.waitForTimeout(5000);print('actions',(await page.locator('.ai button').allTextContents()).join(' | ').slice(0,455));const s=JSON.parse(await globalThis.call('status'));print('requests',s.job?.proposals.map(x=>x.tool),s.job?.state);
+const s=JSON.parse(await globalThis.call('status'));print('job',s.ok,s.job?.state,s.job?.progress,s.job?.results?.length,s.job?.checked?.length,!!s.job?.reviewedTest);
+print('actions',await page.locator('.ai button').allTextContents(),(await page.locator('.ai-side').innerText()).slice(0,250));
