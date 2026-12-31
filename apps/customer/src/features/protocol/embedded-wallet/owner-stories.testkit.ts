@@ -59,6 +59,8 @@ interface GaveIn extends Handed {
   tried: boolean;
   /** Our service said no to it, so the next press gets a signature of its own. */
   isOver: boolean;
+  /** Whoever hands in had it already, from another page. */
+  readonly wasIn: boolean;
   /** Each time that it was handed in and nobody said anything clear. */
   readonly by: Set<Run>;
 }
@@ -233,7 +235,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
   /** What each signature was asked for, so that what goes in can be held against it. */
   const asked = new Map<Press, string[]>();
   /** Handed in twice, and the network has never seen it: as it is signed it gets nowhere. */
-  const isStuck = ({ since }: Run, one: GaveIn): boolean => one.by.size > 1 && since.unseen.has(one.hash);
+  const isStuck = ({ since }: Run, one: GaveIn): boolean => (one.wasIn || one.by.size > 1) && since.unseen.has(one.hash);
   const name = ({ press, isLook }: Run) => `${isLook ? 'a look at ' : ''}press ${press.id}`;
   const gone = ({ page, visit }: Run) => page.visit !== visit;
   const place = ({ press }: Run) => at(press.who, press.asked.chainId);
@@ -437,9 +439,19 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       const [needs, price, tip, has] = ['eth_estimateGas', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_getBalance'].map((method) =>
         number(quoted.get(method)),
       );
-      const before = holds(run);
+      let before = holds(run);
       const over = (of: (one: Handed) => bigint) => before.reduce((most, one) => (of(one) > most ? of(one) : most), 0n);
       const upTo = (quote: bigint, last: bigint) => (quote > (last * 9n) / 8n + 1n ? quote : (last * 9n) / 8n + 1n);
+      // The very same offer as an earlier one is the very same transaction, which got nowhere. So it may be more than that one offered.
+      const isSame = (one: Handed) => one.nonce === nonce && one.call === callOf(want) && one.maxFeePerGas < maxFeePerGas;
+      if (
+        maxFeePerGas >
+        upTo(
+          (price ?? 0n) * 2n,
+          over((one) => one.maxFeePerGas),
+        )
+      )
+        before = [...before, ...knows(run).filter(isSame)];
       const cost = (why: string) => wrong('cost', `${name(run)}: ${why} (gas ${gas}, fee ${maxFeePerGas}, tip ${maxPriorityFeePerGas})`);
       if (!needs || !price || has === null || has === undefined) cost('signed without knowing what it takes');
       else {
@@ -514,6 +526,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         maybe: true,
         tried: false,
         isOver: false,
+        wasIn: run.told.some((told) => told.some((other) => other.hash === hash)),
         by: new Set([run]),
       };
       since.gave.push(one);

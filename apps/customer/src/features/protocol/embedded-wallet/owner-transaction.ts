@@ -406,7 +406,11 @@ async function sendAlone(
     }
     // Our service had this one before, and still the network has never seen it: with this signature it gets nowhere. Another one of the same number may.
     const isStuck = before.some(({ hash }) => hash === one.hash) && (await ask('eth_getTransactionByHash', [one.hash])) === null;
-    if (isStuck) here.signed.delete(what);
+    if (isStuck) {
+      here.signed.delete(what);
+      // The same offer would give the same signature again, so the next one offers more.
+      here.little = nonce;
+    }
     return LOST;
   };
 
@@ -469,8 +473,6 @@ async function sendAlone(
   const seen = await Promise.all(before.map(async (one) => ((await ask('eth_getTransactionByHash', [one.hash])) === null ? [] : [one])));
   const there = seen.flat();
   const holds = there.length === 0 && next > BigInt(nonce) ? before : there;
-  // Another node can still have one that this one forgot. It said so by wanting more, and gets that as far as the wallet can pay it.
-  const wants = here.little === nonce ? before : holds;
   const least = largest(
     price,
     over(holds, (one) => one.maxFeePerGas),
@@ -478,15 +480,35 @@ async function sendAlone(
   if (can < least || can === 0n) return nothing('fee');
   const most = MOST_FEE / gas;
   if (least > most) return nothing('chain');
-  const maxFeePerGas = smallest(
-    largest(
-      price * 2n,
-      least,
-      over(wants, (one) => one.maxFeePerGas),
-    ),
-    can,
-    most,
-  );
+  const offers = (these: readonly Handed[]) => {
+    const maxFeePerGas = smallest(
+      largest(
+        price * 2n,
+        least,
+        over(these, (one) => one.maxFeePerGas),
+      ),
+      can,
+      most,
+    );
+    const maxPriorityFeePerGas = smallest(
+      largest(
+        tip ?? 0n,
+        over(these, (one) => one.maxPriorityFeePerGas),
+      ),
+      maxFeePerGas,
+    );
+    return { maxFeePerGas, maxPriorityFeePerGas };
+  };
+  // Another node can still have one that this one forgot. It said so by wanting more, and gets that as far as the wallet can pay it.
+  let wants = here.little === nonce ? before : holds;
+  let offer = offers(wants);
+  // The very same offer as one that got nowhere is the very same transaction, and gets nowhere either.
+  const isSame = (one: Handed): boolean =>
+    one.call === call && one.maxFeePerGas === offer.maxFeePerGas && one.maxPriorityFeePerGas === offer.maxPriorityFeePerGas;
+  for (let same = before.find(isSame); same && !wants.includes(same); same = before.find(isSame)) {
+    wants = [...wants, same];
+    offer = offers(wants);
+  }
   const fields: Fields = Object.freeze({
     type: 'eip1559',
     chainId,
@@ -495,14 +517,7 @@ async function sendAlone(
     data,
     nonce,
     gas,
-    maxFeePerGas,
-    maxPriorityFeePerGas: smallest(
-      largest(
-        tip ?? 0n,
-        over(wants, (one) => one.maxPriorityFeePerGas),
-      ),
-      maxFeePerGas,
-    ),
+    ...offer,
   });
   const unsigned = viem.serializeTransaction(fields);
   if (left()) return LOST;
