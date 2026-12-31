@@ -1,3 +1,3 @@
-await t.page.getByRole('combobox').first().click({timeout:8000}); await t.page.keyboard.type('Protect your money'); await t.page.waitForTimeout(1500); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(4000);
-await t.snap('protect');
-return t.page.url().replace(/^https?:\/\/[^/]+/,'') + ' ' + (await t.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500) + ' ### ' + (await t.page.getByRole('button').allInnerTexts()).slice(8).join(' / ').slice(0,700);
+const p = await home('phone');
+await p.page.getByRole('combobox').first().click({timeout:8000}); await p.page.keyboard.type('Protect your money'); await p.page.waitForTimeout(1500); await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(4000);
+return (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900) + ' ### ' + (await p.page.getByRole('button').allInnerTexts()).join(' / ').slice(0,700);
