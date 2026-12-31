@@ -1,1 +1,4 @@
-return await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>{const r=b.getBoundingClientRect(); return r.top>105&&r.top<135&&r.left>375&&r.left<580}).map(b=>[b.getAttribute('aria-label'),b.title,Math.round(b.getBoundingClientRect().left+b.getBoundingClientRect().width/2)]));
+await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'New alert'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('combobox',{name:'What it follows'}).selectOption({label:'Price'});
+return await page.evaluate(()=>[...document.querySelectorAll('select')].map(s=>[s.getAttribute('aria-label'),[...s.options].map(o=>o.label).join('/')]).slice(-3));
