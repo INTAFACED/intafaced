@@ -341,7 +341,7 @@ impl Bank {
                 if created == 1 {
                     // Do this only for a new instruction. Replaying an accepted
                     // payment must still return its receipt after the debit.
-                    if source == "new" && first <= now {
+                    if source == "new" && orders::immediate(first, now) {
                         let bank = d.t.custody.bank_for(user).ok_or_else(unavailable)?;
                         let free = bank
                             .free_now(&crate::partner::AccountRef::main(user, "USDC"), d.now())?;
@@ -382,13 +382,22 @@ impl Bank {
                         );
                         tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&scope])
                             .map_err(|e| pg(&e))?;
-                        let prior=tx.query_opt("SELECT o.id::text FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
-                            JOIN bank.dated_bills b ON b.id=o.id
+                        // Match the phone's order. A nearby payment still counts
+                        // when its confirmed successor falls outside the minute.
+                        let prior=tx.query_opt("WITH RECURSIVE nearby AS (
+                            SELECT o.id FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
                             WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND p.minor=$3
                             AND o.due_ms BETWEEN $4::bigint - 60000 AND $4::bigint + 60000
                             AND o.stage NOT IN ('cancelled','returned','stopped')
-                            AND NOT EXISTS (SELECT 1 FROM bank.bank_orders r WHERE r.repeated_from=o.id AND r.stage NOT IN ('cancelled','returned','stopped'))
-                            ORDER BY b.set_up_at DESC,o.id DESC LIMIT 1", &[&user,&payee,&minor,&due]).map_err(|e|pg(&e))?
+                            ORDER BY o.due_ms DESC,o.id LIMIT 1
+                        ), chain(id) AS (
+                            SELECT id FROM nearby UNION
+                            SELECT r.id FROM bank.bank_orders r JOIN chain c ON r.repeated_from=c.id
+                            WHERE r.stage NOT IN ('cancelled','returned','stopped')
+                        )
+                        SELECT c.id::text FROM chain c WHERE NOT EXISTS (
+                            SELECT 1 FROM bank.bank_orders r WHERE r.repeated_from=c.id
+                            AND r.stage NOT IN ('cancelled','returned','stopped'))", &[&user,&payee,&minor,&due]).map_err(|e|pg(&e))?
                             .map(|row|row.get::<_,String>(0));
                         let confirmed = if n == 0 { v("previousPayment") } else { "" };
                         if prior.as_deref().unwrap_or_default() != confirmed {

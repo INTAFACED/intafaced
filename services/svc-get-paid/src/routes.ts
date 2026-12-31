@@ -66,6 +66,7 @@ export function registerRoutes(server: FastifyInstance, app: App, example: Pick<
   serve(call.SALE_READ, ({ req, params }) => offers.readSale(app, who(req.headers), codeOf(params)));
   serve(call.MEMBERS_READ, ({ req, params }) => offers.membersOf(app, who(req.headers), idOf(params)));
   serve(call.MEMBERS_BRING, ({ req, params, input }) => offers.bring(app, who(req.headers), { id: idOf(params), people: input.people }));
+  serve(call.MEMBER_INVITE, ({ req, params }) => offers.inviteAgain(app, who(req.headers), idOf(params)));
   serve(call.BACKS_CREATE, ({ req, params, input }) => backs.createBack(app, who(req.headers), { payment: idOf(params), ...input }));
   serve(call.BACK_SIGN, ({ req, params, input }) => backs.signBack(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.GROUPS_CREATE, ({ req, input }) => offers.createGroup(app, who(req.headers), input));
@@ -110,6 +111,8 @@ export function registerRoutes(server: FastifyInstance, app: App, example: Pick<
   serve(call.OPEN_BUY_STOP_SIGN, ({ req, params, input }) => buys.stopSigned(app, theirs(req), { id: idOf(params), ...input }));
   serve(call.BUY_STAY, ({ req, params }) => buys.stay(app, mine(req), idOf(params)));
   serve(call.OPEN_BUY_STAY, ({ req, params }) => buys.stay(app, theirs(req), idOf(params)));
+  serve(call.BUY_DOOR, ({ req, params }) => buys.newDoor(app, mine(req), idOf(params)));
+  serve(call.OPEN_BUY_DOOR, ({ req, params }) => buys.newDoor(app, theirs(req), idOf(params)));
 
   const { serviceVerifier: verifier, s2sMode: mode } = s2sFromEnv(settings, 'svc-get-paid');
   /** Whose signature it is, and never what the call says. */
