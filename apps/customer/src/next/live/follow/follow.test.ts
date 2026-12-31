@@ -105,6 +105,8 @@ it('keeps no answer of somebody who has gone', async () => {
 it('sends one question about public data, and nothing that trades', async () => {
   const { follow, calls } = followOf();
   await follow.ask(WHOM, TERMS);
+  await follow.ask(WHOM, { ...TERMS, size: 'theirs' }, true);
+  // With a stop nothing is borrowed, so "as large as theirs" asks for no more than their own money.
   await follow.ask(WHOM, { ...TERMS, size: 'theirs', stop: '0.1' }, true);
   await follow.forget('some/one');
   const sent = calls.filter((one) => one.method !== 'GET');
@@ -121,9 +123,15 @@ it('sends one question about public data, and nothing that trades', async () => 
       path: '/v1/looks',
       body: {
         address: WHOM,
-        terms: { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave', mostPerMarket: '50', mostLeverage: '50', stop: '0.1' },
+        terms: { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave', mostPerMarket: '50', mostLeverage: '50' },
         again: true,
       },
+    },
+    {
+      module: 'follow',
+      method: 'POST',
+      path: '/v1/looks',
+      body: { address: WHOM, terms: { money: '1000', days: 90, delaySeconds: 10, atStart: 'leave', stop: '0.1' }, again: true },
     },
     { module: 'follow', method: 'POST', path: '/v1/looks/some%2Fone/forget', body: undefined },
   ]);

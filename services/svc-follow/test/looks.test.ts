@@ -846,7 +846,7 @@ it('somebody follows only by a yes to exactly what they were shown', async () =>
 // Catches: what a trader holds, or whom somebody follows, told to whoever comes through a door.
 it('only a program on this machine is told what to hold', async () => {
   const { inside } = service();
-  const asked = { followId: '0b0e7d52-7c0f-4d0e-9d2f-1f6f3c1f9a11', worth: '1000', held: [] };
+  const asked = { followId: '0b0e7d52-7c0f-4d0e-9d2f-1f6f3c1f9a11', worth: '1000', own: '1000', stays: '1', held: [] };
   expect(await inside('wants', asked)).toMatchObject({ status: 404, body: { code: 'follow.follow_not_found' } });
   expect(await inside('wants', { ...asked, worth: 1000 })).toMatchObject({ status: 400 });
   for (const headers of [door.says('anna'), { 'x-forwarded-for': '203.0.113.9' }, { origin: 'https://example.com' }])

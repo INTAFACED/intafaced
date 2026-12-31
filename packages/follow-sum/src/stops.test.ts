@@ -203,21 +203,16 @@ it('never lets all stops together take more than the person allowed', () => {
 });
 
 // Catches: an answer, and a copy, with a stop that never comes because the exchange closed the trade by force before it.
-it('a wide stop holds only where all of the money stands behind a trade, or little is borrowed', () => {
-  const alone = (mostLeverage: string, keep: string) => ({
-    margin: 'own' as const,
+it('a stop holds only where all of the money stands behind a trade, up to half of the price away', () => {
+  const market = (margin: 'own' | 'shared', mostLeverage: string, keep: string) => ({
+    margin,
     steps: [{ from: 0n, mostLeverage: $(mostLeverage), keep: $(keep), less: 0n }],
   });
-  expect(holdsStop({ ...alone('10', '0.05'), margin: 'shared' }, $('0.25'))).toBe(true);
-  expect(holdsStop(alone('10', '0.05'), $('0.1'))).toBe(false);
-  // The exchange closes such a trade about 4.5% away.
-  expect([holdsStop(alone('10', '0.05'), $('0.029')), holdsStop(alone('10', '0.05'), $('0.031'))]).toEqual([true, false]);
-  expect(holdsStop(alone('5', '0.1'), $('0.1'))).toBe(false);
-  expect([holdsStop(alone('3', '0.166666666666666667'), $('0.08')), holdsStop(alone('3', '0.166666666666666667'), $('0.25'))]).toEqual([
-    true,
-    false,
-  ]);
-  // Without a setting of their own nobody gets more than ten times, also where forty are allowed.
-  expect([holdsStop(alone('40', '0.0125'), $('0.05')), holdsStop(alone('40', '0.0125'), $('0.06'))]).toEqual([true, false]);
-  expect(holdsStop(alone('10', '0.05'), null)).toBe(true);
+  const [shared, alone] = [market('shared', '10', '0.05'), market('own', '10', '0.05')];
+  expect(['0.01', '0.25', '0.5', '0.51'].map((stop) => holdsStop(shared, $(stop)))).toEqual([true, true, true, false]);
+  // The rest of a copy's money doesn't reach a trade that stands alone, so no copy opens one, however near its stop.
+  expect(['0.01', '0.1', '0.5'].map((stop) => holdsStop(alone, $(stop)))).toEqual([false, false, false]);
+  // The exchange asks for half of what its largest leverage does, and under five times that is more than a stop leaves.
+  expect([holdsStop(market('shared', '5', '0.1'), $('0.1')), holdsStop(market('shared', '4', '0.125'), $('0.1'))]).toEqual([true, false]);
+  expect(holdsStop(alone, null)).toBe(true);
 });

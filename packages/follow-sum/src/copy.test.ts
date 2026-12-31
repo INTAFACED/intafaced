@@ -25,7 +25,8 @@ function live(seed: number, stop: Amount | null = null) {
     const kept = after === ZERO || isTurn(had, after) ? ZERO : had;
     const more = abs(after) - abs(kept);
     const old = kept === ZERO ? ZERO : (dollars.get(coin) ?? ZERO);
-    dollars.set(coin, more > ZERO ? old + mul(more, price, 'ceil') : (old * abs(after) + abs(had) - 1n) / abs(had));
+    if (after === ZERO) dollars.delete(coin);
+    else dollars.set(coin, more > ZERO ? old + mul(more, price, 'ceil') : (old * abs(after) + abs(had) - 1n) / abs(had));
     held.set(coin, after);
   };
   const madeAt = (atMs: number): Amount =>

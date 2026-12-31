@@ -288,8 +288,8 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
       // The whole address: two traders can begin and end alike.
       (r) =>
         r.source === 'trader' &&
-        // One that is over stands in the way until nothing of it can still trade.
-        (r.state !== 'over' || r.trades || r.isClosing || r.isOnItsWay) &&
+        // One that is over stands in the way until nothing of it can still trade and nothing that it opened is left.
+        (r.state !== 'over' || r.trades || r.isClosing || r.isOnItsWay || (r.open?.length ?? 0) > 0) &&
         r.runId !== ask.id &&
         sameText(r.traderAddress ?? '', ask.look.address),
     );

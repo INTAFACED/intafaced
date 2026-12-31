@@ -144,13 +144,14 @@ it('an end that more than doubles the money by one guess alone is no answer', as
 
 // Catches: "$474 to $371,444" on the page of a real trader. Neither size alone made that figure: stops that were perhaps not met made it larger still.
 it('nobody can say either where a guess about their money and a stop that was perhaps met make the range together', async () => {
-  const fills = [fill(START + 60_000, 'buy', '60', '100'), fill(START + 600_000, 'sell', '60', '200')];
-  const later = [point(START, '2000'), point(START + 5 * DAY, '10500', '6000'), point(END, '10500', '6000')];
-  const wide = { ...NOW, mostPerMarket: $('10'), mostLeverage: $('10'), stop: $('0.1') };
+  // All of their 2,000 and the price four times as high: with nothing borrowed a copy of all of it makes 4,000 of 1,000. Or it was a small part of 62,000.
+  const fills = [fill(START + 60_000, 'buy', '20', '100'), fill(START + 600_000, 'sell', '20', '400')];
+  const later = [point(START, '2000'), point(START + 5 * DAY, '68000', '6000'), point(END, '68000', '6000')];
+  const wide = { ...NOW, mostPerMarket: $('1'), mostLeverage: $('1'), stop: $('0.1') };
   const told = await answer(tape({ fills, worth: later, low: '70' }), wide, { delaysMs: [] });
   expect([told.verdict, told.cannot]).toEqual(['cannot', 'no_worth']);
   // The control: with the same range and their money known it is told, both ends of it.
-  const moves = [{ atMs: START + 4 * DAY, worth: $('2500') }];
+  const moves = [{ atMs: START + 4 * DAY, worth: $('60000') }];
   const known = await answer(tape({ fills, worth: later, low: '70', moves }), wide, { delaysMs: [] });
   expect([known.verdict, known.cannot, known.guessed]).toEqual(['unclear', null, null]);
   expect([known.between.least < $('1000'), known.between.most]).toEqual([true, told.between.most]);

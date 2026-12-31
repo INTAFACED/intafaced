@@ -247,15 +247,16 @@ describe('a result nobody can be sure of', () => {
       starts: strange.starts.map((one) => ({ ...one, gain: true })),
       orders: { ...holder.orders!, closed: 2 },
     },
-    row = (a: FollowAnswer) =>
+    row = (a: FollowAnswer | null) =>
       rowWords({
         id: 'a',
         address: '',
-        terms: { money: a.money, days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful', stop: null },
+        terms: { money: a?.money ?? '1000', days: 90, delaySeconds: 10, atStart: 'leave', size: 'careful', stop: null },
         askedAt: 0,
         state: 'ready',
         percent: 0,
         short: a,
+        ...(a ? {} : { isOld: true }),
       });
   // Catches: two lucky trades in green at the top of the page and in the list.
   it('begins with how few trades there are, and is green nowhere', () => {
@@ -271,10 +272,7 @@ describe('a result nobody can be sure of', () => {
     expect(row(strange)).toEqual({ says: '$1,014.03 to $1,067.26', tone: 'up' });
     expect(wayOf(strange, terms).find((one) => one.key === 'yours')?.tone).toBe('up');
     // One from before copies had only their own money tells nothing, and "nobody can say" isn't true of it.
-    expect(rowWords({ id: 'a', address: '', terms, askedAt: 0, state: 'ready', percent: 100, short: null, isOld: true })).toEqual({
-      says: 'Open to read again',
-      tone: '',
-    });
+    expect(row(null)).toEqual({ says: 'Open to read again', tone: '' });
     // A loss on few trades stays one.
     const lost = { ...few, verdict: 'less' as const, between: { least: '900', most: '950' } };
     expect(headOf(lost)).toMatchObject({ lit: '$900 to $950', tone: 'down' });

@@ -243,9 +243,11 @@ it('starts none beside another copy of the same trader', async () => {
   for (const [now, words] of [
     [{ state: 'running' }, 'You follow them already'],
     [{ state: 'waiting' }, 'waits for your wallet there'],
-    [{ state: 'over', trades: true }, 'still closing'],
-    [{ state: 'over', isClosing: true }, 'still closing'],
-    [{ state: 'over', isOnItsWay: true }, 'still closing'],
+    [{ state: 'over', trades: true, open: [] }, 'still holds something'],
+    [{ state: 'over', trades: false, open: [], isClosing: true }, 'still holds something'],
+    [{ state: 'over', trades: false, open: [], isOnItsWay: true }, 'still holds something'],
+    // Its person stopped it and kept what it held.
+    [{ state: 'over', trades: false }, 'still holds something'],
     [null, 'Nobody can say right now whether you follow them already'],
   ] as const) {
     say(now);
@@ -254,6 +256,10 @@ it('starts none beside another copy of the same trader', async () => {
   expect([one.sent('/v1/follows').length, one.sent('strategyRuns.start').length, one.signs.length]).toEqual([0, 0, 0]);
   // Our service refuses it too, for a copy this page doesn't know of.
   // One that is over with nothing left to close, and one of somebody whose address only begins and ends alike, stand in nobody's way.
+  say({ state: 'over', trades: false, open: [] });
+  const free = open();
+  free.say.other = one.say.other;
+  expect(await free.copies.start(ASK, () => undefined)).toEqual({ is: 'trades', id: ID });
   say({ state: 'running', traderAddress: `${WHOM.slice(0, 20)}${'0'.repeat(18)}${WHOM.slice(-4)}` });
   expect(await one.copies.start(ASK, () => undefined)).toEqual({ is: 'trades', id: ID });
 });
@@ -462,6 +468,13 @@ it('is told beside the ideas as what it is', () => {
     made: { today: '-1', total: '-12.41', worth: '987.59', at: Date.parse('2026-12-31T00:10:00.000Z') },
     inAll: '-12.41',
     began: Date.parse('2026-12-31T00:01:00.000Z'),
+    ended: null,
+    byItself: false,
+    why: null,
+    permission: null,
+    needsThem: false,
+    unread: false,
+    worth: '987.59',
   });
   expect(alsoRunOf({ ...run, source: 'strategy', symbol: 'BTC-PERP' } as RunView, [])).toMatchObject({ coin: 'BTC' });
   expect(alsoRunOf({ ...run, source: 'strategy', symbol: 'BTC-PERP' } as RunView, [])).not.toHaveProperty('what');
