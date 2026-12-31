@@ -62,6 +62,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'base/command/voice.ts': 'nobody’s',
   'base/recorded.ts': 'nobody’s',
   'base/size.ts': 'nobody’s',
+  'base/ended-by-freeze.ts': 'nobody’s',
   'enter/film-behind.ts': 'nobody’s',
   'enter/from-film.ts': 'nobody’s',
   'enter/shown-ahead.ts': 'nobody’s',

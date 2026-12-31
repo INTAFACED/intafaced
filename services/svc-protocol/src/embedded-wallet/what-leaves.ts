@@ -44,8 +44,7 @@ interface Payment {
 /**
  * Somebody else can fetch money with it, now or later. `lets fetch`: whoever that is counts it, or it is a coin that nobody counts, so only "off" holds it.
  * `lets anybody fetch`: dollars, and somebody we don't know. How much and when would be theirs to choose, and the network shows it under no number of this
- * wallet, so no limit could count it. The same goes for what another contract pays out at this person's word, unless it comes into their own wallet, which
- * then counts it. Nothing in the app asks for one.
+ * wallet, so no limit could count it. The same goes for what another contract pays somebody else at this person's word. Nothing in the app asks for one.
  */
 type Pays = Payment | 'lets fetch' | 'lets anybody fetch' | Setting;
 /** What the contract for protected accounts is told and pays nobody there. */
@@ -94,33 +93,47 @@ interface Known {
 const fetches = ({ isDollars, savings }: Known, coin: Payment['coin'], who: string): Pays =>
   !isDollars(coin) || who.toLowerCase() === savings?.at.toLowerCase() ? 'lets fetch' : 'lets anybody fetch';
 
-/** Whether all that a Safe is told is to pay into this wallet. One that acts as another contract, or pays whoever hands it in, can do anything. */
-function comesHome(
-  wallet: string,
-  told: { readonly to: string; readonly value: bigint; readonly data: string; readonly operation: bigint; readonly gasPrice: bigint },
-): boolean {
-  if (told.operation !== 0n || told.gasPrice !== 0n) return false;
-  if (told.value > 0n) return told.data === '0x' && told.to.toLowerCase() === wallet;
-  const call = decoded(erc20Abi, told.data);
-  return call?.functionName === 'transfer' && call.args[0].toLowerCase() === wallet;
+/** The wallet that is asked, in small letters, and on which network. */
+interface Mine {
+  readonly wallet: string;
+  readonly chainId: number;
 }
-/** Whether another contract pays somebody else at this wallet's word, or could do so later. */
-function paysElsewhere(wallet: string, data: string): boolean {
+interface Told {
+  readonly to: string;
+  readonly value: bigint;
+  readonly data: string;
+  readonly operation: bigint;
+  readonly gasPrice: bigint;
+}
+/**
+ * What a Safe is told. Null: it pays dollars or the network's own coin into this wallet, and does nothing else. One that acts as another contract, or pays
+ * whoever hands it in, can do anything. What another contract than the dollars does with a word about this wallet, nobody here knows, so "off" holds that.
+ */
+function paidBySafe({ wallet, chainId }: Mine, { to, value, data, operation, gasPrice }: Told, { isDollars }: Known): Pays | null {
+  if (operation !== 0n || gasPrice !== 0n) return 'lets anybody fetch';
+  if (value > 0n) return data === '0x' && to.toLowerCase() === wallet ? null : 'lets anybody fetch';
+  const call = decoded(erc20Abi, data);
+  if (call?.functionName !== 'transfer' || call.args[0].toLowerCase() !== wallet) return 'lets anybody fetch';
+  return isDollars({ chainId, token: to.toLowerCase() }) ? null : 'lets fetch';
+}
+/** What another contract pays at this wallet's word, or could pay later. */
+function paidByAnother(mine: Mine, data: string, known: Known): Pays | null {
   const safe = decoded(TO_SAFE, data);
-  if (safe?.functionName === 'approveHash') return true;
+  if (safe?.functionName === 'approveHash') return 'lets anybody fetch';
   if (safe !== null) {
     const [to, value, inner, operation, , , gasPrice] = safe.args;
-    return !comesHome(wallet, { to, value, data: inner, operation: BigInt(operation), gasPrice });
+    return paidBySafe(mine, { to, value, data: inner, operation: BigInt(operation), gasPrice }, known);
   }
   const savings = decoded(OUT_OF_SAVINGS, data);
-  return savings !== null && savings.args[1].toLowerCase() !== wallet;
+  return savings === null || savings.args[1].toLowerCase() === mine.wallet ? null : 'lets anybody fetch';
 }
 
 function paidByTransaction({ chainId, from, to, value, data, nonce }: Transaction, keeper: string | undefined, known: Known): Pays | null {
   const wallet = from.toLowerCase();
   const pays = { wallet, by: { from: 'wallet', nonce } } as const;
   // First, because a few of the network's own coins beside it would hide it.
-  if (paysElsewhere(wallet, data)) return 'lets anybody fetch';
+  const another = paidByAnother({ wallet, chainId }, data, known);
+  if (another !== null) return another;
   const own = value === '0x' ? 0n : BigInt(value);
   if (own > 0n) return { ...pays, to: to.toLowerCase(), coin: { chainId, token: null }, amount: own };
   if (to.toLowerCase() === keeper?.toLowerCase()) {
@@ -207,7 +220,8 @@ function paidBySignature(act: Typed, dollars: Dollars | null, known: Known): Pay
   if (primaryType === 'SafeMessage') return 'lets anybody fetch';
   if (primaryType === 'SafeTx') {
     const [value, operation, gasPrice] = [whole(message.value), whole(message.operation), whole(message.gasPrice)];
-    return comesHome(wallet, { to: text(message.to), value, data: text(message.data), operation, gasPrice }) ? null : 'lets anybody fetch';
+    const told = { to: text(message.to), value, data: text(message.data), operation, gasPrice };
+    return paidBySafe({ wallet, chainId: Number(whole(act.domain.chainId)) }, told, known);
   }
   // It lets our contract put dollars where the plan says. Only our own runner keeps to the savings that somebody chose here.
   if (primaryType === 'SavingsPlan') return text(message.runner).toLowerCase() === known.savings?.runner ? null : 'lets anybody fetch';

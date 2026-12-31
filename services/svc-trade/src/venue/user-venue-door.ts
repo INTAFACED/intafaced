@@ -3374,7 +3374,7 @@ export class UserVenueDoor {
           isAgentGrant
             ? 'your account is frozen, so this browser can’t be allowed to trade. You can still close a trade and take back an order that waits. Your money stays in your wallet and your trading account'
             : isMoney
-              ? 'your account is frozen, so no money moves, to any address. Nothing was sent. It goes again once you open your account'
+              ? 'your account is frozen, so no money moves, to any address. Nothing was sent. You can send it again once your account is open'
               : held !== null
                 ? 'your account is frozen, so nothing changes that could open a trade or weaken one. Nothing was sent. You can still take orders back and close what is open'
                 : 'you froze this account, so no new order is placed; your funds stay in your own wallet and venue account, which only your wallet controls',

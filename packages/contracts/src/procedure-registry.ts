@@ -27,6 +27,7 @@ import * as m_bank_shared_pots_procedures from './bank-shared-pots-procedures.js
 import * as m_bank_spaces_2_procedures from './bank-spaces-2-procedures.js';
 import * as m_bank_spaces_list from './bank-spaces-list.js';
 import * as m_bank_spaces_procedures from './bank-spaces-procedures.js';
+import * as m_bank_spending_day_procedures from './bank-spending-day-procedures.js';
 import * as m_bank_spending_procedures from './bank-spending-procedures.js';
 import * as m_bank_transfers_2_procedures from './bank-transfers-2-procedures.js';
 import * as m_bank_transfers_procedures from './bank-transfers-procedures.js';
@@ -340,6 +341,7 @@ const part_bank_spaces_procedures: readonly ProcedureRecord[] = [
   m_bank_spaces_procedures.BANK_SPACES_ARCHIVE,
 ];
 
+const part_bank_spending_day_procedures: readonly ProcedureRecord[] = [m_bank_spending_day_procedures.BANK_SPENDING_DAY];
 const part_bank_spending_procedures: readonly ProcedureRecord[] = [m_bank_spending_procedures.BANK_SPENDING_LIST];
 
 const part_bank_transfers_2_procedures: readonly ProcedureRecord[] = [
@@ -1411,6 +1413,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_spaces_2_procedures,
   ...part_bank_spaces_list,
   ...part_bank_spaces_procedures,
+  ...part_bank_spending_day_procedures,
   ...part_bank_spending_procedures,
   ...part_bank_transfers_2_procedures,
   ...part_bank_transfers_procedures,

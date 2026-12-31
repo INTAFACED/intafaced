@@ -467,15 +467,18 @@ it('lets no other contract pay somebody at this wallet’s word, in whatever way
 // Catches: money that nobody gets out any more, because what holds a payment also holds the way into the person's own wallet.
 it('asks nobody about what another contract pays into this wallet', async () => {
   ask.mockRejectedValue(new Error('no answer'));
-  for (const act of [
-    ...safeDoes(),
-    ...safeDoes({ to: OTHER_COIN }),
-    ...safeDoes({ to: MINE, value: 1n, data: '0x' }),
-    poolPays('withdraw', MINE),
-    poolPays('redeem', MINE),
-  ])
+  for (const act of [...safeDoes(), ...safeDoes({ to: MINE, value: 1n, data: '0x' }), poolPays('withdraw', MINE), poolPays('redeem', MINE)])
     expect([act, await pays(act)]).toEqual([act, null]);
   expect(ask).not.toHaveBeenCalled();
+  // Another contract that is told to pay this wallet: another coin, or something that only listens to that name. It waits while payments are stopped.
+  for (const act of [...safeDoes({ to: OTHER_COIN }), ...safeDoes({ to: SHOP })]) {
+    expect(await pays(act)).toBe('limit unanswered');
+    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
+    ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
+    expect(await pays(act)).toBe('off');
+    ask.mockResolvedValueOnce({ no: null, left: null, again: null });
+    expect(await pays(act)).toBeNull();
+  }
 });
 
 it('makes the address of somebody’s Spending as the bank’s own test does', () => {

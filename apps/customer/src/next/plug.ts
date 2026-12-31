@@ -143,6 +143,8 @@ export interface Who {
   name: string | null;
   /** Why this person can't trade right now, in plain words; null when they can. */
   blocked: string | null;
+  /** Somebody was signed in here, and a freeze of that account ended it. Whose it was isn't said: anybody may hold this device now. */
+  ended?: 'freeze';
   /**
    * The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be
    * read or sent. `allows`: it lets this browser trade, which our service refuses while the account is frozen.
