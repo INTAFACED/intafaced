@@ -149,6 +149,8 @@ import { installApiKeyIpExchange, requestIpAls } from './auth/auth-service-ip.js
 import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { installApiKeyRequestSignExchange, parseRequestSignWindow } from './auth/api-key-request-sign.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
+import { createAssistantRouter } from './agents/assistant-router.js';
+import { AssistantJobs } from './agents/assistant-jobs.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
 import { installApiKeyRateExchange, parseRatePolicy } from './auth/api-rate-limits.js';
@@ -733,6 +735,7 @@ export const appRouter = mergeRouters(
   createClosureOpsRouter(sql),
   createApiKeyAccountRouter(sql, auth),
   createApiKeyRevokeAllRouter(sql),
+  createAssistantRouter(new AssistantJobs(sql, isExplicitDevOrTest(process.env.APP_ENV))),
   createDeveloperKeysRouter({
     sql,
     gate: auth,
