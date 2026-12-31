@@ -1,11 +1,24 @@
-await page.setViewportSize({width:1440,height:900});
-await page.goto('/trade/futures');
-await page.waitForTimeout(3000);
-const pro = page.getByRole('button',{name:'Pro desk'}).or(page.getByRole('link',{name:'Pro desk'})).first();
-if (await pro.isVisible().catch(()=>false)) await pro.click();
-await page.waitForTimeout(3000);
-print(await t.long('BTC', 1000, {stop:false}).catch(e=>String(e).slice(0,300)));
-await page.waitForTimeout(1500);
-await t.snap('desk-1440');
-print(page.url());
-print(await page.evaluate(()=>[...document.querySelectorAll('.summit button')].filter(b=>b.offsetParent).map(b=>(b.className+'|'+(b.getAttribute('aria-label')||b.textContent)).slice(0,50)).join(' ; ')));
+const desk = page.locator('.summit').first();
+const look = async (name) => {
+  await page.waitForTimeout(900);
+  for (const [w,h] of [[1440,900],[2560,1440]]) {
+    await page.setViewportSize({width:w,height:h});
+    await page.waitForTimeout(500);
+    const all = await page.evaluate(() => [...document.querySelectorAll('.summit button.primary, .summit .cta')].filter(b=>b.offsetParent && getComputedStyle(b).visibility==='visible').map(b=>{const s=getComputedStyle(b),x=getComputedStyle(b,'::before'),y=getComputedStyle(b,'::after');return [b.className,b.textContent.trim().slice(0,30),b.disabled?'off':'on',s.color,s.backgroundColor,s.backgroundImage,s.backdropFilter,x.content,y.content,Math.round(b.offsetWidth)+'x'+b.offsetHeight].join(' | ')}));
+    print(name+' '+w+': '+(all.join(' ;; ')||'NO MAIN BUTTON'));
+    await t.snap(name+'-'+w);
+  }
+  await page.setViewportSize({width:1440,height:900});
+};
+const tryIt = async (name, open) => {
+  try { await open(); await look(name); } catch (e) { print(name+' FAILED '+String(e).slice(0,250)); await t.snap(name+'-failed').catch(()=>{}); }
+  for (let i=0;i<3 && await page.locator('.summit .window').count();i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+};
+const hit = (n, o={}) => page.locator('.summit').getByRole('button',{name:n, ...o}).first().click({timeout:4000});
+page.setDefaultTimeout(5000);
+await tryIt('exits', () => hit('Edit exits',{exact:true}));
+await tryIt('close', () => page.locator('.summit button.dangerAction',{hasText:/^Close$/}).first().click());
+await tryIt('close-all', () => page.locator('.summit button.dangerAction',{hasText:/^Close all$/}).first().click());
+await tryIt('note', async () => { await hit('Add a note, BTC long'); await page.locator('#noteSetup').fill('Breakout'); });
+await tryIt('risk', () => hit('What can hurt me?'));
+await tryIt('account', () => hit('Account details'));
