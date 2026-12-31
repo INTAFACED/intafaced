@@ -8,7 +8,7 @@ import { paydayLimit, payable } from '../../../base/payday-bills.ts';
 import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { ReviewMoney as Money } from './report.tsx';
-import { Delay, type BillDraft, type Setup } from './setup.tsx';
+import { aboveBillLimit, Delay, type BillDraft, type Setup } from './setup.tsx';
 
 type SetupProps = { setup?: Setup | undefined };
 export function PracticePlan({ setup }: SetupProps): JSX.Element | null {
@@ -63,6 +63,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
     /^\d+(?:\.\d{1,2})?$/.test(amount) &&
     isDec(amount) &&
     cmp(amount, '0') > 0 &&
+    !aboveBillLimit(amount) &&
     Date.parse(day + 'T00:00:00Z') > Date.now();
   async function save(change: PaydayEdit) {
     if (saving.current) return;

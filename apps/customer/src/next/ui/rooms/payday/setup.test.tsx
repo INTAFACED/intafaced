@@ -156,3 +156,19 @@ it('offers no setup outside the practice bank even if a weekly plan is present',
     },
     { mode: 'test' },
   ));
+
+it('allows the last cent of the bill allowance but never offers an unsavable bill', async () =>
+  visit(async (el, save) => {
+    const input = el.querySelector<HTMLInputElement>('.pd-cost input')!;
+    await enter(input, '5000');
+    expect(btn(el, 'Set up this bill and Friday')).toBeDefined();
+    await enter(input, '5000.01');
+    expect(el.textContent).toContain('Up to $5,000 a day can be set aside for bills');
+    expect(btn(el, 'Set up this bill and Friday')).toBeUndefined();
+    const manual = el.querySelectorAll<HTMLInputElement>('.pd-plan input');
+    await enter(manual[1]!, 'Office');
+    await enter(manual[2]!, '5000.01');
+    await enter(manual[3]!, '2027-02-11');
+    expect(btn(el, 'Review bill')?.disabled).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+  }));

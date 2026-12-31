@@ -21,13 +21,18 @@ function nextDate(now: number, day: number) {
   return utcDay(at > now ? at : Date.UTC(year, month + 1, day));
 }
 
+/** The bank uses a separate daily allowance for dated bills. The bank alone decides the release time. */
+export function aboveBillLimit(amount: string) {
+  return /^\d+(?:\.\d{1,6})?$/.test(amount) && cmp(amount, '5000') > 0;
+}
 export function Delay({ amount, date }: { amount: string; date: string }) {
   if (!/^\d+(?:\.\d{1,6})?$/.test(amount) || !date) return null;
+  if (aboveBillLimit(amount)) return <p>Up to $5,000 a day can be set aside for bills. Enter a smaller amount.</p>;
   const soon = Date.parse(date + 'T00:00:00Z') < Date.now() + 86400000;
   if (!soon && cmp(amount, '1000') <= 0) return null;
   return (
     <p>
-      If payments to new recipients exceed $1,000 in a day, this bill may have to wait 24 hours from setup.
+      If bills to new recipients exceed $1,000 in 24 hours, the bank can hold this bill for 24 hours from setup.
       {soon ? ' That could be after midnight on the due date.' : ''}
     </p>
   );
@@ -78,7 +83,7 @@ export function NextBill({ setup, day, ...choice }: Choice & { setup: Setup; day
       {plan && plug.editPayday && plug.spend && plug.money && !same ? (
         <>
           <Delay amount={choice.rent} date={date} />
-          {exact ? (
+          {aboveBillLimit(choice.rent) ? null : exact ? (
             <button type="button" onClick={fill}>
               Set up this bill and Friday
             </button>
