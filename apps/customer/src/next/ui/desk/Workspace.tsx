@@ -4,6 +4,7 @@ import { Icon, Pair, useShell, useStored } from './core';
 import { Card, Window } from './card';
 import { HELD, keys as sign, listed, saved as asSaved } from '../../base/keys';
 import { defaults, keysOf, shortcut } from './shortcuts';
+import './shortcuts.css';
 
 export { DeskKeys } from './DeskKeys';
 
