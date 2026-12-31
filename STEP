@@ -1,4 +1,15 @@
-globalThis.txt=async(q,sel='body')=>(await q.locator(sel).first().innerText()).replace(/\s+/g,' ');
-await t.out(500);await page.goto('/my/savings');await page.waitForTimeout(5000);await page.getByRole('button',{name:/^Switch on/}).first().click();
-for(let i=0;i<20;i++){await page.waitForTimeout(1500);if(/savings \$399/.test(await txt(page)))break;}
-globalThis.ph=await home('phone');await ph.page.goto('/money');await ph.page.waitForTimeout(4000);await ph.page.getByRole('button',{name:/^Pay/}).first().click();await ph.page.waitForTimeout(2500);print((await txt(ph.page)).match(/[^.]*to pay with[^.]*\.\d\d[^.]*/)?.[0]);
+const P=page;const P2=ph.page;
+await P.goto('/money');await P.waitForTimeout(4000);
+let run=true;const t0=Date.now(),seen=[];let was='',opens=0;
+const at=()=>((Date.now()-t0)/1000).toFixed(1);
+const pick=(a)=>[(a.match(/Everything you have (\$[\d,.]+)/)??[])[1],(a.match(/Your wallet (\$[\d,.]+)/)??[])[1],(a.match(/Savings (\$[\d,.]+)/)??[])[1]].join(' ');
+const look=(async()=>{while(run){const n=pick(await txt(P).catch(()=>''));if(n!==was){was=n;seen.push(at()+' OPEN '+n);}await new Promise(r=>setTimeout(r,250));}})();
+const fresh=(async()=>{while(run){try{await P2.goto('/money');opens++;let first=null;const s=Date.now();while(Date.now()-s<9000&&run){const b=await txt(P2).catch(()=>'');const v=(b.match(/(?:Everything you have|What could be read) ?(\$[\d,. ]+)/)??[])[1];if(v&&v!==first){first=v;seen.push(at()+' NEW page '+opens+' '+v);}if(first&&Date.now()-s>4500)break;await new Promise(r=>setTimeout(r,150));}}catch(e){seen.push('new err '+e.message.slice(0,80));}}})();
+try{for(const n of ['70','30']){
+ await P.getByRole('button',{name:/^Pay somebody/}).first().click();await P.waitForTimeout(900);
+ await P.getByRole('button',{name:'By link',exact:true}).last().click();await P.waitForTimeout(500);
+ await P.locator('input[data-main]').first().fill(n);await P.waitForTimeout(700);
+ await P.getByRole('button',{name:/^Review/}).click();const h=P.getByRole('button',{name:/^Hold/}).last();await h.waitFor();await P.waitForTimeout(400);seen.push(at()+' HOLD '+n);await h.click({delay:1800});await P.waitForTimeout(6000);
+ await P.keyboard.press('Escape');await P.waitForTimeout(600);if(!(await P.getByRole('button',{name:/^Pay somebody/}).count())){await P.goto('/money');await P.waitForTimeout(3000);}
+}}catch(e){seen.push('ERR '+e.message.slice(0,300));}
+await P.waitForTimeout(18000);run=false;await look;await fresh;print('opens '+opens);print(seen.join('\n'));print(await t.snap('after'));
