@@ -6,7 +6,7 @@ import { askDesk, askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { onceItRests } from '../../base/press.ts';
 import { followLook } from '../../base/follow-of.ts';
-import { labMarket } from '../../base/lab-of.ts';
+import { labLeads, labMarket } from '../../base/lab-of.ts';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -288,7 +288,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
     asks = useSyncExternalStore(would.watch, () => !!would.read());
   const cmd = useCommand({ plug, go: (p) => open('home', 0, '', p), room: visit, here: () => null });
   useOn([at], () => {
-    labMarket.set(at?.room === 'lab' ? at.market : null);
+    if (at?.room === 'lab') labLeads(at);
     if (at?.room === 'follow' && at.part) followLook.set(at.part);
   });
   const house = useMemo<House>(
@@ -299,6 +299,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
       leave: (to) => {
         if (to.room !== 'replay' && to.room !== 'lab' && to.room !== 'follow' && to.room !== 'more') return leave?.(to);
         if (to.room === 'follow') followLook.set(to.part);
+        if (to.room === 'lab') labLeads(to);
         visit(to.room, to.part);
       },
       ...(elsewhere ? { elsewhere } : {}),
