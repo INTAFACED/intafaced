@@ -1,1 +1,4 @@
-return 'hello ' + page.url()
+await page.getByRole('button',{name:/^Open/}).first().click().catch(async()=>{await page.keyboard.press('Enter')});
+await t.draws(30);
+await t.snap('yourai');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,2500)
