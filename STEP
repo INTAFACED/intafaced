@@ -1,5 +1,10 @@
-await t.snap('d1-list');
 const p = await home('phone');
-const see = async (x, q, n) => { const c = q.getByText('An idea ended by itself').first(); await c.waitFor({timeout:15000}).catch(()=>print(n+' NO CARD')); await q.waitForTimeout(1500);
- const card = q.locator('.idea-ended').first(); if (await card.count()) { await card.scrollIntoViewIfNeeded(); print(n+': '+(await card.innerText()).replace(/\n+/g,' | ')); } await x.snap(n); };
-await Promise.all([ (async()=>{ await page.goto('https://app.local-test.invalid/'); await see(t, page, 'd1-home'); })(), (async()=>{ await p.page.goto('https://app.local-test.invalid/'); await see(p, p.page, 'd1-home'); })() ]);
+const c = p.page.locator('.idea-ended').first(); await c.waitFor({timeout:12000});
+const card = page.locator('.idea-ended').first(); await card.waitFor({timeout:12000});
+await card.getByRole('button',{name:/Bring its/}).click(); await page.waitForTimeout(300); print('pressed: '+(await card.innerText()).replace(/\n+/g,' | ').slice(-120));
+await page.getByText('Its money is back').waitFor({timeout:45000}).catch(()=>print('NOT BACK'));
+await page.waitForTimeout(1500); for (const x of await page.locator('.idea-ended').all()) print('L: '+(await x.innerText()).replace(/\n+/g,' | ')); await t.snap('e1-back');
+print('own: '+(await page.locator('.have').first().innerText()).replace(/\n+/g,' | '));
+await p.page.waitForTimeout(9000); print('phone cards '+(await p.page.locator('.idea-ended').count())); await p.snap('e1-phone');
+await page.getByRole('button',{name:'OK',exact:true}).click(); await page.waitForTimeout(700); print('after OK '+(await page.locator('.idea-ended').count()));
+await page.reload(); await page.waitForTimeout(8000); print('after reload '+(await page.locator('.idea-ended').count()));
