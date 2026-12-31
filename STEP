@@ -1,4 +1,5 @@
 globalThis.P = print;
 {
-const r = N.page; await r.waitForTimeout(60000); await r.reload(); await r.waitForTimeout(8000); if (!(await r.locator('.k-set').count())) await mine(r); print('READY', await say(r, 700)); print(await k(r).locator('button').allInnerTexts()); await N.snap('z19-ready');
+const r = N.page; const i = k(r).locator('input[aria-label^="Your heir"]'); if (await i.count()) { await i.fill(HEIR.address); await k(r).getByRole('button',{name:'Add'}).last().click(); await r.waitForTimeout(1500); } const l = k(r).getByRole('button',{name:/Look at it once more|Take it/}); if (await l.count()) { await l.last().click(); await r.waitForTimeout(8000);} print('LOOK', (await say(r, 3000)).slice(-900)); await hold(r, k(r), /^Hold/); await r.waitForTimeout(16000); await mine(r); print('TAKEN', await say(r, 900)); await N.snap('z20-taken');
+await mine(O.page); print('OLD', await say(O.page,600)); 
 }
