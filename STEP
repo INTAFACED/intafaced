@@ -1,8 +1,10 @@
-await page.getByText('Details',{exact:false}).first().click();
-await page.waitForTimeout(800);
-await page.getByRole('textbox',{name:/loss|size|how much/i}).first().fill('20').catch(e=>e.message);
-await page.waitForTimeout(1200);
-await t.snap('04-ticket-details');
+await page.getByText('Trailing',{exact:true}).click();
+await page.waitForTimeout(1500);
+await t.snap('05-trailing-ticked');
 const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const i=all.indexOf('Buy / Long');
-return {ticket: all.slice(i, i+1500), press: (await kit.pressable(page)).slice(0,3000)};
+const a=all.slice(all.indexOf('How much loss'), all.indexOf('Slippage'));
+await page.getByRole('button',{name:/Review · long/}).click();
+await page.waitForTimeout(1500);
+await t.snap('06-review-trailing');
+const d=page.locator('dialog[open], [role=dialog]').last();
+return {ticket:a, review:(await d.innerText().catch(()=> 'no dialog')).replace(/\n+/g,' | ').slice(0,1500)};
