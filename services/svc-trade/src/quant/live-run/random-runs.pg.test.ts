@@ -848,7 +848,7 @@ class Story {
     const answer = await this.asks(`stop ${short(runId)}, ${positions}`, () => caller.stop({ runId, positions }));
     if ('no' in answer) return this.isLetOut(answer, `stop ${short(runId)}`);
     await this.judge.stopped([runId], 'they had stopped it');
-    if (positions === 'close') this.saysClose([run]);
+    if (positions === 'close') await this.saysClose([run]);
     this.seen(answer.is);
     this.must(answer.is.state === 'over', `${short(runId)} was stopped and is ${answer.is.state}`);
   }
@@ -873,13 +873,15 @@ class Story {
       this.must(!one.trades || one.isOnItsWay, `everything was stopped, and ${short(one.runId)} still trades`);
     // One that was only being set up has nothing to close. Its person can still sign it afterwards, and then their next word counts.
     const over = new Set((await this.judge.stored()).filter((one) => one.state === 'stopped').map((one) => one.run_id));
-    if (positions === 'close') this.saysClose(before.filter((one) => over.has(one.asked.runId)));
+    if (positions === 'close') await this.saysClose(before.filter((one) => over.has(one.asked.runId)));
     return answer.is.isOff;
   }
-  private saysClose(which: readonly MyRun[]) {
+  private async saysClose(which: readonly MyRun[]) {
+    const began = new Set((await this.judge.stored()).map((one) => one.run_id));
     for (const one of which) {
       one.closes = true;
       this.judge.saidClose.set(one.asked.runId, this.w.now().getTime());
+      this.judge.beganByThen.set(one.asked.runId, began);
     }
   }
 
