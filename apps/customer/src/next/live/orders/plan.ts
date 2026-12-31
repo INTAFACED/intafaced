@@ -666,7 +666,7 @@ function shareSteps({ aims, parts, old, of }: KeptShares, position: VenuePositio
     cancelStep(
       f,
       namesOf(old),
-      `The old ${name} at ${andOf(old.map((one) => shown(one.trigger!.price)))} ${old.length > 1 ? 'go' : 'goes'}.`,
+      `The old ${name} at ${andOf(old.map((one) => shown(one.trigger!.price)))} ${old.length > 1 ? 'are' : 'is'} cancelled.`,
       false,
     ),
   ];
