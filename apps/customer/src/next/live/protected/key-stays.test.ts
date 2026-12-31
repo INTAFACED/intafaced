@@ -838,6 +838,21 @@ describe('one press is one transaction', () => {
     expect(await plug.send(stop)).toMatchObject({ result: 'done' });
     expect(sent).toHaveLength(usual + 1);
   });
+  // Catches: "Press again: it goes with a higher fee", and then a second review while somebody takes the money.
+  it('goes with the higher fee when it is pressed again, by the same review', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 40n}` };
+    await alone();
+    const stop = await looks(STOP);
+    holds = { from: 1, code: 'protocol.protected_account_fee_too_low' };
+    expect(await plug.send(stop)).toMatchObject({ result: 'refused' });
+    [holds, nextCheck] = [null, ahead(2n)];
+    expect(await plug.send(stop)).toMatchObject({ result: 'done' });
+    // Never more than the review said.
+    nextCheck = ahead(3n);
+    const dearer = await looks(STOP);
+    nextCheck = ahead(9n);
+    expect(await plug.send(dearer)).toMatchObject({ result: 'refused', code: 'protected.dearer' });
+  });
   // Catches: a no that is kept for its review for good, so that pressing again never sends.
   it.each([
     ['a stop', STOP],

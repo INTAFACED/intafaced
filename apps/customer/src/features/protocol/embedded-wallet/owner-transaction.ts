@@ -371,6 +371,12 @@ async function sendAlone(
     return said;
   };
 
+  /** Another one has the number of this payment, which went in before it. So nobody hears that nothing was sent, but this press is over. */
+  const givesWay = async (waits: WaitsFor): Promise<SendResult> => {
+    await behind('in_doubt');
+    return left() ? LOST : { ...LOST, waits };
+  };
+
   // The used ones are read before what went in, so whatever went in before that has its receipt by now.
   const used = await count('latest');
   const next = await count('pending');
@@ -439,10 +445,10 @@ async function sendAlone(
     // Something else took its number since. That one isn't pushed out by a press for this one as long as it may arrive, and after that not without a word.
     const other = before.filter((one) => one.call !== call);
     if (isSome(other)) {
-      if (now() < waitsUntil(other)) return LOST;
+      if (now() < waitsUntil(other)) return givesWay(waitsFor(other));
       if (isNews(other[0])) {
         here.instead = other[0].hash;
-        return { ...LOST, waits: waitsFor(other, true) };
+        return givesWay(waitsFor(other, true));
       }
       // What was signed before that one offers less than it does.
       if ((here.signed.get(what)?.one.at ?? 0) <= other[0].at) here.signed.delete(what);

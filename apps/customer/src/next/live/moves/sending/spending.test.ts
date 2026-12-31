@@ -64,6 +64,35 @@ describe('from the wallet into Spending', () => {
     expect(w.row().move.state).toBe('arrived');
   });
 
+  // Catches: "on its way" for good about money for Spending that the network forgot.
+  it('says of one that the network forgot that nobody knows, until it is there again', async () => {
+    const w = start();
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, go('wallet', 'spending')));
+    const { hash } = w.chain.sent[0]!;
+    const { count } = w.kept()[0]!;
+    const until = T0 + 5 * 60_000;
+    w.became.mockResolvedValue({ is: 'waits', hash, words: null, again: true, until });
+    w.chain.count = count!;
+    vi.setSystemTime(until - 1);
+    await tab.look();
+    expect(w.kept()).toMatchObject([{ is: 'left', tx: hash }]);
+    vi.setSystemTime(until + 60_000);
+    await tab.look();
+    expect(w.row().move).toMatchObject({
+      state: 'asking',
+      now: { where: 'not known' },
+      problem: expect.stringContaining('only one of the two can go in'),
+    });
+    vi.setSystemTime(until + 2 * 60_000);
+    w.became.mockResolvedValue({ is: 'waits', hash, words: null, nonce: count! });
+    await tab.look();
+    expect(w.kept()).toMatchObject([{ is: 'left', tx: hash, why: null }]);
+    w.fill(hash, dec('200')!, 'available');
+    await tab.look();
+    expect(w.row().move.state).toBe('arrived');
+  });
+
   it('pays nothing to an address that changed since it was read', async () => {
     const w = start();
     const tab = w.tab();

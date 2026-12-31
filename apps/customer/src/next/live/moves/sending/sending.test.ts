@@ -346,6 +346,16 @@ describe('one confirmation takes money out once', () => {
     expect(w.paid).toHaveLength(0);
   });
 
+  // Catches: "it is in trading" about money of which nobody can find out whether it left.
+  it('doesn’t say where the money is when it was asked of an exchange we left', async () => {
+    const w = world();
+    Object.assign(w.state, { submit: 'cut before', isElsewhere: true });
+    const tab = w.tab();
+    expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'unanswered' });
+    await tab.look();
+    expect(w.row().move).toMatchObject({ state: 'stopped', now: { where: 'not known', words: 'Nobody can say what became of it.' } });
+  });
+
   it('asks our service first whether this wallet may move money, and connects it once when it isn’t', async () => {
     const w = world();
     const tab = w.tab();

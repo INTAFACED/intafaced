@@ -1509,7 +1509,7 @@ export function createSending(deps: SendingDeps) {
         // Confirming this one again would pay twice as soon as the first is in. So it is over, and whoever wants another one is asked with a review of its own.
         const words =
           sent.at === undefined ? sent.words : sent.words.replace('exactly this before', `exactly this at ${clockTime(sent.at)}`);
-        end(kept, one.id, words, { sentAt: sent.at ?? now(), count: null, doubt: true });
+        end(kept, one.id, words, { sentAt: sent.at ?? now(), count: null, ended: 'not known', doubt: true });
         return turned;
       }
       kept.change(one.id, { is: 'sign', sentAt: null, count: null, why: sent.words });
@@ -1643,7 +1643,7 @@ export function createSending(deps: SendingDeps) {
         kept,
         one.id,
         'It was asked of an exchange we no longer trade on, so we can’t find out what became of it.',
-        { doubt: true },
+        { ended: 'not known', doubt: true },
         'asking',
       );
     // `lapsed` is worked out from orders and says nothing about money: the list above tells when a withdrawal can't arrive any more
@@ -1671,8 +1671,15 @@ export function createSending(deps: SendingDeps) {
     const till = glance.till();
     if ('why' in till) return;
     const fate = one.kind === 'fill' ? await fateNow(one) : await deps.landed(one.owner, till.door.chainId, tx);
-    if (one.kind === 'fill' && fate) endsAs(kept, one, fate);
-    if (fate?.is === 'turned down') return moved();
+    if (one.kind === 'fill' && fate) {
+      if (endsAs(kept, one, fate)) return;
+      counted(kept, one, fate);
+      const why = await slow(one, fate);
+      if (why !== null) {
+        kept.change(one.id, { is: 'asking', why }, 'left');
+        return moved();
+      }
+    }
     if (fate?.is !== 'done') return;
     if (one.passed === null) {
       kept.change(one.id, { passed: { at: now(), tx: low(tx) } }, 'left');

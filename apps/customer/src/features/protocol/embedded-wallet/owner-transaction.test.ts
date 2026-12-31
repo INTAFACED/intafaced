@@ -385,8 +385,11 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       const other = { value: '0x8', to: `0x${'44'.repeat(20)}` };
       await page.send(other);
       expect(await page.send(other)).toMatchObject({ ok: true });
-      expect(await page.send(), 'it may still arrive').toEqual(LOST);
       const since = p.clock.now;
+      const waits = { to: other.to, since, until: since + 5 * MINUTE };
+      expect(await page.send(), 'it may still arrive').toEqual({ ...LOST, waits });
+      // Catches: a press that is over and stays open, so that for minutes the one that has the number can't go in again when the network loses it.
+      expect(p.rows().filter(({ is }) => is === 'open')).toEqual([]);
       p.clock.now += 5 * MINUTE;
       const went = [p.passkey.asked(), p.handed.length, [...p.chain.waiting.keys()]];
       const said = await page.send();

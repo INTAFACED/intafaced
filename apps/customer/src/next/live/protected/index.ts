@@ -784,7 +784,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   ): { readonly good: Good; readonly much: bigint; readonly first: boolean } | null {
     const gas = BigInt(now.gas),
       costs = feeOf(now);
-    // With less than it takes, a stop doesn't get into the place of what hangs. Its review said a little more than it took then.
+    // With less than it takes, a stop doesn't get into the place of what hangs. Its review said more than it took then.
     if (gas === 0n || (urgent ? costs > fee : costs * 7n > fee * 8n)) return null;
     const each = costs > fee ? fee / gas : BigInt(now.maxFeePerGas),
       tip = BigInt(now.maxPriorityFeePerGas),
@@ -1163,9 +1163,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (!now.ok) return refusalOf(now);
     if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',
-      // A stop that has to take the place of another one needs a little more than it took when it was looked at.
+      // A stop that has to take the place of another one needs more than it took when it was looked at: twice as much where the network said "too little".
       costs = feeOf(now.data),
-      fee = isUrgent({ order }) ? (costs * 5n) / 4n : costs,
+      fee = isUrgent({ order }) ? (costs * 5n) / 2n : costs,
       { much, first } = told.by === 'main key' ? giftOf({ ...now.data, costs: String(costs) }) : { much: 0n, first: false },
       stray = much > 0n && gives() ? await straysNow(wallet.read()) : null,
       /** Surely elsewhere. One whose node only didn't answer never keeps somebody from a stop. */

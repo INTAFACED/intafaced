@@ -255,6 +255,8 @@ describe('sending to somebody out of the wallet', () => {
       expect(told({ ended: 'never', tx })).toMatch(/in your wallet/);
       expect(told({ ended: 'turned down', back: true, tx })).toMatch(/in your wallet/);
     }
+    // From before it was written down how it ended.
+    expect(told({ ended: null, count: null, doubt: true })).toBe('Nobody can say what became of it.');
     // It never came as far as the wallet.
     expect(told({ ended: null, count: null })).toMatch(/in your wallet/);
   });
@@ -266,7 +268,7 @@ describe('sending to somebody out of the wallet', () => {
     w.state.wallet_ = 'had it';
     expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'refused', code: 'wallet.twice' });
     const { move } = w.row();
-    expect(move).toMatchObject({ state: 'stopped', needs: null, canStop: false });
+    expect(move).toMatchObject({ state: 'stopped', needs: null, canStop: false, now: { where: 'not known' } });
     expect(await tab.reply(move.id, { passkey: true } as never)).toMatchObject({ refused: 'next.not_here' });
     expect(w.state.prompts).toBe(1);
 

@@ -116,6 +116,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     summary: true,
     list: true,
     settle: true,
+    /** It was asked of an exchange that we no longer trade on. */
+    isElsewhere: false,
     deposits: true,
     /** Somebody asks the exchange what came in. */
     onDeposits: null as null | (() => void),
@@ -321,6 +323,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       if (!state.settle) return lost;
       const row = prepared.get(actionKey);
       if (!row) return says('trade.venue_action_unknown', 'no action of yours');
+      if (state.isElsewhere) return ok({ state: 'elsewhere', detail: null });
       if (!row.signed) {
         row.withdrawn = true;
         return ok({ state: 'never_sent', detail: null });

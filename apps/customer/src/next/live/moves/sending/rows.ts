@@ -100,10 +100,10 @@ const ASKED: Record<Entry['kind'], string> = {
 };
 
 /**
- * Whether what is over still lies where it was. How it ended says so first. Without that it is one that nothing was asked for, or `doubt` from before that was
- * written down.
+ * Whether what is over still lies where it was. How it ended says so first. Without that it is one that nothing was asked for. `doubt` from before
+ * that was written down says nothing of where it is.
  */
-const isHere = ({ count, ended, doubt }: Entry): boolean => ended === 'never' || (ended === null && (count === null || doubt));
+const isHere = ({ count, ended, doubt }: Entry): boolean => ended === 'never' || (ended === null && count === null && !doubt);
 /** Of what is over and may not lie there: what is known of it. */
 const ENDED: Readonly<Record<string, string>> = {
   once: 'It went out once, as the later one.',
@@ -253,7 +253,8 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       ? { where: here, words: stands }
       : {
           where: 'not known',
-          words: ENDED[one.ended ?? (one.tx === null ? 'replaced' : 'once')] ?? 'Nobody can say what became of it.',
+          words:
+            ENDED[one.ended ?? (one.doubt ? 'not known' : one.tx === null ? 'replaced' : 'once')] ?? 'Nobody can say what became of it.',
         },
     'not credited': { where: 'outside', words: 'It lies at the exchange’s address and doesn’t come back.' },
   };
