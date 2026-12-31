@@ -16,7 +16,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** As our service does it: a part that is late comes back empty after a second, the others come, and the page asks for that one alone. */
+/** As our service does it: a part that is late comes back empty, the others come, and the page asks for that one alone. */
 function holds(part: string, times: { left: number }) {
   const answer = globalThis.fetch;
   const is = (address: string) => address.split('?')[0]!.endsWith(`/${part}`);
@@ -25,8 +25,6 @@ function holds(part: string, times: { left: number }) {
     if (times.left > 0 && url.pathname.endsWith('/together')) {
       const asked = url.searchParams.getAll('ask');
       if (!asked.some(is)) return answer(input, init);
-      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- this file runs on vi.useFakeTimers(): the second is the service's answer time, no real wait
-      await new Promise((go) => setTimeout(go, 1_000));
       const said = (await (await answer(input, init)).json()) as { answers: unknown[] };
       return Response.json({ answers: said.answers.map((one, i) => (is(asked[i]!) ? null : one)) });
     }
