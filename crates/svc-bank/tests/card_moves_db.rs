@@ -413,12 +413,16 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         let mut all: Vec<String> = rows
             .iter()
             .filter(|r| text(r, "assetId") == "USDC")
-            .map(|r| text(r, "balance"))
+            .map(|r| {
+                let why = r.get("setAside").map(|w| format!(" {}", text(w, "for")));
+                text(r, "balance") + &why.unwrap_or_default()
+            })
             .collect();
         all.sort();
         all
     };
-    assert_eq!(theirs(), ["20", "80"]);
+    // What an open purchase holds says so, and is no money that the bank keeps back.
+    assert_eq!(theirs(), ["20 card", "80"]);
     set_status(&k, &c, "frozen");
     assert_eq!(
         local(&event("ask", "B", "100", false)).body,
@@ -444,7 +448,7 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     assert_eq!(k.held("USDC"), "7.5");
     assert_eq!(approved()[0].get("amount"), Some(&Json::str("7.50")));
     k.lock.0.locks.lock().unwrap().remove(HOLDER);
-    assert_eq!(theirs(), ["7.5", "80"]);
+    assert_eq!(theirs(), ["7.5 card", "80"]);
     assert_eq!(local(&event("cleared", "D", "950", true)).status, 200);
     assert_eq!(k.held("USDC"), "0");
     assert_eq!(theirs(), ["80"]);

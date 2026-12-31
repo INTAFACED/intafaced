@@ -129,6 +129,14 @@ const OPEN_MS = 2_000,
   /** A paid one can still come back, in whole or in part. */ PAID_MS = 20_000;
 /** Whether it can be paid: a refused one as well, for nothing was taken. */
 export const canBePaid = (bill: TillBill): boolean => bill.state === 'open' || bill.state === 'declined';
+/** Spending already excludes holds. The bank applies the card and account limits to that sum. */
+export function billRoom(card: PocketCard | null, report: CardReport | null | undefined, amount: string | null, lost: boolean) {
+  const spending = card && !lost ? (report?.spending ?? null) : null,
+    has = spending === null ? null : card?.status !== 'active' || isZero(spending) ? '0' : (report?.available ?? null),
+    lacks = amount !== null && has !== null && cmp(amount, has) > 0,
+    limited = spending !== null && has !== null && cmp(has, spending) < 0;
+  return { has, spending, lacks, needsMoney: lacks && !limited && card?.status === 'active', why: limited ? report?.why : null };
+}
 export function useBill(engine: PayPart, id: string) {
   const [pace, sets] = useState<number | null>(OPEN_MS),
     look = useAsked(
@@ -168,8 +176,16 @@ export function useBill(engine: PayPart, id: string) {
       5_000,
     ),
     amount = bill ? fromMinor(bill.minor) : null,
-    has = report.is?.spending ?? null,
-    lacks = amount !== null && has !== null && cmp(amount, has) > 0;
+    room = billRoom(card, report.is, amount, report.lost !== null),
+    ready =
+      !!bill &&
+      canBePaid(bill) &&
+      !(bill.seller && !bill.mine) &&
+      !!card &&
+      cantPay(card, bill) === null &&
+      room.has !== null &&
+      !room.lacks &&
+      !busy;
   return {
     bill,
     amount,
@@ -178,14 +194,13 @@ export function useBill(engine: PayPart, id: string) {
     cardsLost: cards.lost !== null,
     card,
     choose,
-    has,
-    lacks,
+    ...room,
     busy,
     pressed: pressed !== null,
     bad,
-    ready: !!bill && canBePaid(bill) && !!card && cantPay(card, bill) === null && !lacks && !busy,
+    ready,
     async pay() {
-      if (!bill || !card || once.current) return;
+      if (!ready || !bill || !card || once.current) return;
       once.current = true;
       wait(true);
       fail(null);

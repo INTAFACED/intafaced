@@ -3,6 +3,7 @@ import { MoneyUnanswered, toAmount, toInstant, type Terms } from '@intafaced/mon
 import { keccak256, toHex, type Address, type Hex } from 'viem';
 import type { App } from './app.js';
 import { onePersonAtATime, transact, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
+import { heldFor } from './held.js';
 import { canLeave, canPut, openMoves, pictureOf, purseOf, type Picture } from './holding.js';
 
 const runOf = (id: string): Hex => keccak256(toHex(`intafaced/savings/run/${id}`));
@@ -215,6 +216,12 @@ export async function level(app: App, person: PersonRow): Promise<void> {
   const { sql } = app;
   const what = await wish(app, picture, await lastOf(sql, picture.person, picture.plan));
   if (what === null) return;
+  if ('move' in what && what.move.because === 'level') {
+    const held = await heldFor(app, person.user_id);
+    // Once they are back it waits as if the money had just come, and is asked about again.
+    if (held === 'frozen' && what.move.way === 'in') await sql`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
+    if (held !== null) return;
+  }
   await transact(sql, async (tx) => {
     await onePersonAtATime(tx, person.user_id);
     if ('over' in what) {

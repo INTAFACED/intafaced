@@ -3,7 +3,7 @@ import type { App } from './app.js';
 import { sees } from './app.js';
 import { countedTo, flowsOf, lostAt, type Flows } from './book.js';
 import { movesWhere, planNow, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
-import type { Head, PoolNow, Position } from './network.js';
+import { nobodyThere, type Head, type PoolNow, type Position } from './network.js';
 
 /** All we know about one person's savings. What the network says is of one block, the same that our own books were read up to. */
 export interface Picture {
@@ -40,13 +40,19 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
         movesWhere(sql, sql`WHERE m.user_id = ${person.user_id} AND m.over IS NULL AND r.run IS NULL ORDER BY m.created_at`),
         app.borrower === null ? true : network.isThere(pool, at),
       ]);
-      const [position, now, lowest, mayTake] = await Promise.all([
+      const answers = await Promise.all([
         there ? network.position(pool, wallet, at) : NOTHING,
         // Only our own practice pool says it in these words.
         there && app.borrower !== null ? network.pool(pool, at) : null,
         network.lowest(wallet, at),
         network.mayTake(wallet, at),
-      ]);
+      ]).catch((err: unknown) => {
+        // A pool that is made in this moment can be there for one question and not yet for the next. Once more, then both are of one moment.
+        if (left > 0 && nobodyThere(err)) return null;
+        throw err;
+      });
+      if (answers === null) continue;
+      const [position, now, lowest, mayTake] = answers;
       // Our own books moved on while the network was asked. Once more, so that nothing is counted twice or not at all.
       const after = await countedTo(sql);
       if (after?.newest.hash !== at.hash && left > 0) continue;

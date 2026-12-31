@@ -114,6 +114,8 @@ interface Entry {
   inflight: AbortController | null;
   /** Asked before that one, and still without an answer. */
   older: AbortController | null;
+  /** How long its last answer took. A slow service isn't asked twice for being slow. */
+  tookMs: number;
   timer: unknown;
   /** Its time came: nobody pressed or opened anything that waits for it. */
   byItself: boolean;
@@ -322,7 +324,8 @@ export function createPoller(options: PollerOptions = {}): Poller {
     if (entry.byItself) mayWait(controller.signal, COMPANY_MS);
     entry.byItself = false;
     entry.inflight = controller;
-    entry.startedAt = now();
+    const asked = now();
+    entry.startedAt = asked;
     entry.startedWall = wall();
     const finish = (outcome: Outcome<unknown> | null) => {
       const isOlder = entry.older === controller;
@@ -333,6 +336,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
         if (entry.inflight) return;
       }
       endCalls(entry, controller);
+      if (outcome?.ok) entry.tookMs = now() - asked;
       if (outcome?.ok) {
         entry.lastGood = { data: outcome.data, at: wall(), seenAt: now() };
         readArrived();
@@ -379,7 +383,12 @@ export function createPoller(options: PollerOptions = {}): Poller {
         // Visibility change just started a fresh fetch moments ago (measured by wall clock, not monotonic clock which pauses during sleep): don't abort and restart it.
         if (entry.inflight && wallNow >= entry.startedWall && wallNow - entry.startedWall < WAKE_COALESCE_MS) continue;
         endCalls(entry);
-      } else if (event === 'answered' && entry.inflight && !entry.older && now() - entry.startedAt >= JUST_ASKED_MS) {
+      } else if (
+        event === 'answered' &&
+        entry.inflight &&
+        !entry.older &&
+        now() - entry.startedAt >= Math.max(JUST_ASKED_MS, 3 * entry.tookMs)
+      ) {
         // the one that hangs may only be slow: whichever of the two answers first counts
         entry.older = entry.inflight;
         entry.inflight = null;
@@ -417,6 +426,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
         startedWall: -Infinity,
         inflight: null,
         older: null,
+        tookMs: 0,
         timer: null,
         byItself: false,
         ageing: null,
