@@ -1,2 +1,3 @@
-await page.getByRole('button',{name:/What your wins can pay for/}).first().click(); await page.waitForTimeout(4000); await t.snap('payyourself');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1800);
+await page.goto(new URL('/my', page.url()).href); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/^Take a payment/}).first().click(); await page.waitForTimeout(6000); await t.snap('till0');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1500)+'\n'+JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>i.getAttribute('aria-label')||i.placeholder||i.closest('label')?.innerText)));
