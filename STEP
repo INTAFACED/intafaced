@@ -1,12 +1,8 @@
-const check=page.getByRole('button',{name:'Check it before it trades'});
-const actions=async()=>print('actions',(await page.locator('.ai button').allTextContents()).join(' | ').slice(0,350));
-if(!await check.waitFor({state:"visible",timeout:19000}).then(()=>true,()=>false)){await actions();print('proposal pane',await page.locator('.ai-asks').first().innerText({timeout:3000}).catch(()=>''));return;}
-await check.click();await page.waitForTimeout(4000);
-const hold=page.locator('.ai-side button',{hasText:/^Hold to let it trade/}).last();
-if(!await hold.waitFor({state:'visible',timeout:15000}).then(()=>true,()=>false)){print('owner review',(await page.locator('.ai-side').innerText()).slice(0,550));return;}
-await t.snap('02-owner');
-const agree=async()=>{await hold.scrollIntoViewIfNeeded();const b=await hold.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await page.waitForTimeout(2300);await page.mouse.up();};
-await agree();await page.waitForTimeout(11000);
-if(await hold.isVisible() && /lost|loss|poor|losing|down|even so|enough|few|trust|certain/i.test(await page.locator('.ai-side').innerText())){await agree();await page.waitForTimeout(12000);}
-await actions();print('run now',(await page.locator('.ai-main').innerText()).slice(0,380),(await page.locator('.ai-side').innerText()).slice(0,320));
-await t.snap('03-started');
+const all=async()=>await page.locator('.ai button').allTextContents();
+const disconnect=page.getByRole('button',{name:'Disconnect',exact:true});
+const stop=page.getByRole('button',{name:/^Stop it/});
+print('before',await all(),kit.bookLine(await kit.venueBook(user)));
+if(!await disconnect.isVisible()||!await stop.first().isVisible())return;
+await disconnect.click();const end=page.getByRole('button',{name:'Disconnect only',exact:true});
+await end.waitFor({timeout:10000});await end.click();await page.waitForTimeout(5000);
+print('disconnected',await all(),(await page.locator('.ai-main').innerText()).slice(0,230),kit.bookLine(await kit.venueBook(user)));await t.snap('04-disconnected');
