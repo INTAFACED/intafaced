@@ -1,1 +1,7 @@
-return Object.keys(t).join(',') + ' | page width ' + (await page.viewportSize())?.width + ' | t.page width ' + (await t.page?.viewportSize?.())?.width + ' | contexts pages ' + page.context().browser()?.contexts().map(c=>c.pages().map(x=>x.viewportSize()?.width).join('/')).join(',');
+const ph = await home('phone'); const p = ph.page;
+const body = async () => (await p.locator('body').innerText()).replace(/\n+/g,' / ');
+await ph.go('/money'); await p.waitForTimeout(1500);
+await p.getByRole('button', { name: /^Get paid/ }).click(); await p.waitForTimeout(2500);
+await ph.snap('room');
+const out = ['W ' + p.viewportSize().width, 'ROOM ' + (await body()).slice(0,1400)];
+return out.join('\n');
