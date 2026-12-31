@@ -1,2 +1,6 @@
-const lab=async path=>page.evaluate(async path=>{let r=await fetch('/api/lab/v1/'+path);if(!r.ok)return {status:r.status};const x=await r.json();return {status:r.status,ideas:x.ideas?.map(idea=>[idea.coin,idea.interval,idea.test?.state,idea.test?.from,idea.test?.to,idea.test?.trades?.length,idea.test?.testId!=null])}},path);
-print('lab read',await lab('ideas'),'owner actions',await page.locator('.ai button').allTextContents());
+const show=async res=>{
+ if(res.url().split('?')[0].endsWith('/lab/v1/ideas')&&res.ok()){
+ const j=await res.json();print('ideas',j.ideas?.map(v=>[v.coin,v.interval,v.test?.state,v.test?.from,v.heldBack?.to,!!v.test?.testId,Object.keys(v.test||{}).slice(0,20)]));}
+ if(res.url().includes('/lab/v1/tests/')&&res.ok()){const j=await res.json();print('tests',j.state,j.trades?.length);}
+};
+page.on('response',show);await page.reload();await page.locator('.ai-main').first().waitFor({timeout:14000});await page.waitForTimeout(6000);page.off('response',show);
