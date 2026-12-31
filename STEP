@@ -1,4 +1,5 @@
-t = await home('phone'); await t.go('/money'); await page.waitForTimeout(3000);
-await t.snap('gh-phone-two');
+const box = page.getByRole('textbox', { name: 'Amount $' }).first();
+await box.scrollIntoViewIfNeeded(); await box.fill('5000'); await page.waitForTimeout(3000);
+await t.snap('gh-phone-over');
 const s = await page.evaluate(() => document.body.innerText);
-return s.split('\n').filter(l=>/needs? .*behind|auto-sell|Kept back|^\$[\d,]+\.\d\d$|can leave|can go|Trading/i.test(l)).join(' | ') + '\nPRESS: ' + await kit.pressable(page);
+return s.split('\n').filter(l=>/needs? .*behind|auto-sell|can go|can leave|Review|Only|more than/i.test(l)).join(' | ');
