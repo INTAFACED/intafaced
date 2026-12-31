@@ -22,7 +22,7 @@ import { startIn } from './start-money.js';
 import { plainText } from './talk/plain-text.js';
 import { NO_ENTRY, heldAgainst, readTalk, withCoins } from './talk/talk.js';
 import type { Said } from './talk/said.js';
-import { WHICH_HOUR, hourWithoutPlace } from './numbers.js';
+import { WHICH_HOUR, hourTonight, hourWithoutPlace } from './numbers.js';
 import { readOnce, readsWith, readWords, unreadIn, wordsIn, type FromWords, type Word } from './words.js';
 
 export interface Draft {
@@ -468,6 +468,8 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
     return finish(checkedStrategy(value), {});
   }
   if (request.from === 'words') {
+    const tonight = hourTonight(request.text);
+    if (tonight !== null) refuseFirst([{ line: null, text: tonight, why: WHICH_HOUR }]);
     const read = (usual: Settings): FromWords => readWords(request.text, { ...usual, ...form }, listed);
     const first = read(need(USUAL[0]).is);
     const byDay = first.needsDays && form.interval === undefined ? read(DAYS.is) : null;

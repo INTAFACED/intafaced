@@ -31,6 +31,8 @@ import { venueOwnActionsRouter } from './venue/own-actions-router.js';
 import { sharedTradesRouter, type SharedTrades } from './venue/shared-trades.js';
 import { keptMonthsRouter, type KeptMonthsStore } from './statements/kept-months.js';
 import { venueFreezeRouter, type FreezeLeft } from './venue/freeze-left.js';
+import { spreadRouter } from './venue/spread-router.js';
+import type { VenueAlgoOrders } from './venue/venue-algo.js';
 import { tradeNotesRouter, type TradeNotesStore } from './venue/trade-notes.js';
 import { venueConvertRouter } from './venue/venue-convert-router.js';
 import type { VenueConverts } from './venue/venue-convert.js';
@@ -244,6 +246,7 @@ export function createTradeRouter(
   strategyRuns?: StrategyDoor | null,
   tradeNotes?: TradeNotesStore | null,
   freezeLeft?: FreezeLeft | null,
+  spread?: VenueAlgoOrders | null,
 ) {
   const pauses = async <T>(fn: (desk: PlatformPauseDesk) => Promise<T>): Promise<T> => {
     try {
@@ -314,6 +317,7 @@ export function createTradeRouter(
     sharedTrades: sharedTradesRouter(sharedTrades),
     keptMonths: keptMonthsRouter(keptMonths),
     notes: tradeNotesRouter(tradeNotes),
+    spread: spreadRouter(spread),
     health: publicProcedure.output(inlineSchema2).query(() => ({ ok: true, service: 'svc-trade' as const })),
 
     markets: router({
