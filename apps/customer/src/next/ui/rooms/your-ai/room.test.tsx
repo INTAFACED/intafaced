@@ -3,7 +3,7 @@
 import { act, type ComponentProps, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Known, Live, Plug, Who } from '../../../plug.ts';
+import type { Candle, Known, Live, Plug, Who } from '../../../plug.ts';
 import type { AlonePart, AloneRun } from '../../../plug/alone.ts';
 import type { LabDraft, LabIdea, LabPart, LabResult, LabRow, LabTest } from '../../../plug/lab.ts';
 import type { AssistantInbox, AssistantInvite, AssistantJob } from '../../../plug/person.ts';
@@ -595,7 +595,7 @@ it.each([false, true])('shows somebody new one thing to ask for, on the real pri
 // Catches: no price line where the older prices came before the first fresh answer and were dropped, as on a second visit.
 it('asks for the older prices again until the line reaches back to the first day', async () => {
   const all = known(prices.read()) ?? [],
-    now = said(all.slice(-240)),
+    now = said<readonly Candle[]>(all.slice(-240)),
     older = vi.fn(async () => {
       if (older.mock.calls.length > 1) now.now(all);
       return true;
