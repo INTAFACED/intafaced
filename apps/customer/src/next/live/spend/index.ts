@@ -106,7 +106,9 @@ function fromSavings(place: Place | undefined, pay: Known<PayNow>): Scaled | nul
   if (now?.off) return place && ZERO;
   if (now?.saved) return dec(now.saved);
   if (now?.saved === null) return place && null;
-  return place && (now && now.most !== null && place.read !== 'unknown' ? ZERO : null);
+  // What they had when they last answered isn't gone because nobody says it now.
+  const isUnsaid = place?.read === 'unknown' || (place?.read === 'old' && (dec(place.value) ?? ZERO) > ZERO);
+  return place && (now && now.most !== null && !isUnsaid ? ZERO : null);
 }
 
 /**
