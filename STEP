@@ -1,5 +1,5 @@
 page.setDefaultTimeout(5000);
-await page.waitForTimeout(10000); await t.snap('l-went-on2');
-let y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print('laptop:', y.slice(y.lastIndexOf('From your wallet')).slice(0,200));
-const p = await open('phone'); await p.page.reload(); await p.page.waitForTimeout(6000);
-y = (await p.page.locator('body').innerText()).replace(/\n+/g,' | '); await p.snap('p-after'); print('phone:', (y.match(/Sell [14] ETH[^|]*\|[^|]*\|[^|]*/g) || []).join(' // '));
+await page.waitForTimeout(15000); await t.snap('l-went-on3');
+let y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print('laptop:', y.slice(y.lastIndexOf('Sell 1 ETH')).slice(0,300));
+await page.getByRole('button', { name: 'From your wallet' }).click(); await page.waitForTimeout(3000);
+y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-list2'); print('list:', y.slice(y.lastIndexOf('On our own network')).slice(0,300));
