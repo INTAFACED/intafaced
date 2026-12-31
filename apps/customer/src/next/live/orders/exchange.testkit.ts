@@ -853,7 +853,7 @@ export function exchange() {
     state,
     faults,
     /** Every key has ended, and the wallet signs an order that only closes by itself. */
-    byWallet: (() => acting({ tradesSignedBy: 'owner_wallet', live: null, closesByWallet: true })) as unknown as OrdersDeps['acting'],
+    byWallet: (() => acting({ tradesSignedBy: 'owner_wallet', live: null, closesByWallet: true })) as never,
     /** What a page asks them itself. */
     asked: { venue: venue as never, api },
     cancels,

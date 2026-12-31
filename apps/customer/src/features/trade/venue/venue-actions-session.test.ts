@@ -5,6 +5,7 @@ import type { HeldKey } from '../../protocol/plain';
 import { createVenueActions, SESSION_KEY_GONE, type Acting, type VenueActions } from './send-action';
 import { planMemory } from './send-memory';
 import type { SessionSigning } from './session-signer';
+import type { OrderIntent } from '../venue-api';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const PRIVATE = `0x${'ab'.repeat(32)}` as const;
@@ -79,8 +80,14 @@ const order = (key: string) =>
   }) as const;
 
 describe('a close that the wallet signs by itself', () => {
-  const close = (key: string, over: object = {}) =>
-    ({ ...order(key), side: 'sell', type: 'market', timeInForce: 'IOC', reduceOnly: true, ...over }) as unknown as ReturnType<typeof order>;
+  const close = (key: string, over: Partial<OrderIntent> = {}): OrderIntent => ({
+    ...order(key),
+    side: 'sell',
+    type: 'market',
+    timeInForce: 'IOC',
+    reduceOnly: true,
+    ...over,
+  });
   const field = (names: string) => names.split(',').map((name) => ({ name, type: 'string' }));
   /** What the practice exchange gives the wallet to sign for an order. `over`: what a service says that means something else. */
   const asks = (intent: object, over: object = {}) => ({
@@ -134,7 +141,7 @@ describe('a close that the wallet signs by itself', () => {
   });
   // Catches: an order that opens, or a stop, that goes out with the wallet's name because closes may.
   it('is the only one: any other order still needs a trading key', async () => {
-    const trigger = { price: '900', source: 'mark', role: 'stop_loss' };
+    const trigger = { price: '900', source: 'mark', role: 'stop_loss' } as const;
     for (const other of [
       order('order:o'),
       close('close:g', { timeInForce: 'GTC' }),

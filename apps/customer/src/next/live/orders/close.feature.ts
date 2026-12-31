@@ -21,7 +21,7 @@ export default {
     'No rule, pause or missing fee agreement keeps somebody from getting out.',
     'In “close everything” each market is judged and answered alone: one that refuses keeps its trade and its stop.',
   ],
-  note: 'A waiting entry can open the trade again after it closed. In a frozen account no key trades: the wallet signs one order at the market that only closes, and its stop and target stay as they are.',
+  note: 'A waiting entry can open the trade again after it closed. In a frozen account the wallet itself signs one closing order at the market; stop and target stay.',
   reads: ['position', 'price', 'permission'],
   changes: ['position', 'order', 'result'],
   keys: ['Close market', 'Close half', 'Close all'],
