@@ -1,5 +1,6 @@
+import { payAndFollow } from '../follow-bill.ts';
 import { keccak256Text } from '../../../../features/protocol/wallet/address';
-import { BANK_CARDS_OPEN_BILL, BANK_CARDS_PAY_BILL, BANK_CARDS_TILL_READY } from '@intafaced/contracts/bank-cards-2-procedures';
+import { BANK_CARDS_OPEN_BILL, BANK_CARDS_TILL_READY } from '@intafaced/contracts/bank-cards-2-procedures';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 
 /** The same test purchase on every device and after loss of a response. */
@@ -41,18 +42,13 @@ export function trial({ api, userId, moved }: Pick<CheckoutDeps, 'api' | 'userId
       )
         throw new Error('Couldn’t confirm the test bill.');
       if (opened.data.state === 'expired') throw new Error('This test bill expired.');
-      if (opened.data.state === 'paid' || opened.data.state === 'declined') return;
-      const paid = await api().call(BANK_CARDS_PAY_BILL, { ...terms, cardId });
-      if (
-        userId.read() !== user ||
-        !paid.ok ||
-        !paid.data.mine ||
-        paid.data.cardId !== cardId ||
-        paid.data.id !== terms.id ||
-        !['paid', 'declined'].includes(paid.data.state)
-      )
-        throw new Error('Check your card activity. The test till hasn’t confirmed the result.');
-      if (paid.data.state === 'paid') moved();
+      if (['paid', 'refunded', 'partially_refunded'].includes(opened.data.state)) {
+        moved();
+        return;
+      }
+      const receipt = await payAndFollow({ api, userId, moved }, terms, cardId);
+      if (!['paid', 'declined'].includes(receipt.state))
+        throw new Error('The till is still checking. See your card activity before trying again.');
     },
   };
 }

@@ -50,6 +50,7 @@ function explain(n: Event, frozen: boolean): Detail {
     case 'released':
       return detail('released', 'The hold ended. You can use this money again.');
     case 'refund':
+      if (n.minor === '0') return detail('returned', 'The shop reduced its charge. No money needed to return to Spending.');
       return detail('returned', 'The money went back to Spending.');
     case 'dispute':
       return detail('disputed', 'The issuer is reviewing the purchase.');

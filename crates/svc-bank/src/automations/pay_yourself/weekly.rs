@@ -27,6 +27,31 @@ fn gross(net: Amount, high: Amount, cap: Amount, share: bool) -> Amount {
     }
 }
 
+/// All wallets count toward the same high. Only the wallet named on the proposal can sign it.
+/// On the first reading use the same best earner as the manual proposal. Never switch it silently.
+fn source_wallet<'a>(
+    accounts: &'a [(String, Amount)],
+    total: Amount,
+    previous: Option<&str>,
+) -> Option<&'a String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut sum = Amount::ZERO;
+    let mut best: Option<&(String, Amount)> = None;
+    for row in accounts {
+        if !super::realised::lower_address(&row.0) || !seen.insert(row.0.as_str()) {
+            return None;
+        }
+        sum = sum.checked_add(row.1)?;
+        if previous.is_none_or(|owner| owner == row.0) && best.is_none_or(|b| row.1 > b.1) {
+            best = Some(row);
+        }
+    }
+    if sum != total {
+        return None;
+    }
+    best.map(|row| &row.0)
+}
+
 pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Refusal> {
     let Some(source) =
         d.w.pay_yourself
@@ -45,15 +70,12 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
         out.unread += 1;
         return Ok(());
     };
-    let [(owner, net)] = read.accounts.as_slice() else {
+    let net = read.realised;
+    let Some(owner) = source_wallet(&read.accounts, net, r.earning_owner.as_deref()) else {
         out.unread += 1;
         return Ok(());
     };
-    if read.venue_id != "intafaced-practice"
-        || read.as_of.0 < end.0
-        || *net != read.realised
-        || r.earning_owner.as_ref().is_some_and(|a| a != owner)
-    {
+    if read.venue_id != "intafaced-practice" || read.as_of.0 < end.0 {
         out.unread += 1;
         return Ok(());
     }
@@ -79,15 +101,15 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
             )?);
         }
         let high = r.rewarded_high.saturating_add(manual);
-        let amount = gross(*net, high, r.cap, r.earnings == "share");
+        let amount = gross(net, high, r.cap, r.earnings == "share");
         let offer = amount > Amount::ZERO;
         if offer {
             let id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
             let key = format!("pay-yourself:rule:{}:{}", r.id, end.0);
             tx.execute(&format!("INSERT INTO bank.pay_yourself_moves (id,user_id,move_key,source,rule_id,asset_id,amount,status,owner,window_from,window_to,prepared_at) VALUES ($1::text::uuid,$2,$3,'rule',$4::text::uuid,$5,$6::text::numeric,'prepared',$7,{},{},{})",at("$8"),at("$9"),at("$10")),&[&id,&r.user_id,&key,&r.id,&r.asset_id,&format_amount(amount),owner,&start.0,&end.0,&now.0]).map_err(|e|pg(&e))?;
         }
-        let high = if offer { *net } else { high };
-        tx.execute(&format!("UPDATE bank.pay_yourself_rules SET rewarded_high=$2::text::numeric, earning_owner=$3,last_run_at={},next_run_at={} WHERE id=$1::text::uuid",at("$4"),at("$5")),&[&r.id,&format_amount(high),owner,&end.0,&next_weekday(r.weekday,now).0]).map_err(|e|pg(&e))?;
+        let high = if offer { net } else { high };
+        tx.execute(&format!("UPDATE bank.pay_yourself_rules SET rewarded_high=$2::text::numeric, earning_owner=$3,last_run_at={},next_run_at={} WHERE id=$1::text::uuid",at("$4"),at("$5")),&[&r.id,&format_amount(high),owner,&end.0,&next_weekday(r.weekday,end).0]).map_err(|e|pg(&e))?;
         Ok(offer)
     })?;
     if prepared {
@@ -98,21 +120,45 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
     Ok(())
 }
 
+/// Receipts arrive from the exchange by user and business key. The person and the timer
+/// use the same route, amount, network and precision checks before touching the stored move.
+pub(super) fn completed(
+    d: &Deps<'_>,
+    user: &str,
+    key: &str,
+) -> Option<super::realised::Withdrawal> {
+    let rail = d.t.partner.pay_in.as_ref()?;
+    let receipt = d.w.pay_yourself.realised.as_ref()?.completed(user, key)?;
+    if !super::realised::lower_address(&receipt.owner)
+        || !super::nonce_shape(&receipt.nonce)
+        || receipt.destination != rail.route(user)
+        || receipt.tx_hash.len() != 66
+        || !receipt
+            .tx_hash
+            .strip_prefix("0x")
+            .is_some_and(|hex| hex.bytes().all(|c| c.is_ascii_hexdigit()))
+        || receipt.amount <= Amount::ONE
+        || receipt.amount.scaled() % 1_000_000_000_000 != 0
+    {
+        return None;
+    }
+    Some(receipt)
+}
+
 /// A browser may be gone by the time a payout lands. This path cannot send anything.
 /// Each key has at most one withdrawal, including when trading allowed only a smaller amount.
 /// Check the venue outside the transaction and finish only the still-pending proposal.
 pub(super) fn reconcile(d: &Deps<'_>) -> Result<(), Refusal> {
-    let Some(source) =
-        d.w.pay_yourself
+    if d.t.partner.pay_in.is_none()
+        || !d
+            .w
+            .pay_yourself
             .realised
             .as_ref()
-            .filter(|s| s.weekly_enabled())
-    else {
+            .is_some_and(|s| s.weekly_enabled())
+    {
         return Ok(());
-    };
-    let Some(rail) = d.t.partner.pay_in.as_ref() else {
-        return Ok(());
-    };
+    }
     let batch = d.now().0.div_euclid(30_000).to_string();
     let rows = super::with(d.store(), |c| {
         c.query(
@@ -129,21 +175,10 @@ pub(super) fn reconcile(d: &Deps<'_>) -> Result<(), Refusal> {
         let text = |i: usize| row.try_get::<_, &str>(i).map_err(|e| pg(&e));
         let user = text(0)?;
         let key = text(1)?;
-        let Some(receipt) = source.completed(user, key) else {
+        let Some(receipt) = completed(d, user, key) else {
             continue;
         };
-        if receipt.owner != text(2)?
-            || !super::nonce_shape(&receipt.nonce)
-            || receipt.destination != rail.route(user)
-            || receipt.tx_hash.len() != 66
-            || !receipt
-                .tx_hash
-                .strip_prefix("0x")
-                .is_some_and(|hex| hex.bytes().all(|c| c.is_ascii_hexdigit()))
-            || receipt.amount <= Amount::ONE
-            || receipt.amount > amount_of(text(3)?)?
-            || receipt.amount.scaled() % 1_000_000_000_000 != 0
-        {
+        if receipt.owner != text(2)? || receipt.amount > amount_of(text(3)?)? {
             continue;
         }
         super::with(d.store(), |c| {
@@ -159,6 +194,37 @@ pub(super) fn reconcile(d: &Deps<'_>) -> Result<(), Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_high_includes_losing_wallets_and_preserves_the_wallet_to_sign() {
+        let a = format!("0x{}", "a".repeat(40));
+        let b = format!("0x{}", "b".repeat(40));
+        let rows = [
+            (a.clone(), Amount::whole(-900)),
+            (b.clone(), Amount::whole(200)),
+        ];
+        let net = Amount::whole(-700);
+        assert_eq!(source_wallet(&rows, net, None), Some(&b));
+        assert_eq!(source_wallet(&rows, net, Some(&a)), Some(&a));
+        assert_eq!(
+            gross(net, Amount::ZERO, Amount::whole(25), true),
+            Amount::ZERO
+        );
+        assert_eq!(source_wallet(&rows, Amount::whole(200), None), None);
+        assert_eq!(
+            source_wallet(&rows[1..], Amount::whole(200), Some(&a)),
+            None
+        );
+        assert_eq!(
+            source_wallet(
+                &[rows[1].clone(), rows[1].clone()],
+                Amount::whole(400),
+                None
+            ),
+            None
+        );
+        assert_eq!(source_wallet(&[], Amount::ZERO, None), None);
+    }
+
     #[test]
     fn recovery_does_not_reward_the_same_high_again() {
         let first = Amount::whole(200);
