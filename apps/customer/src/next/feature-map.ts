@@ -111,6 +111,7 @@ const states = {
     is: 'What the person arranged: desks, watchlist, scans, own words, keys, colours.',
     places: [
       `${NEXT}/live/kept.ts#keeper`,
+      `${NEXT}/live/setup/index.ts#createSetup`,
       `${NEXT}/live/lists.ts#createLists`,
       `${NEXT}/ui/desk/boxes/store.ts#Store`,
       `${NEXT}/ui/desk/parts/scans.ts#settled`,
