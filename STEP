@@ -1,9 +1,13 @@
-const S = kit.wait;
-W.ask = (p, reqs) => p.evaluate(async (reqs) => {
-  const found = []; const on = (e) => found.push(e.detail); window.addEventListener('eip6963:announceProvider', on); window.dispatchEvent(new Event('eip6963:requestProvider')); await new Promise((r) => setTimeout(r, 400));
-  const one = found.find((x) => /INTAFACED/i.test(x.info.name)) ?? found[0]; if (!one) return ['no wallet: ' + found.length];
-  const said = ['wallet: ' + one.info.name];
-  for (const { method, params } of reqs) said.push(await Promise.race([one.provider.request({ method, params }).then((x) => 'yes ' + (typeof x === 'string' ? x.length : JSON.stringify(x).slice(0, 80)), (e) => 'no ' + (e.code ?? '') + ' ' + String(e.message).slice(0, 220)), new Promise((r) => setTimeout(() => r('no answer in 25 s'), 25000))]));
-  return said; }, reqs);
-print(JSON.stringify(await W.ask(page, [{ method: 'eth_accounts', params: [] }, { method: 'eth_chainId', params: [] }])));
-print(JSON.stringify(await W.ask(W.B.page, [{ method: 'eth_accounts', params: [] }, { method: 'eth_chainId', params: [] }])));
+const S = kit.wait; const USD = '0x000000000000000000000000000000000000d011';
+const f = (s) => s.split(',').map((x) => { const [type, name] = x.split(' '); return { name, type }; });
+const D = f('string name,string version,uint256 chainId,address verifyingContract'), M = f('address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce');
+W.typed = (from, type, fields, message) => ({ method: 'eth_signTypedData_v4', params: [from, JSON.stringify({ domain: { name: 'TEST USD', version: '1', chainId: 84532, verifyingContract: USD }, types: { EIP712Domain: D, [type]: fields }, primaryType: type, message })] });
+W.num = (n) => '0x' + String(n).padStart(64, '0'); W.shop = '0x' + '51'.repeat(20); W.shop2 = '0x' + '52'.repeat(20);
+W.signed = (from, much, n, to = W.shop, kind = 'ReceiveWithAuthorization') => W.typed(from, kind, M, { from, to, value: String(much * 1e6), validAfter: '0', validBefore: String(Math.floor(Date.now() / 1000) + 3600), nonce: W.num(n) });
+W.cancel = (from, n) => W.typed(from, 'CancelAuthorization', f('address authorizer,bytes32 nonce'), { authorizer: from, nonce: W.num(n) });
+W.send = (from, much, to = W.shop) => ({ method: 'eth_sendTransaction', params: [{ from, to: USD, value: '0x0', data: '0xa9059cbb' + to.slice(2).padStart(64, '0') + (much * 1e6).toString(16).padStart(64, '0') }] });
+W.a = await page.evaluate(() => null) ?? user; const b = W.B.user;
+const show = (names, all) => all.slice(1).forEach((x, i) => print('  ' + names[i] + ': ' + x));
+print('first person, day is full'); show(['one more by signature', 'one more, other kind', 'one more to an address', 'taking an unused one back'], await W.ask(page, [W.signed(W.a, 1, 11), W.signed(W.a, 1, 12, W.shop, 'TransferWithAuthorization'), W.send(W.a, 1), W.cancel(W.a, 13)]));
+print('second person, by signature alone'); show(['700', '300', '1 more', '1 more to an address', 'take back an unused one'], await W.ask(W.B.page, [W.signed(b, 700, 21), W.signed(b, 300, 22, W.shop2, 'TransferWithAuthorization'), W.signed(b, 1, 23), W.send(b, 1), W.cancel(b, 24)]));
+await W.B.page.goto('https://app.local-test.invalid/my/limits'); await S(4000); print((await W.text(W.B.page, 1700)).slice(0, 700)); await W.B.snap('h-limits');
