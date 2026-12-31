@@ -73,9 +73,12 @@ export function judge(c: Case): Verdict {
   if (now === null)
     return { paidUntil, inUntil: null, mayBeIn: false, send: new Set(), held: new Map(), dies: new Set(), next: null, state: 'unclear' };
 
-  // The first payment is a promise while its time lasts: it is taken once they are in. It counts like that only as long as nothing was paid before.
-  const promise =
-    paid.length === 0 && c.freeUntil <= now ? payments.find((p) => alive(p) && p.validAfter < now && now < p.validBefore) : undefined;
+  // The first payment is a promise while its time lasts: it is taken once they are in. Only the very first can be one: whoever never came or never had
+  // the money isn't let in, and charged, by a later month that they signed at the same time.
+  const [first] = payments;
+  const isNew = paid.length === 0 && c.freeUntil <= now;
+  const promise = isNew && first && alive(first) && first.validAfter < now && now < first.validBefore ? first : undefined;
+  const never = isNew && first !== undefined && first.signed && promise === undefined && first.validAfter < now;
   const cheated = promise?.shortSince != null && now >= promise.shortSince + c.trust;
   const member = c.kind === 'member';
   const over = c.offer === 'ended';
@@ -120,11 +123,10 @@ export function judge(c: Case): Verdict {
     else held.set(p.id, why);
   }
 
-  const next = over || c.stopAsked ? null : (payments.find((p) => alive(p) && !dies.has(p.id) && p.validAfter >= now) ?? null);
+  const next = over || c.stopAsked || never ? null : (payments.find((p) => alive(p) && !dies.has(p.id) && p.validAfter >= now) ?? null);
   return { paidUntil, inUntil, mayBeIn, send, held, dies, next, state: stateOf() };
 
   function stateOf(): Purchase['state'] {
-    const first = payments[0];
     const signed = payments.some((p) => p.signed || p.seen !== null || p.outcome !== null);
     if (!signed && c.freeUntil <= now!)
       return first === undefined || (first.outcome === null && now! < first.validBefore && !over) ? 'to_sign' : 'over';
