@@ -1,0 +1,85 @@
+/**
+ * The rooms that came later. Each is one line in `ROOMS`, and its engine a file of its own, fetched when somebody opens it. This list comes with the first
+ * open Search or signed-in Home, so it imports nothing that weighs. What a room needs of the app stands in `RoomDeps`.
+ */
+import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { Live } from '../../plug';
+import type { More, MoreRoom } from '../../plug/more';
+import type { NextDoor } from '../../plug/next-door';
+import { later, type Later } from '../later';
+import type { pay } from '../moves/sending/pay';
+import type { read } from '../services';
+import { has, lazyLive, live, LOADING, map, perKey, reached, type Answer, type Get, type Store } from '../store';
+import type { sign } from '../wallet';
+
+export interface RoomDeps {
+  readonly api: () => ApiClient;
+  readonly userId: Store<string | null>;
+  /** The wallet that is open in this tab, in lower case. */
+  readonly address: Store<string | null>;
+  /** The services that run now, as the front door names them. */
+  readonly running: Live<readonly NextDoor[]>;
+  readonly sign: typeof sign;
+  /** Whether that wallet can send, and not only sign. */
+  readonly sends: Store<boolean>;
+  readonly pay: typeof pay;
+  /** Who answers for that network, after the wallet was asked to go there. */
+  readonly reach: (address: string, chainId: number) => Promise<unknown>;
+  /** One thing at a time for this wallet, in every tab of this browser. Null: another one is at it. */
+  readonly alone: <T>(address: string, work: () => Promise<T>) => Promise<{ done: T } | null>;
+  readonly read: typeof read;
+  /** Reads these keys again, now. */
+  readonly again: (...keys: string[]) => void;
+  /** Money of theirs came or went, so what shows the wallet reads it now. */
+  readonly moved: () => void;
+}
+export interface RoomOf<E = unknown> extends MoreRoom {
+  /** The services it can't be without, as the front door names them. */
+  readonly needs: readonly string[];
+  /** Its engine: `(deps) => import('./card').then((m) => m.createCard(deps))`. */
+  engine(deps: RoomDeps): Promise<E>;
+  /** What goes on there now, for Home: "$42.10 left today." Null: nothing. A room that says it brings its engine to every signed-in Home, so keep that file small. */
+  goes?(engine: E): Live<string | null>;
+}
+/** Gives a room its own engine's type, and the list none of them. */
+export const roomOf = <E>(room: RoomOf<E>): RoomOf => room;
+
+/** One line for each, in the order in which they stand in Search and in "Everything you can do". */
+export const ROOMS: readonly RoomOf[] = [];
+
+/** So long Home waits for what goes on in a room before it draws the others. */
+const WAITS_MS = 4_000;
+
+export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): More {
+  const engines = new Map<string, Later<unknown>>(list.map((room) => [room.name, later(() => room.engine(deps))])),
+    part = (name: string): Promise<unknown> => engines.get(name)?.get() ?? Promise.reject(new Error(`No room is called ${name}`)),
+    open = (get: Get): Answer<readonly RoomOf[]> => {
+      const now = get(deps.running);
+      if (now.is === 'loading') return LOADING;
+      if (now.is === 'unknown') return { missing: 'unread', why: now.why };
+      const value = list.filter((room) => room.needs.every((name) => now.value.some((one) => one.name === name)));
+      return { value, at: now.at, late: now.is === 'old' };
+    },
+    says = perKey((name) =>
+      lazyLive<string | null>(async () => {
+        const engine = await part(name);
+        return list.find((room) => room.name === name)!.goes!(engine);
+      }),
+    ),
+    late = reached(Date.now() + WAITS_MS);
+  return {
+    rooms: live<readonly MoreRoom[]>(() => 'everybody', open),
+    goes: live(
+      (get) => get(deps.userId) ?? '',
+      (get) => {
+        if (get(deps.userId) === null) return { value: [], at: 0 };
+        const now = open(get);
+        if (!has(now)) return now;
+        const all = now.value.filter((room) => room.goes).map((room) => ({ room, said: get(says(room.name)) }));
+        if (all.some(({ said }) => said.is === 'loading') && !get(late)) return LOADING;
+        return map(now, () => all.flatMap(({ room, said }) => ('value' in said && said.value ? [{ room, now: said.value }] : [])));
+      },
+    ),
+    part,
+  };
+}

@@ -44,7 +44,7 @@ import '../../base/again.ts';
 import '../../base/aside.ts';
 import '../../base/warm-review.ts';
 
-export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay' | 'lab' | 'follow';
+export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay' | 'lab' | 'follow' | 'more';
 interface Props {
   plug: Plug;
   go(p: Page): void;
@@ -75,7 +75,7 @@ export function useCommand({ plug, go, room, here }: Props): { c: HeldLine } {
           } else if (v.market) to(coinOf(plug, v.market));
           else if (looking) return;
           else if (v.room === 'desk') now.current.room('desk', v.part === RECORDED ? v.part : undefined, v.deskSearch);
-          else if (v.room === 'replay' || v.room === 'follow') now.current.room(v.room);
+          else if (v.room === 'replay' || v.room === 'follow' || v.room === 'more') now.current.room(v.room, v.part);
           else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
           else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
           else if (v.room === 'door') now.current.room('door', v.part);
