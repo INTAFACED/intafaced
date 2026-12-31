@@ -78,7 +78,10 @@ export function propose(job: AssistantJob, call: AssistantCall, now: number): As
   if (call.tool === 'access' || call.tool === 'status' || call.tool === 'watch') return { ok: true, job };
   const old = job.proposals.find((p) => p.tool === call.tool);
   if (old) return JSON.stringify(old) === JSON.stringify(call) ? { ok: true, job } : { ok: false, reason: 'changed' };
-  if (call.tool === 'test' && call.fast >= call.slow) return invalid;
+  if (call.tool === 'test') {
+    const minute = call.interval === '1m';
+    if (call.fast >= call.slow || minute !== (call.days === 2) || minute !== (call.rule === 'sma_above_hold')) return invalid;
+  }
   if (call.tool === 'prepare_run') {
     if (!job.proposals.some((p) => p.tool === 'test')) return { ok: false, reason: 'wrong_order' };
     if (Date.parse(call.until) <= now || Date.parse(call.until) > Date.parse(job.until)) return { ok: false, reason: 'expired' };
@@ -142,13 +145,16 @@ export class AssistantJobs {
     if (!this.enabled && input.action === 'pair') return unavailable;
     // Read as the person, outside the lock. Check the same job again after the network round trip.
     let result: AssistantResult | null = null;
-    if (input.action === 'share_test') {
+    if (input.action === 'share_test' || input.action === 'review_run') {
       if (!this.enabled || !read) return unavailable;
       const job = (await this.list(userId)).jobs.find((j) => j.id === input.id && j.state === 'open');
       const idea = job?.proposals.find((p) => p.tool === 'test');
       if (!idea) return unavailable;
       result = await read(idea);
-      if (!result || result.testId !== input.testId) return unavailable;
+      if (!result) return unavailable;
+      if (input.action === 'review_run') {
+        if (result.kind !== 'try' || result.testId !== input.review.testId) return unavailable;
+      } else if (result.testId !== input.testId) return unavailable;
     }
     return this.sql.begin(async (tx): Promise<AssistantReply> => {
       const version = await owner(tx, userId);

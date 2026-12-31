@@ -2,7 +2,11 @@ import type { AssistantJob } from '@intafaced/contracts/identity-assistant-proce
 export function guidance(job: AssistantJob) {
   const resume = { resume: 'status', jobId: job.id, repeatTest: false } as const;
   const owner = job.stopped
-    ? 'The runner stopped. Its positions may still be closing.'
+    ? job.stopped.exposure?.state === 'closed'
+      ? 'The runner stopped. At the exchange check this run had no positions or pending orders.'
+      : job.stopped.exposure?.state === 'closing'
+        ? 'The runner stopped. Closing was still in progress.'
+        : 'The runner stopped. Remaining positions and orders could not be confirmed.'
     : job.ownerSawStart
       ? 'The owner app reported starting this version. Current exposure is unknown.'
       : job.reviewedTest
