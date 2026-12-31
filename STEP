@@ -1,24 +1,10 @@
-try {
-const phone=await home('phone')
-const p=phone.page
-print("Viewport",p.viewportSize())
-const url=new URL('/home',p.url()).toString()
-const cdp=await p.context().newCDPSession(p)
-await cdp.send("Network.setCacheDisabled",{cacheDisabled:true})
-const samples=[]
-for(let trial=0;trial<7;trial++){
-  await p.goto(url,{waitUntil:'commit'})
-  await p.waitForSelector('.ph .home',{state:'visible',timeout:12000})
-  const dock=p.locator('.ph .dock nav.rooms button').filter({hasText:'Money'}).first()
-  await dock.waitFor({state:'visible',timeout:8000})
-  const start=await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{const button=Array.from(document.querySelectorAll('.ph .dock nav.rooms button')).find(b=>b.textContent.includes('Money'));button.addEventListener('pointerdown',()=>window.moneyPress=performance.now(),{once:true});resolve(Math.round(performance.now()))})))
-  await dock.tap({timeout:5000})
-  await p.waitForFunction(()=>{const m=document.querySelector('.ph .money');return m&&m.offsetWidth>0&&document.querySelector('.ph .dock nav.rooms button[aria-current=page]')?.textContent.includes('Money')},null,{timeout:7500})
-  const money=await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(Math.round(performance.now()-window.moneyPress)))))
-  samples.push([start,money])
-  print('Home / Money ms',start,money)
-  await p.waitForTimeout(320)
-}
-print('Median ms',...[0,1].map(i=>samples.map(s=>s[i]).sort((a,b)=>a-b)[3]))
-await cdp.detach()
-} catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
+const { spawnSync } = await import('node:child_process');
+const root = process.env.GITHUB_WORKSPACE || process.cwd();
+const sh = (c) => { const r = spawnSync('bash', ['-lc', c], { cwd: root, encoding: 'utf8', timeout: 200000 }); return (r.stdout + r.stderr); };
+const T = 'cd apps/customer && npx vitest run src/next/live/money 2>&1 | sed "s/\\x1b\\[[0-9;]*m//g" | grep -E "FAIL|Tests |Test Files|AssertionError|expected" | head -30';
+print('ROOT', root, sh('git log --oneline -1; ls | head -3'));
+print('WITH THE REPAIR\n' + sh(T));
+const F = 'apps/customer/src/next/live/money/then.ts';
+print(sh(`cp ${F} /tmp/then.keep; sed -i "s/(inSpending || usesSpending/(silent || usesSpending/" ${F}; grep -n "silent || usesSpending" ${F}`));
+print('WITHOUT IT\n' + sh(T));
+sh(`cp /tmp/then.keep ${F}`);
