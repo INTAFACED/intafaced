@@ -330,8 +330,9 @@ impl PayInRail {
         }
     }
 
-    /// What an earlier process took in counts as seen, and the look at the chain goes on for these people where it ended: a payment that
-    /// arrived while no bank ran is found, and one that was credited keeps its name, so it is never credited again.
+    /// What an earlier process took in counts as seen, and the look at the chain starts again for these people at their first one: a
+    /// payment that arrived while no bank ran is found, also one that a later one overtook, and one that was credited keeps its name, so it
+    /// is never credited again.
     fn go_on(&self, partner: &TestPartner) -> Result<(), String> {
         let mut state = partner.lock();
         state
@@ -340,7 +341,7 @@ impl PayInRail {
         let arrived = std::mem::take(&mut state.arrived);
         drop(state);
         let ours = format!("bank.pay-in:usdc:{}:", self.chain_id);
-        let mut last: HashMap<String, u64> = HashMap::new();
+        let mut first: HashMap<String, u64> = HashMap::new();
         for (m, from, block) in arrived {
             let Some((tx_hash, log_index)) = m
                 .key
@@ -362,8 +363,8 @@ impl PayInRail {
                 available_at: Some(m.moved_at),
                 move_id: Some(m.id),
             };
-            let at = last.entry(k.user_id.clone()).or_insert(block);
-            *at = block.max(*at);
+            let at = first.entry(k.user_id.clone()).or_insert(block);
+            *at = block.min(*at);
             let mut w = self.watch();
             if w.at.contains_key(&k.key) || w.kept.len() >= MAX_CREDITS {
                 continue;
@@ -372,7 +373,7 @@ impl PayInRail {
             w.at.insert(k.key.clone(), at);
             w.kept.push(k);
         }
-        for (user, block) in last {
+        for (user, block) in first {
             self.resume(&user, block);
         }
         Ok(())
@@ -589,7 +590,7 @@ mod tests {
         );
     }
 
-    /// A chain with three payments to one person, the last of which came while no bank ran.
+    /// A chain with three payments to one person, the last of which no bank had credited yet when it stopped.
     struct Chain(std::sync::Arc<Mutex<u64>>);
     impl Fetch for Chain {
         fn fetch(
@@ -649,11 +650,11 @@ mod tests {
             let (rail, partner) = start();
             rail.route("ada");
             rail.poll(&partner, now).unwrap();
-            *head.lock().unwrap() = 26;
+            *head.lock().unwrap() = 31;
             rail.poll(&partner, now).unwrap();
             assert_eq!(has(&partner), "2");
         }
-        *head.lock().unwrap() = 40;
+        *head.lock().unwrap() = 45;
         let (rail, partner) = start();
         for _ in 0..3 {
             rail.poll(&partner, now).unwrap();

@@ -1,3 +1,4 @@
+-- intafaced:destructive It removes nothing. The word TRUNCATE is in the trigger that refuses one.
 -- What the TEST partner bank holds, as the moves that made it: a balance is their sum. No row is ever changed or removed.
 -- `seq` has no gap. Whoever writes the next one must have read all before it, so two processes never decide on two different books.
 CREATE TABLE bank.partner_moves (
