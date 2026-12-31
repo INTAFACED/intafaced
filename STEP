@@ -1,12 +1,10 @@
-const p = await home('phone');
-await p.page.goto('https://app.local-test.invalid/my/savings');
-await p.draws(60); await p.page.waitForTimeout(4000);
-await p.page.getByRole('textbox', { name: 'Stays ready in your wallet' }).fill('150');
-await p.draws(10);
-const c = p.page.getByRole('button', { name: /^Change it$/ }), o = p.page.getByRole('button', { name: /^Switch off/ });
-const r = 'change disabled=' + (await c.isDisabled()) + ' offDisabled=' + (await o.isDisabled());
+let p, note = '';
+try { p = await home('phone'); } catch (e) { note = 'first: ' + String(e.message).slice(0,120); p = await home('phone'); }
+const pg = p.page;
+const go = pg.getByRole('button', { name: 'Go on' });
+if (await go.count()) await go.click();
+await p.draws(20);
+await pg.goto('https://app.local-test.invalid/my/savings');
+await p.draws(60); await pg.waitForTimeout(5000);
 await p.snap('savings-frozen-on');
-await o.click();
-await p.draws(60); await p.page.waitForTimeout(30000);
-await p.snap('savings-frozen-switched-off');
-return r + '\n' + (await p.page.locator('body').innerText()).slice(0,1400);
+return note + '\n' + pg.url() + '\n' + (await pg.locator('body').innerText()).slice(0,1000);
