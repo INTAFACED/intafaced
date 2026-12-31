@@ -1,6 +1,4 @@
 const out=await (async()=>{
-const r = await t.out(500); await t.go('/money'); await t.draws(30); await t.snap('after-out');
-await page.getByRole('button', {name: /^Pay somebody/}).click(); await t.draws(60); await t.snap('pay');
-return JSON.stringify(r) + '\n' + (await page.locator('body').innerText()).slice(0,2500) + '\n' + await kit.pressable(page)
+return Object.keys(kit).join(' ') + ' | t: ' + Object.keys(t).join(' ') + ' | home: ' + home.toString().slice(0,600)
 
 })(); throw new Error("SAY "+String(out))
