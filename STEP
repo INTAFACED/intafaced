@@ -1,1 +1,8 @@
-return page.url();
+const box = page.locator('textarea, input[type="text"]').filter({ visible: true }).nth(0);
+const boxes = await page.locator('textarea').filter({ visible: true }).count();
+await (boxes ? page.locator('textarea').filter({ visible: true }).first() : box).fill('Buy BTC on the 1 minute chart when it closes above $1,000, take profit at 50%, stop at 10%');
+await page.getByRole('button', { name: 'Read it back to me' }).click();
+await t.draws?.(1);
+await page.waitForTimeout(6000);
+await t.snap('readback');
+return (await page.locator('main').first().innerText().catch(async()=>await page.locator('body').innerText())).slice(0,1800);
