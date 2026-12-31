@@ -1,12 +1,9 @@
-let auth=null; page.on('request',r=>{const a=r.headers()['authorization']; if(a) auth=a});
-await t.go('/money'); await kit.wait(2500);
-print('header', auth? auth.split(' ')[0]:'none');
-const call=async(p,input,kind='query')=>page.evaluate(async([p,input,kind,auth])=>{const u='/api/bank/trpc/'+p+(kind==='query'&&input!==undefined?'?input='+encodeURIComponent(JSON.stringify(input)):'');const r=await fetch(u,{method:kind==='query'?'GET':'POST',headers:{'content-type':'application/json',...(auth?{authorization:auth}:{})},...(kind!=='query'?{body:JSON.stringify(input??{})}:{})});return [r.status,(await r.text()).slice(0,1500)]},[p,input,kind,auth]);
-for (const p of ['partnerHolds','payYourself.summary','cards.programme','cards.tillReady','bankPay.home','spaces.list']) print(p, await call(p));
-const {STACK_PORTS}=await import(process.cwd()+'/tooling/scripts/local-test-facts.mjs').catch(e=>({STACK_PORTS:String(e.message)}));
-print('ports',STACK_PORTS);
-const rest=async p=>page.evaluate(async([p,auth])=>{const r=await fetch(p,{headers:auth?{authorization:auth}:{}});return [r.status,(await r.text()).slice(0,900)]},[p,auth]);
-for (const p of ['/api/people-pay/v1/overview','/api/get-paid/v1/morning']) print(p, await rest(p));
-print('exchange', String(await kit.venueMoney(user)));
-print(await kit.squash(page.locator('main, body').first()).then(s=>s.slice(0,1500)));
-await t.snap('money');
+const facts=await import(process.cwd()+'/tooling/scripts/local-test-facts.mjs');
+const fs=process.getBuiltinModule('fs'), cp=process.getBuiltinModule('child_process');
+const state=process.env.LOCAL_STACK_STATE; const recs=facts.stackRecords(state);
+print('records', Object.fromEntries(Object.entries(recs).map(([k,v])=>[k,{pid:v.pid,keys:Object.keys(v)}])));
+const b=recs.bank??recs['svc-bank']; 
+if(b){print('cmd',fs.readFileSync(`/proc/${b.pid}/cmdline`,'utf8').split('\0'),fs.readlinkSync(`/proc/${b.pid}/cwd`));
+print('env names',fs.readFileSync(`/proc/${b.pid}/environ`,'utf8').split('\0').map(x=>x.split('=')[0]).filter(n=>/BANK|URL|APP_ENV|NODE_ENV|LOCAL/.test(n)).join(' '))}
+print(cp.execSync(`ls ${state} ${state}/data ${state}/run; ls -d ${process.cwd()}/node_modules/.bin/tsx`,{encoding:'utf8'}));
+print(process.version, Object.keys(process.env).filter(k=>/LOCAL|PG|POST/.test(k)).join(' '));
