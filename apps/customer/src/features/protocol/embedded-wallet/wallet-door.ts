@@ -3,8 +3,11 @@ import { PROTOCOL_EMBEDDED_WALLET_REFUSALS, WALLET_NODE_DOWN } from '@intafaced/
 import {
   WALLET_SEND_CLOSED,
   WALLET_SEND_FEE,
+  WALLET_SEND_FREEZE_UNREAD,
+  WALLET_SEND_FROZEN,
   WALLET_SEND_REAL_NETWORK,
   WALLET_SEND_TOO_MANY,
+  WALLET_SEND_TWICE,
   type ProtocolEmbeddedWalletHandedIn,
 } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import {
@@ -22,7 +25,7 @@ import type { ClientFailure } from './provider-client';
 // All that a page needs only once somebody sends comes in one piece.
 export { nextNumber, stillOut, whatBecame } from './owner-transaction';
 export { lostWords, payWords, providerWords } from './owner-words';
-export { canStillLand, fateByHash, fateOf, nextOf } from './what-became';
+export { canStillLand, fateByHash, fateOf, nextOf, offerAhead } from './what-became';
 
 const keepSessionFor = PROTOCOL_EMBEDDED_WALLET_REFUSALS;
 
@@ -31,6 +34,9 @@ const FAILS: Readonly<Record<string, ClientFailure>> = {
   [WALLET_SEND_TOO_MANY]: 'busy',
   [WALLET_SEND_FEE]: 'fee_rose',
   [WALLET_SEND_CLOSED]: 'in_doubt',
+  [WALLET_SEND_TWICE]: 'twice',
+  [WALLET_SEND_FROZEN]: 'frozen',
+  [WALLET_SEND_FREEZE_UNREAD]: 'freeze_unread',
   [WALLET_NODE_DOWN]: 'down',
   'wallet.paid_signatures_spent': 'share_used',
   'wallet.paid_signatures_gone': 'spent',

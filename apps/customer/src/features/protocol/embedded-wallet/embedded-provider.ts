@@ -190,6 +190,8 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         if (count === null) throw new ProviderRpcError(DISCONNECTED, "The wallet's nonce could not be read. Nothing more was sent.");
         // Whoever keeps a book of its own names the number, and after a lost answer names the same one again. A later one would leave a gap.
         const named = tx.nonce === undefined ? await (client.next?.(chainId) ?? count) : quantity(tx.nonce);
+        if (named === null && tx.nonce === undefined)
+          throw new ProviderRpcError(DISCONNECTED, "The wallet's nonce could not be read. Nothing more was sent.");
         if (named === null || named > count)
           throw new ProviderRpcError(INVALID_PARAMS, 'That is not this wallet’s next number. Nothing more was sent.');
         const sent = await client.sendTransaction(walletId, {

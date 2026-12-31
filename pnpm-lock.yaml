@@ -2045,6 +2045,9 @@ importers:
       '@intafaced/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
       '@intafaced/onchain-desk-contract':
         specifier: workspace:*
         version: link:../../packages/onchain-desk-contract

@@ -584,9 +584,14 @@ impl BankDoor {
         }
         if let Some(partner) = self.partner.partner.as_ref() {
             let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);
-            if let Some(res) = crate::partner::record::door(partner, req.method, path, peer, || {
-                rest::read_body(req)
-            }) {
+            if let Some(res) = crate::partner::record::door(
+                partner,
+                req.method,
+                path,
+                peer,
+                || self.service(req, BodyBind::Require),
+                || rest::read_body(req),
+            ) {
                 return res;
             }
         }

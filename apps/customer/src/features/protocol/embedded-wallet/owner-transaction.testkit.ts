@@ -7,6 +7,8 @@ import type { ClientFailure, NodeRead } from './provider-client';
 
 export const CHAIN = 11155111;
 export const TO = '0x3333333333333333333333333333333333333333';
+/** What our service knows as a stop for protected money by reading it. */
+export const STOP = '0x5709ed00';
 export type Raw = `0x02${string}`;
 export const hex = (value: bigint | number): `0x${string}` => `0x${value.toString(16)}`;
 const nonceOf = (raw: Raw): number => viem.parseTransaction(raw).nonce ?? 0;
@@ -316,9 +318,17 @@ export function ourService(chain: Network, wallet: string, now: () => number, id
     const call = viem.keccak256(viem.stringToHex(callWords({ chainId: id, to: to!, value, data })));
     const isFirst = !notes.some((one) => one.hash === hash);
     if (isFirst) {
+      // A stop needs no press that is open, and nothing that waits for its number comes after it.
+      if (data === STOP) {
+        closes((one) => one.nonce === nonce);
+        rows.set(press, { press: { id: press, wallet, nonce, call }, at: now(), is: 'open' });
+      }
       const row = rows.get(press);
       if (row?.is !== 'open' || row.press.nonce !== nonce || row.press.call !== call || now() - row.at >= OPEN_MS)
         return { is: 'no', failure: 'in_doubt' };
+      // By what is in blocks as our service counts it, whatever the page thinks.
+      if (data !== STOP && notes.some((one) => one.call === call && one.nonce !== nonce && one.nonce >= chain.at.latest))
+        return { is: 'no', failure: 'twice' };
       row.is = 'handed in';
       notes = [{ hash, nonce, call, to: to!, maxFeePerGas, maxPriorityFeePerGas, at: now() }, ...notes];
     }

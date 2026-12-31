@@ -14,6 +14,8 @@ CREATE TABLE "protocol"."wallet_sends" (
   "max_priority_fee_per_gas" numeric(78, 0),
   "handed_in_at" timestamp with time zone,
   "tries" integer NOT NULL DEFAULT 0,
+  -- A stop or a sign of life for protected money: nothing takes its number from it.
+  "urgent" boolean NOT NULL DEFAULT false,
   PRIMARY KEY ("wallet", "chain_id", "id"),
   CONSTRAINT "wallet_sends_open_or_handed_in_ck"
     CHECK (num_nulls("hash", "recipient", "max_fee_per_gas", "max_priority_fee_per_gas", "handed_in_at") = CASE WHEN "tries" = 0 THEN 5 ELSE 0 END),

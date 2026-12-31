@@ -238,8 +238,33 @@ async function inTheLast(ask: Asks, address: string, top: Block): Promise<readon
   );
 }
 
-/** The number that the next transaction of a wallet takes that they brought. Null: nobody could say. */
-export async function nextOf(ask: Asks, address: string): Promise<number | null> {
-  const next = await countOf(ask, address, 'pending');
+/** The number that the next transaction of a wallet takes that they brought, or something `urgent`: the first one that no block has. Null: nobody could say. */
+export async function nextOf(ask: Asks, address: string, urgent?: true): Promise<number | null> {
+  const next = await countOf(ask, address, urgent ? 'latest' : 'pending');
   return next === null || next > BigInt(Number.MAX_SAFE_INTEGER) ? null : Number(next);
+}
+/**
+ * What something urgent offers for a number that another transaction of a brought wallet has: four times what the network takes, as far as the wallet can pay it.
+ * Null: nothing has that number, or nobody could say, and then the wallet names the fee.
+ */
+export async function offerAhead(
+  ask: Asks,
+  address: string,
+  nonce: number,
+  { to, value, data }: Called,
+): Promise<{ maxFeePerGas: string; maxPriorityFeePerGas: string } | null> {
+  const [next, ...read] = await Promise.all([
+    countOf(ask, address, 'pending'),
+    ask('eth_gasPrice', []),
+    ask('eth_maxPriorityFeePerGas', []),
+    ask('eth_getBalance', [address, 'latest']),
+    ask('eth_estimateGas', [{ from: address, to, value, data }, 'latest']),
+  ]);
+  const [price, tip, has, needs] = read.map(quantityOf);
+  if (next === null || next <= BigInt(nonce) || !price || !needs || has === null || has === undefined) return null;
+  const can = (has - BigInt(value)) / ((needs * 6n) / 5n);
+  const most = 4n * price < can ? 4n * price : can;
+  if (most <= price) return null;
+  const wants = 4n * (tip ?? 0n) || most / 4n;
+  return { maxFeePerGas: heightOf(most), maxPriorityFeePerGas: heightOf(wants < most ? wants : most) };
 }

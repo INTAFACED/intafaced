@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keccak256, RpcRequestError } from 'viem';
-import { checkCall, handIn, handInLimit, landed } from './hand-in.js';
+import { checkCall, feeAhead, handIn, handInLimit, landed } from './hand-in.js';
 import { askOf, keeperClient, standsNeeded, stillAsked, type KeeperEvent } from './look.js';
 
 describe('how much one person may hand in', () => {
@@ -33,7 +33,7 @@ describe('what a call would do now', () => {
       getBalance: () => Promise.resolve(9n),
     });
     const who = '0x0000000000000000000000000000000000000001';
-    expect(await checkCall({ client, keeper: who }, who, '0x')).toEqual({
+    expect(await checkCall({ client, keeper: who }, { from: who, data: '0x' })).toEqual({
       is: 'good',
       nonce: 7,
       ahead: 2,
@@ -44,6 +44,33 @@ describe('what a call would do now', () => {
       costs: '390',
     });
   });
+});
+
+// Catches: a stop that the network turns away, because it wants a tenth more of both fees before one takes the place of another.
+it('pays enough for a stop to take the place of what has its number', () => {
+  const now = { maxFeePerGas: 100n, maxPriorityFeePerGas: 1n };
+  const noted = (fee: bigint, tip: bigint, tooLow = false) => ({
+    hash: '0x01' as const,
+    nonce: 0,
+    call: '0x02' as const,
+    maxFeePerGas: fee,
+    maxPriorityFeePerGas: tip,
+    urgent: false,
+    tooLow,
+  });
+  const isEnough = (fee: ReturnType<typeof feeAhead>, was: ReturnType<typeof noted>) =>
+    fee.maxFeePerGas * 10n >= was.maxFeePerGas * 11n && fee.maxPriorityFeePerGas * 10n >= was.maxPriorityFeePerGas * 11n;
+  // Nothing there, so nothing more.
+  expect(feeAhead(now, [], false)).toEqual(now);
+  for (const was of [noted(100n, 1n), noted(1_000n, 900n), noted(7n, 0n), noted(10n ** 30n, 10n ** 30n)]) {
+    const fee = feeAhead(now, [noted(1n, 1n), was, noted(1n, 1n)], true);
+    expect([isEnough(fee, was), fee.maxPriorityFeePerGas > was.maxPriorityFeePerGas]).toEqual([true, true]);
+    expect(fee.maxPriorityFeePerGas).toBeLessThanOrEqual(fee.maxFeePerGas);
+    expect(fee.maxFeePerGas).toBeGreaterThanOrEqual(now.maxFeePerGas);
+  }
+  // One that nobody here knows, and one that wasn't enough: twice as much.
+  for (const unknown of [[], null]) expect(feeAhead(now, unknown, true)).toEqual({ maxFeePerGas: 201n, maxPriorityFeePerGas: 3n });
+  expect(feeAhead(now, [noted(300n, 5n, true)], true)).toEqual({ maxFeePerGas: 601n, maxPriorityFeePerGas: 11n });
 });
 
 describe('what became of a transaction that was handed in', () => {

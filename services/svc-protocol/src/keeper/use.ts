@@ -1,11 +1,14 @@
 import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protected-account-procedures';
-import { getAddress, keccak256, type Hex } from 'viem';
+import type { ProtectedAccountCheck } from '@intafaced/contracts/protocol-protected-account-use-procedures';
+import { getAddress, type Hex } from 'viem';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
-import { checkCall, handIn, handInLimit, landed, wrongWith } from './hand-in.js';
+import { checkCall, handIn, handInLimit, landed, lostItsPlace, signedCall, wrongWith } from './hand-in.js';
 import { protectedAccountLook, type Keeper, type LookDeps } from './look.js';
+import { callOf, isUrgent, whatIsOver, type Of, type OneSend, type SendNotes } from './sends.js';
 import { vouching, type VouchStore } from './vouch.js';
 import { keyOf, refusal, type KeyShown } from './warnings.js';
+import type { Held, WhileFrozen } from './while-frozen.js';
 
 const { abi } = loadArtifact('AccountKeeper');
 const isHex = (value: string): value is Hex => /^0x[0-9a-fA-F]*$/.test(value);
@@ -20,6 +23,8 @@ export interface UseDeps extends LookDeps {
   readonly vouches: VouchStore;
   /** `hash`: of the signed transaction, so that the same one again counts once. */
   readonly mayHandIn?: (userId: string, hash: string) => boolean;
+  readonly whileFrozen: WhileFrozen;
+  readonly sends: SendNotes;
 }
 type On = { chainId: number };
 type Asked = On & { account: string; newOwner: string; overrules: boolean; deadline: number };
@@ -31,8 +36,33 @@ const askedOf = ({ chainId, account, newOwner, overrules, deadline }: Asked) => 
   deadline,
 });
 
+const HELD: Readonly<Record<Held, () => ReturnType<typeof refusal>>> = {
+  frozen: () => refusal('PRECONDITION_FAILED', 'protocol.protected_account_frozen', 'the account is frozen, so this wasn’t handed in.'),
+  unanswered: () =>
+    refusal(
+      'PRECONDITION_FAILED',
+      'protocol.protected_account_freeze_unread',
+      'nobody could say whether the account is frozen, so this wasn’t handed in.',
+    ),
+};
+
+const STAYS = {
+  twin: () =>
+    refusal(
+      'PRECONDITION_FAILED',
+      'protocol.protected_account_still_out',
+      'the same thing was handed in before under another number and can still go through, so this wasn’t handed in.',
+    ),
+  'gave way': () =>
+    refusal(
+      'PRECONDITION_FAILED',
+      'protocol.protected_account_gave_way',
+      'a stop has taken its place since, so this wasn’t handed in again.',
+    ),
+} as const;
+
 /** What somebody does with a protected account from the app. Every right is the contract’s: here is only reading, and handing on what was signed elsewhere. */
-export function protectedAccountUse({ places, open, since, vouches, mayHandIn = handInLimit() }: UseDeps) {
+export function protectedAccountUse({ places, open, since, vouches, whileFrozen, sends, mayHandIn = handInLimit() }: UseDeps) {
   const look = protectedAccountLook({ open, since });
   const guardians = vouching(vouches);
 
@@ -49,6 +79,23 @@ export function protectedAccountUse({ places, open, since, vouches, mayHandIn = 
     throw refusal('PRECONDITION_FAILED', 'protocol.protected_account_unavailable', 'protected accounts can’t be read there now.');
   }
 
+  const ofNumber = async (of: Of, nonce: number) => (await sends.from(of, nonce)).filter((one) => one.nonce === nonce);
+  /** Noted before it goes. True: it stands there since this very moment. */
+  async function noted({ client }: Keeper, of: Of, one: OneSend): Promise<boolean> {
+    try {
+      const verdict = await sends.note(of, one, one.urgent ? () => true : await whatIsOver(client, sends, { ...of, call: one.call }));
+      if (verdict === 'twin' || verdict === 'gave way') throw new Refused(STAYS[verdict]());
+      return verdict === 'new';
+    } catch (err) {
+      if (err instanceof Refused) throw err;
+      // Nobody can say whether the same thing is still out there. A stop waits for no answer.
+      if (one.urgent) return false;
+      throw new Refused(
+        refusal('BAD_REQUEST', 'protocol.protected_account_call_refused', 'what went before it can’t be read, so it wasn’t handed in.'),
+      );
+    }
+  }
+
   return {
     look: ({ chainId, account, tokens }: On & { account: string; tokens: string[] }) =>
       on(chainId, ({ keeper }) => look({ chainId, keeper, account: getAddress(account), known: addresses.parse(tokens) })),
@@ -61,8 +108,24 @@ export function protectedAccountUse({ places, open, since, vouches, mayHandIn = 
         return { accounts: ever.filter((_, i) => owners[i]?.toLowerCase() === owner.toLowerCase()) };
       }),
 
-    check: ({ chainId, from, data }: On & { from: string; data: string }) =>
-      on(chainId, (at) => checkCall(at, getAddress(from), hexOf(data))),
+    /** Of a freeze it says only what the person themselves did: anybody can try a call in the name of any address. */
+    check: (userId: string, { chainId, from, data }: On & { from: string; data: string }): Promise<ProtectedAccountCheck> =>
+      on(chainId, async (at) => {
+        const call = { by: userId, from: getAddress(from), data: hexOf(data) };
+        const held = await whileFrozen.heldFor({ ...at, chainId }, call, userId);
+        if (held) return { is: 'refused', why: held === 'frozen' ? 'frozen' : 'freeze unread' };
+        const of = { chainId, signer: call.from };
+        const now = await checkCall(at, call, (nonce) => ofNumber(of, nonce));
+        if (now.is !== 'good' || isUrgent(call.data)) return now;
+        const same = callOf(at.keeper, call.data);
+        const over = await whatIsOver(at.client, sends, { ...of, call: same });
+        const twin = (await sends.from(of, 0)).some((one) => one.call === same && one.nonce !== now.nonce && !over(one));
+        return twin ? { is: 'refused', why: 'still out' } : now;
+      }),
+
+    /** For a wallet that we made: asked right before it hands anything in to this contract. */
+    keptBack: (userId: string, { chainId, from, data }: On & { from: string; data: string }) =>
+      on(chainId, (at) => whileFrozen.heldFor({ ...at, chainId }, { by: userId, from: getAddress(from), data: hexOf(data) })),
 
     send: (userId: string, { chainId, signed }: On & { signed: string }) =>
       on(chainId, async ({ client, keeper }) => {
@@ -70,8 +133,9 @@ export function protectedAccountUse({ places, open, since, vouches, mayHandIn = 
         const raw = hexOf(signed);
         const wrong = await wrongWith(raw, chainId, keeper);
         if (wrong) throw no(wrong);
-        // An answer of its own: that somebody is over the limit says nothing against a transaction that may be on its way already.
-        if (!mayHandIn(userId, keccak256(raw)))
+        const { from, data, one } = await signedCall(raw, keeper);
+        // An answer of its own: that somebody is over the limit says nothing against a transaction that may be on its way already. Stops are counted apart.
+        if (!mayHandIn(one.urgent ? `${userId} urgent` : userId, one.hash))
           throw new Refused(
             refusal(
               'TOO_MANY_REQUESTS',
@@ -79,7 +143,29 @@ export function protectedAccountUse({ places, open, since, vouches, mayHandIn = 
               'so many were handed in within an hour that this one has to wait.',
             ),
           );
-        const sent = await handIn(client, raw);
+        const of = { chainId, signer: from };
+        let isNew = false;
+        const sent = await handIn(client, raw, async () => {
+          isNew = await noted({ client, keeper }, of, one);
+          return whileFrozen.heldFor({ client, keeper, chainId }, { by: userId, from, data });
+        }).catch(async (err: unknown) => {
+          const lost = one.urgent && isNew ? lostItsPlace(err) : null;
+          if (lost === 'too low') {
+            await sends.tooLow(of, one.hash).catch(() => undefined);
+            throw new Refused(
+              refusal(
+                'PRECONDITION_FAILED',
+                'protocol.protected_account_fee_too_low',
+                'something else has its number and pays as much, so it needs a higher fee.',
+              ),
+            );
+          }
+          if (lost === 'over') throw no('its number is over');
+          throw err;
+        });
+        // Only what this very call wrote down: the same one may have gone in before.
+        if (isNew && ('held' in sent || 'refused' in sent)) await sends.forget(of, one.hash).catch(() => undefined);
+        if ('held' in sent) throw new Refused(HELD[sent.held]());
         if ('refused' in sent) throw no(sent.refused);
         return sent;
       }),

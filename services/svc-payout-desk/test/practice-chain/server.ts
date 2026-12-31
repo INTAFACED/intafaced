@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { sleep } from '@intafaced/contracts/sleep';
 import type { Address, Hex } from 'viem';
 import { furnish, startAnvil, type LocalClient } from '../support/local-chain.js';
@@ -70,12 +71,33 @@ const ask = <T>(client: LocalClient, method: string, params: readonly unknown[] 
   client.request({ method, params } as never) as Promise<T>;
 const height = async () => Number(await ask<Hex>(anvil.client, 'eth_blockNumber'));
 
+/** Ethereum keeps the marks of its other half here, two more places with every block, and nothing on a network of ours ever reads them. */
+const MARKS = '0x000f3df6d732807ef1319fb7b8bb8522d0beac02';
+/** Empty blocks older than these many are forgotten. The service reads on from the last one that it saw, and that one is never so old. */
+const EMPTY_BLOCKS = 2_000;
+/**
+ * What it held without what grows with every block and what nobody asks for: empty blocks, how each step of a transaction went, and the marks. So
+ * it only grows from one start to the next. Blocks with a transaction stay, with it and what became of it.
+ */
+function trimmed(state: Hex): Hex {
+  const all = JSON.parse(gunzipSync(Buffer.from(state.slice(2), 'hex')).toString('utf8')) as {
+    accounts: Record<string, unknown>;
+    blocks: { header: { number: Hex }; transactions: unknown[] }[];
+    transactions: { info: { traces: unknown[] } }[];
+  };
+  const last = all.blocks.reduce((most, { header }) => Math.max(most, Number(header.number)), 0);
+  delete all.accounts[MARKS];
+  all.blocks = all.blocks.filter((one) => one.transactions.length > 0 || Number(one.header.number) > last - EMPTY_BLOCKS);
+  for (const { info } of all.transactions) info.traces = [];
+  return `0x${gzipSync(JSON.stringify(all)).toString('hex')}`;
+}
+
 async function putBack(): Promise<Pick<Kept, 'epoch' | 'contract'> | null> {
   if (!existsSync(file)) return null;
   try {
     const kept = JSON.parse(readFileSync(file, 'utf8')) as Partial<Kept> | null;
     if (!isKept(kept)) throw new Error('it is not whole');
-    await ask(anvil.client, 'anvil_loadState', [kept.state]);
+    await ask(anvil.client, 'anvil_loadState', [trimmed(kept.state)]);
     const at = await height();
     if (at !== kept.block) throw new Error(`it stands at block ${at}, and block ${kept.block} was kept`);
     return kept;
@@ -91,6 +113,8 @@ async function putBack(): Promise<Pick<Kept, 'epoch' | 'contract'> | null> {
 const { epoch, contract } = (await putBack()) ?? { epoch: String(Date.now()), contract: (await furnish(anvil.client)).contract };
 // From here on blocks are made below, and each is written down before the next.
 await anvil.client.setAutomine(false);
+// With no code there, no block leaves its mark.
+await anvil.client.setCode({ address: MARKS, bytecode: '0x' });
 
 /** Beside the last one and then in its place: a crash meanwhile leaves the last one whole. */
 async function keep(): Promise<void> {

@@ -664,6 +664,34 @@ describe('one confirmation puts money in once', () => {
     expect(w.chain.sent).toHaveLength(1);
   });
 
+  // Catches: "on its way" for good about one that the network forgot, and "only one of the two can go in" where both can.
+  it.each([
+    ['the wallet’s next number', 0, 'only one of the two can go in'],
+    ['a number behind another one', 1, 'don’t send it again'],
+  ])('says of one that the network forgot that nobody knows, and what can be done, under %s', async (_what, before, words) => {
+    const w = world({ wallet: '200' });
+    const tab = w.tab();
+    expect(await tab.send(await reviewed(tab, into()))).toMatchObject({ result: 'accepted' });
+    const { hash } = w.chain.sent[0]!;
+    const { count } = w.kept()[0]!;
+    const until = T0 + 5 * MINUTE;
+    w.became.mockResolvedValue({ is: 'waits', hash, words: null, again: true, until });
+    vi.setSystemTime(until - 1);
+    await tab.look();
+    expect(w.kept()).toMatchObject([{ is: 'left', tx: hash }]);
+    w.chain.count = count! - before;
+    vi.setSystemTime(until);
+    for (const _ of [1, 2]) {
+      await tab.look();
+      expect(w.row().move).toMatchObject({ state: 'asking', now: { where: 'not known' }, problem: expect.stringContaining(words) });
+      vi.setSystemTime(Date.now() + MINUTE);
+    }
+    // It comes back, and then it is on its way as before.
+    w.became.mockResolvedValue({ is: 'waits', hash, words: null, nonce: count! });
+    await tab.look();
+    expect(w.kept()).toMatchObject([{ is: 'left', tx: hash, why: null }]);
+  });
+
   it('asks for a deposit that nobody has seen for an hour, and no longer holds it back', async () => {
     const w = world({ wallet: '200' });
     Object.assign(w.state, { wallet_: 'lost after', tells: false });

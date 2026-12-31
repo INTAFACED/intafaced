@@ -39,6 +39,11 @@ export type ClientFailure =
   | 'in_doubt'
   /** Another one of this wallet took its number, so it never comes. */
   | 'replaced'
+  /** The same thing is signed under another number already, and there it can still go through. */
+  | 'twice'
+  /** They froze their account, or nobody could say whether they did. What only takes something away still goes. */
+  | 'frozen'
+  | 'freeze_unread'
   /** The network takes more for it by now than it offers. */
   | 'fee_rose'
   /** Where real money is, this wallet doesn't send yet. */
@@ -59,6 +64,8 @@ export interface WalletTransaction {
   data: string;
   value: string;
   nonce: number;
+  /** A stop for protected money. It waits for nothing, and takes the place of whatever has that number. */
+  urgent?: true;
 }
 
 /** The earlier one that everything after it waits for. */
@@ -108,8 +115,11 @@ export interface EmbeddedWalletClient {
   exportKey(walletId: string): Promise<ClientResult<{ privateKey: string }>>;
   addRecoveryPasskey(walletId: string): Promise<ClientResult<{ passkeys: number }>>;
   sendTransaction(walletId: string, transaction: WalletTransaction): Promise<SendResult>;
-  /** The number that a new transaction takes. What waits doesn't follow from it. Null: nobody could say. Left out: it can only sign. */
-  next?(chainId: number): Promise<number | null>;
+  /**
+   * The number that a new transaction takes, or with `urgent` the first one that no block has. What waits doesn't follow from it. Null: nobody could say.
+   * Left out: it can only sign.
+   */
+  next?(chainId: number, urgent?: true): Promise<number | null>;
   /** Whether something can still go in beside what takes that number, or beside something that takes none. Null: nobody could say. */
   waits?(chainId: number, taking: number | null): Promise<boolean | null>;
   /** What became of one whose answer got lost. Whoever hears that nothing was sent can rely on it: our service closed it. */
@@ -167,7 +177,7 @@ function asksOf({
   const ask = <T>(how: (part: typeof import('./wallet-door')) => Promise<T>, unheard: T): Promise<T> =>
     import('./wallet-door').then(how, () => unheard);
   return {
-    next: (chainId) => ask(({ nextNumber }) => nextNumber(here, wallet.address, chainId), null),
+    next: (chainId, urgent) => ask(({ nextNumber }) => nextNumber(here, wallet.address, chainId, urgent), null),
     waits: (chainId, taking) => ask(({ stillOut }) => stillOut(here, wallet.address, chainId, taking), null),
     became: (transaction) =>
       ask<SendResult>(

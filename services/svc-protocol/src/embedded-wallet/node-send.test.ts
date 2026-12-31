@@ -1,17 +1,28 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { keccak256, parseTransaction, serializeTransaction, stringToHex, type Address, type Hex, type TransactionSerialized } from 'viem';
+import {
+  encodeFunctionData,
+  keccak256,
+  parseTransaction,
+  serializeTransaction,
+  stringToHex,
+  type Address,
+  type Hex,
+  type TransactionSerialized,
+} from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { callWords, embeddedWalletKey } from '@intafaced/contracts/protocol-embedded-wallet';
 import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { approve } from '@intafaced/onchain-desk-contract/signed';
+import { loadArtifact } from '../chain/artifacts.js';
 import { createProtocolRouter } from '../router.js';
 import { ProtocolChain } from '../chain/client.js';
 import { SessionRelay } from '../session/relay.js';
 import { MemoryEmbeddedWalletStore, type EmbeddedWalletRow } from './embedded.js';
 import { MemoryPaidSignatureStore, monthOf } from './paid-signatures.js';
+import { frozenSend } from './while-frozen.js';
 
 const CHAIN = 11155111;
 const NODE = 'http://127.0.0.1:6262';
@@ -39,6 +50,11 @@ const FIELDS = {
   maxPriorityFeePerGas: 1n,
 };
 
+const [KEEPER, OWN_KEY] = [`0x${'4'.repeat(40)}`, `0x${'5'.repeat(40)}`] as [Address, Address];
+const blockOf = (height: bigint) => {
+  const hashOf = (n: bigint) => `0x${(n + 1n).toString(16).padStart(64, '0')}`;
+  return { number: `0x${height.toString(16)}`, hash: hashOf(height), parentHash: hashOf(height - 1n), transactions: [] };
+};
 /** As the practice network gives it: Anvil writes one time of it as a plain number. */
 const RECEIPT = { status: '0x1', blockNumber: '0x76', blockTimestamp: 1_798_647_040, logs: [{ data: '0x05f5e100', removed: false }] };
 
@@ -74,7 +90,17 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
   });
   for (const one of [row(ALICE, alice.address, false), row(BOB, bob.address, false), row(TESTER, tester.address, true)])
     await store.insert(one);
-  const node = { has: new Set<string>(), asked: [] as string[], does, odd: undefined as unknown };
+  const node = {
+    has: new Set<string>(),
+    asked: [] as string[],
+    does,
+    odd: undefined as unknown,
+    /** What the network has in blocks: how many of anybody's, and under which hashes. */
+    used: 0,
+    done: new Set<string>(),
+    isDown: false,
+  };
+  const frozen = { is: false as boolean | 'unanswered', asked: 0 };
   const nodePost = async (url: string, body: string) => {
     const { method, params } = JSON.parse(body) as { method: string; params: string[] };
     expect(url).toBe(NODE);
@@ -82,7 +108,14 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
     if (method === 'eth_chainId') return { result: `0x${on.toString(16)}` };
     if (method === 'eth_getTransactionByHash' && node.odd !== undefined) return { result: node.odd };
     if (method === 'eth_getTransactionByHash') return { result: node.has.has(params[0]!) ? { hash: params[0] } : null };
-    if (method === 'eth_getTransactionReceipt') return { result: RECEIPT };
+    if (method === 'eth_getBlockByNumber') {
+      if (node.isDown) throw new Error('no answer');
+      return { result: blockOf(params[0] === 'latest' ? 100n : BigInt(params[0]!)) };
+    }
+    if (method === 'eth_getTransactionCount') return { result: `0x${node.used.toString(16)}` };
+    if (method === 'eth_getTransactionReceipt') {
+      return { result: node.done.has(params[0]!) ? { ...RECEIPT, transactionHash: params[0] } : null };
+    }
     if (method !== 'eth_sendRawTransaction') throw new Error(`unexpected ${method}`);
     if (typeof node.does === 'object') return { error: { code: -32000, message: node.does.error } };
     if (node.does === 'dies') throw new Error(`connection reset while sending ${params[0]}`);
@@ -104,6 +137,20 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
       paid,
       paidCeiling: () => ceiling,
       paidLog: () => {},
+      keeperOn: () => KEEPER,
+      isOwnKey: async (_, __, key) => key === OWN_KEY,
+      whileFrozen: frozenSend({
+        freeze: {
+          frozen: async () => {
+            frozen.asked += 1;
+            if (frozen.is === 'unanswered') throw new Error('svc-identity is away');
+            return frozen.is;
+          },
+        },
+        keeperOn: () => KEEPER,
+        keptBack: async () => null,
+        isOwnKey: async (_, __, key) => key === OWN_KEY,
+      }),
     },
   });
   const as = (userId: string) => {
@@ -121,7 +168,7 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
     };
     return Object.assign(Object.create(it) as typeof it, { send, handIn: it.send });
   };
-  return { node, paid, as, router };
+  return { node, paid, as, router, frozen };
 }
 const said = (work: Promise<unknown>) =>
   work.then(
@@ -158,8 +205,9 @@ describe('our service hands on what a made wallet signed', () => {
   it('what became of it can be read afterwards, as the practice network writes it', async () => {
     const s = await stand();
     const { hash } = await s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) });
+    s.node.done.add(hash);
     const receipt = await s.as(ALICE).read({ chainId: CHAIN, method: 'eth_getTransactionReceipt', params: [hash] });
-    expect(receipt).toEqual({ chainId: CHAIN, result: RECEIPT, error: null });
+    expect(receipt).toEqual({ chainId: CHAIN, result: { ...RECEIPT, transactionHash: hash }, error: null });
   });
 
   it('passes on nothing that isn’t from the wallet of whoever is signed in, for this practice network, in the one form it takes', async () => {
@@ -218,7 +266,9 @@ describe('our service hands on what a made wallet signed', () => {
 
   it('a person hands in so many within an hour and no more; the same one again is no new one', async () => {
     const s = await stand('takes', CHAIN, 10_000);
-    const all = await Promise.all(Array.from({ length: 61 }, (_, nonce) => alice.signTransaction({ ...FIELDS, nonce })));
+    const all = await Promise.all(
+      Array.from({ length: 61 }, (_, nonce) => alice.signTransaction({ ...FIELDS, nonce, value: BigInt(nonce) })),
+    );
     for (const signed of all.slice(0, 60)) expect(await s.as(ALICE).send({ chainId: CHAIN, signed })).toHaveProperty('hash');
     expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: all[60]! }))).toBe('wallet.send_too_many');
     expect(await s.as(ALICE).send({ chainId: CHAIN, signed: all[0]! })).toHaveProperty('hash');
@@ -278,7 +328,7 @@ describe('our service hands on what a made wallet signed', () => {
   // Catches: a way past the count, by handing in what nobody asked for.
   it('sends nothing for which there is no room, also when nobody asked before', async () => {
     const [unset, small] = [await stand('takes', CHAIN, null), await stand('takes', CHAIN, 20)];
-    const signed = (nonce: number) => alice.signTransaction({ ...FIELDS, nonce });
+    const signed = (nonce: number) => alice.signTransaction({ ...FIELDS, nonce, value: BigInt(nonce) });
     expect(await said(unset.as(ALICE).send({ chainId: CHAIN, signed: await signed(0) }))).toBe('wallet.paid_signature_ceiling_unset');
     expect(unset.node.asked).toEqual([]);
     for (const nonce of [0, 1]) expect(await small.as(ALICE).send({ chainId: CHAIN, signed: await signed(nonce) })).toHaveProperty('hash');
@@ -337,6 +387,136 @@ describe('our service hands on what a made wallet signed', () => {
         expect(await said(lost.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) }))).toBe(code);
         expect(await at(lost)).toHaveLength(1);
       }
+    });
+  });
+
+  describe('whatever was handed in and isn’t final counts, at every number', () => {
+    const at = (nonce: number, over: Partial<typeof FIELDS> = {}) => alice.signTransaction({ ...FIELDS, nonce, ...over });
+    const goes = async (s: Awaited<ReturnType<typeof stand>>, signed: Promise<Hex>) =>
+      said(s.as(ALICE).send({ chainId: CHAIN, signed: await signed }));
+
+    // Catches: two in a row that the network forgets, and the second of them sent anew under the number of the first: then both come back and it is paid twice.
+    it('the same thing never goes out under a second number while the first can still go in', async () => {
+      const s = await stand();
+      const [first, second] = [await at(0, { value: 1n }), await at(1)];
+      for (const signed of [first, second]) expect(await goes(s, Promise.resolve(signed))).toEqual({ hash: keccak256(signed) });
+      s.node.has.clear();
+      expect(await goes(s, at(0)), 'lower').toBe('wallet.send_twice');
+      expect(await goes(s, at(2)), 'higher').toBe('wallet.send_twice');
+      expect(s.node.has.size).toBe(0);
+      expect(await goes(s, at(1)), 'the very same one again').toEqual({ hash: keccak256(second) });
+      expect(await goes(s, at(1, { maxFeePerGas: 9_000_000_000n })), 'dearer, under its own number').toHaveProperty('hash');
+      expect(await goes(s, at(0, { value: 3n })), 'something else').toHaveProperty('hash');
+      expect(await goes({ ...s, as: () => s.as(BOB) }, bob.signTransaction(FIELDS)), 'somebody else').toHaveProperty('hash');
+    });
+
+    it('once it went in, or its number is over for good, the same thing can be sent again', async () => {
+      const s = await stand();
+      const first = await at(0);
+      await goes(s, Promise.resolve(first));
+      expect(await goes(s, at(1))).toBe('wallet.send_twice');
+      s.node.done.add(keccak256(first));
+      expect(await goes(s, at(1)), 'it went in').toHaveProperty('hash');
+      expect(await goes(s, at(2))).toBe('wallet.send_twice');
+      s.node.used = 2;
+      expect(await goes(s, at(2)), 'something else used the number up').toHaveProperty('hash');
+    });
+
+    it('without the network’s word it says so, and something else still goes', async () => {
+      const s = await stand();
+      await goes(s, at(0));
+      s.node.isDown = true;
+      expect(await goes(s, at(1))).toBe('wallet.node_down');
+      expect(await goes(s, at(1, { value: 2n }))).toHaveProperty('hash');
+    });
+  });
+
+  describe('a stop for protected money', () => {
+    const { abi } = loadArtifact('AccountKeeper');
+    const stop = encodeFunctionData({ abi, functionName: 'stop', args: [alice.address, 1n, [], []] });
+    const urgent = (nonce: number, over: Partial<typeof FIELDS> = {}) =>
+      alice.signTransaction({ ...FIELDS, nonce, to: KEEPER, value: 0n, data: stop, ...over });
+    const handIn = async (s: Awaited<ReturnType<typeof stand>>, signed: Promise<Hex>, id = randomUUID()) =>
+      said(s.as(ALICE).handIn({ id, chainId: CHAIN, signed: await signed }));
+
+    // Catches: money that somebody takes out while its owner is told to wait for a payment that hangs.
+    it('waits for nothing, needs no press that is open, and keeps its number', async () => {
+      const s = await stand();
+      const payment = await alice.signTransaction(FIELDS);
+      await s.as(ALICE).send({ chainId: CHAIN, signed: payment });
+      s.frozen.is = true;
+      s.node.isDown = true;
+      expect(await handIn(s, urgent(0))).toHaveProperty('hash');
+      expect(await handIn(s, urgent(1)), 'and once more under the next number').toHaveProperty('hash');
+      s.frozen.is = false;
+      s.node.has.clear();
+      expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: payment })), 'what it pushed out').toBe('wallet.send_closed');
+      expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction({ ...FIELDS, value: 1n }) }))).toBe(
+        'wallet.send_closed',
+      );
+    });
+
+    it('and what the person’s own main key needs for one goes the same way, to nobody else and no more than that', async () => {
+      const s = await stand();
+      await s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) });
+      const gift = { to: OWN_KEY, data: '0x' as Hex, value: 10n ** 15n };
+      expect(await handIn(s, urgent(0, gift))).toHaveProperty('hash');
+      for (const over of [{ to: `0x${'77'.repeat(20)}` }, { value: 10n ** 17n }])
+        expect(await handIn(s, urgent(0, { ...gift, ...over }))).toBe('wallet.send_closed');
+    });
+
+    it('is only that very call to that very contract, and one that was closed stays closed', async () => {
+      const s = await stand();
+      const elsewhere = [{ to: OWN_KEY }, { value: 1n }, { data: '0xa9059cbb' as Hex }];
+      for (const over of elsewhere) expect(await handIn(s, urgent(0, over)), JSON.stringify(over.data)).toBe('wallet.send_closed');
+      const press = { id: randomUUID(), chainId: CHAIN, wallet: alice.address, nonce: 0 };
+      const call = callOf({ chainId: CHAIN, to: KEEPER, value: 0n, data: stop });
+      expect(await s.as(ALICE).close({ ...press, call })).toEqual({ isOut: false });
+      expect(await handIn(s, urgent(0), press.id)).toBe('wallet.send_closed');
+      expect(s.node.has.size).toBe(0);
+    });
+  });
+
+  describe('while its owner has frozen their account', () => {
+    // Catches: a payment that leaves a wallet of somebody who pressed "Freeze everything".
+    it('nothing goes out, and nothing either while nobody can say whether they did', async () => {
+      for (const [is, code] of [
+        [true, 'wallet.send_frozen'],
+        ['unanswered', 'wallet.send_freeze_unread'],
+      ] as const) {
+        const s = await stand();
+        s.frozen.is = is;
+        expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) }))).toBe(code);
+        expect(s.node.asked).not.toContain('eth_sendRawTransaction');
+        expect((await s.as(ALICE).handedIn({ chainId: CHAIN, wallet: alice.address, from: 0 })).handedIn).toEqual([]);
+        // It is asked anew each time.
+        s.frozen.is = false;
+        expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) }))).toHaveProperty('hash');
+      }
+    });
+
+    it('one that the network has already is only told, and taking a permission away or paying the main key’s fee still goes', async () => {
+      const s = await stand();
+      const signed = await alice.signTransaction(FIELDS);
+      const sent = await s.as(ALICE).send({ chainId: CHAIN, signed });
+      s.frozen.is = true;
+      expect(await s.as(ALICE).send({ chainId: CHAIN, signed })).toEqual(sent);
+      const [token] = NETWORK.tokens;
+      const away = approve(token!.address, NETWORK.cow.vaultRelayer, 0n);
+      const calls = [
+        { to: token!.address, value: 0n, data: away.callData, nonce: 1 },
+        { to: OWN_KEY, value: 1_000n, data: '0x' as Hex, nonce: 2 },
+      ];
+      for (const call of calls) {
+        expect(
+          await said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction({ ...FIELDS, ...call }) })),
+          `number ${call.nonce}`,
+        ).toHaveProperty('hash');
+      }
+      const other = { to: '0x6666666666666666666666666666666666666666' as Address, value: 1_000n, data: '0x' as Hex, nonce: 3 };
+      expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction({ ...FIELDS, ...other }) }))).toBe(
+        'wallet.send_frozen',
+      );
     });
   });
 

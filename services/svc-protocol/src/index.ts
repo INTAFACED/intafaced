@@ -42,6 +42,10 @@ import { ProtectedAccountWarnings, watchedChain } from './keeper/warnings.js';
 import { postgresFollowStore } from './keeper/warnings.pg.js';
 import { keeperClient } from './keeper/look.js';
 import { protectedAccountUse } from './keeper/use.js';
+import { frozenSend } from './embedded-wallet/while-frozen.js';
+import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
+import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
+import { postgresSendNotes } from './keeper/sends.js';
 import { postgresVouchStore } from './keeper/vouch.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
 import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -148,11 +152,22 @@ const keeperNode = (chainId: number): string => {
   return url;
 };
 const followStore = postgresFollowStore(db.sql);
+const freeze = freezeFromSetting({
+  needed: keepers.size > 0 || walletNodes.kind === 'set',
+  url: env.IDENTITY_URL,
+  secret: env.INTERNAL_SERVICE_SECRET,
+  s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
+});
 const protectedAccountUses = protectedAccountUse({
   places: protectedAccountPlaces,
   open: (chainId) => keeperClient(keeperNode(chainId)),
   since: (chainId, account) => followStore.since(chainId, account),
   vouches: postgresVouchStore(db.sql),
+  whileFrozen: whileFrozen({
+    freeze,
+    peopleOf: postgresPeopleOf(db.sql),
+  }),
+  sends: postgresSendNotes(db.sql),
 });
 /** Every wallet this person is known to hold: the one we made for them, a second one, and each they connected with a signature. */
 const heldWallets = async (userId: string): Promise<string[]> => {
@@ -195,6 +210,9 @@ const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
 const venueConnectionStore = new PostgresVenueConnectionStore(db.sql);
 const embeddedWalletStore = new PostgresEmbeddedWalletStore(db.sql);
 const secondWallets = shortcuts.testWalletWithoutPasskey ? postgresSecondWallets(db.sql) : null;
+const keeperOn = (chainId: number) => keepers.get(chainId) ?? null;
+const isOwnKey = async (userId: string, chainId: number, key: Address): Promise<boolean> =>
+  (await followStore.of(userId)).some((one) => one.chainId === chainId && one.keys.some((shown) => isAddressEqual(shown, key)));
 const madeWallets = async (userId: string): Promise<string[]> =>
   (await Promise.all([embeddedWalletStore.find(userId), secondWallets?.find(userId)])).flatMap((one) => (one ? [one.address] : []));
 /** The fee is paid where the contract stands, whatever other networks this service reads. */
@@ -251,9 +269,9 @@ export const appRouter = createProtocolRouter({
     paidLog: writeLine,
     nodes: () => walletNodes,
     sends: new PostgresSendStore(db.sql),
-    keeperOn: (chainId) => keepers.get(chainId) ?? null,
-    isOwnKey: async (userId, chainId, key) =>
-      (await followStore.of(userId)).some((one) => one.chainId === chainId && one.keys.some((shown) => isAddressEqual(shown, key))),
+    keeperOn,
+    isOwnKey,
+    whileFrozen: frozenSend({ freeze, keeperOn, keptBack: protectedAccountUses.keptBack, isOwnKey }),
   },
   testGifts,
   protectedAccounts: {

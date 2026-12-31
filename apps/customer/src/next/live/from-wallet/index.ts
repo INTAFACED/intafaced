@@ -216,6 +216,11 @@ export interface FromWalletDeps {
 }
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const OTHER = no('next.other_account', 'Another account or wallet is open now. This page sent nothing more.');
+/** The same, when something of theirs may still be under way by then. */
+const OTHER_LATER = no(
+  'next.other_account',
+  'Another account or wallet is open now. What went out before that can still go through. Open the first one again to see what became of it.',
+);
 const GONE = no('next.gone', 'This isn’t here any more.');
 const NOT_THERE = no(
   'next.desk_differs',
@@ -1381,7 +1386,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       }
       if (fate.nonce !== undefined && fate.nonce !== now.nonce) keeps({ nonce: fate.nonce });
       await wait(LOOK_MS);
-      if (gone() === OTHER) return { is: 'lost' };
+      if (gone()?.refused === OTHER.refused) return { is: 'lost' };
     }
     return { is: 'lost' };
   }
@@ -1513,7 +1518,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       left = () => changed({ ...by, wallet }),
       // Put away in another tab: its card is gone from where all tabs keep them. That can't be done any more once what makes the order has gone out.
       putAway = () => !kept().some((x) => x.id === g.id),
-      gone = () => (left() ? OTHER : putAway() ? PUT_AWAY : halted());
+      /** Whether something of it is out that isn't settled, also what went out while somebody signed out. A permission that is in is only that. */
+      isUnderWay = ({ nonce, done, placed }: GoingStep) => nonce !== null && (!done || placed !== undefined),
+      underWay = g.steps.map(isUnderWay),
+      other = () => (isPosted || underWay.includes(true) ? OTHER_LATER : OTHER),
+      gone = () => (left() ? other() : putAway() ? PUT_AWAY : halted());
+    let isPosted = g.sentAt !== null && !g.never;
     works(g.id, true);
     try {
       const nobodyKnows: WalletOutcome = {
@@ -1527,13 +1537,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         const said = await begins(g, d),
           stays = said === PUT_AWAY && g.before ? ((await stillComes(wallet, d.chainId, g.before)) ?? said) : said;
         if (stays) {
-          if (left()) return refuse(OTHER);
+          if (left()) return refuse(other());
           drop(g.id);
           void putsAway(wallet, g.id);
           if (stays === JUST_CAME) again();
           return refuse(stays);
         }
-        if (left()) return refuse(OTHER);
+        if (left()) return refuse(other());
         const { instead: _, ...clean } = g;
         awayHere.add(instead.toLowerCase());
         formerly.set(g.id.toLowerCase(), instead);
@@ -1552,6 +1562,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           wallet,
           one,
           (next) => {
+            underWay[i] = isUnderWay(next);
             const now = { ...g, steps: g.steps.map((x, n) => (n === i ? next : x)) };
             // Once somebody signed out, what is kept is of whoever signs in after that, they themselves too. This one was kept before it went out. A permission
             // doesn't bring back what was put away.
@@ -1566,7 +1577,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           const other = last && g.before && sent.why.refused.endsWith('.replaced') ? await stillComes(wallet, d.chainId, g.before) : null,
             why = other ?? sent.why,
             away = why === PUT_AWAY || why === JUST_CAME,
-            out = !away && g.steps.some((x) => x.done || x.nonce !== null);
+            // Pressed once more on the same page, it goes on where it stands.
+            stands = !away && (why.refused === 'wallet.in_doubt' || why.refused === 'wallet.twice'),
+            out = !away && (stands || g.steps.some((x) => x.done || x.nonce !== null));
           if (away || (!out && !left() && !g.resumed)) {
             drop(g.id);
             void putsAway(wallet, g.id);
@@ -1577,7 +1590,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       }
       if (!g.order) {
         // Its last transaction is in a block, so it is there, whatever another tab ended meanwhile.
-        if (left()) return refuse(OTHER, g.id);
+        if (left()) return refuse(other(), g.id);
         again();
         return { result: 'accepted', item: g.id };
       }
@@ -1589,6 +1602,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       const { never: _, ...clean } = g,
         isSecond = g.sentAt !== null && !g.never;
       g = keep({ ...clean, sentAt: Date.now() });
+      isPosted = true;
       const go = () => post(deskSchemas.order, '/v1/orders', { wallet, order: g.order!.body, signature: g.order!.signature });
       let answer = await go();
       // The permission is in a block, and the service reads that a moment later. It took nothing, so the same order may go again.
@@ -1606,10 +1620,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         // It isn't sent a second time. What became of it is asked by its own number, here for a moment and then by its own page.
         for (const ms of WAITS_MS) {
           await wait(ms);
-          if (left()) return refuse(OTHER);
+          if (left()) return refuse(other());
           const its = await orderAt(g.id);
           // Kept under whoever is signed in by now, or under nobody, it would stay in this browser.
-          if (left()) return refuse(OTHER);
+          if (left()) return refuse(other());
           if (its.ok && its.data.order) {
             keep({ ...g, heard: true });
             again();
@@ -1618,7 +1632,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         }
         return nobodyKnows;
       }
-      if (left()) return refuse(OTHER);
+      if (left()) return refuse(other());
       if ((answer.status ?? 0) >= 500 && !answer.code?.startsWith('onchain_desk.')) {
         keep({ ...g, never: true });
         return refuse(no('next.never_arrived', 'It never got there, so nothing was ordered. Try it again in a moment.'), g.id);

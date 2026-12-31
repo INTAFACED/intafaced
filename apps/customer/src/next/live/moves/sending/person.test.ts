@@ -248,9 +248,10 @@ describe('sending to somebody out of the wallet', () => {
     const told = (more: Partial<typeof over>): string => rowOf({ ...over, ...more }, {}, Date.now()).move.now.words;
     expect(over.count).not.toBe(null);
     for (const tx of [null, `0x${'ab'.repeat(32)}`]) {
-      for (const ended of ['replaced', 'once', 'not known', null] as const)
-        expect(told({ ended, tx }), `${ended}`).not.toMatch(/in your wallet/);
-      for (const ended of ['never', 'unseen'] as const) expect(told({ ended, tx }), ended).toMatch(/in your wallet/);
+      for (const ended of ['replaced', 'once', 'unseen', 'not known', null] as const)
+        for (const count of [null, 0])
+          expect(told({ ended, tx, count, ...(ended ? {} : { count: 0 }) }), `${ended}`).not.toMatch(/in your wallet/);
+      expect(told({ ended: 'never', tx })).toMatch(/in your wallet/);
       expect(told({ ended: 'turned down', back: true, tx })).toMatch(/in your wallet/);
     }
     // It never came as far as the wallet.

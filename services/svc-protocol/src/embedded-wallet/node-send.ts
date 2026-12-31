@@ -3,9 +3,12 @@ import { WALLET_NODE_DOWN, WALLET_NODE_NO_WALLET, WALLET_NODE_UNSET } from '@int
 import {
   WALLET_SEND_CLOSED,
   WALLET_SEND_FEE,
+  WALLET_SEND_FREEZE_UNREAD,
+  WALLET_SEND_FROZEN,
   WALLET_SEND_REAL_NETWORK,
   WALLET_SEND_REFUSED,
   WALLET_SEND_TOO_MANY,
+  WALLET_SEND_TWICE,
 } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import {
   FeeCapTooLowError,
@@ -21,10 +24,13 @@ import {
   type TransactionSerialized,
 } from 'viem';
 import { handInLimit } from '../keeper/hand-in.js';
+import { isUrgent } from '../keeper/sends.js';
 import { EmbeddedWalletRefusedError, type EmbeddedWalletRow, type EmbeddedWalletStore } from './embedded.js';
+import { exitOf } from './exits.js';
 import type { SignatureCounter } from './may-sign.js';
 import { askNode, nodePost, type NodePost, type WalletNodes } from './node-read.js';
-import { signedOf, type SendStore } from './sends.js';
+import { signedOf, whatIsOver, type SendStore } from './sends.js';
+import type { FrozenSend } from './while-frozen.js';
 
 export interface WalletNodeSendDeps {
   /** Who has which wallet. A person can have two. */
@@ -35,6 +41,12 @@ export interface WalletNodeSendDeps {
   readonly sends: SendStore;
   /** Every signature of a wallet at the paid provider is paid for. Throws when this one had no room. */
   readonly counted: SignatureCounter['sent'];
+  /** Asked right before one goes out that the network doesn't know yet. */
+  readonly whileFrozen: FrozenSend;
+  /** Where protected accounts are kept on that network: a stop or a sign of life there waits for nothing. */
+  readonly keeperOn: (chainId: number) => Address | null;
+  /** Whether that is this person's own main key. What it needs for the fee of a stop waits for nothing either. */
+  readonly isOwnKey: (userId: string, chainId: number, key: Address) => Promise<boolean>;
   readonly now?: () => Date;
 }
 
@@ -98,11 +110,22 @@ const OFFERS_TOO_LITTLE = [FeeCapTooLowError.nodeMessage, /underpriced/i];
 
 /**
  * Hands a signed transaction to our node, while the press it belongs to is open. The same one twice goes in once, and both times this says so. It is noted
- * before the node gets it, so whoever lost the answer finds it. While nobody can say whether it went, it throws without a code. What it throws never carries
- * the transaction, so no log does.
+ * before the node gets it, so whoever lost the answer finds it. What does the same as one that can still go in under another number is turned away. While
+ * nobody can say whether it went, it throws without a code. What it throws never carries the transaction, so no log does.
  */
 export function walletNodeSender(deps: WalletNodeSendDeps) {
-  const { walletOf, nodes, post = nodePost, mayHandIn = handInLimit(), sends, counted, now = () => new Date() } = deps;
+  const {
+    walletOf,
+    nodes,
+    post = nodePost,
+    mayHandIn = handInLimit(),
+    sends,
+    counted,
+    whileFrozen,
+    keeperOn,
+    isOwnKey,
+    now = () => new Date(),
+  } = deps;
   return async (userId: string, { id, chainId, signed }: { id: string; chainId: number; signed: string }): Promise<{ hash: Hex }> => {
     const url = nodeThatSends(nodes, chainId);
     if (!isTypeTwo(signed)) throw no('Only a transaction of type 2 is taken.');
@@ -110,9 +133,13 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     if ('wrong' in by) throw no(by.wrong);
     const wallet = await theirs(walletOf, userId, by.signer);
     const of = { wallet: wallet.address, chainId };
-    const one = signedOf(signed, chainId);
+    const keeper = keeperOn(chainId);
+    const { to, value = 0n, data = '0x', nonce = 0 } = parseTransaction(signed);
+    const feeFor = to ? exitOf({ to, value, data }, { chainId, wallet: of.wallet, keeper })?.feeFor : null;
+    const isStop = keeper !== null && value === 0n && to?.toLowerCase() === keeper.toLowerCase() && isUrgent(data);
+    const one = signedOf(signed, chainId, isStop || (!!feeFor && (await isOwnKey(userId, chainId, feeFor).catch(() => false))));
     const { hash } = one;
-    if (!mayHandIn(userId, hash))
+    if (!one.urgent && !mayHandIn(userId, hash))
       throw new EmbeddedWalletRefusedError(
         WALLET_SEND_TOO_MANY,
         'So many were sent within an hour that this one has to wait. Nothing was sent.',
@@ -133,8 +160,29 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
           result.hash.toLowerCase() === hash,
         () => false,
       );
-    if ((await sends.handIn(of, id, one)) === 'closed') throw closedAlready();
-    if (await known()) return { hash };
+    const read = async (method: string, params: unknown[]) => (await ask(method, params)).result;
+    const isThere = await known();
+    if (!isThere) {
+      const held = await whileFrozen(userId, { chainId, from: of.wallet, nonce, to: to ?? one.to, value, data }, read);
+      if (held === 'frozen') throw new EmbeddedWalletRefusedError(WALLET_SEND_FROZEN, 'This person froze their account. Nothing was sent.');
+      if (held)
+        throw new EmbeddedWalletRefusedError(
+          WALLET_SEND_FREEZE_UNREAD,
+          'Nobody could say whether the account is frozen. Nothing was sent.',
+        );
+    }
+    // Unread, none of them is over. One that nothing speaks against goes all the same.
+    const over = one.urgent ? null : await whatIsOver(read, of, one, sends).catch(() => null);
+    const verdict = await sends.handIn(of, id, one, over ?? (() => false));
+    if (verdict === 'twin' && !over)
+      throw new EmbeddedWalletRefusedError(WALLET_NODE_DOWN, `What waits on chain ${chainId} can’t be read. Nothing more was sent.`);
+    if (verdict === 'twin')
+      throw new EmbeddedWalletRefusedError(
+        WALLET_SEND_TWICE,
+        'The same thing can still go in under another number. This one doesn’t go in.',
+      );
+    if (verdict !== 'handed in') throw closedAlready();
+    if (isThere || (await known())) return { hash };
     const answer = await ask('eth_sendRawTransaction', [signed]).catch(() => null);
     if (typeof answer?.result === 'string' && answer.result.toLowerCase() === hash) return { hash };
     if (await known()) return { hash };

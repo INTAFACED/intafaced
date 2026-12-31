@@ -101,9 +101,10 @@ export type Node = (method: string, params: unknown[]) => Promise<unknown>;
 export type Paid = { is: 'sent'; hash: string } | { is: 'lost'; words?: string } | { is: 'no'; refused: string; words: string };
 /** What the wallet is asked to send, and on which network. */
 export type Call = ReturnType<typeof callOf> & { readonly chainId: number };
-export type Pay = (call: Call, owner: string, count: number) => Promise<Paid>;
-/** The number that the wallet's next payment takes. Null: nobody can say. It doesn't tell whether something waits. */
-export type Next = (owner: string, chainId: number) => Promise<number | null>;
+/** `urgent`: it takes the place of whatever has that number, and waits for nothing. */
+export type Pay = (call: Call, owner: string, count: number, how?: { readonly urgent?: true }) => Promise<Paid>;
+/** The number that the wallet's next payment takes, or with `urgent` the first one that no block has. Null: nobody can say. It doesn't tell whether something waits. */
+export type Next = (owner: string, chainId: number, how?: { readonly urgent?: true }) => Promise<number | null>;
 /** Whether something of the wallet can still go in beside what takes that number, or beside something that takes none. Null: nobody can say. */
 export type Waits = (owner: string, chainId: number, taking: number | null) => Promise<boolean | null>;
 /** What became of one that was given a number, for the wallet that we made and for one that they brought. */
@@ -231,11 +232,13 @@ const REPLACED =
   'Another payment of your wallet went in instead of it, so this one can’t go through any more. Send it again if you still want it.';
 const TURNED_DOWN = 'The network turned it down. The money is in your wallet; only the network’s fee is gone.';
 const UNSEEN =
-  'The network knows of no such payment, so the money is in your wallet. If your wallet still asks about it, turn it down there.';
+  'The network knows of no such payment. If your wallet still has it, it can still go through, so turn it down there before you send it again.';
 const NOBODY_KNOWS = 'Nobody can say any more what became of it. Look at what your wallet has before you do it again.';
 const WENT_ONCE = 'You sent it once more, and it went out only once: as the later one.';
 const SLOW =
   'It isn’t through yet, and it may still go through. If you send something else from this wallet, that takes its place: only one of the two can go in.';
+const BEHIND =
+  'It isn’t through yet: something that you sent before it from this wallet isn’t either. It can still go through after that one, so don’t send it again.';
 const LOOK_AGAIN = 'Look again. Nothing left.';
 const ELSE = `Another account stands here now. ${LOOK_AGAIN}`;
 const NO_ACCOUNT = unread('Which account this goes to couldn’t be read. Nothing left. Try again in a moment.');
@@ -1693,7 +1696,7 @@ export function createSending(deps: SendingDeps) {
   }
   /** A payment out of the wallet whose answer was lost. `seen`: those that fit it, as a list of the network tells them. */
   async function found(kept: Book, one: Entry, seen: readonly { readonly hash: string; readonly at: number }[]): Promise<void> {
-    const taken = new Set(kept.list().flatMap((each) => each.tx ?? []));
+    const taken = new Set(kept.list().flatMap((each) => (each.id === one.id ? [] : (each.tx ?? []))));
     const since = one.sentAt ?? one.at;
     const it = deps.ours(one.owner) ? undefined : seen.find((each) => !taken.has(each.hash) && each.at >= since - 60_000);
     const fate: Fate | null = it ? { is: 'waits', hash: it.hash, words: null } : await fateNow(one);
@@ -1705,17 +1708,28 @@ export function createSending(deps: SendingDeps) {
       }
       return;
     }
-    const hash = 'hash' in fate && fate.hash !== null ? low(fate.hash) : null;
+    // Its own hash says nothing new, unless the network shows it again.
+    const isOld = fate.is === 'waits' && fate.nonce === undefined && fate.hash !== null && low(fate.hash) === one.tx;
+    const hash = 'hash' in fate && fate.hash !== null && !isOld ? low(fate.hash) : null;
     counted(kept, one, fate);
     // the same payment, pressed once more since: both have one number, so it went out once
     if (hash !== null && taken.has(hash)) end(kept, one.id, WENT_ONCE, { tx: hash, ended: 'once' }, 'asking');
     else if (hash !== null) kept.change(one.id, { is: 'left', tx: hash, why: null }, 'asking');
     else if (fate.is !== 'waits') return void endsAs(kept, one, fate);
     else {
-      const why = fate.words ?? (fate.until !== undefined && fate.until <= now() ? SLOW : null);
+      const why = fate.words ?? (await slow(one, fate));
       return why === null || why === one.why ? undefined : kept.change(one.id, { why }, 'asking');
     }
     moved();
+  }
+  /**
+   * What the person hears of one that the network doesn't show for longer than anybody waits. Only of the wallet's next number it is true that whatever goes out
+   * next takes its place. Null: it isn't time for that yet, or nobody could say.
+   */
+  async function slow(one: Entry, fate: Fate): Promise<string | null> {
+    if (fate.is !== 'waits' || !fate.again || fate.until === undefined || fate.until > now()) return null;
+    const next = await deps.next(one.owner, one.door!.chainId).catch(() => null);
+    return next === null ? null : next === one.count ? SLOW : BEHIND;
   }
   async function mined(kept: Book, one: Entry, seen: readonly VenueDeposit[]): Promise<void> {
     if (seen.some((each) => low(each.txHash) === one.tx)) return kept.change(one.id, { endedAt: now() }, 'left');
@@ -1724,7 +1738,9 @@ export function createSending(deps: SendingDeps) {
     // Their wallet may have sent it anew by itself, and then it is there under another hash.
     const hash = 'hash' in fate && fate.hash !== null ? low(fate.hash) : one.tx;
     counted(kept, one, fate);
+    const why = await slow(one, fate);
     if (fate.is === 'done') kept.change(one.id, { tx: hash, endedAt: now() }, 'left');
+    else if (why !== null) kept.change(one.id, { is: 'asking', why }, 'left');
     else if (hash !== one.tx) kept.change(one.id, { tx: hash }, 'left');
     else if (one.call !== null && one.count === null && !('nonce' in fate) && now() - (one.sentAt ?? one.at) >= UNSEEN_MS)
       end(kept, one.id, NOBODY_KNOWS, { ended: 'not known', doubt: true }, 'left');

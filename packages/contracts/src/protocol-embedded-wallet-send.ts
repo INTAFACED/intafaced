@@ -9,6 +9,11 @@ export const WALLET_SEND_TOO_MANY = 'wallet.send_too_many' as const;
 export const WALLET_SEND_FEE = 'wallet.send_fee' as const;
 /** It was closed: somebody pressed again since, or was told that it isn't sent, or it came too late. */
 export const WALLET_SEND_CLOSED = 'wallet.send_closed' as const;
+/** The same thing was handed in under another number, and there it can still go in. */
+export const WALLET_SEND_TWICE = 'wallet.send_twice' as const;
+/** Its owner froze their account, or nobody could say whether they did. What only takes something away still goes. */
+export const WALLET_SEND_FROZEN = 'wallet.send_frozen' as const;
+export const WALLET_SEND_FREEZE_UNREAD = 'wallet.send_freeze_unread' as const;
 
 const sendChainId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const transactionHash = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
@@ -58,7 +63,10 @@ export type ProtocolEmbeddedWalletHandedIn = z.infer<typeof protocolEmbeddedWall
 
 /** Before the passkey is asked. Every other press of that number is closed by it. One that is closed itself stays closed. */
 export const protocolEmbeddedWalletOpenInputSchema = z.object({ ...press, call: transactionHash, from: nonce }).strict();
-/** A call as large as a read may be, and its other fields and signature beside it. It goes in only while its press is open. */
+/**
+ * A call as large as a read may be, and its other fields and signature beside it. It goes in only while its press is open. A stop or a sign of life for
+ * protected money needs none, and takes the place of whatever has its number.
+ */
 export const protocolEmbeddedWalletSendInputSchema = z.object({ id: press.id, chainId: sendChainId, signed: typeTwo }).strict();
 export const protocolEmbeddedWalletSendOutputSchema = z.object({ hash: transactionHash });
 /**

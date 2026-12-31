@@ -83,6 +83,13 @@ const PLACE: Record<Where, string> = {
   ideas: 'your ideas',
   orders: 'your wallet for orders',
 };
+const ASKS: Record<Entry['kind'], string> = {
+  withdraw: 'the exchange',
+  payout: 'the bank',
+  deposit: 'the network',
+  send: 'the network',
+  fill: 'the network',
+};
 const BY_WALLET = 'Your wallet is sending it.';
 const ASKED: Record<Entry['kind'], string> = {
   withdraw: 'The exchange is being asked to send it.',
@@ -93,11 +100,16 @@ const ASKED: Record<Entry['kind'], string> = {
 };
 
 /**
- * Whether what is over still lies where it was. A payment that the wallet was asked for under a number says so only by how it ended. `doubt` alone is one from
- * before that was written down.
+ * Whether what is over still lies where it was. How it ended says so first. Without that it is one that nothing was asked for, or `doubt` from before that was
+ * written down.
  */
-const isHere = ({ count, ended, doubt }: Entry): boolean =>
-  count === null || ended === 'never' || ended === 'unseen' || (ended === null && doubt);
+const isHere = ({ count, ended, doubt }: Entry): boolean => ended === 'never' || (ended === null && (count === null || doubt));
+/** Of what is over and may not lie there: what is known of it. */
+const ENDED: Readonly<Record<string, string>> = {
+  once: 'It went out once, as the later one.',
+  replaced: 'Another payment took its place.',
+  unseen: 'The network doesn’t have it. Your wallet may, and then it can still go through.',
+};
 
 function stateOf(one: Entry, seen: Seen, busy: boolean): State {
   // the press that began it is still at work, and asks the wallet itself
@@ -231,7 +243,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
               where: 'on its way',
               words: late ? LATE : due === null ? `On its way to ${to === null ? name[there] : them}.` : lands(due, now),
             },
-    asking: { where: 'not known', words: one.kind === 'payout' ? UNANSWERED.replace('the exchange', 'the bank') : UNANSWERED },
+    asking: { where: 'not known', words: UNANSWERED.replace('the exchange', ASKS[one.kind]) },
     arrived:
       to === null
         ? { where: there, words: `It is in ${name[there]}.` }
@@ -241,12 +253,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       ? { where: here, words: stands }
       : {
           where: 'not known',
-          words:
-            one.ended === 'not known'
-              ? 'Nobody can say what became of it.'
-              : one.tx === null
-                ? 'Another payment took its place.'
-                : 'It went out once, as the later one.',
+          words: ENDED[one.ended ?? (one.tx === null ? 'replaced' : 'once')] ?? 'Nobody can say what became of it.',
         },
     'not credited': { where: 'outside', words: 'It lies at the exchange’s address and doesn’t come back.' },
   };

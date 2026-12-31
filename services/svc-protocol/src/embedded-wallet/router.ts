@@ -10,9 +10,12 @@ import {
 import {
   WALLET_SEND_CLOSED,
   WALLET_SEND_FEE,
+  WALLET_SEND_FREEZE_UNREAD,
+  WALLET_SEND_FROZEN,
   WALLET_SEND_REAL_NETWORK,
   WALLET_SEND_REFUSED,
   WALLET_SEND_TOO_MANY,
+  WALLET_SEND_TWICE,
 } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import { gasSponsorFromSetting, type GasSponsorSetting } from './gas-sponsor.js';
 import {
@@ -60,6 +63,7 @@ import {
   type PaidSignatureStore,
 } from './paid-signatures.js';
 import { MemorySendStore, type SendStore } from './sends.js';
+import type { FrozenSend } from './while-frozen.js';
 
 export interface EmbeddedWalletRouterDeps extends EmbeddedWalletDeps {
   now?: () => Date;
@@ -75,6 +79,8 @@ export interface EmbeddedWalletRouterDeps extends EmbeddedWalletDeps {
   /** Where protected accounts are kept on a network, and whether a key is one this person showed us as theirs. */
   keeperOn?: (chainId: number) => Address | null;
   isOwnKey?: (userId: string, chainId: number, key: Address) => Promise<boolean>;
+  /** Null: this one may go, whether its owner froze their account or not. Without it nothing goes, because nobody could say. */
+  whileFrozen?: FrozenSend;
 }
 
 export function paidSignatureDeps(deps: EmbeddedWalletRouterDeps): PaidSignatureDeps {
@@ -102,6 +108,9 @@ const HTTP_CODE: Record<ProtocolEmbeddedWalletRefusal, TRPCError['code']> = {
   [WALLET_SEND_TOO_MANY]: 'TOO_MANY_REQUESTS',
   [WALLET_SEND_FEE]: 'BAD_REQUEST',
   [WALLET_SEND_CLOSED]: 'CONFLICT',
+  [WALLET_SEND_TWICE]: 'CONFLICT',
+  [WALLET_SEND_FROZEN]: 'FORBIDDEN',
+  [WALLET_SEND_FREEZE_UNREAD]: 'SERVICE_UNAVAILABLE',
 };
 
 export function embeddedWalletTrpcError(err: unknown): TRPCError {
@@ -134,9 +143,18 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
   const counter = signatureCounter({ ...node, paid, keeperOn: deps.keeperOn, isOwnKey: deps.isOwnKey });
   const sends = deps.sends ?? new MemorySendStore();
   const walletOf = walletsOf(deps.store, deps.seconds);
-  const send = walletNodeSender({ ...node, walletOf, sends, counted: counter.sent, now });
+  const send = walletNodeSender({
+    ...node,
+    walletOf,
+    sends,
+    counted: counter.sent,
+    keeperOn: deps.keeperOn ?? (() => null),
+    isOwnKey: deps.isOwnKey ?? (async () => false),
+    whileFrozen: deps.whileFrozen ?? (async () => 'unanswered'),
+    now,
+  });
   const whatWentIn = async (of: { wallet: Address; chainId: number }, from: number) => ({
-    handedIn: (await sends.handedIn(of, from)).map(({ maxFeePerGas, maxPriorityFeePerGas, ...one }) => ({
+    handedIn: (await sends.handedIn(of, from)).map(({ maxFeePerGas, maxPriorityFeePerGas, urgent: _, ...one }) => ({
       ...one,
       maxFeePerGas: maxFeePerGas.toString(),
       maxPriorityFeePerGas: maxPriorityFeePerGas.toString(),

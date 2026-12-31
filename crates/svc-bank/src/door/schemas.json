@@ -2073,7 +2073,8 @@
         ["weekday", 247],
         ["cap", 27],
         ["earnings", 470],
-        ["owner", 504]
+        ["owner", 504],
+        ["skip", 513]
       ],
       "catchall": "strict"
     },
@@ -4035,13 +4036,15 @@
         ["id", 487],
         ["name", 488],
         ["amount", 27],
-        ["dueAt", 489]
+        ["dueAt", 489],
+        ["pause", 514],
+        ["account", 515]
       ],
       "catchall": "strict"
     },
     {
       "t": "enum",
-      "values": ["reserve", "cancel"]
+      "values": ["reserve", "cancel", "resume", "release"]
     },
     {
       "t": "string",
@@ -4283,7 +4286,38 @@
     },
     {
       "t": "enum",
-      "values": ["metal"]
+      "values": ["metal", "pass", "passReturn"]
+    },
+    {
+      "t": "optional",
+      "in": 243
+    },
+    {
+      "t": "optional",
+      "in": 489
+    },
+    {
+      "t": "optional",
+      "in": 487
+    },
+    {
+      "t": "array",
+      "el": 7,
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["at", 516]],
+      "catchall": "strict"
     }
   ],
   "inputs": {
@@ -4395,6 +4429,7 @@
     "bankPay.cancel": 482,
     "bankPay.quote": 500,
     "bankPay.save": 501,
-    "bankPay.schedule": 502
+    "bankPay.schedule": 502,
+    "partnerPast": 517
   }
 }

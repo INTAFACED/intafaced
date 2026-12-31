@@ -1,5 +1,6 @@
 import { cmp } from './dec.ts';
-import type { Live } from '../plug.ts';
+import type { MembershipCheck } from '../plug/rooms/ai.ts';
+import type { GetPaidPart } from '../plug/rooms/get-paid.ts';
 import type { More } from '../plug/more.ts';
 import type { AssistantProposal } from '../plug/person.ts';
 
@@ -17,9 +18,7 @@ interface Page {
   shut: string | null;
   network: { coin: string };
 }
-interface Reader {
-  page(code: string): Live<Page>;
-}
+type Reader = Pick<GetPaidPart, 'freshPage'>;
 
 export function sameMembership(p: Payment, page: Page): boolean {
   const m = p.membership;
@@ -40,39 +39,33 @@ export function sameMembership(p: Payment, page: Page): boolean {
   );
 }
 
-/** Open only the owner's existing checkout. A changed, unavailable or late offer can never become a direct transfer. */
-export async function membership(more: Pick<More, 'part'> | undefined, p: Payment): Promise<string | null> {
-  if (!p.membership || !more) return null;
-  const code = p.membership.code;
-  if (!/^[A-Za-z0-9_-]{12,40}$/.test(code)) return null;
+const unread = { is: 'unread' } as const;
+
+/** Wait for a new answer to this press. The checkout may still have the previous price in its display cache. */
+export async function membershipCheck(more: Pick<More, 'part'> | undefined, p: Payment): Promise<MembershipCheck> {
+  const code = p.membership?.code;
+  if (!more || !code || !/^[A-Za-z0-9_-]{12,40}$/.test(code)) return unread;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const room = (await more.part('get-paid')) as Reader;
-    const page = room.page(code);
-    return await new Promise<string | null>((resolve) => {
-      let off: (() => void) | undefined,
-        finished = false;
-      function finish(value: string | null) {
-        if (finished) return;
-        finished = true;
-        clearTimeout(timer);
-        off?.();
-        resolve(value);
-      }
-      const timer = setTimeout(() => finish(null), 6000);
-      function look() {
-        try {
-          const result = page.read();
-          if (result.is === 'loading') return;
-          finish(result.is === 'known' && sameMembership(p, result.value) ? 'get-paid/buy-' + code : null);
-        } catch {
-          finish(null);
-        }
-      }
-      off = page.watch(look);
-      if (finished) off();
-      else look();
+    const read = async (): Promise<MembershipCheck> => {
+      const room = (await more.part('get-paid')) as Reader;
+      const answer = await room.freshPage(code);
+      if (!('done' in answer)) return unread;
+      return sameMembership(p, answer.done) ? { is: 'ready', page: 'get-paid/buy-' + code } : { is: 'changed' };
+    };
+    const timeout = new Promise<MembershipCheck>((resolve) => {
+      timer = setTimeout(() => resolve(unread), 6000);
     });
+    return await Promise.race([read(), timeout]);
   } catch {
-    return null;
+    return unread;
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+/** Open only the owner's matching checkout. An unavailable or changed offer never becomes a direct transfer. */
+export async function membership(more: Pick<More, 'part'> | undefined, p: Payment): Promise<string | null> {
+  const check = await membershipCheck(more, p);
+  return check.is === 'ready' ? check.page : null;
 }

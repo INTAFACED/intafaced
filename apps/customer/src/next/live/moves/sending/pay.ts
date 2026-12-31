@@ -57,11 +57,11 @@ const asksOf =
  * The number that the next payment takes. Of the wallet we made our service knows what waits under it, and whether that gives its number back. It says nothing
  * about what is on its way.
  */
-export const next: Next = async (address, chainId) => {
+export const next: Next = async (address, chainId, how) => {
   const own = clientOf(address);
-  if (own) return (await own.client?.next?.(chainId)) ?? null;
+  if (own) return (await own.client?.next?.(chainId, how?.urgent)) ?? null;
   const [node, place] = [nodeFor(address, chainId), await later()];
-  return node && place ? place.nextOf(asksOf(node), address) : null;
+  return node && place ? place.nextOf(asksOf(node), address, how?.urgent) : null;
 };
 
 export const waits: Waits = async (address, chainId, taking) => {
@@ -89,12 +89,12 @@ export const landed: Landed = async (owner, chainId, hash) => {
   return node && place ? place.fateByHash(asksOf(node), hash) : { is: 'waits', hash, words: null };
 };
 
-export const pay: Pay = async (call, owner, count) => {
+export const pay: Pay = async (call, owner, count, how) => {
   const own = clientOf(owner);
   if (own) {
     const { client } = own;
     if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
-    const sent = await client.sendTransaction(own.id, { ...call, nonce: count });
+    const sent = await client.sendTransaction(own.id, { ...call, nonce: count, ...(how?.urgent ? { urgent: true } : {}) });
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };
     if (sent.failure === 'replaced' && !sent.nothingSent) return no('wallet.replaced', TOOK_ITS_PLACE);
     const words = await later();
@@ -105,7 +105,10 @@ export const pay: Pay = async (call, owner, count) => {
     return no(`wallet.${sent.failure}`, words?.payWords(sent.failure, sent.waits) ?? 'Your wallet didn’t send it. Nothing left.');
   }
   const { chainId, ...asked } = call;
-  const sent = await sign({ kind: 'transaction', ...asked, nonce: `0x${count.toString(16)}` }, chainId);
+  const node = how?.urgent ? nodeFor(owner, chainId) : null;
+  // Under a number that is taken a network lets only one in that offers more. What the other one offers nobody has to tell, so this offers a lot more.
+  const offer = node && (await (await later())?.offerAhead(asksOf(node), owner, count, call).catch(() => null));
+  const sent = await sign({ kind: 'transaction', ...asked, ...offer, nonce: `0x${count.toString(16)}` }, chainId);
   if (sent.status === 'sent') return { is: 'sent', hash: sent.hash };
   if (sent.status === 'rejected') return no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.');
   // a wallet that ran out of time or broke off may still have sent it

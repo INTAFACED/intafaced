@@ -61,7 +61,9 @@ import { usePlan, valid, shifted, type Plan } from './plan';
 import { Band, Count, rungColumns, Rungs } from './Ladder';
 import { Field, Head } from '../look';
 import { Margin } from './Margin';
+import { TargetResults, TargetRow, TargetsLeft } from './Targets';
 import { TrailField } from './TrailField';
+import { OrderNote } from '../after/OrderNote';
 import { UnitPick, type UnitChoice } from './UnitPick';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
@@ -172,7 +174,7 @@ const AWAY = [
 ] as const;
 /** A stop or a target: its field, and what puts its price at a distance. */
 interface Exit {
-  kind: 'stop' | 'target';
+  kind: string;
   name: string;
   /** Whether it stands above the price. */ up: boolean;
   set(price: string): void;
@@ -304,7 +306,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const reason = depth ? 'Book depth' : !smaller ? null : roomy ? 'Price room' : 'Size step';
   // The ticket is a new object at every draw; only push into `link` when the chart-visible draft/preview fields actually change.
   // A ladder that can't be placed at these prices keeps its lines, so that a hand can pull them back.
-  const { pullStop: moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo } = t,
+  const { pullStop: moveStop, pullTarget, kindTo, limitTo, fromTo, toTo } = t,
     wrong = t.ladder && t.turnedDown ? null : t.issue;
   // An incomplete amount or a pending permission hides the chart proposal, not the side button.
   // Hidden Activity tabs unregister until they are shown again.
@@ -344,10 +346,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             draft: opens,
             preview: v,
             move: moveStop,
-            moveTarget: (to) => {
-              enableTarget(true);
-              targetTo(to);
-            },
+            moveTarget: pullTarget,
             movePrice: (to) => {
               kindTo('limit');
               limitTo(to);
@@ -356,7 +355,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           }
         : null,
     );
-  }, [link, linkKey, v, opens, wrong, moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo]);
+  }, [link, linkKey, v, opens, wrong, moveStop, pullTarget, kindTo, limitTo, fromTo, toTo]);
   useEffect(
     () => () => {
       lastLink.current = null;
@@ -416,7 +415,18 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         <Field label={`${guardCap} price`} step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />
       ),
     });
-  if (!selected && t.targetEnabled)
+  t.targets.fields.forEach((_, i) => {
+    const name = `Target ${i + 1}`;
+    if (!selected)
+      exits.push({
+        kind: name,
+        name,
+        up: side === 'long',
+        set: (at) => t.targets.set(i, { at }),
+        field: <TargetRow i={i} targets={t.targets} step={step} />,
+      });
+  });
+  if (!selected && t.targetEnabled && t.targets.fields.length === 0)
     exits.push({
       kind: 'target',
       name: 'Target',
@@ -899,6 +909,18 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               {t.targetEnabled ? '− Target' : '+ Target'}
             </button>
           )}
+          {!selected && t.targets.offered && !t.targets.full && (
+            <button
+              type="button"
+              title="Close a part of the trade at each price"
+              onPointerEnter={TargetRow.near}
+              onClick={() => t.targets.more(t.targetValue)}
+            >
+              + Another target
+            </button>
+          )}
+          {!selected && t.targets.fields.length > 0 && <TargetsLeft targets={t.targets} />}
+          <OrderNote m={m} />
           {rests && (
             <label>
               <input
@@ -1024,7 +1046,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                 </small>
               </div>
             </div>
-            {(ifStop != null || ifTarget != null) && (
+            {(ifStop != null || ifTarget != null || v?.targets) && (
               <div className="wholeRisk">
                 <Pair
                   name={
@@ -1061,7 +1083,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                       {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m), guarded)}</small>}
                     </span>
                   )}
-                  {ifTarget != null && (
+                  {ifTarget != null && !v?.targets && (
                     <span>
                       {exitLabel('target')}
                       <b className={tone(ifTarget)}>{makes(ifTarget)}</b>
@@ -1069,6 +1091,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                     </span>
                   )}
                 </div>
+                {v?.targets && stands('target') && <TargetResults list={v.targets} m={m} />}
               </div>
             )}
           </div>

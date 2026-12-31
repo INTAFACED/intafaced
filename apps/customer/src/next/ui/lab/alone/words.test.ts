@@ -25,6 +25,8 @@ import {
   keptOf,
   knowOf,
   laneOf,
+  meanOf,
+  noLane,
   lossOf,
   madeOf,
   missingIn,
@@ -346,7 +348,8 @@ it('says behind as plainly as ahead', () => {
   const test = ['2', '-1', '2', '-1', '2', '-1', '2', '-1'],
     all = (n: number, one: string): string[] => Array.from({ length: n }, () => one);
   expect(besideWords([], test).tone).toBe('');
-  expect(besideWords(['-1'], test).tone).toBe('');
+  // The headline above it says "Too early to say" already (`madeOf`), so this one only counts.
+  expect(besideWords(['-1'], test)).toEqual({ tone: '', words: `After 1 trade: −1.00% a trade, and its test +0.50%.` });
   expect(besideWords(all(6, '-1'), test)).toMatchObject({
     tone: 'down',
     words: expect.stringMatching(/^Much worse than its test/) as string,
@@ -359,6 +362,19 @@ it('says behind as plainly as ahead', () => {
   expect(usual).toBe('5');
   expect([Number(low) <= -1, Number(high) >= 11]).toEqual([true, true]);
   expect(laneOf(test, 10)).toEqual(lane);
+});
+// Catches: "a bad run +8.3%" out of a few trades that happened to come out well, and a lane from a test that can't carry one.
+it('lets a bad run lose, and draws nothing where the test is too small to say', () => {
+  const nine = ['8.2', '8.2', '-4.6', '8.2', '-4.6', '8.2', '8.2', '-4.6', '8.2'];
+  expect(Number(meanOf(nine))).toBeGreaterThan(3.9);
+  expect(
+    laneOf(nine, 9)
+      .slice(1)
+      .every((one) => Number(one.low) < 0),
+  ).toBe(true);
+  expect(noLane(nine)).toBeNull();
+  expect(noLane(nine.slice(0, 7))).toMatch(/only 7 trades/);
+  expect(noLane(nine.map(() => '3'))).toMatch(/None of the 9 trades/);
 });
 // Catches: a green "It has made $4.12" after two trades, over a line that says it is too early to say.
 it('begins with the doubt while a run that made money has too few trades', () => {

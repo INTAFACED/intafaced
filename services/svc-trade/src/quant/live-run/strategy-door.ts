@@ -802,11 +802,13 @@ export class StrategyDoor {
 
   // Watching
 
-  async list(principal: Principal): Promise<{ runs: RunOut[] }> {
+  async list(principal: Principal): Promise<{ runs: RunOut[]; asOf: string }> {
     const { signals } = this.deps;
-    if (!signals) return { runs: [] };
+    // Count time spent waiting for a read against its freshness, even when nothing changed.
+    const asOf = this.deps.now().toISOString();
+    if (!signals) return { runs: [], asOf };
     const all = await this.standing(principal);
-    return { runs: (await Promise.all(all.map((r) => this.view(signals, r, all)))).filter((one) => one !== null) };
+    return { runs: (await Promise.all(all.map((r) => this.view(signals, r, all)))).filter((one) => one !== null), asOf };
   }
 
   async get(principal: Principal, runId: string): Promise<RunOut> {

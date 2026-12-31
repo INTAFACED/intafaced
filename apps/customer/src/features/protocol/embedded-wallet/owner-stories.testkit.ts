@@ -299,11 +299,18 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
     wrong,
     step,
     isGone: gone,
-    /** Which numbers have to stay with those that this page called sent, as long as the network has them. */
+    /** Which numbers have to stay with those that this page called sent, as long as the network has them and nobody has waited too long. */
     held: (page: Page, who: Name, chainId: number): number[] =>
       // A node that is behind itself gives an old number by itself.
       (at(who, chainId)?.chain.at.behind ? [] : page.since.gave)
-        .filter((one) => one.chainId === chainId && page.since.sure.has(one.hash) && at(who, chainId)?.chain.waiting.has(one.hash))
+        .filter(
+          (one) =>
+            one.chainId === chainId &&
+            page.since.sure.has(one.hash) &&
+            at(who, chainId)?.chain.waiting.has(one.hash) &&
+            // After that it offered too little, and nothing gets through behind it.
+            now() < one.at + WAIT_MS,
+        )
         .map((one) => one.nonce),
     /** What a new one gets as its number. */
     numbers(page: Page, press: Press, held: readonly number[], pending: bigint | null): void {
@@ -518,6 +525,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       const { nonce = 0, to = '', value = 0n, data = '0x', maxFeePerGas = 0n, maxPriorityFeePerGas = 0n } = tx;
       const hash = viem.keccak256(raw);
       this.leaves(run, hash);
+      this.isAlone(run, { hash, nonce, call: callOf({ chainId: tx.chainId, to: to ?? '', value: viem.toHex(value), data }) });
       const known = since.gave.find((one) => one.hash === hash);
       known?.by.add(run);
       if (known?.maybe) return known;
@@ -543,6 +551,11 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       };
       since.gave.push(one);
       return one;
+    },
+    /** What does the same under another number is known to this page, and can still go in: then this one never leaves the page. */
+    isAlone(run: Run, { hash, nonce, call }: Pick<Handed, 'hash' | 'nonce' | 'call'>): void {
+      const twin = alive(run).find((one) => one.hash !== hash && one.call === call && one.nonce !== nonce);
+      if (twin) wrong('twice', `${name(run)} was handed in with number ${nonce}, and the same thing can still go in with ${twin.nonce}`);
     },
     /** Whoever hands in said to this press what is out, as it was at that moment, or nothing. */
     hearsOut(run: Run, when: number | null): void {
@@ -699,6 +712,10 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         replaced: isUsed && !out && (!wasOut || run.isSettled),
         fee: has !== null && has < BigInt(press.asked.value) + gas * least + 1n,
         chain: heard.has('chain') || !needs || gas * least > MOST_FEE || (pending !== null && pending < BigInt(nonce)),
+        frozen: heard.has('frozen'),
+        freeze_unread: heard.has('freeze_unread'),
+        // The very same thing has another number, and can still go in there.
+        twice: heard.has('twice') || [...knows(run), ...ours.notes()].some((one) => one.call === call && one.nonce !== nonce),
         in_doubt: heard.has('in_doubt') || run.beside || knows(run).length > 0 || (pending !== null && pending > BigInt(nonce)),
         // It may be out when somebody said nothing or half of it, when it was handed in, and beside something that is under way in another tab.
         down:

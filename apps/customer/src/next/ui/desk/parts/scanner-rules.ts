@@ -152,7 +152,8 @@ export interface Since {
   at: Time;
   /** The change of the contracts themselves, so that a price that moved is no change of open interest. */
   held: number;
-  price: number;
+  /** Null: no price of now, while prices reconnect for example. */
+  price: number | null;
 }
 /** By the hours they cover. */
 export type Told = Readonly<Record<number, Readonly<Record<MarketId, InterestSince>>>>;
@@ -260,7 +261,7 @@ export class Interest {
           held = num(one?.change),
           then = positive(one?.mark),
           mark = this.now.get(id)?.mark;
-        return one && held !== null && then !== null && mark ? { at: one.from, held, price: mark / then - 1 } : null;
+        return one && held !== null ? { at: one.from, held, price: mark && then !== null ? mark / then - 1 : null } : null;
       };
     const start = this.start(now, span);
     return (id) => {

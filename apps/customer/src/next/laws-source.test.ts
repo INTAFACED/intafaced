@@ -1371,12 +1371,16 @@ live/money/activity.ts
   =ever → closed | cost
   =fees → cost ×2
   =feesAll → cost
+  =inPercent → mul·half-up | mul#0:share
   =into → put
+  =isPaidBuy → cost
   =isSale → sold
   =maxTo → min#0:to | min#1:to
   =minFrom → max#0:from | max#1:from
+  =moved → open
   =out → put
   =paid → funding
+  =partial → fee | effect
   =parts → amount | effect
   =price → size | price
   =profit → profit
@@ -1394,14 +1398,15 @@ live/money/activity.ts
   Fees → fees ×2
   From (UTC) → from
   Funding → funding ×2
-  Opened (UTC) Closed (UTC) Market Side Size Entry Exit Net re → size | entry | exit | result
+  Known amounts only → fee | effect
+  Opened (UTC) Closed (UTC) Market Side Size Entry Exit Net re → size ×2 | entry ×2 | exit ×2 | result ×2 | risk | against | favour
+  Rounding → rounding
   Sent → out
   Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
   To (UTC) → to
-  Rounding → rounding
   To and from sub-accounts, vaults, staking and loans, not cou → apart
   Together → booked
-  Total → fee
+  Total → fee | total
   Trading → trading
   coinsSold() flatMap#0 → closed | cost
   daysOf() map#0 → add#0:market
@@ -2859,7 +2864,7 @@ live/orders/rules.ts
   .price → price
   .restIfStop → rest | makes
   .restIfTarget → rest | makes
-  .size → size.amount | size ×3 | sub#0:size
+  .size → size.amount | size ×3 | sub#0:size | remaining
   .slippage → slippage
   .stop → stop | trigger.price | trigger
   .target → target
@@ -4567,7 +4572,7 @@ ui/columns/coin.tsx
   , # of it → size
   .a → price
   .at → price | trigger
-  .price → entry | stop.trigger ×2 | stop ×2 | target.trigger | target | price ×3
+  .price → entry | stop.trigger ×2 | stop ×2 | target.trigger | target | price ×3 | trigger
   .size → size
   .stop → stop
   =About → about ×2
@@ -4575,7 +4580,7 @@ ui/columns/coin.tsx
   =brings → open
   =coinMark → stop.trigger | stop ×2 | stop.covers | size
   =fromWallet → price
-  =marks → entry | stop.trigger | stop ×4 | trail.away | stop.covers | stop.bare | size | target.trigger | target
+  =marks → entry | stop.trigger | stop ×4 | trail.away | stop.covers | stop.bare | size | target.trigger | target | trigger
   =sold → sold
   =stop → stop
   =waiting → price | size | filled
@@ -4734,7 +4739,7 @@ ui/columns/home.tsx
   swapped() cash#0 → usd
   target → target
   tradeAhead() → target.ahead | target | ahead
-  useOtherLines() map#0 → amount | each | price ×2 | stop.trigger | stop ×2 | stop.covers | failed.stop
+  useOtherLines() map#0 → on.says | amount | each | price ×2 | stop.trigger | stop ×2 | stop.covers | failed.stop
   useShares() usePart#1 → everything
   useSoonLines() map#0 → size ×2 | filled | price | trigger | stop.trigger | stop ×3 | stop.covers | stop.bare | target.trigger | target | carry | fired.left
 ui/columns/kept.ts
@@ -5778,7 +5783,7 @@ ui/desk/chart/Chart.tsx
   =proposed → price
   =q → mark
   =refused → no
-  =result → preview.ifStop
+  =result → preview.ifStop | makes
   =room → div·half-up | sub#0:price | sub#1:liquidation | div#1:price
   =set → price ×2
   =setup → volume
@@ -6362,18 +6367,25 @@ ui/desk/parts/FlowTools.tsx
 ui/desk/parts/Glance.tsx
   Account → words ×2
 ui/desk/parts/History.tsx
-  .value → value.closed | value
+  .against → against
+  .favour → favour
+  .value → value.closed ×2 | value ×2
   =f → funding
   =feeOf → fees
   =fundingOf → funding
   =made → profit
+  =reached → against
+  =risked → risk
   =shown → effect | amount
   =small → abs#0:value
+  =total → total
   Day() compact#0 → volume24h | openInterest
   Day() end#0 → low24h | high24h
+  How far the price went against it, and in its favour, from i → pct·2 ×2 | against | favour
+  Its first stop could have lost # → risk
   Market Funding Amount Time → amount
   Market → filled
-  No stop → result
+  No stop → result ×2
   Rate() pct#0 → rate
   Rate() → pct·4
   Unknown → size
@@ -6385,11 +6397,13 @@ ui/desk/parts/History.tsx
   liquidation → trigger | price
   of=<BorrowedPast → borrowed.before
   onScroll=<div → min#0:total ×2
-  row=<Table → result ×2 | said.amount | words | shown ×2 | what
+  row=<Table → result ×2 | words | shown ×2 | what
   since # → from ×2
   · Collateral adjustment → settlementAdjustment
   · Net fill → brings
   …No stop → size | entry | exit
+  …Save as a file → total
+  …not known → said.amount
   ▲ Buy ▼ Sell · Liquidation → size | price | fee
 ui/desk/parts/IfItMoves.tsx
   rises falls → abs#0:change
@@ -6625,6 +6639,30 @@ ui/desk/parts/PriceStudy.tsx
   at least# → pct·2 | distance
   at → price
   className=<span → openProfit
+ui/desk/parts/Results.tsx
+  .by → target.value | target
+  =average → of
+  =by → by ×2
+  =cut → cut
+  =read → value
+  Average R → averageR ×2
+  Average loss → averageLoss ×2 | lost
+  Average trade → average ×2
+  Average win → averageWin ×2
+  Best → best ×2
+  Deepest fall → drawdown ×2
+  Result → total ×2
+  Results by ## → pct·1 | winRate | averageWin | averageLoss | average | averageR | total
+  Win rate → pct·1 | winRate
+  Worst → worst ×2
+  aria-label=#: #. Show all again# → only.by
+  className=<td → averageWin | averageLoss | average | averageR | total
+  cut=<Notes → money.cut
+  onChange=Market → target.value | target
+  onChange=Setup → target.value | target
+  onChange=Side → target.value | target
+  value=Compare by → by
+  won, # lost → lost
 ui/desk/parts/RowExit.tsx
   down() addEventListener#1 → target ×2
 ui/desk/parts/ScanMenu.tsx
@@ -7099,6 +7137,13 @@ ui/desk/waits/index.tsx
   height=<rect → max·1
   with a line at # → price
   …At the trigger → price | undefined | effect
+ui/desk/wishes.ts
+  =NAMES → short
+  =SCANS → raw
+  =THINGS → raw
+  =TIME → raw
+  =title → short
+  panel() to#0 → add#0:kind
 ui/door/about.tsx
   =was → about
   About() useEffect#0 → about
@@ -8491,7 +8536,7 @@ ui/glass/stage-forms.tsx
   =name → size
   =near → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =other → gets | gives
-  =price → price
+  =price → price | target
   =safeOn → safeMoney ×2
   =safeOrBillsUnread → safeMoney ×2
   =safeSetting → value ×2
@@ -8503,7 +8548,7 @@ ui/glass/stage-forms.tsx
   =stopAt → stop.trigger | stop
   =sum → amount ×2 | many·8
   =swapSizingPx → worst | price ×2 | mark ×2
-  =targetAt → target.trigger | target
+  =targetAt → target.trigger | target | draft.target
   =then → after
   =toCent → toStep#0:x | toStep#2:way
   =usual → usual
@@ -8926,7 +8971,7 @@ ui/glass/stage-told.ts
   lists() gain#1 → result
   lists() map#0 → value
   lists() priced#1 → price
-  lists() says#1 → leverage
+  lists() says#1 → leverage | on.says
   lists() set#1 → add#1:booked
   lists() usd#0 → result | value
   market() share#1 → middle
@@ -9689,7 +9734,7 @@ ui/phone/forms.tsx
   =sum → amount ×2 | many·8 ×2 | x ×2
   =swapSizingPx → worst | price ×2
   =t → target.value | target
-  =targetAt → target.trigger | target
+  =targetAt → target.trigger | target | draft.target
   =terms → value.leverage | value ×2
   =then → after
   =usual → equity
@@ -9907,6 +9952,14 @@ ui/phone/pool.tsx
   =spot → left
   Pane() useLayoutEffect#0 → add#0:current
   movers() → add#0:target
+ui/phone/results.tsx
+  # each → average
+  .cut → value
+  .untold → value
+  =Sum → of
+  =cut → money.cut
+  Win rate, # of ## → pct·1 | winRate
+  of=<Sum → result | averageWin | averageLoss | average | averageR | total ×2
 ui/phone/roll.tsx
   =k → mark
   =p → value
@@ -10993,7 +11046,7 @@ live/markets/did.ts → 3 | 0
 live/markets/index.ts → 20 | 5
 live/markets/pasts.ts → 1 | 2
 live/markets/todo.ts → 13 | 4
-live/money/activity.ts → 12 | 10
+live/money/activity.ts → 12 | 12
 live/money/between.ts → 3 | 0
 live/money/cents.ts → 1 | 0
 live/money/coins.ts → 2 | 0
@@ -11215,7 +11268,7 @@ ui/desk/parts/DepthCost.tsx → 4 | 2
 ui/desk/parts/Exposure.tsx → 4 | 1
 ui/desk/parts/FlowTools.tsx → 4 | 7
 ui/desk/parts/Glance.tsx → 0 | 1
-ui/desk/parts/History.tsx → 7 | 7
+ui/desk/parts/History.tsx → 7 | 11
 ui/desk/parts/IfItMoves.tsx → 0 | 1
 ui/desk/parts/Keep.tsx → 6 | 6
 ui/desk/parts/LastVisit.tsx → 1 | 3
@@ -11228,6 +11281,7 @@ ui/desk/parts/MarketPeek.tsx → 4 | 1
 ui/desk/parts/Markets.tsx → 18 | 9
 ui/desk/parts/PortfolioRisk.tsx → 18 | 25
 ui/desk/parts/PriceStudy.tsx → 5 | 2
+ui/desk/parts/Results.tsx → 1 | 4
 ui/desk/parts/ScanMenu.tsx → 0 | 4
 ui/desk/parts/Scanner.tsx → 9 | 17
 ui/desk/parts/Shared.tsx → 11 | 14
@@ -11246,6 +11300,7 @@ ui/desk/parts/tape-from.ts → 1 | 0
 ui/desk/protection.ts → 5 | 2
 ui/desk/shortcuts.ts → 1 | 0
 ui/desk/waits/index.tsx → 11 | 7
+ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
 ui/door/steps.tsx → 0 | 5
 ui/first/book.tsx → 19 | 29
@@ -11341,6 +11396,7 @@ ui/phone/index.tsx → 4 | 0
 ui/phone/opens.ts → 11 | 0
 ui/phone/pin.tsx → 3 | 1
 ui/phone/place.ts → 2 | 1
+ui/phone/results.tsx → 2 | 1
 ui/phone/roll.tsx → 0 | 1
 ui/phone/room-activity.tsx → 1 | 2
 ui/phone/room-markets.tsx → 0 | 2

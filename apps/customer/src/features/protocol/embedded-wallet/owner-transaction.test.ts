@@ -7,7 +7,7 @@ import { createApiClient } from '../../../shared/api';
 import { embeddedProvider } from './embedded-provider';
 import { createEmbeddedWalletApi } from './embedded-wallet-api';
 import { waitsWords } from './owner-words';
-import { CHAIN, hex, network, ourService, TO, type Raw } from './owner-transaction.testkit';
+import { CHAIN, hex, network, ourService, STOP, TO, type Raw } from './owner-transaction.testkit';
 import { ownerProviderClient, type ClientResult, type NodeRead, type WalletTransaction } from './provider-client';
 
 /** `clock`: it goes on only when a test says so. */
@@ -312,7 +312,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       expect(await page.send({ nonce: 0 }), 'whoever still asks for the first one').toEqual(NEVER_COMES);
     });
 
-    it('one that the network has but no block takes gives its number back too, to whoever wasn’t told that it is sent', async () => {
+    it('one that the network has but no block takes gives its number back too', async () => {
       const p = person();
       const first = await p.page();
       expect(await first.send()).toMatchObject({ ok: true });
@@ -320,11 +320,10 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       p.chain.mine();
       const pending = (page: typeof first) => page.read('eth_getTransactionCount', [p.wallet.address, 'pending'], CHAIN);
       expect(await leavesAs(first)).toEqual([1, true, true]);
-      p.clock.now += 5 * MINUTE;
-      // Catches: the number of one that this page called sent, given to the next one, which would push it out.
+      p.clock.now += 5 * MINUTE - 1;
+      // Catches: the number of one that this page called sent a moment ago, given to the next one, which would push it out.
       expect(await leavesAs(first), 'what comes next stands behind it').toEqual([1, true, true]);
       const page = await p.page();
-      p.clock.now -= 1;
       expect(await leavesAs(page), 'nobody gets its number while it is waited for').toEqual([1, true, true]);
       p.clock.now += 1;
       expect(await leavesAs(page), 'the next one takes its number, and one that is only signed doesn’t').toEqual([0, false, true]);
@@ -483,11 +482,122 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     expect(await page.send()).toMatchObject({ ok: true });
     expect(await page.send({ nonce: 1, value: '0x8' })).toMatchObject({ ok: true });
     // The very same again a moment later is more likely a second click than a second wish, so it waits for the first to be in a block.
-    expect(await page.send({ nonce: 2 })).toMatchObject({ failure: 'in_doubt', waits: { to: TO } });
+    expect(await page.send({ nonce: 2 })).toMatchObject({ failure: 'twice', nothingSent: true, waits: { to: TO } });
     p.chain.mine();
     expect(await page.send({ nonce: 2 })).toMatchObject({ ok: true });
     p.chain.mine();
     expect(p.chain.mined.size).toBe(3);
+  });
+
+  // Catches: one payment that goes in twice, because it waits under a later number that nobody looked at.
+  describe('the same thing never goes out under a second number while the first can still go in', () => {
+    /** Two in a row, and the network has forgotten both. */
+    const forgotten = async () => {
+      const p = person();
+      const first = await p.page();
+      expect(await first.send()).toMatchObject({ ok: true });
+      expect(await first.send({ nonce: 1, value: '0x8' })).toMatchObject({ ok: true });
+      const both = [...p.chain.waiting.values()];
+      p.chain.forget();
+      p.clock.now += 5 * MINUTE;
+      return { p, first, both };
+    };
+    it.each(['in the same page', 'on another device'])('under a lower one, however often it is pressed: %s', async (where) => {
+      const { p, first, both } = await forgotten();
+      const page = where === 'in the same page' ? first : await p.page();
+      expect(await page.next(CHAIN)).toBe(0);
+      const asked = p.passkey.asked();
+      for (const _ of [1, 2, 3])
+        expect(await page.send({ value: '0x8' })).toMatchObject({ failure: 'twice', nothingSent: true, waits: { to: TO } });
+      expect(p.passkey.asked(), 'and nobody signs for nothing').toBe(asked);
+      // Something else fills the number before it, with a word first, and then the one that waited goes in by itself: once.
+      expect(await page.send({ value: '0x9' })).toMatchObject({ failure: 'in_doubt', waits: { instead: true } });
+      expect(await page.send({ value: '0x9' })).toMatchObject({ ok: true });
+      p.chain.take(both[1]!);
+      p.chain.mine();
+      expect([...p.chain.mined.values()].map((raw) => viem.parseTransaction(raw).value)).toEqual([9n, 8n]);
+    });
+    it('under a higher one, also when its answer got lost', async () => {
+      const p = person();
+      const page = await p.page();
+      p.service.does = 'is late';
+      expect(await page.send()).toEqual(LOST);
+      p.service.does = 'takes';
+      p.arrives();
+      expect(await (await p.page()).send({ nonce: 1 })).toMatchObject({ failure: 'twice', nothingSent: true });
+      p.chain.mine();
+      expect(await (await p.page()).send({ nonce: 1 }), 'and once more when somebody wants that after it went in').toMatchObject({
+        ok: true,
+      });
+    });
+    it('also when the page never heard of the first: our service doesn’t take it', async () => {
+      const { p, first } = await forgotten();
+      const { open } = p.door;
+      p.door.open = async (...one) => (await open(...one))?.filter(({ nonce }) => nonce === 0) ?? null;
+      await first.send({ value: '0x8' });
+      expect(await first.send({ value: '0x8' })).toMatchObject({ failure: 'twice', nothingSent: true });
+      expect(p.chain.waiting.size).toBe(0);
+    });
+  });
+
+  // Catches: money that somebody takes out while its owner waits for a payment that hangs.
+  describe('a stop for protected money', () => {
+    const stop = { data: STOP, value: '0x0', urgent: true } as const;
+    const isIn = (p: ReturnType<typeof person>) => {
+      p.chain.mine();
+      return [...p.chain.mined.values()].map((raw) => viem.parseTransaction(raw).data);
+    };
+    it('takes the place of what hangs, in any page, without a word before', async () => {
+      const p = person();
+      const page = await p.page();
+      expect(await page.send()).toMatchObject({ ok: true });
+      expect(await page.next(CHAIN, true)).toBe(0);
+      expect(await page.send(stop)).toMatchObject({ ok: true });
+      expect(isIn(p)).toEqual([STOP]);
+    });
+    it('goes out beside a press that waits for its passkey, and that one doesn’t go in after it', async () => {
+      const p = person();
+      const [page, other] = [await p.page(), await p.page()];
+      let go = (_: undefined): void => {};
+      p.faults.passkey = () => new Promise((resolve) => (go = resolve));
+      const waits = other.send();
+      await vi.waitFor(() => expect(p.passkey.asked() + p.steps.length).toBeGreaterThan(0));
+      p.faults.passkey = undefined as never;
+      expect(await page.send(stop)).toMatchObject({ ok: true });
+      go(undefined);
+      expect(await waits).toMatchObject({ ok: false });
+      expect(isIn(p)).toEqual([STOP]);
+    });
+    it('waits for nobody’s list, and offers more each time that it offered too little', async () => {
+      const p = person();
+      const page = await p.page();
+      p.chain.at.price *= 3n;
+      expect(await page.send()).toMatchObject({ ok: true });
+      p.chain.at.price /= 3n;
+      const { handedIn } = p.door;
+      p.door.handedIn = () => new Promise(() => {});
+      const fresh = await p.page();
+      const said: unknown[] = [];
+      for (let n = 0; n < 4 && !said.includes(true); n += 1) {
+        const one = await fresh.send(stop);
+        said.push(one.ok || one.failure);
+      }
+      expect(said.at(-1)).toBe(true);
+      expect(new Set(said.slice(0, -1))).toEqual(new Set(said.length > 1 ? ['fee_rose'] : []));
+      p.door.handedIn = handedIn;
+      expect(isIn(p)).toEqual([STOP]);
+    });
+    it('pressed again a moment later is the same one, and after a while a dearer one', async () => {
+      const p = person();
+      const page = await p.page();
+      expect(await page.send(stop)).toMatchObject({ ok: true });
+      expect(await page.send(stop)).toMatchObject({ ok: true });
+      expect(p.passkey.asked()).toBe(1);
+      p.clock.now += 31_000;
+      expect(await page.send(stop)).toMatchObject({ ok: true });
+      expect([p.passkey.asked(), p.chain.waiting.size]).toEqual([2, 1]);
+      expect(isIn(p)).toEqual([STOP]);
+    });
   });
 
   describe('signing out', () => {
@@ -786,15 +896,16 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     },
   );
 
-  // Catches: "send anything else: that takes its place", where this page puts it behind the one that it called sent.
-  it('one that offers too little is freed by something else that is sent once the page is loaded anew', async () => {
+  // Catches: one that offers too little, and everything behind it, stuck for as long as the page that called it sent is open.
+  it('one that offers too little is freed by something else that is sent, in the page that sent it and in any other', async () => {
     const p = person();
     const first = await p.page();
     expect(await first.send()).toMatchObject({ ok: true });
     p.chain.at.price = 9n * 10n ** 9n;
     p.chain.mine();
+    expect(await leavesAs(first), 'for a while it stays in front').toEqual([1, true, true]);
     p.clock.now += 5 * MINUTE;
-    expect(await leavesAs(first), 'here it stays in front').toEqual([1, true, true]);
+    expect(await leavesAs(first)).toEqual([0, false, true]);
     const page = await p.page();
     expect(await leavesAs(page)).toEqual([0, false, true]);
     await page.send({ value: '0x8' });
