@@ -1,5 +1,4 @@
-print(Object.keys(kit).join(' ')); print(Object.keys(t).join(' '));
-t = await home('phone'); const p = t.page; const say = async n => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1400)); };
-await p.goto('/home'); await kit.wait(2500);
-await t.ask('long ETH risk $100 stop 2%'); await kit.wait(2000); await say('50-search-trade');
-print(String(await kit.pressable(p)).slice(0,1500));
+t = await home('phone'); const p = t.page; const say = async (n,k=900) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
+await p.getByRole('button',{name:'Review',exact:true}).click(); await kit.wait(1500); await say('51-review');
+print(String(await kit.pressable(p)).slice(0,900));
+const b = p.getByRole('button',{name:/^(Long|Buy|Open|Hold|Send|Yes)/}).last(); print('last button', await b.innerText().catch(()=>'-'));
