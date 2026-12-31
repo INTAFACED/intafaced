@@ -1,7 +1,8 @@
 const p = t.kp; await p.bringToFront();
-await p.getByRole('textbox',{name:'How much',exact:true}).fill('800');
-await p.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(4000);
-const btns = await p.locator('button:visible:not([inert] button)').allInnerTexts().then(a=>a.filter(Boolean)); print(btns);
-const box = p.locator('input[type=checkbox]'); if (await box.count()) await box.first().check({force:true});
-const name = btns.find(x=>/^Hold/.test(x)); await t.hold(name); await p.waitForTimeout(20000);
-const s = await p.locator('body').innerText(); print(s.slice(s.lastIndexOf('Protected money')).slice(0,700));
+for (const path of ['/','/uc/activity','/uc/account']) {
+  await p.goto('https://app.local-test.invalid'+path); await p.waitForTimeout(7000);
+  const s = await p.locator('body').innerText();
+  const lines = s.split('\n'); const hits = lines.map((l,i)=>[l,i]).filter(([l])=>/payment above|limits is waiting|Needs you|needs you|Notification|messages|waiting/i.test(l));
+  print(path, p.url().replace(/^https:\/\/[^/]+/,''), hits.map(([l,i])=>lines.slice(i,i+3).join(' | ')));
+  print(await p.locator('button:visible:not([inert] button), a:visible').allInnerTexts().then(a=>a.filter(Boolean).slice(0,14).map(x=>x.replace(/\n/g,' '))));
+}
