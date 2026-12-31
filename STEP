@@ -1,8 +1,4 @@
-const p = globalThis.p, pg = p.page;
-const look = async(x)=>{ await x.reload(); await x.waitForTimeout(9000); const s=(await x.locator('body').innerText()).replace(/\n+/g,' / '); const i=s.indexOf('Uses $250'); return {s: s.slice(i,i+180), testButtons: await x.getByRole('button', {name:/^Test the first/}).count()}; };
-const phone = await look(pg); await p.snap('phone-done-reload');
-const laptop = await look(page); await t.snap('laptop-done-reload');
-await t.ask('my ideas').catch(()=>{});
-await page.goto(new URL('/my/ai', page.url()).href); await page.waitForTimeout(3000);
-const ideas = await page.evaluate(async()=>{ const r = await fetch('/api/lab/v1/ideas'); return {s:r.status, t:(await r.text()).slice(0,200)} });
-return {phone, laptop, ideas};
+await t.ask('test an idea'); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
+await t.snap('laptop-lab');
+return {url: page.url(), s: (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,2000)};
