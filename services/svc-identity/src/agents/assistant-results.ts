@@ -36,14 +36,14 @@ function matches(value: unknown, p: Idea) {
   return isDeepStrictEqual(expected, strategy.data);
 }
 /** The owner asks Lab to share one result. No names, prose, other tests or credentials ever go to the connector. */
-type Request = { base: string | undefined; headers: Record<string, string>; testId: string; idea: Idea; now?: number; since?: number };
+type Request = { base: string | undefined; headers: Record<string, string>; testId: string; idea: Idea; now?: number };
 const DAY = 86400000;
 const history = z.object({
   tests: z.array(
     z.object({ testId: z.uuid(), kind: z.enum(['try', 'final']), strategyId: z.string(), state: z.string(), startedAt: z.iso.datetime() }),
   ),
 });
-async function verified({ base, headers, testId, idea, now = Date.now(), since }: Request, send = fetch) {
+async function verified({ base, headers, testId, idea, now = Date.now() }: Request, send = fetch) {
   if (!base || !Object.keys(headers).length) return null;
   try {
     const ask = async (path: string) => {
@@ -62,15 +62,15 @@ async function verified({ base, headers, testId, idea, now = Date.now(), since }
     const today = Math.floor(now / DAY) * DAY;
     if (end % DAY !== 0 || end > today || end < today - DAY) return null;
     let finalId: string | undefined;
-    if (since !== undefined) {
-      if (!t.ideaId) return null;
+    // Lab reuses the same immutable test for the same terms, even after a new pairing.
+    if (t.ideaId) {
       const rows = history.parse(await ask('/v1/ideas/' + encodeURIComponent(t.ideaId) + '/tests')).tests;
-      const latest = rows.find((r) => r.kind === t.kind);
+      const latest = rows.find((r) => r.kind === t.kind && r.strategyId === t.strategyId);
       if (
         !latest ||
         latest.testId !== testId ||
         latest.strategyId !== t.strategyId ||
-        Date.parse(latest.startedAt) < since ||
+        latest.state !== 'done' ||
         Date.parse(latest.startedAt) > now + 5000
       )
         return null;
@@ -102,9 +102,9 @@ export async function readResult(input: Request, send = fetch): Promise<Assistan
   return (await verified(input, send))?.result ?? null;
 }
 /** Look for the final check in Lab itself. A person need not share either result with the connector. */
-export async function readChecks(input: Request & { since: number }, send = fetch): Promise<AssistantResult[] | null> {
+export async function readChecks(input: Request, send = fetch): Promise<AssistantResult[] | null> {
   const first = await verified(input, send);
-  if (!first || first.result.kind !== 'try') return null;
+  if (!first?.ideaId || first.result.kind !== 'try') return null;
   if (!first.finalId) return [first.result];
   const final = await verified({ ...input, testId: first.finalId }, send);
   if (

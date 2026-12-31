@@ -660,19 +660,25 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
       const { coin, interval, name } = yes.value.strategy;
       // The same words again, or other words for an idea they were changing, are one more try of it. On another coin or candle it is another idea:
       // its days are others.
+      const requested = how.days && daysOf(how.days);
       const idea =
         kept.idea ??
         (how.nothingKept
           ? undefined
           : kept.mine.find(
-              (one) => (how.idea ? one.ideaId === how.idea : one.name === name) && one.coin === coin && one.interval === interval,
+              (one) =>
+                (how.idea
+                  ? one.ideaId === how.idea
+                  : one.name === name && (!requested || (one.test.from === requested.from && one.heldBack.to === requested.to))) &&
+                one.coin === coin &&
+                one.interval === interval,
             ));
       const now: LabGoing = {
         strategy: yes.value.strategyId,
         name,
         coin,
         interval,
-        days: how.days ? daysOf(how.days) : days,
+        days: requested ?? days,
         costs,
         ...(kept.draft.startMoney ? { money: kept.draft.startMoney } : {}),
         ...(how.nothingKept ? { nothingKept: true } : {}),

@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import type { AssistantReview } from '@intafaced/contracts/identity-assistant-procedures';
 import { matchesReview, type ReviewRead } from './assistant-review.js';
 import type { Principal } from '@intafaced/auth';
 import {
@@ -325,6 +326,7 @@ export class StrategyDoor {
     // Version 8 belongs to jobs, including before the first signature has left the wallet.
     if ((input.runId[14] === '8') !== Boolean(input.assistantJob))
       return refuse('quant.live_request_invalid', 'open the original proposal in Your AI to continue this run', 409);
+    let checks: AssistantReview['checks'];
     let checkedWarning: { verdict: string; says: string } | undefined;
     if (input.assistantJob) {
       const review = await this.deps.review?.(principal.userId, input.assistantJob).catch(() => null);
@@ -340,10 +342,11 @@ export class StrategyDoor {
           'this job ended or differs from what you reviewed. Open Your AI and check the proposal',
           409,
         );
-      const caution = review.checks.filter((c) => c.verdict !== 'nothing_against_it' || c.net.startsWith('-')).at(-1);
+      checks = review.checks;
+      const caution = checks.filter((c) => c.verdict !== 'nothing_against_it' || c.net.startsWith('-')).at(-1);
       if (caution)
         checkedWarning = {
-          verdict: caution.verdict,
+          verdict: caution.verdict === 'nothing_against_it' ? 'lost_money' : caution.verdict,
           says:
             (caution.kind === 'final' ? 'Final check' : 'First test') +
             ' · ' +
@@ -366,7 +369,7 @@ export class StrategyDoor {
     const { source } = input;
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
-    const tested = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
+    const tested = !run || lacksIt || (checks && run.state === 'signing') ? await this.mayTakeOver(input, forwarded, checks) : null;
     if (!run || run.state === 'signing') await this.assertStopHolds(input);
     const strategy = tested?.strategy ?? null;
     const test = tested && testOut(checkedWarning ? { ...tested, ...checkedWarning } : tested, input);
@@ -533,12 +536,13 @@ export class StrategyDoor {
   private async mayTakeOver(
     { testId, source, named, symbol, intervalMs, stopPercent }: Omit<StartInput, 'signed' | 'yes'>,
     forwarded: Readonly<Record<string, string>>,
+    checks?: AssistantReview['checks'],
   ): Promise<Tested | null> {
     if (testId === null) {
       if (source === 'strategy') refuse('quant.live_request_invalid', 'a strategy of ours starts from a finished test of it', 400);
       return null;
     }
-    const stands: TestStands = this.deps.lab ? await this.deps.lab(testId, forwarded) : { is: 'unread' };
+    const stands: TestStands = this.deps.lab ? await this.deps.lab(testId, forwarded, checks) : { is: 'unread' };
     if (stands.is !== 'may_run') {
       const [code, message, status] = TEST_SAYS[stands.is];
       return refuse(code, message, status);

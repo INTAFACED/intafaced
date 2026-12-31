@@ -100,12 +100,13 @@ it('returns only the matching real Lab numbers, never the strategy name or outsi
         idea,
         testId,
         now: Date.parse('2026-12-31T09:00:00Z'),
-        since: Date.parse('2026-12-31T08:00:00Z'),
       },
       lab,
     );
   expect(await verify()).toMatchObject([{ testId }, { testId: finalId, net: '-85', verdict: 'failed_held_back' }]);
   tests[1]!.startedAt = '2026-12-31T07:00:00.000Z';
+  expect(await verify()).toMatchObject([{ testId }, { testId: finalId }]);
+  tests[1]!.startedAt = '2027-01-02T00:00:00.000Z';
   expect(await verify()).toBeNull();
   tests[1]!.startedAt = startedAt;
   final.trust.realCosts = false;

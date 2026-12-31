@@ -21,9 +21,8 @@ export function createAssistantRouter(jobs: AssistantJobs, lab?: string) {
             ctx.principal.userId,
             input,
             input.action === 'share_test' || input.action === 'check_run' || input.action === 'review_run'
-              ? (idea, since) =>
+              ? (idea) =>
                   (input.action === 'share_test' ? readResult : readChecks)({
-                    since,
                     base: lab,
                     headers: forwardedPrincipalHeaders(ctx),
                     testId: input.action === 'review_run' ? input.review.testId : input.testId,
