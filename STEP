@@ -1,8 +1,8 @@
-await page.getByRole('button',{name:'Resume'}).last().click(); await page.waitForTimeout(3000);
-const a = await t.book();
-await page.goto('about:blank'); await page.waitForTimeout(65000);
-const b = await t.book();
-await page.goto('https://app.local-test.invalid/trade'); await page.waitForTimeout(3000);
 let q = await home('phone'); const p = q.page;
-await q.go('/').catch(()=>{}); await p.waitForTimeout(3000); await q.snap('s9');
-return {a,b, press:(await kit.pressable(p)).split('button ').filter(x=>/pause|resume|stop|spread|BTC/i.test(x))};
+await q.go('/').catch(()=>{}); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:'Stop spread'}).first().click(); await p.waitForTimeout(4000); await q.snap('s10');
+const a = await t.book(); await p.waitForTimeout(40000); const b = await t.book();
+await page.goto('https://app.local-test.invalid/trade'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Desk'}).first().click({timeout:5000}).catch(()=>{}); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^History/}).or(page.getByRole('tab',{name:/^History/})).first().click(); await page.waitForTimeout(3000); await t.snap('s11');
+return {a,b, press:(await kit.pressable(page)).split('button ').filter(x=>/Orders|Fills|spread|Trades/i.test(x)).slice(0,12)};
