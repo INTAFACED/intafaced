@@ -27,7 +27,7 @@ export interface WinPays {
   readonly arrives: Dec;
   /** What it does for them, each amount written by whoever draws it. */
   readonly words: string;
-  /** What Friday still does. */
+  /** Their Friday, which this changes nothing about. Whether it still counts this very win only the bank knows, so nobody says so. */
   readonly friday: string | null;
 }
 
@@ -78,9 +78,9 @@ export function winPays(
   const friday = readyOf(plan.value).may
     ? 'This week’s payday still waits for your yes as well.'
     : rule?.earnings === 'share'
-      ? `Friday still brings ${rule.cap}% of your new wins, this one too.`
+      ? `Your Friday stays as it is: ${rule.cap}% of new wins.`
       : rule?.earnings === 'fixed'
-        ? `Friday still brings up to ${cash(rule.cap)} of your new wins, this one too.`
+        ? `Your Friday stays as it is: up to ${cash(rule.cap)} from new wins.`
         : null;
   return { out, arrives, words, friday };
 }

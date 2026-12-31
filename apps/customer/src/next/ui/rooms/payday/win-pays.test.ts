@@ -76,11 +76,9 @@ it('stays silent about a loss, an old win, one too small to move, and whatever i
   const unread = { ...seen({ of: plan({ bills: [bill()] }) }), spending: { is: 'unknown', why: 'x' } } as Seen;
   expect(winPays(won, unread, now)?.words).toBe('Into Spending, after the $1.00 fee');
 });
-it('says what Friday still does with the same win', () => {
+it('says that their Friday stays, and promises nothing of this win for it', () => {
   const rule = (earnings: string, cap: string) => plan({ rule: { weekday: 'friday', cap, earnings, nextRunAt: '2027-01-08T00:00:00Z' } });
-  expect(winPays(won, seen({ of: rule('share', '25') }), now)?.friday).toBe('Friday still brings 25% of your new wins, this one too.');
-  expect(winPays(won, seen({ of: rule('fixed', '950') }), now)?.friday).toBe(
-    'Friday still brings up to $950.00 of your new wins, this one too.',
-  );
+  expect(winPays(won, seen({ of: rule('share', '25') }), now)?.friday).toBe('Your Friday stays as it is: 25% of new wins.');
+  expect(winPays(won, seen({ of: rule('fixed', '950') }), now)?.friday).toBe('Your Friday stays as it is: up to $950.00 from new wins.');
   expect(winPays(won, seen({ of: rule('paused', '1') }), now)?.friday).toBeNull();
 });
