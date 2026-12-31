@@ -1148,7 +1148,13 @@ function One({
       : several || standing
         ? JSON.stringify(targets.fields) !== JSON.stringify(standing ?? [])
         : was.changed || (follows.changed && !!price),
-    action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : was.action;
+    action = changed
+      ? 'Review'
+      : trail
+        ? `Your ${stopNoun(p?.side)} follows like this`
+        : standing
+          ? 'Your targets stand like this'
+          : was.action;
   const draft: Draft | null = trail
       ? follows.draft(market)
       : several
@@ -1292,7 +1298,15 @@ function One({
         {/* One that can't be set makes nothing: why stands right below. */}
         {brings || trouble?.weight !== 'stops' ? (
           <>
-            <span>{ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
+            <span>
+              {ahead
+                ? aheadSays(brings)
+                : stops
+                  ? `If it fires, ${it} makes`
+                  : several
+                    ? `At all targets, ${it} makes`
+                    : `If it gets there, ${it} makes`}
+            </span>
             <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
           </>
         ) : null}

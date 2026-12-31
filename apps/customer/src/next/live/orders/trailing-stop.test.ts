@@ -158,7 +158,7 @@ describe('a stop that follows the price', () => {
 
   // Catches: "the auto-sells at 49,000 and 49,000 are cancelled", and nothing about what the person gives up with them.
   it('says that it ends following when a fixed price takes the place of several at one price', async () => {
-    const { x, tab, stops } = world();
+    const { tab, stops } = world();
     await press(tab, buy({ trail: TWO }));
     await press(tab, buy({ trail: TWO }));
     expect(stops()).toHaveLength(2);
