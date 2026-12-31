@@ -54,7 +54,7 @@ import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
-import { billsForReview, paydayLimit, matchesPayday } from '../base/payday-bills';
+import { billsForReview, dailyWinPrompt, paydayLimit, matchesPayday, payable } from '../base/payday-bills';
 import { drawn, moneyWith, payFills, payPlan } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
@@ -269,17 +269,23 @@ const {
   payday: {
     allowed(key, owner, amount) {
       const plan = payPlan.read();
+      const limit = paydayLimit(plug);
       return (
         access.status()?.venue.practice === true &&
         !!safeMoneyUser.read() &&
         plan.is === 'known' &&
         matchesPayday(plan.value, key, owner, amount) &&
-        paydayLimit(plug)?.mayLeave(amount) === true
+        !!limit &&
+        payable(amount, limit.trading.read()) === amount &&
+        limit.mayLeave(amount)
       );
     },
     async recorded(key, owner, amount, nonce) {
       const who = safeMoneyUser.read();
       if (!who || access.status()?.venue.practice !== true) return;
+      // A smaller transfer closes only when the bank matches the exchange's final receipt.
+      const plan = payPlan.read();
+      if (plan.is !== 'known' || !plan.value.moves.some((m) => m.moveKey === key && dec(m.amount) === dec(amount))) return;
       const { record } = await import('./rooms/payday/plan');
       await record(who, key, owner, amount, nonce);
     },
@@ -893,7 +899,11 @@ const safeMoney = createSafeMoneyPart({
   ways: liveMoney.ways,
   moves: liveMoney.moves,
   leftRead,
-  explained: then.explained,
+  explained: derive((get) => {
+    const explained = get(then.explained);
+    if (explained !== true || !practice() || get(safeMoneyUser) === null) return explained;
+    return dailyWinPrompt(get(payPlan));
+  }),
   trades,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   moneyPreview: (draft) => liveMoney.preview(draft),
@@ -1095,6 +1105,28 @@ const wakesLab = (): void => {
 userId.watch(wakesLab);
 wakesLab();
 
+/** The rooms that came later, in one part. None of them is named here: `rooms/index.ts` has the list. */
+const rooms = later(async () => {
+  const { createRooms } = await import('./rooms');
+  return createRooms({
+    api: () => api.read(),
+    userId,
+    address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+    running: nextDoor,
+    sign,
+    sends: walletSends,
+    pay: payFrom,
+    async reach(address, chainId) {
+      if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
+      return nodeFor(address, chainId);
+    },
+    alone: (address, work) => alone(navigator.locks, address, work, true),
+    read,
+    again: reloadVenueReads,
+    moved: askWallet,
+  });
+});
+
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
@@ -1216,6 +1248,11 @@ const plug: Plug = {
       });
     }),
   ),
+  more: {
+    rooms: rooms.live((now) => now.rooms),
+    goes: rooms.live((now) => now.goes),
+    part: async (name) => (await rooms.get()).part(name),
+  },
   rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft) {

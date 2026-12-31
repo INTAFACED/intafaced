@@ -458,6 +458,12 @@ export class SignalStore {
     await this.sql`DELETE FROM trade.quant_account_holds WHERE account = ${accountName(account)} AND taken_by = ${startOf(runId)}`;
   }
 
+  async stillOwnsAccount({ userId, runId }: RunKey): Promise<boolean> {
+    const [one] = await this
+      .sql`SELECT 1 FROM trade.quant_signal_runs WHERE user_id=${userId} AND run_id=${runId} AND holds_account IS NOT NULL`;
+    return Boolean(one);
+  }
+
   async terms({ userId, runId }: RunKey): Promise<SignalTerms | null> {
     const rows = TermsRow.array().parse(
       await this.sql`

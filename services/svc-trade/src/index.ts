@@ -627,7 +627,7 @@ const liveRuns = userVenue
       now: () => new Date(),
     })
   : null;
-if (strategyRuns) keepTelling(() => tellEnded(sql, busRunEnded(bus), () => new Date()));
+if (strategyRuns) keepTelling(() => tellEnded(sql, busRunEnded(bus, strategyRuns), () => new Date()));
 if (strategyRuns) keepTelling(() => tellPermissionEnds(sql, busPermissionEnds(bus), () => new Date()));
 await userVenueWiring.startAtBoot();
 const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });

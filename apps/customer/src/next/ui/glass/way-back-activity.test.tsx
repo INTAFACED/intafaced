@@ -13,16 +13,19 @@ import { useGlassStand } from './way-back.ts';
 function hrefOf(v: Visit): string {
   if (v.room === 'home') return '/home';
   if (v.room === 'coin') return `/coin/${v.part ?? ''}`;
+  if (v.room === 'more') return `/my/${v.part ?? ''}`;
   return `/${v.room}`;
 }
 
 function GlassStandProbe({ at, under }: { at: Visit; under: boolean }) {
-  const { room, trail, go, set } = useGlassStand(at, under, hrefOf);
+  const { room, part, trail, go, set } = useGlassStand(at, under, hrefOf);
   return (
     <div>
-      <span data-room={room} data-trail={JSON.stringify(trail)} />
+      <span data-room={room} data-part={part} data-trail={JSON.stringify(trail)} />
       <button type="button" data-open-coin onClick={() => set([{ k: 'coin', id: 'BTC' }])} />
       <button type="button" data-go-markets onClick={() => go('markets')} />
+      <button type="button" data-go-card onClick={() => go('more', 'card')} />
+      <button type="button" data-go-limits onClick={() => go('more', 'card/limits')} />
     </div>
   );
 }
@@ -109,6 +112,41 @@ describe('Glass history & Activity hide/re-show invariants', () => {
     expect(host.querySelector('[data-room]')?.getAttribute('data-room')).toBe('replay');
     expect(location.pathname).toBe('/replay');
     act(() => root.unmount());
+  });
+
+  // Catches: Back from a part of a later room left the whole room, a reload in it opened its first page, or a part stuck to the next room.
+  it('makes each part of a later room a step of its own, and comes back to the one before it', async () => {
+    const show = (at: Visit): { host: HTMLElement; end(): void } => {
+      const host = document.createElement('div'),
+        root = createRoot(host);
+      document.body.append(host);
+      act(() => root.render(<GlassStandProbe at={at} under={false} />));
+      return { host, end: () => act(() => root.unmount()) };
+    };
+    let { host, end } = show({ room: 'home' });
+    const now = (): [string | null | undefined, string | null | undefined, string] => {
+        const it = host.querySelector('[data-room]');
+        return [it?.getAttribute('data-room'), it?.getAttribute('data-part'), location.pathname];
+      },
+      press = (what: string): void => act(() => host.querySelector<HTMLButtonElement>(`[${what}]`)!.click()),
+      back = (): Promise<void> =>
+        act(async () => {
+          const there = new Promise((done) => addEventListener('popstate', done, { once: true }));
+          history.back();
+          await there;
+        });
+    press('data-go-card');
+    expect(now()).toEqual(['more', 'card', '/my/card']);
+    press('data-go-limits');
+    expect(now()).toEqual(['more', 'card/limits', '/my/card/limits']);
+    end();
+    ({ host, end } = show({ room: 'home' }));
+    expect(now()).toEqual(['more', 'card/limits', '/my/card/limits']);
+    await back();
+    expect(now()).toEqual(['more', 'card', '/my/card']);
+    press('data-go-markets');
+    expect(now()).toEqual(['markets', null, '/markets']);
+    end();
   });
 
   // Catches: opening the sign-in Door over Markets with an open sheet wiping out the active room and sheet.

@@ -40,7 +40,11 @@ const pay = z.strictObject({
   asset: z.literal('USDC'),
 });
 export const assistantProposal = z.discriminatedUnion('tool', [test, run, pay]);
-export const assistantCall = z.union([assistantProposal, z.strictObject({ tool: z.enum(['access', 'status', 'watch']) })]);
+export const assistantCall = z.union([
+  assistantProposal,
+  z.strictObject({ tool: z.enum(['access', 'status', 'watch']) }),
+  z.strictObject({ tool: z.literal('hello'), invite: z.uuid() }),
+]);
 export type AssistantCall = z.infer<typeof assistantCall>;
 export type AssistantProposal = z.infer<typeof assistantProposal>;
 export const assistantProof = z.strictObject({
@@ -56,16 +60,36 @@ export const assistantReview = z.strictObject({
   limits: run,
 });
 export type AssistantReview = z.infer<typeof assistantReview>;
+const figure = z
+  .string()
+  .max(80)
+  .regex(/^-?\d+(?:\.\d+)?$/);
+export const assistantResult = z.strictObject({
+  testId: z.uuid(),
+  kind: z.enum(['try', 'final']),
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+  net: figure,
+  fallPercent: figure,
+  trades: z.int().nonnegative(),
+  realCosts: z.boolean(),
+  verdict: z.enum(['broken', 'lost_money', 'too_little', 'maybe_luck', 'fragile', 'failed_held_back', 'not_known', 'nothing_against_it']),
+});
+export type AssistantResult = z.infer<typeof assistantResult>;
 export const assistantJob = z.strictObject({
   id: z.uuid(),
   pairing,
   until: z.iso.datetime(),
   state: z.enum(['open', 'ended', 'expired', 'locked']),
   proposals: z.array(assistantProposal).max(3),
+  testProgress: z.enum(['waiting_for_lab', 'awaiting_share', 'needs_owner']).optional(),
+  ownerSawStart: z.boolean().optional(),
+  results: z.array(assistantResult).max(2).optional(),
   reviewedTest: assistantReview.shape.testId.optional(),
   stopped: z
     .strictObject({
       at: z.iso.datetime(),
+      exposure: z.strictObject({ at: z.iso.datetime(), state: z.enum(['closed', 'closing', 'unknown']) }).optional(),
       reason: z.enum([
         'attempts_exhausted',
         'daily_loss',
@@ -81,10 +105,19 @@ export const assistantJob = z.strictObject({
     .optional(),
 });
 export type AssistantJob = z.infer<typeof assistantJob>;
+export const assistantInvite = z.strictObject({ id: z.uuid(), until: z.iso.datetime(), pairing: pairing.nullable() });
+export type AssistantInvite = z.infer<typeof assistantInvite>;
 const decision = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('pair'), pairing, until: z.iso.datetime() }),
+  z.strictObject({ action: z.literal('invite') }),
+  z.strictObject({ action: z.literal('pair'), pairing, until: z.iso.datetime(), invite: z.uuid().optional() }),
   z.strictObject({ action: z.literal('end'), id: z.uuid() }),
   z.strictObject({ action: z.literal('stop') }),
+  z.strictObject({
+    action: z.literal('progress'),
+    id: z.uuid(),
+    stage: z.enum(['waiting_for_lab', 'awaiting_share', 'needs_owner', 'owner_saw_start']),
+  }),
+  z.strictObject({ action: z.literal('share_test'), id: z.uuid(), testId: z.uuid() }),
   z.strictObject({ action: z.literal('review_run'), id: z.uuid(), review: assistantReview }),
 ]);
 export type AssistantDecision = z.infer<typeof decision>;
@@ -92,7 +125,25 @@ const refusal = z.strictObject({
   ok: z.literal(false),
   reason: z.enum(['unavailable', 'expired', 'changed', 'limit', 'wrong_order', 'invalid']),
 });
-export const assistantReply = z.union([refusal, z.strictObject({ ok: z.literal(true), job: assistantJob.nullable() })]);
+export const assistantReply = z.union([
+  refusal,
+  z.strictObject({
+    ok: z.literal(true),
+    job: assistantJob.nullable(),
+    invite: assistantInvite.optional(),
+    advice: z
+      .strictObject({
+        owner: z.string(),
+        authority: z.string(),
+        progress: z.string().optional(),
+        resume: z.literal('status').optional(),
+        jobId: z.uuid().optional(),
+        repeatTest: z.literal(false).optional(),
+        retryAfterSeconds: z.int().optional(),
+      })
+      .optional(),
+  }),
+]);
 export type AssistantReply = z.infer<typeof assistantReply>;
 export const IDENTITY_ASSISTANT_LIST = defineProcedure({
   ...base,
@@ -102,7 +153,12 @@ export const IDENTITY_ASSISTANT_LIST = defineProcedure({
   access: { caller: 'person', scope: 'identity:read' },
   refusals: {},
   input: NO_INPUT,
-  output: z.strictObject({ enabled: z.boolean(), canStart: z.boolean().optional(), jobs: z.array(assistantJob) }),
+  output: z.strictObject({
+    enabled: z.boolean(),
+    invite: assistantInvite.optional(),
+    canStart: z.boolean().optional(),
+    jobs: z.array(assistantJob),
+  }),
   samples: [{ verdict: 'accept' }, { verdict: 'refuse', input: 42 }],
 });
 export const IDENTITY_ASSISTANT_DECIDE = defineProcedure({

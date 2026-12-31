@@ -30,3 +30,21 @@ export function bookedNet(
   }
   return net;
 }
+
+/** Payday and profit lock require the same complete account and the same fee and funding treatment. */
+export function settledNet(
+  fills: { value: readonly UserVenueFill[]; asOf: Date; account?: string },
+  funding: { value: readonly UserVenueFundingPayment[]; asOf: Date; account?: string; reportedAt?: Date | null } | undefined,
+  range: Parameters<typeof bookedNet>[2],
+) {
+  if (
+    !funding?.reportedAt ||
+    !fills.account ||
+    funding.account !== fills.account ||
+    funding.reportedAt < range.until ||
+    funding.asOf < range.until ||
+    fills.asOf < range.until
+  )
+    throw new Error('The week is still being read');
+  return { profit: bookedNet(fills.value, funding.value, range), asOf: funding.reportedAt < fills.asOf ? funding.reportedAt : fills.asOf };
+}
