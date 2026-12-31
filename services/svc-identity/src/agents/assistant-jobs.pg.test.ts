@@ -143,6 +143,17 @@ if (await postgresAvailable(url)) {
     ).toBe(false);
     expect((await jobs.ask(proof({ tool: 'status' }))).ok).toBe(false);
   });
+  it('keeps a short practice rule separate from the 90-day hourly test', async () => {
+    const { pairing, proof } = connector();
+    await jobs.decide(a.id, pair(pairing));
+    const one = { ...test, interval: '1m', days: 2, rule: 'sma_above_hold', fast: 2, slow: 3 };
+    expect((await jobs.ask(proof({ ...one, days: 90 }))).ok).toBe(false);
+    expect((await jobs.ask(proof({ ...one, rule: 'sma_cross' }))).ok).toBe(false);
+    expect((await jobs.ask(proof({ ...one, interval: '1h' }))).ok).toBe(false);
+    expect((await jobs.ask(proof(one))).ok).toBe(true);
+    expect((await jobs.ask(proof(test))).ok).toBe(false);
+    await jobs.decide(a.id, { action: 'stop' });
+  });
   it('pins exactly the reviewed version and terms until Stop, scoped to the owner and test machines', async () => {
     const { pairing, proof } = connector();
     const local = new AssistantJobs(db.sql, true, true);
