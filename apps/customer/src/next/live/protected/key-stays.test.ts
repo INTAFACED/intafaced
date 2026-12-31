@@ -630,12 +630,12 @@ describe('what is signed is what the page said', () => {
       expect([costs, gifts]).toEqual([[], []]);
     });
     // Catches: a stop signed with less than it takes to get into the place of what hangs, or for more than its review said.
-    it('says a little more for a stop, and signs what it takes up to that', async () => {
+    it('says more for a stop, and signs only what it takes, up to that', async () => {
       const { reviewed, out, costs } = await then(times(12n, 10n));
-      expect([reviewed.fee.amount, out.result]).toEqual(['0.00000225', 'done']);
+      expect([reviewed.fee.amount, out.result]).toEqual(['0.0000045', 'done']);
       expect(costs).toEqual([(BigInt(good.costs) * 12n) / 10n]);
     });
-    it.each([times(13n, 10n), { ...times(5_000n, 1n), costs: good.costs }])('sends no stop for more than that', async (later) => {
+    it.each([times(26n, 10n), { ...times(5_000n, 1n), costs: good.costs }])('sends no stop for more than that', async (later) => {
       const { out, costs, gifts } = await then(later);
       expect(out).toMatchObject({ result: 'refused', code: 'protected.dearer' });
       expect([costs, gifts]).toEqual([[], []]);
