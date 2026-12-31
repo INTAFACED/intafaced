@@ -1,3 +1,9 @@
+const AMT = '340';
+const p = await home('phone');
+await p.go('/money'); await p.page.waitForTimeout(2000);
+await p.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await p.page.waitForTimeout(6000);
 await t.go('/home'); await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Savings Only you/}).first().click(); await page.waitForTimeout(6000);
-await t.snap('savings-room-3'); print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+await page.getByRole('button',{name:'Pay somebody'}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'By link'}).click(); await page.getByRole('textbox',{name:'In the link'}).fill(AMT);
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(8000);
+print('review:', (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/A link with.{0,330}/)?.[0]);
