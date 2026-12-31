@@ -1,3 +1,6 @@
-await page.getByRole('button', {name:/^Pay A person, an address/}).first().click(); await page.waitForTimeout(8000);
-await t.snap('payroom2');
-return {path:new URL(page.url()).pathname, body:(await kit.squash(page.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(0,2500)};
+const got=[];
+const on=async r=>{ if(/bankPay|payYourself|bank\./i.test(r.url())){ let b=''; try{b=(await r.text()).slice(0,400)}catch{} got.push(r.status()+' '+r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,120)+' '+b.replace(/0x[0-9a-fA-F]+/g,'0x…')); } };
+page.on('response',on);
+await page.reload(); await page.waitForTimeout(12000);
+page.off('response',on);
+return got.slice(0,10);
