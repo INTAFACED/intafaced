@@ -46,15 +46,14 @@ const aimOf = (d: Draft, look: Look, m: Market): Market => ('market' in d && d.m
  * at the moment it happens, so the distance is kept and the price worked out then.
  */
 function distances(d: Draft, mark: Amount, read: (price: Amount) => Said, m: Market): { price: boolean; away: Away } {
-  const other = read(toStep(m, mark + mark / 20n)).draft,
-    at = (draft: Draft | null, one: string): unknown =>
-      draft && one in draft ? (draft as unknown as Record<string, unknown>)[one] : undefined,
-    far = (one: 'stop' | 'target'): Away => {
-      const is = at(d, one);
-      if (is === undefined || is === 'none' || is === 'keep' || is === at(other, one)) return {};
-      return { [one]: text(round(div(abs(parse(is as Dec) - mark), mark) * 100n, 2)) };
-    };
-  return { price: at(d, 'price') !== undefined && at(d, 'price') !== at(other, 'price'), away: { ...far('stop'), ...far('target') } };
+  const at = (draft: Draft | null, one: 'stop' | 'target' | 'price'): Dec | undefined => {
+      const is: unknown = Object.entries(draft ?? {}).find(([name]) => name === one)?.[1];
+      return typeof is === 'string' && is !== 'none' && is !== 'keep' && is !== 'entry' ? is : undefined;
+    },
+    other = read(toStep(m, mark + mark / 20n)).draft,
+    moves = (one: 'stop' | 'target' | 'price'): boolean => at(d, one) !== undefined && at(d, one) !== at(other, one),
+    far = (one: 'stop' | 'target'): Away => (moves(one) ? { [one]: text(round(div(abs(parse(at(d, one)!) - mark), mark) * 100n, 2)) } : {});
+  return { price: moves('price'), away: { ...far('stop'), ...far('target') } };
 }
 
 const IF = '(?:if|when|once|whenever|as soon as)';
