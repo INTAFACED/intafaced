@@ -90,7 +90,7 @@ export class BankTown {
       readonly issuer: Door;
       readonly rest: readonly Door[];
     },
-    ports: { readonly issuer: number; readonly env: Readonly<Record<string, string>> },
+    ports: { readonly issuer: number; readonly bank: number; readonly env: Readonly<Record<string, string>> },
   ) {
     this.issuerPort = ports.issuer;
     this.lasts = readdirSync(join(options.root, 'crates/svc-bank/migrations')).some((name) => name.endsWith('_partner_moves.sql'));
@@ -100,13 +100,14 @@ export class BankTown {
       command: [options.program],
       database: options.database,
       ready: '/health',
+      url: `http://127.0.0.1:${ports.bank}`,
       env: ports.env,
     });
   }
 
   static async open(options: TownOptions, listens: Listens): Promise<BankTown> {
     const secrets = keys();
-    const issuerPort = await freePort();
+    const [issuerPort, bankPort] = [await freePort(), await freePort()];
     const [who, books, chain] = await Promise.all([identity(), ledger(), network()]);
     const secret = join(options.folder, 'issuer.secret');
     writeFileSync(secret, secrets.issuer, { mode: 0o600 });
@@ -184,7 +185,7 @@ export class BankTown {
     town = new BankTown(
       options,
       { keys: secrets, identity: who, post, issuer: toIssuer, rest: [books, chain] },
-      { issuer: issuerPort, env },
+      { issuer: issuerPort, bank: bankPort, env },
     );
     return town;
   }

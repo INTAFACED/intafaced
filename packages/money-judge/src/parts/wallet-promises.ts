@@ -350,17 +350,15 @@ export class WalletPromises implements Part {
     const to = !off.now;
     const before = this.orders.filter((o) => o.deal.who === who && o.deal.yes && !o.final && o.deal.over === null);
     const change = off.begins(to, Date.now());
-    let named: readonly string[] | null = null;
     const heard = await this.front.ask(who, to ? call.MONEY_OFF : call.MONEY_ON, {
       done: (said) => {
         ward.isMoving = false;
         if (said.is === 'yes') change.over(Date.now());
-        if (said.is === 'yes' && to) named = call.MONEY_OFF.output.parse(said.json).open.map((one) => one.id);
       },
     });
     this.book.say(`${who.key} turns everything ${to ? 'off' : 'on'}: ${heard.is}`);
-    const list: readonly string[] | null = named;
-    if (list === null) return;
+    if (heard.is !== 'yes' || !to) return;
+    const list = call.MONEY_OFF.output.parse(heard.json).open.map((one) => one.id);
     for (const o of before.filter((one) => !list.includes(`${one.room}/${one.key}`))) {
       const now = await this.read(o);
       const isOver = now === null || now.state === 'final' || now.state === 'released';

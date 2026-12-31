@@ -10,7 +10,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { unitsOf, usd, type Book, type Deal } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
-import { pretendKey, type Human } from '../people.js';
+import { betweenServices, pretendKey, type Human } from '../people.js';
 import type { Station } from '../power.js';
 
 type Words = call.ToSign;
