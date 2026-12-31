@@ -346,6 +346,17 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
     assert.equal(publicCopy(stackPublicOrigin(), TEST_ASSET_ROWS), TEST_ASSET_ROWS, 'unset: the journeys keep their TEST rows');
     process.env.LOCAL_STACK_PUBLIC_ORIGIN = origin;
     const identity = identityEnv();
+    const defs = localTestServiceEnvs(PLAN_SECRETS);
+    for (const name of ['edge', 'ws']) {
+      const env = defs.find((d) => d.name === name).env;
+      const key = name.toUpperCase() + '_TRUST_PROXY';
+      assert.equal(env[key], '127.0.0.1');
+      assert.deepEqual(
+        outsideAddresses(Object.entries(env), BETA_OWN_HOSTS).filter((a) => a.key === key),
+        [],
+      );
+      assert.equal(outsideAddresses([[key, 'example.org:80']]).length, 1);
+    }
     assert.equal(identity.WEBAUTHN_RP_ID, 'beta.intafaced.com');
     assert.equal(identity.WEBAUTHN_ORIGIN, 'https://beta.intafaced.com');
     assert.deepEqual(
