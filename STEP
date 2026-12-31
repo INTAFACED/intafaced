@@ -1,2 +1,0 @@
-await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(300);
-print(await page.evaluate(() => { const e = [...document.querySelectorAll('.tile .t-top')].find((x) => x.offsetWidth); return [e, e.querySelector('.who'), e.querySelector('.face'), e.querySelector('b'), e.querySelector('.fits'), e.lastElementChild].map((x) => { const c = getComputedStyle(x); return `${x.className || x.tagName} w${x.getBoundingClientRect().width} ${c.display} flex ${c.flex} flow ${c.flexFlow} width ${c.width} maxw ${c.maxWidth} contain ${c.contain}`; }).join('\n'); }));
