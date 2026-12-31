@@ -1,6 +1,4 @@
 const p = t.page;
-await p.getByRole('button',{name:/^Your auto-sell and targets/}).first().click(); await p.waitForTimeout(2500);
-await t.snap('permission');
-const txt = await p.locator('body').innerText();
-const i = txt.indexOf('Your auto-sell and targets'); print(txt.slice(i, i+600));
-print(await kit.pressable(p).then(x=>x.slice(x.indexOf('Your auto-sell')-200, x.indexOf('Your auto-sell')+600)));
+await p.getByRole('button',{name:'End it'}).first().click(); await p.waitForTimeout(2500);
+await t.snap('end-it');
+const txt = await p.locator('body').innerText(); print(txt.match(/[^\n]*(Take back|auto-sell|waits on the exchange|What waits|Hold|Keep)[^\n]*/gi));
