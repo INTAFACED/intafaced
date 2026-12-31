@@ -1,5 +1,4 @@
-const names = await page.getByRole('button').evaluateAll(b=>b.map(x=>x.innerText.trim().replace(/\n/g,' ')).filter(Boolean));
-await page.getByRole('button', {name:/Pay yourself/}).first().click().catch(async()=>{ await page.getByText('Pay yourself').first().click(); });
-await page.waitForTimeout(2500);
-await t.snap('payday');
-return {names: names.slice(0,60), body: await kit.squash(page.locator('[role=dialog]').first()).catch(()=>'nodialog')};
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.getByRole('button', {name:/Somebody new/}).first().click(); await page.waitForTimeout(2500);
+await t.snap('somebody');
+return await kit.pressable(page);
