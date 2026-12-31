@@ -1,2 +1,4 @@
-await page.waitForTimeout(20000);
-const b = await page.locator('body').innerText(); print(page.url(), b.slice(0,3000));
+await page.getByRole('button',{name:'Let it trade by itself'}).first().click(); await page.waitForTimeout(5000);
+const b = await page.locator('body').innerText(); const i = b.indexOf('Let it trade'); print(b.slice(i, i+2500));
+print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).filter(x=>x.length<60)));
+await t.snap('alone-form');
