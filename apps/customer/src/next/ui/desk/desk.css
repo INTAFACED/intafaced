@@ -6,11 +6,17 @@
     box-sizing: border-box;
     scrollbar-width: var(--bar-width, thin);
     scrollbar-color: var(--bar-color, var(--edge) transparent);
-  }
-  & * {
     margin: 0;
     padding: 0;
     min-width: 0;
+  }
+  /* A modal makes the whole desk inert. Use boot.css's resolved values here so opening it
+     doesn't resolve both variables on every element. Keep the same weight for hidden scrollbars. */
+  @supports selector(::-webkit-scrollbar) {
+    :where(html[data-bars]:not([data-phone])) & * {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
   }
   & button,
   & input,
