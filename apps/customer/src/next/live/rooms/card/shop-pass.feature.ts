@@ -8,6 +8,7 @@ export default {
   note: 'The same card journal holds the price, collects or releases it, and returns the original purchase.',
   reads: ['spendable', 'account'],
   changes: ['transfer'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/card/shop-pass.tsx', phone: 'apps/customer/src/next/ui/rooms/card/shop-pass.tsx' },
   code: [
     'apps/customer/src/next/ui/rooms/card/shop-pass.tsx',
     'apps/customer/src/next/live/rooms/card/try.ts',

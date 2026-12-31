@@ -999,3 +999,84 @@ fn account_history_remains_after_the_bank_is_unconfigured_only_for_its_owner() {
         200
     );
 }
+
+#[test]
+fn the_last_arrival_must_still_belong_to_this_statement_when_its_length_matches() {
+    use crate::card_ops_kit::OTHER;
+    let bank = PretendBank::start();
+    let Some((k, _)) = setup(&bank) else { return };
+    let open = |user| call(&k, user, CUSTOMER, "bankPay.receive", &Json::Null).ok();
+    let a = open(HOLDER);
+    let b = open(OTHER);
+    let page = |branch: &str, second: &Json| {
+        let file = std::path::Path::new(&bank.settings()["RAIL_BANK_SECRET_FILE"])
+            .with_file_name("book.sqlite");
+        assert!(Command::new("node").arg("--input-type=module").arg("-e").arg(r#"
+            import {DatabaseSync} from 'node:sqlite';
+            import {bankBook} from '../../packages/pretend-rails/src/bank-book.mjs';
+            const [,file,branch,first,second] = process.argv;
+            const db = new DatabaseSync(file);
+            const book = bankBook(db, Date.now);
+            // The earlier book already had both accounts, but neither arrival.
+            db.exec('BEGIN; DELETE FROM arrivals; DELETE FROM deposits; COMMIT');
+            const deposit = (account,ref,cents) => {
+              if (!book.incoming({...JSON.parse(account), kind:'deposit',ref,cents})) throw Error('deposit');
+            };
+            deposit(first, branch, branch === 'original' ? '100' : '50000');
+            deposit(second, 'second', '1000');
+        "#).current_dir(env!("CARGO_MANIFEST_DIR")).arg(file).arg(branch).arg(a.compact()).arg(second.compact()).status().unwrap().success());
+        k.db.client().execute("UPDATE bank.receiving_accounts SET retry_ms=CASE WHEN user_id=$1 THEN 0 ELSE 9223372036854775807 END", &[&HOLDER]).unwrap();
+        k.door.run_bank_orders()
+    };
+    page("original", &a).unwrap();
+    let first = open(HOLDER);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "11");
+    assert!(page("other-account", &b).is_err());
+    assert!(page("same-account", &a).is_err());
+    assert_eq!(open(HOLDER), first);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "11");
+}
+
+#[test]
+fn a_handoff_waits_for_its_receipt_when_the_same_bank_reopens_an_earlier_book() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let id = uuid();
+    assert_eq!(schedule(&k, &payee, &id, k.door.now().0, "new"), "accepted");
+    edit_book(
+        &bank,
+        "BEGIN; CREATE TABLE saved_orders AS SELECT * FROM orders; CREATE TABLE saved_history AS SELECT * FROM journal; DELETE FROM orders; DELETE FROM journal; COMMIT",
+    );
+    for phase in ["submitting", "cancelling"] {
+        k.db.client()
+            .execute(
+                "UPDATE bank.bank_orders SET stage=$1,retry_ms=0 WHERE id=$2::text::uuid",
+                &[&phase, &id],
+            )
+            .unwrap();
+        k.door.run_bank_orders().unwrap();
+        assert_eq!(stage(&k, &id), "review");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+        assert!(
+            k.money()
+                .moves(&format!("dated-bill:{id}:return"))
+                .is_empty()
+        );
+    }
+    edit_book(
+        &bank,
+        "BEGIN; INSERT INTO orders SELECT * FROM saved_orders; INSERT INTO journal SELECT * FROM saved_history; COMMIT",
+    );
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
+        .unwrap();
+    k.door.run_bank_orders().unwrap();
+    assert!(matches!(
+        stage(&k, &id).as_str(),
+        "accepted" | "on_way" | "arrived"
+    ));
+    assert_eq!(k.money().moves(&format!("dated-bill:{id}:pay")).len(), 1);
+}

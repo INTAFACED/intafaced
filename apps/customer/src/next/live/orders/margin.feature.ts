@@ -11,6 +11,7 @@ export default {
   reads: ['position', 'balance', 'price'],
   changes: ['position', 'balance', 'setup'],
   does: ['plug:leverage', 'plug:margin'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Margin.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#MarginForm' },
   code: [
     'apps/customer/src/next/live/orders/margin.ts',
     'apps/customer/src/next/live/orders/plan.ts',

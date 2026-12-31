@@ -26,6 +26,7 @@ export default {
     'person:tell about you',
     'person:accept the invite',
   ],
+  on: { desktop: 'apps/customer/src/next/ui/door/index.tsx', phone: 'apps/customer/src/next/ui/door/index.tsx' },
   code: [
     'apps/customer/src/next/live/door/index.ts',
     'apps/customer/src/next/plug/person.ts',

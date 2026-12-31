@@ -9,6 +9,8 @@ import type { Plug } from '../../plug.ts';
 import type { MoreRoom } from '../../plug/more.ts';
 import { HouseIs } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
+import { Rooms as Laptop } from './laptop.tsx';
+import { Rooms as Phone } from './phone.tsx';
 import { useThings, type Things } from './things.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -113,4 +115,37 @@ it('names only what opens here for this person', () => {
   expect(all({ rooms: [AI, { ...CARD, closed: true }], isKeptHere: true })).not.toContain('Card');
   const none = all({ rooms: [], isKeptHere: false });
   for (const title of ['Your AI', 'Card', KEPT_TITLE]) expect(none).not.toContain(title);
+});
+
+// Catches: an address of a room that isn't open that doesn't say which one it is, or leads nowhere, and a list under a room that is only on its way.
+it.each([
+  ['laptop', Laptop],
+  ['phone', Phone],
+] as const)('names a room that isn’t open, with what they can do instead under it (%s)', (_size, Rooms) => {
+  const says = (rooms: ReturnType<NonNullable<Plug['more']>['rooms']['read']>): string => {
+    const host = document.createElement('div'),
+      root = createRoot(host),
+      none = () => undefined,
+      plug = partial<Plug>({
+        mode: 'test',
+        who: live({ as: 'person', name: null, blocked: null }) as Plug['who'],
+        more: { rooms: still(rooms), goes: live([]), part: () => Promise.reject(new Error('a room that isn’t open was asked for')) },
+      });
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({ plug, leave: none, open: none })}>
+          <Rooms plug={plug} at="savings" to={none} door={none} back={none} />
+        </HouseIs.Provider>,
+      ),
+    );
+    const all = host.textContent ?? '';
+    act(() => root.unmount());
+    return all;
+  };
+  const shut = says({ is: 'known', value: [CARD], at: 1 });
+  expect(shut).toContain('Savings');
+  expect(shut).toContain('This isn’t open right now.');
+  expect(shut).toContain('Buy a coin');
+  expect(says({ is: 'unknown', why: 'No answer.' })).toContain('We can’t check right now');
+  expect(says({ is: 'loading' })).not.toContain('Buy a coin');
 });

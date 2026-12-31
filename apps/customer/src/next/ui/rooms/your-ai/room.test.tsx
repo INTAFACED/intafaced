@@ -577,7 +577,7 @@ it('stops looking for a test that the Lab doesn’t have, once its lists were re
 
 // Catches: "You have already seen what happened on some of these days" as the only answer, over a button that gives it again for ever (#21633).
 it('tests an idea on days they have seen before without a final check, after it said so', async () => {
-  const { decide, confirm, laptop, start, begun } = testing('needs_owner', false),
+  const { decide, confirm, laptop, start, begun, stage } = testing('needs_owner', false),
     day = 86_400_000,
     from = NOW - 90 * day;
   await laptop.draw();
@@ -590,6 +590,10 @@ it('tests an idea on days they have seen before without a final check, after it 
   expect(laptop.says()).not.toContain('Closed until you open them');
   expect(laptop.says()).not.toContain('You can start it again.');
   expect(start()).toBeUndefined();
+  // The service hears of that no a moment later. Until then nothing was started that anybody looks for or waits for.
+  await stage('waiting_for_lab');
+  expect(laptop.says()).not.toMatch(/You started this test before|still waits for the Lab/);
+  expect(laptop.names()).toContain('Test without a final check');
   // Another idea of theirs may keep days closed among the first ones. That is still asked, and what they were told before still holds.
   confirm.mockResolvedValueOnce({ ok: false, words: 'It would lose them.', loses: [{ id: 'older', name: 'Older', idea: null }] });
   await laptop.press('Test without a final check');

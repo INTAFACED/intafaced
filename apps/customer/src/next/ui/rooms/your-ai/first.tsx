@@ -59,7 +59,9 @@ export function Example({ phone = false }: { phone?: boolean }): JSX.Element {
       </div>
       <Rule idea={idea} />
       <Days idea={idea} until={until} />
-      <p className="rk-note">One example. Whether it would have paid is what the Lab finds out, after every cost.</p>
+      <p className="rk-note">
+        One example. Whether it would have paid is what the Lab finds out, after every cost. It says which days it uses before you say yes.
+      </p>
       {leave && labRuns(plug) ? (
         <button
           type="button"

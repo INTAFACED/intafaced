@@ -6,6 +6,7 @@ export default {
   note: 'On the beta every bank and card partner is a TEST stand-in.',
   reads: ['account'],
   changes: ['balance', 'transfer'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/pay/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/pay/phone.tsx' },
   code: ['crates/svc-bank/src', 'apps/customer/src/next/live/rooms/pay/bank.ts', 'apps/customer/src/next/plug/rooms/bank.ts'],
   proof: [
     'crates/svc-bank/tests/spaces_db.rs',

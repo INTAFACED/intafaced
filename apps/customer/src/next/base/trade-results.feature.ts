@@ -26,6 +26,7 @@ export default {
   ],
   note: 'A borrowed account’s trades hold no funding, and say that.',
   reads: ['result', 'account'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Results.tsx', phone: 'apps/customer/src/next/ui/phone/results.tsx' },
   code: [
     'apps/customer/src/next/base/trade-results.ts#tradeResults',
     'apps/customer/src/next/ui/desk/parts/Results.tsx',

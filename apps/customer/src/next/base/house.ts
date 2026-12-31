@@ -1,5 +1,5 @@
 /**
- * One house, three products: the desk (`ui/desk`), the rest of the desktop (`ui/app`) and the phone (`ui/phone-a`, `ui/phone-b`).
+ * One house, three products: the desk (`ui/desk`), the rest of the desktop (`ui/glass`) and the phone (`ui/phone`).
  * This is how one of them opens a room of another. Nobody draws a room of another product.
  */
 import type { MarketId, Plug } from '../plug.ts';

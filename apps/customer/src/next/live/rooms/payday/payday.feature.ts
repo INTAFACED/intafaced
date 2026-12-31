@@ -14,6 +14,7 @@ export default {
   ],
   reads: ['spendable', 'result', 'balance', 'position'],
   changes: ['transfer', 'rule', 'spendable'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/payday/index.tsx', phone: 'apps/customer/src/next/ui/rooms/payday/index.tsx' },
   code: [
     'apps/customer/src/next/ui/rooms/payday/paid-for.ts#paidFor',
     'apps/customer/src/next/ui/rooms/payday/win-receipt.tsx',

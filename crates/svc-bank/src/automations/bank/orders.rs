@@ -211,6 +211,7 @@ impl Order {
             reviewed: self.reviewed,
             sent: self.sent,
             transfer: self.goes_now,
+            monthly: self.zone.is_some(),
             turn: self.turn,
         }
         .explain(d, history, room, &mut view)?;
@@ -529,6 +530,20 @@ impl Order {
                 }
                 Ok(())
             })?;
+        }
+        // A restored book can be missing an already accepted transfer. A
+        // counter can grow back to the same height, so claim the reference
+        // once before sending anything, even if the reply never gets here.
+        let first = with(d.store(), |c| {
+            c.execute(
+                "UPDATE bank.bank_orders SET attempted=true
+                WHERE id=$1::text::uuid AND book_id=$2::text::uuid AND stage=$3 AND NOT attempted",
+                &[&self.id, &book, &self.stage],
+            )
+            .map_err(|e| pg(&e))
+        })?;
+        if first != 1 {
+            return Ok(Json::obj([("state", Json::str("review"))]));
         }
         if self.stage == "cancelling" {
             return bank.ask(cancel);

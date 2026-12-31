@@ -14,6 +14,7 @@ export default {
   note: 'Everything else opens its review.',
   reads: ['ticket', 'price', 'position', 'permission', 'rule', 'setup'],
   changes: ['order', 'protection', 'setup'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/one-click.tsx', phone: 'not on the phone' },
   code: [
     'apps/customer/src/next/ui/desk/one-click.tsx',
     'apps/customer/src/next/ui/desk/one-click-go.tsx',
