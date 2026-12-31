@@ -56,7 +56,40 @@ export interface CardReport {
   why:string;
   notices:CardNotice[];
 }
+export type SampleAction='read'|'order'|'send'|'receive'|'activate';
+export type SampleState='none'|'ordered'|'sent'|'delivered'|'activated';
+export type TestTill='cafe'|'market';
+type TapState='idle'|'pending'|'paid'|'refused';
+export interface OfflineBalance {
+  simulated:true;
+  available:string;
+  held:string;
+  paid:string;
+  cafe:TapState;
+  market:TapState;
+}
+export interface TestPhoneBill {
+  simulated:true;
+  id:string;
+  minor:string;
+  state:'waiting'|'accepted'|'declined';
+  left:string;
+}
 export interface CardPart {
+  sample(cardId:string,action:SampleAction):Promise<SampleState>;
+  /** Isolated exercises with 20 test dollars each. No NFC and no access to Spending. */
+  offline():{
+    snapshot():OfflineBalance;
+    reserve(minor:string):OfflineBalance;
+    tap(till:TestTill):OfflineBalance;
+    reconnect(till:TestTill):OfflineBalance;
+  };
+  phone():{
+    freeze(value:boolean):void;
+    request(id:string,minor:string):TestPhoneBill;
+    present(id:string,minor:string):TestPhoneBill;
+    view(id:string):TestPhoneBill;
+  };
   tillReady(): Promise<boolean>;
   tryOut(cardId:string): Promise<void>;
   first(): Promise<string>;

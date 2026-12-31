@@ -31,7 +31,7 @@ import {
   type Trading,
 } from '../../base/reviews';
 import type { Draft, Live, Order, Outcome, Plug, Position, Reviewed, Time } from '../../plug';
-import type { AloneRun } from '../../plug/alone';
+import type { AlsoRun } from '../../plug/also';
 import type { Answer, Before } from '../../plug/person';
 import type { Rest, RestOrder, Rules } from '../../plug/rest';
 import { compare, dec, ZERO } from '../orders/amounts';
@@ -53,7 +53,7 @@ export interface RulesDeps {
   positions: Live<readonly Position[]>;
   names: Names;
   /** What trades by itself for them: a limit for a day ends it. */
-  ideas: Live<readonly AloneRun[]>;
+  ideas: Live<readonly AlsoRun[]>;
   review: (draft: Draft) => ReturnType<Plug['review']>;
   send: (reviewed: Reviewed) => Promise<Outcome>;
   /** It was placed here, so it can be cancelled here. */

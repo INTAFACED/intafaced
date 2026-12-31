@@ -398,4 +398,26 @@ describe('a reviewed payday', () => {
     expect(recorded).not.toHaveBeenCalled();
     expect(await w.tab().review(bill)).toMatchObject({ refused: 'next.payday' });
   });
+  it.each([true, false])('if the stop goes while signing, checks the venue before reporting a refusal (answer %s)', async (settle) => {
+    const w = start();
+    w.state.outOn = 84_532;
+    w.state.settle = settle;
+    let allowed = true;
+    w.state.onWallet = () => {
+      allowed = false;
+    };
+    const recorded = vi.fn(async () => {});
+    const tab = w.paydayTab({ allowed: () => allowed, recorded });
+    const answer = await tab.send(await reviewed(tab, bill));
+    expect(w.state.prompts).toBe(1);
+    expect(w.paid).toHaveLength(0);
+    expect(recorded).not.toHaveBeenCalled();
+    if (settle) {
+      expect(answer).toMatchObject({ result: 'refused', code: 'next.payday' });
+      expect(answer).toMatchObject({ words: expect.stringContaining('Review payday again') });
+      expect(w.prepared.get(key)?.withdrawn).toBe(true);
+    } else {
+      expect(answer.result).toBe('unanswered');
+    }
+  });
 });

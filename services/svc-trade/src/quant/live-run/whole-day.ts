@@ -67,7 +67,7 @@ export async function openPosition(position: UserVenuePosition, orders: readonly
     stop: farthest,
     feeBps: { entry: ZERO, exit },
   });
-  return { ...every, covered: true, lossAtStop: loss };
+  return { ...every, covered: true, lossAtStop: loss, stop: { isLong: position.side === 'long', size: position.size, at: farthest } };
 }
 
 /** What stands on an account now: that is known also while its day can't be counted. */

@@ -547,6 +547,14 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
     expect(rows[2]).toContain('Buy ETH for $100');
     expect(rows[3]).toContain('$5.00 to @test_ann every week');
     expect(title({ ...also({}), positions: live([]) }, 'what is open')).toBe('Nothing of yours is open');
+    // Catches: "Nothing of yours is open" while a trader is copied (31 Dec 2026).
+    const copy = { run: { ...run, id: 'c', name: 'Follows 0x12…ab', coin: null, what: 'copy' as const }, most: '20' };
+    const two = asked({ ...also({ ideas: [...ideas, copy] }), positions: live([]) }, 'what do i have open', false);
+    expect(two?.title).toBe('You have 1 idea and 1 copied trader open');
+    expect(two!.lines.map(({ words, text }) => `${words} | ${text}`)[1]).toBe('Your copied trader | holds 0.03 ETH long');
+    expect(title({ ...also({ ideas: [...ideas, copy] }), positions: live([]) }, risk)).toBe(
+      'From now, your idea and your copied trader can lose about $30.00 today',
+    );
     const dark = asked({ ...also({ unread: ['What your ideas trade'] }), positions: live([]) }, 'whats open', false);
     expect(dark).toMatchObject({ title: 'What you have open isn’t all known now', foot: 'What your ideas trade can’t be read right now.' });
   }

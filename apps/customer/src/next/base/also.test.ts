@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { walkBeside } from '../live/also';
 import type { Known } from '../plug';
 import type { AloneRun } from '../plug/alone';
+import type { AlsoRun } from '../plug/also';
 import type { WalletOrder } from '../plug/from-wallet';
 import type { PayItem } from '../plug/pay';
 import type { Walk } from '../plug/waits';
@@ -60,6 +61,22 @@ it('names what goes on by itself, and what could not be read', () => {
   );
   expect(alsoWords(alsoOf({}))).toBe('');
 });
+/** A trader they copy trades by itself as well, and is no idea of theirs. */
+const copy = (some: Partial<AloneRun> = {}): AlsoRun => ({ ...run({ id: 'c1', ...some }), coin: null, what: 'copy' });
+// Catches: "Nothing goes on" and "You can go" beside a copied trader that trades, or one that is called an idea of theirs.
+it('names a copied trader for what it is, with what it can lose, what it holds bare and what is unread', () => {
+  const words = (...runs: AlsoRun[]) => alsoWords(alsoOf({ runs: read(runs) }));
+  expect(words(copy())).toBe('Your copied trader goes on by itself.');
+  expect(words(run(), copy(), copy())).toBe('Your idea and 2 of your copied traders go on by themselves.');
+  expect(ideasMost(alsoOf({ runs: read([run(), copy({ made: { today: '-4', total: '-4', worth: '496', at: 1 } })]) }))).toBe('16');
+  const held = { side: 'long', size: '1', coin: 'TEST', stop: null } as const;
+  expect(walkBeside(GO, alsoOf({ runs: read([copy({ holds: [held] })]) }))).toMatchObject({
+    is: 'not yet',
+    line: 'Your copied trader holds TEST, and nothing protects it.',
+  });
+  expect(alsoOf({ runs: read([run(), copy({ holds: null })]) }).unread).toEqual(['What your copied trader holds']);
+  expect(alsoOf({ runs: read([copy(), copy({ holds: null })]) }).unread).toEqual(['What one of your copied traders holds']);
+});
 // Catches: "You can go" beside an idea whose trade nothing protects, or that nobody could read.
 it('gives no all-clear past an idea that is bare, unread or still on its way', () => {
   const held = { side: 'long', size: '1', coin: 'TEST', stop: null } as const;
@@ -92,7 +109,7 @@ it('takes what an idea holds for unread and never for nothing, while it runs and
 });
 // Catches: "am i safe" answered "I can’t tell. 1 sub-account holds money" for somebody whose idea has $500 (main, 30 Dec 2026).
 it('says beside an all-clear what an idea can still lose, and takes it back where nobody knows', () => {
-  const ask = (runs: Known<readonly AloneRun[]>, de = false) => {
+  const ask = (runs: Known<readonly AlsoRun[]>, de = false) => {
     const said = answerQuestion({ intent: 'safety', de, direct: true } as Question, {
       now: 1,
       positions: [],
@@ -107,6 +124,8 @@ it('says beside an all-clear what an idea can still lose, and takes it back wher
     'Yes. Your idea can lose about $10.00 more today. You have no open trades or orders right now.',
   ]);
   expect(ask(read([run()]), true)[1]).toContain('deine Idee kann heute noch etwa 10,00 USD verlieren'.slice(1));
+  expect(ask(read([run(), run(), copy()]))[1]).toContain('Your 2 ideas and your copied trader can lose about $30.00 more today.');
+  expect(ask(read([run(), copy()]), true)[1]).toContain('eine Idee und dein kopierter Trader können heute noch etwa 20,00 USD verlieren');
   expect(ask(read([]))).toEqual(['yes', 'Yes. You have no open trades or orders right now.']);
   expect(ask({ is: 'unknown', why: '' })).toEqual([
     'cant tell',

@@ -240,6 +240,27 @@ export class SignalRuns {
     return this.deps.largestOrder;
   }
 
+  /** A stop is not a receipt for the closing order. Read the practice account again, including orders even if there is no position. */
+  async exposureAtStop(userId: string, runId: string): Promise<'closed' | 'closing' | 'unknown'> {
+    const run = await this.deps.runs.find(userId, runId);
+    if (!run || run.state !== 'stopped' || !run.stoppedAt || !(await this.store.stillOwnsAccount(run))) return 'unknown';
+    const terms = await this.store.terms(run);
+    const remaining = () => (terms?.wantsFlat && holdsPermission(run, this.deps.now()) ? ('closing' as const) : ('unknown' as const));
+    if ((await this.store.unsettled(run)).length) return remaining();
+    const account = accountOf(run),
+      venue = await this.deps.door.venue();
+    const [orders, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
+    const now = this.deps.now().getTime();
+    for (const observation of [orders, positions]) {
+      const at = (observation.reportedAt ?? observation.asOf).getTime();
+      if (!Number.isFinite(at) || at < run.stoppedAt.getTime() || at > now || now - at > 5000) return 'unknown';
+    }
+    if (!(await this.store.stillOwnsAccount(run))) return 'unknown';
+    if (orders.value.length || positions.value.some((p) => compare(p.size, ZERO) !== 0) || (await this.store.unsettled(run)).length)
+      return remaining();
+    return 'closed';
+  }
+
   /** One look at a run, and what follows from it. */
   async step(r: LiveRunRecord, hands: RunHands): Promise<void> {
     const terms = await this.store.terms(r);
@@ -835,12 +856,27 @@ export class SignalRuns {
       const mostInMarket = wish.inMarket ? mul(wish.inMarket.part, min(wish.inMarket.of, own.equity), 'floor') : undefined;
       const judge = (
         { ofRun, ...reserved }: Reserved,
-        { notional, lossAtStop: loss, setAside, alone }: Pick<typeof plan, 'notional' | 'lossAtStop' | 'setAside' | 'alone'>,
+        {
+          notional,
+          lossAtStop: loss,
+          stopAt,
+          setAside,
+          alone,
+        }: Pick<typeof plan, 'notional' | 'lossAtStop' | 'stopAt' | 'setAside' | 'alone'>,
       ) =>
         openingRefusal(
           held.limits,
           { run, person: personFigures, reserved: { ...reserved, ofRun: ofRun.map(behind) } },
-          { symbol: wish.symbol, notional, lossAtStop: loss, setAside, marketLeverage: plan.marketLeverage, mostInMarket, alone },
+          {
+            symbol: wish.symbol,
+            notional,
+            lossAtStop: loss,
+            stop: stopAt,
+            setAside,
+            marketLeverage: plan.marketLeverage,
+            mostInMarket,
+            alone,
+          },
         );
       const seen: { reserved: Reserved | null } = { reserved: null };
       const admitted = await this.store.admitOpening(order, person, {
@@ -871,7 +907,7 @@ export class SignalRuns {
         const isReached = reason && compare(plan.lossAtStop, reason === 'daily_loss' ? held.limits.dailyLoss : held.limits.totalLoss) <= 0;
         return not(message, isReached ? reason : null);
       }
-      const sent = await this.send(r, admitted.order, { hands, intent: entryWithStop(admitted.order, plan) });
+      const sent = await this.send(r, admitted.order, { hands, intent: entryWithStop(admitted.order, plan), late: wish.late });
       if (sent.is === 'accepted' && sent.isPart && (await this.closesBare(r, terms, { venue, hands, symbol: wish.symbol })))
         return { is: 'unsure' };
       return sent.is === 'accepted'
@@ -935,6 +971,7 @@ export class SignalRuns {
       size: count,
       notional: mul(count, most, 'ceil'),
       lossAtStop: lossAtStop({ size: count, from: price, stop, feeBps: { entry, exit } }),
+      stopAt: { isLong: side === 'buy', size: count, at: stop },
       setAside: marginMode === 'cross' ? undefined : setAsideFor(mul(count, most, 'ceil'), leverageBps, entry),
       alone: marginMode === 'cross' ? null : standsAlone(market, { side, size: count, price, reference: mid, stop, leverageBps }, there),
     });
@@ -981,7 +1018,15 @@ export class SignalRuns {
   private async send(
     r: LiveRunRecord,
     order: SignalOrder,
-    { hands, intent }: { hands: RunHands; intent: PlaceUserOrderIntent | PlaceUserOrdersIntent },
+    {
+      hands,
+      intent,
+      late = () => null,
+    }: {
+      hands: RunHands;
+      intent: PlaceUserOrderIntent | PlaceUserOrdersIntent;
+      /** Asked once more right before it leaves. */ late?: Wish['late'];
+    },
   ): Promise<Sent> {
     const { door } = this.deps;
     const refused = async (why: string): Promise<Sent> =>
@@ -1000,10 +1045,10 @@ export class SignalRuns {
     } catch (error) {
       return refused(messageOf(error));
     }
-    const leaves = () => this.store.mayLeave(order);
+    const leaves = async () => late() === null && (await this.store.mayLeave(order));
     // A close is a way out: turning the run off doesn't hold it back.
     const decision = order.reduceOnly ? undefined : await door.byItself.decide(r.userId, switchOf(r), leaves);
-    if (decision === null || (order.reduceOnly && !(await leaves()))) return refused('it was taken back before it was sent');
+    if (decision === null || (order.reduceOnly && !(await leaves()))) return refused(late() ?? 'it was taken back before it was sent');
     try {
       const { outcome } = await door.submit(hands.principal, order.actionKey, signature, {
         liveRun: true,

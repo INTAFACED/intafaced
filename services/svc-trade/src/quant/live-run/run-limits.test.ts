@@ -104,6 +104,29 @@ describe('what a run may open', () => {
     expect([beside(order(), shared({ marketLeverage: undefined })), beside(order(), shared())]).toEqual(['margin', null]);
   });
 
+  // Catches: a second part, bought lower, whose stop lies beyond the price at which the exchange closes the whole trade by force.
+  it('counts every part of a trade down to the farthest stop in its market', () => {
+    const limits = { maxOpen: a('9000'), maxLeverage: a('20'), dailyLoss: a('900'), totalLoss: a('900') };
+    const part = (isLong: boolean, at: string, size = '10', symbol = 'BTC-PERP') => ({
+      symbol,
+      stop: { isLong, size: a(size), at: a(at) },
+    });
+    const first = (isLong: boolean, symbol?: string) => ({ ...held('900', '50'), ...part(isLong, isLong ? '85' : '115', '10', symbol) });
+    const asks = (isLong: boolean, at: string, equity: string, symbol?: string) =>
+      asked(
+        { limits, run: { equity: a(equity), open: [first(isLong, symbol)] } },
+        order({ notional: a('90'), lossAtStop: a('10'), ...part(isLong, at, '1') }),
+      );
+    // $50 and $10 at their own stops and $24.75 that stay. The first one goes $5 further with each of its 10, down to the stop of the second.
+    expect([asks(true, '80', '134.75'), asks(true, '80', '134.74')]).toEqual([null, 'margin']);
+    expect([asks(false, '120', '134.75'), asks(false, '120', '134.74')]).toEqual([null, 'margin']);
+    // The new one goes further where the first one's stop is the farther one.
+    expect([asks(true, '86', '85.75'), asks(true, '86', '85.74')]).toEqual([null, 'margin']);
+    // Another market has nothing to do with it.
+    expect(asks(true, '80', '200', 'ETH-PERP')).toBeNull();
+    expect([asks(true, '80', '110', 'ETH-PERP'), asks(true, '80', '110')]).toEqual([null, 'margin']);
+  });
+
   // Catches: a gain of the day that buys room for a loss larger than the person allowed.
   it('never counts a gain as more room', () => {
     expect(asked({ run: { day: a('500'), total: a('500') } }, order({ lossAtStop: a('50.01') }))).toBe('daily_loss');

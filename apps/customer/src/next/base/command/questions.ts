@@ -7,7 +7,7 @@ import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Walk } from '../../plug/waits.ts';
 import type { Question } from './question-words.ts';
 import type { Also } from '../../plug/also.ts';
-import { bareIdea, ideasMost } from '../also.ts';
+import { bareIdea, countOf, ideasMost, kindOf, yoursOf } from '../also.ts';
 import { atStake } from '../at-stake.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
@@ -297,7 +297,10 @@ function besideThem(r: Reply, f: QuestionFacts, q: Question, unknown: Reply): Re
     return reply(
       q.direct ? say('No', 'Nein') : say('Needs attention', 'Handlungsbedarf'),
       'no',
-      say(`your idea holds ${bare.coin}, and nothing protects it`, `deine Idee hält ${bare.coin}, und nichts schützt das`),
+      say(
+        `your ${kindOf(bare.run)} holds ${bare.coin}, and nothing protects it`,
+        `${bare.run.what === 'copy' ? 'dein kopierter Trader' : 'deine Idee'} hält ${bare.coin}, und nichts schützt das`,
+      ),
     );
   const most = ideasMost(f.also);
   if (f.also.unread.length || most === null)
@@ -309,10 +312,13 @@ function besideThem(r: Reply, f: QuestionFacts, q: Question, unknown: Reply): Re
         : `${f.also.unread[0] ?? 'What your idea can lose'} can’t be read right now`,
     );
   if (!sign(most)) return r;
-  const n = f.also.ideas.length;
+  const runs = f.also.ideas.map(({ run }) => run);
+  const german = countOf(runs, (n, kind) =>
+    kind === 'idea' ? (n === 1 ? 'deine Idee' : `deine ${n} Ideen`) : n === 1 ? 'dein kopierter Trader' : `deine ${n} kopierten Trader`,
+  ).replace(' and ', ' und ');
   const own = say(
-    `your ${n === 1 ? 'idea' : `${n} ideas`} can lose about ${cost(most, false)} more today`,
-    `${n === 1 ? 'deine Idee kann' : `deine ${n} Ideen können`} heute noch etwa ${cost(most, true)} verlieren`,
+    `${yoursOf(runs)} can lose about ${cost(most, false)} more today`,
+    `${german} ${runs.length === 1 ? 'kann' : 'können'} heute noch etwa ${cost(most, true)} verlieren`,
   );
   return { ...r, why: r.why ? `${own}. ${r.why[0]!.toUpperCase()}${r.why.slice(1)}` : own };
 }

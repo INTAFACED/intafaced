@@ -513,3 +513,51 @@ it('still checks the rest of the list promptly when the busiest markets all lack
   const all = [...(await store.all('v')).values()];
   expect(all.filter((line) => Date.parse(line.readAt) >= hour)).toHaveLength(306);
 });
+
+// Catches: a restart queuing a second repair for markets that already have the close ahead of markets still missing it,
+// or leaving a first trade that came after a market's turn unseen for half an hour.
+it.each(['a stale line', 'a late opening trade'])('picks up a quiet market with %s before the next long round', async (missing) => {
+  const symbols = Array.from({ length: 245 }, (_, i) => 'M' + i + '-PERP');
+  const last = symbols.at(-1)!;
+  const hour = Date.parse('2026-12-24T11:00:00Z');
+  const began = Date.parse('2026-12-01T00:00:00Z');
+  const store = memory();
+  const seed = exchange(began);
+  const keeper = new VenueDayLines({ door: seed.door, store, now: () => new Date(seed.now), paceMs: 1_000 });
+  seed.now = hour - 60_000;
+  await ticks(keeper, 2);
+  const behind = (await store.all('v')).get('BTC-PERP')!;
+  seed.now = hour + 60_000;
+  await keeper.tick();
+  const ready = (await store.all('v')).get('BTC-PERP')!;
+  expect(Date.parse(ready.readAt)).toBe(seed.now);
+  for (const symbol of symbols) await store.save('v', symbol, ready);
+  await store.save('v', last, missing === 'a stale line' ? behind : { ...behind, readAt: ready.readAt });
+  const market = exchange(began, [], undefined, symbols);
+  market.now = missing === 'a stale line' ? hour + 10 * 60_000 : seed.now;
+  const lines = new VenueDayLines({ door: market.door, store, now: () => new Date(market.now), paceMs: 1_000 });
+  if (missing === 'a stale line') {
+    await lines.tick();
+    expect(market.asked.map((read) => read.symbol)).toEqual([last]);
+  } else {
+    market.now = hour + 4 * 60_000;
+    await lines.tick();
+    expect(market.asked).toHaveLength(0);
+    expect(Date.parse((await store.all('v')).get(last)!.openAt.at(-1)!)).toBe(hour - HALF);
+    market.knownTo = hour - 60_000;
+    market.now = hour + 5 * 60_000;
+    await ticks(lines, 45);
+    expect(market.asked.filter((r) => r.symbol === last)).toHaveLength(1);
+    expect(Date.parse((await store.all('v')).get(last)!.openAt.at(-1)!)).toBe(hour - HALF);
+    market.knownTo = Infinity;
+    market.asked.length = 0;
+    market.now = hour + 6 * 60_000;
+    await ticks(lines, 45);
+    expect(market.asked.some((r) => r.symbol === last)).toBe(false);
+    market.now = hour + 10 * 60_000;
+    await ticks(lines, 45);
+    expect(market.asked.filter((r) => r.symbol === last)).toHaveLength(1);
+    expect(market.asked.some((r) => r.symbol === symbols.at(-2))).toBe(false);
+  }
+  expect(Date.parse((await store.all('v')).get(last)!.openAt.at(-1)!)).toBe(hour);
+});

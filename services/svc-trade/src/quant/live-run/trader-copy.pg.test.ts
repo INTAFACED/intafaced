@@ -319,6 +319,27 @@ describe('a run that follows a trader', () => {
     expect((await looks()).held).toEqual({ BTC: '0.02' });
   });
 
+  // Catches: an order that was decided in time and leaves long after it, because its process stood still while it was made ready.
+  it('sends nothing for a trade whose time ran out while the order was made ready', async () => {
+    const { w, trader, looks, words, run } = await follows();
+    const { door } = w.first;
+    const prepares = door.prepare.bind(door);
+    const slow = vi.spyOn(door, 'prepare').mockImplementationOnce(async (...order) => {
+      w.wait(4_000);
+      return prepares(...order);
+    });
+    trader.holds('BTC', '0.03', 4_500);
+    expect((await looks()).held).toEqual({});
+    expect(slow).toHaveBeenCalledOnce();
+    slow.mockRestore();
+    expect((await words()).at(-1)).toBe('copied: BTC-PERP: not copied, too long after their trade.');
+    expect(w.orders('place_orders').left).toBe(0);
+    trader.holds('BTC', '0.02');
+    expect((await looks()).held).toEqual({ BTC: '0.02' });
+    await looks(3);
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+  });
+
   // Catches: an opening past a limit, one that ends the whole copy because it doesn't fit, or one that is made smaller and nobody is told.
   it.each([
     { name: 'one market', over: { mostPerMarket: '0.2' }, wants: '0.03', holds: '0.01994' },

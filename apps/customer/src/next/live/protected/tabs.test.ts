@@ -171,6 +171,9 @@ function tab(over: Partial<ProtectedDeps> = {}) {
     };
   };
   return createProtected({
+    made: () => true,
+    on: { read: () => CHAIN, watch: () => () => undefined },
+    node: () => null,
     api: () => client,
     userId: still('ann'),
     everyday: still(WALLET),

@@ -48,6 +48,8 @@ export interface Exposure {
   readonly symbol: string;
   readonly notional: Amount;
   readonly lossAtStop: Amount;
+  /** The stop that `lossAtStop` counts down to. Left out: it has none, or nobody can say. */
+  readonly stop?: { readonly isLong: boolean; readonly size: Amount; readonly at: Amount };
   /** Money that stands behind this alone and behind nothing else, with what it made. Left out: it shares the account with every other such one. */
   readonly setAside?: Amount;
   /** The largest leverage the exchange offers on its market. Left out: nobody knows it, so all of its worth has to stay behind it. */
@@ -103,6 +105,22 @@ const room = (limit: Amount, used: Amount): Amount => most(sub(limit, used), ZER
 
 const ONE = parseAmount('1');
 /**
+ * What all of these can lose where each goes down to the farthest stop in its own market. The parts of one trade have stops of their own, and the exchange
+ * knows only the whole: it can close all of it by force before the stop of the part that was opened last.
+ */
+function lossAtFarthest(all: readonly Exposure[]): Amount {
+  const farthest = new Map<string, Amount>();
+  for (const { symbol, stop } of all) {
+    const far = farthest.get(symbol);
+    if (stop && (far === undefined || compare(stop.at, far) < 0 === stop.isLong)) farthest.set(symbol, stop.at);
+  }
+  return all.reduce((sum, { symbol, stop, lossAtStop: loss }) => {
+    const far = farthest.get(symbol);
+    const further = stop && far !== undefined ? mul(stop.size, stop.isLong ? sub(stop.at, far) : sub(far, stop.at), 'ceil') : ZERO;
+    return add(sum, add(loss, further));
+  }, ZERO);
+}
+/**
  * Whether what shares the account still has enough behind it once every one of its stops was met, so that a stop always comes before the exchange
  * closes by force. The exchange does that at half of what the largest leverage of a market asks for, and here all of it stays. Money that is set
  * aside for one position, and what that one made, is behind none of the others.
@@ -112,7 +130,7 @@ function sharedHolds(equity: Amount, all: readonly Exposure[]): boolean {
   if (shared.length === 0) return true;
   const behind = all.reduce((left, one) => sub(left, one.setAside ?? ZERO), equity);
   const kept = shared.reduce((sum, one) => add(sum, div(one.notional, one.marketLeverage ?? ONE, 'ceil')), ZERO);
-  return compare(sub(behind, totalOf(shared, 'lossAtStop')), kept) >= 0;
+  return compare(sub(behind, lossAtFarthest(shared)), kept) >= 0;
 }
 
 /** Why this order may not open, or null. Whatever only makes a position smaller is never asked about. */

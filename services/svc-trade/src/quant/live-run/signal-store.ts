@@ -289,6 +289,7 @@ const exposureOf = (o: SignalOrder): Exposure => ({
   symbol: o.symbol,
   notional: notionalOf(o),
   lossAtStop: o.lossAtStop ?? ZERO,
+  ...(o.stopPrice !== null && { stop: { isLong: o.side === 'buy', size: o.size, at: o.stopPrice } }),
 });
 const SCALE = parseAmount('1');
 /** Rounded up, like every figure that uses room. */
@@ -456,6 +457,12 @@ export class SignalStore {
   /** The start that was being given it is over. */
   async letGo(account: AccountBeside, { runId }: Pick<RunKey, 'runId'>): Promise<void> {
     await this.sql`DELETE FROM trade.quant_account_holds WHERE account = ${accountName(account)} AND taken_by = ${startOf(runId)}`;
+  }
+
+  async stillOwnsAccount({ userId, runId }: RunKey): Promise<boolean> {
+    const [one] = await this
+      .sql`SELECT 1 FROM trade.quant_signal_runs WHERE user_id=${userId} AND run_id=${runId} AND holds_account IS NOT NULL`;
+    return Boolean(one);
   }
 
   async terms({ userId, runId }: RunKey): Promise<SignalTerms | null> {
