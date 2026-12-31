@@ -1,4 +1,9 @@
 const l = await home(); const a = l.page;
+const f = await globalThis.__ticket(a);
+await a.getByText('Regularly',{exact:true}).click(); await a.waitForTimeout(500);
+await f.getByRole('textbox').first().fill('14'); await a.waitForTimeout(3000);
+await a.getByRole('button',{name:/^Review/}).last().click(); await a.waitForTimeout(5000);
+await a.evaluate(()=>new Promise(ok=>{ addEventListener('eip6963:announceProvider',e=>{ if(e.detail.info.name!=='TEST Wallet') return; const p=e.detail.provider; if(p.__patched) return; const real=p.request.bind(p); let n=0; window.__txAsked=()=>n; p.request=(q)=>{ if(q.method==='eth_sendTransaction' && window.__hangFrom && ++n>=window.__hangFrom) return new Promise((yes,no)=>{ window.__letGo=()=>no({code:4001,message:'User rejected the request.'}); window.__sayYes=()=>real(q).then(yes,no); }); return real(q); }; p.__patched=true; }); dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(ok,500); }));
 await a.evaluate(()=>{ window.__hangFrom=2; });
 await a.getByRole('button',{name:'Hold to buy'}).click({delay:1700});
 for (let i=0;i<40 && (await a.evaluate(()=>window.__txAsked?.()??-1))<2;i++) await a.waitForTimeout(1000);
