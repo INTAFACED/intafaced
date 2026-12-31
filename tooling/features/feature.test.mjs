@@ -69,6 +69,12 @@ test('a feature that moves money says what else has to agree, another one doesnâ
   assert.ok(check(planted({ gone: [lost] })).some((w) => w.includes(`money: ${lost} is gone`)));
 });
 
+test('a service that no record names fails', () => {
+  const wrong = check(planted({ services: [...world.services, 'services/svc-tides'] }));
+  assert.equal(wrong.length, 1);
+  assert.match(wrong[0], /^services\/svc-tides: no record names it.*services\/svc-tides\/<name>\.feature\.ts/);
+});
+
 test('a list that canâ€™t be read any more fails instead of passing empty', () => {
   const wrong = check(planted({ edit: { [`${NEXT}/ui/desk/boxes/kinds.ts`]: (s) => s.replace('KINDS =', 'BOXES =') } }));
   assert.ok(wrong.some((w) => w.includes('only 0 panels could be read there')));

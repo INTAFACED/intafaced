@@ -2,7 +2,7 @@
 // `pnpm feature "trailing stop"` prints one feature: what it is for, what it must never change, where it stands in the code now, and what shares a state with it.
 // `pnpm feature <a file>` prints which features that file belongs to. `pnpm feature --check` is the gate. It needs no packages. How to write a record: docs/agents/features.md.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -162,6 +162,12 @@ export async function load(root = HERE) {
     states: STATES,
     waysIn: WAYS_IN,
     lists: listsOf(read, files),
+    // A retired service keeps its folder for its migrations, without `src`.
+    services: ['services', 'crates'].flatMap((d) =>
+      readdirSync(join(root, d))
+        .filter((s) => s.startsWith('svc-') && exists(`${d}/${s}/src`))
+        .map((s) => `${d}/${s}`),
+    ),
     waiting: JSON.parse(read(WAITING) || '{}'),
   };
 }
@@ -246,6 +252,13 @@ export function check(world) {
       if (held[l].has(it) || !has.includes(it))
         say(WAITING, `the ${one} "${it}" ${held[l].has(it) ? 'has a record now' : 'is gone'}, so take it off`);
   }
+
+  for (const service of world.services)
+    if (!features.some((f) => f.code?.some((ref) => ref.startsWith(`${service}/`))))
+      say(
+        service,
+        `no record names it. Add where it starts to the \`code\` of the feature it serves, or write ${service}/<name>.feature.ts (${GUIDE})`,
+      );
 
   // A record or the map in the app would be downloaded by everybody.
   let importers = '';
@@ -464,7 +477,7 @@ async function main(args) {
     } else {
       const left = Object.values(world.waiting).flat().length;
       console.log(
-        `${world.features.length} features have a record, ${left ? `${left} listed things still wait for one` : 'and every panel, desk, room, key and action stands in one'}`,
+        `${world.features.length} features have a record, ${left ? `${left} listed things still wait for one` : 'and every panel, desk, room, key, action and service stands in one'}`,
       );
     }
     return;
