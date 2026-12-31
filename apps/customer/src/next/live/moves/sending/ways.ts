@@ -65,12 +65,22 @@ export function costOf({ fees }: Pick<WithdrawWay, 'fees'>): { readonly networkF
   return networkFee === null || beside === null || networkFee < ZERO || beside < ZERO ? null : { networkFee, beside };
 }
 
+/** Why no more may leave trading, as its exchange says it, for the sentence of a form: the two largest. The others stand on the page of the account. */
+export function whyLess(all: readonly { readonly words: string }[] | undefined): { readonly because?: string } {
+  const because = (all ?? [])
+    .slice(0, 2)
+    .map((one) => one.words)
+    .join(' ');
+  return because ? { because } : {};
+}
 /** What is known about taking money out of trading. */
 export interface OutFacts {
   readonly coin: string;
   readonly exchange: string;
   /** What may leave, less what went out and has no answer yet. */
   readonly may: Scaled;
+  /** Why it is no more (`whyLess`). */
+  readonly because?: string;
   readonly way: WithdrawWay;
   /** Every way out that the exchange offers. */
   readonly ways: readonly WithdrawWay[];
@@ -133,7 +143,7 @@ export const plus = (a: number | null, b: number | null): number | null => (a ==
 const UNSAID_FEE: Off = { words: 'What Spending takes for it isn’t known right now, so nothing can move.', until: null };
 
 export const wayToSomebody = (coin: string): string => `trading-somebody-${coin}`;
-export function wayOut({ coin, exchange, may, way, first, hidden }: OutFacts, somebody = false): Way {
+export function wayOut({ coin, exchange, may, because, way, first, hidden }: OutFacts, somebody = false): Way {
   const cost = costOf(way);
   const fee = cost && str(add(cost.networkFee, cost.beside));
   const network = nameOf(way.chainId, way.network);
@@ -151,6 +161,7 @@ export function wayOut({ coin, exchange, may, way, first, hidden }: OutFacts, so
     legs: 1,
     off: fee === null ? { words: `${exchange} doesn’t say what it costs right now, so nothing can leave.`, until: null } : null,
     ...(network ? { network } : {}),
+    ...(because ? { because } : {}),
     dangers: somebody
       ? dangersThere(coin, network)
       : hidden && network
@@ -300,7 +311,8 @@ export function previewOf(
 
   const problems: MoneyProblem[] = [];
   const say = (words: string, weight: MoneyProblem['weight']) => problems.push({ field: 'amount', words, weight });
-  if (compare(amount, most) > 0) say(`${many(str(most), way.asset)} may leave ${PLACE[draft.from]} now.`, 'stops');
+  if (compare(amount, most) > 0)
+    say(`${many(str(most), way.asset)} may leave ${PLACE[draft.from]} now.${way.because ? ` ${way.because}` : ''}`, 'stops');
   else if (amount <= fee) say(`It has to be more than the fee of ${many(str(fee), way.asset)}.`, 'stops');
   else if ((draft.from === 'wallet' || (way.legs === 2 && way.to === 'trading')) && least !== null && amount < least)
     say(`The least is ${many(str(least), way.asset)}. Less than that is never credited and doesn’t come back.`, 'stops');

@@ -1670,7 +1670,7 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   const stop = there('stop_loss', stopAt, now.stop);
   const target = there('take_profit', wantedTarget, now.target);
   const each =
-    problems.length > 0 || !(several || (draft.of !== undefined && wantedTarget !== 'keep'))
+    problems.some((one) => one.code !== 'next.no_change') || !(several || (draft.of !== undefined && wantedTarget !== 'keep'))
       ? []
       : afterwards(position, f, 'take_profit', changes).parts;
   const whole = (makes: Scaled | null) => (makes === null || !sum ? null : str(add(dec(sum.net)!, makes)));

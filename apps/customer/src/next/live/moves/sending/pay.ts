@@ -40,6 +40,8 @@ const WORDS: Readonly<Record<ClientFailure, string>> = {
   spent: 'The service that keeps your wallet has reached its limit for now. Nothing left. Try again later.',
   chain: 'The network turned it down before it was sent. Nothing left.',
   in_doubt: 'An earlier payment from your wallet has no answer yet. Nothing more was sent.',
+  twice:
+    'You sent exactly this before, and it went out or still can. Nothing more was sent. Look at where that one is before you send it once more.',
 };
 const no = (refused: string, words: string): Paid => ({ is: 'no', refused, words });
 

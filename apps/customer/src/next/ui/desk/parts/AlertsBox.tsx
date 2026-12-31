@@ -26,6 +26,7 @@ const RANK: Readonly<Record<Alert['state'], number>> = {
 export function AlertsBox({ market, show }: BoxProps) {
   const plug = usePlug(),
     here = useMarket(market),
+    { tell } = useShell(),
     [opened, open] = useState<'new' | string | null>(null),
     alerts = plug.daily?.alerts;
   if (!alerts) return null;
@@ -41,7 +42,17 @@ export function AlertsBox({ market, show }: BoxProps) {
       </Head>
       <div className="alertsAll scroll">
         {opened === 'new' && here ? (
-          <Condition key={here.id} plug={plug} market={here} done={() => open(null)} close={() => open(null)} />
+          <Condition
+            key={here.id}
+            plug={plug}
+            market={here}
+            done={() => open(null)}
+            waits={(words) => {
+              open(null);
+              tell(words, true);
+            }}
+            close={() => open(null)}
+          />
         ) : null}
         <All opened={opened} open={open} show={show} />
       </div>

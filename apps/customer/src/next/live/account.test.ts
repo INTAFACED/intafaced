@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dec } from '../../data/decimal';
 import type { VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
-import type { VenueArrival, VenueFill, VenueFundingPayment, VenueMarket, VenuePosition } from '../../features/trade/venue-api';
+import type { VenueArrival, VenueFill, VenueFundingPayment, VenueMarket, VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 
 const w = vi.hoisted(() => {
@@ -443,4 +443,49 @@ it('leaves a practice withdrawal unread when the exchange has no safe amount, ev
   const now = { equity: '10000', asset: 'USDC', free: '8000' } as Parameters<typeof withdrawable>[1];
   expect(withdrawable((one) => one.read(), now)).toBeNull();
   expect(withdrawable((one) => one.read(), { ...now, withdrawable: '0' })).toBe('0');
+});
+
+// Catches: four targets listed in the order they were set, 53,000 · 54,962 · 52,935 · 54,976 (seen on the beta, 31 December).
+it.each([
+  ['long', 'sell', ['1050', '1100', '1200'], ['990', '950']],
+  ['short', 'buy', ['990', '950'], ['1050', '1100', '1200']],
+] as const)('lists the targets and stops of a %s with the one the price meets first in front', (side, closing, targets, stops) => {
+  const held: VenuePosition = {
+    symbol: 'BTC-PERP',
+    side,
+    size: '1',
+    entryPrice: '1000',
+    markPrice: '1000',
+    unrealisedPnl: '0',
+    marginMode: 'cross',
+    margin: '50',
+    leverageBps: 200_000,
+    liquidationPrice: { known: false },
+  };
+  const exit = (price: string, role: 'take_profit' | 'stop_loss'): VenueOrder => ({
+    venueOrderId: `${role}-${price}`,
+    venueClientOrderId: null,
+    symbol: 'BTC-PERP',
+    side: closing,
+    type: 'market',
+    timeInForce: 'IOC',
+    price,
+    amount: '0.2',
+    filled: '0',
+    remaining: '0.2',
+    averagePrice: null,
+    status: 'open',
+    locked: '0',
+    lockedAsset: 'USDC',
+    reduceOnly: true,
+    cancelReason: null,
+    origin: role === 'stop_loss' ? 'stop' : 'take_profit',
+    originRef: null,
+    trigger: { price, source: 'mark', role, state: 'waiting', triggeredAt: null, failure: null },
+  });
+  const mixed = <T>(all: readonly T[]) => [...all.slice(1), all[0]!];
+  const value = [...mixed(targets).map((at) => exit(at, 'take_profit')), ...mixed(stops).map((at) => exit(at, 'stop_loss'))];
+  const { guards } = positionOf(held, { value, at: 1, late: false } as never, null, undefined, null);
+  const of = (kind: string) => guards!.filter((one) => one.kind === kind).map((one) => one.trigger);
+  expect([of('target'), of('stop')]).toEqual([targets, stops]);
 });

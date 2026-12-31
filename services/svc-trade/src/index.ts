@@ -242,7 +242,16 @@ const stepUp = createStepUpCheck({
       })
     : null,
 });
-const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s, doorS2s });
+const userVenueWiring = wireUserVenue({
+  app,
+  sql,
+  bus,
+  stepUp,
+  perks,
+  outS2s,
+  doorS2s,
+  stopSpreads: async (exit) => venueAlgoRef?.stopSpreads(exit),
+});
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, venueLeft: userVenueWiring.venueLeft });
 const {
   userVenueDoors,

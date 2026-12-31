@@ -15,6 +15,7 @@ import {
 } from '@intafaced/conditions';
 import type { Notification } from '../store.js';
 import type { PriceAlert } from './types.js';
+import { CANDLE_SETTLES_MS, unreadable, UNWATCHED_AFTER_MS, type WaitingAlert, type WaitVerdict } from './waits.js';
 
 /**
  * An alert on more than one price. The exchange's own candles decide, worked out as the chart works them out. While they can't be read, or are older
@@ -44,8 +45,6 @@ export type WatchReader = {
   says(symbol: string): Promise<MarketSays | null>;
 };
 
-/** The exchange may still add a trade to a candle in the first moments after its last second. */
-const CANDLE_SETTLES_MS = 5_000;
 /** A finished candle that isn't there by then had no trade in it. */
 const CANDLE_COMES_WITHIN_MS = 90_000;
 const STALE_MS = 60_000;
@@ -137,10 +136,12 @@ const openFrom = (alert: PriceAlert): Date => alert.checkedAt ?? alert.updatedAt
 
 export async function judgeWatch(
   alert: WatchingAlert,
-  reader: { shelf: CandleShelf; says: WatchReader['says'] },
+  /** `venueId`: the only exchange whose candles count. Left out, any does. */
+  reader: { shelf: CandleShelf; says: WatchReader['says']; venueId?: string },
   now: Date,
 ): Promise<WatchVerdict> {
-  const { watch, marketId } = alert;
+  const { watch, marketId } = alert,
+    isOther = ({ venueId }: WatchCandles): boolean => reader.venueId !== undefined && venueId !== reader.venueId;
   if (watch.what.is === 'fact') {
     const says = await reader.says(marketId);
     if (!says) return { kind: 'unread', detail: 'nobody can read the market' };
@@ -152,7 +153,7 @@ export async function judgeWatch(
     count = candlesFor(watch, frameMs);
   if (watch.on === 'touch') {
     const read = await reader.shelf.read({ symbol: marketId, frame: watch.frame, count, before: now, look: now });
-    if (!read) return { kind: 'unread', detail: 'the candles can’t be read' };
+    if (!read || isOther(read)) return { kind: 'unread', detail: 'the candles can’t be read' };
     const last = read.candles.at(-1);
     if (now.getTime() - read.asOf.getTime() > STALE_MS) return { kind: 'unread', detail: 'the candles are old' };
     if (!last || last.t < boundary(now, frameMs).getTime() - frameMs) return { kind: 'unread', detail: 'the newest candle is missing' };
@@ -165,7 +166,7 @@ export async function judgeWatch(
   // After a long silence the closes nobody judged yet have to be there too.
   const missed = Math.round((last.getTime() - next.getTime()) / frameMs);
   const read = await reader.shelf.read({ symbol: marketId, frame: watch.frame, count: count + 1 + missed, before: last, look: now });
-  if (!read) return { kind: 'unread', detail: 'the candles can’t be read' };
+  if (!read || isOther(read)) return { kind: 'unread', detail: 'the candles can’t be read' };
   if (read.asOf < plus(last, CANDLE_SETTLES_MS)) return { kind: 'unread', detail: 'the candles are older than the close they should tell' };
   const newest = read.candles.at(-1);
   if (newest?.t !== last.getTime() - frameMs && now < plus(last, CANDLE_COMES_WITHIN_MS))
@@ -191,6 +192,38 @@ function touched(verdict: Verdict, at: Date): WatchVerdict {
   if (verdict.is === 'unknown') return { kind: 'unread', detail: 'it can’t be worked out' };
   if (verdict.is === 'quiet') return { kind: 'hold', where: verdict.where, judgedTo: null };
   return { kind: 'fire', seen: verdict.seen, where: verdict.where, at, judgedTo: at, late: false };
+}
+
+type WatchedWaitVerdict =
+  Exclude<WaitVerdict, { kind: 'hold' }> | { readonly kind: 'hold'; readonly judgedTo: Date | null; readonly where: Where | null };
+
+/** The same for an order that waits: it has an end, and what turned round after that end is nothing it waited for. */
+export async function judgeWatchedWait(
+  alert: WatchingAlert & WaitingAlert,
+  reader: Parameters<typeof judgeWatch>[1],
+  { now, watchingSince }: { readonly now: Date; readonly watchingSince: Date },
+): Promise<WatchedWaitVerdict> {
+  const from = openFrom(alert),
+    ends = alert.expiresAt,
+    onClose = alert.watch.on === 'close';
+  if (!onClose && now >= ends) {
+    const unwatched = ends.getTime() - from.getTime() > UNWATCHED_AFTER_MS;
+    return { kind: 'ended', unread: unwatched ? { from, to: ends } : null };
+  }
+  const verdict = await judgeWatch(alert, reader, now);
+  if (verdict.kind === 'unread') {
+    const told = unreadable(alert, { from, now, watchingSince }, verdict.detail);
+    return told.kind === 'hold' ? { ...told, where: null } : told;
+  }
+  if (verdict.kind === 'fire' && verdict.at <= ends)
+    return {
+      kind: 'fire',
+      price: priceText(verdict.seen.price),
+      at: verdict.at,
+      late: verdict.late ? { from: verdict.at, to: now } : null,
+    };
+  if (verdict.kind === 'fire' || now >= plus(ends, CANDLE_SETTLES_MS)) return { kind: 'ended', unread: null };
+  return verdict;
 }
 
 export const WATCH_RANG = { kind: 'alert.watch.crossed', sourceSubject: 'intafaced.notify.alert.watch.crossed' } as const;

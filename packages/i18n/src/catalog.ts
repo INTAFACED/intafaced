@@ -469,6 +469,18 @@ export const en = {
     '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
   'notify.wait.closed.gone.late.body':
     '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
+  'notify.wait.watched.ready.body':
+    '{market}: {condition}. The price was {markPrice}. You asked: “{sentence}”. Nothing is sent until you confirm.',
+  'notify.wait.watched.ready.late.body':
+    '{market}: {condition}. The price was {markPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Nothing is sent until you confirm.',
+  'notify.wait.watched.smaller.body':
+    '{market}: {condition}. The price was {markPrice}. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order is sized on what is left. Nothing is sent until you confirm.',
+  'notify.wait.watched.smaller.late.body':
+    '{market}: {condition}. The price was {markPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order is sized on what is left. Nothing is sent until you confirm.',
+  'notify.wait.watched.gone.body':
+    '{market}: {condition}. The price was {markPrice}. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
+  'notify.wait.watched.gone.late.body':
+    '{market}: {condition}. The price was {markPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
   'notify.wait.reached.ready.body':
     '{market} reached {markPrice}. You waited for {targetPrice}. You asked: “{sentence}”. Nothing is sent until you confirm.',
   'notify.wait.reached.ready.late.body':

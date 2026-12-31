@@ -34,7 +34,7 @@ import {
   type Row,
 } from './activity';
 import { copyStands } from './copied';
-import { flying, gaps, have, mayLeave, places } from './index';
+import { becauseOf, flying, gaps, have, mayLeave, places } from './index';
 import { listed, passing, type Listed } from './lists';
 import { keep, keptMonths } from './months-kept';
 import { recalled } from './recalled';
@@ -426,6 +426,7 @@ const ways = part((get): Answer<readonly Way[]> => {
       route,
       networks,
       leaves: has(now) ? account.withdrawable(get, now.value) : null,
+      because: has(now) ? becauseOf(now.value) : [],
       stays: stays(up),
       dollar: has(now) ? coinName(now.value.asset) : 'USDC',
       terms,
