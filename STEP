@@ -1,8 +1,0 @@
-const S = kit.wait; const seen = []; let cut = 2; const t0 = Date.now(); const at = () => Math.round((Date.now() - t0) / 1000) + 's ';
-const has = async () => (await page.getByRole('button').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(x => /Dollars \$|Moved|arriv/.test(x)).slice(0, 8).join(' | ');
-print('before: ' + await has());
-const c = await page.context().newCDPSession(page);
-c.on('Fetch.requestPaused', async (e) => { const what = e.request.url.match(/embeddedWallet\.(\w+)/)?.[1]; seen.push(at() + what + ' ' + e.responseStatusCode); if (what === 'send' && cut-- > 0) { seen.push('(its answer is lost)'); await c.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }).catch(() => {}); } else await c.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {}); });
-await c.send('Fetch.enable', { patterns: ['send', 'open', 'close', 'again', 'maySign'].map((x) => ({ urlPattern: `*embeddedWallet.${x}*`, requestStage: 'Response' })) });
-print(JSON.stringify(await t.back(15).catch((e) => 'said: ' + String(e.message).slice(0, 300)))); await S(3000); await t.snap('lost2'); print(await has()); await S(12000); print(seen.join(' | ')); print('after: ' + await has()); await t.snap('lost2-after');
-await c.send('Fetch.disable');
