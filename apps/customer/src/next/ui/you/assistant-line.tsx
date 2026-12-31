@@ -6,7 +6,7 @@ export function AssistantLine() {
   const inbox = useKnown(usePlug().person?.keys)?.assistant;
   const live = useKnown(inbox?.now);
   const [note, setNote] = useState('');
-  if (!live?.enabled || !inbox) return null;
+  if (!live?.enabled || !inbox || !leave) return null;
   const n = live.jobs.filter((j) => j.state === 'open').length;
   async function end() {
     const result = await inbox?.decide({ action: 'stop' });
