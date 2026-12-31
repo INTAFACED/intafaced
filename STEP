@@ -1,5 +1,16 @@
-await page.waitForTimeout(3000);
-await t.snap('lab-empty');
-print(page.url());
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
-print(await page.locator('textarea, input, [contenteditable]').evaluateAll(a=>a.map(e=>e.tagName+':'+(e.placeholder||e.getAttribute('aria-label')))));
+const run = async (pg, shot, tag, phrase, answer) => {
+  await pg.goto(page.url().replace(/\/lab.*$/,'/lab')); await pg.waitForTimeout(3500);
+  const box = pg.locator('textarea').first(); await box.fill(phrase);
+  await pg.getByRole('button',{name:'Read it back to me'}).click(); await pg.waitForTimeout(5000);
+  const body = async () => (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
+  const b = await body(); const i = b.search(/does not know|don.t know|doesn.t know/i);
+  print(tag, 'SAID:', i<0 ? b.slice(0,1500) : b.slice(Math.max(0,i-200), i+400));
+  await shot(tag);
+  if (!answer) return;
+  print(tag,'BUTTONS:', (await pg.getByRole('button').allInnerTexts()).join(' / ').slice(0,400));
+  const ch = pg.getByRole('button',{name:'Change it'}).first();
+  await ch.click(); await pg.waitForTimeout(1500);
+  await shot(tag+'-change');
+  print(tag,'FIELDS:', JSON.stringify(await pg.locator('textarea, input:visible').evaluateAll(a=>a.map(e=>[e.tagName,e.value,e.placeholder]))));
+};
+await run(page, t.snap, 'L1', 'Buy SOL when the RSI is below 30 and whales are accumulating, stop 4%', true);
