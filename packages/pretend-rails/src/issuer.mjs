@@ -19,6 +19,8 @@ for (const url of [origin, bank]) {
 }
 const secret = readFileSync(env.RAIL_ISSUER_SECRET_FILE);
 if (secret.length < 32) throw new Error('Test issuer signing key missing');
+// SQLite creates the database and its side files in this process.
+process.umask(0o077);
 const db = new DatabaseSync(env.TEST_ISSUER_FILE);
 db.exec(`PRAGMA journal_mode=WAL;
   PRAGMA synchronous=FULL;

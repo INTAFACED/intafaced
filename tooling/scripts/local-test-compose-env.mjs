@@ -146,7 +146,22 @@ const MOUNTS_STATE = new Set(['svc-identity']);
 
 const HOST_PROCESS_KEYS = new Set(['HOME', 'PATH', 'LANG', 'TMPDIR', 'USER', 'SHELL', 'PWD', 'NODE_OPTIONS', 'LOCAL_STACK_STATE']);
 
-const STACK_ONLY_KEYS = new Set(['TEST_AGE_DOOR']);
+// The local adapters run beside the bank on the host only. Compose has
+// neither that process nor its local files.
+const STACK_ONLY_KEYS = new Set([
+  'TEST_AGE_DOOR',
+  'RAIL_BANK',
+  'RAIL_BANK_URL',
+  'RAIL_BANK_SECRET_FILE',
+  'RAIL_BANK_STATUS',
+  'RAIL_ISSUER',
+  'RAIL_MAKER',
+  'RAIL_ISSUER_URL',
+  'RAIL_ISSUER_SECRET_FILE',
+  'RAIL_ISSUER_STATUS',
+  'BANK_TEST_SALES_URL',
+  'BANK_TEST_SALES_SIGNING',
+]);
 
 export function testerServiceEnv(stackEnv, composeKeys, { root, state, mountsState }) {
   const out = {};
@@ -260,7 +275,7 @@ async function main(argv) {
   writeEdgeKillState(process.env.LOCAL_STACK_STATE);
   const { ensureFounderVaultDraft } = await import('./local-test-founders.mjs');
   ensureFounderVaultDraft({ stateDir: process.env.LOCAL_STACK_STATE, marker, edgeUrl: `http://127.0.0.1:${marker.ports.edge}` });
-  const stackEnvs = Object.fromEntries(localTestServiceEnvs(secrets).map((s) => [s.name, s.env]));
+  const stackEnvs = Object.fromEntries(localTestServiceEnvs(secrets, { compose: true }).map((s) => [s.name, s.env]));
   const started = startedBy(services, 'seed');
   const { values, conflicts, unfilled } = composeEnvValues({ services, stackEnvs, example, started });
   if (conflicts.length)

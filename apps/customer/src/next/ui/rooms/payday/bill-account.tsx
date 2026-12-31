@@ -24,7 +24,7 @@ export function useBankDesk() {
       const home = await engine.bank.home();
       if (!home) throw new Error('Checking the bank.');
       const open = home.directory.length > 0 && !!home.invoices;
-      return open || home.orders.length ? { bank: engine.bank, home, open } : null;
+      return home.unavailable || open || home.orders.length ? { bank: engine.bank, home, open } : null;
     }, [more]),
     15000,
   );
@@ -47,7 +47,7 @@ export function BankLine({
   const recipient = desk.home.payees.find((p) => p.id === order.payee),
     dates = datesOf(order),
     later = desk.home.orders.some((o) => o.plan === order.plan && o.stage !== 'cancelled' && Number(o.dueMs) > Number(order.dueMs)),
-    next = again && againOf(order, again.label, Date.now(), shownZone());
+    next = !desk.home.unavailable && again && againOf(order, again.label, Date.now(), shownZone());
   const [ask, review] = useState(false),
     act = useOne();
   return (

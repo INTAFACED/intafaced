@@ -55,7 +55,7 @@ export interface LeftFrom {
   readonly paid?: Known<readonly PayItem[]> | undefined;
   readonly moves?: Known<readonly Move[]> | undefined;
   readonly bills?: Known<PaydayPlan> | undefined;
-  readonly bank?: Known<Pick<BankHome, 'orders' | 'payees'>> | undefined;
+  readonly bank?: Known<Pick<BankHome, 'orders' | 'payees' | 'unavailable'>> | undefined;
   readonly standing?: Known<LeftStanding> | undefined;
   readonly trades?: Known<readonly Position[]> | undefined;
   readonly alone?: Known<AloneNow> | undefined;
@@ -325,7 +325,7 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
         : order && { of: 'bank', plan: order.plan },
       missed: {
         bill: { kind: 'bill', id, name, amount, dueAt, pause, ...(b.bankRouted && order ? { account: order.payee } : {}) },
-        to: !b.bankRouted ? name : order?.pause === pause ? to : null,
+        to: !b.bankRouted ? name : !bank?.unavailable && order?.pause === pause ? to : null,
         later: !!b.leavesAt,
       },
     });

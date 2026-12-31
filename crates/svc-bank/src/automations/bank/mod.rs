@@ -101,7 +101,25 @@ impl Bank {
             ("id", Json::str(id)),
         ]))
     }
-    fn home(d: &Deps<'_>, user: &str, directory: Option<Json>) -> Result<Json, Refusal> {
+    fn directory(&self) -> Result<Json, Refusal> {
+        let response = self.ask(Json::obj([("op", Json::str("directory"))]))?;
+        match response.get("accounts") {
+            Some(accounts @ Json::Array(_)) => Ok(accounts.clone()),
+            _ => Err(unavailable()),
+        }
+    }
+
+    // Ask before the plan lock or transaction. An unavailable rail can still
+    // return an unsent reservation, but it cannot start a new debit.
+    pub(super) fn ready(d: &Deps<'_>) -> Result<(), Refusal> {
+        d.transfer_bank
+            .ok_or_else(unavailable)?
+            .directory()
+            .map(|_| ())
+    }
+
+    fn home(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
+        let directory = d.transfer_bank.and_then(|bank| bank.directory().ok());
         let online = directory.is_some();
         let saved = with(d.store(), |c| {
             c.query("SELECT id::text,name,country,tail,currency FROM bank.test_payees WHERE user_id=$1 ORDER BY name,id",&[&user]).map_err(|e|pg(&e))
@@ -138,12 +156,10 @@ impl Bank {
                 .collect(),
         );
         Ok(Json::obj([
+            ("unavailable", Json::Bool(directory.is_none())),
             (
                 "directory",
-                match directory {
-                    Some(reply) => reply.get("accounts").cloned().ok_or_else(unavailable)?,
-                    None => Json::Array(vec![]),
-                },
+                directory.unwrap_or_else(|| Json::Array(Vec::new())),
             ),
             ("payees", payees),
             ("invoices", invoices),
@@ -221,7 +237,7 @@ impl Bank {
             ("fee", Json::str("0")),
         ]))
     }
-    pub(crate) fn answer(&self, d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+    pub(crate) fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         let p = ctx
             .principal
             .filter(|p| p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty())
@@ -233,34 +249,29 @@ impl Bank {
             return answer;
         }
         if d.t.custody.bank_for(user).is_none() {
-            if let Some(answer) = offline(d, ctx) {
-                return answer;
-            }
             return Err(unavailable());
         }
         let v = |k| text(&ctx.input, k);
+        let bank = || d.transfer_bank.ok_or_else(unavailable);
         match ctx.call.path {
             "bankPay.receive" => {
                 may_pay(d, user)?;
-                incoming::open(self, d, user)
+                incoming::open(bank()?, d, user)
             }
-            "bankPay.home" => match self.ask(Json::obj([("op", Json::str("directory"))])) {
-                Ok(dir) => Self::home(d, user, Some(dir)),
-                Err(e) => offline(d, ctx).unwrap_or(Err(e)),
-            },
+            "bankPay.home" => Self::home(d, user),
             "bankPay.orders" => orders::list(d, user),
-            "bankPay.quote" => self.price(d, user, v("payee"), v("minor")),
+            "bankPay.quote" => bank()?.price(d, user, v("payee"), v("minor")),
             "bankPay.save" => {
                 may_pay(d, user)?;
-                self.verify(d, user, ctx)
+                bank()?.verify(d, user, ctx)
             }
             "bankPay.schedule" => {
                 may_pay(d, user)?;
-                self.schedule(d, user, ctx)
+                bank()?.schedule(d, user, ctx)
             }
             "bankPay.cancel" => {
                 super::dated::may_cancel(d, user)?;
-                orders::cancel(self, d, user, v("id"))
+                orders::cancel(d, user, v("id"))
             }
             _ => Err(invalid()),
         }
@@ -510,32 +521,4 @@ fn positive_ms(s: &str) -> Result<i64, Refusal> {
         .ok()
         .filter(|n| *n > 0 && s == n.to_string())
         .ok_or_else(invalid)
-}
-
-// An owner can still find and stop an existing monthly bill without a rail.
-// Keep the ordinary "no bank here" answer for everyone else.
-pub(crate) fn offline(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
-    let user = ctx
-        .principal
-        .filter(|p| p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty())?
-        .user_id
-        .as_str();
-    if ctx.call.path == "bankPay.cancel" {
-        return monthly::cancel(d, user, ctx);
-    }
-    if !matches!(ctx.call.path, "bankPay.home" | "bankPay.orders") {
-        return None;
-    }
-    match with(d.store(), |c| {
-        c.query_opt(
-            "SELECT 1 FROM bank.bank_plans WHERE user_id=$1 AND monthly_zone IS NOT NULL LIMIT 1",
-            &[&user],
-        )
-        .map_err(|e| pg(&e))
-    }) {
-        Ok(None) => None,
-        Err(e) => Some(Err(e)),
-        Ok(Some(_)) if ctx.call.path == "bankPay.orders" => Some(orders::list(d, user)),
-        Ok(Some(_)) => Some(Bank::home(d, user, None)),
-    }
 }

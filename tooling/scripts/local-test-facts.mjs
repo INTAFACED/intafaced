@@ -160,6 +160,7 @@ const BASE_PORTS = {
   admin: 3100,
   // LOCAL TEST HTTPS front for the founder console (local-test-team-tls.mjs): the Customer build's Team link.
   'team-tls': 3143,
+  'test-transfer-bank': 14527,
 };
 const BASE_HOOK_PORTS = { alert: 14590, developer: 14591 };
 const BASE_CHAIN_PORTS = { gate: 14530, anvil: 14531, control: 14532, secondGate: 14533, secondAnvil: 14534, relay: 14535 };

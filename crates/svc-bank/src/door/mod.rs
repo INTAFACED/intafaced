@@ -115,7 +115,7 @@ pub fn not_ported(slice: Slice) -> TrpcError {
     )
 }
 
-/// Without a transfer bank nobody can have a bank payment, and none can leave. A screen has to tell that apart from one that doesn't answer.
+/// Only where bank payments aren't offered at all. A stopped bank still has local receipts.
 fn no_transfer_bank() -> TrpcError {
     TrpcError::plain("NOT_IMPLEMENTED", "Bank payments aren't open here.")
 }
@@ -174,6 +174,7 @@ pub struct DoorConfig {
 pub struct BankDoor {
     monthly_bills: bool,
     transfer_bank: Option<crate::automations::bank::Bank>,
+    bank_configured: bool,
     issuer_notices: Option<crate::cards::network::Receiver>,
     secret: Option<String>,
     services: ServiceAuth,
@@ -257,6 +258,7 @@ impl BankDoor {
                 .get("BANK_MONTHLY_BILLS")
                 .is_some_and(|s| s == "on"),
             transfer_bank: crate::automations::bank::Bank::setting(&config.env)?,
+            bank_configured: crate::timers::bank_configured(&config.env),
             issuer_notices: crate::cards::network::Receiver::setting(&config.env)?,
             secret,
             services: config.services,
@@ -419,6 +421,7 @@ impl BankDoor {
             t: &t,
             w: &self.automations,
             monthly_bills: self.monthly_bills && self.transfer_bank.is_some(),
+            transfer_bank: self.transfer_bank.as_ref(),
         })
     }
 
@@ -578,21 +581,10 @@ impl BankDoor {
                 .ramps_deps(ctx.now, |d| crate::ramps::answer(d, ctx))
                 .unwrap_or_else(|| Err(not_ported(Slice::Ramps))),
             Slice::Automations if ctx.call.path.starts_with("bankPay.") => {
-                let Some(bank) = self.transfer_bank.as_ref() else {
-                    return self
-                        .automations_deps(ctx.now, |d| crate::automations::bank::offline(d, ctx))
-                        .map_or_else(
-                            || Err(no_transfer_bank()),
-                            |answer| {
-                                answer.map(Some).map_err(|r| {
-                                    crate::errors::to_trpc(r, || {
-                                        service_kit::approvals::random_uuid().unwrap_or_default()
-                                    })
-                                })
-                            },
-                        );
-                };
-                self.automations_deps(ctx.now, |d| bank.answer(d, ctx))
+                if !self.bank_configured {
+                    return Err(no_transfer_bank());
+                }
+                self.automations_deps(ctx.now, |d| crate::automations::bank::Bank::answer(d, ctx))
                     .map(Some)
                     .map_err(|r| {
                         crate::errors::to_trpc(r, || {

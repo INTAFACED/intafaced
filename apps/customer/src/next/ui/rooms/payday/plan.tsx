@@ -325,6 +325,9 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
             ) : null}
           </Opens>
         ) : null}
+        {desk.is?.home.unavailable ? (
+          <p role="status">The bank is unavailable. You can still cancel payments that haven’t been sent.</p>
+        ) : null}
         {plan.bills ? null : <p>Your bills can’t be read right now. What is set aside stays set aside.</p>}
         {open.map((b) => {
           const order = desk.is?.home.orders.find((o) => o.id === b.id);
@@ -334,6 +337,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
               <MissedPayment
                 key={b.id + b.pause}
                 bill={b}
+                bankAway={!!(b.bankRouted && desk.is?.home.unavailable)}
                 account={b.bankRouted ? order?.payee : undefined}
                 recipient={
                   b.bankRouted
@@ -441,7 +445,9 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
           </p>
         ) : null}
         <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="It leaves Spending on its day. You can cancel until then.">
-          {desk.is?.open ? (
+          {desk.is?.home.unavailable ? (
+            <p>New bank payments will be available when the bank is back.</p>
+          ) : desk.is?.open ? (
             <BillAccount
               key={generation}
               form={form}
