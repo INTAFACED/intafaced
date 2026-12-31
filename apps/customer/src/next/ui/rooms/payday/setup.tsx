@@ -68,7 +68,10 @@ export function NextBill({ setup, day, ...choice }: Choice & { setup: Setup; day
     <div className="pd-step">
       <p>
         <strong>
-          {choice.name} · next due {dayDate(date + 'T00:00:00Z')}, {clockTime(date + 'T00:00:00Z')}
+          {choice.name} · next due{' '}
+          <time dateTime={date + 'T00:00:00Z'}>
+            {dayDate(date + 'T00:00:00Z')}, {clockTime(date + 'T00:00:00Z')}
+          </time>
         </strong>
         {' · '}
         {same ? (

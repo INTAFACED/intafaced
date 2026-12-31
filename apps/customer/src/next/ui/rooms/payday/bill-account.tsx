@@ -1,5 +1,5 @@
 import { useCallback, useState, type JSX } from 'react';
-import { shownZone, dayDate, clockTime } from '../../../../shared/time.ts';
+import { shownZone, dayDate, dayIn, clockTime } from '../../../../shared/time.ts';
 import { cmp } from '../../../base/dec.ts';
 import type { BankHome, BankOrder, BankPart } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -91,10 +91,15 @@ export function BillAccount({
   refresh: () => Promise<void>;
 }): JSX.Element {
   const { bank, home } = desk;
+  const midnight = seed.day + 'T00:00:00Z';
   const [label, name] = useState(seed.label),
     [source, paste] = useState(''),
-    [time, clock] = useState('00:00');
-  const [fields, edit] = useState(() => ({ ...readInvoice(''), due: seed.day, amount: seed.amount ? 'USD ' + seed.amount : '' }));
+    [time, clock] = useState(() => (seed.day ? clockTime(midnight, shownZone(), { bare: true }) : '00:00'));
+  const [fields, edit] = useState(() => ({
+    ...readInvoice(''),
+    due: seed.day ? dayIn(midnight) : '',
+    amount: seed.amount ? 'USD ' + seed.amount : '',
+  }));
   const [saved, pick] = useState<string | null>(null),
     [checked, review] = useState<Review | null>(null),
     [confirmed, consent] = useState(false);

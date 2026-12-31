@@ -596,7 +596,7 @@ fn a_named_bill_holds_one_amount_until_cancelled_and_the_same_invoice_can_be_rev
     );
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "799.99");
     // A new recipient still has to wait when another early payment went out within a day.
-    k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at,early,sent_at,payee) VALUES ($1::text::uuid,$2,'Earlier',500,now(),'paid',now(),true,timestamptz 'epoch'+$3::bigint * interval '1 millisecond','earlier')",&[&uuid(),&HOLDER,&now]).unwrap();
+    k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at,receipt,early,sent_at,payee) VALUES ($1::text::uuid,$2,'Earlier',500,now(),'paid',now(),'test-paid',true,timestamptz 'epoch'+$3::bigint * interval '1 millisecond','earlier')",&[&uuid(),&HOLDER,&now]).unwrap();
     let soon = now + 3_600_000;
     let small = call(
         &k,
