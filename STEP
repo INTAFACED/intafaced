@@ -11,9 +11,6 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='d6746713'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-const page=me.t.page;
-const cards=await me.read('cards.list',{limit:50}); lap(cards.length, cards[0]); globalThis.U={c:cards[0]?.id}; if(U.c&&!life.cards.includes(U.c)) life.cards.push(U.c);
-// what the till accepts against what the app says
-const st=(await W.tool('/standing',{owner:me.id})).body; lap('free',st.free);
-const shop={name:'Cafe',category:'5812',country:'US',online:true}; const askp=async(id,minor)=>{const r=await W.terminal({is:'ask',id,card:U.c,minor:String(minor),currency:'USD',shop}); lap('ask',minor,r.body); return r.body;};
-const id=()=>'t'+S.randomUUID(); await askp(id(),34857); await askp(id(),4858); U.p=id(); await askp(U.p,4857); await add('all of it held'); await kit.wait(2500); lap((await S.text(page.locator('body'))).slice(0,900)); await t.snap('card-held');
+const page=me.t.page; const look=async()=>{const x=await S.text(page.locator('body')); return [(x.match(/You can spend \$[\d.,]+/)??[])[0], /Nothing bought yet/.test(x), (x.match(/Purchases.{0,160}/)??[])[0]]}; lap('now',await look());
+lap(await W.terminal({is:'cleared',id:'c'+U.p,ask:U.p,card:U.c,minor:'2000',currency:'USD',last:true}).then(r=>r.body)); await add('took 20 of 48.57'); for(let i=0;i<5;i++){await kit.wait(4000); lap(i,await look());}
+await page.reload(); await kit.wait(5000); lap('loaded anew',await look()); await t.snap('card-bought');
