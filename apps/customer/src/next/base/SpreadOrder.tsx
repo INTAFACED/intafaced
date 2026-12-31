@@ -4,6 +4,7 @@ import { FIRST_SPREAD, spreadSize, workingSpread } from './spread';
 import { useLive } from './use-live';
 import { NOT_YET } from './known';
 import { cmp } from './dec';
+import { money } from './format';
 import './spread.css';
 
 export function SpreadField({
@@ -100,14 +101,16 @@ function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug; at: nu
       <span>
         {row.filled} / {row.totalQty} filled
       </span>
-      <span>Avg {row.average ?? '—'}</span>
+      <span title={row.average ?? undefined}>
+        Avg {row.average ? money(row.average, { places: cmp(row.average, '1') < 0 ? 8 : cmp(row.average, '100') < 0 ? 4 : 2 }) : '—'}
+      </span>
       <span>
         {old ? 'Last read · ' : ''}
         {status(row, at)}
       </span>
       {history ? (
         <span>
-          {row.fillIds.length} fills · {new Date(row.createdAt).toLocaleString()}
+          {row.fillIds.length} {row.fillIds.length === 1 ? 'fill' : 'fills'} · {new Date(row.createdAt).toLocaleString()}
         </span>
       ) : (
         row.status !== 'cancelling' && (
