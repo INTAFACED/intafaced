@@ -1,5 +1,5 @@
-await page.getByRole('textbox',{name:'They get'}).fill('150');
-await page.getByRole('button',{name:'By link'}).click(); await page.waitForTimeout(3000);
-await t.snap('pay-150-link');
+await page.getByRole('textbox',{name:'In the link'}).fill('150');
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(8000);
+await t.snap('pay-150-review');
 print((await page.locator('[role=dialog]').last().innerText().catch(()=>'')).replace(/\n+/g,' | '));
 print(String(await kit.pressable(page)).slice(-500));
