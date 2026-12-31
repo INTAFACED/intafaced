@@ -1379,6 +1379,38 @@ mod tests {
         }
 
         #[test]
+        fn looking_before_the_money_is_back_makes_nothing_up_and_stands_in_nobodys_way() {
+            let terms = terms();
+            let looks = |partner: &TestPartner| {
+                let mut state = partner.lock();
+                let mut sw = state.board.get(ADA);
+                "off".clone_into(&mut sw.custody);
+                state.board.set(ADA, sw);
+                drop(state);
+                let book = Mutex::new(CardHoldBook::default());
+                let holds = TestCardHolds {
+                    book: &book,
+                    terms: &terms,
+                    partner: Some(partner),
+                    lock: &Open,
+                    pay_in: None,
+                    now: Instant(1_700_000_000_000),
+                };
+                let before = figures(&holds);
+                assert!(book.lock().unwrap().books.is_empty());
+                fund(partner, "f-40", "40");
+                assert_eq!(figures(&holds), pair("40", "0"));
+                before
+            };
+            let lasting = TestPartner::new()
+                .unwrap()
+                .with_journal(Box::new(crate::partner::journal::Paper::default()));
+            assert_eq!(looks(&lasting), (None, None));
+            // Beside a book that forgets, the programme's own figures still say what there is.
+            assert_eq!(looks(&TestPartner::new().unwrap()), pair("100", "0"));
+        }
+
+        #[test]
         fn a_drawn_card_spends_what_the_account_holds_and_nothing_beside_it() {
             let terms = terms();
             let partner = TestPartner::new().unwrap();
