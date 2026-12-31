@@ -401,7 +401,7 @@ registerSigningDoor(app, {
   staysHere: whilePaused({
     pauses,
     signIns: pauses,
-    isLent: env.PRACTICE_VENUE_LENDS === 'on',
+    isLent: true,
     keeperOn: (chainId) => keepers.get(chainId),
     tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || protectedAccountUses.tightens(call),
     keptBack: protectedAccountUses.keptBack,
