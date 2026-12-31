@@ -1,2 +1,1 @@
-globalThis.P = print;
-const r = N.page; await r.goto(U+'/uc/account'); await r.waitForTimeout(8000); print((await r.locator('body').innerText()).slice(0,900).replace(/\n+/g,' / ')); await r.goto(U+'/uc/account?kept=protect'); await r.waitForTimeout(7000); print('PAGE', await say(r, 500)); await r.goto(U+'/uc/account?kept=kept+money'); await r.waitForTimeout(7000); print('MONEY', await say(r, 500));
+for (const a of [N.page]) print(await ask('eth_gasPrice'), await ask('eth_getBalance', ['0x0394Db9e35Bfc14900E7463081DE986F264178B1','latest']).then(x=>Number(BigInt(x))/1e18));
