@@ -1,10 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { lowerHex } from '@intafaced/feature-kit';
+import * as call from '@intafaced/savings-contract';
 import { PRACTICE_POOL_ABI } from '@intafaced/savings-pool';
 import { encodeFunctionData } from 'viem';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Judge, toldOf, type Told } from './support/judge.js';
 import { Line } from './support/line.js';
-import { SHOP, World } from './support/world.js';
+import { SHOP, until, World } from './support/world.js';
 
 /** The judge of the stories is judged here: something is wrong that the page and the pool agree on, and it has to say so. */
 let w: World, judge: Judge, line: Line;
@@ -51,4 +53,41 @@ it('what goes in after they were told that it is off is no secret', async () => 
   // What went in before, or once they had switched it on again, is as they wanted it.
   told.off.splice(0, 1, { at: Date.now(), to: null }, { at: Date.now() - 60_000, to: Date.now() - 59_000 });
   expect(await says(told)).toEqual([]);
+});
+
+// Catches: a judge that calls it twice when what went out by itself, to fill up what stays ready, lands late under the number of a payment. That one was on
+// its way before they asked. Two that were both sent for the payment are still two.
+it('what was on its way before they asked is no answer to it', async () => {
+  const cal = await w.saver(500, '100');
+  const told = toldOf(cal);
+  await w.chain.automine(false);
+  const paid = w.pay(cal, '80');
+  await until('the payment to wait', () => w.chain.waiting(), { good: (count) => count > 0 });
+  await w.chain.mine(1);
+  expect(await paid).toBe(true);
+  const sent = () => line.handed.filter((one) => one.way === 'out' && lowerHex(one.who) === lowerHex(cal.wallet.address));
+  await until('what stays ready to be on its way', () => sent().length, { good: (count) => count === 1 });
+  // A wrong time in the newest block: it is given up, and can still land.
+  line.ahead = 600n;
+  await w.look(cal, 'it to be given up', (seen) => seen.moves.some((move) => move.way === 'out' && move.state === 'not_done'));
+  line.ahead = 0n;
+  const moves = new Set<string>();
+  told.came.push({ moves, alone: true });
+  const first = await w.ok(cal, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '150' } });
+  moves.add(first.move?.id ?? '');
+  await w.chain.automine(true);
+  await w.chain.mine(1);
+  await w.look(cal, 'it to land', (seen) =>
+    seen.moves.some((move) => move.id === first.move?.id && move.transaction?.hash === sent()[0]?.tx),
+  );
+  const second = await w.fill(cal, '150');
+  expect(second.state).toBe('there');
+  moves.add(second.move?.id ?? '');
+  expect(moves.size).toBe(2);
+  expect(await says(told)).toEqual([]);
+  // The same two, had the first one been sent after they asked.
+  const [early] = sent();
+  if (early === undefined) throw new Error('nothing was sent');
+  line.handed.splice(line.handed.indexOf(early), 1, { ...early, at: Date.now() });
+  expect(await says(told)).toEqual(['money came back twice for one payment, which they had been told no about before']);
 });

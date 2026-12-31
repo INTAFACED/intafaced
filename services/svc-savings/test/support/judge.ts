@@ -139,9 +139,14 @@ export class Judge {
     const asked = told.came.reduce((sum, { moves }) => sum + moves.size, 0);
     if (forMe.length > asked) wrong.push(`money came back ${forMe.length} times, and they asked ${asked} times`);
     // "They said that it won't come, so I asked again" is once as well.
-    for (const { moves, alone } of told.came)
-      if (alone && forMe.filter((move) => move !== undefined && moves.has(move.id)).length > 1)
-        wrong.push(`money came back twice for one payment, which they had been told no about before`);
+    for (const { moves, alone } of told.came) {
+      const its = seen.moves.filter((move) => moves.has(move.id));
+      const began = Math.min(...its.map((move) => Date.parse(move.at)));
+      // One that had gone out by itself before, and landed late under the number of the first that was meant for this payment, is no answer to it.
+      const wasBefore = (tx = '') => this.line.handed.some((one) => lowerHex(one.tx) === lowerHex(tx) && one.at < began);
+      const came = forMe.filter((move) => move !== undefined && moves.has(move.id) && !wasBefore(move.transaction?.hash));
+      if (alone && came.length > 1) wrong.push(`money came back twice for one payment, which they had been told no about before`);
+    }
     // "Nothing leaves my wallet but what I pay and what I save."
     for (const { args, transactionHash } of left) {
       const to = lowerHex(args.to);

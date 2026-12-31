@@ -6,7 +6,7 @@ import { payWithSavings, type Fill } from '@intafaced/savings-contract';
 import type { App } from './app.js';
 import { countedTo } from './book.js';
 import { movesWhere, onePersonAtATime, transact, type Db, type MoveRow, type PersonRow } from './db.js';
-import { canBring, canLeave, comingOut, goingIn, isSame, openMoves, pictureOf, purseOf, unpromised } from './holding.js';
+import { cameOf, canBring, canLeave, comingOut, goingIn, isSame, openMoves, pictureOf, purseOf, unpromised } from './holding.js';
 import { landedAfter, write } from './moves.js';
 import type { Who } from './people.js';
 import { inAll, laidOf, told, unpaid, waiting, type FillRow } from './spoken.js';
@@ -66,11 +66,9 @@ export async function fill(app: App, who: Who, input: { readonly id: string; rea
 const least = (one: bigint, other: bigint): bigint => (one < other ? one : other);
 
 /** Whether any of these has come out by now, though our books don't show it yet. When nobody can say, it may have. */
-async function hasCome({ network }: App, moves: readonly MoveRow[]): Promise<boolean> {
-  if (moves.length === 0) return false;
+async function hasCome(app: App, moves: readonly MoveRow[]): Promise<boolean> {
   try {
-    const newest = await network.newest();
-    return (await Promise.all(moves.map((move) => network.taken(move, newest)))).includes(true);
+    return (await cameOf(app, moves)).length > 0;
   } catch {
     return true;
   }

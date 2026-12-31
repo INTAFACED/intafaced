@@ -109,10 +109,12 @@ const steady = (at: readonly string[]): readonly string[] => (last.join() === at
 export const waysOfSavings = (get: Get): readonly Way[] => {
   const now = get(reading);
   if (!now || !('value' in now)) return [];
-  return now.value.moves.flatMap((one): Way[] => {
+  const { asOf, dollars, moves } = now.value,
+    read = asOf && { read: { id: `wallet-${dollars.chainId}`, block: Number(asOf.block) } };
+  return moves.flatMap((one): Way[] => {
     const { id, way, state, amount } = one;
     if (state === 'not_done' || isLate(one)) return [];
     const [from, to] = way === 'in' ? (['wallet', 'savings'] as const) : (['savings', 'wallet'] as const);
-    return [{ id, from, to, asset: 'USDC', amount, takes: amount, ...(state === 'sending' ? { unsaid: true } : { there: true }) }];
+    return [{ id, from, to, asset: 'USDC', amount, takes: amount, ...read, ...(state === 'sending' ? { unsaid: true } : { there: true }) }];
   });
 };
