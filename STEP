@@ -1,7 +1,8 @@
-const a = globalThis.A = await kit.another('laptop', 'frozen');
-print(await a.long('BTC', 1000, { stop: false }));
-await a.go('/uc/account');
-await kit.btn(a.page, 'Freeze everything', false).first().click();
-await a.settle();
-print(await kit.pressable(a.page));
-print(await a.snap('1-freeze'));
+const a = globalThis.A, p = a.page;
+await p.getByRole('textbox', { name: /^Your password/ }).last().fill(a.who.password);
+print('before:', await kit.squash(p.locator('body')).then((x) => x.slice(-900)));
+await kit.btn(p, 'Hold to freeze').click({ delay: 1500 });
+await p.waitForTimeout(5000);
+print(p.url(), (await kit.squash(p.locator('body'))).slice(0, 500));
+print(await a.snap('2-frozen'));
+print('book', await a.book());
