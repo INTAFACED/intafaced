@@ -629,7 +629,7 @@ fn process(
         let allowed = if bank.is_none() {
             Err(unavailable())
         } else if sending {
-            may_pay(d, user)
+            Bank::ready(d).and_then(|()| may_pay(d, user))
         } else {
             Ok(())
         };
@@ -708,7 +708,7 @@ fn process(
 pub(super) fn first(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str) -> Result<Json, Refusal> {
     process(Some(bank), d, user, &plan.to_ascii_lowercase(), 0)
 }
-pub(super) fn cancel(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<Json, Refusal> {
+pub(super) fn cancel(d: &Deps<'_>, user: &str, id: &str) -> Result<Json, Refusal> {
     let plan = id.to_ascii_lowercase();
     let pending = with_lock(d.store(), "bank-pay", &plan, || {
         with(d.store(), |c| {
@@ -717,7 +717,7 @@ pub(super) fn cancel(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<
     })?;
     let mut late = false;
     for row in &pending {
-        let result = process(Some(bank), d, user, &plan, row.get(0))?;
+        let result = process(d.transfer_bank, d, user, &plan, row.get(0))?;
         match field(&result, "stage")? {
             "cancelled" => {}
             // A self-freeze can defer release of a reservation. A saved

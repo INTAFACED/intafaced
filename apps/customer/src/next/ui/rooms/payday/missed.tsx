@@ -80,11 +80,13 @@ export function SkipWeek({ week, rule }: { week: PaydayPlan['moves'][number]; ru
 export function MissedPayment({
   bill,
   account,
+  bankAway,
   recipient,
   refresh,
 }: {
   bill: DueBill;
   account?: string | undefined;
+  bankAway?: boolean;
   recipient: string | null;
   refresh: () => Promise<void>;
 }) {
@@ -103,7 +105,7 @@ export function MissedPayment({
             <button type="button" className="press quiet" onClick={() => ask('release')}>
               Return to Spending
             </button>
-            <button type="button" className="press" disabled={!recipient} onClick={() => ask('resume')}>
+            <button type="button" className="press" disabled={bankAway || !recipient} onClick={() => ask('resume')}>
               Pay now
             </button>
           </>
@@ -133,7 +135,7 @@ export function MissedPayment({
             <button
               type="button"
               className="press"
-              disabled={act.busy || (!recipient && choice === 'resume')}
+              disabled={act.busy || ((bankAway || !recipient) && choice === 'resume')}
               onClick={() =>
                 void act
                   .apply(

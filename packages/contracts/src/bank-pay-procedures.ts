@@ -60,6 +60,7 @@ export const BANK_PAY_HOME = defineProcedure({
   name: 'bank.bankPay.home',
   path: 'bankPay.home',
   output: z.object({
+    unavailable: z.boolean().optional(),
     directory: z.array(destination.extend({ currency })),
     payees: z.array(payee),
     invoices: z.array(z.object({ plan: id, payee: id })).optional(),

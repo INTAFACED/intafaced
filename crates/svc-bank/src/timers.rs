@@ -48,13 +48,16 @@ pub fn receipts_only(env: &BankEnv) -> bool {
             .is_some_and(|v| v == "unavailable")
 }
 pub fn bank_enabled(env: &BankEnv) -> bool {
-    let raw = |k: &str| env.raw.get(k).map(String::as_str);
+    bank_configured(&env.raw)
+}
+pub(crate) fn bank_configured(env: &std::collections::BTreeMap<String, String>) -> bool {
+    let raw = |k: &str| env.get(k).map(String::as_str);
     matches!(raw("APP_ENV"), Some("dev" | "test"))
         && raw("BANK_TEST_PARTNER") == Some("test")
         && (raw("RAIL_BANK") == Some("stand-in")
             || (raw("RAIL_BANK").is_none_or(str::is_empty)
                 && raw("RAIL_BANK_STATUS") == Some("unavailable")
-                && !service_kit::posture::is_production_posture(&env.raw)))
+                && !service_kit::posture::is_production_posture(env)))
 }
 pub fn weekly_enabled(env: &BankEnv) -> bool {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);

@@ -165,7 +165,7 @@ import support from './local-stack-services/support.mjs';
 import tax from './local-stack-services/tax.mjs';
 import ws from './local-stack-services/ws.mjs';
 import trade from './local-stack-services/trade.mjs';
-import { PUBLIC_ORIGIN as BETA_ORIGIN } from '../beta/beta-front.mjs';
+import { SITE as BETA_ORIGIN } from './walk-payment-site.mjs';
 import { testMoneyLimits } from './test-money-limits.mjs';
 import {
   FOUNDER_VAULT_NAME,
