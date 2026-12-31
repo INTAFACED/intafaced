@@ -38,6 +38,7 @@ export function GetPaidPhone({ plug, engine, at, to, door }: ScreenProps<GetPaid
       Box={Box}
       Hold={Hold}
       trade={(amount) => open({ k: 'shift', from: 'wallet', to: 'trading', amount }, -1)}
+      money={(page) => open(page, -1)}
       has={(room) => rooms.some((one) => one.name === room)}
       go={(room) => leave?.({ room: 'more', part: room })}
     />
