@@ -1,5 +1,0 @@
-await page.route('**/api/rooms',async(r)=>{const a=await r.fetch();const j=await a.json();const s=(j.rooms||[]).filter(x=>x.name==='savings');await r.fulfill({response:a,json:{...j,rooms:j.rooms.filter(x=>x.name!=='savings'),away:[...(j.away||[]),'savings']}});});
-await page.goto('/money');await page.waitForTimeout(7000);print('AWAY',(await txt(page,'.m-total')));
-await page.getByRole('button',{name:/^(Pay somebody|Send to somebody)/}).first().click();await page.waitForTimeout(1500);print('PAY',(await txt(page)).match(/People Add money.{0,500}/)?.[0]);print(await t.snap('away'));
-await page.goto('/my/pay');await page.waitForTimeout(4500);print('ROOM',await txt(page,'.py-can').catch(()=>'-'));
-print('ROOMS',JSON.stringify(await page.evaluate(async()=>(await (await fetch('/api/rooms')).text()).slice(0,700))));
