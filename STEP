@@ -1,6 +1,6 @@
-t = await home === undefined ? t : await open('phone'); const p = t.page;
-const R = (n) => p.getByRole('button', { name: n, exact: typeof n === 'string' }).last();
-print('same page', await p.evaluate(() => window.__same === 1));
-if (await R(/^(Allow|Agree)/).isVisible()) await R(/^(Allow|Agree)/).tap();
-await R(/^Hold to/).waitFor(); await R(/^Hold to/).click({ delay: 1500 }); await p.waitForTimeout(3000);
-print('SENT', (await p.locator('[role=dialog]').last().innerText()).replace(/\n+/g, ' | ').slice(0, 300)); await t.snap('sent'); print(kit.bookLine(await kit.venueBook(user)));
+const cp = await import('node:child_process'), fs = await import('node:fs'), path = await import('node:path');
+const s = 'tooling/scripts/stack-switch.mjs', was = fs.readFileSync(s, 'utf8'); fs.writeFileSync(s, was.replace("  fs.rmSync(dir, { recursive: true, force: true });\n  fs.mkdirSync(dir", '  fs.mkdirSync(dir')); print('fix taken out', was !== fs.readFileSync(s, 'utf8'));
+const run = path.join(kit.here.state, 'run', 'warm'); fs.mkdirSync(run, { recursive: true }); fs.writeFileSync(path.join(run, 'test-venue.go'), '');
+fs.appendFileSync('packages/venue-practice/dist/index.js', '\n// a third version\n');
+const r = await new Promise((r) => { const c = cp.spawn('node', ['tooling/scripts/local-test-stack.mjs', 'switch', '--pause', '/tmp/ops.pause2']); let o = ''; c.stdout.on('data', (d) => (o += d)); c.stderr.on('data', (d) => (o += d)); c.on('close', (code) => r(`exit ${code}\n${o.slice(0, 700)} ... ${/Error: [^\n]*/.exec(o)?.[0]}`)); });
+print('CONTROL', r, '| left behind:', fs.existsSync(run) && fs.readdirSync(run).join(' '));
