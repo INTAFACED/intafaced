@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:'4 hours',exact:true}).click(); await page.getByRole('button',{name:/^They match/}).click(); await page.waitForTimeout(5000);
-const h=await globalThis.botAsk(page,{tool:'prepare_payment',handle:'trader_04a8a206c23a',amount:'50',asset:'USDC',membership:{code:'RwXSS2dhQ3DM9afX',every:'month',freeDays:0,chat:'telegram'}});
-await page.waitForTimeout(6000); await t.snap('ai-pay');
-const s=await page.evaluate(()=>document.body.innerText);
-return JSON.stringify({ok:h.ok,reason:h.reason})+'\n'+s.slice(0,900)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-400);
+await page.getByRole('button',{name:'Look at the group'}).click(); await page.waitForTimeout(5000); await t.snap('review-same');
+return page.url().replace(/\?.*/,'')+'\n'+(await page.evaluate(()=>document.body.innerText)).slice(0,500);
