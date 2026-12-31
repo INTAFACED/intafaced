@@ -32,7 +32,7 @@ const recordOf = async (w: SignalWorld, run: Run) => {
   return r;
 };
 const everything = async ({ door, runs }: Process, w: SignalWorld, closes: boolean) =>
-  new EverythingOff({ byItself: door.byItself, runs, others: [], still: [] }).stop(w.person, { closes }, {});
+  new EverythingOff({ paired: async () => [], byItself: door.byItself, runs, others: [], still: [] }).stop(w.person, { closes }, {});
 /** It lost about 12 before, and its person lowers the limit below that. */
 const lowers = (limit: 'dailyLoss' | 'totalLoss') => async (w: SignalWorld, run: Run) => {
   const held = await w.first.store.limits(run, w.now());

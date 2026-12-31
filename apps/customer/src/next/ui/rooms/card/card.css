@@ -1,0 +1,710 @@
+/* The Card room. The card lies in its own pane with what it can spend under it; what was bought and what it may do stand beside it. */
+.glass main.rm[data-room='card'] {
+  display: grid;
+}
+.glass .cd {
+  display: grid;
+  grid-template-columns: minmax(420px, 1.2fr) minmax(320px, 1fr) 404px;
+  gap: 11px;
+  min-height: 0;
+  /* On a very wide screen the room keeps the size it is read at, in the middle of it. */
+  place-self: center;
+  width: min(100%, 1900px);
+  height: min(100%, 1060px);
+}
+.cd-side {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 0;
+}
+.glass .cd-side > * {
+  min-height: 0;
+}
+.glass .cd-side > * {
+  flex: none;
+}
+.glass .cd-side > :last-child {
+  flex: 1;
+  overflow: hidden auto;
+}
+.glass .cd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px;
+  overflow: hidden auto;
+}
+.cd-under {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+}
+.cd-can {
+  flex: 1;
+  min-width: 0;
+  & h2 {
+    font-size: var(--rk-small);
+    font-weight: 500;
+    color: var(--w2);
+  }
+  & .rk-sum {
+    margin: 1px 0 3px;
+  }
+  & .m-copy {
+    margin-top: 10px;
+  }
+}
+.rm .cd-act {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px 0 11px;
+  border-radius: var(--r);
+  font-weight: 560;
+  color: var(--w1);
+  background: rgba(var(--t3), 0.09);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.18);
+  transition: background 0.12s;
+  &:hover:not(:disabled) {
+    background: rgba(var(--t3), 0.15);
+  }
+  &.on {
+    background: rgba(var(--t3), 0.2);
+  }
+  &:disabled {
+    color: var(--w3);
+  }
+  & svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.15;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+/* Their cards, a line each. */
+.cd-pile {
+  padding: 0 8px 8px;
+  & > button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 7px 10px 7px 7px;
+    border-radius: 9px;
+    text-align: left;
+    color: var(--w1);
+    transition: background 0.12s;
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+    &[aria-pressed='true'] {
+      background: rgba(var(--t3), 0.1);
+      box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.18);
+    }
+    & > span {
+      flex: 1;
+      min-width: 0;
+    }
+    & b,
+    & small {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & b {
+      font-weight: 560;
+    }
+    & small {
+      font-size: var(--rk-small);
+      line-height: 1.4;
+      color: var(--w3);
+    }
+    & > i:last-child {
+      font-style: normal;
+      font-size: var(--rk-small);
+      color: var(--w3);
+    }
+  }
+}
+.cd-lately {
+  display: flex;
+  gap: 22px;
+  margin-right: 4px;
+  & dt {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+  & dd {
+    margin-top: 2px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+/* The bar lies under the words, so the name and its sum stand on it. */
+.cd-places {
+  display: grid;
+  gap: 3px;
+  padding: 0 12px 14px;
+  & > div {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 8px;
+  }
+  & i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 5px;
+    background: rgba(var(--t3), 0.1);
+    transition: width 0.5s var(--ease);
+  }
+  & :is(b, small, strong) {
+    position: relative;
+    font-weight: 540;
+    color: var(--w1);
+  }
+  & small {
+    font-size: var(--rk-small);
+    font-weight: 400;
+    color: var(--w3);
+  }
+  & strong {
+    margin-left: auto;
+  }
+}
+
+/* What went out, under the card: the sums, and a bar for each day beside them. */
+.glass .cd-out {
+  display: flex;
+  align-items: flex-end;
+  gap: 26px;
+  & .cd-lately {
+    flex-direction: column;
+    gap: 9px;
+    & > div {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    & dd {
+      margin: 0;
+    }
+  }
+  & .cd-weeks {
+    flex: 1;
+    padding: 0;
+    & > div {
+      height: 76px;
+    }
+    & i {
+      padding-inline: 1.5px;
+    }
+  }
+}
+
+/* What was bought. */
+.glass .cd-bought {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.cd-pad {
+  padding: 4px 18px 18px;
+}
+.cd-weeks {
+  padding: 4px 18px 12px;
+  & > div {
+    display: flex;
+    align-items: flex-end;
+    height: 58px;
+  }
+  & i {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+    padding: 0 2.5px;
+    & b {
+      width: 100%;
+      border-radius: 3px 3px 1px 1px;
+      background: rgba(var(--t3), 0.3);
+      transition: height 0.5s var(--ease);
+    }
+    &.none b {
+      height: 2px !important;
+      background: rgba(var(--t3), 0.14);
+    }
+    &:last-child b {
+      background: rgba(var(--t3), 0.62);
+    }
+    &.on b {
+      background: var(--w1);
+    }
+  }
+  & p {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--w3);
+  }
+}
+:is(.glass, .ph) .cd-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 0 10px;
+  overflow: hidden auto;
+  & h3 {
+    padding: 12px 18px 4px;
+    font-size: 11px;
+    line-height: 15px;
+    font-weight: 500;
+    color: var(--w3);
+  }
+}
+.cd-one > button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 7px 18px;
+  text-align: left;
+  &:hover {
+    background: rgba(var(--t3), 0.05);
+  }
+  & > span {
+    flex: 1;
+    min-width: 0;
+  }
+  & b {
+    display: block;
+    overflow: hidden;
+    font-weight: 540;
+    color: var(--w1);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & small {
+    display: block;
+    font-size: var(--rk-small);
+    line-height: 1.35;
+    color: var(--w3);
+  }
+  & em {
+    font-style: normal;
+  }
+  & strong {
+    font-weight: 540;
+    color: var(--w1);
+  }
+}
+.cd-one:is(.refused, .released) {
+  & b,
+  & strong {
+    color: var(--w3);
+  }
+  & strong {
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+  }
+}
+.cd-one.refused em {
+  color: var(--warn);
+}
+.cd-one:is(.returned, .won) strong {
+  color: rgb(var(--u));
+}
+/* The one that just came makes its own room and lies there lit for a moment. */
+.cd-one.came {
+  animation: cd-came 0.5s var(--ease);
+  & > button {
+    animation: cd-lit 2.4s linear;
+  }
+}
+@keyframes cd-came {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+@keyframes cd-lit {
+  0%,
+  35% {
+    background: rgba(var(--t3), 0.13);
+  }
+  100% {
+    background: rgba(var(--t3), 0);
+  }
+}
+.cd-no {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0 12px 10px;
+  padding: 10px 6px 10px 10px;
+  border-radius: 9px;
+  background: rgba(var(--t3), 0.08);
+  box-shadow: inset 0 0 0 var(--hl) rgba(var(--t3), 0.18);
+  animation: cd-came 0.4s var(--ease);
+  & > span {
+    flex: 1;
+    min-width: 0;
+  }
+  & b {
+    display: block;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    display: block;
+    font-size: var(--rk-small);
+    line-height: 1.4;
+    color: var(--w2);
+  }
+}
+.cd-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--w3);
+  &:hover {
+    color: var(--w1);
+    background: rgba(var(--t3), 0.1);
+  }
+  & svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+.cd-none {
+  display: grid;
+  gap: 16px;
+  & > p {
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & > .press {
+    margin-bottom: 4px;
+  }
+}
+.cd-tell {
+  display: flex;
+  gap: 12px;
+  & > svg {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    margin-top: 1px;
+    color: var(--w2);
+  }
+  & b {
+    display: block;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    display: block;
+    font-size: var(--rk-small);
+    line-height: 1.45;
+    color: var(--w3);
+  }
+}
+
+/* What it may do: a line that opens where it stands. */
+.glass .cd-card .cd-may {
+  margin: 0 -22px -14px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.12);
+  padding-top: 8px;
+  & > .cd-row > :is(button, div) {
+    padding-inline: 22px;
+  }
+}
+.cd-row {
+  & > :is(button, div:first-child) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 38px;
+    padding: 0 18px;
+    text-align: left;
+    color: var(--w2);
+    & > b {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      font-weight: 540;
+      text-align: right;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--w1);
+    }
+    & > svg {
+      flex: none;
+      width: 12px;
+      height: 12px;
+      color: var(--w4);
+      transition: rotate 0.18s var(--ease);
+    }
+  }
+  & > button:hover:not(:disabled) {
+    background: rgba(var(--t3), 0.06);
+  }
+  &.still > div:first-child {
+    padding-right: 40px;
+  }
+  &.open {
+    background: rgba(var(--t3), 0.045);
+    & > button > svg {
+      rotate: 90deg;
+    }
+  }
+}
+.cd-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 4px 18px 16px;
+  animation: cd-open 0.22s var(--ease);
+  & > .m-copy {
+    align-self: flex-start;
+  }
+}
+@keyframes cd-open {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+.cd-most {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  & .rk-field {
+    flex: 1;
+    min-width: 92px;
+    height: 32px;
+    gap: 5px;
+  }
+}
+.cd-where {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.glass .rm .press.cd-save {
+  align-self: flex-start;
+  width: auto;
+  height: 32px;
+  padding: 0 18px;
+}
+.rm .m-copy.red {
+  color: rgb(var(--d));
+}
+.cd-for {
+  padding-bottom: 8px;
+  & > button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 18px;
+    text-align: left;
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+    & > span {
+      flex: 1;
+      min-width: 0;
+    }
+    & b {
+      display: block;
+      font-weight: 560;
+      color: var(--w1);
+    }
+    & small {
+      display: block;
+      font-size: var(--rk-small);
+      line-height: 1.4;
+      color: var(--w3);
+      text-wrap: pretty;
+    }
+    & > svg {
+      flex: none;
+      width: 12px;
+      height: 12px;
+      color: var(--w4);
+    }
+  }
+}
+.cd-make {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 4px 18px 18px;
+  & h3 {
+    margin-bottom: 8px;
+    font-size: var(--rk-small);
+    font-weight: 500;
+    color: var(--w2);
+  }
+}
+.glass .cd-make {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 26px;
+  padding: 0;
+  & > .press {
+    grid-column: 1 / -1;
+  }
+}
+.cd-for > button[aria-current] {
+  background: rgba(var(--t3), 0.09);
+}
+
+/* The first days: as at the welcome, the card lies in the middle of the room. */
+.glass .cd.fresh {
+  grid-template-columns: minmax(0, 660px) minmax(320px, 400px);
+  place-content: center;
+  & .cd-side > :last-child {
+    flex: none;
+  }
+}
+
+.cd-back {
+  padding: 6px 8px 0;
+}
+/* No card can be made now: said where the press would be. */
+.cd-shut {
+  display: grid;
+  gap: 3px;
+  padding: 12px 14px;
+  border-radius: var(--r);
+  background: rgba(var(--t3), 0.06);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.16);
+  & b {
+    font-size: var(--rk-read);
+    font-weight: 570;
+    color: var(--w1);
+  }
+}
+
+/* Nobody's yet. */
+.glass .cd.first {
+  grid-template-columns: minmax(0, 660px) minmax(320px, 400px);
+  place-content: center;
+}
+.glass .cd-tells {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding: 26px;
+}
+.cd-tells {
+  & h2 {
+    margin-bottom: 4px;
+    font-size: 21px;
+    line-height: 27px;
+    font-weight: 580;
+    letter-spacing: -0.015em;
+    color: var(--w1);
+    text-wrap: balance;
+  }
+  & .press {
+    margin-top: 6px;
+  }
+}
+.glass .cd-rest {
+  flex: 1;
+}
+@media (max-width: 1240px) {
+  .glass main.rm[data-room='card'] {
+    overflow: hidden auto;
+  }
+  .glass .cd:not(.first, .fresh) {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: max-content max-content;
+    & .cd-bought {
+      grid-row: span 2;
+    }
+  }
+}
+
+/* The phone: one page. */
+.ph .cdp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ph .cd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px;
+}
+.ph .cd-tells {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+}
+.ph .rm .cd-act {
+  height: 40px;
+  padding: 0 16px 0 13px;
+}
+.ph .cd-lately {
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.12);
+}
+.ph :is(.cd-weeks, .cd-pad, .cd-body, .cd-make) {
+  padding-inline: 14px;
+}
+.ph :is(.cd-one > button, .cd-row > button, .cd-row > div:first-child, .cd-for > button, .cd-list h3) {
+  padding-inline: 14px;
+}
+.ph :is(.cd-weeks p, .cd-list h3) {
+  font-size: 12.5px;
+}
+.ph .cd-one > button {
+  padding-block: 9px;
+}
+.ph .rm .rk-dot {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+}
+.ph .cd-row > :is(button, div:first-child) {
+  min-height: 48px;
+}
+.ph .cd-most .rk-field {
+  height: 40px;
+}
+.ph .cd-no {
+  flex-wrap: wrap;
+  margin-inline: 8px;
+}
+.ph .rm .cd-all {
+  display: flex;
+  width: max-content;
+  margin: 4px auto 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.cd-one.came, .cd-one.came > button, .cd-no, .cd-body) {
+    animation: none;
+  }
+}

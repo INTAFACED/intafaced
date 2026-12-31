@@ -2369,7 +2369,7 @@ describe('a transaction that goes in while it is looked for', () => {
     const s = stand({ quiet: true, gives: 5 }, chain);
     expect(await s.it.review(swap())).toMatchObject({
       refused: 'next.on_its_way',
-      words: expect.stringContaining('send anything else from this wallet'),
+      words: expect.stringContaining('send anything else from that wallet'),
     });
     expect(await s.it.review(weekly)).not.toHaveProperty('refused');
   });

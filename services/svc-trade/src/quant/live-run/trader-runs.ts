@@ -114,7 +114,7 @@ export function traderSteps(run: TraderRunNow): readonly TraderStep[] {
     const size = sub(sizeOf(want), sizeOf(has));
     const skip = (why: string): number => more.push({ untilMs: opensUntilMs, step: { does: 'skip', symbol, id, why } });
     if (nowMs >= opensUntilMs) skip('too long after their trade');
-    else if (!run.markets.includes(symbol)) skip(`${symbol} isn't one of the markets you allowed for this run`);
+    else if (!run.markets.includes(symbol)) skip(`${symbol} isn't one of the markets you allowed for it`);
     else if (isTooSmall(run, symbol, size)) skip('your part of it is less than the smallest order of this market');
     // It isn't answered by this: a newer reading may still come in time.
     else if (nowMs - says.asOfMs <= OPENS_BY_MS)

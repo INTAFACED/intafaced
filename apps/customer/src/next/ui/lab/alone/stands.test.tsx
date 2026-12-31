@@ -85,6 +85,10 @@ it('has a way to stop for as long as anything may still trade', async () => {
     await show(<All now={known(now)} runs={runs} />);
     expect(buttons().filter((one) => /^(Stop|Close)/.test(one))).toEqual(stand);
   }
+  await show(<All now={known({ ...NOW, tradesNothing: true, hasAssistantAccess: true })} runs={[]} />);
+  expect(buttons()).toEqual(['Stop everything']);
+  expect(box.textContent).toContain('disconnects Your AI');
+  expect(box.textContent).not.toContain('One thing still trades');
   // A repeated buy isn't closed by any press, so nothing here promises that.
   const buy: AloneActs = { id: 'b', kind: 'recurring_buy', name: null, state: 'leaving', wallet: null };
   await show(<All now={known({ ...NOW, acts: [buy] })} runs={[]} />);

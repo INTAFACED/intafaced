@@ -236,3 +236,9 @@ const ENDED_BY: Record<VenueEndReason, string> = {
 };
 /** Why the exchange ended an order. Null: it gave no reason that these words know. */
 export const endedBy = (reason: string): string | null => (Object.hasOwn(ENDED_BY, reason) ? ENDED_BY[reason as VenueEndReason] : null);
+
+/** Something of a wallet is on its way and stays there. What this page called sent keeps its place on it, so it is loaded anew first. */
+export const getsFree = (isOurs: boolean): string =>
+  isOurs
+    ? 'If it still isn’t there after five minutes, load this page again and send anything else from that wallet: that takes its place.'
+    : 'If it never gets there, cancel it in your wallet.';

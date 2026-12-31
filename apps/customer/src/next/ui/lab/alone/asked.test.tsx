@@ -90,6 +90,19 @@ for (const [size, open] of Object.entries(ROOMS)) {
     expect(box.textContent).toContain(LIST);
   });
 
+  // Catches: a message about an idea that ended, whose link opens the lab or the desk and leaves somebody to look for the idea.
+  it(`opens the idea that the link of a message names, also over the list (${size})`, async () => {
+    const [{ aloneAsked }, { labLeads }] = await Promise.all([import('../../../base/alone-of.ts'), import('../../../base/lab-of.ts')]),
+      IDEA = 'Reading what it does.';
+    labLeads({ part: 'an idea' });
+    await show(await open());
+    expect(box.textContent).toContain(IDEA);
+    await act(async () => aloneAsked.ask());
+    expect(box.textContent).not.toContain(IDEA);
+    await act(async () => labLeads({ part: 'an idea' }));
+    expect(box.textContent).toContain(IDEA);
+  });
+
   it(`opens the list again on the next ask, and on no visit without one (${size})`, async () => {
     const { aloneAsked } = await import('../../../base/alone-of.ts'),
       room = await open();
