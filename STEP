@@ -1,5 +1,11 @@
 const u = globalThis.buyer, p = u.page;
+await p.goto('https://app.local-test.invalid/my/limits'); await p.waitForTimeout(5000);
+await p.getByRole('button',{name:'Let payments go again'}).click(); await p.waitForTimeout(3000);
+await p.goto('https://app.local-test.invalid/my/get-paid/buy-HSRVBZBfFl5Xt2ZL'); await p.waitForTimeout(7000);
 const h = p.getByRole('button',{name:'Hold to join'});
-const c = await h.boundingBox(); await p.mouse.move(c.x+c.width/2, c.y+c.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(7000);
-await u.snap('buyer-stopped-join');
-return (await p.locator('body').innerText()).slice(80,800)
+const c = await h.boundingBox(); await p.mouse.move(c.x+c.width/2, c.y+c.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(15000);
+await u.snap('buyer-joined');
+const a=(await p.locator('body').innerText()).slice(80,900);
+await p.goto('https://app.local-test.invalid/my/limits'); await p.waitForTimeout(8000);
+await u.snap('buyer-canstill');
+return a+'\n=== limits\n'+(await p.locator('body').innerText()).slice(80,1300)
