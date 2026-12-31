@@ -292,7 +292,8 @@ export function soon(plug: Plug): Soon[] {
         near: level ? far(w.market, level) : 8,
         market: w.market,
         face: face(orderMarket(w)),
-        name: `Asks you: ${w.act}`,
+        // In a row there is room for what, and its coin's page says how much.
+        name: `Asks you: ${w.act.split(',')[0]}`,
         more: `When ${w.words}`,
         page: coinOf(plug, orderMarket(w)),
         ...(level ? { at: level } : {}),
