@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@intafaced/auth": "workspace:*",
+    "@intafaced/conditions": "workspace:*",
     "@intafaced/config": "workspace:*",
     "@intafaced/contracts": "workspace:*",
     "@intafaced/db": "workspace:*",

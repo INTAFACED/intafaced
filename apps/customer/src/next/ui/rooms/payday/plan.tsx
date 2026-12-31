@@ -9,6 +9,7 @@ import { paydayLimit, payable } from '../../../base/payday-bills.ts';
 import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, billTime, useBankDesk } from './bill-account.tsx';
+import { ReceiptNo } from '../family.tsx';
 import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf } from './first.ts';
 import { MissedPayment, SkipWeek } from './missed.tsx';
 import { Opens, Row, Spread, Three } from './row.tsx';
@@ -334,7 +335,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
           if (b.bankRouted)
             return (
               <Row key={b.id} at={b.dueAt} name={b.name} amount={b.amount}>
-                <p>Due {clockTime(b.dueAt)}</p>
+                {order?.leftMs && Math.abs(Number(order.leftMs) - Date.parse(b.dueAt)) < 120_000 ? null : <p>Due {clockTime(b.dueAt)}</p>}
                 {order && desk.is ? (
                   <BankLine desk={desk.is} order={order} refresh={desk.again} />
                 ) : (
@@ -363,7 +364,9 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
               >
                 <p>
                   {b.stage === 'paid' && b.receipt ? (
-                    <Paid receipt={b.receipt} />
+                    <>
+                      Paid to simulated biller · <ReceiptNo of={b.receipt} name="receipt" />
+                    </>
                   ) : b.stage === 'reserved' && b.leavesAt && Date.parse(b.leavesAt) > Date.now() ? (
                     'Set aside. New recipient, so it leaves ' + billTime(Date.parse(b.leavesAt)) + '. Cancel before it leaves.'
                   ) : (
@@ -515,22 +518,6 @@ function question(ask: Exclude<PaydayEdit, { kind: 'skip' }>): JSX.Element {
   );
 }
 
-/** The receipt by its last six, as somebody reads it out. Pressed, it is there whole. */
-function Paid({ receipt }: { receipt: string }): JSX.Element {
-  const [whole, show] = useState(receipt.length < 16);
-  return (
-    <>
-      Paid to simulated biller ·{' '}
-      {whole ? (
-        <bdi>{receipt}</bdi>
-      ) : (
-        <button type="button" className="pd-tail" aria-label={'Receipt ' + receipt} onClick={() => show(true)}>
-          receipt …{receipt.slice(-6)}
-        </button>
-      )}
-    </>
-  );
-}
 const FROZEN_BILL = 'This bill won’t be paid. The money stays set aside until you unfreeze.';
 export function billWords(b: DueBill, now = Date.now()): string {
   const due = Date.parse(b.dueAt) <= now;
