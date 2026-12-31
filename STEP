@@ -1,2 +1,3 @@
-await page.getByText('A person, an address or a shop’s bill').click(); await page.waitForTimeout(6000);
-const s = await page.locator('body').innerText(); await t.snap('pay-room'); return { url: page.url(), s: s.slice(0,3500) };
+const seen=[]; const f=async r=>{ if(/bank/i.test(r.url())) seen.push([r.status(), r.url().slice(-80), (await r.text().catch(()=>'')).slice(0,300)]) }; page.on('response',f);
+await t.go('/home'); await page.waitForTimeout(1000); await page.getByText('Everything you can do').last().click(); await page.waitForTimeout(2000); await page.getByText('A person, an address or a shop’s bill').click(); await page.waitForTimeout(10000); page.off('response',f);
+return { seen, hasInvoice: await page.getByText('Pay an invoice').count() };
