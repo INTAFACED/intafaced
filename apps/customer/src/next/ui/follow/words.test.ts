@@ -8,6 +8,7 @@ import type { FollowAnswer } from '../../plug/follow.ts';
 import {
   apartWords,
   cannotWords,
+  elsewhereWords,
   certainWords,
   endedWords,
   factsOf,
@@ -298,10 +299,18 @@ it('Bitcoin, other beginnings, the deepest fall and luck stand beside every answ
   );
 });
 
-// Catches: "nobody can say" that looks like a fault, or that gives no reason and no next step.
-it('nobody can say is a whole answer with its reason', () => {
+// Catches: "nobody can say" about somebody nobody can follow at all, one that looks like a fault, or one without a reason and a next step.
+it('"you can’t follow them" and "nobody can say" are whole answers with their reason', () => {
   expect(machine.verdict).toBe('cannot');
-  expect(headOf(machine)).toMatchObject({ lit: 'Nobody can say', tone: '' });
+  expect(headOf(machine)).toMatchObject({ lit: 'You can’t follow them', ends: '.', tone: '' });
+  expect(headOf({ ...machine, cannot: 'not_here' })).toMatchObject({ lit: 'You can’t follow them' });
+  // An empty address of somebody who trades from another one.
+  const elsewhere = [{ address: `0x${'c'.repeat(40)}`, lastTradeAt: 1 }];
+  expect(headOf({ ...machine, cannot: 'no_trades', elsewhere })).toMatchObject({ lit: 'They trade from another account', ends: '.' });
+  expect(elsewhereWords({ elsewhere }).join(' ')).toMatch(/this one belongs to the same person/);
+  expect(elsewhereWords({ elsewhere: [...elsewhere, ...elsewhere] }).join(' ')).toMatch(/these belong to the same person/);
+  // Not knowing is another answer.
+  expect(headOf({ ...machine, cannot: 'no_worth' })).toMatchObject({ lit: 'Nobody can say', tone: '' });
   const [why, next] = cannotWords(machine.cannot);
   expect(why).not.toBe('');
   expect(next).not.toBe('');

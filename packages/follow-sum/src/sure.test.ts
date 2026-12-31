@@ -270,6 +270,12 @@ it('a market the exchange has closed since is no market that nobody could have f
   expect(await by('50', ['GONE'])).toMatchObject({ verdict: 'cannot', cannot: 'market_gone' });
   // One that can't be followed here couldn't have been followed then either. Still nobody knows what these trades were a part of.
   expect(await by('50', [])).toMatchObject({ verdict: 'unclear', unsure: ['left_out'], leftOut: { trades: 2 }, gone: { trades: 0 } });
+  // Only there, or there but for a crumb that is too small to copy: that is an answer, and no missing one.
+  const [some, crumb] = [lost('5'), { coin: 'AAA', atMs: START + 5 * HOUR, side: 'buy', size: '0.01', price: '100' } as const];
+  expect(await ask({ trades: some })).toMatchObject({ verdict: 'cannot', cannot: 'not_here' });
+  expect(await ask({ trades: [...some, crumb] })).toMatchObject({ verdict: 'cannot', cannot: 'not_here' });
+  // The control: a tenth of it is here, and with so little money no part of it can be copied. More money may change that.
+  expect(await ask({ trades: [...some, { ...crumb, size: '0.6' }] }, { money: $('10') })).toMatchObject({ cannot: 'too_few_followed' });
   // A fiftieth of their money is small enough.
   expect(await by('1', [])).toMatchObject({ verdict: 'more', unsure: [], leftOut: { trades: 2 } });
 });

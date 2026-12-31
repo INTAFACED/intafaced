@@ -87,6 +87,7 @@ export const cannotNames = [
   'no_prices',
   'no_funding',
   'too_few_followed',
+  'not_here',
   'too_many_markets',
   'source_wrong',
 ] as const;
@@ -164,6 +165,8 @@ export const answerSchema = z.object({
   /** Why nobody is told for sure that it was a gain. */
   unsure: z.array(z.enum(unsureNames)),
   cannot: z.enum(cannotNames).nullable(),
+  /** Accounts of the same person, by the exchange's own word, from which they do trade. Only beside an address without a trade in this time. */
+  elsewhere: z.array(z.object({ address: z.string(), lastTradeAt: instantSchema })).optional(),
   /** The answer in plain sentences, the most important first. */
   says: z.array(z.string()),
   money: amount,
