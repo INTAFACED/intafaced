@@ -25,10 +25,10 @@ const send = async (amount, shot) => {
   return true;
 };
 const room = async () => { await t.go('/'); await vis(p.getByText('Everything you can do')).click(); await kit.wait(1500); await vis(p.getByText('What can leave')).click(); };
-if (await send('60', 'send-60')) {
-  await kit.wait(1500); await t.snap('send-60-just');
-  await room();
-  for (let i = 0; i < 4; i++) { await kit.wait(2500); print(i, (await text()).replace(/^.*?What can leave/, 'What can leave').slice(0, 420)); }
-  await t.snap('limits-60');
-}
-print(seen.join('; '));
+
+const words = async () => (await text()).split(' | ').filter((l) => /limit|24 hours|nothing (was|left)|stopped|on its way|arriv|go now|used or promised/i.test(l)).join(' | ');
+// 1. More than is left of the day.
+print('941 went to a review:', await send('639', 'send-639')); await kit.wait(9000); await t.snap('send-639-after'); print('after 639:', await words());
+await room(); await kit.wait(6000); print('room:', (await text()).replace(/^.*?What can leave/, '').slice(0, 260)); await t.snap('limits-699');
+// 2. Everything stopped, and then a payment.
+await vis(p.getByRole('button', { name: 'Stop now' })).click(); await kit.wait(4000); await t.snap('stopped'); print('stopped:', (await text()).replace(/^.*?What can leave/, '').slice(0, 500));
