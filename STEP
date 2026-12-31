@@ -1,0 +1,39 @@
+t = await home('phone');
+const { page } = t;
+const lines = (name) => page.evaluate((name) => {
+  const sheet = [...document.querySelectorAll('.sh-body')].at(-1);
+  const box = sheet.getBoundingClientRect();
+  const out = [];
+  for (const el of sheet.querySelectorAll('.f-amount, .lossDetails, .f-chips, .f-row, .f-say, .fact, .spreadField, .spreadField > *, .spreadField input')) {
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    const range = document.createRange(); range.selectNodeContents(el);
+    const w = range.getBoundingClientRect();
+    out.push(`${el.tagName}.${el.className} "${(el.textContent || '').trim().slice(0, 24)}" box ${(r.left - box.left).toFixed(1)}..${(box.right - r.right).toFixed(1)} content ${(w.left - box.left).toFixed(1)}..${(box.right - w.right).toFixed(1)} h ${r.height.toFixed(1)}`);
+  }
+  const f = sheet.querySelector('.spreadField');
+  return [name, `sheet ${box.width} scroll ${sheet.scrollWidth}`, ...out, f ? getComputedStyle(f).padding : 'none'].join('\n');
+}, name);
+await page.goto(new URL('/coin/ETH', page.url()).href);
+await page.getByRole('button', { name: 'Long', exact: true }).last().tap();
+const sheet = page.getByRole('dialog', { name: /^Long / }).last();
+const details = sheet.getByRole('button', { name: 'Details', exact: true });
+await sheet.getByText(/Worth/).first().waitFor();
+if (await details.isVisible().catch(() => false)) await details.tap();
+const box = sheet.getByRole('checkbox', { name: 'Spread over time' });
+await box.scrollIntoViewIfNeeded();
+print(await lines('before the tick'));
+await t.snap('1-unticked');
+await box.tap();
+await sheet.getByRole('spinbutton', { name: 'Minutes' }).waitFor();
+await box.scrollIntoViewIfNeeded();
+print(await lines('after the tick'));
+await t.snap('2-ticked');
+const none = sheet.getByRole('button', { name: 'None', exact: true });
+if (await none.first().isVisible().catch(() => false)) { await none.first().tap(); await box.scrollIntoViewIfNeeded(); print(await lines('no stop')); await t.snap('3-no-stop'); }
+for (const width of [320, 430]) {
+  await page.setViewportSize({ width, height: 844 });
+  await box.scrollIntoViewIfNeeded();
+  print(await lines(`width ${width}`));
+  await t.snap(`4-width-${width}`);
+}
