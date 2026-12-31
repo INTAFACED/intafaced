@@ -1,15 +1,7 @@
 page.setDefaultTimeout(5000);
-const face=page.locator('[data-box="scanner1"] .scanFace'), name=page.getByRole('textbox',{name:'Name of this scan'});
-const open=async()=>{ if(!await name.count()){ await face.click(); await page.waitForTimeout(400);} };
-for(let i=0;i<3 && await page.locator('dialog[open]').count();i++){await page.keyboard.press('Escape'); await page.waitForTimeout(300);}
-await open(); await page.getByRole('button',{name:'Clear',exact:true}).click(); await page.waitForTimeout(300);
-await open(); await page.getByRole('combobox',{name:'Independent chart limit'}).selectOption('3');
-await open(); await name.fill('Top three'); await page.getByRole('button',{name:/^(Save|Update|Replace)$/}).click(); await page.waitForTimeout(400);
-await page.keyboard.press('Escape');
 const state=()=>page.evaluate(()=>({order:document.querySelector('.ticket').dataset.market, charts:[...document.querySelectorAll('[data-box]')].filter(b=>b.querySelector('.chart')).map(b=>b.dataset.box+':'+b.querySelector('.chart').dataset.market)}));
-print('before', await state());
-print((await page.locator('.scanner').first().innerText()).replace(/\s+/g,' ').slice(0,300));
-await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
-await page.locator('dialog[open] input').first().fill('Top three'); await page.waitForTimeout(800);
-print((await page.locator('dialog[open]').innerText()).replace(/\s+/g,' ').slice(0,600));
-await t.snap('search-top3');
+await page.getByRole('option',{name:/Top three charts/}).click(); await page.waitForTimeout(1500);
+const dl=page.locator('dialog[open]');
+print('dialog', await dl.count()? (await dl.first().innerText()).replace(/\s+/g,' ').slice(0,600):null);
+print('state', await state());
+await t.snap('after-top3');
