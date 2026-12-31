@@ -1,22 +1,8 @@
-const { createECDH, randomBytes } = await import('node:crypto');
-const e = createECDH('prime256v1'); const pub = e.generateKeys('base64url'); const auth = randomBytes(16).toString('base64url');
 let h = await home('phone');
-await h.page.addInitScript(({ pub, auth }) => {
-  const bytes = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0)).buffer;
-  const endpoint = 'https://fcm.googleapis.com/fcm/send/stand-in-walk';
-  let sub = null;
-  const make = opts => ({ endpoint, expirationTime: null, options: opts, getKey: n => bytes(n === 'p256dh' ? pub : auth), toJSON: () => ({ endpoint, keys: { p256dh: pub, auth } }), unsubscribe: async () => { sub = null; return true; } });
-  Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
-  Notification.requestPermission = async () => 'granted';
-  PushManager.prototype.subscribe = async function (o) { sub = make(o); return sub; };
-  PushManager.prototype.getSubscription = async function () { return sub; };
-}, { pub, auth });
-await h.page.reload();
-await h.page.waitForTimeout(6000);
+await h.page.waitForTimeout(100);
 await h.page.getByRole('button', { name: 'Your account' }).click();
 await h.page.getByRole('button', { name: /^What we tell you/ }).click();
-await h.page.locator('span.name', { hasText: 'Alerts on this device' }).click();
-await h.page.waitForTimeout(8000);
-await h.snap('p-standin');
+await h.page.waitForTimeout(4000);
+await h.snap('p-standin2');
 const b = await h.page.locator('body').innerText();
-return { dev: b.slice(b.indexOf('On this device'), b.indexOf('In the app')), got: await kit.phone(), press: (await kit.pressable(h.page)).slice(0,500) };
+return { dev: b.slice(b.indexOf('On this device'), b.indexOf('In the app')), press: (await kit.pressable(h.page)).slice(0,700) };
