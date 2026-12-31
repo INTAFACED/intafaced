@@ -1,10 +1,11 @@
-const pg = p.page; globalThis.pr=[];
-pg.on('response', async r => { if (/strategyRuns\.(start|cancel|stop)|wallet-provider\/client\/sign/.test(r.url())) { let b=''; try{b=await r.text()}catch{} const m=b.match(/"message":"[^"]{0,200}"|"code":"[^"]*"|"state":"[^"]*"|"actionKey":"[^":]*:[^":]*/g); globalThis.pr.push(new Date().toISOString().slice(14,19)+' '+new URL(r.url()).pathname.split('/').pop()+' '+r.status()+' '+(m||[]).slice(0,4).join(' ')); } });
-const want='This start is over for good';
-await pg.getByRole('button',{name:'Go on'}).first().click();
-const t0=Date.now(); const seen=[];
-for (const at of [10,25,50,75]) { await pg.waitForTimeout(at*1000-(Date.now()-t0)); seen.push(at+'s:'+(await pg.locator('body').innerText()).includes(want)); }
-await pg.getByText(want).first().scrollIntoViewIfNeeded().catch(()=>{});
-await p.snap('over-75s-second');
-const x = await pg.locator('body').innerText(); const k=x.indexOf('What your wallet');
-return JSON.stringify(globalThis.pr)+'\n'+seen.join(' ')+'\n'+x.slice(k, k+500);
+await p.back();
+await t.go('/lab'); await page.waitForTimeout(3000);
+await page.locator('main button', { hasText: /1 try/ }).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/Let it trade by itself|Start another one/}).first().click(); await page.waitForTimeout(1500);
+const know = page.getByRole('button',{name:'I know this may be luck'}); if (await know.count()) await know.click(); await page.waitForTimeout(500);
+for (const [l,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await page.getByRole('textbox',{name:l,exact:true}).fill(v);
+await page.route('**/signtyped', r => r.fulfill({status:400, contentType:'application/json', body:JSON.stringify({error:{code:4001,message:'User rejected the request.'}})}));
+await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(8000);
+await page.unroute('**/signtyped');
+const x = await page.locator('main, body').first().innerText(); const k=x.indexOf('What your wallet');
+return x.slice(k,k+400)+'\n'+(await page.locator('main button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,200);
