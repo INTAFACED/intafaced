@@ -1,2 +1,0 @@
-await t.ask('test an idea'); await t.snap('gh-ask');
-console.log((await page.locator('body').innerText()).slice(0,3000));
