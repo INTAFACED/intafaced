@@ -1,12 +1,4 @@
-const f=page.locator('.orderForm').first(), val=()=>f.locator('input:not([type=checkbox])').evaluateAll(x=>x.map(i=>i.value).join('|'));
-const b=name=>f.getByRole('button',{name,exact:true}).first();
-const last=async()=>(await f.innerText()).replace(/\n+/g,' ').slice(0,330);
-await b('Set size to $500.00').dblclick(); await page.waitForTimeout(1500);
-print('after suggestion', await val(), await last());
-print('book', kit.bookLine? 'see below':'');
-await t.snap('ticket-suggested');
-await b('10%').click(); await page.waitForTimeout(800); print('10%', await val(), await last());
-await f.locator('input:not([type=checkbox])').first().fill('23.45'); await page.waitForTimeout(800); print('typed', await val());
-await b('Review · long').click(); await page.waitForTimeout(3000);
-const d=page.getByRole('dialog'); print('review', (await d.count())? (await d.first().innerText()).replace(/\n+/g,' ').slice(0,800) : (await f.innerText()).replace(/\n+/g,' ').slice(0,800));
-await t.snap('ticket-review'); await page.keyboard.press('Escape');
+const f=page.locator('.orderForm').first();
+print(await f.locator('button').evaluateAll(x=>x.map(i=>(i.innerText||i.getAttribute('aria-label')||'').replace(/\n/g,' ')+(i.disabled?' [off]':''))));
+print((await f.innerText()).replace(/\n+/g,' ').slice(0,500));
+await t.snap('ticket-typed');
