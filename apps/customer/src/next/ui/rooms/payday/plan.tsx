@@ -48,6 +48,11 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
     const saved = await plug.editPayday!(change).catch(() => false);
     saving.current = false;
     wait(false);
+    if (saved === 'day') {
+      review(null);
+      tell('That’s more than can leave Spending in one day. Nothing was saved. Enter a smaller bill.');
+      return;
+    }
     if (!saved) {
       tell('The bank didn’t confirm. Check the list, then retry here with the same request.');
       return;
@@ -232,6 +237,8 @@ export function billWords(b: DueBill, now = Date.now()): string {
     return due
       ? 'Reserved in Spending · due now. Waiting for the bank receipt.'
       : 'Reserved in Spending · already excluded from what you can spend.';
+  if (b.stage === 'waiting' && b.why === 'day' && !due)
+    return 'Today’s limit for leaving Spending is used up. We set it aside tomorrow. Keep it free until then.';
   if (b.stage === 'waiting')
     return due
       ? 'Past due. No reserve confirmed. Check free Spending. The bank will retry automatically.'

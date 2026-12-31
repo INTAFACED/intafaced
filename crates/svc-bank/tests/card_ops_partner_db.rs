@@ -510,7 +510,7 @@ fn partner_main(k: &Kit) -> Option<String> {
         .as_ref()
         .unwrap()
         .lock()
-        .card_available(HOLDER, "USDC")
+        .card_available(HOLDER, "USDC", now())
         .map(service_kit::money::format_amount)
 }
 

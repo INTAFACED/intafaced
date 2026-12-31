@@ -31,7 +31,6 @@ use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::refuse;
 use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::spaces::Wiring as SpacesWiring;
-use svc_bank::transfers::Wiring as TransfersWiring;
 
 use support::TestDb;
 
@@ -166,7 +165,7 @@ fn bank_with(s: Setup) -> Option<Bank> {
         pay_in: None,
     })
     .with_spaces(SpacesWiring::none())
-    .with_transfers(TransfersWiring::none())
+    .with_transfers(support::open_accounts())
     .with_cards(CardsWiring {
         issuer: s.issuer,
         rank: s.rank,
