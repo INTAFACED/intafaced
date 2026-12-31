@@ -213,27 +213,27 @@ class Story {
     if (this.chance(0.75)) await this.collects(told, terms.nonce);
     return true;
   }
-  /** So that this much is free in their wallet. What the service says became of it. */
-  private async brings({ who, came, still, paid }: Told, need: bigint, tries = 2): Promise<string> {
-    const id = randomUUID();
-    const mine = { isNo: false };
-    // The same id again is the same question, so it says what became of it as well.
-    const once = async () => {
-      const one = await this.asks(who, call.SAVINGS_FILL, { body: { id, need: toAmount(need) } });
-      if ('is' in one && one.is.move !== null && !came.includes(mine)) came.push(mine);
-      return one;
-    };
-    const fill = await until('the money to come', once, { good: (one) => 'no' in one || one.is.state !== 'coming', seconds: 90 });
-    const said = 'no' in fill ? fill.no : fill.is.state;
-    mine.isNo = said === 'not_there';
-    // Most ask again then.
-    if (tries > 0 && mine.isNo && this.chance(0.7)) {
+  /** So that this much is free in their wallet. What the service says became of it. Most ask again when it is no. */
+  private async brings({ who, came }: Told, need: bigint, alone: boolean): Promise<string> {
+    const mine = { moves: new Set<string>(), alone };
+    came.push(mine);
+    for (let tries = 0; ; tries++) {
+      const id = randomUUID();
+      // The same id again is the same question, so it says what became of it as well.
+      const once = async () => {
+        const one = await this.asks(who, call.SAVINGS_FILL, { body: { id, need: toAmount(need) } });
+        if ('is' in one && one.is.move !== null) mine.moves.add(one.is.move.id);
+        return one;
+      };
+      const fill = await until('the money to come', once, { good: (one) => 'no' in one || one.is.state !== 'coming', seconds: 90 });
+      if ('no' in fill) {
+        if (!['savings.pool_short', 'savings.not_enough', 'savings.must_sign'].includes(fill.no))
+          this.bad(who, [`money for a payment was refused: ${fill.no}`]);
+        return fill.no;
+      }
+      if (fill.is.state !== 'not_there' || tries === 2 || this.chance(0.3)) return fill.is.state;
       this.say(`${who.key} is told no about ${toAmount(need)}, and asks again`);
-      return this.brings({ who, came, still, paid }, need, tries - 1);
     }
-    if ('no' in fill && !['savings.pool_short', 'savings.not_enough', 'savings.must_sign'].includes(fill.no))
-      this.bad(who, [`money for a payment was refused: ${fill.no}`]);
-    return said;
   }
   /** Later: whether the network has taken nothing back since, and nothing of theirs has gone into savings. */
   private async stays(told: Told): Promise<() => Promise<boolean>> {
@@ -248,7 +248,7 @@ class Story {
     const need = units(free) + this.someOf(savings.canLeaveNow);
     if (need === 0n) return;
     const same = await this.stays(told);
-    const said = await this.brings(told, need);
+    const said = await this.brings(told, need, true);
     this.say(`${who.key} needs ${toAmount(need)}, has ${free} and ${savings.canLeaveNow} inside: ${said}`);
     if (said !== 'there' && said !== 'enough') return;
     // "It said that the money is there, so I can pay with it."
@@ -264,7 +264,7 @@ class Story {
     const one = (all * BigInt(20 + Math.floor(this.rand() * 61))) / 100n;
     const needs = [one, all - one].filter((need) => need > 0n);
     const same = await this.stays(told);
-    const said = await Promise.all(needs.map((need) => this.brings(told, need)));
+    const said = await Promise.all(needs.map((need) => this.brings(told, need, false)));
     this.say(
       `${who.key} needs ${needs.map(toAmount).join(' and ')} at once, has ${free} and ${savings.canLeaveNow} inside: ${said.join(', ')}`,
     );
