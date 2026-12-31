@@ -1,2 +1,2 @@
-const b=page.getByRole('button',{name:/Hold to freeze with my passkey/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up(); await t.draws(120); await page.waitForTimeout(8000); await t.snap('after-press');
+await page.getByRole('button',{name:'Sign in again'}).click(); await t.draws(60); await t.snap('signin');
 return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,900)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,600);
