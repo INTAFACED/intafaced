@@ -14,7 +14,7 @@ await t.go('/money'); await page.waitForTimeout(3000);
 await t.go('/lab'); await page.waitForTimeout(2000);
 await page.locator('main button', { hasText: /Waits for your wallet/ }).first().click(); await page.waitForTimeout(8000);
 const x0 = await page.locator('main, body').first().innerText();
-await page.evaluate(()=>{ window.__ev=[]; for (const k of ['pointerdown','mouseup','click','submit']) document.addEventListener(k, e=>{ const el=e.target; window.__ev.push(k+' '+el.tagName+' "'+(el.innerText||'').slice(0,20).replace(/\n/g,' ')+'" trusted='+e.isTrusted); }, true); });
+await page.evaluate(()=>{ window.__ev=[]; for (const k of ['click','submit','invalid','focusin','focusout']) document.addEventListener(k, e=>{ const el=e.target; window.__ev.push(k+' '+el.tagName+' '+(el.name||el.id||'')+' '+String(el.className).slice(0,20)); }, true); window.addEventListener('click', e=>{ const el=e.target.closest('button'); window.__ev.push('after-click prevented='+e.defaultPrevented+' dis='+el?.disabled+' type='+el?.type+' form='+!!el?.form+' conn='+el?.isConnected+' valid='+el?.form?.checkValidity()); }); });
 globalThis.pr.length=0;
 await page.getByRole('button',{name:'Go on'}).first().click();
 await page.waitForTimeout(8000);
