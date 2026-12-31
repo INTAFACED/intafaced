@@ -1,5 +1,9 @@
-await page.getByRole('button',{name:'Frozen'}).first().click().catch(()=>{}); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Open it again'}).first().click(); await page.waitForTimeout(2500);
-await t.snap('open-again');
-let x = await page.locator('body').innerText(); const i=x.indexOf('Everything is frozen');
-return x.slice(i, i+700)+'\n---\n'+(await page.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.innerText||e.type||'').replace(/\n/g,' ').slice(0,40)))).join(' | ').slice(0,900);
+await page.getByRole('button',{name:/Open it again Trading and moving money/}).first().click(); await page.waitForTimeout(2500);
+await t.snap('open-again-2');
+const names = await page.locator('button:visible').allInnerTexts();
+const h = page.getByRole('button',{name:/^Hold to/});
+let held = null;
+if (await h.count()) { held = await h.first().innerText(); await h.first().scrollIntoViewIfNeeded(); await h.first().hover(); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up(); await page.waitForTimeout(8000); }
+await t.snap('opened');
+const x = await page.locator('body').innerText();
+return 'held '+held+' url '+new URL(page.url()).pathname+'\n'+x.slice(0,500)+'\n---\n'+names.filter(n=>/hold|open|confirm|send|code/i.test(n)).join(' | ').slice(0,300);
