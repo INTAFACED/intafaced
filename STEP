@@ -1,1 +1,0 @@
-let last='';for(let i=0;i<150;i++){const s=await page.evaluate(()=>{const m=document.querySelector('.months').innerText.replace(/\n/g,' ');const b=document.body.innerText.split('\n').filter(l=>/^\$[\d,.]+$/.test(l));return m.match(/have now (\S+)/)?.[1]+' | '+b[0]+' '+b[2]});if(s!==last)print(i*2,s);last=s;await page.waitForTimeout(2000);}
