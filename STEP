@@ -1,5 +1,9 @@
 const txt = async()=> (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(-1500);
-await page.getByRole('button', {name: 'Check it before it trades'}).click();
-await page.waitForTimeout(5000);
-await t.snap('ai-run-check');
+const b = page.getByRole('button', {name: /Hold to let it trade/});
+const box = await b.boundingBox();
+await b.scrollIntoViewIfNeeded();
+const bx = await b.boundingBox();
+await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
+await page.waitForTimeout(8000);
+await t.snap('ai-trading');
 return {s: await txt(), buttons: (await page.getByRole('button').allInnerTexts()).filter(Boolean)};
