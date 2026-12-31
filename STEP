@@ -1,0 +1,22 @@
+try{
+if(t.provisioned)throw Error('Already open');t.provisioned=true;const boot=Date.now();t.people={};
+ const {person,tool,until}=await import(process.cwd()+'/tooling/life/world.mjs')
+
+ for(const [label,who] of [['buyer',t]]){
+  const p=t.people[label]=person(who,label)
+  await who.page.goto(kit.PUBLIC+'/money')
+  await until('person',async()=>p.id,{seconds:25})
+  const open=await tool('/set',{owner:p.id,custody:'off'})
+  if(open.status!==200)throw Error('No Spending')
+  await until('Spending opens',async()=>(await tool('/standing',{owner:p.id,open:true})).status===200,{seconds:35})
+  const grant=await tool('/fund',{owner:p.id,fundId:'life:today',assetId:'USDC',amount:'951'})
+  print(label,'test grant',grant.status,'weekly',(await p.read('payYourself.summary')).weekly)
+ }
+
+if(t.startedCash)throw Error('Already opened');t.startedCash=true;
+t.words=async target=>(await target.page.locator('.cash-day:visible').allInnerTexts()).join('\n').replace(/0x[0-9a-f]+/gi,'address').slice(0,680);
+t.cash=async target=>{await target.go('/money/activity');const box=target.page.locator('.cash-day:visible').first();await box.waitFor({timeout:28000});if(!await box.evaluate(el=>el.open))await box.locator('summary').click();await box.getByText('Free cash now',{exact:true}).waitFor({timeout:28000}).catch(()=>{});return await t.words(target)};
+print('open',await t.cash(t));
+t.button=(words)=>page.getByRole('button',{name:words,exact:true}).filter({visible:true}).first();t.visible=async words=>page.locator('.cash-day:visible').filter({hasText:words}).first().waitFor({timeout:25000}).then(()=>true,()=>false);t.picture=(target,tag)=>target.snap(tag,{scale:'css'});
+if(t.cashOut)throw Error('Already asked');t.cashOut=Date.now();await t.out(1000);t.left=Date.now();print('to wallet',await t.cash(t));if(await t.visible('$1,950.00')){t.dimension=async target=>target.page.locator('.cash-day:visible').first().evaluate(el=>{let rect=el.getBoundingClientRect();return [rect.x,rect.y,rect.width,rect.height,el.clientWidth,el.scrollWidth,el.clientHeight,el.scrollHeight,window.innerWidth,window.innerHeight].map(Math.round)});if(!t.mobile)t.mobile=await home('phone');print(await t.words(t),await t.dimension(t));print(await t.cash(t.mobile),await t.dimension(t.mobile));await Promise.all([t.picture(t,"fees"),t.picture(t.mobile,"fees")]);}
+}catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
