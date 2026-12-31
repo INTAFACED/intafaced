@@ -1,8 +1,7 @@
-await page.getByRole('textbox',{name:'The new price'}).fill('40');
-await page.getByRole('button',{name:'Change the price'}).click();
-await page.waitForTimeout(5000);
-await page.getByText('← Get paid').first().click();
-await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).slice(0,3000));
-await t.snap('l09-lower');
 t = await home('phone');
+await page.waitForTimeout(3000);
+print(page.url(), t.page ? 'has page' : '');
+const p = t.page ?? page;
+await p.getByText('Everything you can do').first().click().catch(e=>print(e.message.slice(0,200)));
+await p.waitForTimeout(2000);
+print((await p.locator('body').innerText()).slice(0,1500));
