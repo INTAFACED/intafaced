@@ -1,7 +1,7 @@
-await page.getByRole('button', { name: 'Not now' }).click().catch(()=>{});
-await page.waitForTimeout(1000);
-await page.getByRole('button', { name: /^Freeze everything/ }).first().click();
-await page.waitForTimeout(1500);
+const b = page.getByRole('button', { name: 'Hold to freeze with my passkey' });
+await b.scrollIntoViewIfNeeded();
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
+await page.waitForTimeout(8000);
+await t.snap('frozen');
 const s = await page.locator('body').innerText();
-const a = s.lastIndexOf('Freeze everything');
-return Object.keys(user).join(',') + '\n' + s.slice(a, a+900) + '\npw fields ' + await page.locator('input[type=password]:visible').count();
+return page.url() + '\n' + s.slice(0,1500) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,800);
