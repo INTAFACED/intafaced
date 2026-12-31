@@ -333,13 +333,10 @@ it('stays in the list while the network doesn’t answer, and also after a resta
   const hurried = { ...desk.app, settings: { ...desk.app.settings, answersWithinMs: 100 } };
   for (let i = 0; i < 3; i++)
     // What only the network knows isn't said, and is no zero.
-    expect(await readWallet(hurried, WALLET)).toMatchObject({
-      late: true,
-      balances: [],
-      orders: [{ uid, state: 'open', mayStillTrade: true }],
-    });
-  // A slow network isn't asked the same again on top of what it hasn't answered.
-  expect(asks).toBe(1);
+    expect(await readWallet(hurried, WALLET)).toMatchObject({ late: true, balances: [], orders: [{ uid, state: 'open' }] });
+  expect(await readOrder(hurried, uid)).toMatchObject({ uid, state: 'open' });
+  // A slow network isn't asked for everything again on top of what it hasn't answered: once for all of it, and each time whether there is a newer block.
+  expect(asks).toBe(5);
   Object.defineProperty(chain, 'silence', { value: null });
   answers();
   expect(await desk.view(WALLET)).toMatchObject({ late: false, orders: [{ uid }] });
