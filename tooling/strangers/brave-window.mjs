@@ -1,0 +1,420 @@
+// Why is a panel in its own window sometimes undressed? Real headed Brave on Windows, local TEST services, one throwaway account.
+// Every way starts Brave anew and changes one thing. What the new window loads is read from the desk that opened it.
+import { chromium } from '@playwright/test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+
+const { customerUrl, venueUrl, outboxPath } = JSON.parse(
+  fs.readFileSync(path.join(process.env.LOCAL_STACK_STATE, 'win-stack-ready.json'), 'utf8'),
+);
+assert.equal(process.platform, 'win32');
+assert.ok(process.env.WINDOWS_BRAVE);
+for (const url of [customerUrl, venueUrl]) assert.ok(['localhost', '127.0.0.1'].includes(new URL(url).hostname));
+const report = (what, record = {}) => console.log('[window]', what, JSON.stringify(record));
+const digest = (body) => createHash('sha256').update(body).digest('hex');
+const DESK = customerUrl + '/trade/futures?from=film&layout=pro&place=positions';
+const MACHINE = Number(process.argv[2] ?? 0);
+const OPENS = 2;
+const shots = path.join(process.env.RUNNER_TEMP, 'window-shots');
+fs.mkdirSync(shots, { recursive: true });
+const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'window-profile-'));
+const FLAGS = [
+  '--user-data-dir=' + profile,
+  '--no-first-run',
+  '--no-default-browser-check',
+  '--window-position=0,0',
+  '--window-size=1720,1040',
+];
+
+const root = fs.mkdtempSync(path.join(os.homedir(), 'window-builds-'));
+const choice = path.join(process.env.LOCAL_STACK_STATE, 'customer-dist.json');
+const builds = {};
+for (const arm of ['base', 'candidate']) {
+  const dir = path.join(root, arm);
+  fs.cpSync(arm + '-dist', dir, { recursive: true });
+  builds[arm] = { dir, hash: digest(fs.readFileSync(path.join(dir, 'index.html'))) };
+}
+assert.notEqual(builds.base.hash, builds.candidate.hash);
+
+// ---------------------------------------------------------------- the account
+const who = {
+  email: 'target-' + randomBytes(8).toString('hex') + '@local-test.invalid',
+  password: 'TEST-' + randomBytes(12).toString('base64url') + '-9a',
+};
+async function code() {
+  for (let i = 0; i < 100; i++, await wait(400)) {
+    const line =
+      fs.existsSync(outboxPath) &&
+      fs
+        .readFileSync(outboxPath, 'utf8')
+        .split('\n')
+        .reverse()
+        .find((l) => l.includes(who.email));
+    if (!line) continue;
+    // The mailbox writes some mails as JSON and some as a plain line.
+    let text = line;
+    try {
+      const m = JSON.parse(line);
+      text = [m.subject, m.text, m.html, m.code].join(' ');
+    } catch {}
+    const found = /\b(\d{6})\b/.exec(text);
+    if (found) return found[1];
+  }
+  throw new Error('no local code');
+}
+async function venue(route, owner) {
+  const ask = async (to, body) => {
+    const res = await fetch(venueUrl + to, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(20000),
+      ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+    });
+    assert.ok(res.ok);
+    return res.json();
+  };
+  const info = await ask('/venue');
+  assert.ok(info.label === 'TEST' && info.venue.practice === true);
+  return (await ask(route, { account: { venueId: info.venue.id, owner: owner.toLowerCase(), subAccount: null } })).value;
+}
+let wallet;
+const holdings = async () => ({
+  free: (await venue('/balances', wallet)).find((b) => String(b.asset).startsWith('USDC'))?.free ?? null,
+  positions: (await venue('/positions', wallet)).length,
+  orders: (await venue('/open-orders', wallet)).length,
+});
+async function enroll(page) {
+  page.on('response', async (res) => {
+    if (!/embeddedWallet\.(status|create)(\?|$)/.test(res.url()) || !res.ok()) return;
+    const body = await res.json().catch(() => null);
+    wallet = (Array.isArray(body) ? body[0] : body)?.result?.data?.wallet?.address ?? wallet;
+  });
+  const field = (name) => page.getByLabel(name, { exact: true });
+  await page.goto(customerUrl + '/register');
+  await field('Email').fill(who.email);
+  await page.getByRole('button', { name: 'Send me a code', exact: true }).click();
+  await field('The 6 digits').fill(await code());
+  await field('Full name, as on your papers').fill('TEST Windows Replay');
+  await field('Born: day month year').fill('14061992');
+  await field('Nationality').selectOption('DE');
+  await field('Country you live in').selectOption('DE');
+  await page.getByRole('radio', { name: 'No', exact: true }).check();
+  await field('Choose a password').fill(who.password);
+  await page.getByRole('button', { name: 'Open my account', exact: true }).click();
+  await page.waitForURL((u) => !/^\/(login|register)/.test(u.pathname), { timeout: 45000 });
+  for (let i = 0; i < 90; i++, await wait(500)) if (wallet && Number((await holdings()).free) > 0) return;
+  throw new Error('no practice money');
+}
+
+// ---------------------------------------------------------------- run inside the desk
+/** Listens at the new window's own style links. They are all in place before this microtask runs. */
+function watchWindows() {
+  const real = window.open.bind(window);
+  window.open = (...a) => {
+    const win = real(...a),
+      from = performance.now(),
+      o = (window.own = { win, events: {}, links: 0 });
+    queueMicrotask(() => {
+      const links = [...win.document.querySelectorAll('link[rel=stylesheet]')];
+      o.links = links.length;
+      for (const l of links)
+        for (const type of ['load', 'error'])
+          l.addEventListener(type, () => (o.events[type] ??= []).push(Math.round(performance.now() - from)));
+    });
+    return win;
+  };
+}
+function look() {
+  const { win, events, links } = window.own ?? {};
+  if (!win || win.closed) return { gone: true };
+  const doc = win.document,
+    all = [...doc.querySelectorAll('link[rel=stylesheet]')],
+    row = doc.querySelector('.watchrow');
+  return {
+    dressed: !!row && win.getComputedStyle(row).display !== 'block' && all.every((l) => l.sheet),
+    row: row && win.getComputedStyle(row).display,
+    links,
+    loaded: all.filter((l) => l.sheet).length,
+    loadEvents: events.load?.length ?? 0,
+    errorEvents: events.error?.length ?? 0,
+    lastMs: Math.max(0, ...Object.values(events).flat()),
+    asked: win.performance.getEntriesByType('resource').filter((e) => /\.css/.test(e.name)).length,
+    state: doc.readyState + ' ' + doc.visibilityState,
+  };
+}
+const ready = () =>
+  !!document.querySelector('.topbar [data-goes=account]') &&
+  !document.querySelector('#desk-frame') &&
+  !!document.querySelector('[data-menu="watchlist1"]') &&
+  /\d/.test(document.querySelector('[data-box=chart1] .ohlc b')?.textContent ?? '');
+
+const results = [];
+const note = (way, record) => {
+  results.push({ way, ...record });
+  report(record.dressed ? 'dressed' : 'BARE', { way, ...record });
+};
+const serve = (arm) => fs.writeFileSync(choice, JSON.stringify({ path: builds[arm].dir }));
+
+// ---------------------------------------------------------------- the ways
+const start = (args = []) =>
+  chromium.launchPersistentContext(profile, {
+    executablePath: process.env.WINDOWS_BRAVE,
+    headless: false,
+    ignoreDefaultArgs: true,
+    viewport: null,
+    timeout: 30000,
+    args: ['--remote-debugging-pipe', ...FLAGS, ...args, 'about:blank'],
+  });
+async function desk(page, arm) {
+  serve(arm);
+  const res = await page.goto(DESK, { waitUntil: 'domcontentloaded' });
+  assert.equal(digest(await res.body()), builds[arm].hash, 'the wrong build was served');
+  await page.waitForFunction(ready, null, { timeout: 45000 });
+  await wait(1500);
+  await page.evaluate(watchWindows);
+}
+const picture = (page, name, mask = true) =>
+  page.screenshot({ path: path.join(shots, name + '.png'), ...(mask ? { mask: [page.locator('.topbar')], maskColor: '#222' } : {}) });
+const ORDER = /\/venue\/(session\/start|prepare|submit)(\?|$)/;
+
+/** With Playwright, as the Search proof was. `arms` is the order of builds in one Brave. */
+async function played(way, { arms = ['candidate', 'candidate'], guard = 'page', main = false, own = false, late = false }) {
+  const context = await start();
+  try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    page.setDefaultTimeout(15000);
+    if (guard === 'page') await page.route(ORDER, (r) => r.abort());
+    if (guard === 'context') await context.route(ORDER, (r) => r.abort());
+    for (const [i, arm] of arms.entries()) {
+      await desk(page, arm);
+      if (main) await picture(page, `${way}-${i}-desk`, main === 'mask');
+      await page.locator('[data-menu="watchlist1"]:visible').first().click();
+      const opened = page.waitForEvent('popup', { timeout: 10000 });
+      await page
+        .locator('.deskPop:popover-open')
+        .getByRole('button', { name: /^Own window/ })
+        .click();
+      const list = await opened;
+      const failed = [];
+      list.on('requestfailed', (r) => failed.push(r.failure()?.errorText));
+      if (own) {
+        await wait(own === 'at once' ? 0 : 1500);
+        await picture(list, `${way}-${i}-own`, false);
+      }
+      await wait(3000);
+      const seen = await page.evaluate(look);
+      let after;
+      if (late) {
+        await picture(list, `${way}-${i}-late`, false);
+        await wait(1500);
+        after = (await page.evaluate(look)).loaded;
+      }
+      note(way, { arm, open: i + 1, ...seen, failed: [...new Set(failed)], ...(late ? { loadedAfterPicture: after } : {}) });
+      await list.close().catch(() => {});
+    }
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
+/** One plain line to the desk only. Nothing is attached to the new window, nothing is intercepted. */
+async function line(way, { shot = false, noCache = false }) {
+  serve('candidate');
+  const port = 9333;
+  const brave = spawn(process.env.WINDOWS_BRAVE, [...FLAGS, '--remote-debugging-port=' + port, DESK], { stdio: 'ignore' });
+  let ws;
+  try {
+    let target;
+    for (let i = 0; i < 60 && !target; i++, await wait(500))
+      target = (
+        await fetch(`http://127.0.0.1:${port}/json/list`)
+          .then((r) => r.json())
+          .catch(() => [])
+      ).find((t) => t.type === 'page' && t.url.startsWith(customerUrl));
+    assert.ok(target, 'no desk');
+    ws = new WebSocket(target.webSocketDebuggerUrl);
+    await once(ws, 'open');
+    let n = 0;
+    const waiting = new Map();
+    ws.addEventListener('message', (m) => {
+      const d = JSON.parse(m.data);
+      waiting.get(d.id)?.(d.result ?? d);
+    });
+    const send = (method, params = {}) =>
+      new Promise((done) => {
+        waiting.set(++n, done);
+        ws.send(JSON.stringify({ id: n, method, params }));
+      });
+    const run = async (fn, userGesture = false) =>
+      (await send('Runtime.evaluate', { expression: `(${fn})()`, userGesture, returnByValue: true })).result?.value;
+    if (noCache) {
+      await send('Network.enable');
+      await send('Network.setCacheDisabled', { cacheDisabled: true });
+    }
+    for (let i = 0; i < OPENS; i++) {
+      if (i) {
+        await send('Page.navigate', { url: DESK });
+        await wait(1500);
+      }
+      for (let j = 0; j < 90 && !(await run(ready)); j++) await wait(500);
+      await wait(1500);
+      await run(watchWindows);
+      if (shot) await send('Page.captureScreenshot', { format: 'png' });
+      await run(() => document.querySelector('[data-menu="watchlist1"]').click(), true);
+      await wait(400);
+      await run(
+        () =>
+          [...document.querySelectorAll('.deskPop:popover-open button')].find((b) => b.innerText.trim().startsWith('Own window')).click(),
+        true,
+      );
+      await wait(3000);
+      note(way, { arm: 'candidate', open: i + 1, ...(await run(look)) });
+      await run(() => window.own.win.close());
+      await wait(500);
+    }
+    await send('Browser.close');
+  } finally {
+    ws?.close();
+    await wait(1000);
+    brave.kill();
+    await wait(1000);
+  }
+}
+
+/** Nothing attached at all: Brave as a trader starts it, a Windows mouse, and a picture Windows takes of the front window. */
+async function trader(way, spots) {
+  serve('candidate');
+  const brave = spawn(process.env.WINDOWS_BRAVE, [...FLAGS, DESK], { stdio: 'ignore' });
+  try {
+    await wait(14000);
+    const file = path.join(shots, way + '.png');
+    const ps = spawn(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `$ErrorActionPreference='Stop'
+        Add-Type -AssemblyName System.Drawing
+        Add-Type -Name W -Namespace T -MemberDefinition '
+          public struct R { public int l, t, r, b; }
+          [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+          [System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr w, System.Text.StringBuilder s, int n);
+          [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr w, out R r);
+          [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+          [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.IntPtr e);'
+        function Press($x,$y) { [void][T.W]::SetCursorPos($x,$y); Start-Sleep -Milliseconds 250; [T.W]::mouse_event(2,0,0,0,[IntPtr]::Zero); Start-Sleep -Milliseconds 60; [T.W]::mouse_event(4,0,0,0,[IntPtr]::Zero) }
+        Press ${spots.menu[0]} ${spots.menu[1]}
+        Start-Sleep -Milliseconds 900
+        Press ${spots.own[0]} ${spots.own[1]}
+        Start-Sleep -Seconds 4
+        $w=[T.W]::GetForegroundWindow(); $s=New-Object System.Text.StringBuilder 200; [void][T.W]::GetWindowText($w,$s,200)
+        $r=New-Object T.W+R; [void][T.W]::GetWindowRect($w,[ref]$r)
+        $b=New-Object System.Drawing.Bitmap ($r.r-$r.l),($r.b-$r.t); $g=[System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($r.l,$r.t,0,0,$b.Size)
+        $b.Save('${file}')
+        $c=@{}; for($y=90;$y -lt $b.Height-20;$y+=7){for($x=20;$x -lt $b.Width-20;$x+=7){$k=$b.GetPixel($x,$y).ToString();$c[$k]=1+$c[$k]}}
+        $top=($c.GetEnumerator()|Sort-Object Value -Descending|Select-Object -First 1).Key
+        Write-Output (@{title=$s.ToString();size=@($b.Width,$b.Height);colours=$c.Count;most=$top}|ConvertTo-Json -Compress)`,
+      ],
+      { timeout: 40000, windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'] },
+    );
+    let out = '';
+    ps.stdout.on('data', (d) => (out += d));
+    await once(ps, 'close');
+    report('WINDOWS PICTURE', { way, ...JSON.parse(out.trim().split('\n').at(-1)) });
+  } finally {
+    spawn('taskkill', ['/PID', String(brave.pid), '/T'], { stdio: 'ignore' });
+    await wait(2500);
+    spawn('taskkill', ['/PID', String(brave.pid), '/T', '/F'], { stdio: 'ignore' });
+    await wait(1500);
+  }
+}
+/** Where a hand would press, measured once in a window of the same size and place. */
+async function measure() {
+  const context = await start();
+  try {
+    const page = context.pages()[0];
+    await desk(page, 'candidate');
+    const spot = (el) => {
+      const r = el.getBoundingClientRect(),
+        side = (outerWidth - innerWidth) / 2;
+      return [r.x + r.width / 2, r.y + r.height / 2, screenX, screenY, outerWidth, outerHeight, innerWidth, innerHeight, side];
+    };
+    const menu = page.locator('[data-menu="watchlist1"]:visible').first();
+    const a = await menu.evaluate(spot);
+    await menu.click();
+    const b = await page
+      .locator('.deskPop:popover-open')
+      .getByRole('button', { name: /^Own window/ })
+      .evaluate(spot);
+    // A real press tells the page where it was on the screen, so the bars of Brave are not guessed.
+    await page.keyboard.press('Escape');
+    report('spots', { a, b });
+    const bars = 1040 - a[7];
+    const at = (s) => [Math.round(s[0] + Math.max(0, (1720 - s[6]) / 2)), Math.round(s[1] + bars - Math.max(0, (1720 - s[6]) / 2))];
+    return { menu: at(a), own: at(b) };
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
+const WAYS = {
+  'no picture': (w) => played(w, {}),
+  'picture of the desk first': (w) => played(w, { main: 'mask' }),
+  'picture of the desk, no mask': (w) => played(w, { main: 'plain' }),
+  'picture of the new window at once': (w) => played(w, { own: 'at once' }),
+  'picture of the new window after 1.5 s': (w) => played(w, { own: 'later' }),
+  'both pictures': (w) => played(w, { main: 'mask', own: 'later' }),
+  'old build, no picture': (w) => played(w, { arms: ['base', 'base'] }),
+  'old build, picture of the desk': (w) => played(w, { arms: ['base', 'base'], main: 'mask' }),
+  'old build then new, no picture': (w) => played(w, { arms: ['base', 'candidate'] }),
+  'new build then old, picture of the desk': (w) => played(w, { arms: ['candidate', 'base'], main: 'mask' }),
+  'guard on every window': (w) => played(w, { guard: 'context', late: true }),
+  'no guard': (w) => played(w, { guard: 'none' }),
+  'no guard, picture of the desk': (w) => played(w, { guard: 'none', main: 'mask' }),
+  'plain line, no picture': (w) => line(w, {}),
+  'plain line, picture of the desk': (w) => line(w, { shot: true }),
+  'plain line, cache off': (w) => line(w, { noCache: true }),
+};
+
+// ---------------------------------------------------------------- run
+let stopped = 0;
+const attempt = async (way, fn) => {
+  try {
+    return await fn();
+  } catch (e) {
+    stopped++;
+    report('STOPPED', { way, error: String(e.message).split('\n')[0].slice(0, 200), line: e.stack?.match(/brave-window\.mjs:\d+/)?.[0] });
+  }
+};
+serve('candidate');
+{
+  const context = await start();
+  try {
+    await enroll(context.pages()[0] ?? (await context.newPage()));
+  } finally {
+    await context.close();
+  }
+}
+report('signed in');
+const spots = await attempt('measure', measure);
+if (spots) await attempt('trader', () => trader('trader-' + MACHINE + '-first', spots));
+// Each machine starts elsewhere in the list, and every other one goes backwards: order can't pass for a cause.
+const names = Object.keys(WAYS),
+  turned = names.map((_, i) => names[(i + MACHINE * 4) % names.length]);
+for (const way of MACHINE % 2 ? turned.reverse() : turned) await attempt(way, () => WAYS[way](way));
+if (spots) await attempt('trader', () => trader('trader-' + MACHINE + '-last', spots));
+
+const lines = ['| Way | Dressed | Links loaded |', '|---|---|---|'];
+for (const way of names) {
+  const of = results.filter((r) => r.way === way);
+  lines.push(`| ${way} | ${of.filter((r) => r.dressed).length}/${of.length} | ${of.map((r) => r.loaded + '/' + r.links).join(' ')} |`);
+}
+console.log(lines.join('\n'));
+if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+if (stopped) process.exitCode = 1;

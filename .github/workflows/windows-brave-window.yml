@@ -1,0 +1,192 @@
+# Why a panel in its own window is sometimes undressed, in real headed Brave on Windows against local practice services.
+# Lives on its own branch only. Uses the two builds the Search proof already made.
+name: Windows Brave own window on TEST
+on:
+  push:
+    branches: ['test/windows-brave-window-31']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+jobs:
+  own-window:
+    name: Own window in headed Brave, machine ${{ matrix.machine }}
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ['0', '1', '2', '3']
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PRODUCT: 0d287114c3f9aa61b12f5b635a394bb1a2eaff51
+      BASE_SHA: 00abbc6395d636ff7ac25b6aac37f64bf04be304
+      CANDIDATE_SHA: 0d287114c3f9aa61b12f5b635a394bb1a2eaff51
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.PRODUCT }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: .windows-tests
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /tooling/strangers/*.mjs
+      - name: Use only the Windows probes from this branch
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$PRODUCT"
+          test "$(git -C .windows-tests rev-parse HEAD)" = "$GITHUB_SHA"
+          cp .windows-tests/tooling/strangers/brave-window.mjs tooling/strangers/
+          git diff --exit-code -- apps packages crates services
+          echo "Product $PRODUCT, probes $GITHUB_SHA"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Fetch strangers-practice-js-build from the Search proof's run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh run download 52871489624 --repo "$GITHUB_REPOSITORY" --name strangers-practice-js-build --dir "$RUNNER_TEMP/js-build"
+      - name: Unpack JS build outputs
+        shell: pwsh
+        run: |
+          tar.exe -xf "$env:RUNNER_TEMP\js-build\js-outputs.tar"
+          Copy-Item apps/customer/dist $(if ($env:CANDIDATE_SHA) { 'candidate-dist' } else { 'base-dist' }) -Recurse
+      - name: Fetch base-dist from the Search proof's run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh run download 52871489624 --repo "$GITHUB_REPOSITORY" --name base-dist --dir "base-dist"
+      - name: Compute Rust cache names
+        id: rust-key
+        shell: bash
+        run: |
+          MADE_OF=$(git ls-tree -r HEAD -- crates Cargo.toml Cargo.lock rust-toolchain.toml .cargo | sha256sum | cut -c1-16)
+          DEPS=$(sha256sum Cargo.lock | cut -c1-16)
+          echo "bins=strangers-win-rust-bins-v1-${MADE_OF}" >> "$GITHUB_OUTPUT"
+          echo "deps=strangers-win-rust-v1-${DEPS}" >> "$GITHUB_OUTPUT"
+      - name: The finished svc-ledger and svc-bank
+        id: rust-bins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target/release/svc-ledger.exe
+            target/release/svc-bank.exe
+          key: ${{ steps.rust-key.outputs.bins }}
+      - name: What they are built from, when they have to be
+        if: steps.rust-bins.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/release/deps
+            target/release/build
+            target/release/incremental
+            target/release/svc-ledger.exe
+            target/release/svc-bank.exe
+          key: ${{ steps.rust-key.outputs.deps }}
+          restore-keys: |
+            strangers-win-rust-v1-
+      - name: Build svc-ledger and svc-bank for Windows
+        if: steps.rust-bins.outputs.cache-hit != 'true'
+        shell: bash
+        run: cargo build --release -p svc-ledger -p svc-bank
+      - name: Compute Windows binary cache name
+        id: bins-key
+        shell: pwsh
+        run: echo "cache_id=$($env:RUNNER_OS)-strangers-win-bins-nats-bf94c9a9f168-anvil-2683db904d12" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - name: Cache Windows NATS and Anvil binaries
+        id: win-bins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/win-bins
+          key: ${{ steps.bins-key.outputs.cache_id }}
+      - name: Install NATS and Anvil for Windows if uncached (SHA-256 verified)
+        if: steps.win-bins.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = "$env:RUNNER_TEMP\win-bins"
+          New-Item -ItemType Directory -Force -Path $bin | Out-Null
+
+          $natsSha = "bf94c9a9f1685147fd95f6c62f26d16fb72dc8c8c592e2d8c9115e2491c508c3"
+          Invoke-WebRequest -Uri "https://github.com/nats-io/nats-server/releases/download/v2.10.24/nats-server-v2.10.24-windows-amd64.zip" -OutFile "$bin\nats.zip"
+          $gotNats = (Get-FileHash -Path "$bin\nats.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($gotNats -ne $natsSha) { throw "nats.zip SHA-256 mismatch: expected $natsSha, got $gotNats" }
+          Expand-Archive -Path "$bin\nats.zip" -DestinationPath "$bin\nats-unpack" -Force
+          Copy-Item "$bin\nats-unpack\nats-server-v2.10.24-windows-amd64\nats-server.exe" "$bin\nats-server.exe" -Force
+
+          $foundrySha = "2683db904d12f9aa47bea4739fcd212a7b172f55bdbb46105d1ea6a8b2d40ee2"
+          Invoke-WebRequest -Uri "https://github.com/foundry-rs/foundry/releases/download/v1.11.0/foundry_v1.11.0_win32_amd64.zip" -OutFile "$bin\foundry.zip"
+          $gotFoundry = (Get-FileHash -Path "$bin\foundry.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($gotFoundry -ne $foundrySha) { throw "foundry.zip SHA-256 mismatch: expected $foundrySha, got $gotFoundry" }
+          Expand-Archive -Path "$bin\foundry.zip" -DestinationPath "$bin\foundry-unpack" -Force
+          Get-ChildItem "$bin\foundry-unpack" -Filter "anvil.exe" -Recurse | Copy-Item -Destination "$bin\anvil.exe" -Force
+
+          Remove-Item "$bin\nats.zip","$bin\nats-unpack","$bin\foundry.zip","$bin\foundry-unpack" -Recurse -Force -ErrorAction SilentlyContinue
+      - name: Verify real Windows Google Chrome and PostgreSQL
+        shell: pwsh
+        run: |
+          echo "$env:RUNNER_TEMP\win-bins" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $pgBin = $env:PGBIN
+          if (-not $pgBin -or -not (Test-Path "$pgBin\pg_ctl.exe")) {
+            $pg = Get-ChildItem "C:\Program Files\PostgreSQL" -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+            if ($pg) { $pgBin = "$($pg.FullName)\bin" }
+          }
+          if ($pgBin -and (Test-Path "$pgBin\pg_ctl.exe")) {
+            echo "PG_BIN=$pgBin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            echo "$pgBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          $chrome = (Get-Item "C:\Program Files\Google\Chrome\Application\chrome.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+          Write-Host "Real Windows Google Chrome version: $chrome"
+          Write-Host "PostgreSQL bin: $pgBin"
+      - name: Prepare pinned Brave
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'brave.zip'
+          $dest = Join-Path $env:RUNNER_TEMP 'brave'
+          Invoke-WebRequest 'https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-v1.101.68-win32-x64.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '3b0d195a71f5264e5bd22195adc22cd7d97ec1189b217d6e9c1a7b1dab6db891') { throw 'Incorrect Brave archive' }
+          Expand-Archive -Path $archive -DestinationPath $dest
+          $browser = Get-ChildItem $dest -Recurse -Filter brave.exe | Select-Object -First 1
+          if (!$browser) { throw 'Brave executable missing' }
+          Write-Host "Brave $($browser.VersionInfo.ProductVersion)"
+          "WINDOWS_BRAVE=$($browser.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Give Windows the largest display it offers
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Start-Sleep 2
+          Get-DisplayResolution
+      - name: Open the watchlist in its own window, each way
+        shell: bash
+        run: |
+          export LOCAL_STACK_STATE="$RUNNER_TEMP/strangers-win-state"
+          ws_port=$(node --input-type=module -e 'import { STACK_PORTS } from "./tooling/scripts/local-test-facts.mjs"; console.log(STACK_PORTS.ws)')
+          export CUSTOMER_WS_URL="http://127.0.0.1:$ws_port"
+          # Use the complete public list built into the dev/test stack. No private settings for this job.
+          rows=$(node --input-type=module -e 'import {screeningListFromRows} from "./packages/config/dist/screening.js"; console.log(screeningListFromRows().regions.map(r=>r.region).join(","))')
+          test -n "$rows"
+          export INTAFACED_SANCTIONS_REGIONS="$rows"
+          export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-window.mjs ${{ matrix.machine }}
+      - name: Keep the pictures of the TEST desk
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window-pictures-${{ matrix.machine }}
+          path: ${{ runner.temp }}/window-shots
+          if-no-files-found: ignore
+          retention-days: 3
