@@ -428,11 +428,12 @@ const WAYS = {
 
 // ---------------------------------------------------------------- run
 let stopped = 0;
-const attempt = async (way, fn) => {
+const attempt = async (way, fn, end) => {
   try {
     return await fn();
   } catch (e) {
     stopped++;
+    if (typeof end === 'function') await end();
     report('STOPPED', { way, error: String(e.message).split('\n')[0].slice(0, 200), line: e.stack?.match(/brave-window\.mjs:\d+/)?.[0] });
   }
 };
@@ -458,8 +459,11 @@ if (process.argv[3] === 'ways') {
 
 // ---------------------------------------------------------------- Brave ends while the watchlist stands in its own window
 /** Brave with a plain line to the desk only, as `line` does it. */
+let running = null;
 async function braveAt(profile, url) {
   const port = 9444;
+  // An old desk still answering here once passed for the new start.
+  assert.ok(!(await fetch(`http://127.0.0.1:${port}/json/version`).catch(() => null)), 'the Brave before is still running');
   const brave = spawn(process.env.WINDOWS_BRAVE, [...flags(profile), '--remote-debugging-port=' + port, url], { stdio: 'ignore' });
   let target;
   for (let i = 0; i < 60 && !target; i++, await wait(500))
@@ -495,7 +499,7 @@ async function braveAt(profile, url) {
     return inTime;
   };
   await send('Network.enable');
-  return Object.assign(it, { brave, send, run, gone });
+  return (running = Object.assign(it, { brave, send, run, gone }));
 }
 const chartUp = () =>
   !document.querySelector('#desk-frame') && /\d/.test(document.querySelector('[data-box=chart1] .ohlc b')?.textContent ?? '');
@@ -624,8 +628,10 @@ const REPAIR = {
       await b.run(watchWindows);
       await menu(b, 'chart2', 'Own window');
       await wait(1500);
+      await b.run(() => window.own.win.document.querySelector('[aria-label="All intervals"]').click(), true);
+      await wait(500);
       const hit = await b.run(() => {
-        const x = [...window.own.win.document.querySelectorAll('button')].find((x) => x.textContent.trim() === '1h');
+        const x = [...window.own.win.document.querySelectorAll('[popover]:popover-open button')].find((x) => /^1h\b/.test(x.innerText.trim()));
         x?.click();
         return !!x;
       }, true);
@@ -692,6 +698,7 @@ async function repaired(way, arm, profile = own()) {
     missing,
     risen,
     moved,
+    by: moved.map((id) => [id, before.boxes[id], after.boxes[id] ?? null]),
     place,
     sent,
     rooms: [before.room, after.room],
@@ -715,11 +722,17 @@ async function repaired(way, arm, profile = own()) {
 }
 const names = Object.keys(REPAIR),
   // Four machines for each on the new build, two for the four that matter on the old one.
+  leftOver = async () => {
+    if (!running) return;
+    dead(running);
+    await running.gone();
+  },
   jobs = names.map((way, i) => [way, 'candidate', [0, 1, 2, 3].map((k) => (i + k * 2 + (i > 7 ? 1 : 0)) % 8)]);
 for (const [i, way] of names.slice(0, 4).entries()) jobs.push([way, 'base', [(i + 3) % 8, (i + 7) % 8]]);
 const plan = jobs.filter(([, , on]) => on.includes(MACHINE));
-for (const [way, arm] of MACHINE % 2 ? plan.reverse() : plan) await attempt(way, () => repaired(way, arm));
+for (const [way, arm] of MACHINE % 2 ? plan.reverse() : plan) await attempt(way, () => repaired(way, arm), leftOver);
 await attempt('signed in', () =>
   repaired(MACHINE % 2 ? 'crash while it is out' : 'crash 8 s after its window closed', 'candidate', signedIn),
+  leftOver,
 );
 if (stopped || verdicts.some((v) => v.arm === 'candidate' && !v.good)) process.exitCode = 1;

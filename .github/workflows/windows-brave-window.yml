@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: c656160dfc971885b4d494e5320afa8702aa74ba
+          ref: 540003fc57a795f28256a09f32562ba89ec41c3e
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -33,7 +33,7 @@ jobs:
           LOCAL_STACK_FAST_FRONT: '0'
         run: |
           pnpm install --frozen-lockfile
-          test "$(git rev-parse HEAD)" = "c656160dfc971885b4d494e5320afa8702aa74ba"
+          test "$(git rev-parse HEAD)" = "540003fc57a795f28256a09f32562ba89ec41c3e"
           pnpm --filter @intafaced/customer... build
           mv apps/customer/dist base-dist
           sha256sum base-dist/index.html
@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 07706e27e12fd6d45862696dc1f3d349deb53326
+          ref: a72c85b3dda52605d14675642c583a84589db07e
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -65,7 +65,7 @@ jobs:
           LOCAL_STACK_FAST_FRONT: '0'
         run: |
           pnpm install --frozen-lockfile
-          test "$(git rev-parse HEAD)" = "07706e27e12fd6d45862696dc1f3d349deb53326"
+          test "$(git rev-parse HEAD)" = "a72c85b3dda52605d14675642c583a84589db07e"
           git diff --exit-code HEAD -- apps packages services crates
           pnpm --filter @intafaced/customer... \
                --filter @intafaced/svc-identity... \
@@ -106,9 +106,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     env:
-      PRODUCT: 07706e27e12fd6d45862696dc1f3d349deb53326
-      BASE_SHA: c656160dfc971885b4d494e5320afa8702aa74ba
-      CANDIDATE_SHA: 07706e27e12fd6d45862696dc1f3d349deb53326
+      PRODUCT: a72c85b3dda52605d14675642c583a84589db07e
+      BASE_SHA: 540003fc57a795f28256a09f32562ba89ec41c3e
+      CANDIDATE_SHA: a72c85b3dda52605d14675642c583a84589db07e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
