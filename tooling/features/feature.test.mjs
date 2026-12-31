@@ -134,3 +134,11 @@ test('the lists for the people’s guide hold every panel under the name the des
   assert.equal(lists.match(/^- \*\*([^*]+)\.\*\*/gm).flatMap((x) => x.split(',')).length, world.lists.panels.has.length);
   assert.match(lists, /\*\*Shift\+H\*\* close half/);
 });
+
+test('words that only stand inside a record are not taken for its name', () => {
+  const tide = { ...trailing, name: 'Tide table', called: ['ebb'], for: 'Says when the harbour floods.' },
+    names = (asked, onlyNames) => find({ features: [tide] }, asked, onlyNames).map((f) => f.name);
+  assert.deepEqual(names('harbour floods', true), []);
+  assert.deepEqual(names('harbour floods'), ['Tide table']);
+  assert.deepEqual(names('ebb', true), ['Tide table']);
+});
