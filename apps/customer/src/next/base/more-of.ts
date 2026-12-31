@@ -6,11 +6,11 @@ import type { Visit } from './house.ts';
 export const EVERYTHING_TITLE = 'Everything you can do';
 const EVERYTHING_CALLED = ['everything', 'all features', 'features', 'what can i do', 'what can i do here', 'menu', 'rooms'];
 
-/** What Search offers of them. A room whose service doesn't run isn't there. */
+/** What Search offers of them. A room whose service doesn't run isn't there, nor one that is closed. */
 export function morePlaces(more: More, visit: (to: Visit) => void): Place[] {
   const now = more.rooms.read();
   return [
-    ...('value' in now ? now.value : []).map(({ name, title, called, also, tells }) => ({
+    ...('value' in now ? now.value.filter((room) => !room.closed) : []).map(({ name, title, called, also, tells }) => ({
       id: `my-${name}`,
       title,
       called,
