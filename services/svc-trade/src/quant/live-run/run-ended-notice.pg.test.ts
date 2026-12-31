@@ -113,3 +113,24 @@ it('says that nothing is open where an idea reached its limit between two trades
   const mine = bus.emitted('strategyRunEnded').filter(({ payload }) => payload.runId === run.runId);
   expect(mine.map(({ payload }) => payload.exposure?.state)).toEqual(['closed']);
 });
+
+it('keeps checking after a manual stop until the practice exchange confirms the close, then rests', async () => {
+  const w = world();
+  const start = w.asked(await w.account('1000'));
+  const run = await w.begin({ ...start, runId: start.runId.slice(0, 14) + '8' + start.runId.slice(15) });
+  await w.signal(run, 'long');
+  await w.first.runs.tick();
+  const live = await w.first.live.find(run.userId, run.runId);
+  if (!live) throw new Error('missing run');
+  await w.first.signals.stop(live, 'user_stop', true);
+  const reports: PayloadOf<'assistantRunObserved'>[] = [];
+  const check = () => observePositions(db.sql, w.first.signals, { now: w.now, tell: async (report) => void reports.push(report) });
+  await check();
+  expect(reports).toMatchObject([{ reason: 'user_stop', exposure: { state: 'closing' } }]);
+  for (let i = 0; i < 3; i++) await w.first.runs.tick();
+  w.wait(10000);
+  await check();
+  w.wait(10000);
+  await check();
+  expect(reports.map((r) => r.exposure.state)).toEqual(['closing', 'closed']);
+});

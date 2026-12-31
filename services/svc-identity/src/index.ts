@@ -688,6 +688,12 @@ const embeddedWalletMaker = turnkeyFromSettings({
 });
 const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
 const assistantJobs = new AssistantJobs(sql, testNetworksAllowed(), isExplicitDevOrTest(process.env.APP_ENV));
+const assistantPositions = isExplicitDevOrTest(process.env.APP_ENV)
+  ? followStops(
+      () => bus.subscribe('assistantRunObserved', (notice) => assistantJobs.stopped(notice), { durable: 'identity-assistant-positions' }),
+      () => app.log.warn('assistant.waiting_for_positions'),
+    )
+  : null;
 const assistantEnd = isExplicitDevOrTest(process.env.APP_ENV)
   ? followStops(
       () => bus.subscribe('strategyRunEnded', (notice) => assistantJobs.stopped(notice), { durable: 'identity-assistant-ended' }),
@@ -1437,6 +1443,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(lapseTimer);
       await closeWhenAnswered(app);
       await lapseSweep;
+      await assistantPositions?.unsubscribe();
       await assistantEnd?.unsubscribe();
       await xpSub.unsubscribe();
       await bus.close();
