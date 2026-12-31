@@ -1,8 +1,6 @@
-const {person,until}=await import(process.cwd()+'/tooling/life/world.mjs');
-const me=t.me??=person(t,'me');if(!me.id)await page.reload();
-await until('owner known',async()=>me.id,{seconds:25});
-const a=await me.module('identity','read')('assistant.list'),r=await me.module('trade','read')('strategyRuns.list',{});
-const run=r.runs[0],j=a.jobs.find(j=>j.id===run?.id);
-print('owner reads',j?.state,j?.proposals?.length,!!j?.reviewedTest,j?.ownerSawStart,run?.state,j?.id===run?.id,run?.stopped?.reason);
-if(run?.account){t.acc=run.account;print('run account',kit.bookLine(await kit.venueBook(t.acc)));}
-await page.waitForTimeout(5000);print('choices',await page.locator('.ai button').allTextContents());await t.snap('05-disconnected-again');
+const r=await t.me.module('trade','read')('strategyRuns.list',{});
+const run=r.runs.find(x=>x.account===t.acc);
+const a=await t.me.module('identity','read')('assistant.list');
+print('owner reads',a.jobs.map(j=>[j.state,j.proposals.length]),run?.state,run?.stopped?.reason,run?.last?.reason, Object.keys(run||{}),t.until,new Date().toISOString());
+const b=await kit.venueBook(t.acc);
+print('book',kit.bookLine(b));print('choices',await page.locator('.ai button').allTextContents(),(await page.locator('.ai-main').innerText()).slice(0,360));await t.snap('06-owner');
