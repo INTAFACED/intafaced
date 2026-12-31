@@ -24,6 +24,7 @@ export default {
     'A sum is exactly the lines that are shown.',
     'Money that came in is no profit.',
     'A month that is over never changes.',
+    'A payment is one line from its hold to its refund.',
     'Money moved between somebody’s own places never went out.',
   ],
   note: 'The dollar value of today’s network fee can move until the day closes. The coin amount can’t.',
@@ -33,6 +34,8 @@ export default {
   code: [
     'apps/customer/src/next/live/money/activity.ts',
     'apps/customer/src/next/live/money/months.ts',
+    'apps/customer/src/next/live/money/spent.ts',
+    'crates/svc-bank/src/automations/spent.rs',
     'apps/customer/src/next/live/money/months-spending.ts',
     'apps/customer/src/next/ui/glass/activity.tsx',
     'apps/customer/src/next/ui/phone/room-activity.tsx',
@@ -42,6 +45,8 @@ export default {
   proof: [
     'apps/customer/src/next/live/money/activity.test.ts',
     'apps/customer/src/next/live/money/months.test.ts',
+    'apps/customer/src/next/live/money/spent.test.ts',
+    'crates/svc-bank/tests/spending_list_db.rs',
     'apps/customer/src/next/live/money/months-spending.test.ts',
     'apps/customer/src/next/ui/fees-week.test.tsx',
     'apps/customer/tests/real-app/next-profit-venue.pw.mjs',

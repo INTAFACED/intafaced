@@ -252,3 +252,23 @@ fn a_person_opens_no_card_past_the_count_limit_and_a_repeat_of_an_order_is_that_
     let next = uuid();
     assert_eq!(order(HOLDER, &next), Ok(next));
 }
+
+#[test]
+fn the_card_counts_the_last_24_hours_and_releases_a_day_old_purchase() {
+    let Some((k, card)) = funded() else { return };
+    sql(&k, "UPDATE bank.cards SET daily_limit = 30");
+    assert_eq!(said(&k, &card, "20").0, "approved");
+    sql(
+        &k,
+        "UPDATE bank.card_authorizations SET decided_at = now() - interval '23 hours 59 minutes'",
+    );
+    assert_eq!(
+        said(&k, &card, "11"),
+        declined("bank.card_daily_limit_exceeded")
+    );
+    sql(
+        &k,
+        "UPDATE bank.card_authorizations SET decided_at = now() - interval '24 hours' WHERE decision='approved'",
+    );
+    assert_eq!(said(&k, &card, "11").0, "approved");
+}

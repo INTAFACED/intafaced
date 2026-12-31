@@ -187,7 +187,7 @@ async function othersUnder(
   const met = await sql<{ person: string }[]>`
     SELECT DISTINCT person FROM (
       SELECT to_user AS person, created_at FROM payments
-        WHERE from_user = ${me} AND lower(to_handle) = ${name} AND (kind IN ('ask', 'share') OR signature IS NOT NULL)
+        WHERE from_user = ${me} AND lower(to_handle) = ${name} AND (kind IN ('ask', 'share') OR is_signed)
       UNION ALL SELECT from_user, created_at FROM payments
         WHERE to_user = ${me} AND lower(from_handle) = ${name} AND (kind IN ('ask', 'share') OR seen = 'paid' OR outcome = 'paid')
     ) met WHERE person <> ${person} AND created_at > ${since} ORDER BY person`;

@@ -140,6 +140,18 @@ impl Order {
         {
             fields.push(("reference".to_owned(), Json::str(reference)));
         }
+        if self.stage == "waiting"
+            && let Some(bank) = d.t.custody.bank_for(&self.user)
+            && let Ok(free) = bank.free_now(&main, d.now())
+            && free < self.amount()
+            && bank
+                .move_by_key(&format!("dated-bill:{}:reserve", self.id))
+                .is_none()
+            && let Json::Object(fields) = &mut view
+        {
+            let missing = i128::from(self.debit) - free.scaled() / CENT;
+            fields.push(("missing".to_owned(), Json::str(missing.to_string())));
+        }
         // A later date of a repeating payment has not been tried yet.
         if self.stage == "waiting"
             && self.retry <= d.now().0.saturating_add(RETRY_MS)
@@ -343,11 +355,20 @@ impl Order {
             // After a restart that forgot, what was set aside lies there again without its old move.
             let there = held.balance(&reserve.to, d.now()).amount == Some(reserve.amount);
             match if there { Ok(()) } else { post(&reserve) } {
-                // It was asked for now, and something else took the room at the same moment. It doesn't leave by itself on another day,
-                // and says so. An invoice is paid once under its number, so that one waits for room.
+                // Something else may have taken the last dollars since review.
+                // A failed Pay now must never turn into a standing instruction.
+                Err(Refusal::Bank(b))
+                    if b.row.code == "bank.partner_insufficient_funds"
+                        && self.stage == "waiting"
+                        && self.due <= d.now().0
+                        && self.reviewed.is_none() =>
+                {
+                    self.save(d, "cancelled")?;
+                    return Err(super::short_of_money(held.free_now(&main, d.now())?));
+                }
                 Err(e)
                     if self.goes_now
-                        && self.reference.is_none()
+                        && (self.reference.is_none() || self.due <= self.set_up.0)
                         && self.reviewed.is_none()
                         && self.stage == "waiting"
                         && over_the_day(&e) =>
@@ -624,7 +645,7 @@ fn process(
                     !checks.observed.current(),
                     started.elapsed()
                 );
-                if over_the_day(&e) && order.stage == "cancelled" {
+                if order.stage == "cancelled" {
                     return Err(e);
                 }
                 order.save(d, &order.stage.clone())?;
