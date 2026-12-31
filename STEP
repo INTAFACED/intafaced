@@ -1,6 +1,10 @@
-const out = [];
-const g = async (r) => { if (!/strategyRuns\.list/.test(decodeURIComponent(r.url()))) return; try { const s = await r.text(); const i = s.indexOf('"runs"'); out.push({ url: decodeURIComponent(new URL(r.url()).pathname), status: r.status(), body: s.slice(Math.max(0, i - 80), i + 500).replace(/0x[0-9a-fA-F]{8,}/g, '[hex]') }); } catch {} };
-page.on('response', g);
-await page.waitForTimeout(9000);
-page.off('response', g);
-return JSON.stringify(out.slice(0, 2));
+const log = [], t0 = Date.now();
+const f = (r) => { const u = decodeURIComponent(r.url()); const n = [...u.matchAll(/(assistant\.\w+|strategyRuns\.\w+)/g)].map((m) => m[1]); if (n.length) log.push([Math.round((Date.now() - t0) / 1000), r.method(), n.join('+')]); };
+page.on('request', f);
+const errs = []; const c = (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 150)); }; page.on('console', c); page.on('pageerror', (e) => errs.push('PAGE ' + String(e).slice(0, 200)));
+await page.goto(new URL('/lab', page.url()).href, { waitUntil: 'domcontentloaded', timeout: 60000 });
+await page.waitForTimeout(25000);
+page.off('request', f); page.off('console', c);
+await t.snap('lab-fresh');
+const m = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+return JSON.stringify(log) + '\n' + JSON.stringify(errs.slice(0, 6)) + '\n' + m.slice(m.indexOf('Trading by itself'), m.indexOf('Trading by itself') + 250) + '\nDRAFTS ' + await page.evaluate(() => Object.keys(localStorage).filter(k=>k.endsWith('.alone-asks')).map(k=>localStorage.getItem(k).length + (localStorage.getItem(k).includes('stopping')?' stopping':'')).join());
