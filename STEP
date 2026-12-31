@@ -1,6 +1,7 @@
 const out={};
 const ADDR='0x4e3d23c05c103cf425449243974b8ef366d92569';
-const box=page.getByLabel(/Hyperliquid address/i).first();
+await page.getByRole('button',{name:'Home',exact:true}).click(); await page.waitForTimeout(4000); await t.snap('c01b-home');
+const box=page.getByLabel(/Hyperliquid address/i).locator('visible=true').first();
 await box.scrollIntoViewIfNeeded(); await box.fill(ADDR);
 await page.getByRole('button',{name:'Read account'}).first().click();
 await page.waitForTimeout(8000);
