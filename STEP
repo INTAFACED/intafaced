@@ -1,0 +1,2 @@
+const p = t.page; await p.goto(new URL('/my/card', p.url()).href); await p.waitForTimeout(4500); await t.snap('w-card'); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
+await p.goto(new URL('/my/pay', p.url()).href); await p.waitForTimeout(4000); await t.snap('w-pay'); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600));
