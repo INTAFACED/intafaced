@@ -1,6 +1,7 @@
-await page.getByText('Ethereum', {exact:true}).first().click();
-await t.draws(20);
+await page.getByRole('option',{name:/^Ethereum/}).click();
+await t.draws(30);
 print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print((await page.locator('main').innerText().catch(()=>page.locator('body').innerText())).slice(0,2000));
+print((await page.locator('body').innerText()).slice(0,1500));
 print((await page.getByRole('button').allInnerTexts()).join(' | '));
+print((await page.getByRole('tab').allInnerTexts()).join(' | '));
 await t.snap('eth-lap');
