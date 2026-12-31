@@ -1,2 +1,4 @@
-await page.locator('text=Order from your own wallet >> visible=true').first().click(); await page.waitForTimeout(8000);
-await t.snap('order'); return (await page.locator('body').innerText()).slice(-800)
+await page.locator('text=At a price >> visible=true').last().click(); await page.waitForTimeout(1500);
+const ins = page.locator('input:visible'); const n = await ins.count(); const out=[n];
+for (let i=0;i<n;i++) out.push(i+':'+(await ins.nth(i).getAttribute('aria-label'))+'|'+(await ins.nth(i).inputValue()));
+await t.snap('atprice'); out.push((await page.locator('body').innerText()).split('It lands in your own wallet').pop()); return out.join('\n')
