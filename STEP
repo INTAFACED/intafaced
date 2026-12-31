@@ -1,9 +1,5 @@
 const o = globalThis.other; const p = o.page;
-const name = (await p.locator('button:visible', { hasText: 'the name others see' }).innerText()).split(/\s+/)[0];
-globalThis.payee = name;
-const find = p.locator('button:visible', { hasText: 'Others can find me by it' });
-const before = await find.getAttribute('aria-pressed') ?? await find.getAttribute('aria-checked');
-const outer = await find.innerText();
-if (before !== 'true') await find.click();
-await p.waitForTimeout(4000); await o.snap('g-other-find');
-return { name, before, outer, after: await find.getAttribute('aria-pressed') ?? await find.getAttribute('aria-checked'), text: (await p.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).match(/Others can find me.{0,120}/)?.[0] };
+const sw = p.locator('[role=switch]:visible').first(); const n = await p.locator('[role=switch]:visible').count();
+const read = async () => (await sw.getAttribute('aria-checked'));
+const was = await read(); if (was !== 'true') await sw.click(); await p.waitForTimeout(5000); await o.snap('g-other-find');
+return { n, was, now: await read(), label: (await sw.getAttribute('aria-label')) };
