@@ -330,21 +330,30 @@ describe('being asked for a way to be told with the app closed', () => {
     expect(bar()).toBeNull();
     // It comes from their account a moment after they signed in there.
     await act(async () => there.keep('tell-place', kept));
-    expect(go).toHaveBeenCalledWith({ room: 'coin', part: 'ETH' });
     expect(bar()).toContain('You are on your home screen now. Shall we tell you on this phone?');
-    expect(there.place()).toBeNull();
+    // Closed without an answer, it asks at the next opening too.
+    expect(there.place()).toEqual(kept);
     await press('Yes, tell me');
     expect(there.orders).toHaveLength(1);
+    await act(async () => there.reaches({ state: 'on' }));
+    expect(go).not.toHaveBeenCalled();
+    await press('I saw it');
+    expect(go).toHaveBeenCalledWith({ room: 'coin', part: 'ETH' });
+    expect([there.place(), bar()]).toEqual([null, null]);
   });
 
   it('leaves whoever has begun something on the home screen where they are', async () => {
     device(UA.iphone, { home: true });
     const one = makePlug();
     await stands(one);
-    window.dispatchEvent(new Event('pointerdown'));
     await act(async () => one.keep('tell-place', { at: Date.now(), to: { room: 'coin', part: 'ETH' } }));
-    expect(go).not.toHaveBeenCalled();
     expect(bar()).toContain('Shall we tell you on this phone?');
+    const was = location.href;
+    history.pushState(null, '', '/money');
+    await press('Not now');
+    expect(go).not.toHaveBeenCalled();
+    expect(one.place()).toBeNull();
+    history.replaceState(null, '', was);
   });
 
   it('promises an alert with the app closed only where it gets out of the app', () => {

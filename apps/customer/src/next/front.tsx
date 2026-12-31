@@ -233,8 +233,9 @@ function Picking({ plug }: { plug: Plug }) {
     </Suspense>
   ) : null;
 }
+const openAt = (to: Visit): void => location.assign(hrefOf(to));
 /** Whoever is signed in is asked once for a way to be told with the app closed. The first page goes before it. */
-function Tells({ plug, go }: { plug: Plug; go(to: Visit): void }) {
+function Tells({ plug }: { plug: Plug }) {
   const [soon, come] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => come(true), REST_AFTER_MS);
@@ -242,7 +243,7 @@ function Tells({ plug, go }: { plug: Plug; go(to: Visit): void }) {
   }, []);
   return soon ? (
     <Suspense fallback={null}>
-      <TellHost plug={plug} go={go} />
+      <TellHost plug={plug} go={openAt} />
     </Suspense>
   ) : null;
 }
@@ -706,7 +707,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
           </>
         )}
         {atDoor || shown || guided ? null : <Picking plug={plug} />}
-        {userId && !atDoor ? <Tells key={userId} plug={plug} go={leave} /> : null}
+        {userId && !atDoor ? <Tells key={userId} plug={plug} /> : null}
       </Suspense>
       {shown && Around && now.is === 'desk' && !atDoor ? <Around own={userId !== null} prices={plug} entry={now.entry ?? null} /> : null}
       <Leaves on={atDoor && !missing} size={now.is === 'desk' && size ? 1 / size : 1}>

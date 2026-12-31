@@ -28,7 +28,7 @@ function useCan(plug: Plug, moment: Moment): Can {
 const ICON = {
   // As an iPhone draws them, so that they are found by their look.
   share: 'M12 15V3m0 0L8.200 6.800M12 3l3.800 3.800M8 10H6v11h12V10h-2',
-  add: 'M4 4h16v16H4zM12 8.500v7M8.500 12h7',
+  add: 'M7 3.500h10a3.500 3.500 0 0 1 3.500 3.500v10a3.500 3.500 0 0 1-3.500 3.500H7A3.500 3.500 0 0 1 3.500 17V7A3.500 3.500 0 0 1 7 3.500zM12 8.200v7.600M8.200 12h7.600',
   bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4',
 } as const;
 const Icon = ({ of }: { of: keyof typeof ICON }): JSX.Element => (
@@ -321,6 +321,7 @@ const OWN_FORM_MS = 900;
 export default function TellHost({ plug, go }: { plug: Plug; go(to: Visit): void }): JSX.Element | null {
   const [now, show] = useState<{ moment: Moment; market: MarketId | null } | null>(null),
     open = useRef(false),
+    opened = useRef(location.pathname),
     asks = useMemo(() => asksOf(plug), [plug]);
   open.current = now !== null;
   useEffect(() => {
@@ -373,36 +374,39 @@ export default function TellHost({ plug, go }: { plug: Plug; go(to: Visit): void
     };
   }, [plug, asks]);
 
-  // The app on the home screen is another one to an iPhone, and opens at Home: it takes them back to what they were doing, once, and asks there.
+  // The app on the home screen is another one to an iPhone, and opens at Home: it asks them there until they answer, and then takes them back to what they did.
   useEffect(() => {
     const place = placeOf(plug),
       telling = plug.person?.telling;
     if (!place || !telling || !onHomeScreen()) return;
-    let touched = false;
-    const touch = (): void => void (touched = true),
-      look = (): void => {
-        const kept = told(place.read()),
-          can = canOf(told(telling.read()), 'home');
-        if (!placeStands(kept, Date.now()) || can === 'unread') return;
-        place.set(null);
-        if (can !== 'ask') return;
-        const part = kept.to?.room === 'coin' && typeof kept.to.part === 'string' ? kept.to.part : null;
-        if (part && !touched) go({ room: 'coin', part });
-        open.current = true;
-        show({ moment: 'home', market: null });
-      };
-    addEventListener('pointerdown', touch, { once: true, capture: true });
+    const look = (): void => {
+      if (open.current || !placeStands(told(place.read()), Date.now())) return;
+      const can = canOf(told(telling.read()), 'home');
+      if (can === 'here') place.set(null);
+      if (can !== 'ask') return;
+      open.current = true;
+      show({ moment: 'home', market: null });
+    };
     const stops = [place.watch(look), telling.watch(look)];
     look();
     return () => {
-      removeEventListener('pointerdown', touch, { capture: true });
       for (const stop of stops) stop();
     };
-  }, [plug, go]);
+  }, [plug]);
+  const answered = (): void => {
+    if (now?.moment === 'home') {
+      const place = placeOf(plug),
+        to = told(place?.read())?.to;
+      place?.set(null);
+      // Whoever went somewhere else meanwhile stays there.
+      if (to?.room === 'coin' && typeof to.part === 'string' && location.pathname === opened.current) go({ room: 'coin', part: to.part });
+    }
+    show(null);
+  };
 
   return now ? (
     <aside className="tellme tellme-bar" aria-label="Being told with the app closed">
-      <Offer key={now.moment} plug={plug} moment={now.moment} market={now.market} first inside={false} over={() => show(null)} />
+      <Offer key={now.moment} plug={plug} moment={now.moment} market={now.market} first inside={false} over={answered} />
     </aside>
   ) : null;
 }
