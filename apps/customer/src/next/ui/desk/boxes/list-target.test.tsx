@@ -5,20 +5,33 @@ import { act, useContext, useState, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Known, Live, Market, Plug, Quote } from '../../../plug.ts';
-import { Engine, Shell } from '../core.tsx';
+import { Engine, Shell, useShell } from '../core.tsx';
+import { makeDrafts } from '../drafts.ts';
 import { FrameContext } from '../parts';
 import { Bench, BenchContext, Desk, useBench } from './Boxes.tsx';
+import { DeskBar } from './DeskBar.tsx';
 import type { Box } from './desks.ts';
 import { KINDS, marks } from './kinds.ts';
+import type { KeysAsk } from './order-ask.tsx';
 
 vi.mock('../parts/index', async () => {
   const { KINDS } = await import('./kinds.ts');
   const { Linked } = await import('../parts/linked.tsx');
   const { useShell } = await import('../core.tsx');
-  /** Like the real one: another market is another form. */
-  const Form = (): JSX.Element => {
-    const [size, type] = useState('');
-    return <input aria-label="Size" value={size} onChange={(e) => type(e.target.value)} />;
+  /** Like the real one: another market is another form, and what is typed is kept for its market and its panel. */
+  const Form = ({ market, seat }: { market: string; seat: string }): JSX.Element => {
+    const { drafts } = useShell(),
+      [size, type] = useState(() => drafts?.read(market, seat)?.typed.size ?? '');
+    return (
+      <input
+        aria-label="Size"
+        value={size}
+        onChange={(e) => {
+          type(e.target.value);
+          drafts?.keep(market, seat, e.target.value ? ({ typed: { size: e.target.value } } as never) : null);
+        }}
+      />
+    );
   };
   /** As in History and Funding: their market names ask the desk itself, whatever group they stand in. */
   const Name = ({ coin }: { coin: string }): JSX.Element => {
@@ -45,14 +58,14 @@ vi.mock('../parts/index', async () => {
       </button>
     );
   };
-  const View = ({ id, market, show }: { id: string; market: string; show: (m: string) => void }): JSX.Element => {
+  const View = ({ id, seat, market, show }: { id: string; seat: string; market: string; show: (m: string) => void }): JSX.Element => {
     const frame = useContext(FrameContext);
     return (
       <Linked market={market} show={show}>
         <section className="panel" data-panel={id} data-shows={market}>
           {frame?.mark}
           {frame?.menu}
-          {id.startsWith('ticket') && <Form key={market} />}
+          {id.startsWith('ticket') && <Form key={market} market={market} seat={seat} />}
           <Example />
           {['BTC', 'ETH', 'SOL'].map((coin) => (
             <button key={coin} data-coin={coin} onClick={() => show(`${coin}-PERP`)}>
@@ -98,6 +111,8 @@ const plugOf = (): Plug =>
         : { ...live(none), set: () => {} }) as never,
   });
 
+/** What the keys of the page go through. */
+const asked: KeysAsk = { current: null };
 let root: Root | undefined,
   bench: ReturnType<typeof useBench>,
   went: string[] = [];
@@ -105,19 +120,30 @@ const Hold = (): null => {
   bench = useBench();
   return null;
 };
+/** As Search and the bar above do: they stand in the main window and in no panel. */
+const Found = (): JSX.Element => {
+  const { go } = useShell();
+  return (
+    <button data-found onClick={() => go('desk', 'ETH-PERP')}>
+      ETH
+    </button>
+  );
+};
 function SecondDesk({ desk }: { desk: string }): JSX.Element {
   const main = useBench(),
     [second] = useState(() => main.second(desk));
   return (
     <BenchContext.Provider value={second}>
       <div data-second>
+        <DeskBar alone />
         <Desk />
       </div>
     </BenchContext.Provider>
   );
 }
 function Page({ plug, second }: { plug: Plug; second: string | null }): JSX.Element {
-  const [market, turn] = useState('BTC-PERP');
+  const [market, turn] = useState('BTC-PERP'),
+    [drafts] = useState(makeDrafts);
   const go = (page: string, id?: string): void => {
     went.push(`${page} ${id}`);
     if (id) turn(id);
@@ -128,10 +154,14 @@ function Page({ plug, second }: { plug: Plug; second: string | null }): JSX.Elem
   };
   return (
     <Engine.Provider value={plug}>
-      <Shell.Provider value={{ page: 'desk', market, popup() {}, go, prepare, tell() {} } as never}>
-        <Bench>
+      <Shell.Provider value={{ page: 'desk', market, popup() {}, go, prepare, drafts, tell() {} } as never}>
+        <Bench keys={asked}>
           <Hold />
-          <Desk />
+          <div data-first>
+            <DeskBar />
+            <Desk />
+          </div>
+          <Found />
           {second && <SecondDesk desk={second} />}
         </Bench>
       </Shell.Provider>
@@ -407,6 +437,138 @@ it.each(['alone', 'second'])('an example for another market asks first, with the
   await press(example());
   expect(question()).toBeNull();
   expect(went).toEqual(['prepare ETH-PERP', 'prepare ETH-PERP']);
+});
+
+/** The order as it stands in `there`, a window or a desk. */
+const orderIn = (there: ParentNode): string[] => {
+  const one = there.querySelector<HTMLElement>('[data-panel^="ticket"]')!;
+  return [one.dataset.shows!, one.querySelector('input')!.value];
+};
+const typedIn = async (there: ParentNode, text: string): Promise<void> => {
+  const size = there.querySelector<HTMLInputElement>('[data-panel^="ticket"] input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size, text);
+    size.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+const FROM_MAIN = {
+  'a list': () => panel('list1').querySelector('[data-coin=ETH]'),
+  'a chart': () => panel('chart1').querySelector('[data-coin=ETH]'),
+  'an example': () => panel('list1').querySelector('[data-try]'),
+  Search: () => document.querySelector('[data-found]'),
+};
+
+// Catches: an order begun on the second screen losing its market to a press on the first one.
+it.each(Object.entries(FROM_MAIN))('%s in the main window asks while an order begun in another window would go along', async (_, eth) => {
+  account = deskWith('watchlist');
+  await opens();
+  const win = await takeOut('ticket1');
+  await typedIn(win, '777');
+  await press(eth());
+  expect(question()?.textContent).toContain('You began an order for BTC in another window.');
+  expect(question()?.textContent).toContain('from BTC-PERP to ETH-PERP');
+  expect(win.contains(question())).toBe(false);
+  await press(question()?.querySelector('[data-start]'));
+  expect([question(), orderIn(win), went]).toEqual([null, ['BTC-PERP', '777'], []]);
+  await press(eth());
+  await press(question()?.querySelector('.primary'));
+  expect([question(), orderIn(win), went.length]).toEqual([null, ['ETH-PERP', ''], 1]);
+  // Nothing is begun for ETH, so the way back needs no question, and what was typed for BTC is there again.
+  await press(panel('chart1').querySelector('[data-coin=BTC]'));
+  expect([question(), orderIn(win)]).toEqual([null, ['BTC-PERP', '777']]);
+});
+
+// Catches: ↑ and ↓ on a desk without a watchlist going round the question. The page hears them outside of every panel.
+it('the market keys of the main window ask for an order begun in another window', async () => {
+  account = deskWith('positions');
+  await opens();
+  const win = await takeOut('ticket1');
+  await act(async () => asked.current!.go('desk', 'SOL-PERP'));
+  expect([question(), orderIn(win)[0]]).toEqual([null, 'SOL-PERP']);
+  await typedIn(win, '777');
+  await act(async () => asked.current!.go('desk', 'ETH-PERP'));
+  expect(question()?.textContent).toContain('from SOL-PERP to ETH-PERP');
+  await press(question()?.querySelector('[data-start]'));
+  expect(orderIn(win)).toEqual(['SOL-PERP', '777']);
+});
+
+// Catches: a position in the main window turning the order on another screen, there or back, without a word.
+it('a position in the main window asks for an order begun in another window, there and back', async () => {
+  account = deskWith('positions');
+  await opens();
+  const win = await takeOut('ticket1'),
+    eth = () => panel('list1').querySelector('[data-coin=ETH]');
+  await typedIn(win, '777');
+  await press(eth());
+  expect([!!question(), bench.store.read().turned]).toEqual([true, null]);
+  await press(question()?.querySelector('.primary'));
+  await typedIn(win, '42');
+  const back = () => document.querySelector('[data-first] [data-back]');
+  await press(back());
+  expect(question()?.textContent).toContain('from ETH-PERP to BTC-PERP');
+  await press(question()?.querySelector('[data-start]'));
+  expect([orderIn(win), !!back()]).toEqual([['ETH-PERP', '42'], true]);
+  await press(back());
+  await press(question()?.querySelector('.primary'));
+  expect([orderIn(win), back(), went]).toEqual([['BTC-PERP', '777'], null, ['desk ETH-PERP', 'desk BTC-PERP']]);
+});
+
+// Catches: a question where nothing is lost out of sight: nothing typed there, the order begun right here, or one that follows another group.
+it('the main window goes on at once while no order in another window is at stake', async () => {
+  account = deskWith('watchlist', { ticket2: box('ticket') });
+  await opens();
+  const win = await takeOut('ticket2'),
+    at = (coin: string) => press(panel('list1').querySelector(`[data-coin=${coin}]`));
+  await at('ETH');
+  await typed('ticket1', '777');
+  await at('SOL');
+  expect(question()).toBeNull();
+  await typedIn(win, '5');
+  await act(async () => bench.store.link('@ticket2', 2, 'SOL-PERP'));
+  await at('BTC');
+  expect(question()).toBeNull();
+  // What is begun in an order of another group stays where it is: nothing takes it along.
+  expect(orderIn(win)[0]).toBe('SOL-PERP');
+  expect(went).toEqual(['desk ETH-PERP', 'desk SOL-PERP', 'desk BTC-PERP']);
+});
+
+// Catches: Back on a second desk taking the order in the main window along without a word.
+it('Back on a second desk asks before it takes the order along', async () => {
+  account = deskWith('positions');
+  await opens('own-1');
+  const second = document.querySelector<HTMLElement>('[data-second]')!,
+    first = document.querySelector<HTMLElement>('[data-first]')!,
+    back = () => second.querySelector('[data-back]');
+  await press(second.querySelector('[data-panel="list1"] [data-coin=ETH]'));
+  await press(question()?.querySelector('.primary'));
+  await typedIn(first, '42');
+  went = [];
+  await press(back());
+  expect(second.contains(question())).toBe(true);
+  expect(question()?.textContent).toContain('Back returns this desk to how it was, and the order with it.');
+  await press(question()?.querySelector('[data-start]'));
+  // The way back is still there: nothing was undone behind the question.
+  expect([orderIn(first), !!back(), went]).toEqual([['ETH-PERP', '42'], true, []]);
+  await press(back());
+  // The order moves on in the main window: the question is about nothing any more, and so is no way back that would ask again for it.
+  await press(first.querySelector('[data-panel="chart1"] [data-coin=SOL]'));
+  expect(question()).toBeNull();
+  await press(back());
+  await press(question()?.querySelector('.primary'));
+  expect([orderIn(first)[0], back()]).toEqual(['BTC-PERP', null]);
+});
+
+// Catches: an order begun on a second desk losing its market to the main window.
+it('a press in the main window asks for an order begun on a second desk', async () => {
+  account = deskWith('watchlist');
+  await opens('own-1');
+  const second = document.querySelector<HTMLElement>('[data-second]')!,
+    first = document.querySelector<HTMLElement>('[data-first]')!;
+  await typedIn(second, '777');
+  await press(first.querySelector('[data-panel="list1"] [data-coin=ETH]'));
+  expect(first.contains(question())).toBe(true);
+  await press(question()?.querySelector('[data-start]'));
+  expect([orderIn(second), orderIn(first)[0], went]).toEqual([['BTC-PERP', '777'], 'BTC-PERP', []]);
 });
 
 // Catches: a list whose menu offers no other group, so a look at another market takes the market, the size and the stop of a half-written order away.
