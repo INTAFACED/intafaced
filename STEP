@@ -1,3 +1,2 @@
-await page.getByRole('button',{name:/Confirm buy BTC/}).click(); await page.waitForTimeout(5000); await t.snap('a5');
-let book; try { book = kit.bookLine(await kit.venueBook(t.user ?? t)); } catch (e) { book = 'bookerr '+e.message; }
-return {book, keys:Object.keys(t)};
+let r; try { r = await t.book(); } catch (e) { r = e.message; }
+return r;
