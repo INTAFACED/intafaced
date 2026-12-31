@@ -155,13 +155,18 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
   });
   const told = own !== null && left !== null ? promised : ZERO;
   const noFee = inIt?.noFee ?? ZERO;
+  // Up to so much of it goes to others before the limit for 24 hours says no: of Spending alone, or of everything together.
+  const room = dec(spending?.day?.left),
+    out = room === null || now === null ? null : spending?.day?.everything ? now - room : (card ?? ZERO) - room;
+  const today = now !== null && out !== null && out >= CENT ? written(now - out) : null;
   // Somebody without Spending has none that could be unread.
   const theirs = parts.filter(({ pocket }) => spending || pocket !== 'spending');
   return now === null
     ? null
     : {
         now: written(now),
-        atShop: spending && card !== null ? written(card) : null,
+        ...(today === null ? {} : { today }),
+        atShop: spending && card !== null ? written(room === null ? card : least(card, room)) : null,
         stillComing: written(stillComing),
         ...(noFee >= CENT ? { noFee: written(noFee) } : {}),
         ...(told > ZERO ? { promised: str(told) } : {}),

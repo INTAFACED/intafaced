@@ -1,7 +1,7 @@
 /** Several targets on one trade: what a screen begins with, and how those that stand are read back. The engine judges them; this holds no rule of its own. */
 import type { Aim, Dec, Guard, Live, Order } from '../plug.ts';
 import { still } from './still.ts';
-import { cmp, div, isDec, mul, round, sub, toStep } from './dec.ts';
+import { add, cmp, div, fromAtoms, isDec, mul, round, sub, toStep } from './dec.ts';
 
 /** A plug that doesn't say: nothing is offered. */
 export const ONE_TARGET: Live<boolean> = still<boolean>({ is: 'known', value: false, at: 0 });
@@ -44,6 +44,11 @@ function oneFurther(from: Dec | null | undefined, fields: readonly TargetField[]
 /** How much of the trade none of them closes, in percent. Below zero: they ask for more than all of it. */
 export const leftOver = (fields: readonly TargetField[]): Dec =>
   fields.reduce((left, one) => sub(left, one.share ? mul(one.share, '100', 'half-up') : good(one.percent) ? one.percent : '0'), '100');
+/** The same to read. A little that is left never reads as nothing. Null: all of it has a target. */
+export const leftWords = (left: Dec): string | null => {
+  const read = round(left, 2, 'half-up');
+  return cmp(left, '0') <= 0 ? null : cmp(read, '0') === 0 ? 'Less than 0.01%' : `${read}%`;
+};
 /** Nobody chose who closes how much, so they go on sharing alike when one comes or goes. */
 const alike = (fields: readonly TargetField[]): boolean => {
   const each = evenly(fields.length);
@@ -58,8 +63,16 @@ export function withOneMore(fields: readonly TargetField[], from: Dec | null | u
   const next = oneFurther(from, fields),
     at = next ? toStep(next, step(next), 'half-up') : '';
   if (alike(fields)) return shared([...fields, { at, percent: '' }]);
-  const left = round(leftOver(fields), 2, 'floor');
-  return [...fields, { at, percent: cmp(left, '0') > 0 ? left : '' }];
+  const share = restOf(fields);
+  return [...fields, share ? { at, percent: readable(mul(share, '100', 'half-up')), share } : { at, percent: '' }];
+}
+/**
+ * All that the others leave, exactly. Each share that stands was rounded up by less than 10^-18, so that much for each goes back on:
+ * without it this one would come out a size step short. The engine allows for it. Null: they leave nothing.
+ */
+function restOf(fields: readonly TargetField[]): Dec | null {
+  const left = fields.reduce((rest, one) => sub(rest, aimOf(one).share), '1');
+  return cmp(left, '0') > 0 ? add(left, fromAtoms(BigInt(fields.filter((one) => one.share).length))) : null;
 }
 export function withoutOne(fields: readonly TargetField[], i: number): readonly TargetField[] {
   const rest = fields.filter((_, at) => at !== i);

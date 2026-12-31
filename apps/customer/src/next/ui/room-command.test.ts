@@ -674,3 +674,31 @@ it.each([false, true])(
     c.close();
   },
 );
+
+// Catches: "my real trades" answered with "You have no open trade", and an address that ends up in a link.
+it.each([false, true])('leads to the trades of an address somewhere else (phone: %s)', (phone) => {
+  const read = vi.fn(),
+    { c, go, visit } = boxOf('person', phone, { real: partial<NonNullable<Plug['real']>>({ read }) }),
+    address = `0x${'ab'.repeat(20)}`;
+  for (const [typed, title] of [
+    ['show me my real trades', 'My real trades'],
+    ['my past trades', 'My real trades'],
+    [address, 'What this address made and lost'],
+  ] as const) {
+    c.open();
+    c.type(typed);
+    // Of an address, looking at its account and bringing it here come first.
+    const row = c.read().rows.find((r) => r.title === title);
+    expect(c.read().rows.indexOf(row!), typed).toBe(typed === address ? 2 : 0);
+    c.run(row);
+    if (phone) expect(go.mock.calls.at(-1)![0]).toEqual({ k: 'activity' });
+    else expect(visit.mock.calls.at(-1)![0]).toEqual({ room: 'desk', deskSearch: 'my real trades' });
+  }
+  expect(read.mock.calls).toEqual([[address]]);
+  expect(JSON.stringify([go.mock.calls, visit.mock.calls])).not.toContain(address);
+  c.close();
+  const none = boxOf('person', phone, {});
+  none.c.type('my real trades');
+  expect(none.c.read().rows.some((r) => r.title === 'My real trades')).toBe(false);
+  none.c.close();
+});

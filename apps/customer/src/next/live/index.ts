@@ -1206,6 +1206,7 @@ const plug: Plug = {
   candles: market.candles,
   lately: market.lately,
   interestSince: market.interestSince,
+  hourlyRsi: market.hourlyRsi,
   account: money.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,

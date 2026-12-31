@@ -2,6 +2,7 @@
 import { cmp } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { everywhere } from '../../base/locale.ts';
+import { limitSays } from '../../base/spend-day.ts';
 import { stopNoun, stopNouns } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known } from '../../plug.ts';
@@ -22,6 +23,8 @@ export interface Said {
   readonly label: string;
   /** "$1,020.55", or what stands there until it is read. */
   readonly figure: string;
+  /** How much of it the limit for 24 hours lets go now. Null: all of it, or nobody can tell. */
+  readonly limit: string | null;
   /** Where it lies, or why it can't be said. */
   readonly parts: readonly string[];
   readonly trading: FromSaid | null;
@@ -49,11 +52,18 @@ function partsOf({ parts, stillComing, bills, noFee, promised, elsewhere }: Spen
 }
 const LABEL = 'You can spend';
 function nowSaid(now: Known<SpendNow | null>): Omit<Said, 'trading'> | null {
-  if (now.is === 'loading') return { label: LABEL, figure: '…', parts: [] };
-  if (now.is === 'unknown') return { label: LABEL, figure: '–', parts: [now.why] };
+  if (now.is === 'loading') return { label: LABEL, figure: '…', limit: null, parts: [] };
+  if (now.is === 'unknown') return { label: LABEL, figure: '–', limit: null, parts: [now.why] };
   if (now.value === null) return null;
   const late = now.is === 'old' && Date.now() - now.at >= LATE_MS;
-  return { label: late ? hadWords(now.at, 'You could spend') : LABEL, figure: cash(now.value.now), parts: partsOf(now.value) };
+  const { today } = now.value;
+  return {
+    label: late ? hadWords(now.at, 'You could spend') : LABEL,
+    figure: cash(now.value.now),
+    // An old sum says nothing about what can go at this moment.
+    limit: late || today === undefined ? null : limitSays(today, cash(today)),
+    parts: partsOf(now.value),
+  };
 }
 /** Null: whoever looks has no account of their own here, and the room stays as it is for them. */
 export function useSpend(): Said | null {

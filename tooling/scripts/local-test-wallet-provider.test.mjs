@@ -8,6 +8,17 @@ import { asksFirst, createTestWalletProvider, loadViemAccounts, serveTestWalletP
 
 const ORIGIN = 'http://localhost:3210';
 const accounts = await loadViemAccounts();
+const SESSION = '5e551011-0000-4000-8000-000000000001';
+/** What the page does before each act: it asks, signed in, for a ticket for exactly this one. */
+const wanted = (act, payload) => ({
+  sessionId: SESSION,
+  act,
+  hash: createHash('sha256')
+    .update(JSON.stringify([act, payload ?? null]))
+    .digest('base64url'),
+});
+const ticketFor = (provider, { walletId, ownerRef }, act, payload) =>
+  provider.ticketFor({ walletId, ownerRef, ...wanted(act, payload) }).body.ticket;
 const { parseTransaction: parse } = await import(
   pathToFileURL(createRequire(new URL('../../services/svc-protocol/package.json', import.meta.url)).resolve('viem')).href
 );
@@ -62,7 +73,12 @@ async function signWithPasskey(provider, wallet, pk, message, opts = {}) {
 test('export answers the key once (J-dex-protocol-08 #9): a later request, or a second challenge issued before it, gets no key', async () => {
   const { provider, pk, wallet } = setup();
   const exportWith = (ch) =>
-    provider.act('export', { walletId: wallet.walletId, challenge: ch.body.challenge, assertion: assertion(pk, ch.body.challenge) });
+    provider.act('export', {
+      walletId: wallet.walletId,
+      challenge: ch.body.challenge,
+      assertion: assertion(pk, ch.body.challenge),
+      ticket: ticketFor(provider, wallet, 'export'),
+    });
   const first = provider.challenge({ walletId: wallet.walletId, action: 'export' });
   const raced = provider.challenge({ walletId: wallet.walletId, action: 'export' });
   assert.equal(raced.status, 200);
@@ -230,17 +246,20 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
     staysHere: asksFirst({ url, secret, timeoutMs: 1_000, signs: (by) => ({ 'x-intafaced-service': by }) }),
   });
   const { walletId, address } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p' }).body;
-  const { ticket } = provider.ticketFor({ walletId, ownerRef: 'p' }).body;
+  const byTicket = (action, payload) =>
+    provider.act(action, { walletId, payload, ticket: ticketFor(provider, { walletId, ownerRef: 'p' }, action, payload) });
   const pk = passkey();
   const withKey = provider.createWallet({ ownerRef: 'q', idempotencyKey: 'wallet:embedded:q', passkey: pk.wire }).body.walletId;
   const byPasskey = (action, payload) => {
     const { challenge } = provider.challenge({ walletId: withKey, action, payload }).body;
-    return provider.act(action, { walletId: withKey, payload, challenge, assertion: assertion(pk, challenge) });
+    const isKey = action === 'export' || action === 'recovery';
+    const ticket = isKey ? ticketFor(provider, { walletId: withKey, ownerRef: 'q' }, action, payload) : undefined;
+    return provider.act(action, { walletId: withKey, payload, challenge, assertion: assertion(pk, challenge), ticket });
   };
   const SHOP = `0x${'d0'.repeat(20)}`;
   let nonce = 0;
   const transaction = () => ({ chainId: 84532, to: SHOP, data: '0x1234', value: '0x5', nonce });
-  const send = (more = {}) => provider.act('sendtx', { walletId, ticket, payload: { transaction: { ...transaction(), ...more } } });
+  const send = (more = {}) => byTicket('sendtx', { transaction: { ...transaction(), ...more } });
   const types = { TakeBack: [{ name: 'link', type: 'bytes32' }] };
   const typedData = { domain: { name: 'x' }, types, primaryType: 'TakeBack', message: { link: `0x${'1'.repeat(64)}` } };
   /** Every way to have something signed, and what is asked about it. */
@@ -250,8 +269,8 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
       () => send({ nonce: ++nonce, urgent: true }),
       { is: 'transaction', chainId: 84532, from: address, to: SHOP, value: '0x5', data: '0x1234' },
     ],
-    [() => provider.act('sign', { walletId, ticket, payload: { message: 'hello' } }), { is: 'message' }],
-    [() => provider.act('signtyped', { walletId, ticket, payload: { typedData } }), { is: 'typed', primaryType: 'TakeBack', types }],
+    [() => byTicket('sign', { message: 'hello' }), { is: 'message' }],
+    [() => byTicket('signtyped', { typedData }), { is: 'typed', primaryType: 'TakeBack', types }],
     [() => byPasskey('sign', { message: 'hello' }), { is: 'message' }],
     [() => byPasskey('recovery', { passkey: passkey('another').wire }), { is: 'key' }],
     [() => byPasskey('export'), { is: 'key' }],
@@ -273,7 +292,7 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
       }
     }
     answer = [200, '{"held":"old ticket"}'];
-    assert.deepEqual(await send(), { status: 403, body: { error: 'ticket_old' } });
+    assert.deepEqual(await send(), { status: 409, body: { error: 'kept_back', why: 'old ticket' } });
     assert.equal(sentRaw.length, 0);
     answer = [200, '{"held":null}'];
     for (const [sign, act] of roads) {
@@ -281,9 +300,9 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
       assert.equal((await sign()).status, 200);
       const [by, person] = [{ at: '/internal/embedded-wallet/stays-here', by: 'local-test-stack' }, act.is === 'key' ? 'q' : null];
       assert.equal(asked.length, 1, 'once, right before');
-      const { userId, ticketAt, ...rest } = asked[0];
+      const { userId, ticket, ...rest } = asked[0];
       assert.deepEqual(rest, { ...by, act });
-      assert.equal(ticketAt, userId === 'p' ? time : null);
+      assert.deepEqual(ticket, userId === 'p' || act.is === 'key' ? { at: time, sessionId: SESSION } : null);
       if (person) assert.equal(userId, person);
     }
     assert.equal(sentRaw.length, 2);
@@ -370,7 +389,6 @@ function waitingLine() {
   };
 }
 const paying = (provider, walletId) => (nonce, to, urgent) => {
-  const { ticket } = provider.ticketFor({ walletId, ownerRef: 'p' }).body;
   const transaction = {
     chainId: 84532,
     to: `0x${to.repeat(20)}`,
@@ -379,6 +397,7 @@ const paying = (provider, walletId) => (nonce, to, urgent) => {
     nonce,
     ...(urgent === undefined ? {} : { urgent }),
   };
+  const ticket = ticketFor(provider, { walletId, ownerRef: 'p' }, 'sendtx', { transaction });
   return provider.act('sendtx', { walletId, ticket, payload: { transaction } });
 };
 const walletAt = (how) => {
@@ -621,9 +640,16 @@ test('without a passkey a wallet signs only for its owner, and never for the rea
   );
   const [mine, theirs] = wallets;
   assert.notEqual(mine.address, theirs.address);
-  assert.equal(provider.ticketFor({ walletId: mine.walletId, ownerRef: 'person-2' }).status, 404, 'only its owner gets a ticket');
-  const { ticket } = provider.ticketFor({ walletId: mine.walletId, ownerRef: 'person-1' }).body;
-  const act = (action, over = {}) => provider.act(action, { walletId: mine.walletId, payload: { message: 'hello' }, ticket, ...over });
+  const hello = { message: 'hello' };
+  const [me, other] = ['person-1', 'person-2'].map((ownerRef) => ({ walletId: mine.walletId, ownerRef }));
+  assert.equal(provider.ticketFor({ ...other, ...wanted('sign', hello) }).status, 404, 'only its owner gets a ticket');
+  for (const odd of [{ sessionId: 'nobody' }, { sessionId: undefined }, { hash: 'x.y' }, { hash: undefined }])
+    assert.equal(provider.ticketFor({ ...me, ...wanted('sign', hello), ...odd }).status, 400);
+  assert.equal(provider.ticketFor({ ...me, ...wanted('everything', hello) }).status, 404);
+  const act = (action, over = {}) => {
+    const { payload = hello } = over;
+    return provider.act(action, { walletId: mine.walletId, payload, ticket: ticketFor(provider, me, action, payload), ...over });
+  };
 
   const signed = await act('sign');
   assert.equal(signed.status, 200);
@@ -637,30 +663,49 @@ test('without a passkey a wallet signs only for its owner, and never for the rea
     return answer.body.error;
   };
   await refused("another person's wallet", 'sign', { walletId: theirs.walletId });
-  const [, until, seal] = ticket.split('.');
-  await refused('a ticket rewritten for another wallet', 'sign', {
-    walletId: theirs.walletId,
-    ticket: `${theirs.walletId}.${until}.${seal}`,
-  });
-  await refused('a ticket rewritten to last longer', 'sign', { ticket: `${mine.walletId}.${Number(until) + 1}.${seal}` });
-  for (const forged of ['', 'x', `${mine.walletId}.${until}`, null]) await refused(`a ticket "${forged}"`, 'sign', { ticket: forged });
+  const ticket = ticketFor(provider, me, 'sign', hello);
+  const parts = ticket.split('.');
+  const rewritten = (at, to) => parts.map((part, i) => (i === at ? to : part)).join('.');
+  await refused('a ticket rewritten for another wallet', 'sign', { walletId: theirs.walletId, ticket: rewritten(0, theirs.walletId) });
+  await refused('a ticket rewritten to last longer', 'sign', { ticket: rewritten(1, String(time + 1)) });
+  await refused('a ticket rewritten for another session', 'sign', { ticket: rewritten(2, SESSION.replace('1', '2')) });
+  for (const forged of ['', 'x', parts.slice(0, -1).join('.'), null]) await refused(`a ticket "${forged}"`, 'sign', { ticket: forged });
+  // Whoever gets hold of one can do nothing else with it, and what it is for only once.
+  await refused('a ticket for other words', 'sign', { payload: { message: 'hello!' }, ticket });
+  await refused('a ticket for another act', 'signtyped', { payload: { typedData: { ...TYPED, ...transfer('Testnet') } }, ticket });
+  assert.equal((await act('sign', { ticket })).status, 200);
+  await refused('a ticket that was used', 'sign', { ticket });
   await refused('the key itself', 'export', {});
   await refused('a second passkey', 'recovery', {});
   assert.equal(
     await refused('the real exchange', 'signtyped', { payload: { typedData: { ...TYPED, ...transfer('Mainnet') } } }),
     'mainnet_refused',
   );
-  time += 7 * 24 * 60 * 60 * 1000;
-  await refused('a ticket that is over', 'sign', {});
+  const kept = ticketFor(provider, me, 'sign', hello);
+  time += 60_000;
+  await refused('a ticket that is over', 'sign', { ticket: kept });
+});
+
+// Catches: the key of a wallet given to whoever has its passkey in the hand, although nobody is signed in.
+test('the key, and a second passkey, take somebody who is signed in beside the passkey', async () => {
+  const { provider, pk, wallet } = setup();
+  const by = (action, ticket) => {
+    const { challenge } = provider.challenge({ walletId: wallet.walletId, action }).body;
+    return provider.act(action, { walletId: wallet.walletId, challenge, assertion: assertion(pk, challenge), ticket });
+  };
+  for (const action of ['export', 'recovery'])
+    for (const none of [undefined, null, '', ticketFor(provider, wallet, action === 'export' ? 'recovery' : 'export')])
+      assert.deepEqual(await by(action, none), { status: 403, body: { error: 'ticket_invalid' } });
+  assert.equal((await by('export', ticketFor(provider, wallet, 'export'))).status, 200);
 });
 
 test('a provider that does not leave the passkey out makes no wallet without one and takes no ticket', async () => {
   const open = createTestWalletProvider({ origins: [ORIGIN], accounts, noPasskey: true });
   const made = open.createWallet({ ownerRef: 'person-1', idempotencyKey: 'wallet:embedded:person-1' }).body;
-  const { ticket } = open.ticketFor({ walletId: made.walletId, ownerRef: 'person-1' }).body;
+  const ticket = ticketFor(open, made, 'sign', { message: 'hello' });
   const strict = createTestWalletProvider({ origins: [ORIGIN], accounts, saved: open.snapshot() });
   assert.equal(strict.createWallet({ ownerRef: 'person-2', idempotencyKey: 'wallet:embedded:person-2' }).status, 400);
-  assert.equal(strict.ticketFor({ walletId: made.walletId, ownerRef: 'person-1' }).status, 404);
+  assert.equal(strict.ticketFor({ ...made, ...wanted('sign', { message: 'hello' }) }).status, 404);
   assert.equal((await strict.act('sign', { walletId: made.walletId, payload: { message: 'hello' }, ticket })).status, 403);
 });
 

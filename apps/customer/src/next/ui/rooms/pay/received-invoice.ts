@@ -1,7 +1,8 @@
+import { clockTime, dayDate } from '../../../../shared/time.ts';
 import type { BankHome, BankOrder, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
 
 const labels = {
-  name: /^(?:from|supplier|beneficiary|pay to|payee|name|vendor|account name)$/i,
+  name: /^(?:from|supplier|beneficiary|recipient|biller|creditor|landlord|pay to|payee|name|vendor|account name)(?: name)?$/i,
   account: /^(?:account(?: (?:no\.?|number))?|iban|bank account)$/i,
   bank: /^(?:bank(?: code)?|sort code|routing(?: number)?)$/i,
   amount: /^(?:amount(?: due)?|balance due|total(?: due)?|grand total)$/i,
@@ -133,6 +134,19 @@ const DAY_MS = 86_400_000;
 export function roomFor({ preview, due }: Pick<Awaited<ReturnType<typeof checkInvoice>>, 'preview' | 'due'>, when: 'now' | 'due') {
   const soon = when === 'now' || due <= Number(preview.atMs) + DAY_MS;
   return { soon, left: soon ? preview.nowLeft : preview.dayLeft };
+}
+
+const moment = (ms: string): string => dayDate(Number(ms)) + ', ' + clockTime(Number(ms));
+/** The day printed on the bill beside when its money went and came. Null while there is none of them. */
+export function datesOf({ invoiceDueDay, leftMs, arrivedMs }: Pick<BankOrder, 'invoiceDueDay' | 'leftMs' | 'arrivedMs'>): string | null {
+  const all = [
+    invoiceDueDay && 'due ' + dayDate(invoiceDueDay),
+    leftMs && 'sent ' + moment(leftMs),
+    arrivedMs && 'arrived ' + moment(arrivedMs),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return all ? all[0]!.toUpperCase() + all.slice(1) : null;
 }
 
 export const receiptLine = (o: BankOrder) =>

@@ -134,6 +134,24 @@ describe('what can be paid with now', () => {
       });
   });
   // Catches: $200 in another coin gone from the figure without a word, or counted as if a payment by name could take it.
+  it('says what the limit for 24 hours lets go of it, of Spending alone or of everything together', () => {
+    const holdings = [coin('USDC', '300')];
+    const at = (day?: Place['day'], spending = '1761') =>
+      pocketsOf({ places: [{ ...place('spending', spending), ...(day ? { day } : {}) }, place('wallet', '300')], holdings }, NO_PAY)!;
+    expect(at()).toMatchObject({ now: '2061', atShop: '1761' });
+    expect(at()).not.toHaveProperty('today');
+    expect(at({ left: '40', everything: false })).toMatchObject({ now: '2061', today: '340', atShop: '40' });
+    expect(at({ left: '40', everything: true })).toMatchObject({ now: '2061', today: '40', atShop: '40' });
+    expect(at({ left: '0', everything: true })).toMatchObject({ now: '2061', today: '0', atShop: '0' });
+    // Enough room for all of it: nothing is said, also where only the wallet is larger.
+    for (const day of [
+      { left: '1761', everything: false },
+      { left: '2061', everything: true },
+    ] as const)
+      expect(at(day)).not.toHaveProperty('today');
+    // Down to a cent, so what is written goes through.
+    expect(at({ left: '40.009', everything: true }).today).toBe('40');
+  });
   it('names dollars that a payment by name can’t take, and counts only the others', () => {
     const places = [place('wallet', '300')];
     const holdings = [coin('USDC', '100', { value: '100' }), coin('USDT', '200', { value: '200' })];

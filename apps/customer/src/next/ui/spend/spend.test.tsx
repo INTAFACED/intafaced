@@ -158,6 +158,20 @@ it('names what is on its way, and leaves it out of the sum', () => {
   expect(text).toContain('You can spend$1,516.40');
   expect(text).toContain('$499.00 is on its way');
 });
+it('says how much of it the limit for 24 hours lets go now, and nothing about it where that is all of it', () => {
+  for (const phone of [false, true]) {
+    expect(draw(known({ ...NOW, today: '100' }), known(TRADING), phone)).toMatch(
+      /^You can spend\$1,516\.40\$100\.00 of it can be paid now\. Your limit for 24 hours keeps the rest\. ?\$312\.40 in Spending/,
+    );
+    expect(draw(known({ ...NOW, today: '0' }), known(TRADING), phone)).toContain(
+      'None of it can be paid right now: your limit for 24 hours is used up.',
+    );
+    expect(draw(known(NOW), known(TRADING), phone)).not.toContain('limit');
+  }
+  // What could go an hour ago says nothing about now.
+  const old = { is: 'old', value: { ...NOW, today: '100' }, at: Date.now() - 3_600_000, since: Date.now() - 3_600_000 } as Known<SpendNow>;
+  expect(draw(old)).not.toContain('can be paid now');
+});
 it('says what lies aside for bills, so that nobody looks for it in the sum', () => {
   const rent = { amount: '900', many: 1, name: 'Rent', due: Date.UTC(2027, 0, 1) };
   expect(draw(known({ ...NOW, bills: rent }))).toContain('$900.00 is set aside for Rent on 1 Jan');

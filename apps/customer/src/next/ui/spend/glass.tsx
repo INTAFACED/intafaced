@@ -4,7 +4,7 @@ import { useOpen } from '../columns/kit.tsx';
 import type { Said } from './said.ts';
 import './spend.css';
 
-export function GlassSpend({ said: { label, figure, parts, trading } }: { said: Said }): JSX.Element {
+export function GlassSpend({ said: { label, figure, limit, parts, trading } }: { said: Said }): JSX.Element {
   const open = useOpen(),
     [whole, cents] = figure.split('.');
   return (
@@ -14,7 +14,7 @@ export function GlassSpend({ said: { label, figure, parts, trading } }: { said: 
         {whole}
         {cents ? <i>{`.${cents}`}</i> : null}
       </strong>
-      <p>{parts.join(', ') || ' '}</p>
+      <p>{[limit, parts.join(', ')].filter(Boolean).join(' ') || ' '}</p>
       {trading ? (
         <p className="from">
           {trading.words}{' '}

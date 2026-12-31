@@ -61,10 +61,11 @@ describe('what a freeze leaves', () => {
         ({ id, kind: 'send', words, state: 'moving', canStop: false, now: { words: 'It waits.' } }) as Move,
       moves = known([
         move('spent:bill:b1', 'Set aside for Rent'),
-        move('spent:card:k9:c1', 'Payment to Corner Cafe'),
+        // As the bank names them: the purchase by the shop's own number, and by a count of its own among what the card approved.
+        move('spent:card:18738b18-dbb7-4f15-8710-6d0dd7111ae4:shop-1', 'Payment to Corner Cafe'),
         move('spent:bill:b2', 'Set aside for Power'),
       ]),
-      card = known([{ id: 'c1', to: 'Corner Cafe', amount: '11.7', since: '2026-12-31T08:00:00Z' }]);
+      card = known([{ id: '1', to: 'Corner Cafe', amount: '11.7', since: '2026-12-31T08:00:00Z' }]);
     expect(names(leftOf({ moves, card, bills: bills(bill({})) }, true))).toEqual({
       runs: ['$11.70 at Corner Cafe', 'Set aside for Power'],
       decide: [],

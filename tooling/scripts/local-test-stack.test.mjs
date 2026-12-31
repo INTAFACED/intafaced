@@ -626,6 +626,34 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
   }
 }
 
+// Catches: a bank that asks a count which isn't running, and so refuses every payment, and one that doesn't ask it where it runs.
+{
+  const { localTestServiceEnvs, PLAN_SECRETS } = await import('./local-test-stack.mjs');
+  const { ROOMS, onBeta } = await import('../beta/beta-rooms-list.mjs');
+  const prior = process.env.LOCAL_STACK_ROOMS;
+  const money = ROOMS.find((room) => room.name === 'money');
+  const address = `http://127.0.0.1:${money.port}`;
+  const asks = (rooms) => {
+    if (rooms === undefined) delete process.env.LOCAL_STACK_ROOMS;
+    else process.env.LOCAL_STACK_ROOMS = rooms;
+    const { env } = localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank');
+    return [env.BANK_MONEY_URL, env.BANK_MONEY_SIGNING];
+  };
+  try {
+    assert.deepEqual(asks(undefined), [undefined, undefined], 'an ordinary stack runs no count');
+    assert.deepEqual(asks('all'), [address, PLAN_SECRETS.moneyRooms]);
+    const opened = onBeta().some((room) => room.name === 'money');
+    assert.deepEqual(
+      asks('on'),
+      opened ? [address, PLAN_SECRETS.moneyRooms] : [undefined, undefined],
+      'on the beta it opens with its room',
+    );
+  } finally {
+    if (prior === undefined) delete process.env.LOCAL_STACK_ROOMS;
+    else process.env.LOCAL_STACK_ROOMS = prior;
+  }
+}
+
 {
   const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
   const { betaPaths, stackEnv } = await import('../beta/beta-host.mjs');

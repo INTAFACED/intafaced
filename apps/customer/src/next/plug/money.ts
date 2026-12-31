@@ -82,6 +82,8 @@ export interface Place {
   stuck: readonly Stuck[];
   /** Of the trading account: why less may leave than lies free, the largest first. Missing: nothing more is kept back, or its exchange doesn't say. */
   because?: readonly Because[];
+  /** Of Spending: what may still go to others now by the limit for 24 hours. `everything`: what leaves the wallet counts too. Missing: nobody said it. */
+  day?: { readonly left: Dec; readonly everything: boolean };
   /** `unknown`: it couldn't be read, or what could be holds nothing. Its figures are then zero with a line in `gaps`: never show them alone. */
   read: 'known' | 'old' | 'unknown';
   at: Time;
