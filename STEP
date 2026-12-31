@@ -1,27 +1,20 @@
 const life = `${process.cwd()}/tooling/life`;
-const { terminal, restartBank, until } = await import(`${life}/world.mjs`);
+const { terminal, until } = await import(`${life}/world.mjs`);
+const { payFriend } = await import(`${life}/steps.mjs`);
 const { randomUUID } = await import('node:crypto');
 const w = globalThis.shared;
-const env = globalThis.lifeRuns.bank.env;
-const url = env.BANK_MONEY_URL;
-print('connected to', url);
+const p = w.friend;
 const shop = { name: 'Cafe', category: '5812', country: 'US', online: true };
-const ask = async () => {
-  const t0 = Date.now();
-  const r = await terminal({ is: 'ask', id: `b-${randomUUID()}`, card: w.friendCard, minor: '100', currency: 'USD', shop });
-  return [r.body?.approved === true, Date.now() - t0];
-};
-const rounds = async (name) => {
-  for (const n of [1, 2, 4, 8]) {
-    const all = [];
-    for (let i = 0; i < 8; i++) all.push(...(await Promise.all(Array.from({ length: n }, ask))));
-    const ms = all.map((x) => x[1]).sort((a, b) => a - b);
-    print(`${name}, ${n} at once: ${all.filter((x) => x[0]).length} of ${all.length} yes, middle ${ms[ms.length >> 1]} ms, slowest ${ms.at(-1)} ms`);
-  }
-};
-const { BANK_MONEY_URL: _, ...alone } = env;
-globalThis.lifeRuns.bank.env = alone;
-await restartBank();
-await rounds('without it');
-globalThis.lifeRuns.bank.env = { ...alone, BANK_MONEY_URL: 'http://127.0.0.1:4062' };
-await restartBank();
+const ask = async (much) =>
+  (await terminal({ is: 'ask', id: `d-${randomUUID()}`, card: w.friendCard, minor: String(Math.round(much * 100)), currency: 'USD', shop })).body?.approved === true;
+const shown = async () => (await p.read('cards.partnerHeld', { cardId: w.friendCard, limit: 50 })).capacity;
+const { handle } = await w.me.module('identity', 'read')('handle.get');
+const before = await shown();
+print('the card shows', before.available, before.reason);
+print('paid from the wallet:', String(await payFriend(p, handle, 200, 'half of the boat').catch((e) => e.message)).slice(0, 500));
+const left = Number(before.available) - 200;
+await until('the card follows', async () => Number((await shown()).available) === left, { seconds: 40, every: 1000 }).catch((e) => print(String(e.message)));
+const after = await shown();
+print('then the card shows', after.available, after.reason);
+print('a dollar more than that:', await ask(Number(after.available) + 1), '| all but $100:', await ask(Number(after.available) - 100), '| the card shows', (await shown()).available);
+await p.t.snap('after-the-wallet');
