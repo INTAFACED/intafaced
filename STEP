@@ -1,2 +1,2 @@
-globalThis.ph=await home('phone'); globalThis.Q=ph.page; Q.setDefaultTimeout(15000); await Q.goto(kit.PUBLIC+'/',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(5000);
-print((await B(Q)).slice(0,900)); print(await Q.locator('button,input,[role=button]').filter({visible:true}).evaluateAll((l)=>l.map((b)=>(b.getAttribute('aria-label')||b.innerText||b.placeholder||'').replace(/\s+/g,' ').slice(0,40)))); await ph.snap('phone-home');
+await Q.getByText('Search or say what to do').filter({visible:true}).last().click(); await kit.wait(1200); await Q.locator('input,textarea').filter({visible:true}).last().fill('day limit 0.1'); await kit.wait(1200); await Q.keyboard.press('Enter'); await kit.wait(1800); print((await box(Q))); await ph.snap('phone-review');
+print(await Q.getByRole('button').filter({visible:true}).evaluateAll((l)=>l.map((b)=>(b.getAttribute('aria-label')||b.innerText||'').replace(/\s+/g,' ').slice(0,30))).then((a)=>a.slice(0,14)));
