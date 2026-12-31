@@ -4,8 +4,9 @@ import { expect, it } from 'vitest';
 import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
 import type { Row } from '../base/command/index.ts';
-import type { Plug } from '../plug.ts';
-import { plug } from './desk/hundred-person.testkit.ts';
+import type { Plug, Trade } from '../plug.ts';
+import type { Noted, Notes } from '../plug/notes.ts';
+import { partial, plug } from './desk/hundred-person.testkit.ts';
 import { HUNDRED } from './desk/hundred.testkit.ts';
 import { asked, endsHere, titleOf, understood } from './glass/asked.tsx';
 import { formsOf } from './glass/stage-ask.ts';
@@ -55,6 +56,33 @@ it('says that no trade is closed yet', () => {
   for (const phone of [false, true])
     for (const typed of ['win rate', 'average win', 'profit factor'])
       expect(first(phone, typed, fresh)).toMatch(/^Answer: No closed trade/);
+});
+// Catches: "I don't understand that" to whoever types "note" or asks which of their setups earns money (seen on a tester, 31 Dec 2026).
+it('finds their notes, and tells which setup earned most and least', () => {
+  const live = <T>(value: T) => ({ read: () => ({ is: 'known', value, at: 0 }) as const, watch: () => () => {} }),
+    trades = live([
+      partial<Trade>({ id: 'a', market: 'BTC-PERP', openedAt: 1, closedAt: 5, result: '14.763' }),
+      partial<Trade>({ id: 'b', market: 'ETH-PERP', openedAt: 2, closedAt: 6, result: '9.371' }),
+      partial<Trade>({ id: 'c', market: 'ETH-PERP', openedAt: 3, closedAt: 7, result: '-4.5' }),
+      partial<Trade>({ id: 'd', market: 'ETH-PERP', openedAt: 4, closedAt: 8, result: '-99' }),
+    ]),
+    note = (trade: string, market: string, setup: string | null) =>
+      [trade, { trade, market, setup, words: 'why', at: '2026-12-31T00:00:00Z' }] as const,
+    told = (...of: ReturnType<typeof note>[]): Plug => ({
+      ...plug,
+      trades,
+      money: { ...plug.money!, trades },
+      notes: partial<Notes>({ read: live(partial<Noted>({ of: new Map(of), setups: ['Breakout', 'Fade'] })) }),
+    }),
+    both = told(note('BTC-PERP:1', 'BTC-PERP', 'Breakout'), note('ETH-PERP:2', 'ETH-PERP', 'breakout'), note('ETH-PERP:3', 'ETH-PERP', 'Fade'));
+  for (const phone of [false, true]) {
+    for (const typed of ['note', 'my notes', 'setups', 'best setup', 'which setup earns money', 'which of my setups makes the most'])
+      expect(first(phone, typed, both), typed).toMatch(/^Answer: Breakout: \+\$?24\.13 USDC · Your best setup of 2 · 2 of 2 won · too few/);
+    for (const typed of ['worst setup', 'which setup loses money'])
+      expect(first(phone, typed, both), typed).toMatch(/^Answer: Fade: −\$?4\.50 USDC · Your worst setup of 2 · 0 of 1 won/);
+    expect(first(phone, 'note', told(note('BTC-PERP:1', 'BTC-PERP', null)))).toMatch(/^Answer: 1 note, no result for a setup yet/);
+    expect(first(phone, 'note', told())).toMatch(/^Answer: No note yet/);
+  }
 });
 // Catches: "not here yet" said to somebody who asked for their own figure or for something that is here, because one word is the same.
 it.each(['tell me what I paid in funding this week', 'chart options', 'trailing 30 days pnl', 'my earnings this week'])(

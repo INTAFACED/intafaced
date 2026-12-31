@@ -3,7 +3,8 @@
  * Results shows (`base/trade-results.ts`), so both always say the same.
  */
 import type { Dec } from '../../plug.ts';
-import { closedIn, FEW, periodSaid, periodStart, tradeResults, type Period, type TradeResults } from '../trade-results.ts';
+import { withSetups } from '../trade-notes.ts';
+import { closedIn, FEW, groupsOf, NO_SETUP, periodSaid, periodStart, tradeResults, type Period, type TradeResults } from '../trade-results.ts';
 import { money, percent } from '../format.ts';
 import { besideTheirs } from './looked-at.ts';
 import type { Shelf } from './markets.ts';
@@ -37,10 +38,51 @@ const WHEN: readonly (readonly [RegExp, Period])[] = [
   [/\b(?:all[ -]time|ever|overall|in total|so far)\b/, 'All'],
 ];
 
+const SETUPS =
+  /^(?:(?:show|open|see|find)(?: me)? )?(?:my |the |a )?(?:(?:trade |trading )?notes?|(?:trade |trading )?setups?|(?:best|worst) setups?)$|^(?:which|what)(?: of my)? setups?\b.*\b(?:earns?|makes?|made|works?|wins?|loses?|lost|costs?|pays?|best|worst|money|profit(?:able)?)\b.*$/;
+/** "Which setup earns money", "note": what the kinds of trade they named came to, the best one first. */
+function mySetups(s: Seen, t: string) {
+  if (!SETUPS.test(t)) return null;
+  const { plug } = s,
+    feed = plug.money?.trades ?? plug.trades;
+  if (!feed || !plug.notes || val(plug.who.read())?.as !== 'person') return null;
+  const all = val(feed.read()),
+    noted = val(plug.notes.read.read()),
+    whose = besideTheirs(plug) ? 'Your own account · ' : '',
+    more = [{ id: 'past', title: 'See your trades and their notes', do: room(s, 'activity') }];
+  if (!all || !noted) return { title: 'Not known right now', note: `${whose}Your setups`, from: feed, more };
+  const named = groupsOf(withSetups(all, noted), 'Setup').filter((one) => one.name !== NO_SETUP),
+    bad = /\b(?:worst|loses?|lost|costs?)\b/.test(t),
+    one = bad ? named.at(-1) : named[0];
+  if (!one)
+    return {
+      title: noted.of.size ? `${noted.of.size} ${noted.of.size === 1 ? 'note' : 'notes'}, no result for a setup yet` : 'No note yet',
+      note: `${whose}Write why you take a trade beside it, with a name such as Breakout`,
+      from: feed,
+      more,
+    };
+  const { total, won, count } = one.results,
+    missing = val(plug.money?.untold?.read())?.length ?? 0;
+  return {
+    title: `${one.name}: ${cash(total, true)} USDC`,
+    note: [
+      whose + (named.length > 1 ? `Your ${bad ? 'worst' : 'best'} setup of ${named.length}` : 'Your only setup'),
+      `${won} of ${count} won`,
+      count < FEW ? 'too few trades to say much' : null,
+      missing ? `${missing} more couldn’t be counted` : null,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    from: feed,
+    more,
+    copy: total,
+  };
+}
+
 /** Null: something else was asked, or a word in it isn't known here. Then nothing is said, instead of the figure for another question. */
 export function myResults(s: Seen, names: Shelf, t: string) {
   const a = ASK.exec(t);
-  if (!a) return null;
+  if (!a) return mySetups(s, t);
   const at = WHAT.findIndex((_, i) => a[i + 1] !== undefined),
     [, of, name] = WHAT[at]!;
   let left = ` ${a[WHAT.length + 1] ?? ''} `;
