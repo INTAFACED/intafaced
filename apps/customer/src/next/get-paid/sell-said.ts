@@ -13,8 +13,8 @@ export interface Said {
 }
 const /** Right behind the price: "a month of calls 80" is paid once. */ EVERY =
     /^\s*(?:(?:\b(?:a|an|per|each|every)\s+|\/\s*)(month|week|minute)|(month|week)ly)\b/iu,
-  /** Behind the last sum may stand what it is counted in. Another money is never read as dollars. */
-  SUM = /(?<![\p{L}\d.,])\$?\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s?(\$|usdc|usd|dollars?|bucks)?(?![\p{L}\d%.,]*[\p{L}\d%])/giu,
+  /** Behind a sum may stand what it is counted in. Another money is never read as dollars. "1:1" is no sum. */
+  SUM = /(?<![\p{L}\d.,]|\d:)\$?\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s?(\$|usdc|usd|dollars?|bucks)?(?![\p{L}\d%.,]*[\p{L}\d%]|:\d)/giu,
   OTHER = /[€£¥]|\d\s?(?:eur|euros?|gbp|pounds?|yen|idr|rupiah|rp|btc|eth|sol|sats)\b|\brp\.?\s?\d/iu,
   /** What only joins the two. */
   JOINS = /(?:(?:^|\s)(?:for|at|costs?|is|only|just)|[-–—:,;])\s*$/iu;
@@ -24,14 +24,27 @@ const TIMES: Readonly<Record<string, Every>> = { month: 'month', week: 'week', m
 export function sellSaid(text: string): Said {
   const line = text.trim().replace(/\s+/g, ' ');
   if (OTHER.test(line)) return { title: '', amount: null, every: null, no: 'You are paid in dollars here. Write the price in dollars.' };
-  const price = [...line.matchAll(SUM)].at(-1),
-    behind = price ? line.slice(price.index + price[0].length) : '',
+  // Of several numbers the price is the one that says so: "$100 for 3 months", "50 a month, 7 days free". Which one is meant is never guessed.
+  const all = [...line.matchAll(SUM)],
+    told = all.filter((one) => /[$a-z]/iu.test(one[0]) || EVERY.test(line.slice(one.index + one[0].length))),
+    [price, other] = all.length > 1 ? told : all;
+  if (all.length > 1 && (price === undefined || other !== undefined))
+    return {
+      title: line,
+      amount: null,
+      every: null,
+      no: other ? 'Which of them is the price? One link has one.' : 'Which number is the price? Put a $ in front of it.',
+    };
+  const behind = price ? line.slice(price.index + price[0].length) : '',
     often = EVERY.exec(behind),
     every = TIMES[(often?.[1] ?? often?.[2] ?? '').toLowerCase()] ?? null,
     cents = price?.[2] ?? '',
     whole = price?.[1]?.replaceAll(',', '').replace(/^0+(?=\d)/, '');
   let title = price ? `${line.slice(0, price.index).trim()} ${behind.slice(often?.[0].length ?? 0)}` : line;
-  title = title.replace(/\s+/g, ' ').trim();
+  title = title
+    .replace(/\s+/g, ' ')
+    .replace(/ (?=[,.;:!?])/g, '')
+    .trim();
   for (let was = ''; was !== title;) [was, title] = [title, title.replace(JOINS, '').trim()];
   title = title.replace(/^(?:for|at)\s+/iu, '');
   const said = { title, amount: whole === undefined ? null : `${whole}${cents.replace(/0+$/, '').replace(/^\.$/, '')}`, every };
