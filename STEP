@@ -1,6 +1,5 @@
-const m = page.locator('main.fo');
-for (const n of ['One that gained, and so would you','One that gained, and you would have lost','One nobody can say anything about']) { await page.getByRole('button', { name: n }).first().click(); await page.waitForTimeout(700); print(n, '=>', (await m.locator('.fo-hero').innerText()).replace(/\n+/g,' | ').slice(0, 200), '| where', await page.locator('.fo-where').count()); }
-print('ph', await page.locator('.fo-top input').first().getAttribute('placeholder'));
-await page.setViewportSize({ width: 5120, height: 1440 }); await page.waitForTimeout(800);
-print('wide where', await page.locator('.fo-where').allInnerTexts()); print(await t.snap('follow-wide'));
-await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(500); print(await t.snap('follow-laptop'));
+t = await home('phone'); const p = t.page;
+await p.getByRole('button', { name: /Follow a trader/i }).or(p.getByRole('link', { name: /Follow a trader/i })).first().click(); await p.waitForTimeout(2500);
+print('where', await p.locator('.fo-where').allInnerTexts(), 'ph', await p.locator('.fo-top input').first().getAttribute('placeholder'));
+for (const n of ['One that gained, and you would have lost','One nobody can say anything about','One that gained, and so would you']) { const b = p.getByRole('button', { name: n }); await b.first().click(); await p.waitForTimeout(700); print(n, await b.count(), await b.first().innerText(), await b.first().getAttribute('aria-pressed'), (await b.first().boundingBox()).y|0, '=>', (await p.locator('.fo-hero').innerText()).replace(/\n+/g,' | ').slice(0, 170)); }
+print('old examples part', await p.getByText('What you get, on made-up traders').count(), await t.snap('follow-first'));
