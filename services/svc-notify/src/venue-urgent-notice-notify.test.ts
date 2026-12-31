@@ -633,22 +633,36 @@ describe('what a phone is told', () => {
   });
 
   it('takes the size out of their own words too, and keeps the price', () => {
-    const waits = {
+    const row = (titleKey: string, bodyKey: string, params: Notification['params']): Notification => ({
+      id: 'n-1',
+      userId: ALICE,
       kind: 'trade.wait.ready',
-      titleKey: 'notify.wait.ready.title',
-      bodyKey: 'notify.wait.closed.smaller.body',
-      params: {
-        ...{ market: 'ETH', planMarket: 'ETH', frame: 'the hour', markPrice: '2890', direction: 'below', targetPrice: '2900' },
-        ...{ sentence: 'sell 2.5 ETH if it closes below 2,900', left: '1.5', was: '2.5' },
-      },
-    };
-    const quiet = renderQuiet(waits as unknown as Notification, 'en');
+      titleKey,
+      bodyKey,
+      params,
+      href: null,
+      severity: 'action',
+      readAt: null,
+      sourceSubject: 'test',
+      sourceIdempotencyKey: 'test',
+      createdAt: new Date(0),
+    });
+    const waited = row('notify.wait.ready.title', 'notify.wait.closed.smaller.body', {
+      market: 'ETH',
+      planMarket: 'ETH',
+      frame: 'the hour',
+      markPrice: '2890',
+      direction: 'below',
+      targetPrice: '2900',
+      sentence: 'sell 2.5 ETH if it closes below 2,900',
+      left: '1.5',
+      was: '2.5',
+    });
+    const quiet = renderQuiet(waited, 'en');
     expect(quiet?.body).toContain('ETH closed the hour at 2890, below 2900. You asked: “sell •••• ETH if it closes below ••••”.');
     expect(quiet?.body).not.toMatch(/2\.5|1\.5/);
-    const rang = { ...waits, titleKey: 'notify.alert.price.crossed.title', bodyKey: 'notify.alert.price.crossed.body' };
-    expect(
-      renderQuiet({ ...rang, params: { marketId: 'ETH', direction: 'below', targetPrice: '2900', markPrice: '2890' } } as never, 'en'),
-    ).toBeNull();
+    const rang = { marketId: 'ETH', direction: 'below', targetPrice: '2900', markPrice: '2890' };
+    expect(renderQuiet(row('notify.alert.price.crossed.title', 'notify.alert.price.crossed.body', rang), 'en')).toBeNull();
   });
 });
 

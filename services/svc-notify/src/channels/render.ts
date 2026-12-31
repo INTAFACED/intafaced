@@ -62,8 +62,9 @@ export function renderQuiet(notification: Notification, locale: string): { title
       return [key, OWN_WORDS.has(key) && typeof value === 'string' ? value.replace(/\d[\d.,]*/g, HIDDEN) : value];
     }),
   );
-  const [full, quiet] = [notification, { ...notification, params }].map((one) => renderNotification(one, locale, 'push'));
-  return full!.title === quiet!.title && full!.body === quiet!.body ? null : { title: quiet!.title, body: quiet!.body };
+  const full = renderNotification(notification, locale, 'push');
+  const { title, body } = renderNotification({ ...notification, params }, locale, 'push');
+  return full.title === title && full.body === body ? null : { title, body };
 }
 
 export function renderInboxCopy(notification: Notification, locale: string): { title: string; body: string } {
