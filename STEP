@@ -1,4 +1,1 @@
-const t = await home('phone');
-await t.go('/my/pay'); await t.page.waitForTimeout(5000); await t.snap('1-empty');
-const root = t.page.locator('main').last();
-console.log((await root.innerText()).slice(0, 1100));
+return 'url ' + page.url();
