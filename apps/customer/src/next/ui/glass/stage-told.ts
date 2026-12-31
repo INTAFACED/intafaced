@@ -12,20 +12,10 @@ import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
-import {
-  alsoNow,
-  alsoWords,
-  coinAt,
-  doubtsOf,
-  endedNow,
-  holdersOf,
-  holdsNone,
-  ideasMost,
-  liesIn,
-  tradesItself,
-  walkBeside,
-} from '../../base/also.ts';
-import { abs, add, cmp, div, isDec, mul, neg, places, round, sub } from '../../base/dec.ts';
+import { alsoNow, alsoWords, tradesItself, walkBeside } from '../../base/also.ts';
+import { coinAt, doubtsOf, endedNow, holdersOf, holdsNone, ideasMost, liesIn } from '../../base/also-said.ts';
+import { ideasMoved } from '../../base/ideas-moved.ts';
+import { abs, add, cmp, div, isDec, mul, neg, places, round, sign, sub } from '../../base/dec.ts';
 import { money as grouped } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
@@ -75,7 +65,7 @@ import { baseOf, isStanding, known, leadsTo, needs, placePage, type Need, type P
 import { became, countedSince, isChecked, spanFrom, told as partsOf } from './since.ts';
 import { splitCents } from '../first/parts.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
-import { notCounted, onTheWay, ownAt } from './sums.tsx';
+import { ideasAtStop, notCounted, onTheWay, ownAt } from './sums.tsx';
 import { asksAhead } from '../../base/command/question-words.ts';
 import { LAST_TRADE, asksMissed, asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn, type Deed } from './stage-ask.ts';
 
@@ -1835,7 +1825,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         CANT,
       );
     const unread = unreadHere(plug).filter((g) => !g.aside),
-      parts = splitCents(x.trades, x.coins),
+      parts = splitCents(x.trades, x.coins, x.byIdeas ?? '0'),
       of = (e: string): string =>
         [...x.ends, ...x.opened]
           .filter((q) => q.ends === e)
@@ -1846,11 +1836,11 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       [
         gain('Your coins', parts.coins),
         ...(known(plug.positions.read())?.length || x.opened.length ? [gain('Your trades', parts.trades)] : []),
-        ...(['stop', 'target'] as const).flatMap((e) =>
-          of(e) || ownAt(x.own, e).length
-            ? [says(e === 'stop' ? 'End at their stop' : 'Reach their target', [of(e), ...ownAt(x.own, e)].filter(Boolean).join(', '))]
-            : [],
-        ),
+        ...(sign(parts.byIdeas) ? [gain('Your ideas', parts.byIdeas)] : []),
+        ...(['stop', 'target'] as const).flatMap((e) => {
+          const all = [of(e), ...ownAt(x.own, e), ...(e === 'stop' ? ideasAtStop(x.stopped) : [])].filter(Boolean);
+          return all.length ? [says(e === 'stop' ? 'End at their stop' : 'Reach their target', all.join(', '))] : [];
+        }),
         ...(onTheWay(plug, x) ? [says('Fill on the way', onTheWay(plug, x))] : []),
         ...(notCounted(plug, x) ? [says('Waiting order, not counted', notCounted(plug, x))] : []),
         ...out(of('liquidation'), x.unsure, x.worst),
@@ -1891,9 +1881,16 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         : ends(q?.ends ?? null);
     },
     trade = w.trades ?? '0',
+    /** What their ideas hold of it lies in accounts of its own, so none of the sums above has it. */ ideas = ideasMoved(
+      alsoIn(plug),
+      round(move, 12, 'half-up'),
+      (id) => known(plug.quotes.read())?.[id]?.mark,
+      (id) => a!.markets.includes(id),
+    ),
+    held = ideas.change !== null && sign(ideas.change) !== 0,
     bought = tot(buys.map((o) => o.makes ?? '0')),
     own = sub(w.coins, bought),
-    all = w.change ?? add(trade, w.coins),
+    all = add(w.change ?? add(trade, w.coins), ideas.change ?? '0'),
     k = marketsBy(plug).get(a!.main) ?? null,
     p = zero ? 'at 0' : at ? `at ${priced(k, at)}` : 'not known now';
   const darkStop =
@@ -1916,8 +1913,9 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     past.length ||
     (x.own && x.value === null) ||
     w.trades === null ||
+    ideas.change === null ||
     x.unread.some((g) => g.id === 'trading' || g.id === 'gaps') ||
-    ((x.unread.length || x.inOwn) && !x.own && !traded && !buys.length)
+    ((x.unread.length || x.inOwn) && !x.own && !traded && !buys.length && !held)
   )
     return say(
       `What that does to your ${a!.symbol} can’t be counted right now`,
@@ -1925,7 +1923,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       coin(a!),
       [x.unread.length ? leftOut(x.unread) : (x.inOwn ?? ''), CANT].filter(Boolean).join(' '),
     );
-  if (!x.own && !traded && !buys.length)
+  if (!x.own && !traded && !buys.length && !held)
     return say(
       `If ${nameOf(a!)} ${way}, nothing changes for you`,
       [
@@ -1950,6 +1948,14 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
             ...x.ps.filter((p) => end(p.market)).map((p) => says(`The ${p.side} ${p.leverage}×`, end(p.market).slice(2))),
           ]
         : []),
+      ...(held
+        ? [
+            gain(
+              `Your idea${ideas.stopped.map((one) => `, ends at its ${stopNoun(one.side)} at ${priced(k, one.at)}`).join('')}`,
+              ideas.change!,
+            ),
+          ]
+        : []),
       ...out(
         // A trade in another coin on the same margin goes with it, though its own price never moved.
         w.ends
@@ -1957,7 +1963,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           .map((q) => baseOf(plug, q.market))
           .join(', '),
         w.unsure,
-        w.worst,
+        w.worst == null ? w.worst : add(w.worst, ideas.change),
       ),
     ],
     coin(a!),

@@ -373,6 +373,36 @@ it.each([
   }
 });
 
+it('keeps a funded start across a full inbox and a missing stop answer, and retries the same number', async () => {
+  const original = { ...ASK, assistant: { until: LATER, ordersPerMinute: 2 } };
+  const browser = { asks: [original] };
+  const waiting = { ...ENDED, runId: original.id, testId: original.test, state: 'waiting', startedAt: null, made: null, worth: '200' };
+  for (const step of ['older', 'unread', 'failed', 'done']) {
+    const tab = tradesOf(STEPS, browser);
+    tab.world.ours = { runs: [waiting] };
+    const jobs =
+      step === 'older' || step === 'done'
+        ? Array.from({ length: 20 }, (_, i) => ({ id: String(i), state: 'ended' }))
+        : [{ id: original.id, state: 'ended' }];
+    tab.world.answers = (path) => {
+      if (path === 'assistant.list') return step === 'unread' ? lost : { ok: true, data: { enabled: true, jobs } };
+      if (path === 'strategyRuns.stop') {
+        if (step === 'failed') return lost;
+        tab.world.ours = { runs: [{ ...waiting, state: 'over' }] };
+      }
+      return undefined;
+    };
+    await vi.waitFor(() => expect(tab.alone.runs.read()).toMatchObject({ value: [{ id: original.id, worth: '200' }] }));
+    const stops = tab.calls.filter((c) => c.path === 'strategyRuns.stop');
+    expect(stops.map((c) => c.input)).toEqual(step === 'failed' || step === 'done' ? [{ runId: original.id, positions: 'close' }] : []);
+    if (step === 'done') expect(browser.asks).toEqual([]);
+    else {
+      expect(browser.asks).toMatchObject([original]);
+      if (step === 'failed') expect(browser.asks).toMatchObject([{ assistant: { stopping: true } }]);
+    }
+  }
+});
+
 it('ends no start while its job goes on, or while nobody can say', async () => {
   const original = { ...ASK, assistant: { until: LATER, ordersPerMinute: 2 } };
   for (const answer of [{ ok: true as const, data: { enabled: true, jobs: [{ id: original.id, state: 'open' }] } }, lost]) {
