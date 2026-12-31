@@ -27,6 +27,9 @@ for k in 1 2 3; do docker run -d -p 127.0.0.1:854$k:8545 ghcr.io/foundry-rs/foun
 for k in 1 2 3; do timeout 60 bash -c "until curl -sf -X POST -H 'content-type: application/json' --data '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}' http://127.0.0.1:854$k; do sleep 0.2; done" >/dev/null; done
 cd services/svc-protocol
 export REQUIRE_EVM_CHAIN=1 EVERYDAY=test LOST=1 TRACE=1
-[ "$MACHINE" = 1 ] && { [ "$MACHINE" = 1 ] && S=45011051 || S=45021066; for k in 1 2 3; do (for j in $(seq 5); do SEED=$S RUNS=1 BEHIND=1 FROZEN=1 PROTOCOL_RPC_URL=http://127.0.0.1:854$k timeout 200 pnpm exec vitest run src/keeper/random.test.ts -t "seed $S: a frozen" > $O/$k$j.txt 2>&1; grep -q "1 passed" $O/$k$j.txt && rm $O/$k$j.txt; done; echo done > $O/over$k) & done; wait; }
+W6=../../tooling/scripts/local-test-wallet-provider.mjs
+[ "$MACHINE" = 2 -o "$MACHINE" = 4 ] && { cp $W6 /tmp/w6; sed -i -E "s/const gas = (BigInt\(await rpc\('eth_estimateGas'.*\));$/const gas = (\1 * 3n) \/ 2n;/" $W6; diff /tmp/w6 $W6 > $O/planted.diff; }
+if [ "$MACHINE" -le 2 ]; then for k in 1 2 3; do (for j in 1 2 3 4 5 6; do SEED=45011051 RUNS=1 BEHIND=1 FROZEN=1 PROTOCOL_RPC_URL=http://127.0.0.1:854$k STORY=$O/$k$j.log timeout 200 pnpm exec vitest run src/keeper/random.test.ts -t "seed 45011051: a frozen" > $O/$k$j.txt 2>&1; done) & done; wait; fi
+if [ "$MACHINE" = 3 -o "$MACHINE" = 4 ]; then for k in 1 2 3; do SEED=$((48000000 + k * 1000)) RUNS=1 BEHIND=1 FROZEN=100 PROTOCOL_RPC_URL=http://127.0.0.1:854$k STORY=$O/$k.log timeout 1200 pnpm exec vitest run src/keeper/random.test.ts -t "gives nothing away" > $O/$k.txt 2>&1 & done; wait; fi
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
