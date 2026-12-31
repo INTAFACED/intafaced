@@ -1,8 +1,10 @@
 let h = await home('phone');
-await h.page.waitForTimeout(100);
 await h.page.getByRole('button', { name: 'Your account' }).click();
 await h.page.getByRole('button', { name: /^What we tell you/ }).click();
-await h.page.waitForTimeout(4000);
-await h.snap('p-standin2');
+const code = (await kit.phone()).filter(m=>m.kind==='notify.channel.verify').at(-1).body.match(/code is (\d{6})/)[1];
+await h.page.getByRole('textbox', { name: '6-digit verification code' }).fill(code);
+await h.page.getByRole('button', { name: 'Confirm this device' }).click();
+await h.page.waitForTimeout(6000);
+await h.snap('p-standin3');
 const b = await h.page.locator('body').innerText();
-return { dev: b.slice(b.indexOf('On this device'), b.indexOf('In the app')), press: (await kit.pressable(h.page)).slice(0,700) };
+return { dev: b.slice(b.indexOf('On this device'), b.indexOf('In the app')) };
