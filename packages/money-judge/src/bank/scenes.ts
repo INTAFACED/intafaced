@@ -1,5 +1,5 @@
 import type { Look } from './look.js';
-import type { Card, Dated, Somebody, Visit } from './people.js';
+import { dollars, type Card, type Dated, type Somebody, type Visit } from './people.js';
 import type { Story } from './story.js';
 
 export interface Stage {
@@ -128,11 +128,65 @@ export const SCENES: Readonly<Record<string, Scene>> = {
     const { story } = stage;
     const play = new Play(stage);
     await play.cutAnywhere(async () => {
-      await play.step(() => story.bills(play.ada, 300n));
+      await play.step(() => story.bills(play.ada, 100n));
       const bill = sure(play.ada.bills.at(-1));
       await play.step(() => story.keeps());
       await stage.dayComes(bill);
-      return { first: () => story.tellsBill(bill, 'reserve'), again: () => story.tellsBill(bill, 'reserve') };
+      const asks = () => story.tellsBill(bill, 'reserve');
+      const again = () =>
+        story.stays(`${bill.name} isn't paid, however often they ask`, async () => (await asks(), bill.stage === 'paid'), 4_000);
+      return { first: asks, again };
     });
+  },
+  'transfers come back while a line breaks': async (stage) => {
+    const { story } = stage;
+    const play = new Play(stage);
+    const { ada } = play;
+    await play.step(() => story.saves(ada, 'stopped'));
+    const payee = sure(ada.payees[0]);
+    const isBack = () => ada.wires.every((one) => one.stage === 'stopped');
+    for (let n = 1; n <= 24; n++)
+      await play.step(() => story.wires(ada, payee, { minor: BigInt(100 + n), ahead: 0, isNamed: false }), n === 24);
+    // Ten seconds later the other bank gives all of them back, and this one looks at each of them four times a minute.
+    for (let nth = 1; nth <= 14 && !isBack(); nth++)
+      await play.step(async () => {
+        story.plans({
+          at: 'commit',
+          nth: 1 + ((nth * 5) % 7),
+          side: nth % 2 === 0 ? 'before' : 'after',
+          what: nth % 3 === 0 ? 'service' : 'line',
+        });
+        const until = Date.now() + 20_000;
+        while (story.at.bank.on && story.at.bank.waiting && Date.now() < until) await new Promise((go) => setTimeout(go, 200));
+        await new Promise((go) => setTimeout(go, 1_000));
+        story.at.bank.plan(null);
+        await play.power();
+        await story.keeps();
+        await story.listsWires(ada);
+      });
+  },
+  'the first money arrives while the bank starts again': async (stage) => {
+    const { story } = stage;
+    const play = new Play(stage);
+    const { chain, bank } = story.at;
+    const waits = (ms: number) => new Promise((go) => setTimeout(go, ms));
+    const arrives = (who: Somebody, cents: bigint): void => {
+      who.arrivals.push({ ...chain.sends(chain.placeOf(who.id), cents), cents, took: null });
+      story.say(`${dollars(cents)} are on their way to ${who.name}, for the first time`);
+    };
+    const [ada, ben, cleo] = [play.ada, play.ben, sure(story.people[2])];
+    await play.step(async () => {
+      // One has been seen for a while and isn't sure yet, one comes in the last moment, and one while nobody looks.
+      arrives(ada, 1_100n);
+      await waits(2_000);
+      arrives(ben, 1_200n);
+      await waits(300);
+      bank.kill();
+      story.say('(the bank loses its power)');
+      arrives(cleo, 1_300n);
+      await waits(5_000);
+      await story.starts();
+      await story.keeps();
+    }, false);
   },
 };

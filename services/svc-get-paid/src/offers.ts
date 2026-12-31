@@ -7,7 +7,7 @@ import { hashOf, idFrom, newCode, ownId } from './ids.js';
 import { sumOf, toUnits } from './money.js';
 import { walletOf, type Who } from './people.js';
 import { oneAtATime } from './purse.js';
-import { isOnlyOnce, isUnsigned, wholes, type GroupRow, type OfferRow } from './rows.js';
+import { isOnlyOnce, isUnsigned, unfunded, wholes, type GroupRow, type OfferRow } from './rows.js';
 import { cameOf, cameTo, groupOf, memberOf, offerViews } from './views.js';
 
 const MOST_OFFERS = 200;
@@ -107,7 +107,7 @@ export async function changeOffer(app: App, who: Who, { id, change }: { id: stri
       if (offer.kind !== 'member') throw over('Only a membership has a group.');
       const group = await myGroup(tx, who, change.group);
       // Whoever sits in the old group would be charged for a new one that they never opened.
-      const [taken] = await tx`SELECT 1 FROM members WHERE offer_id = ${offer.id} AND buyer IS NOT NULL LIMIT 1`;
+      const [taken] = await tx`SELECT 1 FROM members m WHERE offer_id = ${offer.id} AND buyer IS NOT NULL AND NOT ${unfunded(tx)} LIMIT 1`;
       if (taken && offer.group_id !== null && offer.group_id !== group.id)
         throw over('It has members already. Make a new link for the other group.');
       await tx`UPDATE offers SET group_id = ${group.id} WHERE id = ${offer.id}`;
@@ -120,7 +120,7 @@ export async function changeOffer(app: App, who: Who, { id, change }: { id: stri
 export async function readSale(app: App, who: Who, code: string): Promise<Sale> {
   const [offer] = await app.sql<OfferRow[]>`SELECT * FROM offers WHERE code = ${code} AND owner = ${who.id}`;
   if (!offer) throw notFound();
-  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id}`, 5_000);
+  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)}`, 5_000);
   const [view] = await offerViews(app, [offer], all);
   if (!view) throw notFound();
   return { offer: view, came: all.flatMap((w) => cameTo(w).map((line) => cameOf(app, line))) };
@@ -128,7 +128,7 @@ export async function readSale(app: App, who: Who, code: string): Promise<Sale> 
 
 export async function membersOf(app: App, who: Who, id: string): Promise<{ members: Member[] }> {
   const offer = await myOffer(app.sql, who, id);
-  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id}`, 2_000);
+  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)}`, 2_000);
   // Somebody who only looked at what to sign is nobody's member yet.
   return { members: all.map((w) => memberOf(app, w)).filter((m) => m.brought || m.state !== 'to_sign') };
 }

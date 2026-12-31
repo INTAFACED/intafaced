@@ -12,15 +12,27 @@ import {
   quoteSchema,
   REPEAT_DRAFT,
   STOP_DRAFT,
+  tradesSchema,
   WALLET_PROOF_START,
   walletSchema,
 } from '@intafaced/onchain-desk-contract';
 
-export type { BegunView, DeskView, OrderTerms, OrderView, QuoteView, Step, TypedData, WalletView } from '@intafaced/onchain-desk-contract';
+export type {
+  BegunView,
+  DeskView,
+  OrderTerms,
+  OrderView,
+  QuoteView,
+  Step,
+  TradesView,
+  TypedData,
+  WalletView,
+} from '@intafaced/onchain-desk-contract';
 export const desk = {
   desk: deskSchema,
   linked: linkedSchema,
   wallet: walletSchema,
+  trades: tradesSchema,
   order: orderSchema,
   quote: quoteSchema,
   draft: ORDERS_DRAFT.output,

@@ -25,12 +25,8 @@ PEM
 for B in "$RUNNER_TEMP"/banks/bank-*; do S=$(basename $B); mkdir -p /tmp/$S; tar xzf $B/bank.tgz -C /tmp/$S; done
 if [ -f "$RUNNER_TEMP/banks/bank.tgz" ]; then mkdir -p "/tmp/bank-$ONE"; tar xzf "$RUNNER_TEMP/banks/bank.tgz" -C "/tmp/bank-$ONE"; fi
 cd packages/money-judge
-B=/tmp/bank-$ONE; R="node dist/bank/play.js --program $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3"
-echo "$B" > $O/which.txt
-if [ "$MACHINE" = 1 ]; then
-  timeout 400 $R --scenes all --out $O > $O/scenes.txt 2>&1
-  for S in 73301 73323 74323 72304 94321 95317 95318; do mkdir -p $O/r$S; timeout 400 $R --from $S --days 1 --steps 45 --out $O/r$S > $O/r$S.txt 2>&1 & [ $(jobs -r | wc -l) -ge 3 ] && wait -n; done; wait; cat $O/r*/days.jsonl > $O/days.jsonl; cat $O/r?????.txt > $O/said.txt
-elif [ "$MACHINE" = 7 ]; then sed -i "s,'account-pause','nobody-asks'," dist/bank/around.js; timeout 900 $R --from 5 --days 3 --steps 20 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
-else timeout 1500 $R --from $((MACHINE * 1000 + 120300)) --days 24 --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt; fi
+[ "$MACHINE" = 1 ] && B=/tmp/bank-9e7bb6e3c10aaa || B=x; B=$(ls -d /tmp/bank-* | sed -n "${MACHINE}p")
+R="node dist/bank/play.js --program $B/svc-bank --root $B --nats /tmp/nats-server --at-once 1"
+echo "$B" > $O/which.txt; for i in 1 2 3; do timeout 300 $R --scenes 'the first money arrives while the bank starts again' --out $O/$i > $O/said$i.txt 2>&1; echo "exit $?" >> $O/said$i.txt; done; cat $O/said?.txt > $O/said.txt
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

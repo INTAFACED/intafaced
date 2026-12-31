@@ -166,6 +166,26 @@ export interface WalletOrder {
   stopping: 'signature' | 'transaction';
   proof: string | null;
 }
+/** One trade that an order from the wallet made. Every cost is in it already: `gives` left, and `got` came in for it. */
+export interface WalletTrade {
+  /** The number of the order, or of that part of a repeated one. */
+  id: string;
+  /** Null: it is still being looked up. */
+  at: Time | null;
+  side: 'buy' | 'sell';
+  coin: string;
+  gives: Sum;
+  got: Sum;
+  transaction: string;
+  /** The network's own page of it. */
+  proof: string | null;
+}
+export interface WalletTrades {
+  /** The newest first. */
+  list: readonly WalletTrade[];
+  /** There are older ones that aren't here. */
+  more: boolean;
+}
 export interface WalletNow {
   /** The coins it can trade, against dollars. */
   coins: readonly string[];
@@ -209,6 +229,8 @@ export interface FromWallet {
   permits: Live<readonly Permit[]>;
   /** What lies in the order account of a repeated buy or a stop that is over, and can come back to the wallet. */
   aside: Live<readonly Put[]>;
+  /** Everything that traded, for Activity. `items` has a long order as one, and its latest parts. Optional: not everybody who draws a wallet has it. */
+  trades?: Live<WalletTrades>;
   /** One signature that says the wallet is theirs. */
   prove(): Promise<{ ok: true } | Refused>;
   gift(): Promise<{ ok: true } | Refused>;

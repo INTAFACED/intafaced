@@ -8,6 +8,7 @@ Somebody asks for money with a link: once, by an invoice, or every month for a p
 - **The doorman** (`src/doorman.ts`) lets in whoever the judge says may be in, and takes out whoever may not. It asks the chat itself where somebody stands and never puts anybody out while the network can't be seen. A chat is one adapter (`src/chat/`).
 - **Charged once you are in.** The first payment of a membership waits until the doorman sees them inside. A month that can't be paid keeps them in for the grace, and whoever is out is never charged for it later: that payment is dead before the door shuts.
 
+- **From an exchange** (`src/address.ts`). An exchange can only send. So the buyer's page makes a wallet for one purchase and signs with it while it is empty; we hold the signature, never the key. Once the money is there it goes like any other payment, and what is left only that page can send on. Until it is there the purchase is nobody's sale and keeps nobody from paying.
 - **Frozen.** Right before anything of somebody with an account goes out, `svc-identity` is asked whether they have frozen everything of theirs. If they have, or nobody answers, it stays here and says that it is paused. Once they have thawed it, it goes only while its time lasts. What comes to them and what they take back goes in any case.
 
 ## Practice

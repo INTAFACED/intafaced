@@ -19,7 +19,7 @@ import type {
   Who,
 } from '../../plug.ts';
 import type { Alert, Alerts, Asset, Done, Swap } from '../../plug/markets.ts';
-import type { Gap, Money, MoneyPreview, MoneyReviewed, Move, Way } from '../../plug/money.ts';
+import type { Gap, Money, MoneyPreview, MoneyReviewed, Move, Place, Way } from '../../plug/money.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import { HouseIs, useStepOf, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
@@ -293,9 +293,11 @@ test('the phone reviews the selected route with an amount from that source only'
     partial<Way>({ from: 'wallet', to: 'trading', most: '110.05' }),
     partial<Way>({ from: 'wallet', to: 'spending', most: '110.05' }),
   ];
+  const why = 'Your waiting ETH order can open a trade, so up to $303.30 stays behind it.',
+    places = [partial<Place>({ where: 'trading', because: [{ what: 'order', market: null, words: why }] })];
   const preview = vi.fn(() => partial<MoneyPreview>({ problems: [], fee: null, way: null }));
   const plug = partial<Plug>({
-    money: partial<NonNullable<Plug['money']>>({ ways: live(ways), preview }),
+    money: partial<NonNullable<Plug['money']>>({ ways: live(ways), places: live(places), preview }),
     account: live(partial<Account>({})),
     markets: live([]),
     holdings: live([]),
@@ -324,11 +326,14 @@ test('the phone reviews the selected route with an amount from that source only'
       // phone.css makes these other, stacked pairs display as blocks even inside a flex row.
       expect(row.matches('.two:not(.fct, .y-row)')).toBe(false);
     }
+    // Catches: a sum that may leave, with no word on why it isn't all of it, and that word beside another place's sum.
+    expect(box.textContent).toContain(why);
     press(box, '50%');
     expect(preview).toHaveBeenLastCalledWith({ do: 'move', asset: 'USDC', from: 'trading', to: 'wallet', amount: '21' });
     press(from, 'Wallet');
     expect(button(from, 'Wallet').getAttribute('aria-pressed')).toBe('true');
     expect(button(to, 'Trading').getAttribute('aria-pressed')).toBe('true');
+    expect(box.textContent).not.toContain(why);
     press(box, 'Review');
     expect(open).not.toHaveBeenCalled();
     press(to, 'Spending');

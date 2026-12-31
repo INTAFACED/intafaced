@@ -280,6 +280,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       state,
       late,
       ...(unread ? { unread } : {}),
+      ...(one.key.startsWith('pay-yourself:rule:') ? { payday: one.key } : {}),
       now: told[state],
       steps: stepsOf(steps, behind, over),
       expected:
