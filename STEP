@@ -4,15 +4,19 @@ const names=p=>p.evaluate(()=>{const k=Object.keys(localStorage).filter(k=>/desk
 const open=async p=>{ if(!await p.getByLabel('Name for this desk').isVisible().catch(()=>false)){ await p.getByRole('button',{name:'Desks',exact:true}).click(); await p.getByLabel('Name for this desk').waitFor(); } };
 const save=async (p,n)=>{await open(p); await p.getByLabel('Name for this desk').fill(n); await p.getByLabel('Name for this desk').press('Enter'); await p.waitForTimeout(700)};
 const menu=async p=>{await open(p); const r=await p.locator(':popover-open').innerText(); await p.keyboard.press('Escape'); await p.waitForTimeout(300); return r.replace(/\s+/g,' ')};
-const B=t.B; await page.reload(); await B.reload(); await page.waitForTimeout(3000);
-// A deletes Alpha and renames Bravo; B, still showing both, then saves, undoes and redoes
-await page.bringToFront(); await open(page); await page.getByRole('button',{name:'Delete Alpha'}).click(); await page.waitForTimeout(500);
-await open(page); await page.getByRole('button',{name:'Rename Bravo'}).click(); const n=page.getByLabel('Name',{exact:true}); await n.fill('Zulu'); await n.press('Enter'); await page.waitForTimeout(700);
-print('after A', await names(page));
-await B.bringToFront(); await B.keyboard.press('Escape'); await save(B,'Delta'); print('after B save', await names(page));
-await B.keyboard.press('Alt+KeyZ'); await B.waitForTimeout(800); print('after B undo', await names(page));
-await B.keyboard.press('Alt+Shift+KeyZ'); await B.waitForTimeout(800); print('after B redo', await names(page));
-await page.reload(); await B.reload(); await page.waitForTimeout(3000);
-print('after reload A', await names(page));
-print('A shows', (await menu(page)).match(/Yours (?!first).*?Save this|Yours Charlie.*?Save/)?.[0]);
-await t.snap('after-delete');
+const B=t.B;
+await page.goto(url); await B.goto(url); await page.waitForTimeout(3000);
+const loss=p=>p.locator('input').filter({has:p.locator('xpath=self::input')}).and(p.getByRole('textbox',{name:/lose|loss/i})).first();
+await page.bringToFront(); let f=page.getByLabel(/How much can you lose/i).first(); if(!await f.count()) f=page.getByRole('textbox').filter({visible:true}).last();
+await f.fill('777');
+// B picks another market and adds a box while A holds a typed order
+await B.bringToFront(); await B.getByRole('button',{name:/^ETH [\d,.]+/}).first().click(); await B.waitForTimeout(1200);
+await B.getByRole('button',{name:'Add a box',exact:true}).click(); await B.waitForTimeout(1200);
+print('add menu', (await B.locator(':popover-open').innerText()).replace(/\s+/g,' ').slice(0,300));
+await B.locator(':popover-open').getByRole('button',{name:/^Scanner/}).click(); await B.waitForTimeout(1500);
+await t.snap('A-typed');
+const title=p=>p.evaluate(()=>document.body.innerText.match(/[A-Z0-9]+-PERP/)?.[0]);
+print('A market',await title(page),'A url',new URL(page.url()).pathname,'A value', await f.inputValue(), 'B market', await title(B));
+await page.bringToFront(); await save(page,'Mine'); print('A after its own save',await title(page), await f.inputValue());
+await page.reload(); await page.waitForTimeout(3000);
+print('kept', await page.evaluate(()=>{const k=Object.keys(localStorage).find(k=>/desk:boxes$/.test(k)); const d=JSON.parse(localStorage[k]); return {links:d.links, boxes:d.all.map(s=>[s.name, Object.values(s.at).map(x=>Object.values(x.boxes).map(b=>b.kind).join(','))])}}));
