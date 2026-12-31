@@ -1,4 +1,3 @@
-await page.getByRole('button',{name:'Back'}).first().click(); await page.waitForTimeout(3000);
-const o=page.getByText(/Buy ETH for \$200/).first(); await o.scrollIntoViewIfNeeded().catch(()=>{});
-await t.snap('orders-after2');
-return (await kit.squash(page.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…').match(/From your wallet.{0,400}/g);
+await page.getByRole('tab',{name:'Activity'}).first().click(); await page.waitForTimeout(8000);
+await t.snap('activity');
+return (await kit.squash(page.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(60,900);
