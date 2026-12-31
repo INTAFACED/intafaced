@@ -127,7 +127,11 @@ export function Days({
       </div>
       <div className="closed" style={{ flex: closed }}>
         <b>The last {dayWords(closed)}</b>
-        {last ? <span>{last === 'closed' ? 'Closed until you open them, once' : 'No check here: you have seen them before'}</span> : null}
+        {last ? (
+          <span>
+            {last === 'closed' ? 'Closed until you open them, once' : `No check here: you have seen ${closed === 1 ? 'it' : 'them'} before`}
+          </span>
+        ) : null}
       </div>
     </div>
   );
