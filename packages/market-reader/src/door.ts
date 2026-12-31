@@ -58,7 +58,8 @@ export interface ReaderSocket {
   close(): void;
   onopen: (() => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
-  onclose: (() => void) | null;
+  /** External: the code and the words the exchange closed with; 1006 says that the line broke without any. */
+  onclose: ((event?: { readonly code: number; readonly reason: string }) => void) | null;
   onerror: (() => void) | null;
 }
 
@@ -204,7 +205,7 @@ export function platformSocket(url: string): ReaderSocket {
   };
   ws.onopen = () => socket.onopen?.();
   ws.onmessage = (event) => socket.onmessage?.({ data: event.data });
-  ws.onclose = () => socket.onclose?.();
+  ws.onclose = ({ code, reason }) => socket.onclose?.({ code, reason });
   ws.onerror = () => socket.onerror?.();
   return socket;
 }

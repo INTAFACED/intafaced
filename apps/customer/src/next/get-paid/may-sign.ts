@@ -28,9 +28,14 @@ export interface Read {
   readonly freeDays: number;
   /** Their leader keeps a place for them, so its first payment has a day of its own. This is the one that stood on their screen, in milliseconds. */
   readonly begins?: number;
-  /** The money comes from an exchange, so the first payment can be taken for longer. */
+  /** The money comes from an exchange, and the time it pays for begins with it. So each payment can be taken for that much longer. */
   readonly waits?: boolean;
 }
+/** The day of its first payment, as it stands on their screen: a lower price is signed for that very day. */
+export const beginsAt = ({ payments }: Pick<Purchase, 'payments'>): number | undefined => {
+  const first = payments.find((p) => p.n === 1);
+  return first === undefined ? undefined : Date.parse(first.startsAt);
+};
 function wrongDays(
   all: readonly { readonly n: number; readonly from: number; readonly until: number }[],
   { every, freeDays, begins: shown, waits = false }: Read,
@@ -47,17 +52,18 @@ function wrongDays(
     const since = before === undefined ? null : (p.from - before.from) / (p.n - before.n);
     return (
       p.until > p.from &&
-      p.until - p.from <= Math.max(open, i === 0 && p.n === 1 && waits ? HOUR + longer : 0) &&
+      p.until - p.from <= Math.max(open, p.n === 1 && waits ? HOUR : 0) + longer &&
       (since === null || (since >= least && since <= most))
     );
   });
-  // Nothing begins before the free days are over, and the first one is never later than the time one payment lasts. Whoever read a day signs that one.
+  // Nothing begins before the free days are over, and the first one is never later than the time one payment lasts. Whoever read a day signs that one, for
+  // as long as it can still be taken: the price can fall while its payment is due.
   const begins =
     first.n === 1
       ? shown !== undefined
-        ? first.from === shown && first.from >= now - HOUR - OFF
+        ? first.from === shown && first.from >= now - Math.max(open, HOUR) - longer - OFF
         : first.from >= now + freeDays * DAY - HOUR - OFF && first.from <= now + freeDays * DAY + most + OFF
-      : first.from >= now - open - OFF;
+      : first.from >= now - open - longer - OFF;
   return inRow && begins ? null : OTHER_DAYS;
 }
 /**

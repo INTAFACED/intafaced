@@ -28,6 +28,7 @@ import { EXAMPLE_TRADING } from './trading.js';
 import {
   caseOf,
   cameUnits,
+  dueAfter,
   groupBy,
   isByCard,
   isGone,
@@ -38,6 +39,7 @@ import {
   isSaid,
   isSold,
   isStray,
+  isTrial,
   isUnsigned,
   NOBODY,
   payingOf,
@@ -299,6 +301,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
         // Whoever has left is asked first whether they want to go on at all.
         asks: running && member.seat === 'left' ? 'stop' : cheaper ? 'cheaper' : again ? 'again' : null,
         off: '0',
+        freeDays: isTrial(w) ? offer.free_days : 0,
         refused: state === 'to_sign' ? (saidNo(payments.find((p) => p.signature === null)?.no_code ?? null)?.message ?? null) : null,
         seat,
         payments: payments.map((p) => paymentOf(app, p, { verdict, backs })),
@@ -352,7 +355,7 @@ export function memberOf(app: App, w: Whole): Member {
     invite: waits ? member.invite : null,
     // A month that nobody has signed, or whose time is far, isn't the leader's money and isn't shown as if it were.
     payments: payments
-      .filter((p) => isSold(p) || (p.signature !== null && now !== null && p.valid_after < now))
+      .filter((p) => isSold(p) || (p.signature !== null && now !== null && dueAfter(p) < now))
       .map((p) => paymentOf(app, p, { verdict, backs }))
       .map((p) => (p.why === 'paused' ? { ...p, why: null } : p)),
     joinedAt: member.created_at.toISOString(),
@@ -464,7 +467,7 @@ export function aheadOf(judged: readonly { w: Whole; v: Verdict }[], now: bigint
     if (w.offer.kind !== 'member' || !['on', 'going', 'door', 'short', 'paused', 'ends'].includes(v.state)) continue;
     const signed = w.payments.filter((p) => v.later.has(p.id));
     for (const p of signed) {
-      const from = p.valid_after + 1n;
+      const from = dueAfter(p) + 1n;
       if (from > until || v.later.get(p.id) !== null) continue;
       const at = from - (from % QUARTER);
       const day = days.get(at) ?? { units: 0n, count: 0 };
