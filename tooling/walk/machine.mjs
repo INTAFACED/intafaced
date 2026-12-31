@@ -1,7 +1,7 @@
 // The part of a walk that runs on GitHub's machine (.github/workflows/walk.yml). `settings` prints how the stack starts;
 // as the action's main it opens a signed-in tester, then takes one step after another from its walks/ branch.
 import { spawn, spawnSync } from 'node:child_process';
-import { X509Certificate, createHash } from 'node:crypto';
+import { X509Certificate, createECDH, createHash } from 'node:crypto';
 import { cpSync, globSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -35,6 +35,9 @@ async function settings() {
     LOCAL_STACK_ROOMS: 'all',
     ...partSettings('all'),
     BETA_PUSH_GATEWAY: 'off',
+    // No message leaves this machine: what a phone would get is written down, and `kit.phone()` reads it.
+    NOTIFY_PUSH_TEST_OUTBOX: path.join(process.env.LOCAL_STACK_STATE, 'push-outbox.log'),
+    NOTIFY_PUSH_PUBLIC_KEY: createECDH('prime256v1').generateKeys('base64url'),
   };
   delete env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS;
   for (const [name, value] of Object.entries(env)) console.log(`${name}=${value}`);
