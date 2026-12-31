@@ -61,6 +61,14 @@ export function everyday(t, user) {
       await press(button(form, '+ Target'));
       await box('Target price').fill(String(target));
     }
+    // In a browser that has not traded yet the form asks for that once, and for our fee, where Review will stand.
+    const ask = form.getByRole('button', { name: /^(Allow trading|Agree to the fee)/ }).first();
+    const busy = form.getByText(/^(Waiting for|Allowing|Agreeing to) /).first();
+    const end = performance.now() + (here.patience ?? 10_000);
+    for (let clear = 0; clear < 2 && performance.now() < end; await wait(300)) {
+      if (await vis(ask)) await press(ask).catch(() => {});
+      clear = (await vis(ask)) || (await vis(busy)) ? 0 : clear + 1;
+    }
     return confirmed(front, front.theTrade(page), send, `${side} ${worth ?? 'the suggested size'} of ${coin}`);
   }
 
