@@ -9,6 +9,7 @@
  * A story that fails is told again with everything left out that it doesn't need. SHORT=0 leaves that away.
  */
 import { appendFileSync } from 'node:fs';
+// oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the stories have a clock of their own; this only lets a slow machine finish what it is at
 import { setTimeout as breathes } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { storySeeds } from '../../../../../../tooling/vitest/seeds.mjs';
@@ -40,7 +41,7 @@ const STORIES = Number(process.env['STORIES'] ?? 300);
 const SEEDS = storySeeds({
   count: STORIES,
   // These once found something, on the first versions of what they play.
-  failed: [205_092, 210_658, 221_667, 225_096],
+  failed: [205_092, 210_658, 221_667, 225_096, 554_084, 566_933, 627_691],
   about: [
     'apps/customer/src/next/live/from-wallet',
     'apps/customer/src/next/live/moves/sending',
@@ -107,14 +108,14 @@ async function plays(story: Story): Promise<Told> {
       await clock.runs(after);
       await world.plays(move);
       await clock.runs(0);
-      for (const page of tabs) (judge.cards(page), judge.rows(page));
+      for (const page of tabs) judge.sees(page);
     }
     // Nothing goes wrong any more, and whatever can still arrive does.
     await clock.runs(20_000);
     world.calms();
     for (let n = 0; n < 5; n += 1) {
       await clock.runs(60_000);
-      for (const page of tabs) (judge.cards(page), judge.rows(page));
+      for (const page of tabs) judge.sees(page);
     }
     await clock.runs(11 * 60_000);
     judge.ends();
@@ -139,7 +140,7 @@ async function plays(story: Story): Promise<Told> {
           for (let k = 0; k < 40 && page.run; k += 1) await clock.runs(15_000);
         };
         if (!last?.ok) for (const which of [0, 1]) await goes({ does: 'go on', tab, which });
-        if (!last?.ok && n > 0) await goes({ does: 'pay', tab, amount: '20' });
+        if (!last?.ok && n > 0) await goes({ does: 'pay', tab, amount: n % 2 === 1 ? '20' : String(20 + n) });
         await clock.runs(20_000);
       }
       if (!(last?.ok && !last.words))
