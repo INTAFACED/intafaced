@@ -1,0 +1,12 @@
+const p = await home(); const g = p.page; globalThis.L = p; g.setDefaultTimeout(30000);
+await kit.price('ETH', 1640); await g.waitForTimeout(1500);
+await g.getByRole('button', { name: 'Open the desk' }).click(); await g.waitForTimeout(6000);
+await g.getByRole('button', { name: /^ETH / }).first().click(); await g.waitForTimeout(4000);
+const f = g.locator('form:visible').first();
+await f.getByRole('button', { name: /^(Short|Sell)/ }).first().click(); await f.getByRole('button', { name: 'Market' }).first().click(); await g.waitForTimeout(800);
+await f.locator('input:visible:not([type=checkbox])').first().fill('800'); await g.getByLabel('Trailing').first().check(); await g.waitForTimeout(500);
+await f.getByRole('button', { name: '+ Target' }).first().click(); await g.waitForTimeout(500);
+await f.getByRole('button', { name: /Another target/ }).first().click(); await g.waitForTimeout(1500);
+await p.snap('ticket');
+await f.getByRole('button', { name: /^(Review|Allow|Agree)/ }).first().click(); await g.waitForTimeout(5000);
+print((await g.getByRole('dialog').first().innerText().catch(() => 'none')).slice(0, 900));
