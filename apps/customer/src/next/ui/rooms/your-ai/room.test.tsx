@@ -500,7 +500,9 @@ const prices = partial<ReturnType<Plug['candles']>>({
     }),
     older: async () => false,
   }),
-  candles = vi.fn<Plug['candles']>(() => prices);
+  nothing = partial<ReturnType<Plug['candles']>>({ ...still({ is: 'unknown' as const, why: 'no such market' }), older: async () => false }),
+  // As the exchange: it knows its own names only, and a coin alone isn't one (#21634 asked for "SOL", and no line was ever drawn).
+  candles = vi.fn<Plug['candles']>((market) => (market.endsWith('-PERP') ? prices : nothing));
 function connecting() {
   const list = said<{ enabled: boolean; invite?: AssistantInvite; jobs: AssistantJob[] }>({ enabled: true, jobs: [] }),
     save = vi.fn(),
@@ -550,7 +552,8 @@ it.each([false, true])('shows somebody new one thing to ask for, on the real pri
   expect(one.host.querySelectorAll('.ai-days svg')).toHaveLength(1);
   expect(one.host.querySelector('.ai-days .closed svg')).toBeNull();
   await one.press('SOL');
-  expect(candles).toHaveBeenLastCalledWith('SOL', '4h');
+  expect(candles).toHaveBeenLastCalledWith('SOL-PERP', '4h');
+  expect(one.host.querySelectorAll('.ai-days svg')).toHaveLength(1);
   const rule = one.host.querySelector('.ai-rule')?.textContent ?? '',
     ask = one.host.querySelector('.ai-example q')?.textContent ?? '';
   for (const [asked, shows] of [
