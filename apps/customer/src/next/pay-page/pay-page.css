@@ -431,12 +431,6 @@
     --bf: 12.5px;
   }
 }
-/* The next payment is weeks away: one line, and the address when they want it. */
-.gp-page .gp-top.calm {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px;
-}
 .gp-page .gp-pays {
   list-style: none;
   &:empty {
@@ -585,7 +579,6 @@
       --bf: 14px;
     }
     & .gp-top.calm {
-      grid-template-columns: minmax(0, 1fr);
       & .press {
         --bh: 44px;
         --bf: 14px;

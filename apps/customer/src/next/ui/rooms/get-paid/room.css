@@ -507,6 +507,9 @@
     text-wrap: pretty;
   }
 }
+.glass .gr-sure > .press {
+  --bh: 32px;
+}
 .ph .gr-list > .rk-note {
   padding: 0 16px 14px;
 }
