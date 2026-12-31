@@ -1,13 +1,19 @@
-await page.getByRole('button', { name: /^ETH 3,/ }).first().click();
-await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Add a box' }).click();
-await page.waitForTimeout(700);
-await t.snap('add');
-await page.getByRole('button', { name: /^Alerts/ }).last().click({ timeout: 5000 }).catch((e) => print(String(e).slice(0, 400)));
-await page.waitForTimeout(2500);
-await page.keyboard.press('Escape');
-await t.snap('box');
-await page.getByRole('button', { name: 'New alert' }).last().click({ timeout: 5000 }).catch((e) => print(String(e).slice(0, 400)));
-await page.waitForTimeout(2500);
-await t.snap('form');
-return page.evaluate(() => document.querySelector('.alertsBox')?.innerText ?? 'none');
+const n = kit.phone().length;
+const box = page.locator('.alertsBox');
+// ETH 1h RSI below 30, as soon as it happens, so a planted price can ring it within the hour
+await box.getByRole('button', { name: 'As soon as it happens' }).click();
+await box.getByRole('button', { name: 'Set the alert' }).click();
+await page.waitForTimeout(3000);
+const first = await box.innerText();
+// funding above
+await page.getByRole('button', { name: 'New alert' }).last().click();
+await page.waitForTimeout(800);
+await box.getByLabel('What it follows').selectOption({ label: 'Funding an hour' });
+await page.waitForTimeout(500);
+await t.snap('funding');
+const funding = await box.locator('.cond-says').innerText();
+await box.getByLabel('The number').fill('0.02');
+await box.getByRole('button', { name: 'Set the alert' }).click();
+await page.waitForTimeout(3000);
+await t.snap('two');
+return { first, funding, both: await box.innerText(), phone: kit.phone().slice(n), kit: Object.keys(kit), price: String(kit.price).slice(0, 600) };
