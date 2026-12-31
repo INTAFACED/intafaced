@@ -207,11 +207,10 @@ export class PretendNode {
         this.stateAt(params[1]);
         return numberToHex(10n ** 20n);
       case 'eth_getCode':
-        this.stateAt(params[1]);
-        return world.contractAt(hexOf(String(params[0])))?.code ?? '0x';
+        return world.contractAt(hexOf(String(params[0])), this.stateAt(params[1]).number)?.code ?? '0x';
       case 'eth_getStorageAt': {
-        const contract = world.contractAt(hexOf(String(params[0])));
         const block = this.stateAt(params[2]);
+        const contract = world.contractAt(hexOf(String(params[0])), block.number);
         return contract?.storage?.(hexOf(String(params[1])), world.stateOf(contract, block)) ?? EMPTY;
       }
       case 'eth_gasPrice':
