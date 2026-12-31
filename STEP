@@ -1,2 +1,3 @@
-const pg=p.page; await p.snap('after-2signs');
-return (await pg.locator('body').innerText()).slice(0,2000) + '\n---\n' + (await pg.locator('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,500);
+const x = await page.locator('main, body').first().innerText(); const i = x.indexOf('This start is over for good');
+await t.snap('laptop-after-phone-start');
+return 'stands:'+(i>=0)+'\n'+x.slice(0,200)+'\n...\n'+x.slice(Math.max(0,i-700), i+200);
