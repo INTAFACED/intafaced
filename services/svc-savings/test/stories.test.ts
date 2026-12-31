@@ -11,7 +11,7 @@ import type { z } from 'zod';
 import { storySeeds } from '../../../tooling/vitest/seeds.mjs';
 import { Judge, toldOf, type Told } from './support/judge.js';
 import { Line } from './support/line.js';
-import { units, until, usd, World, type Human } from './support/world.js';
+import { units, until, usd, World, type Human, type Order } from './support/world.js';
 
 /**
  * Random stories. A few people at once switch savings on and off, pay, get money, freeze their account and have good and bad days, each in an order of
@@ -30,7 +30,7 @@ const ABOUT = [
 const FAILED: readonly number[] = [328373018, 1200009, 2704000];
 const SEEDS = storySeeds({ count: Number(process.env.RUNS ?? 2), from: process.env.SEED, failed: FAILED, about: ABOUT });
 const [PEOPLE, STEPS] = [3, 11];
-/** So long the longest wait there is can take: a move that never happens is over after 20 seconds, or after 80 where a wrong time was believed. */
+/** So long the longest wait there is can take: a move that never happens is over after 30 seconds, or after 90 where a wrong time was believed. */
 const REST_S = 180;
 
 /** So long what came out for a payment stays in the wallet. */
@@ -38,7 +38,7 @@ const SETTLE_S = 3;
 
 let w: World, judge: Judge, lossy: string, line: Line;
 beforeAll(async () => {
-  w = await World.create({ SAVINGS_MOVE_SECONDS: '20', SAVINGS_PAYING_SECONDS: '20', SAVINGS_SETTLE_SECONDS: String(SETTLE_S) }, 2);
+  w = await World.create({ SAVINGS_MOVE_SECONDS: '30', SAVINGS_PAYING_SECONDS: '20', SAVINGS_SETTLE_SECONDS: String(SETTLE_S) }, 2);
   line = await Line.to(w.chain.url);
   w.env.SAVINGS_RPC_URL = line.url;
   await w.start();
@@ -207,10 +207,10 @@ class Story {
       this.bad(who, [`$${terms.amount} was promised to somebody, and the wallet couldn't pay it: ${last}`]),
     );
   }
-  private async pays(told: Told, amount: string): Promise<boolean> {
+  private async pays(told: Told, amount: string, order?: Order): Promise<boolean> {
     const { who, paid } = told;
     if (units(amount) === 0n) return true;
-    const terms = await w.order();
+    const terms = order ?? (await w.order());
     // Kept from before the first try on: an answer that got lost may have laid it aside.
     const no = await until(
       `${who.key}: a payment to be answered`,
@@ -225,14 +225,14 @@ class Story {
     return true;
   }
   /** So that this much is free in their wallet. What the service says became of it. Most ask again when it is no. */
-  private async brings({ who, came }: Told, need: bigint, alone: boolean): Promise<string> {
+  private async brings({ who, came }: Told, need: bigint, { alone, pays }: { alone: boolean; pays: Order }): Promise<string> {
     const mine = { moves: new Set<string>(), alone };
     came.push(mine);
     for (let tries = 0; ; tries++) {
       const id = randomUUID();
       // The same id again is the same question, so it says what became of it as well.
       const once = async () => {
-        const one = await this.asks(who, call.SAVINGS_FILL, { body: { id, need: toAmount(need) } });
+        const one = await this.asks(who, call.SAVINGS_FILL, { body: { id, need: toAmount(need), pays: pays.nonce } });
         if ('is' in one && one.is.move !== null) mine.moves.add(one.is.move.id);
         return one;
       };
@@ -271,11 +271,12 @@ class Story {
     const need = units(free) + this.someOf(savings.canLeaveNow);
     if (need === 0n) return;
     const same = await this.stays(told);
-    const said = await this.brings(told, need, true);
+    const order = await w.order();
+    const said = await this.brings(told, need, { alone: true, pays: order });
     this.say(`${who.key} needs ${toAmount(need)}, has ${free} and ${savings.canLeaveNow} inside: ${said}`);
     if (said !== 'there' && said !== 'enough') return;
     // "It said that the money is there, so I can pay with it."
-    if (!(await this.pays(told, toAmount(need))) && (await same()))
+    if (!(await this.pays(told, toAmount(need), order)) && (await same()))
       this.bad(who, [`$${toAmount(need)} was said to be ${said}, and the payment was refused`]);
   }
   /** Two windows, each with a payment of its own, and together no more than they have. */
@@ -287,27 +288,35 @@ class Story {
     const most = inside > 10_000n ? inside - 10_000n : 0n;
     const all = units(free) + (this.chance(0.3) ? most : this.someOf(toAmount(most)));
     const one = (all * BigInt(20 + Math.floor(this.rand() * 61))) / 100n;
-    const needs = [one, all - one].filter((need) => need > 0n);
+    const needs = await Promise.all([one, all - one].filter((need) => need > 0n).map(async (need) => ({ need, order: await w.order() })));
     const same = await this.stays(told);
-    const said = await Promise.all(needs.map((need) => this.brings(told, need, false)));
+    // Each window pays the moment it reads that its money is there, whatever the other one still waits for.
+    const window = async ({ need, order }: (typeof needs)[number]) => {
+      const its = await this.brings(told, need, { alone: false, pays: order });
+      if (its !== 'there' && its !== 'enough') return { its, isRefused: false };
+      return { its, isRefused: !(await this.pays(told, toAmount(need), order)) && (await same()) };
+    };
+    const both = await Promise.all(needs.map(window));
+    const said = both.map(({ its }) => its);
     this.say(
-      `${who.key} needs ${needs.map(toAmount).join(' and ')} at once, has ${free} and ${savings.canLeaveNow} inside: ${said.join(', ')}`,
+      `${who.key} needs ${needs.map(({ need }) => toAmount(need)).join(' and ')} at once, has ${free} and ${savings.canLeaveNow} inside: ${said.join(', ')}`,
     );
     const areBothThere = said.every((its) => its === 'there' || its === 'enough');
-    for (const [i, need] of needs.entries()) {
-      if (said[i] !== 'there' && said[i] !== 'enough') continue;
-      if ((await this.pays(told, toAmount(need))) || !areBothThere || !(await same())) continue;
+    for (const [i, { need }] of needs.entries()) {
+      if (!areBothThere || !both[i]?.isRefused) continue;
       // The pool can have run dry since. Then there is enough for one of them, and whoever pays first has it.
       const now = await this.knows(who);
       if (units(now.free) + units(now.savings.canLeaveNow) >= need)
         this.bad(who, [`$${toAmount(need)} was said to be there for one of two payments, and it was refused`]);
     }
   }
-  private async freezes({ who, still }: Told): Promise<void> {
+  private async freezes({ who, still, quiet }: Told): Promise<void> {
     const last = still.at(-1);
     if (last && w.identity.frozen.has(who.id)) {
       const { number } = await w.chain.read.getBlock();
       still[still.length - 1] = { ...last, to: number };
+      const at = Date.now();
+      quiet.push({ at, to: at + SETTLE_S * 1_000 });
       w.identity.frozen.delete(who.id);
       return this.say(`${who.key} opens the account again in block ${number}`);
     }

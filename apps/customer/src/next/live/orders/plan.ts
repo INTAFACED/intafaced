@@ -823,8 +823,14 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const then = position && stopsOn(position, others);
   const less = position !== null && compare(then!.closes, stopsOn(position, f.orders).closes) < 0;
   const removes = position ? protectionIn(f, position).filter((kind) => !left.includes(kind)) : [];
-  const rests = restsOf(f, wanted);
-  const keeps = rests.flatMap(amongWords);
+  const found = restsOf(f, wanted);
+  // Only what the exchange leaves there protects the part that filled, when nothing can be set anew.
+  const rests = f.setsNone ? found.map((one) => ({ ...one, exits: one.exits.filter(({ back }) => back <= ZERO) })) : found;
+  const lost =
+    f.setsNone && found.some(({ exits }) => exits.some(({ back }) => back > ZERO))
+      ? ['If its stop or target ends with the order, no new one can be set for the part that filled. You can close that part.']
+      : [];
+  const keeps = [...rests.flatMap(amongWords), ...lost];
   const attached = attachedEndedWords(f, wanted, rests);
   const attachedAcross = attachedEndedWords(f, wanted, rests, true);
   const bareWaiting = waitingExitParentWords(wanted, others, coin);
@@ -850,14 +856,14 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
     ids.length > 1
       ? [`Cancel ${ids.length} ${coin} orders.`, ...keeps].join(' ')
       : rests[0]
-        ? restWords(rests[0])
+        ? [restWords(rests[0]), ...lost].join(' ')
         : isExit(wanted[0]!)
           ? `Cancel your ${single}.`
           : // Several can wait at one price, so the size says which.
             `Cancel your order: ${wanted[0]!.side} ${shown(wanted[0]!.remaining)} ${coin} at ${shown(wanted[0]!.price)}.`,
     ...follows,
   ].join(' ');
-  const holds = keepSteps(f, rests);
+  const holds = f.setsNone ? [] : keepSteps(f, rests);
   const { sums, frees } = givesBack(f, wanted);
   /** What the receipt says once it is done, never the instruction. Each exit it keeps gets an answer of its own, so the cancel answers for itself alone. */
   const cancelled = (some: readonly string[]) => {

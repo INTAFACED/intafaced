@@ -27,6 +27,8 @@ export interface BorrowNow {
   readonly owed: Dec;
   /** The interest so far. What a forced sale lost is not in it. */
   readonly cost: Dec;
+  /** How often it changed so far, by a press or by a sale. Whoever presses says which one they read, so that one wish on two devices is done once. */
+  readonly changes: number;
   /** A year, as a share of one: "0.05" is 5%. Null: not known, and then nothing is lent. */
   readonly yearly: Dec | null;
   /** The most that is lent, as a share of the coin's worth, and the least at once. */
@@ -38,11 +40,12 @@ export interface BorrowNow {
   /** Dollars in trading that can go out, and so can pay it back. Null: not known. */
   readonly mayLeave: Dec | null;
 }
-/** What was read by the person who presses. `most`: at most so much of the coin goes behind it. */
+/** What was read by the person who presses. `behind`: exactly so much more of the coin stands behind it. */
 export interface BorrowAsk {
   readonly amount: Dec;
   readonly coin: string;
-  readonly most: Dec;
+  readonly behind: Dec;
+  readonly changes: number;
 }
 export interface BorrowPart {
   readonly owner: Store<string | null>;
@@ -52,5 +55,5 @@ export interface BorrowPart {
   /** Null: it is done, and the exchange said so. */
   borrow(ask: BorrowAsk): Promise<Refused | null>;
   /** `all`: whatever is owed by then, the hour that is just over included. */
-  repay(ask: { readonly amount: Dec } | 'all'): Promise<Refused | null>;
+  repay(ask: { readonly amount: Dec | 'all'; readonly changes: number }): Promise<Refused | null>;
 }

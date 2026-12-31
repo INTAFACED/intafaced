@@ -375,16 +375,19 @@ export interface StakingDelegateIntent {
 }
 
 /**
- * Dollars borrowed at the venue against a coin the person keeps, signed by the owner's wallet on the main account. The venue puts as much of `behind` in
- * front of the loan as it needs at its own price, and never more than `most`: a price that ran away refuses the loan and takes no more of the coin.
+ * Dollars borrowed at the venue against a coin the person keeps, signed by the owner's wallet on the main account. Exactly `behind.amount` more of that coin
+ * stands behind the loan from then on, so the price at which the venue would sell is the one they read. Where that isn't enough at the venue's own price,
+ * the loan is refused and nothing of the coin is taken.
  * External: Hyperliquid calls the two steps of it `supply` and `borrow` (its page on manual borrows, read 31 Dec 2026).
  */
 export interface BorrowIntent {
   readonly kind: 'borrow';
   readonly asset: string;
   readonly amount: Amount;
-  readonly behind: { readonly asset: string; readonly most: Amount };
+  readonly behind: { readonly asset: string; readonly amount: Amount };
   readonly moveKey: string;
+  /** How often the loan had changed when they read it (`UserVenueLoan.changes`). Has it changed since, on another device too, it is refused. */
+  readonly changes?: number;
 }
 
 /** Pays back up to `amount` of what is owed, never more than that, and frees the coins the rest no longer needs. */
@@ -393,6 +396,8 @@ export interface RepayIntent {
   readonly asset: string;
   readonly amount: Amount;
   readonly moveKey: string;
+  /** As for a loan: what was read before the press. */
+  readonly changes?: number;
 }
 
 export type VenueIntent =
@@ -1238,6 +1243,8 @@ export interface UserVenueLoan {
   readonly owed: Amount;
   /** What the loans of this account have cost so far, in `asset`. */
   readonly charged: Amount;
+  /** How often something was borrowed, paid back or sold for it. Interest doesn't count. */
+  readonly changes: number;
   /** A year's interest as a share of one: 0.05 is 5%. Null: not known, and then nothing is charged and nothing new is lent. */
   readonly yearly: Amount | null;
   /** The most that is lent, as a share of what stands behind it, and the least amount of one loan. */
@@ -2168,10 +2175,12 @@ export function assertSignerMaySign(account: UserVenueAccount, signer: VenueSign
     if (typeof intent.amount !== 'bigint' || compare(intent.amount, ZERO) <= 0)
       throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: `a ${intent.kind} must be positive` });
     if (intent.kind === 'borrow') {
-      const { asset, most } = intent.behind ?? {};
-      if (typeof asset !== 'string' || typeof most !== 'bigint' || compare(most, ZERO) < 0)
-        throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a loan names the coin behind it, and the most of it' });
+      const { asset, amount } = intent.behind ?? {};
+      if (typeof asset !== 'string' || typeof amount !== 'bigint' || compare(amount, ZERO) < 0)
+        throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a loan names the coin behind it, and how much of it' });
     }
+    if (intent.changes !== undefined && (!Number.isSafeInteger(intent.changes) || intent.changes < 0))
+      throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'how often a loan changed is a whole number' });
     assertBusinessKey(venueId, intent.moveKey, 'move key');
   }
   if (intent.kind === 'usd_send') {

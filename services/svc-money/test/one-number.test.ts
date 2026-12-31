@@ -259,6 +259,27 @@ it('money goes back only to who paid it, for no longer than was said, and its ro
   s.see(true);
 });
 
+// Catches: a refund that never gets an answer, because the purchase lies months back and every block since then is searched for it.
+it('looks for what came where the shop saw it, and believes nothing because of that', async () => {
+  const shop = rich();
+  const [buyer, paid] = [guest('50'), payment('50', { to: shop.wallet, toUser: shop.me })];
+  await s.pay(buyer, paid);
+  const block = Number(s.network.newest.number);
+  await s.pass(60);
+  const says = (seen?: number) => {
+    const { nonce, to, amount, diesAt } = payment('10', { to: buyer });
+    const came = { from: buyer, nonce: paid.nonce, ...(seen !== undefined && { block: seen }) };
+    return s.door('get-paid').givesBack({ userId: shop.me, wallet: shop.wallet, nonce, to, amount, diesAt, came });
+  };
+  // A wrong place is no reason for a no, and none at all neither.
+  for (const seen of [block + 3, block + 1_000_000, undefined]) expect(await says(seen)).toEqual({ ok: true });
+  const isSearch = (asked: string) => asked.includes('fromBlock') && !asked.includes(`"fromBlock":"0x${block.toString(16)}"`);
+  s.provider.aim = ({ method, params }) => (method === 'eth_getLogs' && isSearch(JSON.stringify(params)) ? { fault: 'error' } : undefined);
+  await expect(says()).rejects.toThrow('money.unseen');
+  expect(await says(block)).toEqual({ ok: true });
+  s.provider.aim = null;
+});
+
 // Catches: the money of before a payment beside a number from after it, so that the same dollar looks free for a moment.
 it('asks a second time when the next block came while it read one', async () => {
   const { network } = s.running.app;

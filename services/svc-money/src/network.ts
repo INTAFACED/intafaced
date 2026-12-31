@@ -185,25 +185,34 @@ export class Network {
     const { block, moved } = await this.tookIt(numbered, at);
     return { units: moved?.args.value ?? 0n, to: moved && lowerHex(moved.args.to), at: block.time };
   }
-  /** What a signed payment brought, to whom, and in which block. Null: as of this block it hasn't gone, or it was cancelled. */
-  async brought({ from, nonce }: { from: Address; nonce: Hex }, at: Block): Promise<{ to: Address; units: bigint; block: Block } | null> {
+  /**
+   * What a signed payment brought, to whom, and in which block. Null: as of this block it hasn't gone, or it was cancelled. `near`: the block where it is
+   * looked for first.
+   */
+  async brought(
+    { from, nonce, near }: { from: Address; nonce: Hex; near?: bigint | undefined },
+    at: Block,
+  ): Promise<{ to: Address; units: bigint; block: Block } | null> {
     const it = { room: 'get-paid', wallet: from, nonce } as const;
     if (!(await this.taken([it], at)).has(nameOf(it))) return null;
-    const { block, moved } = await this.tookIt(it, at);
+    const { block, moved } = await this.tookIt(it, at, near);
     return moved && { to: lowerHex(moved.args.to), units: moved.args.value, block };
   }
   /** `moved` null: it was cancelled. */
-  private async tookIt({ room, wallet, nonce }: Numbered, at: Block) {
+  private async tookIt({ room, wallet, nonce }: Numbered, at: Block, near?: bigint) {
     const ofIt = { address: this.keeper(room), abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
     let toBlock = at.number;
+    const hint = near !== undefined && near <= at.number ? [{ fromBlock: near, toBlock: near }] : [];
     for (let page = 0; page < MOST_PAGES; page++) {
-      const range = { fromBlock: toBlock >= PAGE ? toBlock - PAGE + 1n : 0n, toBlock };
+      const first = hint.pop();
+      const range = first ?? { fromBlock: toBlock >= PAGE ? toBlock - PAGE + 1n : 0n, toBlock };
       const [used, cancelled] = await Promise.all([
         this.client.getContractEvents({ ...ofIt, ...range, eventName: 'AuthorizationUsed' }),
         this.client.getContractEvents({ ...ofIt, ...range, eventName: 'AuthorizationCanceled' }),
       ]);
       const log = used[0] ?? cancelled[0];
       if (log === undefined) {
+        if (first !== undefined) continue;
         if (range.fromBlock === 0n) break;
         toBlock = range.fromBlock - 1n;
         continue;

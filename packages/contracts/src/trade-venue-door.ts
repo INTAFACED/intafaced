@@ -442,6 +442,7 @@ export const venueLoanSchema = z.object({
   asset: z.string(),
   owed: decimalSchema,
   charged: decimalSchema,
+  changes: z.number().int().nonnegative(),
   yearly: decimalSchema.nullable(),
   most: decimalSchema,
   least: decimalSchema,

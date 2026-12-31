@@ -20,7 +20,7 @@ interface Change {
   ref: { is: 'own_move'; id: string } | { is: 'network'; transaction: string } | null;
 }
 type SpendingDay =
-  | { held: false }
+  | { held: false; noAccount?: true | undefined }
   | {
       held: true;
       day: string;
@@ -70,15 +70,16 @@ export function cashRecord(
   const start = Date.parse(day + 'T00:00:00Z'),
     end = start + DAY;
   const within = (at: number) => at >= start && at < end;
-  if (!bank?.held || bank.day !== day) return { why: 'Spending history is unavailable.' };
+  // Only the bank can confirm that this person has no Spending account.
+  if (!bank || (bank.held ? bank.day !== day : bank.noAccount !== true)) return { why: 'Spending history is unavailable.' };
   if (!chain || chain.day !== day || !chain.opens || !chain.closes || chain.earned === null)
     return { why: 'Wallet and savings history is unavailable.' };
   const through = Date.parse(chain.closes.at);
   const block = BigInt(chain.closes.block);
   if (!Number.isFinite(through)) return { why: 'The wallet’s latest reading has no time.' };
   if (!activity) return { why: 'Wallet activity is unavailable.' };
-  const first = dec(bank.opening),
-    last = dec(bank.closing);
+  const first = bank.held ? dec(bank.opening) : ZERO,
+    last = bank.held ? dec(bank.closing) : ZERO;
   const oldWallet = dec(chain.opens.wallet),
     wallet = dec(chain.closes.wallet),
     oldSavings = dec(chain.opens.worth),
@@ -108,6 +109,7 @@ export function cashRecord(
     const w = change('wallet'),
       s = change('savings'),
       b = change('spending');
+    if (!bank.held && b !== ZERO) return { why: 'Waiting for Spending and Activity to agree.' };
     if (w === ZERO && s === ZERO && b === ZERO) continue;
     // Two blocks can share a second. Even two later payments that net to zero must wait.
     const height = receipt?.block;
@@ -133,7 +135,7 @@ export function cashRecord(
   if (oldWallet + walletChange !== wallet) return { why: 'The wallet and its activity don’t agree yet.' };
   if (oldSavings + savedChange + earned !== savings) return { why: 'Savings and the transfers shown in Activity don’t agree yet.' };
   const fromAside: CashLine[] = [];
-  for (const c of bank.changes) {
+  for (const c of bank.held ? bank.changes : []) {
     const line = bankLine(c);
     if (seen.has(line.id)) return duplicate;
     seen.add(line.id);
@@ -165,7 +167,7 @@ export function cashRecord(
     entries.push(line);
   }
   if (first + bankChange !== last) return { why: 'Spending and its activity don’t agree yet.' };
-  for (const c of bank.fromAside) {
+  for (const c of bank.held ? bank.fromAside : []) {
     const line = bankLine(c, 'Paid from money set aside');
     if (seen.has(line.id)) return duplicate;
     seen.add(line.id);

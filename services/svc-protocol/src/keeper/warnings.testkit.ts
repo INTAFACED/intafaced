@@ -36,13 +36,17 @@ export class MemoryFollowStore implements FollowStore {
   async told(rows: readonly Followed[], block: bigint): Promise<void> {
     this.rows = this.rows.map((one) => (rows.some(this.same(one)) && one.seenBlock < block ? { ...one, seenBlock: block } : one));
   }
-  /** What `postgresOwnAccounts` writes beside the account. Each time is a second later. */
-  private second = 0;
+  /** What `postgresOwnAccounts` writes beside the account. */
   async note({ userId, chainId, account }: { userId: string; chainId: number; account: string }, key: string): Promise<void> {
-    this.second += 1;
-    const own = { key: getAddress(key), since: new Date(Date.UTC(2026, 11, 31) + this.second * 1000) };
     this.rows = this.rows.map((one) =>
-      one.userId === userId && one.chainId === chainId && one.account === account && one.own?.key !== own.key ? { ...one, own } : one,
+      one.userId === userId && one.chainId === chainId && one.account === account ? { ...one, own: getAddress(key) } : one,
+    );
+  }
+  async forget({ userId, chainId, account }: { userId: string; chainId: number; account: string }, key: string): Promise<void> {
+    this.rows = this.rows.map((one) =>
+      one.userId === userId && one.chainId === chainId && one.account === account && one.own === getAddress(key)
+        ? { ...one, own: null }
+        : one,
     );
   }
   async saidSilence(row: Followed, silenceSaid: string): Promise<void> {

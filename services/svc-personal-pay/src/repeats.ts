@@ -93,7 +93,8 @@ export async function createRepeat(
   const [first] = payments;
   if (!first) throw new Error('a repeat without payments');
   return {
-    repeat: repeatOf(app, repeat, { rows: payments }),
+    // Made and signed before: how it stands now, also in a freeze.
+    repeat: payments.some((p) => p.is_signed) ? await readRepeat(app, who, input.id) : repeatOf(app, repeat, { rows: payments }),
     paidTo: first.to_wallet,
     toSign: unsigned.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })),
   };

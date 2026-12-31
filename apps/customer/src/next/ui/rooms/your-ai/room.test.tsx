@@ -204,10 +204,32 @@ it('keeps the funded trading account visible after the job leaves the inbox', as
   runs.now([ran({ id, state: 'waiting', worth: '200', began: null })]);
   const fresh = open();
   await fresh.draw();
-  expect(fresh.says()).toContain('$200 in its account');
+  expect(fresh.says()).toContain('$200.00 in its account');
   await fresh.press('Take it back');
   expect(stop).toHaveBeenCalledWith(id, true);
   expect(bringBack).toHaveBeenCalledWith(id);
+});
+
+// Catches: "$499.628866 in its account" directly above "Bring its $499.62 back" (#21626).
+it('says what lies in an account in cents, as its button does, and names none that holds less than a cent', async () => {
+  const { list, runs, open } = trading(),
+    id = (n: number) => `1234567${n}-1234-8123-9234-123456789abc`;
+  list.now({ enabled: true, canStart: true, jobs: [] });
+  runs.now([
+    ran({ id: id(1), worth: '500.162708' }),
+    ran({ id: id(2), state: 'over', ended: NOW, worth: '499.628866' }),
+    // What stays behind once the whole cents came back.
+    ran({ id: id(3), name: 'Emptied', state: 'over', ended: NOW, worth: '0.008866' }),
+  ]);
+  const page = open();
+  await page.draw();
+  expect(page.says()).toContain('It trades by itself. $500.16 in its account.');
+  expect(page.says()).toContain('It stopped. $499.62 in its account.');
+  expect(page.names()).toContain('Bring its $499.62 back');
+  expect(page.says()).not.toContain('Emptied');
+  await act(async () => runs.now([ran({ id: id(1), state: 'waiting', worth: '199.999999', began: null })]));
+  expect(page.says()).toContain('$199.99 in its account');
+  expect(page.names()).toContain('Take it back');
 });
 
 it('shows both figures anew, and lets a loss trade only after a second press', async () => {
@@ -483,7 +505,7 @@ it('says under Before that a start which never traded is over, also when only it
   await laptop.draw();
   expect(laptop.host.querySelector('output')?.textContent).toBe('none');
   expect(laptop.says()).toContain('Average cross');
-  expect(laptop.says()).toContain('Over. It never traded, and $100 is still in its account');
+  expect(laptop.says()).toContain('Over. It never traded, and $100.00 is still in its account');
   await act(async () => runs.now([{ ...never, worth: '0' }]));
   expect(laptop.says()).toContain('Over. It never traded and holds no money');
   expect(laptop.says()).not.toContain('can’t be read');
@@ -500,7 +522,9 @@ const prices = partial<ReturnType<Plug['candles']>>({
     }),
     older: async () => false,
   }),
-  candles = vi.fn<Plug['candles']>(() => prices);
+  nothing = partial<ReturnType<Plug['candles']>>({ ...still({ is: 'unknown' as const, why: 'no such market' }), older: async () => false }),
+  // As the exchange: it knows its own names only, and a coin alone isn't one (#21634 asked for "SOL", and no line was ever drawn).
+  candles = vi.fn<Plug['candles']>((market) => (market.endsWith('-PERP') ? prices : nothing));
 function connecting() {
   const list = said<{ enabled: boolean; invite?: AssistantInvite; jobs: AssistantJob[] }>({ enabled: true, jobs: [] }),
     save = vi.fn(),
@@ -550,7 +574,8 @@ it.each([false, true])('shows somebody new one thing to ask for, on the real pri
   expect(one.host.querySelectorAll('.ai-days svg')).toHaveLength(1);
   expect(one.host.querySelector('.ai-days .closed svg')).toBeNull();
   await one.press('SOL');
-  expect(candles).toHaveBeenLastCalledWith('SOL', '4h');
+  expect(candles).toHaveBeenLastCalledWith('SOL-PERP', '4h');
+  expect(one.host.querySelectorAll('.ai-days svg')).toHaveLength(1);
   const rule = one.host.querySelector('.ai-rule')?.textContent ?? '',
     ask = one.host.querySelector('.ai-example q')?.textContent ?? '';
   for (const [asked, shows] of [

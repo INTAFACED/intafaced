@@ -145,7 +145,7 @@ export class Promises {
   async goesBack(back: PaymentRow, pay: PaymentRow): Promise<void> {
     const { from_wallet: wallet, to_wallet: to, nonce } = back;
     if (wallet === null || to === null || pay.from_wallet === null) return;
-    const came = { from: pay.from_wallet, nonce: pay.nonce };
+    const came = { from: pay.from_wallet, nonce: pay.nonce, ...(pay.seen_block !== null && { block: Number(pay.seen_block) }) };
     const what = {
       userId: back.owner,
       wallet,

@@ -36,7 +36,7 @@ export async function announcedFor(db: Db, wallet: string, nonces: readonly stri
 }
 
 /** What the payment brought that this gives back, as the network shows it now. */
-async function cameWith(app: App, came: { from: Address; nonce: Hex }) {
+async function cameWith(app: App, came: { from: Address; nonce: Hex; near?: bigint | undefined }) {
   try {
     const known = await proven(app.sql);
     if (known === null) throw new Error('nobody has seen the network yet');
@@ -62,7 +62,7 @@ const WHY = {
 export async function givesBack(app: App, { userId, wallet, nonce, to, amount, diesAt, came: by }: GivesBack): Promise<{ ok: true }> {
   const [asked, came] = [
     { wallet, nonce, to, units: toUnits(amount), diesAt: toSeconds(diesAt), came: by },
-    { from: lowerHex(by.from), nonce: lowerHex(by.nonce) },
+    { from: lowerHex(by.from), nonce: lowerHex(by.nonce), near: by.block === undefined ? undefined : BigInt(by.block) },
   ];
   const brought = await cameWith(app, came);
   await app.sql.begin(async (tx) => {

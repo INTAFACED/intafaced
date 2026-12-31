@@ -46,6 +46,7 @@ import {
   isForCoin,
   isWaiting,
   madeOf,
+  ownOf,
   midnightOf,
   newAccount,
   riskOf,
@@ -674,8 +675,8 @@ export class PracticeEngine {
   }
 
   private writtenNow(tx: AccountChange): ReturnType<AccountChange['written']> {
-    const moved = tx.entries.length > 0 ? this.riskPaid(tx.state) : null;
-    return tx.written(moved ? { value: moved.equity, pnl: madeOf(tx.state, moved.equity) } : null);
+    const moved = tx.entries.length + tx.loanEntries.length > 0 ? this.riskPaid(tx.state) : null;
+    return tx.written(moved ? { value: ownOf(tx.state, moved.equity), pnl: madeOf(tx.state, moved.equity) } : null);
   }
 
   /** It is on disk: from here on it is what the account is. */
@@ -744,7 +745,7 @@ export class PracticeEngine {
 
   private writtenWhole(tx: AccountChange): ReturnType<AccountChange['written']> {
     const moved = this.riskPaid(tx.state);
-    return tx.written(moved ? { value: moved.equity, pnl: madeOf(tx.state, moved.equity) } : null);
+    return tx.written(moved ? { value: ownOf(tx.state, moved.equity), pnl: madeOf(tx.state, moved.equity) } : null);
   }
 
   private takesPlace(no: number, state: AccountState): void {
@@ -2386,6 +2387,8 @@ export class PracticeEngine {
         late.map((s) => s.no),
         () => undefined,
       );
+    // An hour's interest alone can bring a debt to where the exchange sells.
+    for (const { no } of late) if (this.isLoaded(no)) this.checkLoan(this.loaded(no));
     for (const s of this.accounts.values()) {
       try {
         if (s.cancelsAt !== null && s.cancelsAt.getTime() <= now) this.change(s.no, (tx) => this.fireScheduledCancel(tx));
@@ -2415,7 +2418,7 @@ export class PracticeEngine {
   private worthNow(no: number): { readonly value: Amount; readonly pnl: Amount } | null {
     const s = this.accounts.get(no);
     const now = s ? this.riskPaid(s) : null;
-    return s && now ? { value: now.equity, pnl: madeOf(s, now.equity) } : null;
+    return s && now ? { value: ownOf(s, now.equity), pnl: madeOf(s, now.equity) } : null;
   }
 
   private pointOf(no: number): PointRow | null {
