@@ -35,7 +35,7 @@ impl Read for Input {
             return Err(ErrorKind::TimedOut.into());
         }
         if left != self.timeout {
-            self.control.set_timeouts(Some(left))?;
+            self.control.set_read_timeout(left)?;
             self.timeout = left;
         }
         let n = self.stream.read(buf)?;
@@ -277,6 +277,10 @@ impl Iterator for ClientConnection {
                 Err(ReadError::ReadIoError(ref err))
                     if matches!(err.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) =>
                 {
+                    // An idle keep-alive has no outstanding request to answer.
+                    if self.head_left == HEAD_BYTES - 1 {
+                        return None;
+                    }
                     // request timeout
                     let writer = self.sink.next().unwrap();
                     let response = Response::new_empty(StatusCode(408));

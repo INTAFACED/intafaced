@@ -342,9 +342,9 @@ impl Server {
                         }
                         let messages = inside_messages.clone();
                         let ssl = ssl.clone();
-                        let mut sock = Some(sock);
+                        let mut sock = Some((sock, control));
                         tasks_pool.spawn(Box::new(move || {
-                            let sock = match sock.take() {
+                            let (sock, control) = match sock.take() {
                                 Some(sock) => sock,
                                 None => return,
                             };
@@ -363,11 +363,7 @@ impl Server {
                                     // stays silent would stop the server from accepting anyone
                                     // else. The timeout keeps such a peer from holding this
                                     // thread forever.
-                                    let timeouts = match sock.try_clone() {
-                                        Ok(timeouts) => timeouts,
-                                        Err(_) => return,
-                                    };
-                                    if timeouts.set_timeouts(Some(TLS_HANDSHAKE_TIMEOUT)).is_err() {
+                                    if control.set_timeouts(Some(TLS_HANDSHAKE_TIMEOUT)).is_err() {
                                         return;
                                     }
 
@@ -377,7 +373,7 @@ impl Server {
                                         Err(_) => return,
                                     };
 
-                                    if timeouts.set_timeouts(Some(client::READ_IDLE)).is_err() {
+                                    if control.set_timeouts(Some(client::READ_IDLE)).is_err() {
                                         return;
                                     }
 
