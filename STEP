@@ -11,8 +11,4 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='17ec374b'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-const h=async()=>{const t0=Date.now(); const r=await fetch('http://127.0.0.1:'+W.PORTS.bank+'/health',{signal:AbortSignal.timeout(4000)}).then(r=>r.status).catch(e=>e.name); return [r,Date.now()-t0]};
-lap('health',await h(), await W.tool('/standing',{owner:me.id}).then(r=>r.status).catch(e=>e.name));
-lap(await W.rows(sql=>sql`select pid,state,wait_event_type||':'||wait_event as w, (now()-xact_start)::text as age, pg_blocking_pids(pid)::text as by, left(regexp_replace(query,'\s+',' ','g'),150) q from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid() and state<>'idle' order by xact_start limit 14`));
-const cp=process.getBuiltinModule('child_process'),fs=process.getBuiltinModule('fs'); const pid=lifeRuns.bank.pid; const th=fs.readdirSync('/proc/'+pid+'/task'); lap('threads',th.length, th.map(x=>{try{return fs.readFileSync('/proc/'+pid+'/task/'+x+'/wchan','utf8')}catch{return '?'}}).reduce((o,w)=>(o[w]=(o[w]??0)+1,o),{}));
-const log=fs.readFileSync(W.STATE+'/logs/life-svc-bank.log','utf8').split('\n').filter(l=>!/incoming request|recovery job/.test(l)); lap(log.slice(-12).join('\n').slice(-2200));
+const cp=process.getBuiltinModule('child_process'); const pid=lifeRuns.bank.pid; let out=''; for(const c of ['which gdb eu-stack lldb','sudo -n gdb -p '+pid+' -batch -ex "thread apply all bt 25" 2>/dev/null | grep -E "^Thread|svc_bank|service_kit" | cut -c1-230 | head -170']){ try{out+=cp.execSync(c,{encoding:'utf8',timeout:60000,maxBuffer:1e8})}catch(e){out+='['+(e.stdout??'')+' '+String(e.message).slice(0,200)+']'} } lap(out.slice(0,16000));
