@@ -276,6 +276,8 @@ const ACTS: Readonly<Record<string, Act>> = {
   compromised: { do: 'someone got in' },
   codes: { do: 'new recovery codes' },
   dollars: { do: 'dollars' },
+  freeze: { do: 'freeze' },
+  others: { do: 'sign out the others' },
 };
 /** The sentence for an address that leads nowhere. */
 export const nowherePage = (x: Nowhere): Page => ({ k: 'told', good: true, ...x });

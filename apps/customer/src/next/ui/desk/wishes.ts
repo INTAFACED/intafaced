@@ -152,7 +152,7 @@ const STYLE: Readonly<Record<string, readonly [ChartChoice['style'], string]>> =
   heikinashi: ['heikin', 'Heikin-Ashi'],
 };
 const RESULTS =
-  /^(?:(?:show|open)(?: me)? )?(?:my )?(?:results|(?:trade |trading )?(?:stats|statistics|performance)|how (?:am i doing|do i trade))$/;
+  /^(?:(?:show|open)(?: me)? )?(?:my )?(?:results|(?:trade |trading )?journal|(?:trade |trading )?(?:stats|statistics|performance)|how (?:am i doing|do i trade))$/;
 const NOTES =
   /^(?:(?:show|open|find|see|read)(?: me)? )?(?:(?:my|a|the) )?(?:(?:trade |trading )?notes?|(?:trade |trading )?setups|closed trades)$|^(?:add|write|make|take) (?:a |my )?(?:trade )?note$/;
 /** History, opened at one of its lists. */
@@ -225,9 +225,6 @@ function draws(w: Wishes, text: string): Place | null {
 /** Names the box itself doesn't know, so they lead to their panel also when they are said alone. */
 const SLANG: Readonly<Record<string, Kind>> = {
   dom: 'book',
-  journal: 'history',
-  'trading journal': 'history',
-  'trade journal': 'history',
   'time and sales': 'trades',
   'order form': 'ticket',
   'order ticket': 'ticket',
@@ -358,8 +355,15 @@ const SCANS: readonly (readonly [RegExp, string, ScannerChosen])[] = [
     line(
       '(?:oi|open interest)(?: (?:increase|increasing|rising|up|change|changes|growing|gainers|jump|spikes?))|(?:rising|increasing|growing) (?:oi|open interest)',
     ),
-    'Open interest that grew since this desk opened',
+    'Open interest that grew most',
     { sort: 'interest' },
+  ],
+  [
+    line(
+      '(?:oi|open interest) (?:decrease|decreasing|falling|down|shrinking|dropping|drop|losers)|(?:falling|decreasing|shrinking|dropping) (?:oi|open interest)',
+    ),
+    'Open interest that fell most',
+    { sort: 'interest', up: true },
   ],
   [line('(?:highest|most|top|biggest|largest) (?:oi|open interest)'), 'Most open interest', { sort: 'open' }],
   [

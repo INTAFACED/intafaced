@@ -365,7 +365,8 @@ export function spending(get: Get): Answer<Spending> | null {
       },
     ];
   });
-  return { ...now, value: { label: held.label, coins: sure(held.rows), leaves, aside } };
+  const day = has(may) && may.value.held ? may.value.day : null;
+  return { ...now, value: { label: held.label, coins: sure(held.rows), leaves, aside, ...(day ? { day } : {}) } };
 }
 
 /** Read as often as the balances beside it: what is on its way into Spending is in the total only as long as it isn't in the balance yet. */

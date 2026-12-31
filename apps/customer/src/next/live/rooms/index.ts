@@ -12,6 +12,7 @@ import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { PayPart } from '../../plug/rooms/pay';
 import type { SavingsPart } from '../../plug/rooms/savings';
 import type { TillPart } from '../../plug/rooms/till';
+import type { LimitsPart } from '../../plug/rooms/limits';
 import { later, type Later } from '../later';
 import type { pay } from '../moves/sending/pay';
 import type { read } from '../services';
@@ -120,6 +121,17 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'keep',
     needs: ['savings'],
     engine: (deps) => import('./savings').then((m) => m.createSavings(deps)),
+  }),
+  roomOf<LimitsPart>({
+    name: 'limits',
+    title: 'What can leave',
+    called: ['limits', 'limit', 'daily limit', 'what can leave', 'stop payments'],
+    also: 'most in a day off pause wallet still go signed later',
+    tells: 'The most you pay in a day, what can still go to people, and one press that stops it.',
+    sign: 'out',
+    under: 'keep',
+    needs: ['money'],
+    engine: (deps) => import('./limits').then((m) => m.createLimits(deps)),
   }),
 ];
 

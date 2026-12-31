@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { aimOf, evenly, fieldsOf, leftOver, nearestAt, single, standingAims, withOneMore, withoutOne } from './targets.ts';
+import { partsOf, sharesWrong, aimsOf } from '../live/orders/targets';
+import { aimOf, evenly, fieldsOf, leftOver, leftWords, nearestAt, single, standingAims, withOneMore, withoutOne } from './targets.ts';
+import { cmp } from './dec.ts';
 
 const tick = () => '0.5';
 describe('several targets, as a screen begins and reads them', () => {
@@ -64,5 +66,49 @@ describe('several targets, as a screen begins and reads them', () => {
     expect(fieldsOf(halves).map(aimOf)).toEqual(halves);
     expect(fieldsOf([{ at: '104', share: '0.0002' }]).map((one) => one.percent)).toEqual(['0.02']);
     expect(standingAims('3', [{ ...guards[0]!, covers: '3' }])).toBeUndefined();
+  });
+  // Catches: one size step without a target after one was added back with the share it was given, seen on the beta, 31 December.
+  it('one more takes all that the others leave, to the last size step, wherever it stands and whichever went', () => {
+    const lot = '0.00001';
+    for (const size of ['0.05869', '0.0101', '0.00007', '1.23457', '777.77777'])
+      for (const many of [3, 5]) {
+        const parts = partsOf(
+          evenly(many).map((percent, i) => aimOf({ at: String(104 + 4 * i), percent })),
+          size,
+          lot,
+        );
+        const guards = parts.map((covers, i) => ({
+          orderId: String(i),
+          kind: 'target' as const,
+          trigger: String(104 + 4 * i),
+          covers,
+          state: 'armed' as const,
+          rests: 'exchange' as const,
+        }));
+        for (const gone of guards) {
+          if (gone.covers === '0') continue;
+          const stay = guards.filter((one) => one !== gone && one.covers !== '0'),
+            fields = withOneMore(fieldsOf(standingAims(size, stay)!), '100', tick).map((one, i) =>
+              i === stay.length ? { ...one, at: gone.trigger } : one,
+            ),
+            aims = aimsOf({ target: 'none', targets: fields.map(aimOf), side: 'long' });
+          expect(sharesWrong(aims, true)).toBeNull();
+          expect(partsOf(aims, size, lot)).toEqual(parts.filter((one) => one !== '0'));
+          expect(cmp(leftOver(fields), '0')).not.toBe(1);
+          // Nothing is left, so another one begins without a share.
+          expect(withOneMore(fields, '100', tick).at(-1)).toEqual({ at: expect.any(String), percent: '' });
+        }
+      }
+  });
+  it('a share left out on purpose stays without a target, and a little of it never reads as nothing', () => {
+    const chosen = [
+      { at: '104', percent: '30' },
+      { at: '108', percent: '50' },
+    ];
+    expect(partsOf(chosen.map(aimOf), '1', '0.00001')).toEqual(['0.3', '0.5']);
+    expect(leftWords(leftOver(chosen))).toBe('20%');
+    expect(['0.0027', '0.005', '0', '-1'].map(leftWords)).toEqual(['Less than 0.01%', '0.01%', null, null]);
+    // The share it was given goes when its percent is typed over: then what was typed counts.
+    expect(withOneMore(chosen, '100', tick).at(-1)).toEqual({ at: '112', percent: '20', share: '0.2' });
   });
 });
