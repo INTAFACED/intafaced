@@ -74,11 +74,11 @@ async function handle(line: string) {
             ...base,
             result: text({
               pairing: local.pairing,
-              spend: '0',
+              spendAuthority: '0',
               instructions: 'In You → Keys, pair this public code. Never paste a wallet or API key.',
             }),
           };
-        return { ...base, result: text({ ...reply, spend: '0', authority: 'drafts_only' }, !reply.ok) };
+        return { ...base, result: text({ ...reply, spendAuthority: '0', authority: 'drafts_only' }, !reply.ok) };
       } catch {
         return { ...base, result: text({ error: 'No confirmed answer. Check status in the app.' }, true) };
       }

@@ -112,6 +112,16 @@ if (await postgresAvailable(url)) {
       realCosts: true,
       verdict: 'lost_money',
     } as const;
+    const stage = { action: 'progress', id, stage: 'waiting_for_lab' } as const;
+    expect((await jobs.ask(proof(stage))).ok).toBe(false);
+    expect((await jobs.decide(b.id, stage)).ok).toBe(false);
+    expect((await jobs.decide(a.id, stage)).ok).toBe(true);
+    expect(await jobs.ask(proof({ tool: 'status' }))).toMatchObject({
+      ok: true,
+      job: { testProgress: 'waiting_for_lab' },
+      advice: { resume: 'status', repeatTest: false },
+    });
+    expect((await jobs.decide(a.id, { ...stage, stage: 'owner_saw_start' })).ok).toBe(false);
     const input = { action: 'share_test', id, testId: result.testId } as const;
     expect((await jobs.ask(proof(input))).ok).toBe(false);
     expect(
