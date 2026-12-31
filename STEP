@@ -1,9 +1,0 @@
-t = await home('laptop'); const p = t.page;
-await p.goto(new URL('/lab', p.url()).href, { waitUntil: 'domcontentloaded', timeout: 60000 }); await p.waitForTimeout(12000);
-await p.getByRole('button', { name: /Lost money/ }).first().click();
-await p.waitForTimeout(10000);
-await p.getByRole('button', { name: /Let it trade anyway/ }).first().click();
-await p.waitForTimeout(8000);
-await t.snap('new-start');
-const m = (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
-return m.slice(m.indexOf('On new days?'), m.indexOf('On new days?') + 900);
