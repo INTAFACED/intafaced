@@ -46,7 +46,7 @@ import type { StoredVenueAction } from '../../venue/prepared-action-store.js';
 import type { EverythingNow, EverythingOff } from './everything-off.js';
 import type { LabTests, NotNamed, Tested, TestStands } from './lab-tests.js';
 import { ALERT_PATH, alertMessage, newAlertKey } from './alerts.js';
-import { LiveRunError, type LiveRunCode, type LiveRuns } from './live-runs.js';
+import { COPY_STILL_CLOSING, LiveRunError, type LiveRunCode, type LiveRuns } from './live-runs.js';
 import { copiedOf, didForTrades, tradesOf, type DidForTrade } from './run-result.js';
 import type { RunLimits } from './run-limits.js';
 import { holdsPermission, isPermissionEnding } from './run-permission.js';
@@ -368,7 +368,8 @@ export class StrategyDoor {
     // One press on two devices is one start. What decides is the step that stores it; this only saves a signature.
     const stands = run ? null : await signals.store.ofSame({ ...input, userId: principal.userId, runId });
     const alreadyFollowed = input.source === 'trader' ? { alreadyFollowed: true } : {};
-    if (stands !== null) return { run: await this.get(principal, stands), sign: null, test: null, ...alreadyFollowed };
+    if (stands?.isOver) return refuse(...COPY_STILL_CLOSING);
+    if (stands) return { run: await this.get(principal, stands.runId), sign: null, test: null, ...alreadyFollowed };
     // Before the first step too: no account opens and no fee is agreed to for somebody who froze theirs.
     if (!run || run.state === 'signing') await this.deps.live.assertNotFrozen(principal, 'a start');
     const { told, asked } =
@@ -488,7 +489,8 @@ export class StrategyDoor {
     const other = run
       ? null
       : await signals.store.ofSame({ source, followId, trader: shown.trader, userId: principal.userId, runId: runId.toLowerCase() });
-    if (other !== null) return { told: { ...NOTHING_TOLD, stands: other }, asked: asOf(shown, most) };
+    if (other?.isOver) return refuse(...COPY_STILL_CLOSING);
+    if (other) return { told: { ...NOTHING_TOLD, stands: other.runId }, asked: asOf(shown, most) };
     const needsYes = yes?.followId !== followId || !saysYesTo(yes, shown);
     return { told: { ...NOTHING_TOLD, needsYes, follow: { follow: { followId, ...shown, needsYes } } }, asked: asOf(shown, most) };
   }
