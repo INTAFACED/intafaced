@@ -28,6 +28,7 @@ const DRAFT = partial<LabDraft>({
   part: '100',
   rates: null,
   money: '1000',
+  isMoneyNamed: false,
   from: 0,
   until: 1,
   cannot: null,
@@ -153,3 +154,19 @@ for (const size of ['laptop', 'phone'] as const)
     expect(beside).not.toContain('Not tested yet');
     vi.unstubAllGlobals();
   });
+
+// Catches: a test that begins with another amount than the one somebody named, or with $1,000 that nobody can change (#20838).
+it('says what the test begins with, and how to change it where nobody named it', async () => {
+  let draft: LabDraft = { ...DRAFT, money: '10000.5', isMoneyNamed: true };
+  await room({ read: async () => ({ ok: true, value: draft }) });
+  await press('Read it back to me');
+  expect(box.querySelector('.lab-facts')?.textContent).toContain('Money it begins with$10,000.50');
+  expect(box.textContent).not.toContain('You named no money');
+  await act(async () => root.unmount());
+  root = createRoot(box);
+  draft = DRAFT;
+  await room({ read: async () => ({ ok: true, value: draft }) });
+  await press('Read it back to me');
+  expect(box.querySelector('.lab-facts')?.textContent).toContain('Money it begins with$1,000');
+  expect(box.textContent).toContain('add “start with” and the amount to your words');
+});

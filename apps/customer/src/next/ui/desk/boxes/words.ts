@@ -4,6 +4,7 @@ import type { Place } from '../../../base/command';
 import { label } from '../../../base/command/markets.ts';
 import { type Host, marketsOf } from '../../../base/command/rows.ts';
 import { usePlug, useShell, val } from '../core';
+import { putSaid, showBeside } from './asked';
 import { useBench } from './Boxes';
 import { besideWords, built, say } from './say';
 
@@ -31,7 +32,7 @@ export function useDeskWords(): (text: string) => Place | null {
         go: () => {
           popup(null);
           const { area } = store.read();
-          store.said(said.title, built(said, area.w, area.h, store.kinds));
+          putSaid(store, said.title, built(said, area.w, area.h, store.kinds));
           if (said.main && said.main !== market) go('desk', said.main);
         },
       }
@@ -58,7 +59,8 @@ export function useBeside(): NonNullable<Host['beside']> {
       ...(off ? { off } : {}),
       go: () => {
         popup(null);
-        store.showBeside(
+        showBeside(
+          store,
           markets.map((m) => m.id),
           title,
         );

@@ -89,7 +89,7 @@ function outcomeOf(fills: Fills): Pick<VenueFillNotice, 'result' | 'fee' | 'asse
   const left = before.length < fills.length ? null : sub(before.reduce(max, ZERO), amount);
   return {
     ...(fills.every((fill) => fill.realisedPnl !== null)
-      ? { result: formatAmount(totalOf(fills, (fill) => fill.realisedPnl ?? ZERO)) }
+      ? { result: formatAmount(totalOf(fills, (fill) => add(fill.realisedPnl ?? ZERO, fill.settlementAdjustment ?? ZERO))) }
       : {}),
     fee: formatAmount(totalOf(fills, (fill) => add(fill.venueFee, fill.builderFee))),
     asset: first.feeAsset,

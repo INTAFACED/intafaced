@@ -193,6 +193,17 @@ describe('an offer never passes for something else', () => {
     expect(offers.length).toBeGreaterThan(0);
     for (const offer of offers) expect(offer.text).not.toMatch(wrong);
   });
+  // Catches: "start with $10,000" called unreadable because of other words, and an idea offered in its place that begins with $1,000 (#20838).
+  it.each([
+    'Start with $10,000. Buy BTC when the moon is full and it falls 5% in a day, stop 4%',
+    'Buy BTC when it falls 5% in a day, sell when it is up 3%. Start with $10,000.',
+    'Trade Bitcoin when the moon crosses the sun: go long then. Start with $10,000 and reinvest profits.',
+  ])('%s: every idea near it begins with the same money', (text) => {
+    const offers = offersFor(text);
+    expect(offers.length).toBeGreaterThan(0);
+    expect(told(offers)).not.toContain('10000');
+    for (const offer of offers) expect(read(offer.text).startMoney, offer.text).toBe('10000');
+  });
   it('and a size that is one stays', () => {
     for (const said of [
       'buy $500 of SOL when the moon is full',

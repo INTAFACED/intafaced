@@ -3,6 +3,7 @@ import { Fragment, useEffect, useId, useRef, useState, type JSX, type KeyboardEv
 import { abs, cmp, isDec, isZero, plain, toPixel } from '../../base/dec.ts';
 import type { Dec, Known, Time } from '../../plug.ts';
 import type { LabDraft, LabIdea, LabNo, LabNumber, LabResult, LabRow, LabSettings, LabStep, LabTest, LabWait } from '../../plug/lab.ts';
+import { asNamed } from '../../base/as-named.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { Face } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
@@ -625,7 +626,7 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
         <h3>With what</h3>
         <dl className="lab-facts">
           <dt>Money it begins with</dt>
-          <dd>{dollars(draft.money)}</dd>
+          <dd>{asNamed(draft.money)}</dd>
           {draft.from ? (
             <>
               <dt>Days</dt>
@@ -641,6 +642,12 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
               ))
             : null}
         </dl>
+        {draft.isMoneyNamed || lab.waits ? null : (
+          <p>
+            You named no money to begin with, so it is {asNamed(draft.money)}. For another amount,{' '}
+            {lab.pine ? 'set initial_capital in strategy(…)' : 'add “start with” and the amount to your words'}.
+          </p>
+        )}
         <p>The last stretch of these days stays closed, for one final check.</p>
       </section>
       {/* After the yes nothing is asked any more: the lines above say what they chose. */}

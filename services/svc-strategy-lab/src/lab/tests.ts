@@ -15,6 +15,7 @@ import type { z } from 'zod';
 import type { AppFee } from '../env.js';
 import { need } from '../fx.js';
 import { canonical, sha256 } from '../format/check.js';
+import { whyNoStart } from '../format/start-money.js';
 import type { Coins } from '../market/coins.js';
 import { candlesOf, fundingOf, loadCandleSet, sourceById } from '../market/history.js';
 import { workOut, type WorkedOut } from '../engine/work-out.js';
@@ -146,10 +147,8 @@ export class Tests {
         'lab.app_fee_unset',
         "INTAFACED's app fee is not set (LAB_APP_FEE_BPS), and a test without it would look better than the truth",
       );
-    if (parseAmount(request.money) < parseAmount('10'))
-      throw new Refusal('lab.input_invalid', 'start with at least $10: the venue takes no smaller order');
-    if (parseAmount(request.money) > parseAmount('1000000000'))
-      throw new Refusal('lab.input_invalid', 'at most $1,000,000,000: no market here would take more');
+    const no = whyNoStart(request.money);
+    if (no !== null) throw new Refusal('lab.input_invalid', no);
     return { costs, appFee };
   }
   private async refuseBusy(db: Db, accountId: string): Promise<void> {
@@ -461,6 +460,7 @@ export class Tests {
         delayMs: row.delay_ms,
         funding: "the venue's own hourly rates",
       },
+      ...(row.report === null ? { startMoney: row.money } : {}),
       money: row.report,
       trust: row.facts === null ? null : judge(row.facts, tries, noUnseen),
       loss: row.loss,
