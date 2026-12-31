@@ -45,6 +45,11 @@ export function TradeNote({
       className="n-note"
       role="group"
       aria-label="Note"
+      // Whoever goes on to the review has written it. Safari gives a press on a button to this box, so "Cancel" never counts as going on.
+      tabIndex={-1}
+      onBlur={(e) => {
+        if (order && !e.currentTarget.contains(e.relatedTarget)) void note.save();
+      }}
       onKeyDown={(e) => {
         if (e.key !== 'Enter') return;
         e.stopPropagation();

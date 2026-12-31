@@ -6,7 +6,7 @@ export default {
   for: 'Why a trade was taken, in the person’s own words, and the name of its setup, so its results can be counted together.',
   never: [
     'A note belongs to one person and one account, and only they read it.',
-    'Writing it never sends, changes or holds up the order beside it.',
+    'Writing it never touches the order beside it.',
     'It never stands beside another trade than its own.',
     'What another device wrote is never replaced unseen.',
   ],

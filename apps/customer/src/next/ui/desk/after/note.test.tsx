@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Known, Market, Plug } from '../../../plug';
 import { CHANGED, type Noted, type Notes, type TradeNote } from '../../../plug/notes';
 import { Engine } from '../core';
+import { HouseIs } from '../../columns/kit.tsx';
+import { OrderNote as Written } from '../../columns/note.tsx';
 import { pressRow } from '../look/walk';
 import { NotePanel } from './NotePanel';
 import { OrderNote } from './OrderNote';
@@ -164,4 +166,31 @@ test('a note written at the order goes with the next trade there, and the ticket
   expect(sent.map((one) => one.words)).toEqual(['second test of the low']);
   expect(ticket).toBe(0);
   expect(document.querySelector('form form')).toBeNull();
+});
+
+// Catches: what somebody typed beside an order is gone because they went on to the review without a press on "Save", or is kept although they cancelled.
+test('a note beside an order is kept by whoever goes on, and not by whoever cancels', async () => {
+  const { notes, sent } = service(null);
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={{ plug: { notes } } as never}>
+        <Written market="BTC-PERP" held={null} />
+        <button>Review</button>
+      </HouseIs.Provider>,
+    ),
+  );
+  const leave = (to: string | null) =>
+    act(async () => {
+      const next = to === null ? null : [...document.querySelectorAll('button')].find((one) => one.textContent === to)!;
+      document.querySelector('textarea')!.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: next }));
+    });
+  await press('Write why you take this trade');
+  await type('a thought');
+  await leave('Cancel');
+  await press('Cancel');
+  expect(sent).toEqual([]);
+  await press('Write why you take this trade');
+  await type('a better one');
+  await leave('Review');
+  expect(sent.map((one) => one.words)).toEqual(['a better one']);
 });
