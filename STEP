@@ -1,21 +1,12 @@
-for (let n = 1; n <= 3; n++) {
-  const at = [], t0 = Date.now();
-  let lost = false, answered = null;
-  await page.route('**/api/rooms', async (route) => {
-    at.push(Date.now() - t0);
-    if (!lost) { lost = true; await route.abort(); } else await route.continue();
-  });
-  const on = (r) => { if (r.url().includes('/api/rooms') && answered === null) answered = Date.now() - t0; };
-  page.on('response', on);
-  await page.reload();
-  for (let i = 0; i < 100 && !at.length; i++) await page.waitForTimeout(100);
-  await t.ask('payout');
-  const warned = async () => (await page.evaluate(() => document.body.innerText)).includes('can’t check right now whether this is open');
-  const first = await warned(), firstAt = Date.now() - t0;
-  let gone = null;
-  while (Date.now() - t0 < 20000) { if (!(await warned())) { gone = Date.now() - t0; break; } await page.waitForTimeout(250); }
-  print('run', n, 'asked', at.join(','), 'answered', answered, 'warned at', firstAt, first, 'gone at', gone);
-  page.off('response', on);
-  await page.unroute('**/api/rooms');
-  await page.keyboard.press('Escape');
-}
+const got = [];
+page.on('response', async (r) => {
+  if (!/pay-?yourself|payYourself/i.test(r.url())) return;
+  try { const j = await r.json(); const d = j?.result?.data?.json ?? j?.result?.data ?? j?.data ?? j; got.push({ path: new URL(r.url()).pathname, status: r.status(), weekly: d?.weekly, keys: Object.keys(d ?? {}).join(',') }); } catch {}
+});
+await page.reload();
+await t.go('/money');
+await page.waitForTimeout(6000);
+await t.snap('gh-money');
+print(JSON.stringify(got.slice(0, 4)));
+const text = await page.evaluate(() => document.body.innerText);
+print(text.split('\n').filter((l) => /payday|pay yourself|friday|this win|paid for/i.test(l)).join(' | '));
