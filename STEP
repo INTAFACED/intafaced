@@ -1,7 +1,4 @@
-const p = t.page;
-const b = p.getByRole('button',{name:'Hold to freeze'}); const r = await b.boundingBox();
-await p.mouse.move(r.x+r.width/2, r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(6000);
-await t.snap('frozen');
-print((await p.locator('body').innerText()).slice(0,900));
-print(await kit.pressable(p));
-const at = new Date(Date.now() + 7*86400000 + 3600000).toISOString(); await kit.clock(at); print('clock', new Date().toISOString());
+print('who', typeof t.who, typeof t.who?.password, Object.keys(t).join(','));
+const p = t.page; await t.go('/money'); await p.waitForTimeout(6000);
+await t.snap('after-clock');
+print((await p.locator('body').innerText()).match(/[^\n]*(paytwo|frozen|Sign in|Password)[^\n]*/gi));
