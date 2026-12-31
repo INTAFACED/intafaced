@@ -1,12 +1,18 @@
-const win = globalThis.pos, tk = async () => [await page.locator('.ticket').first().getAttribute('data-market'), await page.locator('.ticket input').first().inputValue()].join(' ');
-const q = async () => { const d=win.getByRole('dialog'); return (await d.count()) && await d.first().isVisible() ? (await d.first().innerText()).replace(/\s+/g,' ').slice(0,220) : 'no question'; };
-const keep = async()=>{ await win.getByRole('button',{name:/^Keep /}).click().catch(()=>{}); await win.waitForTimeout(600); };
-// What fits "Try long" for another market
-await win.locator('tr,[role=row],li,div').filter({hasText:/^SOL.*Try long/}).first().getByText(/Try long/).click(); await win.waitForTimeout(1200);
-print('Try long SOL:', await q(), '| ticket', await tk()); await keep(); print('kept', await tk());
-await win.getByRole('tab',{name:/History/}).or(win.getByRole('button',{name:/^History/})).first().click(); await win.waitForTimeout(3000);
-print('HISTORY:', (await win.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500));
-await win.getByText('SOL',{exact:true}).first().click(); await win.waitForTimeout(1200); print('History row SOL:', await q(), '| ticket', await tk()); await win.screenshot({path:'/tmp/walk-20901-20908/gh/pop-history-q.png'}); await keep(); print('kept', await tk());
-await win.getByRole('tab',{name:/Funding/}).or(win.getByRole('button',{name:/^Funding/})).first().click(); await win.waitForTimeout(3000);
-print('FUNDING:', (await win.locator('body').innerText()).replace(/\s+/g,' ').slice(0,400));
-await win.getByRole('tab',{name:/Positions/}).or(win.getByRole('button',{name:/^Positions/})).first().click(); await win.waitForTimeout(1000);
+const tk = async () => [await page.locator('.ticket').first().getAttribute('data-market'), await page.locator('.ticket input').first().inputValue()].join(' ');
+await globalThis.pos.close(); await page.waitForTimeout(1500);
+print(await page.evaluate(()=>[...document.querySelectorAll('[data-menu]')].map(e=>e.dataset.menu).join(', ')), '| main:', (await page.locator('body').innerText()).replace(/\s+/g,' ').match(/Positions.{0,120}/)?.[0]);
+for (const name of ['History','Funding']) {
+  await page.getByRole('tab',{name:new RegExp('^'+name)}).or(page.getByRole('button',{name:new RegExp('^'+name+'$')})).first().click(); await page.waitForTimeout(1200);
+  const id = await page.evaluate(n=>[...document.querySelectorAll('[data-menu]')].map(e=>e.dataset.menu).find(m=>m.startsWith(n)), name.toLowerCase());
+  print('menu', id);
+  const out = page.context().waitForEvent('page',{timeout:20000});
+  await page.locator(`[data-menu="${id}"]`).click(); await page.getByRole('button',{name:/Own window/}).first().click();
+  const win = await out; await win.waitForTimeout(3000);
+  print(name, ':', (await win.locator('body').innerText()).replace(/\s+/g,' ').slice(0,350));
+  const coin = (await win.getByText('SOL',{exact:true}).count()) ? 'SOL' : (await win.getByText('ETH',{exact:true}).count()) ? 'ETH' : null;
+  if (coin) { await win.getByText(coin,{exact:true}).first().click(); await win.waitForTimeout(1200);
+    const d=win.getByRole('dialog'); print(name,'row',coin,':', (await d.count()) ? (await d.first().innerText()).replace(/\s+/g,' ').slice(0,200) : 'no question', '| ticket', await tk());
+    await win.screenshot({path:`/tmp/walk-20901-20908/gh/pop-${name}-q.png`});
+    await win.getByRole('button',{name:/^Keep /}).click().catch(()=>{}); await win.waitForTimeout(600); print('kept', await tk()); }
+  await win.close(); await page.waitForTimeout(1500);
+}
