@@ -156,6 +156,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   let told: string[] = [];
   let busDown = false;
   let ahead = 0;
+  let handOverMs = 10_000;
   let n = 0;
   const id = (tag: string) => `${tag}-${(n += 1)}`;
   let identity: Principal['tier'] | 'unreadable' = 'basic';
@@ -204,11 +205,23 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       freeze,
       now,
     });
-    p = new VenueProtections({ door, store, entryExits: exits, keys, keySeed, closeSlippageBps: CLOSE_BPS, liveTier, freeze, now });
+    p = new VenueProtections({
+      door,
+      store,
+      entryExits: exits,
+      keys,
+      keySeed,
+      closeSlippageBps: CLOSE_BPS,
+      liveTier,
+      freeze,
+      now,
+      handOverMs,
+    });
   }
 
   beforeEach(async () => {
     ahead = 0;
+    handOverMs = 10_000;
     told = [];
     busDown = false;
     sim.setMark(ETH, a('3000'));
@@ -2183,9 +2196,11 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     });
 
     it('ends the key after its time also when the exchange takes nothing, and the stop is told as gone', async () => {
+      handOverMs = 900;
+      build(id('intafaced unit TEST short handover seed'));
+      await send(await p.prepareAgent(person, owner));
       const stop = await arm({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' });
       const spy = vi.spyOn(door, 'submit').mockRejectedValue(new Error('TEST: the exchange is away'));
-      Object.assign((p as unknown as { deps: object }).deps, { handOverMs: 900 });
       await press();
       spy.mockRestore();
       expect(await atExchange()).toEqual([]);
