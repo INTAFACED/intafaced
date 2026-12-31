@@ -1,1 +1,1 @@
-return new Date().toISOString()+' '+globalThis.c?.page.url()
+return new Date().toISOString()
