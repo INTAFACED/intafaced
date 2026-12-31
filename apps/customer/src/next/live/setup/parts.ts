@@ -180,6 +180,7 @@ const FOLLOWS: Readonly<Record<string, Way>> = {
   // By field, so that a switch that lets orders go without a review can never come along with how the ticket opens.
   'desk:order-preferences': fields(SETUP_SETTINGS_NAMESPACE, ['kind', 'leverage', 'sizes', 'sounds']),
   'desk:order-unit': whole(SETUP_SETTINGS_NAMESPACE),
+  'desk:tape-from': whole(SETUP_SETTINGS_NAMESPACE),
   'phone:order-unit': whole(SETUP_SETTINGS_NAMESPACE),
   command: words,
 };

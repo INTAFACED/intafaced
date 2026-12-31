@@ -6209,6 +6209,7 @@ ui/desk/parts/Book.tsx
   =cap → max#0:limit
   =count → min#0:rows | max#0:na | max#1:nb
   =fine → sizeStep
+  =here → plain#0:price
   =level → max#1:max·1 | max#1:lines
   =long → mark
   =max → max#0:a | max#1:b
@@ -6233,25 +6234,25 @@ ui/desk/parts/Book.tsx
   Mark# → mark
   Price grouping → mul·half-up | mul#0:tick
   View only Set limit · # ## → price
-  View only Your order · Ask Bid · Limit at · # ## → price | total ×3 | min·3 ×2 | min#1:fine ×2
   data-price=View only Set limit · # ## → price
-  data-price=View only Your order · Ask Bid · Limit at · # ## → price
+  data-price=· View only Ask Bid · Limit at · # ## → price
   decimals() → min#0:most | min#1:max·0
   heavy=<Trade → size
   inset(0 0 #px) → max·0
-  key=View only Your order · Ask Bid · Limit at · # ## → price
-  limitPrices() set#1 → price
-  limitPrices() → add#0:price
+  key=<div → price
+  key=· View only Ask Bid · Limit at · # ## → price
   onChange=Price grouping → target.value | target
+  onChange=Smallest trade shown → target.value | target
   onClick=View only Set limit · # ## → price
-  onClick=View only Your order · Ask Bid · Limit at · # ## → price
+  onClick=· View only Ask Bid · Limit at · # ## → price
   onScroll=<div → min#0:length
   sizeIn() short#0 → size
   sumOf() short#0 → all
-  title=View only Your order · Ask Bid · Limit at · # ## → size
+  title=· View only Ask Bid · Limit at · # ## → size
   useWay() → last ×2
   value=<option → mul·half-up | mul#0:tick
   · Limit at# → price
+  · View only Ask Bid · Limit at · # ## → price | total ×3 | min·3 ×2 | min#1:fine ×2
   …Paused No asks No bids Grouped Spread → last
   ▲ Bids → pct·0 | share
 ui/desk/parts/ContextPanels.tsx
@@ -6901,6 +6902,14 @@ ui/desk/parts/flow-tools.ts
   largestOf() → worth
   lasting() → max·1
   volumeAtPrice() → low | high
+ui/desk/parts/own-here.tsx
+  , of # → size
+  =at → toStep#0:price | toStep#1:step | plain#0:price
+  =left → sub#0:size | sub#1:filled | filled.remaining | filled
+  =partly → filled ×2
+  Change order → price
+  Your # orders here# → size
+  at # → price
 ui/desk/parts/plan.ts
   .amount → max#1:minValue | div·floor | div#0:sizeValue
   .countTo → max#0:fewest | min#0:most | min#1:n
@@ -7030,6 +7039,10 @@ ui/desk/parts/scans.ts
   vs BTC #h# .show → strength
 ui/desk/parts/shared-link.ts
   =recordOf → shared
+ui/desk/parts/tape-from.ts
+  =rows → value
+  =same → from
+  =worth → mul·floor | mul#0:price | mul#1:size
 ui/desk/protection.ts
   .full → size
   .less → sub#0:was | sub#1:result ×3 | sub#0:previous | sub#0:makes
@@ -11192,7 +11205,7 @@ ui/desk/look-up.ts → 0 | 1
 ui/desk/look/Field.tsx → 0 | 1
 ui/desk/margins.ts → 1 | 0
 ui/desk/parts/ActivityNotice.tsx → 6 | 0
-ui/desk/parts/Book.tsx → 17 | 5
+ui/desk/parts/Book.tsx → 15 | 5
 ui/desk/parts/ContextPanels.tsx → 8 | 4
 ui/desk/parts/DepthCost.tsx → 4 | 2
 ui/desk/parts/Exposure.tsx → 4 | 1
@@ -11225,6 +11238,7 @@ ui/desk/parts/portfolio-risk-sums.ts → 20 | 3
 ui/desk/parts/scanner-feed.ts → 1 | 0
 ui/desk/parts/scanner-rules.ts → 2 | 0
 ui/desk/parts/scans.ts → 7 | 9
+ui/desk/parts/tape-from.ts → 1 | 0
 ui/desk/protection.ts → 5 | 2
 ui/desk/shortcuts.ts → 1 | 0
 ui/desk/waits/index.tsx → 11 | 7
