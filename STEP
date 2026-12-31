@@ -1,9 +1,6 @@
 page.setDefaultTimeout(5000);
-const read = () => page.evaluate(() => { const w=document.querySelector('.window.keyGuide'); const c=document.querySelector('.keyColumns'); const s=[...document.querySelectorAll('.summit .shortcut')].slice(0,3).map(b=>{const r=b.getBoundingClientRect(), y=getComputedStyle(b); return [Math.round(r.width), Math.round(r.height), y.justifyContent]}); return { win: w && Math.round(w.getBoundingClientRect().width), cols: c && getComputedStyle(c).gridTemplateColumns, shortcuts: s }; });
-await page.getByRole('button',{name:'Desk keys'}).click(); await page.locator('.keyColumns').waitFor(); await page.waitForTimeout(600); print('guide 1440', await read()); await t.snap('guide');
-await page.getByText('Change keys').click(); await page.waitForTimeout(900); print('editor 1440', await read()); await t.snap('editor');
-await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-await page.setViewportSize({width:900,height:800}); await page.waitForTimeout(800);
-const k = page.getByRole('button',{name:'Desk keys'}); if (await k.isVisible()) await k.click(); else await page.keyboard.press('?'); await page.waitForTimeout(900); print('guide 900', await read()); await t.snap('guide-narrow');
-if (await page.getByText('Change keys').count()) { await page.getByText('Change keys').click(); await page.waitForTimeout(900); print('editor 900', await read()); await t.snap('editor-narrow'); }
-await page.keyboard.press('Escape'); await page.setViewportSize({width:1440,height:900});
+const ph = await home('phone'); const p = ph.page; p.setDefaultTimeout(5000); await p.waitForTimeout(800);
+await ph.go('/trade/futures').catch(e=>print(String(e).slice(0,150)));
+print('phone url', p.url().split('.invalid')[1], 'desk', await p.locator('.summit').count(), 'deskkeys', await p.getByRole('button',{name:'Desk keys'}).count(), 'search', await p.getByRole('button',{name:/search/i}).count());
+const b = p.getByRole('button',{name:/search/i}); if (await b.count()) { await b.first().click(); await p.waitForTimeout(800); await p.keyboard.type('BTC leaders charts and notify'); await p.waitForTimeout(800); print((await p.locator('body').innerText()).split('\n').filter(l=>/leaders|unknown|Nothing|No /i.test(l)).slice(0,8)); }
+await ph.snap('phone-search');
