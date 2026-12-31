@@ -1,7 +1,16 @@
-const out=[];
-await t.go('/trade/futures?symbol=BTC-PERP').catch(()=>{});
-const box = async (q) => { await t.ask(q); await page.waitForTimeout(2500); return page.evaluate(() => { const i=[...document.querySelectorAll('input,textarea')].find(x=>x===document.activeElement); let e=i; while(e&&e.innerText.length<60) e=e.parentElement; return (i?.value??'?')+' :: '+(e?.innerText??'').replace(/\s+/g,' ').slice(0,300); }); };
-for (const q of ['show me markets with rising open interest','buy $5000 of btc over 30 minutes','referral link','show my spread orders','invoice','average r']) {
-  try { out.push(q+' => '+await box(q)); await t.snap('d-'+q.slice(0,9).replace(/\W/g,'')); } catch(e){ out.push(q+' !! '+String(e).slice(0,200)); }
+// The digits in a name are no amount, before it is known whether somebody can be paid by name.
+const lines = ['pay @trader_783165a38938 0.5 every day', 'pay @trader_783165a38938 0.5', 'send to @trader_783165a38938', 'pay @trader_783165a38938 $0.50 every day', 'send €20 to @ana9', 'send 20 to ana'];
+for (const size of ['laptop', 'phone']) {
+  const w = await open(size);
+  const h = await w.holdBack('rooms', { fail: 503 });
+  await w.page.goto(new URL('/money', w.page.url()).href);
+  await kit.settlePage?.(w.page);
+  let i = 0;
+  for (const line of lines) {
+    print(`${size} HELD "${line}" => ${await w.ask(line)}`);
+    if (i++ < 2) print(await w.snap(`held-${i}`));
+    if (size === 'laptop') await w.page.keyboard.press('Escape');
+  }
+  print(`${size} held ${h.times()} times; asked: ${JSON.stringify(h.asked ?? null)}`);
+  await h.letGo();
 }
-return out.join('\n');
