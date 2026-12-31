@@ -1,6 +1,0 @@
-const p=await home('phone'); const pg=p.page;
-const base=new URL(pg.url()).origin;
-await pg.goto(base+'/trade/futures?symbol=ETH-PERP'); await p.draws(30); await p.snap('desk-phone');
-print(pg.url().replace(/^https:\/\/[^/]+/,''));
-print(await pg.evaluate(()=>JSON.stringify([...document.querySelectorAll('canvas[tabindex]')].map(c=>({box:c.closest('[data-box]')?.dataset.box??null,m:c.closest('.chart')?.dataset.market,w:Math.round(c.getBoundingClientRect().width)})))));
-print((await pg.locator('body').ariaSnapshot()).slice(0,1500));
