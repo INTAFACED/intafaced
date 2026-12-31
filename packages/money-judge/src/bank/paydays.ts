@@ -37,7 +37,8 @@ export class Paydays {
   earns(who: Somebody): void {
     const { dice, at: town } = this.story;
     const mine = town.exchange.of(who);
-    const cents = BigInt(dice.whole(-9_000, 30_000));
+    // Whole dollars, so that a share in whole percent is whole cents: the bank offers it to the last digit, and the book here counts in cents.
+    const cents = BigInt(dice.whole(-90, 300)) * 100n;
     mine.gains.push({ at: Date.now(), owner: dice.one(mine.wallets), cents });
     this.story.say(`${who.name} ${cents < 0n ? 'loses' : 'earns'} ${dollars(cents < 0n ? -cents : cents)} at the exchange`);
   }

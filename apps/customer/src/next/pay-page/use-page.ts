@@ -418,9 +418,16 @@ export function usePayPage(code: string | null) {
   };
   const chat =
     (door: string) =>
-    async (what: string): Promise<PracticeChat | { readonly no: string }> => {
-      const said = await ask(get.PRACTICE_CHAT, { body: { door, account: chatAccount(), do: what } });
-      return said.ok ? said.value : { no: said.words };
+    async (what: string): Promise<(PracticeChat & { readonly says?: string }) | { readonly no: string }> => {
+      const look = (act: string) => ask(get.PRACTICE_CHAT, { body: { door, account: chatAccount(), do: act } });
+      const said = await look(what);
+      if (!said.ok) return { no: said.words };
+      if (said.value.back === null) return said.value;
+      // As if the chat had opened our page again.
+      const came = await ask(get.OPEN_ARRIVE, { body: said.value.back });
+      if (!came.ok) return { no: came.words };
+      const now = await look('look');
+      return now.ok ? { ...now.value, says: came.value.says } : { no: now.words };
     };
   return { now, choose, leave, seePlace, asNew, buy, find, own, keptIt, anew, renew, stop, stay, newDoor, again, chat, look: readBought };
 }

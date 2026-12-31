@@ -36,6 +36,8 @@ async function saleOf(db: Db, ref: string): Promise<CardSale> {
   if (kept === null) throw notFound();
   const { pay, offer } = kept;
   const backs = await db<PaymentRow[]>`SELECT * FROM payments WHERE back_of = ${pay.id} AND kind = 'back'`;
+  // Without a name for the shop it is the seller's own, as on the page they paid on.
+  const [seller] = await db<{ handle: string | null }[]>`SELECT handle FROM people WHERE user_id = ${offer.owner}`;
   return {
     ref,
     payment: pay.id,
@@ -44,7 +46,7 @@ async function saleOf(db: Db, ref: string): Promise<CardSale> {
     amount: toAmount(cameUnits(pay)),
     back: toAmount(sumOf(backs.map(cameUnits))),
     title: offer.title,
-    shop: offer.shop,
+    shop: offer.shop ?? (seller?.handle ? `@${seller.handle}` : null),
     until: (offer.due_at ?? offer.created_at).toISOString(),
     seller: offer.owner,
   };
