@@ -1,0 +1,2 @@
+globalThis.F1 = await kit.another('laptop','f1'); print('f1 ready');
+globalThis.F2 = await kit.another('laptop','f2'); print('f2 ready', !!F1.wallet(), !!F2.wallet());
