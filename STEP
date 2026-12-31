@@ -1,5 +1,7 @@
-await t.go('/desk');
-await t.draws(20);
+await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{});
+await page.getByRole('button',{name:'Open the desk'}).click();
+await t.draws(30);
 await t.snap('desk-laptop');
 print(page.url());
-print((await page.locator('body').ariaSnapshot()).slice(0,5000));
+print((await page.locator('body').ariaSnapshot()).slice(0,4000));
+print(await page.evaluate(()=>JSON.stringify([...document.querySelectorAll('[data-box]')].map(b=>({box:b.dataset.box,market:b.querySelector('.chart')?.dataset.market,canvas:b.querySelectorAll('canvas[tabindex]').length,focusables:[...b.querySelectorAll('.chart [tabindex]')].map(e=>e.tagName).slice(0,4)})))));
