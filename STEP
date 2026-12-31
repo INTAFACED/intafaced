@@ -1,22 +1,10 @@
-const ph = await home('phone');
-await ph.go('/lab').catch(async () => { await ph.page.goto(new URL('/lab', ph.page.url()).href); });
-await ph.page.waitForTimeout(3000);
-const IDEAS = ["grab ETH when it drops 5% since yesterday, sell when it's up 4, stop 3", "ape into SOL when RSI is under 30, sell when RSI is over 70, stop 5%", "load up on BTC when it closes 7% below this week's high, only on Fridays, sell at the close on Thursday, stop 5%", "Buy DOGE when it is cheaper than 50 cents, sell after 1 day, stop 20 basis points", "Short BTC when the 14 RSI is above 70, cover when it is up 5 cents, stop 3%", "Buy BTC every night at 2, sell after 6 hours, stop 3%"];
-const out = [];
-const box = ph.page.locator('textarea').first();
-for (const [i, idea] of IDEAS.entries()) {
-  const no = ph.page.getByRole('button', { name: 'No, change the words' });
-  if (await no.isVisible().catch(() => false)) { await no.click(); await ph.page.waitForTimeout(600); }
-  await box.fill(idea);
-  const before = await ph.page.locator('body').innerText();
-  await ph.page.getByRole('button', { name: 'Read it back to me' }).click();
-  await ph.page.getByRole('button', { name: 'No, change the words' }).waitFor({ timeout: 15000 }).catch(() => {});
-  await ph.page.waitForTimeout(800);
-  const all = await ph.page.locator('body').innerText();
-  const a = all.indexOf('This is what will be tested');
-  const part = a >= 0 ? all.slice(a, all.indexOf('With what', a)) : all.slice(all.indexOf('Your idea, in your own words'), all.indexOf('Your idea, in your own words') + 900);
-  out.push('>> ' + idea + '\n' + part.split('\n').filter((l) => !/^Not all past|^This is what|^One position|^Market:.*$^/.test(l)).join(' | '));
-  if (i === 5) await ph.snap('gh-night');
-  if (i === 4) await ph.snap('gh-short');
-}
-return out.join('\n');
+const box = page.locator('textarea').first();
+const no = page.getByRole('button', { name: 'No, change the words' });
+if (await no.isVisible().catch(() => false)) { await no.click(); await page.waitForTimeout(600); }
+await box.fill('Buy BTC on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%');
+await page.getByRole('button', { name: 'Read it back to me' }).click();
+await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 20000 });
+await page.getByText(/Let it trade/).first().waitFor({ timeout: 420000 }).catch(() => {});
+await page.waitForTimeout(3000);
+await t.snap('gh-tested');
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0, 5000);
