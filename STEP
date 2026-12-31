@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/Follow the trend/}).click(); await page.waitForTimeout(800);
-const rb = page.getByRole('button',{name:'Read it back to me'}); await rb.click(); await page.waitForTimeout(6000);
-await t.snap('read-back');
-return (await page.locator('main, body').first().innerText()).slice(0,2500);
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.getByRole('button',{name:/Let it trade|by itself/}).first().waitFor({timeout:200000}).catch(()=>{});
+await t.snap('tested');
+return (await page.locator('main, body').first().innerText()).slice(0,4000);
