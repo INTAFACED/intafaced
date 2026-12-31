@@ -3,11 +3,9 @@
  * goes there, with the place and the size of the screen. Everywhere else it is a letter to Support. Nobody is told that it arrived before it has.
  */
 import type { Letters } from '../plug/letters.ts';
+import { type Came, LOST, SENT, taken } from './felt-here.ts';
 
 export const FELT = 'intafaced:felt';
-export const SENT = 'Sent. Keep trading.';
-/** What the word on the desk writes into Search. */
-export const WEIRD = 'weird: ';
 /** An answer that takes longer is none. */
 const LONGEST = 6_000;
 /** So much of a sentence is taken. */
@@ -21,14 +19,6 @@ export interface Felt {
   screen: string;
   answer(arrived: boolean): void;
 }
-const page = (): string | undefined => (typeof document === 'undefined' ? undefined : document.documentElement.dataset['felt']);
-/** Does the page around the app take a sentence? It says so on the page itself, before the app is drawn. */
-export const taken = (): boolean => page() !== undefined;
-/** And does it keep what is pressed and seen here for some days, so that we can look at the moment? Whoever comes in is told: `KEPT`. */
-export const kept = (): boolean => page() === 'seen';
-export const KEPT =
-  'We keep what you press and see here for seven days, so that we can look at a moment you call weird. Never a password or a code.';
-
 /** What may be known of an address: the room, and which market or panel. A payment, an invitation or a key in it stays here. */
 const ROOMS =
     /^\/(?:trade|desk|home|money|markets|activity|account|help|replay|follow|lab|pay|card)?(?:\/(?:futures|spot|positions|orders))?(?=\/|$)/,
@@ -45,11 +35,6 @@ const product = (): string => {
   return dataset['phone'] !== undefined ? 'phone' : document.querySelector('.summit') ? 'desk' : 'Home';
 };
 
-export interface Came {
-  words: string;
-  good: boolean;
-}
-const LOST: Came = { words: 'It didn’t reach us. Your words are still here: press Enter again.', good: false };
 /** Sends it once. The same sentence sent again within minutes is still one. */
 export function send(words: string, market: string | null, letters: Letters | undefined): Promise<Came> {
   const said = words.trim().slice(0, FELT_MOST);

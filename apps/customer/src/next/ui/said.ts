@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from 'react';
-import { SENT } from '../base/felt.ts';
+import { SENT } from '../base/felt-here.ts';
 
 /** So long "Sent. Keep trading." stands in Search. Then they are where they were, without a press. */
 const READ_MS = 1_400;

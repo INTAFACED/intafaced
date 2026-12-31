@@ -4,7 +4,7 @@
  * what may be done next comes from the plug's door.
  */
 import { useEffect, useState, type JSX } from 'react';
-import { kept, KEPT } from '../../base/felt.ts';
+import { kept, KEPT } from '../../base/felt-here.ts';
 import { isApple } from '../../base/keys';
 import { useLive } from '../../base/use-live.ts';
 import type { Door, Person } from '../../plug/person.ts';

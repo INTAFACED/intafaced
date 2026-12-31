@@ -2,7 +2,8 @@
 /** "Weird: the stop jumped": told to us, never read as an order, and "Sent" only when it has arrived. */
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Plug } from '../../plug.ts';
-import { FELT, type Felt, SENT, whereOf } from '../felt.ts';
+import { FELT, type Felt, whereOf } from '../felt.ts';
+import { SENT } from '../felt-here.ts';
 import { Command } from './command.ts';
 import { feltIn, feltRow } from './felt.ts';
 import type { Seen } from './rows.ts';
@@ -73,6 +74,17 @@ it.each([
   'is this wrong',
   'bugatti',
 ])('“%s” stays a search', (typed) => expect(feltIn(typed)).toBeNull());
+// Catches: "this is weird" answered with "long btc", as a trader's first hour met it.
+it.each(['weird', 'this is weird', 'This is weird.', 'that’s weird', "that's weird", 'something is wrong', 'this is wrong'])(
+  '“%s” can be sent as it stands',
+  (typed) => {
+    page(true);
+    const [row, ...more] = box(typed).c.read().rows;
+    expect(row).toMatchObject({ id: 'step:felt', off: null });
+    expect(row?.note).toMatch(/or just press Enter/);
+    expect(more).toEqual([]);
+  },
+);
 // Catches: "bug: close btc did nothing" and Enter closing the trade.
 it.each(['bug: close btc did nothing', 'weird: long btc 500 10x', 'i wish i could sell everything'])(
   'offers nothing but telling us for “%s”',

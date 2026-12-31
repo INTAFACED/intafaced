@@ -2,7 +2,7 @@
  * Words that tell us something instead of asking for something: "weird: the stop jumped", "I hate this", "I wish I could …". They are read before anything
  * else, so that "bug: close btc did nothing" offers no close, and the row they get has the list to itself.
  */
-import { kept, send, taken } from '../felt.ts';
+import { kept, LOST, taken } from '../felt-here.ts';
 import type { Row, Seen } from './rows.ts';
 
 const THIS = String.raw`(?:this|that|it|something)(?:['’]?s| is| was| feels| felt| looks| looked)`;
@@ -39,11 +39,13 @@ export function feltRow(s: Seen, text: string): Row | null {
   return {
     id: 'step:felt',
     title: 'Tell us',
-    note: kept()
-      ? 'It goes to us with this page and your last minutes on it. You stay where you are.'
-      : taken()
-        ? 'It goes to us with the page you are on. You stay where you are.'
-        : 'It goes to us as a letter. You stay where you are.',
+    note:
+      (felt.own ? '' : 'Say in a line what it was, or just press Enter. ') +
+      (kept()
+        ? 'It goes to us with this page and your last minutes on it.'
+        : taken()
+          ? 'It goes to us with the page you are on.'
+          : 'It goes to us as a letter.'),
     word: null,
     thing: { is: 'step' },
     off: empty ? (felt.wish ? 'Say what you wish for, then press Enter.' : 'Say what was weird, then press Enter.') : null,
@@ -57,7 +59,11 @@ export function feltRow(s: Seen, text: string): Row | null {
           to: 'work',
           words: 'Sending…',
           // The desk says it in its own line. Home and the phone say it in the list, which then goes by itself.
-          run: () => send(said, s.here, letters).then((a) => ({ to: 'told', ...a, ...(s.host.owns ? { stays: true as const } : {}) })),
+          run: () =>
+            import('../felt.ts')
+              .then((m) => m.send(said, s.here, letters))
+              .catch(() => LOST)
+              .then((a) => ({ to: 'told', ...a, ...(s.host.owns ? { stays: true as const } : {}) })),
         },
       },
     ],

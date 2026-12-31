@@ -15,6 +15,7 @@ export default {
   changes: ['message'],
   code: [
     'apps/customer/src/next/base/felt.ts#send',
+    'apps/customer/src/next/base/felt-here.ts',
     'apps/customer/src/next/base/command/felt.ts#feltRow',
     'apps/customer/src/next/ui/said.ts',
     'tooling/beta/beta-felt.mjs',
