@@ -716,7 +716,7 @@ impl RecipientState for MemoryIdentity {
 
 impl SecurityLock for MemoryIdentity {
     fn pauses(&self, user: &str, now: i64) -> Result<Pauses, Refusal> {
-        let lock = self.read(user)?;
+        let lock = SecurityLock::read(self, user)?;
         let mut p = locked(&self.pauses).get(user).cloned().unwrap_or_default();
         p.observed = now;
         if lock.self_frozen && p.periods.last().is_none_or(|(_, end)| end.is_some()) {

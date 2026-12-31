@@ -143,7 +143,7 @@ mod tests {
     fn a_worker_can_miss_every_pause_but_not_the_due_instant() {
         let h = Pauses {
             observed: 500,
-            periods: vec![(20, 21), (100, 150), (200, 300)],
+            periods: vec![(20, Some(21)), (100, Some(150)), (200, Some(300))],
         };
         assert_eq!(decide(Some(&h), 1, 20, None, 500), Decision::Missed(21));
         assert_eq!(decide(Some(&h), 1, 20, Some(500), 500), Decision::Ready);

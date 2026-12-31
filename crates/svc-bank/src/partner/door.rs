@@ -168,7 +168,7 @@ impl State {
                 match way(&m.from, &m.to) {
                     way @ (Way::Away | Way::SetAside) => (Some((way, set_aside_for(&m.to))), None),
                     Way::Settled if self.book.counted_at_dispatch.contains(&m.key) => {
-                        (Some((Way::Away, None)), None)
+                        (Some((Way::Away, set_aside_for(&m.from))), None)
                     }
                     Way::Back => (None, set_aside_for(&m.from)),
                     Way::Stays if m.to.user_id == CARD_HOLDS_OWNER => {

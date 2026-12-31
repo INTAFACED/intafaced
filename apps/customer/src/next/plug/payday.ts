@@ -9,6 +9,7 @@ export interface PastPay {
 }
 
 export interface DueBill {
+  pause?: string | undefined;
   bankRouted?: boolean | undefined;
   releaseFrozen?: boolean | undefined;
   id: string;
@@ -26,7 +27,8 @@ export type PaydayReply = boolean | 'day' | 'frozen' | 'locked' | 'unread' | 'du
 export type PaydayEdit =
   | { kind: 'wallet'; owner: string; weekday: string; cap: Dec; earnings: string }
   | { kind: 'rule'; weekday: 'friday'; earnings: 'fixed' | 'share' | 'paused'; cap: Dec }
-  | { kind: 'bill'; action: 'reserve' | 'cancel'; id: string; name: string; amount: Dec; dueAt: string };
+  | {kind:'skip';weekday:string;cap:Dec;skip:string}
+  | { kind: 'bill'; action: 'reserve' | 'cancel' | 'release' | 'resume'; pause?:string | undefined; id: string; name: string; amount: Dec; dueAt: string };
 export interface PaydayPlan {
   readonly weekly?: boolean | undefined;
   readonly paydayWallets?: readonly string[] | undefined;

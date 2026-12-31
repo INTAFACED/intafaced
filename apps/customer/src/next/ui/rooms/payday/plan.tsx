@@ -8,6 +8,7 @@ import { paydayLimit, payable } from '../../../base/payday-bills.ts';
 import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, billTime, useBankDesk } from './bill-account.tsx';
+import { MissedPayment, SkipWeek } from './missed.tsx';
 import { Dollars, ReviewMoney as Money } from './report.tsx';
 import { aboveBillLimit, Delay, type BillDraft, type Setup } from './setup.tsx';
 
@@ -34,7 +35,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
   const [name, label] = useState('');
   const [amount, setAmount] = useState('');
   const [day, date] = useState('');
-  const [ask, review] = useState<PaydayEdit | null>(null);
+  const [ask, review] = useState<Exclude<PaydayEdit, { kind: 'skip' }> | null>(null);
   const [busy, wait] = useState(false);
   const [status, tell] = useState('');
   const [stopping, stop] = useState<string | null>(null);
@@ -128,7 +129,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
       date('');
     }
   }
-  const start = (change: PaydayEdit) => {
+  const start = (change: Exclude<PaydayEdit, { kind: 'skip' }>) => {
     stop(null);
     tell('');
     review(change);
@@ -208,9 +209,10 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
           {pending &&
           (rule?.earnings === 'fixed' ||
             rule?.earnings === 'share' ||
-            (rule?.earnings === 'legacy' && rule.earningOwner && rule.earningOwner === pending.owner)) ? (
+            (rule?.earnings === 'legacy' && rule.earningOwner && rule.earningOwner.toLowerCase() === pending.owner?.toLowerCase())) ? (
             <Ready spend={spend} key={pending.moveKey} moveKey={pending.moveKey} amount={pending.amount} />
           ) : null}
+          {pending && rule ? <SkipWeek key={pending.moveKey} week={pending} rule={rule} /> : null}
           <details ref={friday}>
             <summary>{rule ? 'Change my Friday' : 'Choose my Friday'}</summary>
             <p>
@@ -276,6 +278,23 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
       {reminderError ? <p role="alert">{reminderError}</p> : null}
       {plan.bills?.map((b) => {
         const order = desk.is?.home.orders.find((o) => o.id === b.id);
+        if (b.pause && /^\d+$/.test(b.pause)) {
+          const to = desk.is?.home.payees.find((p) => p.id === order?.payee);
+          return (
+            <MissedPayment
+              key={b.id + b.pause}
+              bill={b}
+              recipient={
+                b.bankRouted
+                  ? order?.pause === b.pause && to
+                    ? to.name + ' · •••• ' + to.tail + (order.reference ? ' · ' + order.reference : '')
+                    : null
+                  : 'Simulated biller'
+              }
+              refresh={desk.again}
+            />
+          );
+        }
         if (b.bankRouted)
           return (
             <div key={b.id}>
@@ -410,6 +429,9 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
 const FROZEN_BILL = 'This bill won’t be paid. The money stays set aside until you unfreeze.';
 export function billWords(b: DueBill, now = Date.now()): string {
   const due = Date.parse(b.dueAt) <= now;
+  if (b.pause === 'unknown') return 'Checking the account before paying.';
+  if (b.pause === 'paused') return 'Paused while your account is frozen.';
+  if (b.pause) return 'Not paid: your account was frozen.';
   if (b.stage === 'paid' && b.receipt) return 'Paid to simulated biller · ' + b.receipt;
   if (b.stage === 'reserved' && b.leavesAt && Date.parse(b.leavesAt) > now)
     return `Reserved in Spending · first larger bill to them, so it leaves on ${b.leavesAt.slice(0, 16).replace('T', ' at ')} UTC. Not you? Cancel it.`;

@@ -8,6 +8,8 @@ export function billsForReview(existing: Known<readonly Bill[]>, plan: Known<Pay
   const value = [...existing.value];
   for (const bill of plan.value.bills ?? []) {
     if (bill.stage === 'paid' || bill.stage === 'cancelled') continue;
+    // A release or receipt check cannot call for another payment. Keep any separate reminder intact.
+    if (bill.stage === 'checking' || bill.stage === 'cancelling') continue;
     const dueAt = Date.parse(bill.dueAt);
     if (!Number.isFinite(dueAt)) continue;
     const locked = plan.is === 'known' && bill.stage === 'reserved';

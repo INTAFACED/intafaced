@@ -283,6 +283,65 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     let due =
         zod_datetime(text(input, "dueAt"), true).ok_or_else(|| validation("Choose a due date."))?;
     let amount = amount_of(text(input, "amount"))?;
+    let action = text(input, "action");
+    if matches!(action, "resume" | "release") {
+        let expected = text(input, "pause");
+        let plan: Option<String> = with(d.store(), |c| {
+            c.query_opt("SELECT o.plan::text FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id::text=$1 AND p.user_id=$2",&[&id,&user]).map(|r|r.map(|r|r.get(0))).map_err(|e|pg(&e))
+        })?;
+        let review = || {
+            in_tx(d.store(), |tx| {
+                let row=tx.query_opt(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE id::text=$1 AND user_id=$2 FOR UPDATE"), &[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(super::unset)?;
+                let mut b = Bill::row(&row)?;
+                let changed = || validation("This payment changed. Check it again.");
+                if b.label != name
+                    || b.due != due
+                    || b.amount != amount
+                    || b.routed != plan.is_some()
+                    || b.sent
+                    || b.reviewed.is_some()
+                    || !matches!(b.stage.as_str(), "reserved" | "waiting")
+                {
+                    return Err(changed());
+                }
+                assert_security_lock_open(d.t.w.lock.as_ref(), user, "reviewing a payment")?;
+                let now = d.now();
+                let Decision::Missed(end) = dated::status(d, user, b.set_up.0, due.0, None) else {
+                    return Err(changed());
+                };
+                if end.to_string() != expected || end > now.0 {
+                    return Err(changed());
+                }
+                if action == "resume" {
+                    dated::may_send(d, user, amount)?;
+                    let bank = d.t.custody.bank_for(user).ok_or_else(super::unset)?;
+                    let charged = bank.move_by_key(&b.key("reserve")).is_some_and(|m| {
+                        m.amount == amount
+                            && m.moved_at.0 > now.0 - DAY
+                            && crate::partner::door::way(&m.from, &m.to)
+                                == crate::partner::door::Way::Away
+                    });
+                    if !charged {
+                        bank.fits_now(user, amount, now)?;
+                    }
+                    b.reviewed = Some(now.0);
+                } else {
+                    b.stage = "cancelling".into();
+                }
+                tx.execute(&format!("UPDATE bank.dated_bills SET reviewed_ms=$2,stage=$3,retry_at={} WHERE id=$1::text::uuid",at("$4")),&[&id,&b.reviewed,&b.stage,&now.0]).map_err(|e|pg(&e))?;
+                if b.routed && tx.execute("UPDATE bank.bank_orders SET stage=$2,retry_ms=0 WHERE id=$1::text::uuid AND stage IN ('waiting','reserved')",&[&id,&b.stage]).map_err(|e|pg(&e))?!=1 {
+                return Err(changed());
+            }
+                Ok(b)
+            })
+        };
+        let bill = if let Some(ref key) = plan {
+            crate::locks::with_lock(d.store(), "bank-pay", key, review)?
+        } else {
+            review()?
+        };
+        return bill.view(d);
+    }
     let cancel = text(input, "action") == "cancel";
     if cancel {
         dated::may_cancel(d, user)?;

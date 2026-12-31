@@ -1,0 +1,125 @@
+import { useRef, useState } from 'react';
+import type { DueBill, PaydayPlan, PaydayEdit } from '../../../plug/payday.ts';
+import { usePlug } from '../../columns/kit.tsx';
+import { ReviewMoney as Money } from './report.tsx';
+import { billTime } from './bill-account.tsx';
+
+function useDecision() {
+  const plug = usePlug(),
+    active = useRef(false);
+  const [busy, wait] = useState(false),
+    [message, tell] = useState('');
+  async function apply(edit: PaydayEdit, success: string, failure: string) {
+    if (active.current) return;
+    active.current = true;
+    wait(true);
+    const answer = await plug.editPayday?.(edit).catch(() => false);
+    if (answer === true) {
+      tell(success);
+      return;
+    }
+    tell(answer === 'day' ? 'This exceeds today’s limit. Review it again later or return the money to Spending.' : failure);
+    active.current = false;
+    wait(false);
+  }
+  return { busy, message, apply };
+}
+
+export function SkipWeek({ week, rule }: { week: PaydayPlan['moves'][number]; rule: NonNullable<PaydayPlan['rule']> }) {
+  const [review, ask] = useState(false),
+    act = useDecision();
+  return (
+    <div>
+      {review ? (
+        <div className="pd-check">
+          <p>
+            Skip this week’s <Money n={week.amount} />? It stays in Trading. Your Friday rule and the gains already counted stay the same.
+          </p>
+          <button type="button" disabled={act.busy} onClick={() => ask(false)}>
+            Keep this week
+          </button>
+          <button
+            type="button"
+            disabled={act.busy}
+            onClick={() =>
+              void act.apply(
+                { kind: 'skip', weekday: rule.weekday, cap: rule.cap, skip: week.moveKey },
+                'Week skipped.',
+                'Check Trading first. A payment may already be on its way.',
+              )
+            }
+          >
+            Confirm skip
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => ask(true)}>
+          Skip this week
+        </button>
+      )}
+      {act.message ? <p role="status">{act.message}</p> : null}
+    </div>
+  );
+}
+
+export function MissedPayment({ bill, recipient, refresh }: { bill: DueBill; recipient: string | null; refresh: () => Promise<void> }) {
+  const [choice, ask] = useState<'release' | 'resume' | null>(null),
+    act = useDecision();
+  const { id, name, amount, dueAt, pause } = bill;
+  return (
+    <div className="pd-check">
+      <strong>
+        {name} · <Money n={amount} />
+      </strong>
+      <p>
+        {recipient ?? 'Checking recipient'} · due {billTime(Date.parse(dueAt))}
+      </p>
+      <p>Not paid: your account was frozen. {bill.stage === 'reserved' ? 'Your money is still set aside.' : ''}</p>
+      {choice ? (
+        <>
+          <p>
+            {choice === 'resume' ? (
+              <>
+                Pay <Money n={amount} /> to {recipient} under today’s limits?{' '}
+                {bill.leavesAt ? 'The wait for a new recipient still applies.' : ''}
+              </>
+            ) : (
+              'Cancel this payment and return any reserve to Spending?'
+            )}
+          </p>
+          <button type="button" disabled={act.busy} onClick={() => ask(null)}>
+            Back
+          </button>
+          <button
+            type="button"
+            disabled={act.busy || (!recipient && choice === 'resume')}
+            onClick={() =>
+              void act
+                .apply(
+                  { kind: 'bill', action: choice, id, name, amount, dueAt, pause },
+                  choice === 'resume'
+                    ? 'Payment requested. Check the receipt before paying another way.'
+                    : 'Release requested. Check Spending for the return.',
+                  'Check this payment again before trying another way.',
+                )
+                .then(refresh)
+                .catch(() => {})
+            }
+          >
+            Confirm
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="button" disabled={!recipient} onClick={() => ask('resume')}>
+            Pay now
+          </button>
+          <button type="button" onClick={() => ask('release')}>
+            Return to Spending
+          </button>
+        </>
+      )}
+      {act.message ? <p role="status">{act.message}</p> : null}
+    </div>
+  );
+}
