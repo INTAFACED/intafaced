@@ -1,4 +1,10 @@
-await page.getByRole('tab',{name:/^Positions/}).or(page.getByRole('button',{name:/^Positions/})).first().click(); await page.waitForTimeout(3000);
-await t.snap('s3-positions');
-const a = await page.locator('[aria-label^="Add a note, ZEC"], [aria-label^="Note, ZEC"]').evaluateAll(els=>els.map(e=>e.getAttribute('aria-label')));
-return a;
+const r = await t.close('ZEC').then(x=>JSON.stringify(x).slice(0,120)).catch(e=>e.message.slice(0,200));
+// desk ticket: a note typed, then only the window closed, must be kept and send nothing
+await t.go('/home').catch(()=>{}); await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(5000);
+const sent=[]; page.on('request', q=>{ if(q.method()==='POST' && /exchange/i.test(q.url())) sent.push(q.url().split('/').slice(3).join('/').slice(0,60)); });
+await page.getByRole('button',{name:'Add a note'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('textbox',{name:'Why this trade'}).fill('line one');
+await page.getByRole('textbox',{name:'Why this trade'}).press('Enter');
+await page.getByRole('textbox',{name:'Why this trade'}).press('Control+Enter'); await page.waitForTimeout(3000);
+const b = await page.locator('.orderNote').innerText();
+return {r, b, open: await page.locator('.noteWindow:visible').count(), sent};
