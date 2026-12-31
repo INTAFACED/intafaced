@@ -488,7 +488,9 @@ export function scanPlaces(
 ): Place[] {
   const all = newest(),
     named = (one: Scan): readonly Scan[] => all.filter((x) => x.name.toLowerCase() === one.name.toLowerCase());
-  return all.flatMap((one): Place[] => {
+  // Keep existing results first, including a real scan named “Morning charts”.
+  const current: Place[] = [];
+  const places = all.flatMap((one): Place[] => {
     const off = one.set.unsupported;
     if (off) return [{ id: 'scan-' + one.id, title: one.name, kind: 'scan', off, now: () => off, go: () => {} }];
     const twins = named(one).filter((x) => !x.set.unsupported);
@@ -498,13 +500,22 @@ export function scanPlaces(
       { all: every, main } = wordsOf(one.set),
       others = twins.filter((x) => x !== one).map((x) => wordsOf(x.set).all),
       apart = every.filter((word) => !others.every((x) => x.includes(word))),
-      note = (others.length ? [...apart, ...main.filter((word) => !apart.includes(word))] : main).join(' · ');
-    const chart = charts && one.charts ? charts(one, note) : null;
+      words = others.length ? [...apart, ...main.filter((word) => !apart.includes(word))] : main,
+      mixed = twins.some((x) => !!x.charts !== !!one.charts),
+      note = [...words, ...(mixed ? [one.charts ? 'Saved chart settings' : 'Current chart settings'] : [])].join(' · ');
+    const chart = charts?.(one, one.charts || mixed ? note : 'Current chart settings · ' + note);
     const rules = () => {
       const now = newest().find((x) => x.id === one.id);
       if (now && !now.set.unsupported && alike(now.set, one.set)) open(now);
       else gone();
     };
+    if (chart) {
+      Object.assign(chart, { openScan: rules, ...(watch ? { notify: watch } : {}) });
+      if (!one.charts) {
+        chart.exactScan = true;
+        current.push(chart);
+      }
+    }
     return [
       {
         id: 'scan-' + one.id,
@@ -515,7 +526,8 @@ export function scanPlaces(
         now: () => (!state ? note : others.length ? note + ' · ' + state : state + ' · ' + note),
         go: rules,
       },
-      ...(chart ? [Object.assign(chart, { openScan: rules, ...(watch ? { notify: watch } : {}) })] : []),
+      ...(chart && one.charts ? [chart] : []),
     ];
   });
+  return [...places, ...current];
 }

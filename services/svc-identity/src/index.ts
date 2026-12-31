@@ -84,7 +84,7 @@ import { parseDormancyDays } from './controls/account-archive.js';
 import { createOperatorOpsRouter } from './ops/ops-router.js';
 import { SocialSignin } from './social/social-signin.js';
 import { createPreferencesRouter } from './preferences/preferences-router.js';
-import { betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
+import { betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest, testNetworksAllowed } from '@intafaced/config';
 import { createIdentityRequestContext, configuredIdentityOperationOwners } from './controls/founder-context.js';
 import { AuthKeyRing, parseAuthKeys } from './auth/auth-key-ring.js';
 import { createAuthKeysRouter } from './auth-keys-router.js';
@@ -149,6 +149,8 @@ import { installApiKeyIpExchange, requestIpAls } from './auth/auth-service-ip.js
 import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { installApiKeyRequestSignExchange, parseRequestSignWindow } from './auth/api-key-request-sign.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
+import { createAssistantRouter } from './agents/assistant-router.js';
+import { AssistantJobs } from './agents/assistant-jobs.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
 import { installApiKeyRateExchange, parseRatePolicy } from './auth/api-rate-limits.js';
@@ -733,6 +735,7 @@ export const appRouter = mergeRouters(
   createClosureOpsRouter(sql),
   createApiKeyAccountRouter(sql, auth),
   createApiKeyRevokeAllRouter(sql),
+  createAssistantRouter(new AssistantJobs(sql, testNetworksAllowed())),
   createDeveloperKeysRouter({
     sql,
     gate: auth,

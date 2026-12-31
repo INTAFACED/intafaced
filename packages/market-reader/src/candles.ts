@@ -15,6 +15,7 @@ import {
 
 const MINUTE_MS = 60_000;
 const HALF_HOUR_MS = 30 * MINUTE_MS;
+const HOUR_MS = 2 * HALF_HOUR_MS;
 /** External: the exchange has no candle older than this many bars. */
 const OLDEST_BARS = CANDLES_PER_READ;
 /** Longer bars have no fixed length, so live trades can't start one. */
@@ -51,8 +52,8 @@ const UNSURE_LONGEST_MS = DAY_MS;
 /** Of the charts kept before gaps were checked, one is read anew this often: a quarter of what nobody waits for may ask, so a start stays quick. */
 const HEAL_EVERY_MS = 15_000;
 const HEAL_AGAIN_MS = 600_000;
-/** As long as the exchange's list can be late. */
-const OWN_MINUTES = SETTLED_MS / MINUTE_MS;
+/** The whole unsettled window, the open minute and one more if the response crosses a minute. */
+const OWN_MINUTES = SETTLED_MS / MINUTE_MS + 2;
 const RECENT_MS = 30_000;
 /**
  * The app reads at most 720 bars at once. A chart keeps only its newest once nobody has read further back lately. Our own services count
@@ -191,7 +192,7 @@ interface Taken {
   readonly askedMs: number;
   readonly exact?: boolean;
   readonly late?: boolean;
-  /** The minutes the rows were joined from: they show whether the list was up to date when nobody heard the trades. */
+  /** The listed minutes alone can show whether the exchange had caught up through a gap in the stream. */
   readonly minutes?: readonly RealCandle[];
 }
 interface Read {
@@ -739,7 +740,10 @@ export class Candles {
     if (market.heardSinceMs === null || chart.barMs > LONGEST_LIVE_MS) {
       if (now - chart.readAtMs < UNHEARD_FRESH_MS) return null;
     } else if (chart.live) {
-      if (chart.unsure && now - chart.readAtMs >= (chart.lateFromMs === null ? CHECKED_AFTER_MS : SETTLED_MS))
+      // A missing Bitcoin close holds up every comparison. Recheck it on the short cadence,
+      // within the same scan budget, without advancing the cutoff until the answer proves the gap.
+      const benchmark = turn === 'lines' && market.coin === 'BTC' && sureToOf(chart) < Math.floor(now / HOUR_MS) * HOUR_MS;
+      if (chart.unsure && now - chart.readAtMs >= (chart.lateFromMs === null || benchmark ? CHECKED_AFTER_MS : SETTLED_MS))
         (this.repairable(market, chart) ? this.repair(market) : this.reread(market, chart))?.want(turn === 'lines' ? 'lines' : 'later');
       return null;
     } else if (this.repairable(market, chart) && [...charts.values()].filter((one) => !one.live).length > 1) return this.repair(market);
@@ -821,9 +825,16 @@ export class Candles {
       // A minute that was heard from its first moment is exact: from there on the heard ones count, and nothing is on its way.
       const minuteMs = minuteOf(askedMs);
       const exact = market.heardSinceMs <= minuteMs;
-      const minutesHeld = [before(market.charts.get('1m')?.rows ?? [], minuteMs), heardBefore(market, askedMs)];
-      const known = fuller(listed, minutesHeld, { barMs: MINUTE_MS, fromMs, askedMs });
-      const late = known !== listed;
+      // A minute heard from its very start can fill a delayed list. Only the list itself can prove
+      // what happened across a break. Keep checking if a partially heard minute or another chart adds volume.
+      const held = before(market.charts.get('1m')?.rows ?? [], minuteMs);
+      const heard = heardBefore(market, askedMs);
+      const since = market.heardSinceMs;
+      const range = { barMs: MINUTE_MS, fromMs, askedMs };
+      const complete =
+        minuteOf(this.clock()) <= minuteMs + MINUTE_MS ? fuller(listed, [heard.filter((row) => row.openMs >= since)], range) : listed;
+      const known = fuller(complete, [held, heard], range);
+      const late = known !== complete;
       const minutes = exact ? [...before(known, minuteMs), ...market.own.filter((row) => row.openMs >= minuteMs)] : known;
       const sinceDay = half ? [...before(half.halves.rows, fromMs), ...minutes] : minutes;
       const startOf = (chart: Chart): number | null => {
@@ -838,7 +849,7 @@ export class Candles {
         const startMs = days ? (openOf(chart)(againFromMs(chart)) ?? firstMs) : firstMs;
         const parts = (days?.rows ?? (chart.barMs < HALF_HOUR_MS ? minutes : sinceDay)).filter((row) => row.openMs >= startMs);
         const rows = [...before(chart.rows, startMs), ...joinBars(parts, chart.barMs, openOf(chart))];
-        this.put(market, chart, { rows, askedMs, exact: exact || days !== null, late, minutes: known });
+        this.put(market, chart, { rows, askedMs, exact: exact || days !== null, late, minutes: listed });
         if (days) chart.unsure = days.unsure;
         if (days) chart.lateFromMs = days.lateFromMs;
       }

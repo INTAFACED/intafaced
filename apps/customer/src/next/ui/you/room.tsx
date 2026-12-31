@@ -92,6 +92,9 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                 <Pane className="y-acting" label="Who may act for you">
                   <Title more={<span className="dim">can’t take money out</span>}>Who may act for you</Title>
                   <div className="list">
+                    <button type="button" className="press quiet small" onClick={() => go({ do: 'keys' })}>
+                      Keys and your AI
+                    </button>
                     <Acting go={go} />
                   </div>
                 </Pane>

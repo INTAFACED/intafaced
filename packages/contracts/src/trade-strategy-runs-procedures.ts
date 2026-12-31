@@ -88,6 +88,7 @@ export const STRATEGY_RUN_ENDS = [
   'strategy_failed',
   'day_unread',
   'service_away',
+  'end_time',
 ] as const;
 
 export const strategyRunSchema = z.object({
@@ -104,6 +105,7 @@ export const strategyRunSchema = z.object({
   source: z.enum(['strategy', 'alert']),
   /** The test in the lab that it came from. */
   testId: z.string().nullable(),
+  endsAt: z.iso.datetime().optional(),
   /** Since when a key lets alerts in. Null: no alert reaches this run. The key itself is never told again. */
   alertKeySince: time.nullable(),
   /** The account beside their own on which it trades. */
@@ -328,6 +330,7 @@ export const STRATEGY_RUNS_START = defineProcedure({
     source: z.enum(['strategy', 'alert']),
     /** The finished test in the lab that it takes over. A strategy of ours needs one. */
     testId: z.string().max(100).nullable(),
+    endsAt: z.iso.datetime().optional(),
     /** What they chose themselves when they were asked for this run. Whatever the lab says they never named has to be in here. */
     named: z
       .array(z.enum(['interval', 'size']))

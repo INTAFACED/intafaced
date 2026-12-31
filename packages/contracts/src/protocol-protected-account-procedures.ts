@@ -33,6 +33,11 @@ export const protectedAccountPlaceSchema = z.discriminatedUnion('state', [
     waits: protectedAccountWaitsSchema,
     /** The coins there that our own setting counts as one dollar each. A limit in dollars stands on the first. Empty: nobody has said which are. */
     dollars: z.array(z.object({ token: address, symbol: z.string().min(1).max(24), decimals: z.number().int().min(0).max(18) })),
+    /** Up to so many of the first of these dollars one press puts into a person's own wallet (`PROTOCOL_PROTECTED_ACCOUNT_FILL`). Only on a network of ours whose coins are worth nothing. Absent: none are given. */
+    fills: z
+      .string()
+      .regex(/^[1-9]\d{0,8}$/)
+      .optional(),
   }),
   z.object({ state: z.enum(['unread', 'other_code']), chainId: z.number().int().positive() }),
 ]);
@@ -55,6 +60,31 @@ export const PROTOCOL_PROTECTED_ACCOUNT_WHERE = defineProcedure({
   /** Empty while it is switched off, which is what a blank setting means. */
   output: z.object({ places: z.array(protectedAccountPlaceSchema) }),
   samples: [{ verdict: 'accept' }],
+});
+
+const WALLET = '0x00000000000000000000000000000000000da11e';
+/**
+ * On a network of ours nobody can buy dollars, so this puts some into the person's own wallet, up to `fills` of the place. A wallet that holds that much
+ * gets none, so asking twice after a lost answer gives nothing twice. Any other network refuses.
+ */
+export const PROTOCOL_PROTECTED_ACCOUNT_FILL = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.fill',
+  kind: 'mutation',
+  path: 'protectedAccount.fill',
+  refusals: {
+    'protocol.protected_account_unavailable': 'PRECONDITION_FAILED',
+    'protocol.protected_account_no_fill': 'PRECONDITION_FAILED',
+    'protocol.protected_account_not_your_wallet': 'FORBIDDEN',
+    'protocol.protected_account_filled_today': 'TOO_MANY_REQUESTS',
+  },
+  input: z.object({ chainId: z.number().int().positive(), wallet: address }),
+  /** What the wallet holds now, in whole dollars and their parts. */
+  output: z.object({ holds: z.string().regex(/^\d+(\.\d+)?$/) }),
+  samples: [
+    { verdict: 'accept', input: { chainId: 84_532, wallet: WALLET } },
+    { verdict: 'refuse', input: { chainId: 84_532, wallet: '0x12' } },
+  ],
 });
 
 /** So many accounts one person may follow: their own, and those they are a guardian or the heir of. */
