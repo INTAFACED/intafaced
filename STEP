@@ -2,7 +2,7 @@ const ph = await home('phone'), pg = ph.page; await pg.waitForTimeout(2000);
 await pg.getByRole('button',{name:'Activity'}).last().click(); await pg.waitForTimeout(3000);
 await pg.getByText(/at 61\.376/).last().click(); await pg.waitForTimeout(5000);
 await ph.snap('q2-trade');
-const before = (await pg.locator('body').innerText()).replace(/\s+/g,' ').match(/Your note.{0,120}/)?.[0];
+await pg.getByRole('button',{name:'This trade, from its first order on'}).last().click(); await pg.waitForTimeout(5000); await ph.snap('q2b-trade'); const before = (await pg.locator('body').innerText()).replace(/\s+/g,' ').match(/Your note.{0,120}/)?.[0];
 await pg.getByRole('button',{name:'Change',exact:true}).last().click(); await pg.waitForTimeout(800);
 await pg.getByRole('textbox',{name:'Why this trade'}).last().fill('Changed on the phone: entry was late.');
 await ph.snap('q3-editing');
