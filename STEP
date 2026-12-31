@@ -1,6 +1,7 @@
-const out = [];
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(6000); await t.snap('f5-money');
-out.push('money: ' + (await kit.squash(page.locator('main, .room').last())).slice(0, 1500));
-await page.goto(new URL('/money/withdraw', page.url()).href); await page.waitForTimeout(5000); await t.snap('f5-withdraw');
-out.push('withdraw: ' + (await kit.squash(page.locator('body'))).slice(0, 1500));
+const out = [], got = [];
+page.on('response', async (r) => { try { const s = await r.text(); if (/withdrawable/i.test(s) && /json/.test(r.headers()['content-type'] ?? '')) got.push(r.url().split('?')[0].slice(-80) + ' ' + [...s.matchAll(/.{160}withdrawable.{260}/gis)].slice(0, 2).map((m) => m[0]).join(' ## ')); } catch {} });
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(9000);
+out.push(got.slice(0, 5).join('\n').replaceAll(user, 'U'));
+await t.go('/money'); await page.waitForTimeout(5000); await t.snap('f6-money');
+out.push('money: ' + (await kit.squash(page.locator('.glass, .rm, main').last())).slice(0, 900));
 return out.join('\n');
