@@ -2,7 +2,8 @@
 .money .m-spend {
   flex: 0 1 auto;
   min-width: 250px;
-  max-width: 320px;
+  /* So that what trading can add and its button share a line in low windows, where every line counts. */
+  max-width: 340px;
   & .from {
     color: var(--w3);
   }

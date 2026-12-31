@@ -14,7 +14,7 @@ export function GlassSpend({ said: { label, figure, limit, parts, trading } }: {
         {whole}
         {cents ? <i>{`.${cents}`}</i> : null}
       </strong>
-      <p>{[limit, parts.join(', ')].filter(Boolean).join(' ') || ' '}</p>
+      <p>{[limit, parts.join(', ')].filter(Boolean).join('. ') || ' '}</p>
       {trading ? (
         <p className="from">
           {trading.words}{' '}

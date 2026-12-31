@@ -2,7 +2,7 @@
 import { cmp } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { everywhere } from '../../base/locale.ts';
-import { limitSays } from '../../base/spend-day.ts';
+import { limitShort } from '../../base/spend-day.ts';
 import { stopNoun, stopNouns } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known } from '../../plug.ts';
@@ -61,7 +61,7 @@ function nowSaid(now: Known<SpendNow | null>): Omit<Said, 'trading'> | null {
     label: late ? hadWords(now.at, 'You could spend') : LABEL,
     figure: cash(now.value.now),
     // An old sum says nothing about what can go at this moment.
-    limit: late || today === undefined ? null : limitSays(today, cash(today)),
+    limit: late || today === undefined ? null : limitShort(today, cash(today)),
     parts: partsOf(now.value),
   };
 }
