@@ -384,14 +384,15 @@ registerSigningDoor(app, {
     signIns: pauses,
     keeperOn: (chainId) => keepers.get(chainId),
     keptBack: protectedAccountUses.keptBack,
-    pays: whatLeaves(
-      leavesFromSetting({
+    pays: whatLeaves({
+      ...leavesFromSetting({
         url: env.PROTOCOL_MONEY_URL,
         secret: env.PROTOCOL_MONEY_SECRET,
         dollars: env.PROTOCOL_DOLLARS,
         s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
       }),
-    ),
+      keeperOn: (chainId) => keepers.get(chainId),
+    }),
   }),
 });
 

@@ -15,7 +15,13 @@ export interface Transaction {
 /** What a wallet that we made is asked to do. `key`: its key is taken out, or somebody else's passkey opens it from now on. */
 export type Act =
   | ({ readonly is: 'transaction' } & Transaction)
-  | { readonly is: 'typed'; readonly primaryType: string; readonly types: Readonly<Record<string, unknown>> }
+  | {
+      readonly is: 'typed';
+      readonly from: string;
+      readonly primaryType: string;
+      readonly types: Readonly<Record<string, unknown>>;
+      readonly message: Readonly<Record<string, unknown>>;
+    }
   | { readonly is: 'message' }
   | { readonly is: 'key' };
 /** What somebody who is signed in was given instead of a passkey: when, and in which session. */

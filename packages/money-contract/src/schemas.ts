@@ -160,13 +160,17 @@ export const purseSchema = z.object({
 });
 export type Purse = z.infer<typeof purseSchema>;
 
-/** Something that a wallet is about to sign, and that pays somebody by itself: a transaction with its own number, or a signature that others hand in. */
+/** Something that a wallet is about to sign, and that pays somebody or lets them fetch: a transaction with its own number, an order to the exchange to pay
+ * out, or a signature that others hand in. */
 export const leavesSchema = z
   .object({
     userId: userSchema,
     send: z
       .object({
+        /** What it is paid out of. */
+        from: z.enum(['wallet', 'trading']),
         wallet: walletSchema,
+        /** Its number among the wallet's own, or the one that the exchange takes only once. */
         nonce: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
         to: walletSchema,
         /** In dollars. Null: it is another coin. */
