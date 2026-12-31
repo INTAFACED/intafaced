@@ -390,11 +390,11 @@ const telegramBot = telegramTransportFromToken(env.NOTIFY_TELEGRAM_BOT_TOKEN, { 
 const telegramTestBot = telegramBot ? null : telegramTestBotTransport(env.NOTIFY_TELEGRAM_TEST_OUTBOX, env.APP_ENV);
 const tradeDesk = createTradeDeskClient({ tradeUrl: env.TRADE_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey });
 alerts.attachPositions(snapshotPositions(tradeDesk));
-const scans = new ScanWatch(
-  new PostgresScanStore(sql),
+const scans = new ScanWatch({
+  store: new PostgresScanStore(sql),
   notify,
-  env.TRADE_URL ? createMarketLook({ baseUrl: env.TRADE_URL }) : null,
-  {
+  read: env.TRADE_URL ? createMarketLook({ baseUrl: env.TRADE_URL }) : null,
+  own: {
     // The first list is the watchlist.
     async watchlist(userId) {
       const read = await watchlists.read({ userId });
@@ -405,8 +405,8 @@ const scans = new ScanWatch(
       return read.state === 'read' ? new Set(read.accounts.flatMap((one) => one.positions.map(({ symbol }) => symbol))) : null;
     },
   },
-  MOST_WATCHED_SCANS,
-);
+  most: MOST_WATCHED_SCANS,
+});
 const telegramDesk = new TelegramDesk({
   store: new PostgresTelegramStore(sql),
   transport: telegramBot ?? telegramTestBot,

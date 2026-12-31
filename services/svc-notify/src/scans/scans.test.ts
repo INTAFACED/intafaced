@@ -73,9 +73,9 @@ function world(own: Partial<OwnMarkets> = {}) {
     }
     return { at: now, rows: (span, exactListings) => rowsOf({ markets, quotes, days: {}, now, span, since: () => null, exactListings }) };
   };
-  const watch = new ScanWatch(
+  const watch = new ScanWatch({
     store,
-    {
+    notify: {
       // As the real one: a message under a name that is there already is no second message.
       async create(input) {
         const inserted = !sent.some((one) => one.sourceIdempotencyKey === input.sourceIdempotencyKey);
@@ -83,10 +83,10 @@ function world(own: Partial<OwnMarkets> = {}) {
         return { inserted, notification: null, dispatch: null };
       },
     },
-    look,
-    { watchlist: async () => null, held: async () => null, ...own },
-    10,
-  );
+    read: look,
+    own: { watchlist: async () => null, held: async () => null, ...own },
+    most: 10,
+  });
   return {
     moves,
     sent,

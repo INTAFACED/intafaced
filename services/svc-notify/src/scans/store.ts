@@ -116,7 +116,7 @@ export class PostgresScanStore implements ScanStore {
       if (Number(others[0]?.n ?? 0) >= most) return null;
       const rows = await tx`
         INSERT INTO notify.watched_scans (id, user_id, scan_id, name, ask, state)
-        VALUES (${randomUUID()}, ${userId}, ${scanId}, ${name}, ${tx.json(ask as never)}, ${tx.json(FRESH as never)})
+        VALUES (${randomUUID()}, ${userId}, ${scanId}, ${name}, ${JSON.stringify(ask)}::text::jsonb, ${JSON.stringify(FRESH)}::text::jsonb)
         ON CONFLICT (user_id, scan_id) DO UPDATE
         SET name = EXCLUDED.name, ask = EXCLUDED.ask, active = true, state = EXCLUDED.state, checked_at = NULL,
           rev = notify.watched_scans.rev + 1
@@ -129,7 +129,7 @@ export class PostgresScanStore implements ScanStore {
     const rows = await this.sql`
       UPDATE notify.watched_scans
       SET active = ${active}, rev = rev + 1,
-        state = CASE WHEN ${active} AND NOT active THEN state || ${this.sql.json({ outside: [], told: {}, unsent: null } as never)} ELSE state END,
+        state = CASE WHEN ${active} AND NOT active THEN state || ${JSON.stringify({ outside: [], told: {}, unsent: null })}::text::jsonb ELSE state END,
         checked_at = CASE WHEN ${active} AND NOT active THEN NULL ELSE checked_at END
       WHERE id = ${id} AND user_id = ${userId}
       RETURNING *`;
@@ -143,7 +143,7 @@ export class PostgresScanStore implements ScanStore {
 
   async looked({ id, rev }: KeptScan, state: ScanState, at: Date) {
     const rows = await this.sql`
-      UPDATE notify.watched_scans SET state = ${this.sql.json(state as never)}, checked_at = ${at}, rev = rev + 1
+      UPDATE notify.watched_scans SET state = ${JSON.stringify(state)}::text::jsonb, checked_at = ${at}, rev = rev + 1
       WHERE id = ${id} AND rev = ${rev} AND active
       RETURNING id`;
     return rows.length > 0;

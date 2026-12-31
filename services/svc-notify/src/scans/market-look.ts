@@ -5,7 +5,7 @@ import { TRADE_DAY_LINES, type DayLine } from '@intafaced/contracts/trade-day-li
 import { TRADE_HOURLY_RSI } from '@intafaced/contracts/trade-hourly-rsi-procedures';
 import { TRADE_OPEN_INTEREST } from '@intafaced/contracts/trade-open-interest-procedures';
 import { venueMarketStatesSchema, venueTickersReadSchema } from '@intafaced/contracts/trade-venue-door';
-import { isRecord } from '@intafaced/contracts/guards';
+import { unwrapTrpcData } from '@intafaced/contracts/action-approval-client';
 import type { z } from 'zod';
 
 /** One look at every market, for all scans that are watched. */
@@ -58,8 +58,7 @@ export function createMarketLook(options: {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!res.ok) return null;
-      const body: unknown = await res.json();
-      const read = schema.safeParse(isRecord(body) && isRecord(body.result) ? body.result.data : null);
+      const read = schema.safeParse(unwrapTrpcData(await res.json()));
       return read.success ? read.data : null;
     } catch {
       return null;

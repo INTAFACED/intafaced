@@ -59,7 +59,7 @@ export function lookAt(scan: KeptScan, look: MarketLook, mine: ReadonlySet<strin
     now = look.at,
     rings = state.rings.filter((at) => now - at < DAY_MS),
     pool = poolOf(look.rows(ask.span, mine !== null), ask, mine),
-    { entered, seen } = enter(pool, ask.when, state, { now, mayTell: mayTell(rings, now) });
+    { entered, seen } = enter(pool, ask.when, { ...state, now, mayTell: mayTell(rings, now) });
   if (!entered.length) return { ...state, ...seen, rings };
   return {
     ...seen,
@@ -72,14 +72,25 @@ export function lookAt(scan: KeptScan, look: MarketLook, mine: ReadonlySet<strin
 export type ScanLooks = { readonly looked: number; readonly told: number; readonly unread: number };
 
 export class ScanWatch {
-  constructor(
-    private readonly store: ScanStore,
-    private readonly notify: Pick<NotifyService, 'create'>,
+  private readonly store: ScanStore;
+  private readonly notify: Pick<NotifyService, 'create'>;
+  private readonly read: LookReader | null;
+  private readonly own: OwnMarkets;
+  private readonly most: number;
+  constructor(uses: {
+    readonly store: ScanStore;
+    readonly notify: Pick<NotifyService, 'create'>;
     /** Null: nobody can read the markets here. */
-    private readonly read: LookReader | null,
-    private readonly own: OwnMarkets,
-    private readonly most: number,
-  ) {}
+    readonly read: LookReader | null;
+    readonly own: OwnMarkets;
+    readonly most: number;
+  }) {
+    this.store = uses.store;
+    this.notify = uses.notify;
+    this.read = uses.read;
+    this.own = uses.own;
+    this.most = uses.most;
+  }
 
   get kept(): boolean {
     return this.read !== null;

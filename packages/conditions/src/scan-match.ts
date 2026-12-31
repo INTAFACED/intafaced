@@ -110,8 +110,7 @@ const TOLD_AGAIN_MS = HOUR;
 export function enter<M extends ScanMarket>(
   pool: readonly Row<M>[],
   when: readonly ScanCondition[],
-  seen: ScanSeen,
-  { now, mayTell }: { readonly now: number; readonly mayTell: boolean },
+  { now, mayTell, ...seen }: ScanSeen & { readonly now: number; readonly mayTell: boolean },
 ): { readonly entered: readonly Row<M>[]; readonly seen: ScanSeen } {
   const outside = new Set(seen.outside),
     told: Record<string, number> = Object.fromEntries(Object.entries(seen.told).filter(([, at]) => now - at < TOLD_AGAIN_MS)),

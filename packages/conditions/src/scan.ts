@@ -217,7 +217,7 @@ export const BTC = 'BTC-PERP';
 /** A share, a year: 365 days. */
 const YEAR_HOURS = 8_760;
 
-export function moveOf(id: MarketId, quotes: Quotes, days: Days, now: Time, span: Span): number | null {
+export function moveOf(id: MarketId, { quotes, days, now, span }: Pick<Asked, 'quotes' | 'days' | 'now' | 'span'>): number | null {
   const q = quotes[id];
   if (!q) return null;
   if (span === 24) return num(q.change24h);
@@ -238,8 +238,9 @@ export interface Asked<M extends ScanMarket = ScanMarket> {
   since: (id: MarketId) => Since | null;
 }
 /** Every future that takes orders and has a price. The public ranking keeps only the busiest listing per asset. */
-export function rowsOf<M extends ScanMarket>({ markets, quotes, days, rsis, now, span, since, exactListings }: Asked<M>): Row<M>[] {
-  const btc = moveOf(BTC, quotes, days, now, span),
+export function rowsOf<M extends ScanMarket>(asked: Asked<M>): Row<M>[] {
+  const { markets, quotes, days, rsis, now, span, since, exactListings } = asked,
+    btc = moveOf(BTC, asked),
     benchmark = closedHours(days[BTC], now)?.move4h,
     best = new Map<string, { m: M; q: ScanQuote; volume: number }>();
   for (const m of markets) {
@@ -251,7 +252,7 @@ export function rowsOf<M extends ScanMarket>({ markets, quotes, days, rsis, now,
     if (!other || volume > other.volume) best.set(key, { m, q, volume });
   }
   return Array.from(best.values(), ({ m, q }) => {
-    const move = moveOf(m.id, quotes, days, now, span),
+    const move = moveOf(m.id, asked),
       closed = closedHours(days[m.id], now),
       told = rsis?.[m.id],
       relative = closed?.move4h && benchmark ? closed.move4h / benchmark - 1 : NaN,
