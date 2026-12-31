@@ -1296,14 +1296,32 @@
   flex-direction: column;
   gap: 16px;
   overflow: hidden auto;
+  & section {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
   & h3 {
     padding-bottom: 4px;
     font-size: 13px;
     font-weight: 580;
     color: var(--w1);
   }
+  & .y-row {
+    padding-inline: 0;
+    border-radius: 0;
+  }
   & .y-row small {
+    margin-left: 0;
     white-space: normal;
     text-wrap: pretty;
   }
+}
+.you.phone .y-left-over {
+  overflow: visible;
+}
+.sh-body.you > .y-left-over {
+  margin-top: 22px;
+  padding: 16px var(--y-pad) 22px;
+  border-top: 1px solid var(--hair);
 }
