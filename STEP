@@ -1,6 +1,9 @@
-t = await home('phone'); globalThis.__p = 1;
+t = await home('phone'); await t.draws(30);
+await t.page.getByRole('button',{name:/Wallet orders/}).click();
 await t.draws(60);
 print((await t.page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,900));
+await t.snap('orders');
+await t.page.getByText('Buy ETH for $200, 12 times').locator('visible=true').first().click().catch(e=>print('row'));
+await t.draws(40);
 print((await t.page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | ').slice(0,900));
-print((await t.page.getByRole('tab').allInnerTexts()).join(' | '));
-await t.snap('home');
+await t.snap('order');
