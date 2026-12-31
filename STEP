@@ -1,4 +1,6 @@
-const clean = async () => (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').replace(/\n+/g,' / ');
-for (let i = 0; i < 10; i++) { await page.waitForTimeout(10000); const x = await clean(); if (!/Reading their trades/.test(x)) break; }
-const x = await clean(); print(x.slice(x.indexOf('Look / With'), x.indexOf('Look / With') + 900));
-await t.snap('answer');
+const p = await home('phone'); const pg = p.page;
+const clean = async () => (await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').replace(/\n+/g,' / ');
+await pg.getByText('Follow a trader').first().click(); await pg.waitForTimeout(8000);
+if (!/This is a vault/.test(await clean())) { const box = pg.getByPlaceholder(/Paste an address/); await box.fill('0x010461c14e146ac35fe42271bdc1134ee31c703a'); await pg.waitForTimeout(15000); }
+const x = await clean(); print(x.slice(0,900));
+await p.snap('follow-vault');
