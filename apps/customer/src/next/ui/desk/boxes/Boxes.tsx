@@ -23,7 +23,7 @@ import {
   type KeyboardEvent as Key,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { base, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } from '../core';
+import { base, type Intent, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } from '../core';
 import type { ChartChoice } from '../chart';
 import { FrameContext, type Part } from '../parts';
 import views from '../parts/index';
@@ -469,7 +469,7 @@ const Content = memo(function Content({
   const tabs = g && g.tabs.length > 1;
   // The order is shared even when the other window looks like a self-contained desk. Whatever would move it from there asks first.
   const outside = bench.separate || at !== id,
-    [pending, request] = useState<{ from: string; to: string; at: Id; link: Box['link']; turn?: string } | null>(null);
+    [pending, request] = useState<{ from: string; to: string; at: Id; link: Box['link']; turn?: string; intent?: Intent } | null>(null);
   // A switch is only valid while the same sender and order are still in front.
   if (pending && (!shown || pending.at !== at || pending.link !== box.link || pending.from !== main)) request(null);
   const frame = useMemo(
@@ -490,6 +490,11 @@ const Content = memo(function Content({
             else shell.go(page, to, detail);
           }
         : shell.go,
+      // An example or an order prepared for another market turns the desk to it as well.
+      prepare: (intent: Intent) => {
+        if (outside && intent.market !== main) request({ from: main, to: intent.market, at, link: box.link, intent });
+        else shell.prepare(intent);
+      },
       // In a box that has a market of its own, "find a market" means this box.
       popup: (what: Parameters<typeof shell.popup>[0], text?: string) => {
         if (what === 'search' && !text && box.link !== 1)
@@ -566,6 +571,7 @@ const Content = memo(function Content({
               onClick={() => {
                 request(null);
                 if (pending.turn) toTrade(pending.turn);
+                else if (pending.intent) shell.prepare(pending.intent);
                 else shell.go('desk', pending.to);
               }}
             >

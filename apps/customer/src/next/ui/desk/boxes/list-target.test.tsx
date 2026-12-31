@@ -36,6 +36,15 @@ vi.mock('../parts/index', async () => {
       ))}
     </section>
   );
+  /** As a row of "What fits": it loads an example for its market into the order. */
+  const Example = (): JSX.Element => {
+    const { prepare } = useShell();
+    return (
+      <button data-try onClick={() => prepare({ market: 'ETH-PERP', action: 'Try trade' })}>
+        Try ETH
+      </button>
+    );
+  };
   const View = ({ id, market, show }: { id: string; market: string; show: (m: string) => void }): JSX.Element => {
     const frame = useContext(FrameContext);
     return (
@@ -44,6 +53,7 @@ vi.mock('../parts/index', async () => {
           {frame?.mark}
           {frame?.menu}
           {id.startsWith('ticket') && <Form key={market} />}
+          <Example />
           {['BTC', 'ETH', 'SOL'].map((coin) => (
             <button key={coin} data-coin={coin} onClick={() => show(`${coin}-PERP`)}>
               {coin}
@@ -112,9 +122,13 @@ function Page({ plug, second }: { plug: Plug; second: string | null }): JSX.Elem
     went.push(`${page} ${id}`);
     if (id) turn(id);
   };
+  const prepare = (intent: { market: string }): void => {
+    went.push(`prepare ${intent.market}`);
+    turn(intent.market);
+  };
   return (
     <Engine.Provider value={plug}>
-      <Shell.Provider value={{ page: 'desk', market, popup() {}, go, tell() {} } as never}>
+      <Shell.Provider value={{ page: 'desk', market, popup() {}, go, prepare, tell() {} } as never}>
         <Bench>
           <Hold />
           <Desk />
@@ -373,6 +387,26 @@ it('a position asks on the way there and on the way back, and the desk returns a
   await press(question()?.querySelector('.primary'));
   expect([shows('ticket1'), bench.store.read().turned, went]).toEqual(['BTC-PERP', null, ['desk ETH-PERP', 'desk BTC-PERP']]);
   expect(bench.store.read().desk).toEqual(before);
+});
+
+// Catches: a row of "What fits" in a separate Positions loading its example over an order that waits in the first window.
+it.each(['alone', 'second'])('an example for another market asks first, with the panel %s', async (where) => {
+  account = deskWith('positions');
+  await opens(where === 'second' ? 'own-1' : null);
+  const size = await typed('ticket1', '777'),
+    there = where === 'second' ? document.querySelector<HTMLElement>('[data-second] [data-panel="list1"]')! : await takeOut('list1'),
+    example = () => there.querySelector('[data-try]');
+  await press(example());
+  expect(question()?.textContent).toContain('from BTC-PERP to ETH-PERP');
+  await press(question()?.querySelector('[data-start]'));
+  expect([shows('ticket1'), size.value, size.isConnected, went]).toEqual(['BTC-PERP', '777', true, []]);
+  await press(example());
+  await press(question()?.querySelector('.primary'));
+  expect([shows('ticket1'), went]).toEqual(['ETH-PERP', ['prepare ETH-PERP']]);
+  // The order is on ETH now, so the next example changes no market and goes straight in.
+  await press(example());
+  expect(question()).toBeNull();
+  expect(went).toEqual(['prepare ETH-PERP', 'prepare ETH-PERP']);
 });
 
 // Catches: a list whose menu offers no other group, so a look at another market takes the market, the size and the stop of a half-written order away.
