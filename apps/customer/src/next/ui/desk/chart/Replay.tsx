@@ -42,6 +42,8 @@ export function Replay({ trade: t, stage, m, close }: { trade: Played; stage: St
       asked = 0,
       moved = Date.now();
     const look = () => {
+      // The chart may still stand on the interval it had before.
+      if (stage.interval !== fitting(t)) return;
       const oldest = stage.candles[0]?.t ?? Number.POSITIVE_INFINITY,
         now = Date.now();
       if (oldest <= t.openedAt) return arrive('here');
@@ -54,7 +56,7 @@ export function Replay({ trade: t, stage, m, close }: { trade: Played; stage: St
     look();
     const id = setInterval(look, 100);
     return () => clearInterval(id);
-  }, [has, stage, t.openedAt]);
+  }, [has, stage, t]);
   useEffect(() => {
     if (!runs || has === 'coming') return;
     let id = 0,

@@ -13,7 +13,24 @@ import { counted } from '../../../base/results-said';
 import { tradeResults } from '../../../base/trade-results';
 import type { RealPast, RealTrade, RealTrades as Real } from '../../../plug/real-trades';
 import { Window } from '../card';
-import { Engine, Pair, Tabs, base, called, cash, clock, day, price, tone, units, usePlug, useShell, useStored } from '../core';
+import {
+  Engine,
+  Pair,
+  Tabs,
+  base,
+  called,
+  cash,
+  clock,
+  day,
+  price,
+  tone,
+  units,
+  usePlug,
+  useShell,
+  useFeed,
+  useStored,
+  val,
+} from '../core';
 import { usePlayed } from '../after';
 import { Table } from './History';
 import { PickBar, Results, usePick } from './Results';
@@ -178,6 +195,9 @@ function Says({ of, first, show }: { of: Finding; first: boolean; show: (of: Beh
 function Trades(on: { of: readonly RealTrade[]; sort: Sort; order: (next: Sort) => void; funded: boolean; address: string }) {
   const { of, sort, order, funded, address } = on;
   const play = usePlayed(),
+    markets = useFeed(usePlug().markets),
+    // A coin the exchange has dropped has no chart here.
+    listed = useMemo(() => new Set(val(markets)?.map((one) => one.id)), [markets]),
     picked = usePick(of),
     { shown, period, market, side, only } = picked,
     total = useMemo(() => tradeResults(shown).total, [shown]),
@@ -210,20 +230,24 @@ function Trades(on: { of: readonly RealTrade[]; sort: Sort; order: (next: Sort) 
         cols={['Market', 'Side', 'Size', 'Entry', 'Exit', 'Before costs', 'Fees', 'Funding', 'Result', 'Held', 'Closed']}
         row={(r) => (
           <tr key={r.id}>
-            <td title={called(r.market)}>
-              <button
-                aria-label={`Play back ${base(r.market)} ${r.side} on the chart`}
-                onClick={() =>
-                  play({
-                    ...r,
-                    id: `${address} ${r.id}`,
-                    ended: r.ended ?? 'unknown',
-                    whose: `Public account ${shortOf(address)}${r.funding === null ? ', without funding' : ''}`,
-                  })
-                }
-              >
+            <td title={listed.has(r.market) ? called(r.market) : `${called(r.market)}, not listed any more`}>
+              {listed.has(r.market) ? (
+                <button
+                  aria-label={`Play back ${base(r.market)} ${r.side} on the chart`}
+                  onClick={() =>
+                    play({
+                      ...r,
+                      id: `${address} ${r.id}`,
+                      ended: r.ended ?? 'unknown',
+                      whose: `Public account ${shortOf(address)}${r.funding === null ? ', without funding' : ''}`,
+                    })
+                  }
+                >
+                  <b>{base(r.market)}</b>
+                </button>
+              ) : (
                 <b>{base(r.market)}</b>
-              </button>
+              )}
             </td>
             <td>{r.side}</td>
             <td>{units(r.size)}</td>
