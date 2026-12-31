@@ -168,7 +168,11 @@ export function registerInternalRealised(
       const userId = (req.query.userId ?? '').trim();
       if (req.query.payday !== undefined) {
         const key = req.query.payday;
-        if (!USER_ID.test(userId) || typeof key !== 'string' || !/^pay-yourself:rule:[0-9a-f-]{36}:[0-9]{1,16}$/.test(key))
+        if (
+          !USER_ID.test(userId) ||
+          typeof key !== 'string' ||
+          !/^pay-yourself:(?:rule:[0-9a-f-]{36}:[0-9]{1,16}|manual:[a-zA-Z0-9:._-]{1,133})$/.test(key)
+        )
           return reply.code(400).send({ error: 'Check the account and week.' });
         if (!deps.realised.venue) return reply.code(503).send({ error: 'The venue is unavailable.' });
         try {

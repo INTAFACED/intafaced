@@ -284,7 +284,7 @@ const {
       if (!who || access.status()?.venue.practice !== true) return;
       // A smaller transfer closes only when the bank matches the exchange's final receipt.
       const plan = payPlan.read();
-      if (plan.is !== 'known' || !plan.value.moves.some((m) => m.moveKey === key && dec(m.amount) === dec(amount))) return;
+      if (plan.is !== 'known' || !matchesPayday(plan.value, key, owner, amount)) return;
       const { record } = await import('./rooms/payday/plan');
       await record(who, key, owner, amount, nonce);
     },

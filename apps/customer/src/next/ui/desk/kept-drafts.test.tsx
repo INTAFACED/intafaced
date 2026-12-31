@@ -9,6 +9,7 @@ import { cell } from '../../live/cell.ts';
 import type { Account, Draft, Fill, Hold, Known, Market, Order, Plug, Position, Preview, Quote, Reviewed, Who } from '../../plug.ts';
 import type { RunsNow } from '../../plug/runs.ts';
 import { useShell } from './core.tsx';
+import { makeDrafts, type KeptDraft } from './drafts';
 import { useHands } from './parts.ts';
 import { useScanWatch } from './parts/scan-watch';
 import { useScans } from './parts/scans';
@@ -107,7 +108,7 @@ vi.mock('./Review', async (own) => {
         <Own {...props} />
       ) : (
         <div data-review={JSON.stringify(props.draft)}>
-          <button type="button" data-exchange="yes" onClick={() => (props.accepted(props.draft), props.close())} />
+          <button type="button" data-exchange="yes" onClick={() => (props.accepted(props.draft, PRESS), props.close())} />
           <button type="button" data-exchange="no" onClick={() => (props.refused?.(props.draft, PRESS), props.close())} />
         </div>
       ),
@@ -1203,7 +1204,7 @@ describe('two tickets that go to another market together', () => {
 describe('an order that went out without an answer, and then another one', () => {
   const twin = () => at('[data-twin]')!;
   /** What the exchange says to each order in turn. */
-  let says: ('nothing' | 'no' | 'no at once')[] = [];
+  let says: ('nothing' | 'no' | 'no at once' | 'yes')[] = [];
   let reviews = 0;
   beforeEach(async () => {
     review.own = true;
@@ -1225,6 +1226,7 @@ describe('an order that went out without an answer, and then another one', () =>
         await Promise.resolve();
         if (now === 'nothing') return { result: 'unanswered', words: 'TEST no answer', presses: [id] };
         holds.set(known([]));
+        if (now === 'yes') return { result: 'accepted', filled: '0', price: null, orders: ['TEST'], protected: true };
         return { result: 'refused', code: 'TEST.no', words: 'TEST no' };
       },
     });
@@ -1236,7 +1238,7 @@ describe('an order that went out without an answer, and then another one', () =>
   });
   const confirm = () => at('dialog button.primary:not(:disabled)');
   /** Whoever pressed confirms it and puts the window away once the exchange has spoken. */
-  const goes = async (press: () => Promise<unknown>, how: (typeof says)[number]) => {
+  const goes = async (press: () => Promise<unknown>, how: (typeof says)[number], meanwhile?: () => Promise<unknown>) => {
     says.push(how);
     await press();
     // Its button wakes a moment after the review is there.
@@ -1246,6 +1248,7 @@ describe('an order that went out without an answer, and then another one', () =>
     await click(confirm());
     await turn();
     expect(says).toEqual([]);
+    await meanwhile?.();
     // Not by Escape: two within 80 ms are one press to the window.
     await click(at('dialog [aria-label="Dismiss"]'));
     expect(at('dialog')).toBeNull();
@@ -1300,5 +1303,80 @@ describe('an order that went out without an answer, and then another one', () =>
       await away();
       expectHalfWritten();
     }
+  });
+
+  describe('with something typed in two tickets', () => {
+    const own = () => [side(twin()), field('Size', twin())!.value];
+    beforeEach(async () => {
+      await act(async () => desk.set({ twin: true }));
+      await halfWritten();
+      await type('Size', '321', twin());
+    });
+
+    // Catches: an order that goes through emptying the other ticket too, at once or after a look at another market (#20989).
+    it('one that goes through empties only its own ticket', async () => {
+      await goes(submit(twin), 'yes');
+      const check = () => {
+        expectHalfWritten();
+        expect(field('Size', twin())!.value).not.toBe('321');
+        expect(twin().querySelector('.keptDraft')).toBeNull();
+      };
+      check();
+      await away();
+      check();
+      // The one that stayed is a whole order still, and goes out as it was typed.
+      await goes(submit(main), 'yes');
+      await away();
+      expect(document.querySelector('.keptDraft')).toBeNull();
+      expect(field('Size')!.value).not.toBe('37');
+    });
+
+    // Catches: a ticket sent with the size it proposed itself, which has nothing typed to be known by, emptying the other one.
+    it('one from a ticket that nobody typed in leaves the other alone too', () => {
+      const drafts = makeDrafts(),
+        order = partial<Draft>({ do: 'open', market: 'BTC-PERP' });
+      drafts.keep('BTC-PERP', 'other', partial<KeptDraft>({ at: 1 }));
+      drafts.asks(order, 'proposed', null);
+      drafts.sends('press', order);
+      drafts.leaves('BTC-PERP', 'press');
+      drafts.went('BTC-PERP', 'press', order);
+      expect(drafts.read('BTC-PERP', 'other')).not.toBeNull();
+      expect([drafts.emptied('BTC-PERP', 'proposed'), drafts.emptied('BTC-PERP', 'other')]).toEqual([order, null]);
+    });
+
+    // Catches: an order nobody has answered taking the other ticket's along, or being offered again itself.
+    it('one that waits for its answer keeps only its own ticket out of reach', async () => {
+      await goes(submit(main), 'nothing');
+      await type('Size', '322', twin());
+      await away();
+      expect(own()).toEqual(['Buy / Long', '322']);
+      expect(field('Size')!.value).not.toBe('37');
+      await arrived();
+      await away();
+      expect(own()).toEqual(['Buy / Long', '322']);
+      expect(field('Size')!.value).not.toBe('37');
+    });
+
+    // Catches: a ticket behind a tab that missed its own order going through, because one from the other ticket did too before it was back.
+    it('a ticket that was hidden when its order went through is empty when it is back', async () => {
+      await goes(submit(main), 'yes', () => act(async () => desk.set({ hidden: true })));
+      await goes(submit(twin), 'yes');
+      await act(async () => desk.set({ hidden: false }));
+      expect(field('Size')!.value).not.toBe('37');
+      expect(field('Size', twin())!.value).not.toBe('321');
+    });
+
+    // Catches: an order that can't be told apart leaving a ticket that may be the one it was typed in.
+    it('an order that no ticket asked for still empties both', async () => {
+      await goes(() => click(at('[data-close]')), 'yes');
+      const check = () => {
+        expect(field('Size')!.value).not.toBe('37');
+        expect(field('Size', twin())!.value).not.toBe('321');
+        expect(document.querySelector('.keptDraft')).toBeNull();
+      };
+      check();
+      await away();
+      check();
+    });
   });
 });
