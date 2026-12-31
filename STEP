@@ -1,5 +1,6 @@
 globalThis.P = print;
 {
+const { createRequire } = await import('node:module');
 const cwd = process.cwd();
 const viem = await import(cwd + '/apps/customer/node_modules/viem/_esm/index.js');
 const accounts = await import(cwd + '/apps/customer/node_modules/viem/_esm/accounts/index.js');
@@ -7,17 +8,7 @@ const { CHAIN_PORTS } = await import(cwd + '/tooling/scripts/local-test-facts.mj
 globalThis.V = { viem, accounts };
 globalThis.rpcOurs = `http://127.0.0.1:${CHAIN_PORTS.anvil}`;
 globalThis.ask = async (method, params=[]) => { const x = await (await fetch(rpcOurs, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ jsonrpc:'2.0', id:1, method, params }) })).json(); return x.result ?? x.error; };
-  try { const j = JSON.parse(b); asked.push(q.url);
-    if (q.url.endsWith('/list_suborgs')) return say({ organizationIds: byName.has(j.filterValue) ? [byName.get(j.filterValue).org] : [] });
-    if (q.url.endsWith('/list_wallets')) return say({ wallets: [...byName.values()].filter(w=>w.org===j.organizationId).map(w=>({walletId:w.wal})) });
-    if (q.url.endsWith('/list_wallet_accounts')) return say({ accounts: [...byName.values()].filter(w=>w.org===j.organizationId).map(w=>({ path:"m/44'/60'/0'/0/0", address:w.address })) });
-    if (q.url.endsWith('/create_sub_organization')) { const a = j.parameters.rootUsers[0].authenticators[0].attestation; const privateKey = accounts.generatePrivateKey();
-      const w = prov.join({ credentialId: a.credentialId, publicKey: spki(a.attestationObject), privateKey }); const [org, wal] = w.providerWalletId.split('/'); byName.set(j.parameters.subOrganizationName, { org, wal, address: w.address }); keys.set(w.address.toLowerCase(), privateKey);
-      return say({ activity: { status:'ACTIVITY_STATUS_COMPLETED', result:{ createSubOrganizationResultV8:{ subOrganizationId: org, wallet:{ walletId: wal, addresses:[w.address] } } } } }); }
-    say({ message:'unknown' }, 404); } catch (e) { say({ message:String(e) }, 500); } });
-await new Promise((up, no) => { srv.once('error', no); srv.listen(18777, '127.0.0.1', up); });
-globalThis.signs = [];
-globalThis.keys = new Map(); globalThis.wire = async () => {};
+globalThis.signs = []; globalThis.keys = new Map(); globalThis.wire = async () => {};
 globalThis.U = 'https://app.local-test.invalid';
 globalThis.k = (p) => p.locator('.k-set').last();
 globalThis.hold = async (p, scope, name) => { const b = scope.getByRole('button',{name}).last(); await b.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); };
@@ -56,10 +47,4 @@ globalThis.cutOn = (p, re, n=1, mode='answer') => p.evaluate((c) => sessionStora
 globalThis.cutOff = (p) => p.evaluate(() => { const c = JSON.parse(sessionStorage.getItem('__cut') || '{}'); sessionStorage.removeItem('__cut'); return c.hits; });
 globalThis.chk = async (P2, who, what, f) => { const s = async () => [await usd(who.address), await usd(safe), Number(await ask('eth_getTransactionCount',[who.address,'latest']))]; const b = await s(), n = signs.length; const extra = await f(); const a = await s(); P2(what, '| wallet', b[0], '->', a[0], '| inside', b[1], '->', a[1], '| tx', b[2], '->', a[2], '| signs', signs.length-n, '|', extra); };
 globalThis.lookIn = async (p, n) => { await mine(p); await row(p,'Send in').click(); await p.waitForTimeout(1500); await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); await tick(box(p)); };
-}
-{
-globalThis.O = await person2('eva'); globalThis.F1 = await person2('ana'); globalThis.F2 = await person2('ben'); globalThis.HEIR = await person2('heir');
-for (const t of [O,F1,F2,HEIR]) print(t.madeWallet().id.slice(0,6));
-globalThis.card = async (q) => { const b = q.locator('dialog[open]').getByRole('button',{name:'I have its passkey here'}); if (await b.count()) { await b.click(); await q.waitForTimeout(3500); return true; } return false; };
-globalThis.fs = async (t, n=900) => (await t.page.locator('.k-set, .k-friend, [role=dialog]').last().innerText()).slice(0,n).replace(/\n+/g,' / ');
 }
