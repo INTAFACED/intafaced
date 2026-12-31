@@ -8,8 +8,10 @@ import type { Stage } from './stage';
 import { fitting, lasts } from './steps';
 import './replay.css';
 
-/** So long without an older candle, and none is coming. */
-const STILL_MS = 8_000;
+/** A market nobody looked at for a while hands its past over in a few seconds, and says no until then. */
+const AGAIN_MS = 2_000;
+/** So long without an older candle, the trade plays without them. They still may come. */
+const STILL_MS = 25_000;
 
 export function Replay({ trade: t, stage, m, close }: { trade: Played; stage: Stage; m: Market; close: () => void }) {
   const plug = usePlug(),
@@ -35,19 +37,24 @@ export function Replay({ trade: t, stage, m, close }: { trade: Played; stage: St
         ];
   }, [plug, t, long]);
   useEffect(() => {
-    if (has !== 'coming') return;
+    if (has === 'here') return;
     let first = Number.POSITIVE_INFINITY,
+      asked = 0,
       moved = Date.now();
     const look = () => {
-      const oldest = stage.candles[0]?.t ?? Number.POSITIVE_INFINITY;
-      if (oldest <= from) return arrive('here');
-      if (oldest !== first) [first, moved] = [oldest, Date.now()];
-      else if (Date.now() - moved > STILL_MS) arrive(oldest <= t.closedAt ? 'here' : 'none');
+      const oldest = stage.candles[0]?.t ?? Number.POSITIVE_INFINITY,
+        now = Date.now();
+      if (oldest <= t.openedAt) return arrive('here');
+      if (oldest !== first) [first, moved, asked] = [oldest, now, 0];
+      else if (now - moved > STILL_MS) arrive('none');
+      if (now - asked < AGAIN_MS) return;
+      asked = now;
+      stage.further();
     };
     look();
     const id = setInterval(look, 100);
     return () => clearInterval(id);
-  }, [has, stage, from, t.closedAt]);
+  }, [has, stage, t.openedAt]);
   useEffect(() => {
     if (!runs || has === 'coming') return;
     let id = 0,
