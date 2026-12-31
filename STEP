@@ -1,2 +1,3 @@
-await page.goto(new URL('/more/card', page.url()).href); await page.waitForTimeout(8000); await t.snap('card1');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,2500);
+await page.getByRole('button',{name:/close/i}).first().click().catch(()=>{});
+await page.getByText('Everything you can do').first().click(); await page.waitForTimeout(3000); await t.snap('everything');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,3000)+'\n---\n'+JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')).slice(0,40)));
