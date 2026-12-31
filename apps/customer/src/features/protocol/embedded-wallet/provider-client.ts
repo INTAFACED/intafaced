@@ -118,20 +118,17 @@ export interface EmbeddedWalletClient {
   read(method: ChainReadMethod, params: unknown[], chainId: number): Promise<unknown>;
 }
 
-const WEBAUTHN_TIMEOUT_MS = 60_000;
+export const WEBAUTHN_TIMEOUT_MS = 60_000;
 
-function bytes(value: string): ArrayBuffer {
-  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
-  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer;
-}
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 type Transport = NonNullable<EmbeddedWalletPasskey['registration']>['transports'][number];
 const TRANSPORTS: readonly string[] = ['ble', 'internal', 'nfc', 'usb', 'hybrid', 'smart-card'] satisfies readonly Transport[];
 const isTransport = (t: string): t is Transport => TRANSPORTS.includes(t);
-const supported = () => typeof window !== 'undefined' && window.isSecureContext && !!window.PublicKeyCredential && !!navigator.credentials;
+export const passkeysWork = () =>
+  typeof window !== 'undefined' && window.isSecureContext && !!window.PublicKeyCredential && !!navigator.credentials;
 
 export async function createWalletPasskey(): Promise<ClientResult<EmbeddedWalletPasskey>> {
-  if (!supported()) return { ok: false, failure: 'unsupported' };
+  if (!passkeysWork()) return { ok: false, failure: 'unsupported' };
   try {
     const challenge = random(32);
     const credential = await navigator.credentials.create({
@@ -176,34 +173,6 @@ export interface WalletAssertion {
   signature: string;
 }
 
-export async function assertWalletPasskey(challenge: string, allowCredentials: readonly string[]): Promise<ClientResult<WalletAssertion>> {
-  if (!supported()) return { ok: false, failure: 'unsupported' };
-  try {
-    const credential = await navigator.credentials.get({
-      publicKey: {
-        challenge: bytes(challenge),
-        allowCredentials: allowCredentials.map((id) => ({ type: 'public-key' as const, id: bytes(id) })),
-        userVerification: 'required',
-        timeout: WEBAUTHN_TIMEOUT_MS,
-      },
-    });
-    if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAssertionResponse))
-      return { ok: false, failure: 'passkey' };
-    const r = credential.response;
-    return {
-      ok: true,
-      data: {
-        credentialId: base64url(credential.rawId),
-        clientDataJSON: base64url(r.clientDataJSON),
-        authenticatorData: base64url(r.authenticatorData),
-        signature: base64url(r.signature),
-      },
-    };
-  } catch {
-    return { ok: false, failure: 'passkey' };
-  }
-}
-
 /** What signs couldn't be loaded, so nobody was asked for a signature. */
 const UNLOADED = { ok: false, failure: 'down', nothingSent: true } as const;
 
@@ -244,23 +213,16 @@ function asksOf({
 }): Pick<EmbeddedWalletClient, 'next' | 'waits' | 'became'> {
   if (!wallet || !read || !door) return {};
   const here = { read, door, now };
-  const part = () => import('./wallet-door');
+  const ask = <T>(how: (part: typeof import('./wallet-door')) => Promise<T>, unheard: T): Promise<T> =>
+    import('./wallet-door').then(how, () => unheard);
   return {
-    next: (chainId: number) =>
-      part().then(
-        ({ nextNumber }) => nextNumber(here, wallet.address, chainId),
-        () => null,
-      ),
-    waits: (chainId: number) =>
-      part().then(
-        ({ stillOut }) => stillOut(here, wallet.address, chainId),
-        () => null,
-      ),
-    became: (transaction: WalletTransaction) =>
-      part().then(
+    next: (chainId) => ask(({ nextNumber }) => nextNumber(here, wallet.address, chainId), null),
+    waits: (chainId) => ask(({ stillOut }) => stillOut(here, wallet.address, chainId), null),
+    became: (transaction) =>
+      ask<SendResult>(
         ({ whatBecame }) =>
           whatBecame({ ...here, viem: defaultLoadViem }, { address: wallet.address, walletId: wallet.providerWalletId }, transaction),
-        () => LOST,
+        LOST,
       ),
   };
 }
@@ -277,7 +239,7 @@ export function ownerProviderClient(
     // Without somebody to read the network and hand it in, every transaction is turned away.
     ...(deps.door && deps.read ? {} : { signsOnly: true as const }),
     createPasskey: deps.create ?? createWalletPasskey,
-    ...signsWith(async () => (await loadSigner()).ownerSigner({ assert: assertWalletPasskey, ...deps, loadViem })),
+    ...signsWith(async () => (await loadSigner()).ownerSigner({ ...deps, loadViem })),
     ...asksOf(deps),
     exportKey: unsupported,
     addRecoveryPasskey: unsupported,
