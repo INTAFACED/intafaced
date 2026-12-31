@@ -30,6 +30,9 @@ export const playSum = ({ amount, months }: Pick<Page, 'amount' | 'months'>): st
   return String(Math.max(500, (Number(whole) + (/[1-9]/.test(rest) ? 1 : 0)) * months));
 };
 const inviteOf = (): string | undefined => new URLSearchParams(location.search).get('for') ?? undefined;
+/** The same link in our own app. Whoever was brought along keeps the place that waits for them. */
+export const inOurApp = (code: string, invite = inviteOf()): string =>
+  `/my/get-paid/buy-${code}${invite === undefined || !/^[\w-]{1,40}$/.test(invite) ? '' : `.${invite}`}`;
 export const codeOf = (path: string): string | null => /^\/pay\/([A-Za-z0-9_-]{12,40})\/?$/.exec(path)?.[1] ?? null;
 const isMoving = (p: Purchase): boolean =>
   ['door', 'going', 'short'].includes(p.state) || p.payments.some((x) => ['sending', 'stopping'].includes(x.state)) || p.every === 'minute';

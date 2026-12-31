@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { add, compare, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import type { EventBus } from '@intafaced/events';
+import { sleep } from '@intafaced/contracts/sleep';
 import type { entryExitSchema } from '@intafaced/contracts/trade-entry-exits-procedures';
 import {
   actionKeyOfEntry,
@@ -32,6 +33,7 @@ const SIGNED_LASTS_MS = 2 * 24 * 60 * 60 * 1000;
 const UNAPPROVED_READ_MS = 15_000;
 /** Longer than a venue client answers an order's state from its last read (2 seconds on Hyperliquid). */
 const ORDER_READ_LASTS_MS = 3_000;
+const FREEZE_AGAIN_MS = 400;
 const FAILED_SHOWN_MS = 24 * 60 * 60 * 1000;
 
 export type EntryExitView = z.output<typeof entryExitSchema>;
@@ -243,6 +245,64 @@ export class VenueEntryExits {
     for (const key of this.watches.keys()) if (!entries.has(key)) this.unwatch(key);
     for (const rows of entries.values()) if (rows[0]) await this.check(rows[0], rows);
     await this.tellFailures();
+  }
+
+  /**
+   * Before a freeze ends our key. A stop that we set as its entry fills can't follow any more, so the entry goes back first, and what had filled of it
+   * gets its stop at the exchange. Until then or until the time is up.
+   */
+  async settleForFreeze(userId: string, until: number): Promise<void> {
+    const entries = new Map<string, EntryExit>();
+    for (const row of await this.deps.store.waiting())
+      if (row.userId === userId && row.kind === 'stop_loss') entries.set(entryId(row), row);
+    await Promise.all(
+      [...entries].map(async ([key, row]) => {
+        while (performance.now() < until) {
+          try {
+            await inOrderLane(() => this.takeEntryBack(row));
+            this.nextRead.delete(key);
+            await this.check(row);
+            if (!(await this.deps.store.waiting()).some((one) => one.kind === 'stop_loss' && entryId(one) === key)) return;
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            process.stderr.write(
+              `${JSON.stringify({ level: 'warn', msg: 'trade.entry_exits.freeze_failed', entry: row.entryKey, message })}\n`,
+            );
+          }
+          await sleep(FREEZE_AGAIN_MS);
+        }
+      }),
+    );
+  }
+
+  private async takeEntryBack({ userId, venueId, owner, symbol, entryKey }: EntryExit): Promise<void> {
+    const venue = await this.deps.door.venue();
+    if (venue.venue.id !== venueId) return;
+    const entry = (await venue.orderByClientId({ venueId, owner, subAccount: null }, venueClientOrderId(venueId, entryKey))).value;
+    if (!entry || !restsStill(entry)) return;
+    const actor = engineActor(userId, 'none');
+    const prefix = `frozen-cancel:${entryKey}:`;
+    const tries = await this.deps.door.storedByPrefix(actor, prefix);
+    // The same signed cancel goes out again: a second one could only say what the first already did.
+    const lost = tries.find((one) => one.signature && !one.lastOutcome?.definite);
+    if (tries.some((one) => one.lastOutcome?.definite && one.lastOutcome.accepted)) return;
+    if (lost?.signature) {
+      await this.deps.door.submit(actor, lost.businessKey, lost.signature, { protectionEngine: true });
+      return;
+    }
+    const signing = await this.deps.keys.signingKeyFor({ userId, venueId, owner, kind: 'protections' }, { venue });
+    if (!signing) return;
+    const { actionKey, prepared } = await this.deps.door.prepare(
+      actor,
+      {
+        owner,
+        signer: { role: 'agent', address: signing.key.agentAddress },
+        intent: { kind: 'cancel_order', symbol, clientOrderKey: entryKey },
+        actionKey: `${prefix}${tries.length + 1}`,
+      },
+      { protectionEngine: true },
+    );
+    await this.deps.door.submit(actor, actionKey, await signForEngine(signing.signer, prepared), { protectionEngine: true });
   }
 
   /** A print can arrive while signing a stop. Read the entry again afterwards, never size two orders from the same old cover. */

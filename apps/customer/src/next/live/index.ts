@@ -613,7 +613,7 @@ const savesNow = runsNow('savings'),
       asksSavings({ api: () => api.read(), userId, read: (key, load, everyMs) => read(key, load, everyMs), again: reloadVenueReads }),
     ),
   );
-joinsSavings({ runs: savesNow, said: savingsNow.live((now) => now.said) });
+joinsSavings({ runs: derive((get) => (get(nextDoor).is === 'loading' ? null : get(savesNow))), said: savingsNow.live((now) => now.said) });
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {

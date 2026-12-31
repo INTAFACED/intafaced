@@ -1,5 +1,7 @@
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 
+import { ZONE_NAMES, ZONES } from '../../format/local-time.js';
+
 /** What people leave out because the words around it say it: the percent behind a number, whose close it is, what "the middle" is the middle of. */
 
 const NUMBER = '\\d+(?:\\.\\d+)?';
@@ -239,9 +241,19 @@ const heldOn = (s: string): string =>
 const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 /** Hours that are small at night: from midnight up to 5. "At 6 at night" is the evening. */
 const SMALL = "(12|0?[1-5])(:[0-5]\\d)?(?: ?am)?(?![:.\\w%]?\\w| ?(?:%|percent|pm|p\\.m|usd|dollars?|oclock|o'clock))";
+const TONIGHT_THERE = new RegExp(
+  `\\btonight,? at (\\d{1,2})(:[0-5]\\d)?(?= (?:utc|gmt|(?:in )?(?:${ZONE_NAMES.map((name) => ZONES[name].said).join('|')}))\\b)`,
+  'gi',
+);
 /** "Every night at 2" and "at 12 at night" are small hours. Friday night at 2 already lies on Saturday. */
 const smallHours = (s: string): string =>
   s
+    // "Tonight at 8 New York time" is 20:00 there, "tonight at 1 UTC" lies after midnight, and "tonight at 8pm" says it already.
+    .replace(TONIGHT_THERE, (_, ...[n = '', minutes = '']: string[]) => {
+      const isSmall = Number(n) === 12 || Number(n) < 6;
+      return `at ${n}${minutes}${Number(n) > 12 || Number(n) === 0 ? '' : isSmall ? 'am' : 'pm'}`;
+    })
+    .replace(/\btonight,? (?=at (?:\d{1,2}(?::\d\d)? ?[ap]m\b|(?:1[3-9]|2\d):\d\d))/gi, '')
     .replace(new RegExp(`\\b(${WEEK.join('|')})s? nights? at ${SMALL}`, 'gi'), (_, ...[day = '', n = '', minutes = '']: string[]) => {
       const next = WEEK[(WEEK.indexOf(day.toLowerCase()) + 1) % 7];
       return `${next} at ${n}${minutes}am`;

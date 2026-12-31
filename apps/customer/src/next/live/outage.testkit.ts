@@ -18,6 +18,19 @@ const MARKET = 'AAA-PERP';
 
 export function services() {
   const away = new Map<Part, Away>();
+  /** So long they think about every answer: a machine that has too much to do. */
+  const busy = { ms: 0 };
+  const thinking = new Set<{ readonly due: number; readonly go: () => void }>();
+  /** Lets the calls go whose time has come by the test's own clock. */
+  const thought = () => {
+    for (const one of thinking) {
+      if (one.due > Date.now()) continue;
+      thinking.delete(one);
+      one.go();
+    }
+  };
+  /** When each call went out, one entry for a batch. */
+  const sent: number[] = [];
   const asked: { readonly at: number; readonly path: string }[] = [];
   /** What the exchange says now. */
   const now = { equity: '1000', size: '1', orders: ['a'], mark: '100', spending: '50', available: true };
@@ -228,6 +241,17 @@ export function services() {
     const first = calls[decodeURIComponent(names[0]!)] ? 200 : 404;
     return url.searchParams.has('batch') ? { status: 207, body: all } : { status: first, body: all[0] };
   };
+  const slowly = async (input: unknown, init?: RequestInit): Promise<Response> => {
+    sent.push(Date.now());
+    if (busy.ms > 0) {
+      const due = Date.now() + busy.ms;
+      await new Promise<void>((go, no) => {
+        thinking.add({ due, go });
+        init?.signal?.addEventListener('abort', () => no(init.signal!.reason), { once: true });
+      });
+    }
+    return answer(input, init);
+  };
   const answer = async (input: unknown, init?: RequestInit): Promise<Response> => {
     const href = String(input instanceof Request ? input.url : input);
     const url = new URL(href, 'https://test');
@@ -287,11 +311,15 @@ export function services() {
 
   return {
     now,
+    busy,
+    sent,
     asked,
     away,
     market: MARKET,
     begin(line: boolean) {
-      vi.stubGlobal('fetch', answer);
+      if (!vi.isFakeTimers()) throw new Error('these services live by the test’s clock: start it first');
+      setInterval(thought, 100);
+      vi.stubGlobal('fetch', slowly);
       vi.stubGlobal('WebSocket', line ? FakeSocket : undefined);
     },
     goes(how: Away, parts: readonly Part[] = ALL) {

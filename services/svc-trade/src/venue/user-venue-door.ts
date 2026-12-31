@@ -1736,9 +1736,10 @@ export class UserVenueDoor {
     return (await this.market(venue, symbol)).kind;
   }
 
-  async marketWorstPrice(symbol: string, side: 'buy' | 'sell'): Promise<Amount> {
+  async marketWorstPrice(symbol: string, side: 'buy' | 'sell', tighterBps?: number): Promise<Amount> {
     const venue = await this.venue();
-    const cap = requireMarketSlippageCapBps(this.deps.slippageCapBps);
+    const ceiling = requireMarketSlippageCapBps(this.deps.slippageCapBps);
+    const cap = Math.min(ceiling, tighterBps ?? ceiling);
     const market = await this.market(venue, symbol);
     const best = venue.bestPrices ? (await venue.bestPrices(symbol)).value : null;
     const bound = best ? marketProtectionBound(side, best, cap, market.tickSize) : null;
