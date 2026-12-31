@@ -154,8 +154,9 @@ export function saidOf(card: PocketCard, report: CardReport | undefined, lost: b
 }
 
 const LIST_MS = 15_000,
-  MAKES_MS = 15_000,
-  REPORT_MS = 3_000;
+  MAKES_MS = 15_000;
+/** How often what a card can pay with is read again. */
+export const REPORT_MS = 3_000;
 export function useCards(engine: CardPart, at: string, to: (at: string) => void) {
   const list = useAsked(
       useCallback(() => engine.list(), [engine]),

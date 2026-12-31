@@ -9,7 +9,20 @@ import { Chips, Letter, Sum, brief, fromMinor } from '../family.tsx';
 import { Collect, useCollection } from './collect.tsx';
 import { MoneyBack, PhoneToo } from './trouble.tsx';
 import { METAL, Plate, Small } from './metal.tsx';
-import { backOf, counts, daysOf, isOpen, nameOf, placesOf, purchaseLine, saidOf, spentIn, whereWords, type CardsNow } from './state.ts';
+import {
+  backOf,
+  counts,
+  daysOf,
+  isOpen,
+  nameOf,
+  placesOf,
+  purchaseLine,
+  REPORT_MS,
+  saidOf,
+  spentIn,
+  whereWords,
+  type CardsNow,
+} from './state.ts';
 
 /** What opens at the foot of a pane comes into view by itself, so nobody opens it and sees nothing. */
 const seen = (at: HTMLElement | null): void => at?.scrollIntoView?.({ block: 'nearest' });
@@ -161,12 +174,18 @@ export function Refused({ now }: { now: CardsNow }): JSX.Element | null {
     one = now.bought?.[0];
   if (!one || one.state !== 'refused' || one.id === seen || Date.now() - one.at > 30 * 60_000) return null;
   const card = now.card!,
+    can = now.report?.available ?? null,
     done =
       one.repair === 'limit'
         ? cmp(card.perAuthorizationLimit, one.amount) >= 0
         : one.repair === 'unfreeze'
           ? card.status === 'active'
-          : false;
+          : // Read after the refusal, never the answer from just before it.
+            one.repair === 'fund' &&
+            card.status === 'active' &&
+            can !== null &&
+            cmp(can, one.amount) >= 0 &&
+            Date.now() - one.at > 2 * REPORT_MS;
   return (
     <div className="cd-no" role="status">
       <Letter of={one.shop} />
@@ -178,7 +197,9 @@ export function Refused({ now }: { now: CardsNow }): JSX.Element | null {
           {done
             ? one.repair === 'limit'
               ? 'The limit changed. Check what this card can spend before trying again.'
-              : 'The card is unfrozen. Check what it can spend before trying again.'
+              : one.repair === 'fund'
+                ? 'There is enough in Spending now. You can try it again at the shop.'
+                : 'The card is unfrozen. Check what it can spend before trying again.'
             : one.says}
         </small>
       </span>
