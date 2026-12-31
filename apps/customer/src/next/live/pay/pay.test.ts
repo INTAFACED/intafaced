@@ -122,7 +122,11 @@ function stand(
           calls.push(call);
           if (module === 'savings' && path === '/v1/overview')
             return (fresh ? { ok: true, data: fresh } : { ok: false, reason: 'unreachable', message: '' }) as ApiResult<T>;
-          return ((await answer(call, calls.filter((c) => c.path === path).length)) ?? usual(call)) as ApiResult<T>;
+          // Whoever tells the service that they pressed gets the overview for it, as whoever only reads it does.
+          const looks = (c: Call) => c.path === '/v1/overview' || c.path.endsWith('/pressed'),
+            asked = looks(call) ? { ...call, path: '/v1/overview' } : call;
+          const n = calls.filter((c) => (looks(call) ? looks(c) : c.path === path)).length;
+          return ((await answer(asked, n)) ?? usual(asked)) as ApiResult<T>;
         },
       }),
     userId: user,
@@ -1533,6 +1537,23 @@ describe('a link', () => {
       const s = stand((c) => (c.path === '/v1/links' ? { ok: true, data: putIn(c.body, other) } : null));
       expect(await s.pay.review({ do: 'link', amount: '20', days: 7, opened: 9 }), what).toHaveProperty('refused', 'next.pay_differs');
       expect(s.sign).not.toHaveBeenCalled();
+    }
+  });
+  // Catches: a signature that comes in later for something which the service had taken for only looked at, so that no other device ever heard of it.
+  it('asks the wallet only after the service has noted the press', async () => {
+    const made = (c: Call) => (c.path === '/v1/links' ? { ok: true as const, data: putIn(c.body) } : null);
+    for (const d of [draft(), { do: 'link', amount: '20', days: 7, opened: 9 } as const]) {
+      const s = stand(made),
+        r = await reviewed(s, d),
+        noted = () => s.calls.some((c) => c.path === `/v1/reviews/${r.id}/pressed`);
+      expect(noted()).toBe(false);
+      const before: boolean[] = [];
+      s.sign.mockImplementationOnce(async () => (before.push(noted()), { status: 'rejected' }) as SignResult);
+      await s.pay.send(r, []);
+      expect(before).toEqual([true]);
+      const deaf = stand((c, n) => (c.path === '/v1/overview' && n > (d.do === 'link' ? 0 : 1) ? LOST : made(c)));
+      expect(await deaf.pay.send(await reviewed(deaf, d), [])).toMatchObject({ result: 'refused', code: 'next.pay_away' });
+      expect(deaf.sign).not.toHaveBeenCalled();
     }
   });
   // Catches: "take back" or "stop" that has the wallet sign something else, whatever it is.

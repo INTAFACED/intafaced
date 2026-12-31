@@ -301,15 +301,30 @@ async function leftOf(app: App, me: string, wallet: Address | null): Promise<Lef
   return { free: has === null ? null : toAmount(has < going ? 0n : has - going), held, day: null };
 }
 
+/** More than looked at: they pressed, so a signature of theirs can come in, or it has one, or had one. */
+const isMeant = (sql: Db, of: 'p' | 'l') =>
+  sql`(${sql(of)}.pressed_at IS NOT NULL OR ${sql(of)}.is_signed OR ${sql(of)}.asked_signature IS NOT NULL OR ${sql(of)}.seen IS NOT NULL OR ${sql(of)}.held_at IS NOT NULL)`;
 export async function overviewOf(app: App, me: string, wallet: Address | null): Promise<Overview> {
   const { sql, network, head } = app;
   const [mine, theirs, bills, repeats, links, left, frozen] = await Promise.all([
-    paymentsWhere(sql, sql`p.from_user = ${me} AND (p.kind <> 'repeat' OR p.outcome IS NOT NULL OR p.seen IS NOT NULL)`),
+    paymentsWhere(
+      sql,
+      sql`p.from_user = ${me} AND (p.kind <> 'repeat' OR p.outcome IS NOT NULL OR p.seen IS NOT NULL)
+        AND (p.kind <> 'send' OR ${isMeant(sql, 'p')})`,
+    ),
     paymentsWhere(sql, sql`p.to_user = ${me}`),
     sql<BillRow[]>`SELECT * FROM bills WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
-    sql<RepeatRow[]>`SELECT * FROM repeats WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
+    sql<RepeatRow[]>`
+      SELECT * FROM repeats r WHERE owner = ${me} AND (r.pressed_at IS NOT NULL
+        OR EXISTS (SELECT 1 FROM payments p WHERE p.repeat_id = r.id AND ${isMeant(sql, 'p')}))
+      ORDER BY created_at DESC LIMIT 50`,
     // Where the money went, and only until that is known where it was to go: two can sign for one link, and one gets it.
-    linksWhere(sql, wallet === null ? sql`l.owner = ${me}` : sql`l.owner = ${me} OR coalesce(l.seen_to, l.collect_to) = ${wallet}`),
+    linksWhere(
+      sql,
+      wallet === null
+        ? sql`l.owner = ${me} AND ${isMeant(sql, 'l')}`
+        : sql`(l.owner = ${me} AND ${isMeant(sql, 'l')}) OR coalesce(l.seen_to, l.collect_to) = ${wallet}`,
+    ),
     leftOf(app, me, wallet),
     pausedNow(app, me).then((paused) => paused === FROZEN),
   ]);
