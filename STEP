@@ -1,14 +1,10 @@
 const clean = (x) => x.replace(/0x[0-9a-fA-F…]{6,}/g, '0x…');
 const out = {};
-await page.getByRole('button', { name: 'Stop it' }).click();
-await page.waitForTimeout(5000);
+await page.goto('https://app.local-test.invalid/money');
+await page.waitForTimeout(6000);
 let x = clean(await page.locator('body').innerText());
-out.mid = x.slice(x.lastIndexOf('From its top') + 50, x.lastIndexOf('From its top') + 700);
-const hold = page.getByRole('button', { name: /^Hold/ });
-if (await hold.count()) { await hold.last().click({ delay: 2500 }); await page.waitForTimeout(10000); }
-await t.snap('gh-w6-stopped');
-x = clean(await page.locator('body').innerText());
-out.after = x.slice(x.lastIndexOf('From its top') + 50, x.lastIndexOf('From its top') + 900);
-out.at = new Date().toISOString();
-await page.goto('about:blank');
+const i = x.search(/From your wallet|from your wallet/);
+out.money = x.slice(Math.max(0, i - 100), i + 700);
+out.press = (await kit.pressable(page)).slice(0, 1800);
+await t.snap('gh-w7-money');
 return out;
