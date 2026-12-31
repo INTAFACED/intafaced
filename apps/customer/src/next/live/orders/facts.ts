@@ -61,6 +61,8 @@ export interface Facts {
   readonly soFar?: SoFar | null;
   /** Only for a change of the margin of a trade that has its own: what it holds. Null: that can't be read. */
   readonly ownMargin?: VenueIsolatedMargin | null;
+  /** The wallet signs only this by itself, so no stop or target can be set anew after it. */
+  readonly setsNone?: true;
   /** Only for a first look: the permissions, the limits and the account's own fee are still being read. */
   readonly partial?: true;
   /** When the exchange said what is open and what rests, by its own clock: the older of the two. */

@@ -1,0 +1,249 @@
+// @vitest-environment happy-dom
+/** Who sells what is theirs sells it, or closes the long they hold. No such sentence ends in a short, wherever it is typed, however it is said and whatever is offered beside it. */
+import { describe, expect, it } from 'vitest';
+import type { Draft, Holding, Live, Market, Plug, Position, Said } from '../plug.ts';
+import { Command } from '../base/command/command.ts';
+import { readWait } from '../live/waits/read.ts';
+import { createSay, seenNow } from '../live/say/index.ts';
+import { deps, partial, plug as base } from './desk/hundred-person.testkit.ts';
+import { asked, understood } from './glass/asked.tsx';
+import { formsOf } from './glass/stage-ask.ts';
+import { createRoomCommand } from './room-command.ts';
+
+const live = <T>(value: T): Live<T> => {
+    const now = { is: 'known', value, at: 0 } as const;
+    return { read: () => now, watch: () => () => {} };
+  },
+  valueOf = <T>(l: Live<T>): T => (l.read() as { value: T }).value;
+const NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana' } as const,
+  futures = valueOf(base.markets),
+  spot = (['BTC', 'ETH'] as const).map((b) => ({
+    ...futures.find((m) => m.base === b)!,
+    id: `${b}-USDC`,
+    kind: 'spot' as const,
+    maxLeverage: null,
+  })),
+  markets = live<readonly Market[]>([...futures, ...spot]),
+  asIs = valueOf(base.quotes),
+  quotes = live({ ...asIs, 'BTC-USDC': asIs['BTC-PERP'], 'ETH-USDC': asIs['ETH-PERP'] }) as Plug['quotes'],
+  assets = (['BTC', 'ETH', 'SOL'] as const).map((b) => ({
+    id: b,
+    symbol: b,
+    name: NAMES[b],
+    group: 'crypto',
+    main: `${b}-PERP`,
+    future: `${b}-PERP`,
+    own: b === 'SOL' ? null : `${b}-USDC`,
+    markets: [`${b}-PERP`],
+    about: null,
+  })),
+  daily = {
+    ...base.daily!,
+    assets: live(assets),
+    asset: (id: string) => live(assets.find((a) => a.id === id || a.markets.includes(id as never) || a.own === id) ?? null),
+    find: (w: string) =>
+      assets
+        .filter((a) => [a.symbol, a.name].some((x) => x.toLowerCase().startsWith(w.toLowerCase())))
+        .map((asset) => ({ asset, why: null })),
+  } as never,
+  one = valueOf(base.positions)[0]!;
+/** Bitcoin and Ether: 2 of each as a coin, 1 of each as a trade, as far as they have them. */
+function person(coins: 'wallet' | 'trading' | null, side: 'long' | 'short' | null): Plug {
+  const holdings = live(
+      coins ? ['BTC', 'ETH'].map((asset) => partial<Holding>({ asset, where: coins as never, amount: '2', value: '200' })) : [],
+    ),
+    positions = live<readonly Position[]>(
+      side ? ['BTC', 'ETH'].map((b) => ({ ...one, market: `${b}-PERP`, side, size: '1', value: '100' })) : [],
+    ),
+    d = { ...deps, markets, quotes, holdings, positions } as typeof deps;
+  return {
+    ...base,
+    daily,
+    mode: 'practice',
+    spreads: {} as never,
+    markets,
+    quotes,
+    holdings,
+    positions,
+    say: createSay(d),
+    waits: {
+      ...live([]),
+      look: (line: string, here: string | null) =>
+        readWait({ ...seenNow(d)!, now: Date.now(), at: (draft) => base.preview(draft) }, line, here),
+    } as never,
+  };
+}
+const PEOPLE = {
+    'a coin in their wallet': person('wallet', null),
+    'a coin in trading': person('trading', null),
+    'a coin in trading and a long': person('trading', 'long'),
+    'a coin in their wallet and a long': person('wallet', 'long'),
+    'a long': person(null, 'long'),
+    'a coin in trading and a short': person('trading', 'short'),
+    'a short': person(null, 'short'),
+    'nothing of it': person(null, null),
+  },
+  SCREENS = ['desk', 'home', 'phone'] as const;
+
+/** It opens a short, turns a trade round, or buys back a short that nobody named. */
+const against = (plug: Plug, x: unknown): boolean => {
+  const d = x as (Draft & { side?: string; market: string }) | null | undefined;
+  if (!d) return false;
+  if (d.do === 'open' || d.do === 'ladder') return d.side === 'short' && !d.market.endsWith('-USDC');
+  return d.do === 'flip' || (d.do === 'close' && valueOf(plug.positions).some((p) => p.market === d.market && p.side === 'short'));
+};
+/** All that a sentence can lead to: what stands there, its buttons, its forms, and each line that is offered, two steps deep. */
+function wrongs(plug: Plug, screen: (typeof SCREENS)[number], typed: string, deep = 2, seen = new Set<string>()): string[] {
+  if (seen.has(`${screen} ${deep} ${typed}`)) return [];
+  seen.add(`${screen} ${deep} ${typed}`);
+  const c =
+    screen === 'desk'
+      ? new Command(plug, { here: () => 'BTC-PERP', open: () => undefined })
+      : createRoomCommand({ plug, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone: screen === 'phone' }).c;
+  c.open();
+  c.type(typed);
+  const { rows } = c.read();
+  c.close();
+  const out: string[] = [],
+    say = (what: string): void => void out.push(`${screen}: ${typed} → ${what}`),
+    next = new Set<string>();
+  if (!rows.length) say('nothing');
+  for (const r of rows) {
+    if (r.thing.is === 'line') {
+      const { said } = r.thing as { said: Said };
+      if (against(plug, said.draft)) say(JSON.stringify(said.draft));
+      said.next.forEach((n) => next.add(n));
+    }
+    if (r.thing.is === 'more') next.add(r.thing.line);
+    for (const a of [r.do, ...(r.acts ?? []).map((x) => x.do)])
+      if (a && 'draft' in a && against(plug, a.draft)) say(JSON.stringify(a.draft));
+  }
+  if (screen !== 'desk' && !understood(rows) && !asked(plug, typed, false, rows[0]))
+    for (const f of formsOf(plug, typed)) if (f.deed === 'short' || /"(?:side|way)":"short"/.test(JSON.stringify(f.page))) say(f.title);
+  for (const n of next) {
+    if (/\bshort\b/i.test(n)) say(`offers “${n}”`);
+    if (/\b(?:no|without) stop\b/i.test(n) && !/\bno stop\b/i.test(typed)) say(`leaves the stop out: “${n}”`);
+    const made = (n.match(/\d[\d.,]*/g) ?? []).filter((x) => !typed.includes(x));
+    if (made.length) say(`a number nobody said: “${n}”`);
+    if (deep) out.push(...wrongs(plug, screen, n, deep - 1, seen));
+  }
+  return out;
+}
+const VERBS = ['sell', 'dump', 'get rid of', 'offload', 'i want to sell', 'please sell'],
+  OWNED = [
+    'my #',
+    'half my #',
+    'half of my #',
+    'all my #',
+    'all of my #',
+    '25% of my #',
+    '$50 of my #',
+    '1 of my #',
+    'my own #',
+    'the # i own',
+  ],
+  WHEN = ['', ' over 30 minutes', ' over 1 hour', ' twap 2 hours', ' at 120', ' now', ' over 30 minutes no stop'];
+/** Every way to say it is asked on each screen by somebody; the shortest of each part is asked by everybody. */
+const LINES = OWNED.flatMap((o, i) =>
+    WHEN.flatMap((w, j) =>
+      VERBS.filter((_, k) => k === 0 || (i + j + k) % 7 === 0).map(
+        (v, k) => `${v} ${o.replace('#', ['eth', 'btc', 'bitcoin'][(i + j + k) % 3]!)}${w}`,
+      ),
+    ),
+  ),
+  ODD = [
+    'spread my btc over 1 hour',
+    'my eth sale over 1 hour',
+    'the sale of my eth over 1 hour',
+    'get out of my eth over 1 hour',
+    'sell my btc risk 100',
+    'sell the rest of my eth',
+    'sell what i have in eth',
+    'sell some of my eth over 1 hour',
+    'sell my long',
+    'sell my position',
+    'sell my coins',
+    'sell my bags over 1 hour',
+    'sell everything over 1 hour',
+  ];
+
+describe('a sale of what somebody has is never a short', () => {
+  for (const [who, plug] of Object.entries(PEOPLE))
+    it(`typed by who has ${who}`, () => {
+      // Buying a short back is what “get out” says to who has one.
+      const lines = [...LINES, ...ODD].filter(
+        (x) => !(x.startsWith('get out of') && valueOf(plug.positions).some((p) => p.side === 'short')),
+      );
+      const seen = new Set<string>(),
+        found = lines.flatMap((x, i) => wrongs(plug, SCREENS[i % 3]!, x, 2, seen));
+      expect(found).toEqual([]);
+    }, 60_000);
+
+  it('says on every screen that what is theirs goes at once, and offers just that', () => {
+    for (const plug of Object.values(PEOPLE))
+      for (const [typed, offered] of [
+        ['sell my bitcoin over 30 minutes', 'sell my bitcoin'],
+        ['sell my eth over 30 minutes', 'sell my eth'],
+        ['sell half my eth over 1 hour', 'sell half my eth'],
+      ] as const)
+        for (const screen of SCREENS) {
+          const c =
+            screen === 'desk'
+              ? new Command(plug, { here: () => 'BTC-PERP', open: () => undefined })
+              : createRoomCommand({ plug, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone: screen === 'phone' })
+                  .c;
+          c.open();
+          c.type(typed);
+          const [first, ...rest] = c.read().rows;
+          expect([first!.off, rest.map((r) => (r.thing.is === 'more' ? r.thing.line : r.title))]).toEqual([
+            'Your own coin is sold at once, not over time.',
+            [offered],
+          ]);
+          if (screen !== 'desk') expect(formsOf(plug, typed)).toEqual([]);
+          c.close();
+        }
+  });
+
+  it('sells the coin, closes the long, and asks which where they have both', () => {
+    const read = (who: keyof typeof PEOPLE, line: string, here: string | null = null) => {
+      const { draft, problems, next } = PEOPLE[who].say(line, here, {});
+      return draft ?? [problems.find((p) => p.weight === 'stops')!.words, ...next];
+    };
+    expect(read('a coin in trading', 'sell half my btc')).toMatchObject({ do: 'close', market: 'BTC-USDC', share: '0.5' });
+    expect(read('a coin in trading', 'sell $50 of my btc')).toMatchObject({ do: 'close', market: 'BTC-USDC', share: '0.25' });
+    expect(read('a long', 'sell my btc')).toMatchObject({ do: 'close', market: 'BTC-PERP', share: '1' });
+    expect(read('a long', 'dump half my eth')).toMatchObject({ do: 'close', market: 'ETH-PERP', share: '0.5' });
+    expect(read('a coin in trading and a short', 'sell 25% of my btc')).toMatchObject({ do: 'close', market: 'BTC-USDC', share: '0.25' });
+    expect(read('a coin in trading and a long', 'sell my eth')).toEqual([
+      'The ETH you own, or your open long?',
+      'sell ETH-USDC',
+      'close ETH-PERP',
+    ]);
+    expect(read('nothing of it', 'sell my btc')).toEqual(['You have no BTC in trading to sell.']);
+    expect(read('a short', 'sell my btc')).toEqual(['You have no BTC in trading to sell. Your trade there is a short.']);
+  });
+
+  it('takes “long” for no slip in a name', () => {
+    const c = new Command(PEOPLE['a long'], { here: () => 'BTC-PERP', open: () => undefined });
+    c.open();
+    c.type('sell my long');
+    expect(c.read().rows[0]!.thing).toMatchObject({
+      is: 'line',
+      from: 'typed',
+      fixed: null,
+      said: { draft: { do: 'close', market: 'BTC-PERP' } },
+    });
+    c.close();
+  });
+
+  it('holds for a sale that waits', () => {
+    for (const [who, plug] of Object.entries(PEOPLE))
+      for (const line of ['sell my btc if it drops to 40', 'when btc hits 200 sell half my btc', 'sell $50 of my btc if it drops to 40'])
+        expect([who, line, against(plug, plug.waits!.look(line, 'BTC-PERP')?.ask?.draft)]).toEqual([who, line, false]);
+  });
+
+  it('leaves a short that is called one, and an order without a word of owning, as they were', () => {
+    expect(PEOPLE['nothing of it'].say('short btc $100 no stop', null, {}).draft).toMatchObject({ do: 'open', side: 'short' });
+    expect(PEOPLE['nothing of it'].say('sell btc $100 no stop', 'BTC-PERP', {}).draft).toMatchObject({ do: 'open', side: 'short' });
+  });
+});

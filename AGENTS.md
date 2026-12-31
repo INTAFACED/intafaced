@@ -23,7 +23,7 @@ Only the owner changes these eight. Lint, hooks and CI hold parts of them, and s
 - **Three products, one core.** The desk, the rest of the desktop and the phone each get their own design system and layout. They share actions, money paths, addresses, data and the ⌘K box. On desktop every action also works from ⌘K, through the same code as its button; until the launch that may follow in a change of its own and holds nothing up (project-state decision PR #5554).
 - **One review before money moves,** the same from every entry point. The one exception: holding Close or Half on a position's row sends that close without it, and can only make the position smaller (project-state decision PR #5527).
 - **For everyone:** nothing is said by colour alone; it works with a screen reader, reduced motion, long text and huge numbers.
-- **The look is his, and it is open.** No older look, note or picture counts for a new screen. Before any work on a screen, read [design.md](.claude/rules/design.md): a new one is built in `apps/customer/src/next/`. Nothing of a competitor's is copied here.
+- **The look is chosen** (project-state decision PR #5736): flat and dense on the desk, dark liquid glass on the rest of the desktop and the phone. Before any work on a screen, read [design.md](.claude/rules/design.md): a new one looks like the finished ones of its product and is built in `apps/customer/src/next/`. Nothing of a competitor's is copied here.
 - **A test stays only if it guards** money, sign-in, permissions, a launch journey or a fault a real person met ([testing.md](docs/agents/testing.md)).
 
 ## How a change goes in

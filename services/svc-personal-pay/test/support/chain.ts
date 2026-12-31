@@ -59,6 +59,8 @@ export interface Chain {
   /** The network takes back its newest blocks, and everything that was in them is forgotten. */
   replace: (depth: number) => Promise<void>;
   automine: (on: boolean) => Promise<void>;
+  /** This node no longer knows what waits for a block. */
+  forget: () => Promise<void>;
   stop: () => void;
 }
 
@@ -137,6 +139,7 @@ export async function startChain(): Promise<Chain> {
       if (text.includes('"error"')) throw new Error(text);
     },
     automine: (on: boolean) => anvil.setAutomine(on),
+    forget: () => anvil.dropAllTransactions(),
     stop: () => {
       process.removeListener('exit', last);
       last();

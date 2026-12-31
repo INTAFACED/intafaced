@@ -135,7 +135,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     await db.sql`UPDATE trade.quant_signal_runs SET ends_at=clock_timestamp() WHERE user_id=${run.userId} AND run_id=${run.runId}`;
     expect(await second.mayLeave(before.order)).toBe(false);
     expect((await ask(first, opening(run, '2', '1'), person)).is).toBe('not_running');
-    const out = await second.admitClosing(closing(run, '3'), person);
+    const out = await second.admitClosing(closing(run, '3'), person, await second.ordersSeen(run));
     if (out.is !== 'admitted') throw new Error(out.is);
     expect(await first.mayLeave(out.order)).toBe(true);
   });
@@ -344,7 +344,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const person = newPerson();
     const [run, slow] = [await newRun(person), await newRun(person)];
     const [waits, left] = [await ask(first, opening(slow, '1', '1'), person), await ask(first, opening(run, '2', '1'), person)];
-    const close = await first.admitClosing(closing(run, '3'), person);
+    const close = await first.admitClosing(closing(run, '3'), person, await first.ordersSeen(run));
     if (waits.is !== 'admitted' || left.is !== 'admitted' || close.is !== 'admitted') throw new Error('nothing was let through');
     expect(await second.mayLeave(left.order)).toBe(true);
     for (const one of [run, slow]) await first.stop(one, { reason: 'user_stop', at: T0, wantsFlat: true });
@@ -367,9 +367,26 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const run = await newRun(person);
     await runs.move(run.userId, run.runId, ['running'], { state: 'stopped', endReason: 'daily_loss', stoppedAt: T0 });
     expect((await ask(first, opening(run, '1', '1'), person)).is).toBe('not_running');
-    expect((await first.admitClosing(closing(run, '1'), person)).is).toBe('admitted');
+    expect((await first.admitClosing(closing(run, '1'), person, await first.ordersSeen(run))).is).toBe('admitted');
     // It reserves nothing: it can only make a position smaller.
     expect(await first.reserved(person)).toEqual([]);
+  });
+
+  // Catches: two processes that both saw the same position each close it, or close what was opened after that.
+  it('lets a close go only while nothing went out or was answered in its market since the look it stands on', async () => {
+    const person = newPerson();
+    const run = await newRun(person);
+    const stale = await second.ordersSeen(run);
+    const one = await first.admitClosing(closing(run, '1'), person, await first.ordersSeen(run));
+    if (one.is !== 'admitted') throw new Error(one.is);
+    expect((await second.admitClosing(closing(run, '2'), person, stale)).is).toBe('stale');
+    const beforeItsAnswer = await second.ordersSeen(run);
+    await first.settle(one.order, 'accepted', T0);
+    expect((await second.admitClosing(closing(run, '2'), person, beforeItsAnswer)).is).toBe('stale');
+    // What it saw of another market says nothing about this one, and its own close there doesn't hold back the next.
+    const now = await second.ordersSeen(run);
+    expect((await second.admitClosing({ ...closing(run, '4'), symbol: 'ETH-PERP' }, person, now)).is).toBe('admitted');
+    expect((await second.admitClosing(closing(run, '2'), person, now)).is).toBe('admitted');
   });
 
   // Catches: a pace that counts closes, so that a run with many orders can't get out.
@@ -377,7 +394,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const person = newPerson();
     const run = await newRun(person, { limits: { ...LIMITS, ordersPerMinute: 2 } });
     for (const asks of [
-      () => first.admitClosing(closing(run, '0'), person),
+      async () => first.admitClosing(closing(run, '0'), person, await first.ordersSeen(run)),
       () => ask(first, opening(run, '1', '1'), person),
       () => ask(first, opening(run, '2', '1'), person),
     ]) {

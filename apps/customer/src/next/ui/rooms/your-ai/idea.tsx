@@ -11,7 +11,7 @@ import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { LabChart } from '../../lab/chart.tsx';
 import { UNREAL, answerOf, costsOf, daysWords, dollars, isReal, pct, resultTone } from '../../lab/words.ts';
 import { useOne } from '../family.tsx';
-import { STEPS, backOf, behind, dayWords, daysOf, ruleOf } from './state.ts';
+import { STEPS, backOf, behind, dayWords, daysOf, ruleOf, uncheckable } from './state.ts';
 
 export interface JobProps {
   readonly engine: Connector;
@@ -42,10 +42,11 @@ export function useTests(job: AssistantJob): {
 }
 export type Tests = ReturnType<typeof useTests>;
 
-export function Path({ at }: { at: number }): JSX.Element {
+/** `unkept`: it has no closed days to open, so that step isn't one of its own. */
+export function Path({ at, unkept }: { at: number; unkept: boolean }): JSX.Element {
   return (
     <ol className="ai-path" aria-label="Where this job stands">
-      {STEPS.map((name, i) => (
+      {STEPS.filter((name) => !unkept || name !== 'Closed days').map((name, i) => (
         <li key={name} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>
           {name}
         </li>
@@ -71,16 +72,26 @@ export function Rule({ idea }: { idea: TestIdea }): JSX.Element {
 }
 /** What the coin cost on the days that are open. The closed ones show nothing, so that nobody looks at them by accident. */
 function Price({ coin, step, from, until }: { coin: string; step: Step; from: number; until: number }): JSX.Element | null {
-  const live = usePlug().candles(coin, step),
+  // An idea names the coin, and prices go by the market that a run trades.
+  const live = usePlug().candles(`${coin}-PERP`, step),
     all = useKnown(live),
-    asked = useRef(0),
+    asked = useRef({ of: '', times: 0 }),
+    [turn, again] = useState(0),
     start = all?.[0]?.t ?? null;
-  // The first answer may not reach back that far.
+  // The first answer may not reach back that far. An older page that comes before the first fresh one is dropped, so it is looked at again after each.
   useEffect(() => {
-    if (start === null || start <= from + DAY || asked.current >= 4) return;
-    asked.current += 1;
-    void live.older();
-  }, [live, start, from]);
+    if (asked.current.of !== coin) asked.current = { of: coin, times: 0 };
+    if (start === null || start <= from + DAY || asked.current.times >= 4) return;
+    asked.current.times += 1;
+    let on = true;
+    const look = (): void => {
+      if (on) again((n) => n + 1);
+    };
+    live.older().then(look, look);
+    return () => {
+      on = false;
+    };
+  }, [live, coin, start, from, turn]);
   const line = useMemo(() => {
     const some = (all ?? []).filter((one) => one.t >= from && one.t < until);
     // A part of the days would look like all of them.
@@ -101,8 +112,16 @@ function Price({ coin, step, from, until }: { coin: string; step: Step; from: nu
     </svg>
   ) : null;
 }
-/** The days before anything was tested: how many are looked at, and how many stay closed. */
-export function Days({ idea, until }: { idea: TestIdea; until: number | null }): JSX.Element {
+/** The days before anything was tested: how many are looked at, and how many stay closed. `last`: null while nobody can say which of the two it is. */
+export function Days({
+  idea,
+  until,
+  last = 'closed',
+}: {
+  idea: TestIdea;
+  until: number | null;
+  last?: 'closed' | 'seen' | null;
+}): JSX.Element {
   const { open, closed } = daysOf(idea),
     from = until === null ? null : until - idea.days * DAY;
   return (
@@ -118,7 +137,11 @@ export function Days({ idea, until }: { idea: TestIdea; until: number | null }):
       </div>
       <div className="closed" style={{ flex: closed }}>
         <b>The last {dayWords(closed)}</b>
-        <span>Closed until you open them, once</span>
+        {last ? (
+          <span>
+            {last === 'closed' ? 'Closed until you open them, once' : `No check here: you have seen ${closed === 1 ? 'it' : 'them'} before`}
+          </span>
+        ) : null}
       </div>
     </div>
   );
@@ -154,10 +177,21 @@ export function Idea({ engine, inbox, job, lab, run, phone, idea, tests }: JobPr
     done = t?.state.is === 'done' ? t.state.result : null,
     // The closed days open once. Were they opened before this page was loaded, their answer is there already.
     rows = useLive(done && t && !tests.last ? lab.tests(t.idea) : NOT_YET),
-    opened = useSame(lab, rowsOf(rows, 'final'), t).id;
+    opened = useSame(lab, rowsOf(rows, 'final'), t).id,
+    // While it runs only its idea says whether days were kept back for it.
+    ideas = useLive(t?.state.is === 'running' ? lab.ideas : NOT_YET),
+    kept = t && 'value' in ideas ? ideas.value.find((x) => x.id === t.idea)?.kept.state : undefined;
   useEffect(() => {
     if (opened) tests.opened(opened);
   });
+  // It never traded, so its test is all there is of it.
+  if (run === 'never' && done && t)
+    return (
+      <>
+        <Rule idea={idea} />
+        <Tested key={t.id} engine={engine} inbox={inbox} job={job} lab={lab} phone={phone} idea={idea} tests={tests} t={t} end={end} />
+      </>
+    );
   // While it trades, what it does now leads, and its test is a look back.
   if (run !== 'not_started' && done && t)
     return (
@@ -171,7 +205,10 @@ export function Idea({ engine, inbox, job, lab, run, phone, idea, tests }: JobPr
     );
   return (
     <>
-      <Path at={behind({ first: !!done, last: end?.state.is === 'done' }, run)} />
+      <Path
+        at={behind({ first: !!done, last: end?.state.is === 'done' }, run)}
+        unkept={!tests.last && (!!uncheckable(done) || kept === 'none')}
+      />
       <Rule idea={idea} />
       {!tests.first ? (
         <Untested engine={engine} inbox={inbox} job={job} lab={lab} idea={idea} tests={tests} />
@@ -183,7 +220,7 @@ export function Idea({ engine, inbox, job, lab, run, phone, idea, tests }: JobPr
         </p>
       ) : t.state.is === 'running' ? (
         <>
-          <Days idea={idea} until={t.from + idea.days * DAY} />
+          <Days idea={idea} until={t.from + idea.days * DAY} last={kept === undefined ? null : kept === 'closed' ? 'closed' : 'seen'} />
           <p className="rk-note" role="status">
             The Lab is testing it on the first {dayWords(daysOf(idea).open)}. This page shows the answer by itself.
           </p>
@@ -214,7 +251,8 @@ function useBegun(engine: Connector, job: AssistantJob, lab: LabPart, idea: Test
     of =
       draft && 'value' in ideas
         ? ideas.value.find((one) => {
-            const end = Math.max(one.until, one.kept.until);
+            // Without closed days it ends where they would begin.
+            const end = Math.max(one.until, one.kept.until) + (one.kept.state === 'none' ? daysOf(idea).closed * DAY : 0);
             return (
               one.name === draft.name &&
               one.coin === draft.coin &&
@@ -264,16 +302,18 @@ function Untested({
 }: Pick<JobProps, 'engine' | 'inbox' | 'job' | 'lab'> & { idea: TestIdea; tests: Tests }): JSX.Element {
   const [draft, set] = useState<LabDraft | null>(null),
     [loses, warn] = useState<readonly LabLoser[]>([]),
+    /** They looked at some of the last days before, so only a test without a final check is left. */
+    [seen, see] = useState(false),
     [sure, ask] = useState(false),
     one = useOne(),
     asked = useRef(''),
     span = idea.days * DAY,
-    { open } = daysOf(idea),
+    { open, closed } = daysOf(idea),
     begun = useBegun(engine, job, lab, idea, draft),
     waits = useKnown(lab.waits),
     /** It was started before, and either goes on or nobody knows yet. */ held = begun.is !== null && begun.is !== 'gone' && !one.busy,
     /** That page may be closed for good, so there is a way on from here, by a second press. */
-    there = begun.is === 'there' && !one.busy && !loses.length;
+    there = begun.is === 'there' && !one.busy && !loses.length && !seen;
   useEffect(() => {
     if (!begun.first || one.busy === 'begin') return;
     tests.tried(begun.first);
@@ -307,19 +347,22 @@ function Untested({
         const goes = await inbox.decide({ action: 'progress', id: job.id, stage: 'waiting_for_lab' });
         if (!goes.ok) throw new Error('This connection has changed or ended. Nothing was tested.');
         const r = await lab.confirm(d.id, {
-          days: { from: d.until - span, until: d.until },
+          // The same first days as with a final check, so that this result means the same everywhere it is read.
+          days: { from: d.until - span, until: seen ? d.until - closed * DAY : d.until },
+          ...(seen ? { nothingKept: true as const } : {}),
           ...(loses.length ? { givesUp: loses.map((x) => x.id) } : {}),
         });
         void inbox.decide({ action: 'progress', id: job.id, stage: r.ok ? 'awaiting_share' : 'needs_owner' });
         if (r.ok) return tests.tried(r.value.test);
         warn(r.loses ?? []);
+        if (r.seen && !seen) return see(true);
         if (!r.loses?.length) throw new Error(r.words);
       },
       'No answer from the Lab. Look at your ideas there before you try again: it may have begun.',
     );
   return (
     <>
-      <Days idea={idea} until={draft?.until ?? null} />
+      <Days idea={idea} until={draft?.until ?? null} last={seen ? 'seen' : 'closed'} />
       {draft ? (
         <details className="ai-more">
           <summary>How the Lab understood it</summary>
@@ -339,6 +382,13 @@ function Untested({
           {note.why}
         </p>
       ))}
+      {seen ? (
+        <p className="rk-warn" role="alert">
+          You have seen {closed === 1 ? 'the last day' : `some of the last ${closed} days`} of {idea.market} before, so{' '}
+          {closed === 1 ? 'it' : 'they'} can’t check this idea any more. You can still test it on the first {dayWords(open)}, without that
+          check. An idea for a coin you haven’t tested can have one: connect your assistant once more and ask it.
+        </p>
+      ) : null}
       {loses.length ? (
         <p className="rk-warn" role="alert">
           {loses.map((x) => x.name).join(', ')} {loses.length === 1 ? 'keeps its' : 'keep their'} own closed days among these. If you test
@@ -351,7 +401,7 @@ function Untested({
             ? `The Lab is fetching the past prices of ${idea.market}. That happens once and can take minutes. You can look around meanwhile: the test goes on by itself.`
             : 'The Lab stopped answering. Your test is asked for again until it does, and counts as one try.'}
         </p>
-      ) : begun.is && !one.busy && !one.bad && !loses.length ? (
+      ) : begun.is && !one.busy && !one.bad && !loses.length && !(seen && begun.is !== 'goes') ? (
         <p className="rk-note" role="status">
           {begun.is === 'goes'
             ? 'The Lab is starting this test. Its answer comes here by itself.'
@@ -378,8 +428,14 @@ function Untested({
             ) : null}
           </>
         ) : draft ? (
-          <button type="button" className="press" disabled={!!one.busy || (held && !loses.length)} onClick={() => begin(draft)}>
-            {one.busy === 'begin' ? 'Starting the test' : loses.length ? 'Give that up and test' : `Test the first ${dayWords(open)}`}
+          <button type="button" className="press" disabled={!!one.busy || (held && !loses.length && !seen)} onClick={() => begin(draft)}>
+            {one.busy === 'begin'
+              ? 'Starting the test'
+              : loses.length
+                ? 'Give that up and test'
+                : seen
+                  ? 'Test without a final check'
+                  : `Test the first ${dayWords(open)}`}
           </button>
         ) : (
           <button type="button" className="press quiet" disabled={!!one.busy} onClick={() => void read()}>
@@ -425,6 +481,9 @@ function Tested({
     knows = (id: string): boolean => !!job.results?.some((x) => x.testId === id);
   if (!r) return null;
   const [begins, made, of] = answerOf(r),
+    // Nothing is left to open: the Lab says why, and a press would only end in its no.
+    never = tests.last ? null : uncheckable(r),
+    trust = isReal(r) ? (r.trust?.says ?? shown.notAPromise) : UNREAL,
     next = !knows(t.id) ? t : end?.state.is === 'done' && !knows(end.id) ? end : null;
   return (
     <>
@@ -447,7 +506,7 @@ function Tested({
           until={shown.until}
           phone={phone}
           kept={
-            tests.last
+            tests.last || never
               ? null
               : { until: t.from + idea.days * DAY, children: phone ? null : `${closed === 1 ? 'The last day' : `${closed} days`}, closed` }
           }
@@ -473,7 +532,8 @@ function Tested({
           <dd>{dollars(r.held, true)}</dd>
         </div>
       </dl>
-      <p className="ai-trust">{!isReal(r) ? UNREAL : (r.trust?.says ?? shown.notAPromise)}</p>
+      <p className="ai-trust">{trust}</p>
+      {never && !trust.includes(never) ? <p className="rk-note">{never}</p> : null}
       {end?.state.is === 'running' ? (
         <p className="rk-note" role="status">
           The Lab is testing it on the last {dayWords(closed)}.
@@ -481,7 +541,7 @@ function Tested({
       ) : end?.state.is === 'failed' ? (
         <Bad words={end.state.words} />
       ) : null}
-      {sure && !tests.last ? (
+      {sure && !tests.last && !never ? (
         <p className="rk-note">You can open them once. After that no test of this idea has days left that nobody has looked at.</p>
       ) : null}
       <div className="ai-presses">
@@ -501,7 +561,7 @@ function Tested({
         ) : (
           <span className="rk-note">Your assistant can read these figures.</span>
         )}
-        {tests.last ? null : sure ? (
+        {tests.last || never ? null : sure ? (
           <>
             <button
               type="button"

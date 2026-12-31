@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** The same hundred requests on Home and on the phone: what each of the two would show first. */
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
 import type { Row } from '../base/command/index.ts';
@@ -8,6 +8,7 @@ import type { Known, Live, Plug, Preview, Trade } from '../plug.ts';
 import type { Noted, Notes, TradeNote } from '../plug/notes.ts';
 import { deps, partial, plug } from './desk/hundred-person.testkit.ts';
 import { HUNDRED } from './desk/hundred.testkit.ts';
+import { ROOMS } from '../live/rooms/index.ts';
 import { createSay } from '../live/say/index.ts';
 import { asked, endsHere, titleOf, understood } from './glass/asked.tsx';
 import { formsOf } from './glass/stage-ask.ts';
@@ -281,8 +282,15 @@ it('says whether the money is real, and shows how a trade is closed', () => {
 it('makes a trade that goes out over time', () => {
   const who: Plug = { ...with_(), spreads: partial<NonNullable<Plug['spreads']>>({}) };
   for (const phone of [false, true]) {
-    for (const typed of ['buy $5000 of btc over 30 minutes', 'long btc $5000 twap 30m', 'twap long btc $5000 over half an hour'])
+    for (const typed of [
+      'buy $5000 of btc over 30 minutes no stop',
+      'long btc $5000 no stop twap 30m',
+      'twap long btc $5000 no stop over half an hour',
+    ])
       expect(first(phone, typed, who), typed).toMatch(/^Trade: Long BTC, 5,000 USDC over 30 minutes · in pieces · no stop/);
+    // A trade without a stop is never made up: where it ends is asked.
+    for (const typed of ['buy $5000 of btc over 30 minutes', 'long btc $5000 twap 30m'])
+      expect(first(phone, typed, who), typed).toMatch(/^Trade: .*Where is the stop\? Or say “no stop”/);
     expect(first(phone, 'long btc over 30 minutes', who)).toMatch(/^Trade: .*How much/);
     expect(first(phone, 'split my order', who)).toMatch(/^Trade: /);
     expect(first(phone, 'twap 10000 btc', who)).toMatch(/Long or short\?/);
@@ -346,6 +354,38 @@ it('knows what the rooms are called elsewhere', () => {
       if (!said.includes(`: ${want}`)) missed.push(`“${typed}” → ${said}`);
     }
   expect(missed).toEqual([]);
+});
+// Catches: "Your AI" twice in the list, and the second one opened the account (seen on the beta, 31 Dec 2026).
+it.each([
+  ['Home', false],
+  ['the phone', true],
+] as const)('has one row for each room on %s, and it opens that room', (_, phone) => {
+  const visit = vi.fn(),
+    who: Plug = {
+      ...plug,
+      person: partial<NonNullable<Plug['person']>>({ ...plug.person, traders: live([]) }),
+      more: partial<NonNullable<Plug['more']>>({ rooms: live(ROOMS) }),
+    },
+    { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit, onColours: () => {}, phone }),
+    found = (text: string): readonly Row[] => (c.type(text), c.read().rows);
+  c.open();
+  // Every row that leads to a place, over all that is typed here: one name never stands on two of them.
+  const ids = new Map<string, Set<string>>();
+  for (const text of [...ROOMS.flatMap(({ title, called }) => [title, ...called]), 'mcp', 'program', 'pair', 'keys', 'account', 'money'])
+    for (const { id, title } of found(text)) if (/^(?:place|do):/.test(id)) ids.set(title, (ids.get(title) ?? new Set()).add(id));
+  expect([...ids].filter(([, of]) => of.size > 1).map(([title, of]) => [title, ...of])).toEqual([]);
+  for (const text of ['your ai', 'my ai', 'assistant', 'pair', 'mcp']) expect(found(text)[0]?.id, text).toBe('place:my-ai');
+  // The keys keep the name of their own page.
+  expect(found('keys').map(({ title }) => title)).toContain('Who may act for you');
+  for (const { name, title } of ROOMS) {
+    const rows = found(title).filter((row) => row.title === title);
+    expect(rows.map(({ id }) => id)).toEqual([`place:my-${name}`]);
+    visit.mockClear();
+    c.run(rows[0]!);
+    expect(visit.mock.calls, title).toEqual([[{ room: 'more', part: name }, expect.anything(), false]]);
+    c.open();
+  }
+  c.close();
 });
 // Catches: an alert at a price of $30, offered to whoever asked for one at an RSI of 30 (seen on a tester, 31 Dec 2026).
 it('makes no price out of an indicator', () => {

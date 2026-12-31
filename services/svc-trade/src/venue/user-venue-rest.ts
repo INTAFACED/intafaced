@@ -23,7 +23,7 @@ import {
   venueWireText,
 } from '@intafaced/venue-contracts';
 import { toCcxtError } from '../ccxt-errors.js';
-import { orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
+import { letsKeys, orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
 import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/push-stream';
 
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
@@ -1053,7 +1053,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     }
   }
 
-  app.post('/api/v1/venue/preview', privateWrite, async (req, reply) => {
+  app.post('/api/v1/venue/preview', letsKeys('trades', privateWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     if (!checkNoRpi(req, reply)) return;
@@ -1098,7 +1098,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         : { kind: 'direct', symbol: market.symbol, side };
     });
   });
-  app.post('/api/v1/venue/convert/quote', privateWrite, async (req, reply) => {
+  app.post('/api/v1/venue/convert/quote', letsKeys('trades', privateWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (d) => {
@@ -1115,7 +1115,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return presentConvertQuote(quote);
     });
   });
-  app.post('/api/v1/venue/convert/accept', orderWrite, async (req, reply) => {
+  app.post('/api/v1/venue/convert/accept', letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (d) => {
@@ -1125,7 +1125,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         .accept(d, principal, { owner: b.owner ?? '', quoteId: b.quoteId ?? '', signer: b.signer });
     });
   });
-  app.post('/api/v1/venue/convert/limit', orderWrite, async (req, reply) => {
+  app.post('/api/v1/venue/convert/limit', letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (d) => {
@@ -1149,7 +1149,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       });
     });
   });
-  app.post('/api/v1/venue/convert/submit', orderWrite, async (req, reply) => {
+  app.post('/api/v1/venue/convert/submit', letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (d) => {
@@ -1168,7 +1168,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     });
   });
 
-  app.post('/api/v1/venue/prepare', { ...orderWrite, config: { ...orderWrite.config, takesBack } }, async (req, reply) => {
+  app.post('/api/v1/venue/prepare', letsKeys('trades', { config: { ...orderWrite.config, takesBack } }), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     if (!checkNoRpi(req, reply)) return;
@@ -1268,7 +1268,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     },
   );
 
-  app.post('/api/v1/venue/submit', orderWrite, async (req, reply) => {
+  app.post('/api/v1/venue/submit', letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     const b = bodyOr<{ actionKey?: string; signature?: VenueSignature; requestDeadline?: string | null }>(req, reply);

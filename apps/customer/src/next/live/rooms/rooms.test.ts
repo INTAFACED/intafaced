@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest';
+import { EVERYTHING_TITLE, morePlaces } from '../../base/more-of';
 import type { Known, Live } from '../../plug';
 import type { NextDoor } from '../../plug/next-door';
 import { createRooms, roomOf, type RoomDeps, type RoomOf } from './index';
@@ -50,6 +51,31 @@ it('offers a room only while every service it needs runs, and fetches no engine 
   expect(names()).toEqual([]);
   off();
   expect(engine).not.toHaveBeenCalled();
+});
+
+// Catches: a dead end in the list, a line that comes and goes away again, and a room whose own address stops opening because no list offers it.
+it('marks a room that has nothing for this person, and leaves it in for its own address', () => {
+  const empty = told<boolean>({ is: 'loading' }),
+    { rooms } = roomsWith([
+      { ...words, name: 'card', title: 'Card', needs: ['bank'], emptyFor: () => empty, engine: () => Promise.resolve({}) },
+      { ...words, name: 'pay', title: 'Pay', needs: ['bank'], engine: () => Promise.resolve({}) },
+    ]),
+    off = rooms.rooms.watch(() => undefined),
+    now = () => {
+      const all = rooms.rooms.read();
+      return 'value' in all ? all.value.map(({ name, closed }) => (closed ? `${name} closed` : name)) : all.is;
+    },
+    offered = () => morePlaces(rooms, () => undefined).map(({ title }) => title);
+  expect(now()).toEqual(['card closed', 'pay']);
+  empty.set(known(true));
+  expect(now()).toEqual(['card closed', 'pay']);
+  expect(offered()).toEqual(['Pay', EVERYTHING_TITLE]);
+  empty.set(known(false));
+  expect(now()).toEqual(['card', 'pay']);
+  expect(offered()).toEqual(['Card', 'Pay', EVERYTHING_TITLE]);
+  empty.set({ is: 'unknown', why: 'No answer.' });
+  expect(now()).toEqual(['card', 'pay']);
+  off();
 });
 
 // Catches: Home that waits for good on one room, what went on for the last person shown to the next, and a room asked on Home that says nothing there.

@@ -71,14 +71,16 @@ export async function createBack(
           ${pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + DAY}, ${nonceOf(id)}, ${hash}, ${left.toString()})`;
     });
   const { back, pay } = await mine(app.sql, who, asked.id);
-  const open = back.signature === null && back.outcome === null && back.seen === null;
+  const open = back.signature === null && back.dead_at === null && back.outcome === null && back.seen === null;
+  if (open) await app.promises?.goesBack(back, pay);
   return { back: await backOf(app, back, pay), toSign: open ? [{ id: back.id, typedData: app.network.payData(termsOf(back)) }] : [] };
 }
 
 export async function signBack(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Back> {
   const { back } = await mine(app.sql, who, id);
   if (back.signature === null) {
-    if (back.outcome !== null || back.valid_before <= seenNow(app).time) throw over('This took too long. Start again.');
+    if (back.outcome !== null || back.dead_at !== null || back.valid_before <= seenNow(app).time)
+      throw over('This took too long. Start again.');
     await notFrozen(app, [who.id]);
     const { promises } = app;
     if (promises?.told === false) throw unseen();

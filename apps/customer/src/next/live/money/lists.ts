@@ -29,7 +29,7 @@ import {
   type Passed,
 } from './moved';
 import { names } from './named';
-import { ideaMoves, readsIdeas } from './ideas';
+import { ideasUnlisted, ideaMoves, readsIdeas } from './ideas';
 import { withPlace } from './place-dollars';
 import { asksWhere, protectedMoves } from './protected';
 import { savingsAt } from './savings';
@@ -310,7 +310,7 @@ export interface Listed {
   /** The lists that couldn't be read, by name. */
   /** `came`: only what was paid in is missing, so what each day made is still known. `chainId`: the one network of the wallet it is about. */
   readonly gaps: readonly {
-    readonly of: 'trading' | 'wallet' | 'spending' | 'orders';
+    readonly of: 'trading' | 'wallet' | 'spending' | 'orders' | 'ideas';
     readonly words: string;
     readonly came?: true;
     readonly chainId?: number;
@@ -319,6 +319,8 @@ export interface Listed {
   }[];
   /** Of the orders from their own wallet, on a network of its own. `unread`: what is missing. `note`: what isn't listed there at all. */
   readonly orders?: { readonly unread: string | null; readonly note: string };
+  /** What is missing of what their ideas made. Absent: nothing. */
+  readonly ideas?: string;
 }
 /** Six lists of the exchange said each for itself that it couldn't be read, and that we keep asking (#21397). It is one thing, and only the person can change it. */
 const NOT_CONNECTED = 'This wallet isn’t connected for trading, so nothing that its trading account did is listed';
@@ -445,8 +447,17 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     : has(ordered)
       ? { orders: { unread: ordered.value.unread, note: ordered.value.note } }
       : { orders: { unread: 'What orders from your wallet traded couldn’t be read', note: '' } };
+  const unread = ideasUnlisted(get);
   return {
-    value: { moved: named({ moved, called: names(get), paid: get(between) }), fills: traded, funding, passages: passed, gaps, ...ofOrders },
+    value: {
+      moved: named({ moved, called: names(get), paid: get(between) }),
+      fills: traded,
+      funding,
+      passages: passed,
+      gaps,
+      ...ofOrders,
+      ...(unread ? { ideas: unread } : {}),
+    },
     at: Number.isFinite(at) ? at : Date.now(),
     ...(late ? { late } : {}),
   };

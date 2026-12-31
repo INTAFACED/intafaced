@@ -23,6 +23,19 @@ it('uses current positions for a job, and requires a confirmed empty exchange be
   expect(runState(stopped, snapshot(run), 30000)).toBe('unknown');
 });
 
+// Catches: a refused start that reads as one that may trade for good (#21631), and a refusal on one device that hides what another began.
+it('takes a refused start as not begun only where a fresh list has no run of it', () => {
+  const job = partial<AssistantJob>({ id: 'J', reviewedTest: 'T', refused: { at: new Date(900).toISOString(), words: 'Not enough.' } }),
+    read = (value: AloneRun[], of = job, now = 1001) => runState(of, { is: 'known', at: 1000, value }, now);
+  expect(read([])).toBe('not_started');
+  expect(read([], job, 30000)).toBe('unknown');
+  expect(runState(job, { is: 'unknown', why: 'no answer' }, 1001)).toBe('unknown');
+  expect(read([], { ...job, ownerSawStart: true })).toBe('unknown');
+  expect(read([], { ...job, stopped: { at: new Date(1000).toISOString(), reason: 'user_stop' } })).toBe('unknown');
+  expect(read([partial<AloneRun>({ id: 'J', state: 'waiting' })])).toBe('waiting');
+  expect(read([partial<AloneRun>({ id: 'J', state: 'running' })])).toBe('running');
+});
+
 // Catches: "Whether it trades can't be read" for good about a start that broke off or was taken back before it could trade (#21554).
 it('knows that a start which ended before it began never traded, with or without a word about its stop', () => {
   const job = partial<AssistantJob>({ id: 'J' }),

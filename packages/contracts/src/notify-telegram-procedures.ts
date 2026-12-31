@@ -75,7 +75,7 @@ export const NOTIFY_TELEGRAM_SET_PROFIT_TARGET = defineProcedure({
   name: 'notify.telegram.setProfitTarget',
   kind: 'mutation',
   path: 'telegram.setProfitTarget',
-  access: WRITE,
+  access: OWN_HAND,
   refusals: { 'notify.telegram_target_invalid': 'BAD_REQUEST' },
   input: z.object({ target: z.string().max(40).nullable() }).strict(),
   output: z.object({ profitTarget: decimal.nullable() }).strict(),

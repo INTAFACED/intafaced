@@ -13,7 +13,7 @@ import { Mark } from './bits.tsx';
 import { Order } from './kept/order.tsx';
 import { Row } from './parts.tsx';
 import { short } from '../pay/words.ts';
-import { leftOf, listed, type Left, type LeftLine, type Missed, type Stop } from './left.ts';
+import { leftOf, listed, loanOf, type Left, type LeftLine, type Missed, type Stop } from './left.ts';
 
 /** The engine of another room, where that is offered. Null: it isn't there yet, or didn't load. */
 function useRoom<T>(plug: Plug, name: string, wanted: boolean): { offered: boolean | null; part: T | null; lost: boolean } {
@@ -66,7 +66,6 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
     bills = useLive(plug.payPlan ?? NOT_YET),
     trades = useLive((all && plug.positions) || NOT_YET),
     places = useLive((all && plug.money?.places) || NOT_YET),
-    owes = 'value' in places ? places.value.flatMap((p) => p.stuck).find((s) => s.why === 'loan') : undefined,
     here = useLive((all && plug.protected?.here) || NOT_YET),
     kept = useLive((all && plug.protected?.accounts) || NOT_YET),
     alone = useLive((frozen && plug.alone?.now) || NOT_YET),
@@ -103,7 +102,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
       // Only where it is offered: nobody hears of protected money who can't have any.
       kept: all && 'value' in here && here.value ? kept : undefined,
       savings: frozen && savings.offered !== false ? saved : undefined,
-      loan: owes && { is: 'known', value: owes.amount.replace(/^-/, ''), at: 0 },
+      loan: all && plug.money ? loanOf(places) : undefined,
     },
     frozen,
   );

@@ -9,7 +9,7 @@ import { lookUp, nobody, somebody } from './people.js';
 import { outcomeOf } from './outcomes.js';
 import * as repeats from './repeats.js';
 import { inTurn } from './turns.js';
-import { overviewOf, paymentOf } from './views.js';
+import { overviewOf } from './views.js';
 
 /**
  * Every call is one signed-in person's. What isn't theirs is not found, whatever it is.
@@ -65,10 +65,7 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
   serve(call.ASKS_CREATE, ({ req, input }) => payments.createAsk(app, who(req.headers), input));
   serve(call.BILLS_CREATE, ({ req, input }) => payments.createBill(app, who(req.headers), input));
   serve(call.BILL_READ, ({ req, params }) => payments.readBill(app, who(req.headers), idOf(params)));
-  serve(call.PAYMENT_READ, async ({ req, params }) => {
-    const me = who(req.headers);
-    return paymentOf(app, await payments.mine(app, me, idOf(params)), { me: me.id });
-  });
+  serve(call.PAYMENT_READ, ({ req, params }) => payments.answer(app, who(req.headers), idOf(params)));
   serve(call.PAYMENT_WORDS, ({ req, params, input }) =>
     payments.wordsFor(app, who(req.headers), { id: idOf(params), saw: input?.sawChange, savingsFirst: input?.savingsFirst }),
   );
