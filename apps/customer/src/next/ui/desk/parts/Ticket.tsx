@@ -64,6 +64,7 @@ import { Field, Head } from '../look';
 import { Margin } from './Margin';
 import { TargetResults, TargetRow, TargetsLeft } from './Targets';
 import { TrailField } from './TrailField';
+import { useOnePress } from '../one-click';
 import { OrderNote } from '../after/OrderNote';
 import { UnitPick, type UnitChoice } from './UnitPick';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
@@ -427,7 +428,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         field: <TargetRow i={i} targets={t.targets} step={step} />,
       });
   });
-  if (!selected && t.targetEnabled && t.targets.fields.length === 0)
+  if (!t.spread && !selected && t.targetEnabled && t.targets.fields.length === 0)
     exits.push({
       kind: 'target',
       name: 'Target',
@@ -637,6 +638,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const line = showTicketLine ? candidateLine : null;
   const shownImpact = showTicketLine ? candidateImpact : null;
   const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
+  const once = useOnePress(m, t);
   // Without an amount and without a trade here there is nothing to work out yet: the column stays as it was before they signed in.
   const bare = !pos && t.sizeText === '' && t.p.replayUntil === undefined;
   return (
@@ -812,7 +814,14 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           )}
         </Field>
         {t.canSpread && (
-          <SpreadField market={m} mark={t.quote?.mark ?? null} size={v?.size ?? null} value={t.spread} change={t.scheduleTo} />
+          <SpreadField
+            market={m}
+            mark={t.quote?.mark ?? null}
+            size={v?.size ?? null}
+            value={t.spread}
+            change={t.scheduleTo}
+            protectedFills={t.protect}
+          />
         )}
         {t.smaller && <SmallerLine {...t.smaller} chips="chips" chosen="active" press={t.typeSize} />}
         {byLoss && (
@@ -873,7 +882,14 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             ))}
           </div>
         )}
-        {!t.spread && (
+        {t.spread ? (
+          <div className="toggles">
+            <label title={stopFormLabel(side)}>
+              <input type="checkbox" checked={t.protect} onChange={(e) => t.protectTo(e.target.checked)} />
+              {guardCap}
+            </label>
+          </div>
+        ) : (
           <div className="toggles">
             {pos && (
               <label>
@@ -963,7 +979,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           </div>
         )}
         {!t.spread && usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
-        {!t.spread && <ExitFields m={m} from={t.when ?? t.starts} exits={exits} />}
+        <ExitFields m={m} from={t.when ?? t.starts} exits={exits} />
         {v?.value != null && (
           <div className="estimate sizing">
             <Pair name={units(v.size) + ' ' + m.base}>
@@ -1116,6 +1132,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         )}
         <Exposure id={m.id} draft={editing || limit || instruction ? t.draft : null} preview={v} />
         <div className="orderAction">
+          {once?.line}
           <small
             role="status"
             className={
@@ -1233,12 +1250,15 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               ref={go.ref}
               onPointerDown={(e) => {
                 go.onPointerDown();
-                if (e.isPrimary && e.button === 0) t.begins();
+                if (e.isPrimary && e.button === 0) (once?.goes ? once.warm : t.begins)();
               }}
-              {...whileItRests(t.begins)}
+              onClick={once?.click}
+              {...whileItRests(once?.goes ? once.warm : t.begins)}
               onKeyDown={go.onKeyDown}
             >
-              {m.open ? (
+              {once?.goes ? (
+                <span>{once.label}</span>
+              ) : m.open ? (
                 <>
                   <span>Review · {label}</span> <kbd>{ENTER}</kbd>
                 </>

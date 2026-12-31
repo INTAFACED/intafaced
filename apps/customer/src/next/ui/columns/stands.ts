@@ -84,7 +84,10 @@ export function standsNow(draft: Draft, now: Seen): Now {
     return {
       ...OPEN,
       title: 'Spread order received',
-      words: 'Follow fills or stop the rest on Home or in Open orders. No stop covers new fills automatically.',
+      words:
+        draft.stop === 'none'
+          ? 'Follow fills or stop the rest on Home or in Open orders. No stop covers new fills automatically.'
+          : 'Follow fills or stop the rest on Home or in Open orders. Stopping the spread keeps the stop on what filled.',
     };
   const { b, read, settled, held, ended, became, side, filled, rests, told } = now,
     over: Now = { ...OPEN, title: `${b} is closed`, words: 'The trade has ended since.' };
