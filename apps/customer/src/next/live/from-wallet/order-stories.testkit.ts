@@ -878,7 +878,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   };
   const nodeOf =
     (page: () => Page): NodeRead =>
-    async (method, params, chainId) => { const t0=clock.now(); const got = await
+    (method, params, chainId) =>
       gets(page(), async () => {
         if (how.isSilent) return undefined;
         if ((method as string) === 'eth_call') return calls(params[0] as { to: string; data: string });
@@ -888,7 +888,6 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         if (method !== 'eth_getTransactionReceipt' || !said) return said;
         return { ...(said as object), status: judge.bad.has(String(params[0])) ? '0x0' : '0x1', logs: [] };
       });
-      if (process.env['TRACE']) log(`   ~ ${page().name} ${method} ${JSON.stringify(params).slice(0,190)} (asked ${((t0)/1000).toFixed(1)}) = ${JSON.stringify(got)?.slice(0,200)}`); return got; };
 
   // ---- our service for orders
   let drafted = 0;
@@ -1105,7 +1104,6 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     return { ok: true, data: is };
   };
   const serves = async (page: Page, method: string, path: string, body: Record<string, unknown>): Promise<Result<unknown>> => {
-    if (process.env['TRACE'] && !(method==='GET')) log(`   ~ ${page.name} SERVICE ${method} ${path} ${JSON.stringify(body).slice(0,200)}`);
     if (path === '/v1/desk') return { ok: true, data: desk };
     if (path === '/v1/wallets') return { ok: true, data: { wallets: [{ wallet: ME, provenAt: '2026-12-01T00:00:00.000Z' }] } };
     if (path === '/v1/quotes') return { ok: true, data: { ...quote, sellAmount: body['sellAmount'] } };
@@ -1233,7 +1231,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
 
   // ---- the wallet that we made
   const doorOf = (page: () => Page): Door => {
-    const asks = async <T>(does: () => Promise<T>): Promise<T> => { const t0=clock.now(); const got=await gets(page(), does); if (process.env['TRACE']) log(`   ~ ${page().name} DOOR ${String(does).slice(0,70)} (asked ${((t0)/1000).toFixed(1)}) = ${JSON.stringify(got)?.slice(0,300)}`); return got; };
+    const asks = <T>(does: () => Promise<T>): Promise<T> => gets(page(), does);
     return {
       maySign: (...a) => asks(() => ours.door.maySign(...a)),
       handedIn: (...a) => asks(() => ours.door.handedIn(...a)),

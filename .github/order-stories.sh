@@ -22,6 +22,7 @@ JNYDwEN6Jl83
 -----END CERTIFICATE-----
 PEM
 cd apps/customer
-if [ "$MACHINE" -le 4 ]; then set -- 566750 1413553 1408666 1407610; shift $((MACHINE-1)); S=$1; TRACE=1 SEED=$S STORIES=1 SHORT=0 OUT=$O/$S.jsonl TELL=$O/$S.log timeout 600 node node_modules/vitest/vitest.mjs run src/next/live/from-wallet/order-stories.test.ts --testTimeout=1200000 > $O/$S.txt 2>&1; fi
+if [ "$MACHINE" = 1 ]; then SEED=1408600 STORIES=70 SHORT=0 OUT=$O/1.jsonl TELL=$O/1.log timeout 600 node node_modules/vitest/vitest.mjs run src/next/live/from-wallet/order-stories.test.ts --testTimeout=1200000 > $O/1.txt 2>&1; fi
+if [ "$MACHINE" = 2 ]; then SEED=1413200 STORIES=360 SHORT=0 OUT=$O/2.jsonl TELL=$O/2.log timeout 600 node node_modules/vitest/vitest.mjs run src/next/live/from-wallet/order-stories.test.ts --testTimeout=1200000 > $O/2.txt 2>&1; fi
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
