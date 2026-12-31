@@ -23,7 +23,7 @@ export interface DueBill {
   /** Later than its day: the first larger bill to somebody waits a day after it was set up. */
   leavesAt?: string | undefined;
 }
-export type PaydayReply = boolean | 'day' | 'frozen' | 'locked' | 'unread' | 'duplicate' | 'releasing' | 'controls' | { paid: string };
+export type PaydayReply = boolean | 'day' | 'frozen' | 'locked' | 'unread' | 'duplicate' | 'releasing' | 'controls' | { paid: string } | { retryAt: string };
 export type PaydayEdit =
   | { kind: 'wallet'; owner: string; weekday: string; cap: Dec; earnings: string }
   | { kind: 'rule'; weekday: 'friday'; earnings: 'fixed' | 'share' | 'paused'; cap: Dec }
@@ -41,6 +41,14 @@ export interface PaydayPlan {
     nextRunAt: string;
     rewardedHigh?: Dec | undefined;
   };
+  /** Already in the bank's summary. Only a confirmed credit proves when the dollars could be spent. */
+  readonly credits?: readonly {
+    txHash: string;
+    amount: Dec;
+    status: 'available' | 'pending';
+    held: boolean;
+    availableAt: string | null;
+  }[];
   readonly moves: readonly {
     moveKey: string;
     owner: string | null;
@@ -48,6 +56,8 @@ export interface PaydayPlan {
     source: string;
     status: string;
     venueNonce: string | null;
+    windowFrom?: string | null;
+    windowTo?: string | null;
   }[];
   readonly bills?: readonly DueBill[] | undefined;
 }

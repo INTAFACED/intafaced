@@ -2,6 +2,7 @@ import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protec
 import { createPublicClient, erc20Abi, getAddress, http, keccak256, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 import { deployedCodeMatches, loadArtifact } from '../chain/artifacts.js';
+import { OPEN_NOW } from './which-wallet.js';
 
 /** Networks whose coins are worth nothing. The contract has had no outside audit, so no setting offers it anywhere else. */
 const TEST_CHAINS: ReadonlySet<number> = new Set([31_337, 84_532, 421_614]);
@@ -89,7 +90,14 @@ export function keeperPlaces({ keepers, nodeOf, dollarsOn, open = keeperChain }:
     const dollars = await Promise.all(
       [...dollarsOn(chainId)].map(async (at) => ({ token: getAddress(at), ...(await chain.token(getAddress(at))) })),
     );
-    return { state: 'ready', chainId, keeper, waits: { slow, recovery, appeal, overrule, silence, notice }, dollars };
+    return {
+      state: 'ready',
+      chainId,
+      keeper,
+      waits: { slow, recovery, appeal, overrule, silence, notice },
+      dollars,
+      ...(OPEN_NOW.length ? { lets: [...OPEN_NOW] } : {}),
+    };
   }
 
   return (): Promise<ProtectedAccountPlace[]> =>

@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNod
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
-import { holdingOf } from '../../../base/also.ts';
+import { holdingOf } from '../../../base/also-said.ts';
 import { opensAt } from '../../../base/reviews.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
@@ -19,45 +19,50 @@ import {
   againWith,
   againWords,
   besideWords,
+  bigWords,
   closedOf,
+  closedWon,
   dayOver,
   didOf,
   endedBecause,
   everyOf,
   FIELDS,
-  headOf,
   firstLook,
   forcedWords,
+  haveWords,
+  headOf,
   isDone,
   isPicked,
   keptOf,
   kindsOf,
-  bigWords,
   knowOf,
   lossOf,
-  madeOf,
   madeCents,
-  madeZero,
+  madeOf,
   madeWith,
-  noLane,
+  madeZero,
   mayStop,
-  onlyLeaving,
   meanOf,
   namedOf,
+  noLane,
+  onlyLeaving,
+  openWords,
   paceOf,
-  haveWords,
+  paySays,
+  stillPays,
   picksFor,
   roomWords,
   sentence,
-  signWords,
   SIGNS,
+  signWords,
   STEP_MS,
   testedOf,
+  testedWon,
   tradesInCents,
+  type Field,
   typedAs,
   unexplainedWords,
   whyNot,
-  type Field,
 } from './words.ts';
 
 /** Where a press leaves no words behind, what came of it is the headline. */
@@ -104,7 +109,15 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
         </span>
       </div>
     );
-  if (alone.inAssistant?.(test.id)) return <p className="alone-offer">Continue in Your AI to keep the end time and limits you chose.</p>;
+  if (alone.inAssistant?.(test.id))
+    return (
+      <div className="alone-offer">
+        <span>Continue in Your AI to keep the end time and limits you chose.</span>
+        <button type="button" className="press quiet" disabled={alone.busy !== null} onClick={() => alone.takeBack(test.id)}>
+          Take it back
+        </button>
+      </div>
+    );
   if (no) return <p className="alone-offer no">{no}</p>;
   if (alone.may.is === 'loading') return null;
   if (!may) return <p className="alone-offer no">Whether it can trade by itself can’t be read right now.</p>;
@@ -541,10 +554,11 @@ export function Against({
   );
 }
 export function Compared(all: { run: AloneRun; result: AloneResult; test: LabTest; of: LabResult }): JSX.Element {
-  const unseen = unseenWords(all.of);
+  const [open, unseen] = [openWords(all.result, all.of), unseenWords(all.of)];
   return (
     <>
       <Both {...all} />
+      {open ? <p className="words dim">{open}</p> : null}
       {unseen ? <p className="words">{unseen}</p> : null}
     </>
   );
@@ -590,7 +604,7 @@ function Both({ run, result, test, of }: { run: AloneRun; result: AloneResult; t
       </thead>
       <tbody>
         {row('A trade, on average', each(mine), each(its))}
-        {row('Made money', mine.length ? `${result.won} of ${mine.length}` : '–', `${of.won} of ${of.trades}`)}
+        {row('Made money', closedWon(result), testedWon(of))}
         {row('Best trade', best(mine), best(its))}
         {row('Worst trade', worst(mine), worst(its))}
         {row(`Trades in ${ms < 60_000 ? 'this time' : long(ms)}`, result.trades.length, paceOf(test, of.trades, ms))}
@@ -1014,13 +1028,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
     // What couldn't be read may hold something as well.
     holds =
       now.unread.length > 0 || (alone.list?.some((one) => one.state === 'running' && (one.holds === null || one.holds.length > 0)) ?? true),
-    stays = [
-      ...now.pays.map(
-        (one) =>
-          `${exact(one.amount, false)} every ${one.every} to ${one.to ?? 'somebody'}. ${one.stopping ? 'You stopped it, and one last payment may still go out.' : 'It ends where you pay people.'}`,
-      ),
-      ...now.stays.map((one) => `${one}.`),
-    ];
+    stays = [...now.pays.map(paySays), ...now.stays.map((one) => `${one}.`)];
   return (
     <div className="alone-all">
       <div className="lab-answer">
@@ -1036,7 +1044,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
               ? 'The permission to trade there is gone, so nobody can close it for you until you sign once. A stop at the exchange still works.'
               : now.tradesNothing
                 ? now.pays.length
-                  ? `${now.pays.length === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`
+                  ? stillPays(now.pays)
                   : now.hasAssistantAccess && !now.unread.length
                     ? 'No orders are running on their own.'
                     : 'Whether a payment of yours repeats can’t be checked right now.'

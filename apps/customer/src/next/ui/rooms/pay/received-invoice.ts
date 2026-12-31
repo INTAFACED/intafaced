@@ -1,7 +1,8 @@
+import { clockTime, dayDate } from '../../../../shared/time.ts';
 import type { BankHome, BankOrder, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
 
 const labels = {
-  name: /^(?:from|supplier|beneficiary|pay to|payee|name|vendor|account name)$/i,
+  name: /^(?:from|supplier|beneficiary|recipient|biller|creditor|landlord|pay to|payee|name|vendor|account name)(?: name)?$/i,
   account: /^(?:account(?: (?:no\.?|number))?|iban|bank account)$/i,
   bank: /^(?:bank(?: code)?|sort code|routing(?: number)?)$/i,
   amount: /^(?:amount(?: due)?|balance due|total(?: due)?|grand total)$/i,
@@ -54,7 +55,7 @@ export function priceOf(raw: string) {
   return minor === '0' || minor.length > 12 ? null : { currency, minor };
 }
 export function dueDay(day: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  if (day.startsWith('0000') || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
   const date = new Date(day + 'T00:00:00');
   if (!Number.isFinite(date.getTime()) || date.getDate() !== Number(day.slice(-2))) return null;
   return date.getTime();
@@ -89,7 +90,7 @@ export function inspect(fields: InvoiceFields, home: BankHome, withoutReference 
             : !withoutReference && !/^[A-Z0-9][A-Z0-9_./-]{0,47}$/.test(reference)
               ? 'Check the invoice reference. Use up to 48 letters, digits, dots, slashes, underscores or dashes.'
               : null;
-  return { destination, price, previous, prior, existing, reference, due, problem };
+  return { destination, price, previous, prior, existing, reference, due, invoiceDueDay: fields.due, problem };
 }
 
 export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, reading: ReturnType<typeof inspect>) {
@@ -108,20 +109,24 @@ export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, readi
     source: 'new',
     cadence: 'once',
     times: '1',
-    ...(reference ? { reference, previousInvoice: previous?.plan ?? 'first' } : {}),
+    ...(reference ? { reference, invoiceDueDay: reading.invoiceDueDay, previousInvoice: previous?.plan ?? 'first' } : {}),
   };
   return { terms, preview, changed: Boolean(previous && previous.payee !== saved.id), due, destination };
 }
 
 export function recentPayment(orders: readonly BankOrder[], plan: Pick<BankPlan, 'payee' | 'minor'>, due: number) {
-  const active = orders.filter((o) => o.stage !== 'cancelled' && o.stage !== 'returned' && o.stage !== 'stopped');
-  return active.find(
-    (o) =>
-      o.payee === plan.payee &&
-      o.minor === plan.minor &&
-      Math.abs(Number(o.dueMs) - due) <= 60_000 &&
-      !active.some((next) => next.repeatedFrom === o.id),
+  const active = orders.filter(
+    (o) => o.payee === plan.payee && o.minor === plan.minor && o.stage !== 'cancelled' && o.stage !== 'returned' && o.stage !== 'stopped',
   );
+  active.sort((a, b) => Number(b.dueMs) - Number(a.dueMs) || a.id.localeCompare(b.id));
+  const next = new Map(active.map((o) => [o.repeatedFrom, o]));
+  let prior = active.find((o) => Math.abs(Number(o.dueMs) - due) <= 60_000);
+  for (let i = 0; prior && i < active.length; i++) {
+    const successor = next.get(prior.id);
+    if (!successor) break;
+    prior = successor;
+  }
+  return prior;
 }
 
 const DAY_MS = 86_400_000;
@@ -129,6 +134,19 @@ const DAY_MS = 86_400_000;
 export function roomFor({ preview, due }: Pick<Awaited<ReturnType<typeof checkInvoice>>, 'preview' | 'due'>, when: 'now' | 'due') {
   const soon = when === 'now' || due <= Number(preview.atMs) + DAY_MS;
   return { soon, left: soon ? preview.nowLeft : preview.dayLeft };
+}
+
+const moment = (ms: string): string => dayDate(Number(ms)) + ', ' + clockTime(Number(ms));
+/** The day printed on the bill beside when its money went and came. Null while there is none of them. */
+export function datesOf({ invoiceDueDay, leftMs, arrivedMs }: Pick<BankOrder, 'invoiceDueDay' | 'leftMs' | 'arrivedMs'>): string | null {
+  const all = [
+    invoiceDueDay && 'due ' + dayDate(invoiceDueDay),
+    leftMs && 'sent ' + moment(leftMs),
+    arrivedMs && 'arrived ' + moment(arrivedMs),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return all ? all[0]!.toUpperCase() + all.slice(1) : null;
 }
 
 export const receiptLine = (o: BankOrder) =>

@@ -28,6 +28,7 @@ let how: 'answers' | 'fails' | 'hangs' | 'somebody else' | 'nonsense';
 let log: string[];
 let sends: SendNotes;
 let known: boolean;
+let feesGiven: { who: string; key: Address; costs: bigint }[];
 let limits: { perDay: bigint; perPayee: bigint; cap: bigint } | null;
 let identity: Server;
 let url: string;
@@ -49,6 +50,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   sends = memorySendNotes();
+  feesGiven = [];
   [frozen, how, log, known, limits] = [new Set(), 'answers', [], false, { perDay: 100n, perPayee: 60n, cap: 60n }];
 });
 
@@ -97,7 +99,13 @@ const use = () =>
         ...(account?.owner === main.address ? [ANNA] : []),
       ],
     }),
+    whichWallet: { against: async () => null },
     sends,
+    feeWhileFrozen: async (who, { key, costs }) => {
+      if (how === 'fails') throw new Error('the practice network is away');
+      feesGiven.push({ who, key, costs });
+      return 10n ** 16n;
+    },
   });
 
 const start = { daily: zeroAddress, heir: zeroAddress, silence: 0, guardians: [], threshold: 0, overrule: 0, tokens: [], limits: [] };
@@ -164,6 +172,22 @@ describe('while somebody has frozen their account', () => {
     how = 'fails';
     expect(await handIn(data)).toBe('went');
     expect(arrived()).toBe(2);
+  });
+
+  // Catches: a stop, or the way back, that waits for a fee which the frozen everyday wallet doesn't give; and coins for whoever isn't frozen.
+  it('finds the fee for what goes, and for nothing that stays', async () => {
+    const check = (data: Hex) => use().check(ANNA, { chainId: CHAIN, from: main.address, data });
+    expect(await check(GOES['stops what waits']!)).toMatchObject({ is: 'good', has: '9' });
+    expect(feesGiven).toEqual([]);
+    frozen.add(ANNA);
+    for (const data of Object.values(GOES)) expect(await check(data)).toMatchObject({ is: 'good', has: String(10n ** 16n) });
+    expect(feesGiven).toHaveLength(Object.keys(GOES).length);
+    expect(feesGiven[0]).toMatchObject({ who: ANNA, key: main.address });
+    for (const data of Object.values(OUT)) expect(await check(data)).toEqual({ is: 'refused', why: 'frozen' });
+    expect(feesGiven).toHaveLength(Object.keys(GOES).length);
+    // The answer about the stop stays what it was when nobody can give anything.
+    how = 'fails';
+    expect(await check(GOES['stops what waits']!)).toMatchObject({ is: 'good', has: '9' });
   });
 
   it('keeps back a limit that nobody can compare, and a call this build doesn’t know', async () => {

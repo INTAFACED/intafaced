@@ -265,6 +265,10 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     o.switch("BANK_CARDS_ENABLED", true);
     o.choice("BANK_TEST_PARTNER", &OFF_TEST, "off");
     o.opt_string("BANK_TEST_PARTNER_LABEL");
+    // Who counts what leaves the wallets. Left out: the bank's own daily limit stands alone.
+    o.url("BANK_MONEY_URL", None);
+    // What those two share alone, where they don't speak by the word of every service.
+    o.opt_string("BANK_MONEY_SIGNING");
     o.choice("BANK_TAX_EFFECTS", &OFF_TEST, "off");
     o.choice("BANK_ONRAMP_RATES", &ONRAMP_RATES, "none");
     o.opt_string("BANK_ONRAMP_SIM_JSON");

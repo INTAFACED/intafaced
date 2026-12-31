@@ -22,6 +22,7 @@ use svc_bank::env::{self, BankEnv, DEFAULT_PORT};
 use svc_bank::kyc_gates;
 use svc_bank::migrate;
 use svc_bank::partner::custody::LedgerFreeze;
+use svc_bank::partner::day::MoneyHttp;
 use svc_bank::partner::journal::Postgres;
 use svc_bank::partner::router::Wiring;
 use svc_bank::partner::{TestPartner, cash_leg, pay_in};
@@ -110,6 +111,23 @@ fn jobs<'a>(door: &'a BankDoor, env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)
     out
 }
 
+/// Who we are to one other service.
+fn signs_for(env: &BankEnv, audience: &str) -> Result<CallSigner, String> {
+    let s2s = s2s_from_env(
+        env.str("S2S_AUTH_MODE").unwrap_or("off"),
+        env.str("S2S_KEYRING"),
+        env.str("S2S_SIGNING_KID"),
+        env.str("S2S_SIGNING_KEY"),
+        "svc-bank",
+    )?;
+    let keyed = match (s2s.signer, s2s.mode) {
+        (Some(signer), Some(mode)) => Some((signer, mode)),
+        _ => None,
+    };
+    let secret = env.str("INTERNAL_SERVICE_SECRET").unwrap_or_default();
+    Ok(CallSigner::new("svc-bank", audience, secret, keyed))
+}
+
 fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
     svc_bank::partner::set_label(env.str("BANK_TEST_PARTNER_LABEL"));
@@ -126,7 +144,23 @@ fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
             1,
             env.flag("DATABASE_SSL").unwrap_or(false),
         )? {
-            Store::Pool(pool) => Some(p.with_journal(Box::new(Postgres(pool)))),
+            Store::Pool(pool) => {
+                let p = p.with_journal(Box::new(Postgres(pool)));
+                Some(match env.str("BANK_MONEY_URL") {
+                    Some(url) => {
+                        let signer = match env.str("BANK_MONEY_SIGNING") {
+                            // Too short a word would be refused at every payment, so the bank says it at its start.
+                            Some(word) if word.len() < 32 => {
+                                return Err("BANK_MONEY_SIGNING needs 32 characters or more".into());
+                            }
+                            Some(word) => CallSigner::new("svc-bank", "svc-money", word, None),
+                            None => signs_for(env, "svc-money")?,
+                        };
+                        p.asking(MoneyHttp::new(url, signer, Box::new(UreqFetch::new())))
+                    }
+                    None => p,
+                })
+            }
             Store::Down(why) => return Err(why),
         },
         None => None,

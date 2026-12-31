@@ -109,6 +109,13 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Inbox row bank.bill.new_payee for the owner of a larger bill to somebody they never paid before, at once when it is set up',
   },
   {
+    event: 'moneyNotice',
+    durable: 'notify-money-notice',
+    subject: 'intafaced.money.notice.created',
+    effect:
+      'Inbox row for whoever got money in their wallet or had some come back, and for the owner when a higher limit was asked for or stopped payments go again, once per notice. No phone is told',
+  },
+  {
     event: 'payDepositCreditPosted',
     durable: 'notify-pay-deposit-credit-posted',
     subject: 'intafaced.pay.deposit_credit.posted',

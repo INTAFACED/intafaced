@@ -1,0 +1,314 @@
+/** The chart's two largest menus, and its cards. The desk stands without them and fetches them right after (`Menus` in `Chart.tsx`), so no press waits. */
+import { createElement, useLayoutEffect, useRef } from 'react';
+import { cmp } from '../../../base/dec';
+import { roomOf } from '../../../base/size';
+import type { Dec, Market } from '../../../plug';
+import { later } from '../../columns/later';
+import { Icon, pct, price, Tool, useFeed, usePlug, useShell, val } from '../core';
+import { useHands } from '../parts';
+import { type ChartChoice, Glyph, label, useHorizon } from './Chart';
+import type { Drawing } from './drawings';
+import type { Mark } from './marks';
+import type { SetsProps } from './Sets';
+import type { Stage } from './stage';
+import { INKS, STUDIES } from './studies';
+
+export { Beside } from './Cards';
+
+const Sets = later<SetsProps>(() => import('./Sets.tsx').then((it) => it.Sets));
+/** Comes with the first opening of the list, which doesn't wait for it. */
+function MySets(props: SetsProps) {
+  const { is } = Sets.useWay(true);
+  return is ? createElement(is, props) : null;
+}
+let made = 0;
+export interface ListProps {
+  chosen: ChartChoice;
+  set: (p: Partial<ChartChoice>) => void;
+  m: Market;
+  find: string;
+  type: (word: string) => void;
+  lit: number;
+  light: (at: number) => void;
+}
+/** What stands under the button “Indicators”. The button keeps what was typed (`find`, `lit`), also while this is shut. */
+export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListProps) {
+  const markets = val(useFeed(usePlug().markets)) ?? [];
+  const word = find.trim().toLowerCase();
+  const list = STUDIES.filter((s) => (s.name + ' ' + s.short + ' ' + (s.also ?? '')).toLowerCase().includes(word));
+  const others = word
+    ? markets.filter((x) => x.id !== m.id && x.kind === 'perp' && (x.base + ' ' + (x.name ?? '')).toLowerCase().includes(word)).slice(0, 6)
+    : markets.filter((x) => x.id !== m.id && ['BTC', 'ETH', 'SOL'].includes(x.base) && x.kind === 'perp' && !x.id.includes(':'));
+  const add = (s: (typeof STUDIES)[number]) => {
+    const has = chosen.studies.filter((u) => u.id === s.id).length;
+    set({
+      studies: [
+        ...chosen.studies,
+        {
+          key: s.id + Date.now().toString(36) + made++,
+          id: s.id,
+          p: s.inputs.map((i) => i.first),
+          ...(has ? { ink: INKS[has % INKS.length] } : {}),
+        },
+      ],
+    });
+  };
+  const against = (id: string) => set({ vs: chosen.vs.includes(id) ? chosen.vs.filter((v) => v !== id) : [...chosen.vs, id].slice(-4) });
+  // The first hit is lit: Enter adds it, and the list stays open for the next.
+  const hits = [...list.filter((s) => s.on === 'price'), ...list.filter((s) => s.on === 'lane')]
+      .map((s) => ({ id: s.id as string, do: () => add(s) }))
+      .concat(others.map((x) => ({ id: x.id, do: () => against(x.id) }))),
+    at = Math.min(lit, hits.length - 1);
+  const lamp = (id: string) => (word && hits[at]?.id === id ? ' lit' : '');
+  return (
+    <>
+      <div className="field">
+        <Icon name="search" size={12} />
+        <input
+          data-start
+          // Whoever opened it before its files came types on in it all the same.
+          autoFocus
+          aria-label="Find an indicator or a market"
+          placeholder="RSI, average, ETH"
+          value={find}
+          onChange={(e) => {
+            type(e.target.value);
+            light(0);
+          }}
+          onKeyDown={(e) => {
+            const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+            if (by && word && hits.length) {
+              e.preventDefault();
+              e.stopPropagation();
+              light((at + by + hits.length) % hits.length);
+            }
+            if (e.key === 'Enter' && word && hits[at]) {
+              e.preventDefault();
+              hits[at]!.do();
+            }
+          }}
+          aria-activedescendant={word && hits[at] ? 'hit-' + hits[at]!.id : undefined}
+        />
+      </div>
+      {!word && <MySets studies={chosen.studies} put={(studies) => set({ studies })} />}
+      {(['price', 'lane'] as const).map((on) => {
+        const those = list.filter((s) => s.on === on);
+        return (
+          those.length > 0 && (
+            <div key={on}>
+              <h4>{on === 'price' ? 'On the price' : 'Below the chart'}</h4>
+              {those.map((s) => {
+                const has = chosen.studies.filter((u) => u.id === s.id);
+                return (
+                  <div className="line" key={s.id}>
+                    <button type="button" id={'hit-' + s.id} className={(has.length ? 'on' : '') + lamp(s.id)} onClick={() => add(s)}>
+                      {s.name}
+                      <small>{s.short !== s.name ? s.short : ''}</small>
+                    </button>
+                    {has.length > 0 && (
+                      <Tool
+                        name="close"
+                        size={11}
+                        label={'Remove ' + s.name}
+                        click={() => set({ studies: chosen.studies.filter((u) => u !== has.at(-1)) })}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )
+        );
+      })}
+      {others.length > 0 && (
+        <>
+          <h4>Compare %</h4>
+          {others.map((x) => {
+            const on = chosen.vs.includes(x.id);
+            return (
+              <button
+                type="button"
+                key={x.id}
+                id={'hit-' + x.id}
+                aria-pressed={on}
+                className={(on ? 'on' : '') + lamp(x.id)}
+                onClick={() => against(x.id)}
+              >
+                {x.base}
+                <small>{on ? <Icon name="check" size={12} /> : x.name}</small>
+              </button>
+            );
+          })}
+        </>
+      )}
+      {!list.length && !others.length && <p className="pad muted">No matches.</p>}
+    </>
+  );
+}
+
+export interface AtPriceProps {
+  x: number;
+  y: number;
+  price: Dec;
+  mark: Mark | null;
+  drawing: Drawing | null;
+  m: Market;
+  stage: Stage;
+  close: () => void;
+}
+/** At a price of the chart: an order, an alert, a level. */
+export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPriceProps) {
+  const plug = usePlug(),
+    hands = useHands(),
+    shell = useShell(),
+    ref = useRef<HTMLDivElement>(null),
+    alerts = plug.daily?.alerts,
+    [within, choose] = useHorizon();
+  const look = alerts?.look({ market: m.id, price: p }),
+    q = val(plug.quote(m.id).read())?.mark,
+    below = q ? cmp(p, q) < 0 : true;
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    el.showPopover();
+    const room = roomOf(el.ownerDocument.defaultView!);
+    el.style.left = Math.min(x, room.w - el.offsetWidth - 6) + 'px';
+    el.style.top = Math.min(y, room.h - el.offsetHeight - 6) + 'px';
+    el.focus({ preventScroll: true });
+  }, [x, y]);
+  const walk = (e: { key: string; preventDefault(): void }) => {
+    const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!by) return;
+    e.preventDefault();
+    const all = [...ref.current!.querySelectorAll<HTMLElement>('[role=menuitem]:not(:disabled)')],
+      i = all.indexOf(ref.current!.ownerDocument.activeElement as HTMLElement);
+    all[(i < 0 && by < 0 ? all.length - 1 : i + by + all.length) % all.length]?.focus();
+  };
+  const go = (f: () => void) => () => {
+    close();
+    f();
+  };
+  const draw = (f: () => void) =>
+    go(() => {
+      f();
+      stage.focus();
+    });
+  return (
+    <div
+      ref={ref}
+      popover="auto"
+      tabIndex={-1}
+      className="floating pop here"
+      role="menu"
+      aria-label={'At ' + price(p, m)}
+      onKeyDown={walk}
+      onToggle={(e) => {
+        if (e.newState === 'closed') close();
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <h4>
+        {m.base} at {price(p, m)}
+      </h4>
+      {below ? (
+        <>
+          <button role="menuitem" type="button" onClick={go(() => hands.press(m.id, p, 'long'))}>
+            <Icon name="up" size={13} />
+            Buy limit here
+          </button>
+          <button role="menuitem" type="button" onClick={go(() => hands.press(m.id, p, 'short'))}>
+            <Icon name="down" size={13} />
+            Sell limit here
+          </button>
+        </>
+      ) : (
+        <>
+          <button role="menuitem" type="button" onClick={go(() => hands.press(m.id, p, 'short'))}>
+            <Icon name="down" size={13} />
+            Sell limit here
+          </button>
+          <button role="menuitem" type="button" onClick={go(() => hands.press(m.id, p, 'long'))}>
+            <Icon name="up" size={13} />
+            Buy limit here
+          </button>
+        </>
+      )}
+      {alerts && (
+        <button
+          role="menuitem"
+          type="button"
+          disabled={!!look?.problem}
+          title={look?.problem ?? undefined}
+          onClick={go(
+            () =>
+              void alerts.make({ market: m.id, price: p }).then((a) => {
+                if ('refused' in a) shell.tell(a.words);
+              }),
+          )}
+        >
+          <Icon name="clock" size={13} />
+          Alert me here<small>{look?.away ? pct(look.away, 1, false) : ''}</small>
+        </button>
+      )}
+      {plug.waits && hands.find && (
+        <button
+          role="menuitem"
+          type="button"
+          onClick={go(() => hands.find!('if ' + m.base.toLowerCase() + ' closes the hour ' + (below ? 'below ' : 'above ') + p + ', '))}
+        >
+          <Icon name="clock" size={13} />
+          When the hour closes {below ? 'below' : 'above'}…
+        </button>
+      )}
+      <button role="menuitem" type="button" onClick={draw(() => stage.level(p))}>
+        <Glyph d="M3 12h18M8 12h.01" size={13} />
+        Draw a level
+      </button>
+      <button
+        role="menuitem"
+        type="button"
+        onClick={go(
+          () =>
+            void navigator.clipboard?.writeText(p).then(
+              () => shell.tell('Copied ' + price(p, m)),
+              () => shell.tell('Your browser didn’t allow copying.'),
+            ),
+        )}
+      >
+        <Icon name="list" size={13} />
+        Copy price
+      </button>
+      {mark && mark.kind !== 'last' && (
+        <>
+          <hr />
+          <button role="menuitem" type="button" onClick={go(() => stage.press(mark))}>
+            <Icon name="edit" size={13} />
+            {mark.name} {price(mark.value, m)}
+          </button>
+        </>
+      )}
+      {drawing && (
+        <>
+          <hr />
+          <button role="menuitem" type="button" onClick={draw(() => stage.copy(drawing.id))}>
+            Copy the drawing
+          </button>
+          <button role="menuitem" type="button" onClick={draw(() => stage.drop(drawing.id))}>
+            Remove the drawing
+          </button>
+        </>
+      )}
+      <hr />
+      <div className="setting">
+        <span>Typical move</span>
+        <span className="spans">
+          {(['4h', '1d', '1w'] as const).map((v) => (
+            <button type="button" key={v} className={v === within ? 'on' : ''} aria-pressed={v === within} onClick={() => choose(v)}>
+              {label(v)}
+            </button>
+          ))}
+        </span>
+      </div>
+    </div>
+  );
+}

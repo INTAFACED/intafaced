@@ -32,8 +32,8 @@ export const lostWords = ({ waits, look }: Pick<Failed, 'waits' | 'look'>, now =
 /** The same thing waits under another number. Whatever else goes out next fills the gap before it, and then it moves or can be sent again. */
 export const twiceWords = (waits: WaitsFor | undefined): string =>
   `You sent exactly this ${waits ? `at ${clockTime(waits.since)}` : 'before'}, and it can still go through. Nothing more was sent, or it would go out twice. If it doesn’t move, send something else from this wallet first, and then look here again.`;
-const FROZEN = 'Paused: you froze your account. Nothing was sent.';
-const FREEZE_UNREAD = 'We couldn’t check whether your account is frozen, so nothing was sent. Try again in a moment.';
+const FROZEN = 'Your account is frozen. Nothing leaves your wallet.';
+const FREEZE_UNREAD = 'We couldn’t check whether your account is frozen, so nothing left your wallet. Try again in a moment.';
 
 /** Where the wallet is asked like any other in the browser. */
 const TO_WHO_ASKED: Readonly<Record<ClientFailure, (failed: Failed) => string>> = {
@@ -53,6 +53,7 @@ const TO_WHO_ASKED: Readonly<Record<ClientFailure, (failed: Failed) => string>> 
   twice: ({ waits }) => twiceWords(waits),
   frozen: () => FROZEN,
   freeze_unread: () => FREEZE_UNREAD,
+  sign_in_again: () => 'This needs a fresh sign-in. Nothing was signed or sent.',
   fee_rose: () => 'The network’s fee went up in that moment. Nothing was sent. Try again.',
   chain: () => 'The chain refused this transaction before it was sent. Nothing was sent.',
   real_network: ({ nothingSent }) => `This wallet sends on practice networks only for now.${nothingSent ? ' Nothing was sent.' : ''}`,
@@ -81,6 +82,7 @@ const WHO_PAYS: Readonly<Record<ClientFailure, (waits?: WaitsFor) => string>> = 
   twice: twiceWords,
   frozen: () => FROZEN,
   freeze_unread: () => FREEZE_UNREAD,
+  sign_in_again: () => 'Sign in again first. Nothing left your wallet.',
   fee_rose: () => 'The network’s fee went up in that moment. Nothing left. Press again.',
   real_network: () => 'This wallet sends test money only for now. Nothing left.',
   fee: () => 'Your wallet has too little ETH there for the network’s fee. Nothing left. Add some, then press again.',

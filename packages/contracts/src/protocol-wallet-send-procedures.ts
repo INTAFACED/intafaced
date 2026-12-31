@@ -34,11 +34,11 @@ export const PROTOCOL_EMBEDDED_WALLET_MAY_SIGN = defineProcedure({
   refusals: join(
     PAID_SIGNATURES,
     refuse('TOO_MANY_REQUESTS', 'wallet.paid_signatures_gone'),
-    refuse('FORBIDDEN', WALLET_SEND_REAL_NETWORK),
+    refuse('FORBIDDEN', WALLET_SEND_REAL_NETWORK, WALLET_SEND_FROZEN),
     refuse('BAD_REQUEST', WALLET_SEND_REFUSED),
     refuse('PRECONDITION_FAILED', WALLET_NODE_UNSET),
     refuse('NOT_FOUND', WALLET_NODE_NO_WALLET),
-    refuse('SERVICE_UNAVAILABLE', WALLET_NODE_DOWN),
+    refuse('SERVICE_UNAVAILABLE', WALLET_NODE_DOWN, WALLET_SEND_FREEZE_UNREAD),
   ),
   input: protocolEmbeddedWalletMaySignInputSchema,
   output: protocolEmbeddedWalletMaySignOutputSchema,

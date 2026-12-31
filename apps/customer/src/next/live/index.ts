@@ -77,7 +77,7 @@ import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
-import { became, next as nextFrom, nodeFor, pay as payFrom, paysItself, waits as waitsFrom } from './moves/sending/pay';
+import { became, next as nextFrom, nodeFor, pay as payFrom, paysAhead, paysItself, waits as waitsFrom } from './moves/sending/pay';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { alone } from './moves/sending/alone';
@@ -111,6 +111,7 @@ import {
   beginAsVisitor,
   api,
   firstStep,
+  made as madeNow,
   madeWallet,
   owner,
   read,
@@ -562,11 +563,15 @@ const protectedEngine = later(() =>
       wallet: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
       sends: walletSends,
       made: paysItself,
+      paysAhead,
+      brought: derive((get) => {
+        const [open, own] = [get(walletNow).address?.toLowerCase(), get(madeNow)];
+        return open === undefined || own === null ? null : own.wallet?.address.toLowerCase() !== open;
+      }),
       on: derive((get) => get(walletNow).chainId),
       node: nodeFor,
       sign,
       pay: payFrom,
-      paysAhead: true,
       next: nextFrom,
       waits: waitsFrom,
       became,
@@ -768,7 +773,7 @@ const waiting = createWaits({
   seen: () => seenNow(typed),
   read: reader.wait,
   readThen: reader.lookAt,
-  toKeep: reader.keep,
+  toAsk: reader.keep,
   positions: account.positions,
   holds: (id) => orders.seen(id)?.positions.map(({ symbol, side, size }) => ({ market: symbol, side, size })),
   preview: orders.preview,
@@ -1206,6 +1211,7 @@ const plug: Plug = {
   candles: market.candles,
   lately: market.lately,
   interestSince: market.interestSince,
+  hourlyRsi: market.hourlyRsi,
   account: money.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,

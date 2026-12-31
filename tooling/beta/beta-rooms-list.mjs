@@ -266,9 +266,14 @@ const EVERY_ROOM = [
       MONEY_TOKEN: '0x000000000000000000000000000000000000d011',
       // Whoever is named here has to tell it at its own start what it promised before. Until then nobody gets a yes.
       MONEY_ROOMS: 'people-pay,save',
+      // Whether somebody has frozen everything of theirs.
+      IDENTITY_URL: here(stack.identity),
       // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
       MONEY_DAY_MOST: '1000',
       MONEY_BILLS_MOST: '5000',
+      // Where svc-notify hears that money came, or that somebody loosened a limit.
+      NATS_URL: `nats://127.0.0.1:${stack.nats}`,
+      NATS_STREAM_PREFIX: 'LOCAL_TEST',
     },
     hears: { MONEY_ROOMS: { 'people-pay': 'people-pay', save: 'savings' } },
   },
@@ -293,8 +298,8 @@ const EVERY_ROOM = [
       SAVINGS_TOKEN: '0x000000000000000000000000000000000000d011',
       SAVINGS_COIN: 'USDC',
       SAVINGS_MONEY_URL: here(4062),
-      PROTOCOL_URL: here(stack.protocol),
       IDENTITY_URL: here(stack.identity),
+      PROTOCOL_URL: here(stack.protocol),
     },
     // Without it nobody could say whether a dollar is promised already, so it doesn't start.
     asks: { SAVINGS_MONEY_URL: 'money' },

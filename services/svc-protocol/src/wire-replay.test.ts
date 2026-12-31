@@ -328,8 +328,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '01e5ad822e85e7a193be3dd14bd8c18d2476801d97af707231164c8eb0a28f1b';
-const EXPECTED_INPUTS_SHA256 = '5264994a941ba3b6a6ef56379ea2767b4852ee798858b9e91d55212c2354391b';
+const EXPECTED_CALLERS_SHA256 = '75b711f4fabbc90c0dcac139afd686f10dee95b5003af34805f0248f57b93d20';
+const EXPECTED_INPUTS_SHA256 = '7dea65433ec1a00a2336bfa221867d470fdebf6ddc2379687e9ad81654f21f76';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'amm.pairs': '7c31eb100f7966230e736fc8e284ccbbb402d142b7629a3e8bd4988269c65e60',
   buildSessionGrant: '0b1641097fea5ffe5cb64daae37d83320053f57b1eef4fb195c464b781e8f36b',
@@ -347,6 +347,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'embeddedWallet.send': 'ea0020579b480c42bbcee7045d560cd09b9d5e3b7276bf79ca40a429118ed407',
   'embeddedWallet.spend': '42b116a8766bbd3845707c9e8fc07ff3b8cd8feaf51587d8d4593bb3d801927d',
   'embeddedWallet.status': '5c0bd9c25cbdb82657ce8fcb366ed95f5507afe717565276d4971e2fd109f687',
+  'embeddedWallet.ticket': '30aa11347c2f6e1cf61a37ab1aaa0e3eed6ef2ceaa838f5eb41e234e2d158c60',
   'escrow.build': '1a6111cd3a8e15941ea4032f72f30e2e7f1e9e1e6b5fbbe397ca053539eaba28',
   'escrow.deal': '3677841d7baae5ce78a4f77456b41e4f80ffc75c6281d07e89f7ac1c7351648f',
   'escrow.status': 'd93609b951ae1273f29f63435f5c799c5f7a44b2fd2851febdf76993ff2183f3',

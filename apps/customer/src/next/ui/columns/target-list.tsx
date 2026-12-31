@@ -53,7 +53,7 @@ export function TargetList({ targets, parts, here }: { targets: Targets; parts: 
               </span>
               <Typed name={`Target ${i + 1}, a price`} value={at} set={(to) => targets.set(i, { at: to })} {...(here ? { here } : {})} />
             </label>
-            <label className="part">
+            <label className="much">
               <Typed name={`Target ${i + 1}, how much it closes`} value={percent} set={(to) => targets.set(i, { percent: to })} />
               <span>%</span>
             </label>

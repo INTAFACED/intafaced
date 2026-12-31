@@ -1,4 +1,4 @@
-import type { SavingsPlan, ToSign } from '@intafaced/savings-contract';
+import type { Overview, SavingsPlan, ToSign } from '@intafaced/savings-contract';
 import { fills, overviews } from '@intafaced/savings-contract/examples';
 import { permitTypedData, planTypedData, savingsPlace, stopTypedData } from '@intafaced/savings-pool';
 import { describe, expect, it } from 'vitest';
@@ -86,6 +86,8 @@ describe('what the wallet may be asked for', () => {
   });
 });
 
+const saved = overviews.on.savings!,
+  free200 = overviews.on.free!;
 const partial = <T>(some: Partial<T>): T => some as T;
 type Answer = { ok: true; data: unknown } | { ok: false; reason: string; message: string; code?: string };
 /** The service, answering in this order. */
@@ -128,10 +130,38 @@ describe('money that comes back for a payment', () => {
   });
   it('counts only what can leave this second, and nothing that is old or unread', () => {
     const { savings } = service();
-    expect(savings.canCome(overviews.on)).toBe(overviews.on.savings?.canLeaveNow);
-    expect(savings.canCome(overviews.short)).toBe('120.5');
-    expect(savings.canCome(overviews.unseen)).toBeNull();
+    const come = (data: Overview | null, mine: string = free200) => savings.canCome({ data, failure: null }, mine);
+    expect(come(overviews.on)).toBe(saved.canLeaveNow);
+    expect(come(overviews.short)).toBe('120.5');
+    expect(come(overviews.unseen)).toBeNull();
     const old = { block: '1', at: new Date(Date.now() - 120_000).toISOString() };
-    expect(savings.canCome({ ...overviews.on, asOf: old })).toBeNull();
+    expect(come({ ...overviews.on, asOf: old })).toBeNull();
+    // Catches: "nothing can come" and "nobody can say" told alike, so that $0 stood where nobody had read it.
+    expect(come({ ...overviews.on, savings: { ...saved, canLeaveNow: '0', why: 'lent_out' } })).toBe('0');
+    expect(come({ ...overviews.on, wallet: false, savings: null, asOf: null })).toBe('0');
+    expect(come(null)).toBeNull();
+    // Catches: a figure that still counts on savings which stopped answering, and one that jumps because a single look got lost.
+    const failure = { ok: false, reason: 'unreachable', message: '' } as const,
+      since = (ms: number) => ({ ...overviews.on, asOf: { block: '1', at: new Date(Date.now() - ms).toISOString() } });
+    expect(savings.canCome({ data: since(20_000), failure }, free200)).toBeNull();
+    expect(savings.canCome({ data: since(6_000), failure }, free200)).toBe(saved.canLeaveNow);
+    expect(come({ ...overviews.on, free: null })).toBeNull();
+  });
+  // Catches: $900 to spend on $600, because $300 had just moved and stood in both answers (red team, 31 Dec 2026).
+  it('counts money that moves between the wallet and savings once, whichever of the two is read first', () => {
+    const { savings } = service();
+    const at = (free: string, canLeaveNow: string): Overview => ({
+      ...overviews.on,
+      free,
+      savings: { ...saved, canLeaveNow },
+    });
+    const both = (mine: string, one: Overview): number => Number(mine) + Number(savings.canCome({ data: one, failure: null }, mine));
+    const [before, after] = [at('100', '500'), at('400', '200')];
+    expect([both('100', before), both('400', before), both('400', after), both('100', after)]).toEqual([600, 600, 600, 300]);
+    // The other way round, into savings.
+    expect([both('400', after), both('100', before), both('400', before)]).toEqual([600, 600, 600]);
+    // They paid it all a moment ago: what is left in savings stays theirs to pay with, and nothing is below zero.
+    expect(both('0', before)).toBe(500);
+    expect(both('900', before)).toBe(900);
   });
 });

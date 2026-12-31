@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as viem from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { CHAIN, network, ourService, type Raw } from './owner-transaction.testkit';
+import { testProviderClient } from './test-provider-client';
 import { nextOf } from './what-became';
 import { transferCalldata } from '../wallet/transfer';
 
@@ -86,11 +87,11 @@ function tester() {
 }
 
 describe('#13163 a send whose answer was lost', () => {
-  it('the next press is refused in doubt, sending nothing, and goes once the first one is in a block', async () => {
+  it('the next press hears that exactly this is out, sends nothing, and goes once the first one is in a block', async () => {
     const t = tester();
     const { press } = await t.page();
     await t.loses(press);
-    expect(await press()).toMatchObject({ ok: false, failure: 'in_doubt', nothingSent: true });
+    expect(await press()).toMatchObject({ ok: false, failure: 'twice', nothingSent: true, waits: { to: TOKEN } });
     expect(t.numbers()).toEqual([0]);
     t.chain.mine();
     expect(await press()).toMatchObject({ ok: true });
@@ -207,5 +208,16 @@ describe('#13163 a send whose answer was lost', () => {
       expect(await press(), 'it went in, and nobody is told').toEqual(LOST);
       expect(t.chain.ever.size).toBe(1);
     }
+  });
+
+  // Catches: "your wallet didn’t send it" to somebody who froze their account, and "the service didn’t answer", after which somebody asks whether it went.
+  it('says that the account is frozen, that nobody could say, and that it takes a new sign-in, each in its own words', async () => {
+    const answers = ['frozen', 'unanswered', 'sign in again', 'guardians'].map((why) => ({
+      status: 409,
+      body: { error: 'kept_back', why },
+    }));
+    const client = testProviderClient({ post: async () => answers.shift() ?? null, noPasskey: true, ticketFor: async () => 'for this' });
+    for (const failure of ['frozen', 'freeze_unread', 'sign_in_again', 'refused'])
+      expect(await client.signMessage('w1', 'x')).toEqual({ ok: false, failure, nothingSent: true });
   });
 });

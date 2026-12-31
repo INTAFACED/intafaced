@@ -22,7 +22,7 @@ import { ProtocolChain } from '../chain/client.js';
 import { SessionRelay } from '../session/relay.js';
 import { MemoryEmbeddedWalletStore, type EmbeddedWalletRow } from './embedded.js';
 import { MemoryPaidSignatureStore, monthOf } from './paid-signatures.js';
-import { frozenSend } from './while-frozen.js';
+import { whilePaused } from './while-paused.js';
 
 const CHAIN = 11155111;
 const NODE = 'http://127.0.0.1:6262';
@@ -139,17 +139,17 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
       paidLog: () => {},
       keeperOn: () => KEEPER,
       isOwnKey: async (_, __, key) => key === OWN_KEY,
-      whileFrozen: frozenSend({
-        freeze: {
-          frozen: async () => {
+      staysHere: whilePaused({
+        pauses: {
+          paused: async () => {
             frozen.asked += 1;
             if (frozen.is === 'unanswered') throw new Error('svc-identity is away');
-            return frozen.is;
+            return { now: frozen.is, changedAt: null };
           },
         },
+        signIns: { signInOf: async () => null },
         keeperOn: () => KEEPER,
         keptBack: async () => null,
-        isOwnKey: async (_, __, key) => key === OWN_KEY,
       }),
     },
   });
@@ -507,7 +507,7 @@ describe('our service hands on what a made wallet signed', () => {
       }
     });
 
-    it('one that the network has already is only told, and taking a permission away or paying the main key’s fee still goes', async () => {
+    it('one that the network has already is only told, taking a permission away still goes, and nothing is given to anybody', async () => {
       const s = await stand();
       const signed = await alice.signTransaction(FIELDS);
       const sent = await s.as(ALICE).send({ chainId: CHAIN, signed });
@@ -515,20 +515,42 @@ describe('our service hands on what a made wallet signed', () => {
       expect(await s.as(ALICE).send({ chainId: CHAIN, signed })).toEqual(sent);
       const [token] = NETWORK.tokens;
       const away = approve(token!.address, NETWORK.cow.vaultRelayer, 0n);
-      const calls = [
-        { to: token!.address, value: 0n, data: away.callData, nonce: 1 },
-        { to: OWN_KEY, value: 1_000n, data: '0x' as Hex, nonce: 2 },
-      ];
-      for (const call of calls) {
-        expect(
-          await said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction({ ...FIELDS, ...call }) })),
-          `number ${call.nonce}`,
-        ).toHaveProperty('hash');
+      const goes = async (call: object) =>
+        said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction({ ...FIELDS, ...call }) }));
+      expect(await goes({ to: token!.address, value: 0n, data: away.callData, nonce: 1 })).toHaveProperty('hash');
+      // Not to a stranger, and not to the person's own main key either.
+      for (const to of [`0x${'6'.repeat(40)}`, OWN_KEY])
+        expect(await goes({ to, value: 1_000n, data: '0x', nonce: 2 }), to).toBe('wallet.send_frozen');
+    });
+
+    // Catches: a signature that somebody gets while the account is paused, and uses when it is open again.
+    it('nothing is signed with a passkey either, whatever it is, and nothing is counted for it', async () => {
+      const typedData = {
+        domain: { name: 'USD Coin', chainId: CHAIN },
+        types: {
+          EIP712Domain: [
+            { name: 'name', type: 'string' },
+            { name: 'chainId', type: 'uint256' },
+          ],
+          Permit: [{ name: 'spender', type: 'address' }],
+        },
+        primaryType: 'Permit',
+        message: { spender: OWN_KEY },
+      };
+      const asks = [
+        { what: 'transaction', chainId: CHAIN, unsigned: serializeTransaction(FIELDS) as string },
+        { what: 'typed data', json: JSON.stringify(typedData) },
+        { what: 'message', hash: `0x${'1'.repeat(64)}` },
+      ] as const;
+      for (const [is, code] of [
+        [true, 'wallet.send_frozen'],
+        ['unanswered', 'wallet.send_freeze_unread'],
+      ] as const) {
+        const s = await stand();
+        s.frozen.is = is;
+        for (const ask of asks) expect(await said(s.as(ALICE).maySign(ask)), ask.what).toBe(code);
+        expect(await s.paid.count(monthOf(new Date()))).toBe(0);
       }
-      const other = { to: '0x6666666666666666666666666666666666666666' as Address, value: 1_000n, data: '0x' as Hex, nonce: 3 };
-      expect(await said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction({ ...FIELDS, ...other }) }))).toBe(
-        'wallet.send_frozen',
-      );
     });
   });
 

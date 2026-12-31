@@ -10,6 +10,8 @@ import {
   protocolEmbeddedWalletSpendOutputSchema,
   protocolEmbeddedWalletCreateOutputSchema,
   protocolEmbeddedWalletStatusOutputSchema,
+  protocolEmbeddedWalletTicketInputSchema,
+  protocolEmbeddedWalletTicketOutputSchema,
   protocolTestGiftStatusOutputSchema,
   WALLET_NODE_DOWN,
   WALLET_NODE_NO_WALLET,
@@ -239,6 +241,22 @@ export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
     { verdict: 'accept', input: { second: true } },
     { verdict: 'refuse', input: { passkey: { credentialId: 'TEST-credential', publicKey: 'TEST-key', algorithm: -8 } } },
     { verdict: 'refuse', input: {} },
+  ],
+});
+
+/** The person who is signed in lets their TEST wallet do one thing, right now. */
+export const PROTOCOL_EMBEDDED_WALLET_TICKET = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.ticket',
+  kind: 'mutation',
+  path: 'embeddedWallet.ticket',
+  access: PERSON,
+  refusals: join(),
+  input: protocolEmbeddedWalletTicketInputSchema,
+  output: protocolEmbeddedWalletTicketOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { act: 'sign', hash: 'a'.repeat(43) } },
+    { verdict: 'refuse', input: { act: 'everything', hash: 'a'.repeat(43) } },
   ],
 });
 

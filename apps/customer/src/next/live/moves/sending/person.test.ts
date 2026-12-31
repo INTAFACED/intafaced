@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
 import { APP_CHAIN_ID } from '../../../../features/protocol/plain';
+import { clockTime } from '../../../../shared/time';
 import type { MoneyDraft } from '../../../plug/money';
 import type { WalletChainState } from '../../money/reads';
 import { pursesFromReads } from './index';
@@ -256,6 +257,27 @@ describe('sending to somebody out of the wallet', () => {
     }
     // It never came as far as the wallet.
     expect(told({ ended: null, count: null })).toMatch(/in your wallet/);
+  });
+
+  // Catches: a row that offers to confirm once more what went out already: as soon as the first one is in, that pays twice.
+  it('asks with the time of the first one before exactly the same goes out again', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    w.state.wallet_ = 'had it';
+    expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'refused', code: 'wallet.twice' });
+    const { move } = w.row();
+    expect(move).toMatchObject({ state: 'stopped', needs: null, canStop: false });
+    expect(await tab.reply(move.id, { passkey: true } as never)).toMatchObject({ refused: 'next.not_here' });
+    expect(w.state.prompts).toBe(1);
+
+    const again = await reviewed(tab, toFriend('wallet'));
+    const asks = again.must.find((one) => one.must === 'accept' && one.id === 'again');
+    expect(asks?.words).toBe(`You sent 20 USDC this way at ${clockTime(Date.now() - 3 * MINUTE)}. Send another?`);
+    w.state.wallet_ = 'signs';
+    expect(await tab.send(again, { ...KNOWS, accept: ['contract', 'terms'] })).toMatchObject({ result: 'refused' });
+    expect(w.state.prompts, 'nobody said yes to another one').toBe(1);
+    expect(await tab.send(again, KNOWS)).toMatchObject({ result: 'accepted' });
+    expect(w.state.prompts).toBe(2);
   });
 
   it('never says that nothing left when the browser stops keeping things while the wallet has it', async () => {

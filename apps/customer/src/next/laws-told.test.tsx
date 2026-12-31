@@ -2408,6 +2408,7 @@ Arrives @ phone shift → $100.00 | $179.29 | $1,634.80 | $717.17 | $6,542.21 | 
 Ask @ desk a → 3,127.5
 Ask · Limit at # → 151.31 | 151.32 | 151.33 | 151.34 | 3127.5 | 3127.6 | 3127.7 | 3127.8
 Asks → 43%
+Asks you: close half of BTC → 46,500 | 7.5%
 At @ column wide → −5% | −2% | −1% | +1% | +2% | +5%
 At @ phone order → −5% | −2% | −1% | +1% | +2% | +5%
 At @ phone there → 52,000 | +3.48% | 46,900 | −6.67% | 160.00 | +5.75% | 2,900.0 | −7.27% | 130.00 | −14.08%
@@ -7139,6 +7140,7 @@ glass alert BTC BTC-PERP 52000 › field 2 → 0 0 0 0 0 1 0
 glass alert BTC BTC-PERP 52000 › typed 1.2 → 0 0 0 0 0 1 0
 glass alert BTC BTC-PERP 52000 › typed 60 → 0 0 0 0 0 1 0
 glass coin BTC → 0 1 0 0 0 0 0
+glass coin BTC › Take away → 0 0 0 0 0 1 0
 glass coin ETH → 1 1 1 1 1 0 0
 glass coin ETH › Short → 0 0 0 0 0 1 0
 glass coin SOL → 1 1 1 1 1 0 0
@@ -7206,6 +7208,7 @@ glass markets › Yours → 0 0 0 0 0 4 0
 glass markets › × usual → 0 0 0 0 0 4 0
 glass money → 4 4 3 3 8 0 0
 glass money › Coins in tradingCoins##, heldheld → 0 0 0 0 0 0 3
+glass money › Behind your tradesTrades##, heldheld → 0 0 0 0 0 0 3
 glass money › field 1 → 0 0 0 0 0 4 0
 glass money › typed 1.2 → 0 0 0 0 0 4 0
 glass money › typed 60 → 0 0 0 0 0 4 0
@@ -7294,8 +7297,10 @@ phone close SOL › All, close All → 0 0 0 0 0 1 0
 phone close SOL › typed 1.2 → 0 0 0 0 0 1 0
 phone close SOL › typed 60 → 0 0 0 0 0 1 0
 phone coin BTC → 0 1 0 0 0 0 0
+phone coin BTC › Take away → 0 0 0 0 0 1 0
 phone coin ETH → 1 1 1 1 1 0 0
 phone coin ETH › LLitecoin## → 0 0 0 0 0 1 0
+phone coin ETH › Let it pass → 0 0 0 0 0 0 1
 phone coin SOL → 1 1 2 1 1 0 0
 phone home → 2 2 2 0 0 0 0
 phone home › Auto-sell → 0 0 0 0 0 3 0
@@ -7304,9 +7309,10 @@ phone home › BBTC#Long ##### → 0 0 0 0 0 3 0
 phone home › Buy → 0 0 0 0 0 2 0
 phone home › Day → 0 0 0 0 0 2 2
 phone home › EETH#Long #No auto-sellNo target## → 0 0 0 0 0 0 3
-phone home › Got it → 0 0 0 0 0 0 2
+phone home › Got it → 0 0 0 0 0 0 3
+phone home › EETH: your order is readyClose # of ETHReview → 0 0 0 0 0 0 3
 phone home › In the last ~# → 0 0 0 0 0 4 0
-phone home › Later → 0 0 0 0 0 0 2
+phone home › Later → 0 0 0 0 0 0 3
 phone home › SSOL sold#:# → 0 0 0 0 0 4 0
 phone home › SSOL#Short #No auto-closeNo target## → 0 0 0 0 0 4 0
 phone home › What needs you → 0 0 0 0 0 4 0
@@ -7318,6 +7324,7 @@ phone markets › Month → 0 0 0 0 0 1 0
 phone markets › Week → 0 0 0 0 0 1 0
 phone money → 2 2 2 0 0 0 0
 phone money › # to tradingShould arrive at ~ → 0 0 0 0 0 0 2
+phone money › # to ~When it arrives isn’t known → 0 0 0 0 0 0 2
 phone money › Pay yourselfWould rent be covered? › → 0 0 0 0 0 2 0
 phone money › Public address → 0 0 0 0 0 2 0
 phone money › What it is made of → 0 0 0 0 0 2 0
@@ -7901,8 +7908,9 @@ beforeAll(async () => {
       }
       if (!turn.length) break;
       await act(async () => turn.forEach(({ one }) => one.click()));
-      // A page behind a press may still be on its way, and how long that takes is the machine's: nobody looks before it is there.
-      for (let i = 0; i < 5 && turn.some(({ box }) => box.textContent!.includes('Opening…')); i++)
+      // A page behind a press, or the answer to it, may still be on its way, and how long that takes is the machine's: nobody looks before it is there, or
+      // the next press would be taken for what this one did.
+      for (let i = 0; i < 5 && (i === 0 || turn.some(({ box }) => box.textContent!.includes('Opening…'))); i++)
         await act(async () => vi.dynamicImportSettled());
       for (const { name, box, said, id, was } of turn)
         // What does nothing here does nothing on the next page either.

@@ -1,3 +1,5 @@
+import { useOpens } from './opens.ts';
+import { Win } from '../rooms/payday/win.tsx';
 /** Phone Activity room: daily PnL bars and chronological journal. */
 import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, startTransition, useEffect, useMemo, useState, type JSX } from 'react';
@@ -63,6 +65,7 @@ const dayName = (t: number): string => {
       : dateWords(d, { weekday: 'long', day: 'numeric', month: 'long' });
 };
 export function ActivityRoom(): JSX.Element {
+  const open = useOpens();
   const plug = usePlug(),
     gap = useGap(plug.seen?.activity),
     [what, set] = useState<NonNullable<ActivityAsk['what']>>('all'),
@@ -186,6 +189,7 @@ export function ActivityRoom(): JSX.Element {
       ) : null}
       {days?.some((d) => !d.missingFees && Number(d.booked)) ? <Bars days={days} on={on} pick={pick} /> : null}
       <Results />
+      {!one && (what === 'all' || what === 'money') ? <Win open={(id) => open({ k: 'move', id }, -1)} /> : null}
       {plug.real && !plug.borrowed ? <Real real={plug.real} /> : null}
       {asks ? <AsksTrading className="further" /> : null}
       <div className="filter">

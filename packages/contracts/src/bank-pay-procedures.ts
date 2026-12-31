@@ -20,6 +20,7 @@ const order = price.extend({
   id,
   plan: id,
   dueMs: z.string(),
+  invoiceDueDay: z.iso.date().optional(),
   repeatedFrom: id.optional(),
   billLabel: z.string().optional(),
   leftMs: z.string().optional(),
@@ -39,6 +40,10 @@ const order = price.extend({
     'returned',
     'review',
   ]),
+  missing: z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .optional(),
   why: z.literal('day').optional(),
   pause: z.string().optional(),
   leavesMs: z.string().optional(),
@@ -83,7 +88,17 @@ export const BANK_PAY_QUOTE = defineProcedure({
   output: price.extend({
     // `nowLeft`: the room for what goes within a day, shared with the card and all else that leaves. `dayLeft`: what can still be set aside for bills.
     preview: z
-      .object({ atMs: z.string(), perDollar: unit, dayLeft: dollars, nowLeft: dollars, leavesMs: z.string().optional() })
+      .object({
+        atMs: z.string(),
+        perDollar: unit,
+        dayLeft: dollars,
+        nowLeft: dollars,
+        missing: z
+          .string()
+          .regex(/^[1-9]\d*$/)
+          .optional(),
+        leavesMs: z.string().optional(),
+      })
       .optional(),
   }),
   samples: [
@@ -101,6 +116,7 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
       .string()
       .regex(/^[A-Z0-9][A-Z0-9_./-]{0,47}$/)
       .optional(),
+    invoiceDueDay: z.iso.date().optional(),
     previousPayment: id.optional(),
     previousInvoice: z.union([id, z.literal('first')]).optional(),
     billLabel: z.string().min(1).max(60).optional(),

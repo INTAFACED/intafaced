@@ -246,6 +246,7 @@ export function together(
               `The waiting close for ${shown(o.remaining)} ${coinOf(o.symbol)}${o.price ? ` at ${shown(o.price)}` : ''} is cancelled when the position closes.`,
           ),
           ...leaves(others),
+          ...(partial ? plans.flatMap((one) => one.keeps ?? []) : []),
           ...(partial
             ? hasStops
               ? [`Your ${closingGroup.plural} stay in place.`]
@@ -278,6 +279,7 @@ export function together(
       waitingExits: plans.flatMap((one) => one.preview.waitingExits ?? []),
       removes: partial ? [] : [...new Set(plans.flatMap((one) => one.preview.removes ?? []))],
       // Clear single-market fields inherited from `first.preview` so one leg's exits never stand for all of them.
+      targets: undefined,
       restIfStop: undefined,
       restIfTarget: undefined,
       carriedByRest: undefined,

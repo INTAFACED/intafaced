@@ -75,6 +75,7 @@ import { searchChart, chartInFocus } from './chart-focus';
 import { DeskKeys } from './DeskKeys';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { Inside as BoxMenus } from './boxes/BoxMenu';
+import { Menus as ChartMenus } from './chart/Chart';
 import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
@@ -144,6 +145,7 @@ const PriceFromModal = modalLater<ComponentProps<typeof import('./PriceFrom').Pr
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
 const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
+const MorningModal = modalLater<ComponentProps<typeof import('./Morning').Morning>>(() => import('./Morning').then((m) => m.Morning));
 const NO_PROPS = {};
 const OneClickModal = modalLater(() => import('./one-click-go').then((m) => m.OneClickAsk));
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
@@ -1292,13 +1294,14 @@ function WorkspaceApp({
     else if (what) popup(what);
   }, [seat, popup]);
   useEffect(() => {
-    // Once the desk is open and settled, warm Review, Search, the settings and the menus of the boxes so Enter, ⌘K and the gear open with 0 ms wait (never fetched on Home).
+    // Once the desk is open and settled, warm Review, Search, the settings and the menus of the boxes and the chart so Enter, ⌘K and the gear open with 0 ms wait (never fetched on Home).
     const t = setTimeout(() => {
       ReviewModal.near();
       PriceFromModal.near();
       CommandsModal.near();
       SettingsModal.near();
       BoxMenus.near();
+      ChartMenus.near();
     }, 400);
     return () => clearTimeout(t);
   }, []);
@@ -1369,6 +1372,8 @@ function WorkspaceApp({
                 <EditModal shut={shutModal} props={{ item: modal.edit, ...(modal.stop ? { stop: modal.stop } : {}) }} />
               ) : 'margin' in modal ? (
                 <EditMarginModal shut={shutModal} props={{ r: modal.margin }} />
+              ) : 'morning' in modal ? (
+                <MorningModal shut={shutModal} props={{ open: modal.morning }} />
               ) : 'pressed' in modal ? (
                 <PriceFromModal
                   shut={shutModal}

@@ -19,6 +19,7 @@ import {
   recoverTransactionAddress,
   serializeTransaction,
   TipAboveFeeCapError,
+  toHex,
   type Address,
   type Hex,
   type TransactionSerialized,
@@ -30,7 +31,7 @@ import { exitOf } from './exits.js';
 import type { SignatureCounter } from './may-sign.js';
 import { askNode, nodePost, type NodePost, type WalletNodes } from './node-read.js';
 import { signedOf, whatIsOver, type SendStore } from './sends.js';
-import type { FrozenSend } from './while-frozen.js';
+import type { Act, MayLeave } from './while-paused.js';
 
 export interface WalletNodeSendDeps {
   /** Who has which wallet. A person can have two. */
@@ -42,7 +43,7 @@ export interface WalletNodeSendDeps {
   /** Every signature of a wallet at the paid provider is paid for. Throws when this one had no room. */
   readonly counted: SignatureCounter['sent'];
   /** Asked right before one goes out that the network doesn't know yet. */
-  readonly whileFrozen: FrozenSend;
+  readonly staysHere: MayLeave;
   /** Where protected accounts are kept on that network: a stop or a sign of life there waits for nothing. */
   readonly keeperOn: (chainId: number) => Address | null;
   /** Whether that is this person's own main key. What it needs for the fee of a stop waits for nothing either. */
@@ -54,6 +55,16 @@ const no = (why: string) => new EmbeddedWalletRefusedError(WALLET_SEND_REFUSED, 
 
 export const closedAlready = () =>
   new EmbeddedWalletRefusedError(WALLET_SEND_CLOSED, 'It was pressed again since, or it came too late. This one doesn’t go in.');
+
+/** Right before a made wallet signs something, and once more before that goes out: throws when it has to stay here. */
+export async function leaves(staysHere: MayLeave, userId: string, act: Act): Promise<void> {
+  const why = await staysHere(userId, act, null);
+  if (why === null) return;
+  if (why === 'unanswered' || why === 'unread')
+    throw new EmbeddedWalletRefusedError(WALLET_SEND_FREEZE_UNREAD, 'Nobody could say whether the account is frozen. Nothing was sent.');
+  if (why === 'frozen') throw new EmbeddedWalletRefusedError(WALLET_SEND_FROZEN, 'This person’s account is frozen. Nothing was sent.');
+  throw no('This wallet can’t do that yet.');
+}
 
 const nobodys = () =>
   new EmbeddedWalletRefusedError(WALLET_NODE_NO_WALLET, 'This person has no made wallet that sends here. Nothing was sent.');
@@ -121,7 +132,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     mayHandIn = handInLimit(),
     sends,
     counted,
-    whileFrozen,
+    staysHere,
     keeperOn,
     isOwnKey,
     now = () => new Date(),
@@ -163,13 +174,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     const read = async (method: string, params: unknown[]) => (await ask(method, params)).result;
     const isThere = await known();
     if (!isThere) {
-      const held = await whileFrozen(userId, { chainId, from: of.wallet, nonce, to: to ?? one.to, value, data }, read);
-      if (held === 'frozen') throw new EmbeddedWalletRefusedError(WALLET_SEND_FROZEN, 'This person froze their account. Nothing was sent.');
-      if (held)
-        throw new EmbeddedWalletRefusedError(
-          WALLET_SEND_FREEZE_UNREAD,
-          'Nobody could say whether the account is frozen. Nothing was sent.',
-        );
+      await leaves(staysHere, userId, { is: 'transaction', chainId, from: of.wallet, to: to ?? one.to, value: toHex(value), data });
     }
     // Unread, none of them is over. One that nothing speaks against goes all the same.
     const over = one.urgent ? null : await whatIsOver(read, of, one, sends).catch(() => null);

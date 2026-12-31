@@ -1165,7 +1165,8 @@ function One({
           ? endAt(p, what, price)
           : null,
     v = draft ? plug.preview(draft) : null,
-    trouble = worst(v?.problems),
+    /** The engine counts targets that stand already and says so: here the button says it. */
+    trouble = standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing) ? undefined : worst(v?.problems),
     ready = !!draft && changed && trouble?.weight !== 'stops',
     go = (): void => {
       if (draft && ready) ask(draft);
@@ -1616,7 +1617,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     );
   return (
     <div className="form">
-      <Head more={<small>It only tells you, it trades nothing</small>}>
+      <Head more={<small>{kind === 'more' ? 'Nothing is sent without your yes' : 'It only tells you, it trades nothing'}</small>}>
         <b>Tell me</b>
       </Head>
       {m && plug.daily && !door ? (
@@ -1644,6 +1645,10 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
         <Condition
           plug={plug}
           market={m}
+          waits={(words) => {
+            gone(false);
+            tell({ words, good: true });
+          }}
           done={(x) => {
             gone(false);
             tell({ words: `Set. You hear from us: ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}.`, good: true });

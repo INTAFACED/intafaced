@@ -12,7 +12,11 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const ACTIONS = new Set(['sign', 'signtyped', 'signtx', 'export', 'recovery']);
 /** What a wallet's owner may do without a passkey. Taking the key out and adding a passkey still ask for one. */
 const TICKET_ACTIONS = new Set(['sign', 'signtyped', 'signtx']);
-const TICKET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** These ask for both: the passkey, and somebody who is signed in. */
+const SIGNED_IN_TOO = new Set(['export', 'recovery']);
+/** The page asks for a ticket right before each act. */
+const TICKET_TTL_MS = 60_000;
+const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const RPC_READS = new Set([
   'eth_chainId',
   'eth_blockNumber',
@@ -57,6 +61,7 @@ export function createTestWalletProvider({
   saved = null,
   onChange = () => {},
   noPasskey = false,
+  staysHere = async () => null,
 }) {
   const ticketKey = saved?.ticketKey ?? random(32).toString('hex');
   const allowed = new Set(origins);
@@ -64,6 +69,8 @@ export function createTestWalletProvider({
   const wallets = new Map();
   const byOwner = new Map();
   const challenges = new Map();
+  /** Tickets that did their one act, until they would have ended anyway. */
+  const used = new Map();
   const OPEN_PER_WALLET = 8;
 
   const publicWallet = (w) => ({ walletId: w.walletId, address: w.address, ownerRef: w.ownerRef, label: 'TEST' });
@@ -109,22 +116,43 @@ export function createTestWalletProvider({
 
   const sealed = (body) => createHmac('sha256', ticketKey).update(body).digest('hex');
 
-  /** svc-protocol asks for it on behalf of the signed-in owner. It stands for a passkey at this TEST provider and nowhere else. */
-  function ticketFor({ walletId, ownerRef } = {}) {
+  /**
+   * svc-protocol asks for it on behalf of the signed-in owner, for one act and exactly what it says, once. Whoever else gets hold of it can do nothing but that
+   * very thing with it. It stands for a passkey at this TEST provider and nowhere else.
+   */
+  function ticketFor({ walletId, ownerRef, sessionId, act, hash } = {}) {
     const w = wallets.get(walletId);
-    if (!noPasskey || !w || w.ownerRef !== ownerRef) return { status: 404, body: { error: 'not_found' } };
-    const body = `${walletId}.${now() + TICKET_TTL_MS}`;
+    if (!w || w.ownerRef !== ownerRef || !(SIGNED_IN_TOO.has(act) || (noPasskey && TICKET_ACTIONS.has(act))))
+      return { status: 404, body: { error: 'not_found' } };
+    if (typeof sessionId !== 'string' || !SESSION.test(sessionId) || !isB64url(hash, 64))
+      return { status: 400, body: { error: 'bad_request' } };
+    const body = [walletId, now(), sessionId, act, hash, random(9).toString('hex')].join('.');
     return { status: 200, body: { ticket: `${body}.${sealed(body)}` } };
   }
 
   function checkTicket({ walletId, action, payload, ticket }) {
-    const [forWallet, until, seal] = String(ticket).split('.');
-    const made = Buffer.from(sealed(`${forWallet}.${until}`));
-    const given = Buffer.from(seal ?? '');
-    if (!noPasskey || !TICKET_ACTIONS.has(action) || !wallets.has(walletId) || forWallet !== walletId) return 'ticket_invalid';
-    if (given.length !== made.length || !timingSafeEqual(given, made) || !(Number(until) > now())) return 'ticket_invalid';
+    if (!noPasskey && TICKET_ACTIONS.has(action)) return 'ticket_invalid';
+    const all = String(ticket);
+    const [forWallet, at, , act, hash] = all.split('.');
+    const made = Buffer.from(sealed(all.slice(0, all.lastIndexOf('.'))));
+    const given = Buffer.from(all.slice(all.lastIndexOf('.') + 1));
+    if (given.length !== made.length || !timingSafeEqual(given, made)) return 'ticket_invalid';
+    if (forWallet !== walletId || !wallets.has(walletId) || act !== action || hash !== payloadHash(action, payload))
+      return 'ticket_invalid';
+    for (const [one, end] of used) if (end <= now()) used.delete(one);
+    if (Number(at) + TICKET_TTL_MS <= now() || used.has(all)) return 'ticket_invalid';
+    used.set(all, Number(at) + TICKET_TTL_MS);
     return namesMainnet(payload?.typedData) ? 'mainnet_refused' : null;
   }
+  const givenTo = (ticket) => {
+    if (ticket === undefined) return null;
+    const [, at, sessionId] = String(ticket).split('.');
+    return { at: Number(at), sessionId };
+  };
+
+  /** Why this isn't signed, asked right before it would be. Null: it may be. Nobody could say it: it isn't. */
+  const heldNow = (w, ticket, act) => staysHere({ userId: w.ownerRef, ticket: givenTo(ticket), act }).catch(() => 'unanswered');
+  const kept = (why) => ({ status: 409, body: { error: 'kept_back', why } });
 
   /** External: the venue's own words for its real network, in what a wallet signs and in what a trading key signs. */
   const namesMainnet = (typed) =>
@@ -188,12 +216,21 @@ export function createTestWalletProvider({
 
   async function act(action, body) {
     const { walletId, payload } = body ?? {};
+    const isBoth = SIGNED_IN_TOO.has(action);
     const refused =
-      body?.ticket === undefined
+      (isBoth || body?.ticket === undefined
         ? checkAssertion({ walletId, action, payload, challenge: body?.challenge, assertion: body?.assertion })
-        : checkTicket({ walletId, action, payload, ticket: body.ticket });
+        : null) ?? (isBoth || body?.ticket !== undefined ? checkTicket({ walletId, action, payload, ticket: body?.ticket }) : null);
     if (refused) return { status: 403, body: { error: refused } };
     const w = wallets.get(walletId);
+    if (action === 'signtx') return signTransaction(w, payload, body.ticket);
+    const { primaryType, types } = payload?.typedData ?? {};
+    const held = await heldNow(
+      w,
+      body.ticket,
+      action === 'sign' ? { is: 'message' } : action === 'signtyped' ? { is: 'typed', primaryType, types } : { is: 'key' },
+    );
+    if (held !== null) return kept(held);
     if (action === 'sign') {
       if (typeof payload?.message !== 'string' || payload.message.length > 10_000) return { status: 400, body: { error: 'bad_request' } };
       const signature = await accounts.privateKeyToAccount(w.privateKey).signMessage({ message: payload.message });
@@ -223,7 +260,6 @@ export function createTestWalletProvider({
       }
       return { status: 200, body: { signature, address: w.address } };
     }
-    if (action === 'signtx') return signTransaction(w, payload);
     if (action === 'export') {
       if (w.exportedAt !== null) return spent(w);
       w.exportedAt = now();
@@ -238,7 +274,7 @@ export function createTestWalletProvider({
   }
 
   /** It signs and sends nothing. Only for a network that it has a node for, and that this node is really on. */
-  async function signTransaction(w, payload) {
+  async function signTransaction(w, payload, ticket) {
     let tx;
     try {
       tx = unsignedOf(payload.unsigned);
@@ -251,6 +287,10 @@ export function createTestWalletProvider({
     const on = await rpc('eth_chainId', []).then(Number, () => null);
     if (on === null) return { status: 503, body: { error: 'chain_unavailable' } };
     if (on !== tx.chainId) return { status: 400, body: { error: 'wrong_chain' } };
+    // The last thing before it is signed.
+    const { chainId, to, value = 0n, data = '0x' } = tx;
+    const held = await heldNow(w, ticket, { is: 'transaction', chainId, from: w.address, to, value: `0x${value.toString(16)}`, data });
+    if (held !== null) return kept(held);
     return { status: 200, body: { signed: await accounts.privateKeyToAccount(w.privateKey).signTransaction(tx), address: w.address } };
   }
 
@@ -341,6 +381,27 @@ export function walletNodeUrls(raw) {
   return parsed;
 }
 
+/**
+ * Whatever this wallet is asked to sign, svc-protocol is asked about first: nothing leaves it while its person's account is paused, or while nobody can
+ * say whether it is.
+ */
+export function asksFirst({ url, secret, timeoutMs = 6_000, signs = null }) {
+  return async (what) => {
+    signs ??= (await import(pathToFileURL(path.join(REPO, 'packages', 'contracts', 'dist', 'service-auth.js')).href))
+      .serviceAuthHeadersForBody;
+    const body = JSON.stringify(what);
+    const res = await fetch(`${url}/internal/embedded-wallet/stays-here`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...signs('local-test-stack', secret, body) },
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const held = res.status === 200 ? (await res.json())?.held : undefined;
+    return held === null || typeof held === 'string' ? held : 'unanswered';
+  };
+}
+
 export async function serveTestWalletProvider({
   host,
   port,
@@ -351,6 +412,7 @@ export async function serveTestWalletProvider({
   rpcUrl,
   rpcUrls = {},
   noPasskey = false,
+  asks = null,
 }) {
   refuseTestProviderOutsideTest(appEnv);
   let saved = null;
@@ -368,6 +430,7 @@ export async function serveTestWalletProvider({
     nodes: Object.fromEntries(Object.entries(rpcUrls).map(([id, url]) => [id, chainRpc(url)])),
     saved,
     noPasskey,
+    ...(asks ? { staysHere: asksFirst(asks) } : {}),
     onChange: keep,
   });
   // A page that is open keeps its ticket through a restart.

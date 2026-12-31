@@ -2,7 +2,7 @@ import type { ProtocolEmbeddedWalletProvider, ProtocolEmbeddedWalletRecord } fro
 import { embeddedProvider, EMBEDDED_WALLET_ICON, EMBEDDED_WALLET_RDNS, type Announced } from './embedded-provider';
 import { onWalletLeaving } from './leaving';
 import type { WalletDoor } from './owner-transaction';
-import { embeddedWalletClient, type NodeRead } from './provider-client';
+import { embeddedWalletClient, type NodeRead, type TicketFor } from './provider-client';
 import { letSignByItself } from '../wallet/signs-by-itself';
 import { markSignsOnly } from '../wallet/signs-only';
 
@@ -47,12 +47,13 @@ export function announcedWallet(
   /** Who answers what lies on the chain, for a wallet that has no network of its own: one that opens with a passkey. */
   read?: NodeRead,
   door?: WalletDoor,
+  ticketFor?: TicketFor,
 ): Announced | null {
-  const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}:${rdns}:${wallet.signerTicket ? 'ticket' : ''}`;
+  const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}:${rdns}`;
   const kept = providers.get(key);
   if (kept) return kept;
-  const { address, providerWalletId, signerTicket } = wallet;
-  const client = makeClient(provider, { address, providerWalletId, signerTicket }, read, door);
+  const { address, providerWalletId } = wallet;
+  const client = makeClient(provider, { address, providerWalletId }, read, door, ticketFor);
   if (!client) return null;
   const walletId = wallet.providerWalletId;
   const made: Announced = {
@@ -67,7 +68,7 @@ export function announcedWallet(
       onChain: (chainId) => rememberChain(walletId, chainId),
     }),
   };
-  if (provider.noPasskey && signerTicket) letSignByItself(made.provider);
+  if (provider.noPasskey) letSignByItself(made.provider);
   if (client.signsOnly) markSignsOnly(made.provider);
   providers.set(key, made);
   return made;

@@ -94,6 +94,8 @@ export interface Gap {
   where: Where | null;
   /** "Your wallet on Base couldn't be read", "200 TESTUSD has no price". */
   words: string;
+  /** Why, and what happens next, in a sentence of its own. `words` stay as they are: other sentences are made of them (`leftOut`). */
+  why?: string;
   asset: string | null;
   /** More than two coins that couldn't be read, by name. */
   coins?: readonly string[];
@@ -289,6 +291,10 @@ export interface Move {
   late: boolean;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
+  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. */
+  returned?: true;
+  /** So much of `amount` is held or set aside where it comes from, and still counts there. */
+  waits?: string;
   /** It arrived in trading while another account of theirs stood there. The one that stands there now never got it. */
   elsewhere?: true;
   /** Where the money is this moment, and the sentence that says so. Never empty, also when something went wrong. */
@@ -620,6 +626,8 @@ export interface Money {
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   statements: Live<readonly Statement[]>; // newest first
+  /** A hidden Money room can draw months already loaded by another view without asking for the statement file. */
+  preparedStatements?: Live<readonly Statement[]>;
   /** The same for whole calendar years, for a tax form. Its file has every closed trade of the year. */
   years?: Live<readonly Year[]>;
   /** A statement or an activity list as a file for the person. */

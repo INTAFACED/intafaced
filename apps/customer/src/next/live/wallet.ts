@@ -7,6 +7,7 @@ import {
   type NodeRead,
   type SignRequest,
   type SignResult,
+  type TicketFor,
 } from '../../features/protocol/plain';
 import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { firstAddress, type DiscoveredWallet } from '../../shared/eip1193';
@@ -45,6 +46,7 @@ async function letsIn(one: DiscoveredWallet): Promise<boolean> {
 const onChain: NodeRead = (...asked) => createEmbeddedWalletApi(api.read()).read(...asked);
 /** Our service hands on what such a wallet signed. */
 const outward = lateDoor(async () => createEmbeddedWalletApi(api.read()).door);
+const ticketFor: TicketFor = (...asked) => createEmbeddedWalletApi(api.read()).ticketFor(...asked);
 
 /** The wallet INTAFACED made for this person stands beside the ones their browser brings, as in every other wallet list. */
 async function offer(): Promise<void> {
@@ -54,7 +56,7 @@ async function offer(): Promise<void> {
   // Whoever tells of the wallet goes on telling others first, and by then somebody else may sit here.
   await Promise.resolve();
   if (userId.read() !== user) return;
-  const one = announcedWallet(own.provider, own.wallet, OWN, undefined, undefined, onChain, outward);
+  const one = announcedWallet(own.provider, own.wallet, OWN, undefined, undefined, onChain, outward, ticketFor);
   shut = !one;
   if (!one) return;
   ours = one.provider;

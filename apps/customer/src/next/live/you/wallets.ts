@@ -53,8 +53,9 @@ const NO_KEY: Readonly<Record<ClientFailure, string>> = {
   chain: 'Nothing was made.',
   in_doubt: 'Nothing was made.',
   twice: 'Nothing was made.',
-  frozen: 'You froze your account. Nothing was made.',
-  freeze_unread: 'Nobody could say whether your account is frozen. Nothing was made. Try again in a moment.',
+  frozen: 'Your account is frozen. Nothing was made.',
+  freeze_unread: 'We couldn’t check whether your account is frozen. Nothing was made. Try again in a moment.',
+  sign_in_again: 'Nothing was made.',
   replaced: 'Nothing was made.',
   fee_rose: 'Nothing was made.',
   real_network: 'Nothing was made.',
@@ -73,8 +74,10 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   chain: 'Nothing changed.',
   in_doubt: 'Nothing changed.',
   twice: 'Nothing changed.',
-  frozen: 'You froze your account. Nothing changed.',
-  freeze_unread: 'Nobody could say whether your account is frozen. Nothing changed. Try again in a moment.',
+  frozen: 'Your account is frozen, so your wallet gives nobody its key. Nothing changed.',
+  freeze_unread: 'We couldn’t check whether your account is frozen. Nothing changed. Try again in a moment.',
+  sign_in_again:
+    'This goes only within ten minutes of signing in, so that nobody who finds your device open can do it. Sign out, sign in and press again. Nothing changed.',
   replaced: 'Nothing changed.',
   fee_rose: 'Nothing changed.',
   real_network: 'Nothing changed.',
@@ -84,8 +87,10 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
 
 const opensWith = (provider: NonNullable<MadeBefore['provider']>): 'passkey' | 'sign-in' => (provider.noPasskey ? 'sign-in' : 'passkey');
 /** Who signs for it, or null when nothing here can. */
-const clientOf = ({ provider, wallet }: MadeBefore, own: NonNullable<Made>, api: () => ApiClient) =>
-  provider?.id === own.provider ? embeddedWalletClient(provider, wallet, createEmbeddedWalletApi(api()).read) : null;
+const clientOf = ({ provider, wallet }: MadeBefore, own: NonNullable<Made>, api: () => ApiClient) => {
+  const { read, door, ticketFor } = createEmbeddedWalletApi(api());
+  return provider?.id === own.provider ? embeddedWalletClient(provider, wallet, read, door, ticketFor) : null;
+};
 
 export function createWallets({ api, said, readAgain, settle, mine }: WalletsDeps): Pick<Person, 'wallets'> & {
   /** Null: this order isn't about a wallet. */

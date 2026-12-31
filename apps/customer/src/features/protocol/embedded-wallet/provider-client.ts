@@ -1,4 +1,5 @@
 import type {
+  EmbeddedWalletAct,
   EmbeddedWalletNodeReadMethod,
   EmbeddedWalletPasskey,
   ProtocolEmbeddedWalletProvider,
@@ -41,9 +42,12 @@ export type ClientFailure =
   | 'replaced'
   /** The same thing is signed under another number already, and there it can still go through. */
   | 'twice'
-  /** They froze their account, or nobody could say whether they did. What only takes something away still goes. */
+  /** Their account is paused, so this wallet gives nothing away. What only takes something back still goes. */
   | 'frozen'
+  /** Nobody could say whether it is, so nothing goes either. */
   | 'freeze_unread'
+  /** This one thing goes only right after signing in. */
+  | 'sign_in_again'
   /** The network takes more for it by now than it offers. */
   | 'fee_rose'
   /** Where real money is, this wallet doesn't send yet. */
@@ -54,6 +58,9 @@ export type ClientFailure =
   | 'not_as_shown';
 
 export type ChainReadMethod = EmbeddedWalletNodeReadMethod;
+
+/** A ticket for this one act and exactly what `hash` stands for, for whoever is signed in. Null: there is none just now. */
+export type TicketFor = (act: EmbeddedWalletAct, hash: string) => Promise<string | null>;
 
 /** Null: the node says there is nothing. Undefined: nobody answered. */
 export type NodeRead = (method: ChainReadMethod, params: unknown[], chainId: number) => Promise<unknown>;
@@ -157,7 +164,6 @@ function signsWith(part: () => Promise<Signs>): Pick<EmbeddedWalletClient, keyof
 export interface OwnerProviderWallet {
   address: string;
   providerWalletId: string;
-  signerTicket?: string | undefined;
 }
 
 /** What our service knows of the transactions of this wallet. */
@@ -217,7 +223,8 @@ export function ownerProviderClient(
 /** What stands for the provider where only test money is. Nobody else needs it, so it is loaded when it is asked for. */
 function testClient(deps: {
   wallet: OwnerProviderWallet | null;
-  ticket?: string | null;
+  noPasskey: boolean;
+  ticketFor?: TicketFor;
   read?: NodeRead;
   door?: WalletDoor;
 }): EmbeddedWalletClient {
@@ -240,10 +247,11 @@ export function embeddedWalletClient(
   wallet: OwnerProviderWallet | null = null,
   read?: NodeRead,
   door?: WalletDoor,
+  ticketFor?: TicketFor,
 ): EmbeddedWalletClient | null {
   const sends = { wallet, ...(read ? { read } : {}), ...(door ? { door } : {}) };
   if (provider?.id === 'test' && provider.test)
-    return testClient({ ...sends, ...(provider.noPasskey ? { ticket: wallet?.signerTicket ?? null } : {}) });
+    return testClient({ ...sends, noPasskey: provider.noPasskey === true, ...(ticketFor ? { ticketFor } : {}) });
   if (provider?.id === 'turnkey' && !provider.test) return ownerProviderClient(sends);
   return null;
 }

@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
+import { endAhead, endMakes } from '../../base/held.ts';
 import { still } from '../../base/known.ts';
 import type { Targets } from '../../base/use-targets.ts';
 import type { Account, Candle, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
@@ -68,7 +69,14 @@ it('a phone form with several targets has their rows and no price beside them', 
     markets: live([some<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', kind: 'perp', priceStep: () => '1' })]),
     quote: () => live(some<Quote>({ mark: '50000' })),
     candles: () => ({ ...live<readonly Candle[]>([]), older: async () => false }),
-    preview: () => some<Preview>({ problems: [] }),
+    preview: () =>
+      some<Preview>({
+        problems: [{ field: 'target', words: 'That is where it already is.', weight: 'stops' }],
+        targets: [
+          { at: '55000', size: '0.5', makes: '2500' },
+          { at: '60000', size: '0.5', makes: '5000' },
+        ],
+      }),
     daily: some<MarketsPart>({
       assets: live([]),
       asset: () => live(some<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', main: 'BTC-PERP', markets: ['BTC-PERP'] })),
@@ -85,6 +93,8 @@ it('a phone form with several targets has their rows and no price beside them', 
   );
   expect(box.textContent).toContain('Change the targets');
   expect(box.textContent).toContain('Your targets stand like this');
+  expect(box.textContent).toContain('+$2,500.00');
+  expect(box.textContent).not.toContain('That is where it already is.');
   expect([...box.querySelectorAll('input')].map((one) => one.getAttribute('aria-label'))).toEqual([
     'Target 1, a price',
     'Target 1, how much it closes',
@@ -92,4 +102,14 @@ it('a phone form with several targets has their rows and no price beside them', 
     'Target 2, how much it closes',
   ]);
   act(() => root.unmount());
+});
+
+// Catches: a dash at "At all targets", as soon as a part of the trade has none, though what each of them makes stood right above it.
+it('targets for a part have a sum as well, counted from now like each of them', () => {
+  const part = (makes: string | null, ahead?: true) => ({ at: '120', size: '0.3', makes, ...(ahead ? { ahead } : {}) });
+  const both = some<Preview>({ aheadIfTarget: null, ifTarget: null, targets: [part('12.2', true), part('36.94', true)] });
+  const trade = { coin: false, entry: '100' };
+  expect([endMakes(trade, 'target', both), endAhead(trade, 'target', both)]).toEqual(['49.14', '49.14']);
+  expect(endAhead(trade, 'stop', both)).toBeNull();
+  expect(endAhead(trade, 'target', some<Preview>({ targets: [part('12.2', true), part(null)] }))).toBeNull();
 });

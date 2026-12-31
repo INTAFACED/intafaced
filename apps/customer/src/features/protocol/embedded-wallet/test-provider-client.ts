@@ -2,9 +2,20 @@
  * The page's side of what stands for the wallets' provider where only test money is. It signs, like the provider that is paid for, and everything else about
  * a transaction is the same as there: `sendAsOwner` makes it, and our own service hands it in.
  */
+import type { EmbeddedWalletAct } from '@intafaced/contracts/protocol-embedded-wallet';
+import { base64url } from '../../session/plain';
 import { visitNow } from './leaving';
 import type { WalletDoor } from './owner-transaction';
-import type { ClientResult, EmbeddedWalletClient, NodeRead, OwnerProviderWallet, SendResult, WalletTransaction } from './provider-client';
+import type {
+  ClientFailure,
+  ClientResult,
+  EmbeddedWalletClient,
+  NodeRead,
+  OwnerProviderWallet,
+  SendResult,
+  TicketFor,
+  WalletTransaction,
+} from './provider-client';
 import { assertWalletPasskey, createWalletPasskey } from './wallet-passkey';
 
 const TEST_PROVIDER_CLIENT_PATH = '/__test-wallet-provider/client';
@@ -34,6 +45,10 @@ const post: Post = async (path, body) => {
   }
 };
 
+/** Why it stays here. Whatever goes to protected money can also stay for a reason of its own. */
+const HELD: Readonly<Record<string, ClientFailure>> = { frozen: 'frozen', unanswered: 'freeze_unread', 'sign in again': 'sign_in_again' };
+const heldBy = (body: unknown): ClientFailure => HELD[String((body as { why?: unknown } | null)?.why)] ?? 'refused';
+
 type Signed = { signature: string; address: string };
 
 const isSpent = (r: { status: number; body: unknown }) =>
@@ -44,8 +59,10 @@ export function testProviderClient(
     post?: Post;
     assert?: typeof assertWalletPasskey;
     create?: typeof createWalletPasskey;
-    /** Stands for the passkey where the provider asks none (`noPasskey`). Null: it didn't give one just now. */
-    ticket?: string | null;
+    /** The provider asks no passkey: a ticket stands for it. */
+    noPasskey?: boolean;
+    /** Asked right before each act. Taking the key out, and letting another passkey in, take one beside the passkey. */
+    ticketFor?: TicketFor;
     wallet?: OwnerProviderWallet | null;
     /** Who answers what lies on the chain, and who hands in. Without them it only signs. */
     read?: NodeRead;
@@ -58,13 +75,14 @@ export function testProviderClient(
   const call = deps.post ?? post;
   const assert = deps.assert ?? assertWalletPasskey;
   const create = deps.create ?? createWalletPasskey;
-  async function act<T>(
-    walletId: string,
-    action: 'sign' | 'signtyped' | 'signtx' | 'export' | 'recovery',
-    payload: unknown,
-    visit: number,
-  ): Promise<ClientResult<T>> {
-    const { ticket } = deps;
+  async function act<T>(walletId: string, action: EmbeddedWalletAct, payload: unknown, visit: number): Promise<ClientResult<T>> {
+    const noTicket = { ok: false, failure: 'down', nothingSent: true } as const;
+    const ticketNow = async (): Promise<string | null> => {
+      const said = new TextEncoder().encode(JSON.stringify([action, payload ?? null]));
+      const hash = base64url(await crypto.subtle.digest('SHA-256', said));
+      return (await deps.ticketFor?.(action, hash).catch(() => null)) ?? null;
+    };
+    const isKey = action === 'export' || action === 'recovery';
     const left = (): boolean => visitNow() !== visit;
     if (left()) return LEFT;
     const answered = (done: Awaited<ReturnType<Post>>): ClientResult<T> => {
@@ -73,11 +91,14 @@ export function testProviderClient(
       if (!done || done.status >= 500) return { ok: false, failure: 'down' };
       if (done.status === 429) return { ok: false, failure: 'busy' };
       if (isSpent(done)) return { ok: false, failure: 'spent' };
+      if (done.status === 409) return { ok: false, failure: heldBy(done.body), nothingSent: true };
       if (done.status !== 200) return { ok: false, failure: 'refused' };
       return { ok: true, data: done.body as T };
     };
-    if (ticket !== undefined && action !== 'export' && action !== 'recovery') {
-      if (ticket === null) return { ok: false, failure: 'down', nothingSent: true };
+    if (deps.noPasskey && !isKey) {
+      const ticket = await ticketNow();
+      if (left()) return LEFT;
+      if (ticket === null) return noTicket;
       return answered(await call(action, { walletId, payload, ticket }));
     }
     const issued = await call('challenge', { walletId, action, payload });
@@ -91,7 +112,10 @@ export function testProviderClient(
     const assertion = await assert(ch.challenge, ch.allowCredentials as string[]);
     if (left()) return LEFT;
     if (!assertion.ok) return assertion;
-    return answered(await call(action, { walletId, payload, challenge: ch.challenge, assertion: assertion.data }));
+    const ticket = isKey ? await ticketNow() : undefined;
+    if (left()) return LEFT;
+    if (ticket === null) return noTicket;
+    return answered(await call(action, { walletId, payload, challenge: ch.challenge, assertion: assertion.data, ticket }));
   }
   async function sendTransaction(walletId: string, transaction: WalletTransaction, visit = visitNow()): Promise<SendResult> {
     const { wallet, read, door, now, wait } = deps;

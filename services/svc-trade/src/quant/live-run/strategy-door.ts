@@ -330,8 +330,16 @@ export class StrategyDoor {
     let checkedWarning: { verdict: string; says: string } | undefined;
     if (input.assistantJob) {
       const review = await this.deps.review?.(principal.userId, input.assistantJob).catch(() => null);
+      if (review === 'over') {
+        // Nobody can go on with it any more, so what it moved is free to come home. The same as "Take it back".
+        const waits = await this.deps.runs.find(principal.userId, input.runId.toLowerCase());
+        if (waits?.state === 'signing') await this.deps.live.all(principal, { closes: true }, waits.runId);
+        if (!waits || waits.state === 'signing')
+          return refuse(IS_OVER, 'this job is over, so its start ended too and trades nothing. What it moved can come back', 409);
+      }
       if (
         !review ||
+        review === 'over' ||
         !matchesReview(review, input) ||
         !review.checks ||
         review.checks[0]?.testId !== input.testId ||
@@ -1074,7 +1082,7 @@ export class StrategyDoor {
       others: others.map((one) => ({ ...one })),
       unread: [...unread],
       stillActs: stillActs.map((one) =>
-        one.kind === 'payment' ? { ...one } : { ...one, orders: [...one.orders], ofOtherApps: [...one.ofOtherApps] },
+        one.kind === 'wallet_orders' ? { ...one, orders: [...one.orders], ofOtherApps: [...one.ofOtherApps] } : { ...one },
       ),
     };
   }

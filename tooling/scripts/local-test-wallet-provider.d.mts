@@ -15,7 +15,7 @@ export function createTestWalletProvider(deps: {
     readonly wallets: readonly { readonly walletId: string; readonly ownerRef: string; readonly privateKey: `0x${string}` }[];
   };
 }): {
-  ticketFor(asked: { walletId: string; ownerRef: string }): Answer;
+  ticketFor(asked: { walletId: string; ownerRef: string; sessionId: string; act: string; hash: string }): Answer;
   challenge(asked: { walletId: string; action: string; payload?: unknown }): Answer;
   act(action: string, body: { walletId: string; payload: unknown; ticket: string }): Promise<Answer>;
 };

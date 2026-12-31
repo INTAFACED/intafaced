@@ -34,9 +34,12 @@ export interface Failed {
 const CODES: Partial<Record<ClientFailure, number>> = {
   passkey: USER_REJECTED,
   refused: UNAUTHORIZED,
+  frozen: UNAUTHORIZED,
+  sign_in_again: UNAUTHORIZED,
   unsupported: UNSUPPORTED_METHOD,
   real_network: UNSUPPORTED_METHOD,
   down: DISCONNECTED,
+  freeze_unread: DISCONNECTED,
   spent: LIMIT_EXCEEDED,
   share_used: LIMIT_EXCEEDED,
   busy: LIMIT_EXCEEDED,

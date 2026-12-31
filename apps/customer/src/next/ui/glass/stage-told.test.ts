@@ -527,7 +527,7 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
       every: 'week',
       each: [],
     });
-    const nothing: Also = { ideas: [], ended: [], ideasUnread: false, orders: [], pays: [], unread: [], coming: false };
+    const nothing: Also = { ideas: [], ended: [], ideasUnread: false, ideasRead: 'all', orders: [], pays: [], unread: [], coming: false };
     const also = (some: Partial<Also>): Plug => ({ ...long, orders: live([]), also: live({ ...nothing, ...some }) });
     const ideas = [{ run, most: '10' }];
     const lose = asked(also({ ideas }), risk, false);
@@ -1041,6 +1041,36 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
     expect(words(waiting, 'what if xrp falls to 0.50')).toContain('If your buy of 153 XRP at 0.6500 fills: −$22.95');
     expect(title(waiting, 'what if xrp falls to 0.70')).toBe('If XRP falls 13%, nothing changes for you');
     expect(words(waiting, 'what if xrp falls to 0.70')).toContain('Your buy at 0.6500: isn’t reached');
+  });
+  // Catches: "nothing changes for you" of a coin that only an idea of theirs holds, and a fall told without what the idea would lose (main, 31 Dec 2026).
+  it('what an idea holds of it counts too, down to its stop, and not known is no nothing', () => {
+    const ideas = (some: Partial<Also>): Plug => {
+      const spot = plug(null, []),
+        coin = { ...xrp, markets: ['XRP-USDC', 'XRP-PERP'] },
+        run = partial<AloneRun>({
+          id: 'r1',
+          coin: 'XRP',
+          state: 'running',
+          holds: [{ side: 'long', size: '100', coin: 'XRP', stop: { at: '0.7', loss: '10.2' } }],
+        });
+      return {
+        ...spot,
+        quotes: live({ 'XRP-USDC': partial<Quote>({ mark: '0.8' }), 'XRP-PERP': partial<Quote>({ mark: '0.8' }) }),
+        daily: partial<MarketsPart>({
+          find: () => [partial<Found>({ asset: coin })],
+          asset: () => live(coin),
+          assets: live([coin]),
+        }),
+        also: live(partial<Also>({ ideas: [{ run, most: '10' }], ideasRead: 'all', ended: [], unread: [], ...some })),
+      };
+    };
+    const one = ideas({});
+    expect(title(one, 'what if xrp falls 10%')).toBe('If XRP falls 10%, you lose $8.00');
+    expect(title(one, 'what if xrp falls to 0.50')).toBe('If XRP falls 38%, you lose $10.20');
+    expect(words(one, 'what if xrp falls to 0.50')).toContain('Your idea, ends at its auto-sell at 0.7000: −$10.20');
+    expect(title(one, 'what if everything falls 10%')).toContain('you lose $8.00');
+    for (const ideasRead of ['reading', 'unread'] as const)
+      expect(title(ideas({ ideas: [], ideasRead }), 'what if xrp falls 10%')).toBe('What that does to your XRP can’t be counted right now');
   });
   it('the digit zero is the word zero, and all of it is gone', () => {
     const bare = plug('9993', []);

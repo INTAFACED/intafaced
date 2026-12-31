@@ -15,6 +15,8 @@ const ours = (address: string) => {
 
 /** Whether it is a wallet that we made, and not one that their browser brings. It stays ours while nobody can say who signs for it. */
 export const paysItself = (address: string): boolean => ours(address) !== null;
+/** Whether `pay` can have this one take the place of what hangs in that wallet. One that their browser brings decides that itself. */
+export const paysAhead = paysItself;
 
 /**
  * The wallet we made reads through our own service, any other through the browser it lives in. Where our service can't answer for that
@@ -36,7 +38,7 @@ export function nodeFor(address: string, chainId: number): Node | null {
 /** It was sent, so nobody says that nothing left, and it is over. */
 const TOOK_ITS_PLACE =
   'Another transaction of your wallet went in instead of this one, so this one can’t go in any more. Do it again if you still want it.';
-const no = (refused: string, words: string): Paid => ({ is: 'no', refused, words });
+const no = (refused: string, words: string): Extract<Paid, { is: 'no' }> => ({ is: 'no', refused, words });
 
 const clientOf = (address: string) => {
   const own = ours(address);
@@ -102,7 +104,11 @@ export const pay: Pay = async (call, owner, count, how) => {
       const why = words?.lostWords(sent);
       return { is: 'lost', ...(why ? { words: why } : {}) };
     }
-    return no(`wallet.${sent.failure}`, words?.payWords(sent.failure, sent.waits) ?? 'Your wallet didn’t send it. Nothing left.');
+    const at = sent.failure === 'twice' ? sent.waits?.since : undefined;
+    return {
+      ...no(`wallet.${sent.failure}`, words?.payWords(sent.failure, sent.waits) ?? 'Your wallet didn’t send it. Nothing left.'),
+      ...(at === undefined ? {} : { at }),
+    };
   }
   const { chainId, ...asked } = call;
   const node = how?.urgent ? nodeFor(owner, chainId) : null;
