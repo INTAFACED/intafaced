@@ -36,6 +36,30 @@ test('the first-trade prompt needs a fresh empty account, the missing results be
       ),
     );
   };
+  // Catches: one fee hiding every day, a partial day shown as a win or a fee shown with the opposite sign.
+  const mixed = {
+    ...zero(today),
+    closed: '10',
+    funding: '-1',
+    fees: '-0.25',
+    booked: '8.75',
+    cents: '8.75',
+    soFar: '8.75',
+    missingFees: 1,
+  };
+  draw({
+    ...empty,
+    days: [{ ...zero(plusDays(today, -1)), fees: '-2', booked: '-2', cents: '-2' }, mixed],
+    weeks: [{ ...mixed, at: monday(today) }],
+  });
+  expect(text('.a-made')).toContain('Known subtotal');
+  expect(text('.a-made')).toContain('1 network fee missing');
+  expect(text('.a-facts')).toContain('Trades closed+$10.00');
+  expect(text('.a-facts')).toContain('Funding−$1.00');
+  expect(text('.a-facts')).toContain('Known fees−$2.25');
+  expect(text(`[data-day="${today}"]`)).toContain('Unknown');
+  expect(text('.a-week:not([disabled])')).toContain('Unknown');
+  expect(text(`[data-day="${plusDays(today, -1)}"]`)).toContain('−$2.00');
   draw(empty, 'old');
   expect(box.querySelector('.a-begin')).toBeNull();
   expect(text('.a-lead')).toContain('Checking your trades');

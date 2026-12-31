@@ -113,8 +113,11 @@ export function rowsOf(
     const aside = only !== undefined && !touches(one, only);
     const parts = aside ? NOTHING : one.unsaid ? null : partsOf(one, price, only);
     const own = aside && !one.unsaid ? partsOf(one, price) : null;
-    const put = parts ? add(parts.deposits, parts.withdrawals) : ZERO;
-    const apart = parts ? parts.apart : ZERO;
+    // A separate network charge has no bearing on the dollars the other person received.
+    const principal =
+      !parts && one.networkFeeUnknown && !one.unsaid ? partsOf({ ...one, networkFeeUnknown: undefined }, price, only) : parts;
+    const put = principal ? add(principal.deposits, principal.withdrawals) : ZERO;
+    const apart = principal ? principal.apart : ZERO;
     const ended = parts ? parts.trading : ZERO;
     const paid = parts ? parts.funding : ZERO;
     const cost = parts ? parts.fees : ZERO;
@@ -238,8 +241,10 @@ export function coinsSold(rows: readonly Row[]): Readonly<Record<MarketId, Dec |
 const isSale = (one: Row) => one.sold !== null || one.blind !== null;
 /** A coin itself was bought, and that cost a fee. */
 const isPaidBuy = (one: Row) => one.what === 'trade' && one.cost !== ZERO && !isSale(one) && !/-PERP$/i.test(one.market ?? '');
+export const missingNetworkFee = (row: Row): boolean => row.paidFor === 'the network' && row.uncounted !== null;
 function tally(rows: readonly Row[]): { sums: Sums; unread: number } {
   let unread = 0;
+  let missingFees = 0;
   let closed = ZERO;
   let sold = ZERO;
   const blind = new Set<string>();
@@ -249,6 +254,7 @@ function tally(rows: readonly Row[]): { sums: Sums; unread: number } {
   let out = ZERO;
   let apart = ZERO;
   for (const one of rows) {
+    if (missingNetworkFee(one)) missingFees += 1;
     closed += one.closed;
     sold += one.sold ?? ZERO;
     if (one.blind != null) blind.add(one.blind);
@@ -261,6 +267,7 @@ function tally(rows: readonly Row[]): { sums: Sums; unread: number } {
   }
   const earned = closed + funding + fees;
   const sums = {
+    ...(missingFees ? { missingFees } : {}),
     in: str(into),
     out: str(out),
     ...(apart === ZERO ? {} : { apart: str(apart) }),
@@ -596,7 +603,7 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
   for (const one of rows) if (one.at < first) ever += one.closed + one.paid + one.cost;
   let soFar = ZERO;
   return [...all].map(([at, day]): Day => {
-    const { closed, sold, blind, funding, fees, earned } = sumsOf(day.rows);
+    const { closed, sold, blind, funding, fees, earned, missingFees } = sumsOf(day.rows);
     const before = ever;
     [ever, soFar] = [add(ever, dec(earned)!), add(soFar, dec(earned)!)];
     const markets = new Map<MarketId, Scaled>();
@@ -609,6 +616,7 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
     }
     return {
       at,
+      ...(missingFees ? { missingFees } : {}),
       closed,
       ...(sold === undefined ? {} : { sold }),
       ...(blind === undefined ? {} : { blind }),
@@ -770,7 +778,7 @@ export function resultsOf(
 
 /** When anything was booked: a trade, a funding, or a withdrawal that cost something. */
 export const bookedOf = (rows: readonly Row[]): Time[] =>
-  rows.filter((one) => one.group !== 'money' || one.cost !== ZERO).map((one) => one.at);
+  rows.filter((one) => one.group !== 'money' || one.cost !== ZERO || missingNetworkFee(one)).map((one) => one.at);
 /** From the first year in which anything was booked. */
 export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Time): Year[] {
   const booked = bookedOf(rows);
@@ -816,8 +824,13 @@ const sheet = (rows: readonly (readonly (string | null)[])[]) => `${rows.map((ro
 const iso = (at: Time) => new Date(at).toISOString();
 /** Whoever is handed the file sees only the file. So it says itself what the account says of its money, in the same words. */
 export const NOT_REAL = sheet([[], ['The money here came from us, to trade with at real prices. It isn’t real money.']]);
-export const activityFile = ({ lines, sums, gaps }: Activity): string =>
-  sheet([
+export const activityFile = ({ lines, sums, gaps }: Activity): string => {
+  const known = (values: readonly (Dec | null)[]) => {
+    const numbers = values.flatMap((value) => dec(value) ?? []);
+    return numbers.length ? str(sumOf(numbers)) : 'not known';
+  };
+  const partial = sums?.missingFees && lines.some((one) => one.fee !== null || one.effect !== null);
+  return sheet([
     ['Time (UTC)', 'What', 'Detail', 'Market', 'Asset', 'Amount', 'Fee, USD', 'Changed your total by, USD', 'State'],
     ...lines.map((one) => [
       iso(one.at),
@@ -830,6 +843,9 @@ export const activityFile = ({ lines, sums, gaps }: Activity): string =>
       one.effect ?? 'not known',
       one.state,
     ]),
+    ...(partial
+      ? [['', 'Known amounts only', '', '', '', '', known(lines.map((one) => one.fee)), known(lines.map((one) => one.effect)), '']]
+      : []),
     // the column above it, added up: `sums.fees` is a change of the total, below zero, and leaves out what lies beside a copied account
     [
       '',
@@ -844,6 +860,7 @@ export const activityFile = ({ lines, sums, gaps }: Activity): string =>
     ],
     ...gaps.map((gap) => ['', gap]),
   ]);
+};
 type Shared = { readonly trade: Omit<Trade, 'result'> };
 /** `unshared`: trades of which only the funding isn't known. They stand among the others, and their result says so. */
 export function yearFile(one: Year, trades: readonly Trade[], unshared: readonly Shared[] = []): string {

@@ -5,7 +5,7 @@ import { largestFirst } from '../../base/all-of-it.ts';
 import { add, isZero, sign } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
-import { groupedCents, madeIn, partsIn, withRest } from '../columns/cents.ts';
+import { booked, feeNotice, groupedCents, madeIn, missingFees, partsIn, withRest } from '../columns/cents.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
 import { Face, Sign, cash, day, everyTrade, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
@@ -240,14 +240,19 @@ export function Lead({
   const plug = usePlug(),
     gap = useGap(plug.seen?.activity),
     sums = useMemo(() => (read ? madeIn(days) : null), [read, days]),
-    [closed, funding, fees] = sums ? partsIn(sums) : [gap, gap, gap],
+    missing = missingFees(days),
+    [closed, funding, fees] = !sums
+      ? [gap, gap, gap]
+      : missing
+        ? [booked(sums.closed, true), booked(sums.funding, true), booked(sums.fees, true)]
+        : partsIn(sums),
     busy = days.filter((d) => Number(d.booked)).length,
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
     won = ended.filter((t) => sign(t.result) > 0).length,
     // figures of the last visit say so once, by the time in the headline's name, and not each by itself
     label = left.length ? ' counted' : '',
     parts = !!sums && closedParts(sums),
-    [whole, cents] = (sums ? cash(sums.made, true) : gap).split('.');
+    [whole, cents] = (!sums ? gap : missing && isZero(sums.made) ? 'Not known' : cash(sums.made, true)).split('.');
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
     <div>
       <span>{n}</span>
@@ -258,13 +263,14 @@ export function Lead({
   return (
     <Pane className="a-lead" label="Your trades and fees">
       <div className="a-made">
-        <h2>{name}</h2>
+        <h2>{missing ? 'Known subtotal' : name}</h2>
         <strong className={tone(sums?.made)}>
           {whole}
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
+        {missing ? <span>{feeNotice(missing)}</span> : null}
       </div>
-      {!days.length ? (
+      {missing || !days.length ? (
         <div className="a-course" aria-hidden />
       ) : busy >= LINE ? (
         <Course days={days} trades={trades} />
@@ -285,7 +291,10 @@ export function Lead({
           <span className={tone(sums?.closed)}>{closed}</span>,
         )}
         {fact('Funding', <span className={tone(sums?.funding)}>{funding}</span>)}
-        {fact('Fees', <span className={tone(sums?.fees)}>{fees}</span>)}
+        {fact(
+          missing ? 'Known fees' : 'Fees',
+          <span className={tone(sums?.fees)}>{missing && sums && isZero(sums.fees) ? '–' : fees}</span>,
+        )}
         {fact(
           'Won',
           ended.length ? `${won} of ${ended.length}${label}` : '–',
@@ -368,7 +377,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
   const { lines, rest } = useMemo(() => {
     const sums = groups.map((g) => g.sum),
       exact = days.reduce<Dec>((n, d) => add(n, d.booked), '0');
-    return days.length ? groupedCents(groups, madeIn(days).made, exact) : { lines: sums, rest: null };
+    return days.length && !missingFees(days) ? groupedCents(groups, madeIn(days).made, exact) : { lines: sums, rest: null };
   }, [groups, days]);
   const sales = by !== 'coin' && days.some((d) => d.markets?.some((x) => x.sold));
   const more = sales ? 'coins, open trades, fees' : 'open trades, fees';

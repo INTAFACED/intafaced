@@ -76,8 +76,17 @@ export function groupedCents(groups: readonly { sum: Dec; all: readonly unknown[
   });
   return { lines: rounded, rest: null };
 }
-type Booked = { readonly closed: Dec; readonly sold?: Dec; readonly funding: Dec; readonly fees: Dec; readonly cents: Dec };
+type Booked = {
+  readonly missingFees?: number;
+  readonly closed: Dec;
+  readonly sold?: Dec;
+  readonly funding: Dec;
+  readonly fees: Dec;
+  readonly cents: Dec;
+};
 const totalOf = (all: readonly Dec[]): Dec => add('0', ...all);
+export const missingFees = (days: readonly Booked[]): number => days.reduce((n, day) => n + (day.missingFees ?? 0), 0);
+export const feeNotice = (n: number): string => (n === 1 ? '1 network fee missing' : `${n} network fees missing`);
 /** What some days made, and from what: always from the days themselves, so that the headline is their sum to the cent. */
 export function madeIn(days: readonly Booked[]): { made: Dec; closed: Dec; sold: Dec; funding: Dec; fees: Dec } {
   const of = (part: (one: Booked) => Dec): Dec => totalOf(days.map(part));

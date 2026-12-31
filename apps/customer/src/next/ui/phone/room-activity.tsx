@@ -6,10 +6,10 @@ import { isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded, tradeHistory } from '../../base/ended.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Trade } from '../../plug.ts';
+import type { Trade } from '../../plug.ts';
 import type { ActivityAsk, Day, Line as Told } from '../../plug/money.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
-import { booked, madeIn } from '../columns/cents.ts';
+import { booked, feeNotice, madeIn, missingFees } from '../columns/cents.ts';
 import { paidOn, rowsOf } from '../columns/happened.ts';
 import { Made, swapped } from '../columns/home.tsx';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
@@ -109,6 +109,8 @@ export function ActivityRoom(): JSX.Element {
     lost = one ? one.lost : (days?.reduce((n, d) => n + d.lost, 0) ?? 0),
     figure = one ? one.cents : all,
     seen = one ? [one] : (days ?? []),
+    feesMissing = missingFees(seen),
+    known = feesMissing ? madeIn(seen) : null,
     from = seen[0]?.at ?? Infinity,
     history = tradeHistory(drawn),
     inView = (at: number) => at >= from && (!one || new Date(at).toDateString() === new Date(one.at).toDateString()),
@@ -130,15 +132,21 @@ export function ActivityRoom(): JSX.Element {
     <div className="activity">
       <Lead
         label={
-          one
-            ? dayName(one.at)
-            : days?.length
-              ? `Your trades and fees since ${dateWords(days[0]!.at, { day: 'numeric', month: 'long' })}${until ? `, until ${until}` : ''}`
-              : 'Your trades and fees'
+          feesMissing
+            ? 'Known subtotal'
+            : one
+              ? dayName(one.at)
+              : days?.length
+                ? `Your trades and fees since ${dateWords(days[0]!.at, { day: 'numeric', month: 'long' })}${until ? `, until ${until}` : ''}`
+                : 'Your trades and fees'
         }
-        figure={figure === null ? gap : <span className={tone(figure)}>{cash(figure, true)}</span>}
+        figure={
+          figure === null ? gap : feesMissing && isZero(figure) ? 'Not known' : <span className={tone(figure)}>{cash(figure, true)}</span>
+        }
       >
-        {days && none && figure !== null ? (
+        {feesMissing ? (
+          feeNotice(feesMissing)
+        ) : days && none && figure !== null ? (
           <>
             <span>{none}</span>
             {Number(figure) ? <span>all fees inside</span> : null}
@@ -153,7 +161,13 @@ export function ActivityRoom(): JSX.Element {
           ' '
         )}
       </Lead>
-      {days?.some((d) => Number(d.booked)) ? <Bars days={days} on={on} pick={pick} /> : null}
+      {known ? (
+        <p className="words">
+          {isZero(known.sold) ? 'Trades closed' : 'Closed and sold'} {booked(known.closed, true)} · Funding {booked(known.funding, true)} ·
+          Known fees {isZero(known.fees) ? '–' : booked(known.fees, true)}
+        </p>
+      ) : null}
+      {days?.some((d) => !d.missingFees && Number(d.booked)) ? <Bars days={days} on={on} pick={pick} /> : null}
       {asks ? <AsksTrading className="further" /> : null}
       <div className="filter">
         <Lens<NonNullable<ActivityAsk['what']>>
@@ -175,13 +189,23 @@ export function ActivityRoom(): JSX.Element {
         const whole = !(cut && i === by.length - 1),
           // Until the day's own figure is read, no other one stands in its place. Only funding is the sum of its lines, once all of them are here.
           booked = own ? made.get(new Date(d.rows[0]!.at).toDateString()) : undefined,
-          alone = whole && d.rows.length === 1 ? booked : undefined,
+          alone = whole && d.rows.length === 1 && !booked?.missingFees ? booked : undefined,
           // The day above says what it brought itself, and a trade from before it says all of what it made.
           before = own && d.rows.some(({ of }) => fromBefore(of[0]!, d.rows[0]!.at)),
           sum = own ? booked?.cents : what === 'funding' && whole ? summed(d.rows.flatMap((r) => r.of)) : null;
         return (
           <Pane key={d.name} className="dayof" label={d.name}>
-            <Title more={sum && !isZero(sum) ? <span className={tone(sum)}>{cash(sum, true)}</span> : null}>{d.name}</Title>
+            <Title
+              more={
+                booked?.missingFees ? (
+                  <span>Fee unknown</span>
+                ) : sum && !isZero(sum) ? (
+                  <span className={tone(sum)}>{cash(sum, true)}</span>
+                ) : null
+              }
+            >
+              {d.name}
+            </Title>
             {d.rows.map(({ key, of }) =>
               of.length > 1 ? (
                 <Funding
@@ -254,7 +278,7 @@ const OneLine = memo(function OneLine({
       to={{ k: 'line', id: l.id }}
       face={b ? <Face of={b} share={isShare(plug, l.market!)} /> : <Sign of={KIND[l.what] ?? 'line'} />}
       name={x ?? plain(brief(l.words)) + byForce(l)}
-      sub={sub}
+      sub={l.fee === null ? `${sub} · Fee unknown` : sub}
       b={
         x ? (
           ''
@@ -292,21 +316,14 @@ function Funding({ of, alone, press }: { of: readonly Told[]; alone: Day | undef
   );
 }
 /** A month of days: what each brought, up or down from one line. A finger along it reads them. */
-function Bars({
-  days,
-  on,
-  pick,
-}: {
-  days: readonly { at: number; booked: Dec; cents: Dec }[];
-  on: number | null;
-  pick(i: number | null): void;
-}): JSX.Element {
-  const top = Math.max(...days.map((d) => Number(d.booked)), 0),
-    low = Math.min(...days.map((d) => Number(d.booked)), 0),
+function Bars({ days, on, pick }: { days: readonly Day[]; on: number | null; pick(i: number | null): void }): JSX.Element {
+  const values = days.map((d) => (d.missingFees ? 0 : Number(d.booked))),
+    top = Math.max(...values, 0),
+    low = Math.min(...values, 0),
     all = top - low || 1,
     zero = (top / all) * 100,
-    best = top > 0 ? days.findIndex((d) => Number(d.booked) === top) : -1,
-    worst = low < 0 ? days.findIndex((d) => Number(d.booked) === low) : -1,
+    best = top > 0 ? values.indexOf(top) : -1,
+    worst = low < 0 ? values.indexOf(low) : -1,
     read = (e: React.PointerEvent): void => {
       const r = e.currentTarget.getBoundingClientRect();
       pick(Math.max(0, Math.min(days.length - 1, Math.floor(((e.clientX - r.left - 16) / (r.width - 32)) * days.length))));
@@ -329,7 +346,7 @@ function Bars({
       <div className="b-in">
         <i className="zero" style={{ top: `${zero}%` }} />
         {days.map((d, i) => {
-          const v = Number(d.booked),
+          const v = values[i]!,
             h = (Math.abs(v) / all) * 100;
           return (
             <span key={d.at} className={on === null || on === i ? '' : 'off'}>
