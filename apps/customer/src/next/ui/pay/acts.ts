@@ -73,7 +73,7 @@ export function useBring(lack: Dec | null, open: (page: Page) => void): Step | u
 const there = (of: Dec): string => sum(round(of, 2, 'floor'));
 /** What there is to pay with, in one line. */
 export const holds = ({ most, saved }: PayNow): string | null =>
-  most === null ? null : saved ? `${there(most)} to pay with, ${there(saved)} of it in savings` : `${there(most)} in your wallet`;
+  most === null ? null : saved ? `${there(most)} to pay with, ${there(saved)} of it earning in savings` : `${there(most)} in your wallet`;
 /** The rows of a review: the same on the phone and on the Mac. `most`: what the wallet has now. */
 export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (readonly [string, string])[] {
   const [first, last] = [r.times?.[0], r.times?.at(-1)];
@@ -88,15 +88,21 @@ export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (read
         ] as const)
       : []),
     ...(r.draft.do !== 'link' ? [] : ([['Can be collected until', fullDay(r.ends)]] as const)),
-    ...(r.saved ? ([['Comes out of your savings first', sum(r.saved)]] as const) : []),
-    [
-      `${r.saved ? 'To pay with, savings included' : 'In your wallet'}${r.times ? ', after the first' : ''}`,
-      r.have
-        ? `${there(r.have.before)} → ${there(r.have.after)}`
-        : most === null
-          ? 'Not read right now'
-          : `${there(most)} → ${there(cmp(r.amount, most) > 0 ? '0' : sub(most, r.amount))}`,
-    ],
+    ...(r.saved
+      ? ([
+          ['Comes out of savings', sum(r.saved.out)],
+          [r.times ? 'After the first' : 'After it', `${there(r.saved.cash)} in your wallet, ${there(r.saved.earning)} earning`],
+        ] as const)
+      : ([
+          [
+            `In your wallet${r.times ? ', after the first' : ''}`,
+            r.have
+              ? `${there(r.have.before)} → ${there(r.have.after)}`
+              : most === null
+                ? 'Not read right now'
+                : `${there(most)} → ${there(cmp(r.amount, most) > 0 ? '0' : sub(most, r.amount))}`,
+          ],
+        ] as const)),
     ...(r.note ? ([['For', r.note]] as const) : []),
   ];
 }

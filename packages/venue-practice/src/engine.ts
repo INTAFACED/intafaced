@@ -1045,7 +1045,8 @@ export class PracticeEngine {
 
   /**
    * The stops of one entry together show no more than is left of it to close, and its targets likewise. The one signed with the entry
-   * keeps its size first, then the newest. One with nothing left to close leaves.
+   * keeps its size first, then the newest. Several targets of one entry are covered in the order they were signed. One with nothing left
+   * to close leaves.
    */
   private fitExits(tx: AccountChange, key: string): void {
     const live = tx.state.orders.get(key);
@@ -1054,21 +1055,27 @@ export class PracticeEngine {
     const priority = (o: PlacedOrder) => (each && o.closes && o.order.trigger?.state === 'triggered' ? 2 : Number(o.parent !== null));
     const standing = [...tx.state.orders.values()]
       .filter((o) => entryOf(o) === key && (each || !o.parent?.live))
-      .sort((x, y) => priority(y) - priority(x) || y.seq - x.seq);
+      .sort(
+        (x, y) =>
+          priority(y) - priority(x) ||
+          Number(x.part !== undefined) - Number(y.part !== undefined) ||
+          (x.part === undefined ? y.seq - x.seq : x.seq - y.seq),
+      );
     const room = new Map<string, Amount>();
     for (const o of standing) {
       const role = o.order.trigger?.role ?? 'close';
       const left = room.get(role) ?? this.leftToClose(tx, o);
       if (left === null) continue;
       const attached = each && o.parent !== null && isWaiting(o);
-      if (attached && live && left === ZERO) {
+      if (attached && live && left === ZERO && o.part !== ZERO) {
         // Nothing open for this leg. Leave it behind the unfilled amount for the next fill.
-        if (o.order.remaining !== live.order.remaining) this.cutTo(tx, o, live.order.remaining);
+        const behind = min(o.part ?? live.order.remaining, live.order.remaining);
+        if (o.order.remaining !== behind) this.cutTo(tx, o, behind);
         if (!o.order.waitsForEntry) tx.update(o, { waitsForEntry: true });
         continue;
       }
       if (attached && o.order.waitsForEntry) this.standUp(tx, o);
-      const keeps = attached ? left : min(o.order.remaining, left);
+      const keeps = attached ? min(o.part ?? left, left) : min(o.order.remaining, left);
       room.set(role, sub(left, keeps));
       if (keeps === ZERO) this.cancel(tx, o, 'linked');
       else if (keeps !== o.order.remaining) this.cutTo(tx, o, keeps);
@@ -1141,7 +1148,8 @@ export class PracticeEngine {
       o.closed = add(o.closed ?? ZERO, min(abs(booked.before), size));
     if (this.filledBy(tx, o, deal) === ZERO) {
       this.finish(tx, o);
-      if (o.parent && !this.known(tx, o.parent.cloid)?.protectEachFill)
+      // A target for a part leaves the rest to the stop and the other targets.
+      if (o.parent && o.part === undefined && !this.known(tx, o.parent.cloid)?.protectEachFill)
         this.cancelExits(tx, (exit) => exit.parent?.cloid === o.parent?.cloid, 'linked');
     }
     const entry = entryOf(o);
@@ -1612,6 +1620,7 @@ export class PracticeEngine {
     const closes = trigger.role === 'take_profit' ? 'take_profit' : 'stop';
     const o = this.place(tx, intent, { cloid, origin: intent.reduceOnly ? closes : 'user', amount: intent.amount });
     if (parent) o.parent = { cloid: orderKey(parent), live: waits };
+    if (parent && trigger.role === 'take_profit' && intent.amount < parent.order.amount) o.part = intent.amount;
     const { trail } = trigger;
     const from = waits && parent ? parent.order.price : m.prices?.mark;
     if (trail && (!from || !trailFrom({ side: intent.side, trail, trigger: trigger.price, worst: intent.price, mark: from, tick: m.tick })))
@@ -1630,7 +1639,7 @@ export class PracticeEngine {
       ...(waits ? { waitsForEntry: true } : {}),
     });
     if (!waits && trail) this.beginTrail(tx, o);
-    if (parent?.protectEachFill) this.fitExits(tx, orderKey(parent));
+    if (parent && (parent.protectEachFill || (o.part !== undefined && !waits))) this.fitExits(tx, orderKey(parent));
     if (o.closes) this.fitExits(tx, o.closes);
     return o.order;
   }
@@ -1901,6 +1910,10 @@ export class PracticeEngine {
         order: { ...o.order, venueClientOrderId: id, venueOrderId: `${this.store.epoch}-${tx.state.no}-${seq}`, parentClientOrderId: null },
       };
       tx.state.orders.set(id, part);
+      if (o.part !== undefined) {
+        o.part = atLeastZero(sub(o.part, size));
+        tx.touched.add(orderKey(o));
+      }
       goOff(part);
       this.fitExits(tx, key);
     } else if (o.order.reduceOnly) goOff(o);
