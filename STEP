@@ -1,3 +1,8 @@
-const now=await page.evaluate(()=>new Date().toISOString().slice(11,19));
-const until=await page.evaluate(()=>{const d=new Date(); const x=new Date(d); x.setUTCHours(21,32,0,0); return Math.max(0,x-d);});
-return 'now '+now+' wait '+until;
+await page.getByRole('button',{name:/Back/}).first().click(); await page.waitForTimeout(1500);
+await t.go('/home'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Freeze everything/}).click(); await page.waitForTimeout(1500);
+const h=page.getByRole('button',{name:'Hold to freeze with my passkey'});
+await h.scrollIntoViewIfNeeded(); await h.hover(); await page.mouse.down(); await page.waitForTimeout(8000); await page.mouse.up();
+await page.waitForTimeout(5000); await t.snap('phone-froze');
+return (await page.evaluate(()=>document.body.innerText)).slice(0,500);
