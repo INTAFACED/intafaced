@@ -5,6 +5,8 @@
 export interface PlaceMemory {
   last(user: string): readonly string[] | null;
   keep(user: string, all: readonly string[]): void;
+  /** What was known isn't so any more, and nobody knows yet what is. */
+  forget(user: string): void;
 }
 export function createPlaceMemory(name: string): PlaceMemory {
   const known = new Map<string, readonly string[]>();
@@ -28,6 +30,14 @@ export function createPlaceMemory(name: string): PlaceMemory {
         localStorage.setItem(nameOf(user), JSON.stringify(all));
       } catch {
         // Known for as long as the page is open.
+      }
+    },
+    forget(user) {
+      known.delete(user);
+      try {
+        localStorage.removeItem(nameOf(user));
+      } catch {
+        // It wasn't kept there either.
       }
     },
   };

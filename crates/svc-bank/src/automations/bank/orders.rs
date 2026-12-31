@@ -14,15 +14,15 @@ use crate::{
 };
 use service_kit::money::Amount;
 use service_kit::time::Instant;
-/// A transfer that goes within a day of being asked for. It counts with whatever else leaves Spending that day. What is kept for a later
-/// day, or comes back every month, is a bill and counts with those. What it looks at never changes.
-pub(crate) const GOES_NOW: &str = "((p.source='new' OR p.bill_label IS NOT NULL) AND p.times=1 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
+/// A transfer that goes within a day of being asked for. It counts with whatever else leaves Spending that day. The first payment follows
+/// this rule even on a repeating plan. Later occurrences have the bill allowance.
+pub(crate) const GOES_NOW: &str = "((p.source='new' OR p.bill_label IS NOT NULL) AND o.occurrence=0 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
 fn select() -> String {
     format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
-const RETRY_MS: i64 = 15_000;
+pub(super) const RETRY_MS: i64 = 15_000;
 const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped','review')";
 #[derive(PartialEq, Eq)]
 struct Order {
@@ -210,7 +210,19 @@ impl Order {
         held: &Held<'_>,
     ) -> Result<(), Refusal> {
         let main = AccountRef::main(&self.user, "USDC");
-        let pot = self.pot();
+        let mut pot = self.pot();
+        if self.goes_now && self.times > 1 {
+            let old = AccountRef {
+                space_id: Some(format!("{BILL}{}", self.id)),
+                ..main.clone()
+            };
+            if held
+                .move_by_key(&format!("dated-bill:{}:reserve", self.id))
+                .is_some_and(|m| m.to == old)
+            {
+                pot = old;
+            }
+        }
         let reserve = self.leg("reserve", main.clone(), pot.clone());
         let dispatch = self.leg("pay", pot.clone(), payouts_account("USDC"));
         let cancel = self.leg("cancel", pot, main.clone());
@@ -255,6 +267,8 @@ impl Order {
                 self.save(d, "reserved")?;
             }
             if decision != Decision::Ready {
+                #[cfg(debug_assertions)]
+                eprintln!("bank order needs review or updated pause history");
                 return self.save(d, &self.stage.clone());
             }
             // Never rebuild a past dispatch by taking from Spending a second time.
@@ -449,7 +463,7 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
     };
     // A busy plan can outlive the readings taken before its lock. Reacquire
     // fresh readings outside the lock. Never repeat an external submission.
-    let mut retries = 2;
+    let started = std::time::Instant::now();
     let (order, ask) = loop {
         let before = load()?;
         if matches!(
@@ -466,10 +480,28 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
         let (order, ask) = with_lock(d.store(), "bank-pay", plan, || {
             let mut order = load()?;
             if order != before || !checks.observed.current() {
+                #[cfg(debug_assertions)]
+                eprintln!(
+                    "bank order recheck: changed={}, expired={}, waited={:?}",
+                    order != before,
+                    !checks.observed.current(),
+                    started.elapsed()
+                );
                 return Ok((order, false));
             }
             let held = custody.bank_for(user).ok_or_else(unavailable)?;
             if let Err(e) = order.prepare(d, &checks, allowed, &held) {
+                #[cfg(debug_assertions)]
+                eprintln!(
+                    "bank order prepare: {}, expired={}, waited={:?}",
+                    match &e {
+                        Refusal::Bank(b) => b.row.code,
+                        Refusal::Trpc(_) => "service",
+                        Refusal::Other(_) => "storage",
+                    },
+                    !checks.observed.current(),
+                    started.elapsed()
+                );
                 if over_the_day(&e) && order.stage == "cancelled" {
                     return Err(e);
                 }
@@ -484,8 +516,11 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
             Ok((order, ask))
         })?;
 
-        if !ask && !order.sent && retries > 0 && !checks.observed.current() {
-            retries -= 1;
+        if !ask
+            && !order.sent
+            && !checks.observed.current()
+            && started.elapsed() < std::time::Duration::from_secs(12)
+        {
             continue;
         }
         break (order, ask);
