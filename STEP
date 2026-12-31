@@ -1,7 +1,6 @@
-const b = page.getByRole('button', { name: /Hold to sell/ });
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(12000);
-await t.snap('wallet-placed');
-const body = await page.locator('body').innerText();
-const i = body.lastIndexOf('Ethereum | ');
-return { text: body.slice(-1400).replace(/\n+/g,' | '), press: (await kit.pressable(page)).slice(-500) };
+await page.getByRole('button', { name: 'Stop it' }).click();
+await page.waitForTimeout(2500);
+await t.snap('wallet-stop-1');
+const read = async () => { const b = await page.locator('body').innerText(); const i = b.indexOf('Sell 1 ETH at'); return b.slice(i, i+900).replace(/\n+/g,' | '); };
+const a = await read(); const press = (await kit.pressable(page)).slice(-400);
+return { a, press };
