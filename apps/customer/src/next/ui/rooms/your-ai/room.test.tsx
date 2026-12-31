@@ -3,7 +3,7 @@
 import { act, type ComponentProps, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Candle, Known, Live, Plug, Who } from '../../../plug.ts';
+import type { Account, Candle, Known, Live, Plug, Who } from '../../../plug.ts';
 import type { AlonePart, AloneRun } from '../../../plug/alone.ts';
 import type { LabDraft, LabIdea, LabPart, LabResult, LabRow, LabTest } from '../../../plug/lab.ts';
 import type { AssistantInbox, AssistantInvite, AssistantJob } from '../../../plug/person.ts';
@@ -131,7 +131,7 @@ function device(of: () => JSX.Element, plug: Partial<Plug> = {}) {
   };
 }
 
-function trading() {
+function trading(more: Partial<Plug> = {}) {
   const list = said<{ enabled: boolean; canStart: boolean; jobs: AssistantJob[] }>({ enabled: true, canStart: true, jobs: [job] }),
     runs = said<readonly AloneRun[]>([]),
     start = vi.fn<AlonePart['start']>(async () => ({ is: 'trades', id: ID })),
@@ -156,7 +156,15 @@ function trading() {
     lab = partial<LabPart>({ test: () => test }),
     stop = vi.fn<AlonePart['stop']>(async () => ({ ok: true })),
     bringBack = vi.fn<AlonePart['bringBack']>(async () => ({ ok: true, amount: '200' })),
-    alone = partial<AlonePart>({ runs, start, stop, bringBack, begun: () => null, result: () => still({ is: 'loading' }) }),
+    alone = partial<AlonePart>({
+      runs,
+      start,
+      stop,
+      bringBack,
+      begun: () => null,
+      result: () => still({ is: 'loading' }),
+      free: still({ is: 'known', at: NOW, value: [] }),
+    }),
     plug = partial<Plug>({
       alone,
       lab,
@@ -165,6 +173,7 @@ function trading() {
       }),
       account: still({ is: 'loading' }),
       markets: still({ is: 'loading' }),
+      ...more,
     });
   const Page = (): JSX.Element => {
     const room = useRoom(plug, ''),
@@ -177,7 +186,14 @@ function trading() {
         <Stops entry={room.entry} alone={room.alone} />
         <output>{room.run}</output>
         {what.asks ? (
-          <AsksToRun {...{ inbox, lab, alone, idea, limits, hold }} job={one} testId="first" again={what.again} refused={what.refused} />
+          <AsksToRun
+            {...{ inbox, lab, alone, idea, limits, hold }}
+            job={one}
+            testId="first"
+            again={what.again}
+            refused={what.refused}
+            stands={!!room.entry}
+          />
         ) : null}
       </>
     );
@@ -280,6 +296,39 @@ it('says on every device that a refused start didn’t begin, and why', async ()
   expect(phone.host.querySelector('output')?.textContent).toBe('waiting');
   expect(phone.says()).not.toContain('It didn’t start');
   expect(phone.says()).toContain('$200');
+});
+// Catches: a yes to more money than there is. The exchange turns the move down, and that start is over for good.
+it('asks for no yes while less can go to it than it gets, and says how much there is', async () => {
+  const account = (withdrawable: string) =>
+      partial<Plug>({ account: still({ is: 'known' as const, at: NOW, value: partial<Account>({ free: withdrawable, withdrawable }) }) }),
+    little = trading(account('199.99')),
+    laptop = little.open();
+  await laptop.draw();
+  expect(laptop.says()).toContain('You have $199.99 free. It gets $200, so it can’t begin');
+  expect(laptop.names()).not.toContain('Check it before it trades');
+  // Its money lies in its own account already, so what is free elsewhere says nothing.
+  await act(async () => {
+    little.list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first' }] });
+    little.runs.now([ran({ state: 'waiting', worth: '200', began: null })]);
+  });
+  expect(laptop.says()).not.toContain('it can’t begin');
+  const enough = trading(account('200')).open();
+  await enough.draw();
+  expect(enough.names()).toContain('Check it before it trades');
+});
+it('says why a start that is over never traded', async () => {
+  const { list, runs, open } = trading(),
+    words = 'The exchange turned it down.',
+    phone = open();
+  list.now({
+    enabled: true,
+    canStart: true,
+    jobs: [{ ...job, reviewedTest: 'first', refused: { at: '2026-12-31T06:00:00.000Z', words } }],
+  });
+  runs.now([ran({ state: 'over', began: null, ended: NOW, worth: '0' })]);
+  await phone.draw();
+  expect(phone.says()).toContain('It never traded.');
+  expect(phone.says()).toContain(words);
 });
 it('says nothing of a refusal where something of the start stands, or nobody knows', async () => {
   for (const answer of [
