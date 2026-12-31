@@ -1,10 +1,2 @@
-const b = B.t, p = b.page, S = kit.wait;
-const r = p.getByRole('button', { name: 'Review', exact: true }).last(); print('Review off: ' + await r.isDisabled());
-await p.getByRole('button', { name: /Pay somebody/ }).first().click(); await S(1500);
-await p.locator('input[placeholder="0"]:visible').first().fill('5');
-await p.getByPlaceholder('Their @handle').first().fill('@' + (globalThis.W?.other ?? 'trader_f94003b8c72f')); await S(2500);
-const rr = p.getByRole('button', { name: 'Review', exact: true }).last(); print('off: ' + await rr.isDisabled().catch(() => 'none'));
-await rr.click({ timeout: 4000 }).catch((e) => print('not pressed')); await S(2000);
-await B.hold(p, /[Hh]old to/).catch(() => print('nothing to hold')); await S(3500); await b.snap('f-person');
-print((await p.locator('.y-wrong:visible, [role=alert]:visible, [role=status]:visible').allInnerTexts()).join(' / ').slice(0, 600)); print((await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(-500));
-print('passkeys ' + await p.evaluate(() => (window.__pk ?? []).join()));
+const b = B.t, p = b.page; await b.snap('f-now');
+print((await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(-1100)); print('passkeys ' + await p.evaluate(() => (window.__pk ?? []).join()));
