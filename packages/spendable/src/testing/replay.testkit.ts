@@ -4,7 +4,7 @@
  */
 import type { PublicAccount, PublicOrder, PublicPosition } from '@intafaced/account-reader';
 import { parseAmount } from '@intafaced/money-math';
-import type { Sight, Way } from './index.js';
+import type { Sight, Way } from '../index.js';
 
 /** Hour by hour: open, high, low, close. */
 export type Bars = Readonly<Record<string, readonly (readonly number[])[]>>;

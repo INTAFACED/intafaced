@@ -2,7 +2,7 @@ import type { PublicAccount } from '@intafaced/account-reader';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import { expect, test } from 'vitest';
 import { leaves, mayLeave, withStop, type Leaves, type Sight } from './index.js';
-import { sightOf, wayOf, type Made } from './replay.testkit.js';
+import { sightOf, wayOf, type Made } from './testing/replay.testkit.js';
 
 /** $5,000 in trading, long 0.5 BTC from 50,000 at 10×, and a stop at 48,000. */
 const at = (mark: number, stop = 48_000, shares = false): Made => ({

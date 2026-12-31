@@ -322,6 +322,9 @@ importers:
       '@intafaced/money-math':
         specifier: workspace:*
         version: link:../../packages/money-math
+      '@intafaced/spendable':
+        specifier: workspace:*
+        version: link:../../packages/spendable
       '@intafaced/venue-contracts':
         specifier: workspace:*
         version: link:../../packages/venue-contracts

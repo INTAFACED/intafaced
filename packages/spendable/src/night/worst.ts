@@ -12,6 +12,7 @@ import {
   max,
   min,
   mul,
+  must,
   parse,
   profitAt,
   sum,
@@ -57,8 +58,12 @@ export const THIN = parse('0.08') / 3n;
 
 /** Orders farther away than this don't count: with that ordinary miss, a stop would leave there what it still has to sell. */
 const REACH = parse('0.08');
+interface Sized {
+  dir: Dir;
+  size: Amount;
+}
 /** How far below its price now a long would sell all of itself into this book, on average. Null: the book can't take it. */
-export function pushOf(dir: Dir, size: Amount, book: PublicBook, mark: Amount): Amount | null {
+export function pushOf({ dir, size }: Sized, book: PublicBook, mark: Amount): Amount | null {
   let left = size;
   let cost = 0n;
   for (const level of dir === 1 ? book.bids : book.asks) {
@@ -71,7 +76,7 @@ export function pushOf(dir: Dir, size: Amount, book: PublicBook, mark: Amount): 
   return left > 0n || mark <= 0n ? null : ((cost / size) * ONE) / mark;
 }
 /** So much of it this book takes within the same bounds. A tenth stays out, because a book moves, and the rest has three figures. */
-export function fitsIn(dir: Dir, size: Amount, book: PublicBook, mark: Amount, step: Amount): Amount {
+export function fitsIn({ dir, size }: Sized, book: PublicBook, { mark, step }: { mark: Amount; step: Amount }): Amount {
   const far = mul(mark, THIN);
   let have = 0n;
   let cost = 0n;
@@ -97,7 +102,11 @@ const COST = { times: 3n, least: parse('0.0001'), most: parse('0.005'), aside: p
  * with the price, and so does what it pays: it counts as if it stood all night at its farthest stop, or at its forced close where no stop
  * covers all of it.
  */
-export function later(place: Place, look: Look, hours: number, money: boolean, outsOf: (p: Pos) => readonly Sure[]): Place {
+export function later(
+  place: Place,
+  look: Look,
+  { hours, money, outsOf }: { hours: number; money: boolean; outsOf: (p: Pos) => readonly Sure[] },
+): Place {
   const then = copyOf(place);
   const sums = figures(place, look);
   for (const [i, p] of then.pos.entries()) {
@@ -109,7 +118,7 @@ export function later(place: Place, look: Look, hours: number, money: boolean, o
       const last = outs.reduce((a, x) => max(a, x.price), 0n);
       return sum(outs.map(({ size }) => size)) >= p.size || !money
         ? last
-        : max(last, forcedCloseOf(place, look, place.pos[i]!, sums) ?? 0n);
+        : max(last, forcedCloseOf(place, look, { p: must(place.pos[i]), f: sums }) ?? 0n);
     };
     const rate = min(COST.most, max(COST.least, COST.times * BigInt(p.dir) * (price?.funding ?? 0n)));
     const share = hours === 0 ? 0n : rate * BigInt(hours) + COST.aside;
@@ -213,10 +222,10 @@ function fewer<T extends Sure>(l: Leg, all: readonly T[]): readonly T[] {
   return Array.from({ length: Math.ceil(all.length / many) }, (_, i) => {
     const some = sorted.slice(i * many, (i + 1) * many);
     return {
-      ...some.at(-1)!,
-      near: some[0]!.price,
+      ...must(some.at(-1)),
+      near: must(some[0]).price,
       size: sum(some.map(({ size }) => size)),
-      worst: some.reduce((worst, x) => (beyond(l, x.worst, worst) ? x.worst : worst), some[0]!.worst),
+      worst: some.reduce((worst, x) => (beyond(l, x.worst, worst) ? x.worst : worst), must(some[0]).worst),
     };
   });
 }
@@ -239,4 +248,4 @@ export function takes(one: Leg, past = MOST): Amount {
 }
 /** The money behind a position with margin of its own, or behind all that share the account's. */
 export const behind = (place: Place, look: Look, p: Pos): Amount =>
-  p.iso === null ? figures(place, look).shared : p.iso + profitAt(p, look.mark(p.market)!);
+  p.iso === null ? figures(place, look).shared : p.iso + profitAt(p, must(look.mark(p.market)));

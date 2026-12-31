@@ -1,7 +1,7 @@
 import { parseAmount } from '@intafaced/money-math';
 import { expect, test } from 'vitest';
 import { payFrom, spendable, type Pockets } from './index.js';
-import { luckOf } from './replay.testkit.js';
+import { luckOf } from './testing/replay.testkit.js';
 
 const $ = parseAmount;
 const spending = (balance: string, held = '0', bills = '0') => ({ balance: $(balance), held: $(held), bills: $(bills) });

@@ -12,6 +12,7 @@ import {
   max,
   min,
   mul,
+  must,
   parse,
   sizeStep,
   sum,
@@ -85,13 +86,13 @@ export function stopsOf(open: Open, mark: Amount): { firm: readonly Exit[]; sure
 }
 
 /** `sums` are those of the whole place. */
-export function rowOf(open: Open, pos: Pos, place: Place, f: Facts, sums: Figures): Row {
-  const market = f.look.market(open.market)!;
-  const price = f.look.live(open.market)!;
+export function rowOf(f: Facts, { open, pos, place, sums }: { open: Open; pos: Pos; place: Place; sums: Figures }): Row {
+  const market = must(f.look.market(open.market));
+  const price = must(f.look.live(open.market));
   const { mark } = price;
   const dir = BigInt(open.dir);
   const shown = open.forced;
-  const ours = f.money ? forcedCloseOf(place, f.look, pos, sums) : shown;
+  const ours = f.money ? forcedCloseOf(place, f.look, { p: pos, f: sums }) : shown;
   const nearer = open.dir === 1 ? max : min;
   const forced = ours === null || shown === null ? (ours ?? shown) : nearer(ours, shown);
   const { firm, sure } = stopsOf(open, mark);
@@ -148,7 +149,7 @@ export const takesAtWorst = (r: Row): Amount => (isCovered(r) ? takes(r) : takes
 export const total = (rows: readonly Row[], of: (r: Row) => Amount): Amount => sum(rows.map(of));
 
 /** `was` is the same place before the night's funding: there the exchange shows its own forced closes. */
-export function potsOf(rows: readonly Row[], place: Place, was: Place, look: Look, spent: Amount): Pot[] {
+export function potsOf(rows: readonly Row[], { place, was, look, spent }: { place: Place; was: Place; look: Look; spent: Amount }): Pot[] {
   const before = figures(was, look);
   const mine = rows.filter((r) => r.place === place);
   const shared = mine.filter((r) => r.pos.iso === null);
@@ -156,12 +157,7 @@ export function potsOf(rows: readonly Row[], place: Place, was: Place, look: Loo
     // Where the exchange shows a forced close that is a little nearer than ours, it is right.
     const less = pot.reduce((most, r) => {
       const { open } = r;
-      const ours = forcedCloseOf(
-        was,
-        look,
-        was.pos.find(({ market }) => market === open.market)!,
-        before,
-      );
+      const ours = forcedCloseOf(was, look, { p: must(was.pos.find(({ market }) => market === open.market)), f: before });
       if (open.forced === null || ours === null) return most;
       return max(most, stands(r, ours) - stands(r, open.forced));
     }, 0n);
@@ -169,7 +165,7 @@ export function potsOf(rows: readonly Row[], place: Place, was: Place, look: Loo
       rows: pot,
       still: total(pot, takesNow),
       worst: 0n,
-      money: behind(place, look, pot[0]!.pos) - less,
+      money: behind(place, look, must(pot[0]).pos) - less,
       spent: pot === shared ? spent : 0n,
     };
   });
@@ -303,8 +299,7 @@ function priceAt(r: Row, step: number): Amount | null {
 export function repairsOf(
   pot: Pot,
   fits: Facts['fits'],
-  worstDay?: Readonly<Record<MarketId, WorstDay>> | null,
-  first?: ReadonlyMap<MarketId, Repair>,
+  { worstDay, first }: { worstDay?: Readonly<Record<MarketId, WorstDay>> | null; first?: ReadonlyMap<MarketId, Repair> } = {},
 ): Repairs {
   const { rows, money } = fitted(pot, fits);
   const missing = rows.filter(({ what }) => what !== null);
@@ -319,9 +314,9 @@ export function repairsOf(
   const many = (r: Row): boolean => old(r).length > ONE_BY_ONE;
   const given = missing.map((r) => first?.get(r.open.market));
   if (given.length > 0 && !given.includes(undefined)) {
-    const legs = missing.map((r, i) => legOf(r, given[i]!.price, given[i]!.instead ? [] : old(r)));
-    const by = new Map(missing.map((r, i): [MarketId, Repair] => [r.open.market, given[i]!]));
-    if (missing.every((r, i) => ahead(r.pos, r.mark, given[i]!.price))) return { by, short: max(0n, inDanger(legs)) };
+    const legs = missing.map((r, i) => legOf(r, must(given[i]).price, must(given[i]).instead ? [] : old(r)));
+    const by = new Map(missing.map((r, i): [MarketId, Repair] => [r.open.market, must(given[i])]));
+    if (missing.every((r, i) => ahead(r.pos, r.mark, must(given[i]).price))) return { by, short: max(0n, inDanger(legs)) };
   }
   const insteadModes = missing.some((r) => old(r).length > 0) ? [false, true] : [false];
 
@@ -331,13 +326,13 @@ export function repairsOf(
     if (wideByRow.some((p) => p !== null)) {
       const tops = missing.map((r, i) => wideByRow[i] ?? priceAt(r, 0));
       if (!tops.includes(null)) {
-        const topStops = tops as Amount[];
-        const topAway = missing.map((r, i) => abs(r.mark - topStops[i]!));
-        const floorAway = missing.map((r, i) => min(topAway[i]!, mul(r.mark, CLOSE)));
+        const topStops = tops.map((x) => must(x));
+        const topAway = missing.map((r, i) => abs(r.mark - must(topStops[i])));
+        const floorAway = missing.map((r, i) => min(must(topAway[i]), mul(r.mark, CLOSE)));
         const priceAtFactor = (r: Row, i: number, factor: Amount): Amount | null => {
-          if (factor === ONE) return topStops[i]!;
+          if (factor === ONE) return must(topStops[i]);
           const dir = BigInt(r.pos.dir);
-          const away = min(topAway[i]!, max(floorAway[i]!, mul(topAway[i]!, factor)));
+          const away = min(must(topAway[i]), max(must(floorAway[i]), mul(must(topAway[i]), factor)));
           const raw = r.mark - dir * away;
           if (raw <= 0n) return null;
           const price = toStep(r.market, raw, r.pos.dir === 1 ? 'up' : 'down');
@@ -355,15 +350,15 @@ export function repairsOf(
           const holdsAt = (factor: Amount): Amount[] | null => {
             const prices = missing.map((r, i) => priceAtFactor(r, i, factor));
             if (prices.includes(null)) return null;
-            const valid = prices as Amount[];
-            const legs = missing.map((r, i) => legOf(r, valid[i]!, instead ? [] : old(r)));
+            const valid = prices.map((x) => must(x));
+            const legs = missing.map((r, i) => legOf(r, must(valid[i]), instead ? [] : old(r)));
             return inDanger(legs, most) <= 0n ? valid : null;
           };
           const full = holdsAt(ONE);
           if (full !== null) {
             const by = missing.map((r, i): [MarketId, Repair] => [
               r.open.market,
-              { price: full[i]!, instead: instead && old(r).length > 0 },
+              { price: must(full[i]), instead: instead && old(r).length > 0 },
             ]);
             return { by: new Map(by), short: 0n, wide: true };
           }
@@ -380,7 +375,10 @@ export function repairsOf(
               high = middle;
             }
           }
-          const by = missing.map((r, i): [MarketId, Repair] => [r.open.market, { price: best[i]!, instead: instead && old(r).length > 0 }]);
+          const by = missing.map((r, i): [MarketId, Repair] => [
+            r.open.market,
+            { price: must(best[i]), instead: instead && old(r).length > 0 },
+          ]);
           return { by: new Map(by), short: 0n, wide: true };
         }
       }
@@ -392,8 +390,11 @@ export function repairsOf(
     for (let step = 0; step < STEPS; step += 1) {
       const prices = missing.map((r) => priceAt(r, step));
       if (prices.includes(null)) break;
-      if (inDanger(missing.map((r, i) => legOf(r, prices[i]!, instead ? [] : old(r)))) > 0n) continue;
-      const by = missing.map((r, i): [MarketId, Repair] => [r.open.market, { price: prices[i]!, instead: instead && old(r).length > 0 }]);
+      if (inDanger(missing.map((r, i) => legOf(r, must(prices[i]), instead ? [] : old(r)))) > 0n) continue;
+      const by = missing.map((r, i): [MarketId, Repair] => [
+        r.open.market,
+        { price: must(prices[i]), instead: instead && old(r).length > 0 },
+      ]);
       return { by: new Map(by), short: 0n };
     }
   }
@@ -407,7 +408,7 @@ export function repairsOf(
     by.set(r.open.market, { price, instead: many(r) });
     return legOf(r, price, many(r) ? [] : old(r));
   });
-  return { by, short: all.includes(null) ? null : inDanger(all as Leg[]) };
+  return { by, short: all.includes(null) ? null : inDanger(all.map((x) => must(x))) };
 }
 
 /** A single consolidated full-position stop at `price`, accounting for the exchange's 10% worst-case stop slippage. */
@@ -500,7 +501,7 @@ export function shrinkHeaviestOf(pot: Pot, fits: Facts['fits']): ShrinkOffer | n
     if (va !== vb) return va > vb ? -1 : 1;
     return a.open.market < b.open.market ? -1 : a.open.market > b.open.market ? 1 : 0;
   });
-  const heaviest = ranked[0]!;
+  const heaviest = must(ranked[0]);
   const size = heaviest.pos.size;
   if (size <= 0n || heaviest.mark <= 0n) return null;
   const step = sizeStep(heaviest.market);
@@ -594,7 +595,7 @@ export function togetherPlanOf(pot: Pot, fits: Facts['fits']): TogetherPlan | nu
       takesAtWorst,
     );
     const meta = covered.map((r) => {
-      const curPrice = r.outs.at(-1)!.price;
+      const curPrice = must(r.outs.at(-1)).price;
       const curAway = r.mark > 0n ? div(abs(r.mark - curPrice), r.mark) : 0n;
       const floorAway = min(curAway, CLOSE);
       return { r, curPrice, curAway, floorAway };

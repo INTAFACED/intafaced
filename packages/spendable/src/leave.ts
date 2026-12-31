@@ -7,7 +7,7 @@ import type { PublicAccount, PublicOrder } from '@intafaced/account-reader';
 import type { Doubt, Missing, Reason } from './night/answer.js';
 import { factsOf, type Facts, type Sight } from './night/facts.js';
 import { judge, nothingMissing, roomOf, type Judged } from './night/judge.js';
-import { abs, div, max, min, mul, ONE, parse, toStep, type Amount, type MarketId } from './night/sums.js';
+import { abs, div, max, min, mul, must, ONE, parse, toStep, type Amount, type MarketId } from './night/sums.js';
 
 const CENT = parse('0.01');
 const ZERO: Amount = 0n;
@@ -107,7 +107,8 @@ interface Most {
   readonly amount: Amount;
   readonly held: 'free' | 'trades' | 'small';
 }
-function mostBy(sight: Sight, facts: Facts, way: Way, free: Amount): Most {
+function mostBy(sight: Sight, facts: Facts, way: Way): Most {
+  const free = must(way.free);
   const limit = floorCents(way.most === null ? free : min(free, way.most));
   const amount = mostOf(sight, facts, limit);
   if (amount <= way.fee || (way.least !== null && amount < way.least)) return { amount: ZERO, held: amount < limit ? 'trades' : 'small' };
@@ -130,33 +131,32 @@ export function leaves(sight: Sight, way: Way, worth: Amount = parse('50')): Lea
   const none = { next: null, reason: null } as const;
   if (answer.is === 'cant tell') return { ...none, amount: null, arrives: null, held: 'unread', reason: answer.doubts[0] ?? null };
   if (way.free === null) return { ...none, amount: null, arrives: null, held: 'unread' };
-  const { free } = way;
-
   /** What could leave with this stop. Null: something else would still be missing, or it frees too little. */
-  const after = (market: MarketId, price: Amount, first: boolean, now: Amount): NextStop | null => {
+  const after = ({ market, price, first }: Pick<NextStop, 'market' | 'price' | 'first'>, now: Amount): NextStop | null => {
     const later: Sight = { ...sight, account: withStop(sight.account, market, price) };
     const then = factsOf(later);
     if (then.doubts.length > 0 || !nothingMissing(then)) return null;
-    const { amount } = mostBy(later, then, way, free);
+    const { amount } = mostBy(later, then, way);
     const more = max(ZERO, amount - way.fee) - now;
     return more >= worth ? { market, price, first, amount, more } : null;
   };
 
   if (answer.is === 'not yet') {
-    const reason = answer.why[0]!;
+    const reason = must(answer.why[0]);
     const fix = reason.market === null ? undefined : repairs.get(reason.market);
     const named = reason.price == null || reason.each != null ? undefined : fix;
-    const next = reason.market === null || named === undefined ? null : after(reason.market, named.price, true, ZERO);
+    const next =
+      reason.market === null || named === undefined ? null : after({ market: reason.market, price: named.price, first: true }, ZERO);
     return { amount: ZERO, arrives: ZERO, held: 'missing', reason, next };
   }
 
-  const { amount, held } = mostBy(sight, facts, way, free);
+  const { amount, held } = mostBy(sight, facts, way);
   const arrives = max(ZERO, amount - way.fee);
   let next: NextStop | null = null;
   if (held === 'trades') {
     for (const row of answer.rows) {
       const price = nearer(sight, row);
-      const one = price === null ? null : after(row.market, price, false, arrives);
+      const one = price === null ? null : after({ market: row.market, price, first: false }, arrives);
       if (one !== null && (next === null || one.more > next.more)) next = one;
     }
   }

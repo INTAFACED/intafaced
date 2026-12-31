@@ -18,6 +18,12 @@ export type MarketId = string;
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 
+/** What has to be there. Where it isn't, there is no answer, and whoever asked says so. */
+export function must<T>(x: T | null | undefined): T {
+  if (x === null || x === undefined) throw new Error('A part of the account is missing.');
+  return x;
+}
+
 export type Dir = 1 | -1;
 export const dirOf = (side: 'long' | 'short' | 'buy' | 'sell'): Dir => (side === 'long' || side === 'buy' ? 1 : -1);
 export const shortName = (id: MarketId): string => id.replace(/^[^:]*:/, '').replace(/\/.*$/, '');
@@ -111,7 +117,7 @@ function stepsOf(m: Rules): readonly Step[] {
 /** What the exchange wants kept for a position of this value. */
 export function maintenance(m: Rules, value: Amount): Amount {
   const all = stepsOf(m);
-  const step = all.findLast((x) => value >= x.from) ?? all[0]!;
+  const step = all.findLast((x) => value >= x.from) ?? must(all[0]);
   return mul(value, step.rate, 'ceil') - step.less;
 }
 
@@ -145,7 +151,7 @@ export function figures(s: Place, look: Look): Figures {
  * price − side × (money behind − what is wanted) ÷ size ÷ (1 − rate × side), with the step that holds at that price. `money` is what
  * stands behind the position, `others` what the other positions on the same money need. Null when no price above zero gets there.
  */
-function forcedAt(m: Rules, p: Pos, mark: Amount, money: Amount, others: Amount): Amount | null {
+function forcedAt(m: Rules, p: Pos, { mark, money, others }: Readonly<Record<'mark' | 'money' | 'others', Amount>>): Amount | null {
   if (p.size <= 0n) return null;
   const dir = BigInt(p.dir);
   const all = stepsOf(m);
@@ -169,12 +175,13 @@ function forcedAt(m: Rules, p: Pos, mark: Amount, money: Amount, others: Amount)
   }
   return best ?? edge;
 }
-export function forcedCloseOf(s: Place, look: Look, p: Pos, f: Figures = figures(s, look)): Amount | null {
+/** `f`: the figures of `s`, where whoever asks has them already. */
+export function forcedCloseOf(s: Place, look: Look, { p, f = figures(s, look) }: { p: Pos; f?: Figures }): Amount | null {
   const m = look.market(p.market);
   const mark = look.mark(p.market);
   if (m === null || mark === null) return null;
-  if (p.iso !== null) return forcedAt(m, p, mark, p.iso + profitAt(p, mark), 0n);
-  return forcedAt(m, p, mark, f.shared, f.needs - maintenance(m, valueAt(p, mark)));
+  if (p.iso !== null) return forcedAt(m, p, { mark, money: p.iso + profitAt(p, mark), others: 0n });
+  return forcedAt(m, p, { mark, money: f.shared, others: f.needs - maintenance(m, valueAt(p, mark)) });
 }
 
 /** Five figures that count, and never more decimals than the market allows. A whole number is always allowed. */

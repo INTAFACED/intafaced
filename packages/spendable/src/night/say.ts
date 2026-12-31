@@ -2,7 +2,7 @@
 import type { PublicOrder } from '@intafaced/account-reader';
 import type { Answer, Doubt, Reason } from './answer.js';
 import type { Repair, Row, ShrinkOffer, TightenedStop } from './rows.js';
-import { ONE, shortName, type Amount, type MarketId, min, sum } from './sums.js';
+import { ONE, must, shortName, type Amount, type MarketId, min, sum } from './sums.js';
 import { names, num, pct, some } from './words.js';
 
 export const guardWord = (dir: 1 | -1): 'auto-sell' | 'auto-close' => (dir === 1 ? 'auto-sell' : 'auto-close');
@@ -129,20 +129,21 @@ export const togetherTodo = (short: Amount | null, r: Row, rows: readonly Row[] 
     ? `Move the ${g} nearer, or make a position smaller.`
     : `Move the ${g} nearer, make a position smaller, or add about ${about(short, r)}.`;
 };
-export function togetherTightenTodo(
-  stops: readonly TightenedStop[],
-  loss: Amount,
-  short: Amount | null,
-  r: Row,
-  rows: readonly Row[] = [r],
-): string {
+/** The trades of one pile, and how much money is missing behind them. Null: nobody can say. */
+interface Together {
+  rows: readonly Row[];
+  short: Amount | null;
+}
+export function togetherTightenTodo(stops: readonly TightenedStop[], loss: Amount, { rows, short }: Together): string {
+  const r = must(rows[0]);
   const list = stops.map((s) => `${shortName(s.market)} to ${num(s.price)}`).join(', ');
   const lossNote = `new loss about ${about(loss, r)}`;
   const more = short === null ? '' : `, or add about ${about(short, r)}`;
   const g = groupGuard(rows);
   return `Move ${stops.length === 1 ? g : `${g}s`} closer (${list}; ${lossNote})${more}.`;
 }
-export function togetherShrinkTodo(shrink: ShrinkOffer, rows: readonly Row[], short: Amount | null, r: Row): string {
+export function togetherShrinkTodo(shrink: ShrinkOffer, { rows, short }: Together): string {
+  const r = must(rows[0]);
   const row = rows.find((x) => x.open.market === shrink.market) ?? r;
   const which = `your ${shortName(shrink.market)} ${row.pos.dir === 1 ? 'long' : 'short'}`;
   const action =
@@ -184,7 +185,7 @@ export function lineOf({ is, why, doubts, open, waits, rows = [], bare }: Line):
   const g = groupGuard(rows);
   switch (is) {
     case 'cant tell':
-      return doubts[0]!.words;
+      return must(doubts[0]).words;
     case 'not yet':
       return missingLine(why, bare);
     case 'go':
@@ -199,11 +200,11 @@ function missingLine(why: readonly Reason[], bare: string | null): string {
   // Those without a stop come first in `why`, so what is said of them never hides another reason.
   const more = why.length - (bare === null ? 1 : why.filter(({ what }) => what === 'no stop').length);
   if (bare !== null) return more === 0 ? bare : `${bare} ${more === 1 ? 'One more thing is' : `${more} more things are`} missing.`;
-  const said = why[0]!.words.replace(/\.$/, '');
+  const said = must(why[0]).words.replace(/\.$/, '');
   return more === 0 ? `${said}.` : `${said}, and ${some(more, 'more thing')} ${more === 1 ? 'is' : 'are'} missing.`;
 }
 function emptyLine(waits: readonly PublicOrder[]): string {
   if (waits.length === 0) return 'No position and no order that could open one.';
-  if (waits.length === 1) return `No position. An order to buy ${names([waits[0]!.coin])} waits. It can’t cost more than its price.`;
+  if (waits.length === 1) return `No position. An order to buy ${names([must(waits[0]).coin])} waits. It can’t cost more than its price.`;
   return `No position. ${waits.length} orders to buy coins wait. They can’t cost more than their price.`;
 }

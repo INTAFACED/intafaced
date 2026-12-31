@@ -49,6 +49,7 @@ import {
   max,
   min,
   mul,
+  must,
   parse,
   profitAt,
   shortName,
@@ -104,7 +105,7 @@ function rowsOf(f: Facts, places: readonly Place[]): Row[] {
       const open = f.positions.find(({ market }) => market === pos.market);
       return open === undefined || f.look.market(pos.market) === null || f.look.live(pos.market) === null
         ? []
-        : [rowOf(open, pos, place, f, sums)];
+        : [rowOf(f, { open, pos, place, sums })];
     });
   });
 }
@@ -116,7 +117,7 @@ function bareLineOf(f: Facts, rows: readonly Row[], { worstDay, bare }: How): st
     .filter(({ what }) => what === 'no stop')
     .map(({ open, pos, mark }): BareTrade => {
       const place = f.places.findIndex(({ pos: all }) => all.some(({ market }) => market === pos.market));
-      const behind = f.money && place >= 0 ? figures(f.places[place]!, f.look).shared + (f.shares ? f.spare : 0n) : 0n;
+      const behind = f.money && place >= 0 ? figures(must(f.places[place]), f.look).shared + (f.shares ? f.spare : 0n) : 0n;
       const money = pos.iso === null ? behind : open.margin;
       const value = valueAt(pos, mark);
       return {
@@ -181,11 +182,11 @@ function weighed(f: Facts): { places: Place[]; rows: Row[]; pots: Pot[]; buys: P
   const paid = f.shares ? sum(buys.map(({ size, price }) => mul(mul(size, price), WITH_FEE))) : 0n;
   const spent = max(0n, paid - f.spare);
   const places = f.places.map((place) => {
-    const then = later(place, look, hoursOf(f), f.money, sureOf);
+    const then = later(place, look, { hours: hoursOf(f), money: f.money, outsOf: sureOf });
     return { ...then, cash: then.cash - spent };
   });
   const rows = rowsOf(f, places);
-  const pots = f.money ? places.flatMap((place, i) => potsOf(rows, place, f.places[i]!, look, spent)) : [];
+  const pots = f.money ? places.flatMap((place, i) => potsOf(rows, { place, was: must(f.places[i]), look, spent })) : [];
   weighAlone(pots);
   // Dollars beyond what the exchange's own forced closes confirm, and that no waiting order takes.
   return { places, rows, pots, buys, unused: max(0n, f.spare - paid) };
@@ -205,7 +206,7 @@ export function nothingMissing(f: Facts): boolean {
  */
 export function roomOf(f: Facts): Amount | null {
   const { pots, unused } = weighed(f);
-  const pot = pots.find(({ rows }) => rows[0]!.pos.iso === null && (f.shares || !rows[0]!.open.market.includes(':')));
+  const pot = pots.find(({ rows }) => must(rows[0]).pos.iso === null && (f.shares || !must(rows[0]).open.market.includes(':')));
   if (pot === undefined) return null;
   const alone = pot.rows.map((r) => pot.still - takesNow(r) + takes(r));
   return pot.money + unused - alone.reduce(max, pot.worst);
@@ -217,8 +218,8 @@ export function judge(f: Facts, how: How = {}): Judged {
   const { doubts } = f;
 
   const found: Found[] = [];
-  const add = (what: Missing, market: MarketId | null, words: string, more: Partial<Found> = {}): void => {
-    found.push({ id: `${what}:${market ?? ''}`, what, market, words, todo: null, weight: 0n, ...more });
+  const add = (what: Missing, words: string, more: Partial<Found> = {}): void => {
+    found.push({ id: `${what}:${more.market ?? ''}`, what, market: null, words, todo: null, weight: 0n, ...more });
   };
   const stops = new Map<MarketId, Repair>();
   /** Whoever stands on the same money: a position with margin of its own alone, or all that share the account's. */
@@ -233,7 +234,7 @@ export function judge(f: Facts, how: How = {}): Judged {
     // Each stop holds alone, and not when all of them fire.
     const fall = missing.length === 0 && pot !== undefined && pot.worst > pot.money;
     const block = blockOf(f, pile);
-    const repairs = pot === undefined || missing.length === 0 || block !== null ? null : repairsOf(pot, f.fits, how.worstDay, how.first);
+    const repairs = pot === undefined || missing.length === 0 || block !== null ? null : repairsOf(pot, f.fits, how);
     for (const [id, one] of repairs?.by ?? []) stops.set(id, one);
     const allStopped = missing.length > 0 && pile.every((r) => r.what === null || r.what === 'late stop');
     const lateShrink =
@@ -255,7 +256,8 @@ export function judge(f: Facts, how: How = {}): Judged {
         parts,
       });
       const paid = r.paying ? paidWords(buys) : null;
-      add(r.what!, r.open.market, `${words}${paid?.words ?? ''}`, {
+      add(must(r.what), `${words}${paid?.words ?? ''}`, {
+        market: r.open.market,
         todo: `${todo}${paid?.todo ?? ''}`,
         // Where it has to be made smaller first, this is no price to copy yet.
         price: fix === null || fit !== null ? null : text(fix.price),
@@ -279,30 +281,30 @@ export function judge(f: Facts, how: How = {}): Judged {
       const short = cantJudge(f) ? null : pot.worst - pot.money;
       const plan = cantJudge(f) || block !== null ? null : togetherPlanOf(pot, f.fits);
       if (plan?.kind === 'stops') {
-        add('together', null, `${togetherWords(pile)}${paid?.words ?? ''}`, {
-          todo: `${togetherTightenTodo(plan.stops, plan.loss, short, pile[0]!, pile)}${paid?.todo ?? ''}`,
+        add('together', `${togetherWords(pile)}${paid?.words ?? ''}`, {
+          todo: `${togetherTightenTodo(plan.stops, plan.loss, { rows: pile, short })}${paid?.todo ?? ''}`,
           tighten: {
             stops: plan.stops.map((s) => ({ market: s.market, price: text(s.price), loss: text(s.loss) })),
             loss: text(plan.loss),
             covered: plan.covered,
           },
-          id: `together:${pile[0]!.open.market}`,
+          id: `together:${must(pile[0]).open.market}`,
         });
       } else if (plan?.kind === 'shrink') {
-        add('together', null, `${togetherWords(pile)} Moving the ${groupGuard(pile)}s closer isn’t enough.${paid?.words ?? ''}`, {
-          todo: `${togetherShrinkTodo(plan.shrink, pile, short, pile[0]!)}${paid?.todo ?? ''}`,
+        add('together', `${togetherWords(pile)} Moving the ${groupGuard(pile)}s closer isn’t enough.${paid?.words ?? ''}`, {
+          todo: `${togetherShrinkTodo(plan.shrink, { rows: pile, short })}${paid?.todo ?? ''}`,
           shrink: {
             market: plan.shrink.market,
             share: text(plan.shrink.share),
             close: text(plan.shrink.close),
             holds: plan.shrink.holds,
           },
-          id: `together:${pile[0]!.open.market}`,
+          id: `together:${must(pile[0]).open.market}`,
         });
       } else {
-        add('together', null, `${togetherWords(pile)}${paid?.words ?? ''}`, {
-          todo: `${togetherTodo(short, pile[0]!, pile)}${paid?.todo ?? ''}`,
-          id: `together:${pile[0]!.open.market}`,
+        add('together', `${togetherWords(pile)}${paid?.words ?? ''}`, {
+          todo: `${togetherTodo(short, must(pile[0]), pile)}${paid?.todo ?? ''}`,
+          id: `together:${must(pile[0]).open.market}`,
         });
       }
     }
@@ -310,10 +312,11 @@ export function judge(f: Facts, how: How = {}): Judged {
 
   const opens = opening(f);
   if (opens.length > 0)
-    add('opens', opens.length === 1 ? opens[0]!.coin : null, opensWords(opens), {
+    add('opens', opensWords(opens), {
+      market: opens.length === 1 ? must(opens[0]).coin : null,
       todo: opens.length === 1 ? 'Cancel it if you don’t want it.' : 'Cancel those you don’t want.',
     });
-  if (f.works.length > 0) add('works', null, worksWords(f.works), WORDS.works);
+  if (f.works.length > 0) add('works', worksWords(f.works), WORDS.works);
 
   found.sort((a, b) => RANK.indexOf(a.what) - RANK.indexOf(b.what) || (a.weight === b.weight ? 0 : a.weight > b.weight ? -1 : 1));
   const why: Reason[] = found.map(({ weight: _weight, ...reason }) => reason);

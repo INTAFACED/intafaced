@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { factsOf, leaves, mayLeave, without } from './index.js';
 import { nothingMissing } from './night/judge.js';
-import { after, lets, luckOf, make, sightOf, wayOf, type Bars, type Made } from './replay.testkit.js';
+import { after, lets, luckOf, make, sightOf, wayOf, type Bars, type Made } from './testing/replay.testkit.js';
 
 /** Real prices of 3 to 6 December 2026. BTC fell from 46,020 to 41,717 within one of these hours. */
-const { crash, bars } = JSON.parse(readFileSync(new URL('./december-4.fixture.json', import.meta.url), 'utf8')) as {
+const { crash, bars } = JSON.parse(readFileSync(new URL('./testing/december-4.fixture.json', import.meta.url), 'utf8')) as {
   crash: number;
   bars: Bars;
 };

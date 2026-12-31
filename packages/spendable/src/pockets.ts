@@ -5,7 +5,7 @@
  * told beside the number and is no part of it, because it takes minutes and a yes of its own (`leave.ts`). Borrowed money is no part of it either.
  * Each figure comes from the one book that keeps it, and one that couldn't be read is named as unread. It never counts as nothing.
  */
-import { max, min, type Amount } from './night/sums.js';
+import { max, min, must, type Amount } from './night/sums.js';
 
 const ZERO: Amount = 0n;
 
@@ -48,10 +48,10 @@ function partsOf({ spending, savings, wallet }: Pockets): Part[] {
 function reach(parts: readonly Part[], by: By): Amount | null {
   const read = parts.filter(({ pocket, amount }) => REACH[by].includes(pocket) && amount !== null);
   // Without Spending nobody knows whether something is owed there, and a card has nowhere to take it from.
-  if (read.length === 0 || (by === 'card' && read[0]!.pocket !== 'spending')) return null;
+  if (read.length === 0 || (by === 'card' && must(read[0]).pocket !== 'spending')) return null;
   return max(
     ZERO,
-    read.reduce((all, { amount }) => all + amount!, ZERO),
+    read.reduce((all, { amount }) => all + must(amount), ZERO),
   );
 }
 
@@ -77,9 +77,10 @@ export type Paying =
 export function payFrom(pockets: Pockets, amount: Amount, by: By): Paying {
   if (amount <= ZERO) throw new RangeError('A payment needs an amount above zero.');
   const parts = partsOf(pockets).filter(({ pocket }) => REACH[by].includes(pocket));
-  if (parts[0]!.amount === null) return { is: 'unread', pockets: ['spending'] };
+  const spending = must(parts[0]).amount;
+  if (spending === null) return { is: 'unread', pockets: ['spending'] };
   const from: { pocket: Pocket; amount: Amount }[] = [];
-  let owed = max(ZERO, -parts[0]!.amount);
+  let owed = max(ZERO, -spending);
   let left = amount;
   for (const { pocket, amount: has } of parts) {
     if (has === null || has <= ZERO) continue;

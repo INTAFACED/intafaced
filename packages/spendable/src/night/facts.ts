@@ -12,6 +12,7 @@ import {
   forcedCloseOf,
   min,
   mul,
+  must,
   parse,
   shortName,
   sizeStep,
@@ -117,7 +118,7 @@ export interface Facts {
   money: boolean;
 }
 
-const doubt = (what: Doubt, words: string, todo: string | null = null, id: string = what): Reason<Doubt> => ({
+const doubt = (what: Doubt, words: string, { todo = null, id = what }: { todo?: string | null; id?: string } = {}): Reason<Doubt> => ({
   id,
   what,
   market: null,
@@ -190,7 +191,7 @@ function placeOf(cash: Amount, open: readonly Open[]): Place {
 /** The most the exchange sells in one order at the market. Null: not known. */
 export const atOnce = (m: Rules | null): Amount | null => {
   const best = m?.steps[0]?.maxLeverage;
-  return best === undefined ? null : parse(AT_ONCE.find(([from]) => best >= from)![1]);
+  return best === undefined ? null : parse(must(AT_ONCE.find(([from]) => best >= from))[1]);
 };
 
 /** In how many orders so much of it has to be closed at this price, and how much each of them closes. Null: one is enough, or nobody knows. */
@@ -212,12 +213,7 @@ export function odd(place: Place, look: Look, shown: readonly Open[]): Open | nu
   const HAIR = parse('0.000001');
   return (
     shown.find((p) => {
-      const ours = forcedCloseOf(
-        place,
-        then,
-        place.pos.find(({ market }) => market === p.market)!,
-        sums,
-      );
+      const ours = forcedCloseOf(place, then, { p: must(place.pos.find(({ market }) => market === p.market)), f: sums });
       if (ours === null || p.forced === null) return ours !== p.forced;
       // Two parts in a hundred of the way there: rounding to the market's step fits in, another way of counting margin doesn't.
       return abs(ours - p.forced) * 50n > abs(p.mark - p.forced) + HAIR;
@@ -248,15 +244,13 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
   const out: Reason<Doubt>[] = open
     .filter(({ market }) => fullMarkets?.includes(market))
     .map(({ market, dir }) =>
-      doubt(
-        'unread',
-        `${shortName(market)} is full. The exchange may turn an ${dir === 1 ? 'auto-sell' : 'auto-close'} down there.`,
-        'Close it, or stay with it.',
-        `full:${market}`,
-      ),
+      doubt('unread', `${shortName(market)} is full. The exchange may turn an ${dir === 1 ? 'auto-sell' : 'auto-close'} down there.`, {
+        todo: 'Close it, or stay with it.',
+        id: `full:${market}`,
+      }),
     );
   const unread = (id: string, words: string): void => {
-    out.push(doubt('unread', words, null, id));
+    out.push(doubt('unread', words, { id }));
   };
   if (marginMode === 'one for all' && terms.dollars === null && open.length > 0)
     unread('dollars', 'I couldn’t read the dollars behind this account.');
@@ -264,17 +258,19 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
   if (fullMarkets === null && open.length > 0) unread('full', 'I couldn’t read which markets are full.');
   if (loans === null) unread('loans', 'I couldn’t read whether there is a loan.');
   else if (loans > 0n)
-    out.push(doubt('margin', 'There is a loan on this account, and that can be called in too.', 'Check it at the exchange.', 'loan'));
+    out.push(
+      doubt('margin', 'There is a loan on this account, and that can be called in too.', { todo: 'Check it at the exchange.', id: 'loan' }),
+    );
   if (role === null) unread('role', 'I couldn’t read what kind of account this is.');
   if (role === 'unknown') unread('role', 'I don’t know this kind of account.');
-  if (role === 'never traded') out.push(doubt('no account', 'This address has never traded there.', 'Check the address.'));
+  if (role === 'never traded') out.push(doubt('no account', 'This address has never traded there.', { todo: 'Check the address.' }));
   if (role === 'trading key')
-    out.push(doubt('no account', 'This address is a trading key, not an account.', 'Use the address of the account.'));
+    out.push(doubt('no account', 'This address is a trading key, not an account.', { todo: 'Use the address of the account.' }));
   if (marginMode === null && open.length > 0) unread('mode', 'I couldn’t read how this account counts its margin.');
   if ((marginMode === 'portfolio' || marginMode === 'unknown') && open.length > 0) {
     const words =
       marginMode === 'portfolio' ? 'This account uses portfolio margin. I can’t judge that.' : 'I don’t know this kind of margin.';
-    out.push(doubt('margin', words, 'Check it at the exchange.', 'mode'));
+    out.push(doubt('margin', words, { todo: 'Check it at the exchange.', id: 'mode' }));
   }
   if (tradingKeys === null) unread('programs', 'I couldn’t read which programs may trade this account.');
   else {
@@ -286,11 +282,14 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
         ? `${one ? 'It' : 'They'} can open something while you’re away.`
         : `I can’t know what ${one ? 'it does' : 'they do'}, or whether ${one ? 'it cancels' : 'they cancel'} your ${guardPlural} at a set time.`;
     if (live.length > 0)
-      out.push(doubt('keys', `${some(live.length, 'program')} may trade this account. ${might}`, 'Say that you know them.'));
+      out.push(doubt('keys', `${some(live.length, 'program')} may trade this account. ${might}`, { todo: 'Say that you know them.' }));
   }
   if ((role === 'vault' || role === 'sub-account') && !known.has(RUN_BY_OTHERS))
     out.push(
-      doubt('keys', `Another account runs this ${role}. I can’t see which programs it lets trade.`, 'Say that you know them.', 'keys:run'),
+      doubt('keys', `Another account runs this ${role}. I can’t see which programs it lets trade.`, {
+        todo: 'Say that you know them.',
+        id: 'keys:run',
+      }),
     );
   if (subAccountsInUse === null && role === 'person') unread('subs', 'I couldn’t read whether there are sub-accounts.');
   if (subAccountsInUse !== null && subAccountsInUse > 0 && !known.has(SUB_ACCOUNTS))
@@ -298,7 +297,7 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
       doubt(
         'other account',
         `${some(subAccountsInUse, 'sub-account holds', 'sub-accounts hold')} money or positions. Each has an address of its own.`,
-        'Check each of them.',
+        { todo: 'Check each of them.' },
       ),
     );
   return out;
@@ -318,24 +317,27 @@ export function factsOf({ until, account, look, pricedAt, book, known }: Sight):
   /** A time ahead of now means that this computer's clock was put back, and then nobody knows how old the reading is. */
   const isOld = (at: Time): boolean => Math.abs(now - at) > FRESH;
   const old = isOld(account.atMs);
-  if (old) doubts.push(doubt('old', 'I can’t see the account now.', 'If this stays, check the clock of this computer.', 'old:account'));
+  if (old)
+    doubts.push(
+      doubt('old', 'I can’t see the account now.', { todo: 'If this stays, check the clock of this computer.', id: 'old:account' }),
+    );
   const stale: string[] = [];
   for (const { market, dir, size, exits } of positions) {
     const name = shortName(market);
     const at = pricedAt(market);
-    if (look.market(market) === null) doubts.push(doubt('unread', `${name} isn’t a market I know.`, null, `unlisted:${market}`));
+    if (look.market(market) === null) doubts.push(doubt('unread', `${name} isn’t a market I know.`, { id: `unlisted:${market}` }));
     else if (at === null || isOld(at) || look.live(market) === null) stale.push(name);
     if (at !== null) seen = Math.min(seen, at);
     const levels = book(market);
     const mark = look.mark(market);
-    const far = levels === null || mark === null ? null : pushOf(dir, size, levels, mark);
-    if (levels === null) doubts.push(doubt('unread', `I haven’t seen the order book of ${name} yet.`, null, `book:${market}`));
+    const far = levels === null || mark === null ? null : pushOf({ dir, size }, levels, mark);
+    if (levels === null) doubts.push(doubt('unread', `I haven’t seen the order book of ${name} yet.`, { id: `book:${market}` }));
     else if (mark !== null && (far === null || far > THIN)) {
       const rules = look.market(market);
-      const fit = rules === null ? 0n : fitsIn(dir, size, levels, mark, sizeStep(rules));
+      const fit = rules === null ? 0n : fitsIn({ dir, size }, levels, { mark, step: sizeStep(rules) });
       fits.set(market, fit);
       const todo = fit > 0n ? `Make it smaller: ${num(fit)} ${name} at the most.` : 'Close it, or stay with it.';
-      doubts.push(doubt('unread', `Your ${name} is more than the market would take right now.`, todo, `thin:${market}`));
+      doubts.push(doubt('unread', `Your ${name} is more than the market would take right now.`, { todo, id: `thin:${market}` }));
     }
     const [large] = exits.flatMap((x) => (x.kind === 'stop' && !x.limited ? (inParts(look.market(market), x.size, x.price) ?? []) : []));
     if (large !== undefined) {
@@ -343,34 +345,31 @@ export function factsOf({ until, account, look, pricedAt, book, known }: Sight):
       doubts.push(
         doubt(
           'unread',
-          `One ${guard} for ${name} is bigger than the ${num(atOnce(look.market(market))!)} the exchange fills in one order. I can’t say whether all of it fills.`,
-          `Split it into ${large.parts} ${guard}s of ${num(large.each)} ${name}.`,
-          `large:${market}`,
+          `One ${guard} for ${name} is bigger than the ${num(must(atOnce(look.market(market))))} the exchange fills in one order. I can’t say whether all of it fills.`,
+          { todo: `Split it into ${large.parts} ${guard}s of ${num(large.each)} ${name}.`, id: `large:${market}` },
         ),
       );
     }
   }
   if (stale.length > 0) {
     const words = stale.length === 1 ? `The ${stale[0]} price is old.` : `${stale.length} prices are old.`;
-    doubts.push(doubt('old', words, null, 'old:prices'));
+    doubts.push(doubt('old', words, { id: 'old:prices' }));
   }
 
   const places = piles.map(({ cash, mine }) => {
     const place = placeOf(cash ?? 0n, mine);
     if (unified && mine.some(({ market }) => (look.market(market)?.money ?? 'USDC') !== 'USDC'))
       doubts.push(
-        doubt(
-          'margin',
-          'Some of these positions don’t stand on USDC, and I only read the USDC.',
-          'Check their combined risk at the exchange.',
-          'margin:other',
-        ),
+        doubt('margin', 'Some of these positions don’t stand on USDC, and I only read the USDC.', {
+          todo: 'Check their combined risk at the exchange.',
+          id: 'margin:other',
+        }),
       );
     if (!mine.every(({ market }) => look.market(market) !== null && look.mark(market) !== null)) return place;
     const bad = odd(place, look, mine);
     if (bad !== null) {
       const words = `I can’t work out the forced close of ${shortName(bad.market)} the way the exchange does.`;
-      doubts.push(doubt('margin', words, 'Check the margin of this account at the exchange.'));
+      doubts.push(doubt('margin', words, { todo: 'Check the margin of this account at the exchange.' }));
     } else if (unified && mine.some((p) => p.shared) && mine.every((p) => !p.shared || p.forced === null)) {
       // No forced close at all on what shares one pile: the exchange says that the money covers each of them down to zero, and nothing
       // about money beyond that. So only that much counts.
