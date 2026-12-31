@@ -1,2 +1,0 @@
-seen.length=0; await press(/^Allow trading$/); await kit.wait(7000); const x=await B(); print(x.slice(x.indexOf('What can hurt me?'))); print(await L(5)); print(seen.map((x)=>x.replace(/0x[0-9a-fA-F]{36,}/g,'0x..').slice(0,500)).join('\n')); await t.snap('leverage-frozen');
-const r=PG.getByRole('button',{name:/^(Set|Change|Enter|Send|Confirm)/}).filter({visible:true}); if(await r.count()) print('CAN PRESS', (await r.allInnerTexts()).join(' | '));
