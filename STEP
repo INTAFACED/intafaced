@@ -1,12 +1,6 @@
-const L = globalThis.laptop, P = globalThis.phonePage, A = globalThis.second;
-globalThis.tool = async (name, args) => { const id = ++A.n + 100; let o=''; const f=d=>o+=d; A.run.stdout.on('data',f); A.run.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})+'\n'); await L.waitForTimeout(5000); A.run.stdout.off('data',f); try { return JSON.parse(JSON.parse(o).result.content[0].text); } catch { return o.slice(0,400); } };
-await L.goto(new URL('/uc/account', L.url()).href); await L.waitForTimeout(2500);
-await L.getByRole('button',{name:'Keys and your AI'}).click(); await L.waitForTimeout(3000);
-const line = await L.getByRole('button',{name:/^Your AI/}).innerText();
-await t.snap('keys-one-connected-laptop');
-await L.getByRole('button',{name:/^Your AI/}).click(); await L.waitForTimeout(2500);
-const test = await globalThis.tool('test', {market:'SOL',interval:'1h',days:90,rule:'ema_cross',fast:10,slow:50,money:'500',order:'50',stopPercent:'5'});
-const run = await globalThis.tool('prepare_run', {maxOpen:'100',maxLeverage:'1',dailyLoss:'10',totalLoss:'25',ordersPerMinute:6,until:'2027-01-06T00:00:00Z'});
-await L.waitForTimeout(8000);
-await t.snap('ai-asks-laptop');
-return { line, test: JSON.stringify(test).slice(0,300), run: JSON.stringify(run).slice(0,300), body: (await L.locator('body').innerText()).slice(90,2600), p: await kit.pressable(L) };
+const L = globalThis.laptop, P = globalThis.phonePage;
+const run = await globalThis.tool('prepare_run', {maxOpen:'100',maxLeverage:'1',dailyLoss:'10',totalLoss:'25',ordersPerMinute:6,until:'2026-12-31T21:30:00Z'});
+await L.getByRole('button',{name:'Test the first 63 days'}).click();
+for (let i=0;i<24;i++){ await L.waitForTimeout(10000); const b = await L.locator('body').innerText(); if (/It would have|Open the last 27|too early|Too early/i.test(b)) break; }
+await t.snap('ai-tested-laptop');
+return { run: JSON.stringify(run).slice(0,200), body: (await L.locator('body').innerText()).slice(90,2600), p: await kit.pressable(L) };
