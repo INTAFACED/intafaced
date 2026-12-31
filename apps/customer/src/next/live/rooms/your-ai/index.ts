@@ -18,7 +18,7 @@ export function matching(code: string): string {
     .join(' ');
 }
 const descriptions = {
-  test: 'Prepare one 90-day test in Lab. The owner confirms before testing.',
+  test: 'Prepare one test. For 1h use 90 days and ema_cross or sma_cross. For 1m use 2 days and sma_above_hold, which exits only at the stop or end. The owner confirms in Lab.',
   prepare_run: 'Prepare a run of this test with exact limits and end. The owner confirms in the app.',
   prepare_payment: 'Prepare a one-time USDC payment by handle. Never pays.',
   access: 'Show matching words before approval and access to this job afterwards.',
@@ -50,6 +50,8 @@ export function download(invite: string) {
 }
 
 export function sentence(p: Test): string {
+  if (p.rule === 'sma_above_hold')
+    return `Buy ${p.market} on the 1 minute chart when the ${p.fast} SMA is above the ${p.slow} SMA, stop at ${p.stopPercent}%. Start with $${p.money} and use $${p.order} per trade.`;
   const average = p.rule === 'ema_cross' ? 'EMA' : 'SMA';
   return `Buy ${p.market} on the 1 hour chart when the ${p.fast} ${average} crosses above the ${p.slow} ${average}, sell when it crosses back below, stop at ${p.stopPercent}%. Start with $${p.money} and use $${p.order} per trade.`;
 }
@@ -76,7 +78,7 @@ export const share: Connector['share'] = async (inbox, id, testId) => {
   return r.ok && r.job?.id === id && r.job.results?.some((t) => t.testId === testId) === true;
 };
 export const read: Connector['read'] = async (lab, idea) => {
-  const days = 90 * 86_400_000;
+  const days = idea.days * 86_400_000;
   const r = await lab.read({ text: sentence(idea), by: 'words', settings: {} });
   if (!r.ok) return { ok: false, words: r.words };
   const d = r.value;
@@ -94,7 +96,7 @@ export const read: Connector['read'] = async (lab, idea) => {
     d.from === null ||
     d.from > d.until - days
   )
-    return { ok: false, words: d.cannot ?? 'Lab couldn’t match the exact idea and all 90 days. Open Lab to review it.' };
+    return { ok: false, words: d.cannot ?? 'Lab couldn’t match the exact idea and the requested dates. Open Lab to review it.' };
 
   return { ok: true, draft: d };
 };

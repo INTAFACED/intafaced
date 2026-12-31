@@ -5,7 +5,7 @@ import { connect } from './client.ts';
 
 const local = connect(process.argv[2] ?? 'http://127.0.0.1:3000');
 const descriptions = {
-  test: 'Leave a 90-day crossover test for the owner to review in Lab. A draft does not mean the test ran.',
+  test: 'Prepare one test. For 1h use 90 days and ema_cross or sma_cross. For 1m use 2 days and sma_above_hold, which exits only at the stop or end. The owner confirms in Lab.',
   prepare_run: 'Propose limits on this job’s test. The owner must review and sign in the app. Never trades.',
   prepare_payment: 'Prepare one USDC payment by handle. The owner must check the recipient and sign in the app. Never pays.',
   access: 'Show pairing, expiry and access to this one job.',
