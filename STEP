@@ -1,2 +1,1 @@
-t = await home('phone'); await page.goto(new URL('/uc/account?kept=protect', page.url()).href); await page.waitForTimeout(12000);
-await t.snap('p-protect'); return (await page.locator('body').innerText()).slice(-900) + '\n---\n' + (await page.locator('button:visible').allInnerTexts()).join(' | ')
+const p = await home('phone'); return JSON.stringify({keys:Object.keys(p), pageW: page.viewportSize(), pW: p.page?.viewportSize(), url: page.url(), purl: p.page?.url()})
