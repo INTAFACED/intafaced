@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: /^Yes, test this/ }).click();
-await page.waitForTimeout(45000);
-await t.snap('result');
-return (await page.locator('main.lab').innerText()).slice(0,5000) + '\n---\n' + (await page.locator('main.lab').getByRole('button').allInnerTexts()).join(' | ');
+await page.getByRole('button', { name: /^Let it trade by itself/ }).click();
+await page.waitForTimeout(6000);
+await t.snap('let-trade');
+return (await page.locator('body').innerText()).slice(0,3000) + '\n---\n' + await kit.pressable(page);
