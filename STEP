@@ -1,10 +1,11 @@
 t = await home('phone'); const q = t.page;
 await q.getByRole('button', { name: 'Markets', exact: true }).last().click(); await q.waitForTimeout(1200);
 await q.locator('button:visible, a:visible').filter({ hasText: /Bitcoin/ }).first().click(); await q.waitForTimeout(1800);
-print(await q.locator('button:visible, a:visible').evaluateAll((a) => a.map((b) => (b.getAttribute('aria-label') || b.innerText).replace(/\n/g, ' ').slice(0, 40)).slice(0, 60)));
-await t.snap('ph-coin');
-await q.locator('button:visible, a:visible').filter({ hasText: /^(Buy|Long|Buy \/ Long)/ }).first().click().catch((e) => print(e.message.slice(0, 90)));
-await q.waitForTimeout(1800);
-print((await q.locator('body').innerText()).slice(-1200));
-print(await q.locator('button:visible, a:visible, input:visible').evaluateAll((a) => a.map((b) => b.tagName[0] + ':' + (b.getAttribute('aria-label') || b.innerText).replace(/\n/g, ' ').slice(0, 40)).slice(0, 60)));
-await t.snap('ph-form');
+await q.getByText('Long', { exact: true }).last().click(); await q.waitForTimeout(1500);
+const form = q.locator('[role=dialog]:visible, .page:visible').last();
+const list = async () => print(await q.locator('input:visible').evaluateAll((a) => a.map((i) => [i.getAttribute('aria-label'), i.value])));
+await list();
+await q.locator('input:visible').filter({ hasNot: q.locator('[aria-label^="Search"]') }).last().click().catch(() => {});
+globalThis.ph = q;
+await t.snap('ph-long');
+print((await q.locator('body').innerText()).slice(-900));
