@@ -465,11 +465,15 @@ fn personal_bank_calls_are_reached_from_the_owners_own_account_alone() {
         };
         assert_eq!(says(&owner), None, "{path}");
         for other in [&key, &sub_account] {
-            assert_eq!(
-                says(other),
-                (own || other.sub_account.is_some()).then(|| OWN_ACCOUNT_ONLY.to_owned()),
-                "{path}"
-            );
+            let expected = if other.kid.is_some()
+                && path.starts_with("ramps.")
+                && matches!(door::call(path).unwrap().access, door::Access::Scope(g) if g.scope == "trade:withdraw")
+            {
+                Some(r#"Scope "trade:withdraw" requires an interactive session and cannot be used from an API key"#.to_owned())
+            } else {
+                (own || other.sub_account.is_some()).then(|| OWN_ACCOUNT_ONLY.to_owned())
+            };
+            assert_eq!(says(other), expected, "{path}");
         }
     }
 }
@@ -505,7 +509,14 @@ fn every_guarded_call_admits_or_refuses_each_caller() {
                         .is_some_and(|p| p.sub_account.is_some());
                     (someone_else
                         && (own_account_only(path) || (*path == "cards.programme" && sub)))
-                        .then(|| format!("FORBIDDEN {OWN_ACCOUNT_ONLY}"))
+                        .then(|| {
+                            let code = if *path == "ownMoves.toWallet" {
+                                "PRECONDITION_FAILED"
+                            } else {
+                                "FORBIDDEN"
+                            };
+                            format!("{code} {OWN_ACCOUNT_ONLY}")
+                        })
                 });
                 let got = door
                     .admit(call, g.principal.as_ref(), g.service, g.region)

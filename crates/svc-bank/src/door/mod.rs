@@ -77,7 +77,20 @@ fn require_owner(call: &Call, principal: &Principal, scope: &str) -> Result<(), 
     }
     let shared = call.kind == Kind::Query && scope == "bank:read" && KEY_READS.contains(&call.path);
     if principal.sub_account.is_some() || (principal.kid.is_some() && !shared) {
-        return Err(forbidden(calls::OWN_ACCOUNT_ONLY));
+        // Keep the replies used by the wallet and recovery screens.
+        return Err(match call.path {
+            "ownMoves.toWallet" => TrpcError::caused(
+                "PRECONDITION_FAILED",
+                calls::OWN_ACCOUNT_ONLY,
+                "bank.step_up_required",
+            ),
+            path if path.starts_with("recovery.") => TrpcError::caused(
+                "FORBIDDEN",
+                calls::OWN_ACCOUNT_ONLY,
+                "bank.recovery_delegated",
+            ),
+            _ => forbidden(calls::OWN_ACCOUNT_ONLY),
+        });
     }
     Ok(())
 }
