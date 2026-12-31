@@ -1,0 +1,8 @@
+page.setDefaultTimeout(20000);
+globalThis.D=()=>page.getByRole('dialog').filter({visible:true}).last();
+globalThis.S=async()=>(await D().innerText().catch(async()=>page.locator('body').innerText())).replace(/\s+/g,' ').slice(0,2600);
+await page.goto(kit.PUBLIC+'/coin/ETH',{waitUntil:'domcontentloaded'}).catch(()=>{});
+await D().getByRole('button',{name:'Sell',exact:true}).first().click(); await kit.wait(1500);
+await D().getByText('From my wallet').first().click(); await kit.wait(2500);
+await D().getByText('If it falls',{exact:true}).last().click(); await kit.wait(1500);
+print(await S()); print(await page.locator('input').filter({visible:true}).evaluateAll((l)=>l.map((x)=>[x.placeholder,x.getAttribute('aria-label'),x.value]))); await t.snap('sell');
