@@ -86,6 +86,15 @@ export function asksSavings(deps: SavingsDeps) {
     const beside = sub(sumOf([free, can]), there);
     return str(beside < ZERO ? ZERO : beside < can ? beside : can);
   }
+  /**
+   * What came into the wallet after its own service read it, by a savings answer of a later moment: "0" where that isn't later. Without it, money that has just
+   * come out of savings would be missing on both sides until the wallet is read again.
+   */
+  function cameSince(one: Overview | null, { free, freeAt }: { readonly free?: Dec | null; readonly freeAt?: string | null }): Dec {
+    const [now, then] = [dec(one?.free ?? null), dec(free ?? null)];
+    if (!one?.asOf || now === null || then === null || !freeAt || Date.parse(one.asOf.at) <= Date.parse(freeAt)) return '0';
+    return now > then ? str(sub(now, then)) : '0';
+  }
   /** What each payment asked for lately. The service counts it among what other payments still need, and for the payment itself it isn't one of them. */
   const needs = new Map<string, { readonly need: Dec; readonly until: number }>();
   const needOf = (payment: string): Dec => {
@@ -118,5 +127,5 @@ export function asksSavings(deps: SavingsDeps) {
       ? no('next.savings_slow', 'Your money is still on its way out of your savings. Nothing was paid. Try again in a moment.')
       : no('next.savings_short', 'Your savings couldn’t pay it out just now. Nothing was paid, and nothing is lost. Try again.');
   }
-  return { call, sure, ask, reading, said, again, canCome, bring, needOf };
+  return { call, sure, ask, reading, said, again, canCome, cameSince, bring, needOf };
 }

@@ -284,6 +284,25 @@ describe('a payment that savings help with', () => {
       less = on('5', { savings: { ...savings, worth: '10', canLeaveNow: '10' } });
     expect(await withSavings(there, { fresh: less }).pay.review(draft())).toMatchObject({ refused: 'next.pay_short' });
   });
+  // Catches: "$528.00 to pay with" down to $458.00 for some seconds, while $70 had left savings and the wallet was still told as before (#21534).
+  it('says all of it while only the savings know that some came back', () => {
+    const s = withSavings(there),
+      savings = savingsNow.on.savings!,
+      [then, now] = [new Date(Date.now() - 4_000).toISOString(), new Date().toISOString()],
+      says = (free: string, freeAt: string | undefined) => {
+        s.list.set({ ...emptyOverview, held: '0', free, freeAt });
+        const read = s.pay.now.read();
+        return 'value' in read ? [read.value.most, read.value.saved] : null;
+      },
+      left = { ...savings, worth: '430', canLeaveNow: '430' };
+    s.saved.set({ ...on('100', { savings: left }), asOf: { block: '2', at: now } });
+    expect(says('30', then)).toEqual(['530', '430']);
+    expect(says('100', now)).toEqual(['530', '430']);
+    // They paid $70 after the savings were read: it is gone, and nothing makes up for it.
+    expect(says('30', new Date(Date.now() + 2_000).toISOString())).toEqual(['460', '430']);
+    // A service that doesn't say when: rather too little than money that isn't there.
+    expect(says('30', undefined)).toEqual(['460', '430']);
+  });
   it('leaves them alone when the wallet has enough', async () => {
     const s = withSavings(there);
     s.list.set({ ...emptyOverview, held: '0', free: '20' });

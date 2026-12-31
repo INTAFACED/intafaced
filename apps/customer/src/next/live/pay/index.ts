@@ -27,7 +27,7 @@ import {
   type Signed,
   type ToSign,
 } from '@intafaced/personal-pay-contract';
-import { payWithSavings } from '@intafaced/savings-contract';
+import { payWithSavings, type Overview as SavingsOverview } from '@intafaced/savings-contract';
 import type { infer as ZodInfer, ZodType } from 'zod';
 import { compare, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import { keccak256Text } from '../../../features/protocol/wallet/address';
@@ -457,15 +457,21 @@ export function createPay(deps: PayDeps): Pay {
   // ---- what there is to pay with
   /**
    * What is there and isn't signed away yet, as the service says it of one block: two answers of two moments would take a payment off twice, or not at all.
-   * What was confirmed here and stands in no answer yet may be on its way, so it is taken off as well.
+   * What was confirmed here and stands in no answer yet may be on its way, so it is taken off as well. What a later answer of the savings says has come in
+   * since is there: it has left them already.
    */
   const free = (get: Get): Dec | null => {
     const o = overview(get);
-    return has(o) && get(deps.address) !== null ? freeOf(o.value, get) : null;
+    return has(o) && get(deps.address) !== null ? freeOf(o.value, get, savedNow(get)) : null;
   };
-  const freeOf = (o: Overview, get: Get): Dec | null => {
-    const there = dec(o.free ?? null);
-    if (there === null) return null;
+  const savedNow = (get: Get): SavingsOverview | null => {
+    const user = get(userId);
+    return user !== null && deps.saves && get(deps.saves) ? get(savings.reading(user)).data : null;
+  };
+  const freeOf = (o: Overview, get: Get, saved: SavingsOverview | null): Dec | null => {
+    const said = dec(o.free ?? null);
+    if (said === null) return null;
+    const there = sumOf([said, dec(savings.cameSince(saved, o))!]);
     const signed = new Set(itemsOf(o, () => null).flatMap((x) => (x.setAside || signedIn(x) ? [x.id] : []))),
       out = waiting(get).filter((w) => !signed.has(w.id) && !['not there', 'never left'].includes(itemOfWaiting(get, w).state)),
       left = out.reduce((sum, w) => sub(sum, dec(w.amount) ?? ZERO), there);
@@ -519,7 +525,7 @@ export function createPay(deps: PayDeps): Pay {
     list: Promise<ApiResult<Overview>>,
   ): Promise<Pick<PayReviewed, 'have' | 'saved'> | null> => {
     const [there, wallet] = await Promise.all([savings.ask(), list]),
-      free = wallet.ok ? freeOf(wallet.data, (one) => one.read()) : null;
+      free = wallet.ok ? freeOf(wallet.data, (one) => one.read(), there.ok ? there.data : null) : null;
     if (!there.ok || !there.data.savings || there.data.spokenFor === null || free === null) return null;
     const { savings: s, plan, moves } = there.data,
       can = savings.canCome({ data: there.data, failure: null }, free);
