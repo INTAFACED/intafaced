@@ -1,6 +1,3 @@
 page.setDefaultTimeout(5000);
-const ph = await home('phone'); const p = ph.page; p.setDefaultTimeout(5000); await p.waitForTimeout(800);
-await ph.go('/trade/futures').catch(e=>print(String(e).slice(0,150)));
-print('phone url', p.url().split('.invalid')[1], 'desk', await p.locator('.summit').count(), 'deskkeys', await p.getByRole('button',{name:'Desk keys'}).count(), 'search', await p.getByRole('button',{name:/search/i}).count());
-const b = p.getByRole('button',{name:/search/i}); if (await b.count()) { await b.first().click(); await p.waitForTimeout(800); await p.keyboard.type('BTC leaders charts and notify'); await p.waitForTimeout(800); print((await p.locator('body').innerText()).split('\n').filter(l=>/leaders|unknown|Nothing|No /i.test(l)).slice(0,8)); }
-await ph.snap('phone-search');
+const ph = await home('phone'); const p = ph.page; p.setDefaultTimeout(5000);
+await p.getByText('Am I safe?').last().click(); await p.waitForTimeout(800); await p.keyboard.type('BTC leaders charts and notify'); await p.waitForTimeout(800); print((await p.locator('body').innerText()).split('\n').filter(l=>/leaders|unknown|Nothing|No |watch/i.test(l)).slice(0,8)); await ph.snap('phone-search-typed');
