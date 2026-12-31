@@ -1,12 +1,5 @@
-const list = ["is this real money", "how do I close my trade", "close my account", "buy 200 of bitcoin and sell if it falls 3%", "alert me when eth rsi below 30", "alert me if eth falls 10% in a day", "long btc 1000 with a 2% trailing stop", "buy $5000 of btc over 30 minutes", "show me btc on the 15 minute chart", "daily chart of eth", "show me markets with rising open interest", "show me markets with falling open interest", "highest funding", "debit card", "staking", "invoice", "average r", "why did I take this trade", "is the market up today", "why is eth down", "what is a stop loss", "rsi below 30", "add ema 200", "hide order book", "save layout", "win rate this month", "slippage 50000 btc", "scale into eth $3000 3 orders from 1500 to 1550 stop 1450", "my real trades", "lost my debit card", "move my buy order to 60000", "i lost too much, lock me out", "long btc $1000 stop 48000, take half at 60000 and the rest at 65000"];
 t = await home('phone');
-const out = [];
-for (const s of list) {
-  try {
-    let a = await t.ask(s);
-    a = String(a).replace(/\s+/g,' ');
-    out.push(`» ${s}\n  ${a.slice(0,600)}`);
-  } catch (e) { out.push(`» ${s}\n  ERR ${String(e.message).replace(/\s+/g,' ').slice(0,300)}`); }
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-}
-return out.join('\n');
+await t.ask('add ema 200'); await t.snap('p-ema');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await t.ask('highest funding'); await t.snap('p-funding');
+return 'ok';
