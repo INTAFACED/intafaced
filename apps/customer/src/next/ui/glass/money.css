@@ -389,6 +389,10 @@
     }
   }
 }
+/* Savings and Get paid: a line for each, and one for both in a low window. */
+.money .m-pair {
+  display: contents;
+}
 .money .offers {
   flex: 1 1 0;
   & .list {
@@ -2539,11 +2543,53 @@
   .money :is(.spending, .apart) .v-head {
     height: 46px;
   }
+  /* What doesn't fit gives way in this order: the lines of people, one by one and never cut in half, and then the wallet's lower lines. */
+  .money .people {
+    flex-shrink: 1000;
+    min-height: 32px;
+  }
   .money .people .title {
     height: 32px;
   }
+  .money .people .p-in {
+    display: flex;
+    flex-flow: column wrap;
+    align-content: flex-start;
+    /* The first of a column is never sent to the next one, so it is this, and not a person. */
+    &::before {
+      content: '';
+      width: 100%;
+      height: 0.1px;
+    }
+  }
   .money .p-one {
+    width: 100%;
+    flex: none;
     height: 36px;
+  }
+  .money .m-pair:has(.aparts + .aparts) {
+    display: flex;
+    gap: 11px;
+    margin-top: 11px;
+    & .aparts {
+      flex: 1 1 0;
+      min-width: 0;
+      margin-top: 0;
+    }
+    & .v-head {
+      height: 46px;
+      padding-inline: 6px;
+    }
+    & .v-head > button {
+      padding-inline: 6px;
+    }
+    & .v-head small {
+      display: none;
+    }
+    & .v-head strong {
+      font-size: 15px;
+      padding-inline-end: 6px;
+    }
   }
   .money .hand:has(.m-waits) .costs {
     display: none;
@@ -2560,7 +2606,8 @@
 }
 /* No room for a card of its own: it stands in the bar above, which opens it as well. */
 @media (max-height: 860px) {
-  .money .aparts {
+  .money .aparts,
+  .money .m-pair:has(.aparts + .aparts) {
     display: none;
   }
 }
@@ -2586,6 +2633,9 @@
 @media (max-height: 840px) {
   .money .p-one:nth-child(n + 2):not(:last-child) {
     display: none;
+  }
+  .money .vessel.wallet {
+    min-height: 96px;
   }
 }
 /* Beside the coins a trade's name, long or short, is worth more than its sign. */

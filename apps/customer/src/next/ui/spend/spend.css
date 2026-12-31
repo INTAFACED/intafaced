@@ -2,7 +2,7 @@
 .money .m-spend {
   flex: 0 1 auto;
   min-width: 250px;
-  max-width: 420px;
+  max-width: 460px;
   & .from {
     color: var(--w3);
   }

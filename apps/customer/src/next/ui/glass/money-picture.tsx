@@ -154,9 +154,11 @@ export function Picture({
         <Wallet p={of('wallet')} plan={plan} lit={lit('wallet')} />
         <People lit={lit('somebody')} who={pull?.who ?? null} />
         <Spending p={of('spending')} plan={plan} lit={lit('spending')} pour={pour} />
-        <Apart places={places.filter((p) => p.where === 'savings')} />
+        <div className="m-pair">
+          <Apart places={places.filter((p) => p.where === 'savings')} />
+          <Sells />
+        </div>
         <Apart places={places.filter((p) => p.where !== 'savings')} />
-        <Sells />
       </div>
       <Routes
         plan={plan}

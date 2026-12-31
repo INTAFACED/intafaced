@@ -46,7 +46,8 @@ export interface Lines {
 const LANE = 12,
   ROUND = 7,
   RING = 2.75,
-  ARROW = 5.5;
+  ARROW = 5.5,
+  /** "$1.00 10 s" in one line. */ WORDS = 58;
 
 /** Right angles with round corners, begun after the ring and ended before the arrow. */
 function draw(p: readonly Pt[], r = ROUND): string {
@@ -123,7 +124,9 @@ export function lay(flow: HTMLElement): Lines | null {
     const bend = y > T.b - bottom,
       start = bend ? sy(Math.min(T.b - bottom, y - 2 * ROUND)) : y,
       lane = sx(T.r + offset),
-      slot = bend ? { x: lane + 4, w: wl - lane - 9, y } : { ...(to === 'somebody' ? lanes : side), y },
+      // The two lanes to spending pass beside what goes to somebody: its words end before them, where the gap has room for that.
+      clear = to === 'somebody' ? wl - 2 * LANE - lane - 8 : 0,
+      slot = bend ? { x: lane + 4, w: clear >= WORDS ? clear : wl - lane - 9, y } : { ...(to === 'somebody' ? lanes : side), y },
       way: Pt[] = [[tl, start]];
     if (bend) way.push([lane, start], [lane, y]);
     way.push([wl, y]);
@@ -156,7 +159,9 @@ export function lay(flow: HTMLElement): Lines | null {
     h = S.b - S.t,
     at = (part: number): number => sy(S.t + h * part),
     // what trading sends to somebody has its words across the gap as well, so these stand below that line and above the next
-    down = Math.max((W.b + S.t) / 2, (Math.min((P.t + P.b) / 2, P.t + 58) + S.t) / 2);
+    past = Math.min((P.t + P.b) / 2, P.t + 58),
+    // In a low window that card is no more than its heading: 21 is where their words begin right below its line, and not on its words
+    down = Math.max((W.b + S.t) / 2, (past + S.t) / 2, past + 21);
   put(
     'wallet',
     'spending',
