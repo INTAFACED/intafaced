@@ -92,26 +92,6 @@ it('gives test coins once a day, and goes on with all of it after it was stopped
   await end();
 });
 
-// Catches: a network that ends itself for good once all it holds is more than 10 MB, because nobody reads such an answer to its end.
-it('goes on making blocks, and comes back after a stop, with more than 10 MB to keep', async () => {
-  await start();
-  const client = chainClient(`http://127.0.0.1:${ports[0]}`);
-  // Noise, because what it holds is packed. Each contract stays under what one request may carry.
-  const [each, many] = [500_000, 13];
-  for (let i = 1; i <= many; i++) await client.setCode({ address: localAccount(20 + i).address, bytecode: toHex(randomBytes(each)) });
-  await client.sendTransaction({ to: wallet, value: 1n });
-  const before = await client.getBlockNumber();
-  await expect.poll(() => client.getBlockNumber(), { timeout: 60_000 }).toBeGreaterThan(before);
-  await expect.poll(() => statSync(join(folder, 'kept')).size, { timeout: 60_000 }).toBeGreaterThan(10_485_760);
-  const stood = await client.getBlockNumber();
-  await end();
-
-  await start();
-  expect(await client.getBlockNumber()).toBeGreaterThanOrEqual(stood);
-  expect(size((await client.getCode({ address: localAccount(21).address })) ?? '0x')).toBe(each);
-  await end();
-});
-
 // Catches: a stop from before a restart that isn't final for as long after it as if it had just been made, so that on a day with many of them it
 // never is: the service asks what stood at the final block, and a network that began again knew nothing of it.
 it('still knows after a restart what stood at the final block, and what was done before it becomes final when it would have', async () => {
@@ -147,4 +127,28 @@ it('begins another network when what it kept cannot be read, and sets the broken
   expect(epoch).not.toBe('1');
   expect(readdirSync(folder).some((name) => name.startsWith('kept.refused-'))).toBe(true);
   expect(await held(USDC)).toBe(0n);
+});
+
+// Catches: a network that ends itself for good once all it holds is more than 10 MB, because nobody reads such an answer to its end.
+it('goes on making blocks, and comes back after a stop, with more than 10 MB to keep', async () => {
+  await end();
+  // A network of its own: what stood at each block of it is written down too, and that would be far too much for the ones above.
+  rmSync(folder, { recursive: true, force: true });
+  folder = mkdtempSync(join(tmpdir(), 'onchain-practice-'));
+  await start();
+  const client = chainClient(`http://127.0.0.1:${ports[0]}`);
+  // Noise, because what it holds is packed. Each contract stays under what one request may carry.
+  const [each, many] = [500_000, 13];
+  for (let i = 1; i <= many; i++) await client.setCode({ address: localAccount(20 + i).address, bytecode: toHex(randomBytes(each)) });
+  await client.sendTransaction({ to: wallet, value: 1n });
+  const before = await client.getBlockNumber();
+  await expect.poll(() => client.getBlockNumber(), { timeout: 60_000 }).toBeGreaterThan(before);
+  await expect.poll(() => statSync(join(folder, 'kept')).size, { timeout: 60_000 }).toBeGreaterThan(10_485_760);
+  const stood = await client.getBlockNumber();
+  await end();
+
+  await start();
+  expect(await client.getBlockNumber()).toBeGreaterThanOrEqual(stood);
+  expect(size((await client.getCode({ address: localAccount(21).address })) ?? '0x')).toBe(each);
+  await end();
 });
