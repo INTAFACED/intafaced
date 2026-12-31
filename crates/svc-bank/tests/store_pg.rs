@@ -427,3 +427,72 @@ fn a_caller_waiting_on_the_same_card_has_no_session_and_checks_again_before_rais
     });
     assert_eq!(reads.load(Ordering::SeqCst), 2);
 }
+
+#[test]
+fn a_restart_returns_only_unwritten_daily_attempts_and_fences_late_writes() {
+    use service_kit::{
+        http::{Fetch, FetchError, HttpRequest, HttpResponse},
+        money::parse_amount,
+        pg::Pool,
+        time::Instant,
+    };
+    use std::sync::{Arc, Mutex};
+    use svc_bank::partner::{
+        AccountRef, Move, TestPartner,
+        day::MoneyHttp,
+        journal::{Entry, Journal, Kind, Postgres},
+    };
+    struct Counter(Arc<Mutex<Vec<String>>>);
+    impl Fetch for Counter {
+        fn fetch(&self, request: &HttpRequest) -> Result<HttpResponse, FetchError> {
+            assert!(request.url.ends_with("/day/back"));
+            self.0.lock().unwrap().push(request.body.clone().unwrap());
+            Ok(HttpResponse {
+                status: 200,
+                body: r#"{"ok":true}"#.to_owned(),
+            })
+        }
+    }
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
+    let mut c = db.client();
+    let mut book = Postgres(Pool::new(&db.url, 1));
+    let now = Instant(1_700_000_000_000);
+    let entry = |key: &str| Entry {
+        kind: Kind::Move,
+        made: Move {
+            id: key.to_owned(),
+            key: key.to_owned(),
+            from: AccountRef::main("ada", "USDC"),
+            to: AccountRef::main("shop", "USDC"),
+            amount: parse_amount("15").unwrap(),
+            moved_at: now,
+            label: svc_bank::partner::label(),
+            payees: None,
+            sent_to: None,
+        },
+        detail: Vec::new(),
+    };
+    c.execute("INSERT INTO bank.daily_attempts(key,user_id,tries,amount,retry_at) VALUES ('posted','ada',0,15,now()),('unsure','ada',1,15,now())",&[]).unwrap();
+    let claims =
+        std::collections::HashMap::from([("posted".to_owned(), 0), ("unsure".to_owned(), 1)]);
+    book.write_claimed(1, &[entry("posted")], &claims).unwrap();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    for _ in 0..2 {
+        let partner = TestPartner::new()
+            .unwrap()
+            .with_journal(Box::new(Postgres(Pool::new(&db.url, 1))))
+            .asking(MoneyHttp::new(
+                "http://money",
+                s2s::CallSigner::new("svc-bank", "svc-money", INTERNAL, None),
+                Box::new(Counter(Arc::clone(&calls))),
+            ));
+        partner.retry_shared_day(now).unwrap();
+        let answers = calls.lock().unwrap();
+        assert_eq!(answers.len(), 1);
+        assert!(answers[0].contains("unsure~1"));
+    }
+    assert!(book.write_claimed(2, &[entry("unsure")], &claims).is_err());
+    assert_eq!(book.from(1).unwrap(), vec![entry("posted")]);
+}

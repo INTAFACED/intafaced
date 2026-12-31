@@ -4,6 +4,7 @@
 //!
 //! The bank's book is the truth about what left. So nothing has to be kept here: what svc-money wasn't told, or was told before this process
 //! began, it is told again from the book, under the same names, and counts it once.
+mod attempts;
 mod retry;
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -173,14 +174,18 @@ impl Day {
         &self,
         user: &str,
         what: &Went,
-        happened: bool,
+        partner: Option<&TestPartner>,
         now: Instant,
     ) -> Result<Result<(), Option<Amount>>, Silent> {
+        let happened = partner.is_none();
         let first = self.told(&what.key).map_or(0, |t| t.tries);
         // Once fully returned, finding the successful attempt must never
         // create a fresh reservation, even after repeated restarts.
         let lookup = happened && what.back == what.amount;
         for tries in first..first.saturating_add(TRIES) {
+            if let Some(p) = partner {
+                p.start_attempt(user, what, tries)?;
+            }
             let answer = self
                 .there
                 .take(&Take {
@@ -196,6 +201,11 @@ impl Day {
                         self.remember(user, what, tries);
                     }
                 })?;
+            if let Some(p) = partner
+                && answer != Answer::Yes
+            {
+                p.end_attempt(&what.key, tries)?;
+            }
             match answer {
                 Answer::Over => continue,
                 Answer::Missing if !lookup => return Err(Silent),
@@ -226,7 +236,7 @@ impl Day {
         let mut told = self.told(&went.key);
         if !told.is_some_and(|t| t.counted) {
             // It has left, so there is no "no" to it.
-            if self.take(user, went, true, now)?.is_err() {
+            if self.take(user, went, None, now)?.is_err() {
                 return Err(Silent);
             }
             told = self.told(&went.key);
@@ -250,26 +260,33 @@ impl Day {
     }
 
     /// Everything that is asked for, or nothing of it.
-    fn ask(&self, user: &str, asks: &[Went], before: &[Went], now: Instant) -> Result<(), Refusal> {
+    fn ask(
+        &self,
+        partner: &TestPartner,
+        user: &str,
+        asks: &[Went],
+        before: &[Went],
+        now: Instant,
+    ) -> Result<(), Refusal> {
         for went in before {
             self.tell(user, went, now).map_err(|Silent| unavailable())?;
         }
         for (i, what) in asks.iter().enumerate() {
-            let no = match self.take(user, what, false, now) {
+            let no = match self.take(user, what, Some(partner), now) {
                 Ok(Ok(())) => continue,
                 Ok(Err(left)) => over(left),
                 Err(Silent) => unavailable(),
             };
-            self.undo(user, asks.get(..i).unwrap_or_default(), now);
+            self.undo(partner, user, asks.get(..i).unwrap_or_default(), now);
             return Err(no);
         }
         Ok(())
     }
 
-    fn undo(&self, user: &str, asks: &[Went], now: Instant) {
+    fn undo(&self, partner: &TestPartner, user: &str, asks: &[Went], now: Instant) {
         for what in asks {
             if let Some(told) = self.told(&what.key).filter(|t| t.counted)
-                && !self.give_back(user, &what.key, told.tries, what.amount, now)
+                && !self.give_back(partner, user, &what.key, told.tries, what.amount, now)
             {
                 self.remember(user, what, told.tries);
             }
@@ -300,8 +317,18 @@ impl TestPartner {
             (asks, before)
         };
         let _claim = day.claim(asks.iter().map(|w| w.key.clone()).collect())?;
-        day.ask(user, &asks, &before, now)?;
-        let done = go(&mut self.lock());
+        day.ask(self, user, &asks, &before, now)?;
+        let done = {
+            let mut state = self.lock();
+            for what in &asks {
+                if let Some(told) = day.told(&what.key) {
+                    state.book.day_claims.insert(what.key.clone(), told.tries);
+                }
+            }
+            let answer = go(&mut state);
+            state.book.day_claims.clear();
+            answer
+        };
         if done.is_err() {
             let never: Vec<Went> = {
                 let state = self.lock();
@@ -319,7 +346,7 @@ impl TestPartner {
                         .collect()
                 }
             };
-            day.undo(user, &never, now);
+            day.undo(self, user, &never, now);
         }
         done
     }

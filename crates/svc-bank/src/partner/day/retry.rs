@@ -60,13 +60,22 @@ impl Day {
     }
     pub(super) fn give_back(
         &self,
+        partner: &TestPartner,
         user: &str,
         key: &str,
         tries: u32,
         amount: Amount,
         now: Instant,
     ) -> bool {
+        match partner.close_attempt(key, tries) {
+            Err(_) => return false,
+            Ok(false) => return true,
+            Ok(true) => (),
+        }
         if self.there.back(user, &name(key, tries), amount).is_err() {
+            return false;
+        }
+        if partner.end_attempt(key, tries).is_err() {
             return false;
         }
         if self.told(key).is_none_or(|old| old.tries <= tries) {
@@ -89,6 +98,9 @@ impl TestPartner {
     // Rebuild that part of the queue once from the actual journal.
     pub fn retry_shared_day(&self, now: Instant) -> Result<(), Refusal> {
         let Some(day) = &self.day else { return Ok(()) };
+        for pending in self.due_attempts().map_err(|_| unavailable())? {
+            day.later(pending);
+        }
         let (pending, returns) = {
             let state = self.lock();
             state.sure()?;
@@ -126,7 +138,7 @@ impl TestPartner {
             };
             match made {
                 Ok(true) => day.returns(&p.user),
-                Ok(false) if day.give_back(&p.user, &p.key, p.tries, p.amount, now) => (),
+                Ok(false) if day.give_back(self, &p.user, &p.key, p.tries, p.amount, now) => (),
                 _ => day.later(p),
             }
         }

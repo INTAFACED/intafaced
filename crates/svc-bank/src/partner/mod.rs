@@ -304,6 +304,7 @@ pub struct Book {
     boot: String,
     /// Where the moves last. Without one the book lives as long as its process.
     journal: Option<Box<dyn Journal>>,
+    day_claims: HashMap<String, u32>,
     /// How many rows of the journal this book has counted.
     read: i64,
     /// There may be rows that this book hasn't counted yet. Until it has read them it says nothing and moves nothing.
@@ -437,7 +438,7 @@ impl Book {
             sub(self.amount(&e.made.from), e.made.amount)?;
         }
         if let Some(journal) = &mut self.journal {
-            match journal.write(self.read.saturating_add(1), &entries) {
+            match journal.write_claimed(self.read.saturating_add(1), &entries, &self.day_claims) {
                 Ok(()) => {}
                 Err(Unwritten::No) => return Err(partner_down()),
                 Err(Unwritten::Behind) => {

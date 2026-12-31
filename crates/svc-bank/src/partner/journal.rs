@@ -68,6 +68,17 @@ pub enum Unwritten {
 pub trait Journal: Send + std::fmt::Debug {
     /// All of them or none. The first gets the number `next`.
     fn write(&mut self, next: i64, entries: &[Entry]) -> Result<(), Unwritten>;
+    fn day_store(&self) -> Option<&Pool> {
+        None
+    }
+    fn write_claimed(
+        &mut self,
+        next: i64,
+        entries: &[Entry],
+        _claims: &std::collections::HashMap<String, u32>,
+    ) -> Result<(), Unwritten> {
+        self.write(next, entries)
+    }
     /// Every row from this number on, in order.
     fn from(&mut self, next: i64) -> Result<Vec<Entry>, String>;
 }
@@ -217,6 +228,17 @@ const COLUMNS: usize = 12;
 
 impl Journal for Postgres {
     fn write(&mut self, next: i64, entries: &[Entry]) -> Result<(), Unwritten> {
+        self.write_claimed(next, entries, &std::collections::HashMap::new())
+    }
+    fn day_store(&self) -> Option<&Pool> {
+        Some(&self.0)
+    }
+    fn write_claimed(
+        &mut self,
+        next: i64,
+        entries: &[Entry],
+        claims: &std::collections::HashMap<String, u32>,
+    ) -> Result<(), Unwritten> {
         let mut values: Vec<Box<dyn ToSql + Sync>> = Vec::new();
         let mut rows: Vec<String> = Vec::new();
         for (seq, e) in (next..).zip(entries) {
@@ -280,6 +302,15 @@ impl Journal for Postgres {
                 && !matches!(row.get::<_, &str>(0), "waiting" | "reserved")
             {
                 return Err(Unwritten::No);
+            }
+        }
+        for e in entries {
+            if let Some(tries) = claims.get(&e.made.key) {
+                let n=tx.execute("DELETE FROM bank.daily_attempts WHERE key=$1 AND tries=$2 AND NOT returning_amount",
+                &[&e.made.key,&i64::from(*tries)]).map_err(|_|Unwritten::No)?;
+                if n != 1 {
+                    return Err(Unwritten::No);
+                }
             }
         }
         tx.execute(&sql, &given).map_err(|e| {
