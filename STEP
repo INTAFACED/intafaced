@@ -1,0 +1,12 @@
+globalThis.P = print;
+{
+const { createRequire } = await import('node:module');
+const { CHAIN_PORTS } = await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs');
+const ask = async (method, params=[]) => { const x = await (await fetch(`http://127.0.0.1:${CHAIN_PORTS.anvil}`, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ jsonrpc:'2.0', id:1, method, params }) })).json(); return x.result ?? x.error; };
+const eth = async () => Number(BigInt(await ask('eth_getBalance',[user,'latest'])))/1e18;
+const at = Date.now(), p = page, seen = [];
+P('coins before', await eth());
+await p.goto('https://app.local-test.invalid/'); 
+for (const s of [4, 15, 40, 75, 110, 140]) { await p.waitForTimeout(Math.max(0, s*1000 - (Date.now()-at))); const t0 = (await p.locator('main, body').last().innerText()).replace(/\n+/g,' / '); P(`${s}s`, 'coins', await eth(), '|', t0.slice(0,420)); if (s === 4 || s === 40 || s === 140) await t.snap(`home-${s}`); if (s === 75) { await p.reload(); await p.waitForTimeout(3000); } }
+
+}
