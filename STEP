@@ -1,4 +1,4 @@
-print('LONG BTC', JSON.stringify(await t.long('BTC',2000,{stop:58000})).slice(0,400));
+print('LONG BTC', JSON.stringify(await t.long('BTC',2000,{stop:48000})).slice(0,400));
 print('LONG ETH no stop', JSON.stringify(await t.long('ETH',500,{stop:false}).catch(e=>e.message)).slice(0,400));
 print('LIMIT SOL', JSON.stringify(await t.long('SOL',300,{limit:50,stop:false}).catch(e=>e.message)).slice(0,400));
 print(kit.bookLine(await kit.venueBook(user)));
