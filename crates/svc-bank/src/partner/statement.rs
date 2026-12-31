@@ -160,9 +160,9 @@ impl Day {
             let rows = with(store, |c| {
                 c.query("SELECT 'bill:'||id::text,label FROM bank.dated_bills
                 WHERE user_id=$1 AND 'bill:'||id::text=ANY($2::text[])
-                UNION ALL SELECT DISTINCT ON (n.purchase) 'card:'||n.purchase,n.body::jsonb#>>'{shop,name}'
+                UNION ALL (SELECT DISTINCT ON (n.purchase) 'card:'||n.purchase,n.body::jsonb#>>'{shop,name}'
                 FROM bank.card_notices n JOIN bank.cards c ON n.card_id=c.id
-                WHERE c.user_id=$1 AND 'card:'||n.purchase=ANY($2::text[]) AND n.body::jsonb#>>'{shop,name}' IS NOT NULL",
+                WHERE c.user_id=$1 AND 'card:'||n.purchase=ANY($2::text[]) AND n.body::jsonb#>>'{shop,name}' IS NOT NULL ORDER BY n.purchase,n.seq)",
                 &[&user,&keys]).map_err(|e|pg(&e))
             })?;
             for row in rows {
@@ -220,6 +220,13 @@ impl State {
         let main = AccountRef::main(user, "USDC");
         let report = self.report(&main, now);
         if report.unavailable || report.as_of != Some(now) || report.amount.is_none() {
+            return Err(partner_down());
+        }
+        // An unreported hold cannot be counted as free, nor can we date an
+        // accelerated test release that has no timestamp in the journal.
+        if self.board.read(user, |s| {
+            s.purchase_holds != "reported" || s.purchase_hold != "live"
+        }) {
             return Err(partner_down());
         }
         let free = self.free_now(&main, now)?;
@@ -286,7 +293,14 @@ impl State {
                 total = add(total, *n)?
             }
         }
-        if day.current.free != free || day.current.aside != sub(total, free)? {
+        let end = day
+            .changes
+            .iter()
+            .try_fold(day.opening.free, |sum, line| add(sum, line.amount))?;
+        if end != day.closing.free
+            || day.current.free != free
+            || day.current.aside != sub(total, free)?
+        {
             return Err(partner_down());
         }
         day.opening.sure()?;

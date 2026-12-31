@@ -181,7 +181,55 @@ fn missing_history_a_future_day_and_somebody_elses_account_give_no_number() {
         crate::support::switch(k.money().0, HOLDER, |s| s.figures = figures.into());
         assert_ne!(ask("1970-01-01"), 200);
     }
-    crate::support::switch(k.money().0, HOLDER, |s| s.figures = "known".into());
+    crate::support::switch(k.money().0, HOLDER, |s| {
+        s.figures = "live".into();
+        s.purchase_holds = "not_reported".into();
+    });
+    assert_ne!(ask("1970-01-01"), 200);
+    crate::support::switch(k.money().0, HOLDER, |s| {
+        s.purchase_holds = "reported".into()
+    });
+    assert_eq!(ask("1970-01-01"), 200);
     k.money().fund(HOLDER, None, "USDC", "11");
     assert_ne!(ask("1970-01-01"), 200);
+}
+
+#[test]
+fn the_owner_can_match_a_deposit_and_a_move_home_and_a_released_bank_payment() {
+    let Some(k) = setup() else { return };
+    let p = k.money().0;
+    let main = AccountRef::main(HOLDER, "USDC");
+    let wallet = fees_account("USDC");
+    let pot = AccountRef {
+        space_id: Some(format!("bank-pay:{}", uuid())),
+        ..main.clone()
+    };
+    let id = uuid();
+    let go = |key: &str, from: &AccountRef, to: &AccountRef, n: &str, i: i64| {
+        p.lock()
+            .book
+            .transfer(key, from, to, amt(n), Instant(i))
+            .unwrap();
+    };
+    go("bank.pay-in:usdc:1:0xABC:2", &wallet, &main, "100.01", 1);
+    go("aside", &main, &pot, "14.10", 2);
+    go("release", &pot, &main, "14.10", 3);
+    go(
+        &format!("bank.transfer.own-move:{id}:1"),
+        &main,
+        &wallet,
+        "35.20",
+        4,
+    );
+    let day = read(&k, HOLDER, "1970-01-01");
+    assert_eq!(balances(&day), ["0", "64.81", "0", "0"]);
+    let rows = lines(&day, "changes");
+    assert_eq!(
+        rows.iter().map(|r| text(r, "kind")).collect::<Vec<_>>(),
+        ["came", "bank_aside", "bank_back", "own_wallet"]
+    );
+    assert_eq!(text(rows[0].get("ref").unwrap(), "transaction"), "0xabc");
+    assert_eq!(text(rows[0].get("ref").unwrap(), "log"), "2");
+    assert_eq!(text(rows[3].get("ref").unwrap(), "id"), id);
+    assert!(lines(&day, "fromAside").is_empty());
 }
