@@ -1,5 +1,5 @@
 t = await open('phone'); const p = t.page; const say = async (n,k=900) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
-await p.getByText('What we tell you').first().click(); await kit.wait(1200); await say('58-tell-open',1100);
-await p.goto('/lab'); await kit.wait(1800); await p.getByText('Buy the dip').first().click(); await kit.wait(2000); await say('60-lab-1',700);
-const y = p.getByRole('button',{name:/yes|test it|read it back/i}); print('lab buttons', (await y.allInnerTexts()).join(' / ')); if (await y.count()) { await y.last().click().catch(()=>{}); await kit.wait(6000); await say('61-lab-2',1300); }
-await p.goto('/money/move?do=deposit'); await kit.wait(2000); await say('62-add',700);
+await p.goto('/home'); await kit.wait(1500);
+for (const q of ['how do I close my trade','help','is this real money','install the app']) { await t.ask(q); await kit.wait(1300); const b=(await p.locator('body').innerText()).replace(/\n+/g,' | '); print('\nQ:',q,'->',b.slice(b.lastIndexOf('US Oil')).slice(0,420)); await t.snap('70-ask-'+q.split(' ')[0]); }
+await p.goto('/home'); await kit.wait(1500); print('CLOSE', await t.close('ETH')); await kit.wait(1500); await say('71-closed',500);
+await p.goto('/help'); await kit.wait(1800); await say('72-help',600);
