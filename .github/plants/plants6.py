@@ -35,6 +35,11 @@ P=[
 ('the place of one that is there',G,'      await notThere(tx, wallet, old);\n','',tg),
 ('its own second question is a no',G,'if (of.instead !== undefined && !isKept)','if (of.instead !== undefined)',tg),
 ]
+P+=[
+('a number past what the network counts is free',W,'  if (taking !== null && BigInt(taking) > sent) return true;\n','',tw),
+('put away, whatever became of the old one',F,'said === PUT_AWAY && g.before ?','said === PUT_AWAY && (false as boolean) && g.before ?',tf),
+('do it again, though the old one is there',F,'const other = last && g.before &&','const other = last && (false as boolean) && g.before &&',tf),
+]
 def run(p):
   name,f,old,new,(cwd,*tests)=p; s=open(R+f).read()
   if 'control' not in name and s.count(old)!=1: return f'NOT FOUND {s.count(old)} {name}'

@@ -271,6 +271,15 @@ describe('whether the next one may leave', () => {
     net.forgets();
     expect(await Promise.all([may(net, 0), may(net, null)])).toEqual([false, false]);
   });
+  // Catches: a second order under the next number, counted while the first one stood in a block that is gone a moment later, and that comes back after it.
+  it('waits where the number before it has nothing any more', async () => {
+    const net = network();
+    net.mine(sent(0, { fails: true }));
+    const next = (await nextOf(net.ask, ME))!;
+    net.takesBack(1);
+    expect([next, await nextOf(net.ask, ME)]).toEqual([1, 0]);
+    expect(await Promise.all([may(net, next), may(net, 0)])).toEqual([true, false]);
+  });
   // Catches: a second one beside the first, which was turned down in a block that is then replaced by one in which it goes through.
   it('waits for one that was turned down until its block can’t be taken back', async () => {
     const net = network();

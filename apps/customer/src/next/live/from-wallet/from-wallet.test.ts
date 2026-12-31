@@ -2066,11 +2066,13 @@ describe('an order that is gone on with on another device', () => {
     expect(said).toMatchObject({ refused: 'next.put_away' });
     expect([c.b.all(), s.pay.mock.calls.length, known(s.goings.read())]).toEqual([1, 0, []]);
   });
+  const CAME = { refused: 'next.on_its_way', words: expect.stringContaining('has just arrived') };
+  const WAITS = { refused: 'next.on_its_way', words: expect.stringContaining('may be this very order') };
   // Catches: a second order, because the first one stood in front of the wallet of the other device while it was put away here, and went in after all.
   it.each([
-    ['is there', 'next.put_away'],
-    ['is still on its way', 'next.on_its_way'],
-  ])('looks once more for the old one before the new one goes out: it %s', async (how, code) => {
+    ['is there', CAME],
+    ['is still on its way', WAITS],
+  ])('looks once more for the old one before the new one goes out: it %s', async (how, no) => {
     const c = await cut(weekly),
       { b, r, goes, says } = c;
     const { s, said } = await goesOnAs(
@@ -2083,7 +2085,7 @@ describe('an order that is gone on with on another device', () => {
         expect(b.all()).toBe(1);
       },
     );
-    expect(said).toMatchObject({ refused: code });
+    expect(said).toMatchObject(no);
     expect(s.pay).not.toHaveBeenCalled();
     if (how === 'is there') return expect(known(s.goings.read())).toEqual([]);
     // It never got in, and what it was going to do is done once.
@@ -2091,6 +2093,48 @@ describe('an order that is gone on with on another device', () => {
     const [its] = known(s.it.items.read()).filter((x) => x.may.includes('go on'));
     expect(await s.it.act(its!.id, 'go on')).toEqual({ ok: true });
     expect(b.all()).toBe(1);
+  });
+  // Catches: "nothing was ordered here" beside the old one, which went in or still waits, because yet another device has its place already.
+  it.each([
+    ['is there', CAME],
+    ['is still on its way', WAITS],
+  ])('says what became of the old one where another device has its place: it %s', async (how, no) => {
+    const c = await cut(weekly),
+      { b, r, goes, says } = c;
+    const { s, said } = await goesOnAs(
+      c,
+      (one) => one.calls.at(-1)?.path.endsWith('/begun') === true,
+      async () => {
+        b.told.begun.delete(r.id);
+        b.told.away.add(r.id);
+        if (how !== 'is there') return void (b.chain.waiting = 1);
+        says(true);
+        await goes;
+      },
+    );
+    expect(said).toMatchObject(no);
+    expect([s.pay.mock.calls.length, known(s.goings.read())]).toEqual([0, []]);
+  });
+  // Catches: "Another transaction went in instead. Do it again if you still want it" where that other one was the old one of the same order.
+  it('hears that the old one is there where that took its number', async () => {
+    const c = await cut(weekly),
+      { b, r, goes, says } = c;
+    localStorage.clear();
+    const s = b.tab(4, undefined, locksOf());
+    c.sees(s);
+    s.pay.mockImplementation(async () => {
+      await elsewhere(async () => {
+        says(true);
+        await goes;
+      });
+      return {
+        is: 'no',
+        refused: 'wallet.replaced',
+        words: 'Another one went in instead. Nothing of this one left. Do it again if you still want it.',
+      };
+    });
+    expect(await s.it.act(r.id, 'go on')).toMatchObject(CAME);
+    expect([b.all(), known(s.goings.read())]).toEqual([1, []]);
   });
   // Catches: an entry that stays on a page which was open all the while.
   it('leaves the first one too where its page is still open', async () => {
