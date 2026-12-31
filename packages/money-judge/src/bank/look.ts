@@ -96,6 +96,16 @@ export class Look {
     });
     if (wrong !== null) story.wrong('4 as it is', wrong, `${card.owner.name} ${wrong.includes('held') ? 'held' : 'free'}`);
   }
+  /** Whether nothing of theirs is set aside for a shop any more. Where a notice never got an answer only the bank can say. */
+  async holdsNothing(who: Somebody): Promise<boolean> {
+    const ways = [...this.story.held(who)];
+    if (ways.every((one) => one === 0n)) return true;
+    const card = who.cards.find((one) => one.took === true);
+    if (!ways.includes(0n) || card === undefined) return false;
+    const said = await this.story.at.app(who.id, 'cards.partnerHeld', { cardId: card.id, limit: 20, reads: true });
+    const held = at(said?.data, 'figures', 'held');
+    return typeof held === 'string' && centsOf(held) === 0n;
+  }
   /** Somebody opens the app before the bank has back what people have. It may say that it doesn't know, and never a made-up amount. */
   async early(who: Somebody): Promise<void> {
     const { story } = this;
