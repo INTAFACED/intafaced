@@ -1,3 +1,4 @@
 const p = await open('phone'); const pg = p.k;
-await pg.getByRole('textbox',{name:'How much to send in'}).fill('70',{timeout:8000}); await pg.waitForTimeout(3000);
-return (await pg.locator('body').innerText()).replace(/\n+/g,' | ').split('How much')[1]?.slice(0,400) + ' ### ' + (await pg.getByRole('button').allInnerTexts()).filter(x=>x).join(' / ') + ' ### LAPTOP ' + (await page.locator('main.desk').innerText()).replace(/\n+/g,' | ').slice(0,500);
+await pg.getByRole('button',{name:'Look at it once more'}).click({timeout:8000}); await pg.waitForTimeout(8000);
+await t.go('/home'); await page.waitForTimeout(2000);
+return (await pg.getByRole('button').allInnerTexts()).filter(x=>/hold|send/i.test(x)).join(' / ') + ' ### ' + (await pg.locator('body').innerText()).replace(/\n+/g,' | ').split('How much')[0].slice(-500) + ' ### LAPTOP ' + (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400);
