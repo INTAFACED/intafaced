@@ -1,10 +1,10 @@
-const p = t.ph1 ?? (t.ph1 = await home('phone'));
+const p = t.ph1;
 const base = page.url().replace(/(https?:\/\/[^/]+).*/, '$1');
 for (const [q, n] of [[p, 'phone'], [t, 'laptop']]) {
-  await q.page.goto(base + '/my/ai'); await q.page.waitForTimeout(6000); await q.snap('l4-' + n + '-ai');
-  await q.page.getByRole('button', { name: 'ETH', exact: true }).first().click();
-  const b = q.page.getByRole('button', { name: 'Test this idea in the Lab' });
-  await b.scrollIntoViewIfNeeded(); await q.page.waitForTimeout(800); await q.snap('l4-' + n + '-press');
-  await b.click(); await q.page.waitForTimeout(7000); await q.snap('l4-' + n + '-lab');
-  print(n, q.page.url().replace(base, ''), await q.page.locator('textarea').first().inputValue(), '|', (await q.page.locator('.lab-hero, .lab').first().innerText().catch(() => '')).replace(/\n+/g, ' / ').slice(0, 700));
+  const now = await q.page.evaluate(async () => (await fetch('/api/rooms')).json());
+  const json = { ...now, rooms: now.rooms.filter((x) => x.name !== 'savings') };
+  await q.page.route('**/api/rooms', (r) => r.fulfill({ json }));
+  await q.page.goto(base + '/my/savings'); await q.page.waitForTimeout(5000); await q.snap('l5-' + n + '-savings');
+  print(n, (await q.page.locator('main.rm').innerText()).replace(/\n+/g, ' / ').slice(0, 330));
+  await q.page.unrouteAll();
 }
