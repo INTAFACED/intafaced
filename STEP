@@ -1,4 +1,4 @@
 await t.go('/home').catch(()=>{});
-await page.getByRole('button',{name:'Desk',exact:true}).click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(6000);
 await t.snap('k1-desk');
 return {u:page.url().split('/').slice(3).join('/').slice(0,30), b:(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.innerText||e.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim()))).filter(Boolean).join(' | ').slice(0,1800)};
