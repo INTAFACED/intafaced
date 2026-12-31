@@ -1,5 +1,7 @@
-await page.locator('input:visible').nth(1).fill('10');
-await page.getByPlaceholder('Say what it is for').or(page.getByLabel('Say what it is for')).first().fill('lunch').catch(async()=>{ await page.locator('input:visible').nth(2).fill('lunch'); });
-await page.waitForTimeout(2000);
-const bs=(await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' '));
-return {bs: bs.filter(s=>/review|link|hold|make|sign|say/i.test(s))};
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(4000);
+const hold = page.getByRole('button',{name:/^Hold/}).first();
+const nm = await hold.innerText();
+for (const c of await page.getByRole('checkbox').all()) await c.check().catch(()=>{});
+await hold.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(12000);
+await t.snap('c-linkmade');
+return {nm, a: await words('Desk', 700)};
