@@ -48,14 +48,15 @@ export async function moneySays(p) {
  * Waits until the app shows what is there, and says what it doesn't: `wrong` is empty when all of it is right. `words` is the page as it stood while it was
  * wrong, and `beside` what the caller read at that moment: a page that rights itself later no longer tells why.
  */
-export async function appKnows(p, s, { seconds = 12, ask = async () => null } = {}) {
-  const { parts } = s;
-  const free = parts['Spending, free'];
-  const own = parts.trading + parts.wallet + parts.savings + parts['on its way'] + free + parts['Spending, set aside'];
-  const dust = parts.trading < 1_000_000n;
+export async function appKnows(p, there, { seconds = 12, ask = async () => null } = {}) {
   let wrong = ['nothing could be read'],
     words = '';
   const right = async () => {
+    // What is there is asked again each time: a moment ago a payment out of trading may still have been unknown there.
+    const { parts } = await there();
+    const free = parts['Spending, free'];
+    const own = parts.trading + parts.wallet + parts.savings + parts['on its way'] + free + parts['Spending, set aside'];
+    const dust = parts.trading < 1_000_000n;
     const a = await moneySays(p);
     const tells = [
       // Less than it costs to leave stands under what is kept back.
