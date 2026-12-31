@@ -343,8 +343,10 @@ impl CardHoldBook {
             (None, Amount::ZERO)
         };
         if account.is_none() && !self.books.contains_key(&book_id(user_id, asset_id)) {
-            // Looking writes nothing down, and money that lies at the partner is never made up from the programme's own figures.
-            if crate::partner::money_held_by(funds.partner, user_id) == "partner" {
+            // Looking writes nothing down, and a book that lasts knows everybody who has money there: nothing is made up beside it.
+            if funds.partner.is_some_and(|p| p.lock().book.lasts())
+                && crate::partner::money_held_by(funds.partner, user_id) == "partner"
+            {
                 return None;
             }
             let available = parse_amount(terms.balance(asset_id)?).ok()?;

@@ -124,15 +124,16 @@ impl State {
         allowance: Allowance,
         now: Instant,
     ) -> Result<Move, Refusal> {
-        if allowance == Allowance::Daily
-            && self.book.by_key(&req.key).is_none()
-            && way(&req.from, &req.to) == Way::Away
-            && !self.down(&req.from.user_id)
-        {
-            self.within_today(&req.from, req.amount, now)?;
-        }
-        if way(&req.from, &req.to) != Way::Stays && self.book.by_key(&req.key).is_none() {
+        let way = way(&req.from, &req.to);
+        if way != Way::Stays && self.book.by_key(&req.key).is_none() {
             self.known(&req.from.user_id)?;
+            // Whoever hasn't got the money is told that first, by the move itself.
+            if allowance == Allowance::Daily
+                && way == Way::Away
+                && self.free_now(&req.from, now)? >= req.amount
+            {
+                self.within_today(&req.from, req.amount, now)?;
+            }
         }
         self.move_raw(req, now)
     }
