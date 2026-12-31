@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest';
-import { PRACTICE_VENUE_ID as venueId, subAccountTransferAssetOf, withdrawalAssetOf } from '@intafaced/venue-contracts';
-import { a, BTC, exit, key, market, money, person, send, signed, world } from './practice.testkit.js';
+import {
+  decodeVenueWire,
+  encodeVenueWire,
+  PRACTICE_VENUE_ID as venueId,
+  subAccountTransferAssetOf,
+  withdrawalAssetOf,
+} from '@intafaced/venue-contracts';
+import { a, BTC, exit, key, market, money, order, person, send, signed, world } from './practice.testkit.js';
 
 function customer(name: string) {
   const who = person(name);
@@ -153,4 +159,15 @@ it('quotes a protected trade down to a payable amount and stops quoting when its
     });
   expect(await take(limit + a('0.01'))).toMatchObject({ accepted: false });
   expect(await take(limit)).toMatchObject({ accepted: true });
+});
+
+it('carries an approval across the service wire with a resting coin purchase', async () => {
+  const w = world({ venueId });
+  const who = customer('coin-order');
+  w.live('BTC', { bid: '100000', ask: '100010' });
+  expect(await send(w, who, order('buy', { symbol: 'BTC-USDC', amount: '0.01', price: '95000' }))).toMatchObject({ accepted: true });
+  const room = await w.venue.practiceWithdrawal(who.account, a('51'));
+  expect(room.value?.allowed).toBe(true);
+  expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(room))))).toEqual(room);
+  expect((await w.venue.accountSummary(who.account)).value.withdrawable).toBeLessThan(a('10000'));
 });

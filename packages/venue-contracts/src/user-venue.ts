@@ -1930,7 +1930,7 @@ export interface UserVenue {
   practiceWithdrawal?(
     account: UserVenueAccount,
     amount: Amount,
-  ): Promise<AsOf<{ allowed: boolean; most: Amount | null; why?: string | null } | null>>;
+  ): Promise<AsOf<{ allowed: boolean; most?: Amount; why?: string | null } | null>>;
   /** The person's play-money accounts: the one that stands here, and those that are kept. */
   practiceRuns?(account: UserVenueAccount): Promise<AsOf<UserVenuePracticeRuns>>;
   /** Opens a fresh one with dollars of its own and keeps the one before. The same call twice opens one. */

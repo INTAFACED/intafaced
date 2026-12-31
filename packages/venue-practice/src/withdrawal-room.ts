@@ -4,6 +4,7 @@ import type { UserVenuePosition } from '@intafaced/venue-contracts';
 import type { AccountState, PlacedOrder } from './account.js';
 import type { Market } from './engine.js';
 import { BPS_PER_X } from './market.js';
+import { coinOf } from './coins.js';
 import { WITHDRAWAL_FEE } from './moves.js';
 
 interface Reading {
@@ -23,7 +24,7 @@ function asOrder({ order, placedAt }: PlacedOrder): Account['orders'][number] {
   const role = trigger?.state === 'waiting' && reduceOnly ? trigger.role : null;
   return {
     id: order.venueClientOrderId ?? order.venueOrderId ?? '',
-    coin: order.symbol,
+    coin: coinOf(order.symbol) ? order.symbol.replace('-USDC', '/USDC') : order.symbol,
     side: order.side,
     kind: !trigger ? 'limit' : role === 'stop_loss' ? 'stop' : role === 'take_profit' ? 'target' : 'unknown',
     size: order.remaining,
@@ -117,7 +118,7 @@ export function withdrawalRoom(read: Reading, out: Amount) {
     },
   };
   const way = { free, fee: WITHDRAWAL_FEE, least: null, most: null };
-  if (mayLeave(sight, way, out)) return { allowed: true, most: null };
+  if (mayLeave(sight, way, out)) return { allowed: true };
   const { amount, reason } = leaves(sight, way);
   return amount === null ? null : { allowed: false, most: amount, why: reason?.words.replaceAll('-PERP', '') ?? null };
 }

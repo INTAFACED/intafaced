@@ -1823,7 +1823,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         const { amount, destination } = intent;
         // Only the served practice venue has customer withdrawals. Independent exchange simulations
         // keep their raw margin and settlement rules, including historical replays.
-        if (this.venue.id === PRACTICE_VENUE_ID) {
+        if (this.protectsWithdrawals) {
           const room = this.roomToWithdraw(tx.state, amount);
           if (!room?.allowed)
             this.refuse(
@@ -2006,7 +2006,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const maintenance = isolated.reduce((sum, p) => add(sum, p.maintenance), r.crossMaintenance);
     const free = atLeastZero(r.free);
     const raw = toMoney(atLeastZero(this.leavesOf(s, r)));
-    const customer = this.venue.id === PRACTICE_VENUE_ID && account.subAccount === null;
+    const customer = this.protectsWithdrawals && account.subAccount === null;
     // The largest venue amount remains exact when it is safe down to the last millionth.
     // Omit an unread amount rather than suggesting there is nothing to withdraw.
     const room = customer && this.paysOn ? this.roomToWithdraw(s, raw) : null;
@@ -2272,6 +2272,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   // Dollars in from a wallet on the TEST chain, and out to one
+
+  /** The served exchange always applies this policy. A historical simulator has no bank attached. */
+  protected get protectsWithdrawals(): boolean {
+    return this.venue.id === PRACTICE_VENUE_ID;
+  }
 
   private roomToWithdraw(state: AccountState, out: Amount) {
     try {
