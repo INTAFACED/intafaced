@@ -344,3 +344,29 @@ it('keeps a question that is about to be answered while the bank is asked again,
     el.remove();
   }
 });
+
+// Catches: a page full of bills somebody called off, over the one that is still to be paid.
+it('keeps what was called off out of the way, and still there', async () => {
+  const el = document.body.appendChild(document.createElement('div')),
+    root = createRoot(el),
+    bills = [rent, { ...rent, id: 'old', name: 'Old gym', stage: 'cancelled' as const }],
+    plan: PaydayPlan = { weekly: true, rule: null, moves: [], bills },
+    plug: Partial<Plug> = { mode: 'practice', payPlan: still({ is: 'known', value: plan, at: Date.now() }), editPayday: vi.fn() };
+  try {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={{ plug } as House}>
+          <PracticePlan />
+        </HouseIs.Provider>,
+      ),
+    );
+    const off = el.querySelector('details.pd-off')!;
+    expect(off.querySelector('summary')!.textContent).toBe('1 cancelled');
+    expect(off.textContent).toContain('Old gym');
+    expect(off.textContent).not.toContain(rent.name);
+    expect(off.hasAttribute('open')).toBe(false);
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+  }
+});
