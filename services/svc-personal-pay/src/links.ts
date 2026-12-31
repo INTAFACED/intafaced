@@ -77,30 +77,44 @@ async function theOne(from: Address, { id, typedData }: Words, signatures: reado
   return signature;
 }
 const tooLate = () => new Refusal('personal_pay.over', 'It is too late for this link. Make a new one.');
+/** The question that svc-money hasn't answered yet. */
+const waitsAs = (l: LinkRow): bigint | null => (l.asked_signature === null ? null : l.take_no);
 export async function signLink(app: App, who: Who, { code, signatures }: { code: string; signatures: readonly Signed[] }): Promise<Link> {
   const row = await own(app, who, code);
-  let no = row.asked_signature === null ? null : row.take_no;
-  if (!row.is_signed) {
-    if (row.outcome !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
-    const signature = await theOne(row.from_wallet, { id: row.given, typedData: putInWords(app, row) }, signatures);
-    await awake(app, who.id);
-    const { promises } = app;
-    no = await withMoney(app, { id: who.id, wallet: row.from_wallet }, async (tx, enough) => {
-      const [now] = await tx<LinkRow[]>`SELECT * FROM links WHERE id = ${row.id}`;
-      if (!isStill(now, row, (l) => [linkTermsOf(l), l.put_in_before])) throw tooLate();
-      // The same words, a moment faster.
-      if (now.is_signed) return now.asked_signature === null ? null : now.take_no;
-      await enough(BigInt(row.units));
-      const ours = promises === null ? null : await promises.next(tx);
-      const [done] = await tx`
-        UPDATE links SET ${ours === null ? tx`signature = ${signature}` : tx`asked_signature = ${signature}, take_no = ${ours}`}, signed_at = now()
-        WHERE id = ${row.id} AND NOT is_signed AND outcome IS NULL RETURNING id`;
-      if (!done) throw tooLate();
-      return ours;
-    });
-  }
+  const no = row.is_signed
+    ? waitsAs(row)
+    : await writeDown(app, who, { row, signatures }).catch(async (err: unknown) => {
+        // The press before this one can have written it down in the meantime. Then it goes on, whatever this one met.
+        if (!(err instanceof Refusal)) throw err;
+        const now = await own(app, who, code);
+        if (!now.is_signed) throw err;
+        return waitsAs(now);
+      });
   if (no !== null) await app.promises?.take(no);
   return linkOf(app, await byCode(app, code), who.id);
+}
+async function writeDown(
+  app: App,
+  who: Who,
+  { row, signatures }: { row: LinkView; signatures: readonly Signed[] },
+): Promise<bigint | null> {
+  if (row.outcome !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
+  const signature = await theOne(row.from_wallet, { id: row.given, typedData: putInWords(app, row) }, signatures);
+  await awake(app, who.id);
+  const { promises } = app;
+  return withMoney(app, { id: who.id, wallet: row.from_wallet }, async (tx, enough) => {
+    const [now] = await tx<LinkRow[]>`SELECT * FROM links WHERE id = ${row.id}`;
+    if (!isStill(now, row, (l) => [linkTermsOf(l), l.put_in_before])) throw tooLate();
+    // The same words, a moment faster.
+    if (now.is_signed) return waitsAs(now);
+    await enough(BigInt(row.units));
+    const ours = promises === null ? null : await promises.next(tx);
+    const [done] = await tx`
+        UPDATE links SET ${ours === null ? tx`signature = ${signature}` : tx`asked_signature = ${signature}, take_no = ${ours}`}, signed_at = now()
+        WHERE id = ${row.id} AND NOT is_signed AND outcome IS NULL RETURNING id`;
+    if (!done) throw tooLate();
+    return ours;
+  });
 }
 
 export async function readLink(app: App, who: Who, code: string) {

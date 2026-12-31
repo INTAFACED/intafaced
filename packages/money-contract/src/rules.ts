@@ -29,8 +29,8 @@ export interface Seen {
   readonly now: bigint;
 }
 
-/** What begins within a day counts already: whoever spends that money today can't pay then. */
-const SOON = 86_400n;
+/** What begins within half a day counts already: whoever spends that money now can't pay tonight. One a day never has to be there twice. */
+const SOON = 43_200n;
 const counts = ({ validFrom }: Terms, time: bigint): boolean => validFrom === null || toSeconds(validFrom) <= time + SOON;
 const released = ({ end }: Kept): boolean => end !== null && end !== 'final';
 /** It can still leave, and what the wallet had at that block doesn't show it: it moved in no block, or in a later one. */
@@ -131,7 +131,12 @@ const notOver = (all: readonly Counted[], now: number): Counted[] =>
   all.filter(({ at, units }) => at > now - DAY_MS && units > 0n).sort((a, b) => a.at - b.at);
 const beside = (elsewhere: readonly Elsewhere[], which: Elsewhere['counts']): Counted[] =>
   elsewhere.filter(({ counts }) => counts === which).map(({ at, units, back }) => ({ at: Date.parse(at), units: units - back }));
-const startsAt = (validFrom: string | null, from: number): number => (validFrom === null ? from : Math.max(from, Date.parse(validFrom)));
+const HOUR_MS = 3_600_000;
+/** When a payment that is agreed to at `from` begins. The first of one a day begins when it was made, and signing takes a while: the next is a day after that. */
+const startsAt = (validFrom: string | null, from: number): number => {
+  const says = validFrom === null ? 0 : Date.parse(validFrom);
+  return says > from - HOUR_MS ? says : from;
+};
 /** What left, or can, from the wallet and from Spending. A payment for a later day counts from that day on. What gives money back
  * doesn't count, and what goes into their own savings doesn't either: it is still theirs. */
 export function countedOf(kept: readonly Kept[], elsewhere: readonly Elsewhere[], now: number): Counted[] {
@@ -260,13 +265,15 @@ export function decide(asked: Asked): { readonly fresh: readonly Terms[]; readon
   const before = asked.refused.find(({ key }) => !known.some((one) => one.terms.key === key));
   if (before !== undefined) return { no: before.code };
   const [fresh, lower]: [Terms[], Terms[]] = [[], []];
+  let [stand, ended] = [false, false];
   const back = new Map<string, bigint>();
   for (const terms of takes) {
     const same = known.find((one) => one.terms.key === terms.key);
     if (same !== undefined) {
       const is = again(same, { userId, wallet, terms });
       if (is !== 'same' && is !== 'lower') return { no: is };
-      if (released(same)) return { no: 'money.over' };
+      if (released(same)) ended = true;
+      else stand = true;
       if (is === 'lower') lower.push(terms);
       continue;
     }
@@ -285,6 +292,9 @@ export function decide(asked: Asked): { readonly fresh: readonly Terms[]; readon
     }
     fresh.push(terms);
   }
+  // A no is about all of it, and whoever hears one throws every signature away. What still stands would then be kept free for nobody, so the answer says of
+  // each what became of it.
+  if (ended && !stand) return { no: 'money.over' };
   if (fresh.length > 0 && asked.held) return { no: 'money.wallet_held' };
   if (fresh.length > 0 && asked.frozen) return { no: 'money.frozen' };
   if (fresh.length > 0 && ward.off) return { no: 'money.off' };
