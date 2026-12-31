@@ -1,4 +1,0 @@
-const out = []; const sq = async (l) => (await kit.squash(l)).slice(0, 700);
-out.push('buyer now: ' + page.url() + ' ' + await sq(page.locator('main').last())); await t.snap('t2-buyer');
-await page.goto(kit.PUBLIC + '/my/card'); await page.waitForTimeout(4000); out.push('card: ' + await sq(page.locator('main').last())); await t.snap('t2-card');
-return out.join('\n');
