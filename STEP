@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:/Set BTC target to/}).click(); await page.waitForTimeout(5000);
-const after = await t.book();
-await page.getByRole('button',{name:/Done/}).click({timeout:3000}).catch(()=>{}); await page.waitForTimeout(500);
-await page.getByRole('button',{name:/Edit exits/}).click(); await page.waitForTimeout(1500); await t.snap('a7');
-return {after, press:(await kit.pressable(page)).slice(-600)};
+await page.getByRole('button',{name:'Take off target 3'}).click(); await page.waitForTimeout(500);
+await page.getByRole('button',{name:'Review exits'}).click(); await page.waitForTimeout(2000); await t.snap('a8');
+const txt = (await page.locator('body').innerText()); const i = txt.indexOf('Review ·');
+return txt.slice(i, i+500);
