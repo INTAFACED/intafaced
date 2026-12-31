@@ -492,6 +492,7 @@ export class RunsJudge {
     const copy = await this.copyOn(place);
     if (copy !== null && (await this.hasNothingToDo(copy, place))) return;
     if (copy !== null && this.freed === place && (await this.wasStopped(copy))) return;
+    for (const start of [copy, await this.ideaOn(place, ['signing'])]) if (start !== null && (await this.waitsForThem(start))) return;
     this.must(copy === null, `${intent.kind} by hand on the account of ${short(copy ?? '')}, a copy that may still send something`);
     const idea = intent.kind === 'sub_account_transfer' ? await this.ideaOn(place, ['running', 'unknown']) : await this.ideaOn(place);
     this.must(idea === null, `${intent.kind} by hand on the account of ${short(idea ?? '')}, an idea that trades`);
@@ -513,6 +514,17 @@ export class RunsJudge {
   async hasNothingToDo(run: string, place: string): Promise<boolean> {
     const isDone = (await this.stored()).some((one) => one.run_id === run && one.state === 'stopped' && one.is_answered);
     return isDone && (await this.open(place)).length === 0 && !(await this.isCloseOnItsWay(place));
+  }
+  /**
+   * It was asked to start there and nothing of it is signed yet. An order by hand that was let through right before that still goes out, and the start waits
+   * until it is heard of. That nothing is given to it beside their order is looked at when its permission arrives.
+   */
+  private async waitsForThem(run: string): Promise<boolean> {
+    if (!(await this.stored()).some((one) => one.run_id === run && one.state === 'signing')) return false;
+    const signed = await this.of.sql`
+      SELECT 1 FROM trade.user_venue_actions
+      WHERE user_id = ${this.of.world.userId} AND starts_with(business_key, 'algo:') AND strpos(business_key, ${run}) > 0 AND signature IS NOT NULL`;
+    return signed.length === 0;
   }
   /** The copy that may still send something on this account. */
   async copyOn(place: string): Promise<string | null> {
