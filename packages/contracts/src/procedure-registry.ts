@@ -164,13 +164,14 @@ import * as m_trade_replay_procedures from './trade-replay-procedures.js';
 import * as m_trade_rfq_procedures from './trade-rfq-procedures.js';
 import * as m_trade_risk_alerts_procedures from './trade-risk-alerts-procedures.js';
 import * as m_trade_shared_trades_procedures from './trade-shared-trades-procedures.js';
+import * as m_trade_spread_procedures from './trade-spread-procedures.js';
 import * as m_trade_staff_access_procedures from './trade-staff-access-procedures.js';
 import * as m_trade_strategy_runs_procedures from './trade-strategy-runs-procedures.js';
 import * as m_trade_venue_action_procedures from './trade-venue-action-procedures.js';
 import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
 import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js';
-import * as m_trade_venue_order_labels_procedures from './trade-venue-order-labels-procedures.js';
 import * as m_trade_venue_freeze_procedures from './trade-venue-freeze-procedures.js';
+import * as m_trade_venue_order_labels_procedures from './trade-venue-order-labels-procedures.js';
 import * as m_trade_venue_own_actions_procedures from './trade-venue-own-actions-procedures.js';
 
 import type { ProcedureRecord } from './procedure.js';
@@ -1314,6 +1315,12 @@ const part_trade_shared_trades_procedures: readonly ProcedureRecord[] = [
   m_trade_shared_trades_procedures.SHARED_TRADE_READ,
 ];
 
+const part_trade_spread_procedures: readonly ProcedureRecord[] = [
+  m_trade_spread_procedures.TRADE_SPREAD_START,
+  m_trade_spread_procedures.TRADE_SPREAD_LIST,
+  m_trade_spread_procedures.TRADE_SPREAD_CHANGE,
+];
+
 const part_trade_staff_access_procedures: readonly ProcedureRecord[] = [m_trade_staff_access_procedures.TRADE_STAFF_ACCESS_MINE];
 
 const part_trade_strategy_runs_procedures: readonly ProcedureRecord[] = [
@@ -1340,11 +1347,11 @@ const part_trade_venue_convert_procedures: readonly ProcedureRecord[] = [m_trade
 
 const part_trade_venue_demo_procedures: readonly ProcedureRecord[] = [m_trade_venue_demo_procedures.TRADE_VENUE_DEMO];
 
+const part_trade_venue_freeze_procedures: readonly ProcedureRecord[] = [m_trade_venue_freeze_procedures.VENUE_FREEZE_LEFT];
+
 const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [
   m_trade_venue_order_labels_procedures.VENUE_ORDER_LABELS_LIST,
 ];
-
-const part_trade_venue_freeze_procedures: readonly ProcedureRecord[] = [m_trade_venue_freeze_procedures.VENUE_FREEZE_LEFT];
 
 const part_trade_venue_own_actions_procedures: readonly ProcedureRecord[] = [m_trade_venue_own_actions_procedures.VENUE_OWN_ACTIONS_LIST];
 
@@ -1515,12 +1522,13 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_rfq_procedures,
   ...part_trade_risk_alerts_procedures,
   ...part_trade_shared_trades_procedures,
+  ...part_trade_spread_procedures,
   ...part_trade_staff_access_procedures,
   ...part_trade_strategy_runs_procedures,
   ...part_trade_venue_action_procedures,
   ...part_trade_venue_convert_procedures,
   ...part_trade_venue_demo_procedures,
-  ...part_trade_venue_order_labels_procedures,
   ...part_trade_venue_freeze_procedures,
+  ...part_trade_venue_order_labels_procedures,
   ...part_trade_venue_own_actions_procedures,
 ];
