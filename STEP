@@ -1,7 +1,5 @@
-await page.getByText('Ethereum',{exact:true}).locator('visible=true').first().click();
-await t.draws(20);
-await page.getByRole('button',{name:'Buy',exact:true}).locator('visible=true').click();
-await t.draws(30);
-print((await page.getByRole('button').allInnerTexts()).slice(0,30).join(' | '));
+await page.getByRole('tab',{name:'From my wallet'}).click();
+await t.draws(60);
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | '));
 print((await page.getByRole('tab').allInnerTexts()).join(' | '));
-await t.snap('eth-buy-lap');
+await t.snap('wallet-buy-lap');
