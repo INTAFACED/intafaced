@@ -6,11 +6,12 @@ import { labPlaces } from '../../base/lab-of.ts';
 import { placesNextDoor } from '../../base/next-door.ts';
 import { FIRST, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../../base/recorded.ts';
 import { REPLAY_TITLE } from '../../base/replay-of.ts';
+import type { Visit } from '../../base/house.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Plug } from '../../plug.ts';
 import type { MoreRoom } from '../../plug/more.ts';
 import { HouseIs } from '../columns/kit.tsx';
-import { known, type Page } from '../columns/trail.ts';
+import { known, pageAt, type Page } from '../columns/trail.ts';
 
 export interface Thing {
   readonly id: string;
@@ -71,7 +72,9 @@ export function useThings(plug: Plug, open: (page: Page) => void, phone: boolean
     const now = goes.find(({ room }) => room.name === name)?.now;
     add(under, name, title, sign, now ?? tells, () => leave({ room: 'more', part: name }), !!now);
   }
-  for (const one of [...labPlaces(plug, { here: () => null, visit: leave }), ...placesNextDoor(plug.nextDoor)]) {
+  // The account is no room here: it opens as a page over this list.
+  const visit = (to: Visit) => (to.room === 'account' ? open(pageAt(to) ?? { k: 'account' }) : leave(to));
+  for (const one of [...labPlaces(plug, { here: () => null, visit }), ...placesNextDoor(plug.nextDoor)]) {
     const where = WHERE[one.id];
     if (where) add(where[0], one.id, one.title, where[1], one.now?.() ?? '', one.go, false, one.off ?? null);
   }
