@@ -1,5 +1,13 @@
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(4000);
-await page.getByText('Desk',{exact:true}).last().click(); await page.waitForTimeout(5000);
 const all=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const a=await all(); const ticket=a.slice(a.indexOf('Buy / Long'), a.indexOf('Buy / Long')+600);
-return {ticket, press: (await kit.pressable(page)).match(/(USDC|Loss|BTC)[^,]{0,10}/g)?.slice(0,20)};
+await page.getByText('Set size to $500.00').click().catch(e=>e.message); await page.waitForTimeout(800);
+const trail=page.getByRole('checkbox',{name:'Trailing'}); 
+if (!await trail.isChecked().catch(()=>false)) await page.getByText('Trailing',{exact:true}).click();
+await page.waitForTimeout(1000);
+const out={};
+const take=async(label)=>{ await page.getByRole('button',{name:/Review · long/}).click(); await page.waitForTimeout(1800); const a=await all(); const k=a.lastIndexOf('Review · Buy'); out[label]=a.slice(k,k+620); await t.snap('36-review-'+label); await page.keyboard.press('Escape'); await page.waitForTimeout(900); };
+await take('market-usdc');
+await page.getByText('Limit',{exact:true}).first().click(); await page.waitForTimeout(800);
+const px=page.getByRole('textbox',{name:/price/i}).first(); await px.fill('61000').catch(e=>e.message); await page.waitForTimeout(1000);
+const sz=page.getByRole('textbox',{name:/size/i}).first(); if (!(await sz.inputValue().catch(()=>'x'))) await sz.fill('500'); await page.waitForTimeout(800);
+await take('limit-usdc');
+return out;
