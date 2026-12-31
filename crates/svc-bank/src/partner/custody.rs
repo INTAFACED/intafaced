@@ -11,6 +11,12 @@ use crate::db::{Store, StoreError, with_client};
 use crate::errors::Refusal;
 use crate::transfers::ports::SecurityLock;
 
+/// A person's balances, and what their cards hold by its asset.
+type All = (
+    Vec<Balance>,
+    std::collections::BTreeMap<String, service_kit::money::Amount>,
+);
+
 pub const LEDGER_CAUSES: [&str; 4] = ["person", "mismatch", "unfinished_proofs", "startup_setting"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -326,12 +332,10 @@ impl Held<'_> {
         self.partner.lock().balances(user_id, now)
     }
 
-    /// What open purchases hold of this person's money, by its asset.
-    pub fn on_cards(
-        &self,
-        user_id: &str,
-    ) -> Result<std::collections::BTreeMap<String, service_kit::money::Amount>, Refusal> {
-        self.partner.lock().on_cards(user_id)
+    /// The same, and what open purchases hold beside it by its asset. One look, so that a purchase in between is in it once.
+    pub fn balances_and_cards(&self, user_id: &str, now: Instant) -> Result<All, Refusal> {
+        let mut state = self.partner.lock();
+        Ok((state.balances(user_id, now), state.on_cards(user_id)?))
     }
 
     pub fn limits(
