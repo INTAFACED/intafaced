@@ -1,4 +1,8 @@
 const m = globalThis.m;
-await m.getByRole('button', { name: 'Open Discord' }).click({ force: true });
-await m.waitForTimeout(5000);
-return (await m.locator('body').innerText()).slice(0,1200) + '\nBTN ' + JSON.stringify(await m.getByRole('button').allInnerTexts());
+await m.getByRole('button', { name: 'Leave the server' }).click({ force: true });
+await m.waitForTimeout(8000);
+const a = (await m.locator('body').innerText());
+await m.getByRole('button', { name: 'Back', exact: true }).click({ force: true });
+await m.waitForTimeout(4000);
+const b = (await m.locator('body').innerText());
+return a.slice(a.indexOf('My trading server\n'), a.indexOf('What happens')) + '\n----BACK\n' + b.slice(b.indexOf('Network fee'), b.indexOf('What happens')) + '\nBTN ' + JSON.stringify(await m.getByRole('button').allInnerTexts()) + JSON.stringify(await m.getByRole('link').allInnerTexts());
