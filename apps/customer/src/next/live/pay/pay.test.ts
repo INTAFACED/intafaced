@@ -300,6 +300,22 @@ describe('a payment that savings help with', () => {
     expect(says('100', now)).toEqual(['530', '430']);
     // They paid $70 after the savings were read: it is gone, and nothing makes up for it.
     expect(says('30', new Date(Date.now() + 2_000).toISOString())).toEqual(['460', '430']);
+    // Before that it is on its way, and in neither of the two. The review counts it, and so does the line.
+    const sending = { ...savingsNow.on.moves[0]!, way: 'out', state: 'sending', final: false, amount: '70' } as const,
+      flies = (spokenFor: string | null) =>
+        s.saved.set({ ...on('30', { savings: { ...left, worth: '500' }, moves: [sending], spokenFor }), asOf: { block: '2', at: now } });
+    flies('0');
+    expect(says('30', now)).toEqual(['530', '500']);
+    // The wallet has it already, and the savings don't know yet: once, also when a part was paid with in the same moment.
+    const later = new Date(Date.now() + 2_000).toISOString();
+    expect(says('100', later)).toEqual(['530', '430']);
+    expect(says('60', later)).toEqual(['490', '430']);
+    // Another payment waits for it, or nobody can say.
+    for (const others of ['70', null]) {
+      flies(others);
+      expect(says('30', now)).toEqual(['460', '430']);
+    }
+    s.saved.set({ ...on('100', { savings: left }), asOf: { block: '2', at: now } });
     // A service that doesn't say when: rather too little than money that isn't there.
     expect(says('30', undefined)).toEqual(['460', '430']);
   });

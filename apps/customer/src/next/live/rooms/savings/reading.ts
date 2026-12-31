@@ -77,14 +77,27 @@ export function asksSavings(deps: SavingsDeps) {
    * because it wasn't read, not all of it, or too long ago to go by.
    * The two services answer in turn, so money on its way between the wallet and savings could stand in both answers. The savings service knows both places
    * at one moment. So together they are never more than it says, and whatever moves in between is counted once.
+   * `coming`: what is on its way out already and nobody else needs (`spare`). It counts until the wallet has more than the savings know of: then it is there.
    */
-  function canCome({ data: one, failure }: Pick<Reading<Overview>, 'data' | 'failure'>, mine: Dec): Dec | null {
+  function canCome({ data: one, failure }: Pick<Reading<Overview>, 'data' | 'failure'>, mine: Dec, coming: Scaled = ZERO): Dec | null {
     if (one && !one.wallet) return '0';
     if (!one?.asOf || !one.savings || one.free === null) return null;
     if (Date.now() - Date.parse(one.asOf.at) > (failure ? MISSED_MS : LATE_MS)) return null;
     const [can, free, there] = [one.savings.canLeaveNow, one.free, mine].map((x) => dec(x)!) as [Scaled, Scaled, Scaled];
-    const beside = sub(sumOf([free, can]), there);
+    if (there <= free) return str(sumOf([can, coming]));
+    const beside = sub(sumOf([free, can, coming]), there);
     return str(beside < ZERO ? ZERO : beside < can ? beside : can);
+  }
+  /** What comes out already, for something else or for their level. Once the pool doesn't count it any more, it lies in the wallet. */
+  function comingOut({ savings, moves }: Overview): Scaled {
+    if (!savings) return ZERO;
+    const leaving = sumOf(moves.flatMap((one) => (one.way === 'out' && one.state === 'sending' ? [dec(one.amount)!] : [])));
+    return leaving <= sub(dec(savings.worth)!, dec(savings.canLeaveNow)!) ? leaving : ZERO;
+  }
+  /** Of that, what no other payment needs. */
+  function spare(one: Overview): Scaled {
+    const [coming, others] = [comingOut(one), dec(one.spokenFor)];
+    return others !== null && coming > others ? sub(coming, others) : ZERO;
   }
   /**
    * What came into the wallet after its own service read it, by a savings answer of a later moment: "0" where that isn't later. Without it, money that has just
@@ -127,5 +140,5 @@ export function asksSavings(deps: SavingsDeps) {
       ? no('next.savings_slow', 'Your money is still on its way out of your savings. Nothing was paid. Try again in a moment.')
       : no('next.savings_short', 'Your savings couldn’t pay it out just now. Nothing was paid, and nothing is lost. Try again.');
   }
-  return { call, sure, ask, reading, said, again, canCome, cameSince, bring, needOf };
+  return { call, sure, ask, reading, said, again, canCome, comingOut, spare, cameSince, bring, needOf };
 }

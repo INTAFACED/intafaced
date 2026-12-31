@@ -504,7 +504,7 @@ export function createPay(deps: PayDeps): Pay {
       const [said, mine] = [get(savings.reading(user)), free(get)];
       // Before the first answer nothing of them is counted, and nobody is told yet that they can't be read.
       if ((!said.data && !said.failure) || mine === null) return '0';
-      return savings.canCome(said, mine) ?? (inSavings(get) === null ? '0' : null);
+      return savings.canCome(said, mine, said.data ? savings.spare(said.data) : undefined) ?? (inSavings(get) === null ? '0' : null);
     };
   /** What has to come out of their savings before so much can go. Null: nothing, or they haven't got it. */
   const comesFirst = (amount: Dec | null): Dec | null => {
@@ -527,7 +527,7 @@ export function createPay(deps: PayDeps): Pay {
     const [there, wallet] = await Promise.all([savings.ask(), list]),
       free = wallet.ok ? freeOf(wallet.data, (one) => one.read(), there.ok ? there.data : null) : null;
     if (!there.ok || !there.data.savings || there.data.spokenFor === null || free === null) return null;
-    const { savings: s, plan, moves } = there.data,
+    const { savings: s, plan } = there.data,
       can = savings.canCome({ data: there.data, failure: null }, free);
     if (can === null) return null;
     const [need, mine, more, all, worth, keep, spoken, own] = [
@@ -540,9 +540,7 @@ export function createPay(deps: PayDeps): Pay {
         there.data.spokenFor,
         savings.needOf(payment),
       ].map((x) => dec(x)!) as [Scaled, Scaled, Scaled, Scaled, Scaled, Scaled, Scaled, Scaled],
-      // What already comes out for something else. Once the pool doesn't count it any more, it lies in the wallet.
-      leaving = sumOf(moves.flatMap((one) => (one.way === 'out' && one.state === 'sending' ? [dec(one.amount)!] : []))),
-      coming = leaving <= sub(worth, all) ? leaving : ZERO,
+      coming = savings.comingOut(there.data),
       over = (a: Scaled, b: Scaled): Scaled => (a > b ? sub(a, b) : ZERO);
     /** `others`: what other payments still need. It is taken from what is coming, and from the wallet only where that isn't enough. */
     const split = (others: Scaled) => {
