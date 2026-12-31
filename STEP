@@ -1,5 +1,5 @@
-const p = await home('phone'), pg = p.page;
-await pg.waitForTimeout(15000);
-print((await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
+const p = await open('phone'), pg = p.page;
+await pg.locator('.doors-card').getByRole('button',{name:/Test an idea/}).click({timeout:10000}); await pg.waitForTimeout(3000);
+let s = (await pg.locator('body').innerText()).replace(/\n+/g,' | '); print(s.slice(0,200), '|| Your ideas:', s.split('Your ideas')[1]?.slice(0,300)); 
+await pg.getByText('On SOL').first().click({timeout:8000}).catch(e=>print('no SOL row')); await pg.waitForTimeout(4000);
 print((await pg.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' '));
-await p.snap('wait');
