@@ -1,4 +1,4 @@
-await page.getByText('A person, an address or a shop’s bill, all from one line.').click();
+await page.locator('.py-shop').click();
 await page.waitForTimeout(6000);
-await t.snap('pay-nocard');
-return (await page.locator('.py-shop-pane').allInnerTexts()).join(' / ') + ' @ ' + new URL(page.url()).pathname;
+await t.snap('card');
+return (await page.locator('body').innerText()).slice(-1800) + ' @ ' + new URL(page.url()).pathname;
