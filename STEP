@@ -1,5 +1,12 @@
-t = await home('phone'); page = t.page; await page.waitForTimeout(1500);
-const c = page.getByRole('combobox', {name:'Search or say what to do'}).last(); await c.click(); await page.keyboard.type('long btc risk 1.000 stop 2%',{delay:5}); await page.waitForTimeout(1500);
-print(await page.evaluate(()=>{const e=document.activeElement; let n=e, path=[]; for(let i=0;i<8&&n;i++){path.push(n.tagName+'.'+String(n.className).slice(0,30)+' len'+(n.innerText||'').length); n=n.parentElement} return path}));
-print((await page.evaluate(()=>document.body.innerText)).slice(-900));
-await t.snap('p-ask');
+t = await home('phone'); page = t.page; await page.waitForTimeout(2000);
+const inp = () => page.getByRole('combobox', {name: 'Search or say what to do'}).last();
+const out = [];
+const read = async () => (await page.evaluate(()=>{const b=document.body.innerText; const i=b.lastIndexOf('\n−0.01%\n'); const tail=b.slice(b.lastIndexOf('US Oil')); return tail.slice(tail.indexOf('%')+1)})).split('\n').filter(x=>x && !/^(Home|Markets|Money|Activity)$/.test(x)).slice(0,14).join(' | ');
+await inp().click(); await page.waitForTimeout(800);
+for (const l of ['long btc risk 1.000 stop 2%','buy 1.000 of btc','long btc 1.000 stop 2%','day limit 1.000','withdraw 1.000','withdraw 1.000 to','send 1.000 to @alex','pay @alex 1.000','deposit 1.000','$1.000 in btc','1.000 in btc','long btc risk 1000 stop 2%','buy exactly 1.234 btc']) {
+  await page.locator('input:focus').fill(''); await page.keyboard.type(l,{delay:5}); await page.waitForTimeout(900);
+  print(l,' => ', await read());
+  if (l==='long btc risk 1.000 stop 2%') await t.snap('p-ask');
+  if (l==='long btc 1.000 stop 2%') await t.snap('p-three');
+  if (l==='withdraw 1.000') await t.snap('p-withdraw');
+}
