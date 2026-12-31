@@ -679,10 +679,11 @@ const unfinished = new Map<Address, Promise<null>>();
 export async function readWallet(app: App, text: string): Promise<WalletView> {
   const wallet = walletIn(text);
   const [patience, began] = [app.settings.answersWithinMs, Date.now()];
-  let account = null as Address | null;
+  const got: { account: Address | null; why: Refusal | null } = { account: null, why: null };
   const live = async (): Promise<WalletView | null> => {
     const [head, cursor] = await Promise.all([app.chain.latest().catch(() => null), readCursor(app.sql)]);
-    account = await accountOf(app, wallet);
+    const account = await accountOf(app, wallet);
+    got.account = account;
     if (cursor === null) {
       if (head === null) throw chainUnavailable(new Error('no newest block'));
       return viewAt(app, { wallet, account, head, cursor, at: head.hash, newer: null });
@@ -695,13 +696,12 @@ export async function readWallet(app: App, text: string): Promise<WalletView> {
     const newer = way !== null && way.base >= cursor.number ? way.blocks : null;
     return viewAt(app, { wallet, account, head, cursor, at: newer ? head.hash : cursor.hash, newer });
   };
-  let why = null as Refusal | null;
   const before = unfinished.get(wallet)?.then(() => true);
   if (before === undefined || (await within(patience, before)) !== null) {
     const now = live().catch((err: unknown) => {
       // Only what the network didn't say is no fault of ours.
       if (!(err instanceof Refusal)) throw err;
-      why = err;
+      got.why = err;
       return null;
     });
     const view = await within(Math.max(0, patience - (Date.now() - began)), now);
@@ -716,8 +716,8 @@ export async function readWallet(app: App, text: string): Promise<WalletView> {
   // We are far behind, or the node does not answer. An ordinary node has forgotten by now what the contracts knew at our block, so the
   // page shows what we had read, says up to when, and how to end everything without us.
   const cursor = await readCursor(app.sql);
-  const known = account ?? (await storedAccount(app, wallet));
-  if (cursor === null || known === null) throw why ?? chainUnavailable(new Error('the network took too long'));
+  const known = got.account ?? (await storedAccount(app, wallet));
+  if (cursor === null || known === null) throw got.why ?? chainUnavailable(new Error('the network took too long'));
   return viewAt(app, { wallet, account: known, head: cursor, cursor, at: 'stored', newer: null });
 }
 
