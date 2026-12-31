@@ -1,7 +1,10 @@
-const c = globalThis.third, p = c.page;
-await p.getByRole('button', { name: /Ask @trader_.* for \$3\.33/ }).click(); await p.waitForTimeout(6000);
-await c.snap('asked');
-await page.reload(); await page.waitForTimeout(9000);
-await t.snap('ask-arrived');
-const txt = await page.locator('main').last().innerText();
-return (await p.locator('main').last().innerText()).slice(0,300) + '\n=== PAYER\n' + txt.slice(0,700);
+await page.getByRole('button', { name: 'Pay $3.33' }).click(); await page.waitForTimeout(6000);
+await t.snap('ask-review');
+const rev = (await page.locator('main').last().innerText()).slice(0,500);
+const b = page.getByRole('button', { name: 'Hold to pay' });
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
+await page.waitForTimeout(30000);
+await t.snap('ask-paid');
+const done = (await page.locator('main').last().innerText()).slice(0,400);
+const c = globalThis.third, p = c.page; await p.reload(); await p.waitForTimeout(9000); await c.snap('ask-got');
+return 'REVIEW\n' + rev + '\n=== PAID\n' + done + '\n=== ASKER\n' + (await p.locator('main').last().innerText()).slice(0,500);
