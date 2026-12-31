@@ -201,6 +201,14 @@ it('what is stopped while there is no answer never goes, whatever the answer is'
   await w.ok(nel, call.LINK_TAKE_BACK, { at, body: await w.sign(nel, back) });
   line.isCut = null;
   await until('both numbers to be taken away', async () => (await purse(nel)).promised, { good: (promised) => promised === '0' });
+  // Only what is in a block by then becomes final with it, and nothing brings new blocks here.
+  await until(
+    'both to be in a block',
+    async () => [(await w.payment(nel, one.at.id)).transaction, (await w.link(nel, link.code)).arrived],
+    {
+      good: (both) => both.every(Boolean),
+    },
+  );
   await w.chain.finish();
   await w.until('it to be stopped', () => w.payment(nel, one.at.id), 'stopped');
   await w.until('it to be back', () => w.link(nel, link.code), 'returned');

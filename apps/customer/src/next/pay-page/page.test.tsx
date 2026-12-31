@@ -476,3 +476,11 @@ test('whoever said no in Discord is told that nothing has changed', async () => 
   expect(at.textContent).toContain('Discord sent nobody back with a yes, so nothing has changed.');
   expect(asked).toEqual([]);
 });
+// Catches: what a leader brings from Discord, dropped by the app, which keeps only the path when it opens.
+test('a leader who let the bot in goes on to their room, with what Discord gave them in its path', async () => {
+  const replace = vi.spyOn(location, 'replace').mockImplementation(() => undefined);
+  await open('/pay/discord/group?code=on%2Fce&state=wo-rd&guild_id=1', { page: null });
+  expect(replace.mock.calls).toEqual([['/my/get-paid/discord-on%2Fce.wo-rd']]);
+  expect(asked).toEqual([]);
+  replace.mockRestore();
+});

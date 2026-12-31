@@ -12,7 +12,11 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'export', 'recovery']);
 /** What a wallet's owner may do without a passkey. Taking the key out and adding a passkey still ask for one. */
 const TICKET_ACTIONS = new Set(['sign', 'signtyped', 'sendtx']);
-const TICKET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** These ask for both: the passkey, and somebody who is signed in. */
+const SIGNED_IN_TOO = new Set(['export', 'recovery']);
+/** The page asks for a ticket right before each act. */
+const TICKET_TTL_MS = 60_000;
+const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const RPC_READS = new Set([
   'eth_chainId',
   'eth_blockNumber',
@@ -79,6 +83,8 @@ export function createTestWalletProvider({
   const wallets = new Map();
   const byOwner = new Map();
   const challenges = new Map();
+  /** Tickets that did their one act, until they would have ended anyway. */
+  const used = new Map();
   /**
    * By wallet and network, what was signed to be handed in: under which number, what it says, its hash and the thing itself. It is written down before it
    * goes out, because the network goes on when this one starts again. `isOpen`: nobody knows whether the node got it, last asked `at`. `isOver`: it can't go in
@@ -132,28 +138,43 @@ export function createTestWalletProvider({
 
   const sealed = (body) => createHmac('sha256', ticketKey).update(body).digest('hex');
 
-  /** svc-protocol asks for it on behalf of the signed-in owner. It stands for a passkey at this TEST provider and nowhere else. */
-  function ticketFor({ walletId, ownerRef } = {}) {
+  /**
+   * svc-protocol asks for it on behalf of the signed-in owner, for one act and exactly what it says, once. Whoever else gets hold of it can do nothing but that
+   * very thing with it. It stands for a passkey at this TEST provider and nowhere else.
+   */
+  function ticketFor({ walletId, ownerRef, sessionId, act, hash } = {}) {
     const w = wallets.get(walletId);
-    if (!noPasskey || !w || w.ownerRef !== ownerRef) return { status: 404, body: { error: 'not_found' } };
-    const body = `${walletId}.${now() + TICKET_TTL_MS}`;
+    if (!w || w.ownerRef !== ownerRef || !(SIGNED_IN_TOO.has(act) || (noPasskey && TICKET_ACTIONS.has(act))))
+      return { status: 404, body: { error: 'not_found' } };
+    if (typeof sessionId !== 'string' || !SESSION.test(sessionId) || !isB64url(hash, 64))
+      return { status: 400, body: { error: 'bad_request' } };
+    const body = [walletId, now(), sessionId, act, hash, random(9).toString('hex')].join('.');
     return { status: 200, body: { ticket: `${body}.${sealed(body)}` } };
   }
 
   function checkTicket({ walletId, action, payload, ticket }) {
-    const [forWallet, until, seal] = String(ticket).split('.');
-    const made = Buffer.from(sealed(`${forWallet}.${until}`));
-    const given = Buffer.from(seal ?? '');
-    if (!noPasskey || !TICKET_ACTIONS.has(action) || !wallets.has(walletId) || forWallet !== walletId) return 'ticket_invalid';
-    if (given.length !== made.length || !timingSafeEqual(given, made) || !(Number(until) > now())) return 'ticket_invalid';
+    if (!noPasskey && TICKET_ACTIONS.has(action)) return 'ticket_invalid';
+    const all = String(ticket);
+    const [forWallet, at, , act, hash] = all.split('.');
+    const made = Buffer.from(sealed(all.slice(0, all.lastIndexOf('.'))));
+    const given = Buffer.from(all.slice(all.lastIndexOf('.') + 1));
+    if (given.length !== made.length || !timingSafeEqual(given, made)) return 'ticket_invalid';
+    if (forWallet !== walletId || !wallets.has(walletId) || act !== action || hash !== payloadHash(action, payload))
+      return 'ticket_invalid';
+    for (const [one, end] of used) if (end <= now()) used.delete(one);
+    if (Number(at) + TICKET_TTL_MS <= now() || used.has(all)) return 'ticket_invalid';
+    used.set(all, Number(at) + TICKET_TTL_MS);
     return namesMainnet(payload?.typedData) ? 'mainnet_refused' : null;
   }
-  const ticketAt = (ticket) => (ticket === undefined ? null : Number(String(ticket).split('.')[1]) - TICKET_TTL_MS);
+  const givenTo = (ticket) => {
+    if (ticket === undefined) return null;
+    const [, at, sessionId] = String(ticket).split('.');
+    return { at: Number(at), sessionId };
+  };
 
   /** Why this isn't signed, asked right before it would be. Null: it may be. Nobody could say it: it isn't. */
-  const heldNow = (w, ticket, act) => staysHere({ userId: w.ownerRef, ticketAt: ticketAt(ticket), act }).catch(() => 'unanswered');
-  const kept = (why) =>
-    why === 'old ticket' ? { status: 403, body: { error: 'ticket_old' } } : { status: 409, body: { error: 'kept_back', why } };
+  const heldNow = (w, ticket, act) => staysHere({ userId: w.ownerRef, ticket: givenTo(ticket), act }).catch(() => 'unanswered');
+  const kept = (why) => ({ status: 409, body: { error: 'kept_back', why } });
 
   /** External: the venue's own words for its real network, in what a wallet signs and in what a trading key signs. */
   const namesMainnet = (typed) =>
@@ -217,10 +238,11 @@ export function createTestWalletProvider({
 
   async function act(action, body) {
     const { walletId, payload } = body ?? {};
+    const isBoth = SIGNED_IN_TOO.has(action);
     const refused =
-      body?.ticket === undefined
+      (isBoth || body?.ticket === undefined
         ? checkAssertion({ walletId, action, payload, challenge: body?.challenge, assertion: body?.assertion })
-        : checkTicket({ walletId, action, payload, ticket: body.ticket });
+        : null) ?? (isBoth || body?.ticket !== undefined ? checkTicket({ walletId, action, payload, ticket: body?.ticket }) : null);
     if (refused) return { status: 403, body: { error: refused } };
     const w = wallets.get(walletId);
     if (action === 'sendtx') return sendTransaction(w, payload, body.ticket);
@@ -306,6 +328,11 @@ export function createTestWalletProvider({
   async function sendInTurn(w, tx, { key, rpc, ticket }) {
     const says = b64url(sha256([tx.to, tx.data, BigInt(tx.value === '0x' ? '0x0' : tx.value)].join('|').toLowerCase()));
     const refused = (error, detail = error) => ({ status: 422, body: { error, detail } });
+    /** How long ago that one was signed goes along, so that whoever wants it once more knows of which one they are asked. */
+    const wentBefore = (one, detail) => ({
+      status: 422,
+      body: { error: 'already_waiting', detail, ...(one.signedAt === undefined ? {} : { agoMs: now() - one.signedAt }) },
+    });
     const wordsOf = (err) => String(err instanceof Error ? err.message : err).slice(0, 300);
     const list = () => sent.get(key) ?? [];
     const write = (next) => {
@@ -370,7 +397,18 @@ export function createTestWalletProvider({
         maxPriorityFeePerGas: tip,
       });
       const hash = accounts.keccak256(raw);
-      const one = { nonce: tx.nonce, says, hash, raw, each: String(each), tip: String(tip), isOpen: true, at: now(), isUntold: true };
+      const one = {
+        nonce: tx.nonce,
+        says,
+        hash,
+        raw,
+        each: String(each),
+        tip: String(tip),
+        isOpen: true,
+        at: now(),
+        signedAt: now(),
+        isUntold: true,
+      };
       write([...list(), one]);
       return { one, said: await handIn(one, true) };
     };
@@ -430,7 +468,7 @@ export function createTestWalletProvider({
         if (await isKnown(one)) {
           // Also when it is in a block by now: they hear of it before they pay it once more.
           change(one, { isOpen: false, isOver: false, isUntold: false });
-          return refused('already_waiting', 'the same payment went out before');
+          return wentBefore(one, 'the same payment went out before');
         }
         if (isPast) ends(one);
         if (isPast || !one.isOpen) continue;
@@ -439,7 +477,7 @@ export function createTestWalletProvider({
         const isTaken = (await Promise.all(others.map(isKnown))).includes(true);
         const said = isTaken ? (isLate(one) ? 'no' : 'open') : (await mayGoOut()) ? await handIn(one) : 'open';
         if (said === 'out') change(one, { isOpen: false, isUntold: false });
-        if (said !== 'no') return refused('already_waiting', 'the same payment may be on its way');
+        if (said !== 'no') return wentBefore(one, 'the same payment may be on its way');
         ends(one);
       }
       // Under one number only one can ever go in. So the very same one goes in again, and once that can't, another one may be signed for it.

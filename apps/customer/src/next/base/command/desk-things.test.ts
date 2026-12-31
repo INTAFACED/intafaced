@@ -19,8 +19,19 @@ it('hands over what only the desk has', () => {
     'show me markets with rising open interest',
     'which coins are oversold right now',
     'outperforming btc',
+    'biggest trades on btc',
+    'who is buying btc right now',
+    'show the spread',
   ]);
-  expect(handed('arrange')).toEqual(['hide order book', 'add a widget', 'save layout', 'hotkeys', 'bigger text', 'reset layout']);
+  expect(handed('arrange')).toEqual([
+    'hide order book',
+    'full screen chart',
+    'add a widget',
+    'save layout',
+    'hotkeys',
+    'bigger text',
+    'reset layout',
+  ]);
 });
 // Catches: an order, a payment or an answer about somebody's own money that Home could give itself, sent away to another page.
 it('keeps every order, answer and payment', () => {

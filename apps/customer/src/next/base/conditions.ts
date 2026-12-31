@@ -2,9 +2,9 @@
  * "eth rsi goes below 30 on 1h", "btc crosses the 200 ema on 4h", "funding above 0.02%": a condition as somebody types it, and the one reader of it,
  * for an order that waits and for an alert. What it can't read it says, and it never guesses a number.
  */
-import { conditionWords, frameWords, sideName, STUDIES, studyOf, valueWords, wrongWith, wrongWithWatch } from '@intafaced/conditions';
+import { conditionWords, frameWords, levelWords, sideName, STUDIES, studyOf, wrongWith, wrongWithWatch } from '@intafaced/conditions';
 import { watchSchema, type MarketFact, type Watch, type WatchFrame, type WatchSide } from '@intafaced/contracts/alert-watch';
-import { div, isDec, mul, plain, toPixel } from './dec.ts';
+import { div, isDec, mul, plain, round, toPixel } from './dec.ts';
 
 const shares = (what: WatchSide): boolean => what.is === 'fact' && what.fact !== 'interest';
 /** What stands behind the number where it is typed. */
@@ -32,7 +32,7 @@ export const onPrice = (side: WatchSide): boolean =>
 
 /** What happens, as one says it: "RSI 14 goes below 30", "price crosses EMA 200". */
 export function goesWords({ what, way, than }: Watch, past = false): string {
-  const level = than.is === 'level' ? valueWords(what, Number(than.value)) : sideName(than),
+  const level = than.is === 'level' ? levelWords(what, than.value) : sideName(than),
     verb = past ? (way === 'through' ? 'crossed' : `went ${way}`) : way === 'through' ? 'crosses' : `goes ${way}`;
   return `${sideName(what)} ${verb} ${level}${what.is === 'fact' && what.fact === 'funding' ? ' an hour' : ''}`;
 }
@@ -452,7 +452,11 @@ export function readCondition<M>(line: string, from: number, marketOf: (word: st
       ? { ...side, line: towards === 'above' ? 0 : towards === 'below' ? 2 : 1 }
       : side;
   const left = named({ side: own, part: w0?.part ?? 0 }),
-    value = level !== null && left.is === 'fact' && left.fact === 'funding' && per !== '1' ? div(level, per, 'half-up') : level,
+    // A year's funding is no round number an hour. It ends where it can still be read, so that the words, the kept level and what is judged are one number.
+    value =
+      level !== null && left.is === 'fact' && left.fact === 'funding' && per !== '1'
+        ? round(div(level, per, 'half-up'), 12, 'half-up')
+        : level,
     right: WatchSide = t0 ? named(t0) : { is: 'level', value: value! };
   if (right.is === 'study' && !(onPrice(left) && onPrice(right)) && !(left.is === 'study' && left.id === right.id))
     return stop(`${capital(sideName(left))} and ${sideName(right)} aren’t on one scale. Hold it against a number.`);

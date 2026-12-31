@@ -97,8 +97,7 @@ export class Discord implements ChatAdapter {
     this.known.set(place.id, { at: Date.now(), guild: now });
     return now;
   }
-  private readonly backTo = (leader: boolean): string =>
-    `${this.at.back.replace(/\/$/, '')}${leader ? '/my/get-paid/discord' : '/pay/discord'}`;
+  private readonly backTo = (leader: boolean): string => `${this.at.back.replace(/\/$/, '')}/pay/discord${leader ? '/group' : ''}`;
   private async ask(state: string, leader: boolean): Promise<string> {
     const query = new URLSearchParams({
       client_id: (await this.us()).app,

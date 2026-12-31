@@ -271,6 +271,9 @@ const EVERY_ROOM = [
       // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
       MONEY_DAY_MOST: '1000',
       MONEY_BILLS_MOST: '5000',
+      // Where svc-notify hears that money came, or that somebody loosened a limit.
+      NATS_URL: `nats://127.0.0.1:${stack.nats}`,
+      NATS_STREAM_PREFIX: 'LOCAL_TEST',
     },
     hears: { MONEY_ROOMS: { 'people-pay': 'people-pay', save: 'savings' } },
   },

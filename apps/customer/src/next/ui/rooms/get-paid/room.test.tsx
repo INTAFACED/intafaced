@@ -360,10 +360,10 @@ it('a leader whose bot was put out of the server adds it again from the same pla
 });
 // Catches: a code that gives a server to whoever has the address.
 it('a leader comes back from Discord, and what it gave them is used once and leaves the address', async () => {
-  history.replaceState(null, '', '/my/get-paid/discord?code=once&state=word&guild_id=1');
-  const { host, arrive, to, close } = draw('discord', 'maya');
+  history.replaceState(null, '', '/my/get-paid/discord-on%2Fce.wo-rd');
+  const { host, arrive, to, close } = draw('discord-on%2Fce.wo-rd', 'maya');
   await act(async () => undefined);
-  expect(arrive.mock.calls).toEqual([['discord', { code: 'once', state: 'word' }]]);
+  expect(arrive.mock.calls).toEqual([['discord', { code: 'on/ce', state: 'wo-rd' }]]);
   expect(location.pathname + location.search).toBe('/my/get-paid/discord');
   expect(host.textContent).toContain('Our bot is in.');
   await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Get paid')?.click());

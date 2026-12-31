@@ -150,7 +150,17 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             {makes(stop.whole)}
           </Pair>
         ) : null}
-        {target.at ? (
+        {/* Each part by itself: what all of them bring is no figure of the nearest one. */}
+        {v.targets?.map((one) => (
+          <Pair
+            key={one.at}
+            name={`${many(one.size, 5)} ${b} at target ${priced(m, one.at)}${one.ahead ? ', from now' : ''}`}
+            t={tone(one.makes)}
+          >
+            <Makes of={one.makes} bare={undefined} />
+          </Pair>
+        ))}
+        {target.at && !v.targets ? (
           <Pair
             name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target ${priced(m, target.at)}`}
             t={tone(target.makes ?? v.bare?.target)}

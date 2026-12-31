@@ -2,7 +2,7 @@
 import type { Arrived, Page as Sold, Payment, Purchase } from '@intafaced/get-paid-contract';
 import { FIRST_MINUTES, OPEN_ARRIVE } from '@intafaced/get-paid-contract';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { NO_YES, takeBack } from '../get-paid/back';
+import { NO_YES, takeBack, toRoom } from '../get-paid/back';
 import { ChatWindow } from '../get-paid/chat';
 import {
   askStop,
@@ -35,7 +35,14 @@ const Money = (): JSX.Element | null =>
 const AT_FIRST = 3;
 
 export function PayPage(): JSX.Element {
-  return location.pathname.replace(/\/$/, '') === '/pay/discord' ? <FromDiscord /> : <ByLink />;
+  const at = location.pathname.replace(/\/$/, '');
+  if (at === '/pay/discord/group') return <ToRoom />;
+  return at === '/pay/discord' ? <FromDiscord /> : <ByLink />;
+}
+/** A leader let our bot into their server. Only their room can take it from here, because they are signed in there. */
+function ToRoom(): null {
+  useEffect(() => location.replace(toRoom(takeBack())), []);
+  return null;
 }
 
 /** Whoever said yes in Discord comes back here, in whichever browser it opened. */
