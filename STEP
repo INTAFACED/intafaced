@@ -1,5 +1,4 @@
-t = await home('phone'); page = t.page;
-await page.getByRole('button', { name: 'Money', exact: true }).click(); await page.waitForTimeout(5000);
-print(await page.evaluate(() => JSON.stringify([...document.querySelectorAll('body *')].filter(e => e.children.length === 0 && e.offsetParent && /Protected|Your ideas|Wallet for|Wallet orders|Dollars for orders/.test(e.textContent)).map(e => e.textContent + (e.scrollWidth > e.clientWidth + 0.5 && e.clientWidth ? ' [CUT]' : '')))));
-await t.snap('p-money');
-await page.mouse.wheel(0, 700); await page.waitForTimeout(1500); await t.snap('p-money-low');
+await page.goto('https://app.local-test.invalid/follow'); await page.waitForTimeout(7000);
+await t.snap('follow-start');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+print(JSON.stringify((await page.locator('button:visible:not([inert] *)').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,30)));
