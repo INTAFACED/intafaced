@@ -1,5 +1,1 @@
-t = await home('phone'); await page.waitForTimeout(3000);
-await t.snap('p1-home');
-const r = await t.short('SOL', 500, { send:false, stop:false }).catch(e=>e.message);
-await t.snap('p2-review');
-return r;
+return (await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.innerText||e.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim()))).join(' | ');
