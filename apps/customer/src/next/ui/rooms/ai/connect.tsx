@@ -4,11 +4,11 @@ import { useLive, useNow } from '../../../base/use-live.ts';
 import { day, hour } from '../../columns/kit.tsx';
 import { Press } from '../../you/bits.tsx';
 import { Copy } from '../../you/kept/copy.tsx';
-import type * as Connector from '../../../live/rooms/ai/index.ts';
+import type { Connector } from '../../../plug/rooms/ai.ts';
 
 const sources = ['Claude', 'ChatGPT', 'Another program'] as const;
 type Source = (typeof sources)[number];
-export function Connect({ inbox, engine }: { inbox: AssistantInbox; engine: typeof Connector }) {
+export function Connect({ inbox, engine }: { inbox: AssistantInbox; engine: Connector }) {
   const [source, choose] = useState<Source | null>(null);
   const [id, setId] = useState('');
   const [code, setCode] = useState('');

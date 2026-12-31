@@ -1,3 +1,4 @@
+import type { Connector } from '../../../plug/rooms/ai.ts';
 import { useState, type ReactNode } from 'react';
 import type { ScreenProps } from '../screen.ts';
 import { useKnown, day, hour } from '../../columns/kit.tsx';
@@ -9,7 +10,7 @@ import { Connect } from './connect.tsx';
 import '../../lab/lab.css';
 import './room.css';
 
-export type Props = ScreenProps<typeof import('../../../live/rooms/ai/index.ts')>;
+export type Props = ScreenProps<Connector>;
 type Layout = Props & { phone: boolean; pane: (label: string, children: ReactNode) => ReactNode };
 const when = (at: string) => day(Date.parse(at)) + ' at ' + hour(Date.parse(at));
 export function AssistantRoom(props: Layout) {
