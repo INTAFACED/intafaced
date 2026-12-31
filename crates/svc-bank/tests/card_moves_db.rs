@@ -347,6 +347,9 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         };
         assert_eq!(text(&rows[0], "reason"), "bank.card_frozen");
     }
+    let credit = event("refund", "E", "500", true);
+    assert_eq!(local(&credit).status, 503);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "100");
     let ask = event("ask", "A", "2000", false);
     assert_eq!(
         local(&ask.replace(&c, &crate::card_ops_kit::uuid())).status,
@@ -457,7 +460,29 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         .as_deref(),
         Some("200")
     );
-    let credit = event("refund", "E", "500", true);
+    // The decision on a dispute belongs to that event, not to an earlier adjustment.
+    assert_eq!(
+        local(&event("dispute", "question", "100", true)).status,
+        200
+    );
+    assert_eq!(local(&event("lost", "answer", "100", true)).status, 200);
+    {
+        use crate::card_ops_kit::{CUSTOMER, call};
+        let report = call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "cards.partnerHeld",
+            &Json::obj([("cardId", Json::str(&c)), ("limit", Json::int(3))]),
+        )
+        .ok();
+        let Some(Json::Array(rows)) = report.get("notices") else {
+            panic!("activity")
+        };
+        assert_eq!(text(&rows[0], "kind"), "lost");
+        assert_eq!(text(&rows[0], "review"), "0");
+        assert_eq!(text(&rows[2], "review"), "200");
+    }
     assert_eq!(local(&credit).status, 200);
     assert_eq!(local(&credit).status, 200);
     // $2 of the $5 refund cancels the part above the buyer's $20 hold.
@@ -552,6 +577,44 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     shut(false, false);
     assert_eq!(local(&before).body, r#"{"approved":false}"#);
     assert_eq!(k.held("USDC"), "1.01");
+    // Resume a saved hold after the answer window, a saved return before
+    // it was posted, and an old approval that never heard from the issuer.
+    for (id, update) in [
+        (
+            "slow",
+            "done=false,body=jsonb_set(body::jsonb,'{answerBy}','1')::text",
+        ),
+        (
+            "saved",
+            "done=false,reason='deadline',release=hold,hold=0,held=0,closed=true",
+        ),
+        ("unheard", "recorded_at=now()-interval '8 days'"),
+    ] {
+        assert_eq!(
+            local(&event("ask", id, "50", false)).body,
+            r#"{"approved":true}"#
+        );
+        assert_eq!(k.held("USDC"), "1.51");
+        k.db.client()
+            .execute(
+                &format!("UPDATE bank.card_notices SET {update} WHERE event_id=$1"),
+                &[&id],
+            )
+            .unwrap();
+        k.door.run_till_jobs().unwrap();
+        k.door.run_till_jobs().unwrap();
+        assert_eq!(k.held("USDC"), "1.01");
+        assert_eq!(
+            k.db.client()
+                .query_one(
+                    "SELECT sum(release)::bigint FROM bank.card_notices WHERE purchase=$1 AND done",
+                    &[&id]
+                )
+                .unwrap()
+                .get::<_, i64>(0),
+            50
+        );
+    }
     // What came before still finishes on a shut account, and its money comes back.
     shut(true, true);
     assert_eq!(
@@ -889,6 +952,14 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     assert_eq!(text(&open_sample(), "state"), "open");
     k.db.client().execute("UPDATE bank.test_bills SET expires_at=now()-interval '10 minutes' WHERE id=$1::text::uuid",&[&sample_id]).unwrap();
     assert_eq!(text(&open_sample(), "state"), "open");
+    k.db.client()
+        .execute(
+            "UPDATE bank.test_bills SET expires_at=now()-interval '1 hour', payer_id=owner_id,
+       card_id=$2::text::uuid, attempt=id, next_try=NULL WHERE id=$1::text::uuid",
+            &[&sample_id, &card],
+        )
+        .unwrap();
+    assert_eq!(text(&open_sample(), "state"), "open");
     let id = uuid();
     let request = |minor: &str, include_card: bool| {
         let mut fields = vec![
@@ -915,6 +986,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     let pay = |user, minor| call(&k, user, CUSTOMER, "cards.payBill", &request(minor, true));
     issuer.0.kill().unwrap();
     issuer.0.wait().unwrap();
+    assert_ne!(sample(HOLDER, "metalRead").0, 200);
     assert_ne!(
         call(
             &k,
@@ -1175,6 +1247,16 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         let receipt = current();
         assert_eq!(text(&receipt, "state"), "checking");
         assert_eq!(text(&receipt, "heldMinor"), "1299");
+        let seller = call(
+            &k,
+            OTHER,
+            CUSTOMER,
+            "cards.bill",
+            &Json::obj([("id", Json::str(&third))]),
+        )
+        .ok();
+        assert_eq!(text(&seller, "heldMinor"), "0");
+        assert_eq!(seller.get("cardId"), Some(&Json::Null));
         k.db.client()
             .execute(
                 "UPDATE bank.test_bills SET next_try=now() WHERE id=$1::text::uuid",

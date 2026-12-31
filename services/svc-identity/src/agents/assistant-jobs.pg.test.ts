@@ -192,6 +192,31 @@ if (await postgresAvailable(url)) {
       await jobs.decide(control.id, { action: 'stop' });
     },
   );
+  it('dismisses just the invitation on screen and preserves simultaneous decisions', async () => {
+    const old = connector();
+    expect((await pair(control.id, old)).ok).toBe(true);
+    const first = await invited(jobs, control.id);
+    const dismiss = { action: 'cancel_invite' as const, id: first.invite };
+    await jobs.decide(a.id, dismiss);
+    expect((await jobs.list(control.id)).invite?.id).toBe(first.invite);
+    const next = await invited(jobs, control.id);
+    expect(await jobs.decide(control.id, dismiss)).toEqual({ ok: true, job: null });
+    expect((await jobs.list(control.id)).invite?.id).toBe(next.invite);
+    const c = connector();
+    await jobs.ask(c.proof(next.hello));
+    const cancel = { ...dismiss, id: next.invite };
+    for (let n = 0; n < 2; n++) expect(await jobs.decide(control.id, cancel)).toEqual({ ok: true, job: null });
+    const agree = { action: 'pair' as const, pairing: c.pairing, until: until(), invite: next.invite };
+    expect((await jobs.decide(control.id, agree)).ok).toBe(false);
+    const accepted = await invited(jobs, control.id);
+    await jobs.ask(c.proof(accepted.hello));
+    expect((await jobs.decide(control.id, { ...agree, invite: accepted.invite })).ok).toBe(true);
+    expect(await jobs.decide(control.id, { ...dismiss, id: accepted.invite })).toEqual({ ok: false, reason: 'changed' });
+    expect((await jobs.ask(old.proof({ tool: 'status' }))).ok).toBe(true);
+    expect((await jobs.ask(c.proof({ tool: 'status' }))).ok).toBe(true);
+    await jobs.decide(control.id, { action: 'stop' });
+  });
+
   it('permits only a matching, signed invitation that the owner has confirmed, once and before Stop', async () => {
     const c = connector(),
       other = connector();

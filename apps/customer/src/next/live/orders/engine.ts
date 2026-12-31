@@ -1,4 +1,3 @@
-import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import {
   canonical,
   chooseSigner,
@@ -231,7 +230,7 @@ type Leaves = (proof: Proof) => void;
 type Reads = Pick<Parameters<typeof readFacts>[0], 'venue' | 'api'>;
 
 type Part = NonNullable<Extract<Outcome, { result: 'accepted' }>['parts']>[number];
-type Sent =
+export type Sent =
   | {
       readonly is: 'taken';
       readonly filled: string;
@@ -312,7 +311,7 @@ interface Way {
   readonly leaves: () => void;
 }
 /** Notes what is about to leave the browser. It throws when that can't be kept or the send is over, and then nothing leaves. */
-interface Note {
+export interface Note {
   (proof: Proof, asked?: readonly Asked[]): void;
   readonly over: AbortSignal;
   /** Another wallet or another account stands here than the one that pressed: nothing is signed for that one. */
@@ -2039,18 +2038,8 @@ export function createOrders(deps: OrdersDeps) {
     const why = await notFree(step, facts);
     if (why) return turnedDown(why);
     if (step.spread) {
-      const { TRADE_SPREAD_START } = await import('@intafaced/contracts/trade-spread-procedures');
-      const stopped = note.stops();
-      if (stopped || note.over.aborted) return turnedDown(stopped ?? CHANGED);
-      const request = step.spread;
-      if (owner !== request.owner || !facts.status.venue.practice || withExits || intent.type !== 'market') return turnedDown(CHANGED);
-      note({ by: 'answer', key: request.clientAlgoId });
-      const sent = await api().call(TRADE_SPREAD_START, request);
-      reloadVenueReads(`next-spreads:${owner}`);
-      if (sent.ok) return { is: 'taken', ids: [sent.data.id], filled: '0', price: null, protected: false };
-      if (sent.status && [400, 401, 403, 404, 409, 422].includes(sent.status))
-        return turnedDown({ refused: sent.code ?? 'next.spread', words: sent.message });
-      return { is: 'unanswered' };
+      const { sendSpread } = await import('./spread-send');
+      return sendSpread(step.spread, step, facts, note, api);
     }
     const sentAt = Date.now();
     const proof = (): Proof => ({
@@ -2361,23 +2350,11 @@ export function createOrders(deps: OrdersDeps) {
     const stood = stands(owner);
     const spread = held.sent.find((proof) => proof.by === 'answer' && proof.key.startsWith('spread-'));
     if (spread) {
-      const { TRADE_SPREAD_CHANGE } = await import('@intafaced/contracts/trade-spread-procedures');
-      if (stands(owner) !== stood) return;
-      const answer = await api().call(TRADE_SPREAD_CHANGE, { owner, clientAlgoId: spread.key, action: 'settle' });
-      if (!answer.ok || stands(owner) !== stood) return;
-      const received = answer.data.id !== null;
-      const mine = holdBook(owner, box);
-      if (!mine.list().some((row) => row.review === held.review)) return;
-      mine.settle(held, null, {
-        reached: received,
-        words: received
-          ? 'Spread order received. See Open orders or History for fills.'
-          : 'Spread order never started. You can review a new order.',
-      });
-      if (received) mine.sentAgain(held);
-      reloadVenueReads(`next-spreads:${owner}`);
-      tellHolds();
-      moved?.(held.market);
+      const { settleSpread } = await import('./spread-send');
+      if (await settleSpread(owner, stood, held, spread.key, api, box)) {
+        tellHolds();
+        moved?.(held.market);
+      }
       return;
     }
     const found = await findOutAll({ venue: venue(), api: api(), owner }, held);

@@ -2,12 +2,23 @@ import type { ComponentProps } from 'react';
 import type { Plug } from '../../plug';
 import { NOT_YET } from '../../base/known';
 import { useLive } from '../../base/use-live';
-import { workingSpread } from '../../base/spread';
+import { FIRST_SPREAD, workingSpread } from '../../base/spread';
 import { later } from './later';
 
 type View = typeof import('../../base/SpreadOrder');
 const screen = () => import('../../base/SpreadOrder');
-export const SpreadField = later<ComponentProps<View['SpreadField']>>(() => screen().then((m) => m.SpreadField));
+const Settings = later<ComponentProps<View['SpreadField']>>(() => screen().then((m) => m.SpreadField));
+export function SpreadField(props: ComponentProps<View['SpreadField']>) {
+  return (
+    <div className="spreadField">
+      <label>
+        <input type="checkbox" checked={!!props.value} onChange={(e) => props.change(e.target.checked ? FIRST_SPREAD : null)} />
+        Spread over time
+      </label>
+      {props.value && <Settings {...props} />}
+    </div>
+  );
+}
 const Line = later<ComponentProps<View['Line']>>(() => screen().then((m) => m.Line));
 
 export function useSpreads(plug: Plug) {

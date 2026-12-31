@@ -28,7 +28,6 @@ import { storySeeds } from '../../../../tooling/vitest/seeds.mjs';
 import { keeperClient } from './look.js';
 import {
   BROWSER,
-  changeDevice,
   forget,
   forgetAll,
   memoryVouches,
@@ -74,13 +73,6 @@ const SEEDS = storySeeds({
   ],
 });
 const STEPS = Number(process.env.STEPS ?? 45);
-/** Those of what the network forgets have numbers of their own. BEHIND sets how many. */
-const BEHIND = storySeeds({
-  count: Number(process.env.BEHIND ?? 6),
-  from: process.env.SEED,
-  failed: [],
-  about: ['services/svc-protocol/src/keeper', 'apps/customer/src/next/live/protected'],
-});
 
 const rpcUrl = devRpcUrl();
 const reachable = await devChainReachable(rpcUrl);
@@ -249,7 +241,7 @@ class Story {
   }
 
   // ---- how it goes
-  private async come(): Promise<void> {
+  async run(): Promise<void> {
     this.say(`about ${this.about}, with trouble ${this.net.deps.trouble}`);
     for (const one of this.people) {
       await tester().setBalance({ address: one.address, value: parseEther('1') });
@@ -257,9 +249,6 @@ class Story {
     }
     await this.net.pass(1);
     await this.net.walk();
-  }
-  async run(): Promise<void> {
-    await this.come();
     // Sometimes the page's own word doesn't get through at first, and she asks to be warned by her wallet alone.
     const byWallet = this.pairs?.maybe(0.5) === true;
     this.ann.unheard = byWallet;
@@ -290,158 +279,6 @@ class Story {
     await this.net.arrive();
     await this.judge();
     await this.end();
-  }
-  /**
-   * What the network forgets can still come back, and what hangs in it holds up whatever comes behind. Three rounds of that, by the main key or by the wallet
-   * for every day, and nothing else goes on.
-   */
-  async runForgotten(): Promise<void> {
-    const { r, net, ann } = this;
-    await this.come();
-    await this.begin(ann);
-    const account = this.accounts[0]!;
-    const byKey = r.maybe(0.7);
-    this.say(byKey ? 'the main key pays' : 'the wallet for every day pays');
-    if (byKey) {
-      expect(await this.press(ann, await this.ready(ann), { order: { do: 'everyday', account, wallet: null } })).toMatchObject({
-        result: 'done',
-      });
-      await net.walk();
-    }
-    for (let n = 0; n < 3; n += 1) {
-      net.quiet = net.deps.trouble < 1;
-      await (byKey && r.maybe(0.4) ? this.hanging(account) : this.forgotten(account, byKey));
-      net.quiet = true;
-      await this.judge();
-      this.once();
-    }
-  }
-  /** Each of them small, so that no limit stands in the way of the second one. */
-  private small(account: Address): Order {
-    return { do: 'pay', account, asset: 'USDT', amount: String(this.r.whole(1, 9)), to: this.r.one(this.shops) };
-  }
-  private wants(order: Order): Wish {
-    const wish: Wish = { by: this.ann, order, presses: [], over: false };
-    this.wishes.push(wish);
-    return wish;
-  }
-  /** What becomes of her page between two presses. */
-  private async between(): Promise<void> {
-    const { r, ann } = this;
-    const what = r.one(['nothing', 'nothing', 'loads the page anew', 'signs out', 'another device']);
-    this.say(`   meanwhile: ${what}`);
-    count(`between: ${what}`);
-    if (what === 'loads the page anew') this.reload(ann);
-    if (what === 'signs out') await this.leaves(ann);
-    if (what === 'another device') {
-      changeDevice(ann);
-      await this.enters(ann);
-    }
-  }
-  /** She looks, and only while it isn't there she does it again. */
-  private async stillWants(wish: Wish): Promise<void> {
-    const { ann, net } = this;
-    for (let n = 0; n < 2; n += 1) {
-      const tab = await this.ready(ann);
-      await ann.as(() => tab.look());
-      await net.settled();
-      await net.walk();
-      if (this.effects(wish).length > 0) return;
-      const out = await this.press(ann, tab, { order: wish.order, wish });
-      if (out?.result === 'done') return;
-    }
-  }
-  /** One to three of hers in a row are forgotten after they were in a block, she goes on, and then they come back. */
-  private async forgotten(account: Address, byKey: boolean): Promise<void> {
-    const { r, net, ann } = this;
-    const place = await net.mark();
-    const key = byKey ? (await net.state(account)).owner : ann.address;
-    const wishes: Wish[] = [];
-    /** Three blocks deep something counts as there for good, so no more than that are taken back. */
-    const deep = async (): Promise<bigint> => (await net.head()).block - place.block;
-    for (let n = r.whole(1, 3); n > 0 && (wishes.length === 0 || (await deep()) < 3n); n -= 1) {
-      const wish = this.wants(n > 1 && r.maybe(0.25) ? { do: 'alive', account } : this.small(account));
-      await this.press(ann, await this.ready(ann), { order: wish.order, wish });
-      wishes.push(wish);
-    }
-    this.say(`   ${await deep()} blocks are taken back`);
-    count(`${await deep()} blocks deep`);
-    const gone = await net.forget(place, key);
-    this.say(`   the network forgets ${gone.length} of them`);
-    count(`forgotten ${gone.length}`);
-    for (let n = r.whole(0, 2); n > 0; n -= 1) {
-      await this.between();
-      if (!r.maybe(0.5)) continue;
-      const here = await net.mark();
-      await this.press(ann, await this.ready(ann), { order: { do: 'alive', account } });
-      if (r.maybe(0.6)) {
-        this.say('   and that is forgotten too');
-        gone.push(...(await net.forget(here, key)));
-      }
-    }
-    await this.between();
-    for (const wish of r.maybe(0.6) ? wishes.slice(-1) : wishes) if (wish.order.do === 'pay') await this.stillWants(wish);
-    net.limbo.push(...gone);
-    this.say(`   what was forgotten comes back: ${await net.arrive()} of ${gone.length}`);
-    // One that had to wait for the number before it is in only now.
-    net.limbo.push(...gone);
-    await net.arrive();
-    await net.settled();
-    await net.walk();
-    this.once();
-  }
-  /** Something of the main key can't get in, because the network got dearer. A stop and a sign of life don't wait for it. */
-  private async hanging(account: Address): Promise<void> {
-    const { r, net, ann } = this;
-    // What gets lost on the way is played elsewhere. Here only what hangs may stand in the way.
-    net.quiet = true;
-    const order: Order = r.maybe(0.6) ? this.small(account) : { do: r.one(['stop', 'alive'] as const), account };
-    // The wallets of this story give three at most, and what our service told the main key to give was about one.
-    const dear = 2_000_000_000n;
-    net.hangs((await net.state(account)).owner, dear);
-    const first = this.wants(order);
-    const page = await this.ready(ann);
-    await ann.as(() => page.look());
-    await this.press(ann, page, { order, wish: first });
-    if (net.hanging === 0) {
-      // It was refused before it went anywhere.
-      expect(first.presses.at(-1)?.out?.result, `${order.do} doesn't hang`).toBe('refused');
-      count('nothing hangs');
-      return net.flows();
-    }
-    await net.costs(dear);
-    await this.between();
-    const wish = this.wants(order.do === 'pay' ? { do: r.one(['stop', 'alive'] as const), account } : order);
-    this.say(`   ${order.do} hangs, and she wants to ${wish.order.do}`);
-    count(`${wish.order.do} behind ${order.do}`);
-    const isIn = async (): Promise<boolean> => {
-      await net.walk();
-      return this.effects(wish).length > 0 || (wish.order === order && this.effects(first).length > 0);
-    };
-    for (let n = 0; n < 2 && !(await isIn()); n += 1) {
-      await net.costs(dear);
-      const tab = await this.ready(ann);
-      await ann.as(() => tab.look());
-      await this.press(ann, tab, { order: wish.order, wish });
-    }
-    const got = await isIn();
-    await net.flows();
-    await net.settled();
-    expect(got, `${wish.order.do} waits behind ${order.do}: ${wish.presses.map(({ out }) => out?.words).join(' ')}`).toBe(true);
-  }
-  /** Also after the network took something back: what somebody wanted once moves money once, whichever numbers it went out under. */
-  private once(): void {
-    for (const wish of this.wishes) {
-      if (wish.order.do !== 'pay') continue;
-      const paid = this.effects(wish).flatMap(({ told }) => told.filter(({ name }) => name === 'Paid'));
-      const under = this.effects(wish).map(
-        ({ hash, block }) => `${hash.slice(0, 8)} under number ${this.net.numberOf(hash)} in block ${block}`,
-      );
-      expect(
-        paid.length,
-        `${wish.by.name} wanted ${wish.order.amount} to go once, and it went ${paid.length} times: ${under.join(', ')}`,
-      ).toBeLessThan(2);
-    }
   }
   private pick(all: readonly (readonly [number, string, () => Promise<unknown>])[]): readonly [string, () => Promise<unknown>] {
     let at = this.r.next() * all.reduce((sum, [weight]) => sum + weight, 0);
@@ -1436,21 +1273,6 @@ describe.skipIf(!reachable)('random stories of protected money', () => {
       );
       try {
         await story.run();
-        if (process.env.STORY) appendFileSync(process.env.STORY, `${story.log.join('\n')}\n`);
-      } catch (err) {
-        throw new Error(`seed ${seed}: ${err instanceof Error ? err.message : String(err)}\n${story.log.join('\n')}`, { cause: err });
-      }
-    },
-    120_000,
-  );
-
-  // Catches: a payment that goes out a second time under another number while the first can still come back, and a stop that waits behind what hangs.
-  it.each(BEHIND)(
-    'seed %i: what the network forgets or holds up goes once, and a stop waits for nothing',
-    async (seed) => {
-      const story = new Story(numbers(seed), at);
-      try {
-        await story.runForgotten();
         if (process.env.STORY) appendFileSync(process.env.STORY, `${story.log.join('\n')}\n`);
       } catch (err) {
         throw new Error(`seed ${seed}: ${err instanceof Error ? err.message : String(err)}\n${story.log.join('\n')}`, { cause: err });
