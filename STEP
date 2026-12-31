@@ -1,19 +1,17 @@
-const a=t.ph,p=a.page,b=t.saverFriend,q=b.page,wait=ms=>p.waitForTimeout(ms);
-if(!t.friendName||t.bought)throw Error('Check buyer first');
+const p=t.page;
+const room=p.locator('[data-room=savings]:visible').first();
 const scrub=s=>s.replace(/@?trader_\w+/ig,'friend').replace(/0x[0-9a-f]+/ig,'address');
-await a.go('/my/pay');await wait(3200);print('RESULT free',await p.locator('.py-can').allInnerTexts());await a.snap('08-pay');
-const line=p.getByLabel('Who or what you pay').first();await line.fill('pay '+t.friendName+' 500 for dinner');await wait(650);await a.snap('09-who');
-await line.press('Enter');const review=p.getByRole('button',{name:'Review',exact:true}).last();
-await wait(2600);print('RESULT before',scrub(await p.getByRole('dialog').last().innerText({timeout:6500})));await a.snap('10-draft');
-if(await review.isVisible()&&await review.isEnabled()){
-const start=Date.now();await review.click();await wait(3200);
-const pane=p.locator('.pay-sure:visible').last();const terms=await pane.innerText({timeout:8000});print('RESULT offer',scrub(terms));await a.snap('11-review');
-const hold=pane.getByRole('button',{name:'Hold to pay',exact:true});
-if(terms.includes(t.friendName)&&terms.includes('$500')&&await hold.isVisible()&&await hold.isEnabled()){
- const seen=async(br,l,name)=>{const ok=await l.first().waitFor({timeout:85000}).then(()=>true,()=>false);print('TIME',name,ok,(Date.now()-t.bought)/1000);if(ok)await br.snap(name);};
- t.bought=Date.now();
- await Promise.all([hold.click({delay:1100,timeout:10000}),seen(a,p.locator('.pay-item .pay-state:visible'),'12-sent'),seen(a,p.locator('.pay-item .pay-state:visible').filter({hasText:/Arrived/}),'13-arrived'),seen(b,q.locator('.py-can').filter({hasText:'$500'}),'14-received')]);
- print('RESULT paid',scrub(await p.getByRole('dialog').last().innerText().catch(()=>'')),await q.locator('.py-can').allInnerTexts());
- await t.go('/my/savings');await wait(3600);print('RESULT after',await t.page.locator('.sv-there').allInnerTexts());await t.snap('15-after');
+const read=async()=>scrub(await room.innerText({timeout:10000})).slice(0,1280);
+print('RESULT movement',await read());await t.snap('16-moves');
+const off=p.getByRole('button',{name:/Switch off|Turn off|Take .*back|Stop saving/}).first();
+if(!await off.isVisible())print('RESULT buttons',await room.getByRole('button').allInnerTexts());
+else {
+if(t.stoppedSaving)throw Error('Already asked');
+t.stoppedSaving=Date.now();await off.click({timeout:12000});await p.waitForTimeout(500);await t.snap('17-off');
+const ok=await room.filter({hasText:/\$501\.45/}).filter({hasNotText:/\$401\.45 more comes back/}).waitFor({timeout:45000}).then(()=>true,()=>false);
+print('TIME off',ok,(Date.now()-t.stoppedSaving)/1000);print('RESULT returned',await read());await t.snap('18-returned');
 }
+for(const [br,side] of [[t.ph,'sender'],[t.saverFriend,'receiver']]){
+ await br.go('/my/pay');await br.page.waitForTimeout(2700);print('MONEY '+side,await br.page.locator('.py-can').allInnerTexts());await br.snap('19-wallet');
+ await br.go('/money/activity');await br.page.waitForTimeout(3200);print('MONEY Activity '+side,await br.page.locator('.dayof .told:visible').allInnerTexts().then(l=>l.map(scrub).slice(0,8)));await br.snap('20-activity');
 }
