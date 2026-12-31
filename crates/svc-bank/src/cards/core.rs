@@ -119,9 +119,19 @@ fn issue_purpose(d: &Deps<'_>, ask: &IssueAsk, p: &Purpose<'_>) -> Result<Card, 
             "A card needs a positive per-authorisation limit",
         ));
     }
+    // This starter preset is the sign-in flow. A later change to its name
+    // or ceiling must not make a second device create another starter card.
+    let starter = d.issuer().sim_partner().is_some()
+        && ask.asset_id == "USDC"
+        && p.name == Some("Everyday")
+        && p.design == Some("dragon")
+        && p.merchant.is_none()
+        && p.category.is_none()
+        && p.replaces.is_none()
+        && format_amount(ask.per_authorization_limit) == "100";
     let limit = d.settings().virtual_card_limit;
     with(d.store(), |c| {
-        if p.replaces.is_none() && card_or_none(c, &ask.card_id)?.is_none() {
+        if !starter && p.replaces.is_none() && card_or_none(c, &ask.card_id)?.is_none() {
             assert_under_count(c, &ask.user_id, limit)?;
         }
         Ok(())
@@ -134,6 +144,14 @@ fn issue_purpose(d: &Deps<'_>, ask: &IssueAsk, p: &Purpose<'_>) -> Result<Card, 
         let lock = format!("card-count:{}", ask.user_id);
         tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&lock])
             .map_err(|e| pg(&e))?;
+        if starter && let Some(existing)=tx.query_opt(&format!(
+            "SELECT {CARD_COLS} FROM bank.cards WHERE user_id=$1 AND issuer='card-sim' AND simulated
+            AND card_type='virtual' AND asset_id='USDC' ORDER BY (status='closed'),created_at,id LIMIT 1"
+        ),&[&ask.user_id]).map_err(|e|pg(&e))? {
+            let current=Card::from_row(&existing)?;
+            if current.status=="closed" {return Err(super::card_not_found(&ask.card_id))}
+            return Ok(Some(current));
+        }
         if card_or_none(tx, &ask.card_id)?.is_none() {
             if let Some(old) = p.replaces {
                 // A replacement always follows a deliberate closure by the owner.

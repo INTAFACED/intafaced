@@ -124,6 +124,34 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
         }
         let purchase: String = row.get(6);
         let key = format!("card.partner.notice:{purchase}:{id}:{kind}");
+        if step == CardStep::Hold {
+            // If the book already has a receipt, the decision is final. Only
+            // re-evaluate a proposal which never reached Spending.
+            let posted = {
+                let state = partner.lock();
+                state.sure()?;
+                state.book.by_key(&key).is_some()
+            };
+            if posted {
+                continue;
+            }
+            let body: String = row.get(5);
+            let parsed = service_kit::json::parse(&body).ok();
+            let why = match parsed.as_ref().and_then(|v| Event::read(v, &body)) {
+                Some(e)
+                    if e.card == card.id && e.id == id && e.kind == "ask" && e.cents == units =>
+                {
+                    decide(d, card, &e, partner)?
+                }
+                _ => Some("deadline"),
+            };
+            if let Some(reason) = why {
+                return with(d.store(), |c| {
+                    c.execute("UPDATE bank.card_notices SET hold=0,held=0,closed=true,reason=$2,done=true WHERE event_id=$1 AND NOT done",
+                        &[&id,&reason]).map(|_|()).map_err(|x|pg(&x))
+                });
+            }
+        }
         assert_stop_open(d.store(), PARTNER_ID, kind)?;
         assert_posting_enabled(d.t.custody.freeze, d.store(), kind, true)?;
         let mut state = partner.lock();
@@ -198,6 +226,14 @@ fn decide(
     let Some(free) = partner.lock().card_available(&card.user_id, &card.asset_id) else {
         return Ok(Some("unknown"));
     };
+    match card.status.as_str() {
+        "frozen" if card.frozen_by.as_deref() == Some("operator") => {
+            return Ok(Some("bank.card_operator_frozen"));
+        }
+        "frozen" => return Ok(Some("bank.card_frozen")),
+        "closed" => return Ok(Some("bank.card_closed")),
+        _ => {}
+    }
     if !card.abroad
         && !card
             .residence_country

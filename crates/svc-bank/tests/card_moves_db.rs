@@ -572,6 +572,25 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         assert_eq!(text(&sample(HOLDER, action).ok(), "state"), state);
     }
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+    let sample_id = uuid();
+    let open_sample = || {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "cards.openBill",
+            &Json::obj([
+                ("id", Json::str(&sample_id)),
+                ("shop", Json::str("Test Cafe")),
+                ("category", Json::str("5812")),
+                ("minor", Json::str("450")),
+            ]),
+        )
+        .ok()
+    };
+    assert_eq!(text(&open_sample(), "state"), "open");
+    k.db.client().execute("UPDATE bank.test_bills SET expires_at=now()-interval '10 minutes' WHERE id=$1::text::uuid",&[&sample_id]).unwrap();
+    assert_eq!(text(&open_sample(), "state"), "open");
     let id = uuid();
     let request = |minor: &str, include_card: bool| {
         let mut fields = vec![
