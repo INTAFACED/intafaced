@@ -149,6 +149,16 @@ describe('the targets of an open trade', () => {
     expect(x.resting(BTC).filter((o) => o.trigger?.role === 'stop_loss')).toHaveLength(1);
   });
 
+  it('count each part from now, like the figure for all of them, once the price has moved from the entry', async () => {
+    const { x, tab } = world();
+    await press(tab, buy({ target: 'none', targets: [] }));
+    x.priceTo(BTC, '51000');
+    const { preview } = await reviewed(tab, { do: 'protect', market: BTC, stop: 'keep', target: '55000', targets: HALVES });
+    const sum = preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
+    expect(preview.aheadIfTarget).not.toBeNull();
+    expect(Number(preview.aheadIfTarget)).toBeCloseTo(sum, 9);
+  });
+
   it('change only where they differ from what stands', async () => {
     const { tab, targets } = world();
     await press(tab, buy());

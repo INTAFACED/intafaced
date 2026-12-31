@@ -170,8 +170,8 @@ export function Ends({
             {t ? (
               <Sentences
                 of={[
-                  ...(v.targets?.map((one): readonly [says: string, amount?: string] => {
-                    const says = `${many(one.size, 8)} at ${priced(m, one.at)}`;
+                  ...(v.targets?.map((one, i): readonly [says: string, amount?: string] => {
+                    const says = `${near && i === 0 ? 'from now, ' : ''}${many(one.size, 8)} at ${priced(m, one.at)}`;
                     return one.makes === null ? [says] : [says, makes(one.makes)];
                   }) ?? [[`${near ? 'from now, ' : ''}at ${priced(m, t)}`] as const]),
                   ...(target.limit ? [[STOP_SAYS.limit(priced(m, target.limit.price)), makes(target.limit.makes)] as const] : []),

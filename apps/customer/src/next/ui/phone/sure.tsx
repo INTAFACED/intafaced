@@ -229,7 +229,10 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             </Fragment>
           ))}
           {v.targets && target.makes !== null
-            ? fact('At all targets', <span className={tone(target.makes)}>{makes(target.makes)}</span>)
+            ? fact(
+                near ? 'At all targets, estimated from now' : 'At all targets',
+                <span className={tone(target.makes)}>{makes(target.makes)}</span>,
+              )
             : null}
           {target.at && !v.targets
             ? fact(

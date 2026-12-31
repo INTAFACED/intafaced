@@ -566,7 +566,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
               </Fact>
             ))}
             {v?.targets && target.makes !== null ? (
-              <Fact name="At all targets">
+              <Fact name={near ? 'At all targets, estimated from now' : 'At all targets'}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}

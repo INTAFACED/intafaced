@@ -1660,6 +1660,11 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   const reach = draft.stop === 'keep' || !stop.at || stop.makes === null ? null : reachOf(closingSide(position.side), stop.at, f);
   const atReach = reach === null || bps === null ? null : leaves(position, position.size, reach, bps);
   const ahead = (makes: Scaled | null) => fromNow(position, makes);
+  /** What one part makes, from the same price as the figure for all of them: from now, or from the entry where the price of now isn't known. */
+  const partThere = (at: string, size: string): string | null => {
+    const made = bps === null ? null : leaves(position, size, at, bps);
+    return made === null ? null : (fromNow({ ...position, size }, made) ?? str(made));
+  };
   /** Counted from now like the stop itself. */
   const makesThere = ahead(atReach);
   /** The one exit that is asked for, by itself. */
@@ -1676,9 +1681,7 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
       size: position.size,
       value: valueOf(position.size, mark),
       exits: { stop: stop.at, target: target.at },
-      ...(each.length > 0
-        ? { targets: each.map(({ at, size }) => ({ at, size, makes: bps === null ? null : str(leaves(position, size, at, bps)) })) }
-        : {}),
+      ...(each.length > 0 ? { targets: each.map(({ at, size }) => ({ at, size, makes: partThere(at, size) })) } : {}),
       ...(draft.trail && stop.at !== null && draft.stop !== 'keep' ? { trail: draft.trail } : {}),
       ...stoodAt(position, f, whole),
       ifStop: whole(stop.makes),
