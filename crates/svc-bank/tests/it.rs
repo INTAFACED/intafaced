@@ -42,6 +42,8 @@ mod ops_desk_partner_balances_db;
 mod partner_account_closure;
 #[path = "partner_account_recovery.rs"]
 mod partner_account_recovery;
+#[path = "partner_book_lasts_db.rs"]
+mod partner_book_lasts_db;
 #[path = "partner_db.rs"]
 mod partner_db;
 #[path = "partner_probe.rs"]
