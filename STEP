@@ -1,0 +1,30 @@
+const {begin}=await import(process.cwd()+'/tooling/life/parts.mjs');
+const {start,sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
+const {until,transferBank}=await import(process.cwd()+'/tooling/life/world.mjs');
+const {move}=await import(process.cwd()+'/tooling/life/steps.mjs');
+if(t.w)throw Error('World already started');
+const w=t.w=await begin(t,kit);w.life=await start(w.me);
+t.books=async(label,free,aside,paid)=>{
+ const s=await sum(w.me,w.life);print(label,line(s));
+ if(s.off!==0n||s.parts['Spending, free']!==BigInt(free)*10000n||s.parts['Spending, set aside']!==BigInt(aside)*10000n||s.parts['paid by the bank']!==BigInt(paid)*10000n)throw Error('Books differ');
+};
+t.orders=async()=>w.me.read('bankPay.orders');
+t.openBill=async p=>{
+ await p.goto('/money');await p.waitForTimeout(3600);
+ const button=p.locator('.pd-start:visible').first();
+ if(!await button.count()){
+   print('first page:',(await p.locator('body').innerText()).replace(/0x[0-9a-f]+/ig,'wallet').slice(-420));
+   const back=p.getByRole('button',{name:'Back',exact:true}).first();
+   if(await back.count())await back.click();
+ }
+ await button.click({timeout:6000});
+ const plan=p.locator('.pd-plan:visible').first();await plan.waitFor({timeout:14000});
+ const form=plan.locator('details').filter({hasText:'Set aside a bill'}).first();
+ if(!await form.evaluate(e=>e.open))await form.locator('summary').click();
+ await form.getByLabel('Recipient name').waitFor({timeout:16000});return {plan,form};
+};
+print('WEEKLY',(await w.me.read('payYourself.summary')).weekly,'bank',(await w.me.read('bankPay.home')).directory.length);
+await t.books('START',100,0,0);
+await t.out(150);await move(w.me,'Your wallet','Spending','100');
+await until("Funded",async()=>(await sum(w.me,w.life)).parts['Spending, free']===101000000n,{seconds:85,every:1800});
+await t.books('FUNDED',10100,0,0);
