@@ -1,6 +1,7 @@
-t = await home('phone'); const p = t.page;
-try { print('REVIEW', await t.out(8400, { send: false })); } catch(e) { print('OVER', e.message.slice(0,900)); }
-await t.snap('out-over');
-await p.goto(new URL('/my/pay', p.url()).href); await p.waitForTimeout(15000);
-await t.snap('pay');
-print((await p.locator('body').innerText()).slice(0,500));
+await page.goto(new URL('/my/card', page.url()).href); await page.waitForTimeout(15000);
+await t.snap('card-room');
+let b=await page.locator('body').innerText(); print(b.slice(b.indexOf('Activity'), b.indexOf('Activity')+500));
+t = await home('phone'); const p=t.page;
+await p.goto(new URL('/my/card', p.url()).href); await p.waitForTimeout(12000);
+await t.snap('card-room');
+b=await p.locator('body').innerText(); print(b.slice(0,400));
