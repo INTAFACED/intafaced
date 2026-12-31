@@ -1,6 +1,7 @@
 const L = t.page;
-await L.getByRole('textbox',{name:'Amount in dollars'}).fill('7.25');
-await L.getByRole('button',{name:'Show code'}).click(); await L.waitForTimeout(6000);
+print('width', L.viewportSize().width);
+await L.getByRole('textbox',{name:'What for?'}).fill('Coffee'); await L.waitForTimeout(800);
+await L.getByRole('button',{name:/Show code/}).click(); await L.waitForTimeout(6000);
 await t.snap('till-code');
-let x = await L.locator('body').innerText(); print(x.slice(x.indexOf('Desk'), x.indexOf('Desk')+600));
+let x = await L.locator('body').innerText(); print(x.slice(0,600));
 print('BUTTONS', await L.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,500)));
