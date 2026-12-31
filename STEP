@@ -1,9 +1,10 @@
 const all=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
 const out={};
-const take=async(label)=>{ await page.getByRole('button',{name:/Review · long/}).click(); await page.waitForTimeout(1800); const a=await all(); const k=a.lastIndexOf('Review · Buy'); out[label]=a.slice(k,k+620); await t.snap('36-review-'+label); await page.getByRole('button',{name:'Dismiss'}).click().catch(()=>{}); await page.keyboard.press('Escape'); await page.waitForTimeout(900); };
+const take=async(label)=>{ await page.getByRole('button',{name:/Review · long/}).click(); await page.waitForTimeout(1800); const a=await all(); const k=a.lastIndexOf('Review · Buy'); out[label]=a.slice(k,k+650); await t.snap('36-review-'+label); await page.getByRole('button',{name:'Dismiss'}).click().catch(()=>{}); await page.keyboard.press('Escape'); await page.waitForTimeout(900); };
 await take('market-usdc');
-await page.locator('button:visible, [role=tab]:visible, label:visible').filter({hasText:/^Limit$/}).first().click(); await page.waitForTimeout(1200);
+await page.mouse.click(1209,104); await page.waitForTimeout(1200);
 const inputs=page.locator('input:visible');
-const n=await inputs.count(); const list=[]; for(let i=0;i<n;i++){ list.push([i, await inputs.nth(i).getAttribute('aria-label'), await inputs.nth(i).inputValue()]); }
-out.inputs=list;
+const n=await inputs.count(); const list=[]; for(let i=0;i<n;i++){ list.push([i, await inputs.nth(i).getAttribute('aria-label'), await inputs.nth(i).getAttribute('type'), await inputs.nth(i).inputValue()]); }
+out.inputs=list.filter(x=>x[2]!=='checkbox');
+await t.snap('37-limit-ticket');
 return out;
