@@ -227,6 +227,23 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
       choose('now');
       confirm(false);
     });
+  const showReceipt = (order: BankOrder, book: BankHome) => (
+    <Receipt
+      key={order.id}
+      order={order}
+      home={book}
+      activity={activity}
+      cancel={async () => {
+        try {
+          const rows = await bank.cancel(order.plan);
+          const row = rows.find((o) => o.id === order.id);
+          if (row) tell(row);
+        } finally {
+          await latest.again();
+        }
+      }}
+    />
+  );
   const fieldsPanel = (
     <div className="inv-block">
       {fields.name && fields.account && reading && !reading.destination ? (
@@ -260,7 +277,7 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
       {reading?.existing && home ? (
         <>
           <strong>This reference already has a transfer.</strong>
-          <Receipt order={reading.existing} home={home} />
+          {showReceipt(reading.existing, home)}
         </>
       ) : (
         <>
@@ -285,21 +302,7 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
       {!home ? (
         <p className="rk-note">{home === null || latest.lost ? 'Bank payments are unavailable.' : 'Checking the bank…'}</p>
       ) : receipt ? (
-        <Receipt
-          key={receipt.id}
-          order={receipt}
-          home={home}
-          activity={activity}
-          cancel={async () => {
-            try {
-              const rows = await bank.cancel(receipt.plan);
-              const row = rows.find((o) => o.id === receipt.id);
-              if (row) tell(row);
-            } finally {
-              await latest.again();
-            }
-          }}
-        />
+        showReceipt(receipt, home)
       ) : pending || id !== 'new' ? (
         <div className="inv-block">
           <p>Checking the original transfer. Don’t pay again.</p>
