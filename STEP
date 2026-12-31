@@ -1,4 +1,5 @@
-await page.locator('button:visible').filter({hasText:/^Limit$/}).first().click();
+const b = await page.evaluate(()=>{const e=[...document.querySelectorAll('button')].find(e=>e.innerText.trim()==='Limit'&&e.getBoundingClientRect().width); if(!e) return null; const r=e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,h:e.outerHTML.slice(0,300)}});
+if(b) await page.mouse.click(b.x,b.y);
 await t.draws(20);
 await t.snap('g-limit');
-return await page.evaluate(()=>[...document.querySelectorAll('input,select,button,[role=tab]')].filter(e=>{const r=e.getBoundingClientRect();return r.left>1190&&r.top<600&&r.width}).map(e=>e.tagName+':'+(e.getAttribute('role')||'')+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.value)+(e.tagName==='INPUT'?' v='+e.value+' ph='+e.placeholder+' lab='+(e.closest('label')?.innerText||''):'')));
+return {b, els: await page.evaluate(()=>[...document.querySelectorAll('input,select,button,[role=tab]')].filter(e=>{const r=e.getBoundingClientRect();return r.left>1190&&r.top<600&&r.width}).map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.value)+(e.tagName==='INPUT'?' v='+e.value+' name='+(e.labels?.[0]?.innerText||'')+' outer='+e.outerHTML.slice(0,200):'')))};
