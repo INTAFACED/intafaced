@@ -5,11 +5,4 @@ const W=await import(process.cwd()+'/tooling/life-c6eca774/world.mjs'),S=await i
 const show=x=>JSON.stringify(x,(k,v)=>typeof v==='bigint'?W.said(v):v);
 const clockAt=Date.now(),lap=(...a)=>print('['+((Date.now()-clockAt)/1000).toFixed(1)+'s]',...a.map(x=>typeof x==='string'?x:show(x)));
 if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='c6eca774'){globalThis.me=W.person(o.t,o.name,o.keep?.());globalThis.meV='c6eca774';}}
-const c=await import(process.cwd()+'/packages/contracts/dist/service-auth.js');
-const fs=process.getBuiltinModule('fs'); const sec=JSON.parse(fs.readFileSync(W.STATE+'/secrets.json','utf8')).internal;
-const rule=(await me.read('payYourself.summary')).rule;
-lap((await W.asked('http://127.0.0.1:'+W.PORTS['test-venue']+'/venue')).venue.id);
-for (const basis of ['&basis=net','']) { const target=`/internal/venue/realised?userId=${encodeURIComponent(me.id)}&asset=USDC&since=2026-12-31T05%3A43%3A34.174Z&until=${encodeURIComponent(rule.nextRunAt)}${basis}`;
- for (const signer of ['serviceAuthHeadersForRequest','serviceAuthHeaders','serviceAuthHeadersForBody'].filter(n=>c[n])) { let h; try{ h= signer==='serviceAuthHeadersForRequest'? c[signer]('svc-bank',sec,{method:'GET',url:target,path:target,body:''}):c[signer]('svc-bank',sec,'') }catch(e){lap(signer,String(e));continue}
- const r=await W.answered('http://127.0.0.1:'+(W.PORTS.trade??17504)+target,{headers:{'content-type':'application/json',...h}}); lap(signer,basis,r.status,r.text.replace(/"userId":"[^"]*"/,'').slice(0,400)); } }
-const owner=me.address; for (const [route,more] of [['/practice-earnings',{range:{since:'2026-12-31T05:43:34.174Z',until:rule.nextRunAt,asset:'USDC'}}]]) { const r=await W.answered('http://127.0.0.1:'+W.PORTS['test-venue']+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId:'intafaced-practice',owner,subAccount:null},...more,...more.range})}); lap(route,r.status,r.text.slice(0,500)); }
+const o={venueId:'intafaced-practice',owner:me.address,subAccount:null}; for (const range of [{since:'2026-12-31T05:43:34.174Z',until:'2026-12-31T05:50:00.000Z',asset:'USDC'},{since:'2026-12-31T05:43:34.174Z',until:'2026-12-31T05:47:07.565Z',asset:'USDC'},{since:'2020-01-01T00:00:00.000Z',until:'2026-12-31T05:47:07.565Z',asset:'USDC'}]) { const r=await W.answered('http://127.0.0.1:'+W.PORTS['test-venue']+'/practice-earnings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:o,range})}); lap(range.until,r.status,r.text.slice(0,400)); }
