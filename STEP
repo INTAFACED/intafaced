@@ -1,0 +1,4 @@
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await t.settle?.(); await page.waitForTimeout(3000);
+print((await page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | ').slice(0,1500));
+print(await page.locator('.ticket').count(), await page.locator('form.orderForm').count());
+await t.snap('desk');
