@@ -1,3 +1,4 @@
+import { incomingBook } from './incoming.mjs';
 // Synthetic directory. Only these non-routable fixtures can acquire a beneficiary
 // token. No submitted name, routing code or account number is written to the book.
 const directory = [
@@ -33,6 +34,7 @@ export function bankBook(db, clock) {
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
  CREATE TABLE IF NOT EXISTS orders(ref TEXT PRIMARY KEY,terms TEXT NOT NULL,started INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS journal(seq INTEGER PRIMARY KEY,ref TEXT NOT NULL,at INTEGER NOT NULL,state TEXT NOT NULL,UNIQUE(ref,state));`);
+  const incoming = incomingBook(db);
   const read = db.prepare('SELECT terms,started FROM orders WHERE ref=?');
   const append = db.prepare('INSERT OR IGNORE INTO journal(ref,at,state) VALUES(?,?,?)');
   const history = db.prepare('SELECT state,at FROM journal WHERE ref=? ORDER BY seq');
@@ -66,6 +68,8 @@ export function bankBook(db, clock) {
     return { ...terms, ref, state: events.at(-1).state, events };
   }
   function request(q) {
+    if (q?.op === 'assign') return atomic(() => incoming.assign(q.owner));
+    if (q?.op === 'arrivals') return atomic(() => incoming.read(q));
     if (q?.op === 'directory')
       return { accounts: directory.map(({ country, name, account, bank, currency }) => ({ country, name, account, bank, currency })) };
     if (q?.op === 'verify') return verify(q);
@@ -93,5 +97,5 @@ export function bankBook(db, clock) {
       return lookup(q.ref);
     });
   }
-  return { request };
+  return { request, incoming: (q) => atomic(() => incoming.recordIncoming(q)) };
 }
