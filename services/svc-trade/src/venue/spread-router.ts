@@ -26,6 +26,7 @@ export function spreadRouter(engine?: VenueAlgoOrders | null) {
     change: mountRecord(
       TRADE_SPREAD_CHANGE,
       async ({ ctx, input }) => {
+        if (input.action === 'settle') return { id: await orders().settleSpread(ctx.principal, input.owner, input.clientAlgoId) };
         await orders().changeSpread(ctx.principal, input);
         return { id: input.id };
       },

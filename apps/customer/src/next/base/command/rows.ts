@@ -705,6 +705,13 @@ const wants = (names: Shelf, text: string): string => wished(text, (w) => names.
 function lineRow(s: Seen, text: string, names: Shelf): Row | null {
   // A stop that follows and an alert on an indicator have a row of their own.
   if ((trails(text) && !newWithTrail(text)) || asksWatch(text)) return null;
+  // "Close my account" is about the account, also of whoever has one trade open.
+  if (
+    /^(?:please )?(?:close|delete|end|remove|stop|exit|freeze|lock|cancel) (?:my |the |this )?(?:whole )?(?:account|profile)\b/i.test(
+      text.trim(),
+    )
+  )
+    return null;
   const ownWords = ordinary(text, (w) => names.calls.has(w) || names.said.has(w));
   // A question beyond the vocabulary can still be an old price lookup, but never a trade.
   if (questionsOn(s.plug) && soundsLikeQuestion(text) && !ownWords) return null;
