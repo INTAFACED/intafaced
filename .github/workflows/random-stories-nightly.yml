@@ -1,5 +1,5 @@
 # Random stories of the wallet orders, of protected accounts, of savings and of ideas that trade by themselves, new ones each night on main: 3,000 of the
-# orders' service, 24,000 rounds of the app, 800 of protected accounts, 72 of savings and thousands of ideas, for half an hour on each machine. The orders'
+# orders' service, 24,000 rounds of the app, 800 of protected accounts, 216 of savings and thousands of ideas, for half an hour on each machine. The orders'
 # stories play against a chain in memory, the app's against a stand-in service, network and wallet, those of protected accounts and of savings against a
 # chain of their own that is thrown away, and those of ideas against a practice exchange in memory; nothing here has a key or reaches a network. A change
 # to that code plays new ones of its own in CI, and every other change always the same (tooling/vitest/seeds.mjs), so a rare fault is found here and not in
@@ -112,7 +112,7 @@ jobs:
             export RUNS=800 MOST_MS=1800000 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/intafaced_trade_test
             cd services/svc-trade && test=(src/quant/live-run/random-runs.pg.test.ts)
           elif [ "$OF" = savings ]; then
-            export RUNS=12
+            export RUNS=36
             cd services/svc-savings && test=(test/stories.test.ts)
           else
             export RUNS=150
