@@ -1,1 +1,15 @@
-const msg=await t.askAssistant({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"access","arguments":{}}});print('ANSWER '+JSON.stringify(msg.result));
+const msg=await t.askAssistant({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"test","arguments":{"days":2,"fast":2,"slow":3,"interval":"1m","market":"BTC","money":"200","order":"50","rule":"sma_above_hold","stopPercent":"2"}}});print('ANSWER '+JSON.stringify(msg.result));const action=(name)=>page.getByRole('button',{name,exact:true}).click({timeout:12500});
+await action('Read the idea in Lab');
+await action('Test the first day');
+await page.getByText('Exact figures').first().waitFor({timeout:180000});
+await t.snap('03-first-test');
+await action('Share these figures with my assistant');
+await page.getByText('Figures shared with this assistant.').first().waitFor({timeout:9500});
+await action('Open the last day once');
+await action('Confirm final check');
+await page.getByText('Exact figures').nth(1).waitFor({timeout:180000});
+await page.getByText('Final check ·',{exact:false}).scrollIntoViewIfNeeded();
+await t.snap('04-final');
+await action('Share these figures with my assistant');
+await page.getByText('Figures shared with this assistant.').nth(1).waitFor({timeout:9500});
+await t.snap('05-shared');
