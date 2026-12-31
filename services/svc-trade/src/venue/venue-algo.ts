@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { compare, formatAmount, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { Principal } from '@intafaced/auth';
+import { refuseKeys, type Principal } from '@intafaced/auth';
 import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
 import { stopWorstPrice } from './close-slippage.js';
 import { PRACTICE_VENUE_ID, venueClientOrderId, type UserVenueFill } from '@intafaced/venue-contracts';
@@ -304,6 +304,7 @@ export class VenueAlgoOrders {
   }
 
   async create(principal: Principal, req: VenueAlgoRequest, region = ''): Promise<VenueAlgoView> {
+    refuseKeys(principal);
     const kind = typeof req.kind === 'string' ? req.kind.trim().toLowerCase() : 'twap';
     if (!VENUE_ALGO_KINDS.some((k) => k === kind)) {
       throw new TradeError(
@@ -457,6 +458,7 @@ export class VenueAlgoOrders {
   }
 
   async amend(principal: Principal, id: string, change: { totalQty?: Amount; triggerPrice?: Amount }): Promise<VenueAlgoView> {
+    refuseKeys(principal);
     const row = await this.require(principal, id);
     if (row.spreadBps !== undefined) throw new TradeError('Stop this spread before ordering a different size.', 'trade.algo_bad_state');
     if (row.status !== 'active') throw new TradeError(`cannot amend algo in status ${row.status}`, 'trade.algo_bad_state');
