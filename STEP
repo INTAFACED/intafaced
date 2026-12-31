@@ -1,4 +1,4 @@
 globalThis.P = print;
 {
-const p = O.page; const c = p.getByRole('button',{name:'Close this page'}); if (await c.count()) { await c.last().click(); await p.waitForTimeout(2000); } print(p.url(), await btns(p)); await O.snap('z2-account');
+const p = O.page; await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(3000); print(p.url(), await btns(p)); let f = p.getByRole('button',{name:/Freeze everything/}); if (!(await f.count())) { const s = p.getByRole('button',{name:/Security|safe|Got in|Somebody/i}); print('sec', await s.allInnerTexts()); } await O.snap('z2-account');
 }
