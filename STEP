@@ -1,3 +1,4 @@
-const a = await t.ask("highest funding");
-await t.snap("first");
-return {url: page.url(), a};
+await page.keyboard.press('Enter');
+await t.draws(30);
+await t.snap('desk1');
+return {url: page.url(), head: await page.locator('body').ariaSnapshot().then(s=>s.slice(0,3000))};
