@@ -1,10 +1,3 @@
-await page.waitForTimeout(500);
-const until = new Date(Date.now() + 40 * 60000).toISOString().replace(/\.\d+Z/, '.000Z');
-print('test', (await call('test', { market: 'BTC', interval: '1m', days: 2, rule: 'sma_above_hold', fast: 2, slow: 20, money: '20000', order: '50', stopPercent: '2' })).slice(0, 160));
-print('run', (await call('prepare_run', { maxOpen: '50', maxLeverage: '1', dailyLoss: '5', totalLoss: '25', ordersPerMinute: 2, until })).slice(0, 160));
-await page.waitForTimeout(5000); await t.snap('r2-idea');
-const b = page.locator('.ai button').filter({ hasText: /^Test the first/ }).first();
-print('buttons', (await page.locator('.ai button').allTextContents()).join(' | '));
-await b.click({ timeout: 15000 });
-for (let i = 0; i < 12 && !(await page.getByRole('button', { name: 'Check it before it trades' }).isVisible().catch(() => false)); i++) await page.waitForTimeout(5000);
-await t.snap('r2-tested'); print('now', (await page.locator('.ai-side').innerText()).slice(0, 500));
+t.client?.kill(); t.client = null;
+await t.go('/my/ai'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Connect another one' }).click(); await page.waitForTimeout(2500); print('at', page.url());
