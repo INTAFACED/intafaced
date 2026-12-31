@@ -442,7 +442,13 @@ const GET_PAID: readonly Plant[] = [
     from: " AND owner = ${who.id} AND kind = 'pay'",
     by: " AND kind = 'pay'",
   },
-  { name: 'two that go back side by side are more than came', file: 'backs.js', from: 'if (BigInt(back.units) > left)', by: 'if (false)' },
+  // Two lines stand behind each other there, and either of them is enough.
+  {
+    name: 'two that go back side by side are more than came',
+    file: 'backs.js',
+    from: 'if (BigInt(back.units) > left)\n                throw more(left);\n            // On another device they may have given some of it back meanwhile. What they decided on here was more than is left now.\n            if (back.left_units !== null && left < BigInt(back.left_units))\n                throw changed(left);',
+    by: '',
+  },
   {
     name: 'what goes back is still called theirs',
     file: 'views.js',
@@ -464,8 +470,8 @@ const GET_PAID: readonly Plant[] = [
   {
     name: 'somebody who stopped is charged for the next month',
     file: 'buys.js',
-    from: "UPDATE payments SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE member_id = ${m.id} AND kind = 'pay' AND outcome IS NULL AND seen IS NULL",
-    by: 'UPDATE payments SET stop_asked_at = stop_asked_at WHERE member_id = ${m.id}',
+    from: "await tx `UPDATE members SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE id = ${m.id}`;\n        // From here on none of it is sent. One that is out already may still arrive, and then it stands in the list.\n        await tx `UPDATE payments SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE member_id = ${m.id} AND kind = 'pay' AND outcome IS NULL AND seen IS NULL`;",
+    by: '',
   },
   {
     name: 'whoever has missed a month is charged for the ones after it',
