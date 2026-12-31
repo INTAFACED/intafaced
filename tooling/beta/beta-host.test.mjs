@@ -1295,3 +1295,15 @@ test('a change of the list of parts brings the new copy up, so what it switches 
   assert.ok(READ_AT_START.includes(list));
   for (const file of READ_AT_START) assert.ok(fs.existsSync(file), `${file} is there to be compared`);
 });
+
+test('a proxy setting is an outside route even without a scheme or with a local address', () => {
+  for (const key of ['http_proxy', 'HTTPS_PROXY', 'ALL_PROXY', 'socks_proxy', 'Proxy']) {
+    const entries = [
+      [key, 'example.org:8080'],
+      [key, 'http://127.0.0.1:9000'],
+      ['NO_PROXY', 'localhost'],
+      ['HTTP_PROXY', ''],
+    ];
+    assert.deepEqual(outsideAddresses(entries), Array(2).fill({ key, scheme: 'proxy', host: 'configured' }));
+  }
+});

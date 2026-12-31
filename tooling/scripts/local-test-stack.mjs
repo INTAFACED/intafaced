@@ -2067,6 +2067,19 @@ export function testCardBank(bank, origin) {
   return issuerSettings();
 }
 
+// Check the database before including this adapter in a start or switch.
+// A broken file stays intact. The bank is started with this feature closed.
+function checkAdapterDatabase(file) {
+  if (!fs.existsSync(file)) return;
+  const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    if (db.prepare('PRAGMA quick_check(1)').get()?.quick_check !== 'ok') throw new Error('Unreadable TEST database.');
+  } finally {
+    db.close();
+  }
+}
+
 // Check the entire path, including the private directory and SQLite side files.
 // Planning the stack never creates or opens a key.
 export function prepareCardFiles(state, create = true) {
@@ -2089,6 +2102,7 @@ export function prepareCardFiles(state, create = true) {
     if (!st.isFile() || st.nlink !== 1 || st.uid !== process.getuid() || st.mode & 0o077 || (suffix === '.signing' && st.size !== 32))
       throw new Error('The TEST card files must belong to this stack.');
   }
+  checkAdapterDatabase(path.join(data, ISSUER + '.sqlite'));
 }
 
 // A broken adapter is temporary. Removing it permanently is a separate bank action.
@@ -3447,7 +3461,11 @@ export async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive
         name + ' (TEST)',
         PORTS[name],
         running ? procs[name].pid : '-',
-        running ? 'DOWN (TEST card company still running with rejected ' + why + ')' : 'off (cards closed: check TEST ' + why + ')',
+        running
+          ? 'DOWN (TEST card company still running with rejected ' + why + ')'
+          : !procs.bank?.cardClosed
+            ? 'DOWN (bank has not closed cards)'
+            : 'off (cards closed: check TEST ' + why + ')',
       ];
     };
     try {
@@ -3456,7 +3474,10 @@ export async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive
       return closed('files');
     }
     if (procs.bank?.cardClosed) return closed('settings');
+    if (!alive(procs[name])) return [name + ' (TEST)', PORTS[name], '-', 'DOWN'];
   }
+  if (name === ISSUER && !wanted[name] && alive(procs[name]))
+    return [name + ' (TEST)', PORTS[name], procs[name].pid, 'DOWN (unexpected adapter)'];
   if (!procs[name] && wanted[name]) return [name + ' (TEST)', PORTS[name], '-', 'DOWN'];
   if (!procs[name] || (!wanted[name] && !alive(procs[name]))) return [`${name} (TEST)`, PORTS[name], '-', 'off (not started)'];
   const adapter = await ownHealth(name, procs, `${urlOf(name)}/health`, get);
@@ -4218,6 +4239,10 @@ async function cmdStart(flags) {
   if (!allOk) process.exit(1);
 }
 
+export function stopNames(names) {
+  return [...new Set([...names, ...(names.includes('admin') ? ['team-tls'] : []), ...(names.includes('bank') ? ['bank-2', ISSUER] : [])])];
+}
+
 async function cmdStop(names = []) {
   const procs = readProcs();
   const order = [
@@ -4236,15 +4261,7 @@ async function cmdStop(names = []) {
     ISSUER,
     'nats',
   ];
-  const only = names.length
-    ? [
-        ...new Set([
-          ...names,
-          ...(names.includes('admin') ? ['team-tls'] : []),
-          ...(names.some((n) => n === 'bank' || n === ISSUER) ? ['bank-2', 'bank', ISSUER] : []),
-        ]),
-      ]
-    : null;
+  const only = names.length ? stopNames(names) : null;
   if (!only || HOST_SITES.some((name) => only.includes(name))) fs.rmSync(P.hostReceipt, { force: true });
   if (!only && Object.values(procs).some(isHostedRec)) {
     if (isHostedRec(procs.chain)) await keepChainNow(procs.chain);
@@ -4341,6 +4358,7 @@ export async function cmdRevive(
     service = startNodeService,
     venue = startTestVenue,
     issuer = syncIssuer,
+    origin = publicOrigin(),
     customer = startCustomer,
     hosted = runsInHost,
     refused = fail,
@@ -4351,7 +4369,9 @@ export async function cmdRevive(
   await take();
   await refuse();
   const known = defs();
-  const pair = (names.includes('bank') || names.includes(ISSUER)) && issuerHere(publicOrigin());
+  const requested = names.includes('bank') || names.includes(ISSUER);
+  const pair = requested && issuerHere(origin);
+  if (requested && !pair && procs()[ISSUER]) await issuer(undefined);
   const bank = pair ? known.find((d) => d.name === 'bank')?.env?.() : undefined;
   const closed = bank?.RAIL_ISSUER_STATUS === 'unavailable';
   const restartBank = pair && Boolean(procs().bank?.cardClosed) !== closed;

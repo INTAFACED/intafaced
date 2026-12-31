@@ -13,6 +13,7 @@ import {
   cardBankEnv,
   healthAllOk,
   syncIssuer,
+  stopNames,
 } from './local-test-stack.mjs';
 import { STACK_PORTS as PORTS } from './local-test-facts.mjs';
 
@@ -210,4 +211,58 @@ test('a till with rejected files and a running issuer closes both sides together
   fs.chmodSync(db, 0o600);
   await bringBack();
   assert.deepEqual(steps, ['closed', 'bank without cards', 'ready', 'bank with cards']);
+});
+
+test('damaged storage closes cards alone and cannot impersonate a closed bank setting', async (t) => {
+  const state = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'counter-')));
+  t.after(() => fs.rmSync(state, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(state, 'data'), { mode: 0o700 });
+  prepareCardFiles(state);
+  const file = path.join(state, 'data', issuer + '.sqlite');
+  const dead = await adapterHealthRow(issuer, {
+    procs: { bank: { pid: 11 }, [issuer]: { pid: 72 } },
+    wanted: { [issuer]: true },
+    state,
+    alive: () => false,
+    get: async () => ({ status: 200 }),
+  });
+  assert.equal(healthAllOk([dead]), false);
+  fs.writeFileSync(file, 'damaged', { mode: 0o600 });
+  const env = cardBankEnv(bank, PUBLIC_ORIGIN, state);
+  assert.equal(env.RAIL_ISSUER, undefined);
+  assert.equal(env.RAIL_ISSUER_STATUS, 'unavailable');
+  assert.equal(env.BANK_TEST_PARTNER, 'test');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'damaged');
+  const status = (cardClosed) =>
+    adapterHealthRow(issuer, {
+      procs: { bank: { pid: 11, cardClosed } },
+      wanted: { [issuer]: true },
+      state,
+      alive: Boolean,
+    });
+  assert.equal(healthAllOk([await status(false)]), false);
+  assert.equal(healthAllOk([await status(true)]), true);
+});
+
+test('a stop by name keeps the bank up and a bank revived elsewhere retires the old adapter', async () => {
+  assert.deepEqual(stopNames([issuer]), [issuer]);
+  assert.ok(stopNames(['bank']).includes(issuer));
+  const procs = { [issuer]: { pid: 72 } };
+  const seen = [];
+  await cmdRevive(['bank'], {
+    origin: 'https://other.example.org',
+    take: async () => {},
+    refuse: async () => {},
+    procs: () => procs,
+    alive: Boolean,
+    defs: () => [{ name: 'bank', rust: true, env: () => ({}) }],
+    issuer: (env) =>
+      syncIssuer(env, {
+        rec: procs[issuer],
+        stop: (name) => seen.push(name),
+        start: () => assert.fail('wrong origin'),
+      }),
+    service: (def) => seen.push(def.name),
+  });
+  assert.deepEqual(seen, [issuer, 'bank']);
 });

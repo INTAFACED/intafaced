@@ -389,6 +389,12 @@ export const BETA_ROUND_HOSTS = Object.freeze(
 export function outsideAddresses(entries, allow = NO_HOSTS) {
   const out = [];
   for (const [key, value] of entries) {
+    // A proxy can be just host:port, with or without credentials. Never
+    // echo any part of the setting. NO_PROXY only excludes destinations.
+    if (/^(?:.*_)?proxy$/i.test(key) && !/^no_proxy$/i.test(key) && String(value).trim()) {
+      out.push({ key, scheme: 'proxy', host: 'configured' });
+      continue;
+    }
     for (const m of String(value).matchAll(/\b([a-z][a-z0-9+.-]*):\/\/(?:[^/\s@"',;]*@)?(\[[^\]]+\]|[^/\s:,;"'?#]+)/gi)) {
       const host = m[2].toLowerCase();
       if (!LOOPBACK.has(host) && !reservedHost(host) && !allow.has(host)) out.push({ key, scheme: m[1].toLowerCase(), host });
