@@ -1,3 +1,4 @@
-await page.getByRole('button', { name: /^Bring its .* back$/ }).click(); await page.waitForTimeout(12000);
-await t.snap('brought');
-return (await page.locator('body').innerText()).slice(0, 700) + '\n=====PRESS ' + JSON.stringify(await kit.pressable(page)).slice(0, 900);
+t = await home('phone'); await page.waitForTimeout(2000);
+await t.go('/lab').catch(async e => { console.log(e.message) }); await page.waitForTimeout(3000);
+await t.snap('phone-lab');
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0, 900) + '\n=====PRESS ' + JSON.stringify(await kit.pressable(page)).slice(0, 1200);
