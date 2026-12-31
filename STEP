@@ -1,10 +1,14 @@
-const reqs = [];
-await t.go('/'); 
-print(page.url());
-const field = async (pg) => { await pg.keyboard.press('Control+k'); await pg.waitForTimeout(500); };
-await field(page);
-print(await page.evaluate(() => { const a = document.activeElement; return a ? a.outerHTML.slice(0, 300) : 'none'; }));
-await page.keyboard.type('trailing stop'); await page.waitForTimeout(1200);
-await t.snap('home-trailing');
-print(await page.evaluate(() => (document.querySelector('#found-list, .a-list, [role=listbox]')?.innerText ?? document.body.innerText).slice(0, 700)));
-print(await page.evaluate(() => [...document.querySelectorAll('a,button')].map((b) => (b.innerText || b.ariaLabel || '').trim().slice(0, 30)).filter(Boolean).slice(0, 60).join(' | ')));
+
+const reqs = ["what moved most today", "top gainers", "biggest losers today", "highest funding", "negative funding", "new listings", "oi increase", "most volume", "oversold coins", "rsi below 30", "breakouts", "outperforming btc", "link", "add ema 200", "ema 200", "add rsi", "bollinger bands", "vwap", "clear indicators", "btc 4h", "15m", "split screen eth sol", "4 charts", "volume profile", "log scale", "draw a trendline", "save indicators as breakout", "btc funding", "calculator", "25% of 8500", "500 usd in btc", "how big for 100 risk btc stop 2%", "1% of my account", "buying power", "max leverage eth", "long btc 5000 stop 2%", "buy eth", "short sol 1000 10x", "limit buy btc 500 at 90", "market buy 500 eth", "reverse eth", "if btc breaks 110 long eth 1000", "same trade again", "move stop to break even", "breakeven", "trailing stop 2%", "take profit eth 120", "stop loss 95", "stop on everything 5%", "what if btc drops 10%", "alert me when eth rsi below 30", "alert btc 110", "am i safe", "remove my stop", "liquidation price eth", "close everything", "close half", "close all longs", "cancel all orders", "close losing trades", "my positions", "which trade has no stop", "worst trade", "scale into eth 3 orders", "ladder btc 3000 from 90 to 95", "twap 10000 btc", "iceberg", "slippage 50000 btc", "order book depth", "can i walk away", "going to sleep", "notify me on my phone", "what happened while i was away", "daily loss limit 200", "stop trading for today", "win rate this month", "win rate", "average win", "profit factor", "pnl today", "fees this month", "best trade", "trading journal", "export trades", "replay", "hide order book", "dark mode", "add a widget", "save layout", "hotkeys", "bigger text", "hide my balance", "reset layout", "deposit", "withdraw 100", "how much can i withdraw", "send 50 to alex", "pay rent", "my balance", "tax report"];
+await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
+const p = page;
+const box = p.getByRole('combobox').first();
+for (const r of reqs) {
+  await box.fill(''); await box.fill(r); await p.waitForTimeout(450);
+  const out = await p.evaluate(() => {
+    const l = document.querySelector('#found-list') ?? [...document.querySelectorAll('[role=listbox]')].at(-1);
+    const none = document.querySelector('.a-none, p.words');
+    return ((l?.innerText ?? '') || ('NONE ' + (none?.innerText ?? ''))).replace(/\s+/g, ' ').slice(0, 110);
+  });
+  print(r + ' => ' + out);
+}
