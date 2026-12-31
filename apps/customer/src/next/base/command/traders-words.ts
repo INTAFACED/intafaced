@@ -1,0 +1,46 @@
+/**
+ * What traders call a thing the box already does under another name. Only a whole line is taken, so one word more and it stays as it was typed, and nothing
+ * here names an amount, a side or a coin that wasn't said. What a line becomes may not lead back to it: the box also tries a line without "my" and "show".
+ */
+const COIN = String.raw`([a-z][\w:]*)`;
+const SAME: readonly (readonly [RegExp, string])[] = [
+  [/^(?:break ?-?even|b\/e|risk ?-?free|(?:make|go) (?:it )?risk ?-?free|(?:move )?(?:it )?to break ?-?even)$/, 'stop to entry'],
+  [new RegExp(String.raw`^(?:liq(?:uidation)?|forced close) price(?: (?:of|on|for))? ${COIN}$`), 'liquidation $1'],
+  [new RegExp(String.raw`^${COIN} (?:liq(?:uidation)?|forced close) price$`), 'liquidation $1'],
+  [/^(?:cut|close|kill|dump|sell)(?: all)?(?: my| the)? (?:losing|red|bad)(?: (?:trades?|positions?|ones?))?$/, 'close all my losers'],
+  [/^(?:cut|kill|dump)(?: all)?(?: my| the)? losers$/, 'close all my losers'],
+  [/^(?:close|take|sell)(?: all)?(?: my| the)? (?:winning|green)(?: (?:trades?|positions?|ones?))?$/, 'close all my winners'],
+  [/^(?:go flat|flat|flatten|flatten all|panic|get me out(?: of everything)?)$/, 'close everything'],
+  [/^(?:same (?:trade|order) again|(?:do it|once) again|repeat(?: that)?|repeat (?:the )?last (?:trade|order))$/, 'again'],
+  [/^(?:how much can i (?:buy|trade|use)|available (?:margin|balance)|free margin|purchasing power)$/, 'buying power'],
+  [
+    /^(?:(?:my |a |set (?:a |my )?)?(?:max(?:imum)? )?(?:daily|day) (?:max |maximum )?(?:loss )?(?:limit|stop)|(?:my )?max(?:imum)? daily loss)(?: (?:of|at|to))? (\$?\d[\d.,]*)(?: ?(?:usdc?|dollars?))?$/,
+    'day limit $1',
+  ],
+  [
+    /^(?:(?:stop|quit|no more|pause|block)(?: me(?: from)?)? trading|take a break|lock me out) (?:for )?(?:today|the day)$/,
+    'done for today',
+  ],
+  [
+    /^(?:hide|cover|blur|mask)(?: my| the| all)? (?:balances?|amounts?|money|equity|account|pnl|numbers|dollars)$|^(?:privacy|streamer) mode$/,
+    'hide amounts',
+  ],
+  [/^(?:hot ?keys?|key ?binds?|key ?bindings?|keyboard(?: shortcuts?)?)$/, 'shortcuts'],
+  // "Limit" said first belongs to the price that is said last, and not to the size between them.
+  [/^limit(?: order)?(?: to)? (buy|sell|long|short) ((?!.*\b(?:limit|market)\b).+?) (?:at|@) ?(\$?\d.*)$/, '$1 $2 limit $3'],
+  [
+    /^(?:which|what|do any|any)(?: of)?(?: my)? (?:open )?(?:trades?|positions?)(?: (?:has|have|are|is))? (?:no|without(?: an?)?|missing(?: an?)?|un)(?: ?stops?(?: ?loss(?:es)?)?|protected)$/,
+    'am i safe',
+  ],
+  [/^(?:unprotected|naked) (?:trades?|positions?)$/, 'am i safe'],
+];
+export function tradersWords(typed: string): string {
+  const text = typed
+    .trim()
+    .toLowerCase()
+    .replace(/[?!.\s]+$/, '')
+    .replace(/\s+/g, ' ');
+  // Every line comes by here at every key, and hardly any is one of these.
+  for (const [said, means] of SAME) if (said.test(text)) return text.replace(said, means);
+  return typed;
+}

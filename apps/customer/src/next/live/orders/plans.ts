@@ -7,16 +7,13 @@ import type { Draft, Outcome, Preview, Problem } from '../../plug';
 import { roundScaled } from '../../../data/decimal';
 import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
 import { kept, once, partOf } from './aside';
-import { planChange } from './change';
 import { ofCoin, planCoin } from './coin';
 import type { Depth } from './cost';
 import { freeAfter, type Facts } from './facts';
 import { isExit } from './guards';
-import { planLadder } from './ladder';
+import { isRarer, rarerNow } from './rarer-later';
 import { planMargin } from './margin';
-import { planMoves } from './move-orders';
 import { plan, type Plan, type Planned } from './plan';
-import { planFlip } from './turn';
 import { cents, coinOf, shown, tradesCoins, type Refusal } from './words';
 
 export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Planned {
@@ -27,11 +24,13 @@ export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Plan
 function planIn(draft: Draft, f: Facts, depth: Depth | null): Planned {
   const coin = ofCoin(draft, f);
   if (coin) return planCoin(coin, f);
-  if (draft.do === 'flip') return planFlip(f, depth);
-  if (draft.do === 'change order') return planChange(draft, f);
-  if (draft.do === 'move orders') return planMoves(draft, f);
+  const rarer = rarerNow();
+  if (!rarer && isRarer(draft)) return { ok: false, refusal: RARER_AWAY };
+  if (draft.do === 'flip') return rarer!.planFlip(f, depth);
+  if (draft.do === 'change order') return rarer!.planChange(draft, f);
+  if (draft.do === 'move orders') return rarer!.planMoves(draft, f);
   if (draft.do === 'margin') return planMargin(draft, f);
-  if (draft.do === 'ladder') return planLadder(draft, f);
+  if (draft.do === 'ladder') return rarer!.planLadder(draft, f);
   return plan(draft, f, depth);
 }
 
@@ -50,6 +49,7 @@ export interface Whole {
 
 const open = (positions: readonly VenuePosition[]) => positions.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
 export const refusal = (refused: string, words: string): Refusal => ({ refused, words });
+const RARER_AWAY = refusal('next.part_away', "A part of the app didn't load. Nothing was sent. Try again.");
 
 /** The same press, once for each market it touches. */
 export function onesOf(draft: Wide, { positions, orders, listed }: Whole): readonly (Draft & { market: string })[] | Refusal {

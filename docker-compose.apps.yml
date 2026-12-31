@@ -1072,7 +1072,7 @@ services:
     command: ['node', 'services/svc-personal-pay/dist/index.js']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-personal-pay.env', required: false }]
     environment:
-      <<: [*service-env, *edge-verify]
+      <<: [*service-env, *internal-secret, *edge-verify]
       SERVICE_NAME: svc-personal-pay
       HTTP_PORT: '4038'
       DATABASE_URL: postgres://svc_personal_pay:${SVC_PERSONAL_PAY_DB_PASSWORD:-svc_personal_pay}@postgres:5432/intafaced
@@ -1096,7 +1096,7 @@ services:
     command: ['node', 'services/svc-get-paid/dist/index.js']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-get-paid.env', required: false }]
     environment:
-      <<: [*service-env, *edge-verify]
+      <<: [*service-env, *internal-secret, *edge-verify]
       SERVICE_NAME: svc-get-paid
       HTTP_PORT: '4064'
       DATABASE_URL: postgres://svc_get_paid:${SVC_GET_PAID_DB_PASSWORD:-svc_get_paid}@postgres:5432/intafaced
