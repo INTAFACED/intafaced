@@ -3,6 +3,7 @@
 import { execFileSync, fork, spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -211,6 +212,17 @@ export async function transferBank(query = { op: 'statement' }) {
   return JSON.parse((await asked(`${at(RAILS.bank)}/bank`, { method: 'POST', headers: { 'bank-signature': `${stamp}.${tag}` }, body: raw })).body);
 }
 
+/** The bank's own tables, for the partner's book and for a clock that nobody wants to wait for. */
+export async function rows(ask) {
+  const driver = createRequire(path.resolve('services/svc-money/package.json'))('postgres');
+  const sql = (driver.default ?? driver)(runs.bank.env.DATABASE_URL, { max: 1 });
+  try {
+    return await ask(sql);
+  } finally {
+    await sql.end();
+  }
+}
+
 /* ---- the person, as the app asks for them ---- */
 export function person(t, name, kept = {}) {
   let { bearer = null, id = null } = kept;
@@ -255,16 +267,4 @@ export function person(t, name, kept = {}) {
   };
 }
 
-/** Everything one person has, each part from whoever keeps it, in millionths of a dollar. */
-export async function pots(p) {
-  const [summary, chain, partnerRead, standing, moves, overview] = await Promise.all([
-    exchange(p.address, '/account-summary'),
-    onChain(p.address),
-    partner(p.id, '/accounts'),
-    tool('/standing', { owner: p.id }),
-    partner(p.id, '/moves'),
-    p.pay('/overview').catch((e) => ({ why: e.message })),
-  ]);
-  return { summary, chain, partner: partnerRead, standing: standing.status === 200 ? standing.body : standing.text, moves, overview };
-}
 export { PORTS, RAILS, STATE, wait, partner, answered, asked };
