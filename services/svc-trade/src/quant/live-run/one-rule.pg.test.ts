@@ -289,15 +289,28 @@ describe('one rule for everything that is signed for an account', () => {
         .catch((error: unknown) => (error instanceof AccountInUse ? 'refused' : Promise.reject(error)));
 
     const passes = { hand: [] as string[], itself: [] as string[] };
+    const byHand = async (kind: string) => (await touch('web:1', { intent: { kind, agentName: STRATEGY_AGENT } })) === 'signed';
     for (const kind of Object.keys(ALL)) {
       const intent = { kind, agentName: STRATEGY_AGENT };
-      if ((await touch('web:1', { intent })) === 'signed') passes.hand.push(kind);
+      if (await byHand(kind)) passes.hand.push(kind);
       if ((await touch('rule:1', { intent, sentBy: by })) === 'signed') passes.itself.push(kind);
       // Where no run is, everything goes as before.
       expect(await touch('rule:1', { intent, account: NOBODY, sentBy: by }), kind).toBe('signed');
     }
-    // What a person signs themselves goes, but for a permission that would take the place of the run's.
-    expect(passes.hand).toEqual(Object.keys(ALL).filter((kind) => kind !== 'approve_agent'));
+    // While it trades, its person takes its permission away there and does nothing else by hand. What is about the main account isn't about this one.
+    expect(passes.hand).toEqual([
+      'revoke_agent',
+      'create_sub_account',
+      'approve_builder_fee',
+      'withdraw',
+      'usd_send',
+      'market_margin_transfer',
+      'spot_perps_transfer',
+      'set_account_mode',
+      'vault_transfer',
+      'staking_transfer',
+      'staking_delegate',
+    ]);
     // What signs by itself touches no account that a run trades on: it may take orders back, and what is about the main account isn't about this one.
     expect(passes.itself).toEqual(Object.keys(ALL).filter((kind) => typeof HARMLESS[kind as VenueIntentKind] === 'string'));
     expect(await touch('web:1', { intent: { kind: 'approve_agent', agentName: 'phone' } })).toBe('signed');
@@ -316,6 +329,14 @@ describe('one rule for everything that is signed for an account', () => {
       // Its own run, but another account than its own.
       expect(await touch(keyOf('signals', run.runId), { intent: permission, account: NOBODY })).toBe('refused');
     }
+
+    // From the press that stops it, all that a person signs themselves goes, but for a permission that would take the place of the run's.
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    await w.first.signals.stop(await recordOf(w, run), 'user_stop', true);
+    const goes: string[] = [];
+    for (const kind of Object.keys(ALL)) if (await byHand(kind)) goes.push(kind);
+    expect(goes).toEqual(Object.keys(ALL).filter((kind) => kind !== 'approve_agent'));
   });
 
   it('has every key a run is signed for with on its list, and finds the run in it', () => {

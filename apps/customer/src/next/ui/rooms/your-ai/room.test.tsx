@@ -13,7 +13,7 @@ import { HouseIs, type House } from '../../columns/kit.tsx';
 import { AsksToRun, type HoldTo } from './ask.tsx';
 import { commandOf, Connect } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
-import { othersOf, Runs, useRoom, whatOf } from './room.tsx';
+import { Accounts, othersOf, Runs, Stops, useRoom, whatOf } from './room.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -150,7 +150,9 @@ function trading() {
       }),
     }),
     lab = partial<LabPart>({ test: () => test }),
-    alone = partial<AlonePart>({ runs, start, begun: () => null, result: () => still({ is: 'loading' }) }),
+    stop = vi.fn<AlonePart['stop']>(async () => ({ ok: true })),
+    bringBack = vi.fn<AlonePart['bringBack']>(async () => ({ ok: true, amount: '200' })),
+    alone = partial<AlonePart>({ runs, start, stop, bringBack, begun: () => null, result: () => still({ is: 'loading' }) }),
     plug = partial<Plug>({
       alone,
       lab,
@@ -163,18 +165,47 @@ function trading() {
   const Page = (): JSX.Element => {
     const room = useRoom(plug, ''),
       one = room.job;
-    if (!one) return <p>Nothing stands here</p>;
+    if (!one) return <Accounts room={room} />;
     const what = whatOf(room, one, 'first');
     return (
       <>
         <Runs room={room} job={one} lab={lab} phone={false} />
+        <Stops entry={room.entry} alone={room.alone} />
         <output>{room.run}</output>
         {what.asks ? <AsksToRun {...{ inbox, lab, alone, idea, limits, hold }} job={one} testId="first" again={what.again} /> : null}
       </>
     );
   };
-  return { list, runs, start, decide, open: () => device(Page, plug) };
+  return { list, runs, start, stop, bringBack, decide, open: () => device(Page, plug) };
 }
+
+it('finds the money on a new device after the transfer but before the final signature, and lets the owner return it', async () => {
+  const { list, runs, open, stop, bringBack, start } = trading();
+  const entry = ran({ state: 'waiting', worth: '200', began: null });
+  list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first' }] });
+  runs.now([entry]);
+  const fresh = open();
+  await fresh.draw();
+  expect(fresh.says()).toContain('$200');
+  expect(fresh.says()).toContain('in its account');
+  await fresh.press('Take it back');
+  expect(stop).toHaveBeenCalledWith(ID, true);
+  expect(bringBack).toHaveBeenCalledWith(ID);
+  expect(start).not.toHaveBeenCalled();
+});
+
+it('keeps the funded trading account visible after the job leaves the inbox', async () => {
+  const { list, runs, open, stop, bringBack } = trading();
+  const id = '12345678-1234-8123-9234-123456789abc';
+  list.now({ enabled: true, canStart: true, jobs: [] });
+  runs.now([ran({ id, state: 'waiting', worth: '200', began: null })]);
+  const fresh = open();
+  await fresh.draw();
+  expect(fresh.says()).toContain('$200 in its account');
+  await fresh.press('Take it back');
+  expect(stop).toHaveBeenCalledWith(id, true);
+  expect(bringBack).toHaveBeenCalledWith(id);
+});
 
 it('shows both figures anew, and lets a loss trade only after a second press', async () => {
   const { start, decide, open } = trading(),

@@ -2,7 +2,7 @@ use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::time::Instant;
 
-use super::door::{Allowance, Way, fits_a_day, way};
+use super::door::{Allowance, OVER_THE_DAY, Way, fits_a_day, way};
 use super::{
     AccountRef, Balance, CardStep, Move, MoveRequest, MovesQuery, PARTNER_ID, Payment,
     PaymentRequest, TestPartner, refuse,
@@ -382,7 +382,8 @@ impl Held<'_> {
         let main = AccountRef::main(user, "USDC");
         self.partner
             .lock()
-            .within_today(&main, Way::Away, amount, now)
+            .within_today(&main, Way::Away, amount, now)?;
+        self.partner.fits_the_shared_day(user, amount)
     }
 
     /// The money is there, and only the day's allowance keeps it from being set aside. It goes when there is room again.
@@ -393,12 +394,21 @@ impl Held<'_> {
         amount: service_kit::money::Amount,
         now: Instant,
     ) -> bool {
-        let mut bank = self.partner.lock();
-        bank.free_now(from, now).is_ok_and(|free| free >= amount)
-            && bank
-                .within_today(from, way(from, pot), amount, now)
-                .is_err()
-            && fits_a_day(&from.asset_id, amount).is_ok()
+        let way = way(from, pot);
+        let own = {
+            let mut bank = self.partner.lock();
+            if fits_a_day(&from.asset_id, amount).is_err()
+                || !bank.free_now(from, now).is_ok_and(|free| free >= amount)
+            {
+                return false;
+            }
+            bank.within_today(from, way, amount, now)
+        };
+        let shared = || match way {
+            Way::Away => self.partner.fits_the_shared_day(&from.user_id, amount),
+            _ => Ok(()),
+        };
+        matches!(own.and_then(|()| shared()), Err(Refusal::Bank(b)) if b.row.code == OVER_THE_DAY)
     }
 
     /// What a card may take this moment, or `None` when nobody knows.

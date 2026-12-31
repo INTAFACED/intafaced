@@ -25,7 +25,7 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
-import { COPY_HAS_IT } from '../../venue/account-use.js';
+import { COPY_HAS_IT, IDEA_HAS_IT } from '../../venue/account-use.js';
 import { newAlertKey, takeAlert } from './alerts.js';
 import { EverythingOff } from './everything-off.js';
 import type { TestStands } from './lab-tests.js';
@@ -984,6 +984,11 @@ class Story {
     if ('no' in answer && answer.no.includes(COPY_HAS_IT)) {
       this.count('hands off a copy');
       this.must(this.isBusy || copy !== null, `${intent.kind} on ${place.slice(0, 6)} is refused for a copy, and none has it`);
+      await this.pass(1);
+      return false;
+    }
+    if ('no' in answer && answer.no.includes(IDEA_HAS_IT)) {
+      this.count('hands off an idea');
       await this.pass(1);
       return false;
     }

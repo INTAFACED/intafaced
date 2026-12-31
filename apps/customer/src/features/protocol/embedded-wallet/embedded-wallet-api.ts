@@ -90,13 +90,19 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
     const answer = await api.call(PROTOCOL_EMBEDDED_WALLET_READ, ask.data, { keepSessionFor }).catch(() => null);
     return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : null;
   };
+  const status = async (signal?: AbortSignal) => {
+    const gen = statusGeneration;
+    const result = await api.call(PROTOCOL_EMBEDDED_WALLET_STATUS, undefined, { keepSessionFor, signal });
+    if (result.ok) storeStatus(api, gen, result.data);
+    return result;
+  };
   return {
     read,
-    status: async (signal?: AbortSignal) => {
-      const gen = statusGeneration;
-      const result = await api.call(PROTOCOL_EMBEDDED_WALLET_STATUS, undefined, { keepSessionFor, signal });
-      if (result.ok) storeStatus(api, gen, result.data);
-      return result;
+    status,
+    /** A new one for whoever is signed in. */
+    ticket: async (): Promise<string | null> => {
+      const now = await status();
+      return now.ok ? (now.data.wallet?.signerTicket ?? null) : null;
     },
     create: async (passkey?: EmbeddedWalletPasskey) => {
       forgetEmbeddedWalletStatus(api);

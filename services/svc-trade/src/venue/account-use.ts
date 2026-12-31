@@ -192,11 +192,13 @@ export const HARMLESS: Readonly<Record<VenueIntentKind, Harmless>> = {
 };
 
 /**
- * A copied trader's account belongs to the copy for as long as that can still trade. What it may hold is counted from its own money (`copy-money.ts`), and
- * an order, a stop that is taken back or money that comes or goes by hand would make that sum wrong between two looks. The way out is one step: it is
- * stopped, closes what it holds, and then everything there is its person's again. What takes a permission away stays open, and so does the exchange itself.
+ * The account of an idea or of a copied trader is its own for as long as that trades. What it may hold and lose is counted from its own money, and an
+ * order, a stop that is taken back or money that comes or goes by hand would make that sum wrong between two looks. The way out is one step: it is
+ * stopped. An idea's account is its person's from that moment on, also while we are slow to close what it held. A copy's is once it has closed that:
+ * how much it may hold is reckoned from this money alone (`copy-money.ts`). What takes a permission away stays open, and so does the exchange itself.
+ * Money may still come to an idea or go until it trades: that ends the start, and all of it can come home.
  */
-const LEFT_TO_A_COPY: ReadonlySet<VenueIntentKind> = new Set([
+const LEFT_TO_WHAT_TRADES: ReadonlySet<VenueIntentKind> = new Set([
   'place_order',
   'place_orders',
   'amend_order',
@@ -213,11 +215,18 @@ const LEFT_TO_A_COPY: ReadonlySet<VenueIntentKind> = new Set([
 ]);
 export const COPY_HAS_IT =
   'a copied trader trades with this account, so nothing was sent. Stop the copy, and all of it is yours to trade or to take out again';
-async function assertNoCopyOn(tx: TransactionSql, { venueId, subAccount }: AccountBeside): Promise<void> {
-  const [copy] = await tx<{ run_id: string }[]>`
-    SELECT r.run_id::text FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
-    WHERE r.venue_id = ${venueId} AND lower(r.sub_account) = ${subAccount.toLowerCase()} AND s.source = 'trader' AND ${mayStillSend(tx)} LIMIT 1`;
-  if (copy) throw new AccountInUse({ subAccount, is: 'run', who: copy.run_id }, COPY_HAS_IT);
+export const IDEA_HAS_IT =
+  'an idea trades with this account, so nothing was sent. Stop the idea, and all of it is yours to trade or to take out at once';
+async function assertNothingTradesOn(
+  tx: TransactionSql,
+  { venueId, subAccount }: AccountBeside,
+  { kind, isByHand }: { readonly kind: VenueIntentKind; readonly isByHand: boolean },
+): Promise<void> {
+  const [one] = await tx<{ run_id: string; is_copy: boolean }[]>`
+    SELECT r.run_id::text, s.source = 'trader' AS is_copy FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+    WHERE r.venue_id = ${venueId} AND lower(r.sub_account) = ${subAccount.toLowerCase()} AND CASE WHEN s.source = 'trader' THEN ${mayStillSend(tx)}
+      ELSE ${isByHand} AND (r.state IN ('running', 'unknown') OR (r.state = 'signing' AND ${kind !== 'sub_account_transfer'})) END LIMIT 1`;
+  if (one) throw new AccountInUse({ subAccount, is: 'run', who: one.run_id }, one.is_copy ? COPY_HAS_IT : IDEA_HAS_IT);
 }
 
 const sameAccount = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase();
@@ -238,9 +247,10 @@ export async function assertMayTouch(
   if (subAccount === null) return;
   const ofRun = Object.entries(OF_A_RUN).find(([prefix]) => key.startsWith(prefix))?.[1] ?? null;
   const account = { venueId, subAccount };
-  if (ofRun === null && LEFT_TO_A_COPY.has(intent.kind)) {
+  if (ofRun === null && LEFT_TO_WHAT_TRADES.has(intent.kind)) {
     await aloneWith(tx, account);
-    await assertNoCopyOn(tx, account);
+    // What signs by itself is held back below, and beside an idea it may take back what it laid itself.
+    await assertNothingTradesOn(tx, account, { kind: intent.kind, isByHand: sentBy === null });
   }
   const reason = HARMLESS[intent.kind];
   if (ofRun === null && (typeof reason === 'string' ? reason : (reason?.(signing, sentBy) ?? null)) !== null) return;
