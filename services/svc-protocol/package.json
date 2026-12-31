@@ -42,6 +42,7 @@
     "@intafaced/venue-contracts": "workspace:*",
     "@intafaced/venue-hyperliquid": "workspace:*",
     "@intafaced/venue-practice": "workspace:*",
+    "@intafaced/venue-sim": "workspace:*",
     "@noble/post-quantum": "0.8.0",
     "@types/node": "^22.20.8",
     "rimraf": "^6.1.5",

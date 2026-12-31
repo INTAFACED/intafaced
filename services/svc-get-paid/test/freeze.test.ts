@@ -85,6 +85,27 @@ describe('whoever has frozen everything', () => {
     expect(await w.chain.transfers(maya.wallet.address, sam.wallet.address)).toEqual([usd(20)]);
   });
 
+  // Catches: a lower price that somebody said yes to and that nobody has written down, and an old yes that is called wrong once the price has fallen.
+  it('hears that a lower price isn’t signed while nobody can say whether they have, and the first yes stays one', async () => {
+    const [maya, sam] = await Promise.all([w.person('maya'), w.person('sam', 500)]);
+    const { offer } = await w.club(maya, { every: 'week' });
+    const id = randomUUID();
+    const { toSign } = await w.ok(sam, call.BUYS_CREATE, { params: { code: offer.code }, body: { id } });
+    const first = { params: { id }, body: await w.signed(sam.wallet, toSign.slice(0, 2)) };
+    await w.ok(sam, call.BUY_SIGN, first);
+    await w.ok(maya, call.OFFER_CHANGE, { params: { id: offer.id }, body: { amount: '40' } });
+    const words = await w.ok(sam, call.BUY_WORDS, { params: { id }, body: {} });
+    const lower = { params: { id }, body: await w.signed(sam.wallet, words.toSign.slice(0, 2)) };
+    w.silent = true;
+    expect(await w.no(sam, call.BUY_SIGN, lower)).toBe('503 get_paid.account_unseen');
+    w.silent = false;
+    expect(await w.ok(sam, call.BUY_SIGN, first)).toMatchObject({ asks: 'cheaper', amount: '40' });
+    expect((await w.ok(sam, call.BUY_SIGN, lower)).asks).toBeNull();
+    expect((await w.ok(sam, call.BUY_SIGN, first)).asks).toBeNull();
+    await w.join(sam, id);
+    await until('the first week', () => w.balance(maya), { good: (has) => has === usd(40) });
+  });
+
   it('can still take back what they signed', async () => {
     const { maya, sam, id } = await member();
     w.frozen.add(sam.id);

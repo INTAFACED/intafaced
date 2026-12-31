@@ -271,7 +271,7 @@ export const purchaseSchema = z.object({
    * - `door`: signed, and charged once they are in.
    * - `going`: the money is on its way.
    * - `on`: paid, or free for now.
-   * - `short`: this month isn't paid yet, and they are still in until `outAt`.
+   * - `short`: this month isn't paid yet, and they are still in until `outAt`. With `asks: 'cheaper'` it only waits for the lower price to be signed.
    * - `paused`: signed, and kept back though the money is there: their account is frozen, or something can't be asked right now. They are still in.
    * - `ends`: they said stop. They stay until `paidUntil`.
    * - `over`: nothing goes any more.
@@ -285,6 +285,8 @@ export const purchaseSchema = z.object({
   asks: z.enum(['cheaper', 'again', 'stop']).nullable(),
   /** What their own trading has earned the leader and takes off their next month. */
   off: sumSchema,
+  /** So many days are free before its first payment. They are given once, so it can be none where the page still says some. */
+  freeDays: z.number().int().min(0).optional(),
   /** Nothing is signed any more, because their wallet couldn't promise it: what to tell them. They can sign again. */
   refused: z.string().nullable().optional(),
   seat: seatSchema.nullable(),

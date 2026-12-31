@@ -115,6 +115,21 @@ export const ownersOf = ({ wallets }: Pick<App, 'wallets'>, wallet: Address): Pr
   wallets.ownersOf(wallet).catch(() => {
     throw unseen();
   });
+/**
+ * What the wallet of an account pays for stands in that account, however it was signed: its owner sees it there, can stop it, and it counts among
+ * everything else that leaves the wallet.
+ */
+export async function inTheirAccount({ sql, promises }: Pick<App, 'sql' | 'promises'>, wallet: Address, [owner]: readonly string[]) {
+  if (owner === undefined) return;
+  const theirs = await sql<{ id: string }[]>`
+    UPDATE members m SET user_id = ${owner} WHERE m.wallet = ${wallet} AND m.user_id IS NULL
+      AND EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.kind = 'pay' AND p.signature IS NOT NULL) RETURNING id`;
+  if (theirs.length === 0) return;
+  await sql`
+    UPDATE payments SET by_user = ${owner} WHERE member_id IN ${sql(theirs.map((m) => m.id))} AND kind = 'pay' AND by_user IS NULL
+      AND signature IS NOT NULL AND outcome IS NULL`;
+  promises?.tellSoon();
+}
 /** Whoever froze everything of theirs signs nothing new away, so nothing of it goes by itself once they have thawed it. */
 export async function notFrozen({ freeze }: Pick<App, 'freeze'>, accounts: readonly string[]): Promise<void> {
   const frozen = await Promise.all(accounts.map((id) => freeze.frozen(id))).catch(() => {

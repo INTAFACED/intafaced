@@ -81,6 +81,8 @@ interface But {
   readonly nonces?: readonly string[];
   /** Also as it was promised. */
   readonly andPromised?: boolean;
+  /** Of a move that nobody here can look up. */
+  readonly key?: string;
 }
 interface BesideRow {
   readonly counts: Elsewhere['counts'];
@@ -99,7 +101,8 @@ async function read(db: Db, app: App, { userId, but }: { userId: string; but?: B
         AND (ended IS NULL OR (ended = 'final' AND to_timestamp(seen_at) > now() - interval '2 days'))
         AND NOT (wallet = ${but?.wallet ?? ''} AND nonce = ANY (${but?.andPromised ? (but.nonces ?? []) : []}) AND room <> 'save')`,
     db<BesideRow[]>`
-      SELECT counts, units, back, at, until FROM elsewhere WHERE user_id = ${userId} AND COALESCE(until, at) > now() - interval '2 days'`,
+      SELECT counts, units, back, at, until FROM elsewhere
+      WHERE user_id = ${userId} AND COALESCE(until, at) > now() - interval '2 days' AND key <> ${but?.key ?? ''}`,
     // Nothing says until when one can go that nobody has seen yet. It counts as if it went now, for as long as that is so. The clock of the network can be
     // some seconds ahead of ours.
     db<BesideRow[]>`
@@ -347,11 +350,16 @@ export async function backToDay(app: App, { userId, key, amount }: Left): Promis
  */
 export async function leaves(app: App, { userId, send }: Leaves) {
   const goes = { no: null, left: null, again: null };
+  const isSeen = send !== null && (send.from === 'trading' || send.coin === null || app.network.isOurs(send.coin));
   return app.sql.begin(async (tx) => {
     await onePerson(tx, userId);
-    const { said, counted, bills, now } = await read(tx, app, { userId, ...(send && { but: itself(send) }) });
+    const { said, counted, bills, now } = await read(tx, app, {
+      userId,
+      ...(send && { but: isSeen ? itself(send) : { wallet: '', key: unseenKey(send) } }),
+    });
     if (said.offSince !== null) return { ...goes, no: 'off' as const };
     if (send === null || send.amount === null) return goes;
+    if (!isSeen) return outOfSight(tx, { said, counted, now, bills, most: app.most }, { ...send, userId, amount: send.amount });
     if (send.from === 'signature') return signedFor(tx, { said, counted, now, bills, most: app.most }, { ...send, userId });
     if (send.from === 'trading')
       return paidOut(tx, { said, counted, now, bills, most: app.most }, { ...send, userId, amount: send.amount });
@@ -443,23 +451,59 @@ async function notGivenBack(tx: Db, { wallet, to, nonce }: { wallet: string; to:
           AND s.nonce <> ${nonce}), 0) AS units`;
   return BigInt(row?.units ?? '0');
 }
+type Send = NonNullable<Leaves['send']>;
+/** Its number belongs to one coin on one network, and the same number of another is another payment. */
+const unseenKey = (send: Send): string => {
+  const coin = send.from === 'trading' ? null : send.coin;
+  return `${send.from}:${coin?.chainId}:${coin?.token}:${send.wallet}:${send.nonce}`;
+};
+/**
+ * Dollars on a network, or of a kind, that nobody here looks at. So it counts for as long as it can still go and for a day after that, and nothing frees it
+ * sooner: neither that it was never handed in nor that the network refused it. Under one number only one can go, so the highest counts, once.
+ */
+async function outOfSight(
+  tx: Db,
+  { said, counted, now, most }: Now & { readonly most: App['most'] },
+  send: Exclude<Send, { from: 'trading' }> & { userId: string; amount: string },
+) {
+  const key = unseenKey(send);
+  const [before] = await tx<(ElsewhereRow & { at: Date; until: Date | null })[]>`SELECT * FROM elsewhere WHERE key = ${key}`;
+  if (before !== undefined && before.user_id !== send.userId)
+    throw new Refusal('money.input_invalid', 'This wallet belongs to somebody else here.');
+  const asked = send.from === 'signature' ? canGo(send, now) : { at: now, last: now };
+  const goes = {
+    at: Math.min(asked.at, before?.at.getTime() ?? asked.at),
+    last: Math.max(asked.at, asked.last, before?.until?.getTime() ?? asked.last),
+  };
+  const units = [toUnits(send.amount), BigInt(before?.units ?? 0)].reduce((a, b) => (a > b ? a : b));
+  const { ok, left, again } = takeElsewhere({ limit: dayNow(said, { now, most }), counted, units, happened: false, now, goes });
+  if (!ok) return { no: 'over_day' as const, left, again };
+  await tx`
+    INSERT INTO elsewhere (key, user_id, counts, units, at, until)
+    VALUES (${key}, ${send.userId}, 'day', ${units.toString()}, ${new Date(goes.at)}, ${new Date(goes.last)})
+    ON CONFLICT (key) DO UPDATE SET units = EXCLUDED.units, at = EXCLUDED.at, until = EXCLUDED.until`;
+  return { no: null, left, again: null };
+}
+/** No exchange takes an order later than this. One that could be handed in longer isn't one that the app made. */
+const LONGEST_MS = 3 * DAY_MS;
 /**
  * Trading pays somebody. The exchange takes each number of a wallet only once, so the same one asked for again is the same payment. It counts for
  * as long as the exchange would take it, also where it turned it down before: whoever has the signature could still hand it in.
- * External: https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/nonces-and-api-wallets: a number is a time in milliseconds, and is taken from
- * a day before it until two days after it.
  */
 async function paidOut(
   tx: Db,
   { said, counted, now, most }: Now & { readonly most: App['most'] },
-  one: { userId: string; wallet: string; nonce: number; to: string; amount: string },
+  one: { userId: string; wallet: string; nonce: number; to: string; amount: string; validFrom: string | null; diesAt: string },
 ) {
   const { userId, wallet, nonce, to } = one;
   const units = toUnits(one.amount);
   const key = `trading:${wallet}:${nonce}:${to}`;
   const [before] = await tx<ElsewhereRow[]>`SELECT * FROM elsewhere WHERE key LIKE ${`trading:${wallet}:${nonce}:%`}`;
   if (before !== undefined && (before.user_id !== userId || before.key !== key || BigInt(before.units) !== units)) throw otherMove();
-  const goes = { at: Math.max(now, nonce - DAY_MS), last: Math.max(now, nonce + 2 * DAY_MS) };
+  const can = canGo(one, now);
+  // One whose time is over is only asked about: it goes nowhere, and counts as if it went now.
+  const goes = { at: can.at, last: Math.max(can.at, can.last) };
+  if (goes.last > now + LONGEST_MS) throw new Refusal('money.input_invalid', 'No exchange takes an order for that long.');
   const asking = {
     limit: dayNow(said, { now, most }),
     counted,

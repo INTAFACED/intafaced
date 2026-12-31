@@ -2164,6 +2164,9 @@ importers:
       '@intafaced/venue-practice':
         specifier: workspace:*
         version: link:../../packages/venue-practice
+      '@intafaced/venue-sim':
+        specifier: workspace:*
+        version: link:../../packages/venue-sim
       '@noble/post-quantum':
         specifier: 0.8.0
         version: 0.8.0
