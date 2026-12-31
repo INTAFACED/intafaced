@@ -86,6 +86,8 @@ import {
 /** The figures of a review hold for a minute. After that the person looks again. */
 const REVIEW_MS = 60_000;
 const LOOK_MS = 4_000;
+/** So many blocks lie on one that isn't replaced any more. */
+const DEEP = 3n;
 /** So often our service is asked what became of a payment. */
 const ASK_MS = 12_000;
 const OLD_MS = 3_600_000;
@@ -1607,6 +1609,7 @@ export function createSending(deps: SendingDeps) {
     const receipt = read && parseReceipt(await read('eth_getTransactionReceipt', [tx]).catch(() => null));
     if (!receipt) return;
     if (receipt.status !== 'success') {
+      if (!(await isDeep(read, receipt.blockNumber))) return;
       if (one.kind === 'fill')
         end(
           kept,
@@ -1629,6 +1632,11 @@ export function createSending(deps: SendingDeps) {
       moved();
     }
   }
+  /** One that was turned down can still go through when its block is replaced. Nobody hears that the money is back before that is out of the question. */
+  const isDeep = async (read: Node | null, block: bigint | null): Promise<boolean> => {
+    const head = await read?.('eth_blockNumber', []).catch(() => null);
+    return block !== null && typeof head === 'string' && BigInt(head) - block >= DEEP;
+  };
   const findDeposit = (kept: Book, one: Entry, seen: readonly VenueDeposit[]) =>
     found(
       kept,
@@ -1702,7 +1710,7 @@ export function createSending(deps: SendingDeps) {
     const receipt = read && parseReceipt(await read('eth_getTransactionReceipt', [one.tx]).catch(() => null));
     if (!receipt) return;
     if (receipt.status === 'success') kept.change(one.id, { endedAt: now() }, 'left');
-    else
+    else if (await isDeep(read, receipt.blockNumber))
       end(kept, one.id, 'The network turned it down. The money is in your wallet; only the network’s fee is gone.', { back: true }, 'left');
     moved();
   }

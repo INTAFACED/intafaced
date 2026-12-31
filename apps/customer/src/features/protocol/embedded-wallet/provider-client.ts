@@ -231,24 +231,35 @@ export interface OwnerProviderWallet {
 }
 
 /** What our service knows of the transactions of this wallet. */
-function asksOf({ wallet, read, door }: { wallet?: OwnerProviderWallet | null; read?: NodeRead; door?: WalletDoor }) {
+function asksOf({
+  wallet,
+  read,
+  door,
+  now = Date.now,
+}: {
+  wallet?: OwnerProviderWallet | null;
+  read?: NodeRead;
+  door?: WalletDoor;
+  now?: () => number;
+}): Pick<EmbeddedWalletClient, 'next' | 'waits' | 'became'> {
   if (!wallet || !read || !door) return {};
+  const here = { read, door, now };
   const part = () => import('./wallet-door');
   return {
     next: (chainId: number) =>
       part().then(
-        ({ nextNumber }) => nextNumber({ read, door }, wallet.address, chainId),
+        ({ nextNumber }) => nextNumber(here, wallet.address, chainId),
         () => null,
       ),
     waits: (chainId: number) =>
       part().then(
-        ({ stillOut }) => stillOut({ read, door }, wallet.address, chainId),
+        ({ stillOut }) => stillOut(here, wallet.address, chainId),
         () => null,
       ),
     became: (transaction: WalletTransaction) =>
       part().then(
         ({ whatBecame }) =>
-          whatBecame({ read, door, viem: defaultLoadViem }, { address: wallet.address, walletId: wallet.providerWalletId }, transaction),
+          whatBecame({ ...here, viem: defaultLoadViem }, { address: wallet.address, walletId: wallet.providerWalletId }, transaction),
         () => LOST,
       ),
   };
