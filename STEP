@@ -24,11 +24,18 @@ const books=async flag=>{
 }
 
 
-await books('paid')
-for(const p of [B,S])print('activity after sale',(await read(p,'.a-list')).slice(0,510))
-await go(S,W.sellerPath)
-await tap(S,/^Hold to refund \$12.34/,1500)
-await wait(6200);await show(S,420);await books('refund')
-await audit(B,'Buyer after refund');await audit(S,'Shop after refund')
+await go(B,'/my/card')
+await tap(B,/A shop that takes only passes/)
+print('pass',await read(B,'.cd-pass'))
+await tap(B,/^Hold to pay \$12.65/,1600)
+await wait(8200)
+print('pass used',(await read(B,'.cd-pass')).slice(-230))
+await books('Pass');await audit(B,'Pass')
+await go(B,'/my/card')
+await tap(B,/^Metal card/)
+await tap(B,'Order for collection')
+await wait(4000)
+print('order',await btn(B,/^Metal card/).innerText({timeout:4500}))
+await books('Order');await audit(B,'Order')
 
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
