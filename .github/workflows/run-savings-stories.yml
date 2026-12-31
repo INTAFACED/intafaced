@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        how: [plain, plain-2, plain-3, history, memory]
+        how: [box, box-2, box-more, own]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,9 +30,8 @@ jobs:
         env:
           HOW: ${{ matrix.how }}
         run: |
-          export ANVIL="$RUNNER_TEMP/anvil"
           case "$HOW" in
-            history) node .github/probe.mjs 120 --max-persisted-states 100000 ;;
-            memory) node .github/probe.mjs 120 --prune-history 5000 ;;
-            *) node .github/probe.mjs 120 ;;
+            own) ANVIL="$RUNNER_TEMP/anvil" node .github/probe.mjs 60 ;;
+            box-more) node .github/probe.mjs 60 --prune-history 5000 ;;
+            *) node .github/probe.mjs 60 ;;
           esac

@@ -2,9 +2,12 @@ import { spawn } from 'node:child_process';
 const port = 18000 + Math.floor(Math.random() * 2000),
   url = `http://127.0.0.1:${port}`;
 const extra = process.argv.slice(3);
-const c = spawn(process.env.ANVIL, ['--port', String(port), '--chain-id', '84532', '--silent', '--slots-in-an-epoch', '4', ...extra], {
-  stdio: 'ignore',
-});
+const words = ['--port', String(port), '--chain-id', '84532', '--silent', '--slots-in-an-epoch', '4', ...extra];
+const c = process.env.ANVIL
+  ? spawn(process.env.ANVIL, words, { stdio: 'ignore' })
+  : spawn('docker', ['run', '--rm', '--network', 'host', '--entrypoint', 'anvil', 'ghcr.io/foundry-rs/foundry:v1.5.1', ...words], {
+      stdio: 'ignore',
+    });
 process.on('exit', () => c.kill('SIGKILL'));
 let id = 0;
 const rpc = async (method, ...params) => {
@@ -34,6 +37,19 @@ let bad = 0,
   firstAt = null,
   slow = 0;
 const kinds = {};
+const depth = async () => {
+  const top = parseInt(await rpc('eth_blockNumber'));
+  for (let d = 0; d < 60; d++) {
+    const b = await rpc('eth_getBlockByNumber', '0x' + (top - d).toString(16), false);
+    try {
+      await rpc('eth_getBalance', me, { blockHash: b.hash, requireCanonical: true });
+    } catch {
+      return d;
+    }
+  }
+  return 60;
+};
+const depths = {};
 const check = async (tag, after) => {
   const b = await rpc('eth_getBlockByNumber', tag, false);
   const t = Date.now();
@@ -46,7 +62,7 @@ const check = async (tag, after) => {
   }
   slow = Math.max(slow, Date.now() - t);
 };
-while (Date.now() < end && bad < 50) {
+while (Date.now() < end && bad < 5000) {
   const r = Math.random();
   let what;
   if (r < 0.4) {
@@ -72,10 +88,18 @@ while (Date.now() < end && bad < 50) {
     made += d;
   } else continue;
   steps++;
+  if (made > 900 && steps % 20 === 0) {
+    const d = await depth();
+    depths[d] = (depths[d] ?? 0) + 1;
+  }
   await check('latest', what);
   await check('finalized', what);
 }
 console.log(
-  JSON.stringify({ extra, steps, made, reorgs, bad, firstAt, kinds, slow, height: parseInt(await rpc('eth_blockNumber')) }, null, 1),
+  JSON.stringify(
+    { extra, steps, made, reorgs, bad, firstAt, kinds, depths, slow, height: parseInt(await rpc('eth_blockNumber')) },
+    null,
+    1,
+  ),
 );
 process.exit(0);
