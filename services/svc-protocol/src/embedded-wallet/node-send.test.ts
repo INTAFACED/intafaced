@@ -480,7 +480,7 @@ describe('our service hands on what a made wallet signed', () => {
       await s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) });
       const gift = { to: OWN_KEY, data: '0x' as Hex, value: 10n ** 15n };
       expect(await handIn(s, urgent(0, gift))).toHaveProperty('hash');
-      for (const over of [{ to: `0x${'77'.repeat(20)}` }, { value: 10n ** 17n }])
+      for (const over of [{ to: `0x${'77'.repeat(20)}` as Hex }, { value: 10n ** 17n }])
         expect(await handIn(s, urgent(0, { ...gift, ...over }))).toBe('wallet.send_closed');
     });
 
