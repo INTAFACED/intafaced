@@ -435,7 +435,11 @@ describe('days', () => {
   it.each([
     "long btc after it broke yesterday's high, exit end of day, stop 2%",
     "buy btc when it closes above yesterday's high, sell at midnight, stop 2%",
-  ])('the end of a day that is already over is asked about: %s', (text) => expect(() => read(text)).toThrow(Refusal));
+    'buy btc on daily candles if rsi is below 30, sell at midnight utc, stop 2%',
+  ])('the end of a day that is already over is asked about, with what would work: %s', (text) => {
+    expect(() => read(text)).toThrow(Refusal);
+    expect(() => read(text)).toThrow('Say "sell after 1 day"');
+  });
   it('seen by the hour, the end of the day is the same day', () =>
     expect(said('buy sol when it is down 5% in a day, sell at the end of the day, stop 2%')).toContain(
       'Leave the long position when it is 00:00 UTC',
