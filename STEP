@@ -1,0 +1,34 @@
+await t.go('/my/ai'); await page.waitForTimeout(2500); await t.snap('v1-new');
+const arrival = page.waitForEvent('download', { timeout: 15000 });
+await page.getByRole('button', { name: 'Connect your assistant' }).click({ timeout: 9000 });
+const download = await arrival;
+await page.waitForTimeout(600); await t.snap('v1-steps');
+const { mkdtempSync, writeFileSync } = await import('node:fs');
+const dir = mkdtempSync('/tmp/assistant-client-'); await download.saveAs(dir + '/connect.mjs');
+const route = kit.here.door.split(':')[1];
+writeFileSync(dir + '/tester.mjs', `import { request } from 'node:https';
+globalThis.fetch=(url,opts)=>new Promise((resolve,reject)=>{
+ const u=new URL(url);
+ if(u.origin!=='https://app.local-test.invalid'||u.pathname!=='/api/identity/trpc/assistant.ask')return reject(Error('Only the tester app'));
+ const r=request({hostname:'127.0.0.1',port:${route},servername:u.hostname,headers:{...opts.headers,host:u.hostname},method:opts.method,path:u.pathname,signal:opts.signal},res=>{
+ const parts=[];res.on('data',x=>parts.push(x));res.on('end',()=>resolve(new Response(Buffer.concat(parts),{status:res.statusCode})));
+ });
+ r.on('error',reject);r.end(opts.body);
+});`);
+const { spawn } = await import('node:child_process'); const { createInterface } = await import('node:readline');
+const c = spawn(process.execPath, ['--import', dir + '/tester.mjs', dir + '/connect.mjs'], { env: { NODE_EXTRA_CA_CERTS: process.env.RUNNER_TEMP + '/door/cert.pem' }, stdio: ['pipe', 'pipe', 'ignore'] });
+const replies = createInterface({ input: c.stdout })[Symbol.asyncIterator]();
+globalThis.ask = async (req) => { c.stdin.write(JSON.stringify(req) + '\n'); const a = await kit.within(20000, replies.next(), 'No reply from connector'); if (a.done) throw Error('Connector exited'); return JSON.parse(a.value); };
+let n = 10; globalThis.call = async (name, args = {}) => { const r = await globalThis.ask({ jsonrpc: '2.0', id: n++, method: 'tools/call', params: { name, arguments: args } }); return r.result?.content?.[0]?.text ?? JSON.stringify(r); };
+const ready = await globalThis.ask({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+const listing = await globalThis.ask({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+await page.getByText('Does your assistant show these six words?').waitFor({ timeout: 15000 });
+const words = (await page.locator('.ai-words li').allInnerTexts()).map((x) => x.trim()).join(' ');
+await t.snap('v1-match');
+const ph = globalThis.ph = await home('phone'); await ph.go('/my/ai'); await ph.page.waitForTimeout(3500); await ph.snap('v1-match-phone');
+const onPhone = (await ph.page.locator('.ai-words li').allInnerTexts()).map((x) => x.trim()).join(' ');
+const out = ['six ' + (words.split(' ').length === 6) + ', assistant has them ' + ready.result.instructions.includes(words) + ', phone same ' + (onPhone === words)];
+await page.getByRole('button', { name: /^They match/ }).click(); await page.waitForTimeout(3000); await t.snap('v1-connected');
+out.push((await page.locator('main.rm').last().innerText()).replace(/\n+/g, ' | ').slice(0, 500));
+out.push('tools ' + listing.result.tools.map((x) => x.name + JSON.stringify(Object.keys(x.inputSchema.properties ?? {}))).join(' '));
+return out.join('\n');
