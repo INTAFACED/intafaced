@@ -4,7 +4,7 @@ await p.getByRole('button',{name:'Long',exact:true}).last().click(); await p.wai
 const tail = async () => { const b = await p.locator('body').innerText(); return b.slice(b.indexOf('Long Bitcoin')); };
 const out={};
 await p.getByText('Loss',{exact:true}).last().click(); await p.waitForTimeout(500);
-await p.getByLabel('How much loss is okay?').fill('100'); await p.waitForTimeout(1500);
+await p.getByRole('textbox',{name:'How much loss is okay?'}).fill('100'); await p.waitForTimeout(1500);
 out.loss = await tail();
 await p.getByRole('button',{name:'Details'}).click(); await p.waitForTimeout(1000);
 out.det = await tail();
