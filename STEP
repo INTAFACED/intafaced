@@ -1,6 +1,3 @@
-await page.getByRole('button',{name:'Keys and your AI'}).click(); await page.waitForTimeout(3000);
-const b=(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ');
-const links=(await page.locator('a').filter({visible:true}).allInnerTexts()).join(' | ');
-await t.snap('keys-ai2');
+await page.getByRole('button',{name:/^Your AI None is connected/}).click(); await page.waitForTimeout(4000); await t.snap('your-ai-empty');
 const s=await page.evaluate(()=>document.body.innerText);
-return s.slice(s.indexOf('Who may act'),s.indexOf('Who may act')+500)+'\nbuttons: '+b.slice(-900)+'\nlinks: '+links;
+return s.slice(0,900)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-500);
