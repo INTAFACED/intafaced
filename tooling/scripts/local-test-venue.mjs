@@ -408,7 +408,7 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
     coins: null,
     dexs: HL_TESTNET_PERP_DEXS,
     noStart: practiceNoStart(),
-    lends: process.env.PRACTICE_VENUE_LENDS === 'on',
+    lends: true,
     // The made-up market has no people, so no public account is ever found there.
     ...(market ? { reader: market.reader, addresses: market.addresses } : {}),
   });
