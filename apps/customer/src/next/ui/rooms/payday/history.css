@@ -5,7 +5,7 @@
 .pd-sheet {
   --pd-read: 13px;
   --pd-small: 11.5px;
-  --pd-day: 46px;
+  --pd-day: 40px;
   --pd-field: 32px;
   margin: auto;
   box-sizing: border-box;
@@ -155,8 +155,23 @@
     grid-column: 1 / -1;
   }
 }
-.pd-sheet:not(.pd-inline *) .pd-grid.three {
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+.pd-sheet .pd-grid > .press {
+  --bh: var(--pd-field);
+}
+dialog.pd-sheet {
+  & .pd-grid.friday {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  }
+  & .pd-grid.bill {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 1.1fr) auto;
+  }
+  /* What a line opens stands under its name. */
+  & .pd-in {
+    padding-left: calc(var(--pd-day) + 14px);
+  }
+}
+.pd-inline .pd-grid:is(.friday, .bill) > :is(.pd-basis, .press, label:first-child) {
+  grid-column: 1 / -1;
 }
 .pd-sheet form {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -252,7 +267,10 @@
     letter-spacing: 0;
     color: var(--w2);
   }
+  /* Words answer more quietly than an amount. */
   &.says {
+    font-size: 16px;
+    letter-spacing: -0.01em;
     color: var(--w2);
   }
   &.short,

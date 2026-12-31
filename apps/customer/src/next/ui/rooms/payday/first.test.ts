@@ -28,7 +28,10 @@ it('names what is short instead of an amount below zero', () => {
 it('makes no zero of what can’t be read', () => {
   expect(promised(undefined).sum).toBeNull();
   expect(leftOver(null, []).sum).toBeNull();
-  expect(leftOver(undefined, [bill('waiting', '5')]).sum).toBeNull();
+  expect(leftOver(null, [bill('waiting', '5')]).words).toBe('Can’t be read');
+  // Without Spending nothing is unread, and what a bill needs is missing all the same.
+  expect(leftOver(undefined, []).words).toBe('Nothing yet');
+  expect(leftOver(undefined, [bill('waiting', '5')])).toMatchObject({ sum: '5', short: true });
   expect(said(leftOver('700', undefined))).toContain('without knowing your bills');
 });
 it('counts neither a paid nor a cancelled bill, and says while one is being checked', () => {
