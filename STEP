@@ -18,18 +18,16 @@ const small = (p) => p.evaluate(() => { let out = []; for (const [k, v] of Objec
 const pos = async (p) => ((await desk(p)).match(/(ETH|ZEC) 15m box@947,\d+/g) ?? []).join(' ');
 for (const p of ctx.pages()) if (p !== page) await p.close().catch(() => {});
 const names = async (p) => (await desk(p)).split(' | ').map((s) => s.split('@')[0].replace(' box', '')).join(', ');
-await leaveViewer(); let A = await openA(); print('before:', await names(A));
-const w = await popOut(A, 'Watchlist box');
-const B = await ctx.newPage(); await B.goto(url); await B.getByRole('button', { name: 'Order box' }).waitFor(); await sleep(3000);
-print('second tab shows:', await names(B));
-await B.getByRole('button', { name: 'Watchlist box', exact: true }).click(); await B.getByText('Close', { exact: false }).last().click(); await sleep(2500);
-print('second tab after Close:', await names(B));
-await B.close(); await sleep(1000);
-print('first window main:', await names(A), '| its own window still open', !w.isClosed());
+await leaveViewer(); let A = await openA();
+const w = await popOut(A, 'Watchlist box'); print('out:', await names(A));
+for (const item of ['Scanner', 'Depth', 'Trade flow', 'Large trades', 'Volume by price', 'Technicals', 'Hourly volume', 'Performance', 'Exposure', 'Watchlist', 'Chart', 'Chart', 'Chart', 'Chart']) {
+  await A.getByRole('button', { name: 'Add a box' }).click(); await sleep(400);
+  const it = A.locator('[role^=menu] button, [role^=menuitem]').filter({ hasText: new RegExp(`^${item}`) }).last();
+  if (!(await it.count())) { await A.keyboard.press('Escape'); continue; }
+  await it.click().catch(() => {}); await sleep(900); await A.keyboard.press('Escape'); await sleep(300);
+}
+print('filled:', await names(A));
+print('tabs:', await A.evaluate(() => [...document.querySelectorAll('[role=tab]')].map((e) => e.innerText.replace(/\n/g, ' ')).join(', ')));
 await crash(A, w);
-await view('c5-closed-stays'); print('after:', await names(page));
-// orderly: the same, then close its window instead of a crash
-await leaveViewer(); A = await openA();
-await A.getByRole('button', { name: 'Add a box' }).click(); await sleep(600); await A.getByText('Watchlist', { exact: true }).last().click(); await sleep(2000);
-print('added back:', await names(A));
-await A.close();
+await view('c6-full-desk-back'); print('after:', await names(page));
+print('tabs:', await page.evaluate(() => [...document.querySelectorAll('[role=tab]')].map((e) => e.innerText.replace(/\n/g, ' ')).join(', ')));
