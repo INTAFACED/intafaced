@@ -278,8 +278,14 @@ it('says of what the real practice exchange prepares until when that same exchan
   const account = { venueId: sim.venue.id, owner: MINE, subAccount: null };
   sim.deposit(account, 'USDC', parseAmount('10000'), 'seed');
   for (const intent of [
-    { kind: 'withdraw', asset: withdrawalAssetOf({}, 'USDC'), amount: parseAmount('1000'), destination: SHOP, withdrawalKey: 'one' },
-    { kind: 'usd_send', asset: 'USDC', amount: parseAmount('1000'), destination: SHOP, sendKey: 'two' },
+    {
+      kind: 'withdraw',
+      asset: withdrawalAssetOf({}, 'USDC'),
+      amount: parseAmount('1000'),
+      destination: SHOP,
+      withdrawalKey: 'withdraw:me:1',
+    },
+    { kind: 'usd_send', asset: 'USDC', amount: parseAmount('1000'), destination: SHOP, sendKey: 'send:me:2' },
   ] as const) {
     const before = Date.now();
     const { typedData, expiresAtMs, nonce } = await sim.prepare(account, { address: MINE, role: 'owner' }, intent);
