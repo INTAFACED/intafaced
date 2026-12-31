@@ -1,10 +1,6 @@
 globalThis.P = print;
 {
-const r = N.page, n0 = signs.length;
-await k(r).locator('input[aria-label^="Your heir"]').fill(HEIR.address); await k(r).getByRole('button',{name:'Add'}).last().click(); await r.waitForTimeout(1500);
-await k(r).getByRole('button',{name:'Look at it once more'}).last().click(); await r.waitForTimeout(8000); print('LOOK', (await say(r, 3000)).slice(-1300)); await N.snap('8-take');
-const w = r.waitForRequest((q)=>/protectedAccount\.send/.test(q.url()), { timeout: 40000 }).catch(()=>null); hold(r, k(r), /Hold to take it back/).catch(()=>{}); const got = await w; await r.goto('about:blank').catch(()=>{}); await r.waitForTimeout(3000); await r.keyboard.up('Enter').catch(()=>{});
-await mine(r); print('page gone while taking', !!got, await say(r, 700)); await N.snap('9-back'); print('signs', signs.slice(n0));
-const K = keys.get(O.address.toLowerCase()), bad='0x'+'bad0'.repeat(10); print('THIEF with the copied everyday key', await thief(K, bad, 0.01));
-await mine(O.page); print('OLD PHONE', await say(O.page, 900)); await O.snap('14-old-phone');
+const n0 = signs.length;
+for (const [t,x] of [[F1,'ANA'],[F2,'BEN']]) { const f = t.page; await f.goto(link); await f.waitForTimeout(8000); await f.getByRole('button',{name:/I heard them read/}).click(); await f.waitForTimeout(1500); await hold(f, f, /Hold to give/); await f.waitForTimeout(5000); const c = await card(f); if (c) { print(x,'card'); await hold(f, f, /Hold to give/); await f.waitForTimeout(6000); } print(x, (await fs(t)).slice(0,420)); }
+await N.page.waitForTimeout(3000); print('NEW PHONE', (await say(N.page, 300)), signs.slice(n0)); await N.snap('3-signed');
 }
