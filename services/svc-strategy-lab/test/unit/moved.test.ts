@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Expr } from '@intafaced/strategy-lab-contract';
 import { MARKETS, bellTimes, type Bell, type MarketName } from '../../src/format/market-hours.js';
-import { ZONE_NAMES, localTime, utcOf, type ZoneName } from '../../src/format/local-time.js';
+import { localIn, ZONE_NAMES, localTime, utcOf, type ZoneName } from '../../src/format/local-time.js';
 import { draftFrom, draftOrOffers } from '../../src/intake/intake.js';
 import { draftOf } from '../../src/lab/ideas.js';
 import { Refusal } from '../../src/refusal.js';
@@ -71,6 +71,28 @@ describe('ideas in ordinary words', () => {
       ['when it is 22:00 UTC', 'when it is 08:00 UTC', 'Each trade is $300'],
     ],
     ['buy sol every evening at 8, sell every morning at 7, stop 3%', ['when it is 20:00 UTC', 'when it is 07:00 UTC']],
+    // Small hours, and 12, stay at night; Friday night at 2 lies on Saturday.
+    ['buy btc every night at 2, sell every night at 9, stop 3%', ['Buy (go long) when it is 02:00 UTC', 'when it is 21:00 UTC']],
+    ['buy btc at 11 at night, sell at 2 at night, stop 3%', ['Buy (go long) when it is 23:00 UTC', 'when it is 02:00 UTC']],
+    ['buy btc at night at 3, sell at 12 at night, stop 3%', ['Buy (go long) when it is 03:00 UTC', 'when it is 00:00 UTC']],
+    ['buy btc every night at 12, sell every evening at 5, stop 3%', ['Buy (go long) when it is 00:00 UTC', 'when it is 17:00 UTC']],
+    [
+      'buy btc friday night at 2, sell sunday night at 12, stop 3%',
+      ['when it is Saturday and it is 02:00 UTC', 'when it is Monday and it is 00:00 UTC'],
+    ],
+    ['buy btc friday night at 10, sell after 6 hours, stop 3%', ['when it is Friday and it is 22:00 UTC']],
+    [
+      'buy btc between 1 and 4 at night if rsi is below 40, sell after 6 hours, stop 3%',
+      ['it is 01:00 UTC or later and it is before 04:00 UTC'],
+    ],
+    [
+      'buy btc between 12 and 2 at night if rsi is below 40, sell after 6 hours, stop 3%',
+      ['it is 00:00 UTC or later and it is before 02:00 UTC'],
+    ],
+    [
+      'buy btc between 8 and 11 at night if rsi is below 40, sell after 6 hours, stop 3%',
+      ['it is 20:00 UTC or later and it is before 23:00 UTC'],
+    ],
     [
       'wait for eth to fall 6% from its top of the last week then buy, stop 5%, take 6%',
       ['more than 6% below the highest high of the 168 candles'],
@@ -413,7 +435,11 @@ describe('days', () => {
   it.each([
     "long btc after it broke yesterday's high, exit end of day, stop 2%",
     "buy btc when it closes above yesterday's high, sell at midnight, stop 2%",
-  ])('the end of a day that is already over is asked about: %s', (text) => expect(() => read(text)).toThrow(Refusal));
+    'buy btc on daily candles if rsi is below 30, sell at midnight utc, stop 2%',
+  ])('the end of a day that is already over is asked about, with what would work: %s', (text) => {
+    expect(() => read(text)).toThrow(Refusal);
+    expect(() => read(text)).toThrow('Say "sell after 1 day"');
+  });
   it('seen by the hour, the end of the day is the same day', () =>
     expect(said('buy sol when it is down 5% in a day, sell at the end of the day, stop 2%')).toContain(
       'Leave the long position when it is 00:00 UTC',
@@ -591,6 +617,33 @@ describe('a time of day with its place', () => {
       for (const offer of offersFor(text)) expect(offer.text).not.toMatch(/price [a-z ]*\b8\b/);
     },
   );
+  it.each([
+    'buy btc tonight at 8 and sell four hours later, stop at 4%',
+    'buy btc tonight at 8, sell after 3 hours',
+    'buy btc tonight around 11 and sell after 3 hours, stop 4%',
+  ])('"tonight" before the hour is asked about too: %s', (text) => {
+    expect(() => read(text)).toThrow('the lab cannot know which hour that is');
+  });
+  it.each([
+    ['buy btc tonight at 8pm utc, sell after 3 hours, stop 4%', 'it is 20:00 UTC'],
+    ['buy btc tonight at 20:00 utc, sell after 3 hours, stop 4%', 'it is 20:00 UTC'],
+    ['buy btc tonight at 21:30, sell after 3 hours, stop 4%', 'it is 21:30 UTC'],
+    ['buy btc tonight at 8 new york time, sell after 3 hours, stop 4%', 'it is 20:00 in New York'],
+    ['buy btc tonight at 1 utc, sell after 3 hours, stop 4%', 'it is 01:00 UTC'],
+    ['buy xrp tonight at $2, stop 4%', 'price is at or below 2'],
+    ['buy btc at 9 berlin time, sell after 3 hours, stop 4%', 'it is 09:00 in Berlin (08:00 UTC in winter and 07:00 UTC in summer)'],
+    ['buy btc every monday at 9:00 berlin time, sell after 3 hours, stop 4%', 'it is Monday and it is 09:00 in Berlin'],
+    ['buy btc every monday at 8:00 london time, sell after 3 hours, stop 4%', 'it is Monday and it is 08:00 in London'],
+  ])('%s', (text, back) => expect(said(text)).toContain(back));
+  // Berlin and London change their clocks at the same moment, so one hour in one is always one hour in the other.
+  it('a place that changes its clocks is read back as itself, at every hour and on every day', () => {
+    for (const zone of ZONE_NAMES)
+      for (const weekday of [null, 1, 7])
+        for (let minute = 0; minute < 1440; minute += 30) {
+          const time = { zone, minute, weekday };
+          expect(localIn(localTime(time))).toEqual(utcOf(time).winter.minute === utcOf(time).summer.minute ? null : time);
+        }
+  });
 });
 
 describe('one kind of number never becomes another', () => {
@@ -972,6 +1025,16 @@ describe('a number is what it was said for', () => {
     const text = said(`buy sol when it drops 7% in a day, ${out}, stop 5%`);
     expect(text).toContain('first close that is 4% or more in profit');
     expect(text).not.toContain('at or above 4');
+  });
+  it.each([
+    'dump it at +4, bail at -5',
+    'bail at -5, dump it at +4',
+    'close it at +4, close it at -5',
+    'sell all at +4, unload at minus 5',
+  ])('both ends without a percent are what is won and what is lost: %s', (out) => {
+    const text = said(`buy eth when the rsi is under 30, ${out}`);
+    expect(text).toContain('first close that is 4% or more in profit');
+    expect(text).toContain('Stop: 5% from the entry');
   });
   it.each([
     ['after 2 candles below it', `Leave the long position when the closing price is below ${ema}, 2 candles in a row.`],

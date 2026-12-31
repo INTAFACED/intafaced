@@ -57,7 +57,7 @@ export function createProtectedAccountRouter({ places, warnings, use, opened, fi
     }),
     look: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_LOOK, ({ input }) => use.look(input)),
     held: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_HELD, ({ input }) => use.held(input)),
-    check: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_CHECK, ({ input }) => use.check(input)),
+    check: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_CHECK, ({ ctx, input }) => use.check(ctx.principal.userId, input)),
     send: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_SEND, ({ ctx, input }) => use.send(ctx.principal.userId, input)),
     landed: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_LANDED, ({ input }) => use.landed(input)),
     vouched: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_VOUCHED, ({ input }) => use.vouched(input)),
@@ -93,5 +93,8 @@ export const NO_PROTECTED_ACCOUNTS: ProtectedAccounts = {
     },
     since: async () => null,
     vouches: { add: async () => false, of: async () => [], asking: async () => [] },
+    whileFrozen: { heldFor: async () => 'unanswered' },
+    whichWallet: { against: async () => 'unread' },
+    sends: { note: async () => 'twin', from: async () => [], forget: async () => undefined, tooLow: async () => undefined },
   }),
 };

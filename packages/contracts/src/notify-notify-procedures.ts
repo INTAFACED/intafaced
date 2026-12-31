@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { NOTICE_CATEGORY_ID, STATUS_COMPONENTS_MAX } from './status-page.js';
 import { WAIT_ANSWERED, WAIT_ANSWERS, WAIT_MOVED, waitDraftSchema } from './alert-wait.js';
+import { watchSchema } from './alert-watch.js';
 import { alertMarketSchema } from './notify-room.js';
 import {
   ALERT_CONDITIONS,
@@ -412,17 +413,65 @@ export const NOTIFY_CREATE_WAIT = defineProcedure({
   path: 'notify.createWait',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
   refusals: {},
-  input: z.object({
-    symbol: z.string().min(1).max(64),
-    direction: z.enum(['above', 'below']),
-    targetPrice: z.string().min(1).max(64),
-    /** When it stops waiting. Left out, it waits as long as a waiting order may. */
-    expiresAt: z.string().datetime({ offset: true }).optional(),
-    wait: waitDraftSchema,
-  }),
-  checks: { position_has_size: { at: 'input.wait', says: 'a plan for a position names how much the person held' } },
+  input: z
+    .object({
+      symbol: z.string().min(1).max(64),
+      /** The price it waits for. Left out when it waits for `watch`. */
+      direction: z.enum(['above', 'below']).optional(),
+      targetPrice: z.string().min(1).max(64).optional(),
+      /** A condition instead of a price. It names its own candle, so `wait.frame` is null. */
+      watch: watchSchema.optional(),
+      /** When it stops waiting. Left out, it waits as long as a waiting order may. */
+      expiresAt: z.string().datetime({ offset: true }).optional(),
+      wait: waitDraftSchema,
+    })
+    .refine(
+      ({ direction, targetPrice, watch, wait }) =>
+        watch
+          ? direction === undefined && targetPrice === undefined && wait.frame === null
+          : direction !== undefined && targetPrice !== undefined,
+      'it waits for a price or for a condition',
+    ),
+  checks: {
+    position_has_size: { at: 'input.wait', says: 'a plan for a position names how much the person held' },
+    waits_for_one_thing: { at: 'input', says: 'it waits for a price or for a condition' },
+  },
   output: z.object({ alert: priceAlertOutput }),
   samples: [
+    {
+      verdict: 'accept',
+      input: {
+        symbol: 'ETH-PERP',
+        watch: {
+          what: { is: 'study', id: 'rsi', set: [14], line: 0 },
+          way: 'below',
+          than: { is: 'level', value: '30' },
+          frame: '1h',
+          on: 'close',
+        },
+        wait: {
+          sentence: 'if eth rsi closes below 30 on 1h, buy $500 stop 2%',
+          frame: null,
+          plan: { do: 'order', symbol: 'ETH-PERP', side: 'buy', value: '500', stop: '2900' },
+          owner: null,
+          held: null,
+        },
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'waits_for_one_thing',
+      input: {
+        symbol: 'BTC-PERP',
+        wait: {
+          sentence: 'buy 500',
+          frame: null,
+          plan: { do: 'order', symbol: 'BTC-PERP', side: 'buy', value: '500' },
+          owner: null,
+          held: null,
+        },
+      },
+    },
     {
       verdict: 'refuse',
       by: 'position_has_size',
@@ -469,6 +518,40 @@ export const NOTIFY_CREATE_WAIT = defineProcedure({
         },
       },
     },
+  ],
+});
+
+/** An alert on a study of the chart, a drawn line, funding, open interest or the move of a day. */
+export const NOTIFY_CREATE_WATCH = defineProcedure({
+  ...base,
+  name: 'notify.notify.createWatch',
+  kind: 'mutation',
+  path: 'notify.createWatch',
+  access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
+  refusals: {},
+  input: z.object({
+    symbol: z.string().min(1).max(64),
+    watch: watchSchema,
+    frequency: alertExtras.frequency,
+    message: alertExtras.message,
+    expiresAt: alertExtras.expiresAt,
+  }),
+  output: z.object({ alert: priceAlertOutput }),
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        symbol: 'ETH-PERP',
+        watch: {
+          what: { is: 'study', id: 'rsi', set: [14], line: 0 },
+          way: 'below',
+          than: { is: 'level', value: '30' },
+          frame: '1h',
+          on: 'close',
+        },
+      },
+    },
+    { verdict: 'refuse', input: 42 },
   ],
 });
 
@@ -560,6 +643,7 @@ export const NOTIFY_UPDATE_ALERT = defineProcedure({
     extras: alertExtras.extras,
     frequency: alertExtras.frequency,
     source: alertExtras.source,
+    watch: watchSchema.optional(),
   }),
   output: z.object({ alert: priceAlertOutput }),
   samples: [

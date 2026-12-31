@@ -315,8 +315,20 @@ function stand(
     /** The orders that the network has for that account. Null: it doesn't say. Left out: what went out here. */
     placed?: readonly string[] | null;
   } = {},
-  /** `waiting`: transactions that are in no block yet. `block`: the newest one. */
-  chain: { nonce: number; there: Set<string>; gas: bigint | null; waiting?: number; block?: number; lost?: boolean } = {
+  /**
+   * `waiting`: transactions that are in no block yet. `block`: the newest one. `young`: so many of the last blocks, with one transaction each, can still be
+   * taken back. `down`: the network turned the last one down.
+   */
+  chain: {
+    nonce: number;
+    there: Set<string>;
+    gas: bigint | null;
+    waiting?: number;
+    block?: number;
+    lost?: boolean;
+    young?: number;
+    down?: boolean;
+  } = {
     nonce: 5,
     there: new Set(),
     gas: 10n ** 18n,
@@ -345,11 +357,12 @@ function stand(
     if (method === 'eth_estimateGas') return '0xc350';
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     if (method === 'eth_getTransactionCount')
-      return `0x${(chain.nonce + (params[1] === 'pending' ? (chain.waiting ?? 0) : 0)).toString(16)}`;
+      return `0x${(chain.nonce + (params[1] === 'pending' ? (chain.waiting ?? 0) : params[1] === 'finalized' ? -(chain.young ?? 0) : 0)).toString(16)}`;
+    if (method === 'eth_getBlockByNumber' && params[0] === 'finalized') return blockOf(Number(newest()) - (chain.young ?? 0));
     if (method === 'eth_getBlockByNumber' && params[0] !== 'latest' && Number(params[0]) > knows()) return null;
     if (method === 'eth_getBlockByNumber') return blockOf(params[0] === 'latest' ? Number(newest()) : Number(params[0]));
     if (method === 'eth_getTransactionReceipt')
-      return chain.waiting || chain.lost ? null : { status: '0x1', blockNumber: newest(), logs: [] };
+      return chain.waiting || chain.lost ? null : { status: chain.down ? '0x0' : '0x1', blockNumber: newest(), logs: [] };
     // Whoever is asked for one that no block and no queue has says so with nothing.
     if (method === 'eth_getTransactionByHash') return chain.lost ? null : { hash: params[0] };
     if (method === 'eth_call') {
@@ -373,15 +386,25 @@ function stand(
     }
     return null;
   };
+  /** Whether a transaction that places it got into a block. */
+  const isIn = (id: string): boolean => {
+    const rule = inIt.get(id.slice(2).toLowerCase());
+    return (
+      rule !== undefined && [...chain.there].some((x) => isAt(desk.contracts.accounts, x.slice(0, 42)) && x.toLowerCase().includes(rule))
+    );
+  };
+  const says = (code: string): ApiResult<unknown> => ({
+    ok: false,
+    reason: 'error',
+    status: 409,
+    message: '',
+    code: `onchain_desk.${code}`,
+  });
   /** What the page reads of the wallet, with what was begun and is nowhere else. */
   const listed = (): WalletView | null => {
     const v = mine.read();
     if (!v || !told.begun.size) return v;
-    const all = [...chain.there].map((x) => x.toLowerCase()),
-      begun = [...told.begun.values()].map((b) => {
-        const rule = inIt.get(b.id.slice(2).toLowerCase());
-        return { ...b, placed: rule !== undefined && all.some((x) => isAt(desk.contracts.accounts, x.slice(0, 42)) && x.includes(rule)) };
-      });
+    const begun = [...told.begun.values()].map((b) => ({ ...b, placed: isIn(b.id) }));
     return { ...v, begun: begun.filter((b) => !b.placed || !v.plans.length) };
   };
   const usual = ({ path, body }: Call): ApiResult<unknown> => {
@@ -390,18 +413,34 @@ function stand(
     if (path === '/v1/plans/repeat' || path === '/v1/plans/stop') return { ok: true, data: planOf(body, { view: mine.read() }) };
     if (path === '/v1/orders') return { ok: true, data: EXAMPLES.orders.limit };
     if (path === `/v1/wallets/${ME}/begun`) {
-      const id = String(body['id']);
-      if (told.away.has(id)) return { ok: false, reason: 'error', status: 409, message: '', code: 'onchain_desk.put_away' };
-      told.begun.set(id, { ...begunSchema.omit({ beganAt: true, placed: true }).parse(body), beganAt: 1_800_000_000, placed: false });
+      const id = String(body['id']),
+        is = told.begun.get(id),
+        old = is || body['instead'] === undefined ? null : String(body['instead']),
+        was = old === null ? undefined : told.begun.get(old),
+        before = is?.before ?? (old === null ? [] : [...(was?.before ?? []), old]);
+      if (told.away.has(id)) return says('put_away');
+      if ([...before, ...(body['opens'] ? [id] : [])].some(isIn)) return says('order_is_there');
+      if (old !== null) {
+        if (!was) return says('put_away');
+        if (was.open) return says('open_elsewhere');
+        told.begun.delete(old);
+        told.away.add(old);
+      }
+      const open = (is?.open ?? false) || body['opens'] === true;
+      told.begun.set(id, {
+        ...begunSchema.omit({ beganAt: true, placed: true }).parse({ ...body, before, open }),
+        beganAt: 1_800_000_000,
+        placed: false,
+      });
       return { ok: true, data: { kept: true } };
     }
     if (path.endsWith('/away')) {
       const id = path.split('/').at(-2)!,
         v = mine.read();
-      if ([...(v?.orders ?? []).map((o) => o.uid), ...(v?.plans ?? []).map((p) => p.id)].includes(id))
-        return { ok: false, reason: 'error', status: 409, message: '', code: 'onchain_desk.order_is_there' };
+      if ([...(v?.orders ?? []).map((o) => o.uid), ...(v?.plans ?? []).map((p) => p.id)].includes(id)) return says('order_is_there');
+      const mayStillCome = told.begun.get(id)?.open ?? false;
       if (told.begun.delete(id)) told.away.add(id);
-      return { ok: true, data: { away: true } };
+      return { ok: true, data: { away: true, mayStillCome } };
     }
     // It has read up to the newest block. A test in which it hasn't says so itself.
     if (path === `/v1/wallets/${ME}`) return { ok: true, data: { ...listed(), ...upTo(Number(newest())) } };
@@ -1865,24 +1904,29 @@ describe('an order whose owner signs out before its last step', () => {
 describe('an order that is gone on with on another device', () => {
   beforeEach(() => localStorage.clear());
   type Tab = ReturnType<ReturnType<typeof browser>['tab']>;
-  /** Its page closes while the wallet is asked for the transaction that places it. What that device kept is there again when it is opened later. */
-  const cut = async (ask: WalletAsk) => {
+  /**
+   * Its page closes while the wallet is asked for the transaction that places it, or already for the permission before it. What that device kept is there again
+   * when it is opened later.
+   */
+  const cut = async (ask: WalletAsk, at: 'permission' | 'order' = 'order') => {
     const b = browser(),
       first = b.tab(1),
       r = await reviewed(first, ask),
       real = first.pay.getMockImplementation()!;
     let says: (yes: boolean) => void = () => undefined;
     first.pay.mockImplementation(async (...tx) => {
-      if (isAt(desk.contracts.accounts, tx[0].to))
+      if (at === 'permission' || isAt(desk.contracts.accounts, tx[0].to))
         if (!(await new Promise<boolean>((go) => (says = go)))) return { is: 'no', refused: 'next.wallet_rejected', words: 'no' };
       return real(...tx);
     });
     const goes = first.it.send(r, []);
-    await vi.waitFor(() => expect(first.pay).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(first.pay).toHaveBeenCalledTimes(at === 'order' ? 2 : 1));
     const its = { ...localStorage } as Record<string, string>;
     const [paid] = r.permits;
     b.came.balances = EXAMPLES.wallet.empty.balances.map((x) =>
-      isAt(x.token, paid!.asset === 'USDC' ? USDC : WETH) ? { ...x, allowedForPlans: paid!.most, planApproval: 'high' as const } : x,
+      at === 'order' && isAt(x.token, paid!.asset === 'USDC' ? USDC : WETH)
+        ? { ...x, allowedForPlans: paid!.most, planApproval: 'high' as const }
+        : x,
     );
     const sees = (s: Tab): void => s.mine.set({ ...EXAMPLES.wallet.empty, ...b.came });
     /** The other device, which knows nothing but what the service was told. */
@@ -1890,7 +1934,11 @@ describe('an order that is gone on with on another device', () => {
       localStorage.clear();
       const two = b.tab(2, undefined, locksOf());
       sees(two);
-      expect(await two.it.act(r.id, what)).toEqual({ ok: true });
+      expect(await two.it.act(r.id, what)).toEqual({
+        ok: true,
+        // The wallet over there may have its yes already, and nobody can call that back from here.
+        ...(what === 'drop' && at === 'order' ? { words: expect.stringContaining('it can still arrive') } : {}),
+      });
       expect(b.told.away.has(r.id)).toBe(true);
     };
     /** The first device once more, before it has read its list anew. */
@@ -1909,6 +1957,51 @@ describe('an order that is gone on with on another device', () => {
     return { b, r, first, goes, says: (yes: boolean) => says(yes), other, opened, card, changes, sees };
   };
 
+  // Catches: two orders for one. The first device had asked for the last time, and its wallet was waiting for a yes while the second one took its place.
+  it.each([
+    ['a weekly buy', weekly],
+    ['a stop', guard],
+  ])('is kept from going on once the wallet of the first one is asked to place it: %s', async (_what, ask) => {
+    const { b, r, first, goes, says, sees } = await cut(ask, 'permission');
+    let on = false,
+      its: Record<string, string> = { ...localStorage };
+    const holds = (all: Record<string, string>): void => {
+      localStorage.clear();
+      for (const [key, value] of Object.entries(all)) localStorage.setItem(key, value);
+    };
+    holds({});
+    const two: Tab = b.tab(
+      2,
+      // The second one asks for its place. Right before that is heard, the first one gets its permission and asks its wallet to place it.
+      async () => {
+        if (!on || !two.calls.at(-1)?.path.endsWith('/begun')) return;
+        on = false;
+        const own = { ...localStorage };
+        holds(its);
+        says(true);
+        await vi.waitFor(() => expect(first.pay).toHaveBeenCalledTimes(2));
+        its = { ...localStorage };
+        holds(own);
+      },
+      locksOf(),
+    );
+    sees(two);
+    expect(known(two.it.items.read())).toMatchObject([{ id: r.id, may: ['go on', 'drop'] }]);
+    on = true;
+    expect(await two.it.act(r.id, 'go on')).toMatchObject({
+      refused: 'onchain_desk.open_elsewhere',
+      words: expect.stringContaining('open'),
+    });
+    expect(two.pay).not.toHaveBeenCalled();
+    // From now on it says so before anybody presses, and offers nothing else than to put it away.
+    expect(known(two.it.items.read()).filter((x) => x.id === r.id)).toMatchObject([
+      { may: ['drop'], words: expect.stringContaining('still open in a wallet') },
+    ]);
+    holds(its);
+    says(true);
+    expect(await goes).toMatchObject({ result: 'accepted' });
+    expect(b.all()).toBe(1);
+  });
   // Catches: an entry that was gone on with or put away elsewhere and is still offered here.
   it.each([
     ['a weekly buy', weekly],
@@ -1916,10 +2009,11 @@ describe('an order that is gone on with on another device', () => {
   ])('leaves the first one when it is pressed there: %s', async (_what, ask) => {
     for (const what of ['go on', 'drop'] as const) {
       localStorage.clear();
-      const { b, r, other, opened, card } = await cut(ask);
+      const early = what === 'go on',
+        { b, r, other, opened, card } = await cut(ask, early ? 'permission' : 'order');
       await other(what);
       const back = opened();
-      expect(card(back)).toMatchObject([{ state: 'unsure', may: ['go on'] }]);
+      expect(card(back)).toMatchObject([early ? { state: 'half way', may: ['go on', 'drop'] } : { state: 'unsure', may: ['go on'] }]);
       expect(await back.it.act(r.id, 'go on'), what).toMatchObject({ refused: 'next.put_away' });
       expect([b.all(), back.pay.mock.calls.length, card(back)]).toEqual([what === 'go on' ? 1 : 0, 0, []]);
       expect(JSON.stringify({ ...localStorage })).not.toContain(r.id);
@@ -1929,7 +2023,7 @@ describe('an order that is gone on with on another device', () => {
   it('leaves the list of the first one by itself, also where its permission is another one by now', async () => {
     for (const changed of [false, true]) {
       localStorage.clear();
-      const { b, other, opened, card, changes } = await cut(weekly);
+      const { b, other, opened, card, changes } = await cut(weekly, 'permission');
       await other('go on');
       if (changed) changes();
       const back = opened();
@@ -1983,12 +2077,12 @@ describe('an order that is gone on with on another device', () => {
     const back = opened();
     expect(await back.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.order_old' });
     expect(card(back)).toMatchObject([{ state: 'half way', may: ['go on', 'drop'] }]);
-    expect(await back.it.act(r.id, 'drop')).toEqual({ ok: true });
+    expect(await back.it.act(r.id, 'drop')).toMatchObject({ ok: true });
     expect([b.all(), back.pay.mock.calls.length, card(back)]).toEqual([0, 0, []]);
   });
   // Catches: an entry that stays on a page which was open all the while.
   it('leaves the first one too where its page is still open', async () => {
-    const { b, first, goes, says, other, card } = await cut(weekly);
+    const { b, first, goes, says, other, card } = await cut(weekly, 'permission');
     await other('go on');
     says(true);
     expect(await goes).toMatchObject({ result: 'refused' });
@@ -2036,6 +2130,67 @@ describe('a transaction that never arrives', () => {
     s.pay.mockImplementationOnce(async () => ((s.chain.waiting = 1), { is: 'sent', hash: `0x${'cd'.repeat(32)}` }));
     expect(await s.it.send(await reviewed(s, weekly), [])).toMatchObject({ result: 'unanswered' });
     expect(s.pay).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a transaction whose block can still be taken back', () => {
+  beforeEach(() => localStorage.clear());
+  /** The network turns down what places the order. */
+  const turned = async () => {
+    const s = stand(),
+      r = await reviewed(s, weekly);
+    const real = s.pay.getMockImplementation()!;
+    s.pay.mockImplementation(async (tx, ...rest) => {
+      if (!isAt(desk.contracts.accounts, tx.to)) return real(tx, ...rest);
+      [s.chain.down, s.chain.young] = [true, 3];
+      s.chain.nonce += 1;
+      return { is: 'sent', hash: `0x${'cd'.repeat(32)}` };
+    });
+    expect(await s.it.send(r, [])).toMatchObject({ result: 'refused', code: 'next.not_final', item: r.id });
+    s.pay.mockImplementation(real);
+    return { s, r, numbers: () => s.pay.mock.calls.filter(([tx]) => isAt(desk.contracts.accounts, tx.to)).map(([, , n]) => n) };
+  };
+  // Catches: two orders for one. What was turned down went out again under another number, then its block was taken back, and both counted.
+  it('is asked about under its own number and hash until it is certain, and counts when it goes in after all', async () => {
+    const { s, r, numbers } = await turned();
+    expect(known(s.it.items.read())).toMatchObject([{ id: r.id, state: 'unsure', may: ['go on'] }]);
+    expect(await s.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.not_final' });
+    s.chain.down = false;
+    expect(await s.it.act(r.id, 'go on')).toEqual({ ok: true });
+    expect(numbers()).toHaveLength(1);
+  });
+  it('goes out again under the same number when nobody has it any more', async () => {
+    const { s, r, numbers } = await turned();
+    [s.chain.down, s.chain.lost, s.chain.nonce] = [false, true, s.chain.nonce - 1];
+    expect(await s.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.never_arrived' });
+    s.chain.lost = false;
+    expect(await s.it.act(r.id, 'go on')).toEqual({ ok: true });
+    expect(numbers()[1]).toBe(numbers()[0]);
+  });
+  it('gets a new number once it was turned down for good', async () => {
+    const { s, r, numbers } = await turned();
+    s.chain.young = 0;
+    expect(await s.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.reverted' });
+    s.chain.down = false;
+    expect(await s.it.act(r.id, 'go on')).toEqual({ ok: true });
+    expect(numbers()[1]).toBe(numbers()[0]! + 1);
+  });
+  // Catches: a new number for an order whose first one was used by another transaction, in a block that is taken back afterwards.
+  it('keeps its number while the one that went in instead of it isn’t there for good', async () => {
+    const s = stand(),
+      r = await reviewed(s, weekly),
+      real = s.pay.getMockImplementation()!;
+    s.pay.mockImplementation(async (tx, ...rest) => {
+      if (!isAt(desk.contracts.accounts, tx.to)) return real(tx, ...rest);
+      [s.chain.lost, s.chain.young] = [true, 1];
+      s.chain.nonce += 1;
+      return { is: 'sent', hash: `0x${'cd'.repeat(32)}` };
+    });
+    expect(await s.it.send(r, [])).toMatchObject({ result: 'unanswered', item: r.id });
+    expect(await s.it.act(r.id, 'go on')).toMatchObject({ ok: true, words: expect.stringContaining('No answer yet') });
+    expect(s.pay).toHaveBeenCalledTimes(2);
+    s.chain.young = 0;
+    expect(await s.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.replaced' });
   });
 });
 
@@ -2747,6 +2902,9 @@ describe('what is said of it', () => {
     expect(plan('TEST something about WETH').words).toBe('TEST something about ETH');
     expect(order({ note: 'TEST something else' }).words).toBe('TEST something else');
     expect(order({ state: 'stored', note: "CoW's order book did not answer. Trying again." }).words).toContain('hasn’t been handed over');
+    expect(order({ state: 'stored', note: 'You froze your account, so this order waits here and is not handed over.' }).words).toContain(
+      'You froze',
+    );
     expect(order({ state: 'refused', note: 'CoW refused it: TooMuch' }).words).toContain('(“TooMuch”)');
     const s = stand({
       view: {

@@ -152,7 +152,8 @@ export interface Since {
   at: Time;
   /** The change of the contracts themselves, so that a price that moved is no change of open interest. */
   held: number;
-  price: number;
+  /** Null: no price of now, while prices reconnect for example. */
+  price: number | null;
 }
 /** By the hours they cover. */
 export type Told = Readonly<Record<number, Readonly<Record<MarketId, InterestSince>>>>;
@@ -260,7 +261,7 @@ export class Interest {
           held = num(one?.change),
           then = positive(one?.mark),
           mark = this.now.get(id)?.mark;
-        return one && held !== null && then !== null && mark ? { at: one.from, held, price: mark / then - 1 } : null;
+        return one && held !== null ? { at: one.from, held, price: mark && then !== null ? mark / then - 1 : null } : null;
       };
     const start = this.start(now, span);
     return (id) => {
@@ -309,6 +310,8 @@ export interface Row {
   interestFrom: Time | null;
   /** The time it covers, in words: a market that was listed two hours ago has "2h" under 24. */
   interestCovers: string | null;
+  /** Whether that is the whole time that was asked for. */
+  interestWhole: boolean;
   /** The rate of now, times the hours of a year. Above zero longs pay. */
   funding: number | null;
   rate: Dec | null;
@@ -387,6 +390,7 @@ export function rowsOf({ markets, quotes, days, now, span, since, exactListings 
       interestPrice: held?.price ?? null,
       interestFrom: held?.at ?? null,
       interestCovers: held ? coversOf(now, held.at, span) : null,
+      interestWhole: held !== null && coversWhole(now, held.at, span),
       funding: rate === null || !every ? null : (rate * YEAR_HOURS) / every,
       rate: q.funding?.rate ?? null,
       every: every ?? null,
@@ -458,10 +462,11 @@ export function heldTo(rows: readonly Row[], ids: readonly MarketId[], all: read
   return [...ids.flatMap((id) => by.get(id) ?? []), ...rows.filter((row) => !was.has(row.id))];
 }
 
+const coversWhole = (now: Time, from: Time, span: Span): boolean => now - from >= span * HOUR * 0.95;
 /** The time a change of open interest really covers: "1h", or "23m" as long as it hasn't been noted for an hour. */
 export function coversOf(now: Time, from: Time, span: Span): string {
   const age = now - from;
-  if (age >= span * HOUR * 0.95) return `${span}h`;
+  if (coversWhole(now, from, span)) return `${span}h`;
   return age >= HOUR ? `${Math.floor(age / HOUR)}h` : `${Math.max(1, Math.floor(age / MINUTE))}m`;
 }
 export const middleOf = (all: readonly (number | null)[]): number | null => {

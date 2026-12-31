@@ -48,12 +48,12 @@ import {
   stateOf,
   runsSay,
   short,
-  STATE,
   sum,
   whoSees,
   withOf,
 } from './words.ts';
 import { Before } from './before.tsx';
+import { MyCode } from './my-code.tsx';
 import './pay.css';
 
 const TABS: readonly (readonly [PayWay, string])[] = [
@@ -204,6 +204,7 @@ export function GlassPay({
               ''
             )))}
       </p>
+      {f.way === 'ask' ? <MyCode says="Or tell them your name. They can also scan this." go={(to) => open('me', to)} /> : null}
     </div>
   );
 }
@@ -559,7 +560,7 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
         <div className="m-facts">
           {x.each.map((e) => (
             <Row key={e.at} name={fullDay(e.at)}>
-              {STATE[e.state][0]}
+              {stateOf(e)[0]}
             </Row>
           ))}
         </div>

@@ -13,7 +13,6 @@
 import type { AssistantInvite, AssistantDecision, AssistantJob, AssistantReply } from '@intafaced/contracts/identity-assistant-procedures';
 import type { Dec, Live, Time } from '../plug.ts';
 import type { Letters } from './letters.ts';
-import type { Pairing } from './rooms/ai.ts';
 
 // ---------------------------------------------------------------- answers
 
@@ -382,8 +381,6 @@ export type { AssistantInvite, AssistantJob, AssistantProposal } from '@intaface
 
 export interface AssistantInbox {
   owner: string;
-  /** Fetched when somebody connects an assistant. */
-  pairing(): Promise<Pairing>;
   now: Live<{ enabled: boolean; invite?: AssistantInvite | undefined; canStart?: boolean | undefined; jobs: AssistantJob[] }>;
   decide(input: AssistantDecision): Promise<AssistantReply>;
 }
@@ -546,6 +543,16 @@ export interface Closing {
   /** The last time it was due it stayed open, because of this. */ stopped: { at: Time; why: readonly string[] } | null;
 }
 
+/** What a freeze leaves at the exchange: it ends the stops we set and takes back only what we send by ourselves. */
+export interface LeftStanding {
+  /** Stops it ended, as long as what they protected is still held and nothing else protects it. */
+  stops: readonly { id: string; coin: string; holds: 'long' | 'short' | 'coin'; size: Dec; price: Dec }[];
+  /** Orders that can still open something. `stopCannotFollow`: we were to set its stop once it fills, and can't now. */
+  orders: readonly { id: string; coin: string; side: 'buy' | 'sell'; size: Dec; price: Dec; stopCannotFollow: boolean }[];
+  /** An account of theirs couldn't be read, so there may be more. */
+  unread: boolean;
+}
+
 // ---------------------------------------------------------------- the part of the plug
 
 export interface Person {
@@ -576,6 +583,8 @@ export interface Person {
   settings: Live<Settings>;
   /** What still stands in the way of closing the account, and what stays the person's own. Asked fresh each time; `no`: why nobody can say. */
   closing(): Promise<Closing | { no: string }>;
+  /** What their freeze left at the exchange. Asked fresh each time, and it fails where nobody can say. */
+  leftStanding(): Promise<LeftStanding>;
 
   before(order: PersonOrder): Before;
   do(order: PersonOrder): Promise<Answer>;

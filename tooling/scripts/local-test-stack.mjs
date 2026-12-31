@@ -908,6 +908,8 @@ async function stopProc(name, rec) {
   process.kill(rec.pid, 'SIGTERM');
   for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(rec)) return 'stopped';
   if (ownedAlive(rec)) process.kill(rec.pid, 'SIGKILL');
+  // It holds its port and its files until it is gone, and whoever takes its place asks for them at once.
+  for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(rec)) break;
   return 'killed after 10s';
 }
 
@@ -1971,7 +1973,8 @@ function commonEnv(secrets, name, port) {
     LOG_LEVEL: 'info',
     OTEL_ENABLED: 'false',
     DATABASE_SSL: 'false',
-    DATABASE_POOL_MAX: pgDurable() || TWO_CONN_SERVICES.has(name) ? '2' : '1',
+    // A personal freeze and a balance read have room beside a bank transaction on the durable stack.
+    DATABASE_POOL_MAX: pgDurable() && name === 'svc-bank' ? '4' : pgDurable() || TWO_CONN_SERVICES.has(name) ? '2' : '1',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
     ...edgeTrust(secrets.edgePrincipalPrivateKey),
@@ -2054,6 +2057,7 @@ async function startCardIssuer() {
     .createHash('sha256')
     .update(fs.readFileSync(file))
     .update(fs.readFileSync(path.join(path.dirname(file), 'maker.mjs')))
+    .update(fs.readFileSync(path.join(path.dirname(file), 'supplier.mjs')))
     .update(fs.readFileSync(path.join(path.dirname(file), 'issuer-recovery.mjs')))
     .digest('hex');
   const url = urlOf(name) + '/health';
@@ -2853,6 +2857,9 @@ const invitationPart = () => scriptPart('invitation', baseEnv(), `${INVITATION_O
 const railStatementsPart = () => scriptPart('rail-statements', baseEnv(), `${urlOf('rail-statements')}/health`);
 const walletProviderPart = () => scriptPart('test-wallet-provider', testWalletProviderEnv(), `${urlOf('test-wallet-provider')}/health`);
 
+/** Whom the wallet asks before it sends something to a protected account. The word stays on this machine: it is no part of what the process is started with. */
+const walletAsks = () => ({ chainRecord: chainRecordPath(STATE), url: urlOf('protocol'), secret: readJson(P.secrets).internal });
+
 function helperArgsFor(name, env) {
   if (name === 'invitation') return { port: PORTS.invitation };
   if (name === 'apex') return { port: PORTS.apex };
@@ -2867,6 +2874,7 @@ function helperArgsFor(name, env) {
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
       rpcUrls: walletNodeUrls(env.TEST_WALLET_PROVIDER_RPC_URLS),
       noPasskey: env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
+      asks: walletAsks(),
     };
   }
   if (name === 'test-venue') {
@@ -4554,6 +4562,7 @@ async function runCli() {
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
       rpcUrls: walletNodeUrls(process.env.TEST_WALLET_PROVIDER_RPC_URLS),
       noPasskey: process.env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
+      asks: walletAsks(),
     });
   else if (cmd === '__serve-test-venue') await serveTestVenue(helperArgsFor('test-venue', process.env));
   else if (cmd === '__serve-test-venue-b')

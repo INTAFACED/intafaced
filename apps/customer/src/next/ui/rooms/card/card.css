@@ -323,6 +323,9 @@
 .cd-one:is(.returned, .won) strong {
   color: rgb(var(--u));
 }
+.cd-one.returned strong.cd-even {
+  color: var(--w3);
+}
 /* The one that just came makes its own room and lies there lit for a moment. */
 .cd-one.came {
   animation: cd-came 0.5s var(--ease);
@@ -706,5 +709,35 @@
 @media (prefers-reduced-motion: reduce) {
   :is(.cd-one.came, .cd-one.came > button, .cd-no, .cd-body) {
     animation: none;
+  }
+}
+.cd-reference {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* The pass lives below the purchase history. Leave room for the full
+   confirmation even when the history fills the centre column. */
+.glass .cd .cd-bought,
+.glass .cd.fresh .cd-side > :first-child {
+  overflow: hidden auto;
+}
+.glass .cd.fresh .cd-side > :first-child {
+  flex: 0 1 auto;
+}
+.glass .cd .cd-bought .cd-list {
+  flex: 1 0 150px;
+}
+.glass .cd .cd-none.cd-pad {
+  padding: 4px 18px 18px;
+}
+.glass .cd .cd-pass {
+  flex: none;
+  padding-bottom: 8px;
+  & > button {
+    padding-inline: 18px;
+  }
+  & > .cd-body {
+    padding: 6px 18px 14px;
   }
 }

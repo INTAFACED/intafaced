@@ -1,40 +1,39 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { isZero } from '../../../base/dec.ts';
+import { isZero, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
-import { useLack } from '../../pay/acts.ts';
+import { useComing, useLack } from '../../pay/acts.ts';
 import { at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
-import { Letter, Sum, brief, canUse, useAsked } from '../family.tsx';
+import { receiptLine } from './received-invoice.ts';
+import { Letter, Sum, canUse, useAsked, fromMinor } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
+import type { Page } from '../../columns/trail.ts';
+import { Bring, useSource } from './bring.tsx';
 import { Camera } from './camera.tsx';
-import { splitSays, billSays, canBePaid, cantPay, isSent, meantBy, opensAs, useBill, type Meant } from './state.ts';
+import { shopSays, splitSays, billSays, codeSays, canBePaid, cantPay, isSent, meantBy, opensAs, useBill, type Meant } from './state.ts';
 
 /** What a press in this room can begin. */
 export interface Begins {
   people(asked: PayAsked): void;
   address(to: string): void;
   bill(id: string): void;
+  /** Money that comes over from Spending or trading first: its review, or the page of what is on its way. */
+  bring(page: Page): void;
 }
 /** The first figure of the room: all they can pay with, and what of it goes to a person. */
 export function Can(): JSX.Element {
   const { spend } = usePlug(),
-    all = useKnown(spend?.now),
-    { leave } = useContext(HouseIs);
+    all = useKnown(spend?.now);
   if (!all) return <CanSend />;
   return (
     <div className="py-can" aria-live="polite">
       <h2>You can spend</h2>
       <Sum>{canUse(all.now)}</Sum>
       <p className="rk-note">{splitSays(all)}</p>
-      {isZero(all.now) && all.parts.every((one) => one.amount !== null) ? (
-        <button type="button" className="m-copy" onClick={() => leave?.({ room: 'money', part: 'add' })}>
-          Add money
-        </button>
-      ) : null}
     </div>
   );
 }
@@ -42,19 +41,34 @@ export function Can(): JSX.Element {
 export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
   const { pay, spend } = usePlug(),
     now = useKnown(pay?.now),
-    besides = useKnown(spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
-    { leave } = useContext(HouseIs);
+    besides = useKnown(spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null;
   return (
     <div className="py-can" aria-live="polite">
       <h2>You can send now</h2>
       <Sum>{now ? canUse(now.most) : '…'}</Sum>
       <p className="rk-note">{after ?? canSay(now, besides)}</p>
-      {now && !now.off && now.most !== null && isZero(now.most) ? (
-        <button type="button" className="m-copy" onClick={() => leave?.({ room: 'money', part: 'add' })}>
-          Add money
-        </button>
-      ) : null}
     </div>
+  );
+}
+/** Nothing is there to pay with: the first thing under that figure is the way to money. `sent`: it is for somebody, so only the wallet counts. */
+function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element | null {
+  const plug = usePlug(),
+    all = useKnown(plug.spend?.now),
+    now = useKnown(plug.pay?.now),
+    source = useSource(plug),
+    coming = useComing(),
+    { leave } = useContext(HouseIs),
+    none =
+      sent || !all
+        ? !!now && !now.off && now.most !== null && isZero(now.most)
+        : isZero(all.now) && all.parts.every((one) => one.amount !== null);
+  if (!none) return null;
+  return source || coming ? (
+    <Bring goes={begins.bring} />
+  ) : (
+    <button type="button" className="m-copy py-add" onClick={() => leave?.({ room: 'money', part: 'add' })}>
+      Add money
+    </button>
   );
 }
 const canSay = (now: PayNow | null, besides: Dec | null): string =>
@@ -63,8 +77,14 @@ const canSay = (now: PayNow | null, besides: Dec | null): string =>
     : (now.off ??
       (now.most === null
         ? 'Your wallet can’t be read right now. We keep asking.'
-        : now.saved
-          ? `From your wallet. ${canUse(now.saved)} of it earns in your savings, and comes back first.`
+        : now.saved !== undefined
+          ? splitSays({
+              bills: null,
+              parts: [
+                { pocket: 'wallet', amount: sub(now.most, now.saved ?? '0') },
+                { pocket: 'savings', amount: now.saved },
+              ],
+            })
           : `From your wallet.${besides && !isZero(besides) ? ` ${cash(besides)} more is in Spending.` : ''}`));
 
 const Go = ({ press, face, title, children }: { press(): void; face: ReactNode; title: ReactNode; children?: ReactNode }): JSX.Element => (
@@ -84,6 +104,15 @@ const mark = (of: string): JSX.Element => (
 );
 export const shortAddress = (to: string): string => `${to.slice(0, 6)}…${to.slice(-4)}`;
 
+/** A sale opens in the till's own room where that is open here, else on its public page. */
+function useSale(): (code: string) => void {
+  const rooms = useKnown(usePlug().more?.rooms),
+    { leave } = useContext(HouseIs);
+  return (code) =>
+    leave && rooms?.some((one) => one.name === 'till')
+      ? leave({ room: 'more', part: `till/pay/${code}` })
+      : location.assign(`/pay/${code}`);
+}
 /** The one line: a name, an address, a link or a code. What it understood stands under it, and Enter takes the first of it. */
 export function Line({
   engine,
@@ -106,6 +135,7 @@ export function Line({
       if (is.is === 'bill') begins.bill(is.id);
     },
     [camera, look] = useState(false),
+    sale = useSale(),
     people = useKnown(usePlug().pay?.people) ?? [],
     meant = meantBy(text, engine),
     lack = useLack(meant.is === 'people' && isSent(meant) ? (meant.asked.amount ?? null) : null),
@@ -137,6 +167,7 @@ export function Line({
   return (
     <>
       {figure ? isSent(meant) ? <CanSend /> : <Can /> : null}
+      {figure && !camera ? <Empty sent={isSent(meant)} begins={begins} /> : null}
       <div className="py-line">
         <Sign of="find" />
         <input
@@ -213,7 +244,27 @@ export function Line({
             </Go>
           ) : null}
           {meant.is === 'shop' ? (
-            <p className="rk-note">That is a shop’s code. Those can’t be paid here yet. Nothing was opened, and nothing was sent.</p>
+            <div className="py-says-code">
+              {meant.code && codeSays(meant.code).length ? (
+                <>
+                  <b>The code says</b>
+                  <dl>
+                    {codeSays(meant.code).map(([name, is]) => (
+                      <div key={name}>
+                        <dt>{name}</dt>
+                        <dd>{is}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </>
+              ) : null}
+              <p className="rk-note">We can’t verify this shop or pay this code yet.</p>
+            </div>
+          ) : null}
+          {meant.is === 'sale' ? (
+            <Go press={() => done(() => sale(meant.code))} face={mark('link')} title="Open this sale">
+              You see what it is and what it costs before you pay
+            </Go>
           ) : null}
           {meant.is === 'other money' ? <p className="rk-note">People are paid in dollars here. Write the sum in dollars.</p> : null}
           {meant.is === 'bank' ? (
@@ -269,8 +320,16 @@ export const Examples = ({ press }: { press?: (line: string) => void }): JSX.Ele
     })}
   </div>
 );
-export function Ways({ begins }: { begins: Begins }): JSX.Element {
-  const links = useKnown(usePlug().pay?.now)?.links,
+export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart['bank']; invoice: (id: string) => void }): JSX.Element {
+  const invoices = useAsked(
+    useCallback(() => bank.home(), [bank]),
+    8000,
+  );
+  const home = invoices.is;
+  const plug = usePlug(),
+    links = useKnown(plug.pay?.now)?.links,
+    hasTill = useKnown(plug.more?.rooms)?.some((one) => one.name === 'till'),
+    { leave } = useContext(HouseIs),
     all: readonly (readonly [string, string, string, PayAsked])[] = [
       ['in', 'Ask for money', 'They pay it with one press, or say no.', { way: 'ask' }],
       ['people', 'Split a bill', 'Each their share, and you see who paid.', { way: 'split' }],
@@ -283,6 +342,36 @@ export function Ways({ begins }: { begins: Begins }): JSX.Element {
           {why}
         </Go>
       ))}
+      {home?.orders
+        .filter(
+          (o) =>
+            o.reference &&
+            (o.stage === 'waiting' ||
+              o.stage === 'reserved' ||
+              o.stage === 'cancelling' ||
+              o.stage === 'review' ||
+              o.stage === 'submitting'),
+        )
+        .map((o) => (
+          <Go
+            key={o.id}
+            press={() => invoice(o.plan)}
+            face={mark('out')}
+            title={`${home.payees.find((p) => p.id === o.payee)?.name ?? 'Invoice'} · ${o.reference}`}
+          >
+            ${fromMinor(o.debit)} · {o.missing ? `$${fromMinor(o.missing)} missing` : receiptLine(o)}
+          </Go>
+        ))}
+      {home?.directory.length && home.invoices ? (
+        <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
+          Check the bank account and pay now or on the due day.
+        </Go>
+      ) : null}
+      {hasTill && leave ? (
+        <Go press={() => leave({ room: 'more', part: 'till' })} face={mark('wallet')} title="Take a payment">
+          Somebody stands in front of you and pays with their phone.
+        </Go>
+      ) : null}
     </div>
   );
 }
@@ -297,7 +386,12 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
       useCallback(() => engine.card.tillReady(), [engine]),
       30_000,
     ),
-    card = cards.is?.find((x) => x.status !== 'closed') ?? null;
+    card = cards.is?.find((x) => x.status !== 'closed') ?? null,
+    id = card?.status === 'active' ? card.id : null,
+    report = useAsked(
+      useCallback(async () => (id ? engine.card.report(id) : undefined), [engine, id]),
+      id ? 3000 : null,
+    );
   return (
     <button type="button" className="py-shop" onClick={() => leave?.({ room: 'more', part: 'card' })}>
       <Plate engine={engine.card} card={card ?? undefined} name={card ? card.purpose?.trim() || 'Everyday' : undefined} />
@@ -305,9 +399,11 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
         <b>At a shop</b>
         <small>
           {card
-            ? card.status === 'active'
-              ? `Your card pays up to ${brief(card.perAuthorizationLimit)} at once.`
-              : 'Your card is frozen.'
+            ? cards.lost !== null || report.lost !== null
+              ? 'Your card can’t be read right now.'
+              : id && !report.is
+                ? 'Reading your card'
+                : shopSays(card, report.is)
             : cards.is
               ? makes.is === true
                 ? 'Your card lies ready. One press makes it yours.'
@@ -396,11 +492,10 @@ export function Bill({
           )}
           {now.card ? (
             <p className={now.lacks ? 'rk-warn' : 'rk-note'}>
-              {now.has === null
-                ? 'What Spending has can’t be read yet.'
-                : now.lacks
-                  ? `Spending has ${canUse(now.has)}, and this needs ${cash(amount!)}.`
-                  : `Spending has ${canUse(now.has)}. It is paid from there, with no fee.`}
+              {now.has === null ? 'How much this card can spend can’t be read yet.' : `This card can spend ${canUse(now.has)} now.`}
+              {now.why ? ` ${now.why}` : ''}
+              {now.spending !== null && now.spending !== now.has ? ` Spending has ${canUse(now.spending)}.` : ''}
+              {now.ready ? ' Pay from Spending, with no fee.' : ''}
             </p>
           ) : null}
           {now.bad ? (
@@ -412,7 +507,15 @@ export function Bill({
             <button type="button" className="press" onClick={() => leave?.({ room: 'more', part: 'card' })}>
               Get your card
             </button>
-          ) : now.lacks ? (
+          ) : now.lacks && !now.pressed && now.card && !now.needsMoney ? (
+            <button
+              type="button"
+              className="press"
+              onClick={() => leave?.({ room: 'more', part: now.card ? `card/${now.card.id}` : 'card' })}
+            >
+              See card
+            </button>
+          ) : now.needsMoney && !now.pressed ? (
             <button type="button" className="press" onClick={() => leave?.({ room: 'money', part: 'add' })}>
               Add money
             </button>

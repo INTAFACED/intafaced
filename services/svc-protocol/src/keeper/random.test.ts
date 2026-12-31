@@ -48,6 +48,7 @@ import {
 import { nobody, numbers, StoryNet, type Fact, type Numbers, type State } from './story-net.testkit.js';
 import { protectedAccountUse } from './use.js';
 import { isIn, ProtectedAccountWarnings, warningOf, watchedChain, type Followed, type Warning } from './warnings.js';
+import { memorySendNotes } from './sends.testkit.js';
 import { MemoryFollowStore } from './warnings.testkit.js';
 import { keeperPlaces, SAFE_CODE_HASHES } from './where.js';
 
@@ -217,6 +218,9 @@ class Story {
       places,
       open: () => keeperClient(SERVICE_NODE),
       since: (chainId, account) => this.store.since(chainId, account),
+      whileFrozen: { heldFor: async () => null },
+      whichWallet: { against: async () => null },
+      sends: memorySendNotes(),
       vouches: this.vouches,
     });
     const now = () => this.warnings;
@@ -434,6 +438,11 @@ class Story {
       press.out = out;
       this.say(`   ${by.name} ${order.do}: ${out.result} ${'code' in out ? out.code : out.words.slice(0, 40)}`);
       count(`${order.do} ${out.result}`);
+      // Nothing else that is on its way keeps somebody from a stop.
+      if ((order.do === 'stop' || order.do === 'alive') && out.result === 'refused')
+        expect(['next.still_sending', 'next.busy', 'protocol.protected_account_still_out'], `${by.name} ${order.do}`).not.toContain(
+          out.code,
+        );
       // Nothing begins with a wallet that can't send, or of which nobody knows it.
       const named = order.do === 'take' ? order.everyday : order.do === 'everyday' ? order.wallet : null;
       if (has !== 'sends' && by.has.read() === has && (order.do === 'protect' || order.do === 'inherit' || named !== null))

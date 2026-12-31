@@ -1,5 +1,19 @@
-import { MOST_MONTHS } from '@intafaced/get-paid-contract';
-import type { Back, Came, Group, Member, Morning, Needs, Offer, Page, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
+import { AHEAD_DAYS, MOST_MONTHS } from '@intafaced/get-paid-contract';
+import type {
+  Ahead,
+  Back,
+  Came,
+  Group,
+  Member,
+  Morning,
+  Needs,
+  Offer,
+  Page,
+  Payment,
+  Purchase,
+  Seat,
+  Why,
+} from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
 import { nowOf, sees } from './app.js';
 import { stateOfPayment, type Verdict } from './judge.js';
@@ -8,9 +22,11 @@ import { LASTS } from './months.js';
 import {
   cameUnits,
   groupBy,
+  isByCard,
   isGone,
   isIn,
   isNearEnd,
+  isOnlyOnce,
   isUnsigned,
   payingOf,
   toSignOf,
@@ -36,14 +52,23 @@ function backsOf(pay: PaymentRow, backs: readonly PaymentRow[]) {
   return {
     back: sumOf(mine.filter(isIn).map(cameUnits)),
     coming: sumOf(mine.filter((b) => !isIn(b) && !isGone(b) && b.signature !== null).map((b) => BigInt(b.units))),
+    // Only one that nothing can take back has reached them.
+    backAt: isoOr(
+      mine
+        .filter((b) => b.outcome === 'paid')
+        .map((b) => b.seen_at)
+        .reduce((a, b) => (a === null || (b !== null && b > a) ? b : a), null),
+    ),
   };
 }
 
 function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdict; backs: readonly PaymentRow[] }): Payment {
-  const { state, why } = stateOfPayment(payingOf(p), { verdict, now: nowOf(app), sends: app.sends === 'on' });
-  const { back, coming } = backsOf(p, backs);
+  const byCard = p.how === 'card';
+  const { state, why } = stateOfPayment(payingOf(p), { verdict, now: byCard ? 1n : nowOf(app), sends: byCard || app.sends === 'on' });
+  const { back, coming, backAt } = backsOf(p, backs);
   return {
     id: p.id,
+    how: p.how,
     n: p.n,
     amount: toAmount(isIn(p) ? cameUnits(p) : BigInt(p.units)),
     state,
@@ -53,8 +78,10 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
     payBefore: iso(p.valid_before),
     covers: p.covers_from === null || p.covers_until === null ? null : { from: iso(p.covers_from), until: iso(p.covers_until) },
     transaction: transactionOf(app, p.seen_tx),
+    paidAt: isIn(p) ? isoOr(p.seen_at) : null,
     back: toAmount(back),
     backComing: toAmount(coming),
+    backAt,
   };
 }
 
@@ -100,7 +127,7 @@ export function shutOf(
   offer: OfferRow,
   { group, paid }: { group: Pick<GroupRow, 'chat_id' | 'trouble'> | null; paid: boolean },
 ): Page['shut'] {
-  if (offer.kind === 'invoice' && paid) return 'paid';
+  if (isOnlyOnce(offer) && paid) return 'paid';
   if (offer.state !== 'open') return offer.state;
   if (offer.due_at !== null && offer.due_at.getTime() <= Date.now()) return 'overdue';
   if (group !== null && (group.chat_id === null || group.trouble !== null)) return 'door';
@@ -147,6 +174,8 @@ export async function pageOf(app: App, offer: OfferRow, { group, shut }: { group
     leader: leader(offer),
     group: group === null ? null : { chat: group.chat, title: group.title, ready: group.chat_id !== null && group.trouble === null },
     invoice: invoiceOf(offer),
+    shop: offer.shop,
+    dueAt: offer.due_at?.toISOString() ?? null,
     shut,
     network: networkOf(app),
     practice: app.practice !== null,
@@ -183,7 +212,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
       const again = running && now !== null && isNearEnd(w, now);
       const can: Purchase['can'] = [];
       if (state === 'to_sign') can.push('sign');
-      if (running) can.push('stop');
+      if (running && !isByCard(w)) can.push('stop');
       if (cheaper || again) can.push('renew');
       if (running && member.seat === 'left') can.push('stay');
       return {
@@ -250,7 +279,9 @@ export function memberOf(app: App, w: Whole): Member {
     // A month that nobody has signed, or whose time is far, isn't the leader's money and isn't shown as if it were.
     payments: payments
       .filter((p) => isIn(p) || (p.signature !== null && now !== null && p.valid_after < now))
-      .map((p) => paymentOf(app, p, { verdict, backs })),
+      .map((p) => paymentOf(app, p, { verdict, backs }))
+      // That somebody froze their account is theirs to know. Their leader sees that it hasn't come.
+      .map((p) => (p.why === 'paused' ? { ...p, why: null } : p)),
     joinedAt: member.created_at.toISOString(),
   };
 }
@@ -279,6 +310,9 @@ export async function offerViews(app: App, offers: readonly OfferRow[], known?: 
       group: o.group_id === null ? null : (views.get(o.group_id) ?? null),
       state: o.state,
       invoice: invoice === null ? null : { ...invoice, paid: came.length > 0 },
+      shop: o.shop,
+      dueAt: o.due_at?.toISOString() ?? null,
+      paid: isOnlyOnce(o) && came.length > 0,
       members: o.kind === 'member' ? mine.filter((w) => isMember(app, w)).length : mine.filter((w) => w.payments.some(isIn)).length,
       got: toAmount(sumOf(came.map(cameUnits)) - sumOf(back.map(cameUnits))),
       createdAt: o.created_at.toISOString(),
@@ -286,6 +320,71 @@ export async function offerViews(app: App, offers: readonly OfferRow[], known?: 
   });
 }
 
+interface Line {
+  readonly w: Whole;
+  readonly p: PaymentRow;
+  readonly at: bigint;
+  readonly back: bigint;
+  readonly coming: bigint;
+  readonly backAt: string | null;
+}
+export const cameTo = (w: Whole): Line[] =>
+  w.payments.flatMap((p) => (isIn(p) && p.seen_at !== null ? [{ w, p, at: p.seen_at, ...backsOf(p, w.backs) }] : []));
+export const cameOf = (app: App, { w, p, at, back, coming, backAt }: Line): Came => ({
+  id: p.id,
+  member: w.member.id,
+  from: w.member.name,
+  how: p.how,
+  wallet: p.from_wallet,
+  ref: p.ref,
+  for: w.offer.title,
+  kind: w.offer.kind,
+  code: w.offer.code,
+  amount: toAmount(cameUnits(p)),
+  back: toAmount(back),
+  backComing: toAmount(coming),
+  backAt,
+  at: iso(at),
+  final: p.outcome !== null,
+  transaction: transactionOf(app, p.seen_tx),
+  left: toAmount(cameUnits(p) - back - coming),
+});
+const QUARTER = 900n,
+  MOST_GO = 50;
+type Goes = Ahead['goes'][number];
+/** Whoever has signed and is charged for none of it, and why. Trouble with the group itself isn't theirs, and stands at the group. */
+const HELD: Partial<Record<Why, Goes['why']>> = { price: 'price', left: 'out', seat: 'out' };
+/** What was signed for the days ahead and would be sent if its day were now, and whose time ends in them. */
+export function aheadOf(judged: readonly { w: Whole; v: Verdict }[], now: bigint): Ahead {
+  const until = now + BigInt(AHEAD_DAYS) * 86_400n;
+  const days = new Map<bigint, { units: bigint; count: number }>();
+  const goes: { readonly end: bigint; readonly one: Goes }[] = [];
+  for (const { w, v } of judged) {
+    if (w.offer.kind !== 'member' || !['on', 'going', 'door', 'short', 'ends'].includes(v.state)) continue;
+    const signed = w.payments.filter((p) => v.later.has(p.id));
+    for (const p of signed) {
+      const from = p.valid_after + 1n;
+      if (from > until || v.later.get(p.id) !== null) continue;
+      const at = from - (from % QUARTER);
+      const day = days.get(at) ?? { units: 0n, count: 0 };
+      days.set(at, { units: day.units + BigInt(p.units), count: day.count + 1 });
+    }
+    const held = signed[0] ? v.later.get(signed[0].id) : null;
+    const why = v.state === 'ends' ? 'stopped' : signed.length === 0 ? 'unsigned' : held ? HELD[held] : undefined;
+    if (why && v.paidUntil !== null && v.paidUntil > now && v.paidUntil <= until)
+      goes.push({ end: v.paidUntil, one: { member: w.member.id, offer: w.offer.given, name: w.member.name, at: iso(v.paidUntil), why } });
+  }
+  goes.sort((a, b) => (a.end === b.end ? (a.one.member < b.one.member ? -1 : 1) : a.end < b.end ? -1 : 1));
+  const all = [...days].sort(([a], [b]) => (a < b ? -1 : 1));
+  return {
+    until: iso(until),
+    amount: toAmount(sumOf(all.map(([, d]) => d.units))),
+    count: all.reduce((n, [, d]) => n + d.count, 0),
+    days: all.map(([at, d]) => ({ at: iso(at), amount: toAmount(d.units), count: d.count })),
+    goes: goes.slice(0, MOST_GO).map(({ one }) => one),
+    more: Math.max(0, goes.length - MOST_GO),
+  };
+}
 const MOST_CAME = 300,
   MOST_READ = 5_000;
 /** Everything in it is read from the same rows, so the sum on top is always the sum of its lines. */
@@ -294,33 +393,16 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
   const now = nowOf(app);
   const from = BigInt(Math.floor(since.getTime() / 1000));
   const [offers, groups, mine, bought] = await Promise.all([
-    sql<OfferRow[]>`SELECT * FROM offers WHERE owner = ${me} ORDER BY created_at DESC LIMIT 200`,
+    // A busy till would crowd out everything else they sell. Its sales stand in `came`.
+    sql<OfferRow[]>`SELECT * FROM offers WHERE owner = ${me} AND kind <> 'sale' ORDER BY created_at DESC LIMIT 200`,
     sql<GroupRow[]>`SELECT * FROM groups WHERE owner = ${me} ORDER BY created_at DESC LIMIT 20`,
     wholes(sql, sql`o.owner = ${me}`, MOST_READ),
     wholes(sql, sql`m.user_id = ${me}`, 100),
   ]);
   const judged = mine.map((w) => ({ w, v: verdictOn(app, w) }));
-  const lines = mine.flatMap((w) =>
-    w.payments
-      .filter((p) => isIn(p) && p.seen_at !== null && p.seen_at >= from)
-      .map((p) => ({ w, p, at: p.seen_at ?? 0n, ...backsOf(p, w.backs) })),
-  );
+  const lines = mine.flatMap(cameTo).filter(({ at }) => at >= from);
   lines.sort((a, b) => (a.at === b.at ? (a.p.id < b.p.id ? 1 : -1) : a.at < b.at ? 1 : -1));
-  const came = lines.slice(0, MOST_CAME).map(({ w, p, at, back, coming }): Came => ({
-    id: p.id,
-    member: w.member.id,
-    from: w.member.name,
-    wallet: p.from_wallet,
-    for: w.offer.title,
-    kind: w.offer.kind,
-    amount: toAmount(cameUnits(p)),
-    back: toAmount(back),
-    backComing: toAmount(coming),
-    at: iso(at),
-    final: p.outcome !== null,
-    transaction: transactionOf(app, p.seen_tx),
-    left: toAmount(cameUnits(p) - back - coming),
-  }));
+  const came = lines.slice(0, MOST_CAME).map((line) => cameOf(app, line));
   const going = judged.flatMap(({ w, v }) => w.payments.filter((p) => v.send.has(p.id) && p.short_since === null));
   const unsure = lines.filter(({ p }) => p.outcome === null);
   const settles = app.head === null ? null : Number(app.head.time - app.head.final.time);
@@ -352,6 +434,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
         amount: toAmount(BigInt(w.offer.units)),
         until: iso(v.inUntil ?? 0n),
       })),
+    ahead: now === null || mine.length >= MOST_READ ? null : aheadOf(judged, now),
     members: {
       now: running.length,
       fresh: running.filter(({ w }) => w.member.created_at >= since).length,
@@ -370,10 +453,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
 
 function needsOf(
   judged: readonly { w: Whole; v: Verdict }[],
-  {
-    groups,
-    lines,
-  }: { groups: readonly GroupRow[]; lines: readonly { w: Whole; p: PaymentRow; at: bigint; back: bigint; coming: bigint }[] },
+  { groups, lines }: { groups: readonly GroupRow[]; lines: readonly Line[] },
 ): Needs[] {
   const needs: Needs[] = [];
   for (const g of groups) {

@@ -9,7 +9,13 @@ use super::{
 };
 use crate::db::{Store, StoreError, with_client};
 use crate::errors::Refusal;
-use crate::transfers::ports::SecurityLock;
+use crate::transfers::ports::{LockState, SecurityLock};
+
+/// A person's balances, and what their cards hold by its asset.
+type All = (
+    Vec<Balance>,
+    std::collections::BTreeMap<String, service_kit::money::Amount>,
+);
 
 pub const LEDGER_CAUSES: [&str; 4] = ["person", "mismatch", "unfinished_proofs", "startup_setting"];
 
@@ -143,6 +149,13 @@ fn stop_open(store: &Store, partner_id: &str, kind: &str) -> Result<(), (Refusal
             }
         })
     });
+    stopped(read, kind)
+}
+
+fn stopped(
+    read: Result<Vec<String>, StoreError>,
+    kind: &str,
+) -> Result<(), (Refusal, &'static str)> {
     Err(match read {
         Ok(kinds) if kinds.iter().any(|k| k == kind) => (
             refuse(
@@ -164,6 +177,36 @@ fn stop_open(store: &Store, partner_id: &str, kind: &str) -> Result<(), (Refusal
     })
 }
 
+/// Remote decisions for just one operation by one owner. A long wait for a local
+/// lock must lead to a new reading rather than using an old permission.
+pub(crate) struct Observed {
+    user: String,
+    at: std::time::Instant,
+    posting: Result<FreezeReading, String>,
+    owner: Result<LockState, Refusal>,
+}
+impl Observed {
+    pub(crate) fn current(&self) -> bool {
+        self.at.elapsed() < std::time::Duration::from_secs(2)
+    }
+}
+impl Freeze for Observed {
+    fn read(&self) -> Result<FreezeReading, String> {
+        if !self.current() {
+            return Err("Read the posting state again".to_owned());
+        }
+        self.posting.clone()
+    }
+}
+impl SecurityLock for Observed {
+    fn read(&self, user: &str) -> Result<LockState, Refusal> {
+        if self.user != user || !self.current() {
+            return Err(super::partner_down());
+        }
+        self.owner.clone()
+    }
+}
+
 pub struct Custody<'a> {
     pub partner: Option<&'a TestPartner>,
     pub freeze: &'a dyn Freeze,
@@ -178,6 +221,27 @@ pub struct Held<'a> {
 }
 
 impl<'a> Custody<'a> {
+    pub(crate) fn observe(&self, user: &str) -> Observed {
+        let at = std::time::Instant::now();
+        let posting = self.freeze.read();
+        let owner = self.lock.read(user);
+        Observed {
+            user: user.to_owned(),
+            at,
+            posting,
+            owner,
+        }
+    }
+
+    pub(crate) fn observed<'b>(&'b self, observed: &'b Observed) -> Custody<'b> {
+        Custody {
+            partner: self.partner,
+            freeze: observed,
+            lock: observed,
+            store: self.store,
+        }
+    }
+
     pub fn bank_for(&'a self, user_id: &str) -> Option<Held<'a>> {
         let partner = self.partner?;
         partner
@@ -206,6 +270,26 @@ impl Held<'_> {
         self.leave(req, Allowance::Daily, now)
     }
 
+    pub(crate) fn pay_dated(
+        &self,
+        tx: &mut postgres::Transaction<'_>,
+        req: &MoveRequest,
+        now: Instant,
+        allowance: Allowance,
+    ) -> Result<Move, Refusal> {
+        // The plan and the dispatch transaction can already occupy both connections.
+        let kinds = tx
+            .query_opt(
+                "SELECT stopped_kinds FROM bank.partner_stops WHERE partner_id=$1",
+                &[&PARTNER_ID],
+            )
+            .and_then(|row| row.map_or_else(|| Ok(Vec::new()), |row| row.try_get(0)))
+            .map_err(|e| StoreError::from(&e));
+        stopped(kinds, "bank_move").map_err(|(e, _)| e)?;
+        assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
+        self.leave(req, allowance, now)
+    }
+
     /// To a place of the owner's own outside the bank, a trading account for example: everything is asked but the day's allowance.
     pub fn move_to_own(&self, req: &MoveRequest, now: Instant) -> Result<Move, Refusal> {
         assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
@@ -225,10 +309,15 @@ impl Held<'_> {
             way(&req.from, &req.to),
             &req.from.user_id,
         )?;
-        self.partner.lock().move_out(req, allowance, now)
+        self.partner.within_the_shared_day(
+            &req.from.user_id,
+            now,
+            |bank| bank.move_takes(req, allowance, now),
+            |bank| bank.move_out(req, allowance, now),
+        )
     }
 
-    /// The quote says how much can still be reserved today. Dispatch checks again under the partner lock.
+    /// The quote says how much can still be set aside for bills. Dispatch checks again under the partner lock.
     pub(crate) fn bill_room(
         &self,
         user: &str,
@@ -237,20 +326,49 @@ impl Held<'_> {
         let bank = self.partner.lock();
         bank.known(user)?;
         let daily = super::fixed(super::DAILY_BILLS);
-        let used = bank.left_today(user, "USDC", Way::SetAside, now)?;
+        let used = bank.left_lately(user, "USDC", Way::SetAside, now)?;
         super::sub(daily, used.min(daily))
     }
 
-    /// The money is there, and only today's allowance keeps it from being set aside. Tomorrow it goes.
+    /// The room for what goes within a day. The card and everything else that leaves share it.
+    pub(crate) fn day_room(
+        &self,
+        user: &str,
+        now: Instant,
+    ) -> Result<service_kit::money::Amount, Refusal> {
+        let left = self.partner.lock().day_left(user, "USDC", now)?;
+        match left {
+            Some(own) => self.partner.smaller_room(user, own),
+            None => Ok(service_kit::money::Amount::ZERO),
+        }
+    }
+
+    /// Asked before a transfer for now is written down, so that a refusal leaves nothing behind. The move itself asks again.
+    pub(crate) fn fits_now(
+        &self,
+        user: &str,
+        amount: service_kit::money::Amount,
+        now: Instant,
+    ) -> Result<(), Refusal> {
+        let main = AccountRef::main(user, "USDC");
+        self.partner
+            .lock()
+            .within_today(&main, Way::Away, amount, now)
+    }
+
+    /// The money is there, and only the day's allowance keeps it from being set aside. It goes when there is room again.
     pub(crate) fn waits_for_tomorrow(
         &self,
         from: &AccountRef,
+        pot: &AccountRef,
         amount: service_kit::money::Amount,
         now: Instant,
     ) -> bool {
         let mut bank = self.partner.lock();
         bank.free_now(from, now).is_ok_and(|free| free >= amount)
-            && bank.within_today(from, Way::SetAside, amount, now).is_err()
+            && bank
+                .within_today(from, way(from, pot), amount, now)
+                .is_err()
             && fits_a_day(&from.asset_id, amount).is_ok()
     }
 
@@ -300,7 +418,16 @@ impl Held<'_> {
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
         self.partner
             .ask_the_owner(self.custody.lock, &req.key, Way::Away, &req.from.user_id)?;
-        self.partner.lock().send_out(req, now)
+        self.partner.within_the_shared_day(
+            &req.from.user_id,
+            now,
+            |bank| {
+                let fee_key = super::fee_key(&req.key);
+                let parts = [(req.key.as_str(), req.amount), (&fee_key, req.fee)];
+                bank.takes(&req.from, Way::Away, &parts, now)
+            },
+            |bank| bank.send_out(req, now),
+        )
     }
 
     pub fn send_out_fee(&self, user_id: &str) -> Option<service_kit::money::Amount> {
@@ -328,7 +455,12 @@ impl Held<'_> {
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
         self.partner
             .ask_the_owner(self.custody.lock, &req.key, Way::Away, &req.from.user_id)?;
-        self.partner.lock().pay(req, now)
+        self.partner.within_the_shared_day(
+            &req.from.user_id,
+            now,
+            |bank| bank.takes(&req.from, Way::Away, &[(&req.key, req.amount)], now),
+            |bank| bank.pay(req, now),
+        )
     }
 
     pub fn balance(&self, account: &AccountRef, now: Instant) -> Balance {
@@ -337,6 +469,12 @@ impl Held<'_> {
 
     pub fn balances(&self, user_id: &str, now: Instant) -> Vec<Balance> {
         self.partner.lock().balances(user_id, now)
+    }
+
+    /// The same, and what open purchases hold beside it by its asset. One look, so that a purchase in between is in it once.
+    pub fn balances_and_cards(&self, user_id: &str, now: Instant) -> Result<All, Refusal> {
+        let mut state = self.partner.lock();
+        Ok((state.balances(user_id, now), state.on_cards(user_id)?))
     }
 
     pub fn limits(
@@ -365,12 +503,23 @@ impl Held<'_> {
         self.partner.lock().open_currency(user_id, asset_id, now)
     }
 
+    pub(crate) fn paid_early(&self, key: &str) -> bool {
+        self.partner.lock().book.early_payments.contains(key)
+    }
     pub fn move_by_key(&self, key: &str) -> Option<Move> {
         self.partner.lock().book.by_key(key).cloned()
     }
 
     pub fn moves(&self, user_id: &str, q: &MovesQuery) -> Vec<Move> {
         self.partner.lock().moves(user_id, q)
+    }
+
+    pub fn passed_until(
+        &self,
+        user_id: &str,
+        moments: &[Instant],
+    ) -> Result<Vec<std::collections::BTreeMap<String, super::past::Passed>>, Refusal> {
+        self.partner.lock().passed_until(user_id, moments)
     }
 
     pub fn record(&self, user_id: &str) -> Vec<Move> {

@@ -3,16 +3,18 @@
  * run the routes money can take (money-routes.tsx), and on them whatever is on its way. Press a route, or pull from one place to another, and the form
  * beside it is filled in.
  */
-import { memo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { memo, useContext, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
-import { NOT_SAID, useByName, useLeaves } from '../columns/leaves.ts';
+import { BecauseOf } from '../columns/because.tsx';
+import { EARNS_HERE, NOT_SAID, isWayIn, useByName, useLeaves } from '../columns/leaves.ts';
 import {
   Face,
+  HouseIs,
   Sign,
   cash,
   day,
@@ -29,6 +31,7 @@ import {
   useSize,
 } from '../columns/kit.tsx';
 import { useGap, useWhy } from '../columns/state.tsx';
+import { SELLS, SELLS_WHAT, useSells } from '../columns/sells.ts';
 import { baseOf, coinOf, known, placePage } from '../columns/trail.ts';
 import { Offers } from './home.tsx';
 import { Copy, NAME, SIGN, type Plan } from './money-form.tsx';
@@ -152,7 +155,9 @@ export function Picture({
         <Wallet p={of('wallet')} plan={plan} lit={lit('wallet')} />
         <People lit={lit('somebody')} who={pull?.who ?? null} />
         <Spending p={of('spending')} plan={plan} lit={lit('spending')} pour={pour} />
-        <Apart places={places} />
+        <Apart places={places.filter((p) => p.where === 'savings')} />
+        <Apart places={places.filter((p) => p.where !== 'savings')} />
+        <Sells />
       </div>
       <Routes
         plan={plan}
@@ -313,10 +318,11 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
     may = useLeaves(p),
     coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
     lies = p?.stuck.find((s) => s.why === 'coins'),
+    because = p?.because?.length ? p.because : undefined,
     held = (p?.stuck ?? []).filter((s) => s.why !== 'coins' && Math.abs(toPixel(s.amount)) >= CENT),
     [box, { w }] = useSize<HTMLDivElement>(),
     // where a line would be drawn out long and thin, every coin stands in a field of its own, with its day as large as there is room
-    fields = coins.length > 5 && (held.length ? w * 0.65 : w) > 1400,
+    fields = coins.length > 5 && (held.length || because ? w * 0.65 : w) > 1400,
     cols = Math.max(3, Math.ceil(Math.sqrt(coins.length)));
   return (
     <Vessel
@@ -335,7 +341,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
         </>
       }
       aside={
-        may && p?.read !== 'unknown' && p?.stuck.length ? (
+        may && p?.read !== 'unknown' && (p?.stuck.length || because) ? (
           <button type="button" className="v-may" onClick={() => open('', { k: 'shift', from: 'trading', to: 'wallet' })}>
             <small>{may.label}</small>
             <b>{may.amount === null ? NOT_SAID : cash(may.amount)}</b>
@@ -343,7 +349,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
         ) : null
       }
     >
-      <div className={`v-two${coins.length && held.length ? '' : ' one'}`} ref={box}>
+      <div className={`v-two${coins.length && (held.length || because) ? '' : ' one'}`} ref={box}>
         {coins.length ? (
           <div
             className={`v-coins list${fields ? ' fields' : ''}`}
@@ -361,8 +367,9 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
             ))}
           </div>
         ) : null}
-        {held.length ? (
+        {held.length || because ? (
           <div className="v-held list">
+            <BecauseOf of={because} />
             {held.map((s) => (
               <Held
                 key={s.why + s.words}
@@ -375,7 +382,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
             ))}
           </div>
         ) : null}
-        {p && p.read !== 'unknown' && !p.stuck.length ? (
+        {p && p.read !== 'unknown' && !p.stuck.length && !because ? (
           <div className="v-new">
             {Number(p.value) ? <Coin asset="USDC" where="trading" size={1} /> : null}
             <p className="v-none">{Number(p.value) ? 'All of it can trade or leave at once.' : 'Money here can trade at once.'}</p>
@@ -551,9 +558,10 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
   );
 }
 const APART = ['savings', 'protected', 'ideas', 'orders'] as const;
-/** Each only for who has some. No line leads there and nothing is pulled out of it here: that is asked on its own page, which it opens. */
+/** Savings have a line of their own, also as the way in to them. Each of the others only for who has some. No line leads there and nothing is pulled out of it here: that is asked on its own page, which it opens. */
 function Apart({ places }: { places: readonly Place[] }): JSX.Element | null {
   const open = useOpen(),
+    { leave } = useContext(HouseIs),
     own = APART.flatMap((where) => places.filter((p) => p.where === where));
   return own.length ? (
     <div className="aparts">
@@ -561,11 +569,14 @@ function Apart({ places }: { places: readonly Place[] }): JSX.Element | null {
         <Pane key={p.where} className={`vessel apart ${p.where}`} edge={20} label={NAME[p.where]}>
           <div className="v-in">
             <header className="v-head">
-              <button type="button" onClick={() => open('', placePage(p.where))}>
+              <button
+                type="button"
+                onClick={() => (p.where === 'savings' && leave ? leave({ room: 'more', part: 'savings' }) : open('', placePage(p.where)))}
+              >
                 <Sign of={SIGN[p.where]} />
                 <span>
                   <b>{NAME[p.where]}</b>
-                  <small>{p.on?.length ? `On ${p.on.join(', ')}` : p.keptBy}</small>
+                  <small>{isWayIn(p) ? EARNS_HERE : p.on?.length ? `On ${p.on.join(', ')}` : p.keptBy}</small>
                 </span>
               </button>
               <strong>{p.read === 'unknown' ? 'Not read' : cash(p.value)}</strong>
@@ -573,6 +584,26 @@ function Apart({ places }: { places: readonly Place[] }): JSX.Element | null {
           </div>
         </Pane>
       ))}
+    </div>
+  ) : null;
+}
+function Sells(): JSX.Element | null {
+  const sell = useSells();
+  return sell ? (
+    <div className="aparts">
+      <Pane className="vessel apart sells" edge={20} label={SELLS}>
+        <div className="v-in">
+          <header className="v-head">
+            <button type="button" onClick={sell}>
+              <Sign of="in" />
+              <span>
+                <b>{SELLS}</b>
+                <small>{SELLS_WHAT}</small>
+              </span>
+            </button>
+          </header>
+        </div>
+      </Pane>
     </div>
   ) : null;
 }

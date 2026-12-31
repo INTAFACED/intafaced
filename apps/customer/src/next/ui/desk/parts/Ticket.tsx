@@ -1,3 +1,4 @@
+import { SpreadField, spreadBudget } from '../../columns/spread';
 import { visibleTickets } from '../ticket-target';
 import { madeInCents } from '../../../base/total.ts';
 import { whileItRests } from '../../../base/press';
@@ -7,6 +8,7 @@ import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
 import { noStopStatus, stopCap, stopFormLabel, stopNoun } from '../../../base/stop-words.ts';
+import { FIRST_TRAIL, TRAILS, trailBehind } from '../../../base/trail.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../../base/one-line.ts';
 import { cover, veil } from '../../../base/veil.ts';
@@ -60,6 +62,10 @@ import { usePlan, valid, shifted, type Plan } from './plan';
 import { Band, Count, rungColumns, Rungs } from './Ladder';
 import { Field, Head } from '../look';
 import { Margin } from './Margin';
+import { TargetResults, TargetRow, TargetsLeft } from './Targets';
+import { TrailField } from './TrailField';
+import { useOnePress } from '../one-click';
+import { OrderNote } from '../after/OrderNote';
 import { UnitPick, type UnitChoice } from './UnitPick';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
@@ -170,11 +176,12 @@ const AWAY = [
 ] as const;
 /** A stop or a target: its field, and what puts its price at a distance. */
 interface Exit {
-  kind: 'stop' | 'target';
+  kind: string;
   name: string;
   /** Whether it stands above the price. */ up: boolean;
   set(price: string): void;
   field: ReactNode;
+  /** It follows the price: how far behind, instead of where. */ follows?: (percent: string) => void;
 }
 /**
  * The stop and the target under each other. Only while somebody is in one of them, its distances lie under the last one, over figures that
@@ -209,7 +216,13 @@ function ExitFields({
       {exit && from && valid(from) && (
         <div className="chips exitChips" role="group" aria-label={exit.name + ' by distance'}>
           <small>{exit.name}</small>
-          {AWAY.map(([n, above, below]) => (
+          {exit.follows &&
+            TRAILS.map((n) => (
+              <button type="button" key={n} onMouseDown={(e) => e.preventDefault()} onClick={() => exit.follows!(n)}>
+                {n}%
+              </button>
+            ))}
+          {(exit.follows ? [] : AWAY).map(([n, above, below]) => (
             <button
               type="button"
               key={n}
@@ -295,7 +308,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const reason = depth ? 'Book depth' : !smaller ? null : roomy ? 'Price room' : 'Size step';
   // The ticket is a new object at every draw; only push into `link` when the chart-visible draft/preview fields actually change.
   // A ladder that can't be placed at these prices keeps its lines, so that a hand can pull them back.
-  const { stopTo: moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo } = t,
+  const { pullStop: moveStop, pullTarget, kindTo, limitTo, fromTo, toTo } = t,
     wrong = t.ladder && t.turnedDown ? null : t.issue;
   // An incomplete amount or a pending permission hides the chart proposal, not the side button.
   // Hidden Activity tabs unregister until they are shown again.
@@ -335,10 +348,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             draft: opens,
             preview: v,
             move: moveStop,
-            moveTarget: (to) => {
-              enableTarget(true);
-              targetTo(to);
-            },
+            moveTarget: pullTarget,
             movePrice: (to) => {
               kindTo('limit');
               limitTo(to);
@@ -347,7 +357,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           }
         : null,
     );
-  }, [link, linkKey, v, opens, wrong, moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo]);
+  }, [link, linkKey, v, opens, wrong, moveStop, pullTarget, kindTo, limitTo, fromTo, toTo]);
   useEffect(
     () => () => {
       lastLink.current = null;
@@ -363,7 +373,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     expand(true);
     requestAnimationFrame(() => {
       const input = form.current?.querySelector<HTMLInputElement>(
-        '[data-label="Auto-sell price"] input, [data-label="Auto-close price"] input, [data-label="Stop price"] input',
+        '[data-label="Auto-sell price"] input, [data-label="Auto-close price"] input, [data-label="Stop price"] input, [data-label$=" distance"] input',
       );
       input?.focus();
       input?.select();
@@ -393,9 +403,32 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       name: guardCap,
       up: side === 'short',
       set: t.stopTo,
-      field: <Field label={`${guardCap} price`} step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />,
+      ...(t.trail ? { follows: (away: string) => t.trailBy({ by: 'percent', away }) } : {}),
+      field: t.trail ? (
+        <TrailField
+          m={m}
+          side={side}
+          trail={t.trail}
+          at={t.trailAt}
+          away={(away) => t.trailBy({ by: t.trail!.by, away })}
+          countIn={t.trailUnit}
+        />
+      ) : (
+        <Field label={`${guardCap} price`} step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />
+      ),
     });
-  if (!selected && t.targetEnabled)
+  t.targets.fields.forEach((_, i) => {
+    const name = `Target ${i + 1}`;
+    if (!selected)
+      exits.push({
+        kind: name,
+        name,
+        up: side === 'long',
+        set: (at) => t.targets.set(i, { at }),
+        field: <TargetRow i={i} targets={t.targets} step={step} />,
+      });
+  });
+  if (!t.spread && !selected && t.targetEnabled && t.targets.fields.length === 0)
     exits.push({
       kind: 'target',
       name: 'Target',
@@ -460,6 +493,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     if (!usual) return;
     tab({ market: m.id, after: t.emptied });
     t.protectTo(true);
+    t.trailBy(null);
     t.stopTo(usual.price);
     requestAnimationFrame(() =>
       document
@@ -470,11 +504,11 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     );
   }
   const [picking, pick] = useState(false),
-    { stopTo } = t;
+    { pullStop } = t;
   useEffect(() => {
     if (!byRisk || !picking) return;
     link.stops.set(m.id, (price) => {
-      stopTo(price);
+      pullStop(price);
       pick(false);
     });
     const cancel = (e: KeyboardEvent) => {
@@ -488,7 +522,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       link.stops.delete(m.id);
       window.removeEventListener('keydown', cancel, true);
     };
-  }, [link, m.id, byRisk, picking, stopTo]);
+  }, [link, m.id, byRisk, picking, pullStop]);
   const label =
     t.when != null && !selected ? (
       'trigger order'
@@ -532,6 +566,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       t.unitTo(example.unit);
       t.sizeTo(example.amount);
       t.protectTo(true);
+      t.trailBy(null);
       t.stopTo(example.stop);
       t.waitFor(null);
       t.enableTarget(false);
@@ -603,6 +638,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const line = showTicketLine ? candidateLine : null;
   const shownImpact = showTicketLine ? candidateImpact : null;
   const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
+  const once = useOnePress(m, t);
   // Without an amount and without a trade here there is nothing to work out yet: the column stays as it was before they signed in.
   const bare = !pos && t.sizeText === '' && t.p.replayUntil === undefined;
   return (
@@ -783,6 +819,24 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             Details
           </button>
         )}
+        {t.canSpread && (!byLoss || details) && (
+          <SpreadField
+            market={m}
+            mark={t.quote?.mark ?? null}
+            size={v?.size ?? null}
+            value={t.spread}
+            change={(terms) => {
+              if (terms && byRisk) {
+                t.protectTo(true);
+                t.stopTo(t.stopValue || null);
+                t.unitTo('quote');
+                t.sizeTo(spreadBudget(side, v));
+              }
+              t.scheduleTo(terms);
+            }}
+            protectedFills={t.protect}
+          />
+        )}
         {futuresSize && (
           <small>{byRisk ? 'Risk · % of equity' : '% of available ' + m.quote + ' as order value · Max with leverage'}</small>
         )}
@@ -836,76 +890,103 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             ))}
           </div>
         )}
-        <div className="toggles">
-          {pos && (
-            <label>
-              <input type="checkbox" checked={!!selected} onChange={(e) => t.reduceTo(e.target.checked)} />
-              Reduce only
-            </label>
-          )}
-          {!selected && m.kind === 'perp' && (
+        {t.spread ? (
+          <div className="toggles">
             <label title={stopFormLabel(side)}>
-              <input type="checkbox" disabled={byRisk} checked={t.protect} onChange={(e) => t.protectTo(e.target.checked)} />
+              <input type="checkbox" checked={t.protect} onChange={(e) => t.protectTo(e.target.checked)} />
               {guardCap}
             </label>
-          )}
-          {!selected && m.kind === 'perp' && (
-            <button
-              type="button"
-              onClick={(e) => {
-                t.enableTarget(!t.targetEnabled);
-                t.targetTo(
-                  t.targetEnabled ? '' : t.starts && valid(t.starts) ? shifted(m, t.starts, side === 'long' ? '1.04' : '0.96') : '',
-                );
-                if (t.targetEnabled) return;
-                // Its distances stand there at once, without a press on the field. Another ticket may be open: only this one's field is meant.
-                const ticket = e.currentTarget.closest('.ticket');
-                requestAnimationFrame(() => {
-                  const input = ticket?.querySelector<HTMLInputElement>('[data-label="Target price"] input');
-                  input?.focus();
-                  input?.select();
-                });
-              }}
-            >
-              {t.targetEnabled ? '− Target' : '+ Target'}
-            </button>
-          )}
-          {rests && (
-            <label>
-              <input
-                type="checkbox"
-                checked={t.lasts === 'maker only'}
-                onChange={(e) => t.lastsFor(e.target.checked ? 'maker only' : 'rests')}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.repeat) {
-                    e.preventDefault();
-                    e.currentTarget.form?.requestSubmit();
-                  }
+          </div>
+        ) : (
+          <div className="toggles">
+            {pos && (
+              <label>
+                <input type="checkbox" checked={!!selected} onChange={(e) => t.reduceTo(e.target.checked)} />
+                Reduce only
+              </label>
+            )}
+            {!selected && m.kind === 'perp' && (
+              <label title={stopFormLabel(side)}>
+                <input type="checkbox" disabled={byRisk} checked={t.protect} onChange={(e) => t.protectTo(e.target.checked)} />
+                {guardCap}
+              </label>
+            )}
+            {!selected && t.protect && t.offersTrail && (
+              <label title={`Your ${stopNoun(side)} follows the price`}>
+                <input type="checkbox" checked={!!t.trail} onChange={(e) => t.trailBy(e.target.checked ? FIRST_TRAIL : null)} />
+                Trailing
+              </label>
+            )}
+            {!selected && m.kind === 'perp' && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  t.enableTarget(!t.targetEnabled);
+                  t.targetTo(
+                    t.targetEnabled ? '' : t.starts && valid(t.starts) ? shifted(m, t.starts, side === 'long' ? '1.04' : '0.96') : '',
+                  );
+                  if (t.targetEnabled) return;
+                  // Its distances stand there at once, without a press on the field. Another ticket may be open: only this one's field is meant.
+                  const ticket = e.currentTarget.closest('.ticket');
+                  requestAnimationFrame(() => {
+                    const input = ticket?.querySelector<HTMLInputElement>('[data-label="Target price"] input');
+                    input?.focus();
+                    input?.select();
+                  });
                 }}
-              />
-              Post only
-            </label>
-          )}
-          {t.canLadder && (
-            <button
-              type="button"
-              title="Several limit orders across a price range"
-              onClick={(e) => {
-                t.ladderTo(!t.ladder);
-                if (t.ladder) return;
-                const ticket = e.currentTarget.closest('.ticket');
-                requestAnimationFrame(() => {
-                  const input = ticket?.querySelector<HTMLInputElement>('[data-label="Size"] input');
-                  input?.focus();
-                  input?.select();
-                });
-              }}
-            >
-              {t.ladder ? '− Ladder' : '+ Ladder'}
-            </button>
-          )}
-        </div>
-        {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
+              >
+                {t.targetEnabled ? '− Target' : '+ Target'}
+              </button>
+            )}
+            {!selected && t.targets.offered && !t.targets.full && (
+              <button
+                type="button"
+                title="Close a part of the trade at each price"
+                onPointerEnter={TargetRow.near}
+                onClick={() => t.targets.more(t.targetValue)}
+              >
+                + Another target
+              </button>
+            )}
+            {!selected && t.targets.fields.length > 0 && <TargetsLeft targets={t.targets} />}
+            <OrderNote m={m} />
+            {rests && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={t.lasts === 'maker only'}
+                  onChange={(e) => t.lastsFor(e.target.checked ? 'maker only' : 'rests')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.repeat) {
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                />
+                Post only
+              </label>
+            )}
+            {t.canLadder && (
+              <button
+                type="button"
+                title="Several limit orders across a price range"
+                onClick={(e) => {
+                  t.ladderTo(!t.ladder);
+                  if (t.ladder) return;
+                  const ticket = e.currentTarget.closest('.ticket');
+                  requestAnimationFrame(() => {
+                    const input = ticket?.querySelector<HTMLInputElement>('[data-label="Size"] input');
+                    input?.focus();
+                    input?.select();
+                  });
+                }}
+              >
+                {t.ladder ? '− Ladder' : '+ Ladder'}
+              </button>
+            )}
+          </div>
+        )}
+        {!t.spread && usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
         <ExitFields m={m} from={t.when ?? t.starts} exits={exits} />
         {v?.value != null && (
           <div className="estimate sizing">
@@ -971,7 +1052,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                 {cash(cost)}
               </Pair>
             )}
-            {v.worst && <Pair name="Worst price">{price(v.worst, m)}</Pair>}
+            {!t.spread && v.worst && <Pair name="Worst price">{price(v.worst, m)}</Pair>}
             <div className="power">
               <Pair name={<b>Available after</b>}>{cash(sums.freeAfter)}</Pair>
               {sums.freeAfter !== null && v.before.equity !== null && (
@@ -995,7 +1076,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                 </small>
               </div>
             </div>
-            {(ifStop != null || ifTarget != null) && (
+            {(ifStop != null || ifTarget != null || v?.targets) && (
               <div className="wholeRisk">
                 <Pair
                   name={
@@ -1032,7 +1113,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                       {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m), guarded)}</small>}
                     </span>
                   )}
-                  {ifTarget != null && (
+                  {ifTarget != null && !v?.targets && (
                     <span>
                       {exitLabel('target')}
                       <b className={tone(ifTarget)}>{makes(ifTarget)}</b>
@@ -1040,6 +1121,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                     </span>
                   )}
                 </div>
+                {v?.targets && stands('target') && <TargetResults list={v.targets} m={m} />}
               </div>
             )}
           </div>
@@ -1058,6 +1140,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         )}
         <Exposure id={m.id} draft={editing || limit || instruction ? t.draft : null} preview={v} />
         <div className="orderAction">
+          {once?.line}
           <small
             role="status"
             className={
@@ -1130,6 +1213,8 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               t.next ? null : (
                 does
               )
+            ) : t.trail && !selected ? (
+              `${stopCap(side)} ${t.when != null || t.kind === 'limit' ? 'from the fill' : 'now'} ${price(t.stopValue, m)} · ${trailBehind(t.trail, side, (x) => price(x, m))}`
             ) : t.protect && !selected ? (
               t.when != null || t.kind === 'limit' ? (
                 `${stopCap(side)} waits for a fill`
@@ -1173,12 +1258,15 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               ref={go.ref}
               onPointerDown={(e) => {
                 go.onPointerDown();
-                if (e.isPrimary && e.button === 0) t.begins();
+                if (e.isPrimary && e.button === 0) (once?.goes ? once.warm : t.begins)();
               }}
-              {...whileItRests(t.begins)}
+              onClick={once?.click}
+              {...whileItRests(once?.goes ? once.warm : t.begins)}
               onKeyDown={go.onKeyDown}
             >
-              {m.open ? (
+              {once?.goes ? (
+                <span>{once.label}</span>
+              ) : m.open ? (
                 <>
                   <span>Review · {label}</span> <kbd>{ENTER}</kbd>
                 </>

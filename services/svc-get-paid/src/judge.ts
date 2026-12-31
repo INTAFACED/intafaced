@@ -18,12 +18,14 @@ export interface Paying {
   readonly stopAsked: boolean;
   readonly dead: boolean;
   readonly shortSince: bigint | null;
+  /** Whoever pays has frozen everything, or nobody could say whether they have. */
+  readonly paused: boolean;
   readonly seen: 'paid' | 'stopped' | null;
   readonly outcome: 'paid' | 'stopped' | 'missed' | null;
 }
 export type SeatIs = 'none' | 'asked' | 'in' | 'out' | 'left' | 'refused';
 export interface Case {
-  readonly kind: 'once' | 'invoice' | 'member';
+  readonly kind: 'once' | 'invoice' | 'member' | 'sale';
   /** What it costs now. */
   readonly units: bigint;
   readonly offer: 'open' | 'closed' | 'ended';
@@ -57,6 +59,8 @@ export interface Verdict {
   readonly dies: ReadonlySet<string>;
   /** The next one that goes by itself. */
   readonly next: Paying | null;
+  /** Signed for a day still to come, with what would hold it back if that day were now. Null: nothing would. */
+  readonly later: ReadonlyMap<string, Why | null>;
   readonly state: Purchase['state'];
 }
 
@@ -71,7 +75,17 @@ export function judge(c: Case): Verdict {
   const last = ends.reduce((a, b) => (a > b ? a : b), c.freeUntil);
   const paidUntil = last > 0n ? last : null;
   if (now === null)
-    return { paidUntil, inUntil: null, mayBeIn: false, send: new Set(), held: new Map(), dies: new Set(), next: null, state: 'unclear' };
+    return {
+      paidUntil,
+      inUntil: null,
+      mayBeIn: false,
+      send: new Set(),
+      held: new Map(),
+      dies: new Set(),
+      next: null,
+      later: new Map(),
+      state: 'unclear',
+    };
 
   // The first payment is a promise while its time lasts: it is taken once they are in. Only the very first can be one: whoever never came or never had
   // the money isn't let in, and charged, by a later month that they signed at the same time.
@@ -94,38 +108,35 @@ export function judge(c: Case): Verdict {
   const send = new Set<string>();
   const held = new Map<string, Why>();
   const dies = new Set<string>();
+  const later = new Map<string, Why | null>();
+  const whyNot = (p: Paying): Why | null => {
+    if (!member) return null;
+    if (p.units > c.units) return 'price';
+    if (c.door === null) return null;
+    if (!c.door) return 'door';
+    return c.seat === 'in' ? null : c.seat === 'left' ? 'left' : 'seat';
+  };
   for (const p of payments) {
-    if (!alive(p) || p.validAfter >= now) continue;
-    // Its time is over, or whoever it was for is out: nobody is charged for a door that is shut to them, not even when they have money again.
-    if (now >= p.validBefore || over || (member && !mayBeIn)) {
-      dies.add(p.id);
-      continue;
-    }
+    if (!alive(p)) continue;
     // One month is paid once. After one of them came in, whatever else covers the same time isn't sent.
     const { covers } = p;
-    if (covers !== null && paid.some((q) => q.covers !== null && q.covers.from < covers.until && covers.from < q.covers.until)) {
+    const isPaid = covers !== null && paid.some((q) => q.covers !== null && q.covers.from < covers.until && covers.from < q.covers.until);
+    if (p.validAfter >= now) {
+      if (!isPaid && !over && !c.stopAsked) later.set(p.id, whyNot(p));
+      continue;
+    }
+    // Its time is over, or whoever it was for is out: nobody is charged for a door that is shut to them, not even when they have money again.
+    if (now >= p.validBefore || over || (member && !mayBeIn) || isPaid) {
       dies.add(p.id);
       continue;
     }
-    const why: Why | null = !member
-      ? null
-      : p.units > c.units
-        ? 'price'
-        : c.door === null
-          ? null
-          : !c.door
-            ? 'door'
-            : c.seat === 'left'
-              ? 'left'
-              : c.seat === 'in'
-                ? null
-                : 'seat';
+    const why = whyNot(p);
     if (why === null) send.add(p.id);
     else held.set(p.id, why);
   }
 
   const next = over || c.stopAsked || never ? null : (payments.find((p) => alive(p) && !dies.has(p.id) && p.validAfter >= now) ?? null);
-  return { paidUntil, inUntil, mayBeIn, send, held, dies, next, state: stateOf(now) };
+  return { paidUntil, inUntil, mayBeIn, send, held, dies, next, later, state: stateOf(now) };
 
   function stateOf(at: bigint): Purchase['state'] {
     const signed = payments.some((p) => p.signed || p.seen !== null || p.outcome !== null);
@@ -137,7 +148,7 @@ export function judge(c: Case): Verdict {
     // Between two months the next one is on its way, and only a wallet that is short or a payment kept back makes it late.
     if (mayBeIn) {
       const due = payments.find((p) => send.has(p.id));
-      return due && due.shortSince === null ? 'going' : 'short';
+      return due && due.shortSince === null && !due.paused ? 'going' : 'short';
     }
     return 'over';
   }
@@ -158,6 +169,7 @@ export function stateOfPayment(
   if (p.validAfter >= now) return say('planned');
   const why = verdict.held.get(p.id);
   if (why !== undefined) return say('held', why);
+  if (p.paused) return say('held', 'paused');
   if (p.shortSince !== null) return say('held', 'money');
   return sends ? say('sending') : say('held', 'service');
 }

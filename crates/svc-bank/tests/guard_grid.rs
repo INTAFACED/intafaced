@@ -8,7 +8,7 @@
 
 use service_kit::edge::Principal;
 use std::collections::BTreeMap;
-use svc_bank::door::calls::{OWN_ACCOUNT_ONLY, Slice};
+use svc_bank::door::calls::OWN_ACCOUNT_ONLY;
 use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
 use svc_bank::transfers::{Settings, Wiring};
 
@@ -109,6 +109,7 @@ const GROUPS: &[Group] = &[
             "ownMoves.list",
             "ownMoves.message",
             "partnerHolds",
+            "partnerPast",
             "payYourself.summary",
             "ramps.destinations.check",
             "ramps.destinations.list",
@@ -306,8 +307,16 @@ const GROUPS: &[Group] = &[
     ),
 ];
 
-/// Every call about a card or a bill, and whether only the owner's own account gets to it. A new one has to be written down here.
-const CARDS_AND_BILLS: [(&str, bool); 25] = [
+/// Personal bank calls. Service-only reads have a separate admission rule.
+const PERSONAL_BANK_CALLS: [(&str, bool); 100] = [
+    ("addMoney.methods", true),
+    ("addMoney.request", true),
+    ("addMoney.requests", true),
+    ("addMoney.start", true),
+    ("assets.list", true),
+    ("autoInvest.cancel", true),
+    ("autoInvest.createRoundUp", true),
+    ("autoInvest.list", true),
     ("bankPay.cancel", true),
     ("bankPay.home", true),
     ("bankPay.orders", true),
@@ -324,36 +333,111 @@ const CARDS_AND_BILLS: [(&str, bool); 25] = [
     ("cards.partnerHeld", true),
     ("cards.payBill", true),
     ("cards.payFrom", true),
-    // What the card programme offers. It names nobody.
     ("cards.programme", false),
+    ("cards.sale", true),
     ("cards.sample", true),
     ("cards.setPayFromOrder", true),
     ("cards.setStatus", true),
     ("cards.tillReady", true),
+    ("convertCash.carry", true),
+    ("convertCash.leg", true),
+    ("convertCash.offers", true),
+    ("currencies.add", true),
+    ("currencies.list", true),
+    ("earn.deposit", true),
+    ("earn.interestHistory", true),
+    ("earn.pools", true),
+    ("earn.positions", true),
+    ("earn.withdraw", true),
+    ("ownMoves.list", true),
+    ("ownMoves.message", true),
+    ("ownMoves.recordDeposit", true),
+    ("ownMoves.toWallet", true),
+    ("partnerHolds", true),
+    ("partnerPast", true),
     ("payYourself.bill", true),
     ("payYourself.record", true),
     ("payYourself.setRule", true),
     ("payYourself.summary", true),
+    ("ramps.destinations.approval.confirmLink", true),
+    ("ramps.destinations.approval.onDevice", true),
+    ("ramps.destinations.approval.requestMail", true),
+    ("ramps.destinations.check", true),
+    ("ramps.destinations.list", true),
+    ("ramps.destinations.networks", true),
+    ("ramps.destinations.ownership.start", true),
+    ("ramps.destinations.ownership.verify", true),
+    ("ramps.destinations.readiness", true),
+    ("ramps.destinations.remove", true),
+    ("ramps.destinations.rename", true),
+    ("ramps.destinations.save", true),
+    ("ramps.partnerSend.quote", true),
+    ("ramps.partnerSend.start", true),
+    ("recovery.claims.execute", true),
+    ("recovery.claims.open", true),
+    ("recovery.estates", true),
+    ("sharedPots.accept", true),
+    ("sharedPots.activity", true),
+    ("sharedPots.cancelInvite", true),
+    ("sharedPots.decline", true),
+    ("sharedPots.freezeCard", true),
+    ("sharedPots.invite", true),
+    ("sharedPots.leave", true),
+    ("sharedPots.linkCard", true),
+    ("sharedPots.list", true),
+    ("sharedPots.remove", true),
+    ("sharedPots.unlinkCard", true),
+    ("spaces.archive", true),
+    ("spaces.cancelUnlock", true),
+    ("spaces.clearBillsPot", true),
+    ("spaces.create", true),
+    ("spaces.list", true),
+    ("spaces.requestUnlock", true),
+    ("spaces.setBillsPot", true),
+    ("spaces.setGoal", true),
+    ("spaces.setLock", true),
+    ("spaces.unnamed", true),
+    ("spending.list", true),
+    ("testPartner.fund", true),
+    ("testPartner.set", true),
+    ("testPartner.spend", true),
+    ("transfers.cancel", true),
+    ("transfers.create", true),
+    ("transfers.held", true),
+    ("transfers.listSchedules", true),
+    ("transfers.quote", true),
+    ("transfers.schedule", true),
+    ("transfers.sent", true),
+    ("transfers.toUser", true),
 ];
 
 fn own_account_only(path: &str) -> bool {
-    CARDS_AND_BILLS.iter().any(|(p, own)| *p == path && *own)
+    PERSONAL_BANK_CALLS
+        .iter()
+        .any(|(p, own)| *p == path && *own)
 }
 
 #[test]
-fn a_card_and_a_bill_are_reached_from_the_owners_own_account_alone() {
+fn personal_bank_calls_are_reached_from_the_owners_own_account_alone() {
     let mut served: Vec<&str> = door::calls::CALLS
         .iter()
-        .filter(|c| {
-            c.slice == Slice::Cards
-                || ["cards.", "bankPay.", "payYourself."]
-                    .iter()
-                    .any(|p| c.path.starts_with(p))
+        .filter(|c| match c.access {
+            door::Access::Scope(g) => {
+                !(c.path.starts_with("ops.") && g.scope.starts_with("admin:"))
+            }
+            door::Access::AnyScope { scopes, .. } => {
+                !(c.path.starts_with("ops.") && scopes.iter().all(|s| s.starts_with("admin:")))
+            }
+            door::Access::Public => {
+                assert!(matches!(c.path, "health" | "autoInvest.policy"));
+                false
+            }
+            door::Access::Service(_) | door::Access::Job => false,
         })
         .map(|c| c.path)
         .collect();
     served.sort_unstable();
-    assert_eq!(served, CARDS_AND_BILLS.map(|(p, _)| p));
+    assert_eq!(served, PERSONAL_BANK_CALLS.map(|(p, _)| p));
     let door = door();
     let owner = Principal {
         user_id: USER.to_owned(),
@@ -374,7 +458,7 @@ fn a_card_and_a_bill_are_reached_from_the_owners_own_account_alone() {
         sub_account: Some(SUB.to_owned()),
         ..owner.clone()
     };
-    for (path, own) in CARDS_AND_BILLS {
+    for (path, own) in PERSONAL_BANK_CALLS {
         let says = |p: &Principal| {
             door.admit(door::call(path).unwrap(), Some(p), None, "DE")
                 .err()
@@ -382,11 +466,15 @@ fn a_card_and_a_bill_are_reached_from_the_owners_own_account_alone() {
         };
         assert_eq!(says(&owner), None, "{path}");
         for other in [&key, &sub_account] {
-            assert_eq!(
-                says(other),
-                own.then(|| OWN_ACCOUNT_ONLY.to_owned()),
-                "{path}"
-            );
+            let expected = if other.kid.is_some()
+                && path.starts_with("ramps.")
+                && matches!(door::call(path).unwrap().access, door::Access::Scope(g) if g.scope == "trade:withdraw")
+            {
+                Some(r#"Scope "trade:withdraw" requires an interactive session and cannot be used from an API key"#.to_owned())
+            } else {
+                (own || other.sub_account.is_some()).then(|| OWN_ACCOUNT_ONLY.to_owned())
+            };
+            assert_eq!(says(other), expected, "{path}");
         }
     }
 }
@@ -414,9 +502,22 @@ fn every_guarded_call_admits_or_refuses_each_caller() {
                     .as_ref()
                     .is_some_and(|p| p.kid.is_some() || p.sub_account.is_some());
                 let want = answers[i].map(str::to_owned).or_else(|| {
-                    // Recorded before cards and bills became the owner's own.
-                    (someone_else && own_account_only(path))
-                        .then(|| format!("FORBIDDEN {OWN_ACCOUNT_ONLY}"))
+                    // Keep every recorded refusal. Tighten any previous success
+                    // for a key or sub-account on a personal procedure.
+                    let sub = g
+                        .principal
+                        .as_ref()
+                        .is_some_and(|p| p.sub_account.is_some());
+                    (someone_else
+                        && (own_account_only(path) || (*path == "cards.programme" && sub)))
+                        .then(|| {
+                            let code = if *path == "ownMoves.toWallet" {
+                                "PRECONDITION_FAILED"
+                            } else {
+                                "FORBIDDEN"
+                            };
+                            format!("{code} {OWN_ACCOUNT_ONLY}")
+                        })
                 });
                 let got = door
                     .admit(call, g.principal.as_ref(), g.service, g.region)

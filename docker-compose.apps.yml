@@ -1033,6 +1033,7 @@ services:
       SERVICE_NAME: svc-money
       HTTP_PORT: '4062'
       DATABASE_URL: postgres://svc_money:${SVC_MONEY_DB_PASSWORD:-svc_money}@postgres:5432/intafaced
+      IDENTITY_URL: http://svc-identity:4002
     expose: ['4062']
     healthcheck: *healthcheck
     depends_on:
@@ -1054,6 +1055,7 @@ services:
       DATABASE_URL: postgres://svc_savings:${SVC_SAVINGS_DB_PASSWORD:-svc_savings}@postgres:5432/intafaced
       PROTOCOL_URL: http://svc-protocol:4012
       SAVINGS_MONEY_URL: http://svc-money:4062
+      IDENTITY_URL: http://svc-identity:4002
     # The key that moves what people signed for (SAVINGS_RUNNER_KEY_FILE), in .env.d/svc-savings/.
     volumes:
       - ${SETTINGS_DIR:-./.env.d}/svc-savings:/run/savings:ro
@@ -1072,7 +1074,7 @@ services:
     command: ['node', 'services/svc-personal-pay/dist/index.js']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-personal-pay.env', required: false }]
     environment:
-      <<: [*service-env, *edge-verify]
+      <<: [*service-env, *internal-secret, *edge-verify]
       SERVICE_NAME: svc-personal-pay
       HTTP_PORT: '4038'
       DATABASE_URL: postgres://svc_personal_pay:${SVC_PERSONAL_PAY_DB_PASSWORD:-svc_personal_pay}@postgres:5432/intafaced
@@ -1087,7 +1089,7 @@ services:
       <<: *needs-schema
 
   # People are paid by a link: once, by invoice, or every month with a place in a group. It keeps no money: each payment is signed in the buyer's
-  # wallet, and the token takes it once. Only the app's front door asks it. Its network and its chats are in .env.d/svc-get-paid.env.
+  # wallet, and the token takes it once. The app's front door asks it, and svc-bank for a sale paid by card. Its network and its chats are in .env.d/svc-get-paid.env.
   # OFF BY DEFAULT: it starts only under `--profile get-paid`, and it refuses every network but a test one.
   svc-get-paid:
     <<: *app
@@ -1096,7 +1098,7 @@ services:
     command: ['node', 'services/svc-get-paid/dist/index.js']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-get-paid.env', required: false }]
     environment:
-      <<: [*service-env, *edge-verify]
+      <<: [*service-env, *internal-secret, *edge-verify]
       SERVICE_NAME: svc-get-paid
       HTTP_PORT: '4064'
       DATABASE_URL: postgres://svc_get_paid:${SVC_GET_PAID_DB_PASSWORD:-svc_get_paid}@postgres:5432/intafaced
@@ -1120,10 +1122,12 @@ services:
     command: ['node', 'services/svc-onchain-desk/dist/index.js']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-onchain-desk.env', required: false }]
     environment:
-      <<: [*service-env, *edge-verify]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-onchain-desk
       HTTP_PORT: '4039'
       DATABASE_URL: postgres://svc_onchain_desk:${SVC_ONCHAIN_DESK_DB_PASSWORD:-svc_onchain_desk}@postgres:5432/intafaced
+      # Whether somebody froze their account, asked right before anything of theirs goes out.
+      IDENTITY_URL: http://svc-identity:4002
     expose: ['4039']
     healthcheck: *healthcheck
     depends_on:

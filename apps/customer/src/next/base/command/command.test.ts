@@ -184,6 +184,23 @@ describe('moving waiting orders when ETH trades as both a coin and a future', ()
 
 // Catches: ⌘K keeping the trade of the line before under new words, so that Enter reviews a close for somebody who typed a stop (#17270);
 // a stop of 'entry' is a string like every price, so types let it through, and the reader's own tests never draw a row.
+// Catches: Enter and a click that do nothing on what stands nearest, because the rows were emptied to look again right before one is taken (31 Dec 2026).
+it('takes a nearest row on Enter, and not in the moment it came', () => {
+  let now = 1_000_000;
+  const box = new Command(plug, { here: () => 'ETH-PERP', open: () => undefined }, { now: () => now });
+  box.open();
+  box.type('zebra chain');
+  expect(box.read().rows).toEqual([]);
+  box.near('zebra chain');
+  const [row] = box.read().rows;
+  expect(row!.title).toBe('long eth');
+  box.run(row);
+  expect(box.read().text).toBe('zebra chain');
+  now += UNSEEN + 1;
+  box.run(box.read().rows[0]);
+  expect(box.read().text).toBe('long eth ');
+});
+
 it('shows the typed line first, and no older trade under a line that can’t be read', () => {
   const told = vi.fn();
   vi.stubGlobal('reportError', told);
@@ -554,6 +571,7 @@ it('says before a rule is set that nothing is sent without a yes', () => {
       ...plug,
       waits: {
         ...live([]),
+        lookAt: () => null,
         look: () => ({
           ask: {
             line: '',

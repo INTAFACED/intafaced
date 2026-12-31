@@ -1,9 +1,12 @@
+import { SpreadRows, useSpreads } from '../../columns/spread';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Candle, Dec, Fill, Live, MarketId } from '../../../plug';
+import type { Candle, Dec, Fill, Live, MarketId, Trade } from '../../../plug';
 import type { Before } from '../../../plug/copy';
+import type { Measure } from '../../../plug/measured';
 import type { Results } from '../../../plug/money';
 import { NOT_YET, still } from '../../../base/known';
-import { show } from '../../../base/format';
+import { age, show } from '../../../base/format';
+import { counted, riskSaid } from '../../../base/results-said';
 import {
   useQuote,
   pct,
@@ -29,13 +32,15 @@ import {
 import { abs, cmp, isDec, isZero, neg } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { dayDate } from '../../../base/shared';
-import type { Closed } from '../../../base/trade-results';
+import { riskedFor, tradeResults, type Closed } from '../../../base/trade-results';
+import { noteOf } from '../../../base/use-note';
 import { booked, listed } from '../../columns/cents.ts';
+import { keep } from '../../columns/paper.tsx';
 import { Note, usePlayed, Picture, Why } from '../after';
 import { snapped } from '../chart/snap';
 import { pressRow } from '../look/walk';
 import { useBusiest } from './busiest';
-import { Results as TradeResults } from './Results';
+import { PickBar, Results as TradeResults, useGaps, usePick } from './Results';
 import { useGuest } from './TakeOver';
 import './history.css';
 
@@ -100,14 +105,19 @@ interface TableOf<T> {
   cols: string[];
   empty: string;
   row: (x: T) => ReactNode;
+  /** The list begins at its top again when this changes. Left out: with every new `source`. */
+  fresh?: string;
+  above?: ReactNode;
+  omit?: (item: T) => boolean;
 }
-function Table<T>({ source, cols, empty, row }: TableOf<T>) {
+export function Table<T>({ source, cols, empty, row, fresh, above, omit }: TableOf<T>) {
   const live = useFeed(source),
-    items = val(live),
+    items = omit ? val(live)?.filter((item) => !omit(item)) : val(live),
+    begins = fresh ?? source,
     [limit, extend] = useState(HISTORY_PAGE);
   useEffect(() => {
     extend(HISTORY_PAGE);
-  }, [source]);
+  }, [begins]);
   const total = items?.length ?? 0;
   return (
     <div
@@ -119,6 +129,7 @@ function Table<T>({ source, cols, empty, row }: TableOf<T>) {
         if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) extend((n) => Math.min(total, n + HISTORY_PAGE));
       }}
     >
+      {above}
       <Buffered of={live}>
         {items?.length ? (
           <table>
@@ -131,7 +142,7 @@ function Table<T>({ source, cols, empty, row }: TableOf<T>) {
             </thead>
             <tbody>{items.slice(0, limit).map(row)}</tbody>
           </table>
-        ) : live.is === 'known' ? (
+        ) : live.is === 'known' && empty ? (
           // One quiet line: the price ranges to pick a limit from stand in Open orders, on a wide screen right beside it.
           <div className="historyEmpty">
             <small>{empty}</small>
@@ -380,11 +391,126 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
     </>
   );
 }
-export function Activity({ funding = false, orders = false, rows = 12 }: { funding?: boolean; orders?: boolean; rows?: number }) {
+/** How far the price went from its entry while it was open. */
+const Reach = ({ of }: { of: Measure | undefined }) => (
+  <td title="How far the price went against it, and in its favour, from its average entry while it was open">
+    {of?.against && of.favour ? `${pct(of.against, 2, false)} / ${pct(of.favour, 2, false)}` : <span className="muted">–</span>}
+  </td>
+);
+/** The trades that Results adds up, one by one. */
+function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
   const p = usePlug(),
     play = usePlayed(),
+    known = useFeed(of),
+    picked = usePick(val(known) ?? null),
+    { all, shown, noted, measures, period, market, side, setup, only } = picked,
+    gaps = useGaps(picked),
+    [saved, tell] = useState(''),
+    choice = [period, market, side, setup, only?.name].join(),
+    source = useMemo(() => still<typeof shown>('value' in known ? { ...known, value: shown } : known), [known, shown]),
+    total = useMemo(() => tradeResults(shown).total, [shown]),
+    // Only some engines know what a stop had said it would cost: without one there is nothing to put in these columns.
+    said = shown.some((one) => one.said !== undefined),
+    risked = shown.some((one) => one.risk),
+    reach = (one: Trade) => measures?.get(one.closingFillId ?? ''),
+    reached = shown.some((one) => reach(one)?.against);
+  useEffect(() => tell(''), [choice]);
+  const save = () => {
+    const trades = shown.map((one) => ({
+      ...one,
+      note: noteOf(noted, one)?.words ?? '',
+      against: reach(one)?.against ?? null,
+      favour: reach(one)?.favour ?? null,
+    }));
+    void keep(p.money!.file({ trades, gaps }), tell);
+  };
+  return (
+    <>
+      <PickBar of={picked}>
+        {shown.length ? (
+          <small className="muted">
+            {counted(shown.length, 'trade')} <span className={tone(total)}>{cash(total, true)}</span>
+          </small>
+        ) : null}
+        {shown.length && p.money ? (
+          <button className="resultsSave" title="Save these trades as a file, with your setups and notes" onClick={save}>
+            {saved || 'Save as a file'}
+          </button>
+        ) : null}
+      </PickBar>
+      <Table
+        source={source}
+        fresh={choice}
+        above={all && gaps.length ? <p className="resultsNotes muted">{gaps.join(' · ')}</p> : null}
+        empty=""
+        cols={[
+          'Market',
+          'Side',
+          'Size',
+          'Entry',
+          'Exit',
+          ...(said ? ['Said at stop', 'Was', 'Between them'] : ['Result']),
+          ...(risked ? ['R'] : []),
+          ...(reached ? ['Against / for'] : []),
+          'Held',
+          'Closed by',
+          'Closed',
+          ...(p.notes ? ['Setup and note'] : []),
+          '',
+        ]}
+        row={(r) => (
+          <tr key={r.id}>
+            <td>
+              <button aria-label={'Play back ' + base(r.market) + ' ' + r.side} onClick={() => play(r)}>
+                <b>{base(r.market)}</b>
+              </button>
+            </td>
+            <td>{r.side}</td>
+            <td data-own>{units(r.size)}</td>
+            <td>{price(r.entry)}</td>
+            <td>{price(r.exit)}</td>
+            {said && <td>{r.said ? makes(r.said.amount) : r.said === null ? <span className="muted">No stop</span> : null}</td>}
+            <td className={tone(r.result)}>{small(r.result) ? booked(r.result, true) : cash(r.result, true)}</td>
+            {said && (
+              <td>
+                <Why trade={r} />
+              </td>
+            )}
+            {risked && (
+              <td
+                className={tone(riskedFor(r))}
+                title={r.risk ? `Its first stop could have lost ${cash(r.risk)}` : 'It opened without a stop, or that isn’t known'}
+              >
+                {riskSaid(riskedFor(r))}
+              </td>
+            )}
+            {reached && <Reach of={reach(r)} />}
+            <td>{age(r.openedAt, r.closedAt)}</td>
+            <td>{r.ended === 'unknown' ? 'not known' : r.ended}</td>
+            <td>
+              {day(r.closedAt)} · {clock(r.closedAt)}
+            </td>
+            {p.notes && (
+              <td>
+                <Note of={r} />
+              </td>
+            )}
+            <td>
+              <Picture trade={r} short />
+            </td>
+          </tr>
+        )}
+      />
+    </>
+  );
+}
+export function Activity({ funding = false, orders = false, rows = 12 }: { funding?: boolean; orders?: boolean; rows?: number }) {
+  const p = usePlug(),
+    { popup } = useShell(),
     [tab, choose] = useState(orders && p.past ? 'Orders' : 'Fills');
   const guest = useGuest();
+  const spreads = useSpreads(p);
+  const children = new Set(val(spreads)?.flatMap((row) => row.childIds));
   if (guest && !p.borrowed)
     return (
       <div className="scroll historyTable" onClick={pressRow}>
@@ -402,11 +528,18 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
           onChange={choose}
           kind="under"
         />
+        {p.real && (tab === 'Results' || tab === 'Closed trades') ? (
+          <button className="resultsSave" title="What a public address you already trade with made and lost" onClick={() => popup('real')}>
+            See my real trades
+          </button>
+        ) : null}
       </div>
       {tab === 'Orders' && p.past ? (
         <Table
           source={p.past}
-          empty="No past orders"
+          above={<SpreadRows plug={p} history />}
+          omit={({ order }) => children.has(order.id)}
+          empty={children.size ? '' : 'No past orders'}
           cols={['Market', 'Side', 'Type', 'Price', 'Filled', 'Size', 'Status', 'Time']}
           row={({ order: r, ended, words: original, why: words = original, at }) => (
             <tr key={r.id + at} data-order-ref={r.venueId ?? r.id}>
@@ -435,57 +568,10 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
           )}
         />
       ) : tab === 'Closed trades' && p.trades ? (
-        <Table
-          source={p.trades}
-          empty="No closed trades"
-          cols={[
-            'Market',
-            'Side',
-            'Size',
-            'Entry',
-            'Exit',
-            'Said at stop',
-            'Was',
-            'Between them',
-            'Closed by',
-            'Time',
-            ...(p.notes ? ['Setup and note'] : []),
-            '',
-          ]}
-          row={(r) => (
-            <tr key={r.id}>
-              <td>
-                <button aria-label={'Play back ' + base(r.market) + ' ' + r.side} onClick={() => play(r)}>
-                  <b>{base(r.market)}</b>
-                </button>
-              </td>
-              <td>{r.side}</td>
-              <td data-own>{units(r.size)}</td>
-              <td>{price(r.entry)}</td>
-              <td>{price(r.exit)}</td>
-              <td>{r.said ? makes(r.said.amount) : r.said === null ? <span className="muted">No stop</span> : null}</td>
-              <td className={tone(r.result)}>{cash(r.result, true)}</td>
-              <td>
-                <Why trade={r} />
-              </td>
-              <td>{r.ended}</td>
-              <td>
-                {day(r.closedAt)} · {clock(r.closedAt)}
-              </td>
-              {p.notes && (
-                <td>
-                  <Note of={r} />
-                </td>
-              )}
-              <td>
-                <Picture trade={r} short />
-              </td>
-            </tr>
-          )}
-        />
-      ) : tab === 'Results' && p.trades ? (
         // Every trade the exchange still lists, and not only those of the last week.
-        <TradeResults of={p.money?.trades ?? p.trades} />
+        <ClosedTrades of={p.money?.trades ?? p.trades} />
+      ) : tab === 'Results' && p.trades ? (
+        <TradeResults of={p.money?.trades ?? p.trades} list={() => choose('Closed trades')} />
       ) : tab === 'Activity' ? (
         <Table
           source={p.events}

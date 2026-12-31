@@ -87,7 +87,7 @@ export const BANK_CARDS_PAY_BILL = defineProcedure({
   kind: 'mutation',
   path: 'cards.payBill',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: billDetails.extend({ cardId: billId }),
+  input: billDetails.extend({ cardId: billId, medium: z.enum(['metal', 'pass', 'passReturn']).optional() }),
   output: billOutput,
   samples: [
     { verdict: 'accept', input: { ...exampleBill, cardId: '22222222-2222-4222-8222-222222222222' } },
@@ -131,7 +131,7 @@ export const BANK_CARDS_TILL_READY = defineProcedure({
   kind: 'query',
   path: 'cards.tillReady',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  output: z.object({ ready: z.boolean() }),
+  output: z.object({ ready: z.boolean(), checkout: z.boolean().optional() }),
 });
 
 export const BANK_CARDS_SAMPLE = defineProcedure({
@@ -140,10 +140,37 @@ export const BANK_CARDS_SAMPLE = defineProcedure({
   kind: 'mutation',
   path: 'cards.sample',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: z.object({ cardId: z.string().guid(), action: z.enum(['read', 'order', 'send', 'receive', 'activate']) }),
-  output: z.object({ simulated: z.literal(true), state: z.enum(['none', 'ordered', 'sent', 'delivered', 'activated']) }),
+  input: z.object({
+    cardId: z.string().guid(),
+    action: z.enum(['read', 'order', 'send', 'receive', 'activate', 'metalRead', 'metalOrder', 'metalActivate']),
+    proof: z.string().min(12).max(12).optional(),
+  }),
+  output: z.object({
+    simulated: z.literal(true),
+    state: z.enum(['none', 'ordered', 'sent', 'delivered', 'activated', 'making', 'active', 'locked']),
+    left: z.number().int().min(0).max(3).optional(),
+  }),
   samples: [
     { verdict: 'accept', input: { cardId: '11111111-1111-4111-8111-111111111111', action: 'order' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_CARDS_SALE = defineProcedure({
+  ...base,
+  name: 'bank.cards.sale',
+  kind: 'mutation',
+  path: 'cards.sale',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  input: z.object({
+    id: billId,
+    code: z.string().min(12).max(40),
+    minor: z.string().regex(/^[1-9][0-9]{0,11}$/),
+    action: z.enum(['pay', 'read', 'back']),
+  }),
+  output: z.object({ state: z.enum(['paid', 'checking', 'declined', 'refunded']) }),
+  samples: [
+    { verdict: 'accept', input: { id: exampleBill.id, code: 'the_counter_1', minor: '450', action: 'pay' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

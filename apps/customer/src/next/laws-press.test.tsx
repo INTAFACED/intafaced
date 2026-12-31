@@ -2942,8 +2942,8 @@ async function changes(act: () => Promise<unknown>): Promise<boolean> {
 }
 const settle = async (): Promise<void> => {
   await act(async () => void vi.advanceTimersByTime(400));
-  // What the app fetches takes its turn, though it is here already.
-  for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(() => new Promise((then) => setImmediate(then)));
+  // What the app fetches takes its turn. A slow machine may need long for it, so it is waited for until it is here, not for a number of turns.
+  for (let i = 0; i < 20 && /Opening…/.test(box.textContent!); i++) await act(async () => vi.dynamicImportSettled());
 };
 const show = async (el: JSX.Element): Promise<void> => {
   await act(async () => root.render(el));
@@ -3359,6 +3359,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         // What changes by itself as time goes says nothing about the press.
         later = async (ms: number) => (await goesOn(ms)) && !(await goesOn(ms)),
         changed = (await press(b)) || (await later(100)) || went() || (says.includes(' Change stop at ') && (await goesOn(400), went()));
+      // Right after its own press: what the laws below press next may lead on, as a figure does to its list.
+      const took = chosenOf(b);
       if (
         /^\S+ Change stop at /.test(says) &&
         !/price\b/i.test(
@@ -3488,7 +3490,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         !calls.length &&
         b.isConnected &&
         !isAway(b) &&
-        chosenOf(b) === 'false' &&
+        took === 'false' &&
         wordsOf(b) === says &&
         !QUIET.test(says)
       )
@@ -4220,6 +4222,8 @@ it.each(SCREENS)(
     await show(draw(plugOf()));
     await act(async () => answer());
     await settle();
+    // Catches: a page that never came, compared with itself and called fine.
+    expect(box.textContent).not.toMatch(/Opening…/);
     const late = shown();
     const asleep = [...box.querySelectorAll('button:disabled,button[aria-disabled=true],input:disabled,select:disabled,textarea:disabled')]
       .filter((b) => !isAway(b))
@@ -6536,7 +6540,7 @@ it.each(SEARCHES)('%s: whatever the search offers does what it is called', async
       if (!(await press(b)) && !opened.length) wrong.push(`“${says}” does nothing`);
       await settle();
       const over = `${field.value} ${wordsOf((name === 'desk' ? modal() : lies()) ?? document.createElement('b'))}`;
-      if (b.matches('.idea') || line === says) {
+      if (b.matches('.idea') || (line === says && b.getAttribute('role') !== 'option')) {
         if (field.value !== line) wrong.push(`“${says}” asks “${field.value}”`);
       } else if (says.endsWith('Close search')) {
         if (modal()) wrong.push(`“${says}” keeps it open`);

@@ -58,6 +58,7 @@ import { installOwnWalletGuard } from './venue/own-wallets.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
 import { SqlKeptMonthsStore } from './statements/kept-months.js';
+import { FreezeLeft, SqlFreezeLeftStore } from './venue/freeze-left.js';
 import { SqlTradeNotesStore } from './venue/trade-notes.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { parseBuilderFee } from './venue/user-venue-door.js';
@@ -91,6 +92,7 @@ import { AutoTopUpEnded, busAutoTopUpEnded, endAutoTopUps } from './venue/auto-t
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
 import { installRequestLane } from './venue/venue-lane.js';
 import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './venue/balance-watch.js';
+import { spreadPieces } from './venue/spread-fills.js';
 import { WalletArrivalWatch, walletWatchFromEnv } from './venue/wallet-arrival-watch.js';
 import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
@@ -240,7 +242,16 @@ const stepUp = createStepUpCheck({
       })
     : null,
 });
-const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s, doorS2s });
+const userVenueWiring = wireUserVenue({
+  app,
+  sql,
+  bus,
+  stepUp,
+  perks,
+  outS2s,
+  doorS2s,
+  stopSpreads: async (exit) => venueAlgoRef?.stopSpreads(exit),
+});
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, venueLeft: userVenueWiring.venueLeft });
 const {
   userVenueDoors,
@@ -362,6 +373,7 @@ const venueAlgo =
     ? new VenueAlgoOrders({
         door: userVenue,
         store: new SqlVenueAlgoStore(sql),
+        closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         agent: venueSpotConditionals,
         pauses: platformPauses,
         now: () => new Date(),
@@ -387,6 +399,7 @@ const venueBalanceWatch = userVenue
       publish: async (userId, change) => {
         await bus.publish('venueBalanceChanged', { ...change, userId }, { idempotencyKey: `${change.changeId}:${userId}` });
       },
+      pieces: (account, since) => spreadPieces(sql, account, since),
       publishFill: async (userId, fill) => {
         marginUseWatch.filled(fill);
         urgentNoticeWatch.filled(fill);
@@ -806,6 +819,8 @@ export const appRouter = createTradeRouter(
     : null,
   strategyDoor,
   new SqlTradeNotesStore(sql),
+  new FreezeLeft({ doors: userVenueDoors, signed: userVenueStore, store: new SqlFreezeLeftStore(sql), now: () => new Date() }),
+  protectionEngineMs > 0 && venueProtections ? venueAlgo : null,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

@@ -44,6 +44,8 @@ export interface Wrong {
   readonly text: string;
 }
 const USD = 'USDC';
+/** Nothing of a transfer goes any more. */
+const OVER: readonly (string | null)[] = ['cancelled', 'refused', 'returned', 'stopped'];
 const DAY_MS = 86_400_000;
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const least = (a: bigint, b: bigint): bigint => (a < b ? a : b);
@@ -197,8 +199,11 @@ export class Story implements Listens {
   }
   /** The same of money that came or went, and since when it is known. */
   private static moves(one: Moved, said: Answer | null, isFirst: boolean): void {
+    const before = one.took;
     Story.settles(one, Story.took(said), isFirst);
-    if (one.took !== null) one.known ??= Date.now();
+    // One that was turned away first and taken after a night left on the day it was taken.
+    if (one.took === true && before !== true) one.known = Date.now();
+    else if (one.took !== null) one.known ??= Date.now();
   }
   /** Turned away for the day, although by everything that happened there was still room for it. */
   private hasRoom(who: Somebody, said: Answer | null, { cents, one, isBill }: { cents: bigint; one: object; isBill: boolean }): void {
@@ -298,7 +303,7 @@ export class Story implements Listens {
     who.wires.push(wire);
     await this.tellsWire(wire, true);
   }
-  async tellsWire(wire: Wire, isFirst = false): Promise<void> {
+  async tellsWire(wire: Wire, isFirst = false, previousPayment?: string): Promise<void> {
     const { owner } = wire;
     const from = Date.now();
     wire.flying++;
@@ -314,6 +319,7 @@ export class Story implements Listens {
       cadence: 'once',
       source: wire.label === null ? 'new' : 'bill',
       ...(wire.label === null ? {} : { billLabel: wire.label }),
+      ...(previousPayment === undefined ? {} : { previousPayment }),
     });
     wire.flying--;
     const stage = at(said?.data, 'stage');
@@ -323,6 +329,43 @@ export class Story implements Listens {
     if (typeof stage === 'string') this.hearsWire(wire, stage);
     // It can be written down and turned away for the day afterwards. Then it is off, and the list says so.
     else if (isFirst && Story.took(said) === false) wire.stage = 'refused';
+  }
+  /** Exactly the same again within a minute, maybe on two devices at once. It goes only for whoever says that they mean another one, and once for each yes. */
+  async sameAgain(who: Somebody): Promise<void> {
+    const old = who.wires.at(-1);
+    if (old === undefined || Date.now() - old.asked > 40_000 || Math.abs(old.firstMs - Date.now()) > 40_000) return;
+    const { payee, minor, cents } = old;
+    const next = (): Wire => {
+      const now = Date.now();
+      const name = `the transfer ${who.wires.length} of ${who.name}`;
+      const off = { stage: null, wasOut: null, wasGone: null, wantsOff: false, flying: 0 };
+      const wire: Wire = {
+        id: randomUUID(),
+        name,
+        owner: who,
+        payee,
+        minor,
+        cents,
+        label: null,
+        firstMs: now,
+        isNow: true,
+        asked: now,
+        ...off,
+      };
+      who.wires.push(wire);
+      return wire;
+    };
+    const says = this.dice.chance(0.6) ? old.id : undefined;
+    const all = Array.from({ length: this.dice.chance(0.5) ? 2 : 1 }, next);
+    this.say(`${who.name} sends the same as ${old.name} again${says === undefined ? '' : ', and means another one'}`);
+    await Promise.all(all.map((one) => this.tellsWire(one, true, says)));
+    const [stands, went] = [[old], all].map((some) => some.filter((one) => one.stage !== null && !OVER.includes(one.stage)).length);
+    if ((stands ?? 0) > 0 && (went ?? 0) > (says === undefined ? 0 : 1))
+      this.wrong(
+        '2 once',
+        `${who.name} got ${went} more of ${old.name}${says === undefined ? ', and nobody asked them' : ' for one yes'}`,
+        old.id,
+      );
   }
   async stopsWire(wire: Wire): Promise<void> {
     wire.wantsOff = true;
@@ -453,6 +496,18 @@ export class Story implements Listens {
     this.hasRoom(bill.owner, said, { cents: bill.cents, one: bill, isBill: true });
     if (typeof stage === 'string') this.hearsStage(bill, stage);
     else if (Story.took(said) === false && isFirst) bill.stage = 'refused';
+  }
+  /** A bank gives a bill back by itself once its day is long over, and only its list says so. */
+  async listsBills(who: Somebody): Promise<void> {
+    if (who.bills.length === 0) return;
+    const said = await this.at.app(who.id, 'payYourself.summary', { reads: true });
+    const rows = at(said?.data, 'bills');
+    for (const row of Array.isArray(rows) ? rows.filter(isRecord) : []) {
+      const bill = who.bills.find((one) => one.id === row['id']);
+      if (bill !== undefined && typeof row['stage'] === 'string') this.hearsStage(bill, row['stage']);
+      else if (bill === undefined && !who.wires.some((one) => one.id === row['id']))
+        this.wrong('5 private', `${who.name} reads a bill that isn't theirs`, String(row['id']));
+    }
   }
   /** What the bank says of the bill now. What was paid stays paid, and what was called off never goes. */
   hearsStage(bill: Dated, stage: string): void {

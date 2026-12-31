@@ -192,6 +192,31 @@ if (await postgresAvailable(url)) {
       await jobs.decide(control.id, { action: 'stop' });
     },
   );
+  it('dismisses just the invitation on screen and preserves simultaneous decisions', async () => {
+    const old = connector();
+    expect((await pair(control.id, old)).ok).toBe(true);
+    const first = await invited(jobs, control.id);
+    const dismiss = { action: 'cancel_invite' as const, id: first.invite };
+    await jobs.decide(a.id, dismiss);
+    expect((await jobs.list(control.id)).invite?.id).toBe(first.invite);
+    const next = await invited(jobs, control.id);
+    expect(await jobs.decide(control.id, dismiss)).toEqual({ ok: true, job: null });
+    expect((await jobs.list(control.id)).invite?.id).toBe(next.invite);
+    const c = connector();
+    await jobs.ask(c.proof(next.hello));
+    const cancel = { ...dismiss, id: next.invite };
+    for (let n = 0; n < 2; n++) expect(await jobs.decide(control.id, cancel)).toEqual({ ok: true, job: null });
+    const agree = { action: 'pair' as const, pairing: c.pairing, until: until(), invite: next.invite };
+    expect((await jobs.decide(control.id, agree)).ok).toBe(false);
+    const accepted = await invited(jobs, control.id);
+    await jobs.ask(c.proof(accepted.hello));
+    expect((await jobs.decide(control.id, { ...agree, invite: accepted.invite })).ok).toBe(true);
+    expect(await jobs.decide(control.id, { ...dismiss, id: accepted.invite })).toEqual({ ok: false, reason: 'changed' });
+    expect((await jobs.ask(old.proof({ tool: 'status' }))).ok).toBe(true);
+    expect((await jobs.ask(c.proof({ tool: 'status' }))).ok).toBe(true);
+    await jobs.decide(control.id, { action: 'stop' });
+  });
+
   it('permits only a matching, signed invitation that the owner has confirmed, once and before Stop', async () => {
     const c = connector(),
       other = connector();
@@ -371,7 +396,8 @@ if (await postgresAvailable(url)) {
     expect((await jobs.ask(proof(test))).ok).toBe(false);
     await jobs.decide(a.id, { action: 'stop' });
   });
-  it('pins exactly the reviewed version and terms until Stop, scoped to the owner and test machines', async () => {
+  const closure = ['before disconnect', 'after disconnect', 'after expiry'];
+  it.each(closure)('pins the exact review until Stop and keeps the owner’s closure receipt %s', async (when) => {
     const c = connector();
     const { proof } = c;
     const local = new AssistantJobs(db.sql, true, true);
@@ -417,6 +443,8 @@ if (await postgresAvailable(url)) {
     // Seeing a test and acknowledging what it says are separate decisions.
     expect((await local.decide(a.id, yes, checked)).ok).toBe(false);
     expect(await local.review(a.id, id)).toBeNull();
+    // Not reviewed yet is no end.
+    expect(await local.reviewNow(a.id, id)).toBeNull();
     const shown = { action: 'check_run', id, testId: review.testId } as const;
     expect((await local.decide(a.id, shown, checked)).ok).toBe(true);
     expect(await local.review(a.id, id)).toBeNull();
@@ -445,23 +473,48 @@ if (await postgresAvailable(url)) {
     await local.stopped({ ...event, userId: b.id });
     expect(await local.review(a.id, id)).toEqual(selected);
     const closing = { at: endedAt, state: 'closing' } as const;
+    expect(await local.reviewNow(a.id, id)).toEqual(selected);
+    // An owner whose controls have changed: that job goes on never again.
+    await db.sql`UPDATE users SET identity_control_version=identity_control_version+1 WHERE id=${a.id}`;
+    expect(await local.reviewNow(a.id, id)).toBe('over');
+    await db.sql`UPDATE users SET identity_control_version=identity_control_version-1 WHERE id=${a.id}`;
+    expect(await local.reviewNow(a.id, id)).toEqual(selected);
     await local.stopped({ ...event, exposure: closing });
     expect(await local.review(a.id, id)).toBeNull();
+    expect(await local.reviewNow(a.id, id)).toBe('over');
     expect(await local.ask(proof({ tool: 'watch' }))).toMatchObject({ job: { stopped: { exposure: closing } } });
     const later = { at: new Date(Date.parse(endedAt) + 1000).toISOString(), state: 'unknown' } as const;
     await local.stopped({ ...event, exposure: later });
     await local.stopped({ ...event, exposure: closing });
     expect(await local.ask(proof({ tool: 'watch' }))).toMatchObject({ job: { stopped: { exposure: later } } });
     const exposure = { at: new Date(Date.parse(endedAt) + 2000).toISOString(), state: 'closed' } as const;
+    if (when === 'after disconnect') await local.decide(a.id, { action: 'end', id });
+    if (when === 'after expiry')
+      await db.sql`UPDATE assistant_jobs SET created_at=clock_timestamp()-interval '2 hours',ends_at=clock_timestamp()-interval '1 hour' WHERE id=${id}`;
     await local.stopped({ ...event, exposure });
     await local.stopped({ ...event, reason: 'strategy_failed' });
     const status = await local.ask(proof({ tool: 'watch' }));
-    expect(status).toMatchObject({ ok: true, job: { stopped: { at: endedAt, reason: 'daily_loss', exposure } } });
-    expect(status).toMatchObject({ advice: { owner: expect.stringContaining('no positions or pending orders') } });
+    if (when === 'before disconnect') {
+      expect(status).toMatchObject({ ok: true, job: { stopped: { at: endedAt, reason: 'daily_loss', exposure } } });
+      expect(status).toMatchObject({ advice: { owner: expect.stringContaining('no positions or pending orders') } });
+    } else {
+      expect(status.ok).toBe(false);
+      expect((await local.list(a.id)).jobs.find((j) => j.id === id)).toMatchObject({
+        state: when === 'after expiry' ? 'expired' : 'ended',
+        proposals: [],
+        stopped: { exposure },
+      });
+    }
     expect(JSON.stringify(status)).not.toContain(hostile);
     expect(await local.review(a.id, id)).toBeNull();
     await local.decide(a.id, { action: 'stop' });
     expect(await local.review(a.id, id)).toBeNull();
+    const receipt = (await local.list(a.id)).jobs.find((j) => j.id === id);
+    expect(receipt).toMatchObject({ state: 'ended', proposals: [], stopped: { at: endedAt, reason: 'daily_loss', exposure } });
+    expect(receipt?.reviewedTest).toBeUndefined();
+    expect(receipt?.checked).toBeUndefined();
+    expect((await local.list(b.id)).jobs.some((j) => j.id === id)).toBe(false);
+    expect((await local.ask(proof({ tool: 'watch' }))).ok).toBe(false);
   });
   it('serializes conflicting drafts, scopes to one owner and fences replays, revocation and control changes', async () => {
     const { pairing, proof } = connector();

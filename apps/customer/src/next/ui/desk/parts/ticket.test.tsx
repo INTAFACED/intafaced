@@ -32,6 +32,7 @@ import { FirstSteps } from '../FirstTrade';
 import { openVeil } from '../../../base/veil';
 import { useAcceptedMargins } from '../margins';
 import { DeskKeys } from '../Workspace';
+import { TargetRow, TargetsLeft } from './Targets';
 import { Ticket } from './Ticket';
 import { ticket as LinkedTicket } from './Views';
 
@@ -234,6 +235,36 @@ const typeIntoFocus = (value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
+
+// Catches: using the loss itself as the spread budget, or silently dropping its stop.
+test.each(['12', ''])('a fresh ticket offers a spread under Details with loss "%s"', async (loss) => {
+  document.getElementById('root')!.dataset.moneyMode = 'test';
+  left = {
+    mode: 'practice',
+    book: () => NOT_YET,
+    spreads: { orders: live([]), change: async () => true },
+    quote: () => live({ ...quote, high24h: '104', low24h: '96' }),
+    account: live({ ...account, hasPlacedOrder: false }),
+  };
+  await showTicket();
+  expect(sizeIn().textContent).toBe('Loss');
+  await press('Details');
+  const field = document.querySelector<HTMLInputElement>('.field:has(.unitNow) input')!;
+  act(() => field.focus());
+  if (loss) await typeIntoFocus(loss);
+  const prior = asked.at(-1);
+  await act(async () => document.querySelector<HTMLInputElement>('.spreadField input')!.click());
+  expect(sizeIn().textContent).toBe('USDC');
+  expect(box().value).toBe(loss ? '499.7335' : '');
+  if (loss)
+    expect(asked.at(-1)).toMatchObject({
+      do: 'open',
+      size: { in: 'quote', amount: '499.7335' },
+      spread: { minutes: 30 },
+      stop: prior?.do === 'open' ? prior.stop : '',
+    });
+  expect(review).not.toHaveBeenCalled();
+});
 
 // Catches: a new ticket turning a loss budget into a reviewable order value. Both sizes are valid decimals and use different units.
 test('a fresh practice ticket waits for a size after the first order and remembers only the chosen unit', async () => {
@@ -1802,4 +1833,119 @@ test('a frozen account hears why nothing can be sent before any press, and still
     vi.useRealTimers();
     left = {};
   }
+});
+
+// Catches: a distance sent as a price, a trail offered where the exchange can't hold one, and a trail left behind after its tick is gone.
+describe('a stop that follows the price', () => {
+  const tick = (name: string) => [...document.querySelectorAll('label')].find((one) => one.textContent === name)?.querySelector('input');
+  const trails = (long = true) => {
+    left = { trails: live(true), book: () => NOT_YET };
+    return showTicket().then(() => (long ? undefined : press('Sell / Short')));
+  };
+  const size = async () => {
+    act(() => box().focus());
+    await typeIntoFocus('500');
+  };
+  const reviewed = () => review.mock.lastCall![0] as Draft;
+
+  test('goes along with the order, by a percent or by an amount', async () => {
+    await trails();
+    await size();
+    act(() => tick('Trailing')!.click());
+    expect(document.querySelector<HTMLInputElement>('[data-label="Auto-sell distance"] input')!.value).toBe('2');
+    await send();
+    expect(reviewed()).toMatchObject({ do: 'open', side: 'long', stop: '98', trail: { by: 'percent', away: '2' } });
+    act(() => document.querySelector<HTMLInputElement>('[data-label="Auto-sell distance"] input')!.focus());
+    await typeIntoFocus('3.5');
+    await send();
+    expect(reviewed()).toMatchObject({ stop: '96.5', trail: { by: 'percent', away: '3.5' } });
+  });
+  test('stands above the price of a short, and is a price again once its tick is gone', async () => {
+    await trails(false);
+    await size();
+    act(() => tick('Trailing')!.click());
+    await send();
+    expect(reviewed()).toMatchObject({ side: 'short', stop: '102', trail: { by: 'percent', away: '2' } });
+    act(() => tick('Trailing')!.click());
+    await send();
+    expect(reviewed()).not.toHaveProperty('trail');
+  });
+  // Catches: more of a trade that trails starting with a price that stays behind.
+  test('starts as the stop of the trade it adds to, until somebody writes a price', async () => {
+    left = { trails: live(true), book: () => NOT_YET };
+    const trail = { by: 'percent', away: '3' } as const;
+    await showTicket([
+      partial<Position>({
+        market: market.id,
+        side: 'long',
+        size: '1',
+        entry: '100',
+        mark: '100',
+        guardsRead: 'known',
+        stop: partial<NonNullable<Position['stop']>>({ trigger: '97', trail }),
+        guards: [partial<NonNullable<Position['guards']>[number]>({ kind: 'stop', covers: '1', trigger: '97', trail })],
+      }),
+    ]);
+    await size();
+    expect(tick('Trailing')!.checked).toBe(true);
+    await send();
+    expect(reviewed()).toMatchObject({ stop: '97', trail });
+    act(() => tick('Trailing')!.click());
+    await send();
+    expect(reviewed()).not.toHaveProperty('trail');
+  });
+  test('is no choice where the exchange can’t hold one', async () => {
+    await showTicket();
+    expect(tick('Trailing')).toBeUndefined();
+  });
+});
+
+// Catches: a second target that asks for all of the trade again, and several sent where the exchange takes one.
+describe('several targets', () => {
+  const press1 = (name: string) => act(() => [...document.querySelectorAll('button')].find((one) => one.textContent === name)!.click());
+  const field = (label: string, at = 0) => document.querySelectorAll<HTMLInputElement>(`[data-label="${label}"] input`)[at]!;
+  const write = async (input: HTMLInputElement, text: string) => {
+    act(() => {
+      input.focus();
+      input.select();
+    });
+    await typeIntoFocus(text);
+  };
+  const reviewed = () => review.mock.lastCall![0] as Draft;
+
+  test('share the trade alike, take another share, and are one again when the others go', async () => {
+    await Promise.all([TargetRow.prefetch(), TargetsLeft.prefetch()]);
+    left = { manyTargets: live(true), book: () => NOT_YET };
+    await showTicket();
+    act(() => box().focus());
+    await typeIntoFocus('500');
+    press1('+ Target');
+    await write(field('Target price'), '104');
+    press1('+ Another target');
+    expect([field('Target 1').value, field('Target 2').value]).toEqual(['104', '108']);
+    await send();
+    expect(reviewed()).toMatchObject({
+      target: '104',
+      targets: [
+        { at: '104', share: '0.5' },
+        { at: '108', share: '0.5' },
+      ],
+    });
+    press1('+ Another target');
+    expect([0, 1, 2].map((i) => field('Closes', i).value)).toEqual(['34', '33', '33']);
+    await write(field('Closes', 0), '20');
+    expect(document.body.textContent).toContain('14% has no target');
+    press1('+ Another target');
+    // Somebody chose a share, so the new one takes what was left and moves nobody else's.
+    expect([0, 1, 2, 3].map((i) => field('Closes', i).value)).toEqual(['20', '33', '33', '14']);
+    press1('− Target');
+    await send();
+    expect(reviewed()).not.toHaveProperty('targets');
+    expect(reviewed()).toMatchObject({ target: 'none' });
+  });
+  test('are no choice where the exchange takes one', async () => {
+    await showTicket();
+    press1('+ Target');
+    expect([...document.querySelectorAll('button')].some((one) => one.textContent === '+ Another target')).toBe(false);
+  });
 });

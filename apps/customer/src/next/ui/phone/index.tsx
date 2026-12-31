@@ -27,7 +27,7 @@ import { Guard } from '../columns/guard.tsx';
 import { later, useIntent, Waits } from '../columns/later.tsx';
 import { Times } from '../columns/times.tsx';
 import { idOf, known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
-import { useArrives } from '../columns/taken.ts';
+import { useArrives } from '../columns/arrives.ts';
 import { useCollects } from '../pay/here.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { EndsReplay } from '../replay/ends.ts';

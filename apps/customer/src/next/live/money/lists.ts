@@ -1,14 +1,18 @@
 /** The lists behind a person's money, each from the service that keeps it: the exchange, the networks their wallet uses, and Spending. */
 import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
+import type { BANK_SPENDING_LIST } from '@intafaced/contracts/bank-spending-procedures';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-procedures';
 import { exactUnits } from '../../../features/protocol/wallet/transfer';
 import { APP_CHAIN_ID, createExplorerApi, nativeCurrency, networkLabel } from '../../../features/protocol/plain';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
+import { still } from '../../base/known';
 import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
-import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import { later } from '../later';
+import { all, derive, has, kept, LOADING, map, perKey, perObject, type Answer, type Get, type Store } from '../store';
 import { paidElsewhere } from './copied';
 import { between } from '../pay/whose-payment';
 import {
@@ -236,15 +240,42 @@ export function landedIn(get: Get, left: readonly Left[]): { readonly has: Reado
 
 const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MOVES_LIST, { limit: 100 }, { signal }), 15_000);
 
+type Said = ProcedureOutput<typeof BANK_SPENDING_LIST>;
+type Spent = Pick<Said, 'more'> & { readonly rows: readonly Moved[] };
+const spentRows = mine(
+  'money-spent',
+  async (signal) => {
+    const asked = await import('@intafaced/contracts/bank-spending-procedures');
+    return api.read().call(asked.BANK_SPENDING_LIST, undefined, { signal });
+  },
+  15_000,
+);
+/** What a payment from Spending reads like comes in a file of its own, and only for whoever has one. */
+export const spentWords = later(() => import('./spent'));
+const spentHere = spentWords.live(({ spentOf }) => still({ is: 'known', value: spentOf, at: 0 }));
+const spentLines = perObject((said: Said): Spent => {
+  const words = spentWords.here();
+  return { rows: words ? said.rows.map(words.spentOf) : [], more: said.more };
+});
+const paidFrom = (get: Get): Answer<Spent> => {
+  const said = spentRows(get);
+  if (!has(said)) return said;
+  const here = said.value.rows.length > 0 ? get(spentHere) : null;
+  if (here?.is === 'loading') return LOADING;
+  if (here?.is === 'unknown') return { missing: 'unread', why: here.why };
+  return map(said, spentLines);
+};
+
 /** Where money is on its way and what came or left last, without the long lists of trades. Every list has to answer: otherwise "nothing is on its way" isn't known. */
 export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
   const { address } = get(owner);
   const none = { value: null, at: Date.now() };
   const [own, till, filled] = spending(get) === null ? [none, none, none] : [ownMoves(get), intoSpending(get), credits(get)];
+  const spent: Answer<Spent | null> = spending(get) === null ? none : paidFrom(get);
   const called = names(get);
   return all(
-    [account.arrivals(get), account.deposits(get), account.withdrawals(get), departed(get), own, till, filled],
-    (came, coming, went, sent, bank, into, seen) =>
+    [account.arrivals(get), account.deposits(get), account.withdrawals(get), departed(get), own, till, filled, spent],
+    (came, coming, went, sent, bank, into, seen, paid) =>
       namedIn(
         movedOf({
           address: low(address),
@@ -257,6 +288,7 @@ export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
           apart: [],
           passed: [],
           own: bank ?? [],
+          spent: paid?.rows ?? [],
           door: null,
           till: into?.address ?? null,
           credits: seen ?? [],
@@ -356,6 +388,8 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const into = bank ? take(intoSpending(get), 'spending', 'Where Spending takes money in couldn’t be read') : null;
   const filled = bank ? credits(get) : null;
   const own = !bank ? NONE : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
+  const spent = bank ? take(paidFrom(get), 'spending', 'What you paid by card and by bank couldn’t be read') : null;
+  if (spent?.more) gaps.push({ of: 'spending', words: `Only your last ${spent.rows.length} payments by card and by bank are here` });
   // without it money that only went to a protected account would read as sent to a stranger
   if (waits || asksWhere(get) || readsIdeas(get)) return LOADING;
   const says = get(venueSays);
@@ -380,6 +414,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     passed: inWallet(passed.map((one) => one.rows)),
     costs: paidThere(passed.map((one) => one.costs)),
     own: own ?? NONE,
+    spent: spent?.rows ?? NONE,
     door: has(says) ? (says.value?.deposit?.address ?? null) : null,
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,

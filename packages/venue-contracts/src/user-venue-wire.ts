@@ -144,6 +144,12 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'added',
   'least',
   'most',
+  // the trades of a public address
+  'apartResult',
+  'fundingApart',
+  'heldPaid',
+  // what one trade may need behind it
+  'upTo',
 ]);
 
 const AMOUNT_OR_OBJECT_FIELDS: ReadonlySet<string> = new Set([
@@ -204,6 +210,8 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   // a copied account was given nothing, and a price can be missing
   'start',
   'made',
+  'fundingApart',
+  'upTo',
 ]);
 
 const DATE_FIELDS: ReadonlySet<string> = new Set([

@@ -31,7 +31,7 @@ export type Where = Holding['where'];
 
 /** Why some of the money in a place can't leave now. */
 export interface Stuck {
-  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'other';
+  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'other';
   /** "Behind your open positions". */
   words: string;
   amount: Dec; // in dollars
@@ -39,6 +39,17 @@ export interface Stuck {
   until: Time | null;
   /** The same amount, thing by thing, the largest first: each position, each order, each coin. They add up to `amount`. */
   parts?: readonly StuckPart[];
+  /** Of `bills`: the one that is due first. The others are in `parts`. */
+  bill?: { name: string; due: Time };
+}
+/** One thing that keeps money from leaving the trading account although it lies free there. */
+export interface Because {
+  /** `unread`: something couldn't be read, so nobody can say how much may leave. */
+  what: 'trade' | 'order' | 'unread';
+  /** Whose trade, or whose waiting orders. Null: more than one market, or the account itself. */
+  market: MarketId | null;
+  /** A whole sentence of the exchange, with the most it may need. Those amounts need not add up to what is kept back: "Your BTC trade has no auto-sell, so up to $600.60 stays behind it." */
+  words: string;
 }
 export interface StuckPart {
   id: string;
@@ -69,6 +80,8 @@ export interface Place {
   value: Dec;
   mayLeave: Dec;
   stuck: readonly Stuck[];
+  /** Of the trading account: why less may leave than lies free, the largest first. Missing: nothing more is kept back, or its exchange doesn't say. */
+  because?: readonly Because[];
   /** `unknown`: it couldn't be read, or what could be holds nothing. Its figures are then zero with a line in `gaps`: never show them alone. */
   read: 'known' | 'old' | 'unknown';
   at: Time;
@@ -81,6 +94,8 @@ export interface Gap {
   where: Where | null;
   /** "Your wallet on Base couldn't be read", "200 TESTUSD has no price". */
   words: string;
+  /** Why, and what happens next, in a sentence of its own. `words` stay as they are: other sentences are made of them (`leftOut`). */
+  why?: string;
   asset: string | null;
   /** More than two coins that couldn't be read, by name. */
   coins?: readonly string[];
@@ -137,6 +152,8 @@ export interface Way {
   /** Why it doesn't work now, until when, and the step that opens it. Null: it works. */
   /** `closed`: it isn't about this moment. It stays so until something else happens first, so a page that offers the ways leaves it out. */
   off: { words: string; until: Time | null; next?: { words: string; start(): Promise<void> }; closed?: true } | null;
+  /** Out of trading: why no more than `most` may leave, in whole sentences. Missing: nothing but the account itself sets it. */
+  because?: string;
   /** Only from outside. */
   address?: string;
   network?: string; // "Arbitrum"
@@ -274,6 +291,10 @@ export interface Move {
   late: boolean;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
+  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. */
+  returned?: true;
+  /** So much of `amount` is held or set aside where it comes from, and still counts there. */
+  waits?: string;
   /** It arrived in trading while another account of theirs stood there. The one that stands there now never got it. */
   elsewhere?: true;
   /** Where the money is this moment, and the sentence that says so. Never empty, also when something went wrong. */
@@ -358,6 +379,14 @@ export interface Day {
 
 // ---------------------------------------------------------------- what happened
 
+export interface TradeOnPaper extends Trade {
+  readonly setup?: string | null;
+  readonly note: string;
+  /** See `plug/measured.ts`. */
+  readonly risk?: Dec | null;
+  readonly against: Dec | null;
+  readonly favour: Dec | null;
+}
 export interface ActivityAsk {
   from?: Time;
   to?: Time;
@@ -601,7 +630,12 @@ export interface Money {
   years?: Live<readonly Year[]>;
   /** A statement or an activity list as a file for the person. */
   file(
-    of: { statement: string } | { year: string } | { activity: ActivityAsk },
+    of:
+      | { statement: string }
+      | { year: string }
+      | { activity: ActivityAsk }
+      /** These closed trades and no others, with what the person wrote on them. `gaps`: what the list on their screen leaves out, in its own words. */
+      | { trades: readonly TradeOnPaper[]; gaps: readonly string[] },
   ): Promise<{ name: string; type: string; text: string } | Refused>;
   fees: Live<Fees>;
 

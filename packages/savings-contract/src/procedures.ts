@@ -57,6 +57,8 @@ export const SAVINGS_SIGN = defineProcedure({
     'savings.signature_wrong': 'BAD_REQUEST',
     /** Another one was signed since. */
     'savings.plan_over': 'CONFLICT',
+    /** They froze their account. */
+    'savings.frozen': 'FORBIDDEN',
   },
   input: z.object({ signatures: z.array(signedSchema).min(1).max(3) }).strict(),
   output: overviewSchema,

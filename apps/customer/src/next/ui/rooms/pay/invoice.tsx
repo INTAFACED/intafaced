@@ -6,7 +6,17 @@ import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts'
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { Chips, Letter, Sum, fromMinor, useAsked, useOne } from '../family.tsx';
-import { checkInvoice, checkoutIn, inspect, keys, readInvoice, receiptLine, type InvoiceFields } from './received-invoice.ts';
+import {
+  recentPayment,
+  checkInvoice,
+  checkoutIn,
+  inspect,
+  keys,
+  readInvoice,
+  receiptLine,
+  roomFor,
+  type InvoiceFields,
+} from './received-invoice.ts';
 import './invoice.css';
 
 const labels: InvoiceFields = {
@@ -22,21 +32,55 @@ const fullDate = (day: string) => dayHeading(day) + (yearOf(day) === yearOf(Date
 const local = (currency: string, minor: string) =>
   currency === 'IDR' ? 'Rp ' + minor : (currency === 'GBP' ? '£' : currency === 'EUR' ? '€' : '$') + fromMinor(minor);
 type Checked = Awaited<ReturnType<typeof checkInvoice>>;
-type Props = { engine: PayPart; id: string; back: () => void };
+type Props = { engine: PayPart; id: string; back: () => void; activity?: () => void };
+function Missing({ cents, due }: { cents: string; due: string }) {
+  return (
+    <p className="rk-warn">
+      ${fromMinor(cents)} missing. It goes only if the money is free by {dateOf(due)}.
+    </p>
+  );
+}
 
-function Receipt({ order, home }: { order: BankOrder; home: BankHome }) {
+function Receipt({
+  order,
+  home,
+  cancel,
+  activity,
+}: {
+  order: BankOrder;
+  home: BankHome;
+  cancel: () => Promise<void>;
+  activity: (() => void) | undefined;
+}) {
+  const [confirming, confirm] = useState(false),
+    action = useOne();
   const { leave } = useContext(HouseIs);
   const recipient = home.payees.find((p) => p.id === order.payee);
   return (
     <div className="inv-block" role="status">
       <strong className="inv-who">{recipient?.name ?? 'Recipient details unavailable'}</strong>
       <p>Invoice {order.reference}</p>
+      {recipient ? <p>Account •••• {recipient.tail}</p> : null}
+      {order.leftMs ? <p>Left {dateOf(order.leftMs)}</p> : null}
+      {order.arrivedMs ? <p>Arrived {dateOf(order.arrivedMs)}</p> : null}
       <Sum>{local(order.currency, order.minor)}</Sum>
       <strong>{receiptLine(order)}</strong>
       <p>From Spending · ${fromMinor(order.debit)}</p>
       {order.leavesMs ? <p className="rk-warn">Leaves {dateOf(order.leavesMs)}. This is a new recipient.</p> : null}
-      {leave ? (
-        <button type="button" className="press" onClick={() => leave({ room: 'activity' })}>
+      {order.stage === 'waiting' && order.missing ? <Missing cents={order.missing} due={order.dueMs} /> : null}
+      {order.stage === 'waiting' || order.stage === 'reserved' ? (
+        <button
+          type="button"
+          className="m-copy"
+          disabled={!!action.busy}
+          onClick={() => (confirming ? void action.run('cancel', cancel) : confirm(true))}
+        >
+          {confirming ? 'Confirm cancellation' : 'Cancel payment'}
+        </button>
+      ) : null}
+      {action.bad ? <p role="alert">{action.bad}</p> : null}
+      {leave || activity ? (
+        <button type="button" className="press" onClick={activity ?? (() => leave?.({ room: 'activity' }))}>
           View Activity
         </button>
       ) : null}
@@ -59,11 +103,20 @@ function Timing({ checked, when }: { checked: Checked; when: 'now' | 'due' }) {
   const { preview, destination, terms, due } = checked;
   const debit = fromMinor(terms.debit);
   const delayed = preview.leavesMs && Number(preview.leavesMs) > (when === 'now' ? Number(preview.atMs) : due);
-  if (cmp(debit, preview.dayLeft) > 0)
+  const room = roomFor(checked, when),
+    later = roomFor(checked, 'due');
+  if (cmp(debit, room.left) > 0)
     return (
       <p className="rk-warn">
-        Only ${preview.dayLeft} can still be set aside today. This transfer needs ${debit}.
+        {room.soon ? `Only $${room.left} more can leave Spending right now.` : `Only $${room.left} can still be set aside today.`} This
+        transfer needs ${debit}.{room.soon && !later.soon && cmp(debit, later.left) <= 0 ? ' You can set it aside until its due day.' : ''}
       </p>
+    );
+  if (preview.missing)
+    return when === 'due' ? (
+      <Missing cents={preview.missing} due={String(due)} />
+    ) : (
+      <p className="rk-warn">You have ${fromMinor((BigInt(terms.debit) - BigInt(preview.missing)).toString())} free. Nothing was sent.</p>
     );
   if (delayed && preview.leavesMs)
     return (
@@ -75,7 +128,7 @@ function Timing({ checked, when }: { checked: Checked; when: 'now' | 'due' }) {
 }
 
 /** Pay a bill received from elsewhere. The file and the unedited text stay on this device. */
-export function Invoice({ engine, id, back }: Props): JSX.Element {
+export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
   const bank = engine.bank;
   const [source, setSource] = useState(''),
     [fields, edit] = useState(() => readInvoice(''));
@@ -92,6 +145,10 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
     pending || id !== 'new' ? 8000 : null,
   );
   const home = latest.is;
+  const [repeat, allowRepeat] = useState('');
+  const similar = checked && home ? recentPayment(home.orders, checked.terms, when === 'now' ? Date.now() : checked.due) : undefined;
+  const repeatKey = similar && checked ? [checked.terms.id, when, similar.id].join('/') : '';
+  const needsRepeat = !!similar && repeat !== repeatKey;
   const reading = home ? inspect(fields, home) : null;
   const seller = checkoutIn(source, typeof window === 'undefined' ? '' : window.location.origin);
   const receipt = home?.orders.find((o) => o.reference && o.plan === (pending?.id ?? id)) ?? answer;
@@ -126,10 +183,16 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
   }
   const send = () =>
     void action.run('send', async () => {
-      if (!checked || pending || !home || !reading || reading.existing || (checked.changed && !confirmed)) return;
-      if (cmp(fromMinor(checked.terms.debit), checked.preview.dayLeft) > 0) throw new Error('This is above the amount available today.');
+      if (!checked || needsRepeat || pending || !home || !reading || reading.existing || (checked.changed && !confirmed)) return;
+      if (when === 'now' && checked.preview.missing) return;
+      if (cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
+        throw new Error('This is above the amount available today.');
       if (when === 'due' && checked.due <= Date.now()) throw new Error('The due day has arrived. Choose Pay now to continue.');
-      const plan = { ...checked.terms, firstMs: String(when === 'now' ? Date.now() : checked.due) };
+      const plan = {
+        ...checked.terms,
+        ...(similar ? { previousPayment: similar.id } : {}),
+        firstMs: String(when === 'now' ? Date.now() : checked.due),
+      };
       save(plan);
       try {
         const result = await bank.schedule(plan);
@@ -143,6 +206,13 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
         )
           throw new Error('Check the bank transfer before trying again.');
         tell(result);
+      } catch (error) {
+        if (error instanceof Error && error.name === 'BankRefusal') {
+          save(null);
+          review(null);
+          confirm(false);
+        }
+        throw error;
       } finally {
         await latest.again();
       }
@@ -157,6 +227,23 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
       choose('now');
       confirm(false);
     });
+  const showReceipt = (order: BankOrder, book: BankHome) => (
+    <Receipt
+      key={order.id}
+      order={order}
+      home={book}
+      activity={activity}
+      cancel={async () => {
+        try {
+          const rows = await bank.cancel(order.plan);
+          const row = rows.find((o) => o.id === order.id);
+          if (row) tell(row);
+        } finally {
+          await latest.again();
+        }
+      }}
+    />
+  );
   const fieldsPanel = (
     <div className="inv-block">
       {fields.name && fields.account && reading && !reading.destination ? (
@@ -190,7 +277,7 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
       {reading?.existing && home ? (
         <>
           <strong>This reference already has a transfer.</strong>
-          <Receipt order={reading.existing} home={home} />
+          {showReceipt(reading.existing, home)}
         </>
       ) : (
         <>
@@ -215,7 +302,7 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
       {!home ? (
         <p className="rk-note">{home === null || latest.lost ? 'Bank payments are unavailable.' : 'Checking the bank…'}</p>
       ) : receipt ? (
-        <Receipt order={receipt} home={home} />
+        showReceipt(receipt, home)
       ) : pending || id !== 'new' ? (
         <div className="inv-block">
           <p>Checking the original transfer. Don’t pay again.</p>
@@ -330,12 +417,25 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
                 }
               />
               <Timing checked={checked} when={when} />
+              {similar ? (
+                <label className="rk-warn">
+                  <input type="checkbox" checked={!needsRepeat} onChange={(e) => allowRepeat(e.target.checked ? repeatKey : '')} />
+                  You already arranged {local(similar.currency, similar.minor)} for {checked.destination.name} at {dateOf(similar.dueMs)}.
+                  Send another?
+                </label>
+              ) : null}
               <Hold
                 thumb
-                off={busy || Boolean(changed && !confirmed) || cmp(fromMinor(checked.terms.debit), checked.preview.dayLeft) > 0}
+                off={
+                  busy ||
+                  needsRepeat ||
+                  (when === 'now' && !!checked.preview.missing) ||
+                  Boolean(changed && !confirmed) ||
+                  cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0
+                }
                 go={send}
               >
-                {when === 'due' ? 'Hold to set aside' : 'Hold to pay'}
+                {when === 'due' ? (checked.preview.missing ? 'Hold to schedule' : 'Hold to set aside') : 'Hold to pay'}
               </Hold>
               <button type="button" className="m-copy" disabled={busy} onClick={() => review(null)}>
                 Change details

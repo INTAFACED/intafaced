@@ -3,7 +3,8 @@ import { allowCall, bringAllCall, bringBackCall, putInCall, stopCall } from '@in
 import type { App } from './app.js';
 import { count, countedTo } from './book.js';
 import { movesWhere, planOf, type MoveRow, type PersonRow, type PlanRow } from './db.js';
-import { carry, letGo, level, promise } from './moves.js';
+import { heldFor } from './held.js';
+import { carry, level, promise } from './moves.js';
 import type { Head } from './network.js';
 import type { Practice } from './practice.js';
 import { inTurn, type Sender, type Still } from './sender.js';
@@ -67,7 +68,7 @@ export class Watch {
   async look(): Promise<void> {
     const { app } = this;
     const asked = Date.now();
-    await count(app, await app.network.head());
+    await count(app);
     app.sawAt = asked;
     const head = await countedTo(app.sql);
     if (head === null) return;
@@ -108,10 +109,10 @@ export class Watch {
         if (!refused && newest.time < move.before + SLACK) return;
         // Taken, and our books will show it: a node that leaves something out says nothing about what happened.
         if (!never && (await network.taken(move, newest))) return;
-        const [over] = await sql`
+        // What was promised for it is free again by itself: once the network can't take its number any more.
+        await sql`
           UPDATE moves SET over = ${refused && move.way === 'out' ? 'pool_short' : 'ran_out'}
-          WHERE id = ${move.id} AND over IS NULL AND (sent_tx IS NULL) = ${never} RETURNING id`;
-        if (over !== undefined && never) await letGo(this.app, move);
+          WHERE id = ${move.id} AND over IS NULL AND (sent_tx IS NULL) = ${never}`;
       } catch (err) {
         log.warn({ err: messageOf(err), move: move.id }, 'a move could not be read');
       }
@@ -140,7 +141,7 @@ export class Watch {
       (await this.open()).filter((m) => m.way === 'in' && isDue(m)),
     ];
     // First what somebody may be waiting for.
-    for (const move of outs) await this.sendMove(move, still);
+    for (const move of outs) if (await this.may(move)) await this.sendMove(move, still);
 
     const plans = await sql<PlanRow[]>`SELECT * FROM plans WHERE signature IS NOT NULL AND (
         (stop_signature IS NOT NULL AND (stop_sent_at IS NULL OR stop_sent_at < ${due}))
@@ -170,7 +171,7 @@ export class Watch {
         (await network.mayTake(plan.wallet, at));
       if (await holds(newest)) {
         if (await holds(final)) await sql`UPDATE plans SET allow_sent_at = 'infinity' WHERE id = ${plan.id}`;
-      } else
+      } else if ((await heldFor(app, plan.user_id)) === null)
         await runner.submit(
           {
             to: network.savings,
@@ -189,7 +190,19 @@ export class Watch {
           },
         );
     }
-    for (const move of ins) if (await promise(app, move)) await this.sendMove(move, still);
+    for (const move of ins) if ((await promise(app, move)) && (await this.may(move))) await this.sendMove(move, still);
+  }
+
+  /** The last question before it goes out. One that somebody froze before that never happens; what the network has already nobody can call back. */
+  private async may(move: MoveRow): Promise<boolean> {
+    if (move.because !== 'level') return true;
+    const held = await heldFor(this.app, move.user_id);
+    if (held === 'frozen' && move.sent_tx === null) {
+      const { sql } = this.app;
+      await sql`UPDATE moves SET over = 'frozen' WHERE id = ${move.id} AND over IS NULL AND sent_tx IS NULL`;
+      if (move.way === 'in') await sql`UPDATE people SET over_since = NULL WHERE user_id = ${move.user_id}`;
+    }
+    return held === null;
   }
 
   private async sendMove(move: MoveRow, still: Still): Promise<void> {

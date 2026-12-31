@@ -330,8 +330,16 @@ export class StrategyDoor {
     let checkedWarning: { verdict: string; says: string } | undefined;
     if (input.assistantJob) {
       const review = await this.deps.review?.(principal.userId, input.assistantJob).catch(() => null);
+      if (review === 'over') {
+        // Nobody can go on with it any more, so what it moved is free to come home. The same as "Take it back".
+        const waits = await this.deps.runs.find(principal.userId, input.runId.toLowerCase());
+        if (waits?.state === 'signing') await this.deps.live.all(principal, { closes: true }, waits.runId);
+        if (!waits || waits.state === 'signing')
+          return refuse(IS_OVER, 'this job is over, so its start ended too and trades nothing. What it moved can come back', 409);
+      }
       if (
         !review ||
+        review === 'over' ||
         !matchesReview(review, input) ||
         !review.checks ||
         review.checks[0]?.testId !== input.testId ||
@@ -802,11 +810,13 @@ export class StrategyDoor {
 
   // Watching
 
-  async list(principal: Principal): Promise<{ runs: RunOut[] }> {
+  async list(principal: Principal): Promise<{ runs: RunOut[]; asOf: string }> {
     const { signals } = this.deps;
-    if (!signals) return { runs: [] };
+    // Count time spent waiting for a read against its freshness, even when nothing changed.
+    const asOf = this.deps.now().toISOString();
+    if (!signals) return { runs: [], asOf };
     const all = await this.standing(principal);
-    return { runs: (await Promise.all(all.map((r) => this.view(signals, r, all)))).filter((one) => one !== null) };
+    return { runs: (await Promise.all(all.map((r) => this.view(signals, r, all)))).filter((one) => one !== null), asOf };
   }
 
   async get(principal: Principal, runId: string): Promise<RunOut> {

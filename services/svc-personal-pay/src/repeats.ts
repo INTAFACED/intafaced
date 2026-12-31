@@ -2,6 +2,7 @@ import { Refusal } from '@intafaced/feature-kit';
 import type { Every, Repeat, Signed, ToSign } from '@intafaced/personal-pay-contract';
 import type { App } from './app.js';
 import { transact, type Db } from './db.js';
+import { awake, FROZEN, pausedNow } from './freeze.js';
 import { hashOf, idFrom, ownId } from './ids.js';
 import { addPayment, fitting, lookedAt, madeBefore, positive, room, stoppable, stopWords, takeSignatures, takeStops } from './payments.js';
 import { payee, walletOf, type Who } from './people.js';
@@ -32,8 +33,8 @@ async function mineWith(app: App, who: Who, id: string) {
   return { repeat, payments: await paymentsWhere(sql, sql`p.repeat_id = ${repeat.id}`) };
 }
 export async function readRepeat(app: App, who: Who, id: string): Promise<Repeat> {
-  const { repeat, payments } = await mineWith(app, who, id);
-  return repeatOf(app, repeat, payments);
+  const [{ repeat, payments }, paused] = await Promise.all([mineWith(app, who, id), pausedNow(app, who.id)]);
+  return repeatOf(app, repeat, { rows: payments, frozen: paused === FROZEN });
 }
 
 export async function createRepeat(
@@ -59,6 +60,7 @@ export async function createRepeat(
   };
   if (!(await known(app.sql))) {
     const { time } = seenNow(app);
+    await awake(app, who.id);
     const to = await payee(app, who, { typed: input.to, saw: input.sawChange });
     await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
@@ -86,12 +88,12 @@ export async function createRepeat(
     });
   }
   const { repeat, payments } = await mineWith(app, who, input.id);
-  const unsigned = payments.filter((p) => p.signature === null && p.outcome === null);
+  const unsigned = payments.filter((p) => !p.is_signed && p.outcome === null);
   await lookedAt(app, unsigned, input.sawChange);
   const [first] = payments;
   if (!first) throw new Error('a repeat without payments');
   return {
-    repeat: repeatOf(app, repeat, payments),
+    repeat: repeatOf(app, repeat, { rows: payments }),
     paidTo: first.to_wallet,
     toSign: unsigned.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })),
   };

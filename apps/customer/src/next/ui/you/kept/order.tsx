@@ -23,6 +23,7 @@ function What({ of }: { of: ProtectedOrder }): JSX.Element {
       ...(useKnown(part?.helps) ?? []).map((one) => one.account),
     ],
     key = useKnown(part?.key)?.address ?? null,
+    noHeirs = useKnown(part?.offer)?.heirLater !== undefined,
     at = of.do === 'protect' ? null : of.account,
     account = all.find((one) => same(one.address, at)) ?? null;
   return (
@@ -30,7 +31,7 @@ function What({ of }: { of: ProtectedOrder }): JSX.Element {
       <dt>Account</dt>
       <dd>{at === null ? 'A new one of yours' : `${account ? calledOf(account) : 'Not in your list'}, ${short(at)}`}</dd>
       <dt>What happens</dt>
-      <dd>{orderWords(of, account, key)}</dd>
+      <dd>{orderWords(of, account, key, noHeirs)}</dd>
     </dl>
   );
 }
@@ -114,6 +115,7 @@ export function Order({
                 : order.do === 'inherit'
                   ? `You can take it after ${long(review.waits)}. One press of theirs until then ends that. `
                   : `It counts after ${long(review.waits)}. Until then you can stop it. `}
+            {review.instead ? 'What you confirmed before it hasn’t gone through yet. This takes its place, so that one won’t go. ' : ''}
             {review.signs === 'main key' ? 'Your main key signs it. ' : 'The wallet that is open here signs it. '}
             The network takes at most {atMost(review.fee.amount)} {review.fee.asset}
             {review.gift

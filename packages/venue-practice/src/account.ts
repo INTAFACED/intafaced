@@ -22,6 +22,8 @@ export const midnightOf = (ms: number): number => Math.floor(ms / (24 * HOUR_MS)
  * average price is ever rounded into the money.
  */
 export interface Position {
+  /** Sizes immediately before consecutive spread fills. An unrelated trade resets this. */
+  beforePieces?: readonly Amount[];
   size: Amount;
   cost: Amount;
   /** The position's own money on isolated margin; zero on cross. */
@@ -50,6 +52,8 @@ export interface PlacedOrder {
   parent: { readonly cloid: string; live: boolean } | null;
   /** On an entry signed with protection for each fill. Older entries keep their original handover. */
   protectEachFill?: true;
+  /** On a target signed for a part of its entry: how much of that part it still has to close. It never grows into the other targets' parts. */
+  part?: Amount;
   /** The entry this order closes a filled part of. Unlike an exit with a parent it never waits. */
   readonly closes?: string;
   /** On an entry: what the orders that belong to it have closed so far. */
@@ -126,6 +130,7 @@ export interface AccountState {
   /** The person placed, moved or cancelled something here, or moved money. A leverage or a trading key alone doesn't count. */
   used: boolean;
   seq: number;
+  spreadClosedThrough?: Map<string, number>;
   readonly positions: Map<string, Position>;
   readonly orders: Map<string, PlacedOrder>;
   readonly settings: Map<string, { x: number; mode: VenueMarginMode }>;
@@ -270,6 +275,9 @@ export function bookFill(s: AccountState, m: PracticeMarket, f: Fill): BookedFil
       p.margin = add(p.margin, sub(posted, openFees));
     } else s.cash = sub(s.cash, openFees);
   }
+  delete p.beforePieces;
+  if (before !== ZERO && (p.size === ZERO || before > ZERO !== p.size > ZERO))
+    (s.spreadClosedThrough ??= new Map()).set(m.symbol, f.at.getTime());
   if (p.size === ZERO) s.positions.delete(m.symbol);
   else s.positions.set(m.symbol, p);
   return { pnl, settledPnl: made, before, covered, change: add(sub(made, f.fees), covered) };

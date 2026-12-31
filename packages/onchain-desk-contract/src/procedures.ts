@@ -42,6 +42,9 @@ const PRICE = {
   'onchain_desk.no_fresh_price': 'SERVICE_UNAVAILABLE',
 } as const;
 
+/** Nothing new is ordered for somebody who froze their account, nor while nobody can say whether they did. What is there can always be ended. */
+const FROZEN = { 'onchain_desk.frozen': 'FORBIDDEN', 'onchain_desk.freeze_unknown': 'SERVICE_UNAVAILABLE' } as const;
+
 /** The last transaction of this wallet is not counted yet, so amounts worked out now would be wrong. */
 const COUNTING = { 'onchain_desk.still_counting': 'CONFLICT' } as const;
 
@@ -154,6 +157,7 @@ export const ORDERS_DRAFT = defineProcedure({
   access,
   refusals: {
     ...COUNTING,
+    ...FROZEN,
     ...BUSY,
     ...OWN,
     ...CHAIN,
@@ -201,6 +205,7 @@ export const ORDERS_SUBMIT = defineProcedure({
   path: '/v1/orders',
   access,
   refusals: {
+    ...FROZEN,
     ...BUSY,
     ...OWN,
     ...CHAIN,
@@ -307,6 +312,7 @@ export const ORDER_CANCEL = defineProcedure({
 });
 
 const PLAN = {
+  ...FROZEN,
   ...BUSY,
   ...OWN,
   ...COUNTING,
@@ -480,12 +486,16 @@ export const ORDER_BEGIN = defineProcedure({
   params: z.object({ wallet: z.string() }),
   access,
   refusals: {
+    ...FROZEN,
     ...BUSY,
     ...OWN,
     ...PAIR,
     'onchain_desk.validity_refused': 'BAD_REQUEST',
     'onchain_desk.too_many_orders': 'CONFLICT',
     'onchain_desk.put_away': 'CONFLICT',
+    'onchain_desk.order_is_there': 'CONFLICT',
+    'onchain_desk.open_elsewhere': 'CONFLICT',
+    'onchain_desk.app_old': 'CONFLICT',
   },
   input: beginSchema,
   output: z.object({ kept: z.literal(true) }),
@@ -503,13 +513,17 @@ export const ORDER_BEGIN = defineProcedure({
         price: null,
         validForSeconds: 1_818_000,
         endsAt: 1_800_000_000,
+        opens: false,
       },
     },
     { verdict: 'refuse', input: { id: HASH, kind: 'repeat', signature: SIGNATURE } },
   ],
 });
 
-/** Its owner doesn't want it any more. A signed order that was put away is never taken afterwards. `order_is_there`: it was placed already, so it is stopped instead. */
+/**
+ * Its owner doesn't want it any more. A signed order that was put away is never taken afterwards. `order_is_there`: it was placed already, so it is stopped
+ * instead. `mayStillCome`: a wallet was asked for its last transaction before, and one that was confirmed there can still arrive.
+ */
 export const ORDER_PUT_AWAY = defineProcedure({
   name: 'onchain_desk.begun.away',
   service,
@@ -519,7 +533,7 @@ export const ORDER_PUT_AWAY = defineProcedure({
   params: z.object({ wallet: z.string(), id: z.string() }),
   access,
   refusals: { ...BUSY, ...OWN, 'onchain_desk.order_is_there': 'CONFLICT' },
-  output: z.object({ away: z.literal(true) }),
+  output: z.object({ away: z.literal(true), mayStillCome: z.boolean().default(false) }),
 });
 
 /**

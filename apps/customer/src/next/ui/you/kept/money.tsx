@@ -1,7 +1,7 @@
 /** Protected money as it is now: what is in it, what a stolen everyday wallet could take today, whatever waits, and everything that can be changed about it. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
-import { closedWords, protectedWords, restsWords } from '../../../base/protected-said.ts';
+import { closedWords, FROZEN_HOLDS, FROZEN_REACH, FROZEN_WORKS, protectedWords, restsWords } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -11,25 +11,29 @@ import { atLeast, linkHelp, linkTo, long, proposed } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { helpedNow } from './helping.tsx';
 import { Order } from './order.tsx';
-import { FindKey, MainKey, TakeOver } from './main-key.tsx';
+import { FindKey, MainKey, TakeBack, TakeOver } from './main-key.tsx';
 import { Unwarned } from './unwarned.tsx';
 import { CantSend, Friends, NotCovered, NotYet, Square } from './protect.tsx';
 import { at, claimAgainst, Letters, sum } from './rescue.tsx';
 import { calledOf, deedWords, named, short } from './said.ts';
 import { SendIn } from './send-in.tsx';
-import { alarmed, comesHere, isEmpty, requestFor, Which, type Picked } from './which.tsx';
+import { alarmed, comesHere, friendsBring, isEmpty, requestFor, Which, type Picked } from './which.tsx';
 
 type Go = (act: Act) => void;
 /** Where nothing here can stop it: what can, and where that is. */
 function whoStops({ key, next, stand }: Account): string {
   const wallet = key === 'wallet, closed',
-    open = wallet ? 'Open it here first.' : 'Open this on the device that holds it.';
+    open = wallet ? 'Open it here first.' : 'If it is on this device, press below. If not, open this on the one that holds it.';
   if (next?.by === 'guardians' && next.yours)
     return 'If you asked them, there is nothing to stop: go on with the phone that has your new key.';
   return next?.overrules
     ? `Your ${wallet ? 'wallet' : 'main key'} alone can’t stop it. Together with ${stand === 1 ? 'one friend who stands' : `${stand} friends who stand`} by you it can. ${open}`
     : `Your ${wallet ? 'wallet' : 'main key'} stops it. ${open}`;
 }
+/** This browser knows no main key of theirs. It forgets it with every sign-out, a freeze signs out, and the device still holds it. */
+const unknownKey = ({ key }: Account): boolean => key === null || key === 'other';
+/** Then the way to it stands beside what it stops, and not below everything that a freeze has to say. */
+const findsInWarning = (account: Account): boolean => alarmed(account) && unknownKey(account) && !account.next?.yours;
 /** Whatever is on its way and can still be stopped. It stands above everything else, and Stop is as wide as the page. */
 export function Warnings({ account, phone, go }: { account: Account; phone: boolean; go?: Go }): JSX.Element | null {
   const { next, waiting, heir } = account,
@@ -39,6 +43,7 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
     [said, say] = useState<string | null>(null),
     part = usePlug().protected,
     onlySigns = useKnown(part?.offer)?.onlySigns === true && account.key === 'wallet',
+    owns = account.key === 'wallet' ? 'wallet' : 'main key',
     canStop = account.key === 'main' || (account.key === 'wallet' && !onlySigns);
   if (!alarmed(account)) return null;
   const standing = next?.overrules && canStop;
@@ -69,8 +74,8 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
           <p>
             <b>{deedWords(one.deed)}</b>
             {account.now < one.from
-              ? `Your main key asked for it. It can be done from ${at(one.from)}. If it wasn’t you, stop it.`
-              : `Your main key asked for it, and the wait is over. Until ${at(one.until)} it can be done. If it wasn’t you, stop it.`}
+              ? `Your ${owns} asked for it. It can be done from ${at(one.from)}. If it wasn’t you, stop it.`
+              : `Your ${owns} asked for it, and the wait is over. Until ${at(one.until)} it can be done. If it wasn’t you, stop it.`}
           </p>
           {canStop && account.restsUntil === null && account.now >= one.from ? (
             <Order
@@ -86,6 +91,7 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
       {!canStop ? (
         <>
           {onlySigns ? <CantSend /> : <p>{whoStops(account)}</p>}
+          {findsInWarning(account) ? <FindKey account={account} /> : null}
           {go && claimAgainst(account) ? (
             <Press press={() => go({ do: 'key taken', id: account.address })}>I don’t have that key: my friends stop it</Press>
           ) : null}
@@ -204,7 +210,9 @@ export function State({ go }: { go: Go }): JSX.Element | null {
                 ? 'Something waits. Look at it now'
                 : comesHere(account)
                   ? 'It can come to this device now'
-                  : protectedWords(account, sum)}
+                  : friendsBring(account) && account.now >= account.next!.from
+                    ? 'Your new main key can take it over now'
+                    : protectedWords(account, sum)}
               <small>
                 {account.restsUntil !== null
                   ? 'Nothing leaves at the moment'
@@ -218,6 +226,19 @@ export function State({ go }: { go: Go }): JSX.Element | null {
       })}
       {people}
     </>
+  );
+}
+
+/** While they have frozen everything: what that does here, and what it can't. */
+function Frozen(): JSX.Element | null {
+  if (useKnown(usePlug().person?.standing)?.is !== 'frozen') return null;
+  return (
+    <div className="y-say" role="status">
+      <p>
+        {FROZEN_HOLDS} {FROZEN_WORKS}
+      </p>
+      <p>{FROZEN_REACH}</p>
+    </div>
   );
 }
 
@@ -258,15 +279,19 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
             ? 'the wallet that is open here'
             : account.key === 'wallet, closed'
               ? 'a wallet of yours'
-              : 'on another device',
+              : account.key === 'next'
+                ? 'the new one, on this device'
+                : 'not in this browser',
     };
   return (
     <div className="k-set" key={account.address}>
       <Which {...picked} />
       <Warnings account={account} phone={phone} go={go} />
+      <Frozen />
       <Unwarned account={account} />
-      {account.key === null || account.key === 'other' ? <FindKey account={account} /> : null}
+      {unknownKey(account) && !findsInWarning(account) ? <FindKey account={account} /> : null}
       <TakeOver account={account} phone={phone} />
+      <TakeBack account={account} go={go} />
       <div className="k-now">
         <h1>{account.inside === null ? 'Not all of it can be read' : `${account.whole ? '' : 'At least '}${sum(account.inside)}`}</h1>
         {account.whole ? null : (
@@ -300,13 +325,15 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
             </button>
             {open === one ? (
               <div className="k-in">
-                {one === 'Main key' ? (
+                {one === 'Main key' && !friendsBring(account) ? (
                   <MainKey account={account} phone={phone} />
                 ) : one !== 'Send in' && !(one === 'Send back' && account.everydayHere) && !signs ? (
                   <p className="y-say">
                     {account.key === 'wallet, closed'
                       ? 'The wallet that owns this account signs it. Open it here first.'
-                      : 'Your main key signs this. Open it on the device that holds it.'}
+                      : account.key === 'next'
+                        ? 'Your new main key signs this once it has taken the account over.'
+                        : 'Your main key signs this. If it is on this device, take it with the button above. If not, open this on the one that holds it.'}
                   </p>
                 ) : one !== 'Send in' &&
                   offer.onlySigns &&
@@ -507,7 +534,7 @@ function Change({
         {pays
           ? asked
             ? `${tooMuch ? 'That is more than today’s limit.' : account.everydayHere ? 'Your everyday wallet can’t send this yet.' : 'Your everyday wallet isn’t open here.'} Your main key asks for it, and after ${long(offer.waits.slow)} you confirm it here once more.`
-            : `${asks ? 'No everyday wallet is named, so say where it goes, and never to one that was stolen.' : `It goes to your ${account.everyday ? 'everyday wallet' : 'wallet that is open here'}.`} More than today’s limit needs your main key and ${long(offer.waits.slow)}.`
+            : `${asks ? 'No everyday wallet is named, so say where it goes, and never to one that was stolen.' : `It goes to your ${account.everyday ? 'everyday wallet' : 'wallet that is open here'}.`} More than today’s limit needs ${account.key === 'wallet' ? '' : 'your main key and '}${long(offer.waits.slow)}.`
           : `Less counts at once. More counts after ${long(offer.waits.slow)}, so that there is time to stop a thief who raises it.`}
       </p>
     </>

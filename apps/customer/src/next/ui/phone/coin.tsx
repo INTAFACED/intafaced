@@ -1,4 +1,6 @@
+import { trailShown } from '../../base/trail.ts';
 import { madeInCents } from '../../base/total.ts';
+import { SpreadRows } from '../columns/spread';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
@@ -231,6 +233,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             ) : null}
           </span>
         </div>
+        {future && <SpreadRows plug={plug} market={future} />}
         <Aged id={a.main} told />
         <LateHere markets={a.markets} />
         <Risk a={a} at={at} primary={market} />
@@ -449,6 +452,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
             <b className={tone(atExit(e))}>{atExit(e) === null ? priced(m, e.trigger) : cash(atExit(e), true)}</b>
           )}
           {e.ahead && !several(p, what) ? ' from now' : ''}
+          {e.trail && !several(p, what) ? `, follows by ${trailShown(e.trail, (x) => priced(m, x))}` : ''}
           {part && what === 'stop' ? <b className="warn">, for {part} of it</b> : null}
         </>
       ) : what === 'stop' ? (

@@ -8,12 +8,14 @@ import { urgencyOf } from '../one-line.ts';
 import { safeUnread } from '../safe-short.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
+import { alsoNow } from '../also.ts';
 import { behindEach } from '../aside.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
 import { askNoStopButton, stopAction } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { inOurWords } from './our-words.ts';
+import { lostThing } from './room-names.ts';
 import { answer } from './typed.ts';
 import { besideNames, besideOf, type BesideNow } from './beside.ts';
 import { room, sendMoney } from './deeds.ts';
@@ -214,6 +216,11 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       facts.owns = besideNames(beside);
     }
     facts.dangers = current(p.dangers);
+    // What isn't known of it stands in `also` itself, so that none of these answers takes it for nothing.
+    if (p.also && PICTURED.has(q.intent)) {
+      facts.also = alsoNow(p.also.read());
+      reads ||= facts.also.coming;
+    }
     facts.equity = a?.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading;
     facts.backingEquity = behindEach(a, facts.positions ?? []);
     facts.apart = !!a?.together;
@@ -280,9 +287,6 @@ function read(s: Seen, names: Shelf, q: Question): Row {
         // What a trade could cost is told by its coin's worst day. Said by 10% first, the amount would change under the reader.
         (worst !== null && facts.positions?.some((one) => !Object.hasOwn(worst, one.market)) === true);
       reads ||= never || [p.dangers, p.lines?.now, safe].some(coming);
-      const also = p.also && current(p.also);
-      facts.also = also;
-      reads ||= also?.coming === true;
       const own = current(safe);
       facts.safe = own;
       let spared: ReturnType<NonNullable<typeof facts.spare>> | undefined;
@@ -486,7 +490,7 @@ export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sle
 
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
-  if (!questionsOn(s.plug) || !text.trim()) return null;
+  if (!questionsOn(s.plug) || !text.trim() || lostThing(text)) return null;
   // The year's own figures answer it, and say that what is owed isn't worked out here.
   if (s.plug.money?.years && soundsLikeQuestion(text) && asksTaxes(text)) return null;
   const primary = questionOf(text);

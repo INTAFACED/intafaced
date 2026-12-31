@@ -1,10 +1,19 @@
+import { SpreadField, spreadBudget } from '../columns/spread';
 /**
  * The phone's own forms. One amount, typed or picked (25, 50, 75 %, the most); a stop or a target dragged on a small chart or picked by distance;
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
-import { alertSubtext, hasPlace, isOpen } from '../../base/alerts.ts';
+import { Condition, KINDS } from '../alerts/later.ts';
+import type { Alert } from '../../plug/markets.ts';
+import { alertSubtext, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
+import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
+import { useTrail } from '../../base/use-trail.ts';
+import { standingAims } from '../../base/targets.ts';
+import { standingFields, useTargets } from '../../base/use-targets.ts';
+import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { LossLine } from '../columns/LossLine.tsx';
+import { OrderNote } from '../columns/note.tsx';
 import { SmallerLine } from '../columns/SmallerLine.tsx';
 import { leastOf } from '../../base/smaller-next.ts';
 import { useSmallerNext } from '../../base/use-smaller-next.ts';
@@ -563,6 +572,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       input?.select();
     });
   }
+  const manyTargets = useKnown(plug.manyTargets) === true;
   const [kind, when] = useState<When>(page.at ? 'at' : 'now'),
     [wanted, wait] = useState(page.at ?? ''),
     limit = kind === 'at' ? good(wanted) : null,
@@ -617,12 +627,29 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   useEffect(() => {
     if (less) count('worth');
   }, [less]);
+  const [schedule, scheduleTo] = useState<import('../../plug').SpreadTerms | null>(null);
+  const canSpread =
+    !!plug.spreads &&
+    plug.mode === 'practice' &&
+    plug.replayAt === undefined &&
+    m?.kind === 'perp' &&
+    kind === 'now' &&
+    !against &&
+    !plug.borrowed;
+  const spread = canSpread && !byRisk ? schedule : null;
   const [typed, put] = useState<string | null>(page.stop ?? null),
     /** The stop that was offered for a loss, and the price of the order it was worked out for. Nobody typed it, so it counts for that price alone. */
     [kept, keep] = useState<{ stop: string; at: Dec | null } | null>(null),
     stop = typed ?? (kept?.at === limit ? kept.stop : null),
     [target, aim] = useState<string | null>(page.target ?? null),
     [edit, turn] = useState<'price' | 'stop' | 'target'>('stop'),
+    targets = useTargets({
+      offered: !spread && manyTargets && !against,
+      side,
+      from,
+      step: (x) => m?.priceStep(x) ?? '1',
+      one: aim,
+    }),
     better = (): string => away(mark, m, 0.02, up),
     whenTo = (k: When): void => {
       when(k);
@@ -643,14 +670,31 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         : stop === null
           ? (stopFor(same?.stop?.trigger, side, limit) ?? (byLoss ? automatic : offer))
           : good(stop),
-    targetAt = less || target === 'none' ? null : target === null ? (same?.target?.trigger ?? null) : good(target),
+    targetAt =
+      spread || less
+        ? null
+        : targets.draft
+          ? targets.draft.target === 'none'
+            ? null
+            : targets.draft.target
+          : target === 'none'
+            ? null
+            : target === null
+              ? (same?.target?.trigger ?? null)
+              : good(target),
     /** Something stands there that is no price: nothing else is put in its place. */ unread = less
       ? null
       : stop !== 'none' && typedNumber(stop ?? '') === null
         ? 'stop'
-        : target !== 'none' && typedNumber(target ?? '') === null
-          ? 'target'
-          : null;
+        : spread
+          ? null
+          : targets.fields.length > 0
+            ? targets.fields.some((one) => !good(one.at) || !good(one.percent))
+              ? 'target'
+              : null
+            : target !== 'none' && typedNumber(target ?? '') === null
+              ? 'target'
+              : null;
   // Dragged, a line never crosses the price: there it would fire at once.
   const side_ = (p: Dec, below: boolean, than = from): Dec => {
     const edge = away(than, m, 0.002, below);
@@ -685,8 +729,10 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
               ...how,
               ...(waiting ? {} : { leverage: lever }),
               ...(!waiting && mode && !same ? { marginMode: mode } : {}),
+              ...(spread ? { spread, cover: 'no' as const } : {}),
               stop: stopAt,
               target: targetAt ?? 'none',
+              ...(spread ? {} : targets.draft),
             }
           : null;
   // Let a visitor see the estimate and open the wallet. Only current terms can warm up or open an order review.
@@ -742,6 +788,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       ...(stopAt && stopAt !== 'none'
         ? [{ price: stopAt, word: stopCap(side), kind: edit === 'stop' ? ('new' as const) : ('stop' as const) }]
         : []),
+      ...targets.fields.flatMap(({ at }) => (at !== targetAt && good(at) ? [{ price: at, word: 'Target', kind: 'target' as const }] : [])),
       ...(targetAt ? [{ price: targetAt, word: 'Target', kind: edit === 'target' ? ('new' as const) : ('target' as const) }] : []),
       // Only the price that is being set has a handle: the finger moves that one, wherever it is put.
       ...(limit
@@ -754,7 +801,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           ]
         : []),
     ],
-    [marks, stopAt, targetAt, edit, limit, up, side],
+    [marks, stopAt, targetAt, targets.fields, edit, limit, up, side],
   );
   const s = atStop(v),
     t = winsAt(v),
@@ -773,6 +820,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       tick(4);
       expand(false);
       keepLossTerms();
+      if (to !== 'worth') scheduleTo(null);
       count(to);
       preference.remember(to === 'worth' ? 'quote' : to);
       pick(null);
@@ -841,6 +889,26 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             Details
           </button>
         )}
+        {canSpread && m && (!byLoss || details) && (
+          <SpreadField
+            market={m}
+            mark={mark ?? null}
+            size={v?.size ?? null}
+            value={spread}
+            change={(terms) => {
+              if (terms && byRisk) {
+                keepLossTerms();
+                if (!byLoss && stopAt) put(stopAt);
+                count('worth');
+                pick(null);
+                set(spreadBudget(side, v));
+              }
+              scheduleTo(terms);
+              if (terms) turn('stop');
+            }}
+            protectedFills={stopAt !== 'none'}
+          />
+        )}
         <Whens
           on={kind}
           turn={whenTo}
@@ -877,93 +945,109 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                 set={pull}
               />
             </div>
-            <div className="f-ends">
-              <End
-                name={stopCap(side)}
-                on={edit === 'stop'}
-                pick={() => turn('stop')}
-                text={stop}
-                value={stopAt === 'none' ? '' : (stopAt ?? '')}
-                far={far(stopAt === 'none' ? null : stopAt, from)}
-                set={put}
-                mark={mark}
-              />
-              <End
-                name="Target"
-                on={edit === 'target'}
-                pick={() => turn('target')}
-                text={target}
-                value={targetAt ?? ''}
-                far={far(targetAt, from)}
-                set={aim}
-                mark={mark}
-              />
-            </div>
-            <div className="f-chart">
-              <Finger
-                m={m}
-                marks={lines}
-                drag={(p) => (edit === 'price' ? wait(side_(p, up, mark)) : edit === 'stop' ? put(side_(p, up)) : aim(side_(p, !up)))}
-                says={
-                  edit === 'price' ? (
-                    <>{far(limit, mark)} from now</>
-                  ) : edit === 'stop' ? (
-                    byRisk && v?.size ? (
+            <>
+              <div className="f-ends">
+                <End
+                  name={stopCap(side)}
+                  on={edit === 'stop'}
+                  pick={() => turn('stop')}
+                  text={stop}
+                  value={stopAt === 'none' ? '' : (stopAt ?? '')}
+                  far={far(stopAt === 'none' ? null : stopAt, from)}
+                  set={put}
+                  mark={mark}
+                />
+                {!spread && (
+                  <End
+                    name="Target"
+                    on={edit === 'target'}
+                    pick={() => turn('target')}
+                    text={targets.fields.length > 0 ? targetAt : target}
+                    value={targetAt ?? ''}
+                    far={far(targetAt, from)}
+                    set={(t) => (targets.fields.length === 0 ? aim(t) : t !== null ? targets.pull(t) : undefined)}
+                    mark={mark}
+                  />
+                )}
+              </div>
+              {!spread && targets.fields.length > 0 ? (
+                <TargetList targets={targets} parts={v?.targets} here={() => turn('target')} />
+              ) : null}
+              {!spread && <MoreTargets targets={targets} at={targetAt} />}
+              <div className="f-chart">
+                <Finger
+                  m={m}
+                  marks={lines}
+                  drag={(p) =>
+                    edit === 'price'
+                      ? wait(side_(p, up, mark))
+                      : edit === 'stop'
+                        ? put(side_(p, up))
+                        : targets.fields.length > 0
+                          ? targets.pull(side_(p, !up))
+                          : aim(side_(p, !up))
+                  }
+                  says={
+                    edit === 'price' ? (
+                      <>{far(limit, mark)} from now</>
+                    ) : edit === 'stop' ? (
+                      byRisk && v?.size ? (
+                        <>
+                          <b>
+                            {many(v.size, 5)} {a?.symbol}
+                          </b>
+                          {often ? ` · ${often.hits} of ${often.of} days` : ''}
+                        </>
+                      ) : s ? (
+                        <>
+                          if it fires <b className={tone(s)}>{makes(s)}</b>
+                        </>
+                      ) : (
+                        <>
+                          {far(stopAt === 'none' ? null : stopAt, from)} from {limit ? 'there' : 'now'}
+                        </>
+                      )
+                    ) : t ? (
                       <>
-                        <b>
-                          {many(v.size, 5)} {a?.symbol}
-                        </b>
-                        {often ? ` · ${often.hits} of ${often.of} days` : ''}
-                      </>
-                    ) : s ? (
-                      <>
-                        if it fires <b className={tone(s)}>{makes(s)}</b>
+                        at the target <b className={tone(t)}>{makes(t)}</b>
                       </>
                     ) : (
                       <>
-                        {far(stopAt === 'none' ? null : stopAt, from)} from {limit ? 'there' : 'now'}
+                        {far(targetAt, from)} from {limit ? 'there' : 'now'}
                       </>
                     )
-                  ) : t ? (
-                    <>
-                      at the target <b className={tone(t)}>{makes(t)}</b>
-                    </>
-                  ) : (
-                    <>
-                      {far(targetAt, from)} from {limit ? 'there' : 'now'}
-                    </>
-                  )
-                }
-              >
-                <PhoneCandles market={market} m={m} span="1D" marks={lines} height={byRisk ? 190 : 150} drag={GRIP} />
-              </Finger>
-            </div>
-            {edit === 'price' ? (
-              <Chips of={betters(mark, m, up)} on={wanted} set={wait} near />
-            ) : edit === 'stop' ? (
-              <Chips
-                of={[
-                  ...stopsAway(weighs, 4).map((x) => [percent(x), away(from, m, Number(x), up)] as const),
-                  ...(same?.stop || byRisk ? [] : [['None', 'none'] as const]),
-                ]}
-                on={byLoss && stopAt && isDec(stopAt) ? decimalText(stopAt) : (stopAt ?? '')}
-                set={put}
-                near={!byLoss}
-              />
-            ) : (
-              <Chips
-                of={[
-                  ['5%', away(from, m, 0.05, !up)],
-                  ['10%', away(from, m, 0.1, !up)],
-                  ['20%', away(from, m, 0.2, !up)],
-                  ...(same?.target ? [] : [['None', 'none'] as const]),
-                ]}
-                on={targetAt ?? 'none'}
-                set={aim}
-                near
-              />
-            )}
-            {often && edit === 'stop' ? <p className="f-say">{often.words}</p> : null}
+                  }
+                >
+                  <PhoneCandles market={market} m={m} span="1D" marks={lines} height={byRisk ? 190 : 150} drag={GRIP} />
+                </Finger>
+              </div>
+              {edit === 'price' ? (
+                <Chips of={betters(mark, m, up)} on={wanted} set={wait} near />
+              ) : edit === 'stop' ? (
+                <Chips
+                  of={[
+                    ...stopsAway(weighs, 4).map((x) => [percent(x), away(from, m, Number(x), up)] as const),
+                    ...(same?.stop || byRisk ? [] : [['None', 'none'] as const]),
+                  ]}
+                  on={byLoss && stopAt && isDec(stopAt) ? decimalText(stopAt) : (stopAt ?? '')}
+                  set={put}
+                  near={!byLoss}
+                />
+              ) : targets.fields.length > 0 ? null : (
+                <Chips
+                  of={[
+                    ['5%', away(from, m, 0.05, !up)],
+                    ['10%', away(from, m, 0.1, !up)],
+                    ['20%', away(from, m, 0.2, !up)],
+                    ...(same?.target ? [] : [['None', 'none'] as const]),
+                  ]}
+                  on={targetAt ?? 'none'}
+                  set={aim}
+                  near
+                />
+              )}
+              {often && edit === 'stop' ? <p className="f-say">{often.words}</p> : null}
+            </>
           </>
         )}
         <div className="facts">
@@ -997,7 +1081,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                   '–'
                 )}
               </Fact>
-              <Fact name={targetAt ? `At the target, ${far(targetAt, from)}` : 'Target'}>
+              <Fact name={targets.fields.length > 0 ? 'At all targets' : targetAt ? `At the target, ${far(targetAt, from)}` : 'Target'}>
                 {targetAt ? t ? <span className={tone(t)}>{makes(t)}</span> : '–' : <span className="old">none</span>}
               </Fact>
             </>
@@ -1009,6 +1093,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         </div>
         <Say of={stuck || (less && !limit) ? undefined : trouble} />
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
+        <OrderNote market={market} held={same ?? against} />
         <div className="sh-end" />
       </div>
       <GoBar
@@ -1417,28 +1502,73 @@ export function ExitForm({
     offer = useKept([stops, m?.id, !!mark, !!p, !!account], () =>
       mark && m ? away(mark, m, stops ? Number(stopAway('0.05', weighs)) : 0.1, down) : '',
     );
+  const manyTargets = useKnown(plug.manyTargets) === true,
+    trails = useKnown(plug.trails) === true,
+    follows = useTrail({
+      offered: trails && stops && !!p && !p.coin,
+      side: p?.side,
+      stop: p?.stop,
+      mark,
+      step: (x) => m?.priceStep(x) ?? '1',
+      pulled: first,
+    }),
+    { trail } = follows;
   const [text, set] = useState<string | null>(null),
-    value = text ?? first ?? p?.[what]?.trigger ?? offer,
-    price = good(value),
-    typed = useTyped(value, set, nearer(mark));
-  const draft: Draft | null = price && p ? endAt(p, what, price) : null,
+    standing = stops || p?.coin ? undefined : standingFields(standingAims(p?.size ?? '0', p?.guards)),
+    targets = useTargets({
+      offered: manyTargets && !stops && !!p && !p.coin,
+      side: p?.side ?? 'long',
+      from: p?.entry,
+      step: (x) => m?.priceStep(x) ?? '1',
+      first: standing,
+      one: set,
+    }),
+    several = targets.draft,
+    value = trail ? trail.away : (text ?? first ?? p?.[what]?.trigger ?? offer),
+    price = trail ? follows.at : several ? (several.target === 'none' ? null : several.target) : good(value),
+    typed = useTyped(value, trail ? (x) => follows.away(x) : set, trail ? undefined : nearer(mark));
+  const draft: Draft | null = trail
+      ? follows.draft(market)
+      : several
+        ? p && targets.fields.every((one) => good(one.at) && good(one.percent))
+          ? { do: 'protect', market, stop: 'keep', ...several }
+          : null
+        : price && p
+          ? endAt(p, what, price)
+          : null,
     v = draft ? plug.preview(draft) : null,
-    trouble = worst(v?.problems);
-  const { now, part, changed, action } = exitChange(p, what, price),
+    /** The engine counts targets that stand already and says so: here the button says it. */
+    trouble = standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing) ? undefined : worst(v?.problems);
+  const was = exitChange(p, what, price),
+    { now, part } = was,
+    changed = trail
+      ? follows.changed || !!part
+      : several || standing
+        ? JSON.stringify(targets.fields) !== JSON.stringify(standing ?? [])
+        : was.changed || (follows.changed && !!price),
+    action = changed
+      ? 'Review'
+      : trail
+        ? `Your ${stopNoun(p?.side)} follows like this`
+        : standing
+          ? 'Your targets stand like this'
+          : was.action,
     ready = !!draft && changed && trouble?.weight !== 'stops',
     brings = p ? endMakes(p, what, v) : null,
     ahead = p ? endAhead(p, what, v) : null,
     past = p && !p.coin ? sinceAt(v, what) : null,
     none = useNoneInTrading(a?.symbol ?? id),
-    it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade';
+    it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
+    reached = several ? 'At all targets, you make' : 'If it gets there, you make';
   const lines = useMemo<readonly Mark[]>(
     () => [
       ...all.filter((x) => x.kind !== what || x.of !== market),
+      ...targets.fields.flatMap(({ at }) => (at !== price && good(at) ? [{ price: at, word: 'Target', kind: 'target' as const }] : [])),
       ...(price
         ? [{ price, word: onLine(what, changed ? { moves: !!now } : null, null, false, p?.coin ? 'coin' : p?.side), kind: 'new' as const }]
         : []),
     ],
-    [all, price, what, market, changed, now, p?.coin, p?.side],
+    [all, targets.fields, price, what, market, changed, now, p?.coin, p?.side],
   );
   if (!p)
     return m?.kind === 'spot' ? (
@@ -1467,7 +1597,9 @@ export function ExitForm({
                     ? `${p.coin ? 'Your ' : ''}${a?.symbol ?? id} has no ${stopNoun(p.coin ? 'coin' : p.side)}`
                     : `${stopCap(p.coin ? 'coin' : p.side)} of ${a?.symbol ?? id}`
               : p.target
-                ? 'Move the target'
+                ? several || standing
+                  ? 'Change the targets'
+                  : 'Move the target'
                 : p.read === 'known'
                   ? 'Set a target'
                   : `Target of ${a?.symbol ?? id}`
@@ -1482,36 +1614,66 @@ export function ExitForm({
           market={market}
         />
         {stops ? <div className="f-kind">{stopFormLabel(p.coin ? 'coin' : p.side)}</div> : null}
-        <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
-          <span>{endLabel(what, up, !p.coin)}</span>
-          <input
-            value={typed.value}
-            inputMode="decimal"
-            autoComplete="off"
-            spellCheck={false}
-            enterKeyHint="done"
-            {...whole}
-            onChange={typed.onChange}
-            onBlur={typed.left}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
+        {follows.offered ? (
+          <div className="f-when">
+            <div className="f-tabs">
+              {TRAIL_WAYS.map(([way, words]) => (
+                <button
+                  key={way}
+                  type="button"
+                  aria-pressed={(way === 'follows') === !!trail}
+                  onClick={() => follows.follow(way === 'follows')}
+                >
+                  {words}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {several ? (
+          <TargetList targets={targets} parts={v?.targets} />
+        ) : (
+          <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
+            <span>{trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}</span>
+            <input
+              value={typed.value}
+              inputMode="decimal"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="done"
+              {...whole}
+              onChange={typed.onChange}
+              onBlur={typed.left}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
+            />
+            <em>{trail?.by === 'percent' ? '%' : '$'}</em>
+          </label>
+        )}
+        <MoreTargets targets={targets} at={good(value)} />
+        {several ? null : (
+          <Chips
+            of={
+              trail
+                ? TRAILS.map((x) => [`${x}%`, x] as const)
+                : (stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25]).map((x) => [percent(x), away(mark, m, Number(x), down)] as const)
+            }
+            on={trail?.by === 'price' ? '' : value}
+            set={trail ? (x) => follows.away(x, 'percent') : set}
+            near
           />
-          <em>$</em>
-        </label>
-        <Chips
-          of={(stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25]).map((x) => [percent(x), away(mark, m, Number(x), down)] as const)}
-          on={value}
-          set={set}
-          near
-        />
+        )}
         <div className="f-chart">
           <Finger
             m={m}
             marks={lines}
             drag={(x) => {
               const edge = away(mark, m, 0.002, down);
-              set(edge && (down ? cmp(x, edge) > 0 : cmp(x, edge) < 0) ? edge : x);
+              const to = edge && (down ? cmp(x, edge) > 0 : cmp(x, edge) < 0) ? edge : x;
+              if (trail) follows.pull(to);
+              else if (several) targets.pull(to);
+              else set(to);
             }}
             says={
               brings ? (
@@ -1527,9 +1689,11 @@ export function ExitForm({
           </Finger>
         </div>
         <div className="facts">
+          {trail && changed && price ? <Fact name="It begins at">{priced(m, price)}</Fact> : null}
+          {trail ? <Fact name="It follows">{trailBehind(trail, p.side, (x) => priced(m, x))}</Fact> : null}
           {/* One that can't be set makes nothing: why stands below, and at the button. */}
           {brings || trouble?.weight !== 'stops' ? (
-            <Fact name={ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
+            <Fact name={ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : reached}>
               {brings ? <span className={tone(brings)}>{makes(brings)}</span> : '–'}
             </Fact>
           ) : null}
@@ -1540,8 +1704,19 @@ export function ExitForm({
           ) : null}
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name={`From the ${p.coin ? '' : 'mark '}price now`}>{far(price, mark)}</Fact>
-          {now ? (
-            <Fact name={stops ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} until now` : 'Your target until now'}>{priced(m, now)}</Fact>
+          {now && trail && !changed ? <Fact name="It stands at">{priced(m, now)}</Fact> : null}
+          {now && !(trail && !changed) ? (
+            <Fact
+              name={
+                stops
+                  ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} until now`
+                  : standing
+                    ? 'Your first target until now'
+                    : 'Your target until now'
+              }
+            >
+              {priced(m, now)}
+            </Fact>
           ) : null}
           {part ? (
             <Fact name={`${noStopStatus(p.coin ? 'coin' : p.side)} until now`} warn>
@@ -1575,7 +1750,7 @@ export function ExitForm({
             plain(trouble.words)
           ) : brings ? (
             <>
-              {ahead ? aheadSays(brings, true) : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}{' '}
+              {ahead ? aheadSays(brings, true) : stops ? `If it fires, ${it} makes` : reached}{' '}
               <i className={tone(brings)}>{makes(brings)}</i>
             </>
           ) : null
@@ -1615,6 +1790,8 @@ export function MarginForm({
     adds = f.way === 'add',
     then = ends.after ?? ends.now,
     line = then.at,
+    /** Why Review is off. It stands over the button, where nothing scrolls it away (#21095). */
+    stuck = trouble?.weight === 'stops' ? plain(trouble.words) : null,
     [touched, touch] = useState(!!amount);
   const lines = useMemo<readonly Mark[]>(
     () => [...all, ...(line ? [{ price: line, word: 'Liquidation', kind: 'new' as const }] : [])],
@@ -1668,7 +1845,7 @@ export function MarginForm({
             f.pick(word);
           }}
           shares={f.picks}
-          wrong={trouble?.weight === 'stops' && touched ? plain(trouble.words) : null}
+          wrong={touched ? stuck : null}
         />
         {f.picks.length ? <p className="f-say">How far away its liquidation then is</p> : null}
         <div className="f-chart">
@@ -1695,7 +1872,7 @@ export function MarginForm({
             </>
           ) : null}
         </div>
-        <Say of={trouble} />
+        <Say of={stuck ? undefined : trouble} />
         <div className="sh-end" />
       </div>
       <GoBar
@@ -1704,13 +1881,17 @@ export function MarginForm({
         press={() => f.draft && f.ready && open({ k: 'sure', draft: f.draft }, at)}
         begins={() => beginReview(plug, f.draft)}
         note={
-          own ? (
+          stuck ? (
+            <span className={trouble?.reading ? undefined : 'warn'} role="status">
+              {stuck}
+            </span>
+          ) : own ? (
             <>
               {gets(own.most)} {adds ? 'is free' : 'can come out'}
             </>
           ) : undefined
         }
-        answer={trouble?.weight === 'stops' ? plain(trouble.words) : ends.after ? <>Liquidation then {farOf(ends.after)}</> : null}
+        answer={stuck ?? (ends.after ? <>Liquidation then {farOf(ends.after)}</> : null)}
       >
         Review
       </GoBar>
@@ -1734,6 +1915,8 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   if (!offer.current && mark && m) offer.current = away(mark, m, 0.05, false);
   const [text, set] = useState<string | null>(null),
     [note, write] = useState(''),
+    [kind, choose] = useState('price'),
+    [follows, told] = useState<Alert | null>(null),
     [stands, stand] = useState<{ /** Null: it is still being saved. */ id: string | null; price: Dec; way: 'up' | 'down' } | null>(null),
     [no, refuse] = useState<string | null>(null),
     // Why an alert could not be taken away. It says nothing against the price in the form, so it never holds "Set it" back.
@@ -1808,6 +1991,30 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   const top = (title: string): JSX.Element => (
     <Top face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />} name={title} sub={name} market={market} />
   );
+  if (follows)
+    return (
+      <>
+        <div className="sh-body">
+          {top('Your alert is set')}
+          <p className="lead" role="status">
+            We tell you: {name}, {follows.on?.says ?? `at ${priced(m, follows.price)}`}.
+          </p>
+          <div className="sh-end" />
+        </div>
+        <GoBar off={false} press={() => open(null, at - 1)}>
+          Done
+        </GoBar>
+      </>
+    );
+  if (kind === 'more' && m)
+    return (
+      <div className="sh-body">
+        {top('Tell me when')}
+        <Chips of={KINDS} on={kind} set={choose} />
+        <Condition plug={plug} market={m} done={told} />
+        <div className="sh-end" />
+      </div>
+    );
   if (stands)
     return (
       <>
@@ -1842,6 +2049,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
     <>
       <div className="sh-body">
         {top('Tell me at a price')}
+        {m && bells && !door ? <Chips of={KINDS} on={kind} set={choose} /> : null}
         <label className={`f-amount${bad ? ' wrong' : ''}`}>
           <span>When it reaches</span>
           <input
@@ -1902,13 +2110,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
               {mine.map((x) => (
                 <div key={x.id} className="fct">
                   <span>
-                    {x.on
-                      ? x.on.what === 'move'
-                        ? `On a day of ${pct(x.on.level, 0, false)}`
-                        : x.on.what === 'funding'
-                          ? 'Dear to hold'
-                          : 'Near liquidation'
-                      : priced(m, x.price)}
+                    {x.on ? followsName(x.on) : priced(m, x.price)}
                     {alertSubtext(x) ? <small role={isOpen(x) ? 'status' : undefined}>{alertSubtext(x)}</small> : null}
                   </span>
                   <b>{x.on ? '' : <Away id={x.market} to={x.price} />}</b>

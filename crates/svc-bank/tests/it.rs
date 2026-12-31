@@ -34,6 +34,8 @@ mod env_parity;
 mod guard_grid;
 #[path = "input_parity.rs"]
 mod input_parity;
+#[path = "many_people_db.rs"]
+mod many_people_db;
 #[path = "ops_approval_golden.rs"]
 mod ops_approval_golden;
 #[path = "ops_desk_db.rs"]
@@ -60,6 +62,8 @@ mod ramps_offramp_db;
 mod ramps_onramp_db;
 #[path = "spaces_db.rs"]
 mod spaces_db;
+#[path = "spending_list_db.rs"]
+mod spending_list_db;
 #[path = "store_pg.rs"]
 mod store_pg;
 #[path = "transfers_guards_db.rs"]

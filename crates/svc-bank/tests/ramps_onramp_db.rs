@@ -2162,3 +2162,45 @@ fn a_person_the_partner_holds_no_money_for_has_no_partner_holds() {
         Some(&Json::Bool(true))
     );
 }
+
+#[test]
+fn what_lay_in_spending_at_a_moment_is_told_to_its_owner_alone() {
+    let Some(b) = bank() else { return };
+    let door = at_partner(&b);
+    fund(&door, "fund-ada-10", "10");
+    let at = |moments: &[&str]| {
+        obj(&[(
+            "at",
+            Json::Array(moments.iter().map(|m| Json::str(*m)).collect()),
+        )])
+    };
+    let asked = at(&["2100-01-01T00:00:00.000Z", "2000-01-01T00:00:00.000Z"]);
+    let told = |at: &str, assets: Vec<Json>| {
+        obj(&[("at", Json::str(at)), ("assets", Json::Array(assets))])
+    };
+    assert_eq!(
+        call(&door, ADA, CUSTOMER, "partnerPast", &asked).ok(),
+        obj(&[
+            ("held", Json::Bool(true)),
+            (
+                "moments",
+                Json::Array(vec![
+                    told(
+                        "2100-01-01T00:00:00.000Z",
+                        vec![obj(&[
+                            ("assetId", Json::str("USDT")),
+                            ("came", Json::str("10")),
+                            ("left", Json::str("0")),
+                        ])]
+                    ),
+                    told("2000-01-01T00:00:00.000Z", vec![]),
+                ])
+            ),
+        ])
+    );
+    assert_eq!(
+        call(&door, BOB, CUSTOMER, "partnerPast", &asked).ok(),
+        obj(&[("held", Json::Bool(false))])
+    );
+    assert_eq!(call(&door, ADA, CUSTOMER, "partnerPast", &at(&[])).0, 400);
+}

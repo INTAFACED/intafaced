@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Dec, Refused } from '../../../plug.ts';
-import { BY_ITSELF, CANT_SEND, ONLY_OPEN } from '../../../base/protected-said.ts';
+import { BY_ITSELF, CANT_SEND, NAMED_FOR_LATER, ONLY_OPEN } from '../../../base/protected-said.ts';
 import type { Account, Found, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { Mark, Press } from '../bits.tsx';
 import { squareCode } from '../qr.ts';
@@ -179,11 +179,17 @@ export interface Begins {
   readonly dollarsADay: Dec;
   readonly friends: number;
   readonly people: readonly Someone[];
+  /** Who was to get it. Never filled in: whoever had the key could have named them. Only said, so that nobody misses them later. */
+  readonly heir?: Someone | null;
+  /** It had no everyday wallet any more, as after a theft. The way back never names one by itself: it could be the stolen one. */
+  readonly noEveryday?: boolean;
 }
 export const startFrom = (account: Account, { dollar }: Offer): Begins => ({
   dollarsADay: account.coins.find((one) => one.asset === dollar)?.aDay ?? '500',
   friends: account.guardians.length || 5,
   people: account.guardians,
+  heir: account.heir?.who ?? null,
+  noEveryday: account.everyday === null,
 });
 /** The key, who brings you back, and the one press. `take`: the same after a claim, when all is set anew. */
 export function Setting({
@@ -232,10 +238,11 @@ export function Setting({
       </div>
     );
   if (!key && !heirOf) return <KeyFirst />;
+  // One that can't send is never named, or it would stand there and pay nothing.
+  const everyday = heirOf || offer.notYet || start.noEveryday ? null : (offer.everyday ?? '');
   const order: ProtectedOrder = {
     ...(take ? { do: 'take' as const, ...take } : { do: 'protect' as const }),
-    // One that can't send is never named, or it would stand there and pay nothing.
-    everyday: heirOf || offer.notYet ? null : (offer.everyday ?? ''),
+    everyday,
     limits: dollar ? [{ asset: dollar, aDay: dollarsADay, perPayee: dollarsADay }] : [],
     guardians: people,
     need: choice.need,
@@ -250,7 +257,7 @@ export function Setting({
           The wallet that is open here owns it from now on. Nothing from before counts any more, so say all of it again.
         </p>
       ) : key ? (
-        <KeyLine of={key} both={offer.everydayHere} />
+        <KeyLine of={key} both={everyday !== null && offer.everydayHere} />
       ) : null}
       <div className="k-part">
         <h3>A day out of it</h3>
@@ -274,14 +281,21 @@ export function Setting({
           Who gets it when you are gone <small>you can leave this open</small>
         </h3>
         <Friends all={heir} set={(to) => typing({ heir: to })} most={1} />
-        {heir[0] ? (
+        {heir[0] && offer.heirLater ? (
+          <p className="y-say">You can name them now. {NAMED_FOR_LATER}.</p>
+        ) : heir[0] ? (
           <p className="y-say">
             {heir[0].name ?? 'They'} can ask for it once your main key was silent for {long(offer.waits.silence)}, and get it{' '}
             {long(offer.waits.notice)} later. One press from you ends that.
           </p>
+        ) : take && start.heir ? (
+          <p className="y-say">
+            It was {start.heir.name ? `${start.heir.name}, ` : ''}
+            {short(start.heir.address)}. Name them again if it still is.
+          </p>
         ) : null}
       </div>
-      {people.length >= 3 ? <Ends of={choice} waits={offer.waits} /> : null}
+      {people.length >= 3 ? <Ends of={{ ...choice, everyday: everyday !== null }} waits={offer.waits} /> : null}
       {heirOf ? (
         offer.everydayHere ? null : (
           <p className="y-say">Open the wallet they named you with first.</p>
@@ -291,6 +305,10 @@ export function Setting({
           <ByItself offer={offer} />
           <p className="y-say">No everyday wallet is named now. You name it here once it can send.</p>
         </>
+      ) : start.noEveryday ? (
+        <p className="y-say">
+          No everyday wallet was left, so none is named now. You can name one here afterwards, and never one that was stolen.
+        </p>
       ) : offer.everyday ? null : (
         <p className="y-say">Open the wallet you pay with first. It becomes the everyday one.</p>
       )}
@@ -301,7 +319,7 @@ export function Setting({
         hold={take ? 'Hold to take it back' : 'Hold to protect'}
         phone={phone}
         done={done}
-        off={people.length < 3 || (heirOf ? !offer.everydayHere : !offer.everyday && !offer.notYet) || !dollar}
+        off={people.length < 3 || (heirOf ? !offer.everydayHere : everyday === '') || !dollar}
       />
       {/* Whoever made a second key by mistake: the first one has the account. */}
       {take ? null : <There small />}

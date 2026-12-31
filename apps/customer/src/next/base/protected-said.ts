@@ -22,10 +22,25 @@ export const ONLY_OPEN =
 /** The same for whoever helps, or inherits. */
 export const ONLY_OPEN_FRIEND =
   'We can tell you of it only while the app is open. While it is closed nothing reaches you yet, so your friend has to call you.';
+/** While they have frozen everything: what our service holds back until they open it again, and what works all the same. */
+export const FROZEN_HOLDS =
+  'You froze everything. Until you open it again, our app takes nothing out of your protected money and loosens nothing.';
+export const FROZEN_WORKS =
+  'You can still stop something, switch the everyday wallet off, get back in with your friends and send money in.';
+/** A freeze is ours and the network knows nothing of it, so nobody may count on more. */
+export const FROZEN_REACH =
+  'Whoever has a key of yours and goes to the network without our app isn’t stopped by this. Only your limit a day and the waits hold them. If somebody has your everyday wallet, switch it off as well.';
 /** At an account that is there, where the wallet that is open here only signs. */
 export const CANT_SEND = 'Your wallet can’t send this yet.';
 /** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */
 export const NOT_YET = 'Your wallet can’t send yet. Protected money begins with it as soon as it can.';
+/** The same for a wallet they brought, while only the one we make can be the everyday one. */
+export const BROUGHT_LATER =
+  'For now protected money goes only with the wallet we make for you here; for one that you bring, it comes later.';
+/** To the heir, while no wallet can own an account yet. */
+export const HEIR_LATER = 'Asking for an account as its heir isn’t open yet; it comes later.';
+/** To whoever names one meanwhile. */
+export const NAMED_FOR_LATER = 'They can’t ask for it yet: that part comes later';
 /** Two networks can go by one name and number: ours for trying things, and the public one that a wallet somebody brought asks. Between them nothing arrives. */
 export const elsewhereWords = (network: string): string =>
   `The wallet that is open here is on another network than protected money, though both are called ${network}. What it sends never arrives here, so nothing goes out from it. Open the wallet we made with you instead.`;

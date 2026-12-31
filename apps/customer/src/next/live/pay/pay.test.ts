@@ -180,7 +180,11 @@ describe('a payment that savings help with', () => {
     const s = withSavings(there),
       r = await reviewed(s);
     expect(asked(s)).toHaveLength(0);
-    expect(r).toMatchObject({ saved: '15', have: { before: String(5 + Number(savingsNow.on.savings?.canLeaveNow)) } });
+    const { canLeaveNow, worth } = savingsNow.on.savings!;
+    expect(r).toMatchObject({
+      saved: { out: '215', cash: '200', earning: String(Number(worth) - 215) },
+      have: { before: String(5 + Number(canLeaveNow)) },
+    });
     expect(s.calls.find((c) => c.path === '/v1/sends')?.body).toMatchObject({ savingsFirst: true });
     expect((await s.pay.send(r, [])).result).toBe('accepted');
     expect(asked(s)).toMatchObject([{ body: { need: '20' } }]);
@@ -456,10 +460,12 @@ describe('paying somebody', () => {
       most = () => known(s.pay.now.read()).most;
     s.list.set({ ...emptyOverview, held: '3', free: '97' });
     expect(most()).toBe('97');
+    expect(known(s.pay.now.read()).promised).toBe('3');
     // and where those dollars lie: on another network nobody is paid by name (#20463)
     expect(known(s.pay.now.read()).chainId).toBe(emptyOverview.standing.chainId);
     s.list.set({ ...emptyOverview, held: '0', free: null });
     expect(most()).toBeNull();
+    expect(known(s.pay.now.read()).promised).toBeUndefined();
     s.list.set({ ...emptyOverview, held: '0', free: '100' });
     const r = await reviewed(s);
     expect(r.have).toEqual({ before: '100', after: '80' });
@@ -1301,6 +1307,16 @@ describe('what is said of it', () => {
     expect(one!.payments.length).toBeGreaterThan(2);
     expect(last('arrived')).toMatchObject([{ lastPaid: Date.parse(one!.payments[1]!.startsAt) }]);
     expect(last('planned')).toMatchObject([{ lastPaid: null }]);
+  });
+  // Catches: the time of a repeat that a frozen account keeps back shown as on its way, or counted as paid.
+  it('says of the very time of a repeat that it is kept back', () => {
+    const one = repeats.find((r) => r.state === 'active')!,
+      kept = payment(80, 'sending', { waitsFor: 'frozen' }),
+      payments = one.payments.map((p, i) => ({ ...p, payment: i === 0 ? kept : payment(81 + i, 'planned') })),
+      its = itemsOf({ ...emptyOverview, repeats: [{ ...one, payments }] }, () => null);
+    expect(its[0]).toMatchObject({ state: 'runs', waits: 'frozen' });
+    expect(its[0]!.each!.slice(0, 2)).toMatchObject([{ state: 'on its way', waits: 'frozen' }, { state: 'planned' }]);
+    expect(peopleOf(its)).toMatchObject([{ lastPaid: null }]);
   });
   // Catches: "you never paid them" and nothing else beside somebody who paid them, once their whole name is typed.
   it('says who paid them also for a name that is looked up', async () => {

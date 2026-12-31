@@ -40,12 +40,18 @@ pub(crate) fn approved_spend(
     let now_ms = m.now().0;
     let total: String = with(m.store(), |c| {
         Ok(c.query_one(
-            "SELECT (COALESCE(SUM(a.amount), 0) + COALESCE((SELECT sum(n.held::numeric+n.charged+n.excess+n.standby) * 0.01 FROM bank.purchase_status n \
+            "WITH window_start AS (
+                 SELECT CASE WHEN $2::text = 'day'
+                   THEN timestamptz 'epoch' + ($3::int8 - 86400000) * interval '1 millisecond'
+                   ELSE (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') - interval '1 microsecond'
+                 END AS cutoff
+               )
+               SELECT (COALESCE(SUM(a.amount), 0) + COALESCE((SELECT sum(n.held::numeric+n.charged+n.excess+n.standby) * 0.01 FROM bank.purchase_status n \
                 WHERE n.card_id = $1::text::uuid AND $4::text IS NULL \
-                AND n.started_at >= (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')),0))::text \
+                AND n.started_at > (SELECT cutoff FROM window_start)),0))::text \
                FROM bank.card_authorizations a \
               WHERE card_id = $1::text::uuid AND decision = 'approved' AND status <> 'rejected' \
-                AND decided_at >= (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') \
+                AND decided_at > (SELECT cutoff FROM window_start) \
                 AND ($4::text IS NULL OR channel = $4)",
             &[&card_id, &unit, &now_ms, &channel],
         )
@@ -152,8 +158,16 @@ pub(super) fn decline_claimed(
 pub fn authorize(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     m.d.assert_module_enabled()?;
     m.d.assert_issuer_may_mutate()?;
-    let id = crate::cards::read_card(m.d, &ask.card_id)?.id;
-    crate::locks::with_lock(m.store(), "card-notice", &id, || decide_locked(m, ask))
+    let card = crate::cards::read_card(m.d, &ask.card_id)?;
+    m.d.with_card_lock(&card, |d| {
+        decide_locked(
+            &Moves {
+                d,
+                round_up: m.round_up,
+            },
+            ask,
+        )
+    })
 }
 
 fn decide_locked(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
@@ -188,8 +202,9 @@ fn decide_locked(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     commit_partner_hold(m, &card, &claimed)
 }
 
-pub(super) const PARTNER_NOT_ASKED: [&str; 10] = [
+pub(super) const PARTNER_NOT_ASKED: [&str; 11] = [
     // The door out of Spending said no before anything moved.
+    crate::partner::door::OVER_THE_DAY,
     "bank.account_frozen_self",
     "bank.security_locked",
     "bank.security_lock_unavailable",

@@ -22,3 +22,12 @@ it('leads with a missed bill before a later reserve and waits for a receipt', ()
   const held = { ...rent, leavesAt: '2027-01-01T10:00:00.000Z' };
   expect(paydayLine({ ...current, value: { ...value, bills: [held, later] } }, at)).toBe('Rent · leaves at 10:00 UTC');
 });
+
+it('shows a missed payment and a pending legacy payday for its matching wallet', () => {
+  const rule = { weekday: 'friday', earnings: 'legacy', cap: '25', earningOwner: 'Alice', nextRunAt: rent.dueAt };
+  const moves = [{ source: 'rule', status: 'prepared', moveKey: 'week', owner: 'alice', amount: '25', venueNonce: null }];
+  const open = { ...value, bills: [], moves, rule };
+  expect(paydayLine({ ...current, value: open }, at)).toBe('Review payday');
+  expect(paydayLine({ ...current, value: { ...open, rule: { ...rule, earningOwner: 'Bob' } } }, at)).not.toBe('Review payday');
+  expect(paydayLine({ ...current, value: { ...open, bills: [{ ...rent, pause: '1' }] } }, at)).toContain('review missed payment');
+});

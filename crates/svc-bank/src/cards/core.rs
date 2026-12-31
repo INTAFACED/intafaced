@@ -39,6 +39,59 @@ pub fn programme_json(d: &Deps<'_>) -> Json {
     ])
 }
 
+// Read every open approval on the displayed cards, including approvals
+// older than the page of recent notices. Only a completed ask is a yes.
+fn listed_cards(c: &mut impl GenericClient, user: &str, page: i64) -> Result<Json, Refusal> {
+    let cards = cards_page(c, user, page)?;
+    let mut open: std::collections::BTreeMap<String, Vec<Json>> = std::collections::BTreeMap::new();
+    for r in c
+        .query(
+            "SELECT a.card_id::text,a.seq::text,a.body::jsonb#>>'{shop,name}',s.held,a.at_ms
+        FROM bank.cards c JOIN bank.purchase_status s ON s.card_id=c.id
+        JOIN bank.card_notices a ON a.card_id=c.id AND a.event_id=s.purchase
+        WHERE c.user_id=$1 AND s.held>0 AND a.notice='ask' AND a.done AND a.hold>0
+        ORDER BY a.seq DESC",
+            &[&user],
+        )
+        .map_err(|e| pg(&e))?
+    {
+        let minor: i64 = r.get(3);
+        open.entry(r.get(0)).or_default().push(Json::obj([
+            ("id", Json::str(r.get::<_, String>(1))),
+            (
+                "to",
+                Json::str(
+                    r.get::<_, Option<String>>(2)
+                        .unwrap_or_else(|| "Card purchase".to_owned()),
+                ),
+            ),
+            (
+                "amount",
+                Json::str(format!("{}.{:02}", minor / 100, minor % 100)),
+            ),
+            (
+                "since",
+                Json::str(service_kit::time::Instant(r.get(4)).iso()),
+            ),
+        ]));
+    }
+    Ok(Json::Array(
+        cards
+            .iter()
+            .map(|card| {
+                let mut entry = card.view();
+                if let Json::Object(fields) = &mut entry {
+                    fields.push((
+                        "approved".to_owned(),
+                        Json::Array(open.remove(&card.id).unwrap_or_default()),
+                    ));
+                }
+                entry
+            })
+            .collect(),
+    ))
+}
+
 pub fn cards_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     owner_list_limit(limit, "bank.cards_list_limit_unset", "cards.list")
 }
@@ -113,12 +166,6 @@ pub fn issue(d: &Deps<'_>, ask: &IssueAsk) -> Result<Card, Refusal> {
 fn issue_purpose(d: &Deps<'_>, ask: &IssueAsk, p: &Purpose<'_>) -> Result<Card, Refusal> {
     d.assert_module_enabled()?;
     d.assert_issuer_may_mutate()?;
-    // A new card is a new way out of Spending.
-    crate::transfers::ports::assert_security_lock_open(
-        d.t.w.lock.as_ref(),
-        &ask.user_id,
-        "a new card",
-    )?;
     if ask.per_authorization_limit <= Amount::ZERO {
         return Err(refuse(
             "bank.card_limit_exceeded",
@@ -142,14 +189,44 @@ fn issue_purpose(d: &Deps<'_>, ask: &IssueAsk, p: &Purpose<'_>) -> Result<Card, 
         }
         Ok(())
     })?;
+    // The simulated issuer is local. Only the owner check goes outside.
+    crate::locks::with_fresh_lock(
+        d.store(),
+        "card-count",
+        &ask.user_id,
+        || d.t.custody.observe(&ask.user_id),
+        |observed| {
+            crate::transfers::ports::assert_security_lock_open(
+                &observed,
+                &ask.user_id,
+                "a new card",
+            )?;
+            issue_checked(d, ask, p, starter, limit)
+        },
+    )
+}
+
+fn issue_checked(
+    d: &Deps<'_>,
+    ask: &IssueAsk,
+    p: &Purpose<'_>,
+    starter: bool,
+    limit: Option<i64>,
+) -> Result<Card, Refusal> {
     let handle = d.issuer().issue(&ask.card_id)?;
     let programme = d.issuer().programme();
     let per = format_amount(ask.per_authorization_limit);
     let now = d.now().0;
     let inserted = in_tx(d.store(), |tx| {
         let lock = format!("card-count:{}", ask.user_id);
-        tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&lock])
-            .map_err(|e| pg(&e))?;
+        // An older process can still own the old transaction lock.
+        if !tx
+            .query_one("SELECT pg_try_advisory_xact_lock(hashtext($1))", &[&lock])
+            .map_err(|e| pg(&e))?
+            .get::<_, bool>(0)
+        {
+            return Err(crate::partner::partner_down());
+        }
         if starter && let Some(existing)=tx.query_opt(&format!(
             "SELECT {CARD_COLS} FROM bank.cards WHERE user_id=$1 AND issuer='card-sim' AND simulated
             AND card_type='virtual' AND asset_id='USDC' ORDER BY (status='closed'),created_at,id LIMIT 1"
@@ -162,7 +239,7 @@ fn issue_purpose(d: &Deps<'_>, ask: &IssueAsk, p: &Purpose<'_>) -> Result<Card, 
             if let Some(old) = p.replaces {
                 // A replacement always follows a deliberate closure by the owner.
                 // Lock the predecessor before linking it, including simultaneous requests.
-                let ok=tx.query_opt("SELECT 1 FROM bank.cards WHERE id=$1::text::uuid AND user_id=$2 AND status='closed' AND simulated AND card_type='virtual' AND replaced_by_card_id IS NULL AND asset_id=$3 FOR UPDATE",&[&old,&ask.user_id,&ask.asset_id]).map_err(|e|pg(&e))?;
+                let ok=tx.query_opt("SELECT 1 FROM bank.cards WHERE id=$1::text::uuid AND user_id=$2 AND status='closed' AND simulated AND card_type='virtual' AND replaced_by_card_id IS NULL AND asset_id=$3 FOR UPDATE NOWAIT",&[&old,&ask.user_id,&ask.asset_id]).map_err(|e|pg(&e))?;
                 if ok.is_none() || !programme.simulated {
                     return Err(super::card_not_found(old));
                 }
@@ -223,10 +300,26 @@ pub fn set_status(
     status: &str,
     actor: Option<&str>,
 ) -> Result<Card, Refusal> {
-    let id = with(d.store(), |c| card(c, card_id))?.id;
-    crate::locks::with_lock(d.store(), "card-notice", &id, || {
-        set_locked(d, &id, status, actor)
-    })
+    let before = with(d.store(), |c| card(c, card_id))?;
+    if status != "active" {
+        return crate::locks::with_lock(d.store(), "card-notice", &before.id, || {
+            set_locked(d, &before.id, status, actor)
+        });
+    }
+    crate::locks::with_fresh_lock(
+        d.store(),
+        "card-notice",
+        &before.id,
+        || d.t.custody.observe(&before.user_id),
+        |observed| {
+            crate::transfers::ports::assert_security_lock_open(
+                &observed,
+                &before.user_id,
+                "unfreezing a card",
+            )?;
+            set_locked(d, &before.id, status, actor)
+        },
+    )
 }
 
 fn set_locked(
@@ -315,13 +408,8 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let card_id = text(input, "cardId");
     Some(match ctx.call.path {
         "cards.programme" => Ok(programme_json(d)),
-        "cards.list" => cards_list_limit(input.get("limit").as_number()).and_then(|page| {
-            with(d.store(), |c| {
-                Ok(Json::Array(
-                    cards_page(c, user, page)?.iter().map(Card::view).collect(),
-                ))
-            })
-        }),
+        "cards.list" => cards_list_limit(input.get("limit").as_number())
+            .and_then(|page| with(d.store(), |c| listed_cards(c, user, page))),
         "cards.changeLimits" => super::controls::change(d, ctx),
         "cards.issue" => (|| {
             let p = principal(ctx)?;

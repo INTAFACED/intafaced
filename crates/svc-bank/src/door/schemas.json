@@ -2073,7 +2073,8 @@
         ["weekday", 247],
         ["cap", 27],
         ["earnings", 470],
-        ["owner", 504]
+        ["owner", 504],
+        ["skip", 513]
       ],
       "catchall": "strict"
     },
@@ -4024,7 +4025,8 @@
         ["shop", 63],
         ["category", 476],
         ["minor", 481],
-        ["cardId", 3]
+        ["cardId", 3],
+        ["medium", 511]
       ]
     },
     {
@@ -4034,13 +4036,15 @@
         ["id", 487],
         ["name", 488],
         ["amount", 27],
-        ["dueAt", 489]
+        ["dueAt", 489],
+        ["pause", 514],
+        ["account", 515]
       ],
       "catchall": "strict"
     },
     {
       "t": "enum",
-      "values": ["reserve", "cancel"]
+      "values": ["reserve", "cancel", "resume", "release"]
     },
     {
       "t": "string",
@@ -4103,13 +4107,14 @@
     },
     {
       "t": "enum",
-      "values": ["read", "order", "send", "receive", "activate"]
+      "values": ["read", "order", "send", "receive", "activate", "metalRead", "metalOrder", "metalActivate"]
     },
     {
       "t": "object",
       "shape": [
         ["cardId", 3],
-        ["action", 492]
+        ["action", 492],
+        ["proof", 509]
       ]
     },
     {
@@ -4212,7 +4217,9 @@
         ["cadence", 499],
         ["source", 503],
         ["reference", 505],
-        ["previousInvoice", 505]
+        ["previousPayment", 480],
+        ["previousInvoice", 505],
+        ["billLabel", 507]
       ]
     },
     {
@@ -4238,6 +4245,105 @@
           "k": "max_length",
           "n": 48
         }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 508
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 510
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 12
+        },
+        {
+          "k": "max_length",
+          "n": 12
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 512
+    },
+    {
+      "t": "enum",
+      "values": ["metal", "pass", "passReturn"]
+    },
+    {
+      "t": "optional",
+      "in": 243
+    },
+    {
+      "t": "optional",
+      "in": 489
+    },
+    {
+      "t": "optional",
+      "in": 487
+    },
+    {
+      "t": "array",
+      "el": 7,
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["at", 516]],
+      "catchall": "strict"
+    },
+    {
+      "t": "enum",
+      "values": ["pay", "read", "back"]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 12
+        },
+        {
+          "k": "max_length",
+          "n": 40
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["code", 519],
+        ["minor", 481],
+        ["action", 518]
       ]
     }
   ],
@@ -4350,6 +4456,8 @@
     "bankPay.cancel": 482,
     "bankPay.quote": 500,
     "bankPay.save": 501,
-    "bankPay.schedule": 502
+    "bankPay.schedule": 502,
+    "partnerPast": 517,
+    "cards.sale": 520
   }
 }

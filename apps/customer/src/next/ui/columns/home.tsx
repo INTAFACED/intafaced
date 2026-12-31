@@ -2,10 +2,10 @@
 import type { Also } from '../../plug/also.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
 import { withOf } from '../pay/words.ts';
-import { nameOf as walletName, waitsWell } from '../from-wallet/words.ts';
+import { nameOf as walletName, waitsWell } from '../from-wallet/name.ts';
 import { coinAtStops } from '../../base/if-moved.ts';
 import { stopRisk } from '../../base/held.ts';
-import { coverOf, shareCovered } from '../../base/cover.ts';
+import { coverOf, several, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
@@ -95,7 +95,7 @@ function tradeAhead(p: Position, what: 'stop' | 'target', dangers: Known<readonl
 function useOtherLines(plug: Plug): void {
   usePart(plug.money?.moves ?? (NONE as never), moveLines);
   usePart(plug.daily?.alerts ?? (NONE as never), (alerts: Alerts) =>
-    JSON.stringify(alerts.list.map((a) => [a.id, a.market, a.state, a.price, !!a.on, a.why])),
+    JSON.stringify(alerts.list.map((a) => [a.id, a.market, a.state, a.price, a.on?.says, a.why])),
   );
   usePart(plug.money?.gaps ?? (NONE as never), (all: readonly Gap[]) => all.some((g) => g.id === 'trading' && !g.aside));
   usePart(plug.fromWallet?.items ?? (NONE as never), (all: readonly WalletOrder[]) =>
@@ -159,7 +159,7 @@ export function waitingFor(plug: Plug, timed = false) {
   if (plug.fromWallet && known(plug.fromWallet.here.read())) of.push(plug.fromWallet.items);
   const positions = known(plug.positions.read()),
     fired = positions?.find((p) => p.fired),
-    blind = known(plug.daily?.alerts.read())?.list.find((a) => !a.on && a.state === 'blind'),
+    blind = known(plug.daily?.alerts.read())?.list.find((a) => a.state === 'blind'),
     unread = guardsUnread(plug);
   const none = fired?.fired
     ? stillGoes({ side: fired.side, fired: fired.fired }, baseOf(plug, fired.market), many)
@@ -231,7 +231,7 @@ export function soon(plug: Plug): Soon[] {
           near: far(p.market, e.trigger),
           market: p.market,
           face: face(p.market),
-          name: `${baseOf(plug, p.market)} ${what === 'stop' ? stopNoun(p.side) : what}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
+          name: `${baseOf(plug, p.market)} ${what === 'stop' ? stopNoun(p.side) : several(p, 'target') ? 'targets from' : what}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
           page: { k: 'exit', id: idOf(plug, p.market), market: p.market, what },
           at: e.trigger,
           brings: read.is === 'known' ? tradeAhead(p, what, dangers) : null,
@@ -266,15 +266,18 @@ export function soon(plug: Plug): Soon[] {
         });
     }
   for (const a of known(plug.daily?.alerts.read())?.list ?? [])
-    if (hasPlace(a) && !a.on)
+    if (hasPlace(a))
       out.push({
         id: `alert:${a.id}`,
-        near: far(a.market, a.price),
+        // One that follows more than a price has no distance, so it stands behind those that do.
+        near: a.on ? 8 : far(a.market, a.price),
         market: a.market,
         face: <Sign of="bell" />,
-        name: isOpen(a) ? `Alert ${alertStateShort(a)}: ${baseOf(plug, a.market)}` : `Tells you: ${baseOf(plug, a.market)}`,
+        name: isOpen(a)
+          ? `Alert ${alertStateShort(a)}: ${baseOf(plug, a.market)}`
+          : `Tells you: ${baseOf(plug, a.market)}${a.on ? ` ${a.on.says}` : ''}`,
         page: coinOf(plug, a.market),
-        at: a.price,
+        ...(a.on ? {} : { at: a.price }),
         brings: null,
       });
   // What the person's own wallet waits with stands among the others: by its price, or by the time of its next one.

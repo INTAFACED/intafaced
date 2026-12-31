@@ -102,6 +102,10 @@ export function usd(one: Amount, quote = 'USDC'): string {
   return `${one < ZERO ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${part.padEnd(2, '0')} ${quote}`;
 }
 
+/** Short enough to stand in one line beside what was typed: its end is where it asks. */
+export const dollarsOrCoins = (dollars: readonly string[], many: Amount, coin: string, worth: Amount): string =>
+  `Dollars or coins? ${dollars.map((one) => `$${one}, `).join('')}or ${num(many)} ${coin} ($${usd(worth).replace(/(?:\.00)? USDC$/, '')}).`;
+
 /**
  * "target 2r": the first price on the market's step at which the trade makes at least that many times what it loses at its stop. Both are the
  * engine's own results with every fee in them, so 200 at risk is 400 made and not 317. `at` says where to begin and is the answer where

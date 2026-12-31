@@ -24,17 +24,20 @@ export interface ByName {
 /** Null: nothing of it waits for the network's coin alone, or nobody can say right now that it can be paid. */
 export function byNameIn(p: Pick<Place, 'read' | 'at' | 'stuck'>, pay: Known<PayNow>): ByName | null {
   if (!('value' in pay) || pay.value.off || pay.value.most === null || p.read === 'unknown') return null;
-  const now = Date.now(),
+  const { most, saved, chainId } = pay.value,
+    // What its savings add lies in another place, and is told there. Where nobody can say how much that is, `most` is without it already.
+    here = sub(most, saved ?? '0'),
+    now = Date.now(),
     late = (is: string, at: number): boolean => is === 'old' && now - at >= LATE_MS;
   if (late(pay.is, pay.at) || late(p.read, p.at)) return null;
   for (const [i, one] of p.stuck.entries())
     for (const [k, x] of (one.parts ?? []).entries()) {
-      if (!x.lacks || x.lacks.chainId !== pay.value.chainId) continue;
-      const amount = min(round(min(pay.value.most, x.lacks.dollars), 2, 'floor'), x.amount);
+      if (!x.lacks || x.lacks.chainId !== chainId) continue;
+      const amount = min(round(min(here, x.lacks.dollars), 2, 'floor'), x.amount);
       if (cmp(amount, '0') <= 0) return null;
       const over = sub(x.amount, amount),
         // what rounding leaves is no money that waits for anything
-        rest = cmp(over, ROUNDED) <= 0 && cmp(pay.value.most, x.lacks.dollars) >= 0 ? '0' : over,
+        rest = cmp(over, ROUNDED) <= 0 && cmp(here, x.lacks.dollars) >= 0 ? '0' : over,
         part = sub(x.amount, rest),
         parts = one.parts!.flatMap((y, n) => (n !== k ? [y] : cmp(rest, '0') > 0 ? [{ ...y, amount: rest }] : [])),
         left = sub(one.amount, part);

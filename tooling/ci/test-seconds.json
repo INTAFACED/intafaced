@@ -17,6 +17,7 @@
     "@intafaced/follow-sum": 9,
     "@intafaced/i18n": 1,
     "@intafaced/ledger-client": 2,
+    "@intafaced/conditions": 2,
     "@intafaced/market-data": 1,
     "@intafaced/market-reader": 2,
     "@intafaced/money-contract": 1,

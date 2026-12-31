@@ -38,6 +38,7 @@ import {
   type AlertService,
 } from './alerts/service.js';
 import { NOTIFY_ALERT_TRIGGER_LOG_RETENTION_UNSET } from './alerts/trigger-log.js';
+import { conditionWords } from '@intafaced/conditions';
 import { AlertValidationError } from './alerts/store.js';
 import { AlertWebhookError, NO_WEBHOOK_POLICY } from './alerts/webhook.js';
 import { WatchRuleError, type WatchRule, type WatchRuleService } from './alerts/watch-rules.js';
@@ -109,6 +110,7 @@ import {
   NOTIFY_UPDATE_ALERT,
   NOTIFY_ANSWER_WAIT,
   NOTIFY_CREATE_WAIT,
+  NOTIFY_CREATE_WATCH,
   NOTIFY_SET_ALERT_ACTIVE,
   NOTIFY_DELETE_ALERT,
   NOTIFY_ALERT_WEBHOOK_POLICY,
@@ -265,6 +267,7 @@ function priceAlertToWire(row: PriceAlert) {
     checkedAt: row.checkedAt ? row.checkedAt.toISOString() : null,
     unwatched: row.unwatched ? { from: row.unwatched.from.toISOString(), to: row.unwatched.to.toISOString() } : null,
     ...(row.wait ? { wait: row.wait } : {}),
+    ...(row.watch ? { watch: row.watch, says: conditionWords(row.watch) } : {}),
   };
 }
 
@@ -1037,6 +1040,7 @@ export function createNotifyRouter(
               ...(input.extras !== undefined ? { extras: input.extras } : {}),
               ...(input.frequency !== undefined ? { frequency: input.frequency } : {}),
               ...(input.source !== undefined ? { source: input.source } : {}),
+              ...(input.watch !== undefined ? { watch: input.watch } : {}),
             });
             if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'alert.not_found' });
             return { alert: priceAlertToWire(row) };
@@ -1052,16 +1056,33 @@ export function createNotifyRouter(
         async ({ ctx, input }) => {
           if (!alerts) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'alert.price_unavailable' });
           try {
-            const row = await alerts.create({
+            const row = await alerts.createWait({
               userId: ctx.principal.userId,
-              kind: 'price',
               marketId: input.symbol,
-              marketKind: 'venue',
-              direction: input.direction,
-              condition: input.direction === 'above' ? 'greater_than' : 'less_than',
-              targetPrice: input.targetPrice,
-              ...(input.expiresAt ? { expiresAt: new Date(input.expiresAt) } : {}),
               wait: input.wait,
+              ...(input.expiresAt ? { expiresAt: new Date(input.expiresAt) } : {}),
+              ...(input.watch ? { watch: input.watch } : { direction: input.direction ?? 'above', targetPrice: input.targetPrice ?? '' }),
+            });
+            return { alert: priceAlertToWire(row) };
+          } catch (err) {
+            throw alertManagerError(err);
+          }
+        },
+        notifyRefusal,
+      ),
+
+      createWatch: mountRecord(
+        NOTIFY_CREATE_WATCH,
+        async ({ ctx, input }) => {
+          if (!alerts) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'alert.price_unavailable' });
+          try {
+            const row = await alerts.createWatch({
+              userId: ctx.principal.userId,
+              marketId: input.symbol,
+              watch: input.watch,
+              ...(input.frequency ? { frequency: input.frequency } : {}),
+              ...(input.message !== undefined ? { message: input.message } : {}),
+              ...(input.expiresAt ? { expiresAt: new Date(input.expiresAt) } : {}),
             });
             return { alert: priceAlertToWire(row) };
           } catch (err) {

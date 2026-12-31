@@ -10,6 +10,7 @@ vi.mock('../ui/glass/pool', () => ({
 }));
 import { boughtHere, madeKey, privateLink, rememberBought } from './calls';
 import { PayPage } from './page';
+import { openMade } from './wallets';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const CODE = 'abcdefghijkl',
@@ -29,6 +30,8 @@ const page = (more: Partial<Page> = {}): Page => ({
   leader,
   group: { chat: 'telegram', title: 'The room', ready: true },
   invoice: null,
+  shop: null,
+  dueAt: null,
   shut: null,
   network: { name: 'Base Sepolia', chainId: 84532, token: WALLET, coin: 'USDC' },
   practice: true,
@@ -36,6 +39,7 @@ const page = (more: Partial<Page> = {}): Page => ({
 });
 const payment = (more: Partial<Payment> = {}): Payment => ({
   id: ID,
+  how: 'wallet',
   n: 1,
   amount: '50',
   state: 'arrived',
@@ -47,6 +51,8 @@ const payment = (more: Partial<Payment> = {}): Payment => ({
   transaction: null,
   back: '0',
   backComing: '0',
+  paidAt: null,
+  backAt: null,
   ...more,
 });
 const purchase = (more: Partial<Purchase> = {}): Purchase => ({
@@ -350,4 +356,38 @@ test('a page for real money makes no wallet of its own', async () => {
   const { openMade } = await import('./wallets');
   await expect(openMade()).rejects.toThrow('makes no wallet');
   vi.unstubAllEnvs();
+});
+
+// Catches: a page that asks a service that says no again and again, as fast as it answers.
+test('the wallet made here opens by itself once, and a no is asked again only by a press', async () => {
+  await openMade();
+  const at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, { page: page(), purchase: purchase() });
+  const dollars = () => asked.filter(({ path }) => path.endsWith('/dollars')).length;
+  await sees(() => expect(dollars()).toBe(1));
+  await sees(() => expect(asked.filter(({ path }) => path.includes('/buys/')).length).toBeGreaterThan(2));
+  expect(dollars()).toBe(1);
+  expect(at.querySelector('.warn')?.textContent).toBeTruthy();
+});
+
+const once = { kind: 'once', every: null, seat: null, paidUntil: null } as const;
+// Catches: "Paid" for money that isn't certain yet, and "on its way" for money that went somewhere else.
+test.each([
+  ['in a block and not certain', purchase({ ...once, payments: [payment()] }), 'Arrived', 'Paid'],
+  ['certain', purchase({ ...once, payments: [payment({ state: 'paid', final: true })] }), 'Paid', 'On its way'],
+  [
+    'spent on something else first',
+    purchase({ ...once, state: 'going', payments: [payment({ state: 'held', why: 'money', transaction: null })] }),
+    'Not paid yet',
+    'on its way',
+  ],
+])('one payment that is %s says so', async (_, bought, title, never) => {
+  const at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, { page: page({ kind: 'once', every: null, group: null }), purchase: bought });
+  await sees(() => expect(at.querySelector('.gp-act h2')?.textContent).toBe(title));
+  expect(at.querySelector('.gp-act')?.textContent).not.toContain(never);
+});
+test('a sale at a till names the shop, who that is, and until when', async () => {
+  const at = await open(`/pay/${CODE}`, { page: page({ kind: 'sale', every: null, group: null, shop: 'Corner Café', dueAt: AT }) });
+  await sees(() => expect(at.querySelector('.gp-who b')?.textContent).toBe('Corner Café'));
+  expect(at.querySelector('.gp-who small')?.textContent).toMatch(/^@\w+ gets paid here/);
+  expect(at.textContent).toContain('Can be paid until');
 });

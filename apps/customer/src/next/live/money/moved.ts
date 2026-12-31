@@ -76,7 +76,7 @@ export interface Moved {
   /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
   readonly between?: true;
   /** The row of the service that knows how far it is. */
-  readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
+  readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own } | { readonly spent: Move };
   readonly proof?: NonNullable<Move['proof']>;
   /** That it came out of their own wallet is what is likely (`walletTo`), and the wallet's list hasn't said so yet. No sum of what came in stands on it. */
   readonly likely?: true;
@@ -199,6 +199,8 @@ export interface Lists {
   readonly passed: readonly Passed[];
   readonly costs?: readonly Cost[];
   readonly own: readonly Own[];
+  /** What was paid from Spending by card, as a bill or by bank, and what came in there by bank. */
+  readonly spent?: readonly Moved[];
   /** Where a deposit into trading is sent, and where a payment into Spending is. */
   readonly door: string | null;
   readonly till?: string | null;
@@ -410,7 +412,12 @@ const ideaOf = perObject((one: IdeaMade): Moved => {
 });
 
 export function movedOf(all: Lists): Moved[] {
-  const out: Moved[] = [...all.fills.map(tradeOf), ...all.funding.map(fundingOf), ...(all.ideas?.made ?? []).map(ideaOf)];
+  const out: Moved[] = [
+    ...all.fills.map(tradeOf),
+    ...all.funding.map(fundingOf),
+    ...(all.ideas?.made ?? []).map(ideaOf),
+    ...(all.spent ?? []),
+  ];
   const used = new Set<string>();
   const isProtected = (address: string | null): boolean => all.protected?.at.includes(low(address)) === true;
   const isSavings = (address: string): boolean => all.savings?.includes(low(address)) === true;
@@ -837,7 +844,8 @@ export function movedOf(all: Lists): Moved[] {
   // ---- what is left happened in the wallet alone
   const alone = new Map<string, Passed[]>();
   for (const one of all.passed) {
-    if (used.has(one.id)) continue;
+    // what the pool writes down as theirs is no coin that came or went: the dollars that moved for it stand beside it
+    if (used.has(one.id) || (one.token && isSavings(one.token))) continue;
     const list = alone.get(one.hash);
     if (list) list.push(one);
     else alone.set(one.hash, [one]);

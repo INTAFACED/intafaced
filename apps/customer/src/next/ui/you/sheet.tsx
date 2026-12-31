@@ -10,6 +10,7 @@ import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
 import { isKept, KeptSheet, State } from './kept/index.tsx';
 import { Letter, Letters } from './letters.tsx';
+import { WhatIsLeft } from './left.tsx';
 import { News } from './news.tsx';
 import { In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
 import { Telling } from './telling.tsx';
@@ -23,7 +24,9 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
     kept = !!useKnown(usePlug().protected?.accounts)?.length,
     me = useKnown(person?.me),
     security = useKnown(act?.do === 'remove way in' ? person?.security : undefined),
-    /** Somebody got in: then the steps stand right under how it is. */ broken = midway(useKnown(person?.standing)),
+    standing = useKnown(person?.standing),
+    /** Somebody got in: then the steps stand right under how it is. */ broken = midway(standing),
+    frozen = standing?.is === 'frozen',
     { outside, left } = useOutside(),
     back = (): void => open(null, at - 1),
     go = (to: Act): void => open({ k: 'account', act: to }, at),
@@ -80,6 +83,7 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
       <Safe go={go}>
         <State go={go} />
       </Safe>
+      <WhatIsLeft frozen={frozen} phone />
       {broken ? trouble : null}
       <Stranger />
       <section>

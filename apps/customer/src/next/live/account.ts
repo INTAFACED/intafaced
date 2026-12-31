@@ -30,6 +30,7 @@ import { HOLE, holed, isDollar } from './money/past';
 import { liesApart } from './orders/aside';
 import { firedOf, orderFill } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
+import { trailOf } from './orders/trail';
 import { endedBy } from './orders/words';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
@@ -337,24 +338,31 @@ export const orderId = (one: Pick<VenueOrder, 'venueClientOrderId' | 'venueOrder
 /** The exchange writes an exit on the whole position, whatever its size becomes, with size 0. */
 const closes = (order: VenueOrder, position: VenuePosition) => closableSize((dec(order.remaining) ?? ZERO) > ZERO ? order : null, position);
 
-/** Every stop and target that rests at the venue for this position, ours or placed elsewhere. */
+/** Every stop and target that rests at the venue for this position, ours or placed elsewhere, each kind with the one the price meets first in front. */
 function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard[] {
+  const reachedAt = (one: VenueOrder) => (one.trigger && dec(one.trigger.price)) ?? ZERO;
+  const nearest = (role: keyof typeof KINDS) => (a: VenueOrder, b: VenueOrder) => {
+    const up = (role === 'take_profit') === (position.side === 'long');
+    return reachedAt(a) === reachedAt(b) ? 0 : reachedAt(a) < reachedAt(b) === up ? -1 : 1;
+  };
   return (['stop_loss', 'take_profit'] as const).flatMap((role) =>
-    restingExits(position, orders, role).flatMap((one): Guard[] =>
-      one.trigger
+    [...restingExits(position, orders, role)].sort(nearest(role)).flatMap((one): Guard[] => {
+      const trail = trailOf(one);
+      return one.trigger
         ? [
             {
               orderId: orderId(one),
               kind: KINDS[role],
               trigger: one.trigger.price,
+              ...(trail ? { trail } : {}),
               ...(one.type === 'limit' ? { limit: one.price } : {}),
               covers: closes(one, position) ?? '0',
               state: 'armed',
               rests: 'exchange',
             },
           ]
-        : [],
-    ),
+        : [];
+    }),
   );
 }
 
@@ -564,6 +572,7 @@ export function orderOf(one: VenueOrder, at: number): Order {
   const market = one.type === 'market';
   const role = one.trigger && one.trigger.role in KINDS ? KINDS[one.trigger.role as keyof typeof KINDS] : null;
   const id = orderId(one);
+  const trail = trailOf(one);
   return {
     id,
     ...(one.venueOrderId && one.venueOrderId !== id ? { venueId: one.venueOrderId } : {}),
@@ -576,6 +585,7 @@ export function orderOf(one: VenueOrder, at: number): Order {
     filled: orderFill(one),
     price: market ? null : one.price,
     trigger: one.trigger?.price ?? null,
+    ...(trail ? { trail } : {}),
     closesOnly: one.reduceOnly,
     at,
     // a trigger that may open something is an entry, whatever the venue calls it

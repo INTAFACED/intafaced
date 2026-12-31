@@ -60,10 +60,10 @@ export function shareCovered({ covered }: Extract<Cover, { is: 'part' }>, size: 
 }
 /**
  * What one press sends to cover all of it: the stop at the price where it stands already, for the whole trade. Null: there is no such price, because
- * its stops stand at several, or come after the liquidation. Then somebody has to say where.
+ * its stops stand at several, follow the price, or come after the liquidation. Then somebody has to say where.
  */
 export function coverAll(p: Of & Pick<Position, 'market'>): Draft | null {
   if (p.guardsRead !== 'known') return null;
   const c = coverOf(p);
-  return c.is === 'part' && c.one ? { do: 'protect', market: p.market, stop: c.at, target: 'keep' } : null;
+  return c.is === 'part' && c.one && !p.stop?.trail ? { do: 'protect', market: p.market, stop: c.at, target: 'keep' } : null;
 }

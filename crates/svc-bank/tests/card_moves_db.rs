@@ -347,6 +347,9 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         };
         assert_eq!(text(&rows[0], "reason"), "bank.card_frozen");
     }
+    let credit = event("refund", "E", "500", true);
+    assert_eq!(local(&credit).status, 503);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "100");
     let ask = event("ask", "A", "2000", false);
     assert_eq!(
         local(&ask.replace(&c, &crate::card_ops_kit::uuid())).status,
@@ -369,10 +372,69 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     assert_eq!(local(&event("ask", "A", "2100", false)).status, 409);
     assert_eq!(k.held("USDC"), "20");
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "80");
+    let approved = || {
+        use crate::card_ops_kit::{CUSTOMER, call};
+        let list = call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "cards.list",
+            &Json::obj([("limit", Json::int(200))]),
+        )
+        .ok();
+        let Json::Array(cards) = list else {
+            panic!("missing card list")
+        };
+        let Some(Json::Array(open)) = cards
+            .iter()
+            .find(|one| one.get("id") == Some(&Json::str(&c)))
+            .and_then(|one| one.get("approved"))
+        else {
+            panic!("missing approvals");
+        };
+        open.clone()
+    };
+    assert_eq!(approved().len(), 1);
+    assert_eq!(approved()[0].get("amount"), Some(&Json::str("20.00")));
+    assert_eq!(approved()[0].get("to"), Some(&Json::str("Cafe")));
+    // The $20 is still theirs until the shop collects it, so their total stays $100.
+    let theirs = || {
+        use crate::card_ops_kit::{CUSTOMER, call};
+        let Json::Array(rows) = call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "spaces.list",
+            &Json::obj([("limit", Json::int(50))]),
+        )
+        .ok() else {
+            panic!("spaces")
+        };
+        let mut all: Vec<String> = rows
+            .iter()
+            .filter(|r| text(r, "assetId") == "USDC")
+            .map(|r| {
+                let why = r.get("setAside").map(|w| format!(" {}", text(w, "for")));
+                text(r, "balance") + &why.unwrap_or_default()
+            })
+            .collect();
+        all.sort();
+        all
+    };
+    // What an open purchase holds says so, and is no money that the bank keeps back.
+    assert_eq!(theirs(), ["20 card", "80"]);
     set_status(&k, &c, "frozen");
     assert_eq!(
         local(&event("ask", "B", "100", false)).body,
         r#"{"approved":false}"#
+    );
+    // The shop already received a yes. An account freeze does not cancel it.
+    k.lock.0.locks.lock().unwrap().insert(
+        HOLDER.to_owned(),
+        svc_bank::transfers::ports::LockState {
+            self_frozen: true,
+            ..Default::default()
+        },
     );
     let first = event("cleared", "C", "1250", false);
     assert_eq!(local(&first).status, 200);
@@ -384,8 +446,12 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         .unwrap();
     assert_eq!(local(&first).status, 200);
     assert_eq!(k.held("USDC"), "7.5");
+    assert_eq!(approved()[0].get("amount"), Some(&Json::str("7.50")));
+    k.lock.0.locks.lock().unwrap().remove(HOLDER);
+    assert_eq!(theirs(), ["7.5 card", "80"]);
     assert_eq!(local(&event("cleared", "D", "950", true)).status, 200);
     assert_eq!(k.held("USDC"), "0");
+    assert_eq!(theirs(), ["80"]);
     assert_eq!(
         row(
             &k,
@@ -394,7 +460,29 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         .as_deref(),
         Some("200")
     );
-    let credit = event("refund", "E", "500", true);
+    // The decision on a dispute belongs to that event, not to an earlier adjustment.
+    assert_eq!(
+        local(&event("dispute", "question", "100", true)).status,
+        200
+    );
+    assert_eq!(local(&event("lost", "answer", "100", true)).status, 200);
+    {
+        use crate::card_ops_kit::{CUSTOMER, call};
+        let report = call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "cards.partnerHeld",
+            &Json::obj([("cardId", Json::str(&c)), ("limit", Json::int(3))]),
+        )
+        .ok();
+        let Some(Json::Array(rows)) = report.get("notices") else {
+            panic!("activity")
+        };
+        assert_eq!(text(&rows[0], "kind"), "lost");
+        assert_eq!(text(&rows[0], "review"), "0");
+        assert_eq!(text(&rows[2], "review"), "200");
+    }
     assert_eq!(local(&credit).status, 200);
     assert_eq!(local(&credit).status, 200);
     // $2 of the $5 refund cancels the part above the buyer's $20 hold.
@@ -473,6 +561,60 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         local(&event("ask", "open", "100", false)).body,
         r#"{"approved":true}"#
     );
+    // A hold was written before the answer was committed. On recovery the
+    // owner's current decision wins, and that same answer survives a thaw.
+    let before = event("ask", "before", "100", false);
+    assert_eq!(local(&before).body, r#"{"approved":true}"#);
+    k.db.client()
+        .execute(
+            "UPDATE bank.card_notices SET done=false WHERE event_id='before'",
+            &[],
+        )
+        .unwrap();
+    shut(true, false);
+    assert_eq!(local(&before).body, r#"{"approved":false}"#);
+    assert_eq!(k.held("USDC"), "1.01");
+    shut(false, false);
+    assert_eq!(local(&before).body, r#"{"approved":false}"#);
+    assert_eq!(k.held("USDC"), "1.01");
+    // Resume a saved hold after the answer window, a saved return before
+    // it was posted, and an old approval that never heard from the issuer.
+    for (id, update) in [
+        (
+            "slow",
+            "done=false,body=jsonb_set(body::jsonb,'{answerBy}','1')::text",
+        ),
+        (
+            "saved",
+            "done=false,reason='deadline',release=hold,hold=0,held=0,closed=true",
+        ),
+        ("unheard", "recorded_at=now()-interval '8 days'"),
+    ] {
+        assert_eq!(
+            local(&event("ask", id, "50", false)).body,
+            r#"{"approved":true}"#
+        );
+        assert_eq!(k.held("USDC"), "1.51");
+        k.db.client()
+            .execute(
+                &format!("UPDATE bank.card_notices SET {update} WHERE event_id=$1"),
+                &[&id],
+            )
+            .unwrap();
+        k.door.run_till_jobs().unwrap();
+        k.door.run_till_jobs().unwrap();
+        assert_eq!(k.held("USDC"), "1.01");
+        assert_eq!(
+            k.db.client()
+                .query_one(
+                    "SELECT sum(release)::bigint FROM bank.card_notices WHERE purchase=$1 AND done",
+                    &[&id]
+                )
+                .unwrap()
+                .get::<_, i64>(0),
+            50
+        );
+    }
     // What came before still finishes on a shut account, and its money comes back.
     shut(true, true);
     assert_eq!(
@@ -633,6 +775,9 @@ fn a_purchase_takes_exactly_what_the_card_says_it_can_take_and_refuses_a_cent_mo
                 &[&c, &dollars(1 + next(4_000)), &day, &month, &online, &tap, &abroad],
             )
             .unwrap();
+        // Set up this trial's card before applying its random owner freeze.
+        // A freeze left by the previous trial now also blocks setup.
+        k.lock.0.set_lock(HOLDER, LockState::default());
         set_status(&k, &c, if next(10) == 0 { "frozen" } else { "active" });
         k.lock.0.locks.lock().unwrap().insert(
             HOLDER.to_owned(),
@@ -720,12 +865,22 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         .unwrap()
         .write_all(&key)
         .unwrap();
+    let counter = tiny_http::Server::http(local).unwrap();
     let settings = BTreeMap::from([
+        (
+            "BANK_TEST_SALES_URL".into(),
+            format!("http://{}", counter.server_addr()),
+        ),
+        ("BANK_TEST_SALES_SIGNING".into(), uuid()),
         ("RAIL_ISSUER".into(), "stand-in".into()),
         ("RAIL_ISSUER_SECRET_FILE".into(), path.display().to_string()),
         ("RAIL_ISSUER_URL".into(), origin),
     ]);
-    let Some(k) = with_settings(Opts::default(), settings.clone()) else {
+    let lasting = Opts {
+        lasts: true,
+        ..Opts::default()
+    };
+    let Some(k) = with_settings(lasting, settings.clone()) else {
         std::fs::remove_dir_all(dir).unwrap();
         return;
     };
@@ -758,6 +913,28 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         server
     };
     let mut issuer = Issuer(start(), dir.clone());
+    let ready = || call(&k, HOLDER, CUSTOMER, "cards.tillReady", &Json::obj([])).ok();
+    let shop_ready = |status: u16, body: &str, enabled: bool| {
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let req = counter
+                    .recv_timeout(Duration::from_secs(10))
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(req.url(), "/ready");
+                assert_eq!(req.method(), &tiny_http::Method::Get);
+                req.respond(tiny_http::Response::from_string(body).with_status_code(status))
+                    .unwrap();
+            });
+            let response = ready();
+            assert_eq!(response.get("ready"), Some(&Json::Bool(true)));
+            assert_eq!(response.get("checkout") == Some(&Json::Bool(true)), enabled);
+        });
+    };
+    let available = r#"{"status":"ok","service":"svc-get-paid","cardCheckout":true}"#;
+    shop_ready(503, available, false);
+    shop_ready(200, r#"{"status":"ok","service":"svc-get-paid"}"#, false);
+    shop_ready(200, available, true);
     let card = issue(
         &k,
         CardAsk {
@@ -776,6 +953,11 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         )
     };
     assert_ne!(sample(OTHER, "order").0, 200);
+    assert_ne!(sample(OTHER, "metalOrder").0, 200);
+    assert_ne!(sample(OTHER, "metalRead").0, 200);
+    assert_eq!(text(&sample(HOLDER, "metalRead").ok(), "state"), "none");
+    assert_eq!(text(&sample(HOLDER, "metalOrder").ok(), "state"), "making");
+    assert_ne!(sample(HOLDER, "metalActivate").0, 200);
     for (action, state) in [
         ("order", "ordered"),
         ("send", "sent"),
@@ -805,6 +987,14 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     assert_eq!(text(&open_sample(), "state"), "open");
     k.db.client().execute("UPDATE bank.test_bills SET expires_at=now()-interval '10 minutes' WHERE id=$1::text::uuid",&[&sample_id]).unwrap();
     assert_eq!(text(&open_sample(), "state"), "open");
+    k.db.client()
+        .execute(
+            "UPDATE bank.test_bills SET expires_at=now()-interval '1 hour', payer_id=owner_id,
+       card_id=$2::text::uuid, attempt=id, next_try=NULL WHERE id=$1::text::uuid",
+            &[&sample_id, &card],
+        )
+        .unwrap();
+    assert_eq!(text(&open_sample(), "state"), "open");
     let id = uuid();
     let request = |minor: &str, include_card: bool| {
         let mut fields = vec![
@@ -831,6 +1021,10 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     let pay = |user, minor| call(&k, user, CUSTOMER, "cards.payBill", &request(minor, true));
     issuer.0.kill().unwrap();
     issuer.0.wait().unwrap();
+    let no_issuer = ready();
+    assert_eq!(no_issuer.get("ready"), Some(&Json::Bool(false)));
+    assert!(no_issuer.get("checkout").is_none());
+    assert_ne!(sample(HOLDER, "metalRead").0, 200);
     assert_ne!(
         call(
             &k,
@@ -870,6 +1064,15 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     issuer.0 = start();
     assert_ne!(pay(OTHER, "1299").0, 200);
     assert_ne!(pay(HOLDER, "1399").0, 200);
+    let mut metal = request("1299", true);
+    if let Json::Object(fields) = &mut metal {
+        fields.push(("medium".into(), Json::str("metal")));
+    }
+    // The old sample has been activated. It cannot stand in for collection.
+    assert_ne!(call(&k, HOLDER, CUSTOMER, "cards.payBill", &metal).0, 200);
+    set_status(&k, &card, "frozen");
+    assert_ne!(sample(HOLDER, "metalOrder").0, 200);
+    set_status(&k, &card, "active");
     assert_eq!(text(&check(HOLDER), "state"), "open");
     // While the first attempt is awaiting the issuer, only that buyer
     // and the seller see it. A confirmed refusal lets another card try.
@@ -900,8 +1103,8 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     assert_eq!(text(&check(OTHER), "state"), "declined");
     assert_eq!(text(&check(HOLDER), "state"), "open");
     let door = &k.door;
-    let callbacks = |age: Option<&str>| {
-        for i in 0..3 {
+    let callbacks = |age: Option<&str>, count: usize| {
+        for i in 0..count {
             let mut req = bank.recv_timeout(Duration::from_secs(12)).unwrap().unwrap();
             let mut body = String::new();
             req.as_reader().read_to_string(&mut body).unwrap();
@@ -939,7 +1142,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         }
     };
     std::thread::scope(|s| {
-        s.spawn(|| callbacks(None));
+        s.spawn(|| callbacks(None, 3));
         // The server can answer every caller before the issuer calls back.
         let start = std::sync::Barrier::new(16);
         std::thread::scope(|requests| {
@@ -1064,7 +1267,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     call(&k, OTHER, CUSTOMER, "cards.openBill", &make(&third, false)).ok();
     call(&k, HOLDER, CUSTOMER, "cards.payBill", &make(&third, true)).ok();
     std::thread::scope(|s| {
-        s.spawn(|| callbacks(Some(&third)));
+        s.spawn(|| callbacks(Some(&third), 3));
         door.run_till_jobs().unwrap();
         assert_eq!(k.held("USDC"), "12.99");
         issuer.0.kill().unwrap();
@@ -1082,6 +1285,16 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         let receipt = current();
         assert_eq!(text(&receipt, "state"), "checking");
         assert_eq!(text(&receipt, "heldMinor"), "1299");
+        let seller = call(
+            &k,
+            OTHER,
+            CUSTOMER,
+            "cards.bill",
+            &Json::obj([("id", Json::str(&third))]),
+        )
+        .ok();
+        assert_eq!(text(&seller, "heldMinor"), "0");
+        assert_eq!(seller.get("cardId"), Some(&Json::Null));
         k.db.client()
             .execute(
                 "UPDATE bank.test_bills SET next_try=now() WHERE id=$1::text::uuid",
@@ -1102,6 +1315,221 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     });
     assert_eq!(k.held("USDC"), "0");
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
+    // The pass is redeemed at the shop. Its return always follows the same purchase.
+    let books_card = issue(
+        &k,
+        CardAsk {
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    let book = uuid();
+    let basket = |medium: Option<&str>| {
+        let mut fields = vec![
+            ("id".into(), Json::str(&book)),
+            ("category".into(), Json::str("5942")),
+            ("shop".into(), Json::str("Station Books")),
+            ("minor".into(), Json::str("1265")),
+        ];
+        if let Some(m) = medium {
+            fields.push(("cardId".into(), Json::str(&books_card)));
+            fields.push(("medium".into(), Json::str(m)));
+        }
+        Json::Object(fields)
+    };
+    let buy = |user, medium: &str| call(&k, user, CUSTOMER, "cards.payBill", &basket(Some(medium)));
+    call(&k, HOLDER, CUSTOMER, "cards.openBill", &basket(None)).ok();
+    assert_ne!(buy(OTHER, "pass").0, 200);
+    assert_ne!(buy(HOLDER, "passReturn").0, 200);
+    assert_eq!(text(&buy(HOLDER, "pass").ok(), "state"), "checking");
+    std::thread::scope(|scope| {
+        scope.spawn(|| callbacks(None, 3));
+        door.run_till_jobs().unwrap();
+    });
+    assert_eq!(text(&buy(HOLDER, "pass").ok(), "state"), "paid");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "14.36");
+    assert_ne!(buy(OTHER, "passReturn").0, 200);
+    assert_eq!(text(&buy(HOLDER, "passReturn").ok(), "state"), "checking");
+    std::thread::scope(|scope| {
+        scope.spawn(|| callbacks(None, 1));
+        door.run_till_jobs().unwrap();
+    });
+    assert_eq!(text(&buy(HOLDER, "passReturn").ok(), "state"), "refunded");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
+
+    // One card payment at a person's till, with the same sale across lost replies.
+    let qr = "checkout_one_sale";
+    let checkout = |user, action: &str, id: &str| {
+        call(
+            &k,
+            user,
+            CUSTOMER,
+            "cards.sale",
+            &Json::obj([
+                ("code", Json::str(qr)),
+                ("id", Json::str(id)),
+                ("minor", Json::str("450")),
+                ("action", Json::str(action)),
+            ]),
+        )
+    };
+    // What the seller's own list says of it: how much is in Spending, what of that waits to go back, and how far it is.
+    let sold = |user| match call(&k, user, CUSTOMER, "spending.list", &Json::Null)
+        .ok()
+        .get("rows")
+    {
+        Some(Json::Array(all)) => all
+            .iter()
+            .filter(|r| text(r, "kind") == "sale")
+            .map(|r| ["cents", "gone", "waits", "stage"].map(|key| text(r, key)))
+            .collect::<Vec<_>>(),
+        other => panic!("no rows: {other:?}"),
+    };
+    let seller_balances = || {
+        let Json::Array(rows) = call(
+            &k,
+            OTHER,
+            CUSTOMER,
+            "spaces.list",
+            &Json::obj([("limit", Json::int(50))]),
+        )
+        .ok() else {
+            panic!("seller spaces")
+        };
+        let mut amounts: Vec<String> = rows
+            .iter()
+            .filter(|r| text(r, "assetId") == "USDC")
+            .map(|r| text(r, "balance"))
+            .collect();
+        amounts.sort();
+        amounts
+    };
+    k.money().fund(OTHER, None, "USDC", "5");
+    assert_eq!(seller_balances(), ["5"]);
+    assert_ne!(checkout(OTHER, "pay", &books_card).0, 200);
+    assert_eq!(
+        text(&checkout(HOLDER, "pay", &books_card).ok(), "state"),
+        "checking"
+    );
+    assert_eq!(
+        text(&checkout(HOLDER, "pay", &books_card).ok(), "state"),
+        "checking"
+    );
+    let sale: String =
+        k.db.client()
+            .query_one(
+                "SELECT id::text FROM bank.sale_attempts WHERE code=$1",
+                &[&qr],
+            )
+            .unwrap()
+            .get(0);
+    let payment = uuid();
+    let mut observer = k.db.client();
+    let mut counter_reply = |verb: &str, state: &str| {
+        let mut req = counter
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap()
+            .unwrap();
+        assert_eq!(req.url(), format!("/s2s/v1/sales/{verb}"));
+        // The shop has not answered yet. A separate connection can already
+        // take this sale's lock, including on the initial claim and settlement.
+        assert!(
+            observer
+                .query_one(
+                    "SELECT pg_try_advisory_xact_lock(hashtext('shop-sale'), hashtext($1))",
+                    &[&sale]
+                )
+                .unwrap()
+                .get::<_, bool>(0)
+        );
+        let mut body = String::new();
+        req.as_reader().read_to_string(&mut body).unwrap();
+        let data = service_kit::json::parse(&body).unwrap();
+        assert_eq!(text(&data, "ref"), sale);
+        if verb == "hold" {
+            assert_eq!(text(&data, "buyer"), HOLDER);
+        }
+        if verb == "settle" {
+            assert_eq!(text(&data, "outcome"), "paid");
+        }
+        let answer = Json::obj([
+            ("code", Json::str(qr)),
+            ("payment", Json::str(&payment)),
+            ("state", Json::str(state)),
+            ("ref", Json::str(&sale)),
+            ("amount", Json::str("4.50")),
+            ("shop", Json::str("Corner Shop")),
+            ("until", Json::str("2099-12-31T09:00:00.000Z")),
+            ("seller", Json::str(OTHER)),
+            ("back", Json::str(if verb == "back" { "4.50" } else { "0" })),
+        ]);
+        req.respond(tiny_http::Response::from_string(answer.compact()))
+            .unwrap();
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| counter_reply("hold", "held"));
+        door.run_till_jobs().unwrap();
+    });
+    std::thread::scope(|scope| {
+        scope.spawn(|| callbacks(None, 3));
+        door.run_till_jobs().unwrap();
+    });
+    std::thread::scope(|scope| {
+        scope.spawn(|| counter_reply("settle", "paid"));
+        door.run_till_jobs().unwrap();
+    });
+    assert_eq!(
+        text(&checkout(HOLDER, "read", &books_card).ok(), "state"),
+        "paid"
+    );
+    assert_eq!(k.money().holds(OTHER, None, "USDC"), "9.5");
+    assert_eq!(seller_balances(), ["9.5"]);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "22.51");
+    assert_ne!(checkout(HOLDER, "back", &sale).0, 200);
+    k.lock.0.locks.lock().unwrap().insert(
+        OTHER.to_owned(),
+        svc_bank::transfers::ports::LockState {
+            self_frozen: true,
+            ..Default::default()
+        },
+    );
+    assert_ne!(checkout(OTHER, "back", &sale).0, 200);
+    assert_eq!(seller_balances(), ["9.5"]);
+    assert_eq!(sold(OTHER), [["450", "-450", "0", "paid"]]);
+    assert_eq!(
+        text(&checkout(HOLDER, "read", &books_card).ok(), "state"),
+        "paid"
+    );
+    k.lock.0.locks.lock().unwrap().remove(OTHER);
+    assert_eq!(
+        text(&checkout(OTHER, "back", &sale).ok(), "state"),
+        "checking"
+    );
+    assert_eq!(
+        text(&checkout(OTHER, "back", &sale).ok(), "state"),
+        "checking"
+    );
+    assert_eq!(seller_balances(), ["4.5", "5"]);
+    assert_eq!(sold(OTHER), [["450", "-450", "450", "held"]]);
+    std::thread::scope(|scope| {
+        scope.spawn(|| callbacks(None, 1));
+        scope.spawn(|| counter_reply("back", "paid"));
+        door.run_till_jobs().unwrap();
+    });
+    assert_eq!(
+        text(&checkout(OTHER, "back", &sale).ok(), "state"),
+        "refunded"
+    );
+    assert_eq!(k.money().holds(OTHER, None, "USDC"), "5");
+    assert_eq!(seller_balances(), ["5"]);
+    assert_eq!(
+        text(&checkout(OTHER, "back", &sale).ok(), "state"),
+        "refunded"
+    );
+    assert_eq!(seller_balances(), ["5"]);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
+    assert_eq!(sold(OTHER), [["450", "0", "0", "returned"]]);
+    assert!(sold(HOLDER).is_empty());
     // A prepared instruction is not a confirmed hold in customer activity.
     k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed)
       VALUES('pending',$1::text::uuid,'pending','{\"minor\":\"2000\"}','ask',1,2000,0,0,0,0,2000,0,0,0,0,0,false)",&[&card]).unwrap();
@@ -1281,4 +1709,72 @@ fn a_retired_issuer_leaves_its_receipts_and_returns_only_open_money_once() {
             1299
         );
     }
+}
+
+#[test]
+fn a_card_counts_only_near_bills_still_in_free_spending() {
+    use crate::card_ops_kit::{CUSTOMER, OTHER, call, uuid};
+    let Some(k) = plain() else { return };
+    k.money().fund(HOLDER, None, "USDC", "70");
+    let card = issue(
+        &k,
+        CardAsk {
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    let add = |user: &str, stage: &str, days: i64, amount: &str, sent: bool| {
+        let id = uuid();
+        k.db.client().execute("INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at,sent_at)
+          VALUES ($1::text::uuid,$2,'Bill',$3::text::numeric,now()+$4::bigint * interval '1 day',$5,now(),CASE WHEN $6 THEN now() END)",
+          &[&id,&user,&amount,&days,&stage,&sent]).unwrap();
+        id
+    };
+    add(HOLDER, "waiting", 30, "10.20", false);
+    add(HOLDER, "reserved", -1, "3.45", false);
+    add(HOLDER, "reserved", 1, "6", true);
+    add(HOLDER, "waiting", 32, "700", false);
+    add(OTHER, "waiting", 1, "12", false);
+    for (stage, prefix) in [("reserved", "bill:"), ("waiting", "bank-pay:")] {
+        let id = add(HOLDER, stage, 2, "5", false);
+        k.money()
+            .fund(HOLDER, Some(&format!("{prefix}{id}")), "USDC", "5");
+    }
+    let report = call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "cards.partnerHeld",
+        &Json::obj([("cardId", Json::str(&card)), ("limit", Json::int(5))]),
+    )
+    .ok();
+    let capacity = report.get("capacity").unwrap();
+    assert_eq!(text(capacity, "waiting"), "13.65");
+    assert_eq!(text(capacity, "spending"), "70");
+}
+
+#[test]
+fn a_frozen_owner_can_freeze_the_card_but_opening_it_needs_a_fresh_yes() {
+    use crate::card_ops_kit::now;
+    use svc_bank::{cards::core, transfers::ports::LockState};
+    let Some(k) = plain() else { return };
+    let id = card(&k);
+    k.lock.0.set_lock(
+        HOLDER,
+        LockState {
+            self_frozen: true,
+            ..Default::default()
+        },
+    );
+    set_status(&k, &id, "frozen");
+    let result = k
+        .door
+        .cards_deps(now(), |d| core::set_status(d, &id, "active", Some(HOLDER)));
+    assert!(result.is_err());
+    assert_eq!(
+        row(&k, "SELECT status::text FROM bank.cards")[0].as_deref(),
+        Some("frozen")
+    );
+    k.lock.0.set_lock(HOLDER, LockState::default());
+    set_status(&k, &id, "active");
 }

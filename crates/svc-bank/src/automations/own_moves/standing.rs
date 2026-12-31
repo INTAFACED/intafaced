@@ -9,8 +9,10 @@ use service_kit::time::Instant;
 use std::sync::Mutex;
 
 use super::own_move_key;
+use crate::automations::bank::orders::goes_now;
 use crate::db::Store;
 use crate::errors::Refusal;
+use crate::partner::door::{BILL, TRANSFER};
 use crate::partner::pay_in::{ASSET, PayInRail, address};
 use crate::partner::{AccountRef, Book, CARD_HOLDS_OWNER, TestPartner, refuse};
 use crate::spaces::space::{pg, with};
@@ -49,15 +51,21 @@ fn out(store: &Store, user_id: &str) -> Result<Out, Refusal> {
         }
         // A bill may have changed since the last saved TEST snapshot. A payment leaves the
         // account for good. A reservation still belongs to this person, in its own space.
-        let rows = c.query("SELECT id::text,stage,amount::text FROM bank.dated_bills WHERE user_id=$1 AND stage IN ('paid','reserved','cancelling') ORDER BY id FOR SHARE", &[&user_id]).map_err(|e|pg(&e))?;
+        let immediate = goes_now();
+        let rows = c.query(&format!("SELECT b.id::text,b.stage,b.amount::text,coalesce({immediate},false) FROM bank.dated_bills b LEFT JOIN bank.bank_orders o ON o.id=b.id LEFT JOIN bank.bank_plans p ON p.id=o.plan WHERE b.user_id=$1 AND b.stage IN ('paid','reserved','cancelling') ORDER BY b.id FOR SHARE OF b"), &[&user_id]).map_err(|e|pg(&e))?;
         for r in rows {
             let amount = parse_amount(r.try_get::<_, &str>(2).map_err(|e| pg(&e))?)
                 .map_err(Refusal::Other)?;
             if r.try_get::<_, &str>(1).map_err(|e| pg(&e))? == "paid" {
                 all.sent = plus(all.sent, amount)?;
             } else {
+                let pot = if r.try_get(3).map_err(|e| pg(&e))? {
+                    TRANSFER
+                } else {
+                    BILL
+                };
                 all.bills.push((
-                    format!("bill:{}", r.try_get::<_, &str>(0).map_err(|e| pg(&e))?),
+                    format!("{pot}{}", r.try_get::<_, &str>(0).map_err(|e| pg(&e))?),
                     amount,
                 ));
             }

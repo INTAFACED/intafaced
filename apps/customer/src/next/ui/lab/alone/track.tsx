@@ -1,14 +1,14 @@
 /**
- * The idea at work, laid over its own test: after as many trades, where nine of ten such stretches of the test end, its usual pace, and what this one
- * really did. It stands there from the first day, so that falling behind is seen as soon as being ahead. Numbers are plain because they are only drawn.
+ * The idea at work, laid over its own test: after as many trades, where nine of ten runs end as far as that test can tell, its pace, and what this one
+ * really did, all in dollars. It stands there from the first day, so that falling behind is seen as soon as being ahead. Numbers are plain because they are only drawn.
  */
 import { useMemo, type JSX } from 'react';
-import { add, sub, toPixel } from '../../../base/dec.ts';
+import { add, div, mul, round, sub, toPixel } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { AloneAsk } from '../../../plug/alone.ts';
 import { useSize } from '../../columns/kit.tsx';
-import { countOf, dollars, pct } from '../words.ts';
-import { laneOf, type Again } from './words.ts';
+import { countOf, dollars } from '../words.ts';
+import { laneOf, noLane, type Again } from './words.ts';
 
 const FIRST = 10;
 /** Steps a person counts in: 1, 2, 5, 10. */
@@ -17,8 +17,8 @@ function stepOf(span: number, most: number): number {
     ten = 10 ** Math.floor(Math.log10(raw || 1));
   return ([1, 2, 5, 10].find((x) => x * ten >= raw) ?? 10) * ten;
 }
-/** A percent beside a line: whole ones say enough only when they are large. */
-const beside = (of: Dec): string => pct(of, Math.abs(toPixel(of)) < 10 ? 1 : 0);
+/** Dollars beside a line: whole ones say enough only when they are large. */
+const beside = (of: Dec): string => dollars(of, true);
 
 /** Its own test with the limits they typed: bright until a limit ends it, pale for what it never got to. */
 export function Replay({ again, ask }: { again: Again; ask: Pick<AloneAsk, 'limits'> }): JSX.Element {
@@ -65,12 +65,33 @@ export function Replay({ again, ask }: { again: Again; ask: Pick<AloneAsk, 'limi
     </div>
   );
 }
-export function Track({ run, test, phone = false }: { run: readonly Dec[]; test: readonly Dec[]; phone?: boolean }): JSX.Element {
+/** `run`: what each closed trade made, in dollars. `test`: what each of its test made, in percent of the `each` that a trade is worth. */
+export function Track({
+  run,
+  test,
+  each,
+  phone = false,
+}: {
+  run: readonly Dec[];
+  test: readonly Dec[];
+  each: Dec;
+  phone?: boolean;
+}): JSX.Element {
   const [box, { w, h }] = useSize<HTMLDivElement>('before paint'),
     n = run.length,
     // The page draws again with every second's price, and these draws are the same every time.
     drawn = test.join(' '),
-    lane = useMemo(() => laneOf(drawn ? drawn.split(' ') : [], Math.max(FIRST, n + 5)), [drawn, n]),
+    lane = useMemo(() => {
+      const its = drawn ? drawn.split(' ') : [],
+        worth = (of: Dec): Dec => round(div(mul(of, each, 'half-up'), '100', 'half-up'), 2, 'half-up');
+      // No further than its test went: after that nobody has seen anything.
+      return laneOf(noLane(its) ? [] : its, Math.min(its.length, Math.max(FIRST, n + 5))).map((one) => ({
+        n: one.n,
+        low: worth(one.low),
+        high: worth(one.high),
+        usual: worth(one.usual),
+      }));
+    }, [drawn, n, each]),
     most = Math.max(lane.at(-1)!.n, n, 1),
     mine: number[] = [0];
   let at: Dec = '0';
@@ -93,12 +114,16 @@ export function Track({ run, test, phone = false }: { run: readonly Dec[]; test:
   for (let v = Math.ceil((lo - pad) / up) * up; v <= hi + pad; v += up) lines.push(Math.abs(v) < up / 100 ? 0 : v);
   const says = [
     { key: 'high', v: high.at(-1)!, words: `${phone ? 'good' : 'a good run'} ${beside(end.high)}` },
-    { key: 'usual', v: usual.at(-1)!, words: `usual ${beside(end.usual)}` },
+    { key: 'usual', v: usual.at(-1)!, words: `${phone ? 'pace' : 'its pace'} ${beside(end.usual)}` },
     { key: 'low', v: low.at(-1)!, words: `${phone ? 'bad' : 'a bad run'} ${beside(end.low)}` },
   ].map((one) => ({ ...one, y: y(one.v) }));
   // The three names stand at the end of their lines and never on each other.
   for (let i = 1; i < says.length; i++) says[i]!.y = Math.max(says[i]!.y, says[i - 1]!.y + 14);
-  const told = `After ${countOf(n, 'trade')} it stands at ${pct(at, 1)}. Trades like those of its test stand between ${pct(end.low, 1)} and ${pct(end.high, 1)} after ${countOf(end.n, 'trade')}, 9 times out of 10, and usually at ${pct(end.usual, 1)}.`;
+  const lanes =
+      lane.length > 1
+        ? ` Judged by the ${countOf(test.length, 'trade')} of its test, 9 of 10 runs stand between ${dollars(end.low, true)} and ${dollars(end.high, true)} after ${countOf(end.n, 'trade')}.`
+        : '',
+    told = `After ${countOf(n, 'trade')} it stands at ${dollars(at, true)}.${lanes}`;
   return (
     <div className="alone-track" ref={box}>
       {w > 0 && h > 0 ? (
@@ -107,7 +132,7 @@ export function Track({ run, test, phone = false }: { run: readonly Dec[]; test:
             <g key={v}>
               <line x1={left} x2={w - right} y1={y(v)} y2={y(v)} className={v === 0 ? 'zero' : 'rule'} />
               <text x={left - 8} y={y(v) + 4} textAnchor="end">
-                {v === 0 ? '0%' : `${v < 0 ? '−' : ''}${Math.abs(v) < 1 ? Math.abs(v).toFixed(1) : Math.round(Math.abs(v) * 10) / 10}%`}
+                {`${v < 0 ? '−' : ''}$${v !== 0 && Math.abs(v) < 1 ? Math.abs(v).toFixed(2) : Math.round(Math.abs(v) * 10) / 10}`}
               </text>
             </g>
           ))}

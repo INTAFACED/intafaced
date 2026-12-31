@@ -28,23 +28,25 @@ import {
   rowsOf,
   statementFile,
   uncounted,
+  tradesFile,
   yearFile,
   yearsOf,
   type Row,
 } from './activity';
 import { copyStands } from './copied';
-import { flying, gaps, mayLeave, places } from './index';
+import { becauseOf, flying, gaps, have, mayLeave, places } from './index';
 import { listed, passing, type Listed } from './lists';
 import { keep, keptMonths } from './months-kept';
 import { recalled } from './recalled';
 import { keptAlone, monthsOf } from './months';
+import { spendingThen, withSpendingOf } from './months-spending';
 import { isFlying, movesOf, peopleOf } from './moves';
 import type { Moved } from './moved';
 import { call, names } from './named';
 import { within, type Past } from './past';
 import { depositRoute, intoSpending, spending, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled, whichOne } from './settled';
-import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
+import { answer, beganBy, holdsOn, paidAt, pastFor, usesSpending } from './then';
 import { unlisted, unlistedInWallet } from './unlisted';
 import { waysOf } from './ways';
 
@@ -335,7 +337,8 @@ const COUNTED_ANEW = 'The months that are kept for you can’t be read right now
 const monthsNow = kept(({ past, months }: { past: Past; months: KeptMonths | null }) =>
   months ? monthsOf(past, months) : monthsOf({ ...past, note: past.note === null ? COUNTED_ANEW : `${COUNTED_ANEW} ${past.note}` }, UNREAD),
 );
-const statements = part((get): Answer<readonly Statement[]> => {
+/** Every place but Spending, as the months are kept. */
+const paper = part((get): Answer<readonly Statement[]> => {
   const [past, own] = [answer(get(pastFor('ALL recorded'))), get(keptMonths)];
   // Nothing is said while the past, or a price of it, is still being read: a month would begin with now.
   if (!get(settled) || own === 'loading' || (has(past) && past.value.waiting)) return LOADING;
@@ -354,6 +357,21 @@ const statements = part((get): Answer<readonly Statement[]> => {
     return { missing: 'unread', why: past.value.stopped ?? 'Your first month has only just begun.' };
   if (own?.months && next && !past.late && !past.value.partial) keep(own.whose, next);
   return { ...past, value };
+});
+const whole = kept(withSpendingOf);
+/** The same with Spending in them. While the bank can't tell its past, the months stay as they are kept, and their note says what is missing. */
+const statements = part((get): Answer<readonly Statement[]> => {
+  const told = answer(get(paper));
+  if (!has(told) || told.value.length === 0) return told;
+  const [bank, lists, seen] = [spending(get), get(listed), answer(get(have))];
+  if (!has(lists) || !has(seen) || seen.value.copied || (bank === null && !usesSpending(lists.value.moved))) return told;
+  // what lies there now is in no total while it can't be read, and zero isn't what lies there
+  if (bank !== null && !has(bank)) return bank.missing === 'loading' ? LOADING : told;
+  // without one of the lists, a move out of the person's own trading would read as money from somebody else. The picture can be of the moment before
+  if (lists.value.gaps.length > 0 || seen.value.gaps.some(({ id }) => id === 'between' || id === 'spending')) return told;
+  const { now, at } = spendingThen(get, told.value);
+  if (!has(now)) return now.missing === 'loading' ? LOADING : told;
+  return { ...told, value: whole({ months: told.value, said: now.value, at, moved: lists.value.moved, holdings: seen.value.holdings }) };
 });
 const yearsKept = kept(({ rows, trades, today }: Pick<Told, 'rows' | 'trades'> & { today: Time }) => yearsOf(rows, trades, today));
 const years = part((get): Answer<readonly Year[]> => {
@@ -408,6 +426,7 @@ const ways = part((get): Answer<readonly Way[]> => {
       route,
       networks,
       leaves: has(now) ? account.withdrawable(get, now.value) : null,
+      because: has(now) ? becauseOf(now.value) : [],
       stays: stays(up),
       dollar: has(now) ? coinName(now.value.asset) : 'USDC',
       terms,
@@ -510,6 +529,7 @@ function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
     const one = ready(years)?.find((row) => row.id === of.year);
     return Promise.resolve(one && has(now) ? paper(one.id, yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET);
   }
+  if ('trades' in of) return Promise.resolve(paper('trades', tradesFile(of.trades, of.gaps)));
   if (!has(now)) return Promise.resolve(NOT_YET);
   const { rows, gaps: left } = now.value;
   const coming = isJustNow((one) => one.read(), now.value) ? [...now.value.coming, JUST_NOW] : now.value.coming;

@@ -39,6 +39,8 @@ const COUNTED: Readonly<Record<Where, true>> = {
   ideas: true,
   orders: true,
 };
+/** A gap on a line of its own: what is missing, and why where somebody said it. */
+export const gapLine = ({ words, why }: Pick<Gap, 'words' | 'why'>): string => (why ? `${words}. ${why}` : words);
 /** Whether a gap is a place that couldn't be read, or a part of one ("wallet-Base", "orders-ETH"). Without it the total is less than they have. */
 export const isPlaceGap = (id: string): boolean => Object.hasOwn(COUNTED, id.split('-')[0]!);
 /** The same with what is on its way between two places, which stands in neither. */

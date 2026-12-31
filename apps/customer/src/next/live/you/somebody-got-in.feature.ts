@@ -23,12 +23,16 @@ export default {
   ],
   code: [
     'apps/customer/src/next/live/you/acts.ts',
+    'apps/customer/src/next/live/you/left-standing.ts',
+    'apps/customer/src/next/ui/you/left.ts',
+    'apps/customer/src/next/ui/you/left.tsx',
     'apps/customer/src/next/ui/you/letters.tsx',
     'services/svc-identity/src/auth/panic-revoke.ts',
     'services/svc-identity/src/auth/self-freeze-lift.ts',
   ],
   proof: [
     'apps/customer/src/next/live/you/you.test.ts',
+    'apps/customer/src/next/ui/you/left.test.ts',
     'services/svc-identity/src/auth/self-freeze.pg.test.ts',
     'apps/customer/tests/real-app/next-frozen.pw.mjs',
   ],

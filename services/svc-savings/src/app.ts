@@ -1,3 +1,4 @@
+import type { FreezeReader } from '@intafaced/feature-kit';
 import type { MoneyDoor } from '@intafaced/money-contract';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Address } from 'viem';
@@ -13,6 +14,8 @@ export interface App {
   readonly who: WhoOf;
   /** Where every payment from the same wallet is promised. */
   readonly money: MoneyDoor;
+  /** Whether somebody froze their account. */
+  readonly freeze: FreezeReader;
   readonly settings: Settings;
   readonly runner: Address;
   /** Who borrows from the practice pools. Null: the pool is somebody else's. */

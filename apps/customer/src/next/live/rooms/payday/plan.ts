@@ -11,6 +11,12 @@ import { api, userId } from '../../services';
 export async function edit(who: string, change: PaydayEdit): Promise<PaydayReply> {
   if (userId.read() !== who) return false;
   try {
+    if (change.kind === 'skip') {
+      const weekday = WEEKDAYS.find((w) => w === change.weekday);
+      if (!weekday) return false;
+      const answer = await api.read().call(BANK_PAY_YOURSELF_SET_RULE, { weekday, cap: change.cap, skip: change.skip });
+      return answer.ok && userId.read() === who;
+    }
     if (change.kind === 'wallet') {
       const weekday = WEEKDAYS.find((w) => w === change.weekday);
       const { earnings, owner, cap } = change;
@@ -28,6 +34,8 @@ export async function edit(who: string, change: PaydayEdit): Promise<PaydayReply
     }
     const result = await api.read().call(BANK_PAY_YOURSELF_BILL, {
       action: change.action,
+      ...(change.account ? { account: change.account } : {}),
+      ...(change.pause ? { pause: change.pause } : {}),
       id: change.id,
       name: change.name,
       amount: change.amount,
@@ -35,7 +43,10 @@ export async function edit(who: string, change: PaydayEdit): Promise<PaydayReply
     });
     if (userId.read() !== who) return false;
     if (!result.ok) {
-      if (result.code === 'bank.personal_transfer_daily_limit_exceeded') return 'day';
+      if (result.code === 'bank.personal_transfer_daily_limit_exceeded') {
+        const at = change.action === 'resume' && result.message?.match(/Try again at (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)\.$/)?.[1];
+        return at && Number.isFinite(Date.parse(at)) ? { retryAt: at } : 'day';
+      }
       if (change.action === 'cancel') {
         if (result.code === 'bank.security_locked' || result.code === 'bank.account_frozen_self') return 'locked';
         if (result.code === 'bank.security_lock_unavailable' || result.code === 'bank.security_lock_unset') return 'unread';
@@ -45,6 +56,8 @@ export async function edit(who: string, change: PaydayEdit): Promise<PaydayReply
     }
     const row = result.data;
     if (!row || row.id !== change.id) return false;
+    if (change.action === 'release') return row.stage === 'cancelling' || row.stage === 'cancelled';
+    if (change.action === 'resume') return !row.pause && (row.stage === 'reserved' || row.stage === 'checking' || row.stage === 'paid');
     if (row.stage === 'paid') return row.receipt ? { paid: row.receipt } : false;
     if (change.action === 'cancel') {
       if (row.stage === 'cancelling') return row.releaseFrozen ? 'frozen' : 'releasing';

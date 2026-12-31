@@ -37,6 +37,8 @@ async function sale(change: { to?: string; value?: string } = {}) {
       leader,
       group: null,
       invoice: null,
+      shop: null,
+      dueAt: null,
       shut: null,
       network,
       practice: true,
@@ -60,6 +62,7 @@ async function sale(change: { to?: string; value?: string } = {}) {
     createdAt: iso(now),
     payments: starts.map((at, i) => ({
       id: IDS[i]!,
+      how: 'wallet',
       n: i + 1,
       amount: '50',
       state: 'to_sign',
@@ -69,8 +72,10 @@ async function sale(change: { to?: string; value?: string } = {}) {
       payBefore: iso(at + (i === 0 ? 3_600_000 : 3 * DAY)),
       covers: null,
       transaction: null,
+      paidAt: null,
       back: '0',
       backComing: '0',
+      backAt: null,
     })),
   };
   const toSign: ToSign[] = await Promise.all(
@@ -190,6 +195,17 @@ it('a lower price is signed for the months that were signed before, and for no o
   const after = room(() => ok({ purchase: now, toSign: toSign.slice(1) }));
   expect(await after.part.renew(now, 3)).toMatchObject({ done: { state: 'on' } });
   expect(after.signed).toHaveLength(0);
+});
+
+// Catches: a payment turned down, or agreed to, by a price that isn't asked any more.
+it('a page asked for afresh is the service’s answer of now, each time', async () => {
+  const { page } = await sale();
+  let amount = '9';
+  const { part } = room(() => ok({ ...page, amount }));
+  expect(await part.freshPage(CODE)).toMatchObject({ done: { amount: '9' } });
+  amount = '8';
+  expect(await part.freshPage(CODE)).toMatchObject({ done: { amount: '8' } });
+  expect(await room(() => LOST).part.freshPage(CODE)).toMatchObject({ refused: 'next.uncertain' });
 });
 
 it('stops at the service first, so a wallet that says no changes nothing about it', async () => {

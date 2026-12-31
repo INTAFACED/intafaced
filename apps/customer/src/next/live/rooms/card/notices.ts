@@ -12,7 +12,11 @@ const detail = (state: CardNotice['state'], description: string, repair: CardNot
 });
 function explain(n: Event, frozen: boolean): Detail {
   if (!n.received) return detail('checking', 'Waiting for confirmation. Check here before trying again.');
+  if (n.kind === 'lost') return detail('lost', 'The charge stands.');
+  if (n.kind === 'released' && n.held !== '0') return detail('approved', 'Only part of the hold ended. The rest is still set aside.');
   if (n.review !== '0') {
+    if (n.reason === 'already_closed')
+      return detail('review', 'The shop sent a charge after this purchase closed. No more money left Spending.');
     if (n.kind === 'refund')
       return detail(
         'returned',
@@ -38,6 +42,8 @@ function explain(n: Event, frozen: boolean): Detail {
         return detail('refused', 'This costs more than your limit per purchase.', 'limit');
       case 'bank.card_daily_limit_exceeded':
         return detail('refused', 'You’ve reached the daily limit.');
+      case 'bank.personal_transfer_daily_limit_exceeded':
+        return detail('refused', 'You’ve reached what can leave Spending in 24 hours.');
       case 'bank.card_monthly_limit_exceeded':
         return detail('refused', 'You’ve reached the monthly limit.');
       case 'bank.card_wrong_merchant':
@@ -79,8 +85,6 @@ function explain(n: Event, frozen: boolean): Detail {
       return detail('disputed', 'The issuer is reviewing the purchase.');
     case 'won':
       return detail('won', 'The dispute was decided in your favour.');
-    case 'lost':
-      return detail('lost', 'The charge stands.');
     default:
       return detail('checking', 'Checking with the issuer.');
   }
@@ -99,13 +103,15 @@ export function why(reason?: string, waiting?: string): string {
 function words(reason?: string): string {
   switch (reason) {
     case 'day':
-      return 'Your remaining daily allowance is lower.';
+      return 'That’s what is left of this card’s daily limit.';
     case 'month':
-      return 'Your remaining monthly allowance is lower.';
+      return 'That’s what is left of this card’s monthly limit.';
     case 'limit':
-      return 'Your limit per purchase is lower than Spending.';
+      return 'That’s your limit for one purchase.';
+    case 'leaving':
+      return 'Cards, bank payments and sends share one limit for 24 hours. This is what’s left of it.';
     case 'spending':
-      return 'Only Spending can pay. Money set aside is already excluded.';
+      return 'All of it can go in one purchase.';
     case 'frozen':
       return 'Frozen. A purchase already approved can still settle.';
     case 'closed':

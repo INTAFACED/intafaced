@@ -1,9 +1,11 @@
 pub mod auto_invest;
 pub mod bank;
+mod dated;
 pub(crate) mod new_payee;
 pub mod own_moves;
 pub mod pay_yourself;
 pub mod router;
+mod spent;
 
 pub struct Wiring {
     pub auto_invest: auto_invest::Wiring,

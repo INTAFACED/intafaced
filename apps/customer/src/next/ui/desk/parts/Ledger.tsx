@@ -1,3 +1,6 @@
+import { SpreadRows, useSpreads } from '../../columns/spread';
+import { workingSpread } from '../../../base/spread';
+import { trailShown } from '../../../base/trail.ts';
 import { guestTitle } from './guest-title';
 import { madeInCents } from '../../../base/total.ts';
 import { coverAll, coverOf } from '../../../base/cover.ts';
@@ -53,12 +56,14 @@ const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode; gues
 );
 const PositionRow = memo(function PositionRow({
   row: r,
+  spread,
   old,
   stopKeys,
   coming,
   against,
 }: {
   row: Position;
+  spread: boolean;
   /** Only on a borrowed account: what the trade makes if its price moves against it. Null: it can't be told. */ against?: string | null;
   old?: boolean;
   /** Waiting for the current position or its stop. */ coming: boolean;
@@ -161,8 +166,12 @@ const PositionRow = memo(function PositionRow({
             aria-label={'Edit ' + base(r.market) + ' exits'}
             onClick={() => popup({ edit: r })}
           >
-            {stop.full ? price(stop.trigger, m) : stop.status === 'After liquidation' ? 'Late ' + price(stop.trigger, m) : stop.status} /{' '}
-            {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
+            {stop.full
+              ? price(stop.trigger, m) + (r.stop?.trail ? ` trails ${trailShown(r.stop.trail, (x) => price(x, m))}` : '')
+              : stop.status === 'After liquidation'
+                ? 'Late ' + price(stop.trigger, m)
+                : stop.status}{' '}
+            / {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
             {!watching && <Icon name="edit" size={11} />}
           </button>
         </td>
@@ -190,6 +199,13 @@ const PositionRow = memo(function PositionRow({
           )}
         </td>
       </tr>
+      {spread && (
+        <tr>
+          <td colSpan={10}>
+            <SpreadRows plug={p} market={r.market} />
+          </td>
+        </tr>
+      )}
       {(usual || rest) && (
         <tr className="offerRow">
           {/* The same columns as the row above it, so it stands under the stop at every width. */}
@@ -329,6 +345,8 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
     return visibleList.slice().sort((a, b) => (rank.get(a.market) ?? Infinity) - (rank.get(b.market) ?? Infinity));
   }, [visibleList, order]);
   const os = val(orders);
+  const spreads = useSpreads(p);
+  const working = !!val(spreads)?.some(workingSpread);
   // What stands in an empty table comes in files of its own, and a hidden desk runs no effects: asked for only once somebody saw the desk, it stood last.
   if (isPositions && !ps?.length) FirstSteps.near();
   const comingMarkets = useMemo(() => (isPositions && os?.length ? marketsComing(os) : null), [isPositions, os]);
@@ -455,6 +473,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               extend((n) => Math.min(Math.max(n, ps?.length ?? 0, os?.length ?? 0), n + 32));
           }}
         >
+          {(!isPositions || (working && !ps?.length)) && <SpreadRows plug={p} />}
           {!online && !(type === 'Positions' ? ps : os) ? (
             <SavedHours orders={type === 'Open orders'} />
           ) : guest && isPositions && !ps ? (
@@ -509,6 +528,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                     <tbody>
                       {ps.slice(0, rows).map((r) => (
                         <PositionRow
+                          spread={!!val(spreads)?.some((s) => s.symbol === r.market && workingSpread(s))}
                           stopKeys={stopKeys}
                           key={r.market}
                           coming={visible.is !== 'known' || !os || (comingMarkets?.has(r.market) ?? false)}
@@ -524,7 +544,9 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             )
           ) : type === 'Open orders' ? (
             os && !(os.length + waits.length) ? (
-              <FirstSteps orders age={<State of={orders} />} />
+              working ? null : (
+                <FirstSteps orders age={<State of={orders} />} />
+              )
             ) : restedThen ? (
               <LastVisit now={orders} none="No open orders" table={restedThen.value.length > 0 && <LastOrders rows={restedThen.value} />} />
             ) : (

@@ -22,6 +22,7 @@ import {
   PRACTICE_CHAT,
   PRACTICE_DOLLARS,
   PRACTICE_PEOPLE,
+  SALE_READ,
   type Member,
   type Morning,
   type Offer,
@@ -121,6 +122,7 @@ export function createGetPaid(
           : { missing: 'unread', why: now.why };
     });
   });
+  const saleOf = perKey((code) => theirs(`sale:${code}`, SALE_READ, { code }));
   const pageOf = perKey((code) =>
     live(
       () => code,
@@ -326,6 +328,8 @@ export function createGetPaid(
   const giveBack: GetPaidPart['giveBack'] = (payment, amount, opened) =>
     act('Getting it ready', (user) =>
       withWallet(async (wallet) => {
+        const to = payment.wallet;
+        if (to === null) return no('next.by_card', 'This was paid by card. Give it back at the till.');
         const id = await idOf(user, 'back', payment.id, amount, opened),
           made = await sure(BACKS_CREATE, { id: payment.id }, { id, amount });
         if (!('done' in made)) return made;
@@ -333,13 +337,13 @@ export function createGetPaid(
         if (toSign.length === 0) return { done: back };
         const now = morning.read();
         if (!('value' in now)) return no('next.unread', AWAY);
-        const wrong = await wrongToGiveBack(toSign, payment, { wallet, amount, network: now.value.network });
+        const wrong = await wrongToGiveBack(toSign, { wallet: to }, { wallet, amount, network: now.value.network });
         if (wrong !== null) return no('next.differs', wrong);
         const signatures = await signAll(toSign, user, wallet);
         if ('refused' in signatures) return signatures;
         does('Sending it back');
         const done = await sure(BACK_SIGN, { id: back.id }, { signatures });
-        lookSoon();
+        lookSoon(`sale:${payment.code}`);
         if ('done' in done) deps.moved();
         return done;
       }),
@@ -361,9 +365,12 @@ export function createGetPaid(
   };
 
   return {
+    user: userId,
     morning,
     members: membersOf,
+    sale: saleOf,
     page: pageOf,
+    freshPage,
     doing,
     urlOf: (code, invite) => `${origin()}/pay/${code}${invite ? `?for=${encodeURIComponent(invite)}` : ''}`,
     make,

@@ -1,3 +1,4 @@
+import { SpreadRows } from '../../columns/spread';
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
@@ -48,7 +49,6 @@ import {
   units,
 } from '../core';
 import { entryOf, madeAt, FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
-import { later } from '../../columns/later';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
@@ -63,12 +63,15 @@ import { Stage, type Card, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
-import { fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
+import { DEPENDS_ON_START, fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
+import { later } from '../../columns/later';
+import type { AskedAlert } from './AskAlert';
 import { useBox } from './Lines';
 import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
 import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
+import { OneClick } from '../one-click';
 import type { SetsProps } from './Sets';
 import { useFinish } from '../look/finish';
 import { composing, keys } from '../../../base/keys.ts';
@@ -252,8 +255,15 @@ function View({
   const [tool, hold] = useState<Shape | null>(null);
   const [writing, write] = useState<Drawing | null>(null);
   const [menu, open] = useState<{ x: number; y: number; price: Dec; mark: Mark | null; drawing: Drawing | null } | null>(null);
+  const [asked, askAlert] = useState<AskedAlert | null>(null);
+  const asksAlert: Asks | undefined = plug.daily?.alerts
+    ? (el, on) => {
+        const r = boxOf(el);
+        askAlert({ x: r.x, y: r.bottom + 4, on, step: chosen.step });
+      }
+    : undefined;
   const { drawings, latest, keep } = useDrawings(m.id);
-  const [played, play] = useState<Trade | null>(null);
+  const [played, play] = useState<Played | null>(null);
   const iv = played ? fitting(played) : chosen.step;
   const setup = useMemo<Setup>(
     () => ({
@@ -453,6 +463,7 @@ function View({
         )}
         <More />
       </div>
+      <SpreadRows plug={plug} market={m.id} />
       <div className="plot" ref={host} {...ofPlot} style={{ touchAction: 'none' }}>
         <canvas ref={sheets[0]} />
         <canvas ref={sheets[1]} />
@@ -482,11 +493,17 @@ function View({
           <>
             <Said stage={stage} />
             <Reading stage={stage} m={m} w={w} />
-            <Legends stage={stage} chosen={chosen} set={set} m={m} />
+            <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} />
             <Keys stage={stage} plug={plug} market={m.id} />
             <ToNow stage={stage} />
             {!menu && <Beside stage={stage} m={m} />}
-            <Picked stage={stage} drawings={drawings} write={write} />
+            <Picked
+              stage={stage}
+              drawings={drawings}
+              write={write}
+              asks={asksAlert && ((el, line) => asksAlert(el, { line, log: setup.scale === 'log' }))}
+            />
+            {asked && <AskAlert {...asked} m={m} close={() => askAlert(null)} />}
             <Normal stage={stage} m={m} />
             {writing && <Note key={writing.id} stage={stage} d={writing} done={() => write(null)} />}
             {menu && <AtPrice {...menu} m={m} stage={stage} close={() => open(null)} />}
@@ -844,14 +861,29 @@ function Today({ m }: { m: Market }) {
     </span>
   ) : null;
 }
-function Legends({ stage, chosen, set, m }: { stage: Stage; chosen: ChartChoice; set: (p: Partial<ChartChoice>) => void; m: Market }) {
+const AskAlert = later<AskedAlert & { m: Market; close: () => void }>(() => import('./AskAlert').then((x) => x.AskAlert));
+type Asks = (el: Element, on: AskedAlert['on']) => void;
+function Legends({
+  stage,
+  chosen,
+  set,
+  m,
+  asks,
+}: {
+  stage: Stage;
+  chosen: ChartChoice;
+  set: (p: Partial<ChartChoice>) => void;
+  m: Market;
+  asks?: Asks | undefined;
+}) {
   const r = useSlot(stage.reading),
     lanes = useSlot(stage.lanes);
   const change = (u: Used, p: Partial<Used>) => set({ studies: chosen.studies.map((x) => (x === u ? { ...x, ...p } : x)) });
   const row = (u: Used) => {
     const s = studyOf(u.id);
     if (!s) return null;
-    const values = u.hidden ? [] : stage.values(u, r.place);
+    const values = u.hidden ? [] : stage.values(u, r.place),
+      alert = DEPENDS_ON_START.has(u.id) ? undefined : asks;
     return (
       <>
         <Drop
@@ -898,6 +930,17 @@ function Legends({ stage, chosen, set, m }: { stage: Stage; chosen: ChartChoice;
                 </span>
               </div>
               <hr />
+              {alert && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    alert(e.currentTarget, { study: u });
+                    close();
+                  }}
+                >
+                  Alert me…
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1217,6 +1260,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
         </>
       )}
       {!mine && positions.is === 'known' && roomy && away && now && <Untaken m={m} at={card.price} now={now} away={away} />}
+      <OneClick part="chart" m={m} price={card.price} />
     </div>
   );
 }
@@ -1235,9 +1279,11 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
     liquidation = plan?.preview.liquidation.after;
   // Without a stop that comes first, the exchange ends the trade there: farther away it makes no more.
   const gone = !!liquidation && plan?.draft.stop === 'none' && (long ? cmp(at, liquidation) <= 0 : cmp(at, liquidation) >= 0);
+  // Past the first of several targets a part is closed already, and no one figure is true for all of it.
+  const parted = !!plan?.preview.targets && ends(plan.draft.target, 'target');
   const end = plan ? (ends(plan.draft.stop, 'stop') ? 'stop' : ends(plan.draft.target, 'target') ? 'target' : null) : null;
   const result =
-    !plan || !size
+    !plan || !size || parted
       ? null
       : gone
         ? madeAt(plan, from, liquidation)
@@ -1362,8 +1408,18 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
     refused = no && dollars(no);
   const away = q?.mark ? div(sub(card.price, q.mark), q.mark, 'half-up') : null;
   const stands = card.still && !drafted ? (card.as === 'stop' ? mine?.stop : mine?.target) : null;
-  const result = stands ? atExit(stands) : card.as === 'stop' ? atStop(preview) : card.as === 'target' ? winsAt(preview) : null;
-  const fromNow = card.as !== 'price' && (stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
+  // Of several targets the one in the hand speaks for its own part.
+  const one = card.as === 'target' ? preview?.targets?.find((x) => cmp(x.at, card.price) === 0) : undefined;
+  const result = stands
+    ? atExit(stands)
+    : card.as === 'stop'
+      ? atStop(preview)
+      : card.as === 'target'
+        ? preview?.targets
+          ? (one?.makes ?? null)
+          : winsAt(preview)
+        : null;
+  const fromNow = card.as !== 'price' && (one ? !!one.ahead : stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
   const parts = stands ? several(mine, card.as === 'stop' ? 'stop' : 'target') : 0;
   const kept = result && cmp(result, '0') >= 0,
     win = stands ? atExit(mine?.target) : atTarget(preview),
@@ -1643,7 +1699,17 @@ function AtPrice({
     </div>
   );
 }
-function Picked({ stage, drawings, write }: { stage: Stage; drawings: readonly Drawing[]; write: (d: Drawing) => void }) {
+function Picked({
+  stage,
+  drawings,
+  write,
+  asks,
+}: {
+  stage: Stage;
+  drawings: readonly Drawing[];
+  write: (d: Drawing) => void;
+  asks?: ((el: Element, d: Drawing) => void) | undefined;
+}) {
   const id = useSlot(stage.picked),
     d = drawings.find((x) => x.id === id);
   if (!d) return null;
@@ -1670,6 +1736,17 @@ function Picked({ stage, drawings, write }: { stage: Stage; drawings: readonly D
         ))}
       </span>
       {(d.shape === 'text' || d.shape === 'level') && <Tool name="edit" size={12} label="Words" click={() => write(d)} />}
+      {asks && ['line', 'ray', 'channel'].includes(d.shape) && (
+        <button
+          type="button"
+          className="tool"
+          aria-label="Alert me when the price meets it"
+          title="Alert me when the price meets it"
+          onClick={(e) => asks(e.currentTarget, d)}
+        >
+          <Icon name="clock" size={12} />
+        </button>
+      )}
       <Tool name="plus" size={12} label="Copy" click={() => stage.copy(d.id)} />
       <Tool
         name="shield"
@@ -1725,11 +1802,13 @@ function Note({ stage, d, done }: { stage: Stage; d: Drawing; done: () => void }
 
 // ---------------------------------------------------------------- a closed trade, played back
 
+/** `whose`: it is a trade of a public account, and is named as that. */
+export type Played = Trade & { readonly whose?: string };
 /** Anything on the desk may ask for a replay; the chart that shows the market plays it. */
-export const replay = new Slot<Trade | null>(null);
+export const replay = new Slot<Played | null>(null);
 /** Only who plays one back needs it, so the desk doesn't download it before it stands. */
 const Replay = later<ComponentProps<typeof import('./Replay').Replay>>(() => import('./Replay').then((m) => m.Replay));
-function Replays({ m, play }: { m: Market; play: (t: Trade) => void }) {
+function Replays({ m, play }: { m: Market; play: (t: Played) => void }) {
   const plug = usePlug(),
     asked = useSlot(replay),
     list = useTrades().filter((t) => t.market === m.id);

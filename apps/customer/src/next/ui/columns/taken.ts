@@ -8,15 +8,14 @@ import { cmp, div, round, sub, toStep } from '../../base/dec.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, Live, Market, MarketId, Plug, Position, Preview } from '../../plug.ts';
+import type { Dec, Draft, Market, MarketId, Plug, Position, Preview } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { SharedTrade, TakeHow } from '../../plug/shared.ts';
 import { coverage } from '../desk/protection.ts';
+import { NONE } from './arrives.ts';
 import { good, stepOf, useAsset, useKnown, useMarket, usePlug, useStep, type Step } from './kit.tsx';
 import { idOf, known, type Page } from './trail.ts';
 
-const NOBODY = { is: 'known', value: null, at: 0 } as const,
-  NONE: Live<null> = { read: () => NOBODY, watch: () => () => {} };
 /** The link this page was opened with, until it is over. */
 export const useCame = (): string | null => known(useLive<string | null>(usePlug().shared?.came ?? NONE));
 /** The market it is about, for whatever stands beside its page. */
@@ -29,23 +28,6 @@ export function useTakenIn(): MarketId | null {
   const plug = usePlug(),
     link = useCame();
   return known(useLive<SharedTrade | null>(link ? plug.shared!.trade(link) : NONE))?.market ?? null;
-}
-/**
- * Opens it as soon as it is there, and forgets it once its page is closed or its order went out. Not when the whole product goes, because whoever
- * has to sign in first comes back to it.
- */
-export function useArrives(plug: Plug, stands: boolean, open: () => void): void {
-  const link = known(useLive<string | null>(plug.shared?.came ?? NONE)),
-    was = useRef(false),
-    show = useRef(open);
-  show.current = open;
-  useEffect(() => {
-    if (link) show.current();
-  }, [link]);
-  useEffect(() => {
-    if (was.current && !stands) plug.shared?.forget();
-    was.current = stands;
-  }, [stands, plug]);
 }
 
 export interface Taken {

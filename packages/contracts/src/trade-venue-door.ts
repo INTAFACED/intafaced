@@ -80,6 +80,7 @@ export const venueStatusSchema = z.union([
     replacedOrdersPostOnly: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
     exitsWithEntry: z.boolean().optional(),
+    severalTargets: z.boolean().optional(),
     entersOnTrigger: z.boolean().optional(),
     tradesSignedBy: z.enum(['owner_wallet', 'session_key']).optional(),
     withdrawalChainId: z.number().int().positive().nullable().optional(),
@@ -644,6 +645,19 @@ export const venueAccountSummarySchema = z.object({
   maintenanceMargin: decimalSchema,
   marginRatio: maybeKnown(decimalSchema),
   withdrawable: decimalSchema.optional(),
+  /** Why less may leave than lies free, the largest part first. Not there: nothing is kept back, or this venue doesn't say. */
+  heldBack: z
+    .array(
+      z.object({
+        /** `unread`: something about it couldn't be read, so nobody can say how much may leave. */
+        what: z.enum(['trade', 'order', 'unread']),
+        symbol: z.string().nullable(),
+        /** The most it may need. Null: it holds back everything, or nobody can tell. */
+        upTo: decimalSchema.nullable(),
+        words: z.string(),
+      }),
+    )
+    .optional(),
   crossAvailable: maybeKnown(signedDecimalSchema).optional(),
   whole: maybeKnown(signedDecimalSchema).optional(),
   dexEquity: maybeKnown(

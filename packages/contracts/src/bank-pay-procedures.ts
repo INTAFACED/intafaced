@@ -20,6 +20,10 @@ const order = price.extend({
   id,
   plan: id,
   dueMs: z.string(),
+  repeatedFrom: id.optional(),
+  billLabel: z.string().optional(),
+  leftMs: z.string().optional(),
+  arrivedMs: z.string().optional(),
   reference: z.string().optional(),
   number: z.string(),
   stage: z.enum([
@@ -35,7 +39,12 @@ const order = price.extend({
     'returned',
     'review',
   ]),
+  missing: z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .optional(),
   why: z.literal('day').optional(),
+  pause: z.string().optional(),
   leavesMs: z.string().optional(),
 });
 const testId = '11111111-1111-4111-8111-111111111111';
@@ -69,14 +78,26 @@ export const BANK_PAY_SAVE = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+const dollars = z.string().regex(/^\d+(?:\.\d+)?$/);
 export const BANK_PAY_QUOTE = defineProcedure({
   ...read,
   name: 'bank.bankPay.quote',
   path: 'bankPay.quote',
   input: price.pick({ payee: true, minor: true }),
   output: price.extend({
+    // `nowLeft`: the room for what goes within a day, shared with the card and all else that leaves. `dayLeft`: what can still be set aside for bills.
     preview: z
-      .object({ atMs: z.string(), perDollar: unit, dayLeft: z.string().regex(/^\d+(?:\.\d+)?$/), leavesMs: z.string().optional() })
+      .object({
+        atMs: z.string(),
+        perDollar: unit,
+        dayLeft: dollars,
+        nowLeft: dollars,
+        missing: z
+          .string()
+          .regex(/^[1-9]\d*$/)
+          .optional(),
+        leavesMs: z.string().optional(),
+      })
       .optional(),
   }),
   samples: [
@@ -94,7 +115,9 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
       .string()
       .regex(/^[A-Z0-9][A-Z0-9_./-]{0,47}$/)
       .optional(),
+    previousPayment: id.optional(),
     previousInvoice: z.union([id, z.literal('first')]).optional(),
+    billLabel: z.string().min(1).max(60).optional(),
     source: z.enum(['new', 'bill']),
     id,
     firstMs: z.string().regex(/^[1-9]\d{0,12}$/),

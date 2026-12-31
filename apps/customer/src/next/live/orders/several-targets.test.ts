@@ -1,0 +1,246 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Draft, Outcome, Reviewed } from '../../plug';
+import type { Orders } from './engine';
+import { exchange } from './exchange.testkit';
+import { aimsOf, partsOf, shareOf, sharesWrong } from './targets';
+
+const BTC = 'BTC-PERP';
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse('2026-12-31T00:00:00.000Z'), shouldAdvanceTime: true, advanceTimeDelta: 200 });
+  return () => vi.useRealTimers();
+});
+async function reviewed(tab: Orders, draft: Draft): Promise<Reviewed> {
+  const made = await tab.review(draft);
+  if ('refused' in made) throw new Error(`${made.refused}: ${made.words}`);
+  return made;
+}
+async function press(tab: Orders, draft: Draft): Promise<Outcome> {
+  let done = false;
+  const job = reviewed(tab, draft).then((made) => tab.send(made));
+  const mark = () => void (done = true);
+  job.then(mark, mark);
+  while (!done) await vi.advanceTimersByTimeAsync(100);
+  const answer = await job;
+  await vi.advanceTimersByTimeAsync(1_000);
+  return answer;
+}
+const HALVES = [
+  { at: '60000', share: '0.5' },
+  { at: '55000', share: '0.5' },
+];
+const buy = (over: Partial<Extract<Draft, { do: 'open' }>> = {}): Draft => ({
+  do: 'open',
+  market: BTC,
+  side: 'long',
+  size: { in: 'base', amount: '0.4' },
+  kind: 'market',
+  stop: '48000',
+  target: '55000',
+  targets: HALVES,
+  ...over,
+});
+const world = () => {
+  const x = exchange();
+  x.state.severalTargets = true;
+  const targets = () =>
+    x
+      .resting(BTC)
+      .filter((o) => o.trigger?.role === 'take_profit')
+      .map((o) => [o.trigger?.price, o.amount]);
+  return { x, tab: x.tab(), targets };
+};
+
+describe('several targets on one entry', () => {
+  it('goes out as one order with its stop and each target, and each closes its own part', async () => {
+    const { x, tab, targets } = world();
+    const made = await reviewed(tab, buy());
+    expect(made.words).toContain('Targets: 0.2 BTC at 55,000 and 0.2 BTC at 60,000.');
+    expect(made.preview.targets).toMatchObject([
+      { at: '55000', size: '0.2' },
+      { at: '60000', size: '0.2' },
+    ]);
+    expect(made.preview.exits).toEqual({ stop: '48000', target: '55000' });
+    // Each part alone, added up, is the figure for all of it that a review leads with: from the price that is shown.
+    const sum = made.preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
+    expect(Number(made.preview.filled!.ifTarget)).toBeCloseTo(sum, 9);
+    expect(await press(tab, buy())).toMatchObject({ result: 'accepted' });
+    expect(targets()).toEqual([
+      ['55000', '0.2'],
+      ['60000', '0.2'],
+    ]);
+    x.priceTo(BTC, '55000');
+    expect(x.held(BTC)).toBe('0.2');
+    x.priceTo(BTC, '60000');
+    expect(x.held(BTC)).toBe('0');
+  });
+
+  it('counts each part of a limit order that fills at once from its limit, like the figure for all of it', async () => {
+    const { preview } = await reviewed(world().tab, buy({ kind: 'limit', price: '51000' }));
+    const sum = preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
+    expect(Number(preview.ifTarget)).toBeCloseTo(sum, 9);
+  });
+
+  it('leaves the rest to the stop where they close less than all, and says so', async () => {
+    const { tab, targets } = world();
+    const some = buy({ targets: [{ at: '55000', share: '0.25' }] });
+    const made = await reviewed(tab, some);
+    expect(made.words).toContain('Target: 0.1 BTC at 55,000. The other 0.3 BTC has no target.');
+    // No one figure says what the whole trade makes when three quarters of it go on.
+    expect(made.preview.ifTarget).toBeNull();
+    await press(tab, some);
+    expect(targets()).toEqual([['55000', '0.1']]);
+  });
+
+  it('refuses in words what the exchange would not take', async () => {
+    const { x, tab } = world();
+    const why = async (draft: Draft) => {
+      const made = await tab.review(draft);
+      return 'refused' in made ? [made.refused, made.words] : 'taken';
+    };
+    const [one, two] = [HALVES[1]!, HALVES[0]!];
+    expect(await why(buy({ targets: [one, { ...two, share: '0.6' }] }))).toEqual([
+      'next.targets_too_much',
+      'Together your targets close more than the whole trade. Make one of them smaller.',
+    ]);
+    expect(await why(buy({ targets: [one, { ...two, at: '55000' }] }))).toMatchObject(['next.targets_same', expect.anything()]);
+    expect(await why(buy({ targets: [one, { at: '47000', share: '0.5' }] }))).toEqual([
+      'trade.protection_wrong_side',
+      expect.stringContaining('For a long, target 2 has to be above'),
+    ]);
+    expect(await why(buy({ targets: [one, { at: '60000', share: '0' }] }))).toMatchObject(['next.target_share', expect.anything()]);
+    x.state.severalTargets = false;
+    expect(await why(buy())).toMatchObject(['next.several_not_offered', expect.anything()]);
+  });
+
+  // Catches: a change of the order that keeps only one of its targets, or gives each of them all of it.
+  it('end with the order that waits for its price, and the review names them once', async () => {
+    const { x, tab } = world();
+    await press(tab, buy({ kind: 'limit', price: '45000', stop: '44000' }));
+    const waits = x.resting(BTC).find((o) => !o.trigger)!;
+    const cancel: Draft = { do: 'cancel', orders: [waits.venueClientOrderId!] };
+    expect((await reviewed(tab, cancel)).words).toContain('Its waiting auto-sell at 44,000 and targets at 55,000 and 60,000 also end.');
+    expect(await press(tab, cancel)).toMatchObject({ result: 'accepted' });
+    expect(x.resting(BTC)).toEqual([]);
+  });
+
+  it('come along in their shares when the order that waits is changed', async () => {
+    const { x, tab, targets } = world();
+    await press(tab, buy({ kind: 'limit', price: '49500' }));
+    const entry = x.resting(BTC).find((o) => !o.trigger)!;
+    expect(await press(tab, { do: 'change order', orderId: entry.venueClientOrderId!, price: '49400', size: '0.2' })).toMatchObject({
+      result: 'accepted',
+    });
+    expect(targets()).toEqual([
+      ['55000', '0.1'],
+      ['60000', '0.1'],
+    ]);
+  });
+});
+
+describe('the targets of an open trade', () => {
+  it('are set together, and only the one that is moved moves', async () => {
+    const { x, tab, targets } = world();
+    await press(tab, buy({ target: 'none', targets: undefined }));
+    const set: Draft = { do: 'protect', market: BTC, stop: 'keep', target: 'keep', targets: HALVES };
+    expect((await reviewed(tab, set)).words).toBe(
+      'Set a target on 0.2 of your 0.4 BTC long at a mark price of 55,000. Set a target on 0.2 of your 0.4 BTC long at a mark price of 60,000.',
+    );
+    expect(await press(tab, set)).toMatchObject({ result: 'accepted' });
+    const far = x.resting(BTC).find((o) => o.trigger?.price === '60000')!;
+    const moved: Draft = { do: 'change order', orderId: far.venueClientOrderId!, price: '62000' };
+    const made = await reviewed(tab, moved);
+    expect(made.words).toBe('Move the target of your BTC long from 60,000 to 62,000.');
+    expect(made.preview.targets).toMatchObject([{ at: '55000' }, { at: '62000', size: '0.2' }]);
+    expect(await press(tab, moved)).toMatchObject({ result: 'accepted' });
+    expect(targets().sort()).toEqual([
+      ['55000', '0.2'],
+      ['62000', '0.2'],
+    ]);
+    expect(x.resting(BTC).filter((o) => o.trigger?.role === 'stop_loss')).toHaveLength(1);
+  });
+
+  it('count each part from now, like the figure for all of them, once the price has moved from the entry', async () => {
+    const { x, tab } = world();
+    await press(tab, buy({ target: 'none', targets: [] }));
+    x.priceTo(BTC, '51000');
+    const { preview } = await reviewed(tab, { do: 'protect', market: BTC, stop: 'keep', target: '55000', targets: HALVES });
+    const sum = preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
+    expect(preview.aheadIfTarget).not.toBeNull();
+    expect(Number(preview.aheadIfTarget)).toBeCloseTo(sum, 9);
+    // The form opens on what stands, and says what each makes before anybody changes one.
+    const set: Draft = { do: 'protect', market: BTC, stop: 'keep', target: 'keep', targets: HALVES };
+    await press(tab, set);
+    expect(tab.preview(set)).toMatchObject({ problems: [{ code: 'next.no_change' }], targets: preview.targets });
+    // One for a part has no sum beside it, and still says from where it is counted.
+    const half = await reviewed(tab, { do: 'protect', market: BTC, stop: 'keep', target: '55000', targets: [HALVES[1]!] });
+    expect(half.preview.aheadIfTarget).toBeNull();
+    expect(half.preview.targets).toEqual([{ ...preview.targets![0], ahead: true }]);
+  });
+
+  it('change only where they differ from what stands', async () => {
+    const { tab, targets } = world();
+    await press(tab, buy());
+    const thirds: Draft = {
+      do: 'protect',
+      market: BTC,
+      stop: 'keep',
+      target: 'keep',
+      targets: [HALVES[1]!, { at: '65000', share: '0.5' }],
+    };
+    expect((await reviewed(tab, thirds)).words).toBe('Move the target of your BTC long from 60,000 to 65,000.');
+    await press(tab, thirds);
+    expect(targets().sort()).toEqual([
+      ['55000', '0.2'],
+      ['65000', '0.2'],
+    ]);
+  });
+});
+
+// Catches: targets that vanish with the rest of an order that filled in part, and one for a part that grows to all of the trade.
+describe('what is left of them', () => {
+  it('stays in their shares on the part that filled when the rest is cancelled, with a target that was not moved', async () => {
+    const { x, tab, targets } = world();
+    await press(tab, buy({ kind: 'limit', price: '49000' }));
+    const id = x.resting(BTC).find((o) => !o.trigger)!.venueClientOrderId!;
+    x.fill(id, '0.2');
+    x.state.stopsAllowed = false;
+    const made = await reviewed(tab, { do: 'cancel', orders: [id], market: BTC });
+    expect(made.words).toBe(
+      'Cancel 0.2 BTC at 49,000. Keep the 0.2 that filled. Your stop at 48,000 and target at 55,000 for 0.1 and target at 60,000 for 0.1 are put back on the 0.2.',
+    );
+    const job = tab.send(made);
+    let done = false;
+    void job.finally(() => (done = true));
+    while (!done) await vi.advanceTimersByTimeAsync(100);
+    expect((await job) as object).toMatchObject({ result: 'accepted' });
+    expect(targets()).toEqual([
+      ['55000', '0.1'],
+      ['60000', '0.1'],
+    ]);
+    expect(x.resting(BTC).filter((o) => o.trigger?.role === 'stop_loss')).toMatchObject([{ amount: '0.2' }]);
+  });
+
+  it('closes only its own part when the last one that stands is moved', async () => {
+    const { x, tab, targets } = world();
+    await press(tab, buy({ target: '55000', targets: [{ at: '55000', share: '0.25' }] }));
+    const id = x.resting(BTC).find((o) => o.trigger?.role === 'take_profit')!.venueClientOrderId!;
+    await press(tab, { do: 'change order', orderId: id, price: '56000' });
+    expect(targets()).toEqual([['56000', '0.1']]);
+  });
+});
+
+describe('the parts', () => {
+  it('are whole steps that come to exactly the size, and a share read back is the same part again', () => {
+    const thirds = ['0.34', '0.33', '0.33'].map((share, i) => ({ at: String(60000 + i), share }));
+    expect(partsOf(thirds, '0.0101', '0.0001')).toEqual(['0.0034', '0.0033', '0.0034']);
+    for (const [part, all] of [
+      ['0.0033', '0.0101'],
+      ['1', '3'],
+      ['0.00001', '7.77777'],
+    ] as const)
+      expect(partsOf([{ at: '1', share: shareOf(part, all) }], all, '0.00001')).toEqual([part]);
+    const back = ['1', '1', '1'].map((part, i) => ({ at: String(i + 1), share: shareOf(part, '3') }));
+    expect(sharesWrong(aimsOf({ target: 'none', targets: back, side: 'long' }), true)).toBeNull();
+    expect(partsOf(back, '3', '0.00001')).toEqual(['1', '1', '1']);
+  });
+});

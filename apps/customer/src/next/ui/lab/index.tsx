@@ -168,7 +168,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <>
             <RunHead run={run} result={result} />
             <RunSaid alone={alone} run={run} />
-            <Against result={result} test={r} isOver={isDone(run)} />
+            <Against result={result} test={r} each={run.each} isOver={isDone(run)} />
           </>
         ) : (
           <p className="words">{alone.missing}</p>

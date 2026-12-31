@@ -7,6 +7,7 @@
 import type { Dec } from '../../plug.ts';
 import { cmp, isDec, mul, places } from '../dec.ts';
 import { dottedThousands, plainly } from './numbers.ts';
+import { tradersWords } from './traders-words.ts';
 
 const PERCENT = /%|percent|per cent|prozent(?:ige[rnms]?)?/,
   N = String.raw`(\d+(?:[.,]\d{1,2})?)\s*-?(?:${PERCENT.source})`,
@@ -109,8 +110,60 @@ export const asksTradeCost = (typed: string): boolean => {
 /** The size in dollars whose cost is asked for. Null: none was typed that can be read. */
 export const tradeCostSize = (typed: string): Dec | null => (asksTradeCost(typed) ? sizeIn(lowered(typed)) : null);
 
+/** "Is this real money", "am I trading with play money", "can I lose real money here", "whose money is this". */
+const REAL = '(?:real|fake|play|pretend|virtual|paper|test|demo|actual|true)',
+  CASH = '(?:money|cash|dollars?|usdc?|funds|balance|account)',
+  REAL_MONEY = line(
+    '(?:(?:so|wait|hey|but|ok|and),? )*(?:',
+    [
+      `(?:is|are|was) (?:this|that|it|these|the|my|all this|all of this)(?: (?:my|the))?(?: ${CASH})?(?: here| in here)? (?:all |just |only |actually )?(?:a )?${REAL}(?: ${CASH})?(?: or (?:not|just )?(?:a )?(?:${REAL})?(?: ${CASH})?)?`,
+      `(?:am i|are we) (?:trading|using|playing|betting|buying|risking)(?: with| for)? (?:my )?(?:own )?${REAL} ${CASH}`,
+      `(?:can|could|will|do) i (?:really )?(?:lose|risk|win|make|earn) (?:any )?(?:my )?(?:own |real |actual ){1,2}${CASH}`,
+      `(?:whose|what) money is (?:this|that|it)`,
+      `where (?:does|did) (?:this|the|my) (?:money|balance|cash) come from`,
+      `(?:real|fake|play) money`,
+      `ist (?:das|es|hier)(?: hier)? (?:echtes|richtiges|falsches) geld|ist (?:das|mein) geld (?:hier )?echt`,
+    ].join('|'),
+    ')(?: here| in here| now)?',
+  ),
+  REAL_PRICES = line(`(?:are|is) (?:the |these |those )?(?:prices?|charts?|markets?)(?: here)? ${REAL}|sind die (?:preise|kurse) echt`);
+export const asksRealMoney = (typed: string): boolean => REAL_MONEY.test(lowered(typed));
+export const asksRealPrices = (typed: string): boolean => REAL_PRICES.test(lowered(typed));
+
+/**
+ * "How do I close my trade": who asks how to do that is shown the thing itself, which is read and confirmed like any other. "How do I sell ETH" may as well
+ * ask where, or whether, and stays a question.
+ */
+const HOW =
+    /^(?:(?:ok|so|hey|and|but),? )*(?:how (?:do|can|would|could|should) (?:i|we|you)|how to|where (?:do|can) i|show me how to|tell me how to) /,
+  CLOSES = line(
+    String.raw`(?:close|exit|end|stop|get out of|leave)(?: out)?(?: (?:of )?(?:my|the|an?|this|that|it|all my|open)){0,2}(?: ([a-z][a-z0-9]*))?(?: (trades?|positions?|longs?|shorts?))?|get (?:me )?out`,
+  ),
+  SHOWN = line(
+    '(?:(?:close|delete|freeze) my account|withdraw|deposit|add (?:some )?money|cancel (?:my |an |the )?orders?|set (?:an? )?(?:price )?alerts?|set (?:a |my )?stop)',
+  );
+/** The same as an order in as few words, or the line as it was typed. */
+const shown = (typed: string): string => {
+  const text = lowered(typed),
+    does = HOW.test(text) ? text.replace(HOW, '') : null;
+  if (!does) return typed;
+  if (SHOWN.test(does)) return does;
+  const closes = CLOSES.exec(does);
+  if (!closes) return typed;
+  // "Close my position": the last word is what it is, and no coin.
+  const bare = /^(?:trades?|positions?)$/.test(closes[1] ?? ''),
+    [coin, what] = bare ? [undefined, closes[1]] : [closes[1], closes[2]];
+  // "Close my account", "stop losing", "end my day" name no trade.
+  if (!what && does !== 'get out' && does !== 'get me out') return typed;
+  return `close ${coin ? `my ${coin} ` : 'my '}${/^(?:trade|position)s$/.test(what ?? '') ? 'trades' : (what ?? 'trade')}`;
+};
+
+/** It asks how to do a thing that can be shown. Then the thing answers, and never a sentence about it. */
+export const asksHow = (typed: string): boolean => shown(typed) !== typed;
+
 /** The question as the answers know it, or the line as it was typed. */
-export function inOurWords(typed: string): string {
+export function inOurWords(words: string): string {
+  const typed = shown(tradersWords(words));
   const text = lowered(typed);
   // Home's own answer to what became of everything in 24 hours, whichever way it went. It says itself which time that is.
   if (SINCE.test(text)) return 'why am i up today';

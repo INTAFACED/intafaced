@@ -1,5 +1,5 @@
 set -uo pipefail
-ONE=bd7bac5bbd24fea357ce56ac7b249b6371e0a4b9
+ONE=6de2d66ff2af73241760b13f022e7f508617ea90
 D="$RUNNER_TEMP/days"; mkdir -p "$D"; O="$RUNNER_TEMP/out"; mkdir -p "$O"
 cat > "$RUNNER_TEMP/cert.pem" <<"PEM"
 -----BEGIN CERTIFICATE-----
@@ -25,8 +25,9 @@ PEM
 for B in "$RUNNER_TEMP"/banks/bank-*; do S=$(basename $B); mkdir -p /tmp/$S; tar xzf $B/bank.tgz -C /tmp/$S; done
 if [ -f "$RUNNER_TEMP/banks/bank.tgz" ]; then mkdir -p "/tmp/bank-$ONE"; tar xzf "$RUNNER_TEMP/banks/bank.tgz" -C "/tmp/bank-$ONE"; fi
 cd packages/money-judge
-B=/tmp/bank-bd7bac5bbd24fea357ce56ac7b249b6371e0a4b9; R="node dist/bank/play.js --program $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3"
+B=/tmp/bank-6de2d66ff2af73241760b13f022e7f508617ea90; R="node dist/bank/play.js --program $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3"
 echo "$B" > $O/which.txt
-timeout 900 $R --from $((MACHINE * 1000 + 30300)) --days 20 --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
+if [ "$MACHINE" = 1 ]; then for S in 33314 32305 32314 34306 32313 32316 33307; do timeout 300 $R --from $S --days 1 --steps 45 --out $O >> $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt; done; exit 0; fi
+timeout 1300 $R --from $((MACHINE * 1000 + 40300)) --days 24 --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

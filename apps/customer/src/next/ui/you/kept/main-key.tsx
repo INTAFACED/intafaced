@@ -4,12 +4,14 @@ import { useLive } from '../../../base/use-live.ts';
 import type { Known, Refused } from '../../../plug.ts';
 import type { Account, MainKey as Key, Request } from '../../../plug/protected.ts';
 import { NEVER, useKnown, usePlug } from '../../columns/kit.tsx';
+import type { Act } from '../../columns/trail.ts';
 import { Press } from '../bits.tsx';
 import { linkHandOver } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { Heard, Order } from './order.tsx';
 import { ByItself, CantSend, KeyLine } from './protect.tsx';
 import { same, short } from './said.ts';
+import { friendsBring } from './which.tsx';
 
 /**
  * This browser forgets the key with every sign-out, and the device doesn't. So wherever these pages can stand without the account it is for, this stands
@@ -69,7 +71,7 @@ function foundWords(key: string, all: Known<readonly Account[]>, asked: Known<re
     return `With the main key ${short(key)} you asked your friends to bring you back. Go on under “I lost my main key”.`;
   return all.is !== 'known' || asked.is !== 'known'
     ? `The main key ${short(key)} is here. What it belongs to can’t be read yet. Keep it, and look again in a moment.`
-    : `The main key ${short(key)} is here, and no protected account listens to it. If your device offers more than one, take the other.`;
+    : `The main key ${short(key)} is here, and no protected account listens to it. If your device offers more, take another one called “INTAFACED main key”.`;
 }
 /** On the device that is to hold it from now on: the old one said yes, and this one has to say it too. */
 export function TakeOver({ account, phone }: { account: Account; phone: boolean }): JSX.Element | null {
@@ -84,6 +86,23 @@ export function TakeOver({ account, phone }: { account: Account; phone: boolean 
       </p>
       <ByItself offer={offer} />
       <Order order={{ do: 'accept', account: account.address }} look="Take it over here" hold="Hold to take it over" phone={phone} />
+    </div>
+  );
+}
+/** On the device with the new key that their friends named: the way to go on. Without it they read that this key can take the account over, and nothing takes it. */
+export function TakeBack({ account, go }: { account: Account; go(act: Act): void }): JSX.Element | null {
+  const { next, now } = account;
+  if (!next || !friendsBring(account)) return null;
+  return (
+    <div className="k-takes">
+      <p className="y-lead">
+        {now < next.from
+          ? 'Your friends named your new main key, and it is on this device. Keep the device.'
+          : 'The wait is over. Your new main key is on this device and can take the account over now.'}
+      </p>
+      <Press quiet={now < next.from} press={() => go({ do: next.overrules ? 'key taken' : 'key lost', id: account.address })}>
+        {now < next.from ? 'See how long it takes' : 'Take my account back'}
+      </Press>
     </div>
   );
 }

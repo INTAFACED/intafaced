@@ -78,6 +78,7 @@ export class Look {
     const wrong = await this.stays(async () => {
       // A bank can have called a transfer off by itself since they looked at it last.
       await story.listsWires(card.owner);
+      await story.listsBills(card.owner);
       const said = await story.at.app(card.owner.id, 'cards.partnerHeld', { cardId: card.id, limit: 20, reads: true });
       const figures = at(said?.data, 'figures');
       if (said?.status !== 200 || figures === null || figures === undefined) return null;
@@ -106,6 +107,7 @@ export class Look {
     story.say(`${who.name} looks early: ${said === null ? 'no answer' : `${said.status} ${String(free)} free, ${String(held)} held`}`);
     if (story.heard !== before || said?.status !== 200 || typeof free !== 'string') return;
     await story.listsWires(who);
+    await story.listsBills(who);
     const off = this.off.get(who.id) ?? 0n;
     if (![...story.free(who)].some((one) => one + off === centsOf(free)))
       story.wrong(
@@ -141,6 +143,7 @@ export class Look {
     const { story } = this;
     if (story.at.rail === null) return;
     await story.listsWires(who);
+    await story.listsBills(who);
     const [gone, aside, fresh] = [fewest(leftToday(story, who)), fewest(setAsideToday(story, who)), toSomebodyNew(story, who)];
     if (gone > A_DAY) story.wrong('7 a day', `${dollars(gone)} left ${who.name}'s Spending within a day`, `gone ${who.name}`);
     if (aside > BILLS_A_DAY) story.wrong('7 a day', `${who.name} set ${dollars(aside)} aside for bills within a day`, `aside ${who.name}`);

@@ -3,12 +3,13 @@
 import '../no-owner-stacks.testkit.ts';
 import { act, useContext, useState, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import { Engine, Shell, useShell } from '../core.tsx';
 import { makeDrafts } from '../drafts.ts';
 import { FrameContext } from '../parts';
 import { Bench, BenchContext, Desk, useBench } from './Boxes.tsx';
+import { Inside } from './BoxMenu.tsx';
 import { DeskBar } from './DeskBar.tsx';
 import type { Box } from './desks.ts';
 import { KINDS, marks } from './kinds.ts';
@@ -226,6 +227,8 @@ const aim = async (opener: HTMLElement, to: string): Promise<void> => {
 };
 const menu = (id: string): HTMLElement => panel(id).querySelector<HTMLElement>('[data-menu]')!;
 
+// The desk brings it once it stands.
+beforeAll(() => Inside.prefetch());
 beforeEach(() => {
   went = [];
   account = undefined;

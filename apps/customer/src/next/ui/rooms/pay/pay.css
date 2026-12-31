@@ -349,43 +349,6 @@
 .py-ways {
   padding: 0 8px 8px;
 }
-.py-hit {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: 8px;
-  text-align: left;
-  transition: background 0.1s;
-  &:hover {
-    background: rgba(var(--t3), 0.07);
-  }
-  & > span {
-    flex: 1;
-    min-width: 0;
-  }
-  & b {
-    display: block;
-    overflow: hidden;
-    font-weight: 560;
-    color: var(--w1);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  & small {
-    display: block;
-    font-size: var(--rk-small);
-    line-height: 1.4;
-    color: var(--w3);
-  }
-  & > svg {
-    flex: none;
-    width: 12px;
-    height: 12px;
-    color: var(--w4);
-  }
-}
 /* The people, the last one first. */
 .py-people {
   display: grid;
@@ -679,14 +642,110 @@
     font-size: 13.5px;
   }
 }
-.ph .py-hit {
-  min-height: 52px;
-}
 .ph .py-ways {
   padding: 0 4px 8px;
 }
 @media (prefers-reduced-motion: reduce) {
   .py-bill .py-state svg {
     animation: none;
+  }
+}
+
+/* Nothing to pay with: how much comes over, and what that costs. */
+.py-bring {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 14px 16px 15px;
+  border-radius: 12px;
+  background: rgba(var(--t3), 0.06);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
+  & h3 {
+    font-size: 15px;
+    font-weight: 560;
+    letter-spacing: -0.008em;
+    color: var(--w1);
+    text-wrap: balance;
+  }
+  & > p {
+    text-wrap: pretty;
+  }
+  & > .press {
+    width: auto;
+    padding-inline: 20px;
+  }
+}
+/* The line under it wraps on a phone, and nothing jumps while they type. */
+.ph .py-bring > p {
+  min-height: 2.9em;
+}
+.ph .py-bring > .press {
+  width: 100%;
+}
+.py-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  width: 100%;
+  & label {
+    flex: 1 1 130px;
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
+    min-width: 0;
+    height: 44px;
+    padding: 0 13px;
+    line-height: 44px;
+    border-radius: 10px;
+    background: rgba(var(--g0), 0.4);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.24);
+    &:focus-within {
+      box-shadow: 0 0 0 1px rgba(var(--t3), 0.5);
+    }
+  }
+  & em,
+  & input {
+    font-size: 21px;
+    font-style: normal;
+    font-weight: 560;
+    font-variant-numeric: tabular-nums;
+    color: var(--w1);
+  }
+  & input {
+    width: 100%;
+    min-width: 0;
+    background: none;
+  }
+}
+.rm .py-add {
+  justify-self: start;
+  align-self: start;
+}
+
+/* What a shop's code claims. Nobody checked it, so it looks like a note and has no press. */
+.py-says-code {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(var(--t3), 0.045);
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 3px 0;
+  }
+  & dt {
+    color: var(--w3);
+  }
+  & dd {
+    color: var(--w1);
+    text-align: right;
+    overflow-wrap: anywhere;
   }
 }

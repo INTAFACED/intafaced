@@ -28,14 +28,22 @@ export interface BankPlan extends BankPrice,Repeat {
  source:'new'|'bill';
  firstMs:string;
  reference?:string;
+ previousPayment?:string;
  previousInvoice?:string;
+ billLabel?:string;
 }
 export interface BankOrder extends BankPrice,Repeat {
  id:string;
  plan:string;
  dueMs:string;
+ repeatedFrom?:string|undefined;
+ billLabel?:string|undefined;
+ leftMs?:string|undefined;
+ arrivedMs?:string|undefined;
  reference?:string|undefined;
+ pause?:string|undefined;
  leavesMs?:string|undefined;
+ missing?:string|undefined;
  why?:'day'|undefined;
  number:string;
  stage:'waiting'|'reserved'|'cancelling'|'cancelled'|'submitting'|'accepted'|'on_way'|'arrived'|'stopped'|'returned'|'review';
@@ -54,10 +62,10 @@ export interface BankHome {
 }
 export interface BankPart {
 receive():Promise<Receiving>;
- /** No test directory means no bank action should be offered. */
+ /** No test directory means no bank action should be offered. Null: nobody could say what there is, so it never reads as none. */
  home():Promise<BankHome|null>;
  save(details:Destination&{id:string;name:string}):Promise<{match:'exact'|'different'|'unknown';id:string|null}>;
- quote(payee:string,minor:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;leavesMs?:string|undefined}|undefined}>;
+ quote(payee:string,minor:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined}|undefined}>;
  schedule(plan:BankPlan):Promise<BankOrder>;
  cancel(planId:string):Promise<BankOrder[]>;
  orders():Promise<BankOrder[]>;

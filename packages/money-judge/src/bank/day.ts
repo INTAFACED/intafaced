@@ -222,7 +222,7 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
     await again();
   };
   const acts: readonly Act[] = [
-    { weight: 3, does: () => story.funds(story.who(), cents(30_000)) },
+    { weight: 3, does: () => story.funds(story.who(), dice.chance(0.25) ? 300_000n : cents(30_000)) },
     {
       weight: 3,
       does: () => {
@@ -233,12 +233,14 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
     { weight: 6, does: passes },
     { weight: 9, does: wires },
     { weight: 6, does: wireGoesOn },
+    { weight: 5, does: async () => story.at.rail !== null && (await story.sameAgain(story.who())) },
     { weight: 2, does: () => story.issues(story.who()) },
     { weight: 14, does: shops },
     { weight: 22, does: goesOn },
     { weight: 4, does: () => story.opensTill(story.who(), cents(6_000)) },
     { weight: 8, does: at },
-    { weight: 5, does: () => story.bills(story.who(), cents(9_000)) },
+    // A first bill above $1,000 waits a day, whoever it is for.
+    { weight: 5, does: () => story.bills(story.who(), dice.chance(0.2) ? BigInt(dice.whole(95_000, 240_000)) : cents(9_000)) },
     { weight: 6, does: () => dayComes() },
     { weight: 5, does: halfDone },
     { weight: 6, does: again },
@@ -375,14 +377,15 @@ async function outside(
       }
       // One that waits does so for money, or for a day that has room for it. And of one that arrived the bank asks again only after a while.
       if (wire.stage === 'waiting') await story.funds(who, wire.cents);
-      let tries = 0;
+      // The bank needs some seconds after each night until it has asked over there.
+      let since = 0;
       await until(
         `${wire.name} is ${wire.stage} and comes to no end`,
         async () => {
-          tries++;
-          if (tries % 5 === 0 && (wire.stage === 'waiting' || wire.stage === 'arrived')) {
+          if (Date.now() - since > 6_000 && (wire.stage === 'waiting' || wire.stage === 'arrived')) {
             await night();
             await story.keeps();
+            since = Date.now();
           }
           if (wire.stage === 'reserved' || wire.stage === 'waiting') await story.tellsWire(wire);
           // Days go by on the other side, and the bank asks there again.
@@ -390,7 +393,7 @@ async function outside(
           await story.listsWires(who);
           return wire.stage === ENDS[wire.payee.token] || wire.stage === 'cancelled';
         },
-        45_000,
+        60_000,
       );
     }
   const rows = await story.at.statement();

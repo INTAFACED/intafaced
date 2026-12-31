@@ -200,6 +200,9 @@ export const en = {
     '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. The position is closed.',
   'notify.trade.venue_fill.body_open':
     '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
+  'notify.trade.spread_fill.title': 'Your spread order started, {symbol}',
+  'notify.trade.spread_fill.title_done': 'Your spread order is done, {symbol}',
+  'notify.trade.spread_fill.body': '{side} {qty} of {ofTotal} on {marketId} at {price}.',
   'notify.trade.venue_exit.stop_loss.title': 'Your auto-close (stop loss) filled, {symbol}',
   'notify.trade.venue_exit.stop_loss.title_test': 'Your auto-close (stop loss) filled, {symbol}',
   'notify.trade.venue_exit.stop_loss.title_long': 'Your auto-sell filled, {symbol}',
@@ -466,6 +469,18 @@ export const en = {
     '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
   'notify.wait.closed.gone.late.body':
     '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
+  'notify.wait.watched.ready.body':
+    '{market}: {condition}. The price was {markPrice}. You asked: “{sentence}”. Nothing is sent until you confirm.',
+  'notify.wait.watched.ready.late.body':
+    '{market}: {condition}. The price was {markPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Nothing is sent until you confirm.',
+  'notify.wait.watched.smaller.body':
+    '{market}: {condition}. The price was {markPrice}. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order is sized on what is left. Nothing is sent until you confirm.',
+  'notify.wait.watched.smaller.late.body':
+    '{market}: {condition}. The price was {markPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order is sized on what is left. Nothing is sent until you confirm.',
+  'notify.wait.watched.gone.body':
+    '{market}: {condition}. The price was {markPrice}. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
+  'notify.wait.watched.gone.late.body':
+    '{market}: {condition}. The price was {markPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
   'notify.wait.reached.ready.body':
     '{market} reached {markPrice}. You waited for {targetPrice}. You asked: “{sentence}”. Nothing is sent until you confirm.',
   'notify.wait.reached.ready.late.body':
@@ -486,6 +501,27 @@ export const en = {
     'You asked: “{sentence}”. You wrote it when we traded on another exchange, and its prices and your position there don’t count here. Nothing was sent. Type it again if you still want it.',
   'notify.alert.funding.crossed.title': 'Funding watch',
   'notify.alert.funding.crossed.body': 'Funding watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
+  'notify.alert.watch.crossed.title': '{market}: {condition}',
+  'notify.alert.watch.crossed.closed.body': 'The {frame} candle closed with it at {reading}. The price was {markPrice}.',
+  'notify.alert.watch.crossed.closed.note.body': '{message} The {frame} candle closed with it at {reading}. The price was {markPrice}.',
+  'notify.alert.watch.crossed.closed.late.body':
+    'The {frame} candle closed with it at {reading}, at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
+  'notify.alert.watch.crossed.closed.late.note.body':
+    '{message} The {frame} candle closed with it at {reading}, at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
+  'notify.alert.watch.crossed.price_closed.body': 'The {frame} candle closed at {reading}. {other} was at {than}.',
+  'notify.alert.watch.crossed.price_closed.note.body': '{message} The {frame} candle closed at {reading}. {other} was at {than}.',
+  'notify.alert.watch.crossed.price_closed.late.body':
+    'The {frame} candle closed at {reading}, at {firedAt}. We couldn’t tell you then. {other} was at {than}.',
+  'notify.alert.watch.crossed.price_closed.late.note.body':
+    '{message} The {frame} candle closed at {reading}, at {firedAt}. We couldn’t tell you then. {other} was at {than}.',
+  'notify.alert.watch.crossed.touched.body':
+    'It is at {reading} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
+  'notify.alert.watch.crossed.touched.note.body':
+    '{message} It is at {reading} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
+  'notify.alert.watch.crossed.price.body': 'The price is {reading}. {other} is at {than}.',
+  'notify.alert.watch.crossed.price.note.body': '{message} The price is {reading}. {other} is at {than}.',
+  'notify.alert.watch.crossed.fact.body': 'It is at {reading} now. The price is {markPrice}.',
+  'notify.alert.watch.crossed.fact.note.body': '{message} It is at {reading} now. The price is {markPrice}.',
   'notify.alert.liquidation_proximity.crossed.title': 'Liquidation-proximity watch',
   'notify.alert.liquidation_proximity.crossed.body':
     'Liquidation-proximity watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',

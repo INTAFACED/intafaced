@@ -3,11 +3,12 @@ import { useCallback, useRef, useState } from 'react';
 import { cmp, isZero } from '../../../base/dec.ts';
 import { readPay, type PayWay } from '../../../base/pay-said.ts';
 import type { CardReport, PocketCard } from '../../../plug/rooms/card.ts';
-import type { PayPart, TillBill } from '../../../plug/rooms/pay.ts';
+import type { PayPart, ShopCode, TillBill } from '../../../plug/rooms/pay.ts';
 import type { Pocket, SpendNow } from '../../../plug/spend.ts';
 import type { PayAsked } from '../../pay/form.ts';
+import { nameIn } from '../../pay/my-code.tsx';
 import { cash } from '../../columns/kit.tsx';
-import { brief, fromMinor, useAsked } from '../family.tsx';
+import { brief, canUse, fromMinor, useAsked } from '../family.tsx';
 
 export type Meant =
   | { readonly is: 'nothing' }
@@ -18,7 +19,9 @@ export type Meant =
   | { readonly is: 'address'; readonly to: string }
   | { readonly is: 'bill'; readonly id: string }
   /** A shop's code. Who it pays isn't said here: its name is only what the code calls itself. */
-  | { readonly is: 'shop' }
+  | { readonly is: 'shop'; readonly code: ShopCode | null }
+  /** What somebody sells here, by its link: opened, it says what it is and what it costs. */
+  | { readonly is: 'sale'; readonly code: string }
   /** An account at a bank, read whole. */
   | { readonly is: 'bank' }
   /** A sum that isn't in dollars. */
@@ -53,6 +56,9 @@ const NOT_READ = 'That is no name, no address, and no link we can pay.';
 export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant {
   const line = text.trim();
   if (!line) return { is: 'nothing' };
+  // Somebody's own code or link: it says who they are, and pays nothing.
+  const own = nameIn(line, typeof location === 'undefined' ? '' : location.origin);
+  if (own) return { is: 'name', name: own };
   // Before anything is read as a name and a sum: "ID 014 1234567890" is an account, and not a payment to @id.
   const it = engine.identify(line);
   if (it.kind === 'bank') return { is: 'bank' };
@@ -81,13 +87,22 @@ export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant 
     case 'address':
       return { is: 'address', to: it.value };
     case 'shop':
-      return { is: 'shop' };
+      return { is: 'shop', code: it.shop ?? null };
+    case 'checkout':
+      return { is: 'sale', code: it.value };
     case 'person':
       return { is: 'name', name: it.value.replace(/^@/, '').trim() };
     default:
       return { is: 'unknown', why: it.why ?? NOT_READ };
   }
 }
+/** What a shop's code claims, each with its name. None of it is checked, so it is never said without "the code says". */
+export const codeSays = (code: ShopCode): readonly (readonly [string, string])[] =>
+  [
+    ['Shop', code.name],
+    ['Amount', code.amount && `${code.currency} ${code.amount}`],
+    ['Goes to', code.recipient],
+  ].filter((one): one is [string, string] => !!one[1]);
 /** Money would leave the wallet for somebody. Asking and sharing a bill take nothing out of it. */
 export const isSent = (one: Meant): boolean => one.is === 'name' || one.is === 'address' || (one.is === 'people' && one.way === 'pay');
 /** The line's own words for what a press on it opens. */
@@ -114,6 +129,22 @@ const OPEN_MS = 2_000,
   /** A paid one can still come back, in whole or in part. */ PAID_MS = 20_000;
 /** Whether it can be paid: a refused one as well, for nothing was taken. */
 export const canBePaid = (bill: TillBill): boolean => bill.state === 'open' || bill.state === 'declined';
+/** Spending already excludes holds. The bank applies the card and account limits to that sum. */
+export function billRoom(card: PocketCard | null, report: CardReport | null | undefined, amount: string | null, lost: boolean) {
+  const spending = card && !lost ? (report?.spending ?? null) : null,
+    has = spending === null ? null : card?.status !== 'active' || isZero(spending) ? '0' : (report?.available ?? null),
+    lacks = amount !== null && has !== null && cmp(amount, has) > 0,
+    limited = spending !== null && has !== null && cmp(has, spending) < 0;
+  return { has, spending, lacks, needsMoney: lacks && !limited && card?.status === 'active', why: limited ? report?.why : null };
+}
+/** The shop sees the smaller of the money that is free and the card's allowance. */
+export function shopSays(card: PocketCard, report: CardReport | undefined): string {
+  if (card.status === 'frozen') return 'Your card is frozen.';
+  if (card.status !== 'active') return 'Your card isn’t active.';
+  const { has } = billRoom(card, report, null, false);
+  if (has === null) return 'The amount this card can pay isn’t available right now.';
+  return isZero(has) ? 'This card can pay $0.00 right now.' : `This card can pay up to ${canUse(has)} now.`;
+}
 export function useBill(engine: PayPart, id: string) {
   const [pace, sets] = useState<number | null>(OPEN_MS),
     look = useAsked(
@@ -137,18 +168,32 @@ export function useBill(engine: PayPart, id: string) {
     once = useRef(false),
     // The card that was pressed stays the card of this bill, also when no answer came: another one would be a second payment.
     card =
-      all.find((x) => x.id === (bill?.state === 'declined' ? (pressed ?? chosen ?? bill.cardId) : (bill?.cardId ?? pressed ?? chosen))) ??
-      (bill ? all.find((x) => cantPay(x, bill) === null) : undefined) ??
-      all[0] ??
-      null,
+      bill && !canBePaid(bill)
+        ? bill.mine
+          ? (all.find((x) => x.id === bill.cardId) ?? null)
+          : null
+        : (all.find(
+            (x) => x.id === (bill?.state === 'declined' ? (pressed ?? chosen ?? bill.cardId) : (bill?.cardId ?? pressed ?? chosen)),
+          ) ??
+          (bill ? all.find((x) => cantPay(x, bill) === null) : undefined) ??
+          all[0] ??
+          null),
     cardId = card?.id ?? null,
     report = useAsked(
       useCallback(async (): Promise<CardReport | null> => (cardId ? engine.card.report(cardId) : null), [engine, cardId]),
       5_000,
     ),
     amount = bill ? fromMinor(bill.minor) : null,
-    has = report.is?.spending ?? null,
-    lacks = amount !== null && has !== null && cmp(amount, has) > 0;
+    room = billRoom(card, report.is, amount, report.lost !== null),
+    ready =
+      !!bill &&
+      canBePaid(bill) &&
+      !(bill.seller && !bill.mine) &&
+      !!card &&
+      cantPay(card, bill) === null &&
+      room.has !== null &&
+      !room.lacks &&
+      !busy;
   return {
     bill,
     amount,
@@ -157,14 +202,13 @@ export function useBill(engine: PayPart, id: string) {
     cardsLost: cards.lost !== null,
     card,
     choose,
-    has,
-    lacks,
+    ...room,
     busy,
     pressed: pressed !== null,
     bad,
-    ready: !!bill && canBePaid(bill) && !!card && cantPay(card, bill) === null && !lacks && !busy,
+    ready,
     async pay() {
-      if (!bill || !card || once.current) return;
+      if (!ready || !bill || !card || once.current) return;
       once.current = true;
       wait(true);
       fail(null);
@@ -183,7 +227,7 @@ export function useBill(engine: PayPart, id: string) {
 }
 export type BillNow = ReturnType<typeof useBill>;
 /** What stands under the sum of a bill, and what it means for whoever reads it. */
-export function billSays(now: BillNow): { readonly state: string; readonly means: string | null } {
+export function billSays(now: Pick<BillNow, 'bill' | 'card' | 'lost'>): { readonly state: string; readonly means: string | null } {
   const { bill } = now;
   if (!bill)
     return now.lost
@@ -203,14 +247,25 @@ export function billSays(now: BillNow): { readonly state: string; readonly means
     case 'paid':
       return {
         state: 'Paid',
-        means: now.card ? `With ${now.card.purpose?.trim() || 'Everyday'}, •• ${now.card.panTail}. The shop knows.` : 'The shop knows.',
+        means:
+          bill.mine && now.card && bill.cardId === now.card.id
+            ? `With ${now.card.purpose?.trim() || 'Everyday'}, •• ${now.card.panTail}. The shop knows.`
+            : bill.mine
+              ? 'The shop knows.'
+              : 'The payment was collected.',
       };
     case 'refunded':
-      return { state: 'Paid, and all of it came back', means: 'The shop gave it back to your card.' };
+      return {
+        state: 'Paid, and all of it came back',
+        means: bill.mine ? 'The shop gave it back to your card.' : 'The money went back to the buyer.',
+      };
     case 'partially_refunded':
-      return { state: 'Paid, and a part came back', means: 'Your card shows how much.' };
+      return { state: 'Paid, and a part came back', means: bill.mine ? 'Your card shows how much.' : 'Part went back to the buyer.' };
     case 'partially_paid':
-      return { state: 'The shop took a part of it', means: 'Your card shows how much. Ask the shop before you pay the rest.' };
+      return {
+        state: 'The shop took a part of it',
+        means: bill.mine ? 'Your card shows how much. Ask the shop before you pay the rest.' : 'Part of the payment was collected.',
+      };
     case 'declined':
       return { state: 'The card was refused', means: 'Nothing was taken. Your card says why, and you can try again or with another card.' };
     case 'expired':
@@ -226,16 +281,22 @@ export const sumOfBill = (bill: TillBill): string => cash(fromMinor(bill.minor))
 
 const POCKET: Record<Pocket, string> = { wallet: 'your wallet', spending: 'Spending', savings: 'Savings' };
 /** Where it lies. A person is paid from the wallet, a card pays from Spending. What can't be read is named: the figure is without it. */
-export function splitSays({ parts, bills }: Pick<SpendNow, 'parts' | 'bills'>): string {
+export function splitSays({ parts, bills, promised, elsewhere }: Pick<SpendNow, 'parts' | 'bills' | 'promised' | 'elsewhere'>): string {
   const there = parts.filter((one) => one.amount !== null && !isZero(one.amount)),
     unread = parts.filter((one) => one.amount === null).map((one) => POCKET[one.pocket]),
-    lies =
-      there.length === 1
+    earns = there.find((one) => one.pocket === 'savings'),
+    lies = earns
+      ? there.length === 1
+        ? 'All of it is earning, and comes back by itself when you pay.'
+        : `${there.map((one) => (one === earns ? `${cash(one.amount)} earning, comes back by itself when you pay` : `${cash(one.amount)} in ${POCKET[one.pocket]}`)).join(' · ')}.`
+      : there.length === 1
         ? `All of it is in ${POCKET[there[0]!.pocket]}.`
         : there.map((one, i) => `${cash(one.amount)} ${i ? '' : 'is '}in ${POCKET[one.pocket]}`).join(there.length > 2 ? ', ' : ' and ') +
           (there.length ? '.' : ''),
     missing = unread.length ? `It is without ${unread.join(' and ')}, which can’t be read right now.` : '',
-    // What is laid aside for bills is in none of the figures above, and whoever knows of it looks for it.
+    // What is signed away or laid aside for bills is in none of the figures above, and whoever knows of it looks for it.
+    signed = promised ? `${cash(promised)} more is promised already, to links and payments that haven’t left yet.` : '',
+    beside = elsewhere ? `${cash(elsewhere)} more in your wallet is another coin or on another network, so it can’t pay by name.` : '',
     aside = bills ? `${cash(bills.amount)} more is set aside for ${bills.many === 1 ? bills.name : `${bills.many} bills`}.` : '';
-  return [lies || (missing ? '' : 'Nothing is there yet.'), missing, aside].filter(Boolean).join(' ');
+  return [lies || (missing ? '' : 'Nothing is there yet.'), missing, signed, beside, aside].filter(Boolean).join(' ');
 }
