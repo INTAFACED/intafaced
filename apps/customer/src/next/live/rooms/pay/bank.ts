@@ -18,13 +18,17 @@ class NoBankHere extends Error {
 }
 export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
   async function request<T>(
-    run: () => Promise<{ ok: false; code?: string | undefined; reason?: string } | { ok: true; data: T }>,
+    run: () => Promise<{ ok: false; code?: string | undefined; reason?: string; message?: string } | { ok: true; data: T }>,
     cancelling = false,
   ) {
     const user = userId.read();
     if (!user) throw new Error('Sign in to open your payments.');
     const answer = await run();
     if (userId.read() !== user) throw new Error('Open payments again for this account.');
+    if (!answer.ok && answer.code === 'bank.partner_insufficient_funds') {
+      const free = /^You have \$(\d+\.\d{2}) free\. Nothing was sent\.$/.exec(answer.message ?? '')?.[1];
+      throw new BankRefusal(free ? `You have $${free} free. Nothing was sent.` : 'Not enough free in Spending. Nothing was sent.');
+    }
     if (!answer.ok && cancelling && answer.code === 'bank.partner_move_conflict')
       throw new BankRefusal('The bank already received this payment. Check its receipt.');
     if (!answer.ok && answer.code === 'bank.personal_transfer_daily_limit_exceeded')
