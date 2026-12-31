@@ -1,3 +1,40 @@
-const {exchange}=await import(process.cwd()+'/tooling/life/world.mjs');
-const all=await exchange(user,'/balances');
-print('test venue dollars',all.filter(b=>/^USDC(?:-PERP)?$/.test(b.asset)).map(b=>[b.asset,b.free]),'run after return',await globalThis.readPosition());
+const phone = await home('phone');
+const p = phone.page;
+const labels = ['A trader’s record', 'Payout desk', 'Partner desk'];
+const report = async () => p.evaluate((names) => {
+  const words = document.body.innerText;
+  return { visible:names.filter(x=>words.includes(x)).length, warning:words.includes('We can’t check right now whether this is open'), enabled:Array.from(document.querySelectorAll('button,a,[role="button"]')).filter(el=>names.some(x=>el.innerText.includes(x)) && !el.disabled && el.getAttribute('aria-disabled') !== 'true').length };
+},labels);
+await phone.go('/my');
+const offered=p.waitForResponse(r=>new URL(r.url()).pathname==='/api/rooms'&&r.ok(),{timeout:18000}).then(r=>r.json()).then(body=>body.rooms.filter(x=>['record','payouts','desks'].includes(x.name)&&x.page).map(x=>x.name).sort());
+const lost = [], path = '**/api/rooms';
+let release;
+const resume = new Promise(r=>{release=r});
+await p.route(path,async (request)=>{
+  lost.push(Date.now());
+  if(lost.length===1)return request.abort('failed');
+  if(lost.length===2)await resume;
+  return request.continue();
+});
+try {
+  await p.reload({waitUntil:'domcontentloaded'});
+  await p.getByText(/We can’t check right now whether this is open/).first().waitFor({timeout:9500});
+  const before=await report();
+  print('While unavailable',before);
+  if(!before.warning||before.visible!==3||before.enabled!==0)throw Error('Unconfirmed rooms should be closed');
+  await phone.snap('01-closed');
+  const allow=Date.now();release();
+  await p.getByText(/We can’t check right now whether this is open/).first().waitFor({state:'hidden',timeout:8500});
+  const confirmed=await offered;
+  const keys=['record','payouts','desks'];
+  await p.waitForTimeout(250);
+  const opened=await p.evaluate(({keys,labels})=>keys.filter((k,i)=>Array.from(document.querySelectorAll('button')).some(b=>!b.disabled&&b.innerText.includes(labels[i]))).sort(),{keys,labels});
+  print('Confirmed',confirmed,'open',opened);
+  const after=await report();
+  print('Retry delay in ms',lost[1]-lost[0],'recovered in ms from release',Date.now()-allow,'after',after);
+  await phone.snap('02-known');
+  if(lost.length!==2||lost[1]-lost[0]>3000||!confirmed.length||JSON.stringify(confirmed)!==JSON.stringify(opened)||after.warning)throw Error('Expected exactly the confirmed rooms on the first retry');
+}finally{
+  release();
+  await p.unroute(path);
+}
