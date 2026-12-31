@@ -1,6 +1,4 @@
 globalThis.P = print;
-const p = O.page; const made = O.madeWallet(); print('wallets', JSON.stringify(made));
-await k(p).getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(6000);
-for (const x of ['1','2','3']) { await k(p).locator('input[aria-label^="A friend"]').fill('0x' + (x + 'a').repeat(20)); await k(p).getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(1200); }
-await k(p).getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(7000); print('REVIEW', await say(p, 700));
-await hold(p, k(p), /Hold to protect/); await p.waitForTimeout(22000); print('AFTER', await say(p, 500)); print(await k(p).locator('button').allInnerTexts()); await O.snap('nino-4-protected');
+globalThis.person2 = async (name) => { const t = await kit.owner('phone', name, async (t) => { await t.page.addInitScript(() => { window.__links = []; navigator.share = async (x) => { window.__links.push(x.url); }; }); }); for (let i=0;i<30 && !t.madeWallet();i++) await t.page.waitForTimeout(1000); t.address = t.madeWallet()?.address; return t; };
+globalThis.O = await person2('eva'); globalThis.F1 = await person2('ana'); globalThis.F2 = await person('ben'); globalThis.HEIR = await person2('heir');
+for (const t of [O,F1,F2,HEIR]) print(t.madeWallet().id.slice(0,6));
