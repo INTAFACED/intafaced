@@ -1,8 +1,8 @@
-const P=await import(process.cwd()+'/tooling/life/parts.mjs');
-const {start,sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
-const w=t.w=await P.begin(t,kit); w.life=await start(w.me);
-t.goes=async n=>{const s=P.LIFE.find(x=>x.name===n);await s.run(w);let a;for(let i=0;i<100;i++){a=await sum(w.me,w.life);if(!s.after||s.after(a,w))break;await page.waitForTimeout(1000);}print(n,line(a));};
-for(const n of ['they take some to their wallet','and move half of it to Spending','rent is set aside','they take a card','a shop asks their card']) await t.goes(n);
-await page.goto('/money');await page.waitForTimeout(12000);
-t.rows=async()=>print((await page.locator('body').innerText()).split('\n').filter(l=>/aside|Held for|keeps|Kept back|Spending|due/i.test(l)).join(' | '));
-await t.rows(); print(await t.snap('a1')); await t.both('/money');
+const {randomUUID}=await import('node:crypto');
+const me=t.w.me;
+const saved=await me.write('bankPay.save',{id:randomUUID(),name:'Test Cottage',country:'GB',bank:'000000',account:'00000001'});
+const quote=await me.read('bankPay.quote',{payee:saved.id,minor:'8000'});
+try{ const r=await me.write('bankPay.schedule',{...quote,id:randomUUID(),source:'bill',billLabel:'Garden',reference:'JAN-1',firstMs:String(Date.now()+3*3600e3),cadence:'once',times:'1'}); print(JSON.stringify(r)); }catch(e){print(String(e).slice(0,400));}
+await page.goto('/money');await page.waitForTimeout(12000);await t.rows();await t.both('/money');
+await t.go('/pay');await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).split('\n').filter(l=>/aside|can spend|Spending/i.test(l)).join(' | ')); await t.snap('b-pay');
