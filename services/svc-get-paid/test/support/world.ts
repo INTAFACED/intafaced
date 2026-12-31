@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
+import { serviceAuthHeadersForBody, verifyServiceHeaders } from '@intafaced/contracts/service-auth';
+import type { ServiceName } from '@intafaced/contracts/service-keys';
 import {
   freePort,
   pretendFrontDoor,
@@ -69,6 +71,12 @@ async function itsOwn(url: string): Promise<string> {
 export class World {
   readonly door = pretendFrontDoor();
   readonly people = new Map<string, Human>();
+  /** Whoever pressed “Freeze everything”. */
+  readonly frozen = new Set<string>();
+  /** When the service last heard of somebody that they haven't. */
+  readonly cleared = new Map<string, number>();
+  /** Nobody says whether anybody has. */
+  silent = false;
   running: Running | null = null;
   url = '';
   private count = 0;
@@ -132,6 +140,7 @@ export class World {
       GET_PAID_TOWN_URL: chat,
       IDENTITY_URL: at,
       PROTOCOL_URL: at,
+      INTERNAL_SERVICE_SECRET: randomBytes(32).toString('hex'),
     });
     Object.assign(world.env, world.door.settings);
     world.answerForPeople();
@@ -187,6 +196,20 @@ export class World {
     this.who.on('request', (req, res) => {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      const freeze = /^\/internal\/self-freeze\/(.+)$/.exec(req.url ?? '')?.[1];
+      if (freeze !== undefined) {
+        const asks = verifyServiceHeaders(req.headers, this.env.INTERNAL_SERVICE_SECRET ?? '', {
+          rawBody: { retained: true, bytes: Buffer.alloc(0) },
+          mode: 'require',
+        });
+        if (this.silent) return void req.socket.destroy();
+        if (asks.service !== 'svc-get-paid') return void say(401, { code: 'identity.unauthenticated' });
+        const theirs = [...this.people.values()].find((p) => p.id === freeze);
+        if (theirs === undefined) return void say(404, { code: 'identity.account_not_found' });
+        const frozen = this.frozen.has(freeze);
+        if (!frozen) this.cleared.set(freeze, Date.now());
+        return void say(200, { userId: freeze, frozen, since: frozen ? new Date().toISOString() : null });
+      }
       const me = this.people.get(read({ headers: req.headers }).principal?.userId ?? '');
       if (me === undefined) return void say(401, { error: { data: { code: 'UNAUTHORIZED' } } });
       const { pathname } = new URL(req.url ?? '/', 'http://people');
@@ -293,6 +316,18 @@ export class World {
     const json: unknown = await answer.json();
     return { status: answer.status, json };
   }
+  /** One call as another service of ours. */
+  async says(service: ServiceName | null, record: ProcedureRecord, body: unknown) {
+    const text = JSON.stringify(body);
+    const signed = service === null ? {} : serviceAuthHeadersForBody(service, this.env.INTERNAL_SERVICE_SECRET ?? '', text);
+    const answer = await fetch(`${this.url}${record.transport === 'http' ? record.path : ''}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...signed },
+      body: text,
+    });
+    const json: unknown = await answer.json();
+    return { status: answer.status, json, code: `${answer.status} ${JSON.stringify(json).match(/"code":"([^"]+)"/)?.[1] ?? ''}` };
+  }
   async ok<T>(who: Human | Stranger | null, record: ProcedureRecord & { readonly output: z.ZodType<T> }, more: Asked = {}): Promise<T> {
     const { status, json } = await this.ask(who, record, more);
     if (status !== 200) throw new Error(`${record.name} answered ${status}: ${JSON.stringify(json)}`);
@@ -340,12 +375,15 @@ export class World {
     who: Human | Stranger,
     code: string,
     { id = randomUUID(), ...more }: { id?: string; [more: string]: unknown } = {},
+    /** What happens between reading it and signing it. */
+    meanwhile?: () => Promise<unknown>,
   ): Promise<string> {
     const open = 'browser' in who;
     const { toSign } = await this.ok(who, open ? call.OPEN_BUYS_CREATE : call.BUYS_CREATE, {
       params: { code },
       body: { id, ...(open ? { wallet: who.wallet.address, name: '@sam' } : {}), ...more },
     });
+    await meanwhile?.();
     await this.sign(who, id, toSign);
     return id;
   }

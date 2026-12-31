@@ -7,7 +7,7 @@ import { hashOf, nonceOf, ownId } from './ids.js';
 import { sumOf, toAmount } from './money.js';
 import { DAY } from './months.js';
 import { madeBefore, notFound, positive } from './offers.js';
-import { walletOf, type Who } from './people.js';
+import { notFrozen, walletOf, type Who } from './people.js';
 import { oneAtATime, seenNow, withMoney } from './purse.js';
 import { cameUnits, isGone, isIn, termsOf, type PaymentRow } from './rows.js';
 import { backOf } from './views.js';
@@ -75,6 +75,7 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
   const { back } = await mine(app.sql, who, id);
   if (back.signature === null) {
     if (back.outcome !== null || back.valid_before <= seenNow(app).time) throw over('This took too long. Start again.');
+    await notFrozen(app, who.id);
     const good = await fitting([back], signatures, (p) => app.network.payData(termsOf(p)));
     await withMoney(app, termsOf(back).from, async (tx, enough) => {
       await oneAtATime(tx, `backs:${back.member_id}`);

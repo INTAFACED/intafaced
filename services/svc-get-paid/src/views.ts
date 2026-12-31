@@ -265,7 +265,9 @@ export function memberOf(app: App, w: Whole): Member {
     // A month that nobody has signed, or whose time is far, isn't the leader's money and isn't shown as if it were.
     payments: payments
       .filter((p) => isIn(p) || (p.signature !== null && now !== null && p.valid_after < now))
-      .map((p) => paymentOf(app, p, { verdict, backs })),
+      .map((p) => paymentOf(app, p, { verdict, backs }))
+      // That somebody froze their account is theirs to know. Their leader sees that it hasn't come.
+      .map((p) => (p.why === 'paused' ? { ...p, why: null } : p)),
     joinedAt: member.created_at.toISOString(),
   };
 }

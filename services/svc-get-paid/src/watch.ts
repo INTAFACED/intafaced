@@ -19,6 +19,8 @@ type Still = () => Promise<void>;
 /** What is written down about it, before it goes out and afterwards. */
 interface Steps {
   readonly still: Still;
+  /** The last question before it goes, to whoever knows. False: it stays here. */
+  readonly may: () => Promise<boolean>;
   /** False: it must not go out any more. */
   readonly write: (tx: Hex) => Promise<boolean>;
   readonly sent: () => PromiseLike<unknown>;
@@ -189,6 +191,7 @@ export class Watch {
     const { sql, settings } = this.app;
     const [last] = await sql<{ problem: string | null }[]>`
       SELECT problem FROM payments WHERE outcome IS NULL AND sent_at > now() - ${settings.GET_PAID_RETRY_SECONDS * 3 + 30} * interval '1 second'
+        AND problem IS DISTINCT FROM 'paused'
       ORDER BY sent_at DESC LIMIT 1`;
     return last?.problem === 'network' ? 'waiting' : 'on';
   }
@@ -230,6 +233,7 @@ export class Watch {
    */
   private async sendAll(head: Head, relayer: PrivateKeyAccount, still: Still): Promise<void> {
     const { sql, network } = this.app;
+    const free = this.asksOnce(head);
     for (const p of await this.dueNow(head)) {
       const stops = p.stop_signature;
       const data =
@@ -241,6 +245,8 @@ export class Watch {
         { to: network.at.token, data },
         {
           still,
+          // What somebody takes back goes in any case: it keeps their money where it is.
+          may: async () => stops !== null || free(p),
           /**
            * This row has the last word before anything goes out: never one that was stopped a moment ago, never at a price that has just been signed
            * anew, and never for somebody who went out of the group since the judge looked, or of whom the chat hasn't said for a while that they are in it.
@@ -269,8 +275,41 @@ export class Watch {
     }
   }
 
+  /**
+   * Nothing leaves somebody who has frozen everything of theirs: no month they signed long ago, and nothing they give back. They are asked for right
+   * before it goes, each time, and when nobody can say it, it stays here too. It goes once they have thawed it, if its time isn't over by then. What
+   * comes to them comes all the same. Once nobody has answered, the others of this round wait as well, so whoever has no account isn't kept waiting.
+   */
+  private asksOnce({ time }: Head): (p: PaymentRow) => Promise<boolean> {
+    const { sql, freeze, log } = this.app;
+    let silent = false;
+    return async (p) => {
+      const payer = await this.payerOf(p);
+      if (payer === null) return true;
+      let frozen: boolean | null = null;
+      if (!silent)
+        frozen = await freeze.frozen(payer).catch((err: unknown) => {
+          silent = true;
+          log.warn({ err: messageOf(err) }, 'nobody says whether an account is frozen');
+          return null;
+        });
+      if (frozen === false) return true;
+      await sql`
+        UPDATE payments SET sent_at = now(), problem = 'paused', short_since = CASE WHEN ${frozen === true} THEN coalesce(short_since, ${time}) ELSE short_since END
+        WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL`;
+      return false;
+    };
+  }
+  /** The account whose money it is. Null: they have none here, and only their wallet can say no. */
+  private async payerOf(p: PaymentRow): Promise<string | null> {
+    if (p.kind === 'back') return p.owner;
+    const [row] = await this.app.sql<{ payer: string | null }[]>`
+      SELECT coalesce(m.user_id, (SELECT user_id FROM people WHERE wallet = ${p.from_wallet} LIMIT 1)) AS payer FROM members m WHERE m.id = ${p.member_id}`;
+    return row?.payer ?? null;
+  }
+
   /** Written down before it goes out. Whatever becomes of it, the next rounds ask the network and not our memory. */
-  private async submit(relayer: PrivateKeyAccount, call: Call, { still, write, sent, fail }: Steps): Promise<void> {
+  private async submit(relayer: PrivateKeyAccount, call: Call, { still, may, write, sent, fail }: Steps): Promise<void> {
     const { app } = this;
     const { client, at } = app.network;
     await still();
@@ -290,6 +329,7 @@ export class Watch {
         maxFeePerGas: fees.maxFeePerGas * 2n,
         maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
       });
+      if (!(await may())) return;
       // The network may have been slow to answer, and whoever has the turn by now takes the same number.
       await still();
       if (!(await write(keccak256(raw)))) return;

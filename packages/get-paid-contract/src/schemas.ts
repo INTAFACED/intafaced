@@ -142,8 +142,8 @@ export const paymentStateSchema = z.enum([
   'unclear',
 ]);
 export type PaymentState = z.infer<typeof paymentStateSchema>;
-/** `seat`: until they are in. `door`: the doorman can't work. `left`: they went out of the group themselves. `price`: it costs less now. `money`: the wallet is short. */
-export const whySchema = z.enum(['seat', 'door', 'left', 'price', 'money', 'final', 'service']);
+/** `seat`: until they are in. `door`: the doorman can't work. `left`: they went out of the group themselves. `price`: it costs less now. `money`: the wallet is short. `paused`: whoever pays has frozen everything of theirs, or nobody can say right now whether they have. */
+export const whySchema = z.enum(['seat', 'door', 'left', 'price', 'money', 'final', 'service', 'paused']);
 export type Why = z.infer<typeof whySchema>;
 /** What it was paid with. A card has no wallet and no transaction: whoever keeps the cards says what became of it. */
 export const howSchema = z.enum(['wallet', 'card']);

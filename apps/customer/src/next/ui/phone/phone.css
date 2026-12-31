@@ -1410,6 +1410,9 @@ body {
     --bp: 6px;
   }
 }
+.ph .results .filter {
+  padding: 6px 12px 0;
+}
 .ph .markets .filter .lens {
   --bh: 36px;
   --bf: 12.5px;

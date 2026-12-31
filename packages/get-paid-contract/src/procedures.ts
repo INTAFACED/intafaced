@@ -8,6 +8,7 @@ import {
   cardSaleSchema,
   centsSchema,
   chatSchema,
+  codeSchema,
   everySchema,
   groupSchema,
   idSchema,
@@ -71,6 +72,8 @@ const SIGN = {
   /** The same wallet signed another one of these a moment ago. */
   'get_paid.have_it': 'CONFLICT',
 } as const;
+/** Whoever froze everything of theirs signs nothing new away. `account_unseen`: nobody can say right now whether they have, so nothing is signed either. */
+const FREEZE = { 'get_paid.frozen': 'CONFLICT', 'get_paid.account_unseen': 'SERVICE_UNAVAILABLE' } as const;
 const STOP = { ...INPUT, ...NOT_FOUND, ...SIGNATURE, ...OVER } as const;
 const CHAT = { 'get_paid.chat_unset': 'SERVICE_UNAVAILABLE', 'get_paid.chat_unseen': 'SERVICE_UNAVAILABLE' } as const;
 
@@ -259,7 +262,7 @@ export const BACK_SIGN = defineProcedure({
   path: '/v1/backs/:id/sign',
   params: byId,
   access: signedIn,
-  refusals: { ...WHO, ...SIGN, 'get_paid.more_than_came': 'CONFLICT' },
+  refusals: { ...WHO, ...SIGN, ...FREEZE, 'get_paid.more_than_came': 'CONFLICT' },
   input: signatures,
   output: backSchema,
   samples: signaturesSamples,
@@ -392,8 +395,8 @@ export const OPEN_BUY_READ = defineProcedure(readTheirs);
 const SIGNING = { method: 'POST', input: signatures, output: purchaseSchema, samples: signaturesSamples } as const;
 const [signMine, signTheirs] = both(
   { name: 'sign', path: '/sign' },
-  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN } },
-  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN } },
+  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN, ...FREEZE } },
+  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN, ...FREEZE } },
 );
 export const BUY_SIGN = defineProcedure(signMine);
 export const OPEN_BUY_SIGN = defineProcedure(signTheirs);
