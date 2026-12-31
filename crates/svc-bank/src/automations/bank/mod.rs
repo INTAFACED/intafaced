@@ -218,7 +218,7 @@ impl Bank {
                 self.schedule(d, user, ctx)
             }
             "bankPay.cancel" => {
-                assert_security_lock_open(d.t.w.lock.as_ref(), user, "cancelling a bank payment")?;
+                super::dated::may_cancel(d, user)?;
                 orders::cancel(self, d, user, v("id"))
             }
             _ => Err(invalid()),
@@ -246,12 +246,12 @@ impl Bank {
             {
                 return Err(invalid());
             }
-            super::pay_yourself::bills::may_send(
-                d,
-                user,
-                service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT),
-            )?;
         }
+        super::dated::may_send(
+            d,
+            user,
+            service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT),
+        )?;
         let reference = v("reference");
         let previous = v("previousInvoice");
         if reference.is_empty() != previous.is_empty()
@@ -338,6 +338,12 @@ impl Bank {
                         let due = occurrence_start(Instant(first), cadence, n)
                             .ok_or_else(invalid)?
                             .0;
+                        let scope = format!("dated-recipient:{user}:{due}:{debit}");
+                        tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&scope])
+                            .map_err(|e| pg(&e))?;
+                        if tx.query_opt("SELECT 1 FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND o.due_ms=$3 AND p.debit=$4 AND COALESCE((SELECT reference FROM bank.received_invoices WHERE plan=p.id),'')=$5 AND o.stage NOT IN ('cancelled','returned','stopped') LIMIT 1",&[&user,&payee,&due,&debit,&reference]).map_err(|e|pg(&e))?.is_some(){
+                            return Err(refuse("bank.partner_move_conflict","Check the existing payment first."));
+                        }
                         let order_id = if n == 0 {
                             id.to_ascii_lowercase()
                         } else {

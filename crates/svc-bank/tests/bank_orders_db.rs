@@ -106,6 +106,7 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     k.door = k.door.with_transfers(Wiring {
         recipients: Box::<MemoryIdentity>::default(),
         lock: Box::<MemoryIdentity>::default(),
+        extras: Box::<MemoryIdentity>::default(),
         bus: Box::new(k.bus.clone()),
         ..Wiring::none()
     });
@@ -166,6 +167,10 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     assert_ne!(submit(&id, now, "1000", "once", "1").0, 200);
     let receipt = submit(&id, now, "1252", "once", "1").ok();
     assert_eq!(text(&receipt, "stage"), "accepted");
+    assert_eq!(
+        submit(&uuid(), now, "1252", "once", "1").code(),
+        "bank.partner_move_conflict"
+    );
     assert_eq!(
         text(&submit(&id, now, "1252", "once", "1").ok(), "id"),
         text(&receipt, "id")

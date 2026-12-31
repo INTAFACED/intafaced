@@ -137,6 +137,7 @@ pub(crate) const OVER_THE_DAY: &str = "bank.personal_transfer_daily_limit_exceed
 /// How much of what is asked for today's allowance has room for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Allowance {
+    DatedToday,
     Daily,
     /// To the owner's own place outside the bank. It is counted, never refused.
     Own,
@@ -166,6 +167,9 @@ impl State {
             } else {
                 match way(&m.from, &m.to) {
                     way @ (Way::Away | Way::SetAside) => (Some((way, set_aside_for(&m.to))), None),
+                    Way::Settled if self.book.counted_at_dispatch.contains(&m.key) => {
+                        (Some((Way::Away, None)), None)
+                    }
                     Way::Back => (None, set_aside_for(&m.from)),
                     Way::Stays if m.to.user_id == CARD_HOLDS_OWNER => {
                         (Some((Way::Away, purchase(&m.key))), None)
@@ -223,6 +227,30 @@ impl State {
         if !matches!(way, Way::Stays | Way::Back) && self.book.by_key(&req.key).is_none() {
             self.known(&req.from.user_id)?;
             // Whoever hasn't got the money is told that first, by the move itself.
+            if allowance == Allowance::DatedToday {
+                if way != Way::Settled {
+                    return Err(super::partner_down());
+                }
+                let id = set_aside_for(&req.from).ok_or_else(super::partner_down)?;
+                let reserved = self
+                    .book
+                    .by_key(&format!("dated-bill:{id}:reserve"))
+                    .is_some_and(|m| {
+                        m.to == req.from
+                            && m.amount == req.amount
+                            && m.moved_at.0 > now.0.saturating_sub(DAY_MS)
+                            && self::way(&m.from, &m.to) == Way::Away
+                    });
+                if !reserved {
+                    self.within_today(&req.from, Way::Away, req.amount, now)?;
+                    return self.move_as(
+                        super::Kind::Move,
+                        vec!["dated-today".to_owned()],
+                        req,
+                        now,
+                    );
+                }
+            }
             if allowance == Allowance::Daily && self.free_now(&req.from, now)? >= req.amount {
                 self.within_today(&req.from, way, req.amount, now)?;
             }

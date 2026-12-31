@@ -946,6 +946,12 @@ fn changing_to_net_excludes_manual_payments_from_before_the_new_rule() {
 }
 
 impl svc_bank::transfers::ports::SecurityLock for Open {
+    fn pauses(&self, _: &str, now: i64) -> Result<svc_bank::transfers::ports::Pauses, Refusal> {
+        Ok(svc_bank::transfers::ports::Pauses {
+            observed: now,
+            periods: vec![],
+        })
+    }
     fn read(&self, _user_id: &str) -> Result<svc_bank::transfers::ports::LockState, Refusal> {
         Ok(svc_bank::transfers::ports::LockState {
             locked: false,

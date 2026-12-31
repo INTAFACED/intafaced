@@ -285,6 +285,8 @@ fn fixed(text: &str) -> Amount {
 
 #[derive(Debug, Default)]
 pub struct Book {
+    // A payment from an older reserve which counted against today's send limit.
+    counted_at_dispatch: std::collections::HashSet<String>,
     held: Vec<(AccountRef, Amount)>,
     at: HashMap<String, usize>,
     by_key: HashMap<String, Move>,
@@ -449,6 +451,9 @@ impl Book {
     fn count(&mut self, e: Entry) -> Result<(), Refusal> {
         self.read = self.read.saturating_add(1);
         let m = e.made;
+        if e.kind == Kind::Move && e.detail.first().is_some_and(|s| s == "dated-today") {
+            self.counted_at_dispatch.insert(m.key.clone());
+        }
         // What comes in from outside, or goes back there, has only one side in this book.
         if matches!(e.kind, Kind::Move | Kind::Payment | Kind::Return) {
             self.add(&m.from, sub(Amount::ZERO, m.amount)?)?;

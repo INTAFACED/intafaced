@@ -1,6 +1,7 @@
 //! The plan lock serializes cancellation with dispatch. A separate partner
 //! journal survives a crash between a money move and saving its receipt.
 use super::{Bank, DAY, Deps, Json, Refusal, field, invalid, may_pay, pg, unavailable, with};
+use crate::automations::dated::{self, Decision};
 use crate::{
     automations::new_payee,
     locks::with_lock,
@@ -17,7 +18,7 @@ use service_kit::time::Instant;
 /// day, or comes back every month, is a bill and counts with those. What it looks at never changes.
 pub(crate) const GOES_NOW: &str = "((p.source='new' OR p.bill_label IS NOT NULL) AND p.times=1 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
 fn select() -> String {
-    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms
+    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -45,6 +46,7 @@ struct Order {
     label: Option<String>,
     left: Option<i64>,
     arrived: Option<i64>,
+    reviewed: Option<i64>,
 }
 fn over_the_day(e: &Refusal) -> bool {
     matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
@@ -73,6 +75,7 @@ impl Order {
             label: r.get(18),
             left: r.get(19),
             arrived: r.get(20),
+            reviewed: r.get(21),
         }
     }
     fn amount(&self) -> Amount {
@@ -134,6 +137,12 @@ impl Order {
             && let Json::Object(fields) = &mut view
         {
             fields.push(("leavesMs".to_owned(), Json::str(at.0.to_string())));
+        }
+        if matches!(self.stage.as_str(), "waiting" | "reserved") {
+            dated::explain(
+                &mut view,
+                dated::status(d, &self.user, self.set_up.0, self.due, self.reviewed),
+            );
         }
         Ok(view)
     }
@@ -206,7 +215,12 @@ impl Order {
             Ok(())
         };
         let sent = exists(&dispatch)?;
-        if exists(&cancel)? || self.stage == "cancelling" {
+        let decision = if sent || self.stage == "cancelling" {
+            Decision::Ready
+        } else {
+            dated::status(d, &self.user, self.set_up.0, self.due, self.reviewed)
+        };
+        if exists(&cancel)? || self.stage == "cancelling" || decision == Decision::Expired {
             if sent {
                 return self.save(d, "review");
             }
@@ -216,14 +230,15 @@ impl Order {
             return self.save(d, "cancelled");
         }
         if !sent {
+            if decision != Decision::Ready {
+                return self.save(d, &self.stage.clone());
+            }
             // Never rebuild a past dispatch by taking from Spending a second time.
             if !matches!(self.stage.as_str(), "waiting" | "reserved" | "submitting") {
                 return self.save(d, "review");
             }
             may_pay(d, &self.user)?;
-            if self.label.is_some() {
-                crate::automations::pay_yourself::bills::may_send(d, &self.user, self.amount())?;
-            }
+            dated::may_send(d, &self.user, self.amount())?;
             // After a restart that forgot, what was set aside lies there again without its old move.
             let there = held.balance(&reserve.to, d.now()).amount == Some(reserve.amount);
             match if there { Ok(()) } else { post(&reserve) } {
@@ -243,13 +258,19 @@ impl Order {
             if self.due > d.now().0 {
                 return self.save(d, "reserved");
             }
-            let held_back = super::in_tx(d.store(), |tx| new_payee::let_go(tx, &self.id, d.now()))?;
-            if held_back.is_some() {
+            let posted = super::in_tx(d.store(), |tx| {
+                dated::dispatch(tx, d, held, &self.id, &dispatch, self.due, self.reviewed)
+            })?;
+            if posted.is_none() {
                 return self.save(d, "reserved");
             }
-            // Commit the handoff before posting, so a lost reply cannot enable Cancel.
             self.save(d, "submitting")?;
-            post(&dispatch)?;
+        } else if matches!(self.stage.as_str(), "waiting" | "reserved") {
+            // The journal committed and the app restarted before saving the handoff.
+            super::in_tx(d.store(), |tx| {
+                dated::dispatch(tx, d, held, &self.id, &dispatch, self.due, self.reviewed)
+            })?;
+            self.save(d, "submitting")?;
         }
         let mut answer = bank.ask(Json::obj([
             ("op", Json::str("lookup")),
@@ -263,9 +284,7 @@ impl Order {
                 return self.save(d, "review");
             }
             may_pay(d, &self.user)?;
-            if self.label.is_some() {
-                crate::automations::pay_yourself::bills::may_send(d, &self.user, self.amount())?;
-            }
+            dated::may_send(d, &self.user, self.amount())?;
             let mut request = Json::obj([
                 ("op", Json::str("submit")),
                 ("ref", Json::str(&self.id)),
@@ -373,7 +392,7 @@ pub(super) fn cancel(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<
     let plan = id.to_ascii_lowercase();
     let pending = with_lock(d.store(), "bank-pay", &plan, || {
         with(d.store(), |c| {
-            c.query("UPDATE bank.bank_orders o SET stage='cancelling',retry_ms=0 FROM bank.bank_plans p WHERE o.plan=p.id AND p.id=$1::text::uuid AND p.user_id=$2 AND o.stage IN ('waiting','reserved','cancelling') RETURNING o.occurrence::int8",&[&plan,&user]).map_err(|e|pg(&e))
+            c.query("UPDATE bank.bank_orders o SET stage='cancelling',retry_ms=0 FROM bank.bank_plans p WHERE o.plan=p.id AND p.id=$1::text::uuid AND p.user_id=$2 AND o.stage IN ('waiting','reserved','cancelling') AND EXISTS (SELECT 1 FROM bank.dated_bills b WHERE b.id=o.id AND b.sent_at IS NULL) RETURNING o.occurrence::int8",&[&plan,&user]).map_err(|e|pg(&e))
         })
     })?;
     for row in pending {

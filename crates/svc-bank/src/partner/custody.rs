@@ -212,6 +212,20 @@ impl Held<'_> {
         self.leave(req, Allowance::Daily, now)
     }
 
+    pub(crate) fn pay_dated(
+        &self,
+        req: &MoveRequest,
+        now: Instant,
+        charge_today: bool,
+    ) -> Result<Move, Refusal> {
+        if !charge_today {
+            return self.move_(req, now);
+        }
+        assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
+        assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
+        self.leave(req, Allowance::DatedToday, now)
+    }
+
     /// To a place of the owner's own outside the bank, a trading account for example: everything is asked but the day's allowance.
     pub fn move_to_own(&self, req: &MoveRequest, now: Instant) -> Result<Move, Refusal> {
         assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
