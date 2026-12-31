@@ -1,6 +1,8 @@
 const b = globalThis.buyer;
-if (!b) return 'buyer context gone';
-await b.page.getByRole('button', { name: /^Use a wallet made here/ }).click();
-await b.draws(40); await b.page.waitForTimeout(5000);
-await b.snap('pay-wallet');
-return (await b.page.locator('body').innerText()).slice(0,900) + '\n--- ' + (await b.page.locator('button:visible').allInnerTexts()).join(' | ').slice(0,400);
+await b.page.getByRole('button', { name: 'Pay $4.50' }).click();
+await b.draws(40); await b.page.waitForTimeout(25000);
+await b.snap('paid-buyer');
+const buyer = (await b.page.locator('body').innerText()).slice(0,900);
+await page.waitForTimeout(3000);
+await t.snap('paid-till');
+return buyer + '\n--- seller till\n' + (await page.locator('body').innerText()).slice(0,700) + '\n--- ' + (await page.locator('button:visible').allInnerTexts()).join(' | ').slice(-300);
