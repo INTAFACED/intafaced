@@ -1,4 +1,5 @@
 import type { JSX, ReactNode } from 'react';
+import { round } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';
@@ -34,7 +35,7 @@ export default function PayMyself({ of: d, draw }: { of: Deal; draw: Draw }): JS
       face: <Sign of="in" />,
       name: (
         <>
-          Pay myself <Said of={cash(it.arrives)} />
+          Pay myself <Said of={cash(round(it.arrives, 2, 'floor'))} />
         </>
       ),
       more: <Said of={it.words} />,
