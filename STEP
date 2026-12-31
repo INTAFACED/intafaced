@@ -1,7 +1,0 @@
-const status = {};
-page.on('response', r => { const u = new URL(r.url()); const m = u.pathname.match(/(bankPay\.[a-zA-Z]+|cards\.[a-zA-Z]+)/g); if (m) status[m.join(',')] = r.status(); });
-const read = async () => (await page.locator('body').innerText()).split('Desk\n').pop().slice(0,500);
-const go = async (name) => { await t.go('/home'); await page.getByRole('button',{name:/Everything you can do/}).first().click(); await page.getByRole('button',{name}).first().click(); await page.waitForTimeout(5000); };
-await go(/^Card /); const card = await read(); await t.snap('card');
-await go(/^Pay A person/); const pay = await read(); const press = (await kit.pressable(page)).slice(150,900); await t.snap('pay');
-return { card, pay, press, status };
