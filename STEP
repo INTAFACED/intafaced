@@ -1,7 +1,13 @@
-print(await t.long('SOL', 500, { stop: false, leverage: 5 }).catch(e=>String(e).slice(0,300)));
-print(await t.long('XRP', 300, { limit: 0.4, stop: false, leverage: 3 }).catch(e=>String(e).slice(0,300)));
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.snap('money-four');
-const head = async()=>{ const x=await page.locator('body').innerText(); return x.slice(x.indexOf('Everything you have'), x.indexOf('Coins you can own')); };
-print(await head());
-print('PRESSABLE', await page.locator('.because button, .because li').evaluateAll(a=>a.map(e=>e.tagName+':'+e.className+':'+e.innerText)));
+await page.locator('.because button.rest').click();
+await page.waitForTimeout(2500);
+print('URL after more:', page.url());
+print('all:', await page.locator('.because').allInnerTexts());
+await t.snap('account-page');
+const x=await page.locator('body').innerText(); print(x.slice(0,1500));
+for (const which of ['BTC trade', 'waiting ETH order']) {
+  await t.go('/money'); await page.waitForTimeout(2000);
+  await page.locator('.because button', { hasText: which }).click();
+  await page.waitForTimeout(2500);
+  print('PRESSED', which, '->', page.url().replace(/0x\w+/g,'0x…'));
+  await t.snap('after-' + which.replace(/ /g,'-'));
+}
