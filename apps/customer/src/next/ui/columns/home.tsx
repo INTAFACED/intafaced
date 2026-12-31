@@ -266,15 +266,18 @@ export function soon(plug: Plug): Soon[] {
         });
     }
   for (const a of known(plug.daily?.alerts.read())?.list ?? [])
-    if (hasPlace(a) && !a.on)
+    if (hasPlace(a))
       out.push({
         id: `alert:${a.id}`,
-        near: far(a.market, a.price),
+        // One that follows more than a price has no distance, so it stands behind those that do.
+        near: a.on ? 8 : far(a.market, a.price),
         market: a.market,
         face: <Sign of="bell" />,
-        name: isOpen(a) ? `Alert ${alertStateShort(a)}: ${baseOf(plug, a.market)}` : `Tells you: ${baseOf(plug, a.market)}`,
+        name: isOpen(a)
+          ? `Alert ${alertStateShort(a)}: ${baseOf(plug, a.market)}`
+          : `Tells you: ${baseOf(plug, a.market)}${a.on ? ` ${a.on.says}` : ''}`,
         page: coinOf(plug, a.market),
-        at: a.price,
+        ...(a.on ? {} : { at: a.price }),
         brings: null,
       });
   // What the person's own wallet waits with stands among the others: by its price, or by the time of its next one.

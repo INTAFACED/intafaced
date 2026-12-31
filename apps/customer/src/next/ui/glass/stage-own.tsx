@@ -2,7 +2,7 @@ import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
-import { alertStateLabel, hasPlace, isOpen } from '../../base/alerts.ts';
+import { alertStateLabel, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
 import { several, shareCovered } from '../../base/cover.ts';
 import { leadsAtOnce } from '../../base/press.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
@@ -502,7 +502,7 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
           key={x.id}
           to={{ k: 'alert', id: a.id, market: x.market }}
           face={<Sign of="bell" />}
-          name={x.on ? x.on.says : (x.note ?? 'Tells you')}
+          name={x.on ? followsName(x.on) : (x.note ?? 'Tells you')}
           {...(isOpen(x) ? { more: alertStateLabel(x) } : {})}
           a={x.on ? '' : priced(m, x.price)}
           b={x.on ? '' : <Away id={x.market} to={x.price} />}

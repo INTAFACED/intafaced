@@ -1,5 +1,5 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
-import { alertSubtext, hasPlace, isOpen } from '../../base/alerts.ts';
+import { alertSubtext, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
@@ -1566,7 +1566,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
                 {...(isOpen(x) ? {} : { press: () => void drop(x), title: 'Take it away' })}
                 warn={x.state === 'blind'}
                 face={<Face of={b} share={k?.group === 'stock'} />}
-                name={x.on ? x.on.says : priced(k, x.price)}
+                name={x.on ? followsName(x.on) : priced(k, x.price)}
                 {...(more ? { more } : {})}
                 b={x.on ? '' : on ? <Away id={x.market} to={x.price} /> : x.state === 'rang' && x.rang ? when(x.rang.at) : ''}
               />

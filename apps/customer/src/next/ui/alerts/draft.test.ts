@@ -28,7 +28,7 @@ it('makes a plain price alert of a price that is still ahead, and a condition of
     askOf({ ...begin({ is: 'price' }), value, way, on }, 'ETH-PERP', '3000');
   expect(at('3050', 'above')).toMatchObject({ price: '3050' });
   expect(at('3050', 'above')?.on).toBeUndefined();
-  expect(at('3050', 'below')?.on?.says).toBe('the price below 3,050');
+  expect(at('3050', 'below')?.on?.says).toBe('price below 3,050');
   expect(at('3050', 'above', 'close')?.on?.watch).toMatchObject({ frame: '1h', on: 'close', than: { is: 'level', value: '3050' } });
   expect(at('0', 'above')).toBeNull();
   expect(askOf(begin(study('rsi')), 'ETH-PERP', null)).toMatchObject({

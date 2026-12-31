@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { Market, MarketId } from '../../../plug';
 import type { Alert } from '../../../plug/markets';
-import { alertStateLabel, isOpen } from '../../../base/alerts';
+import { alertStateLabel, followsName, isOpen } from '../../../base/alerts';
 import { Condition } from '../../alerts/Condition';
 import { ofAlert, whenOf } from '../../alerts/draft';
 import { base, Buffered, clock, Icon, price, Tool, useFeed, useMarket, usePlug, useShell, val } from '../core';
@@ -99,7 +99,7 @@ function One({
     [asks, ask] = useState(false),
     off = a.state === 'paused' || a.state === 'stopped',
     over = a.state === 'rang' || a.state === 'ended',
-    name = a.on ? a.on.says : `${a.way === 'up' ? 'rises to' : 'falls to'} ${price(a.price, m)}`,
+    name = a.on ? followsName(a.on) : `${a.way === 'up' ? 'rises to' : 'falls to'} ${price(a.price, m)}`,
     does = async (what: Promise<{ refused: string; words: string } | object>): Promise<void> => {
       ask(true);
       const answer = await what.finally(() => ask(false));

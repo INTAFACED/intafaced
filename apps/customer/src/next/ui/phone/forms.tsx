@@ -5,7 +5,7 @@
  */
 import { Condition, KINDS } from '../alerts/later.ts';
 import type { Alert } from '../../plug/markets.ts';
-import { alertSubtext, hasPlace, isOpen } from '../../base/alerts.ts';
+import { alertSubtext, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
 import { LossLine } from '../columns/LossLine.tsx';
 import { SmallerLine } from '../columns/SmallerLine.tsx';
 import { leastOf } from '../../base/smaller-next.ts';
@@ -1931,7 +1931,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
               {mine.map((x) => (
                 <div key={x.id} className="fct">
                   <span>
-                    {x.on ? x.on.says : priced(m, x.price)}
+                    {x.on ? followsName(x.on) : priced(m, x.price)}
                     {alertSubtext(x) ? <small role={isOpen(x) ? 'status' : undefined}>{alertSubtext(x)}</small> : null}
                   </span>
                   <b>{x.on ? '' : <Away id={x.market} to={x.price} />}</b>
