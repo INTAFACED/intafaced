@@ -1,6 +1,2 @@
-await page.getByRole('button', { name: 'Allow stops' }).first().click(); await page.waitForTimeout(6000);
-let d = page.locator('dialog[open]').last();
-if (await d.isVisible().catch(() => false)) print('dialog: ' + (await d.innerText()).slice(0, 300));
-print((await page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.innerText.trim()).filter((x) => /review|allow|sign|confirm|place|start/i.test(x)).join(' | '))).slice(0, 400)); await t.snap('allow');
-const rev = page.getByRole('button', { name: /^Review/ }).first();
-if (await rev.isVisible().catch(() => false)) { await rev.click(); await page.waitForTimeout(3000); d = page.locator('dialog[open]').last(); print((await d.innerText().catch(() => 'none')).slice(0, 700)); await t.snap('review'); print((await d.getByRole('button').allInnerTexts().catch(() => [])).join(' | ')); }
+const d = page.locator('dialog[open]').last(); await d.getByRole('button', { name: /^Confirm/ }).click(); await page.waitForTimeout(15000);
+await t.snap('sent'); print(JSON.stringify(kit.phone(), null, 1).slice(-1500)); print((await kit.bookLine(await kit.venueBook(user))).slice(0,400));
