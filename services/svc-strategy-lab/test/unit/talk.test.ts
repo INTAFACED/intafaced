@@ -382,6 +382,76 @@ describe('a sentence read wrongly is worse than one not read', () => {
     'Short ETH when price drops to the 50 EMA, stop 5%',
   ])('asked about, and not guessed: %s', (say) => expect(why(say)).not.toContain('it was read as'));
 
+  // The reader's own tests on 31 December 2026: "momentum" was left out as small talk, and the price or the RSI stood in its place (#20891).
+  describe('momentum is never left out', () => {
+    it.each([
+      'momentum is above 5',
+      'momentum is at its lowest in 20 candles',
+      'momentum is at a 20 candle low',
+      'momentum drops to its lowest in 20 candles',
+      'the momentum crosses above 0',
+      'price momentum > 5',
+      'SOL momentum is above 5%',
+      'momentum on the 4 hour chart is above 5',
+      'momentum is positive',
+      'momentum is falling for 3 candles',
+      'momentum is above the 20 EMA',
+      'momentum has been above 5 for 3 candles',
+      'the 20 candle low of momentum is hit',
+      'it has momentum above 5',
+      'momentum: above 5',
+      'RSI is below 30 and momentum is above 5',
+      'momentum is above 5 and RSI is below 30',
+      'RSI is below 30, sell when momentum is below 0',
+      'daily momentum is above 5%',
+    ])('%s: asked over how many candles', (rule) => {
+      const said = why(`Buy SOL when ${rule}, stop 3%`);
+      expect(said).toContain('Say over how many, as "10 candle momentum"');
+    });
+    it('a person sees the word they wrote', () => {
+      let problems: readonly { readonly text: string }[] = [];
+      try {
+        words('Buy SOL when Momentum turns positive, stop 3%');
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+        problems = error.more.problems ?? [];
+      }
+      expect(problems).toEqual([expect.objectContaining({ text: 'Momentum' })]);
+    });
+    // The answers to that question.
+    it.each([
+      ['10 candle momentum is above 5', 'is above 5'],
+      ['momentum (10) is above 5', 'is above 5'],
+      ['momentum over 10 candles is above 5%', 'is above 5'],
+      ['momentum of the last 10 candles is above 5%', 'is above 5'],
+      ['momentum is above 5% over the last 10 candles', 'is above 5'],
+      // Once read as 10 green candles in a row.
+      ['10 candle momentum is positive', 'is above 0'],
+      ['10 candle momentum turns negative', 'crosses below 0'],
+      [
+        '10 candle momentum is at its lowest in 20 candles',
+        'is at or below the lowest of the change of the close over 10 candles in percent over 20 candles',
+      ],
+    ])('%s: the change over 10 candles', (rule, is) => {
+      expect(meaning(`Buy SOL when ${rule}, stop 3%`)).toContain(
+        `Buy (go long) when the change of the close over 10 candles in percent ${is}.`,
+      );
+    });
+    it('"momentum is above 5% over a day" is the change of a day', () => {
+      const said = meaning('Buy SOL when momentum is above 5% over 1 day, stop 3%');
+      expect(meaning('Buy SOL when momentum is above 5% over a day, stop 3%')).toBe(said);
+      expect(said).toContain('the change of the close over');
+    });
+    it.each([
+      ['Momentum strategy: buy SOL when RSI crosses above 50, stop 3%', 'the RSI of the closing price over 14 candles crosses above 50'],
+      ['Momentum: buy SOL when RSI crosses above 50, stop 3%', 'the RSI of the closing price over 14 candles crosses above 50'],
+      ['Buy SOL on a momentum breakout above 150, stop 3%', 'the closing price crosses above 150'],
+      ['Buy SOL with momentum when price is above 150, stop 3%', 'the closing price is above 150'],
+      ['I like momentum, buy SOL when it is above 150, stop 3%', 'the closing price is above 150'],
+      ['I trade momentum. Buy SOL when price is above 150, stop 3%', 'the closing price is above 150'],
+    ])('beside a rule it still changes nothing: %s', (say, means) => expect(meaning(say)).toContain(`Buy (go long) when ${means}.`));
+  });
+
   // A beta walk on 31 December 2026: "at its lowest" was taken for the price, whoever stood before it (#20876).
   describe('what stands at its lowest is what was named', () => {
     const RSI = 'the RSI of the closing price over 14 candles';

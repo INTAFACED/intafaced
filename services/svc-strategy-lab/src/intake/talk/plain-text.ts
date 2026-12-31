@@ -1184,10 +1184,20 @@ export function plainText(text: string, names: CoinNames): string {
     /\b(volume (?:is |was )?(?:higher|greater|more|bigger|above|lower|less|smaller|below)(?: than)?) (?:yesterday|the day before)(?: volume)?(?= )/g,
     '$1 the previous day',
   );
+  // "Momentum over the last 10 days is above 5%", "momentum is above 5% over 10 days": over how long, wherever it is said.
+  s = s
+    .replace(
+      /\bmomentum (?:over|of|in|for|during) (?:(?:the|last|past|previous) )*(\d+) (candle|hour|day|week)(?= (?:is|was|has|goes|gets|turns|crosses|rises|falls|drops|hits|makes|reaches|stays|closes|above|below|over|under|[<>]=?)(?: |$))/g,
+      '$1 $2 momentum',
+    )
+    .replace(
+      /(?<!\b\d+ (?:(?:candle|minute|hour|day|week|month) )?(?:price )?)\bmomentum ((?:is )?(?:above|below|over|under|at least|at most|more than|less than|[<>]=?) (?:-|minus )?\d[\d.]*(?: %)?) (?:over|in|within|during) (?:(?:the|last|past|previous) )*(\d+|an?|one) (candle|hour|day|week)(?= (?:[.,;:|)]|and|or|then|buy|sell|short|exit|with|stop)(?: |$)|[.,;:|)]|$)/g,
+      (_, is: string, n: string, unit: string) => `${/^\d/.test(n) ? n : '1'} ${unit} momentum ${is}`,
+    );
   s = s.replace(
-    /\broc(?: \( \d+ \))? (?:(?:(turns|goes|gets|flips|becomes)|is|stays) (?:(negative|below 0|red)|(?:positive|above 0|green)))(?= )/g,
+    /\b(?:roc|momentum)(?: \( \d+ \))? (?:(?:(turns|goes|gets|flips|becomes)|is|stays) (?:(negative|below 0|red)|(?:positive|above 0|green)))(?= )/g,
     (all, ...[turns, below]: (string | undefined)[]) =>
-      `${/^roc(?: \( \d+ \))?/.exec(all)?.[0] ?? 'roc'} ${turns === undefined ? 'is' : 'crosses'} ${below === undefined ? 'above' : 'below'} 0`,
+      `${/^(?:roc|momentum)(?: \( \d+ \))?/.exec(all)?.[0] ?? 'roc'} ${turns === undefined ? 'is' : 'crosses'} ${below === undefined ? 'above' : 'below'} 0`,
   );
   // "From 8 to 16 UTC".
   s = s.replace(/\b(from|between) (\d{1,2}) (?:to|and|till|until|;) (\d{1,2}) (?:utc|gmt)\b/g, (all, ...[how, a = '', b = '']: string[]) =>
