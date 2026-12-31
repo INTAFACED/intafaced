@@ -236,10 +236,26 @@ export const elsewhereSchema = z
   .object({ userId: userSchema, key: z.string().min(1).max(200).regex(ONE_LINE), asset: z.literal('USDC'), amount: payAmountSchema })
   .strict();
 export type Left = z.infer<typeof elsewhereSchema>;
+/** What the wallet signed for others to hand in, and no part of the app promised as it was signed. So nobody can say what it is for. */
+export const signedAloneSchema = z.object({
+  id: z.string().min(1),
+  wallet: walletSchema,
+  to: walletSchema,
+  /** The highest that can go with it. */
+  amount: payAmountSchema,
+  /** It can go from then on. Null: at once. */
+  validFrom: secondSchema.nullable(),
+  /** From then on it can't go any more. */
+  diesAt: secondSchema,
+  signedAt: z.string().datetime(),
+});
+export type SignedAlone = z.infer<typeof signedAloneSchema>;
 export const openSchema = z.object({
   ward: wardSchema,
-  /** Everything that can still leave the wallet, today or on a later day, or that the network could still take back. */
+  /** Everything promised that can still leave the wallet, today or on a later day, or that the network could still take back. */
   open: z.array(receiptSchema),
+  /** Everything else that can. Left out by a service from before it could say this. */
+  signed: z.array(signedAloneSchema).default([]),
 });
 export type OpenPayments = z.infer<typeof openSchema>;
 export const receiptsSchema = z.object({
