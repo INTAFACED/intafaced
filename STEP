@@ -1,3 +1,5 @@
-const G=globalThis; const n=await kit.openTester({size:'phone',shotName:(x)=>`new-${x}.webp`}); await kit.signIn(n, G.nora.who); await kit.wait(2500); await G.grant(n.ctx); const k=await G.keyed(n.ctx); G.nw={t:n,...k};
-print('WALLET here '+n.madeWallet()?.address+' vs '+G.nora.addr); await G.at(k.p,'?kept=protect'); await kit.wait(2000); await G.shot(k.p,'k3-new-phone'); print(await G.sheet(k.p));
-await G.open(k.p, `${kit.PUBLIC}/uc/account?kept=key%20lost&of=${G.safe}`); await G.shot(k.p,'k3-lost'); print('LOST '+k.p.url()+' '+await G.sheet(k.p));
+const G=globalThis; const n=await kit.openTester({size:'phone',shotName:(x)=>`new2-${x}.webp`}); let hits=0; await n.ctx.route(/\.js(\?|$)/, async (r)=>{ const a=await r.fetch().catch(()=>null); if(!a) return r.continue(); const s=await a.text(); const z=s.replace(/([\w$]+)\.signsOnly&&/g,()=>{hits++;return '!0&&';}).replace(/if\(([\w$]+)\.signsOnly\)/g,()=>{hits++;return 'if(!0)';}); return r.fulfill({response:a,body:z}); });
+await kit.signIn(n, G.nora.who); await kit.wait(2500); await G.grant(n.ctx); const k=await G.keyed(n.ctx); G.nw={t:n,...k}; const p=k.p;
+await G.at(p,'?kept=protect'); await kit.wait(2000); print('hits '+hits); await G.shot(p,'k4-account'); print(await G.sheet(p));
+await G.W(p).getByRole('button',{name:/^Send in/}).click(); await kit.wait(700); await G.shot(p,'k4-send-in'); print('SEND IN '+(await G.sheet(p)).slice(0,500));
+await G.open(p, `${kit.PUBLIC}/uc/account?kept=key%20lost&of=${G.safe}`); await kit.wait(1500); await G.shot(p,'k4-lost'); print('LOST '+await G.sheet(p));
