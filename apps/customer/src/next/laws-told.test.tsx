@@ -5504,6 +5504,7 @@ const TRUE_CALM = `
 # opened at # @ desk a → −$89.43 3,127.3
 # opened at # @ desk ticket → −$1.06 151.29
 # opened at # @ desk whole → −$8.93 50,251
+# short @ phone money → $800 | $1,600 | $2,395.60
 # to # → 141.07 155.99 | 46,852 51,807 | 2,915.9 3,224.3
 # usual @ phone coin → 1.1× | 0.7×
 # went out → $41.50
