@@ -9,6 +9,7 @@ import {
   MONEY_DAY_BACK,
   MONEY_DAY_READ,
   MONEY_DAY_TAKE,
+  MONEY_LET_GO,
   MONEY_PROMISE_READ,
   MONEY_PURSE,
   MONEY_TAKE,
@@ -98,6 +99,7 @@ export function moneyDoor(at: MoneyAddress): MoneyDoor {
     },
     carry: async (what) => (await ask(MONEY_CARRY, what)).held,
     read: (whose) => orNull(ask(MONEY_PROMISE_READ, whose)),
+    letGo: (whose) => orNull(ask(MONEY_LET_GO, whose)),
     purse: (whose) => ask(MONEY_PURSE, whose),
   };
 }
