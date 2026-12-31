@@ -1,5 +1,9 @@
 const S = kit.wait;
-print(JSON.stringify(await t.ask('buy $20 of ETH every week')).slice(0, 700)); await S(1500); await t.snap('weekly');
-await page.keyboard.press('Enter'); await S(4000);
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1200)); await t.snap('weekly-review');
-print((await page.getByRole('button').filter({ visible: true }).allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(Boolean).slice(0, 20).join(' | '));
+await page.keyboard.press('Escape'); await S(800);
+// The answer to "send" gets lost once, and the page is loaded anew.
+let cut = 0;
+await page.route('**/embeddedWallet.send**', async (r) => { cut += 1; await r.fetch().catch(() => null); await r.abort(); });
+const got = await t.back(20).catch((e) => 'said: ' + String(e.message).slice(0, 400)); print(JSON.stringify(got)); print('cut ' + cut);
+await S(1500); print((await page.locator('body').innerText()).replace(/\s+/g, ' ').match(/(What moved lately|Moved lately).{0,500}/)?.[0]); await t.snap('cut');
+await page.unrouteAll(); await S(15000);
+print((await page.getByRole('button').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(x => /Dollars \$|Moved|arriv/.test(x)).slice(0, 10).join(' | ')); await t.snap('cut-after');
