@@ -1410,6 +1410,6 @@
 .ph .fo-where .press {
   margin: 8px 0;
 }
-.ph .fo-where .item {
+.ph main.fo .fo-where .item {
   padding-inline: 0;
 }
