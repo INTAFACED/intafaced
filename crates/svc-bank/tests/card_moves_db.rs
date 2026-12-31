@@ -372,8 +372,14 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     // The $20 is still theirs until the shop collects it, so their total stays $100.
     let theirs = || {
         use crate::card_ops_kit::{CUSTOMER, call};
-        let Json::Array(rows) = call(&k, HOLDER, CUSTOMER, "spaces.list", &Json::obj([])).ok()
-        else {
+        let Json::Array(rows) = call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "spaces.list",
+            &Json::obj([("limit", Json::int(50))]),
+        )
+        .ok() else {
             panic!("spaces")
         };
         let mut all: Vec<String> = rows
