@@ -1,4 +1,11 @@
-const p = page; p.setDefaultTimeout(5000);
-const m = p.locator('main').last(); await m.locator('textarea').fill("Buy SOL when price breaks today's high, stop 5%"); await m.getByRole('button', { name: 'Read it back to me' }).click(); await p.waitForTimeout(2500);
-print((await p.locator('main').last().innerText()).slice(0, 1500));
-print(await p.locator('main').last().locator('button').allInnerTexts());
+const IDEAS = ["Buy SOL when price breaks today's high, stop 5%", "Buy SOL when price breaks the 20 day high, exit when it falls back below, stop 5%", "Buy SOL if price drops 3% and then rises 1%, stop 5%", "Buy SOL when its 14 day RSI crosses above 30, stop 4%", "Buy SOL when RSI crosses above 60, sell when a red candle closes below the 20 EMA, stop 4%"];
+const p = t.page; p.setDefaultTimeout(5000); const m = () => p.locator('main').last();
+const read = async (say) => {
+  const no = m().getByRole('button', { name: /No, change the words|Change the words/ }); if (await no.count()) { await no.first().click(); await p.waitForTimeout(250); }
+  await m().locator('textarea').fill(say); await m().getByRole('button', { name: 'Read it back to me' }).click();
+  await p.waitForFunction(() => /Yes, test this|did not|don’t|can’t|cannot|could not|not clear|does not/i.test(document.querySelector('main:last-of-type')?.innerText ?? document.body.innerText), null, { timeout: 4000 }).catch(() => {});
+  await p.waitForTimeout(300);
+  const all = await m().innerText(); const cut = all.split(/\nThe last stretch|\nEvery trade|Each trade uses/)[0];
+  print('## ' + say + '\n' + cut.replace(/\n+/g, ' | ').replace(/^.*?Read it back to me \| /, '').slice(0, 800));
+};
+for (const s of IDEAS) await read(s).catch((e) => print('## ' + s + ' ERR ' + e.message.slice(0, 200)));
