@@ -276,7 +276,7 @@ export class PeoplePay implements Part {
           // It was true when it was said, unless something else for it was on its way at that moment.
           if (heard.is === 'no' && !d.yes && d.handing === 0) d.no = heard.code;
         }
-        if (heard.is === 'yes') this.book.taken(who, asked, deals[0]?.name ?? 'nothing');
+        if (heard.is === 'yes') this.book.taken(who, asked, { what: deals[0]?.name ?? 'nothing', deals });
         this.book.say(`${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : heard.is}`);
       };
       return this.front.ask(who, record, { ...what, done });
@@ -559,9 +559,10 @@ export class PeoplePay implements Part {
     if (seen.free === null || seen.free === undefined || seen.standing.asOf === null) return;
     const [second, free] = [Date.parse(seen.standing.asOf) / 1000, unitsOf(seen.free)];
     if (second <= book.replaced) return;
-    // Whoever keeps the promises has looked for itself, at that block or at a later one.
-    const blocks = book.asksFirst.has(PART) ? book.blocksFrom(second) : book.blocksAt(second);
-    if (blocks.length === 0) return;
+    const [first] = book.blocksAt(second);
+    if (first === undefined) return;
+    // Whoever keeps the promises has looked for itself, at another node, which can be some blocks behind or ahead.
+    const blocks = book.asksFirst.has(PART) ? book.since(first) : book.blocksAt(second);
     const left = (owes: (block: Block) => bigint) =>
       blocks.map((block) => book.usdc.units(who.address, block) - owes(block)).map((n) => (n < 0n ? 0n : n));
     const high = left((block) => book.owes(who, block, before)).reduce((a, b) => (a > b ? a : b));

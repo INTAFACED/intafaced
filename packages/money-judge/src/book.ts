@@ -148,11 +148,14 @@ export class Book {
     const { chain, left } = this.world;
     return [chain, ...left].flatMap((branch) => deal.numbers.map((nonce) => this.usdc.fate(deal.who.address, nonce, branch.newest)));
   }
+  private maybePromised = (deal: Deal): boolean => this.asksFirst.has(deal.part) && deal.numbers.length > 0;
   /** The next time something signed becomes due or is over, in the network's seconds. */
   nextTime(): number | null {
     const now = BigInt(this.world.seconds);
     const times = this.deals
-      .filter((d) => d.signed && d.no === null && d.over === null && !this.everUsed(d))
+      // What was promised for somebody who then never signed it stays promised until its time is over.
+      .filter((d) => (d.signed && d.no === null) || this.maybePromised(d))
+      .filter((d) => d.over === null && !this.everUsed(d))
       .flatMap((d) => [d.validAfter + 1n, d.validBefore]);
     const next = times.filter((t) => t > now).sort((a, b) => (a < b ? -1 : 1))[0];
     return next === undefined ? null : Number(next);
@@ -234,20 +237,11 @@ export class Book {
 
   /** Whether it has moved, or can: its time isn't over for good, and the token hasn't taken its number for something else. */
   canStill = (deal: Deal): boolean =>
-    this.moved(deal).length > 0 ||
-    (deal.validBefore > BigInt(secondOf(this.world.final)) && deal.numbers.every((n) => this.usdc.fate(deal.who.address, n) === null));
-  /** Every block since this second, also on the branches that were left. */
-  blocksFrom(second: number): Block[] {
-    return [this.world.chain, ...this.world.left].flatMap((branch) => {
-      const all: Block[] = [];
-      for (let n = branch.top; n >= 0; n--) {
-        const block = branch.get(n);
-        if (block === undefined || secondOf(block) < second) break;
-        all.push(block);
-      }
-      return all;
-    });
-  }
+    this.paidBy(deal) !== null || (!this.isPast(deal) && deal.numbers.every((n) => this.usdc.fate(deal.who.address, n) === null));
+  /** What it moved, if it did: of two amounts under one number only one goes. */
+  paidBy = (deal: Deal): bigint | null => this.moved(deal).find((m) => !this.elsewhere.has(m.tx))?.units ?? null;
+  /** Its time is over, and the network can't take that back. */
+  private isPast = (deal: Deal): boolean => deal.validBefore <= BigInt(secondOf(this.world.final));
   /** The block that somebody means who says "as of" this second: with replaced blocks there can be more than one. */
   blocksAt(second: number): Block[] {
     return [this.world.chain, ...this.world.left].flatMap((branch) => {
@@ -261,12 +255,16 @@ export class Book {
   /** What this person has promised and can still be taken, as this block knows it. A number that was put out of use since then promises nothing. */
   owes(who: Human, block: Block, among: readonly Deal[] = this.deals): bigint {
     const now = BigInt(secondOf(block));
-    return among
-      .filter((d) => d.who === who && d.yes && !d.letting && d.over === null && d.validAfter < now && d.validBefore > now)
-      .filter((d) =>
-        d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null && this.usdc.fate(who.address, n) !== 'cancelled'),
-      )
-      .reduce((sum, d) => sum + d.units, 0n);
+    return (
+      among
+        .filter((d) => d.who === who && d.yes && !d.letting && d.over === null && d.validAfter < now && d.validBefore > now)
+        // Whoever says "as of" an earlier block can know by now that this one never goes any more.
+        .filter((d) => !this.isPast(d))
+        .filter((d) =>
+          d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null && this.usdc.fate(who.address, n) !== 'cancelled'),
+        )
+        .reduce((sum, d) => sum + d.units, 0n)
+    );
   }
 
   /**
@@ -276,7 +274,7 @@ export class Book {
   mayOwe(who: Human, block: Block, { by = null, but = [] }: { by?: bigint | null; but?: readonly Deal[] } = {}): bigint {
     return this.deals
       .filter((d) => d.who === who && !but.includes(d) && (by === null || d.validAfter <= by))
-      .filter((d) => (d.signed && d.no === null) || (this.asksFirst.has(d.part) && d.numbers.length > 0))
+      .filter((d) => (d.signed && d.no === null) || this.maybePromised(d))
       .filter((d) => d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null))
       .reduce((sum, d) => sum + d.units, 0n);
   }
@@ -291,7 +289,10 @@ export class Book {
    * A service has taken one more promise of this person, at some block since `first` was the newest. With all the others it has to have been there at one
    * of them.
    */
-  taken(who: Human, first: Block, what: string): void {
+  taken(who: Human, first: Block, { what, deals }: { what: string; deals: readonly Deal[] }): void {
+    // Nobody asks yet whether it is there for something that can't leave before a later day.
+    const soon = BigInt(secondOf(this.world.newest)) + 60n;
+    if (deals.every((d) => d.validAfter > soon)) return;
     // One whose time began meanwhile was agreed to whatever the wallet had.
     const among = this.deals.filter((d) => d.validAfter < BigInt(secondOf(first)));
     const all = this.since(first).map((block) => ({ owes: this.owes(who, block, among), has: this.usdc.units(who.address, block) }));

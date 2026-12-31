@@ -63,6 +63,8 @@ interface Order {
   sent: boolean;
   /** It is said to have moved for good. */
   final: boolean;
+  /** Its key was asked for something else, and that can still be on its way. */
+  tried: boolean;
   /** The part of the app has let it go, or somebody stopped it: it is never sent any more. */
   dropped: boolean;
 }
@@ -152,7 +154,7 @@ export class WalletPromises implements Part {
         weight: 6,
         does: some(
           (o) => this.letGo(o),
-          (o) => open(o) && !o.sent && o.under === 0,
+          (o) => open(o) && !o.sent && !o.tried && o.under === 0,
         ),
       },
       {
@@ -242,7 +244,21 @@ export class WalletPromises implements Part {
       what: { kind: gives === null ? 'person' : 'refund', title: name, payee: to.key },
       refunds: gives?.key ?? null,
     };
-    return { room, key, deal, to, terms, asked: [units], gives, first: null, under: 0, sent: false, final: false, dropped: false };
+    return {
+      room,
+      key,
+      deal,
+      to,
+      terms,
+      asked: [units],
+      gives,
+      first: null,
+      under: 0,
+      sent: false,
+      final: false,
+      tried: false,
+      dropped: false,
+    };
   }
   /** Somebody pays somebody, at once or on later days, in either part of the app. */
   private pays(carried = false): Promise<unknown> {
@@ -324,7 +340,7 @@ export class WalletPromises implements Part {
         if (promise !== undefined) this.holds(o, promise);
       }
       // What was signed before anybody was asked was never judged, and less of it is no new promise.
-      if (first !== null && isMore) book.taken(deal.who, first, name);
+      if (first !== null && isMore) book.taken(deal.who, first, { what: name, deals: all.map((o) => o.deal) });
       this.backNotAbove(all);
       this.keepsWard(all, at);
       return;
@@ -332,6 +348,10 @@ export class WalletPromises implements Part {
     if (heard.is !== 'no') return;
     const last = all.every((o) => !o.deal.yes && o.under === 0);
     if (last) for (const o of all) o.deal.no = heard.code;
+    // Two amounts at once: the lower one came first, and then the other is more than was agreed to.
+    // What began anew has only the amount of then.
+    const lower = all.some((o) => o.asked.some((other) => (units === undefined ? o.deal.letting && other !== o.asked[0] : other < units)));
+    if (heard.code === 'money.key_used' && lower) return;
     this.noIsRight(all, heard.code, at);
   }
   /** Once "off" is answered nothing new is agreed to, and never more in a day than they said. */
@@ -415,7 +435,7 @@ export class WalletPromises implements Part {
       const back = this.orders.filter(
         (o) => o.gives === paid && o.deal.yes && !o.deal.letting && o.deal.over === null && this.book.canStill(o.deal),
       );
-      const sum = back.reduce((n, o) => n + o.deal.units, 0n);
+      const sum = back.reduce((n, o) => n + (this.book.paidBy(o.deal) ?? o.deal.units), 0n);
       this.book.must('2 as signed', sum <= deal.units, () => `${usd(sum)} of ${deal.name} is given back, and it was ${usd(deal.units)}`);
     }
   }
@@ -544,6 +564,7 @@ export class WalletPromises implements Part {
 
   /** The same key for something else, or the same number for another key, in either part of the app: never a yes. */
   private async otherTerms(o: Order): Promise<void> {
+    o.tried = true;
     const { dice, people } = this.town;
     const other = dice.one(people.all.filter((h) => h !== o.to && h !== o.deal.who));
     const [room, terms, what] = dice.one([
@@ -696,6 +717,8 @@ export class WalletPromises implements Part {
     for (let i = dice.whole(0, 5); i > 0; i--) await this.pays(true);
     const early = this.order(dice.one(this.rooms), dice.one(people.all), { to: sure(people.all[0]), units: 1n, dies: this.now + 900n });
     const { who } = early.deal;
+    // It can be on its way still when they have all said it.
+    early.deal.signed = true;
     const body = { userId: who.id, wallet: who.address, takes: [early.terms] };
     const heard = await this.front.ask(ROOMS[early.room], call.MONEY_TAKE, { body });
     book.must('3 free', heard.is !== 'yes', () => `a yes before anybody has said what they had promised`);
