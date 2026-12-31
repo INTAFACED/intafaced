@@ -1,2 +1,5 @@
-await page.getByRole('button',{name:'Connect Telegram'}).click(); await page.waitForTimeout(8000); await t.snap('getpaid-connect');
-return (await page.evaluate(()=>document.body.innerText)).slice(0,1200)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(0,600);
+const pop=page.waitForEvent('popup',{timeout:8000}).catch(()=>null);
+await page.getByRole('button',{name:'Add the bot'}).click(); const p=await pop; await page.waitForTimeout(8000);
+let other=''; if(p){ await p.waitForTimeout(3000); other='popup '+p.url().replace(/\?.*/,'')+' '+(await p.evaluate(()=>document.body.innerText).catch(()=>'' )).slice(0,300); await p.close(); }
+await page.waitForTimeout(3000); await t.snap('getpaid-bot');
+return other+'\n'+(await page.evaluate(()=>document.body.innerText)).slice(0,900);
