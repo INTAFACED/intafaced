@@ -1,33 +1,39 @@
-const a=await open('phone'),b=t.friend;
-const scrub=s=>s.replace(/@?trader_\w+/gi,'friend').replace(/0x[0-9a-f]+/ig,'address');
-for(const [br,side] of [[a,'sender'],[b,'receiver']]){
- const p=br.page, direct=p.locator('.pay-line:visible').filter({hasText:'lunch'});
- print('PAY '+side,await direct.count());
- if(await direct.count()!==1)continue;
- await direct.click({timeout:6500});await p.waitForTimeout(1500);
- print('RECEIPT '+side,scrub(await p.locator('.pay-item:visible').last().innerText({timeout:7500})));
- await br.snap(side+'-paid-lunch');
- await br.go('/money/activity');await p.waitForTimeout(4000);
+for(const [br,side,amount] of [[await open('phone'),'sender','$17.50'],[t.friend,'receiver','$6.50']]){
+ const p=br.page;await br.go('/my/pay');await p.waitForTimeout(3000);
+ print('PAY final',side,await p.locator('.py-can').allInnerTexts(),await p.locator('.pay-line:visible').allInnerTexts().then(list=>list.map(s=>s.replace(/@?trader_\w+/ig,'friend'))));
+ await br.snap(side+'-both-paid');
+ await br.go('/money/activity');await p.waitForTimeout(3400);
  const entries=await p.locator('.dayof .told:visible').allInnerTexts();
- print('RESULT Activity '+side,entries.length,entries.filter(s=>s.includes('4.50')).length,entries.slice(0,6).map(scrub));
- await br.snap(side+'-activity-lunch');
- await br.go('/my/pay');await p.waitForTimeout(1800);
+ print('RESULT Activity final',side,entries.filter(s=>s.includes('4.50')).length,entries.filter(s=>s.includes('$2.00')).length,entries.slice(0,5).map(s=>s.replace(/@?trader_\w+/ig,'friend')));
+ await br.snap(side+'-both-activity');
 }
+await t.friend.ctx.close();
+if(t.timedA||t.timedB)throw Error('Already started');
+const a=t.timedA=await kit.another('phone','payer');
+const b=t.timedB=await kit.another('phone','seller');
 const p=a.page,q=b.page;
-for(const [br,side] of [[a,'payer'],[b,'asker']]){
- await br.page.locator('.pay-line:visible').filter({hasText:'tea'}).first().click({timeout:8500});await br.page.waitForTimeout(900);
- await br.snap(side+'-tea-request');
+const money=async br=>{await br.go('/money');const me=br.page.locator('.pay-me:visible').first();const name=(await me.innerText({timeout:12000})).match(/@[a-zA-Z0-9_]+/)?.[0];await me.scrollIntoViewIfNeeded();await br.snap('01-name');return name};
+const who=t.whoB=await money(b);
+const mine=t.whoA=await money(a);
+if(!who||!mine)throw Error('Missing payment name');
+for(const br of [b,a]){
+ await br.go('/my');await br.page.getByText('Pay',{exact:true}).first().click({timeout:10000});
+ await br.page.locator('.py-can').filter({hasText:'$0.00'}).waitFor({timeout:12000});await br.snap('02-wallet');
 }
-await p.getByRole('button',{name:/^Pay \$2(\.00)?$/}).last().click({timeout:6500});
-const review=p.locator('.pay-sure:visible').last();await p.waitForTimeout(2300);
-const words=await review.innerText({timeout:6000});print('PAY tea',scrub(words));
-await a.snap('tea-review');
-const button=review.getByRole('button',{name:'Hold to pay',exact:true});
-if(words.includes(t.receiverName)&&/\$2(?:\.00)?(?![\d.])/.test(words)&&words.includes('$17.50')&&await button.isEnabled()){
- const begin=Date.now();t.teaPressed=begin;
- const time=()=>((Date.now()-begin)/1000).toFixed(2);
- const seen=async (br,name,pattern)=>{const line=br.page.locator('.pay-item .pay-state:visible').filter({hasText:pattern}).first();
-  const ok=await line.waitFor({timeout:46000}).then(()=>true,()=>false);
-  print('RESULT tea',name,ok,time(),await br.page.locator('.pay-item .pay-state:visible').allInnerTexts());if(ok)await br.snap(name+'-tea');};
- await Promise.all([button.click({delay:1150,timeout:7000}),seen(a,'sent',/On its way|Arrived/),seen(a,'payer-arrived',/Arrived|Paid/),seen(b,'asker-arrived',/Paid|Arrived/)]);
-}
+await a.go('/money');await p.waitForTimeout(1700);await a.snap('03-trading');
+const withdrawn=await a.out(25);print('RESULT withdrawal',!!withdrawn);await a.snap('04-transfer');
+await a.go('/my/pay');await p.locator('.py-can').filter({hasText:'$24.00'}).waitFor({timeout:55000});await a.snap('05-wallet-ready');
+const field=p.getByLabel('Who or what you pay').first();
+await field.fill('pay '+who+' 4.50 for lunch');await p.waitForTimeout(850);await a.snap('06-choose');
+await field.press('Enter');const review=p.getByRole('button',{name:'Review',exact:true}).last();
+await review.waitFor({timeout:8500});await p.waitForTimeout(950);await a.snap('07-draft');await review.click({timeout:10000});
+const pane=p.locator('.pay-sure:visible').last(),hold=pane.getByRole('button',{name:'Hold to pay',exact:true});
+await hold.waitFor({timeout:15000});await p.waitForTimeout(650);const terms=await pane.innerText();await a.snap('08-review');
+if(!terms.includes(who)||!terms.includes('$4.50')||!terms.includes('$19.50')||!await hold.isEnabled())throw Error('Wrong terms or not ready');
+await hold.scrollIntoViewIfNeeded();
+const timing=async(br,name,loc)=>{
+ const ok=await loc.first().waitFor({timeout:80000}).then(()=>true,()=>false);
+ print('RESULT direct',name,ok,((Date.now()-t.payStarted)/1000).toFixed(2));if(ok)await br.snap(name);
+};
+t.payStarted=Date.now();
+await Promise.all([hold.click({delay:1200,timeout:9000}),timing(a,'09-on-the-way',p.locator('.pay-item .pay-state:visible').filter({hasText:/On its way|Arrived/})),timing(a,'10-arrived',p.locator('.pay-item .pay-state:visible').filter({hasText:/Arrived/})),timing(b,'11-received',q.locator('.pay-line:visible').filter({hasText:'lunch'}).filter({hasText:'Arrived'})),timing(b,'12-wallet',q.locator('.py-can:visible').filter({hasText:'$4.50'}))]);
