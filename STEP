@@ -40,8 +40,9 @@ const invoice=async (who,account,cost,ref)=>{
 const orders=async()=>print('bank orders',(await W.buyer.read('bankPay.orders')).map(({stage,debit,minor,currency,billLabel,reference})=>[stage,debit,minor,currency,billLabel,reference]))
 
 
-await invoice('Test Apartment','0000000001','USD 21.37','S-101')
-await orders();await books('payment');await audit(B,'Payment')
+await orders()
+await invoice('Test Return','00000002','GBP 8.01','S-102')
+await orders();await books('second payment');await audit(B,'Second payment')
 await orders()
 
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
