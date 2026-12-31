@@ -1,4 +1,9 @@
 t = await home('phone'); const p = t.page;
+await t.go('/money'); await p.waitForTimeout(2500);
+await p.getByRole('button', { name: 'To an address', exact: true }).click();
+await p.waitForTimeout(1500);
+await p.getByRole('button', { name: /^0x111111…111111/ }).first().click();
+await p.waitForTimeout(1500);
 await p.getByRole('textbox', { name: 'Amount', exact: true }).fill('5');
 await p.waitForTimeout(2000);
 await p.getByRole('button', { name: /^Review/ }).click();
