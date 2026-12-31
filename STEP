@@ -1,0 +1,12 @@
+const ph = await home('phone'); const p = ph.page;
+await p.goto(p.url().replace(/(\.invalid)\/.*$/,'$1/lab')); await p.waitForTimeout(6000);
+await p.locator('textarea').first().fill('Buy BTC on the 5 minute chart when the price is above 1000, stop at 5%');
+await p.getByRole('button',{name:'Read it back to me'}).click(); await p.waitForTimeout(5000);
+await p.getByRole('button',{name:'Yes, test this'}).click();
+for (let i=0;i<60;i++){ await p.waitForTimeout(5000); if (await p.getByRole('button',{name:/^Let it trade/}).count()) break; }
+await p.getByRole('button',{name:/^Let it trade/}).first().click(); await p.waitForTimeout(4000);
+const sk = p.getByText('I know that is too little to go by'); if (await sk.count()) await sk.first().click();
+const ins = p.locator('input:visible'); let k=0; const vals=['500','400','100','200'];
+for (let i=0;i<await ins.count() && k<4;i++){ const e=ins.nth(i); if ((await e.getAttribute('aria-label'))==='Search or say what to do' || (await e.getAttribute('type'))==='checkbox') continue; await e.fill(vals[k++]); }
+await p.waitForTimeout(2000); print('filled', k, (await p.getByRole('button').allInnerTexts()).filter(s=>/trade/i.test(s)));
+await ph.snap('phone-limits');
