@@ -1,6 +1,7 @@
 // The stand-in device: `says` is what the browser's question is answered with.
 globalThis.standIn = async (page, { says = 'granted', ua, home = false } = {}) => {
   await page.addInitScript(({ says, ua, home }) => {
+    if (window.walkOn) return; window.walkOn = 1;
     const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/test-phone-of-a-walk', options: {}, expirationTime: null,
       toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' } }; },
       getKey(n) { return new Uint8Array(n === 'auth' ? 16 : 65).buffer; }, async unsubscribe() { sessionStorage.removeItem('walk-push'); return true; } };
@@ -18,11 +19,14 @@ globalThis.standIn = async (page, { says = 'granted', ua, home = false } = {}) =
 // What the service worker does when the push comes: it hands its words to the page.
 globalThis.arrives = (page, body) => page.evaluate((body) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'intafaced:push-verify', body } })), body);
 globalThis.tellText = (page) => page.evaluate(() => [...document.querySelectorAll('.tellme')].map((e) => (e.className + ' [' + getComputedStyle(e).visibility + '] ' + e.innerText).replace(/\n+/g, ' | ')));
-const p = await home('phone'), pg = p.page;
+const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+const p = await home('phone'), pg = p.page; await pg.evaluate(() => 0);
 const press = async (name) => pg.locator('.tellme button').filter({ hasText: name }).first().click({ timeout: 5000 });
 const lead = () => pg.evaluate(() => [...document.querySelectorAll('.sh .lead')].map((e) => e.innerText).join(' || '));
-await pg.getByRole('button', { name: 'Tell me at a price' }).first().click(); await pg.waitForTimeout(2000);
-await pg.getByRole('button', { name: /^Set it$|^Set the alert$/ }).first().click({ timeout: 5000 }); await pg.waitForTimeout(3500);
+const coin = async (c) => { await pg.goto(pg.url().replace(/^(https?:\/\/[^/]+).*/, '$1/coin/' + c)); await pg.waitForTimeout(5000); };
+const alertOn = async () => { await pg.getByRole('button', { name: 'Tell me at a price' }).first().click({ timeout: 8000 }); await pg.waitForTimeout(1500); await pg.getByRole('button', { name: /^Set it$|^Set the alert$/ }).first().click({ timeout: 5000 }); await pg.waitForTimeout(3000); };
+if (!(await pg.evaluate(() => /iPhone/.test(navigator.userAgent)))) await standIn(pg, { ua: IOS });
+await coin('ETH'); await alertOn();
 print('said: ' + await lead()); print('asks: ' + JSON.stringify(await tellText(pg))); await p.snap('w5-set');
 await press('Yes, tell me'); await pg.waitForTimeout(800);
 print('steps: ' + JSON.stringify(await tellText(pg))); await p.snap('w5-steps');
