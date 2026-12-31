@@ -1,15 +1,2 @@
-const {begin}=await import(process.cwd()+'/tooling/life/parts.mjs');
-if(t.w)throw Error('Already opened.');
-const w=t.w=await begin(t,kit);
-const bank=await w.me.read('bankPay.home');
-print('bank directory',bank.directory.length,'invoice history', bank.invoices?.length);
-await page.goto('/my/pay');await t.settle();
-const entry=page.getByText('Pay an invoice',{exact:true}).first();
-await entry.waitFor({timeout:15000});await t.snap('01-pay');await entry.click();
-await page.getByLabel('Original invoice').waitFor({timeout:15000});
-const src=t.src='From: Test Cottage\nAccount: 00000001\nBank: 000000\nTotal: GBP 10.01\nDue: 2027-01-15\nReference: GB-105';
-const input=page.getByLabel('Original invoice');
-await input.fill(src);await page.getByText('Check account with bank').click();
-const hold=page.locator('.py-invoice .hold');await hold.waitFor({timeout:18000});
-await t.snap('02-checked');print('checked',await page.locator('.py-invoice').innerText());
-await input.fill(src.replace('10.01','12.02'));if(await hold.count()||(await page.locator('.py-invoice').innerText()).includes('$12.52'))throw Error('Previous amount remained');print('edit cleared both');
+const {move}=await import(process.cwd()+'/tooling/life/steps.mjs');
+await t.out(150);await move(t.w.me,'Your wallet','Spending','100');print('Moved 100 to Spending');
