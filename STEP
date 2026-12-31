@@ -1,5 +1,3 @@
 const sp = globalThis.__second.page;
-await sp.getByRole('textbox',{name:/You ask for/}).fill('200');
-await sp.getByRole('textbox',{name:'From',exact:true}).fill('trader_12331110f7e2'); await sp.waitForTimeout(3000);
-await sp.getByRole('button',{name:/@trader_12331110f7e2/}).first().click().catch(()=>{}); await sp.waitForTimeout(2000);
-print(await kit.pressable(sp).then(x=>x.match(/tab "Pay".*?Pay yourself/s)?.[0]));
+await globalThis.__second.snap('ask');
+print(await kit.pressable(sp).then(x=>x.slice(x.indexOf('tab "Pay"'), x.indexOf('tab "Pay"')+600)));
