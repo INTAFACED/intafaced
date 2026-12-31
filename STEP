@@ -1,1 +1,4 @@
-return { text: (await page.locator('body').innerText()).slice(0,1500), buttons: (await page.locator('button:visible, a:visible').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean).slice(0,60).join(' | ') };
+await page.getByRole('button',{name:/Everything you can do/}).first().click();
+await page.waitForTimeout(3000);
+await t.snap('everything');
+return (await page.locator('body').innerText()).slice(0,3500);
