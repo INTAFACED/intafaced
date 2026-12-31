@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
-      - run: git checkout -q 79f4ff834fc8c35f608b5e97871174a2dd5d37ba; [ '${{ matrix.name }}' = now ] || git -c user.name=t -c user.email=t@example.invalid merge -q --no-edit 71e4ae3de6f1af7691804d1448afe65e6cd9ce84; git log -1 --oneline
+      - run: git checkout -q bf958082242704ebdec66be1500f865d47c255f7; [ '${{ matrix.name }}' = now ] || git -c user.name=t -c user.email=t@example.invalid merge -q --no-edit 7f7765cc4d1d6d1ab1df17ff91aee0ebdc13c6d1; git log -1 --oneline
       - uses: ./.github/actions/node-modules
       - run: pnpm turbo run build --filter=@intafaced/customer
       - run: cd apps/customer && node -e "import('./deployment/first-files.mjs').then((m) => console.log('WEIGHT', JSON.stringify(m.firstFiles()), m.tooHeavy(m.firstFiles(), JSON.parse(require('fs').readFileSync(m.LIMITS, 'utf8')))))"
@@ -21,30 +21,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
-      - run: git checkout -q 79f4ff834fc8c35f608b5e97871174a2dd5d37ba; git -c user.name=t -c user.email=t@example.invalid merge -q --no-edit 71e4ae3de6f1af7691804d1448afe65e6cd9ce84
+      - run: git checkout -q bf958082242704ebdec66be1500f865d47c255f7; git -c user.name=t -c user.email=t@example.invalid merge -q --no-edit 7f7765cc4d1d6d1ab1df17ff91aee0ebdc13c6d1
       - uses: ./.github/actions/node-modules
-      - run: cd apps/customer && node_modules/.bin/vitest run src/next/ui/glass/ahead.test.ts src/next/ui/glass/palette.test.tsx src/next/ui/glass/stage-ask.test.ts src/next/front.test.tsx 2>&1 | tail -30; git checkout -q 79f4ff834fc8c35f608b5e97871174a2dd5d37ba -- src/next/ui/glass/ahead.ts; node_modules/.bin/vitest run src/next/ui/glass/ahead.test.ts 2>&1 | grep -E "Tests|AssertionError"
-  time:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { kind: [official-a, official-b, official-c, all-fix, search-own-150, search-keys-150, ways-own, ways-keys, ways-equal] } }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: ./.github/actions/node-modules
-      - uses: ./.github/actions/browser
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { path: /tmp/d }
-      - run: |
-          lscpu | grep 'Model name'; for d in now fix; do mv /tmp/d/dist-$d /tmp/$d; done; IFS=- read -r A K G <<< '${{ matrix.kind }}'
-          case "$A" in
-            official) for i in 1 2 3; do o="now fix"; [ $i = 2 ] && o="fix now"; for d in $o; do echo "== round $i $d"; node apps/customer/speed/time.mjs --dist /tmp/$d --only 'laptop desk' --presses --unlit --runs 3 | grep -E 'Home|FAIL|settled'; done; done ;;
-            look) node apps/customer/speed/zz-look.mjs ;;
-            search) node apps/customer/speed/zz-fair.mjs --dists /tmp/now,/tmp/fix --kind $K --gaps $G --runs 8 --search ;;
-            all) node apps/customer/speed/time.mjs --dist /tmp/$K --presses --unlit --runs 1 ;;
-            ways) node apps/customer/speed/zz-fair.mjs --dists /tmp/now,/tmp/fix --kind $K --runs 10 ;;
-          esac
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: 'pics-${{ matrix.kind }}', path: /tmp/pics, if-no-files-found: ignore, retention-days: 2 }
+      - run: cd apps/customer && node_modules/.bin/vitest run src/next/ui/glass/ahead.test.ts src/next/ui/glass/palette.test.tsx src/next/ui/glass/stage-ask.test.ts src/next/front.test.tsx src/next/laws-source.test.ts src/next/ui/once.test.tsx src/next/wall.test.ts src/next/ui/glass src/next/ui/phone 2>&1 | tail -30; git checkout -q bf958082242704ebdec66be1500f865d47c255f7 -- src/next/ui/glass/ahead.ts; node_modules/.bin/vitest run src/next/ui/glass/ahead.test.ts 2>&1 | grep -E "Tests|AssertionError"
