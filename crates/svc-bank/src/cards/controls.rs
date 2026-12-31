@@ -6,7 +6,7 @@ use super::{
     moves::Moves,
     own,
     purpose::Purpose,
-    room::at_a_shop,
+    room::{at_a_shop, in_cents},
     step_up,
 };
 use crate::{
@@ -193,7 +193,16 @@ pub(super) fn capacity(d: &Deps<'_>, card: &Card, held: Option<&String>) -> Resu
             best = Some(most);
         }
     }
-    let (available, code) = best.unwrap_or((Amount::ZERO, "bank.card_not_active"));
+    let (mut available, mut code) = best.unwrap_or((Amount::ZERO, "bank.card_not_active"));
+    // What leaves the wallet counts too, where one limit holds for both: the hold asks the same at the till. Not said is not known.
+    if available > Amount::ZERO {
+        let Ok(left) = partner.smaller_room(&card.user_id, available) else {
+            return Ok(Json::Null);
+        };
+        if left < available {
+            (available, code) = (in_cents(left), crate::partner::door::OVER_THE_DAY);
+        }
+    }
     Ok(Json::obj([
         ("available", Json::str(format_amount(available))),
         (
