@@ -1,6 +1,9 @@
-await page.goto(page.url().split('/').slice(0,3).join('/') + '/home');
-await page.getByRole('button', { name: /^Order from your own wallet/ }).click({ timeout: 20000 });
+await page.getByRole('button', { name: /Show that it’s your wallet/ }).click();
+await page.waitForTimeout(8000);
+await page.getByRole('tab', { name: 'Sell' }).click();
+await page.getByRole('tab', { name: 'At a price' }).click();
 await page.waitForTimeout(3000);
-await t.snap('wallet-order');
+await t.snap('wallet-sell');
 const body = await page.locator('body').innerText();
-return { url: page.url(), text: body.replace(/\n+/g,' | ').slice(0, 1500), press: (await kit.pressable(page)).slice(0,1500) };
+const i = body.indexOf('From my wallet');
+return { text: body.slice(i-200, i+900).replace(/\n+/g,' | '), press: (await kit.pressable(page)).slice(0,1600) };
