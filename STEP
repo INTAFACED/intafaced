@@ -1,15 +1,9 @@
-const say=async(l)=>print(l,(await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,620));
+const say=async(l)=>print(l,(await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,420));
 const row=()=>page.locator('tr[data-market="BTC-PERP"]').first().innerText().then(x=>x.replace(/\s+/g,' '));
-const held=async()=>{const b=await kit.venueBook(user()); return JSON.stringify(b.orders.map(o=>({side:o.side,size:o.remaining,trigger:o.trigger})))};
+const held=async()=>{const b=await kit.venueBook(user); return JSON.stringify(b.orders.map(o=>({side:o.side,size:o.remaining,trigger:o.trigger})))};
 print('exchange', await held().catch(e=>'E '+e.message));
-await page.getByRole('button',{name:'Edit BTC exits'}).click();
-await page.waitForTimeout(700); await say('edit'); await t.snap('edit');
-const d=page.getByRole('dialog').last();
-await d.getByRole('textbox',{name:'Auto-sell distance'}).fill('1');
-await page.waitForTimeout(500);
-await d.getByRole('button',{name:/^Review exits/}).click();
-await page.waitForTimeout(1500); await say('review 1%');
-await page.getByRole('dialog').last().getByRole('button',{name:/^(Confirm|Let|Set|Change|Edit)/}).last().click();
-await page.waitForTimeout(3500); await say('receipt 1%');
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-print('row', await row()); print('exchange', await held().catch(e=>'E '+e.message));
+// find the stop line on the main chart
+const pt = await page.evaluate(()=>{ const cs=[...document.querySelectorAll('canvas')].map(c=>({c,b:c.getBoundingClientRect()})).filter(x=>x.b.width>300&&x.b.height>250); const b=cs[0].b; const el=cs[0].c.parentElement; for(let y=b.top+20;y<b.bottom-60;y+=2){ const x=b.left+b.width*0.45; const at=document.elementFromPoint(x,y); at.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y,pointerType:'mouse',bubbles:true})); const l=[at,el,...document.querySelectorAll('canvas')].find(e=>/ns-resize/.test(e.style?.cursor||'')||/ns-resize/.test(e.parentElement?.style?.cursor||'')); if(l) return {x,y}; } return null;});
+print('line', JSON.stringify(pt));
+await t.snap('chart');
+if(pt){ await page.mouse.move(pt.x,pt.y); await page.waitForTimeout(150); await page.mouse.down(); await page.mouse.move(pt.x,pt.y+30,{steps:8}); await page.waitForTimeout(300); await t.snap('drag'); await page.mouse.up(); await page.waitForTimeout(1500); await say('after drag'); await page.keyboard.press('Escape'); }
