@@ -6,10 +6,11 @@ import { still } from '../../../base/still.ts';
 import type { Account, Known, Plug } from '../../../plug.ts';
 import type { Place } from '../../../plug/money.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
-import type { PayNow } from '../../../plug/pay.ts';
+import type { PayItem, PayNow } from '../../../plug/pay.ts';
 import type { Standing } from '../../../plug/person.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { useAllLeaves, useLeaves } from '../../columns/leaves.ts';
+import { GoesOut, useDue } from './next.tsx';
 import { Can, CanSend } from './parts.tsx';
 
 const partial = <T,>(one: Partial<T>): T => one as T,
@@ -85,4 +86,33 @@ it('says the same sums as before while it is open', async () => {
   expect(open).toContain('$100.00 of it can be paid now.');
   expect(await says('open', <CanSend />)).toContain('$564.00');
   expect(await says('open', <Leaves />)).toBe('Can leave now: 7008.69. Can leave now: 564. true');
+});
+
+const weekly = partial<PayItem>({
+  id: 'r',
+  kind: 'repeat',
+  way: 'out',
+  state: 'runs',
+  amount: '25',
+  note: 'Cleaning',
+  who: { handle: 'wayan', was: null, lastPaid: null },
+});
+function Soon(): JSX.Element | null {
+  const due = useDue([{ ...weekly, each: [1, 8].map((d) => ({ id: `${d}`, at: Date.now() + d * 86_400_000, state: 'planned' })) }]);
+  return due ? (
+    <section>
+      {due.title}. {due.sum ?? 'No sum'}. <GoesOut due={due} opens={() => {}} />
+    </section>
+  ) : null;
+}
+// Catches: the account just froze, the payments were read a moment before, and the list still counts them as going out.
+it('lists what repeats as paused and without a sum while the account is frozen, and as going out while it is open', async () => {
+  const frozen = await says('frozen', <Soon />);
+  expect(frozen).toContain('Paused while your account is frozen. No sum.');
+  expect(frozen).toContain('What comes due while your account is frozen isn’t paid later by itself.');
+  expect(frozen).toContain('Cleaning · 2 times $25');
+  expect(frozen).not.toContain('Goes out');
+  const open = await says('open', <Soon />);
+  expect(open).toContain('Goes out in the next 30 days. 50.');
+  expect(open).not.toMatch(/paused|frozen/i);
 });

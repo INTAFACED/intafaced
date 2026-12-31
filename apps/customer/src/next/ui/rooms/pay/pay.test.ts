@@ -239,6 +239,77 @@ describe('what goes out in the next days', () => {
     ).toHaveLength(0);
   });
 });
+// Catches: "Goes out in the next 30 days, $110.20" under "Your account is frozen, so nothing goes out".
+describe('what goes out in the next days while the account is frozen', () => {
+  const now = Date.parse('2026-12-01T10:00:00Z'),
+    day = 86_400_000;
+  const weekly = (...each: NonNullable<PayItem['each']>): PayItem => ({
+    id: 'r',
+    kind: 'repeat',
+    way: 'out',
+    state: 'runs',
+    amount: '55.10',
+    note: 'Cleaning',
+    who: { handle: 'wayan', was: null, lastPaid: null },
+    at: now - 3 * day,
+    final: false,
+    waits: 'frozen',
+    ends: null,
+    may: [],
+    proof: null,
+    each,
+  });
+  const at = (ms: number, waits?: 'frozen') => ({ id: `${ms}`, at: now + ms, state: 'planned' as const, ...(waits && { waits }) });
+  const rent = (pause?: string) => ({
+    is: 'known' as const,
+    value: {
+      rule: null,
+      moves: [],
+      bills: [
+        {
+          id: 'b',
+          name: 'Rent',
+          amount: '800',
+          dueAt: new Date(now + 9 * day).toISOString(),
+          stage: 'reserved' as const,
+          receipt: null,
+          pause,
+        },
+      ],
+    },
+    at: now,
+  });
+  const PAUSED = 'Paused while your account is frozen';
+  it('says that all of it is paused, and counts none of it, as soon as either the payments or the account say so', () => {
+    for (const due of [
+      dueOf([weekly(at(4 * day, 'frozen'), at(11 * day, 'frozen'))], rent('paused'), now),
+      dueOf([weekly(at(4 * day), at(11 * day))], rent(), now, true),
+    ]) {
+      expect(due).toMatchObject({ title: PAUSED, sum: null, unread: false });
+      expect(due.all.map((x) => [x.name, x.amount, x.paused])).toEqual([
+        ['@wayan', '110.2', true],
+        ['Rent', '800', true],
+      ]);
+    }
+  });
+  it('still counts one that may be going this very minute, and only that one', () => {
+    const due = dueOf([weekly(at(30_000), at(7 * day, 'frozen'))], rent('paused'), now, true);
+    expect(due).toMatchObject({ title: 'Goes out in the next 30 days', sum: '55.1' });
+    expect(due.all.map((x) => [x.name, x.amount, x.paused])).toEqual([
+      ['@wayan', '55.1', false],
+      ['@wayan', '55.1', true],
+      ['Rent', '800', true],
+    ]);
+    expect(new Set(due.all.map((x) => x.key)).size).toBe(3);
+  });
+  it('counts all of it again once the account is open', () => {
+    expect(dueOf([weekly(at(4 * day))], rent(), now)).toMatchObject({ title: 'Goes out in the next 30 days', sum: '855.1' });
+  });
+  it('says that the bills can’t be read, also while the rest is paused', () => {
+    const due = dueOf([weekly(at(4 * day, 'frozen'))], { is: 'unknown', why: 'No answer' }, now, true);
+    expect(due).toMatchObject({ title: PAUSED, sum: null, unread: true });
+  });
+});
 // Catches: a weekly payment that went out twice and was then stopped, struck out as if nobody had been paid.
 it('strikes an amount only where nothing went out', () => {
   const each = (...all: PayItem['state'][]) => all.map((state, at) => ({ id: `${at}`, at, state }));
