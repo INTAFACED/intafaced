@@ -1,9 +1,11 @@
 const T0=Date.now(); const el=()=>((Date.now()-T0)/1000).toFixed(1)+'s';
-try{ await t.close('BTC') }catch(e){ print('close',String(e).slice(0,200)) }
-for (const [c,s,d] of [['BTC','long',1000],['ETH','long',600],['SOL','short',400]]) { const a=Date.now(); try { await t[s](c,d); print(el(),c,'open in',Date.now()-a,'ms'); } catch(e){ print(el(),'ERR',c,String(e).slice(0,500)); } }
-page=t.page; await t.go('/trade/futures'); 
-const said=()=>page.evaluate(()=>[...new Set(document.body.innerText.match(/[^\n]*(\d+\s?s old|[Nn]ot checked|Checking|Waiting for account|took too long|Reconnecting)[^\n]*/g)||[])].slice(0,6));
-const seen={}; for(let i=0;i<30;i++){ for(const s of await said()) seen[s]=(seen[s]||0)+1; await page.waitForTimeout(500);} print(el(),'15 s of watching, twice a second:',JSON.stringify(seen));
-await t.snap('three'); print(kit.bookLine(await kit.venueBook(user)));
-for (const n of [1,2]) { const a=Date.now(); try { print(String(await t.close('BTC',{half:true})).slice(0,300)); print(el(),'half',n,'in',Date.now()-a,'ms'); } catch(e){ print(el(),'ERR half',n,String(e).slice(0,700)); await t.snap('half-err'+n);} print(kit.bookLine(await kit.venueBook(user))); }
-await t.snap('halved');
+const desk=t, dp=t.page; const ph=await home('phone'); const pp=ph.page; pp.setDefaultTimeout(15000);
+const txt=(p)=>p.evaluate(()=>document.body.innerText.replace(/\s*\n\s*/g,' | '));
+await ph.go('/trade'); await pp.waitForTimeout(2500); await ph.snap('phone-trade'); print(el(),'PHONE', (await txt(pp)).slice(0,1100));
+let a=Date.now(); try { print(String(await ph.close('ETH')).slice(0,260)); print(el(),'closed ETH on the phone in',Date.now()-a,'ms'); } catch(e){ print('ERR phone close',String(e).slice(0,600)); await ph.snap('phone-err'); }
+print(kit.bookLine(await kit.venueBook(user)));
+a=Date.now(); let gone=false; while(!gone&&Date.now()-a<12000){ gone=await dp.evaluate(()=>!/ETH\s*\n?\s*▲/.test(document.body.innerText.match(/Positions[\s\S]{0,900}/)?.[0]??'')); if(!gone) await dp.waitForTimeout(250);} print(el(),'gone from the open desk:',gone,'after',Date.now()-a,'ms');
+const hit=(re)=>dp.evaluate((s)=>{const b=[...document.querySelectorAll('button')].find(x=>x.offsetParent&&!x.disabled&&new RegExp(s).test((x.textContent||'').trim()));b?.click();return b?.textContent??null;},re);
+print(el(),'reverse',await hit('^Reverse$')); await dp.waitForTimeout(1500); await desk.snap('reverse');
+print(await dp.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].map(x=>x.innerText.replace(/\s*\n\s*/g,' | ').slice(0,900)).join('\n')));
+print(el(),'confirm',await hit('^Confirm')); await dp.waitForTimeout(4000); await desk.snap('reversed'); print(kit.bookLine(await kit.venueBook(user)));
