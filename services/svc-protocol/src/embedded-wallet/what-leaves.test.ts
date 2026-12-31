@@ -679,6 +679,8 @@ it('asks nobody about what another contract pays into this wallet', async () => 
   for (const act of [...safeDoes(), ...safeDoes({ to: MINE, value: 1n, data: '0x' }), poolPays('withdraw', MINE), poolPays('redeem', MINE)])
     expect([act, await pays(act)]).toEqual([act, null]);
   expect(ask).not.toHaveBeenCalled();
+  // A few coins that go along with it are a payment.
+  expect(await pays(poolPays('withdraw', MINE, { value: '0x1' }))).toBe('limit unanswered');
   // Another contract that is told to pay this wallet: another coin, or something that only listens to that name. It waits while payments are stopped.
   for (const act of [...safeDoes({ to: OTHER_COIN }), ...safeDoes({ to: SHOP })]) {
     expect(await pays(act)).toBe('limit unanswered');
