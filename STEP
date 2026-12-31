@@ -1,6 +1,16 @@
-await page.getByRole('textbox',{name:/At or below/}).or(page.locator('input:visible').last()).first().fill('50000');
-await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Review/}).first().click();
-await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).split('Buy a coin').pop());
-await t.snap('buy-review');
+const hold = async (p, name) => { const b = p.getByRole('button',{name}).first(); await b.scrollIntoViewIfNeeded(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(4000); };
+const review = async (p, usd, price) => {
+  await p.getByRole('button',{name:'Buy', exact:true}).first().click(); await p.waitForTimeout(2500);
+  await p.getByRole('button',{name:/^Bitcoin\s*BTC/}).last().click(); await p.waitForTimeout(2500);
+  await p.getByRole('button',{name:'At a price'}).or(p.getByRole('radio',{name:'At a price'})).or(p.getByRole('tab',{name:'At a price'})).first().click();
+  await p.getByRole('button',{name:usd, exact:true}).first().click(); await p.waitForTimeout(1500);
+  await p.locator('input:visible').last().fill(price); await p.waitForTimeout(1000);
+  await p.getByRole('button',{name:/^Review/}).first().click(); await p.waitForTimeout(3000);
+  const b = await p.locator('body').innerText(); return b.slice(b.lastIndexOf('Buy BTC'), b.lastIndexOf('Change it'));
+};
+const home$ = async (p) => { const b = await p.locator('body').innerText(); const g=(re)=>(b.match(re)||[])[0]; return JSON.stringify([g(/Everything you have\n\$[\d,.]+/), g(/Dollars in trading\n\$[\d,.]+/)]); };
+await hold(page, 'Hold to buy BTC');
+print((await page.locator('body').innerText()).slice(-900));
+await t.go('/'); await page.waitForTimeout(3000); print('home after order', await home$(page));
+print(await review(page, '$25', '49000'));
+await t.snap('second-review');
