@@ -339,3 +339,41 @@ test('a stop that was offered stands ready: the next Enter reviews it, and the s
   expect(review.mock.calls).toEqual([[{ do: 'protect', market, stop: '1940', target: 'keep' }]]);
   expect(send).not.toHaveBeenCalled();
 });
+
+// Catches: a trade that was added to has a stop for each part. Its window neither said that they follow the price nor let anybody take that off or on.
+test('several stops that follow the price say so, and one that follows can take their place', async () => {
+  const guard = (orderId: string, trigger: string) =>
+    ({ orderId, kind: 'stop', trigger, covers: '0.5', state: 'armed', rests: 'exchange', trail: { by: 'percent', away: '2' } }) as const;
+  const added: Position = {
+    ...row,
+    stop: { trigger: '1960', result: '-40', trail: { by: 'percent', away: '2' } } as never,
+    guards: [guard('a', '1960'), guard('b', '1955')],
+  };
+  const plug = partial<Plug>({
+    mode: 'test',
+    positions: live([added]),
+    markets: live([partial<Market>({ id: market, base: 'ETH', kind: 'perp', priceStep: () => '0.01' })]),
+    who: live<Who>({ as: 'person', name: 'TEST', blocked: null }),
+    trails: live(true),
+    preview,
+    send,
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market, popup: vi.fn(), review } as never}>
+          <Edit item={added} />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  expect(document.body.textContent).toContain('0.5 at 1,960.0 follows by 2%');
+  expect(document.body.textContent).toContain('0.5 at 1,955.0 follows by 2%');
+  const trailing = document.querySelector<HTMLInputElement>('.stopField input[type=checkbox]')!;
+  expect(trailing.checked).toBe(false);
+  await act(async () => trailing.click());
+  await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Review exits')!.click());
+  expect(review).toHaveBeenCalledWith(
+    expect.objectContaining({ do: 'protect', target: 'keep', trail: expect.objectContaining({ by: 'percent' }) }),
+  );
+});

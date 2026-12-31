@@ -122,10 +122,14 @@ it('keeps the words where it did not arrive', async () => {
   expect(c.read()).toMatchObject({ open: true, text: 'weird: the stop jumped' });
   expect(c.read().hint).toMatch(/didn’t reach us/);
 });
-it('waits for a sentence behind “weird:”', () => {
+it('keeps the moment for whoever adds nothing, and asks only for what somebody wishes', () => {
   page(true);
-  const { c } = box('weird: ');
-  expect(c.read().rows[0]?.off).toMatch(/Say what was weird/);
+  const said = box('weird: ').c.read().rows[0];
+  expect(said).toMatchObject({ id: 'step:felt', off: null });
+  expect(said?.note).toMatch(/or just press Enter/);
+  const wish = box('I wish').c.read().rows[0];
+  expect(wish?.off).toMatch(/Say what you wish for/);
+  expect(wish?.note).not.toMatch(/just press Enter/);
 });
 it('is a letter where no page takes it, and nothing where nobody would get it', async () => {
   const write = vi.fn(async () => ({ result: 'done' as const })),

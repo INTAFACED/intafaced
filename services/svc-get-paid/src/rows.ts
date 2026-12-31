@@ -1,4 +1,4 @@
-import type { Chat, Every, Offer } from '@intafaced/get-paid-contract';
+import type { Chat, Every, How, Offer } from '@intafaced/get-paid-contract';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import { nowOf } from './app.js';
@@ -72,8 +72,12 @@ export interface PaymentRow {
   readonly owner: string;
   readonly back_of: string | null;
   readonly n: number;
-  readonly from_wallet: Address;
-  readonly to_wallet: Address;
+  readonly how: How;
+  /** Of a card: the number that whoever keeps the cards gave it. */
+  readonly ref: string | null;
+  /** Null: it was paid by card. */
+  readonly from_wallet: Address | null;
+  readonly to_wallet: Address | null;
   readonly units: string;
   readonly was_units: readonly string[];
   readonly covers_from: bigint | null;
@@ -108,15 +112,22 @@ export function groupBy<T>(all: readonly T[], key: (one: T) => string): Map<stri
   }
   return by;
 }
-export const termsOf = (p: PaymentRow): Terms => ({
-  from: p.from_wallet,
-  to: p.to_wallet,
-  units: BigInt(p.units),
-  was: p.was_units.map(BigInt),
-  validAfter: p.valid_after,
-  validBefore: p.valid_before,
-  nonce: p.nonce,
-});
+/** What a wallet signs. A card has none of it, so whoever asks for one has the wrong payment. */
+export function termsOf(p: PaymentRow): Terms {
+  if (p.from_wallet === null || p.to_wallet === null) throw new Error('a payment by card has nothing to sign');
+  return {
+    from: p.from_wallet,
+    to: p.to_wallet,
+    units: BigInt(p.units),
+    was: p.was_units.map(BigInt),
+    validAfter: p.valid_after,
+    validBefore: p.valid_before,
+    nonce: p.nonce,
+  };
+}
+/** Whoever pays has said yes: with their wallet, or at the till with their card. */
+const isSaid = (p: PaymentRow): boolean => p.signature !== null || p.how === 'card';
+export const isByCard = ({ payments }: Pick<Whole, 'payments'>): boolean => payments.some((p) => p.how === 'card');
 /** Paid by one, and then by nobody else. */
 export const isOnlyOnce = ({ kind }: Pick<OfferRow, 'kind'>): boolean => kind === 'invoice' || kind === 'sale';
 /** What really came, where it came, and otherwise what was asked for. */
@@ -138,7 +149,7 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
         : { from: p.covers_from, until: p.covers_until },
     validAfter: p.valid_after,
     validBefore: p.valid_before,
-    signed: p.signature !== null,
+    signed: isSaid(p),
     stopAsked: p.stop_asked_at !== null,
     dead: p.dead_at !== null,
     shortSince: p.short_since,
@@ -176,7 +187,7 @@ export function caseOf({ member, offer, group, payments, backs }: Whole, now: bi
 }
 /** Somebody looked at what to sign and signed nothing of it, so they have bought nothing. */
 export const isUnsigned = ({ payments }: Pick<Whole, 'payments'>): boolean =>
-  payments.every((p) => p.signature === null && p.seen === null && p.outcome !== 'paid');
+  payments.every((p) => !isSaid(p) && p.seen === null && p.outcome !== 'paid');
 /** Nothing has become of it yet, and nobody has stopped it. */
 const isIdle = (p: PaymentRow): boolean => p.stop_asked_at === null && p.dead_at === null && p.outcome === null && p.seen === null;
 /**
@@ -200,9 +211,11 @@ export const isNearEnd = ({ offer, payments, member }: Whole, now: bigint): bool
   payments.filter((p) => isIdle(p) && p.signature !== null && p.valid_after >= now).length <= 1;
 /** What there is to sign, each at what it costs now. Under the same number as before, so of a lower and a higher price only one can ever be taken. */
 export const toSignOf = ({ payments, offer }: Whole): PaymentRow[] =>
-  payments.filter((p) => (isIdle(p) && p.signature === null) || isDearer(p, offer)).map((p) => ({ ...p, units: offer.units }));
+  payments.filter((p) => (isIdle(p) && !isSaid(p)) || isDearer(p, offer)).map((p) => ({ ...p, units: offer.units }));
 
-export const verdictOn = (app: App, whole: Whole): Verdict => judge(caseOf(whole, nowOf(app)));
+/** The till knows what became of a card without the network, and a seller who ends their sale meanwhile doesn't undo it. */
+export const verdictOn = (app: App, whole: Whole): Verdict =>
+  isByCard(whole) ? judge({ ...caseOf(whole, BigInt(Math.floor(Date.now() / 1000))), offer: 'open' }) : judge(caseOf(whole, nowOf(app)));
 
 /** Reads purchases whole, in four questions however many there are. */
 export async function wholes(db: Db, where: ReturnType<Db>, most = 500): Promise<Whole[]> {

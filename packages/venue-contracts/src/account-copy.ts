@@ -336,6 +336,8 @@ export interface AccountTrades {
   readonly coming: 'older' | 'funding' | null;
   /** The oldest fill that is read. No fill since then is missing. */
   readonly tradesFrom: Date | null;
+  /** The exchange lists older ones, and they couldn't be read. */
+  readonly olderUnread: boolean;
   /** The newest first. Null: they are those of the version that was seen. */
   readonly trades: readonly AccountWholeTrade[] | null;
   /** Ended trades that began before `tradesFrom`, or paid a fee in something else than dollars. They are in no trade above. */

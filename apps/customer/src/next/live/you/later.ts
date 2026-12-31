@@ -70,6 +70,7 @@ export function personLater(
       answer: (id, words) => work(person, (now) => now.letters.answer(id, words)),
       settle: (id) => work(person, (now) => now.letters.settle(id)),
     },
+    leftStanding: () => import('./left-standing').then((it) => it.leftStanding(api())),
     async closing() {
       const now = acts.here() ?? (await acts.get().catch(() => null));
       return now ? now.closing() : { no: LOST };

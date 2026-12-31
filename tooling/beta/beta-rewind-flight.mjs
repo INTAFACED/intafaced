@@ -1479,7 +1479,8 @@ export function sessionRecordToFlightTape(loadedSession, opts = {}) {
 
   const viewportRaw = loadedSession.viewport ?? header?.viewport ?? {};
   const initialStorageRaw = loadedSession.initialStorage ?? header?.initialStorage ?? {};
-  const initialStorage = {};
+  // The recorder keeps next to nothing of a browser's storage, and the app welcomes a browser that keeps nothing. That card would stand over what they saw.
+  const initialStorage = { 'intafaced.next.around': 'seen' };
   if (isJsonObject(initialStorageRaw)) {
     for (const [k, v] of Object.entries(initialStorageRaw)) {
       if (v !== undefined && v !== null) initialStorage[k] = typeof v === 'string' ? v : JSON.stringify(v);
