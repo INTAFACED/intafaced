@@ -1,4 +1,6 @@
-await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,1200));
-await t.snap('s5-pay');
-print(typeof open, typeof user, Object.keys(kit).join(' '));
+const box = page.getByPlaceholder(/maya|person|address/i).first();
+await box.fill('0x1111111111111111111111111111111111111111 500 rent').catch(e=>print(String(e).slice(0,200)));
+await page.waitForTimeout(2500);
+print((await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,900));
+await t.snap('s6');
+print(String(kit.another).slice(0,900));
