@@ -1,4 +1,12 @@
-const inputs = page.locator('input:visible');
-await inputs.nth(0).fill('50000'); await inputs.nth(1).fill('1000'); await page.waitForTimeout(1500);
-await t.snap('desk-oneclick-ticket');
-const b = await page.locator('body').innerText(); return b.slice(b.indexOf('Buy / Long'), b.indexOf('Slippage'));
+const key = page.getByRole('button',{name:/Buy 0\.02 BTC now/}).first();
+await page.evaluate(() => { window.__t = {}; const o = new MutationObserver(() => { const x = document.body.innerText; if (!window.__t.placed && /Placed|Bought [\d.]+ BTC|is waiting/.test(x)) window.__t.placed = performance.now(); if (!window.__t.row && /Open orders\s*[1-9]/.test(x)) window.__t.row = performance.now(); }); o.observe(document.body,{subtree:true,childList:true,characterData:true}); window.__o=o; });
+const reqs=[]; const t0 = Date.now();
+page.on('request', r => { const u=new URL(r.url()); if (r.method()!=='GET' || /orders|account|balances|positions/.test(u.pathname)) reqs.push([Date.now()-t0, r.method(), u.pathname.slice(0,80)]); });
+page.on('response', r => { const u=new URL(r.url()); if (r.request().method()!=='GET') reqs.push([Date.now()-t0,'<-'+r.status(), u.pathname.slice(0,80)]); });
+const start = await page.evaluate(()=>performance.now());
+await key.click();
+await page.waitForTimeout(6000);
+const tt = await page.evaluate(()=>window.__t);
+await t.snap('desk-oneclick-placed');
+const b = await page.locator('body').innerText();
+return {placedMs: tt.placed && Math.round(tt.placed-start), rowMs: tt.row && Math.round(tt.row-start), line: b.match(/[^\n]*(Placed|Bought)[^\n]*(\n[^\n]*){0,3}/)?.[0], count: b.match(/Open orders\n?\s*\d+/)?.[0], reqs: reqs.slice(0,30)};
