@@ -133,14 +133,20 @@ export const OFFERS_CREATE = defineProcedure({
     'get_paid.lines_do_not_add_up': 'BAD_REQUEST',
     'get_paid.practice_only': 'BAD_REQUEST',
   },
+  checks: {
+    fits_its_kind: {
+      at: 'input',
+      says: 'a membership says how often it is paid and may have a group and free days, an invoice says whom, for what and until when, and one payment has none of these',
+    },
+  },
   input: offerInput,
   output: offerSchema,
   samples: [
     { verdict: 'accept', input: { id: ID, title: 'Alpha group', amount: '50', kind: 'member', every: 'month' } },
     { verdict: 'accept', input: { id: ID, title: 'One hour', amount: '120', kind: 'once' } },
     { verdict: 'refuse', input: { id: ID, title: 'Alpha group', amount: 50, kind: 'member', every: 'month' } },
-    { verdict: 'refuse', input: { id: ID, title: 'Alpha group', amount: '50', kind: 'member' } },
-    { verdict: 'refuse', input: { id: ID, title: 'A bill', amount: '50', kind: 'invoice' } },
+    { verdict: 'refuse', by: 'fits_its_kind', input: { id: ID, title: 'Alpha group', amount: '50', kind: 'member' } },
+    { verdict: 'refuse', by: 'fits_its_kind', input: { id: ID, title: 'A bill', amount: '50', kind: 'invoice' } },
   ],
 });
 /** A new price holds for everybody who signs from now on. Whoever signed a lower one keeps it; a higher one isn't charged any more. */
