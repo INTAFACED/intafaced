@@ -1,11 +1,6 @@
-const p = globalThis.mine; const S = '/tmp';
-const mid = p.locator('.k-set');
-const people = mid.locator('input[aria-label^="A friend"]');
-for (const x of ['1','2','3']) { await people.fill('0x' + (x + 'a').repeat(20)); await mid.getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(1500); }
-await mid.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(6000);
-print((await p.locator('.k-order').last().innerText()).slice(0,900));
-const hold = mid.getByRole('button',{name:/Hold to protect/});
-await hold.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter');
-await p.waitForTimeout(15000);
-print((await p.locator('.k-set, .y-act, body').first().innerText()).slice(0,900));
-print(p.url());
+const p = globalThis.mine;
+print((await p.locator('.k-set').first().innerText()).slice(0,1500));
+await p.locator('.k-list .y-row', { hasText: 'Everyday wallet' }).click(); await p.waitForTimeout(1500);
+print(await p.locator('.k-in').innerText());
+print(await p.locator('.k-in button').evaluateAll((all)=>all.map((x)=>x.textContent)));
+print(await p.evaluate(()=>Object.keys(localStorage)));
