@@ -15,7 +15,7 @@ import { isStanding, needs, pressOf } from './trail.ts';
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 const order = partial<Draft>({ do: 'open', market: 'ETH-PERP', side: 'long', amount: '500' } as Partial<Draft>);
-const wait = (more: Partial<Wait>): Wait =>
+const orderOf = (more: Partial<Wait>): Wait =>
   partial<Wait>({
     id: 'w1',
     market: 'BTC-PERP',
@@ -55,7 +55,7 @@ function page(plug: Plug, markets: string[], review: (draft: Draft) => void = ()
 
 // Catches: "Nothing needs you now" while an order waits for their yes, as Home on a phone said.
 it('names a ready order among what needs them, in the market it trades', () => {
-  const plug = plugWith([wait({})]);
+  const plug = plugWith([orderOf({})]);
   const [one, ...more] = needs(plug);
   expect(more).toEqual([]);
   expect(one).toMatchObject({ market: 'ETH-PERP', words: 'ETH: your order is ready', says: 'Long ETH, 500 USDC', act: 'Review' });
@@ -65,7 +65,7 @@ it('names a ready order among what needs them, in the market it trades', () => {
 });
 // Catches: an order of another wallet offered without its name, which nothing would stop from going out twice.
 it('offers no review of an order that was written for another wallet', () => {
-  const plug = plugWith([wait({ draft: order, why: 'It was written for another wallet, 0x12…ab. Connect that one first.' })]);
+  const plug = plugWith([orderOf({ draft: order, why: 'It was written for another wallet, 0x12…ab. Connect that one first.' })]);
   expect(needs(plug)).toEqual([]);
   const box = page(plug, ['ETH-PERP']);
   expect(box.textContent).toContain('another wallet');
@@ -74,7 +74,7 @@ it('offers no review of an order that was written for another wallet', () => {
 it('says on the coin’s page what happened, and reviews or drops exactly that order', async () => {
   const drop = vi.fn(() => Promise.resolve({ id: 'w1' })),
     review = vi.fn(),
-    plug = plugWith([wait({})], drop);
+    plug = plugWith([orderOf({})], drop);
   expect(page(plug, ['BTC-PERP']).textContent).toBe('');
   const box = page(plug, ['ETH-PERP'], review),
     [look, pass] = box.querySelectorAll('button');
@@ -85,7 +85,7 @@ it('says on the coin’s page what happened, and reviews or drops exactly that o
   expect(drop).toHaveBeenCalledWith('w1');
 });
 it('lists one that still waits under what comes next, and it needs nobody', () => {
-  const plug = plugWith([wait({ state: 'waiting', happened: null })]);
+  const plug = plugWith([orderOf({ state: 'waiting', happened: null })]);
   expect(needs(plug)).toEqual([]);
   expect(soon(plug).map((x) => [x.name, x.more, x.at])).toEqual([['Asks you: long ETH, 500 USDC', 'When BTC rises to 52,000', '52000']]);
   expect(page(plug, ['ETH-PERP']).textContent).toContain('Waits until BTC rises to 52,000, then asks you.');
