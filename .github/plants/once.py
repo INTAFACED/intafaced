@@ -5,6 +5,7 @@ W = S + 'src/watch.ts'
 P = [
     ('says that nothing was sent', W, "if (tx === null && (await keep()).length === 1) return false;", "if ((await keep()).length === 1) return false;"),
     ('sends it again by itself', W, "return !pause.now && goesOn ? true", "return !pause.now ? true"),
+    ('a freeze that never was', W, "if (!isOverdue(pause, due)) return true;", "if (!isOverdue(pause, due) && tx === null) return true;"),
     ('a claim waits for ever', W, "goesOn: l.seen !== null,", "goesOn: false,"),
 ]
 def tests(files, **more):
@@ -12,7 +13,7 @@ def tests(files, **more):
     return out.returncode, out.stdout + out.stderr
 n = int(os.environ['MACHINE'])
 if n >= len(P):
-    code, text = tests('', **({'BESIDE_MONEY': '1'} if n > len(P) else {}))
+    code, text = tests('--exclude test/beside.test.ts' if n > len(P) else '', **({'BESIDE_MONEY': '1'} if n > len(P) else {}))
     print('AS IT IS', 'beside svc-money' if n > len(P) else 'alone', 'green' if code == 0 else 'RED', [l.strip() for l in text.splitlines() if 'Tests ' in l], flush=True)
     if code: print(text[-12000:])
     sys.exit(1 if code else 0)
