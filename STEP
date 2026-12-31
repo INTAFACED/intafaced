@@ -1,5 +1,4 @@
-await page.mouse.click(1209,104);
-await page.waitForTimeout(800);
-const cut = async () => { const b = await page.locator('body').innerText(); return b.slice(b.indexOf('Buy / Long'), b.indexOf('Slippage')); };
-const inputs = await page.locator('input').evaluateAll(xs=>xs.filter(x=>x.offsetParent).map(x=>[x.closest('label')?.innerText || x.getAttribute('aria-label') || x.placeholder, x.value, x.type]));
-return {txt: await cut(), inputs};
+const inputs = page.locator('input:visible');
+await inputs.nth(0).fill('50000'); await inputs.nth(1).fill('1000'); await page.waitForTimeout(1500);
+await t.snap('desk-oneclick-ticket');
+const b = await page.locator('body').innerText(); return b.slice(b.indexOf('Buy / Long'), b.indexOf('Slippage'));
