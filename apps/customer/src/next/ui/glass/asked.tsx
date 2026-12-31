@@ -125,7 +125,8 @@ const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () =>
  * month while the page shows a day, the answer stayed "Reading your account…" for good.
  */
 export function useAskedTime(plug: Plug, text: string): object {
-  const t = inOurWords(text).trim(),
+  // Nothing typed is no question, and it stands on Home from the first picture: none of the ways to ask is looked for in it.
+  const t = text.trim() && inOurWords(text).trim(),
     made = t ? madeIn(plug, t) : null,
     paid = t && !made ? feesIn(plug, t) : null;
   // A summary and its eventual verdict are both 'known'. The command list needs the snapshot to notice the change.
