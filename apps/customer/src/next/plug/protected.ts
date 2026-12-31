@@ -158,7 +158,7 @@ export interface Offer {
   readonly everydayHere: boolean;
   /** The wallet that is open here signs and can't send yet, so it pays for nothing and does nothing on the network. */
   readonly onlySigns?: true;
-  /** Why nothing can begin with the wallet that is here: no account, no way back into one, no address to pay into. Absent: it can. */
+  /** Why nothing can begin with the wallet that is here: no account, no inheriting, no address to pay into, and it isn't named. Absent: it can. */
   readonly notYet?: Refused;
   readonly device: 'can hold it' | 'can’t';
   /** Whether people are found by their @name here. Else only by an address. */
@@ -199,7 +199,7 @@ export interface LimitDraft {
 }
 /** All that is set, said at once. */
 export interface Settings {
-  /** The everyday wallet. Null: none yet. Only an heir begins like that, because the wallet they come with owns it from then on. */
+  /** The everyday wallet. Null: none yet, for an heir, whose wallet owns it from then on, and for whoever comes back with a wallet that can't send. */
   readonly everyday: string | null;
   readonly limits: readonly LimitDraft[];
   readonly guardians: readonly Someone[];

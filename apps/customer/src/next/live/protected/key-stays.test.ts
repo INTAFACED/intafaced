@@ -701,9 +701,6 @@ describe('what begins, only begins with a wallet that can send', () => {
       { do: 'protect', ...settings },
       { do: 'take', as: 'new key', ...settings },
       { do: 'take', as: 'heir', ...settings, everyday: null },
-      { do: 'bring back' },
-      { do: 'move key', to: SHOP },
-      { do: 'accept' },
       { do: 'inherit' },
       { do: 'everyday', wallet: WALLET },
     ].map(as),
@@ -732,7 +729,12 @@ describe('what begins, only begins with a wallet that can send', () => {
     expect((await known(plug.offer)).notYet).toMatchObject({ refused });
     // What stands keeps its way out: the main key goes on with what it has, and a wallet that is taken off needs none.
     nextCheck = { ...good, has: good.costs };
-    for (const order of [as({ do: 'stop' }), as({ do: 'everyday', wallet: null }), as({ do: 'leave', to: SHOP })])
+    for (const order of [
+      as({ do: 'stop' }),
+      as({ do: 'everyday', wallet: null }),
+      as({ do: 'leave', to: SHOP }),
+      as({ do: 'move key', to: SHOP }),
+    ])
       expect(await plug.review(order)).toMatchObject({ signs: 'main key' });
     expect([sent.length, left.filter((one) => one.startsWith('paid ')).length]).toEqual([0, 0]);
   });
@@ -744,6 +746,39 @@ describe('what begins, only begins with a wallet that can send', () => {
     expect(follows).toEqual([]);
     state = { ...state, guardians: [WALLET, friends[0]!.address, friends[1]!.address] };
     expect(await plug.help(SAFE, '')).toBe(true);
+  });
+  // Catches: an owner whose main key is stolen and whose wallet can't send, shut out of the way back while the thief empties the account (31 Dec 2026).
+  it.each(cases)('while the way back into an account that stands goes on, though the everyday wallet %s', async (_, now, refused) => {
+    await known(plug.offer);
+    const key = await plug.makeKey();
+    if ('refused' in key) throw new Error(key.words);
+    wallets = now;
+    const thief = `0x${'e'.repeat(40)}`,
+      claimed = {
+        ...stateOf(
+          thief,
+          SHOP,
+          friends.map((one) => one.address),
+        )!,
+        next: { owner: key.address, from: NOW - 1, until: NOW + 99, byGuardians: true, overrules: true },
+      };
+    state = claimed;
+    expect(await plug.follow(SAFE)).toBe(true);
+    await vi.waitFor(async () => expect((await known(plug.looked)).concat(await known(plug.accounts))[0]?.key).toBe('next'));
+    const take = as({ do: 'take', as: 'new key', ...settings, everyday: null }),
+      from = { refused: 'protected.no_fee', words: expect.stringContaining(key.address) as string };
+    // Without a fee it says before anybody signs where that has to go. A wallet that is open and sends gives it, whichever it is, and the review says so.
+    if (now.open === SHOP) expect(await plug.review(take)).toMatchObject({ gift: { first: true } });
+    else expect(await plug.review(take)).toMatchObject(from);
+    nextCheck = { ...good, has: good.costs };
+    expect(await plug.review(as({ do: 'take', as: 'new key', ...settings }))).toMatchObject({ refused });
+    expect(await press(take)).toMatchObject({ result: 'done' });
+    state = { ...claimed, next: { ...claimed.next, byGuardians: false, overrules: false } };
+    engine.again();
+    await vi.waitFor(async () => expect((await known(plug.looked)).concat(await known(plug.accounts))[0]?.next?.by).toBe('main key'));
+    expect(await press(as({ do: 'accept' }))).toMatchObject({ result: 'done' });
+    expect(sent).toHaveLength(2);
+    if (now.open !== SHOP) expect(left.filter((one) => one.startsWith('paid '))).toEqual([]);
   });
   it('and says nothing of it where it can', async () => {
     await mine();

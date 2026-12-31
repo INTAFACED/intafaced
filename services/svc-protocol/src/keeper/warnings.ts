@@ -314,7 +314,7 @@ export class ProtectedAccountWarnings {
         if (now?.keys.some((key) => !row.keys.includes(key))) {
           out.delete(row);
           changed.add(row.account.toLowerCase());
-        } else if (now) await this.leave(row);
+        } else if (now) await this.leave(row, 'left_out');
       } catch (why) {
         out.delete(row);
         changed.add(row.account.toLowerCase());
@@ -447,11 +447,11 @@ export class ProtectedAccountWarnings {
 
   async unfollow(userId: string, chainId: number, account: Address): Promise<void> {
     const row = (await this.deps.store.of(userId)).find((one) => one.chainId === chainId && one.account === account);
-    if (row) await this.leave(row);
+    if (row) await this.leave(row, 'unfollowed');
   }
   /** Said first and done after: whoever isn't warned any more knows it. */
-  private async leave(row: Followed): Promise<void> {
-    await this.say(row, `unfollowed:${row.createdAt.getTime()}`, { warning: 'unfollowed', from: null });
+  private async leave(row: Followed, warning: 'left_out' | 'unfollowed'): Promise<void> {
+    await this.say(row, `${warning}:${row.createdAt.getTime()}`, { warning, from: null });
     await this.deps.store.remove(row);
   }
 }

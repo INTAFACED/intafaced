@@ -7,7 +7,7 @@ import { Press } from '../bits.tsx';
 import { linkHandOver } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { Heard, Order } from './order.tsx';
-import { KeyLine, NotYet } from './protect.tsx';
+import { ByItself, KeyLine } from './protect.tsx';
 import { same, short } from './said.ts';
 
 /** This browser forgets the key with every sign-out, and the device doesn't. */
@@ -41,25 +41,21 @@ export function FindKey({ account }: { account: Account | null }): JSX.Element |
 export function TakeOver({ account, phone }: { account: Account; phone: boolean }): JSX.Element | null {
   const part = usePlug().protected,
     key = useKnown(part?.key) ?? null,
-    notYet = useKnown(part?.offer)?.notYet;
+    offer = useKnown(part?.offer) ?? null;
   if (account.next?.by !== 'main key' || account.next.key.toLowerCase() !== key?.address.toLowerCase()) return null;
   return (
     <div className="k-takes">
       <p className="y-lead">
         Your account can come to this device now. Its friends, heir and limits stay. Name your everyday wallet again after it.
       </p>
-      {notYet ? (
-        <NotYet why={notYet} />
-      ) : (
-        <Order order={{ do: 'accept', account: account.address }} look="Take it over here" hold="Hold to take it over" phone={phone} />
-      )}
+      <ByItself offer={offer} />
+      <Order order={{ do: 'accept', account: account.address }} look="Take it over here" hold="Hold to take it over" phone={phone} />
     </div>
   );
 }
 export function MainKey({ account, phone }: { account: Account; phone: boolean }): JSX.Element {
   const part = usePlug().protected,
     key = useKnown(part?.key) ?? null,
-    notYet = useKnown(part?.offer)?.notYet,
     more = (useKnown(part?.accounts) ?? []).some((one) => one.key === 'main' && one.address !== account.address),
     [busy, setBusy] = useState(false),
     [said, say] = useState<Refused | null>(null);
@@ -76,8 +72,6 @@ export function MainKey({ account, phone }: { account: Account; phone: boolean }
         </p>
       </>
     );
-  // From here on the account moves to another key, and only whoever can send gets it there.
-  if (notYet) return <NotYet why={notYet} />;
   if (!key) {
     const work = async (go: Promise<Key | Refused>): Promise<void> => {
       setBusy(true);

@@ -223,7 +223,7 @@ describe('who is told', () => {
     world.block = 120n;
     await w.tick();
     expect([await store.of(BOB), await store.of(ALICE)].map((one) => one.length)).toEqual([0, 1]);
-    expect(world.said.slice(4).map((one) => [one.userId, one.warning])).toEqual([[BOB, 'unfollowed']]);
+    expect(world.said.slice(4).map((one) => [one.userId, one.warning])).toEqual([[BOB, 'left_out']]);
   });
   // Catches: one person whose word can't be taken, because of whom nobody else hears of a theft.
   it('tells everybody else when the word of one isn’t taken, and that one as soon as it is', async () => {
@@ -487,7 +487,7 @@ describe('who may hear of an account', () => {
     expect(world.said.map((one) => [one.userId, one.warning])).toEqual([
       [ALICE, 'owner_changed'],
       [BOB, 'owner_changed'],
-      [BOB, 'unfollowed'],
+      [BOB, 'left_out'],
     ]);
     expect(await store.of(BOB)).toEqual([]);
     world.state = { ...world.state, guardians: [] };
@@ -497,7 +497,7 @@ describe('who may hear of an account', () => {
     happens('Asked', { safe: MINE, from: T0 + DAY, call: '0x' }, 103n);
     world.block = 103n;
     await w.tick();
-    expect(world.said.slice(3).map((one) => [one.userId, one.warning])).toEqual([[ALICE, 'unfollowed']]);
+    expect(world.said.slice(3).map((one) => [one.userId, one.warning])).toEqual([[ALICE, 'left_out']]);
     expect(await store.of(ALICE)).toEqual([]);
   });
 
@@ -516,7 +516,7 @@ describe('who may hear of an account', () => {
     world.refuse = false;
     await w.tick();
     await w.tick();
-    expect(world.said.map((one) => one.warning)).toEqual(['owner_changed', 'unfollowed']);
+    expect(world.said.map((one) => one.warning)).toEqual(['owner_changed', 'left_out']);
     expect(await store.of(ALICE)).toEqual([]);
   });
   // Catches: the same, although that key was shown for another account of theirs, or is shown while the round is still running.
@@ -571,7 +571,7 @@ describe('who may hear of an account', () => {
     world.block = 102n;
     await w.tick();
     const heard = (who: string) => world.said.filter((one) => one.userId === who).map((one) => one.warning);
-    expect(heard(BOB)).toEqual(['owner_changed', 'unfollowed']);
+    expect(heard(BOB)).toEqual(['owner_changed', 'left_out']);
     expect(heard(ALICE)).toEqual(['owner_changed', 'change_asked']);
   });
 
@@ -625,7 +625,7 @@ describe('who may hear of an account', () => {
     expect(await store.of(ALICE)).toHaveLength(1);
     world.block = 143n;
     await w.tick();
-    expect(world.said.map((one) => one.warning)).toEqual(['change_asked', 'owner_named', 'unfollowed']);
+    expect(world.said.map((one) => one.warning)).toEqual(['change_asked', 'owner_named', 'left_out']);
     expect(await store.of(ALICE)).toEqual([]);
   });
 
@@ -652,7 +652,7 @@ describe('who may hear of an account', () => {
     expect(await store.of(ALICE)).toHaveLength(1);
     world.block = 130n;
     await w.tick();
-    expect(world.said.map((one) => one.warning)).toEqual(['owner_changed', 'unfollowed']);
+    expect(world.said.map((one) => one.warning)).toEqual(['owner_changed', 'left_out']);
     expect(await store.of(ALICE)).toEqual([]);
   });
 

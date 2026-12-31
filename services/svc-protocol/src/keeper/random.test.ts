@@ -103,7 +103,6 @@ async function appCode(): Promise<App & Words> {
 }
 
 const USDT = 1_000_000n;
-const BEGINS = new Set(['protect', 'bring back', 'move key', 'accept', 'inherit', 'take']);
 const units = (text: string): bigint => {
   const [whole = '0', rest = ''] = text.split('.');
   return BigInt(whole) * USDT + BigInt(rest.padEnd(6, '0'));
@@ -328,7 +327,8 @@ class Story {
       this.say(`   ${by.name} ${order.do}: ${out.result} ${'code' in out ? out.code : out.words.slice(0, 40)}`);
       count(`${order.do} ${out.result}`);
       // Nothing begins with a wallet that can't send, or of which nobody knows it.
-      if (has !== 'sends' && by.has.read() === has && (BEGINS.has(order.do) || (order.do === 'everyday' && order.wallet)))
+      const named = order.do === 'take' ? order.everyday : order.do === 'everyday' ? order.wallet : null;
+      if (has !== 'sends' && by.has.read() === has && (order.do === 'protect' || order.do === 'inherit' || named !== null))
         expect(out.result, `${by.name} began ${order.do} with a wallet that ${has}`).toBe('refused');
       if (out.result === 'done' && this.net.turned === turned) await this.wasDone(press, out.words, turned);
       return out;
@@ -418,7 +418,15 @@ class Story {
         all.push([
           now >= state.nextFrom ? 6 : 0.5,
           'take',
-          async () => this.wish(comes, await pages(comes), { do: 'take', as: 'new key', account, ...this.settings(comes) }),
+          async () =>
+            this.wish(comes, await pages(comes), {
+              do: 'take',
+              as: 'new key',
+              account,
+              ...this.settings(comes),
+              // As the page does: a wallet that can't send isn't named.
+              ...(comes.has.read() === 'sends' ? {} : { everyday: null }),
+            }),
         ]);
       if (comes && !state.byGuardians) all.push([4, 'accept', as(comes, { do: 'accept', account })]);
       const heir = this.people.find((one) => one.address === state.heir);
@@ -673,7 +681,7 @@ class Story {
         const state = await this.net.state(one.account, (await this.net.head()).block - 3n);
         expect(isIn(state, [...one.keys, ...this.walletsOf(one)]), 'somebody who is in the account isn’t warned any more').toBe(false);
         expect(
-          this.heard.some((said) => said.userId === one.userId && said.account === one.account && said.warning === 'unfollowed'),
+          this.heard.some((said) => said.userId === one.userId && said.account === one.account && said.warning === 'left_out'),
           'somebody isn’t warned any more, and nobody told them',
         ).toBe(true);
       }
@@ -893,7 +901,7 @@ class Story {
     for (const { warningKey, userId, account, warning } of this.heard) {
       const person = this.people.find((one) => one.user === userId)!;
       const found = all.find(({ told }) => warningKey.includes(told.key));
-      if (warning === 'unfollowed' || warning === 'silence') continue;
+      if (warning === 'left_out' || warning === 'silence') continue;
       expect(found, `${person.name} was warned of ${warning}, and it isn’t in the chain`).toBeDefined();
       const states = await Promise.all([
         net.state(getAddress(account), found!.fact.block),

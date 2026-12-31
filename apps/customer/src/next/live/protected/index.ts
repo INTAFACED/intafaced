@@ -183,8 +183,6 @@ interface Sealed {
 }
 /** What the account may wait with, so that the same thing has to be confirmed a second time. */
 const TWICE: ReadonlySet<ProtectedOrder['do']> = new Set(['pay', 'finish', 'limit', 'cap', 'guardians', 'heir', 'move key', 'leave']);
-/** Orders that make somebody the owner of an account, or lead there. Each of them would be a way in without a way out for a wallet that can't send. */
-const BEGINS: ReadonlySet<ProtectedOrder['do']> = new Set(['protect', 'bring back', 'move key', 'accept', 'inherit', 'take']);
 /** What our service surely didn't hand in. Any other answer may have come after it did. */
 const NOT_TAKEN: ReadonlySet<string> = new Set(['protocol.protected_account_call_refused', 'protocol.protected_account_too_many']);
 /**
@@ -890,9 +888,24 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     }
   }
 
-  /** What begins something. Naming a wallet for every day does too, except where the wallet that is open here owns the account: it can't be both. */
-  const begins = (order: ProtectedOrder): boolean =>
-    order.do === 'everyday' ? order.wallet !== null && accountIn(order)?.key !== 'wallet' : BEGINS.has(order.do);
+  /**
+   * What would be a way in without a way out: a new account, one that an heir owns with that very wallet, and a wallet that is named for every day. The one
+   * that is open here and owns the account names another one, which it can't be itself. The way back into an account that stands is none of it: money is in
+   * there and somebody else may be after it, so it goes on with what the main key has for the fee.
+   */
+  const begins = (order: ProtectedOrder): boolean => {
+    switch (order.do) {
+      case 'protect':
+      case 'inherit':
+        return true;
+      case 'take':
+        return order.as === 'heir' || order.everyday !== null;
+      case 'everyday':
+        return order.wallet !== null && accountIn(order)?.key !== 'wallet';
+      default:
+        return false;
+    }
+  };
 
   async function review(order: ProtectedOrder): Promise<ProtectedReviewed | Refused> {
     const user = userId.read(),

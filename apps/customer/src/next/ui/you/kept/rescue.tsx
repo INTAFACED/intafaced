@@ -14,7 +14,7 @@ import { addressIn, DAY, linkBad, linkTo, long } from './ends.ts';
 import { FindKey } from './main-key.tsx';
 import { Heard, Order } from './order.tsx';
 import { Unwarned } from './unwarned.tsx';
-import { NotYet, Setting, Square, startFrom } from './protect.tsx';
+import { ByItself, Setting, Square, startFrom } from './protect.tsx';
 import { same, short } from './said.ts';
 import { requestFor, Which, type Picked } from './which.tsx';
 
@@ -408,8 +408,7 @@ function Steps({
       {which}
       {phone ? <Tally it={it} old={old} account={account} /> : null}
       <Unwarned account={account} />
-      {/* What friends sign costs nothing and stays good for a while. Only handing it in and taking the account begin something. */}
-      {offer.notYet && (it.step === 'key' || it.step === 'friends') ? <NotYet why={offer.notYet} /> : null}
+      {it.step === 'key' || it.step === 'friends' || it.step === 'hand in' ? <ByItself offer={offer} /> : null}
       {it.against ? (
         <div className="k-warn" role="alert">
           <p>
@@ -504,11 +503,7 @@ function Steps({
             {way === 'taken' ? ', and the old key can’t stop it alone' : ''}.
           </p>
           {phone ? <Circle account={account} asked={asked} /> : null}
-          {offer.notYet ? (
-            <NotYet why={offer.notYet} />
-          ) : (
-            <Order order={{ do: 'bring back', account: account.address }} look="Hand it in" hold="Hold to hand it in" phone={phone} />
-          )}
+          <Order order={{ do: 'bring back', account: account.address }} look="Hand it in" hold="Hold to hand it in" phone={phone} />
         </>
       ) : it.step === 'wait' ? (
         <p className="y-lead">

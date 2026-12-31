@@ -152,7 +152,7 @@ it('says how far a warning reaches, wherever somebody would count on one', async
 // Catches: a door that leads in for a wallet that can't get anything out again: an address to pay into, a new key, the last step of a way back (31 Dec 2026).
 it('opens no door while nothing can begin, and says why at each of them', async () => {
   const LATER = { refused: 'x', words: 'It begins later, TEST.' },
-    kept = `0x${'a'.repeat(40)}`,
+    [kept, new_] = [`0x${'a'.repeat(40)}`, `0x${'c'.repeat(40)}`],
     key = is({ address: '0xNEW', copied: false, made: 0 }),
     offer = (notYet: boolean) =>
       is(
@@ -202,25 +202,8 @@ it('opens no door while nothing can begin, and says why at each of them', async 
     ['protect', /Make my main key/, (no) => show({ accounts: some(), offer: offer(no), draft: is(null) }, 'protect')],
     ['send in', /Copy the address/, (no) => row('Send in', { key: 'main' }, no)],
     ['a new wallet', /Use 0xday/, (no) => row('Everyday wallet', { key: 'main', everyday: null }, no)],
-    ['a key of its own', /Make it the main key/, (no) => row('Main key', { key: 'wallet' }, no, { key })],
-    ['the old phone', /It is my new phone/, (no) => show({ accounts: one({ key: 'main' }), offer: offer(no) }, 'hand over', vi.fn(), kept)],
-    [
-      'the new phone',
-      /Take it over here/,
-      (no) => show({ accounts: one({ next: { ...next, by: 'main key' }, key: 'next' }), offer: offer(no), key }, 'kept money'),
-    ],
     ['the heir asks', /Ask for the account/, (no) => show({ helps: helps(null), offer: offer(no) }, 'helped')],
     ['the heir takes it', /Hold to take it back|Look at it once more/, (no) => show({ helps: helps(5), offer: offer(no) }, 'helped')],
-    [
-      'friends signed',
-      /Hand it in(?! now)/,
-      (no) => show({ accounts: one(), offer: offer(no), key, mine: is([mine]), asked: () => asked(3) }, 'key lost', vi.fn(), kept),
-    ],
-    [
-      'the way back ends',
-      /Look at it once more/,
-      (no) => show({ accounts: one({ next, key: 'next', now: 5, restsUntil: 99 }), offer: offer(no), key }, 'key lost', vi.fn(), kept),
-    ],
   ];
   for (const [name, behind, way] of doors) {
     const [free, shut] = [await way(false), await way(true)];
@@ -228,15 +211,60 @@ it('opens no door while nothing can begin, and says why at each of them', async 
     expect([name, behind.test(shut), shut.includes(LATER.words)]).toEqual([name, false, true]);
     if (name === 'send in') expect([free, shut].map((said) => said.includes(kept))).toEqual([true, false]);
   }
-  // What friends sign is worth something later, so it goes on, and the page says what waits.
-  const calls = await show(
-    { accounts: one(), offer: offer(true), key, mine: is([mine]), asked: () => asked(1) },
-    'key lost',
-    vi.fn(),
-    kept,
-  );
-  expect(calls).toContain('Call them');
-  expect(calls).toContain(LATER.words);
+  // The way back into an account that stands stays open: it goes on without that wallet, and every step says so.
+  const ALONE = 'This goes on without it. If your main key has too little for the network’s fee, the next step says so.',
+    steps: readonly (readonly [string, RegExp, (notYet: boolean) => Promise<string>])[] = [
+      [
+        'the old phone',
+        /It is my new phone/,
+        (no) => show({ accounts: one({ key: 'main' }), offer: offer(no) }, 'hand over', vi.fn(), new_),
+      ],
+      [
+        'the new phone',
+        /Take it over here/,
+        (no) => show({ accounts: one({ next: { ...next, by: 'main key' }, key: 'next' }), offer: offer(no), key }, 'kept money'),
+      ],
+      ...([1, 3] as const).map(
+        (signed) =>
+          [
+            `${signed} friends signed`,
+            signed === 1 ? /Call them/ : /Hand it in(?! now)/,
+            (no: boolean) =>
+              show({ accounts: one(), offer: offer(no), key, mine: is([mine]), asked: () => asked(signed) }, 'key lost', vi.fn(), kept),
+          ] as const,
+      ),
+      [
+        'the way back ends',
+        /Look at it once more/,
+        (no) => show({ accounts: one({ next, key: 'next', now: 5, restsUntil: 99 }), offer: offer(no), key }, 'key lost', vi.fn(), kept),
+      ],
+    ];
+  for (const [name, behind, way] of steps) {
+    const [free, alone] = [await way(false), await way(true)];
+    expect([name, behind.test(free), free.includes(ALONE)]).toEqual([name, true, false]);
+    expect([name, behind.test(alone), alone.includes(ALONE)]).toEqual([name, true, true]);
+  }
+});
+// Catches: a wallet that can't send, named for every day by the last step of the way back.
+it('names no everyday wallet at the end of the way back while that can’t send', async () => {
+  const review = vi.fn<(order: ProtectedOrder) => Promise<{ refused: string; words: string }>>(async () => ({
+      refused: 'x',
+      words: 'TEST',
+    })),
+    accounts = some(
+      account({ next: { key: '0xNEW', by: 'guardians', from: 1, until: 99, overrules: false, yours: true }, key: 'next', now: 5 }),
+    ),
+    key = is({ address: '0xNEW', copied: false, made: 0 }),
+    take = async (more: Partial<Offer>) => {
+      const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, ...more }));
+      await act(async () => root.render(<i />));
+      await show({ accounts, offer, key, review }, 'key lost');
+      await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Look at it once more')!.click());
+      return (review.mock.lastCall![0] as { everyday: string | null }).everyday;
+    };
+  expect(await take({})).toBe('0xday');
+  expect(await take({ notYet: { refused: 'x', words: 'TEST' } })).toBeNull();
+  expect(document.body.textContent).toContain('No everyday wallet is named now');
 });
 // Catches: a wallet that is asked for what it can't do at an account that stands (31 Dec 2026).
 it('says at the account that the wallet which only signs can’t send', async () => {

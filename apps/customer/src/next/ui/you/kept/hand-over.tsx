@@ -7,7 +7,7 @@ import { Press } from '../bits.tsx';
 import { addressIn, long } from './ends.ts';
 import { Warnings } from './money.tsx';
 import { Order } from './order.tsx';
-import { NotYet } from './protect.tsx';
+import { ByItself } from './protect.tsx';
 import { calledOf, short } from './said.ts';
 
 export function HandOver({ id, phone, go }: { id: string | undefined; phone: boolean; go(act: Act): void }): JSX.Element {
@@ -65,8 +65,6 @@ function One({
         </p>
       ) : asked ? (
         <p className="y-lead">You asked for it. Come back here after the wait and do it. Then the new phone takes it over.</p>
-      ) : offer.notYet ? (
-        <NotYet why={offer.notYet} />
       ) : (
         <>
           <p className="y-lead">
@@ -77,6 +75,7 @@ function One({
             Go on only if you made that key yourself, on a phone in your hand. Whoever sent you this link gets everything that is in the
             account.
           </p>
+          <ByItself offer={offer} />
           <Order
             order={{ do: 'move key', account: account.address, to }}
             look="It is my new phone"
