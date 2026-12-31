@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:'Back'}).first().click().catch(()=>{}); await page.waitForTimeout(800);
-const f = page.getByRole('button',{name:'Keep separate'}).first();
-const input = f.locator('xpath=ancestor::*[.//input][1]//input').first();
-await input.fill('1200'); await f.click(); await page.waitForTimeout(4000); await t.snap('a-keep');
-const a=(await page.locator('body').innerText()); return {a:a.slice(a.indexOf('Safe money')-600)};
+const got=[];
+const h = async r => { try{ const u=r.url(); if(!/\/(api|trpc|v1|auth|bank|identity)/.test(u)) return; const tx=await r.text(); if(/payIn|"userId"|partnerHolds|payYourself|"held"/i.test(u+tx)) got.push({p:new URL(u).pathname.slice(0,80), s:r.status(), t:tx.replace(/"(accessToken|token|refreshToken)":"[^"]+"/g,'"x":""').slice(0,500)}); }catch{} };
+page.on('response',h);
+await page.reload(); await page.waitForTimeout(9000);
+page.off('response',h);
+return got.slice(0,8);
