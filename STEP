@@ -1,17 +1,8 @@
-t = await home('phone'); page = t.page;
-await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(7000);
-const see = page.getByRole('button', { name: 'See its test' });
-if (!(await see.count())) { await page.getByRole('button', { name: /^Buy BTC on the 1 hour/ }).first().click().catch(()=>{}); await page.waitForTimeout(3000); }
-if (await see.count()) { await see.click(); await page.waitForTimeout(3000); }
-const open = page.getByRole('button', { name: /^Let it trade by itself/ });
-if (await open.count()) { await open.first().click(); await page.waitForTimeout(3000); }
-print((await page.getByRole('button').allInnerTexts()).join(' ; ').slice(0,900));
-const g = page.getByRole('group', { name: 'It gets' });
-if (await g.count()) {
-  await g.scrollIntoViewIfNeeded(); await t.snap('05-phone-empty');
-  await g.getByRole('button', { name: 'What an earlier idea left' }).click(); await page.waitForTimeout(600);
-  print(await page.getByRole('textbox', { name: 'It gets' }).inputValue());
-  await t.snap('06-phone-picked');
-  await page.getByRole('textbox', { name: 'It gets' }).fill('1300.01'); await page.waitForTimeout(600);
-  await t.snap('07-phone-refused');
-}
+t = await home(); page = t.page;
+await page.getByRole('textbox', { name: 'It gets' }).fill('1100'); await page.waitForTimeout(500);
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(30000);
+await t.snap('08-second-runs');
+const all = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+print(all.slice(60,500)); print(all.slice(all.lastIndexOf('What it did'), all.lastIndexOf('What it did') + 700));
+await t.go('/money'); await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
