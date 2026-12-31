@@ -231,7 +231,10 @@ describe('which wallet a protected account can go with', () => {
       [main, 'goes'],
     ] as const) {
       account = { ...account, next: wallet.address, byGuardians: true };
-      expect(await doors(takes, wallet)).toBe(says);
+      // Up to the last second of that claim, and after it none of them is anything there: the contract itself turns them away.
+      for (now of [6_399n, 6_400n, 9_999n]) expect(await doors(takes, wallet)).toBe(says);
+      now = 10_000n;
+      expect(await doors(takes, wallet)).toBe('goes');
     }
   });
 
